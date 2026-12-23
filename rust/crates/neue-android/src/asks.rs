@@ -168,6 +168,7 @@ impl Asks {
                 // A picture's bytes have no way through Java yet: words alone do.
                 Ask::ChoosePicture
                 | Ask::PastePicture
+                | Ask::PasteWords
                 | Ask::KeepPicture { .. }
                 | Ask::KeepDocument { .. }
                 | Ask::ChooseBackup => {

@@ -22,7 +22,7 @@ use crate::faces::{self, Shown, Slot};
 use crate::library::{self, Library};
 use crate::menus::{self, Ask};
 use crate::parts;
-use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Menu, Page, PageId, Room, Row};
+use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Field, Menu, Page, PageId, Room, Row};
 use crate::versions::Versions;
 
 /// The library's page.
@@ -92,6 +92,15 @@ impl Page for Decks {
             library.finding = false;
             library.hovered = None;
         });
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        app.with(|library: &mut Library, _| {
+            if library.finding {
+                change(&mut library.filter);
+            }
+            library.finding
+        })
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {

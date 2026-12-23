@@ -16,7 +16,7 @@ use super::{EDIT, LINK, LOOSE, REMOVE, Sheet, UNLINK, keep, read};
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, Field};
 use crate::webs::{self, Webs};
 
 /// A face over the plans, in dp.
@@ -290,6 +290,10 @@ impl Dialog for Opponent {
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         let wrote = self.writing.as_mut().map_or(Wrote::Nothing, |w| w.takes(&crate::desk::Input::Query(words)));
         self.wrote(app, wrote)
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

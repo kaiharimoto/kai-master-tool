@@ -25,7 +25,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::desk::{Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::{self, Prep as Kept, Tab};
-use crate::shell::{App, Bar, Claim, Drawn, Page, PageId, Room};
+use crate::shell::{App, Bar, Claim, Drawn, Field, Page, PageId, Room};
 use crate::webs::Webs;
 
 const NEW: &str = "prep:new";
@@ -99,6 +99,10 @@ impl Page for Prep {
 
     fn many_lines(&self) -> bool {
         self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {

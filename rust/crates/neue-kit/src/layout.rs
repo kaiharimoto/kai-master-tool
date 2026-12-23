@@ -520,6 +520,8 @@ pub struct Placed {
     pub paragraph: Option<(Paragraph, f32, f32)>,
     /// The caret in its words, from where they are drawn from: left, top, width and height, and its colour.
     pub caret: Option<([f32; 4], Color)>,
+    /// What is chosen of its words, a box a line from where they are drawn from, and the colour behind it.
+    pub chosen: Option<(Vec<[f32; 4]>, Color)>,
     /// The words of a text node, as they are read.
     pub text: Option<String>,
     /// Whether what is inside is drawn, and read, only within it.
@@ -645,6 +647,7 @@ impl Placed {
             ground: None,
             paragraph: None,
             caret: None,
+            chosen: None,
             text: None,
             clip: false,
             clip_out: 0,
@@ -838,13 +841,53 @@ impl Placed {
         Some((caret, boxes))
     }
 
+    /// Whether this is the box called `name`, or what is pressed by it.
+    fn called(&self, name: &str) -> bool {
+        self.name.as_deref() == Some(name) || self.press.as_ref().is_some_and(|press| press.name == name)
+    }
+
     /// Where in the words of the box named `name` a finger at `x`, `y` puts the caret, as a byte offset: in its last
     /// words, which are the field's own over its placeholder.
     pub fn caret_at(&self, name: &str, x: f32, y: f32) -> Option<usize> {
-        if self.name.as_deref() == Some(name) {
+        if self.called(name) {
             return self.last_words(x, y);
         }
         self.children.iter().rev().find_map(|child| child.caret_at(name, x, y))
+    }
+
+    /// The caret on the page, wherever it is drawn: its left, top, width and height.
+    pub fn caret_place(&self) -> Option<[f32; 4]> {
+        let own = self.caret.zip(self.paragraph.as_ref());
+        let own = own.map(|(([left, top, width, height], _), (_, x, y))| [x + left, y + top, width, height]);
+        own.or_else(|| self.children.iter().rev().find_map(Placed::caret_place))
+    }
+
+    /// Whether the caret is drawn in the box called `name`.
+    pub fn caret_inside(&self, name: &str) -> bool {
+        if self.called(name) {
+            return self.caret_place().is_some();
+        }
+        self.children.iter().any(|child| child.caret_inside(name))
+    }
+
+    /// The name of the field the caret is in: the nearest box round it that can be pressed.
+    pub fn caret_name(&self) -> Option<String> {
+        self.children.iter().rev().find_map(Placed::caret_name).or_else(|| {
+            let press = self.press.as_ref().filter(|press| press.text)?;
+            self.caret_place().map(|_| press.name.clone())
+        })
+    }
+
+    /// Where the words of the field called `name` stand, scrolled as they are: left, top, right and bottom.
+    pub fn words_of(&self, name: &str) -> Option<[f32; 4]> {
+        fn last(placed: &Placed) -> Option<[f32; 4]> {
+            let own = |(p, x, y): &(Paragraph, f32, f32)| [*x, *y, x + p.max_width(), y + p.height()];
+            placed.children.iter().rev().find_map(last).or_else(|| placed.paragraph.as_ref().map(own))
+        }
+        if self.called(name) {
+            return last(self);
+        }
+        self.children.iter().rev().find_map(|child| child.words_of(name))
     }
 
     fn last_words(&self, x: f32, y: f32) -> Option<usize> {
@@ -926,8 +969,14 @@ impl Placed {
             saved
         });
         if let Some((paragraph, x, y)) = &mut self.paragraph {
+            if let Some((boxes, colour)) = &self.chosen {
+                for [left, top, width, height] in boxes {
+                    crate::grounds::caret(canvas, [*x + left, *y + top, *width, *height], *colour);
+                }
+            }
             paragraph.paint(canvas, (*x, *y));
-            if let Some(([left, top, width, height], colour)) = self.caret {
+            // While something is chosen the caret is not drawn (`BasicTextField`).
+            if let Some(([left, top, width, height], colour)) = self.caret.filter(|_| self.chosen.is_none()) {
                 crate::grounds::caret(canvas, [*x + left, *y + top, width, height], colour);
             }
         }
@@ -1208,7 +1257,12 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     } else {
         (crate::text::asked(&paragraph) as i32).clamp(constraints.min_width, constraints.max_width.max(0))
     };
-    paragraph.layout(width as f32);
+    // A field of one line is as long as its words, and shows the part its caret is in (`BasicTextField`, `singleLine`).
+    let line = words.field && words.max_lines == Some(1);
+    let asked = crate::text::asked(&paragraph);
+    let laid =
+        if line && asked > width as f32 { asked + (crate::text::CARET * words.density).ceil() } else { width as f32 };
+    paragraph.layout(laid);
     let mut tall = words.tall(&paragraph);
     // Words that may be cut end in an ellipsis on the last line there is height for, as they do on the last they may have.
     if words.max_lines.is_some_and(|most| most > 1) && tall > constraints.max_height {
@@ -1222,12 +1276,17 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
         paragraph.layout(width as f32);
         tall = words.tall(&paragraph);
     }
-    let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
+    let size_w = constraints.constrain_width(if line { width } else { paragraph.max_width().ceil() as i32 });
     let size_h = constraints.constrain_height(tall);
+    let caret = crate::text::caret(words, &paragraph);
+    let past = caret
+        .filter(|_| laid > size_w as f32)
+        .map_or(0.0, |([left, _, thick, _], _)| (left + thick - size_w as f32).max(0.0));
     Placed {
-        caret: crate::text::caret(words, &paragraph),
-        clip: tall > size_h,
-        paragraph: Some((paragraph, words.nudge(), 0.0)),
+        caret,
+        chosen: crate::text::chosen(words, &paragraph),
+        clip: tall > size_h || laid > size_w as f32,
+        paragraph: Some((paragraph, words.nudge() - past, 0.0)),
         text: Some(words.text.clone()),
         ..Placed::leaf(size_w, size_h)
     }

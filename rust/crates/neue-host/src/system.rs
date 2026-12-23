@@ -7,6 +7,7 @@
 //! ([`Host::answered`]).
 
 use neue_pages::menus::{Ask, From};
+use neue_pages::shell::pasting;
 use neue_pages::{backups, imports, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
@@ -124,6 +125,9 @@ pub trait System {
     /// The picture on the clipboard, none when there is none, or why it could not be looked at.
     fn paste(&mut self) -> Result<Option<Pasted>, String>;
 
+    /// The words on the clipboard, none when there are none, or why it could not be looked at.
+    fn words(&mut self) -> Result<Option<String>, String>;
+
     /// The address `url` opened in the system's browser, or why it could not be.
     fn browse(&mut self, url: &str) -> Result<(), String>;
 
@@ -167,6 +171,7 @@ impl Host {
                 }
                 Ask::Copy { .. } => self.app.missing("Copying a deck"),
                 Ask::PastePicture => self.app.missing("Pasting a picture"),
+                Ask::PasteWords => self.app.missing("Pasting words"),
                 Ask::DataFolder => self.app.missing("Opening the data folder"),
                 Ask::Browse(url) => self.app.note(url),
                 _ => self.app.missing("Reading a deck's code"),
@@ -224,11 +229,22 @@ impl Host {
                 Ok(None) => self.app.note("There is no picture on the clipboard."),
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
+            Ask::PasteWords => match system.words() {
+                Ok(words) => self.pasted(&words.unwrap_or_default()),
+                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
+            },
             // A finger's: a desk offers none of them.
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
                 self.app.missing("Reading a deck's code");
             }
             Ask::Companion | Ask::Rotate => {}
+        }
+    }
+
+    /// Words from the clipboard typed where the keys are.
+    pub fn pasted(&mut self, words: &str) {
+        for part in pasting(words, self.shell.many_lines() && !self.app.covered()) {
+            self.dispatch(part.input());
         }
     }
 

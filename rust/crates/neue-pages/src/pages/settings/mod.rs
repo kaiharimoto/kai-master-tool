@@ -20,7 +20,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::cursor;
 use crate::desk::{Button, Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{App, Bar, Claim, Drawn, Page, PageId, Room, bring};
+use crate::shell::{App, Bar, Claim, Drawn, Field, Page, PageId, Room, bring};
 
 /// The search's field; what is done from the navigator; and what its results and its topics are called, by their place.
 const FIND: &str = "settings:find";
@@ -328,6 +328,10 @@ impl Page for Settings {
 
     fn many_lines(&self) -> bool {
         self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {

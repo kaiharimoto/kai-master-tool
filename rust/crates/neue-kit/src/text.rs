@@ -155,12 +155,35 @@ pub struct Words {
     pub composing: Option<(usize, usize)>,
     /// Where the caret stands, as a byte offset into the text, and its colour, while a field has the keys.
     pub caret: Option<(usize, Color)>,
+    /// The part that is chosen, as byte offsets, and the colour behind it.
+    pub chosen: Option<((usize, usize), Color)>,
     /// Whether they are a one-line field's own, which stands a little taller while it is empty ([`Words::tall`]).
     pub field: bool,
 }
 
 /// How wide the caret is, in dp (Compose's `DefaultCursorThickness`).
-const CARET: f32 = 2.0;
+pub(crate) const CARET: f32 = 2.0;
+
+/// Where a field's caret is, and where what is chosen of it began: byte offsets into its text, the same while nothing is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Caret {
+    /// The caret.
+    pub at: usize,
+    /// Where the choosing began.
+    pub from: usize,
+}
+
+impl Caret {
+    /// A caret at `at` with nothing chosen.
+    pub fn at(at: usize) -> Self {
+        Caret { at, from: at }
+    }
+
+    /// What is chosen, its start first; none while nothing is.
+    pub fn chosen(self) -> Option<(usize, usize)> {
+        (self.at != self.from).then(|| (self.at.min(self.from), self.at.max(self.from)))
+    }
+}
 
 /// A text's UTF-16 units before the byte `at`, which is what `SkParagraph` counts in.
 fn units_before(text: &str, at: usize) -> usize {
@@ -204,6 +227,14 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
     // A caret at the end of a full line stays inside the field (`BasicTextField` keeps it whole).
     let most = (paragraph.max_width() - thick).max(0.0);
     Some(([place[0].min(most), place[1], place[2], place[3]], colour))
+}
+
+/// Where the part of `words` that is chosen stands in `paragraph`, from its top left, and the colour behind it.
+pub fn chosen(words: &Words, paragraph: &Paragraph) -> Option<(Vec<[f32; 4]>, Color)> {
+    let ((from, to), colour) = words.chosen.filter(|((from, to), _)| from < to)?;
+    let range = units_before(&words.text, from)..units_before(&words.text, to);
+    let boxes = paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
+    Some((boxes.iter().map(|b| [b.rect.left, b.rect.top, b.rect.width(), b.rect.height()]).collect(), colour))
 }
 
 /// How much taller than its role's line Compose draws the line of a one-line field with nothing in it: 21 pixels for 20, 43
@@ -375,6 +406,7 @@ mod tests {
                 max_lines: None,
                 composing: None,
                 caret: Some((at, Color::BLACK)),
+                chosen: None,
                 field: true,
             };
             let mut paragraph = words.paragraph();
@@ -408,6 +440,7 @@ mod tests {
             max_lines: None,
             composing: None,
             caret: None,
+            chosen: None,
             field: false,
         };
         // Skiko 0.144.6's own baselines (`alphabeticBaseline`), at 1, 2, 2.625 and 3 pixels a dp.
@@ -448,6 +481,7 @@ mod tests {
                 max_lines: None,
                 composing: None,
                 caret: None,
+                chosen: None,
                 field,
             };
             let mut paragraph = words.paragraph();
@@ -497,6 +531,7 @@ mod tests {
                 max_lines: None,
                 composing: None,
                 caret: None,
+                chosen: None,
                 field: false,
             };
             let mut paragraph = words.paragraph();

@@ -129,6 +129,10 @@ impl Shell {
             outcome.handled = true;
             return outcome;
         }
+        if let Some(chosen) = self.drag_field(app, drawn, at) {
+            outcome.with(chosen);
+            return outcome;
+        }
         outcome.redraw |= self.point(app, drawn);
         let over = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         if let Some(row) = over.and_then(|press| press.name.strip_prefix(palette::ROW)?.parse::<usize>().ok())
@@ -252,6 +256,12 @@ impl Shell {
         } else if button == Button::Primary && press.name.starts_with(GRIP) {
             self.hands.grip = Some(press.name.clone());
             outcome.with(self.grip(app, drawn, |to| Grip::Down(0, to(at))));
+        } else if button == Button::Primary && press.text && !press.off {
+            // A field takes the keys as it is pressed, and the caret goes where the press is.
+            let name = press.name.clone();
+            let before = if shift { self.caret_of(app, drawn, &name) } else { None };
+            outcome.with(self.choose(app, drawn, &name));
+            self.press_field(app, drawn, (&name, at, time), before);
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
         }
@@ -282,6 +292,9 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if button == Button::Primary && self.release_field() {
+            return Outcome::taken();
+        }
         if std::mem::take(&mut self.hands.page) {
             return self.shown_mut().input(app, drawn, Input::Released(at.0, at.1, button), time);
         }

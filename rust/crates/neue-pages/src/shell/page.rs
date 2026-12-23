@@ -7,6 +7,7 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::{Node, Placed};
 
 use super::app::App;
+use super::field::Field;
 use super::menu::Row;
 use super::palette::Command;
 use crate::desk::{Input, Outcome};
@@ -255,6 +256,12 @@ pub trait Page {
     /// first input after it is followed by the tick that is owed.
     fn ambient(&self, _app: &App) -> Option<i64> {
         None
+    }
+
+    /// Hands its field that has the keys to `change`, which moves the caret in it or chooses some of its words, and never changes
+    /// them: what does is typed, or a key. Whether one has them.
+    fn edits(&mut self, _app: &mut App, _change: &mut dyn FnMut(&mut Field)) -> bool {
+        false
     }
 
     /// What its field that has the keys says; none while none has them, and its unmodified keys are then its own.

@@ -10,6 +10,7 @@ mod app;
 mod bar;
 mod commands;
 mod dialog;
+mod editing;
 mod field;
 mod help;
 mod keys;
@@ -35,6 +36,7 @@ pub use ambient::Ambient;
 pub(crate) use app::not_here;
 pub use app::{App, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
+pub use editing::pasting;
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
 pub use notes::{Note, Notes};
@@ -85,6 +87,8 @@ pub struct Shell {
     hands: Hands,
     /// Where the caret last stood in each box that scrolls round its field, so only one that moved is followed.
     caret: Vec<CaretIn>,
+    /// The last press in a field.
+    pressing: Option<editing::Pressing>,
     /// The field last brought into sight, and how much of the window the soft keyboard had then.
     followed: Option<(String, i32)>,
 }
@@ -107,6 +111,7 @@ impl Shell {
             echo: ActionEcho::new(),
             hands: Hands::default(),
             caret: Vec::new(),
+            pressing: None,
             followed: None,
         }
     }
