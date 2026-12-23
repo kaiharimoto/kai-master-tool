@@ -7,6 +7,8 @@
 //!
 //! Parity lanes: `mapper-run`, `mapper-library`.
 
+use crate::kotlinx::{self, Config, Failure};
+use crate::kotlinx_class;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::kotlin;
@@ -20,46 +22,50 @@ use super::map_work::MapEnd;
 /// `BoardLibrary.LINES`: lines kept a board.
 pub const LINES: usize = 3;
 
-/// `BoardEntry`: one board of the library.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BoardEntry {
-    /// `key`.
-    pub key: String,
-    /// `cards`.
-    pub cards: BoardCards,
-    /// `traits`.
-    pub traits: BoardTraits,
-    /// `lines`: the cheapest found to it, cheapest first.
-    pub lines: Vec<MapLine>,
-    /// `starters`: every starting hand found to reach it, smallest first.
-    pub starters: Vec<Vec<i32>>,
-    /// `found`.
-    pub found: i64,
-    /// `run`.
-    pub run: i32,
-    /// `stale`: the deck changed and no run since has reached it again.
-    pub stale: bool,
+kotlinx_class! {
+    /// `BoardEntry`: one board of the library.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct BoardEntry {
+        /// `key`.
+        "key" => pub key: String,
+        /// `cards`.
+        "cards" => pub cards: BoardCards,
+        /// `traits`.
+        "traits" => pub traits: BoardTraits,
+        /// `lines`: the cheapest found to it, cheapest first.
+        "lines" => pub lines: Vec<MapLine> = Vec::new(),
+        /// `starters`: every starting hand found to reach it, smallest first.
+        "starters" => pub starters: Vec<Vec<i32>> = Vec::new(),
+        /// `found`.
+        "found" => pub found: i64 = 0,
+        /// `run`.
+        "run" => pub run: i32 = 0,
+        /// `stale`: the deck changed and no run since has reached it again.
+        "stale" => pub stale: bool = false,
+    }
 }
 
-/// `BoardLibrary`: a deck's library, with the deck's and the scripts' prints when last run.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BoardLibrary {
-    /// `version`.
-    pub version: i32,
-    /// `deckId`.
-    pub deck_id: String,
-    /// `deck`.
-    pub deck: String,
-    /// `library`.
-    pub library: String,
-    /// `first`.
-    pub first: bool,
-    /// `boards`.
-    pub boards: Vec<BoardEntry>,
-    /// `runs`.
-    pub runs: i32,
-    /// `keys`: the key version its boards are keyed by.
-    pub keys: i32,
+kotlinx_class! {
+    /// `BoardLibrary`: a deck's library, with the deck's and the scripts' prints when last run.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct BoardLibrary {
+        /// `version`.
+        "version" => pub version: i32 = 1,
+        /// `deckId`.
+        "deckId" => pub deck_id: String = String::new(),
+        /// `deck`.
+        "deck" => pub deck: String = String::new(),
+        /// `library`.
+        "library" => pub library: String = String::new(),
+        /// `first`.
+        "first" => pub first: bool = true,
+        /// `boards`.
+        "boards" => pub boards: Vec<BoardEntry> = Vec::new(),
+        /// `runs`.
+        "runs" => pub runs: i32 = 0,
+        /// `keys`: the key version its boards are keyed by.
+        "keys" always => pub keys: i32 = board_read::VERSION,
+    }
 }
 
 impl Default for BoardLibrary {
@@ -350,6 +356,15 @@ impl BoardLibrary {
         Self { boards: out.sorted(), runs: self.runs.max(o.runs), ..self.clone() }
     }
 
+    /// `encode()`.
+    ///
+    /// # Errors
+    ///
+    /// None in practice: it holds whole numbers and words.
+    pub fn encode(&self) -> Result<String, Failure> {
+        kotlinx::encode(self, &JSON)
+    }
+
     /// `rekeyed()`: keyed by the current key version, two boards that now share a key merged.
     #[must_use]
     pub fn rekeyed(&self) -> Self {
@@ -379,6 +394,15 @@ impl BoardLibrary {
         }
         Self { boards: out.sorted(), keys: board_read::VERSION, ..self.clone() }
     }
+}
+
+const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
+
+/// `BoardLibrary.decode(text)`: none for a file that does not read, never an empty library, so nothing is written over what
+/// could not be read. One keyed by another key version is keyed again.
+#[must_use]
+pub fn decode(text: &str) -> Option<BoardLibrary> {
+    kotlinx::decode::<BoardLibrary>(text, &JSON).ok().map(|l| l.rekeyed())
 }
 
 /// What a library's boards are measured by as a map's are admitted: the boards it holds, and for each field what its

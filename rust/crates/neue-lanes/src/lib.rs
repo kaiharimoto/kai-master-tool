@@ -37,6 +37,7 @@ mod duel_net;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
+mod duel_stores;
 mod duel_table;
 mod duel_tables;
 mod duel_talk;
@@ -337,6 +338,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "search-value", at_least: 88, answer: duel_search::search_value },
     LaneRunner { name: "search-versions", at_least: 34, answer: duel_search::search_versions },
     LaneRunner { name: "search-words", at_least: 17, answer: duel_search::search_words },
+    LaneRunner { name: "duel-stores", at_least: 60, answer: duel_stores::duel_stores },
     LaneRunner { name: "table-cue", at_least: 163, answer: duel_search::table_cues },
     LaneRunner { name: "search-worlds", at_least: 148, answer: duel_search::search_worlds },
     LaneRunner { name: "decks", at_least: 6, answer: runners::decks },

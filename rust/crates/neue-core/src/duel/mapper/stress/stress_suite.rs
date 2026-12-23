@@ -3,24 +3,29 @@
 //!
 //! Parity lane: `mapper-stress`.
 
+use crate::kotlinx::{self, Config, Failure};
+use crate::kotlinx_class;
+
 /// `StressSet.PERSON`.
 pub const PERSON: &str = "person";
 /// `StressSet.AI`.
 pub const AI: &str = "ai";
 
-/// `StressSet`: one set of interruptions held by the other seat, its cards sorted.
-#[derive(Debug, Clone, PartialEq)]
-pub struct StressSet {
-    /// `cards`.
-    pub cards: Vec<i32>,
-    /// `by`.
-    pub by: String,
-    /// `why`.
-    pub why: String,
-    /// `share`: how much of the field plays it.
-    pub share: Option<f64>,
-    /// `at`.
-    pub at: i64,
+kotlinx_class! {
+    /// `StressSet`: one set of interruptions held by the other seat, its cards sorted.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct StressSet {
+        /// `cards`.
+        "cards" => pub cards: Vec<i32>,
+        /// `by`.
+        "by" => pub by: String = PERSON.to_string(),
+        /// `why`.
+        "why" => pub why: String = String::new(),
+        /// `share`: how much of the field plays it.
+        "share" => pub share: Option<f64> = None,
+        /// `at`.
+        "at" => pub at: i64 = 0,
+    }
 }
 
 impl StressSet {
@@ -37,14 +42,41 @@ impl StressSet {
     }
 }
 
-/// `StressSuite`: a deck's suite.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct StressSuite {
-    /// `sets`.
-    pub sets: Vec<StressSet>,
+kotlinx_class! {
+    /// `StressSuite`: a deck's suite.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct StressSuite {
+        /// `version`.
+        "version" => pub version: i32 = 1,
+        /// `sets`.
+        "sets" => pub sets: Vec<StressSet> = Vec::new(),
+    }
+}
+
+impl Default for StressSuite {
+    fn default() -> Self {
+        Self { version: 1, sets: Vec::new() }
+    }
+}
+
+const JSON: Config = Config { ignore_unknown_keys: true, pretty_print: true, ..Config::DEFAULT };
+
+/// `StressSuite.decode(text)`: none for a file that does not read.
+#[must_use]
+pub fn decode(text: &str) -> Option<StressSuite> {
+    kotlinx::decode(text, &JSON).ok()
 }
 
 impl StressSuite {
+    /// `encode()`.
+    ///
+    /// # Errors
+    ///
+    /// A share that is no finite number.
+    pub fn encode(&self) -> Result<String, Failure> {
+        kotlinx::encode(self, &JSON)
+    }
+
     /// `byKey(key)`.
     #[must_use]
     pub fn by_key(&self, key: &str) -> Option<&StressSet> {
@@ -65,13 +97,13 @@ impl StressSuite {
             v.push(s);
             v
         };
-        Self { sets }
+        Self { sets, ..self.clone() }
     }
 
     /// `remove(key)`.
     #[must_use]
     pub fn remove(&self, key: &str) -> Self {
-        Self { sets: self.sets.iter().filter(|s| s.key() != key).cloned().collect() }
+        Self { sets: self.sets.iter().filter(|s| s.key() != key).cloned().collect(), ..self.clone() }
     }
 }
 

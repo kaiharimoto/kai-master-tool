@@ -556,6 +556,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/board_library.rs", "board_library"),
     ("duel/mapper/board_library.rs", "BoardLibrary"),
     ("duel/mapper/board_library.rs", "BoardEntry"),
+    ("duel/search/ladder/ladder.rs", "ladder"),
     ("duel/mapper/board_query.rs", "board_query"),
     ("duel/mapper/board_query.rs", "pareto"),
     ("duel/mapper/board_query.rs", "BoardPreset"),

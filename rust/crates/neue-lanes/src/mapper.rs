@@ -1441,7 +1441,9 @@ fn hold_of(kit: &GoldfishKit, against: Option<&Value>) -> Option<FieldHold> {
         .collect();
     sets.push(StressSet::new(vec![fx_ref::ECHO, 900_000_047]));
     let veil = 900_000_052;
-    FieldHold::of(&StressSuite { sets }, &|c| kit.book.has(c), &move |c| if c == veil { Some(2.0) } else { None })
+    FieldHold::of(&StressSuite { sets, ..StressSuite::default() }, &|c| kit.book.has(c), &move |c| {
+        if c == veil { Some(2.0) } else { None }
+    })
 }
 
 fn never() -> Rc<dyn Fn() -> bool> {
@@ -1826,7 +1828,7 @@ fn run_of(v: &Value) -> MapperRun {
                 cards: ints(p, "cards"),
                 fodder: Vec::new(),
                 hands: int(p, "hands"),
-                ends: ints(p, "ends").iter().map(|e| usize::try_from(*e).expect("an index")).collect(),
+                ends: ints(p, "ends"),
                 complete: flag(p, "complete"),
                 moves: int(p, "moves"),
             })
