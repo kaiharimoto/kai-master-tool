@@ -74,9 +74,10 @@ fn mode_words(mode: &str) -> &str {
     }
 }
 
-/// The app's short date and time, `3 Oct, 23:46`: Kotlin's in the system's own time zone, here in UTC, as every other is.
-fn when(at: i64) -> String {
+/// The app's short date and time where the device is, `3 Oct, 23:46`: `zone` says how far that is ahead of UTC at a moment.
+fn when(at: i64, zone: fn(i64) -> i64) -> String {
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let at = at.saturating_add(zone(at));
     let (_, month, day) = library::civil(at.div_euclid(86_400_000));
     let minutes = at.rem_euclid(86_400_000) / 60_000;
     let month = usize::try_from(month - 1).ok().and_then(|at| MONTHS.get(at)).copied().unwrap_or_default();
@@ -159,7 +160,7 @@ impl Line<'_> {
         let of = Stratum::ENTRIES.into_iter().find(|of| of.name() == t.stratum);
         let given = verdict(&t.kind, t.given(), self.alone);
         let mut head = vec![
-            kit.label(&if t.at > 0 { when(t.at) } else { String::new() }, true),
+            kit.label(&if t.at > 0 { when(t.at, self.app.zone) } else { String::new() }, true),
             self.words(of.map_or(t.stratum.as_str(), |of| words::stratum(of)), true, 1),
             kit.label(&given, false).weighted(1.0, true),
         ];
@@ -320,9 +321,15 @@ mod tests {
 
     #[test]
     fn a_moment_is_said_as_a_short_date_and_a_time() {
-        assert_eq!(when(1_797_975_000_000), "22 Dec, 21:30");
-        assert_eq!(when(0), "1 Jan, 00:00");
-        assert_eq!(when(1_788_220_799_000), "31 Aug, 23:59");
+        assert_eq!(when(1_797_975_000_000, |_| 0), "22 Dec, 21:30");
+        assert_eq!(when(0, |_| 0), "1 Jan, 00:00");
+        assert_eq!(when(1_788_220_799_000, |_| 0), "31 Aug, 23:59");
+        // Ahead of it the next day, behind it the one before, and as the moment itself has it.
+        assert_eq!(when(1_797_975_000_000, |_| 19_800_000), "23 Dec, 03:00");
+        assert_eq!(when(0, |_| -18_000_000), "31 Dec, 19:00");
+        let summer = |at| if at < 1_792_890_000_000 { 7_200_000 } else { 3_600_000 };
+        assert_eq!(when(1_792_889_999_000, summer), "25 Oct, 02:59");
+        assert_eq!(when(1_792_890_000_000, summer), "25 Oct, 02:00");
     }
 
     #[test]
