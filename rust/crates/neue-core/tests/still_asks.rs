@@ -21,12 +21,12 @@ fn a_record_asks_what_the_line_it_is_held_to_leaves() {
     assert_eq!(of(1, 0), said("Win 5 of the 6 left for Top 8"));
     assert_eq!(of(0, 1), said("Win all 6 left for Top 8"));
     assert_eq!(of(4, 2), said("Win the last round, and tie-breakers decide Top 8"));
-    assert_eq!(of(3, 2), said("Win all 2 left, and tie-breakers decide Top 8"));
+    assert_eq!(of(3, 2), said("Win both rounds left, and tie-breakers decide Top 8"));
     assert_eq!(of(5, 1), said("Win the last round for Top 8"));
-    assert_eq!(of(6, 0), said("This record makes Top 8 already"));
-    assert_eq!(of(6, 1), said("This record makes Top 8 already"));
+    assert_eq!(of(6, 0), said("This record should make Top 8"));
+    assert_eq!(of(6, 1), said("This record should make Top 8"));
     assert_eq!(of(5, 2), said("Tie-breakers decide whether this record makes Top 8"));
-    assert_eq!(of(2, 3), said("This record is short of Top 8"));
+    assert_eq!(of(2, 3), said("Play on, though this record will probably miss Top 8"));
     assert_eq!(of(6, 2), None, "a round of the cut is no round of the Swiss");
 }
 
@@ -47,6 +47,8 @@ fn what_is_asked_can_be_won_and_is_enough() {
                 let left = s.rounds - won - not_won;
                 let needs = if asks.starts_with("Win all") {
                     left
+                } else if asks.starts_with("Win both") {
+                    2
                 } else if asks.starts_with("Win the last") {
                     1
                 } else if let Some(rest) = asks.strip_prefix("Win ") {
@@ -57,7 +59,7 @@ fn what_is_asked_can_be_won_and_is_enough() {
                 assert!(needs <= left && needs >= 0, "{players}: {won}-{not_won}: {asks}");
                 if needs > 0 {
                     let after = still_asks::of(s, players, won + needs, not_won + left - needs).expect("an end");
-                    assert!(!after.contains("short"), "{players}: {won}-{not_won}: {asks}, then {after}");
+                    assert!(!after.contains("miss"), "{players}: {won}-{not_won}: {asks}, then {after}");
                 }
             }
         }

@@ -166,7 +166,7 @@ fn the_record_says_what_it_still_asks() {
     window.click("prep:round:4");
     says(&window, "Win all 3 left, and tie-breakers decide Top 8, a draw counted as a loss.");
     window.click("prep:round:2");
-    says(&window, "This record is short of Top 8, a draw counted as a loss.");
+    says(&window, "Play on, though this record will probably miss Top 8, a draw counted as a loss.");
     let mut doc = doc(&window);
     doc.games.clear();
     window.prepare(doc);
