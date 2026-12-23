@@ -128,8 +128,10 @@ tile and by Siding. With that and its test it has held up.
 use that cannot apply loses its line (Level 4 then Spell: no cards, and nothing says why); on an upright phone the line pressed can
 leave the box as the one open above it folds. Then: those two again, and mistakes of my own.
 
-**Pair B, `improve/phone-split` on `6adf32c5`**: read, right in design. Trying whether the pool moves under a thumb that adds cards when the
-deck starts a new row, since each further tap in place adds another copy.
+**Pair B, `improve/phone-split`, round 1 on `6adf32c5`**: right in design. One fault asked to be mended: the pool drops by a row each time the
+deck starts one, so on the tall phone two double-taps in one place, 0.7 s apart, add nothing the second time at 10, 20 and 30 cards,
+and another card at 40. Then: the same tries again.
 
-**Next**: finish `phone-split`; `filters` again when mended; 21's parts 2 and 3; then entry 8. Stop Gradle's daemon (8 GB) before a
-cargo build here: the two together run out of memory.
+**Next**: whichever comes first of `filters`, `phone-split` and `one-opponent` mended, 21's parts 2 and 3, and the two cases of R6.8a; else
+entry 8, measured on a made-up guide of a real size: how many findings a reader would call right. Stop Gradle's daemon (8 GB)
+before a cargo build here: the two together run out of memory.
