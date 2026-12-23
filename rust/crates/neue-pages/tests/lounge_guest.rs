@@ -6,6 +6,7 @@
 mod common;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 use common::hands::Hands;
@@ -33,7 +34,6 @@ struct Browser {
     let_in: bool,
     /// The number of its socket, and what comes on it.
     socket: Option<(u64, Receiver<Option<String>>)>,
-    sockets: u64,
     /// Everything asked of it that this test may want to know.
     asked: Vec<Asks>,
     waits: Vec<i64>,
@@ -51,7 +51,7 @@ impl Browser {
         let let_in = kept.contains_key(TOKEN);
         let door = door.clone();
         let (asked, waits) = (Vec::new(), Vec::new());
-        Browser { hands, door, kept, let_in, socket: None, sockets: 100, asked, waits, reaches: true }
+        Browser { hands, door, kept, let_in, socket: None, asked, waits, reaches: true }
     }
 
     fn told(&mut self, answer: Answer) {
@@ -92,10 +92,12 @@ impl Browser {
             }
             Asks::Cards => self.told(Answer::Cards(Some(self.door.house().cards().1.to_vec()))),
             Asks::Open if self.reaches => {
-                self.sockets += 1;
+                // No two browsers' connections are one.
+                static SOCKETS: AtomicU64 = AtomicU64::new(100);
+                let id = SOCKETS.fetch_add(1, Ordering::SeqCst);
                 let (tells, heard) = channel();
-                self.door.house().opened(self.sockets, Box::new(move |text| drop(tells.send(text))));
-                self.socket = Some((self.sockets, heard));
+                self.door.house().opened(id, Box::new(move |text| drop(tells.send(text))));
+                self.socket = Some((id, heard));
                 self.told(Answer::Opened);
             }
             Asks::Open => self.told(Answer::Closed),
@@ -439,11 +441,18 @@ fn a_deck_is_built_checked_and_kept() {
 
 #[test]
 fn a_watcher_chooses_whose_hands_and_it_is_kept() {
-    let (mut t, door, _b, ash) = dealt(DESK);
+    let (mut t, door, mut b, ash) = dealt(DESK);
     let mut w = come_in_as(&mut t, &door, "Kim");
     w.click("lounge:go:0");
     w.runs(&mut t);
-    drop(ash);
+    // What the players ask each other is nothing to a watcher.
+    roll(&mut t, &mut b, &ash);
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.hands.dispatch(Input::Key("z", true, false, false));
+    b.runs(&mut t);
+    assert_eq!(ash.update().take_back_from, Some(1), "it was asked");
+    w.runs(&mut t);
+    assert!(!w.says("asks to take back"), "{:?}", w.said());
     assert!(w.duels().watching() && w.screen() == Screen::Table, "{:?}", w.said());
     assert!(w.has("guest:sight:0") && !w.has("guest:concede"), "{:?}", w.said());
     w.click("guest:sight:2");
@@ -480,8 +489,9 @@ fn a_phone_has_the_table_and_its_log() {
     b.click("duel:net:allow");
     b.runs(&mut t);
     assert_eq!(drawn(&b), was);
+    b.click("guest:concede");
     b.click("guest:log");
-    assert!(b.duels().drawer.is_some());
+    assert!(b.duels().drawer.is_some() && !b.says("Concede the duel?"));
     b.click("guest:screen:0");
     assert_eq!(b.screen(), Screen::Lobby);
     b.click("guest:screen:2");
