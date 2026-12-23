@@ -780,6 +780,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-records",
         file: RESULTS,
+        from: "ledger::fingerprint(&deck(&h.main, &h.extra), cards)",
+        to: "ledger::fingerprint(&deck(&h.main, &h.extra), None)",
+        what: "a deck printed by its printings",
+    },
+    Mutant {
+        lane: "duel-records",
+        file: RESULTS,
         from: "filter(|e| e.seat.is_some() && !DuelGame::is_talk(&e.action))",
         to: "filter(|e| e.seat.is_some())",
         what: "words counted as moves",

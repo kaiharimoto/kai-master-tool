@@ -33,6 +33,7 @@ use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::state::{DuelState, ResponseWindow};
 use neue_core::json::{Element, Object, to_text};
+use neue_core::model::card::{Card, CardId};
 use serde_json::{Map, Value, json};
 
 use crate::duel::{field, int, read, record_text, sha, text, text_of};
@@ -919,10 +920,15 @@ fn recorded(input: &Value) -> Value {
     let mut records: Vec<Value> = ways
         .iter()
         .enumerate()
-        .map(|(i, w)| json!(duel_results::of(w, 50, "r", i > 0, None).as_ref().map(duel_results::encode)))
+        .map(|(i, w)| json!(duel_results::of(w, 50, "r", i > 0, None, None).as_ref().map(duel_results::encode)))
         .collect();
-    let limit = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")));
+    let limit = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")), None);
     records.push(json!(limit.as_ref().map(duel_results::encode)));
+    // A made-up index: two passcodes to a card, and every third in it nowhere.
+    let codes = g.header.seats.iter().flat_map(|seat| seat.main.iter().chain(&seat.extra)).filter(|c| *c % 3 != 0);
+    let printed: HashMap<i32, Card> = codes.map(|c| (*c, Card { id: CardId(c - c % 2), ..Card::default() })).collect();
+    let printing = |id: CardId| printed.get(&id.0);
+    let by_card = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")), Some(&printing));
     let mut practice = Vec::new();
     for w in &ways {
         for me in [0, 1] {
@@ -960,6 +966,7 @@ fn recorded(input: &Value) -> Value {
         "hands": Vec::from([0, 1, 2].map(|s| duel_results::opening_hand(&g, s).unwrap_or_default())),
         "rounds": duel_results::rounds(g.played()),
         "records": packed(records),
+        "byCard": by_card.map_or_else(Vec::new, |r| r.seats.iter().map(|x| or_null(x.deck_print.as_ref())).collect::<Vec<_>>()),
         "practice": practice,
     })
 }

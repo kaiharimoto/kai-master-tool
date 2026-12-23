@@ -14,7 +14,7 @@ use crate::duel::state::DuelState;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Map};
 use crate::kotlinx_class;
-use crate::model::card::CardId;
+use crate::model::card::{Card, CardId};
 use crate::model::deck::Deck;
 
 /// `DuelResult.VERSION`.
@@ -263,14 +263,15 @@ fn size(n: usize) -> i32 {
 }
 
 /// `of(game, ended, id, whatIf, end)`: a finished duel's record; none while it is still being played. `end` is how it
-/// ended where the table does not say so.
+/// ended where the table does not say so, and `cards` reads a printing as its card for each seat's deck print.
 #[must_use]
-pub fn of(
+pub fn of<'a>(
     game: &DuelGame,
     ended: i64,
     id: &str,
     what_if: bool,
     end: Option<(Option<i32>, &str)>,
+    cards: Option<&dyn Fn(CardId) -> Option<&'a Card>>,
 ) -> Option<DuelResult> {
     let s = &game.state;
     let (winner, how) = ending(s).or(end)?;
@@ -306,7 +307,7 @@ pub fn of(
                 model: None,
                 deck_print: h
                     .filter(|h| !h.main.is_empty())
-                    .map(|h| ledger::fingerprint(&deck(&h.main, &h.extra), None)),
+                    .map(|h| ledger::fingerprint(&deck(&h.main, &h.extra), cards)),
                 no_brain: false,
             }
         })
@@ -391,7 +392,7 @@ pub fn ai_vs_ai(
     end: Option<(Option<i32>, &str)>,
     said: Option<&str>,
 ) -> Option<DuelResult> {
-    let mut r = of(game, ended, id, false, end)?;
+    let mut r = of(game, ended, id, false, end, None)?;
     for (seat, e) in r.seats.iter_mut().zip(engines) {
         seat.connection = Some(e.connection.clone());
         seat.model = Some(e.model.clone());

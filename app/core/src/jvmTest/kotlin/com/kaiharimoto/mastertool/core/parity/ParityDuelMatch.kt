@@ -51,6 +51,8 @@ import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResultCodec
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -734,6 +736,10 @@ internal object ParityDuelMatch {
 
     // ---- duel-records -----------------------------------------------------------------------------------------------
 
+    /** A made-up index: two passcodes to a card, and every third in it nowhere. */
+    private fun printing(id: CardId): Card? =
+        if (id.value % 3 == 0) null else Card(id = CardId(id.value - id.value % 2), name = "Made-up", type = "Effect Monster", frameType = "effect")
+
     private fun records(): ParityLane = ParityLane(
         "duel-records",
         "DuelResults.of, ending, firstSeat, openingHand, rounds, practice, lounge, aiVsAi, player, matchWords, aiAgainst, cells, words, summary; DuelResult.player, ResultSeat.engine, AiPlay.clean",
@@ -747,6 +753,7 @@ internal object ParityDuelMatch {
                 add(ParityCase("a duel's record: $name", buildJsonObject { put("op", "of"); put("record", text) }, buildJsonObject {
                     put("ends", T.words(ways.map { "${DuelResults.ending(it.state)}" })); put("first", DuelResults.firstSeat(g.header, s)); put("hands", JsonArray((0..2).map { T.ints(DuelResults.openingHand(g, it)) })); put("rounds", JsonArray(DuelResults.rounds(g.played).map { T.ints(it) }))
                     put("records", W.packed(ways.map { w -> W.text(DuelResults.of(w, 50L, "r", whatIf = w !== g)?.let(DuelResultCodec::encode)) } + W.text(DuelResults.of(g, 50L, end = null to "limit")?.let(DuelResultCodec::encode))))
+                    put("byCard", T.words(DuelResults.of(g, 50L, end = null to "limit", cards = ::printing)?.seats.orEmpty().map { it.deckPrint.toString() }))
                     put("practice", JsonArray(ways.flatMap { w -> (0..1).map { me -> W.text(DuelResults.practice(w, me, "p", 9L, "opp", "Opponent", "deck".takeIf { me == 0 }, "a note", "print", "somewhere".takeIf { me == 1 })?.let { t -> "${t.turn} ${t.result} ${t.deckId} ${t.opponent} ${t.opponentName} ${t.note} ${t.deckPrint} ${t.source} ${t.id} ${t.at} ${t.game}" }) } }))
                 }))
             }
