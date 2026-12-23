@@ -397,7 +397,14 @@ impl Prep {
         self.odds.of(self.odds_key(app, id, web, event, version), || {
             let games = self.ledger(app, id, web).of_version(version);
             let entries = web.map(|w| w.entries.as_slice()).unwrap_or_default();
-            event_odds::read(&games, entries, event, id, deck.map(|d| d.entry.name.as_str()), DRAWS)
+            let mut read = event_odds::read(&games, entries, event, id, deck.map(|d| d.entry.name.as_str()), DRAWS);
+            // A deck no game was played against is known to the games by its id alone: it is said by its name.
+            if let Some(step) = read.next.as_mut().filter(|step| step.name == step.opponent)
+                && let Some(deck) = app.held::<Webs>().and_then(|webs| webs.deck(&step.opponent))
+            {
+                step.name.clone_from(&deck.entry.name);
+            }
+            read
         })
     }
 

@@ -3,7 +3,11 @@
 **The goal in a player's words:** "I have a regional in three weeks. About a quarter of the room will be on one deck and some
 on two others. What are my chances, and what should I practise?"
 
-Walked in Neue 1.3.0 for Linux at 1600 by 1000, and on the phone preview.
+Walked in Neue 1.3.0 for Linux at 1600 by 1000 by me and by one stranger, and seen by me on the phone preview. The stranger
+was an agent that saw only the window; the text its session starts with had named the app and its assistant.
+
+**The stranger got through in sixty-six actions, and said they would have quit half way.** They found one trick for themselves:
+they saved three empty decks named for what they expected, and put those in the field.
 
 ## The steps today
 
@@ -38,40 +42,35 @@ be done at all.
 | I | The day's checklist is worded On and Off: "Photo ID. Off." | Small |
 | J | On the phone, "the share no deck of the web stands for, and your match win against it" is cut in the middle | Small |
 
-## The least change
+## The change
 
-1. **The field is written where the event is.** Under Players, one line a deck: its name, its share, and what is known of it.
-   The last line is always empty and waiting.
+**Built in Rust on this branch.** The stranger's trick showed that nothing stored has to change: a deck with no cards already
+stands in a field, with its share and its games.
 
-```
-The field                                              40% still open
+1. **The field is written on Plan, a deck a line**: a name, Enter, its share, Enter, and on to the next. The page says how much
+   of the room is still unsaid. A line says "name only" or "with its list". A name can be taken out again with its `×`. A deck
+   that has its list can only be removed on Format, since that deletes it.
+2. **The first name begins the field**, kept on Format under the event's name. "Kept on Format as" is shown only to someone who
+   has a field there.
+3. **Siding lists the event's field** for the deck taken to the event.
+4. "Practise next" says a deck by its name. In 1.3.0 a deck with no games yet is said by a long code.
+5. The example for "Decklist due" is a form of words, the checklist says Done and To do, and Format says "Press Mine".
+6. **The Decklist page says when the deck is not legal on the day**, and says it again when the sheet is made. In 1.3.0 only Plan
+   says so, and the stranger printed a judge's list with a Forbidden card on it.
+7. A round or a game taken out can be put back from its note.
 
-Made-up Herons            25%     list, 14 games
-Made-up Kettles           20%     name only
-Made-up Anchors           15%     3 cards, 2 games
-A deck you expect…         —
+Steps then: title, Prep, New event, its name, its date, and four entries a deck (name, Enter, share, Enter). **Seventeen for
+three decks, on one page.** My first draft said eleven; it did not count Enter.
 
-Take it from recent tournaments…
-```
+Left as designs:
 
-2. **One idea of an opponent.** A name typed here is the same opponent Siding lists and Practice offers. Three cards or a
-   whole list can be added to it later, from any of the three pages. Siding shows the event's opponents for every deck of
-   yours, with an empty plan where there is none, so none of them vanishes.
-3. **The word "web" goes from what a newcomer reads.** Format keeps its page. What it holds is called "a field".
-4. **A share is pressed where it is read**, in the Event table and on the tile.
-5. **Three fields first**: name, date, your deck. The others stand under "More about the event…".
-6. The example for "Decklist due" says "the date on the event's page". The checklist's words are "To do" and "Done".
-
-Steps then: title, Prep, New event, name, date, and two entries a deck. **Eleven for three decks, from forty, on one
-page**, and no decklist needed.
+- An opponent made on Siding by name and three cards joins the field, and is shared by all of your decks.
+- "Web" goes from what a newcomer reads on Format.
+- Shares pressed where they are read, in Format's event table.
+- Three fields first (name, date, your deck), the others under "More about the event…".
+- A round logged can be pressed to mend it. After a loss the page says what record is needed now: at 0–1 it still says
+  "8-0 or better makes Top 8".
+- "Top 8: 0% at this rate" from no games at all is said as "Too early to say".
 
 **For the person who knows the app:** a web made on Format still opens as the event's field, with everything in it. Nothing is
-renamed in what is stored or in a `.ydkw`.
-
-## Where it stands
-
-- **Built in Rust on this branch**: point 6 and D's wording ("Press Mine on the decks you play").
-- Point 4 is small and can be built in Rust now.
-- Points 1 and 2 change what an event's field may hold (a deck with no list), which is stored and synced. They need a
-  design of their own beside Kotlin's documents, after the rewrite.
-- Not yet tried by a stranger. The counts are mine.
+renamed in what is stored or in a `.ydkw`. Siding now lists the event's field for a deck that is in no web, where it listed none.

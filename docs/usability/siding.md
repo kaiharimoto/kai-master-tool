@@ -2,7 +2,8 @@
 
 **The goal in a player's words:** "Work out what I take out and bring in against each deck, and learn it by heart."
 
-Walked in Neue 1.3.0 for Linux by me. It is the best of the preparing pages, and most of it needs nothing.
+Walked in Neue 1.3.0 for Linux by me and by one stranger, who took thirty-one actions for a plan each way and the drill, and
+called the drill "the best part of the program". It is the best of the preparing pages, and most of it needs nothing.
 
 ## The steps today
 
@@ -17,9 +18,9 @@ Walked in Neue 1.3.0 for Linux by me. It is the best of the preparing pages, and
 
 | | What happens | How bad |
 | --- | --- | --- |
-| A | **The deck moves down after the first card**, by the height of the row the card appears in. My second click fell in the wrong place | Slows them, every plan |
+| A | **The deck moves down after the first card**, by the height of the row the card appears in. My second click fell in the wrong place, and so did the stranger's | Slows them, every plan |
 | B | Opponents belong to the deck being sided. Open another deck in the Builder and the page is empty | Reads as lost work |
-| C | The page does not say how to side another of your decks | Slows them |
+| C | The page does not say how to side another of your decks. The stranger found it on the wrong deck and could not change it there | Slows them |
 | D | "15 dead" beside Side Deck coverage, "How they side", and the marks `– – · •` need a second reading | Small |
 | E | Going second starts empty. Most plans share most of their cards with going first | Work done twice |
 | F | A drill needs an event, though it needs nothing from it | Slows them |

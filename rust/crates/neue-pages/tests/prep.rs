@@ -1675,6 +1675,9 @@ fn a_field_is_a_name_and_a_share_a_deck_and_no_list() {
     let webs = window.hands.app.held::<Webs>().expect("Webs");
     assert_eq!(webs.library().webs[0].name, "Made-up City Regional");
     never(&window, "Give the field's decks their shares");
+    // Before any game, what to practise next is said by the deck's name and not by its id.
+    let next = window.said().into_iter().find(|said| said.starts_with("Practise next: ")).expect("a next step");
+    assert!(next.contains("against Made-up "), "{next}");
     write(&mut window, "prep:in:rest", "40");
     says(&window, "the whole room");
 }
