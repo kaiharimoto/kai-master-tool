@@ -366,12 +366,12 @@ impl Webs {
         Ok(())
     }
 
-    /// The field a deck is sided against: the web it is in, else that of the event it is taken to.
+    /// The field a deck is sided against: the web it is in, else that of the event prepared for, whichever of the person's
+    /// decks it is, so that an opponent met with one of them is there with the next.
     pub fn field_of(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
         self.library.web_of(Some(deck)).or_else(|| {
             let event = app.held::<crate::prep::Prep>()?.active()?;
-            let taken = event.deck_id.as_deref() == Some(deck);
-            self.library.by_id(event.web_id.as_deref()).filter(|_| taken)
+            self.library.by_id(event.web_id.as_deref())
         })
     }
 

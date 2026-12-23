@@ -759,9 +759,16 @@ impl<'a> Sheet<'a> {
         let dead = self.model.coverage().dead_copies;
         let dead = if dead > 0 { format!("{dead} dead") } else { String::new() };
         let over = self.px(12.0);
+        // Whose field it is, for a deck that is not itself of it.
+        let whose = match model.web {
+            Some(web) if web.entry(&model.me.entry.id).is_none() && !kotlin::is_blank(&web.name) => {
+                format!("The field of {}", web.name)
+            }
+            _ => "Matchups".to_string(),
+        };
         let mut lines = vec![
             self.row(COVERAGE, "Side Deck coverage", &dead),
-            kit.label("Matchups", false).with(Modifier::Padding(unit, over, 0, unit)),
+            kit.label(&whose, false).with(Modifier::Padding(unit, over, 0, unit)),
         ];
         for o in &model.opponents {
             let (id, name) = (&o.entry.id, &o.entry.name);

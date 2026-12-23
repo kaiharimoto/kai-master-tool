@@ -211,6 +211,33 @@ fn a_deck_in_no_field_keeps_its_own() {
     assert!(!window.has("siding:join"), "there is nowhere to put it");
 }
 
+/// The field of the event prepared for is every deck's of the person's that is in no web, the one taken there or not.
+#[test]
+fn an_event_s_field_is_there_whichever_deck_is_sided() {
+    let mut window = Window::desk(PageId::Format);
+    window.keep("one", "One of mine", &[0, 0, 1], None);
+    window.keep("two", "Another of mine", &[2, 2, 3], None);
+    let web = window.web().id;
+    let event = format!(r#"{{"id":"e","name":"Winter Regional","date":"","deckId":"one","webId":"{web}"}}"#);
+    let doc = format!(r#"{{"events":[{event}],"active":"e"}}"#);
+    window.prepare(neue_core::kotlinx::constant(&doc));
+    side(&mut window, "one");
+    says(&window, "The field of Winter Regional");
+    add(&mut window, "Made-up Lantern");
+    let made = window.ids().last().cloned().expect("a deck");
+    side(&mut window, "two");
+    says(&window, "The field of Winter Regional");
+    window.click(&format!("siding:to:{made}"));
+    says(&window, "vs Made-up Lantern");
+    // A deck of the field says Matchups, as it did; and with no event a loose deck has none again.
+    let first = window.ids()[0].clone();
+    side(&mut window, &first);
+    says(&window, "Matchups");
+    window.prepare(neue_core::kotlinx::constant("{}"));
+    side(&mut window, "two");
+    says(&window, "No matchups yet.");
+}
+
 #[test]
 fn a_share_is_changed_where_it_is_read() {
     let mut window = Window::desk(PageId::Format);

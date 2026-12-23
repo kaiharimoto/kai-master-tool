@@ -33,7 +33,10 @@ tile, a menu and a second menu: **four presses**.
 4. **A share is pressed where it is read**, in Format's event table: the shares open under it. **Two presses, from four.**
 5. A tile, and the event's lines, show the three cards of a deck that has only those; the tile says `Name only` for `0 · 0 · 0`.
 
-A deck with no field keeps its opponents as it does today, and nothing on the page changes for it.
+6. **The field of the event prepared for is every deck's that is in no web**, not only the one taken there. Siding then says
+   "The field of Winter Regional" over the matchups. Before, a second deck still opened on "No matchups yet".
+
+With no event and no web a deck keeps its opponents as it does today, and nothing on the page changes for it.
 
 ## What it touches
 
