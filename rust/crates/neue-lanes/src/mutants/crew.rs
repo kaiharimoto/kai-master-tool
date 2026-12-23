@@ -1371,6 +1371,20 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "crew-review",
+        file: REVIEW_TARGETS,
+        from: "let refused = !outside.is_empty() && NOT_AFTER_OUTSIDE.contains(&tool);",
+        to: "let refused = NOT_AFTER_OUTSIDE.contains(&tool);",
+        what: "a deck kept from a run that read nothing outside",
+    },
+    Mutant {
+        lane: "crew-review",
+        file: REVIEW_TARGETS,
+        from: r#"&["delete_deck", "delete_web", "remove_from_web", "set_setting"]"#,
+        to: r#"&["delete_deck", "delete_web", "remove_from_web"]"#,
+        what: "a setting changed by a run that read outside",
+    },
+    Mutant {
+        lane: "crew-review",
         file: REVIEW,
         from: "if w.kind != BOOK || other.kind != BOOK {",
         to: "if true {",

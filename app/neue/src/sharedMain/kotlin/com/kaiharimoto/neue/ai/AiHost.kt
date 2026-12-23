@@ -381,6 +381,15 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (profile != null && ToolTiers.tiersOf(spec, i).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }) {
             profile.scopeRefusal(scopeTargets(spec.name, i))?.let { return fail(it) }
         }
+        // What can neither wait for a Keep nor be taken back is refused once this task has read outside the app. Read here, before
+        // anyone is asked, and again as the tool is about to run: a read that came in meanwhile counts.
+        suspend fun outsideRefusal(): String? {
+            if (profile == null || spec.name !in ReviewTargets.NOT_AFTER_OUTSIDE) return null
+            val by = agent ?: studyCrew
+            val crew = by?.crew ?: ai.session?.id ?: return null
+            return ReviewTargets.outsideRefusal(spec.name, withContext(Dispatchers.IO) { ai.crews.reviews.outsideOf(crew, by?.task ?: CrewEntry.ROOT) })
+        }
+        outsideRefusal()?.let { return fail(it) }
         if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
         // A schedule shows its own whole card every time (O.2c): never a second, shorter one before it.
         if (policy == TierPrefs.ASK && spec.name !in ScheduleTools.names) {
@@ -396,6 +405,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             }
         }
         // Every handler in turn, the deck's and the app's own first: one list, so a new group is one more line (I.5).
+        outsideRefusal()?.let { return fail(it) }
         beforeRun?.invoke()
         for (handler in handlers) handler(spec.name, i, study)?.let { return Answer(it.content, it.summary, it.isError, it.pictures) }
         return fail("${spec.name} is not in this version of the app yet.")
