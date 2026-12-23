@@ -15,7 +15,7 @@
 | Builder | R7.7c (merged), then R7.11 zen, the foil, screen readers, the builder's last parts; then a group edited on its row | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
 | Builder | R7.3e (merged), then R7.5 the Mapper's page | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
 | Builder | R6.8a the operator's logic (merged), then R7.14 the app's own health | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | R7.8a Chessy's, the face's and sounds' logic | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | R7.8a Chessy's, the face's and sounds' logic (done at `77d8b8fd`, with reviewer B), then R7.8e: both drawn, petting, the gifts and the takeover | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
 | Builder | R7.6b the World's desktop | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
 | Builder | R7.13 the search pop-out, lists, sets of groups, the leaning deck (`37fcccd6`, being mended), then R7.8b Ai's panel | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
 | Builder | R7.12 hearing and sounding (being mended after its reading), then R7.7b Present's page | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
