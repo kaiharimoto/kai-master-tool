@@ -10,9 +10,9 @@ desktop. The ninth tried pair B's `Decks…`: 2 clicks to another deck.
 
 **Next.**
 - The phone's guide, once R7.11 has redone the phone's builder: its rows still change.
-- The walk on the emulator again: it passed at 8ba130bb without a copy or a paste in it. `walk.sh` step 11b now does both (Copy the
-  code, Paste a deck, words by Ctrl V in the search and in the name), and has not run yet. A finger cannot paste words with the app's
-  own buttons: touching one takes the keys from the field. The soft keyboard's paste does it, without the app's Java.
+- The emulator's walk passed at c2a8ba18 on the tablet and the phone, copy and paste included (`walk.sh`, 11b). One more is to be run with
+  Duel in the tabs, and the phone's guide takes its pictures from it. In the next merge take the lead's "held still" step in `walk.sh`.
+- A finger's paste into the search is the soft keyboard's own and has not been tried: a phone's owner must.
 - When `Decks…` is merged, the guide's "Find it again" says so.
 
 **Duel in the phone's tabs** (kai, 23 December 2026; `shell/rail.rs`, `TABS`), and Shootout lying down mended (B105; `pages/shootout/trial.rs`,
