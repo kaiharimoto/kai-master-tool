@@ -29,6 +29,7 @@ use neue_pages::companion::{Ask, Companion, Field, Page};
 use neue_pages::desk::{self, Input};
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::offline::{self, Job};
+use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, start, updates};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
@@ -250,6 +251,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // The field, when somebody asks for it.
     neue_pages::field::fetched_by(&mut host.app, Arc::new(neue_net::text));
+    // A duel with somebody on the same network, once the person opens or joins a table.
+    let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
+    neue_pages::pages::duel::net::table_over(&mut host.app, Network { open, dial, talk });
     if let Some(root) = root {
         keep_match(host, root);
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));

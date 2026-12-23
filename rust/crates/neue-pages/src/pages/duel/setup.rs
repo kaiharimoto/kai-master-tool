@@ -1,5 +1,5 @@
 //! Who sits where, with which deck (`SetupDialog`, `testHand`, `seatNames`): the builder's, any in the library or, for the
-//! second seat, no one. A table over the network, the Lounge and Ai against Ai are not here yet.
+//! second seat, no one; or a table over the network ([`super::online`]). The Lounge and Ai against Ai are not here yet.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,6 +13,8 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use super::duels::Duels;
+use super::net::Role;
+use super::online;
 use crate::desk::Input;
 use crate::library::now;
 use crate::parts::{self, Writing, Wrote};
@@ -22,6 +24,8 @@ use neue_store::decks;
 /// What no one across the table is kept as.
 const NOBODY: &str = "-";
 const WHERE: [&str; 4] = ["On this screen", "Host on the network", "Join a table", "The Lounge"];
+const HOST: usize = 1;
+const JOIN: usize = 2;
 const MINE: &str = "duel:setup:mine";
 const THEIRS: &str = "duel:setup:theirs";
 const PLACE: &str = "duel:setup:where:";
@@ -97,6 +101,16 @@ pub(super) fn test_hand(app: &mut App, duels: &mut Duels) {
     duels.start(app, &header(vec![mine, across], true, false));
 }
 
+/// Something done to the table from the dialog, and what it has to say said over it.
+fn said(app: &mut App, does: impl FnOnce(&mut Duels, &App)) {
+    app.with(|duels: &mut Duels, app| {
+        does(duels, app);
+        for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
+            app.note(words);
+        }
+    });
+}
+
 /// Which deck each seat has: a place among [`choices`], or no one across the table.
 struct Seated {
     mine: usize,
@@ -108,6 +122,10 @@ pub(super) struct Setup {
     choices: Rc<Vec<DeckChoice>>,
     seated: Rc<RefCell<Seated>>,
     names: [String; 2],
+    /// Where the duel is: a place in [`WHERE`].
+    place: usize,
+    /// The code of a table to join, as it is typed.
+    code: String,
     writing: Option<Writing>,
 }
 
@@ -127,15 +145,29 @@ pub(super) fn open(app: &mut App) {
         Some(find(prefs.opponent_deck_id.as_ref()).unwrap_or(mine))
     };
     let names = seat_names(app);
+    let place = match app.held::<Duels>().and_then(|d| d.net.role) {
+        None => 0,
+        Some(Role::Host) => HOST,
+        Some(Role::Guest) => JOIN,
+    };
     app.open_dialog(Setup {
         choices: Rc::new(choices),
         seated: Rc::new(RefCell::new(Seated { mine, theirs })),
         names,
+        place,
+        code: String::new(),
         writing: None,
     });
 }
 
 const TITLE: &str = "New duel";
+
+/// Two players sat down at a table: New duel, where it is open, has done its work.
+pub(super) fn put_away(app: &mut App) {
+    if app.top_dialog().is_some_and(|d| d.title(app) == TITLE) {
+        app.close_dialog();
+    }
+}
 
 impl Setup {
     fn wrote(&mut self, wrote: Wrote) -> bool {
@@ -144,6 +176,7 @@ impl Setup {
             Wrote::Nothing => return false,
             Wrote::Moved => {}
             Wrote::Done => self.writing = None,
+            Wrote::Changed if writing.name == online::CODE => self.code = writing.field.text().to_string(),
             Wrote::Changed => {
                 let at = usize::from(writing.name == NAMES[1]);
                 self.names[at] = writing.field.text().to_string();
@@ -206,6 +239,18 @@ impl Setup {
         After::Closes
     }
 
+    /// The person's own seat at a table over the network.
+    fn mine(&self) -> SeatSetup {
+        let mine = &self.choices[self.seated.borrow().mine];
+        seat(&self.names[0], &mine.deck, mine.id.clone(), &mine.name)
+    }
+
+    /// The table a code names, joined; what stops it is said over the dialog.
+    fn join(&self, app: &mut App) {
+        let (code, mine) = (self.code.clone(), self.mine());
+        said(app, |duels, app| duels.join(app, &code, mine));
+    }
+
     /// A seat's line: its deck and its name, side by side on a gutter.
     fn seat_line(&self, kit: &Kit, label: &str, name: &str, deck: &str, i: usize) -> Node {
         let gap = kit.px(tokens().grid.gutter as f32);
@@ -238,29 +283,37 @@ impl Dialog for Setup {
         Some(words.into())
     }
 
-    fn body(&self, kit: &Kit, _app: &App, room: i32) -> Option<Node> {
-        let places = WHERE
-            .iter()
-            .enumerate()
-            .map(|(i, words)| kit.chosen_word(words, i == 0, i == 0).pressing(Press::new(format!("{PLACE}{i}"))));
+    fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
+        let places = WHERE.iter().enumerate().map(|(i, words)| {
+            kit.chosen_word(words, i == self.place, i == self.place).pressing(Press::new(format!("{PLACE}{i}")))
+        });
         let places = Node::row(0, Bias::CENTER, places.collect()).outside(vec![kit.flush_start()]);
         let place = Node::column(0, Bias::START, vec![kit.label("Where", false), places]);
         let seated = self.seated.borrow();
         let across = seated.theirs.map_or(NO_ONE, |i| self.choices[i].name.as_str());
         let mine = self.seat_line(kit, "Your deck", MINE, &self.choices[seated.mine].name, 0);
-        let theirs = Node::column(
-            0,
-            Bias::START,
-            vec![
-                self.seat_line(kit, "Across the table", THEIRS, across, 1),
-                kit.words("Two seats on one screen is a hot-seat: Tab sits you at the other.", false, true),
-            ],
-        );
+        let mut parts = vec![place, mine];
+        if self.place == 0 {
+            parts.push(Node::column(
+                0,
+                Bias::START,
+                vec![
+                    self.seat_line(kit, "Across the table", THEIRS, across, 1),
+                    kit.words("Two seats on one screen is a hot-seat: Tab sits you at the other.", false, true),
+                ],
+            ));
+        } else {
+            let with = online::Setup { hosting: self.place == HOST, code: &self.code, writing: self.writing.as_ref() };
+            parts.extend(online::setup(kit, app, &with));
+        }
         let gap = kit.px(tokens().grid.line as f32);
-        Some(Node::column(gap, Bias::START, vec![place, mine, theirs]).with(Modifier::WidthIn(room, INFINITY)))
+        Some(Node::column(gap, Bias::START, parts).with(Modifier::WidthIn(room, INFINITY)))
     }
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
+        if self.place != 0 {
+            return vec![kit.action("Close", ActionStyle::default()).pressing(Press::new(CANCEL))];
+        }
         let primary = ActionStyle { primary: true, ..ActionStyle::default() };
         vec![
             kit.action("Cancel", ActionStyle::default()).pressing(Press::new(CANCEL)),
@@ -284,13 +337,24 @@ impl Dialog for Setup {
         if let Some(i) = NAMES.iter().position(|n| *n == name) {
             self.writing = Some(Writing::new(NAMES[i], &self.names[i], false));
         } else if let Some(i) = name.strip_prefix(PLACE).and_then(|i| i.parse::<usize>().ok()) {
-            if i > 0 {
+            if i <= JOIN {
+                self.place = i;
+            } else {
                 app.missing(&format!("\u{201c}{}\u{201d}", WHERE[i]));
             }
+        } else if name == online::CODE {
+            self.writing = Some(Writing::new(online::CODE, &self.code, false));
+        } else if name == online::OPEN {
+            let mine = self.mine();
+            said(app, |duels, app| duels.host(app, mine));
+        } else if name == online::JOIN {
+            self.join(app);
         } else if name == DEAL {
             return self.deal(app);
         } else if name == CANCEL {
             return After::Closes;
+        } else {
+            online::chose_setup(app, name);
         }
         After::Stays
     }
@@ -299,7 +363,11 @@ impl Dialog for Setup {
         self.takes(&Input::Typed(words))
     }
 
-    fn key(&mut self, _: &mut App, key: &str) -> bool {
+    fn key(&mut self, app: &mut App, key: &str) -> bool {
+        if key == "enter" && self.writing.as_ref().is_some_and(|w| w.name == online::CODE) {
+            self.join(app);
+            return true;
+        }
         self.takes(&Input::Key(key, false, false, false))
     }
 

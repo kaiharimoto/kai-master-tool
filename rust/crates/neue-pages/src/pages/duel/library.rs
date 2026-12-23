@@ -72,14 +72,17 @@ impl Library {
     }
 
     /// The duel in play, and what it is kept as.
-    fn in_play(&self, kit: &Kit) -> Node {
+    fn in_play(&self, kit: &Kit, duels: &Duels) -> Node {
         let (said, caret) = written(self.writing.as_ref(), NAME, &self.name);
         let field = kit
             .field_typed(said, Some("The duel in play"), "Its name", caret, None)
             .outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(NAME))])
             .named(NAME);
-        let primary = ActionStyle { primary: true, ..ActionStyle::default() };
-        let keep = kit.action("Keep the duel", primary).pressing(Press::new(KEEP));
+        // A networked duel still going is two people's: kept once it has ended.
+        let why = duels.keep_refusal();
+        let primary = ActionStyle { primary: true, disabled: why.is_some(), ..ActionStyle::default() };
+        let keep = Press::new(KEEP).unless(why.is_some(), why);
+        let keep = kit.action("Keep the duel", primary).pressing(keep);
         Node::row(kit.px((tokens().grid.unit * 2) as f32), Bias::END, vec![field.weighted(1.0, true), keep])
             .with(Modifier::FillMaxWidth)
     }
@@ -258,7 +261,7 @@ impl Dialog for Library {
         // Between its parts the space doubles.
         let mut parts = Vec::new();
         if duels.game.is_some() {
-            parts.extend([self.in_play(kit), Node::space()]);
+            parts.extend([self.in_play(kit, duels), Node::space()]);
         }
         if let Some(tallies) = tallies(kit, app, duels) {
             parts.extend([tallies, Node::space()]);

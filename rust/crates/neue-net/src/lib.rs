@@ -5,8 +5,11 @@
 //! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
+//!
+//! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
 
 pub mod releases;
+pub mod table;
 
 use std::io::Read;
 use std::sync::{Arc, OnceLock};

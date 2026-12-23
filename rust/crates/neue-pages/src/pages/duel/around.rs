@@ -17,7 +17,7 @@ use super::bar::{NEW, REPLAYS};
 use super::chrome::{action, glyph, key_of, over};
 use super::duels::Drawer;
 use super::table::{Layers, View, line_of};
-use super::{log, rails};
+use super::{log, online, rails};
 use crate::parts;
 
 pub(super) const TAB: &str = "duel:tab:";
@@ -71,13 +71,18 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     }
     let at = (kit.px(l.field.left), kit.px(rails::BAND_TOP));
     let across = kit.px(l.phases.right() - l.field.left);
+    // What a networked table waits on, over its top edge: never a row that pushes the cards down. The other seat's ask
+    // stands over it, as Kotlin has them.
+    if !v.app.builder.form.phone() {
+        out.extend(online::bar(kit, v.duels, Some(across)).map(|node| (at, node)));
+    }
     // A replay neither asks nor ends.
     if v.duels.replay.is_some() {
         return out;
     }
-    out.extend(rails::proposal(kit, v.state(), across).map(|node| (at, node)));
+    out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
     if let Some(end) = duel_results::ending(v.state()) {
-        out.push((at, rails::over_bar(kit, v.state(), end, across)));
+        out.push((at, rails::over_bar(kit, v.duels.networked(), v.state(), end, across)));
     }
     out
 }

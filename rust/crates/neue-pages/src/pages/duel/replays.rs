@@ -220,6 +220,10 @@ impl Duels {
 
     /// `saveReplay(name)`: the duel in play kept as a replay.
     pub fn save_replay(&mut self, app: &App, name: &str) -> bool {
+        if let Some(why) = self.keep_refusal().filter(|_| self.game.is_some()) {
+            self.problem = Some(why.to_string());
+            return false;
+        }
         let Some(g) = &self.game else { return false };
         let now = self.now();
         let name = if kotlin::is_blank(name) { format!("Duel of {}", stamp(app, now)) } else { name.to_string() };
