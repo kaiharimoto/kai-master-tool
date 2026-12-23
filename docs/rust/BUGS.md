@@ -215,6 +215,10 @@ These need odd input, or are only words.
 | B188 | On the duel's table a hand card slides down under the pointer while its own menu is open, so the menu stands over nothing. | `neue/duel/DuelTable.kt`, `DuelChrome.kt` (`VerbStrip`) | Open in Kotlin; mended in Rust, on purpose apart |
 | B189 | Test hand does not say which deck it deals, and the hand is cut off by the window's foot at 1440 by 900 and by the tabs on a phone. | Rust; Kotlin to be looked at | Open; on `usability/practice`'s list |
 | B190 | The app's own player at the table knows a table it has already looked at by its duel and how far the log has come. Take a move back and make another in its place, and the log is as long as before: the player takes it for the table it had nothing to do at, and is not asked about the new move. | `neue/duel/SearchSeat.kt:94`, `:112` | Open in Kotlin, by reading; found porting it to Rust |
+| B191 | One file in the field's cache with an odd date in its name keeps the whole cache from being read: its day count is past what a number holds, and that throws. | `core/ai/meta/FieldArchive.kt` (`key`) | Open in Kotlin. Rust passes the file by |
+| B192 | On a plan's command-line app, the end of an answer is lost when the app's last line gives its cost or its error mark in another shape than a number or a yes and no. | `core/ai/cli/Cli.kt` (`ClaudeStream.line`) | Open in Kotlin, by reading. Rust passes the field by |
+| B193 | Reading a decklist from a model's answer in Test scores stops on a count too large for a number. | `core/ai/eval/Eval.kt` (`decklist`) | Open in Kotlin. Rust passes the line by |
+| B194 | A search of the notes on a very long line can find a word where only its end stands, and misses words that stand far apart on it. | `core/ai/library/LibrarySearch.kt` (`walkOne`) | Open in both |
 | B179 | The release notes and the README told Mac users to right-click the app and choose Open, which macOS 15 no longer allows. | `release-neue.yml`, `README.md` | Mended |
 
 ## In tests, CI and tools
