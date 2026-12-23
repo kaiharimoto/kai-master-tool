@@ -352,6 +352,12 @@ impl Duels {
         self.replay.as_ref().map(Replay::game).or(played)
     }
 
+    /// What the deck at a table for one is called, where it has a name.
+    pub(super) fn deck_dealt(&self) -> Option<String> {
+        let name = &self.shown()?.header.seats.first()?.deck_name;
+        (!kotlin::is_blank(name)).then(|| name.clone())
+    }
+
     /// The table shown.
     pub fn state(&self) -> Option<&Rc<DuelState>> {
         self.shown().map(|g| &g.state)

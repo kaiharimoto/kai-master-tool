@@ -11,9 +11,14 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. No
   newcomer has followed either yet. They go out with the rewrite, not before: 1.3.0 does not work this way.
 - **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
-- **In hand:** a seventh stranger on the phone, with the Rust build. There is no phone preview in Rust, so the window is made by a local
-  change to `neue-app/src/main.rs` that is not pushed: `Form::Phone` set once the window has a size, the mouse's presses and moves
-  sent as `Input::Finger`, a window of 780 by 1600 and `WINIT_X11_SCALE_FACTOR=2`.
+- **The phone has held up:** an eighth stranger did seven of seven goals on the Rust build with no help. The seventh could not type,
+  by a fault of my own set-up. For a phone's window take `NEUE_PREVIEW_PHONE=390x800` from `usability/first-deck` (4967c571), with
+  `WINIT_X11_SCALE_FACTOR=2`; without a window manager give the window the focus (`xdotool windowfocus`), or no key arrives.
+- **B189** (a test hand does not say which deck it is, and its foot is cut): mended here. The deck's name stands where "Player 1" did.
+  On a phone the hand stands whole in the height that is left over (`Asked.whole_hand`, not Kotlin's). At a desk a fifth of the hand
+  stays under the window's foot, on purpose and the same in Kotlin (`DuelLayout.kt`, `HAND_CUT`); Kotlin says "Player 1" too.
+- **One join to make by hand:** `usability/first-deck` and this branch both change the phone's More… (`shell/commands.rs`) and the empty
+  Duel page's words (`around.rs`). Keep both sides' rows, and first-deck's words.
 - **Next:** a newcomer following each guide (`docs/help/`); a fresh stranger on pair B's shared opponent once it is mended (a sixth met
   it at a290a492, and it did not hold up). The phone's tabs are for kai.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
@@ -61,3 +66,11 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
     and the note at a networked table. Seen by three strangers, in both.
 15. **Rust, on a phone: the Gestures page cannot be read.** Its three columns are kept side by side at 390 dp, so what a gesture does is
     cut to a letter with the gesture's name over it. Not looked at in Kotlin.
+16. **A friend who joins again with the code while still seated is turned away once.** The guest leaves and dials in one press, and
+    the host, which may not have heard of the leaving yet, lets the new connection go (`net.rs`, `guest_arrived`, by the code). The
+    friend reads "The table closed. Join again with the same code", and the second press works. By the same rule a friend whose
+    network died with no goodbye would be kept out until the host notices; not tried. A token that is the seat's own could take
+    the place of the old connection.
+17. **On a phone a card's words cannot be read to their end** (The card, from Read it): the drawer did not scroll, and a finger on it
+    slid the verbs behind. Mended here in Rust. Not looked at in Kotlin.
+18. **"8-0 or better makes Top 8"** of eight rounds: nothing is better (`Policy.cutRecord`). In both; mended on Prep's pages in Rust.

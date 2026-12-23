@@ -9,7 +9,7 @@ use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::layout::slot::Slot;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
@@ -88,7 +88,7 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
 }
 
 fn card(v: &View<'_>, width: i32, height: i32) -> Node {
-    rails::inspector(v, width, Some(height)).outside(vec![Modifier::Width(width), Modifier::Height(height)])
+    rails::inspector(v, width, height)
 }
 
 /// The one rail there is room for: the card read, or the log.
@@ -125,8 +125,9 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         Modifier::FillMaxWidth,
         Modifier::Padding(px(grid.margin), px(grid.margin), px(grid.unit * 2), px(grid.line)),
     ]);
+    let head = measure(&header, Constraints::up_to(wide, INFINITY)).bounds.height;
     let inside = match drawer {
-        Drawer::Card => rails::inspector(v, wide, None),
+        Drawer::Card => rails::inspector(v, wide, (height - head).max(0)),
         Drawer::Log => log::rail(v, viewer, (wide, kit.px(LOG_DRAWER))),
     };
     let sheet = Node::column(0, Bias::START, vec![header, inside]).outside(vec![

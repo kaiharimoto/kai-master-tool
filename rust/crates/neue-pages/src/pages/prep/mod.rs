@@ -525,10 +525,15 @@ impl<'a> Sheet<'a> {
             .named(EVENTS)
     }
 
+    /// Whether two columns stand side by side in `width` pixels.
+    fn beside(&self, width: i32) -> bool {
+        width as f32 / self.kit.density >= WIDE
+    }
+
     /// Two parts side by side on a wide page, one under the other on another.
     fn two(&self, width: i32, first: Node, second: Node) -> Node {
         let gap = self.px(24.0);
-        if width as f32 / self.kit.density >= WIDE {
+        if self.beside(width) {
             Node::row(gap, Bias::START, vec![first.weighted(1.0, true), second.weighted(1.0, true)])
                 .with(Modifier::FillMaxWidth)
         } else {

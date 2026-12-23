@@ -2,7 +2,7 @@
 
 Tell Neue where you are going and what you expect to face. It works out the rounds, and what to practise next.
 
-For the desktop. It describes the version of Neue that comes with the Rust rewrite.
+For the desktop, and [on a phone](#on-a-phone). It describes the version of Neue that comes with the Rust rewrite.
 
 1. **Press 01 Builder in the corner, then Prep, then New event.** Type its name and its date (year, month, day). Choose its tier,
    and type how many players you expect. The number of rounds and the record you need appear on the right.
@@ -20,6 +20,11 @@ For the desktop. It describes the version of Neue that comes with the Rust rewri
    **Draw**. That saves the game. **Undo** is in the note at the bottom.
 
    ![Logging a practice game](pictures/event-practice.png)
+
+## On a phone
+
+**Prep** is at the foot of the screen, and everything stands in one column. The rounds come under the players, and your chances under
+the field. After typing, tap an empty place to put the keyboard away.
 
 ## Good to know
 

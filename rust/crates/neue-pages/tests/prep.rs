@@ -358,7 +358,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
     window.is_set(&[
         ("l", "Your odds at this event"),
         ("T", "54%"),
-        ("t", "33%\u{2013}71% \u{b7} 11 games"),
+        ("t", "to win a match \u{b7} 33%\u{2013}71% \u{b7} 11 games"),
         ("t", "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "10% of the room is decks the web does not hold, at 45%."),
         ("l", "Countdown"),
@@ -1105,7 +1105,7 @@ fn the_checklist_is_ticked_a_line_at_a_time() {
         ("tm", "To do"),
         ("tq", "To do"),
     ]);
-    stand(&window, &[("Bring and do", 272.0), ("Rounds", 1096.0)], &[("To do", 1064.0), ("said 70%", 1872.0)]);
+    stand(&window, &[("Bring and do", 272.0), ("Rounds", 1096.0)], &[("To do", 1064.0), ("odds said 70%", 1872.0)]);
     let told = |of: &str| caption(&window, &format!("prep:tick:{of}"));
     assert_eq!(
         [told("on:tokens"), told("off:tokens"), told("on:id"), told("off:id")],
@@ -1131,7 +1131,7 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
         ("lq", "R1"),
         ("tm", "W"),
         ("t", "Marsh Choir \u{b7} 2\u{2013}1"),
-        ("lq", "said 70%"),
+        ("lq", "odds said 70%"),
         ("l", "Round 4"),
         ("lq", "report it within 5 minutes"),
         ("t", "6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
@@ -1193,7 +1193,7 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
 #[test]
 fn a_call_s_tip_says_how_many_games_were_behind_it() {
     let mut window = on(Tab::Day);
-    let said = window.hands.page.readings().into_iter().find(|r| r.value == "said 70%").expect("there").exact;
+    let said = window.hands.page.readings().into_iter().find(|r| r.value == "odds said 70%").expect("there").exact;
     window.point((f32::midpoint(said[0], said[2]), f32::midpoint(said[1], said[3])));
     window.hands.wait(2_000);
     let tips: Vec<String> = window.hands.page.presses().into_iter().filter_map(|(p, _)| p.tip.clone()).collect();
@@ -1812,4 +1812,38 @@ fn a_date_that_is_none_is_said() {
         write(&mut window, "prep:in:date", date);
         assert_eq!(window.mentions("not a date"), said, "{date:?}");
     }
+}
+
+#[test]
+fn on_a_phone_the_rounds_follow_the_players_and_the_odds_the_field() {
+    let window = phone(Tab::Plan);
+    let top = |words: &str| {
+        let said = window.hands.page.readings();
+        said.iter().find(|r| r.value.starts_with(words)).unwrap_or_else(|| panic!("no {words}")).exact[1]
+    };
+    let order = ["Players", "7 rounds of Swiss", "The field", "Your odds at this event", "Everyone else", "Countdown"];
+    let tops = order.map(top);
+    assert!(tops.is_sorted(), "{order:?} at {tops:?}");
+    assert_eq!(window.said().iter().filter(|said| *said == "Your odds at this event").count(), 1);
+}
+
+#[test]
+fn a_finger_on_nothing_lets_a_field_go() {
+    let mut window = phone(Tab::Plan);
+    window.click("prep:in:name");
+    assert!(window.hands.shell.field(&window.hands.app).is_some());
+    let [_, top, _, foot] = window.hands.page.press_at("prep:in:name").expect("the field");
+    window.hands.tap((1075.0, foot + (foot - top) * 0.1));
+    assert!(window.hands.shell.field(&window.hands.app).is_none());
+}
+
+#[test]
+fn nothing_is_better_than_winning_every_round() {
+    let mut window = phone(Tab::Plan);
+    window.click("prep:in:players");
+    for _ in 0..4 {
+        window.key("backspace");
+    }
+    window.typed("250");
+    assert!(window.mentions("8-0 makes Top 8") && !window.mentions("8-0 or better"), "{:?}", window.said());
 }

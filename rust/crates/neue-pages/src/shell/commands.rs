@@ -216,6 +216,11 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     let now = orientation(state);
     let mut rows = own.first;
     rows.push(act("search", "Search cards and commands", DeskAction::Palette).hint("Search").apart(own.apart));
+    if page.id() != PageId::Duel {
+        // What a phone is most taken out for, and the Duel page is no tab of its own.
+        let deal = |app: &mut App| app.go(PageId::Duel, Some(crate::pages::duel::ASK_TEST.into()));
+        rows.push(Row::new("hand", "Test hand", deal).hint("Draw five from this deck"));
+    }
     rows.push(
         Row::new("companion", "Duel Companion", |app: &mut App| app.asked.push(Ask::Companion))
             .hint("Life points, timer and cards"),

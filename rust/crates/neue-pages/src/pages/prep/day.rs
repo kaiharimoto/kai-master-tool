@@ -145,7 +145,9 @@ fn log(sheet: &Sheet<'_>) -> Node {
     let swiss = (e.attendance > 0).then(|| policy::swiss(e.tier, e.attendance));
     figures.extend(swiss.map(|s| kit.figure("Rounds", &format!("{} of {}", rounds.len(), s.rounds))));
     let mut lines = vec![kit.label("Rounds", false), Node::row(sheet.px(32.0), Bias::START, figures)];
-    lines.extend(swiss.map(|s| sheet.words(&format!("{}.", policy::cut_record(s, e.attendance)))));
+    lines.extend(
+        swiss.map(|s| sheet.words(&format!("{}.", super::plan::cut_record(&policy::cut_record(s, e.attendance))))),
+    );
     for r in &rounds {
         let round = r.round.unwrap_or(0);
         let who: Vec<&str> =
@@ -162,7 +164,7 @@ fn log(sheet: &Sheet<'_>) -> Node {
                 "What the odds said before this round: the match win from the {} {games} logged against them by then",
                 call.before
             );
-            kit.label(&format!("said {}", pct(call.said)), true).pressing(Press::hold().tip(&tip, None))
+            kit.label(&format!("odds said {}", pct(call.said)), true).pressing(Press::hold().tip(&tip, None))
         }));
         lines.push(practice::row(sheet, cells, &r.id));
     }

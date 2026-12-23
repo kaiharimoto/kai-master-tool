@@ -278,6 +278,9 @@ pub struct Asked {
     pub form: FormFactor,
     pub bottom: i32,
     pub want_rails: bool,
+    /// Not Kotlin's: the near hand is lifted whole into view as far as there is height left over. Never the cards smaller for
+    /// it.
+    pub whole_hand: bool,
 }
 
 impl Asked {
@@ -428,7 +431,8 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     // What height is left over: with a hand at each edge it goes either side of the field; with the near hand alone it
     // goes above the table, which stands on the bottom edge.
     let slack = at_least(height - asked.tall(c, far_scale, far_hand), 0.0);
-    let mut y = if two_sided && far_hand { 0.0 } else { margin + slack };
+    let lift = if asked.whole_hand && !far_hand { min(slack, HAND_CUT * HAND_SCALE * ch) } else { 0.0 };
+    let mut y = if two_sided && far_hand { 0.0 } else { margin + slack - lift };
     let mut spots = Vec::with_capacity(32);
     let (near, far) = (bottom, 1 - bottom);
     let field_top;
@@ -480,7 +484,7 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     // band the height was solved with.
     let hc = c * HAND_SCALE;
     let hch = hc * CARD_RATIO;
-    let hand_top = max(field_bottom + g, height - hch * (1.0 - HAND_CUT));
+    let hand_top = max(field_bottom + g, height - lift - hch * (1.0 - HAND_CUT));
     spots.push((DuelSpot::Hand(near), Slot { left: grid_left, top: hand_top, width: grid_w, height: hch }));
 
     // The score column: their score at the top, the turn, the phases, your score at the bottom.
