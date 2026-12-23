@@ -11,6 +11,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::desk::avatar_status;
+use neue_core::world::desk::avatar_target::Anchor;
 use neue_core::world::desk::desk_model::{DeskOp, WindowMode};
 use neue_core::world::desk::geometry::{DeskPoint, DeskRect};
 use neue_core::world::desk::world_address::WorldAddress;
@@ -1743,4 +1744,143 @@ fn a_row_follows_the_finger_that_swipes_it_and_no_other_does() {
     assert!(right(&w, "Editor") < editor - 60.0 && (right(&w, "Files") - files).abs() < 0.01);
     w.hands.finger(0, FingerPhase::Up, (at.0 - 120.0, at.1));
     assert!((right(&w, "Editor") - editor).abs() < 0.01, "not far enough: it goes back");
+}
+
+/// The desktop with the wall's clock in the test's hand, at `at`, and nothing of its own under way.
+fn still(at: i64) -> Window {
+    let mut w = desk();
+    CLOCK.set(at);
+    world(&mut w, |x, _| {
+        x.clock = || CLOCK.get();
+        x.desk.clock = x.clock;
+        x.desk.notices = WorldNotices::default();
+        x.desk.flush();
+    });
+    w.hands.wait(3_000);
+    w
+}
+
+/// Whether the window is drawn again once the wall's clock is `ms` on.
+fn drawn_after(w: &mut Window, ms: i64) -> bool {
+    CLOCK.set(CLOCK.get() + ms);
+    w.hands.clock += ms;
+    w.hands.dispatch(Input::Tick).redraw
+}
+
+#[test]
+fn what_says_the_time_is_drawn_again_as_it_says_another() {
+    // Twenty seconds into a minute: the taskbar's clock.
+    let mut w = still(60_000 * 1_000 + 20_000);
+    assert!(!drawn_after(&mut w, 1_000));
+    assert!(!drawn_after(&mut w, 38_999));
+    assert!(drawn_after(&mut w, 1));
+    assert!(!drawn_after(&mut w, 59_999));
+    assert!(drawn_after(&mut w, 1));
+    // A run says its tenths.
+    world(&mut w, |x, app| x.run(app, None, Some("for (;;) {}"), None, 30, YOU)).expect("begun");
+    drawn_after(&mut w, 0);
+    assert!(!drawn_after(&mut w, 99));
+    assert!(drawn_after(&mut w, 1));
+    assert!(!drawn_after(&mut w, 99));
+    act(&mut w, DeskAction::WorldStop);
+    heard(&mut w);
+    // The strip comes out once the key that walks the windows has been held a while.
+    world(&mut w, |x, _| x.desk.notices = WorldNotices::default());
+    open(&mut w, &[BuiltInApp::Files]);
+    CLOCK.set(CLOCK.get() + 5);
+    open(&mut w, &[BuiltInApp::Editor]);
+    drawn_after(&mut w, 5);
+    holding(&mut w, true);
+    act(&mut w, DeskAction::WorldNextWindow);
+    let strip = |w: &Window| w.has("world:walked:0");
+    assert!(!strip(&w));
+    let mut waited = 0;
+    while !drawn_after(&mut w, 10) {
+        waited += 10;
+        assert!(waited < 1_000, "it never came");
+    }
+    assert!(strip(&w) && waited == 190, "after {waited} ms and ten more");
+    // Esc lets the walk go, and nothing under it.
+    w.key("escape");
+    assert!(world(&mut w, |x, _| x.desk.switching.is_none()));
+    assert_eq!(front(&mut w).as_deref(), Some("editor"));
+}
+
+#[test]
+fn the_desk_is_written_in_its_time_whatever_else_is_going_on() {
+    let mut w = still(5_000_000);
+    let at = "world/wstudio/desk.json";
+    let kept = |w: &Window| {
+        let read = w.hands.app.folder.as_ref().and_then(|f| f.read(at).ok()).unwrap_or_default();
+        String::from_utf8_lossy(&read).contains("\"files\"")
+    };
+    world(&mut w, |x, _| x.desk.open(&BuiltInApp::Files.app()));
+    assert!(!kept(&w));
+    drawn_after(&mut w, 399);
+    assert!(!kept(&w));
+    drawn_after(&mut w, 1);
+    assert!(kept(&w));
+}
+
+#[test]
+fn a_file_ai_ran_is_one_it_has_read() {
+    let mut w = desk();
+    let writes = |w: &mut Window| world(w, |x, app| x.write(app, "a.js", "2", AI)).is_ok();
+    let ran = |w: &mut Window, by: &str| {
+        world(w, |x, app| x.run(app, Some("a.js"), None, None, 30, by)).expect("begun");
+        heard(w);
+    };
+    w.hands.app.update_settings(|s| s.world.typing = 0);
+    world(&mut w, |x, app| x.write(app, "a.js", "1", YOU)).expect("the person's");
+    ran(&mut w, YOU);
+    assert!(!writes(&mut w), "the person's own run shows Ai nothing");
+    ran(&mut w, AI);
+    assert!(writes(&mut w));
+}
+
+#[test]
+fn on_a_phone_ai_goes_to_the_bar_s_face_and_the_dock_s_switch() {
+    let mut w = phone();
+    open(&mut w, &[BuiltInApp::Files]);
+    w.settled();
+    let page = w.hands.page.targets("world:page")[0].1;
+    let wide = f64::from(page[2] - page[0]) / 2.625;
+    let r = w.hands.page.press_at("world:dock:switch").expect("the switch");
+    world(&mut w, |x, _| {
+        let at = |app: Option<&str>, anchor| x.desk.avatar.targets.rect(app, anchor, None).expect("a place");
+        let home = at(None, Anchor::Home);
+        assert!((home.x - (wide - 78.0)).abs() < 0.01 && (home.y, home.w, home.h) == (-38.0, 28.0, 28.0), "{home:?}");
+        let cell = at(Some("files"), Anchor::Cell);
+        let left = f64::from(r[0] - page[0]) / 2.625;
+        assert!((cell.x - left).abs() < 0.01 && cell.y > 500.0, "{cell:?}");
+        let (title, body) = (at(Some("files"), Anchor::Title), at(Some("files"), Anchor::Body));
+        assert!((title.h - 32.0).abs() < 1e-9 && (title.y - body.y).abs() < 1e-9, "its top stands for its title");
+    });
+}
+
+#[test]
+fn the_arrows_are_the_field_s_while_one_is_written_in() {
+    let mut w = desk();
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    w.settled();
+    w.click("world:field:plate");
+    w.typed("ab");
+    for key in ["left", "down", "right"] {
+        w.key(key);
+    }
+    assert_eq!(world(&mut w, |x, _| x.desk.selected_icon.clone()), None);
+    // What a line of the Terminal was goes as it is run, and one brought back stays.
+    open(&mut w, &[BuiltInApp::Terminal]);
+    let line = |w: &Window| w.hands.shell.field(&w.hands.app).map(str::to_string);
+    w.click("world:field:prompt");
+    w.typed("help");
+    w.key("enter");
+    w.click("world:title:terminal");
+    w.key("escape");
+    w.click("world:field:prompt");
+    assert_eq!(line(&w).as_deref(), Some(""));
+    w.key("up");
+    w.key("escape");
+    w.click("world:field:prompt");
+    assert_eq!(line(&w).as_deref(), Some("help"));
 }
