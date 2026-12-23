@@ -90,8 +90,9 @@ unchecked. Which of these met the run of 4 December is not known: its log is on 
 tools' specs. No difference that matters. Here: its 15 lanes, 7,064 cases, none differing; Kotlin wrote the 15 files again, byte for
 byte the same; `coverage`, `stale`, `deps` and `fmt` pass. Of 24 mistakes planted by hand 22 are caught. The two that pass every
 lane are asked of its builder (session_01Sk61mUDvJu6kHiLFcmrAEa) as cases: a stored message whose taint or model holds a line break,
-read by `operator_inbox::words`. Running: 250 random inputs of each kind (70000 to 70249) over every lane, then clippy.
-**Then**: run those two mistakes on its new commit, and hand the hash and the record for `docs/rust/R6.md` to reviewer B and the lead.
+read by `operator_inbox::words`. 250 random inputs of each kind (70000 to 70249) over 220 lanes, 126,968 cases: none differing.
+Clippy is clean on neue-core, neue-lanes and neue-net. **It holds**: the hash went to reviewer B and the lead without waiting for
+the two cases, which follow on the builder's branch; then run those two mistakes on them.
 For the bug list, Kotlin's: `SightTree.line` replaces only `\n` in a control's name, so `\r` or U+2028 breaks a line of `desk_tree`.
 Not run: its 239 wrong ports, the whole gate, Android.
 
@@ -113,4 +114,9 @@ the warning while recording is also a small commit of Kotlin alone on `improve/a
 second patch, with a line on how to see it; the design is measured on made sounds; and no stretch is dropped without saying so
 and keeping its sound.
 
-**Next**: the design of 21; then R6.8a when it is reported.
+**Pair B, `improve/round-mended`, on `84f3109a`**: the mending is right, and its rounds and prep tests pass here. The words of what
+a record asks must say it is an estimate: `tools/improve/cut_oracle.py` plays whole events, and "makes Top N already" is wrong up to
+11% of the time, "is short of" up to 7%. No second round once the words change.
+
+**Next**: 21, when its builder has mended the Kotlin; pair B's `improve/one-opponent` 6d637c5d (what changed since 27d982fc), then
+`improve/filters` 01a58224, then `improve/phone-split` 6adf32c5; then entry 8.
