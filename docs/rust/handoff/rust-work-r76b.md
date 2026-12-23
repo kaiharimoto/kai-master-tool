@@ -53,11 +53,8 @@ error, and look-behind and named groups are read.
 
 ## For the lead
 
-- **CI must learn `LIBCLANG_PATH`** in `.github/workflows/rust-android.yml`, the step "Lint the Android code as Android builds
-  it": `export LIBCLANG_PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/musl/lib"`. The APK's own build sets it
-  itself (`apk/build.gradle.kts`).
-- `world-layout`, an older lane, differs at "a web 4" under `tools/rewrite/ulp.sh`: its places part by up to 0.02. The lane
-  is right on this machine and may not be on another's maths.
+- `LIBCLANG_PATH` is in `rust-android.yml` already. The workflows do not yet name `app/neue/src/*/kotlin/com/kaiharimoto/neue/world/**`.
+- `world-layout`, an older lane, differs at "a web 4" under `tools/rewrite/ulp.sh`. It is mended on `review/b`.
 
 ## Kotlin's faults found, kept as they are but where it says so
 
