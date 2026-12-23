@@ -266,3 +266,34 @@ impl<S: System> Voice for SystemVoice<S> {
         self.system.hush();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Mute;
+
+    impl System for Mute {
+        fn recognises(&self) -> bool {
+            false
+        }
+        fn listen(&self, _: u64, _: &[&str], _: bool) {}
+        fn stop(&self, _: u64) {}
+        fn let_go(&self, _: u64) {}
+        fn read(&self, _: u64, _: &str, _: f32) {}
+        fn hush(&self) {}
+    }
+
+    #[test]
+    fn nobody_is_kept_who_no_longer_waits() {
+        let voice = SystemVoice::new(Mute);
+        let waiting = || voice.waiting.lock().expect("a list").iter().map(|(number, _)| *number).collect::<Vec<_>>();
+        let (first, second) = (voice.waits(), voice.waits());
+        assert_eq!(waiting(), [1, 2]);
+        drop(first);
+        assert_eq!(waiting(), [2]);
+        drop(second);
+        voice.speak("x", 1.0, &|| false);
+        assert!(waiting().is_empty());
+    }
+}
