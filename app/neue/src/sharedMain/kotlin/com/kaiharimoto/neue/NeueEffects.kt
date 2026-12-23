@@ -37,6 +37,7 @@ import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.carryLearning
 import com.kaiharimoto.neue.ai.foldIntoWeb
 import com.kaiharimoto.neue.ai.shutDown
+import com.kaiharimoto.mastertool.core.data.databaseWaits
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import kotlinx.coroutines.delay
@@ -66,6 +67,12 @@ fun NeueEffects(h: NeueHolders) {
     LaunchedEffect(Unit) {
         if (Platform.os == DesktopOs.ANDROID) return@LaunchedEffect
         withContext(Dispatchers.Default) { h.guardMemory() }
+    }
+    // Another program holding the library's file (B156): what is changed meanwhile waits to be written, which nobody would know.
+    LaunchedEffect(Unit) {
+        databaseWaits.collect { waits ->
+            if (waits) neue.note = Note("Another program is using your library. What you change is saved once it lets go", lastsMs = 20_000)
+        }
     }
     // What the window shows, in the minute line beside its frames and memory (docs/PERFORMANCE.md §1).
     LaunchedEffect(Unit) {
