@@ -2079,3 +2079,28 @@ fn a_reading_is_read_again_only_while_ai_is_on() {
     assert_eq!(window.why_not("shootout:read").as_deref(), Some("Ai is off."));
     assert!(window.has("shootout:read:away"));
 }
+
+#[test]
+fn the_next_hand_waits_under_the_question_and_its_note_is_held_to_its_length() {
+    use neue_core::shootout::bench::shootout_reasons::NOTE_MAX;
+    let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut window = judged(window, None, &Ask::of(60, View::Trial));
+    for _ in 0..40 {
+        let rates = s(&window).dealt.as_ref().expect("a hand").rates();
+        key(&mut window, if rates { "5" } else { "left" });
+        if s(&window).asking.is_some() {
+            break;
+        }
+    }
+    let asked = s(&window).asking.clone().expect("a question").trial;
+    window.click("shootout:in:why");
+    window.typed(&"a".repeat(NOTE_MAX as usize + 40));
+    assert_eq!(s(&window).asking.as_ref().expect("still").note.len(), NOTE_MAX as usize);
+    press(&mut window, "shootout:why:done");
+    let next = s(&window).dealt.as_ref().expect("the next hand");
+    assert!(!next.rates() || next.mine(0).opening != asked.hand, "the hand asked about is not dealt again");
+    // A session begun again has no last hand to put a note on.
+    key(&mut window, "escape");
+    run(&mut window, DeskAction::ShootoutStart);
+    assert!(s(&window).running() && !window.has("shootout:note:on"));
+}
