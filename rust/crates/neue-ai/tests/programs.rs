@@ -35,6 +35,8 @@ fn every_line_comes_whole_in_order_and_then_its_end() {
     assert_eq!(said, ["one", "two", "three", "four", "", "six"]);
     assert_eq!((code, errors.as_str()), (3, "a word\nanother"));
 
+    assert_eq!(read("part \\nfirst\\r\\r").0, ["", "first", ""], "an empty line is one, the first too");
+
     // A line's end cut between its two halves is one end.
     let (said, code, _) = read("part one\\r\nsleep 80\npart \\ntwo\\n");
     assert_eq!((said.join("|").as_str(), code), ("one|two", 0));
@@ -258,6 +260,37 @@ fn what_a_program_leaves_behind_does_not_hold_its_end() {
     assert_eq!((said, code), (vec!["done".to_string()], 5));
     assert!(began.elapsed() < Duration::from_secs(10), "{:?}", began.elapsed());
     eventually("gone", || !alive(&one.read("child")));
+}
+
+/// What it left has a moment to say its last, and is heard.
+#[cfg(unix)]
+#[test]
+fn what_a_program_leaves_behind_may_finish_its_words() {
+    let script = "(sleep 0.6; echo later) & echo now";
+    let ask = Launch { args: ["/bin/sh", "-c", script].map(String::from).to_vec(), ..Launch::default() };
+    assert_eq!(all(&mut programs::lines(&ask, false, &Stop::new())).0, ["now", "later"]);
+}
+
+/// The shell beside a program is apart from the app's own group, which a terminal's Ctrl C ends, and goes with the program.
+#[cfg(unix)]
+#[test]
+fn the_shell_beside_a_program_goes_with_it() {
+    let one = StandIn::new("pid pid\nline go\nout done");
+    let beside = || {
+        let ask =
+            Launch { args: ["ps", "-A", "-o", "pid=,pgid=,args="].map(String::from).to_vec(), ..Launch::default() };
+        let mark = format!("neue-watch {}", one.read("pid"));
+        let ran = programs::run(&ask, SOON, &Stop::new());
+        let line = ran.out.lines().find(|l| l.split_ascii_whitespace().collect::<Vec<_>>().join(" ").ends_with(&mark));
+        line.map(|l| l.split_ascii_whitespace().take(2).map(String::from).collect::<Vec<_>>())
+    };
+    let mut lines = programs::lines(&launch(&one.program, &[]), true, &Stop::new());
+    eventually("begun", || one.at("pid").exists());
+    let ids = beside().expect("the shell beside it");
+    assert_eq!(ids[0], ids[1], "a group of its own");
+    assert!(lines.say("go\n".into()));
+    assert_eq!(all(&mut lines).0, ["done"]);
+    assert_eq!(beside(), None);
 }
 
 /// One that left the group on purpose is out of reach, and does not hold the program's end all the same.
