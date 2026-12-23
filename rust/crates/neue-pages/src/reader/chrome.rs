@@ -98,7 +98,7 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
     }
     let mut named = Vec::new();
     if !compact || !pages {
-        named.push(kit.label("Player\u{2019}s guide", true));
+        named.push(kit.label("Player's guide", true));
         let title = reader.book.as_ref().map_or(deck, |book| book.title.as_str());
         named.push(kit.nu_text(title, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left));
     }
@@ -272,6 +272,7 @@ impl<'a> View<'a> {
         let (said, caret) = parts::written(writing, FIND, query);
         let field = kit.field_typed(said, None, "Search guide", caret, None);
         let field = field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(FIND))]).named(FIND);
+        let field = field.outside(vec![Modifier::Describes("Search guide text, titles and cards".into())]);
         let beside = if query.is_empty() {
             kit.action("Cover", ActionStyle { goes: true, ..ActionStyle::default() }).pressing(Press::new(COVER))
         } else {
@@ -348,7 +349,7 @@ impl<'a> View<'a> {
         let veil = Node::space().outside(vec![
             Modifier::Width(width),
             Modifier::Height(height - bar),
-            Modifier::Press(Press::labelled(DRAWER, "Close")),
+            Modifier::Press(Press::new(DRAWER)),
             Modifier::Ground(Ground::Veil(self.kit.colors.veil)),
         ]);
         let (outline, strip) = (self.outline(self.px(24.0), 0, false), strip(self.reader, self.kit, wide));
@@ -358,7 +359,7 @@ impl<'a> View<'a> {
         });
         // It stands over the strip, so it carries the strip itself, while the guide is marked up.
         let mut column: Vec<Node> = strip.filter(|_| self.reader.suggesting).into_iter().collect();
-        column.extend([contents.weighted(1.0, true), sync_status(self.kit)]);
+        column.push(contents.weighted(1.0, true));
         let contents = Node::column(0, Bias::START, column).outside(vec![
             Modifier::Width(wide),
             Modifier::Height(height - bar),
@@ -445,9 +446,15 @@ fn scrolled(kit: &Kit, inside: Node, size: (i32, i32), by: i32, name: &str) -> N
         .named(name)
 }
 
-/// `GuideSync` while nothing is synced, which nothing is here yet.
-fn sync_status(kit: &Kit) -> Node {
-    kit.words(tools::SYNC, false, true)
+/// `GuideSync` while nothing is synced, which nothing is here yet: its words as wide as there is room, but where that is
+/// too little for Sync now beside them.
+pub(super) fn sync_status(kit: &Kit) -> Node {
+    let own = kit.clone();
+    let words = move |room: Constraints| {
+        let words = own.words(tools::SYNC, false, true);
+        if room.max_width < own.px(264.0) { words } else { words.outside(vec![Modifier::FillMaxWidth]) }
+    };
+    Node::build((Bias::START, Bias::START), words).with(Modifier::FillMaxWidth)
 }
 
 /// What a name rested on is, at the side of the window it is not on.
@@ -478,7 +485,7 @@ fn rested(reader: &Reader, kit: &Kit, (width, height): (i32, i32)) -> Option<((i
 /// `Empty`: no guide yet, and what there is instead.
 fn empty(reader: &Reader, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
     let ai = reader.assistant(app);
-    let mut column = vec![kit.label("Player\u{2019}s guide", true), kit.title("No guide yet", false)];
+    let mut column = vec![kit.label("Player's guide", true), kit.title("No guide yet", false)];
     if reader.unreadable {
         column.push(kit.words(
             "The guide\u{2019}s file is there but this version cannot read it. It is left as it is.",
@@ -506,7 +513,7 @@ fn empty(reader: &Reader, kit: &Kit, app: &App, (width, height): (i32, i32)) -> 
     let off = !reader.on_builder(app);
     let style = ActionStyle { primary: true, goes: true, disabled: off, ..ActionStyle::default() };
     let press = Press::new(WRITE).unless(off, Some("Open the deck in the builder first"));
-    let write = kit.action("Write the player\u{2019}s guide", style).pressing(press);
+    let write = kit.action("Write the player's guide", style).pressing(press);
     column.push(write.outside(vec![kit.flush_start()]));
     let pad = kit.px(24.0);
     let words = Node::column(kit.px(14.0), Bias::START, column).outside(vec![Modifier::WidthIn(0, kit.px(480.0))]);

@@ -228,6 +228,8 @@ pub struct Reader {
     owed: Cell<Option<i32>>,
     /// The row at the top and how far it has gone under: what is kept when the layout changes.
     place: RefCell<(String, i32)>,
+    /// How far down the list was scrolled when [`Self::place`] was noted.
+    noted: Cell<Option<u32>>,
     /// Where it was asked to open, until it is first laid out; one it does not have leaves the place kept.
     landing: RefCell<Option<String>>,
     size: Cell<(i32, i32)>,
@@ -324,6 +326,7 @@ impl Reader {
             sheet: RefCell::new(None),
             owed: Cell::new(None),
             place: RefCell::new(place),
+            noted: Cell::new(None),
             landing: RefCell::new(None),
             size: Cell::new((0, 0)),
             kit: RefCell::new(None),
@@ -656,7 +659,7 @@ impl Reader {
     ) -> Option<R> {
         self.flowing(app, &list.shape, |flows| {
             let cards = |name: &str| self.card(app, name);
-            let opens = |tag: &str| self.topic(app, tag).is_some();
+            let opens = |tag: &str| self.topic(app, tag).map(|topic| topic.name);
             let look = Look { kit, faces: &app.faces, cards: &cards, names: self.names.as_ref(), opens: &opens };
             with(&Page { kit, app, reader: self, list, flows, look, bare, sheet })
         })
@@ -753,9 +756,18 @@ impl Reader {
         if in_one { -self.head(kit, list) } else { 0 }
     }
 
+    /// How far down the row at the top puts the list now, unless it was scrolled since that was noted: the list keeps its
+    /// first row where it is while those over it grow, as a `LazyColumn` does.
+    fn kept(&self, app: &App, tops: &[i32]) -> Option<i32> {
+        self.noted.get().filter(|noted| *noted == scrolled_bits(app))?;
+        let place = self.place.borrow();
+        let at = self.laid()?.rows.iter().position(|row| row.id == place.0)?;
+        Some(tops.get(at)? + place.1)
+    }
+
     /// How far down the list stands, held to its ends.
     pub fn down(&self, app: &App, tops: &[i32], tall: i32) -> i32 {
-        let by = self.owed.get().unwrap_or_else(|| app.scrolled(LIST));
+        let by = self.owed.get().or_else(|| self.kept(app, tops)).unwrap_or_else(|| app.scrolled(LIST));
         by.min(tops.last().copied().unwrap_or(0) + self.end_room() - tall).max(0)
     }
 
@@ -902,6 +914,7 @@ impl Reader {
         let at = first_at(&tops, by);
         if let Some(row) = list.rows.get(at) {
             *self.place.borrow_mut() = (row.id.clone(), by - tops[at]);
+            self.noted.set(Some(scrolled_bits(app)));
         }
     }
 
@@ -1266,9 +1279,14 @@ fn covers(app: &App) -> HashMap<String, String> {
     all.into_iter().filter_map(of).collect()
 }
 
+/// How far down the list is scrolled, to the bit: whether it was since.
+fn scrolled_bits(app: &App) -> u32 {
+    app.scrolls.get(LIST).map_or(0, |by| by.to_bits())
+}
+
 impl Dialog for Reader {
     fn title(&self, _: &App) -> String {
-        "Player\u{2019}s guide".into()
+        "Player's guide".into()
     }
 
     fn stands(&self) -> Stands {
@@ -1538,10 +1556,14 @@ impl Dialog for Reader {
         }
         if let Some(owed) = self.owed.take() {
             app.scrolls.insert(LIST.to_string(), owed as f32);
+            self.noted.set(None);
         }
-        // Rows measured again under the place kept: it stays where it is.
         let tall = chrome::list_tall(self, &kit, drawn.size);
         let tops = self.tops(&kit, app, &list, drawn.size.0);
+        if let Some(kept) = self.kept(app, &tops).filter(|kept| *kept != app.scrolled(LIST)) {
+            app.scrolls.insert(LIST.to_string(), kept as f32);
+            self.noted.set(Some(scrolled_bits(app)));
+        }
         let by = self.down(app, &tops, tall);
         let reading = rail_opacity(self.rail_top(&list, &tops, by, tall), tall) > 0.0;
         let wide = list.shape.lay.desktop;

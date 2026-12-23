@@ -223,8 +223,8 @@ pub struct Look<'a> {
     pub cards: &'a dyn Fn(&str) -> Option<Card>,
     /// The names its words are matched against, where they can be touched.
     pub names: Option<&'a GuideNames>,
-    /// Whether a tag is of a card or an archetype that opens.
-    pub opens: &'a dyn Fn(&str) -> bool,
+    /// The name of the card or archetype a tag opens, where it opens one.
+    pub opens: &'a dyn Fn(&str) -> Option<String>,
 }
 
 /// A play's cards on their way: where each was, and how far they have come.
@@ -341,13 +341,16 @@ impl Pictures {
             let (row, tag) = tag;
             let (at_tag, (w, h)) = tile_bounds(kit, tag.at, zoom);
             let kind = tag.tag.split(':').next();
+            let topic = (look.opens)(&tag.tag);
             let caption = match kind {
                 Some("card") => "Open",
-                _ if (look.opens)(&tag.tag) => "Open",
+                _ if topic.is_some() => "Open",
                 Some("check") => "Tick",
                 _ => "Show",
             };
-            let press = Press::new(format!("{TAG}{row}|{}", tag.tag)).caption(caption);
+            let name = format!("{TAG}{row}|{}", tag.tag);
+            // What opens says its name to a screen reader; a step or a tick is told by what is drawn.
+            let press = topic.map_or_else(|| Press::new(&name), |topic| Press::labelled(&name, topic)).caption(caption);
             at.push(at_tag);
             children.push(Node::space().outside(vec![Modifier::Press(press), Modifier::Width(w), Modifier::Height(h)]));
         }
@@ -376,9 +379,14 @@ fn tile(
     let kit = look.kit;
     let sized = |node: Node, w: i32, h: i32| node.outside(vec![Modifier::Width(w), Modifier::Height(h)]);
     let faded = |node: Node, alpha: f32| if alpha < 1.0 { node.outside(vec![Modifier::Alpha(alpha)]) } else { node };
+    let size = |clip: Points| [(0, 2), (1, 3)].map(|(from, to)| kit.px((clip[to] - clip[from]) * zoom).max(0));
+    // What stands in a cut box is no bigger than the box, wherever in it it is placed: Kotlin measures it there. So of a
+    // card set face down in a guide nothing of its back is seen (`Drawing.Back`, whose cuts are each a part of its height).
+    let held = |w: i32, h: i32| mark.clip.map(size).map_or((w, h), |[wide, high]| (w.min(wide), h.min(high)));
     let (area, node, mut place, mut alpha) = match &mark.op {
         Op::Card { name, area } => {
             let (at, (w, h)) = tile_bounds(kit, points(*area), zoom);
+            let (w, h) = held(w, h);
             let node = if let Some(card) = (look.cards)(name) {
                 faces::face(kit, look.faces, slot, &card, w, h, Shown::default())
             } else {
@@ -397,7 +405,8 @@ fn tile(
         }
         Op::Back(area) => {
             let back = Node::space().with(Modifier::Draw(card_back::back(1.0)));
-            let node = sized(back, kit.px(area.w * zoom), kit.px(area.h * zoom));
+            let (w, h) = held(kit.px(area.w * zoom), kit.px(area.h * zoom));
+            let node = sized(back, w, h);
             (*area, node, (kit.px(area.x * zoom), kit.px(area.top * zoom)), mark.alpha)
         }
         _ => return ((0, 0), Node::space()),
@@ -415,7 +424,7 @@ fn tile(
     let node = faded(node, alpha);
     let Some(clip) = mark.clip else { return (place, node) };
     let corner = (kit.px(clip[0] * zoom), kit.px(clip[1] * zoom));
-    let (wide, high) = (kit.px((clip[2] - clip[0]) * zoom).max(0), kit.px((clip[3] - clip[1]) * zoom).max(0));
+    let [wide, high] = size(clip);
     let inside = Node::place(vec![(place.0 - corner.0, place.1 - corner.1)], vec![node]);
     (corner, inside.outside(vec![Modifier::Width(wide), Modifier::Height(high), Modifier::Clip]))
 }
@@ -515,16 +524,24 @@ fn set(fonts: &Fonts, raster: Raster, words: &Words, scale: f32, colour: Color) 
     in_a_picture(fonts, (file, words.size * scale, words.tracking * scale), colour, raster, &words.text)
 }
 
+/// How far down its words stand (`firstBaseline`): a line is as tall as whole pixels, and Compose reads where its words
+/// stand from its foot, which is not quite what the font asks above them.
+fn baseline(paragraph: &Paragraph) -> f32 {
+    paragraph.get_line_metrics_at(0).map_or_else(|| paragraph.alphabetic_baseline(), |line| line.baseline as f32)
+}
+
 /// Where units `range` of `words` stand, in points, by the same shaping as they are painted with.
 fn stands(kit: &Kit, words: &Words, scale: f32, range: std::ops::Range<usize>) -> Option<Points> {
     let paragraph = set(&kit.fonts, kit.raster, words, scale, kit.colors.ink);
     let boxes = paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
     let (first, last) = (boxes.first()?.rect, boxes.last()?.rect);
-    let up = paragraph.alphabetic_baseline();
+    let up = baseline(&paragraph);
+    // As far along as the words are painted (`paint_mark`).
+    let from = words.x - words.tracking / 2.0;
     Some([
-        words.x + first.left.min(last.left) / scale,
+        from + first.left.min(last.left) / scale,
         words.baseline + (first.top - up) / scale,
-        words.x + first.right.max(last.right) / scale,
+        from + first.right.max(last.right) / scale,
         words.baseline + (first.bottom - up) / scale,
     ])
 }
@@ -597,7 +614,7 @@ fn paint_mark(kit: &Kit, canvas: &Canvas, mark: &Mark, set_once: &OnceCell<Parag
                 set_once.get_or_init(|| set(&kit.fonts, kit.raster, words, s, gray(kit, words.gray, alpha)));
             // This Skia puts half a letter's tracking before it, and Compose's puts it all after (`Words::nudge`).
             let x = words.x * s - words.tracking * s / 2.0;
-            paragraph.paint(canvas, (x, words.baseline * s - paragraph.alphabetic_baseline()));
+            paragraph.paint(canvas, (x, words.baseline * s - baseline(paragraph)));
         }
         Op::FillRgb { area, rgb } => {
             paint.set_color(band(*rgb, alpha));

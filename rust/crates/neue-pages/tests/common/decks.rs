@@ -262,6 +262,8 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
+            // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
+            "cover-material" => vec![[1700, 990, 1920, 1080]],
             _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
         }
@@ -299,6 +301,12 @@ impl Shot {
     /// Whether what it opens covers the whole page.
     pub fn says_over_all(&self) -> bool {
         self.arg("studio").is_some()
+    }
+
+    /// The first words judged, where all before them in the tree is of a page covered whole: on a phone the guide's reader
+    /// stands over the phone's builder, which is not the studio's yet (R7.11).
+    pub fn read_from(&self) -> Option<&'static str> {
+        (self.page == "reader" && self.says("touch", "true")).then_some("Close")
     }
 
     /// The same without what `flag` puts over it.
@@ -439,6 +447,10 @@ impl Shot {
     fn played(&self, framed: &mut Framed) -> Option<(f32, f32)> {
         let (width, height) = (framed.size.0 as f32, framed.size.1 as f32);
         let mut last = None;
+        if self.page == "reader" && self.arg("mouse").is_some() && self.name != "contents-phone" {
+            // The note of the deck saved has gone by the time the studio has pressed all it presses, but in one.
+            framed.app.builder.toast = None;
+        }
         for step in self.arg("mouse")?.split(';') {
             let (button, at) = step.split_once('@').expect("left@x,y or right@x,y");
             let button = if button == "right" { Button::Secondary } else { Button::Primary };
@@ -451,7 +463,8 @@ impl Shot {
             settle(framed);
             last = Some((x, y));
         }
-        last
+        // A finger leaves no pointer behind it.
+        last.filter(|_| self.page != "reader" || !self.says("touch", "true"))
     }
 
     /// The web opened, the deck of it on the builder, and what its page and the siding editor show.
@@ -513,6 +526,7 @@ impl Shot {
             let demo = r#"{"id":"anthropic-demo","provider":"anthropic","label":"Anthropic","model":""}"#;
             s.ai.connections = vec![neue_core::kotlinx::constant(demo)];
             s.ai.active = Some("anthropic-demo".into());
+            s.ai.enabled = self.says("ai-off", "false");
         });
         if mode == "reader-empty" {
             page::open(&mut framed.app, Some(&deck));

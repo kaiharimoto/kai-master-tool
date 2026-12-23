@@ -6,7 +6,7 @@ use neue_specimen::page;
 use neue_specimen::picture::Picture;
 
 use super::decks::{Part, Scene, Shot, folder_of};
-use super::{Read, covering, frame, milli, ours, pixels, semantics_at};
+use super::{Read, covering, frame, milli, ours, pixels, semantics_at, semantics_in_order};
 
 /// The most a point of a page may differ by under a drawer's veil, which leaves an eighth of it to be seen: past that, what
 /// differs is the drawer's own.
@@ -58,8 +58,14 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
     let shows = |r: &Read| r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1);
     let within = |(property, words, b): Read| (property, words, [0, 1, 2, 3].map(|i| b[i].clamp(0, edge[i])));
     let read = |all: Vec<Read>| -> BTreeSet<Read> { all.into_iter().map(within).filter(shows).collect() };
-    let semantics = semantics_at(&folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name)));
-    let (mut kotlin, mut rust) = (read(semantics.into_iter().collect()), read(ours(&scene.framed.lay_out())));
+    let semantics = semantics_in_order(&folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name)));
+    let from = |mut all: Vec<Read>| {
+        if let Some(first) = shot.read_from() {
+            all.drain(..all.iter().position(|r| r.1 == first).expect("where it is read from"));
+        }
+        all
+    };
+    let (mut kotlin, mut rust) = (read(from(semantics)), read(from(ours(&scene.framed.lay_out()))));
     if let Some(name) = shot.behind() {
         let theirs = read(semantics_at(&frame::folder().join(format!("{name}.semantics.jsonl"))).into_iter().collect());
         let ours = read(ours(&shot.without("start").scene().framed.lay_out()));

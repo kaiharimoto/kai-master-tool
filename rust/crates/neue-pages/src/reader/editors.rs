@@ -10,7 +10,7 @@ use neue_core::ai::report::book::key_tagline::{CUSTOM, KeyTagline, NONE, TEMPLAT
 use neue_core::json;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::text::Caret;
 use neue_kit::tokens::tokens;
@@ -43,14 +43,20 @@ pub(super) fn first(kit: &Kit, node: Node) -> Node {
 }
 
 pub(super) fn along(row: Vec<Node>) -> Node {
-    Node::flow(0, Along::At(Bias::START), 0, row).with(Modifier::FillMaxWidth)
+    Node::flow_plain(0, 0, row).with(Modifier::FillMaxWidth)
 }
 
-/// Words that may be several lines, called `name`, between `least` and `most` lines of them in sight.
+/// How tall a field of between `least` and `most` lines may be, in pixels.
+pub(super) fn of_lines(kit: &Kit, (least, most): (i32, i32)) -> (i32, i32) {
+    let line = (20.0 * kit.sp()).round() as i32;
+    (line * least, line * most)
+}
+
+/// Words that may be several lines, called `name` and to a screen reader `label`, between `least` and `most` pixels tall.
 pub(super) fn lines(
     kit: &Kit,
     app: &App,
-    name: &str,
+    (name, label): (&str, &str),
     (said, caret): (&str, Option<Caret>),
     hint: &str,
     (least, most): (i32, i32),
@@ -60,24 +66,23 @@ pub(super) fn lines(
         inside.push(kit.nu_text(hint, Role::Text, kit.colors.quiet, None, TextAlign::Left));
     }
     let scroll = format!("scroll:dialog:{name}");
-    let line = (20.0 * kit.sp()).round() as i32;
     let typed = kit.typed(said, caret, None).outside(vec![
         Modifier::FillMaxWidth,
+        Modifier::HeightIn(least, neue_kit::layout::INFINITY),
         Modifier::Editable(said.to_string()),
         Modifier::Silent,
     ]);
-    let typed =
-        typed.outside(vec![Modifier::HeightIn(0, line * most), Modifier::VerticalScrolled(0, app.scrolled(&scroll))]);
+    let typed = typed.outside(vec![Modifier::HeightIn(0, most), Modifier::VerticalScrolled(0, app.scrolled(&scroll))]);
     inside.push(typed.named(scroll));
     Node::stack((Bias::START, Bias::START), inside).outside(vec![
         Modifier::FillMaxWidth,
-        Modifier::HeightIn(line * least, neue_kit::layout::INFINITY),
+        Modifier::Describes(label.to_string()),
         Modifier::Press(Press::field(name)),
         Modifier::Named(name.to_string()),
     ])
 }
 
-/// A field of one line under its name.
+/// A field of one line under its name, `label`.
 pub(super) fn one(kit: &Kit, name: &str, label: &str, (said, caret): (&str, Option<Caret>), hint: &str) -> Node {
     let field = kit.field_typed(said, Some(label), hint, caret, None);
     field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))]).named(name)
@@ -262,7 +267,7 @@ impl Dialog for TextEditor {
             let name = format!("{FIELD}{}", part.key);
             let said = parts::written(self.writing.as_ref(), &name, self.drafted(&part.key));
             column.push(if part.line {
-                one(kit, &name, &part.label, said, "")
+                one(kit, &name, &part.label, said, "").outside(vec![Modifier::Describes(part.label.clone())])
             } else {
                 let hint = if style {
                     "For example, write in first person. Call the other player \u{201c}my opponent\u{201d} and use \
@@ -270,8 +275,9 @@ impl Dialog for TextEditor {
                 } else {
                     ""
                 };
+                let tall = of_lines(kit, (if style { 6 } else { 3 }, 10));
                 let label = kit.nu_text(&part.label, Role::Label, kit.colors.ink, Some(3), TextAlign::Left);
-                let field = lines(kit, app, &name, said, hint, (if style { 6 } else { 3 }, 10));
+                let field = lines(kit, app, (&name, &part.label), said, hint, tall);
                 Node::column(kit.px(8.0), Bias::START, vec![label, field]).with(Modifier::FillMaxWidth)
             });
         }
@@ -430,12 +436,14 @@ impl Dialog for TaglineEditor {
         let writing = self.writing.as_ref();
         if self.template == CUSTOM {
             let said = parts::written(writing, FIGURE, &draft.value);
-            column.push(one(kit, FIGURE, "Figure (optional)", said, "For example, 50%"));
+            let figure = one(kit, FIGURE, "Figure (optional)", said, "For example, 50%");
+            column.push(figure.outside(vec![Modifier::Describes("Tagline figure".into())]));
         }
         if self.template != NONE {
             let custom = self.template == CUSTOM;
             let hint = if custom { "What should readers take away?" } else { "Use the template wording" };
-            column.push(one(kit, CAPTION, "Caption", parts::written(writing, CAPTION, &draft.text), hint));
+            let caption = one(kit, CAPTION, "Caption", parts::written(writing, CAPTION, &draft.text), hint);
+            column.push(caption.outside(vec![Modifier::Describes("Tagline caption".into())]));
             let mut shown = vec![kit.label("Cover preview", false)];
             match (draft.problem(), draft.resolve(&self.facts)) {
                 (Some(problem), _) => shown.push(kit.words(&problem, false, true)),
@@ -502,6 +510,8 @@ impl Dialog for TaglineEditor {
 // ---- the home's design ------------------------------------------------------------------------------------------------
 
 const CODE: [&str; 5] = ["home:component", "home:picks", "home:elements", "home:css", "home:imported"];
+/// What each of [`CODE`] is to a screen reader.
+const CODE_SAYS: [&str; 5] = ["Artwork code", "Artwork settings", "Home elements", "Custom CSS", "Design JSON"];
 const HOME: &str = "home:";
 
 /// `GuideHomeEditor`. Its code and its style are the browser's page's; the reader draws the words and the pictures.
@@ -619,8 +629,11 @@ impl HomeEditor {
         Node::column(0, Bias::START, vec![kit.label(label, false), along(row)])
     }
 
-    fn typed_in(&self, kit: &Kit, app: &App, name: &str, kept: &str, hint: &str) -> Node {
-        lines(kit, app, name, parts::written(self.writing.as_ref(), name, kept), hint, (2, 9))
+    /// `CodeField`: the field at `at` of [`CODE`].
+    fn typed_in(&self, kit: &Kit, app: &App, at: usize, kept: &str, hint: &str) -> Node {
+        let name = CODE[at];
+        let said = parts::written(self.writing.as_ref(), name, kept);
+        lines(kit, app, (name, CODE_SAYS[at]), said, hint, (kit.px(48.0), kit.px(192.0)))
     }
 
     /// The artwork's own part: its file, its code and its settings.
@@ -658,7 +671,7 @@ impl HomeEditor {
                 "Write HTML, CSS and JavaScript for the sandbox. This code overrides index.html. Reference pack files with \
                  src=\"image.png\" or asset('image.png').",
             ),
-            self.typed_in(kit, app, CODE[0], &self.design.component, "Add HTML or a canvas"),
+            self.typed_in(kit, app, 0, &self.design.component, "Add HTML or a canvas"),
             quiet(
                 "A ZIP can include index.html, tuner.html and a static poster.png or poster.webp for the app reader.",
             ),
@@ -683,7 +696,7 @@ impl HomeEditor {
             column.push(along(row));
         }
         let hint = if tuner { "Paste tuner picks or JSON" } else { "Optional JSON object" };
-        column.push(self.typed_in(kit, app, CODE[1], &self.picks, hint));
+        column.push(self.typed_in(kit, app, 1, &self.picks, hint));
         Node::column(0, Bias::START, column)
     }
 
@@ -770,7 +783,7 @@ impl Dialog for HomeEditor {
                 vec![
                     kit.label("Home elements", false),
                     quiet("Static HTML inside .home-extras. For example, <p class=\"caption\">Tournament notes</p>."),
-                    self.typed_in(kit, app, CODE[2], &design.elements, "Add HTML"),
+                    self.typed_in(kit, app, 2, &design.elements, "Add HTML"),
                 ],
             ));
             column.push(Node::column(
@@ -782,7 +795,7 @@ impl Dialog for HomeEditor {
                         "Style .intro, #cover-title, .illustration, .tagline or #cover-contents on the home page. Try \
                      .home-extras .caption { font-weight: 500 }",
                     ),
-                    self.typed_in(kit, app, CODE[3], &design.css, "Add CSS"),
+                    self.typed_in(kit, app, 3, &design.css, "Add CSS"),
                 ],
             ));
         }
@@ -797,7 +810,7 @@ impl Dialog for HomeEditor {
         ];
         if self.importing {
             reuse.push(quiet("Paste a copied design. Apply it to this draft, then preview or save."));
-            reuse.push(self.typed_in(kit, app, CODE[4], &self.imported, "Paste design JSON"));
+            reuse.push(self.typed_in(kit, app, 4, &self.imported, "Paste design JSON"));
             let apply = ActionStyle { disabled: kotlin::is_blank(&self.imported), ..ActionStyle::default() };
             reuse.push(first(kit, act(kit, "Apply to draft", "home:apply", apply, None)));
         }
