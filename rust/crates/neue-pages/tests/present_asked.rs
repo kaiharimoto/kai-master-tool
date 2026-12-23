@@ -15,7 +15,9 @@ use common::sweep::{changes, talk};
 use common::window::Window;
 use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
 use neue_core::kotlinx::{Config, Typed};
+use neue_core::model::card::Card;
 use neue_core::present::present_model::Presentation;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::PresentPrefs;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -67,12 +69,14 @@ enum Step {
     Row(&'static str),
     /// What the dialog reads as this pressed.
     Say(&'static str),
+    /// The second resolution's own first choice.
+    Second,
     /// The slide in view, with this picked on it.
     On(&'static str, &'static [&'static str]),
     /// The presentation let go of: the library.
     Library,
 }
-use Step::{Library, On, Over, Press, Right, Row, Say};
+use Step::{Library, On, Over, Press, Right, Row, Say, Second};
 
 const PROFILE: [Step; 2] = [Press("present:tool:2"), Row("Profile slide")];
 
@@ -111,6 +115,10 @@ const STATES: &[State] = states! {
     "longer sequence": [PROFILE[0], PROFILE[1], Say("Card choice"), Row("Play sequence"), Say("Add step")],
     "side": [PROFILE[0], PROFILE[1], Say("Card choice"), Row("Side swap")],
     "side with one": [PROFILE[0], PROFILE[1], Say("Card choice"), Row("Side swap"), Say("Add a card"), Row("Made-up Heron")],
+    "cannons": [PROFILE[0], PROFILE[1], Say("Card choice"), Row("Equation Cannons")],
+    "a second cannons": [PROFILE[0], PROFILE[1], Say("Card choice"), Row("Equation Cannons"), Second],
+    "totals": [PROFILE[0], PROFILE[1], Say("Card choice"), Row("Cannons totals")],
+    "extra deck": [PROFILE[0], PROFILE[1], Say("Card choice"), Row("Extra Deck example")],
     "chapter": [PROFILE[0], PROFILE[1], Say("Card choice"), Row("Guide chapter")],
     "link": [PROFILE[0], PROFILE[1], Say("Card choice"), Row("Guide link")],
     "siding": [MODULE, Row("Siding profile")],
@@ -178,6 +186,12 @@ fn come(window: &mut Window, steps: &[Step]) {
             Say(label) => {
                 let name = reads(window, label);
                 window.click(&name);
+            }
+            Second => {
+                let name = reads(window, "Show only the first");
+                window.click(&name);
+                let row = rows(window)[1].0.clone();
+                window.click(&row);
             }
             On(slide, picked) => {
                 window.hands.app.with(|present: &mut Presentations, _| {
@@ -435,6 +449,14 @@ fn swept(window: &mut Window, (p, prefs): (&Arc<Presentation>, &PresentPrefs), s
 
 fn begun() -> (Window, Arc<Presentation>) {
     let mut window = Window::over(Form::Desk, (1920, 3000), 1.0, PageId::Present);
+    // An Extra Deck that pays: three of Rank 4, and a Fusion of Level 4 beside those there are.
+    let mut cards: Vec<Card> = window.hands.app.builder.cards.cards().to_vec();
+    for card in &mut cards {
+        if card.type_name == "XYZ Monster" || card.name == "Made-up Ivory" {
+            card.level = Some(4);
+        }
+    }
+    window.hands.app.builder.cards = CardIndex::build(cards);
     library::save_builder(&mut window.hands.app).expect("the deck is saved");
     let id = window.hands.app.builder.deck_id.clone().expect("a deck");
     let chapter = |id: &str, title: &str, says: &str| Chapter { summary: says.into(), ..Chapter::new(id, title) };

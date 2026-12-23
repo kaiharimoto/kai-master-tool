@@ -370,6 +370,41 @@ fn a_rehearsal_writes_each_slides_time_and_a_show_does_not() {
 
 // ---- the presenter's view ----------------------------------------------------------------------------------------------
 
+#[test]
+fn a_tap_of_the_pen_leaves_a_dot() {
+    let mut window = shown();
+    window.key("e");
+    let (at, before) = ((1_400.0, 300.0), window.picture());
+    window.point(at);
+    window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    let dotted = window.picture();
+    let of = |pixels: &[u8], (x, y): (usize, usize)| pixels[(y * 1_920 + x) * 4..][..3].to_vec();
+    assert_ne!(of(&dotted, (1_400, 300)), of(&before, (1_400, 300)));
+    assert_eq!(of(&dotted, (1_400, 312)), of(&before, (1_400, 312)), "twelve across, and no more");
+}
+
+#[test]
+fn each_cues_notes_begin_at_their_top() {
+    let mut window = presented();
+    window.hands.app.with(|present: &mut Presentations, _| present.notes_size = 48.0);
+    let (first, second) = (note_list(&window), {
+        window.key("right");
+        note_list(&window)
+    });
+    assert_ne!(first, second, "a cue is scrolled by itself");
+    window.key("right");
+    let whole = note_list(&window);
+    assert!(whole != second && whole != first);
+}
+
+/// What the presenter's notes are scrolled by.
+fn note_list(window: &Window) -> String {
+    let mut names = Vec::new();
+    window.hands.page.named(&mut names);
+    let own = names.into_iter().map(|(name, _)| name).find(|name| name.starts_with("scroll:present:show:cues"));
+    own.expect("the notes")
+}
+
 /// The talk with its slides in a window of their own.
 fn presented() -> Window {
     let mut window = made(Form::Desk, (1600, 1000), 1.0);

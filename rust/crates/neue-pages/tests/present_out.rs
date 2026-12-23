@@ -275,6 +275,43 @@ fn the_check_says_what_is_wrong_and_goes_to_it() {
 }
 
 #[test]
+fn a_chapter_goes_in_only_beside_the_list_it_was_written_for() {
+    let insert = |window: &mut Window| {
+        checked(window);
+        press(window, "Guide");
+        let name = reads(window, "present:asked:", "Insert after slide 1");
+        let presses = window.hands.page.presses();
+        let press = presses.into_iter().find(|(press, _)| press.name == name).expect("it").0;
+        let off = press.off.then(|| press.reason.clone().unwrap_or_default());
+        window.key("escape");
+        off
+    };
+    let stamped = |window: &mut Window, stamp: Option<&str>| {
+        window.hands.app.with(|present: &mut Presentations, _| {
+            present.edit("Test", None, |mut p, _| {
+                match stamp {
+                    Some(stamp) => p.profile.as_mut().expect("a profile").list_stamp = stamp.into(),
+                    None => p.profile = None,
+                }
+                p
+            });
+        });
+    };
+    let mut window = profiled(true);
+    let own = opened(&window).profile.as_ref().expect("a profile").list_stamp.clone();
+    // The same cards, whatever is said of where they came from.
+    for stamp in [Some(own.as_str()), Some("another"), None] {
+        stamped(&mut window, stamp);
+        assert_eq!(insert(&mut window), None, "{stamp:?}");
+        while present(&window).open().expect("one").profile.as_ref().is_none_or(|of| of.list_stamp != own) {
+            assert!(window.hands.app.with(|present: &mut Presentations, _| present.undo()));
+        }
+    }
+    window.keep(DECK, "Made-up tide", &[0, 0, 0, 1, 1, 3], None);
+    assert_eq!(insert(&mut window).as_deref(), Some("The builder and presentation have different lists."));
+}
+
+#[test]
 fn prints_that_are_here_are_attached_from_the_check() {
     let mut window = profiled(true);
     change(&mut window, |p| p.card_media = Map(Vec::new()));

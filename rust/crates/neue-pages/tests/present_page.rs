@@ -221,6 +221,29 @@ fn a_press_selects_what_is_under_it_and_a_drag_carries_it_in_one_step() {
 }
 
 #[test]
+fn an_edge_within_eight_points_of_the_window_catches_whatever_the_zoom() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    for zoom in [None, Some(true), Some(true)] {
+        if zoom.is_some() {
+            window.hands.app.with(|present: &mut Presentations, _| present.zoom_step(true));
+            window.settled();
+        }
+        let present = present(&window);
+        let scale = present.zoom.scale(present.view.0, present.view.1);
+        // The shape's top towards the words' own, 200 down the slide: so many points of the window short of it.
+        for (short, caught) in [(6.0, true), (11.0, false)] {
+            let before = element(&window, "s").y;
+            let to = 200.0 + short / scale;
+            drag(&mut window, (1_350.0, 700.0), (1_350.0, 700.0 + to - before));
+            let y = element(&window, "s").y;
+            assert!((y - if caught { 200.0 } else { to }).abs() < 1.0, "{short} short of it at {scale}: {y}");
+            window.hands.dispatch(Input::Key("z", true, false, false));
+            assert_eq!(element(&window, "s").y.to_bits(), before.to_bits());
+        }
+    }
+}
+
+#[test]
 fn alt_leaves_a_copy_and_a_box_picks_what_it_touches() {
     let mut window = blank(Form::Desk, (1920, 1080), 1.0);
     holding(&mut window, Holding { alt: true, ..Holding::default() });
@@ -488,6 +511,36 @@ fn a_colour_is_chosen_and_seen_as_it_is() {
 }
 
 #[test]
+fn the_line_of_hues_turns_the_hue_alone_and_is_held_wherever_the_hand_goes() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    click_on(&mut window, (500.0, 280.0));
+    let ink = prop(&window, "Text");
+    window.click(&ink);
+    window.click("colour:ready:#E5383B");
+    // Its shades begin at the colour it was opened on, so it is opened on this one.
+    window.click("colour:done");
+    let ink = prop(&window, "#E5383B");
+    window.click(&ink);
+    let colour = |window: &Window| {
+        let hex = element(window, "t").paras[0].runs[0].style.color.clone().expect("a colour");
+        let level = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).expect("a level");
+        neue_core::model::hsb::of_colour(level(1), level(3), level(5))
+    };
+    let r = window.hands.page.press_at("grip:colour").expect("the shades");
+    let before = colour(&window);
+    // From the line's own left up into the shades, a third of the way across: only the hue follows.
+    let third = r[0] + (r[2] - r[0]) / 3.0;
+    pull(&mut window, (r[0] + 2.0, r[3] - 3.0), (third, r[1] + 5.0));
+    let after = colour(&window);
+    assert!((after[0] - 1.0 / 3.0).abs() < 0.02, "{after:?}");
+    assert!((after[1] - before[1]).abs() < 0.02 && (after[2] - before[2]).abs() < 0.02, "{before:?} {after:?}");
+    // And from the shades down on to the line, no hue.
+    pull(&mut window, (third, r[1] + 5.0), (r[2] - 2.0, r[3] - 3.0));
+    let last = colour(&window);
+    assert!(last[2] < 0.02, "the foot of the shades is black: {last:?}");
+}
+
+#[test]
 fn builds_are_added_moved_and_taken_away() {
     let mut window = blank(Form::Desk, (1920, 1080), 1.0);
     window.click("present:tab:2");
@@ -601,6 +654,24 @@ fn a_picture_dropped_is_added_and_a_detail_of_it_framed() {
     pull(&mut window, at(0.25, 0.25), at(0.75, 0.5));
     window.click("present:frame:reveal");
     seen(&mut window, "frame");
+    // What is outside the crop is veiled; what is in it, and the ring round each corner, is not.
+    let pixels = window.picture();
+    let level = |(x, y): (f32, f32)| {
+        let at = (y.round() as usize * 1_920 + x.round() as usize) * 4;
+        [pixels[at], pixels[at + 1], pixels[at + 2]]
+    };
+    let (own, veiled) = ([40, 90, 160], level(at(0.1, 0.1)));
+    assert_eq!(level(at(0.5, 0.4)), own);
+    assert_ne!(veiled, own);
+    for outside in [(0.9, 0.4), (0.5, 0.1), (0.5, 0.9), (0.1, 0.9)] {
+        assert_eq!(level(at(outside.0, outside.1)), veiled, "{outside:?}");
+    }
+    for (x, y) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.5), (0.75, 0.5)] {
+        let corner = at(x, y);
+        for (dx, dy) in [(-2.0, -2.0), (2.0, 2.0), (2.0, -2.0), (-2.0, 2.0)] {
+            assert_eq!(level((corner.0 + dx, corner.1 + dy)), [255; 3], "a corner to take hold of at {x}, {y}");
+        }
+    }
     window.click("present:frame:apply");
     let slide = slide(&window);
     let pair =
