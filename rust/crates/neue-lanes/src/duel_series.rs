@@ -525,11 +525,11 @@ pub fn search_lines(input: &Value) -> Value {
     let hints = hints(field(input, "hints"));
     if text(input, "op") == "search" {
         let made: Rc<RefCell<Vec<String>>> = Rc::default();
-        let noted = made.clone();
+        let (noted, done) = (made.clone(), made.clone());
         let search = SearchPlayer::new(
             Rc::new(|_: &Seen| Prior::Blank),
             Strength::Fast,
-            Rc::new(|| false),
+            Rc::new(move || !done.borrow().is_empty()),
             search_version::v0(),
             Box::new(move |d, _| {
                 let all: Vec<String> = d.all.iter().map(|w| format!("{} {}", root(&w.root), w.worlds)).collect();
@@ -541,9 +541,10 @@ pub fn search_lines(input: &Value) -> Value {
         let kit = kit();
         let reaches = Reaches { lines: Box::new(move |_| hints.clone()), ..Reaches::default() };
         let catalog = Rc::new(kit.catalog.clone());
-        let mut t = MatchTable::new(fx_ref::full(7).0, catalog, MatchRules::default(), reaches);
-        t.begin_cue(0, Some(CueKind::Chain));
-        search.cue(&mut MatchDoor::new(&mut t, 0, CueKind::Chain, kit));
+        let game = DuelGame::of(&DuelCodec::decode(text(input, "record")).expect("a duel")).expect("folds");
+        let mut t = MatchTable::new(game, catalog, MatchRules::default(), reaches);
+        t.begin_cue(0, Some(CueKind::Play));
+        search.cue(&mut MatchDoor::new(&mut t, 0, CueKind::Play, kit));
         let made = made.borrow();
         return json!(made.iter().take(1).cloned().chain([made.len().to_string()]).collect::<Vec<_>>());
     }
