@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"53367c18530fd08d7c5572e8e283338057edbaeb","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"fd427c9b10641df545ae481179e747bd1f76371b","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -132,7 +132,7 @@
 "field-lists":{"file":"field-lists.json","kotlin":"com.kaiharimoto.mastertool.core.remote.TournamentDecks","cases":6,"sha256":"ad5d3c45870b55defbd9980337317b2ba69b1364be10b3615b25591114ee86f0"},
 "field-store":{"file":"field-store.json","kotlin":"com.kaiharimoto.mastertool.core.ai.meta: FieldSnapshot, StoredList, FieldArchive (day, whole, name)","cases":6,"sha256":"8a507f74b719abbd0bdbb6fd4a2edd17f8a33557910771ddc0d7869f3cc6befa"},
 "field-strategies":{"file":"field-strategies.json","kotlin":"com.kaiharimoto.mastertool.core.ai.meta: FieldBuilder, FieldShares.weigher, FieldLegality.check, FieldProfiles","cases":116,"sha256":"0e187cb6bd431064e5a9fae6739d68b68b5f606018869793cb1dd3d747d7c2d9"},
-"field-words":{"file":"field-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.meta: FieldWords, FieldShares, FieldArchive, DeckAnalysis","cases":86,"sha256":"31ca61c942f7c977ed6c99f335988d9f9da1b82ad2ebcbec3052ef10e49b4769"},
+"field-words":{"file":"field-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.meta: FieldWords, FieldShares, FieldArchive, DeckAnalysis","cases":86,"sha256":"57a526da7df08c6aff14ba4a296d3a794ba49ae9faf0644900ff1a26023a354d"},
 "follow-scroll":{"file":"follow-scroll.json","kotlin":"com.kaiharimoto.mastertool.core.layout.FollowScroll: follows, scrolledByHand, released","cases":40,"sha256":"479e87820171c4f6e2c7308878c034aaedef1bb49b5187608c13e5718d61c4bd"},
 "fx-book":{"file":"fx-book.json","kotlin":"ScriptBook.all, verified, trusted, canonical, script, has, effect, cards, unread, unreadProc, triggers, watches, awaited, hash, size; FxWalk.steps, depth, tooDeep, unread, includes; FxSteps.firstPart, andRun; FxVocab","cases":130,"sha256":"351bd3c668177bae876b8bbae24ce56872a257c095b6b13cedb90b4980089885"},
 "fx-check":{"file":"fx-check.json","kotlin":"core/duel/effects: FxCheck, FxLints","cases":1855,"sha256":"5af7fa14b52c6a797d7c23f5094f9d2a75340356974923b90c22c343e0aec431"},

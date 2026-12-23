@@ -1437,7 +1437,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/lounge/rooms.rs", "FAST", "lounge_rules::apply lets a room think as hard as it says"),
     ("duel/lounge/rooms.rs", "STRONG", "a room made by lounge_rules::apply starts with it"),
     ("duel/lounge/rooms.rs", "MAX", "lounge_rules::apply lets a room think as hard as it says"),
-    ("duel/lounge/rooms.rs", "empty", "lounge_rules::apply asks it of a seat, and Room::can_start of both"),
     ("duel/lounge/rooms.rs", "new", "lounge_rules::apply makes a room with it"),
     ("duel/net/duel_wire.rs", "JSON", "duel_wire::encode and decode, and the Lounge's, read and write by it"),
     ("duel/replay/replays.rs", "TURN", "replays::marks names a turn's by it"),
