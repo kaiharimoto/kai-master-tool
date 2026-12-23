@@ -231,6 +231,8 @@ These need odd input, or are only words.
 | B604 | Searching in the search pop-out raises the first card of the pool behind it. | `neue.searchFocused` | Open in both |
 | B605 | The comment on which way a leaning card tilts has the sign the wrong way round; the drawing is right. | `LeanPose` in `:core` | Open in Kotlin, words alone |
 | B606 | In what Claude is shown of the window, a control whose name holds a carriage return or a Unicode line break is drawn over two lines, so its second half reads as a control of its own. | `SightTree.line` in `core/operator` replaces `\n` alone | Open in both |
+| B622 | In a mood whose eyes do not blink (asleep, laughing, winking, shy, crying) Chessy is drawn at every frame, about 60 a second, where she is meant to be drawn 8 to 15 times: her next blink stays in the past, so one is always about to start. The whole window is painted again each time, until the app rests after a minute with no input. | `ai/chessy/ChessyRig.kt:371` (`blinkSoon`) | Open in both |
+| B623 | A gift taken out of the chest while three are held already goes straight back in, and the app goes on as if it were in the room. | `ai/chessy/gifts/GiftPlay.kt:76-84` (`add`, called by `open` and `takeOut`) | Open in both |
 
 ## In tests, CI and tools
 

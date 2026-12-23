@@ -10,8 +10,9 @@
 | Reviewer A | The pages and the duel: R7.3, R7.5, R7.7, R7.9 to R7.11, R7.13 | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
 | Reviewer C | What A hands over: R7.3e (done), then the installs' branch, then the release workflow's patch for the new Android key | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
 | Reviewer B | Ai, the operator, the World, sound, the app's health: R6, R7.6, R7.8, R7.12, R7.14 | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Builder | R7.9a the guide's reader; it ends with that | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | R6.7a (merged), then R6.7b Ai's clients and tools running: part one is being mended after its first reading | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | R7.9a the guide's reader (`ea90561ce`, being merged; its pictures laid beside Kotlin's), then it reads R7.8a's logic for reviewer B | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | R6.7a (merged), then R6.7b, reaching a model: the keys, the streamed requests and every provider of OpenAI's shape have held up (`f9cb7ca13`); Anthropic's wire and the conversation are next | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | R6.7b's command-line apps and the app's own MCP server | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
 | Builder | R7.7c (merged), then R7.11 zen, the foil, screen readers, the builder's last parts; then a group edited on its row | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
 | Builder | R7.3e (merged), then R7.5 the Mapper's page | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
 | Builder | R6.8a the operator's logic (merged), then R7.14 the app's own health | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
@@ -24,9 +25,8 @@
 | Bug hunter | Ai's harness, B400 to B499 | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
 | Bug hunter | Android, storage and performance, B500 to B599; reads R6.7a's later commits for reviewer B | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
 | improve-a | Pair A, the builder: Ai, crews, Claude at your desk | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | Pair A, the critic; reads R6.7b's part one again, then pair B's work | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| critic-a | Pair A, the critic; reads `hunt/platform`, then R6.7b as it comes, then pair B's work | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
 | improve-b | Pair B, the builder: the redesigns, the pages, the phone | `improve/b` | session_01Sk61mQ3A3ivYMow31MKxuf |
-| Usability | The first hour and the first deck | `usability/first-deck` | session_01Sk61mSjwY55yAL4YcbucGw |
 | Usability | Practising, and an event | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
 | Release | Security and privacy, and the Kotlin app's next patch | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
 | Release | Installs, updates, moving data, slower devices, crash reports (with reviewer C); the Kotlin app's sync faults B198 and B199; then R7.10b, sync and Your site | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
@@ -34,7 +34,11 @@
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B has no
 critic of its own: critic A reads for both, and the pair's builder reads the usability sessions' builds.
 
-Ready and waiting for a builder: nothing until R6.7b is done, then R6.7c, R6.7d to R6.7f and R6.8b.
+Ready and waiting for a builder: nothing until R6.7b's conversation is done, then R6.7c, R6.7d to R6.7f and R6.8b.
+
+**Finished and closed**: the usability of the first hour and the first deck (`usability/first-deck`, `06766ad5`). Seventeen strangers
+tried it; it holds on the desktop and the phone, its two guides are written, reviewer A found no fault, and it joins when the
+rewrite is complete. In its merge R7.13's copies' − and + and its pool's Side switch stand, and its asks are numbered after R7.12's.
 
 **Held up in review, waiting for the rewrite to be complete**: a round mended in its place and the cut said as an estimate
 (`improve/round-mended`, `0608e01b6`); a seminar's silent stretches listed, never made up (`improve/a`, `54b48447`).
