@@ -517,3 +517,19 @@ decisions are at the top of each section, each with its date (UTC).
   Kotlin's siding dialogs stand lower than every other dialog, because they are laid in the page's column. Rust keeps them
   over the window, and each is compared where it is. Three places are left out of the share that may differ, each with its
   reason beside it in the test: findings in the order of a hash, and four small cards whose picture came from a cache.
+- **Rust (macos-arm64) was run again on `222905ec`** (2026-12-22). No runner ever took it ("not acquired by Runner of type
+  hosted even after multiple attempts"), so none of its steps had run. Everything else in that run passed.
+- **Two clocks due at the same moment go by the order they were set** (2026-12-22, R6.5a). Kotlin's crews fire the host's
+  timers and the engine's own in that order, and a random script in five thousand could tell. The engine now gives every
+  clock its place, a host's too, where it had always fired its own first.
+- **Random crew scripts fall on the engine's own beat too** (2026-12-22, R6.5a). Their times had been kept off it so that
+  ties would not matter, and ties are where the port was wrong. The first three hundred on it found one more fault. They
+  leave out three ties whose order is Kotlin's library's own business: a budget question, a caller stopped in the middle of
+  a wait, and two waits that end at once.
+- **A pixel of Kotlin's is matched, not allowed for** (2026-12-22, R7.4b). An empty table cell stood a pixel too tall.
+  The tests' allowance would have let it by, and each page after it would have carried it.
+- **Every wrong port is CI's to run; this machine runs only those a merge changed by hand** (2026-12-23). Each push runs
+  all of them in twelve shares, in about twenty minutes. The same run here took over an hour a merge, and a container
+  restart ended it twice tonight. Before a push this machine still runs Kotlin's fixtures, every parity case with its
+  controls, every test and the lints, and the wrong ports of files the merge had to resolve. One that survives on CI is
+  fixed in the next commit, and `main` waits for a green run as before.

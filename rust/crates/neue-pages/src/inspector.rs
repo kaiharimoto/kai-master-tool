@@ -3,6 +3,7 @@
 //! figures under it, then its text, and the folds after: what it is filed under (`CardTags`), the copies in the deck
 //! (`Copies`, `CardWorth`) and its artwork (`ArtSwitch`). With no card read, what the part is for, in words.
 
+use neue_core::ai::meta::strategy_ratios;
 use neue_core::input::desk_words;
 use neue_core::kotlin;
 use neue_core::model::card::{Attribute, Card, CardCategory};
@@ -37,7 +38,7 @@ fn attribute_words(a: Attribute) -> &'static str {
 }
 
 /// `Words.percent`: a whole percentage with its sign, `>99%` and `<1%` at the ends.
-fn percent(p: f64) -> String {
+pub(crate) fn percent(p: f64) -> String {
     let bare = groups::pct_bare(p);
     if bare == "--" { bare } else { format!("{bare}%") }
 }
@@ -265,7 +266,9 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     }
     // `CardWorth`: Cards like this, and for a Main Deck card its column of Shootout's numbers (none here) and the 41st
     // card's paired run, offered while the Main Deck holds one or two copies of it.
-    let mut worth = vec![copies(kit, state, card), kit.action("Cards like this", ActionStyle::default())];
+    let mut worth = vec![copies(kit, state, card)];
+    worth.extend(of_the_field(state, card).map(|line| kit.words(&line, false, false)));
+    worth.push(kit.action("Cards like this", ActionStyle::default()));
     worth.extend(state.on_the_lists(card).map(|line| kit.words(&format!("On the lists: {line}"), false, false)));
     if card.required_section() == DeckSection::Main {
         let lookup = |id| state.cards.by_id(id);
@@ -292,6 +295,18 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         )
         .outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
     ]
+}
+
+/// How the lists of the field last read that are like the deck play a card (`CardWorth`); none for a deck like none of them.
+fn of_the_field(state: &BuilderState, card: &Card) -> Option<String> {
+    let field = state.like.as_ref()?;
+    let canonical = card_identity::canonical(card.id, |id| state.cards.by_id(id));
+    let home = Some(card.required_section()).filter(|s| *s != DeckSection::Side).unwrap_or(DeckSection::Main);
+    let row = field.row(canonical, home).or_else(|| field.row(canonical, DeckSection::Side));
+    let line =
+        row.map_or_else(|| format!("in none of {} lists", field.lists), |row| strategy_ratios::line(row, field.lists));
+    let sided = row.is_some_and(|row| row.section == DeckSection::Side);
+    Some(format!("Field: {line} like yours ({}){}", field.name, if sided { ", sided" } else { "" }))
 }
 
 /// What the artwork's own controls are called: a step back, a step on, the person's own picture off the card, and one added.

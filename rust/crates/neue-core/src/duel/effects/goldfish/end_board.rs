@@ -95,7 +95,7 @@ pub enum BoardCond {
 impl Typed for BoardCond {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
         use board_cond as b;
-        Ok(lenient(
+        lenient(
             element,
             config,
             |kind, rest, config| match kind {
@@ -110,7 +110,7 @@ impl Typed for BoardCond {
                 other => Err(Failure::new(format!("{other:?} is no condition"))),
             },
             Self::Unknown,
-        ))
+        )
     }
 
     fn write(&self, config: &Config) -> Result<Element, Failure> {

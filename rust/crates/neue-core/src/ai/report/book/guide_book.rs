@@ -147,7 +147,7 @@ pub struct Blocks(pub Vec<Block>);
 impl Typed for Blocks {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
         // Anything but a list is no blocks, and an item that is no object is passed over.
-        let Element::Array(items) = kotlinx::as_tree(element) else { return Ok(Self::default()) };
+        let Element::Array(items) = kotlinx::as_tree(element)? else { return Ok(Self::default()) };
         let one = |e: &Element| {
             let o = e.as_object()?;
             if content_or_null(o.get("type")) == Some("unknown") {

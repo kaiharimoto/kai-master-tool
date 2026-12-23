@@ -24,6 +24,8 @@ mod ai_tools;
 mod coach;
 mod course;
 mod crash;
+mod crew;
+mod crew_engine;
 mod cursor;
 mod deck;
 mod duel;
@@ -53,6 +55,7 @@ mod guide_suggestions;
 mod guide_writer;
 mod input;
 mod lab;
+mod lab_book;
 mod layout;
 mod learn;
 mod learn_brain;
@@ -74,6 +77,7 @@ mod pdf;
 mod phone;
 mod pool;
 mod prep;
+mod prep_kept;
 mod present;
 mod present_edits;
 mod present_made;
@@ -205,6 +209,9 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-words", at_least: 32, answer: |i| effects::packed(duel_words::duel_log_words(i)) },
     LaneRunner { name: "field-lists", at_least: 6, answer: field::field_lists },
     LaneRunner { name: "field-store", at_least: 6, answer: field::field_store },
+    LaneRunner { name: "strategy-ratios", at_least: 68, answer: field::strategy_ratios },
+    LaneRunner { name: "misplay-drills", at_least: 13, answer: prep_kept::misplay_drills },
+    LaneRunner { name: "ledger-records", at_least: 3, answer: prep_kept::ledger_records },
     LaneRunner { name: "field-strategies", at_least: 71, answer: field::field_strategies },
     LaneRunner { name: "follow-scroll", at_least: 40, answer: frame::follow_scroll },
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },
@@ -307,6 +314,15 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "present-themes", at_least: 36, answer: present::present_themes },
     LaneRunner { name: "present-writer", at_least: 187, answer: present_made::present_writer },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
+    LaneRunner { name: "crew-log", at_least: 213, answer: crew::crew_log },
+    LaneRunner { name: "crew-words", at_least: 376, answer: crew::crew_words },
+    LaneRunner { name: "crew-claims", at_least: 1410, answer: crew::crew_claims },
+    LaneRunner { name: "crew-profile", at_least: 235, answer: crew::crew_profile },
+    LaneRunner { name: "crew-routes", at_least: 278, answer: crew::crew_routes },
+    LaneRunner { name: "crew-schedules", at_least: 63, answer: crew::crew_schedules },
+    LaneRunner { name: "crew-review", at_least: 105, answer: crew::crew_review },
+    LaneRunner { name: "lab-book", at_least: 462, answer: lab_book::lab_book },
+    LaneRunner { name: "crew-engine", at_least: 178, answer: crew_engine::crew_engine },
     LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
     LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },

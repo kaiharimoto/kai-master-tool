@@ -12,6 +12,7 @@ use super::{IN, OUT, Sheet, TURN, WHY, holds};
 use crate::builder::CARD_RATIO;
 use crate::cursor;
 use crate::faces::{self, Shown, Slot};
+use crate::pages::board;
 use crate::parts;
 
 const WHY_SAYS: &str = "Why: what this turn is afraid of, what it is for.";
@@ -130,10 +131,10 @@ fn pictures(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bo
         for copy in 0..n {
             let gone = copy >= has;
             let caption = if gone { "Take back \u{b7} no longer in the deck" } else { "Take back" };
-            let shown = Shown { dimmed: gone || !into, corner: sheet.corner(id), ..Shown::default() };
+            let shown = Shown { dimmed: gone || !into, corner: board::corner(app, id), ..Shown::default() };
             let face = match app.builder.cards.by_id(id) {
                 Some(card) => faces::face(kit, &app.faces, Slot::Side(card.id.0), card, width, height, shown),
-                None => sheet.unknown(id, (width, height)),
+                None => board::unknown(kit, id, (width, height)),
             };
             copies.push(face.outside(vec![Modifier::Press(press(at, id, copy, into, caption))]));
         }
@@ -141,13 +142,4 @@ fn pictures(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bo
     let gap = kit.px(BETWEEN);
     lines.push(Node::flow(gap, Along::Start, gap, copies).with(Modifier::FillMaxWidth));
     Node::column(kit.px(6.0), Bias::START, lines)
-}
-
-impl Sheet<'_> {
-    /// A card this device cannot draw, kept to its place with its passcode.
-    pub(super) fn unknown(&self, id: CardId, (width, height): (i32, i32)) -> Node {
-        Node::stack((Bias::CENTER, Bias::CENTER), vec![self.kit.label(&format!("#{}", id.0), true)])
-            .with(Modifier::Width(width))
-            .with(Modifier::Height(height))
-    }
 }

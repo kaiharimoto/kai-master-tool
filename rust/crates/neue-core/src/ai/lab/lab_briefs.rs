@@ -1,11 +1,10 @@
 //! `core/ai/lab/LabBriefs.kt`: what a trial's writer is asked for: the shipped write brief, the textbook, or one chapter.
 //!
-//! The guide's book is R6.2's: a brief reads only its chapters' titles and which are written, handed in as [`Planned`].
-//! `WriteBrief.of` is borrowed here as `write_brief`.
-//!
 //! Parity lane: `harness-lab`.
 
 use super::joined;
+use crate::ai::report::book::guide_book::{Chapter, GuideBook};
+use crate::ai::report::book::write_brief;
 use crate::ai::tune_intensity::TuneIntensity;
 use crate::kotlin;
 
@@ -16,38 +15,10 @@ pub const TEXTBOOK: &str = "textbook";
 /// `LabBriefs.ALL`.
 pub const ALL: &[&str] = &[BASELINE, TEXTBOOK];
 
-/// A chapter of the guide's book as a brief reads it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Planned {
-    /// Its title.
-    pub title: String,
-    /// It has sections (`GuideBook.Chapter.written`).
-    pub written: bool,
-}
-
-/// `LabBriefs.of(brief, deck, intensity, book, focusCard)`; no book and one with no chapters read the same.
+/// `LabBriefs.of(brief, deck, intensity, book, focusCard)`.
 #[must_use]
-pub fn of(brief: &str, deck: &str, intensity: TuneIntensity, book: &[Planned], focus_card: &str) -> String {
-    if brief == TEXTBOOK { textbook(deck, intensity, book, focus_card) } else { write_brief(deck, intensity, book) }
-}
-
-/// `WriteBrief.of(deck, intensity, book)`.
-fn write_brief(deck: &str, intensity: TuneIntensity, book: &[Planned]) -> String {
-    let scope = match intensity {
-        TuneIntensity::Quick => "chapters 1 to 4 and 7, the main lines only",
-        TuneIntensity::Standard => "every chapter but 9 to 11, every line you know",
-        TuneIntensity::Deep => "all eleven chapters, every line, every matchup in the field, every card",
-    };
-    let so_far = if book.is_empty() {
-        "Nothing is written yet.".to_string()
-    } else {
-        let written = book.iter().filter(|c| c.written).count();
-        format!("Written so far: {written} of {} chapters; continue from the outline.", book.len())
-    };
-    format!(
-        "Write the player's guide for \u{201c}{deck}\u{201d}. Intensity: {} \u{2014} {scope}. {so_far}",
-        intensity.label()
-    )
+pub fn of(brief: &str, deck: &str, intensity: TuneIntensity, book: Option<&GuideBook>, focus_card: &str) -> String {
+    if brief == TEXTBOOK { textbook(deck, intensity, book, focus_card) } else { write_brief::of(deck, intensity, book) }
 }
 
 /// `LabBriefs.CHAPTERS`: the chapters kai's guide needs, and what each teaches.
@@ -76,12 +47,12 @@ pub const CHAPTERS: &[(&str, &str)] = &[
 
 /// `LabBriefs.chapter(title, deck, book)`: one chapter of the guide, added or written again whole.
 #[must_use]
-pub fn chapter(title: &str, deck: &str, book: &[Planned]) -> String {
+pub fn chapter(title: &str, deck: &str, book: Option<&GuideBook>) -> String {
     let what = CHAPTERS.iter().find(|(t, _)| *t == title).map_or_else(
         || format!("the chapter \u{201c}{title}\u{201d} as the guide's outline plans it"),
         |(_, what)| (*what).to_string(),
     );
-    let had = book.iter().find(|c| kotlin::equals_ignore_case(&c.title, title) && c.written);
+    let had = chapters(book).iter().find(|c| c.titled(title) && c.written());
     let how = had.map_or_else(
         || {
             "Add it to the outline with set_outline (the written chapters stay) and write it.".to_string()
@@ -100,10 +71,10 @@ pub fn chapter(title: &str, deck: &str, book: &[Planned]) -> String {
 
 /// `LabBriefs.textbook(deck, intensity, book, focusCard)`.
 #[must_use]
-pub fn textbook(deck: &str, intensity: TuneIntensity, book: &[Planned], focus_card: &str) -> String {
+pub fn textbook(deck: &str, intensity: TuneIntensity, book: Option<&GuideBook>, focus_card: &str) -> String {
     let written: Vec<String> =
-        book.iter().filter(|c| c.written).map(|c| format!("\u{201c}{}\u{201d}", c.title)).collect();
-    let so_far = if book.is_empty() {
+        chapters(book).iter().filter(|c| c.written()).map(|c| format!("\u{201c}{}\u{201d}", c.title)).collect();
+    let so_far = if chapters(book).is_empty() {
         "Nothing is written yet.".to_string()
     } else if written.is_empty() {
         "The outline is set and nothing is written yet; continue from it.".to_string()
@@ -126,4 +97,8 @@ pub fn textbook(deck: &str, intensity: TuneIntensity, book: &[Planned], focus_ca
          Long prose is welcome wherever it teaches; padding is not. Every number from reader_guide facts, hand_odds or calculate. {so_far}",
         intensity.label()
     )
+}
+
+fn chapters(book: Option<&GuideBook>) -> &[Chapter] {
+    book.map_or(&[], |b| &b.chapters)
 }

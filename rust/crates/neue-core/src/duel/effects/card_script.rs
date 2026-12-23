@@ -777,25 +777,29 @@ fn no_fields() -> Element {
 
 /// `Lenient.read`: what `known` reads from the tree, else the unknown: the object as it came, a word that is no object
 /// under `raw`.
+///
+/// # Errors
+///
+/// It is no tree: a comma is missing in it.
 pub(super) fn lenient<T>(
     element: &Element,
     config: &Config,
     known: impl Fn(&str, &Element, &Config) -> Result<T, Failure>,
     unknown: impl Fn(Object) -> T,
-) -> T {
-    let tree = kotlinx::as_tree(element);
+) -> Result<T, Failure> {
+    let tree = kotlinx::as_tree(element)?;
     let config = &Config { tree: true, ..*config };
-    match kotlinx::discriminated(&tree, config).and_then(|(kind, rest, config)| known(&kind, &rest, &config)) {
-        Ok(value) => value,
-        Err(_) => unknown(match tree {
+    let read = kotlinx::discriminated(&tree, config).and_then(|(kind, rest, config)| known(&kind, &rest, &config));
+    Ok(read.unwrap_or_else(|_| {
+        unknown(match tree {
             Element::Object(object) => object,
             other => {
                 let mut kept = Object::default();
                 kept.put(super::fx_codec::RAW, other);
                 kept
             }
-        }),
-    }
+        })
+    }))
 }
 
 kotlinx_class! {
@@ -866,7 +870,7 @@ impl Opt {
 
 impl Typed for Opt {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
-        Ok(lenient(
+        lenient(
             element,
             config,
             |kind, rest, config| match kind {
@@ -877,7 +881,7 @@ impl Typed for Opt {
                 other => Err(Failure::new(format!("{other:?} is no rule"))),
             },
             Self::Unknown,
-        ))
+        )
     }
 
     fn write(&self, config: &Config) -> Result<Element, Failure> {
@@ -1107,7 +1111,7 @@ fn read_filter(kind: &str, rest: &Element, config: &Config) -> Result<Filter, Fa
 
 impl Typed for Filter {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
-        Ok(lenient(element, config, read_filter, Self::Unknown))
+        lenient(element, config, read_filter, Self::Unknown)
     }
 
     fn write(&self, config: &Config) -> Result<Element, Failure> {
@@ -1216,7 +1220,7 @@ impl Typed for Num {
         {
             return Ok(Self::Const(n));
         }
-        Ok(lenient(
+        lenient(
             element,
             config,
             |kind, rest, config| match kind {
@@ -1227,7 +1231,7 @@ impl Typed for Num {
                 other => Err(Failure::new(format!("{other:?} is no number"))),
             },
             Self::Unknown,
-        ))
+        )
     }
 
     fn write(&self, config: &Config) -> Result<Element, Failure> {
@@ -1427,7 +1431,7 @@ fn read_cond(kind: &str, rest: &Element, config: &Config) -> Result<Cond, Failur
 
 impl Typed for Cond {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
-        Ok(lenient(element, config, read_cond, Self::Unknown))
+        lenient(element, config, read_cond, Self::Unknown)
     }
 
     fn write(&self, config: &Config) -> Result<Element, Failure> {
@@ -1543,7 +1547,7 @@ pub enum Proc {
 
 impl Typed for Proc {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
-        Ok(lenient(
+        lenient(
             element,
             config,
             |kind, rest, config| match kind {
@@ -1557,7 +1561,7 @@ impl Typed for Proc {
                 other => Err(Failure::new(format!("{other:?} is no procedure"))),
             },
             Self::Unknown,
-        ))
+        )
     }
 
     fn write(&self, config: &Config) -> Result<Element, Failure> {
@@ -1975,7 +1979,7 @@ fn read_op(kind: &str, rest: &Element, config: &Config) -> Result<Op, Failure> {
 
 impl Typed for Op {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
-        Ok(lenient(element, config, read_op, Self::Unknown))
+        lenient(element, config, read_op, Self::Unknown)
     }
 
     fn write(&self, config: &Config) -> Result<Element, Failure> {

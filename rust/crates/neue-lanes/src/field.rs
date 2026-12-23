@@ -1,13 +1,14 @@
 //! R7.2b's lanes, the field from tournament results, in the shapes `ParityField.kt` wrote Kotlin's answers: `field-lists`,
-//! `field-store` and `field-strategies`. A double is its raw bits in hexadecimal.
+//! `field-store` and `field-strategies`; and R7.4b's `strategy-ratios`. A double is its raw bits in hexadecimal.
 
 use neue_core::ai::meta::field_builder;
 use neue_core::ai::meta::field_legality;
 use neue_core::ai::meta::field_profile::{self, CardCopies, Opens};
 use neue_core::ai::meta::field_shares;
 use neue_core::ai::meta::field_store::{self, FieldSnapshot};
+use neue_core::ai::meta::strategy_ratios::{self, CardRatio, StrategyRatios};
 use neue_core::model::card::{BanStatus, Card, CardId};
-use neue_core::model::deck::Deck;
+use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::remote::tournament_decks::{self, DeckFormat, TournamentDeck};
 use neue_core::search::card_index::CardIndex;
 use serde_json::{Value, json};
@@ -205,6 +206,55 @@ pub fn field_strategies(input: &Value) -> Value {
             let (kept, dropped) = field_legality::check(&decks, &|id| index.by_id(id), format);
             let left = dropped.iter().map(|d| format!("{} {} {} {}", decks[d.at].number, d.card.0, d.copies, d.limit));
             json!({ "kept": numbers(&kept), "dropped": left.collect::<Vec<_>>() })
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// `strategy-ratios`: `StrategyRatios`.
+pub fn strategy_ratios(input: &Value) -> Value {
+    let index = CardIndex::build(pool());
+    let known = flag(input, "known");
+    let find = |id: CardId| if known { index.by_id(id) } else { None };
+    let deck = |v: &Value| {
+        let part = |at: usize| ids(v[at].as_str().expect("cards"));
+        Deck { main: part(0), extra: part(1), side: part(2) }
+    };
+    let decks = decks(input);
+    match text(input, "op") {
+        "ratios" => {
+            let yours = Some(field(input, "yours")).filter(|v| !v.is_null()).map(deck);
+            let weigh = |d: &TournamentDeck| if flag(input, "none") { -1.0 } else { d.weight() };
+            let r = StrategyRatios::of("Made-up", &decks, yours.as_ref(), &find, &weigh);
+            let section = |s: DeckSection| match s {
+                DeckSection::Main => "MAIN",
+                DeckSection::Extra => "EXTRA",
+                DeckSection::Side => "SIDE",
+            };
+            let row = |c: &CardRatio| {
+                let (share, mean, line) = (bits(c.share), bits(c.mean), strategy_ratios::line(c, r.lists));
+                format!("{} {} {share} {mean} {} {} {line}", section(c.section), c.card.0, c.mode, c.yours)
+            };
+            let named = |c: &CardRatio| format!("{} {}", section(c.section), c.card.0);
+            let most = r.consensus();
+            json!({
+                "rows": r.rows.iter().map(row).collect::<Vec<_>>(),
+                "missing": r.missing().map(named).collect::<Vec<_>>(),
+                "counts": r.counts().map(named).collect::<Vec<_>>(),
+                "techs": r.techs().map(named).collect::<Vec<_>>(),
+                "consensus": [cards(&most.main), cards(&most.extra), cards(&most.side)],
+                "row": r.row(CardId(1), DeckSection::Side).map(|c| format!("{} {}", c.mode, c.yours)),
+            })
+        }
+        "closest" => {
+            let clusters = field_builder::build(&decks, 12, &find, &|d| d.weight());
+            let most = |v: &Value| {
+                strategy_ratios::closest(&clusters, &deck(v), &find).map_or(Value::Null, |(c, alike)| {
+                    let at = clusters.iter().position(|x| std::ptr::eq(x, c)).expect("one of them");
+                    json!(format!("{at} {}", bits(alike)))
+                })
+            };
+            list(input, "asked").iter().map(most).collect()
         }
         other => panic!("no op {other:?}"),
     }

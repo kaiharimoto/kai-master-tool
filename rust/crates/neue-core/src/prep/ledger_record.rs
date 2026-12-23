@@ -1,8 +1,9 @@
 //! The smallest piece of `core/duel/record`'s `DuelResult` the match-up ledger reads; the record itself, and how it is
-//! stored, is R7.3b's.
+//! stored, is `duel::record`'s.
 //!
-//! Parity lane: `prep-odds`.
+//! Parity lanes: `prep-odds`, and `ledger-records` for a record read off its document.
 
+use crate::duel::record::duel_results::{DuelResult, ResultSeat};
 use crate::kotlin;
 
 /// `DuelResult.AI_VS_AI`: two Ai sessions, one a seat.
@@ -55,4 +56,27 @@ pub struct Record {
     pub what_if: bool,
     /// What kind of game.
     pub kind: Option<String>,
+}
+
+impl From<&DuelResult> for Record {
+    fn from(r: &DuelResult) -> Self {
+        let seat = |s: &ResultSeat| RecordSeat {
+            name: s.name.clone(),
+            deck_id: s.deck_id.clone(),
+            deck_name: s.deck_name.clone(),
+            player: s.player.clone(),
+            connection: s.connection.clone(),
+            model: s.model.clone(),
+            deck_print: s.deck_print.clone(),
+        };
+        Record {
+            id: r.id.clone(),
+            ended: r.ended,
+            seats: r.seats.iter().map(seat).collect(),
+            first: r.first,
+            winner: r.winner,
+            what_if: r.what_if,
+            kind: r.kind.clone(),
+        }
+    }
 }

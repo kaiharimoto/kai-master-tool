@@ -127,6 +127,10 @@ internal object ParityTyped {
         """{"required":"r","said":null,}""", "\ufeff" + base(""), """{"required":"r","said":null}""" + "\n",
         """{"required":"\u00e9\ud83d\ude00\\u0041\\/","said":"\\n\\t"}""",
         base(",\"never\":0"), base(",\"never\":4"),
+        // A comma missing between two entries: a class lets it by, a map does not.
+        """{"required":"r" "said":null}""", """{"required":"r""said":null}""", base(",\"inner\":{\"name\":\"n\" \"size\":4}"),
+        base(",\"byName\":{\"a\":1 \"b\":2}"), base(",\"list\":[1 2]"), base(",\"extra\":{\"a\":1 \"b\":2}"), """{"required":"r" said:null}""",
+        """{"required":"r" :null}""", """{"required":"r" ]""", """{"required":"r" """,
     )
 
     private val drawings: List<String> = listOf(
@@ -137,6 +141,7 @@ internal object ParityTyped {
         """{"main":{"type":"circle","extra":1}}""", """{"main":null}""", """{"main":{"t":"circle","r":1}}""",
         """{"main":{"type":"circle","label":7}}""", """{"main":{"type":"circle","label":seven}}""", """{"main":{"type":"circle","type":"square","side":1}}""",
         """{"shapes":[{"t":"square","side":4}],"title":"t"}""",
+        """{"main":{"type":"square" "side":1 "on":true}}""", """{"main":{"side":1 "type":"square"}}""",
     )
 
     private fun outcome(read: () -> String): JsonObject = try {

@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use neue_host::system::{Answer, Opens, Pasted, Saves, System, named_png};
+use neue_host::system::{Answer, Opens, Pasted, Saves, System};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
@@ -29,7 +29,7 @@ impl System for Toy {
         self.0.borrow_mut().said.push(format!("open {what:?}: {} {:?}", what.title(), what.kinds()));
     }
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>) {
-        self.0.borrow_mut().said.push(format!("save {what:?}: {} {name} {}", what.title(), bytes.len()));
+        self.0.borrow_mut().said.push(format!("save {what:?}: {} {name} {}", what.title(name), bytes.len()));
     }
     fn copy(&mut self, words: &str) -> Result<(), String> {
         let mut asked = self.0.borrow_mut();
@@ -115,10 +115,9 @@ fn a_deck_and_its_picture_are_kept_where_the_person_says_and_it_is_said() {
     assert!(says(&mut host, "The picture could not be saved: no room"));
     host.answered(Answer::Saved(Saves::Deck, "c.ydk".into(), Err("no room".into())));
     assert!(says(&mut host, "c.ydk could not be saved: no room"));
-    assert_eq!(
-        (named_png("a"), named_png("a.PNG"), named_png("a.b")),
-        ("a.png".into(), "a.PNG".into(), "a.b.png".into())
-    );
+    let named = |chosen: &str| Saves::Picture(0).named("deck.png", chosen);
+    assert_eq!((named("a"), named("a.PNG"), named("a.b")), ("a.png".into(), "a.PNG".into(), "a.b.png".into()));
+    assert_eq!(Saves::Deck.named("a.ydk", "b"), "b", "a deck's file is what the person calls it");
 }
 
 #[test]
@@ -199,4 +198,22 @@ fn a_web_s_file_is_opened_for_the_web_that_asked_or_as_a_web_of_its_own() {
     host.answered(Answer::Opened(Opens::Web(into), "Reed Boat.ydk".into(), Ok(deck)));
     assert!(says(&mut host, "Added \u{201c}Reed Boat\u{201d} to Winter Regional"));
     assert_eq!(host.app.held::<Webs>().and_then(|w| w.selected()).map(|w| w.entries.len()), Some(6));
+}
+
+#[test]
+fn a_document_is_kept_where_the_person_says_and_keeps_its_kind() {
+    let (mut host, asked) = scene();
+    let sheet = || Ask::KeepDocument { name: "Reed Boat \u{b7} decklist.pdf".into(), bytes: vec![1, 2, 3, 4] };
+    ask(&mut host, sheet());
+    ask(&mut host, sheet());
+    ask(&mut host, Ask::ImportFile);
+    let said = "save Document: Save Reed Boat \u{b7} decklist.pdf Reed Boat \u{b7} decklist.pdf 4";
+    assert_eq!(asked.borrow().said, [said], "one dialog at a time");
+    host.answered(Answer::Saved(Saves::Document, "mine.pdf".into(), Ok(())));
+    assert!(says(&mut host, "Saved mine.pdf"));
+    host.answered(Answer::Saved(Saves::Document, "mine.pdf".into(), Err("no room".into())));
+    assert!(says(&mut host, "mine.pdf could not be saved there"));
+    let named = |chosen: &str| Saves::Document.named("a.pdf", chosen);
+    assert_eq!((named("mine"), named("mine.PDF")), ("mine.pdf".to_string(), "mine.PDF".to_string()));
+    assert_eq!(Saves::Document.named("a", "mine"), "mine");
 }

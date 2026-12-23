@@ -1051,7 +1051,7 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     let width = if constraints.min_width == constraints.max_width {
         constraints.max_width
     } else {
-        (paragraph.max_intrinsic_width().ceil() as i32).clamp(constraints.min_width, constraints.max_width.max(0))
+        (crate::text::asked(&paragraph) as i32).clamp(constraints.min_width, constraints.max_width.max(0))
     };
     paragraph.layout(width as f32);
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);

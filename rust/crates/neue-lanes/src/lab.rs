@@ -3,7 +3,7 @@
 use neue_core::ai::chat::{ChatTurn, Usage};
 use neue_core::ai::lab::guide_measures::{self, Deck, GuideMeasures};
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
-use neue_core::ai::lab::lab_briefs::{self, Planned};
+use neue_core::ai::lab::lab_briefs;
 use neue_core::ai::lab::lab_budget::{self, Day};
 use neue_core::ai::lab::lab_desk::{self, Command};
 use neue_core::ai::lab::lab_judge::{self, Judged, OperatorVerdict, Pick};
@@ -12,6 +12,7 @@ use neue_core::ai::lab::lab_reading::{self, ByPair, JudgeInput, Reading, Said};
 use neue_core::ai::lab::lab_snapshot::{LabSnapshot, SkillCopy};
 use neue_core::ai::lab::lab_trial::{self, LabPaths, RunRecord, TrialPlan};
 use neue_core::ai::lab::{lab_facts, lab_history, lab_pick_page, lab_prompt, lab_start, lab_tools, lab_wire};
+use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec, schema_text};
 use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::json::{self, Element, Object};
@@ -86,11 +87,14 @@ fn by_pair(input: &Value, key: &str) -> ByPair {
     list(input, key).iter().map(|p| (number(&p[0]), (word(&p[1]), word(&p[2])))).collect()
 }
 
-fn outline(input: &Value) -> Vec<Planned> {
-    list(input, "book")
+/// A book of the chapters named, a written one with a section.
+fn outline(input: &Value) -> GuideBook {
+    let section = json!([{ "title": "s" }]);
+    let chapters: Vec<Value> = list(input, "book")
         .iter()
-        .map(|c| Planned { title: word(&c[0]), written: c[1].as_bool().expect("written") })
-        .collect()
+        .map(|c| json!({ "title": c[0], "sections": if c[1] == true { section.clone() } else { json!([]) } }))
+        .collect();
+    guide_book::read(Some(&json!({ "title": "Lanterns", "chapters": chapters }).to_string())).expect("a book")
 }
 
 fn size(input: &Value, key: &str) -> usize {
@@ -412,7 +416,7 @@ fn asking(op: &str, input: &Value) -> Option<Value> {
         "brief" => {
             let brief = text(input, "brief");
             let intensity = TuneIntensity::of(Some(text(input, "intensity")));
-            let t = lab_briefs::of(brief, text(input, "deck"), intensity, &outline(input), text(input, "focus"));
+            let t = lab_briefs::of(brief, text(input, "deck"), intensity, Some(&outline(input)), text(input, "focus"));
             if brief == lab_briefs::TEXTBOOK {
                 let units: Vec<u16> = t.encode_utf16().collect();
                 json!(format!("{} {}", held(&t), String::from_utf16_lossy(&units[units.len() - 120..])))
@@ -420,10 +424,10 @@ fn asking(op: &str, input: &Value) -> Option<Value> {
                 json!(t)
             }
         }
-        "chapter" => json!(held(&lab_briefs::chapter(text(input, "title"), "Lanterns", &outline(input)))),
+        "chapter" => json!(held(&lab_briefs::chapter(text(input, "title"), "Lanterns", Some(&outline(input))))),
         "chapter-at" => {
             let (title, what) = lab_briefs::CHAPTERS[size(input, "at")];
-            json!([held(title), held(what), held(&lab_briefs::chapter(title, "Lanterns", &[]))])
+            json!([held(title), held(what), held(&lab_briefs::chapter(title, "Lanterns", None))])
         }
         "facts" => json!(lab_facts::lines(&words(input, "main"))),
         "snapshot" => {
@@ -434,7 +438,7 @@ fn asking(op: &str, input: &Value) -> Option<Value> {
             let parts = [&deck.main[..], &bar, &deck.extra, &bar, &deck.side].concat();
             json!({
                 "kept": short(kept::<LabSnapshot>(t).as_str().expect("a snapshot reads")),
-                "context": short(&s.context(maybe(input, "style"))),
+                "context": short(&s.context()),
                 "entries": s.notes_entries().len(),
                 "prompt": held(&s.shipped_prompt("- a: when a")),
                 "deck": parts,

@@ -5,6 +5,7 @@
 
 pub mod compare;
 pub mod decks;
+pub mod demo;
 pub mod frame;
 pub mod gestures;
 pub mod hands;

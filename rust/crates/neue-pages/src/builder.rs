@@ -10,6 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use neue_core::ai::meta::strategy_ratios::StrategyRatios;
 use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::deck::deck_validator::{DeckIssue, IssueSeverity};
@@ -264,6 +265,8 @@ impl Toast {
 pub struct BuilderState {
     /// Which artwork each card is drawn with, for those not drawn as printed ([`crate::own_art`]).
     pub artworks: HashMap<i32, Artwork>,
+    /// The strategy of the field last read that the deck is most like, held against it ([`crate::field`]).
+    pub(crate) like: Option<StrategyRatios>,
     /// The card pool.
     pub cards: CardIndex,
     /// The deck.
@@ -342,6 +345,7 @@ impl BuilderState {
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {
             artworks: HashMap::new(),
+            like: None,
             cards: CardIndex::build(cards),
             deck,
             name: name.to_string(),

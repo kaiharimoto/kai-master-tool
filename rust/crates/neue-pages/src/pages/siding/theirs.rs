@@ -2,10 +2,12 @@
 //! being sided: what they bring in is what will be faced, so it is large; what they take out is small and dimmed. Under it
 //! their deck by its groups.
 
+use neue_core::ai::meta::field_profile::StrategyProfile;
 use neue_core::deck::deck_groups_codec;
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::card_identity;
+use neue_core::prep::pct;
 use neue_core::siding::deck_siding::{Turn, counted};
 use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Bias, Modifier, Node, kotlin_round};
@@ -16,8 +18,14 @@ use skia_safe::textlayout::TextAlign;
 use super::{SIDE_AS, Sheet};
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
+use crate::field::Field;
+use crate::pages::board;
 use crate::parts;
 use crate::webs;
+
+/// How long a name is at least before a strategy is looked for by it, and how many of its cards are drafted.
+const LEAST: usize = 3;
+const DRAFTED: usize = 6;
 
 /// Their plan, `width` pixels wide.
 pub(super) fn plan(sheet: &Sheet<'_>, width: i32) -> Node {
@@ -31,11 +39,35 @@ pub(super) fn plan(sheet: &Sheet<'_>, width: i32) -> Node {
         } else {
             "Link this matchup to a decklist (Link a decklist, beside its name) to see how it sides against you."
         };
-        vec![kit.label("How they side against you", false), kit.words(line, false, true)]
+        let mut parts = vec![kit.label("How they side against you", false), kit.words(line, false, true)];
+        parts.extend(drafted(sheet, width - 2 * pad));
+        parts
     };
     Node::column(kit.px(14.0), Bias::START, parts)
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Padding(pad, pad, pad, pad))
+}
+
+/// What lists of the opponent's name side (`TheirPlan`'s draft), from the field last read: what they keep in their Side
+/// Decks, never a plan against this deck.
+fn drafted(sheet: &Sheet<'_>, width: i32) -> Vec<Node> {
+    let field = sheet.app.held::<Field>().and_then(Field::read);
+    let name = sheet.model.name();
+    let name = kotlin::trim(&name).to_string();
+    let Some(field) = field.filter(|_| kotlin::length(&name) >= LEAST) else { return Vec::new() };
+    let all = &field.profile.strategies;
+    let near = |s: &&StrategyProfile| {
+        kotlin::contains_ignore_case(&s.name, &name) || kotlin::contains_ignore_case(&name, &s.name)
+    };
+    let found = all.iter().find(|s| kotlin::equals_ignore_case(&s.name, &name)).or_else(|| all.iter().find(near));
+    let Some(strategy) = found.filter(|s| !s.side.is_empty()) else { return Vec::new() };
+    let side = &strategy.side[..strategy.side.len().min(DRAFTED)];
+    let cards: Vec<(CardId, usize)> =
+        side.iter().map(|c| (c.card, (c.mean.round_ties_even() as usize).max(1))).collect();
+    let line = format!("drafted from {} {} lists' Side Decks", strategy.lists, strategy.name);
+    let shares: Vec<String> = side.iter().map(|c| format!("{} {}", sheet.card_name(c.card), pct(c.share))).collect();
+    let said = format!("{}. A draft: what those lists side, not how they side against you.", shares.join(" \u{b7} "));
+    vec![cards_in(sheet, ("They may bring in", &line), &cards, 3, false, width), sheet.kit.words(&said, false, true)]
 }
 
 fn sided(sheet: &Sheet<'_>, theirs: &StoredDeck, width: i32) -> Vec<Node> {
@@ -130,7 +162,7 @@ fn cards_in(
             let width = *width;
             let height = kotlin_round(width as f32 / CARD_RATIO);
             let known = app.builder.cards.by_id(*id);
-            let dimmed = Shown { dimmed: out, corner: sheet.corner(*id), ..Shown::default() };
+            let dimmed = Shown { dimmed: out, corner: board::corner(sheet.app, *id), ..Shown::default() };
             let mut cell = vec![match known {
                 Some(card) => faces::face(kit, &app.faces, Slot::Side(card.id.0), card, width, height, dimmed),
                 None => Node::space().with(Modifier::Width(width)).with(Modifier::Height(height)),

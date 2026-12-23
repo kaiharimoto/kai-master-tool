@@ -1,6 +1,6 @@
 //! The preview's one way out (`docs/rust/R3.md`, "The card pool"): GET requests to YGOPRODeck for the card pool and
-//! its pictures, as the Kotlin app makes them (`YgoProDeckApi`), and to Yugipedia for the Forbidden & Limited lists
-//! (`BanlistCenter`), and nothing else. On Android the system's trust is
+//! its pictures, as the Kotlin app makes them (`YgoProDeckApi`), and for the tournament lists somebody asked for
+//! (`YgoProDeckDecks`), to Yugipedia for the Forbidden & Limited lists (`BanlistCenter`), and nothing else. On Android the system's trust is
 //! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
@@ -16,8 +16,9 @@ use neue_core::remote::card_dto;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
-/// The only hosts a request may go to: YGOPRODeck's card database and its pictures, and Yugipedia's lists.
-pub const HOSTS: [&str; 3] = ["db.ygoprodeck.com", "images.ygoprodeck.com", "yugipedia.com"];
+/// The only hosts a request may go to: YGOPRODeck's card database, its pictures and its tournament lists, and Yugipedia's
+/// lists.
+pub const HOSTS: [&str; 4] = ["db.ygoprodeck.com", "images.ygoprodeck.com", "ygoprodeck.com", "yugipedia.com"];
 
 /// The card database's address (`YgoProDeckApi.DEFAULT_BASE_URL`).
 pub const BASE_URL: &str = "https://db.ygoprodeck.com/api/v7";
@@ -208,6 +209,7 @@ mod tests {
     fn only_the_preview_s_hosts_over_https_are_asked() {
         assert!(allowed("https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes"));
         assert!(allowed("https://images.ygoprodeck.com/images/cards_small/900000001.jpg"));
+        assert!(allowed("https://ygoprodeck.com/api/decks/getDecks.php?tournament=tier-2&offset=0"));
         assert!(allowed("https://yugipedia.com/api.php?action=query"));
         let refused = text("https://example.com/").expect_err("no other host");
         assert!(refused.illegal_state && refused.message.expect("said").contains("not one of the preview's hosts"));

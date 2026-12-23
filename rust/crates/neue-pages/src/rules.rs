@@ -117,6 +117,51 @@ pub(crate) fn play(app: &mut App, choice: PlayChoice) {
     follow(app);
 }
 
+/// `region`'s list in force on `day`, from the lists kept here; else what is said of copies held to the pool's own.
+fn in_force(app: &App, region: Format, lists: &banlists::Lists, day: &str) -> Result<BanlistMatch, String> {
+    let name = region.name();
+    let held_to = "so copies are held to the pool's current list.";
+    match lists.history.as_ref().map(|history| history.as_of(day)) {
+        None => {
+            let why = lists.problem.as_deref().unwrap_or_default();
+            Err(kotlin::trim(&format!("The {name} lists could not be read, {held_to} {why}")).to_string())
+        }
+        Some(None) => Err(format!("No {name} list was in force on {}, {held_to}", legality::readable(day))),
+        Some(Some(list)) => {
+            let cards = &app.builder.cards;
+            Ok(list.matched(&|name: &str| cards.by_name(name)))
+        }
+    }
+}
+
+/// The lists of `day` asked for, for [`on_day`]: Genesys goes by none.
+pub(crate) fn ask_day(app: &mut App, day: &str) {
+    if legality::is_date(day) && !app.settings().genesys {
+        let region = app.builder.format;
+        if app.held::<Banlists>().is_none_or(|held| held.of(region).is_none()) {
+            banlists::ask(app, region);
+        }
+    }
+}
+
+/// The rules a deck is checked by on `day`, a date: the builder's own choice, Genesys or not, with that day's list
+/// (`legalityRules` over a copy of the settings, as Prep asks it). None while the lists are being read.
+pub(crate) fn on_day(app: &App, day: &str) -> Option<DeckRules> {
+    let (settings, format) = (app.settings(), app.builder.format);
+    let rules = DeckRules { format, as_of: Some(day.to_string()), ..DeckRules::default() };
+    if settings.genesys {
+        return Some(DeckRules { genesys_cap: Some(settings.genesys_cap), ..rules });
+    }
+    let lists = app.held::<Banlists>()?.of(format)?;
+    Some(match in_force(app, format, lists, day) {
+        Ok(list) => {
+            let title = list.list.title.clone();
+            DeckRules { limits: Some(Box::new(Listed(Rc::new(list)))), list_name: Some(title), ..rules }
+        }
+        Err(note) => DeckRules { note: Some(note), ..rules },
+    })
+}
+
 /// The rules made what the settings, the format, the pool and the banlists say now (`legalityRules`, `NeueEffects`). Whether
 /// they changed. While a day's lists are being read the rules stay as they were.
 pub(crate) fn follow(app: &mut App) -> bool {
@@ -157,22 +202,9 @@ pub(crate) fn follow(app: &mut App) -> bool {
         let Some(lists) = app.held::<Banlists>().and_then(|held| held.of(format)).cloned() else {
             return marked || read;
         };
-        let name = format.name();
-        let held_to = "so copies are held to the pool's current list.";
-        match lists.history.as_ref().map(|history| history.as_of(&day)) {
-            None => {
-                let why = lists.problem.unwrap_or_default();
-                let note = format!("The {name} lists could not be read, {held_to} {why}");
-                checks.note = Some(kotlin::trim(&note).to_string());
-            }
-            Some(None) => {
-                let day = legality::readable(&day);
-                checks.note = Some(format!("No {name} list was in force on {day}, {held_to}"));
-            }
-            Some(Some(list)) => {
-                let cards = &app.builder.cards;
-                checks.list = Some(Rc::new(list.matched(&|name: &str| cards.by_name(name))));
-            }
+        match in_force(app, format, &lists, &day) {
+            Ok(list) => checks.list = Some(Rc::new(list)),
+            Err(note) => checks.note = Some(note),
         }
     }
     let was = std::mem::replace(&mut app.builder.checks, checks);

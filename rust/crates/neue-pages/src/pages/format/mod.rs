@@ -3,6 +3,7 @@
 //! opens its deck on the builder, whose bar then steps through the web. A web goes out as one `.ydkw` and comes back in the
 //! same way.
 
+mod event;
 mod matchups;
 
 use neue_core::kotlin;
@@ -18,9 +19,11 @@ use neue_core::input::back_chain::{BackFlags, Unwind};
 use crate::cursor;
 use crate::desk::{Input, Outcome};
 use crate::faces::Slot;
+use crate::field;
 use crate::library;
 use crate::menus::{Ask, From};
 use crate::parts::{self, Writing, Wrote};
+use crate::prep::Prep;
 use crate::shell::{App, Bar, Claim, Confirm, Drawn, Menu, Page, PageId, Room, Row};
 use crate::webs::{View, Webs};
 
@@ -31,8 +34,9 @@ pub(super) struct Format {
     writing: Option<Writing>,
     /// The deck whose tile the pointer is on.
     hovered: Option<String>,
-    /// Which of the person's decks the matchups are read from the side of.
+    /// Which of the person's decks the matchups are read from the side of, and which the event is.
     own: Option<String>,
+    read_as: Option<String>,
 }
 
 /// The page's own things to press.
@@ -89,6 +93,8 @@ impl Page for Format {
         self.writing = None;
         self.hovered = None;
         app.with(|webs: &mut Webs, app| webs.reread(app));
+        app.with(|prep: &mut Prep, _| prep.look_again());
+        Self::event_read(app);
     }
 
     fn close(&mut self, _app: &mut App) {
@@ -149,8 +155,13 @@ impl Page for Format {
             self.own = Some(id.to_string());
             return Outcome::done();
         }
+        if let Some(id) = name.strip_prefix(event::AS) {
+            self.read_as = Some(id.to_string());
+            return Outcome::done();
+        }
         let web = selected(app);
         match (name, &web) {
+            (event::READ, _) => field::read_again(app),
             (NEW, _) => create(app, "New web"),
             (FIRST, _) => create(app, "Spring Regional"),
             (OPEN, _) => app.asked.push(Ask::Web { into: None, from: From::File }),
@@ -178,21 +189,36 @@ impl Format {
         Outcome { redraw, ..Outcome::default() }
     }
 
+    /// What the event is read from asked for, while it is what the page shows.
+    fn event_read(app: &mut App) {
+        if app.held::<Webs>().is_some_and(|webs| webs.view == View::Event) {
+            field::load(app);
+        }
+    }
+
     /// A press on one of several: a web, a view, a tile or a matchup.
-    fn chose_one(&self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    fn chose_one(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         let of = |prefix: &str| name.strip_prefix(prefix);
         if let Some(id) = of(WEB) {
             app.with(|webs: &mut Webs, _| webs.select(id));
             app.scrolls.remove(GRID);
             app.scrolls.remove(matchups::SCROLL);
+            app.scrolls.remove(event::SCROLL);
+            self.read_as = None;
         } else if let Some(view) = of(VIEW).and_then(|at| at.parse::<usize>().ok()).and_then(|at| View::ALL.get(at)) {
             app.with(|webs: &mut Webs, _| webs.view = *view);
+            Self::event_read(app);
         } else if let Some(id) = of(MINE) {
             turn_mine(app, id);
         } else if let Some(id) = of(MORE) {
             app.menu = tile_menu(app, id, drawn.below(name));
         } else if let Some(id) = of(TILE) {
             library::open_kept(app, id);
+        } else if let Some(against) = of(event::SIDE) {
+            app.with(|webs: &mut Webs, app| {
+                let Some(me) = matchups::own(webs, self.read_as.as_deref()) else { return };
+                webs.side(app, &me, Some(against));
+            });
         } else if let Some(against) = of(matchups::SIDE) {
             app.with(|webs: &mut Webs, app| {
                 let Some(me) = matchups::own(webs, self.own.as_deref()) else { return };
@@ -509,7 +535,7 @@ impl Sheet<'_> {
         let decks = self.webs.decks_of(web);
         let shown = match self.webs.view {
             View::Matchups => matchups::table(self, web, &decks, width),
-            View::Event => self.event(),
+            View::Event => event::view(self, web, &decks, width),
             View::Field if decks.is_empty() => {
                 let line = "Import the decks you expect to face, or copy yours in from the library. Each is a deck of \
                             its own, editable in the builder.";
@@ -521,12 +547,6 @@ impl Sheet<'_> {
         };
         let parts = vec![self.about(web, gutter), self.views(web, gutter), shown.weighted(1.0, true)];
         Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize)
-    }
-
-    fn event(&self) -> Node {
-        let gutter = self.gutter();
-        let words = "The event is not in this version yet. The app you have now has it.";
-        self.kit.words(words, false, true).with(Modifier::Padding(gutter, 0, gutter, 0))
     }
 
     /// The web's name, its actions and its notes.

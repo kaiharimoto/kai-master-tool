@@ -1,11 +1,14 @@
-//! `core/ai/brain/BrainMeasure.kt`: whether the brain makes Ai play better, each measure with what it rests on. Here are
-//! its predictions, split by how much of the deck's brain stood checked when it spoke, its own report's scores said as
-//! Ai's own estimate, and the lines they make. The exam against its control is the exam's slice, R6.4b.
+//! `core/ai/brain/BrainMeasure.kt`: whether the brain makes Ai play better, each measure with what it rests on:
+//! the exam against its control, its predictions split by how much of the deck's brain stood checked when it spoke, its
+//! own report's scores said as Ai's own estimate, and the lines they make.
 //!
-//! Parity lane: `ai-predict`.
+//! Parity lanes: `ai-predict`, `lab-book`.
 
-use crate::ai::double_to_long;
+use super::brain_series;
+use crate::ai::exam::author_exam::{self, ExamRun};
 use crate::ai::predict::predictions::{self, Prediction};
+use crate::ai::report::session_report::SessionReport;
+use crate::ai::{double_to_long, first_max};
 
 /// `BrainMeasure.Reading`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -31,6 +34,35 @@ impl Reading {
         }
         out.extend(self.report.iter().map(|r| format!("Its own report: {r}")));
         out
+    }
+}
+
+/// `BrainMeasure.read(runs, predictions, report, series)`.
+#[must_use]
+pub fn read(
+    runs: &[ExamRun],
+    said: &[Prediction],
+    newest: Option<&SessionReport>,
+    series: Option<&brain_series::Reading>,
+) -> Reading {
+    Reading {
+        exam: exam(runs),
+        predictions: predictions(said),
+        report: newest.map(|r| report(r.understanding, r.playing, r.mirror)),
+        series: series.map(brain_series::Reading::words).unwrap_or_default(),
+    }
+}
+
+/// `BrainMeasure.exam(runs)`: the newest learned sitting against the newest control of the same version.
+#[must_use]
+pub fn exam(runs: &[ExamRun]) -> String {
+    let newest = |of: &dyn Fn(&ExamRun) -> bool| first_max(runs.iter().filter(|r| r.asked() > 0 && of(r)), |r| r.at);
+    let Some(learned) = newest(&|r| !r.control) else {
+        return "not measured \u{2014} no exam has been sat on this deck.".to_string();
+    };
+    match newest(&|r| r.control && r.version == learned.version) {
+        Some(control) => author_exam::compare(learned, None, Some(control)),
+        None => "not measured against nothing learned \u{2014} no control has been sat (the baseline).".to_string(),
     }
 }
 

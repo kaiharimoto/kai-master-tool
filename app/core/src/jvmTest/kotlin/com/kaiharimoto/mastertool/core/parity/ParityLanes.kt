@@ -143,13 +143,17 @@ internal object ParityLanes {
             ParityTables.light(ParityDuelText.lanes() + ParityDuelVerbs.lanes() + ParityDuelShortcuts.lanes()) +
             ParityTables.light(ParityDuelAi.lanes() + ParityDuelMatch.lanes() + ParityDuelSeries.lanes() + ParityCoach.lanes()) +
             ParityLibrary.lanes() +
+            ParityCrewEngine.lanes() +
+            ParityCrew.lanes() +
+            ParityLabBook.lanes() +
             ParityPdf.lanes() +
             ParityGuideInk.lanes() +
             ParityGuideFlow.lanes() +
             ParityGuideExport.lanes() +
             ParitySheets.lanes() +
             ParitySiding.lanes() +
-            ParityField.lanes()
+            ParityField.lanes() +
+            ParityPrepKept.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -438,7 +442,8 @@ internal object ParityLanes {
         // Keys given twice keep the first one's place and the last one's value.
         "{\"a\":1,\"a\":2}", "{\"a\":1,\"b\":2,\"a\":3}", "{\"a\":{\"x\":1},\"a\":[2]}",
         // Around and between the values.
-        "{\"a\":1}\n", "\u00a0{\"a\":1}", "{\"a\":1} x", "{\"a\":1}{}", "{\"a\":1,}", "[1,]", "{,}", "[,]", "{\"a\" 1}", "{\"a\":1 \"b\":2}",
+        "{\"a\":1}\n", "\u00a0{\"a\":1}", "{\"a\":1} x", "{\"a\":1}{}", "{\"a\":1,}", "[1,]", "[1]2,3]", "[1] 2\n]", "[1]2]3]", "[1]2,]", "[1]2", "[]1]", "[[1]2]", "[[1]2]]", "[[1],2]", "[1]{\"a\":3}]", "[1]]", "[1]}",
+        "{\"a\":[1]2],\"b\":3}", "{\"a\":[1]\"b\":3}", "{,}", "[,]", "{\"a\" 1}", "{\"a\":1 \"b\":2}",
         "", "   ", "\"text\"", "1", "null", "[", "{", "{\"a\":[1,2}", "{\"a\":1}//x", "/*c*/{}", "{\"a\":1]", "[1}", "{\"a\"}", "{\"a\":}", "{:1}",
         "\ufeff{}", "{\"a\":1\u0001}", "\u0001{}", "{\"s\":a\u0001}", "[~,\u007f]", "{\"a\":1\u007f}", "{\"a\":[[[[[[[[[[1]]]]]]]]]]}",
         // A backslash ends a word, and begins none.

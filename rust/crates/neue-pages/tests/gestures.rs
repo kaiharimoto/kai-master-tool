@@ -30,13 +30,9 @@ fn every_step_leaves_kotlin_s_deck() {
 /// One reading not where the studio's is: its script, property, words, the studio's bounds and ours.
 type NotYet = (&'static str, &'static str, &'static str, [i32; 4], [i32; 4]);
 
-/// What a script's last page says that the Rust page says elsewhere: the list `tests/bounds.rs` keeps for the shots
-/// ("New question", a hair wider in Compose's Skia), for the same reason, on every script that ends with the groups out.
-/// May only shrink.
-const NOT_YET: &[NotYet] = &[
-    ("groups-keys", "Text", "New question", [1560, 134, 1649, 154], [1560, 134, 1648, 154]),
-    ("groups-gap", "Text", "New question", [1560, 134, 1649, 154], [1560, 134, 1648, 154]),
-];
+/// What a script's last page says that the Rust page says elsewhere, as `tests/bounds.rs` keeps for the shots. None now. May
+/// only shrink.
+const NOT_YET: &[NotYet] = &[];
 
 /// Every way `ours` is not `theirs`, less what is listed for `name`.
 fn differences(name: &str, theirs: &BTreeSet<common::Read>, ours: &[common::Read]) -> Vec<String> {

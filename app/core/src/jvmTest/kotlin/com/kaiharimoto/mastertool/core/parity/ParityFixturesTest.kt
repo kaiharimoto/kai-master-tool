@@ -211,11 +211,12 @@ class ParityFixturesTest {
     /** Answered twice, the lanes are the same bytes: nothing in them may lean on the clock, a hash's seed or a map's order. */
     @Test
     fun theLanesAreTheSameEveryTime() {
-        // The files alone: the first run's lanes beside the second's do not fit the test's memory.
-        val first = export().files
-        val second = export().files
+        // The first writing is kept as its hashes: every lane's cases twice over do not fit in the test's memory.
+        fun written() = export().files.mapValues { (_, bytes) -> java.security.MessageDigest.getInstance("SHA-256").digest(bytes).toList() }
+        val first = written()
+        val second = written()
         assertEquals(first.keys, second.keys, "the lanes were others the second time")
-        for ((name, bytes) in first) assertTrue(bytes.contentEquals(second.getValue(name)), "$name was different the second time it was written")
+        for ((name, hash) in first) assertEquals(hash, second.getValue(name), "$name was different the second time it was written")
     }
 
     /**
@@ -235,7 +236,8 @@ class ParityFixturesTest {
         val found = buildList {
             for (file in sources) {
                 file.readLines().forEachIndexed { i, line ->
-                    refused.filter { it in line }.forEach { add("${file.name}:${i + 1} names $it") }
+                    // `CrewClock` reads no clock: it folds a crew's log, and is told when it is.
+                    refused.filter { it in line.replace("CrewClock", "") }.forEach { add("${file.name}:${i + 1} names $it") }
                     // `Path` and `Paths` as words: the file system's types. The app's own path rules (`InboundPath`,
                     // `FxPaths`) are strings in and strings out, and a lane may ask them.
                     Regex("\\bPaths?\\b").findAll(line).forEach { add("${file.name}:${i + 1} names ${it.value}") }
