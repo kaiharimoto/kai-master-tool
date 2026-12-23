@@ -11,37 +11,18 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::builder::{BuilderState, SCROLL_REACH, Selection};
+use crate::builder::{BuilderState, GROUPS_SCROLL, SCROLL_REACH, Selection};
 use crate::groups::{DEFAULT_HAND, at_least_one, count_in, group_of, pct_bare};
-use crate::markers;
+use crate::{inspector, markers, questions};
+
+/// Groups' own menu in the side column: Share of the deck and the palettes.
+pub const MORE: &str = "groups:more";
 
 /// `FIGURE`: a figure's column under `1st` and `2nd`, wide enough for `>99`.
 const FIGURE: f32 = 32.0;
 
 /// The swatch beside a group's name on the desk.
 const SQUARE: f32 = 16.0;
-
-/// The questions over the groups (`QuestionsStrip`): its name, the column's Hide at the end of its line, what a question
-/// is for while the deck has none, and New question….
-fn questions(kit: &Kit, state: &BuilderState, hide: bool) -> Node {
-    let unit = tokens().grid.unit as f32;
-    let mut head = vec![kit.label("Questions", false).weighted(1.0, true)];
-    if hide {
-        head.push(crate::inspector::hide_word(kit).outside(vec![Modifier::Padding(kit.px(unit * 2.0), 0, 0, 0)]));
-    }
-    let head = Node::row(0, Bias::CENTER, head);
-    let mut children = vec![head];
-    if state.groups.goals.is_empty() {
-        children.push(kit.words(
-            "Ask what an opening hand must hold \u{2014} a starter and a hand trap, no more than one brick \u{2014} and it \
-             is counted on every edit.",
-            false,
-            true,
-        ));
-    }
-    children.push(kit.action("New question", ActionStyle { opens: true, ..ActionStyle::default() }));
-    Node::column(0, Bias::START, children).with(Modifier::FillMaxWidth)
-}
 
 /// A figure in its column: `words` at the column's end, in Label or Text.
 fn figure(kit: &Kit, words: &str, role: Role, quiet: bool) -> Node {
@@ -58,15 +39,12 @@ enum Stands {
     Tab,
 }
 
-/// What its scrolling box is called.
-pub const SCROLL: &str = "scroll:groups";
-
 /// The Groups panel as the side column holds it (`GroupsPanel(column = true)`), the column's Hide on the questions' line.
 pub fn groups(kit: &Kit, state: &BuilderState, hide: bool) -> Node {
     Node::column(0, Bias::START, parts(kit, state, Stands::Column { hide }))
         .with(Modifier::FillMaxWidth)
-        .with(Modifier::VerticalScrolled(kit.px(SCROLL_REACH), state.groups_scroll.get()))
-        .named(SCROLL)
+        .with(Modifier::VerticalScrolled(kit.px(SCROLL_REACH), state.scrolled.get().groups))
+        .named(GROUPS_SCROLL)
 }
 
 /// The panel as a phone's own tab (`GroupsPanel(fillWidth = true)`), `width` × `height` pixels: in the middle of its room
@@ -80,10 +58,10 @@ pub fn groups_tab(kit: &Kit, state: &BuilderState, width: i32, height: i32) -> N
     let over = ((height - tall).max(0) as f32 / 2.0).round() as i32;
     said.outside(vec![
         Modifier::FillMaxWidth,
-        Modifier::VerticalScrolled(kit.px(SCROLL_REACH), state.groups_scroll.get()),
+        Modifier::VerticalScrolled(kit.px(SCROLL_REACH), state.scrolled.get().groups),
         Modifier::Padding(0, over, 0, over),
     ])
-    .named(SCROLL)
+    .named(GROUPS_SCROLL)
 }
 
 /// What the panel holds, from its top.
@@ -99,7 +77,9 @@ fn parts(kit: &Kit, state: &BuilderState, stands: Stands) -> Vec<Node> {
     let odds =
         |of: &[(String, f64)], id: &str| of.iter().find(|(k, _)| k == id).map_or(String::new(), |(_, p)| pct_bare(*p));
     let mut children = Vec::new();
-    children.push(questions(kit, state, stands == Stands::Column { hide: true }));
+    let trailing = (stands == Stands::Column { hide: true })
+        .then(|| inspector::hidden(kit).outside(vec![Modifier::Padding(kit.px(unit * 2.0), 0, 0, 0)]));
+    children.push(questions::strip(kit, state, trailing));
     let column = stands != Stands::Tab;
     let touch = state.form.touch();
     if column {
@@ -179,7 +159,8 @@ fn parts(kit: &Kit, state: &BuilderState, stands: Stands) -> Vec<Node> {
     let mut last = vec![kit.action("New group", ActionStyle { opens: true, ..ActionStyle::default() })];
     if column {
         last.push(Node::space().weighted(1.0, true));
-        last.push(kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() }));
+        let more = kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() });
+        last.push(more.pressing(Press::new(MORE).caption("Share of the deck, the palettes")));
     }
     children.push(Node::row(0, Bias::CENTER, last).with(Modifier::FillMaxWidth));
     if !column {

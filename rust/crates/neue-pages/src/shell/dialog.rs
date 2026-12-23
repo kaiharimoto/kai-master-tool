@@ -7,7 +7,7 @@ use std::any::Any;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Constraints, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
@@ -40,6 +40,9 @@ pub enum Stands {
     Whole,
     /// Over the whole window and every other, on no ground of its own (`Showcase`).
     Over,
+    /// At a point of the window, kept inside it, over nothing but what it covers (`AnchoredBox`): on paper with no title,
+    /// and a press anywhere else closes it.
+    At(i32, i32),
 }
 
 /// What the names of the parts of a dialog that are held and dragged begin with, rather than pressed.
@@ -114,6 +117,9 @@ pub trait Dialog: Any {
         false
     }
 
+    /// The menu of something on it asked for, `at` a point of the window, as a page's is ([`super::Page::menu`]).
+    fn opens_menu(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str, _at: (f32, f32)) {}
+
     /// Its actions, the one to press last. Each says its name with a [`Press`].
     fn footer(&self, _kit: &Kit, _app: &App) -> Vec<Node> {
         Vec::new()
@@ -147,6 +153,11 @@ pub trait Dialog: Any {
         false
     }
 
+    /// Whether the key it just took ended it: Enter in the one field it asks for.
+    fn over(&self) -> bool {
+        false
+    }
+
     /// Its field's whole text as an input method holds it now. Whether it took it.
     fn said(&mut self, _app: &mut App, _words: &str) -> bool {
         false
@@ -164,6 +175,17 @@ pub trait Dialog: Any {
 
     /// A hand on the part of it named [`GRIP`], from its press until it lifts, and the wheel over it. Whether it took it.
     fn gripped(&mut self, _app: &mut App, _grip: Grip, _density: f32) -> bool {
+        false
+    }
+
+    /// When what moves by itself on it next wants a tick: given only while somebody is there, as a page's is
+    /// ([`super::Page::ambient`]). None while nothing does.
+    fn ambient(&self, _app: &App) -> Option<i64> {
+        None
+    }
+
+    /// After every input and tick while it is the newest, `rested` whether the pointer is on it. Whether it is drawn anew.
+    fn lives(&mut self, _app: &mut App, _rested: bool, _time: i64) -> bool {
         false
     }
 
@@ -187,6 +209,7 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
             let whole = dialog.whole(kit, app, (width, height)).unwrap_or_else(Node::space);
             return whole.outside(vec![Modifier::FillMaxSize]).is(is(app, dialog));
         }
+        Stands::At(x, y) => return anchored(kit, app, dialog, (x, y), (width, height)),
         Stands::Whole => {
             // Nothing under it hears a press, and there is no veil to press.
             let ground = [Modifier::FillMaxSize, Modifier::Press(Press::hold())];
@@ -204,6 +227,26 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
 /// What a screen reader is kept inside while it is open.
 fn is(app: &App, dialog: &dyn Dialog) -> Is {
     Is::a(What::Dialog).called(dialog.title(app))
+}
+
+/// `AnchoredBox`: at `at`, kept inside the window, on a layer that shows what is under it and hears its presses.
+fn anchored(kit: &Kit, app: &App, dialog: &dyn Dialog, at: (i32, i32), (width, height): (i32, i32)) -> Node {
+    let pad = kit.px(tokens().grid.gutter as f32);
+    let wide = kit.px(dialog.width());
+    let content = dialog.body(kit, app, wide - 2 * pad).unwrap_or_else(Node::space);
+    let held = Node::column(0, Bias::START, vec![content]).outside(vec![
+        Modifier::Width(wide),
+        Modifier::Press(Press::hold()),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
+        Modifier::Padding(pad, pad, pad, pad),
+    ]);
+    let size = measure(&held, Constraints::up_to(width, height)).bounds;
+    let x = at.0.clamp(0, (width - size.width).max(0));
+    let y = if at.1 + size.height > height { (height - size.height).max(0) } else { at.1 };
+    Node::place(vec![(x, y)], vec![held])
+        .with(Modifier::FillMaxSize)
+        .outside(vec![Modifier::Press(Press::new(VEIL))])
+        .is(is(app, dialog))
 }
 
 /// `NuDialog`: its field a margin wider than its words, its body scrolling between its title and its actions.

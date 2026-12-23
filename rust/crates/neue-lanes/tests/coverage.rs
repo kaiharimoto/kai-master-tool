@@ -14,6 +14,12 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R7.13, the builder's last pieces.
+    ("deck/group_stats.rs", "group_stats"),
+    ("layout/text_first.rs", "text_first"),
+    ("motion/desk_lean.rs", "desk_lean"),
+    ("motion/desk_lean.rs", "LeanField"),
+    ("settings/card_lists.rs", "card_lists"),
     // R6.7a, the rest of the harness's logic.
     ("ai/advisor/mod.rs", "advisor"),
     ("ai/ai_demo.rs", "ai_demo"),
@@ -371,6 +377,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("model/card_identity.rs", "card_identity"),
     ("ai/web/html_text.rs", "html_text"),
     ("hand/hand_goal.rs", "hand_goal"),
+    ("hand/hand_goal.rs", "HandGoal"),
+    ("hand/hand_goal.rs", "Ask"),
     ("hand/mod.rs", "hand"),
     ("json.rs", "json"),
     ("kotlinx.rs", "kotlinx"),
@@ -2049,6 +2057,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("model/card.rs", "from_api", "card_dto::decode reads the attribute and both bans through it"),
     ("deck/group_sets.rs", "FIRST_ID", "GroupSets' default, which read answers for a deck with no sets, is made of it"),
     ("deck/group_sets.rs", "FIRST_NAME", "is_plain decides by it"),
+    (
+        "hand/goal_count.rs",
+        "UNGROUPED",
+        "a condition's word for the cards in no group is read by it, and suggested with it",
+    ),
+    ("hand/hand_goal.rs", "UNGROUPED", "pruned keeps an ask of it, and goal_count reads it"),
     ("hand/hand_goal.rs", "DEFAULT_HAND", "deck_groups_codec::read gives it to a goal with no hand"),
     ("json.rs", "string", "deck_groups_codec::write writes every string through it"),
     ("json.rs", "literal", "deck_groups_codec::write writes every number through it"),

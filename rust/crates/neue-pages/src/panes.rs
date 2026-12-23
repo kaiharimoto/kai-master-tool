@@ -2,41 +2,19 @@
 //! and `showColumn`), and what is pressed on the deck's row and in the pool's head: a pane the width hid comes out over
 //! the deck as a layer, on paper at its own edge, and the deck is not fitted again under it.
 
-use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node, Placed};
 use neue_kit::press::Press;
 
-use crate::builder::{Arrangement, BuilderState, DOCK, DockPane};
-use crate::panel;
+use crate::builder::{
+    ARRANGE, Arrangement, BuilderState, DOCK, DockPane, EXTRA, FOIL, GROUPS, HIDE, SHOW_COLUMN, SHOW_POOL, SIDE, TEXT,
+    TO_SIDE,
+};
 use crate::phone::{self, PhoneCardSize};
-use crate::shell::{App, Drawn, Menu, Row, keys};
+use crate::shell::{App, Drawn, Menu, Row};
+use crate::{inspector, panel};
 
-/// What the deck's row and the panes' own words are called.
-pub const SHOW_POOL: &str = "row:show-cards";
-/// The word at the row's end that brings the side column back.
-pub const SHOW_COLUMN: &str = "row:show-column";
-/// The groups, out or in.
-pub const GROUPS: &str = "row:groups";
-/// The foil on every face.
-pub const FOIL: &str = "row:foil";
-/// The Extra Deck on show.
-pub const EXTRA: &str = "row:extra";
-/// The Side Deck on show.
-pub const SIDE: &str = "row:side";
-/// How the groups stand, chosen from a menu on a tight row.
-pub const ARRANGE: &str = "row:arrange";
-/// One of the three ways the groups stand: this, and its place among them.
-pub const ARRANGED: &str = "row:arranged:";
-/// The pool's search reads the cards' text too.
-pub const POOL_TEXT: &str = "pool:text";
-/// The pool adds to the Side Deck.
-pub const POOL_SIDE: &str = "pool:to-side";
-/// The pool hidden.
-pub const POOL_HIDE: &str = "pool:hide";
-/// The side column hidden.
-pub const COLUMN_HIDE: &str = "column:hide";
 /// A phone's View: its cards' size, and what else its row has no room for.
 pub const VIEW: &str = "row:view";
 /// A part of a phone's pool: this, and `cards`, `groups` or `details`.
@@ -197,12 +175,6 @@ pub(crate) fn past_layer(page: &Placed, (x, y): (f32, f32)) -> Option<bool> {
     Some(!(x >= r[0] && y >= r[1] && x < r[2] && y < r[3]))
 }
 
-/// A word that stays on, called `name`, and what a pointer hears of it (`Tip` round a bar's `Toggle`).
-pub(crate) fn switch(kit: &Kit, on: bool, words: &str, name: &str, tip: &str, does: Option<DeskAction>) -> Node {
-    let press = Press::new(name).caption(if on { "Turn off" } else { "Turn on" });
-    kit.toggle(on, words, true).pressing(press.tip(tip, does.and_then(keys).as_deref()))
-}
-
 /// What was pressed on the deck's row or in a pane, by its name; whether it was one of theirs.
 pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     let state = &mut app.builder;
@@ -213,14 +185,14 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         FOIL => state.prefs.foil = !state.prefs.foil,
         EXTRA => state.prefs.extra_visible = !state.prefs.extra_visible,
         SIDE => state.prefs.side_visible = !state.prefs.side_visible,
-        POOL_TEXT => state.prefs.search_effects = !state.prefs.search_effects,
-        POOL_SIDE => state.prefs.pool_to_side = !state.prefs.pool_to_side,
-        POOL_HIDE => state.hide_pool(),
-        COLUMN_HIDE => state.hide_column(),
+        TEXT => state.prefs.search_effects = !state.prefs.search_effects,
+        TO_SIDE => state.prefs.pool_to_side = !state.prefs.pool_to_side,
+        HIDE => state.hide_pool(),
+        inspector::HIDE => state.hide_column(),
         ARRANGE => {
             let now = state.prefs.arrangement;
             let row = |how: Arrangement| {
-                Row::new(how.words(), how.words(), move |app: &mut App| app.builder.arrange(how)).chosen(how == now)
+                Row::new(how.key(), how.words(), move |app: &mut App| app.builder.arrange(how)).chosen(how == now)
             };
             let rows = Arrangement::ALL.into_iter().map(row).collect();
             app.menu = Some(Menu::new("arrange", drawn.below(ARRANGE), rows));
@@ -241,9 +213,11 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
             state.prefs.group_palette = name[panel::PALETTE.len()..].to_string();
         }
         name => {
-            let at = name.strip_prefix(ARRANGED).and_then(|at| at.parse::<usize>().ok());
-            let Some(how) = at.and_then(|at| Arrangement::ALL.get(at)) else { return false };
-            state.arrange(*how);
+            let chosen = Arrangement::ALL.into_iter().find(|how| {
+                name.strip_prefix(ARRANGE).and_then(|rest| rest.strip_prefix(':')).is_some_and(|key| key == how.key())
+            });
+            let Some(how) = chosen else { return false };
+            state.arrange(how);
         }
     }
     true

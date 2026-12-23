@@ -21,6 +21,7 @@ use neue_profile::DataRoot;
 
 use super::ROW;
 use crate::desk::Outcome;
+use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 use crate::{backups, offline, start, updates};
 
@@ -47,6 +48,8 @@ const CHECK_UPDATES: &str = "settings:updates:check";
 const SETUP: &str = "settings:setup";
 const REPORT: &str = "settings:report";
 const DATA: &str = "settings:data";
+const PHONE: &str = "settings:phone";
+const PHONE_TURNED: &str = "settings:phone-turned";
 
 /// How wide a page is that has room for a setting's control beside its words, in dp.
 const BESIDE: f32 = 600.0;
@@ -145,7 +148,8 @@ const WHEN: &[When] = &[
     (SettingsTopic::Sync, &["Folder"], |app| app.settings().sync.service == "folder"),
     (SettingsTopic::Sync, &["WebDAV"], |app| app.settings().sync.service == "webdav"),
     (SettingsTopic::Sync, &["This device", "Status"], |app| app.settings().sync.service != "off"),
-    (SettingsTopic::Diagnostics, &["Phone preview", "Drawing", "Memory at rest"], desk),
+    (SettingsTopic::Diagnostics, &["Phone preview"], |app| desk(app) && !app.previewing()),
+    (SettingsTopic::Diagnostics, &["Drawing", "Memory at rest"], desk),
 ];
 
 fn desk(app: &App) -> bool {
@@ -514,10 +518,21 @@ impl Sheet<'_> {
              rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
         );
         if desk(self.app) {
-            self.not_here(
-                "Phone preview",
-                "Open the touch layout beside this window. Both windows edit the same deck and guides.",
-            );
+            if !self.app.previewing() {
+                let open = self.app.preview.is_some();
+                let words = if open { "Close phone" } else { "Open phone" };
+                let mut does = Vec::new();
+                if open {
+                    does.push(self.action(PHONE_TURNED, "Rotate", ActionStyle::default(), None));
+                }
+                does.push(self.action(PHONE, words, ActionStyle::default(), None));
+                self.row(
+                    "Phone preview",
+                    "Open the touch layout beside this window. Both windows edit the same deck and guides.",
+                    None,
+                    Node::row(0, Bias::START, does),
+                );
+            }
             self.not_here(
                 "Drawing",
                 "What draws the window. Automatic is the system's best; change it only to compare. Takes effect the next \
@@ -638,6 +653,8 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
             CHECK_UPDATES => updates::check(app, true),
             SETUP => start::offer(app, true),
             REPORT => updates::report(app),
+            PHONE => app.preview = app.preview.is_none().then(Viewport::default),
+            PHONE_TURNED => app.preview = app.preview.map(Viewport::rotated),
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
             _ => return Outcome::default(),
         }

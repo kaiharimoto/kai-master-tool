@@ -14,6 +14,7 @@ use neue_core::input::desk_mouse::DOUBLE_CLICK_MS;
 use neue_core::kotlin::java_hash_map::JavaHash;
 use neue_core::layout::group_pieces::PieceLayout;
 use neue_core::model::deck::DeckSection;
+use neue_core::motion::desk_lean::{self, LeanField};
 use neue_core::motion::lean_pose::{LeanPose, MAX_DEGREES};
 use neue_core::motion::zen::{self as motion, Homes, ZenArrangement, ZenHome, ZenMembership, ZenPhase, ZenStage};
 use neue_kit::kit::{ActionStyle, Kit};
@@ -273,6 +274,8 @@ pub struct ZenLayer {
     pub(crate) window: Cell<At>,
     /// Where the deck's column stands in the window.
     origin: Cell<At>,
+    /// The bump the deck turns toward the pointer with (`DeckMotion`'s `dream`): where it is in the window, and how present.
+    dream: Cell<(f32, f32, f32)>,
     garden: RefCell<Rc<Garden>>,
 }
 
@@ -394,20 +397,24 @@ impl ZenLayer {
         Homes::in_java_order(all)
     }
 
-    /// The deck as zen fits it to the window (`stageRect`): where it is at rest, grown by its pieces.
-    fn stage_rect(&self) -> [f32; 4] {
+    /// Where the deck is at rest in the window (`zen.deck`); none while it has no cards.
+    fn deck_rect(&self) -> Option<[f32; 4]> {
         let garden = self.garden();
         let (x, y) = self.origin.get();
         let full = |s: &&Stone| !s.cards.is_empty() && s.size.0 > 0.0 && s.size.1 > 0.0;
         let grids = garden.stones.iter().filter(full);
-        let deck = grids.fold(None, |found: Option<[f32; 4]>, s| {
+        grids.fold(None, |found: Option<[f32; 4]>, s| {
             let (left, top) = (x + s.at.0, y + s.at.1);
             let own = [left, top, left + s.size.0, top + s.size.1];
             let was = found.unwrap_or(own);
             Some([was[0].min(own[0]), was[1].min(own[1]), was[2].max(own[2]), was[3].max(own[3])])
-        });
-        let Some([left, top, right, bottom]) = deck else { return [0.0; 4] };
-        let k = self.spread();
+        })
+    }
+
+    /// The deck as zen fits it to the window (`stageRect`): where it is at rest, grown by its pieces.
+    fn stage_rect(&self) -> [f32; 4] {
+        let Some([left, top, right, bottom]) = self.deck_rect() else { return [0.0; 4] };
+        let (garden, k) = (self.garden(), self.spread());
         let (wide, tall) = (garden.growth.0 * k, garden.growth.1 * k);
         [left - wide / 2.0, top, right + wide / 2.0, bottom + tall]
     }
@@ -493,11 +500,31 @@ impl ZenLayer {
             let y = now.1 - rest.1 + kotlin_round(put.1) as f32;
             let held = if zen.carrying.borrow().contains(&key) { HELD_LIFT * deep } else { 0.0 };
             let float = zen.float(stone, p).times(deep);
-            let pose = LeanPose { lift: float.lift + held, ..float };
+            let turned = zen.turned(bounds, put);
+            let pose = LeanPose { lift: float.lift + held, ..float }.plus(&turned);
             lights.leans(slot, Some(pose.light(MAX_DEGREES)));
             let there = M44::translate(x, y, 0.0);
             Some(foil::leaning(&pose, bounds).map_or_else(|| there.clone(), |lean| M44::concat(&there, &lean)))
         })))
+    }
+
+    /// How a card laid out in `bounds` and `put` that far from its slot turns toward the pointer: the bump is measured where
+    /// the card is drawn, with the deck in the middle of the window, but about the middle of the deck at rest, as Kotlin's is
+    /// (`DeckMotion.poseAt`): with its pieces apart it is that little off.
+    fn turned(&self, bounds: Rect, put: At) -> LeanPose {
+        let (x, y, presence) = self.dream.get();
+        if presence <= 0.0 {
+            return LeanPose::REST;
+        }
+        let Some([left, top, right, bottom]) = self.deck_rect() else { return LeanPose::REST };
+        let (about, stage) = ((f32::midpoint(left, right), f32::midpoint(top, bottom)), self.stage().1);
+        let deep = self.deep.get();
+        let wide = (bounds.width as f32).max(1.0);
+        let middle =
+            (bounds.x as f32 + put.0 + bounds.width as f32 / 2.0, bounds.y as f32 + put.1 + bounds.height as f32 / 2.0);
+        let at = stage.apply(middle, about, deep);
+        let width = wide * (1.0 + (stage.scale - 1.0) * deep);
+        desk_lean::dreamy((x - at.0) / width, (y - at.1) / width, presence)
     }
 
     /// Chrome that fades with the first stage and is then off the page (`zenQuiet`).
@@ -574,6 +601,10 @@ pub struct Zen {
     hand: Option<Hand>,
     fingers: Vec<(i32, At)>,
     clicked: Option<(i32, i64)>,
+    /// Where the pointer is in the window, and what turns the deck toward it.
+    pointer: Option<At>,
+    dream: LeanField,
+    dreamt: Option<i64>,
 }
 
 impl Default for Zen {
@@ -602,6 +633,9 @@ impl Zen {
             hand: None,
             fingers: Vec::new(),
             clicked: None,
+            pointer: None,
+            dream: LeanField::dreamy(),
+            dreamt: None,
         }
     }
 }
@@ -735,7 +769,7 @@ impl Zen {
     pub(crate) fn wakes(app: &App, page: PageId, time: i64) -> Option<i64> {
         let zen = &app.zen;
         let floats = zen.layer.deep.get() > 0.0 && Self::may_float(app, time);
-        if zen.moving() || floats {
+        if zen.moving() || floats || zen.dreamt.is_some() || !zen.dream.settled() {
             return Some(i64::MIN);
         }
         let may = eligible(app, page);
@@ -805,7 +839,8 @@ pub(crate) fn tick(app: &mut App, page: PageId, time: i64) -> bool {
         layer.time.set(layer.time.get() + gone);
     }
     zen.frame = floats.then_some(time);
-    if moving || floats {
+    let turns = zen.dreams(time);
+    if moving || floats || turns {
         app.faces.lights().again();
     }
     // Come to rest, the deck stands somewhere else: laid out once more, it is found and read there.
@@ -834,6 +869,35 @@ impl Zen {
     /// Whether the corner's buttons are out, or on their way.
     pub(crate) fn corner_out(&self) -> bool {
         self.corner.to > 0.0
+    }
+
+    /// The pointer is there, or gone from the window (`zen.pointer`).
+    pub(crate) fn points(&mut self, at: Option<At>) {
+        self.pointer = at;
+        let deep = self.layer.deep.get() > 0.0 && !crate::motion::still();
+        match at.filter(|_| deep) {
+            Some((x, y)) => self.dream.aim(x, y),
+            None => self.dream.release(),
+        }
+    }
+
+    /// The deck's turn toward the pointer a frame on at `time` (`DeckMotion.run`): over once the deck is home, where Kotlin's
+    /// fades on, unseen. Whether it moved.
+    fn dreams(&mut self, time: i64) -> bool {
+        if self.layer.deep.get() <= 0.0 {
+            (self.dream, self.dreamt) = (LeanField::dreamy(), None);
+            self.layer.dream.take();
+            return false;
+        }
+        self.points(self.pointer);
+        if self.dream.settled() && self.dreamt.is_none() {
+            return false;
+        }
+        let gone = self.dreamt.map_or(1.0 / 60.0, |was| ((time - was) as f32 / 1_000.0).clamp(0.0, 0.1));
+        self.dream.step(gone);
+        self.layer.dream.set((self.dream.x, self.dream.y, self.dream.presence));
+        self.dreamt = (!self.dream.settled()).then_some(time);
+        true
     }
 
     /// Whether the pointer has gone further than a desk that shook: it wakes the builder before zen is deep.

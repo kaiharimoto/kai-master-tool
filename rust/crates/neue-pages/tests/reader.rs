@@ -137,8 +137,12 @@ fn a_deck_is_built_by_the_tree_alone() {
     let one = at.thing(What::Item, &format!("{name}, 1 in the deck"));
     at.ask(&one, Ask::Press);
     let more = at.page();
-    let more =
-        more.all().into_iter().find(|s| s.does == Does::Press("copies:more:0".into())).cloned().expect("One more");
+    let more = more
+        .all()
+        .into_iter()
+        .find(|s| s.does == Does::Press("inspect:copies:main:more".into()))
+        .cloned()
+        .expect("One more");
     at.ask(&more, Ask::Press);
     assert_eq!(at.listed("Main deck, 2 cards").len(), 2);
     // One further down the pool: the list moved on until it is heard.
@@ -237,7 +241,8 @@ fn a_switch_says_which_it_is_and_what_cannot_be_pressed_why() {
     let card = at.thing(What::Item, &card.expect("a card with all its copies in the deck"));
     at.ask(&card, Ask::Press);
     let page = at.page();
-    let more = page.all().into_iter().find(|s| s.off && s.does == Does::Press("copies:more:0".into())).cloned();
+    let more =
+        page.all().into_iter().find(|s| s.off && s.does == Does::Press("inspect:copies:main:more".into())).cloned();
     let more = more.expect("One more, not to be pressed");
     let before = at.hands.app.builder.deck.clone();
     assert!(!at.hands.dispatch(Input::Asked(&more.does, Ask::Press)).handled);

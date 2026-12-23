@@ -20,6 +20,16 @@ const DESK_SLOP_DP: f32 = 18.0;
 impl Shell {
     /// Zen hears an input before anything else does. What came of it, when it was zen's alone.
     pub(super) fn rests(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Option<Outcome> {
+        if app.immersive() {
+            match input {
+                Input::Moved(x, y) | Input::Pressed(x, y, ..) | Input::Released(x, y, _) => {
+                    app.zen.points(Some((x, y)));
+                }
+                Input::Finger(finger) => app.zen.points(Some((finger.x, finger.y))),
+                Input::Left => app.zen.points(None),
+                _ => {}
+            }
+        }
         if !app.zen.deep() {
             let stirs = match input {
                 Input::Moved(x, y) => app.zen.stirred((x, y)),

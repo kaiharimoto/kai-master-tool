@@ -223,6 +223,12 @@ impl Fingers {
         hold.into_iter().chain(self.view_soon.map(|(_, due)| due)).min()
     }
 
+    /// The card a finger is held on, and how long its hold is.
+    pub(crate) fn pressed(&self) -> Option<(Target, i64)> {
+        let press = self.press.as_ref().filter(|p| p.phase == Phase::Waiting)?;
+        Some((press.target, desk_touch::hold_ms(LONG_PRESS_MS)))
+    }
+
     /// Whether a finger is on the glass.
     pub(crate) fn touching(&self) -> bool {
         !self.on.is_empty()

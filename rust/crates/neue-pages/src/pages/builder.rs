@@ -9,18 +9,19 @@ use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
-use crate::art_crop::ArtCrop;
-use crate::builder::{self, Arrangement, SEARCH};
+use crate::builder::{self, Arrangement, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, SEARCH, Scrolled};
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
-use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
+use crate::inspector::{self, INSPECT};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::parts::{self, Writing, Wrote};
+use crate::questions::{self, QUESTION};
 use crate::rules;
+use crate::sets::{self, SETS};
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
-use crate::{inspector, library, own_art, panel, panes, shot};
+use crate::{library, lists, own_art, panel, panes, shot, slides, studio, viewer};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 #[derive(Default)]
@@ -58,8 +59,10 @@ impl Page for Builder {
 
     /// Turned to for Legality (`afterStart`), that is open over it.
     fn open(&mut self, app: &mut App, about: Option<&str>) {
-        if about == Some(legality::TITLE) {
-            Legality::open(app);
+        match about {
+            Some(legality::TITLE) => Legality::open(app),
+            Some(STUDIO) => studio::open_with(app, None, true),
+            _ => {}
         }
     }
 
@@ -69,8 +72,11 @@ impl Page for Builder {
     }
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
-        app.builder.column_scroll.set(app.scrolled(inspector::SCROLL));
-        app.builder.groups_scroll.set(app.scrolled(panel::SCROLL));
+        app.builder.scrolled.set(Scrolled {
+            filters: app.scrolled(FILTERS_SCROLL),
+            card: app.scrolled(CARD_SCROLL),
+            groups: app.scrolled(GROUPS_SCROLL),
+        });
         builder::body(kit, &app.builder, &app.faces, (room.width, room.height))
     }
 
@@ -99,27 +105,53 @@ impl Page for Builder {
             app.run(DeskAction::ToggleKeys);
         })
         .hint("The deck in pieces");
-        let sets = Row::new("sets", "Sets of groups\u{2026}", |app: &mut App| {
-            app.missing("\u{201c}Sets of groups\u{201d}");
-        })
-        .hint(state.groups.sets.current().name.clone());
+        let sets =
+            Row::new("sets", "Sets of groups\u{2026}", move |app: &mut App| app.menu = Some(sets::menu(app, at)))
+                .hint(state.groups.sets.current().name.clone());
         let then = vec![groups, sets, menus::history(app, at), menus::played(app, at), menus::legality(app)];
         More { first: vec![undo, redo], apart: false, then, last: web_steps(app) }
     }
 
-    fn over(&self, kit: &Kit, app: &App, _window: (i32, i32)) -> Vec<Node> {
-        builder::carried(kit, &app.builder, &app.faces).into_iter().collect()
+    fn over(&self, kit: &Kit, app: &App, window: (i32, i32)) -> Vec<Node> {
+        let carried = builder::carried(kit, &app.builder, &app.faces);
+        carried.into_iter().chain(viewer::draw(kit, app, window)).collect()
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        if let Some(part) = name.strip_prefix(FILTER) {
+            let state = &mut app.builder;
+            state.search_focused = false;
+            if let Some(next) = state.filling.chose(&state.filter, &state.today, part) {
+                state.set_filter(next);
+            }
+            return Outcome::done();
+        }
+        app.builder.filling.let_go();
         self.writing = None;
+        if viewer::chose(app, drawn, name) || pool(app, name) {
+            return Outcome::done();
+        }
+        let inspected = app.builder.read().cloned();
+        if inspected.is_some_and(|card| inspector::chose(app, drawn, (INSPECT, name), &card)) {
+            return Outcome::done();
+        }
+        if let Some(id) = name.strip_prefix(QUESTION) {
+            questions::write(app, Some(id));
+            return Outcome::done();
+        }
         match name {
+            questions::NEW => questions::write(app, None),
+            STANDING => app.run(DeskAction::Issues),
+            SETS => app.menu = Some(sets::menu(app, drawn.below(SETS))),
             NAME => {
                 app.builder.let_go_of_search();
                 self.writing = Some(Writing::new(NAME, &app.builder.name, false));
             }
-            STANDING => app.run(DeskAction::Issues),
             SEARCH => app.builder.focus_search(),
+            panel::MORE => {
+                let at = drawn.placed.press_at(panel::MORE).unwrap_or_default();
+                app.menu = Some(slides::menu(app, (at[0], at[3])));
+            }
             GUIDE => app.missing("The player\u{2019}s guide"),
             UNDO => app.run(DeskAction::Undo),
             REDO => app.run(DeskAction::Redo),
@@ -138,22 +170,27 @@ impl Page for Builder {
                 let least = drawn.placed.press_at(UNDO).is_none();
                 app.menu = Some(menus::builder_more(app, drawn.below(MORE), least));
             }
-            ART_BACK | ART_ON | ART_REMOVE | ART_OWN => {
-                let Some(card) = app.builder.inspected().cloned() else { return Outcome::default() };
-                match name {
-                    ART_BACK => own_art::step(app, &card, -1),
-                    ART_ON => own_art::step(app, &card, 1),
-                    ART_REMOVE => own_art::ask_remove(app, &card),
-                    _ => ArtCrop::open(app, &card, None),
-                }
-            }
-            name if inspector::chose(&mut app.builder, name) || panes::chose(app, drawn, name) => {}
+            name if panes::chose(app, drawn, name) => {}
             _ => return Outcome::default(),
         }
         Outcome::done()
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        // The pool's filters have a field of their own, which a press anywhere else lets go of too.
+        let state = &mut app.builder;
+        if matches!(input, Input::Pressed(..)) {
+            state.filling.let_go();
+        }
+        if state.filling.field().is_some() && (!state.search_focused || !matches!(input, Input::Finger(_))) {
+            let (took, next) = state.filling.takes(&state.filter, &input);
+            if let Some(next) = next {
+                state.set_filter(next);
+            }
+            if took {
+                return Outcome::done();
+            }
+        }
         // A press on anything else lets go of the deck's name, and is what it is there.
         let left = matches!(input, Input::Pressed(..)) && self.writing.take().is_some();
         if let Some(writing) = &mut self.writing {
@@ -200,7 +237,14 @@ impl Page for Builder {
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         let name = self.writing.as_ref().map(|writing| writing.field.text());
-        name.or_else(|| app.builder.search_focused.then_some(app.builder.query.as_str()))
+        let state = &app.builder;
+        name.or(state.filling.field()).or_else(|| state.search_focused.then_some(state.query.as_str()))
+    }
+
+    fn menu(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, _: (f32, f32)) -> Outcome {
+        let Some(id) = name.strip_prefix(lists::LIST) else { return Outcome::default() };
+        app.menu = lists::menu(app, id, drawn.below(name));
+        Outcome::done()
     }
 
     fn scope(&self, app: &App, context: &mut DeskContext) {
@@ -210,7 +254,7 @@ impl Page for Builder {
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
         // A pane out over the deck goes before anything else of the page.
         flags.top |= app.builder.layered();
-        flags.focus = app.builder.search_focused || self.writing.is_some();
+        flags.focus = app.builder.search_focused || self.writing.is_some() || app.builder.filling.field().is_some();
         flags.palettes = app.builder.palettes_open;
         flags.selection = app.builder.selection.is_some();
     }
@@ -222,6 +266,7 @@ impl Page for Builder {
             }
             Unwind::Focus => {
                 self.writing = None;
+                app.builder.filling.let_go();
                 app.builder.let_go_of_search();
             }
             Unwind::Palettes => app.builder.palettes_open = false,
@@ -272,8 +317,33 @@ impl Page for Builder {
                 step_web(app, if action == DeskAction::WebNext { 1 } else { -1 });
                 return Outcome::done();
             }
+            DeskAction::ToggleFilters => {
+                let prefs = &mut app.builder.prefs;
+                (prefs.filters_open, prefs.pool_visible) = (!prefs.filters_open, true);
+                return Outcome::done();
+            }
+            DeskAction::AdvancedSearch => {
+                app.go(PageId::Builder, Some(STUDIO.into()));
+                return Outcome::done();
+            }
+            DeskAction::ListCard => {
+                let state = &app.builder;
+                let card = state.inspected().or_else(|| state.results().0.get(state.pool_cursor).copied()).cloned();
+                if let Some(card) = card {
+                    let list = lists::active(app.settings()).map(|list| list.id.clone());
+                    lists::toggle(app, &card, list.as_deref());
+                }
+                return Outcome::done();
+            }
+            DeskAction::ShowList => {
+                lists::turn(app);
+                return Outcome::done();
+            }
             // The search is the builder's wherever it is asked for.
-            DeskAction::FocusSearch => app.go(PageId::Builder, None),
+            DeskAction::FocusSearch => {
+                app.builder.filling.let_go();
+                app.go(PageId::Builder, None);
+            }
             _ => {}
         }
         let Some(frame) = app.builder.frame() else { return Outcome::default() };
@@ -290,6 +360,27 @@ impl Page for Builder {
         }
         outcome
     }
+}
+
+/// What turning to the builder for its search pop-out is asked about.
+const STUDIO: &str = "Search";
+
+/// Something of the pool's own pressed. Whether it was.
+fn pool(app: &mut App, name: &str) -> bool {
+    let prefs = &mut app.builder.prefs;
+    match name {
+        builder::FILTERS => prefs.filters_open = !prefs.filters_open,
+        builder::ADVANCED => studio::open(app, None),
+        lists::ALL | lists::LIKE => lists::show(app, None),
+        lists::NEW => lists::begin(app),
+        lists::ADD => studio::open(app, app.settings().pool_list.clone()),
+        name => {
+            let Some(id) = name.strip_prefix(lists::LIST) else { return false };
+            let on = app.settings().pool_list.as_deref() == Some(id);
+            lists::show(app, (!on).then(|| id.to_string()));
+        }
+    }
+    true
 }
 
 /// An action called `name`, and what a pointer hears of it.

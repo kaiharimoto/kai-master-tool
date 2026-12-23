@@ -301,7 +301,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::CardTreatment, 0),
         (SettingsTopic::Navigation, 0),
         (SettingsTopic::Offline, 1),
-        (SettingsTopic::Diagnostics, 4),
+        (SettingsTopic::Diagnostics, 3),
         (SettingsTopic::Display, 0),
     ];
     for (topic, many) in partly {

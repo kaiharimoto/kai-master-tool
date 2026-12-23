@@ -5,9 +5,9 @@
 mod common;
 
 use common::hands::Hands;
-use neue_pages::builder::{Arrangement, BuilderState, Form, Selection};
+use neue_pages::builder::{self, Arrangement, BuilderState, Form, Selection};
 use neue_pages::desk::{Button, Input};
-use neue_pages::panes;
+use neue_pages::inspector;
 
 /// A window 1,000 wide, where the pool is a layer.
 fn narrow() -> Hands {
@@ -60,7 +60,7 @@ fn a_narrow_window_brings_the_pool_out_over_the_deck_and_the_deck_stays() {
     assert!(frame.budget.pool_layer && !frame.budget.column_layer, "{:?}", frame.budget);
     let before = hands.rect("card:main:0");
     assert!(hands.page.targets("card:pool:").is_empty(), "the pool is away");
-    choose(&mut hands, panes::SHOW_POOL);
+    choose(&mut hands, builder::SHOW_POOL);
     let stands = hands.rect("card:main:0").map(f32::to_bits);
     assert_eq!(stands, before.map(f32::to_bits), "no card of the deck jumps");
     let pool = roomy(&hands);
@@ -86,7 +86,7 @@ fn a_narrow_window_brings_the_pool_out_over_the_deck_and_the_deck_stays() {
 #[test]
 fn what_is_under_a_pane_hears_nothing() {
     let mut hands = narrow();
-    choose(&mut hands, panes::SHOW_POOL);
+    choose(&mut hands, builder::SHOW_POOL);
     let r = hands.rect("layer:");
     let deck: Vec<(f32, f32)> = hands
         .page
@@ -116,26 +116,26 @@ fn what_is_under_a_pane_hears_nothing() {
 #[test]
 fn esc_a_key_and_the_width_put_a_pane_away() {
     let mut hands = narrower();
-    choose(&mut hands, panes::SHOW_COLUMN);
+    choose(&mut hands, builder::SHOW_COLUMN);
     assert!(hands.app.builder.column_out);
     let r = hands.rect("layer:");
     assert!((r[2] - 800.0).abs() < 0.5 && (r[3] - 800.0).abs() < 0.5, "at the window's own edge: {r:?}");
     hands.app.builder.selection = Some(Selection::InPool(hands.app.builder.deck.main[0], 0));
     key(&mut hands, "escape");
     assert!(!hands.app.builder.layered() && hands.app.builder.selection.is_some(), "the pane alone goes");
-    choose(&mut hands, panes::SHOW_COLUMN);
-    choose(&mut hands, panes::COLUMN_HIDE);
+    choose(&mut hands, builder::SHOW_COLUMN);
+    choose(&mut hands, inspector::HIDE);
     assert!(!hands.app.builder.column_out && !hands.app.builder.prefs.inspector_visible);
-    choose(&mut hands, panes::SHOW_COLUMN);
+    choose(&mut hands, builder::SHOW_COLUMN);
     assert!(hands.app.builder.prefs.inspector_visible && !hands.app.builder.column_out, "back, and a layer again");
-    choose(&mut hands, panes::SHOW_COLUMN);
+    choose(&mut hands, builder::SHOW_COLUMN);
     // A wider window has it beside the deck again.
     hands.size = (1920, 1080);
     hands.lay_out();
     assert!(!hands.app.builder.layered() && hands.page.targets("layer:").is_empty());
     // And a page turned to leaves none out behind it.
     let mut hands = narrow();
-    choose(&mut hands, panes::SHOW_POOL);
+    choose(&mut hands, builder::SHOW_POOL);
     hands.app.go(neue_pages::shell::PageId::Decks, None);
     hands.dispatch(Input::Left);
     assert!(!hands.app.builder.layered());
@@ -146,7 +146,7 @@ fn a_search_asked_for_while_the_pool_is_away_has_the_keys_as_it_comes() {
     let mut hands = narrow();
     key(&mut hands, "slash");
     assert!(!hands.app.builder.search_focused, "there is no field to type in");
-    choose(&mut hands, panes::SHOW_POOL);
+    choose(&mut hands, builder::SHOW_POOL);
     assert!(hands.app.builder.search_focused);
     hands.dispatch(Input::Typed("a"));
     assert_eq!(hands.app.builder.query, "a");
@@ -157,7 +157,7 @@ fn a_search_asked_for_while_the_pool_is_away_has_the_keys_as_it_comes() {
 #[test]
 fn a_card_is_carried_from_the_pane_to_the_deck() {
     let mut hands = narrow();
-    choose(&mut hands, panes::SHOW_POOL);
+    choose(&mut hands, builder::SHOW_POOL);
     let had = hands.total();
     let (from, to) = (roomy(&hands), hands.middle("card:main:9"));
     hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
@@ -172,20 +172,20 @@ fn a_card_is_carried_from_the_pane_to_the_deck() {
 #[test]
 fn every_word_of_the_row_and_the_pool_s_head_does_what_it_says() {
     let mut hands = Hands::new(Form::Desk, 1920, 1080, 1.0);
-    choose(&mut hands, panes::GROUPS);
+    choose(&mut hands, builder::GROUPS);
     assert!(hands.app.builder.groups_on);
-    choose(&mut hands, panes::GROUPS);
+    choose(&mut hands, builder::GROUPS);
     assert!(!hands.app.builder.groups_on);
-    for (at, how) in Arrangement::ALL.into_iter().enumerate() {
-        choose(&mut hands, &format!("{}{at}", panes::ARRANGED));
+    for how in Arrangement::ALL {
+        choose(&mut hands, &format!("{}:{}", builder::ARRANGE, how.key()));
         assert_eq!((hands.app.builder.prefs.arrangement, hands.app.builder.groups_on), (how, true));
-        choose(&mut hands, panes::GROUPS);
+        choose(&mut hands, builder::GROUPS);
     }
     let of = |hands: &Hands| {
         let p = &hands.app.builder.prefs;
         [p.foil, p.extra_visible, p.side_visible, p.search_effects, p.pool_to_side]
     };
-    let names = [panes::FOIL, panes::EXTRA, panes::SIDE, panes::POOL_TEXT, panes::POOL_SIDE];
+    let names = [builder::FOIL, builder::EXTRA, builder::SIDE, builder::TEXT, builder::TO_SIDE];
     for (at, name) in names.into_iter().enumerate() {
         let before = of(&hands);
         choose(&mut hands, name);
@@ -195,13 +195,13 @@ fn every_word_of_the_row_and_the_pool_s_head_does_what_it_says() {
         choose(&mut hands, name);
         assert_eq!(of(&hands), before, "{name}");
     }
-    choose(&mut hands, panes::POOL_HIDE);
+    choose(&mut hands, builder::HIDE);
     assert!(!hands.app.builder.prefs.pool_visible && says(&hands, "Show cards"));
-    choose(&mut hands, panes::SHOW_POOL);
+    choose(&mut hands, builder::SHOW_POOL);
     assert!(hands.app.builder.prefs.pool_visible && !says(&hands, "Show cards"));
-    choose(&mut hands, panes::COLUMN_HIDE);
+    choose(&mut hands, inspector::HIDE);
     assert!(says(&hands, "Show card"));
-    choose(&mut hands, panes::GROUPS);
+    choose(&mut hands, builder::GROUPS);
     assert!(says(&hands, "Show groups"));
     // The search takes the keys at a press.
     choose(&mut hands, "field:search");
@@ -214,7 +214,7 @@ fn a_tight_row_chooses_how_the_groups_stand_from_a_menu() {
     // The rows are tight under 720 of the deck's own width.
     hands.size = (720, 800);
     hands.lay_out();
-    choose(&mut hands, panes::ARRANGE);
+    choose(&mut hands, builder::ARRANGE);
     let menu = hands.app.menu.as_ref().expect("the menu");
     let words: Vec<String> = menu.rows.iter().map(|row| row.entry.label.clone()).collect();
     assert_eq!(words, ["As is", "Fitted", "Separate"]);
@@ -261,17 +261,17 @@ fn tab_goes_from_control_to_control_and_enter_presses_the_one_it_is_on() {
         seen.push(now);
         assert!(seen.len() < 200, "round and round");
     }
-    for name in [panes::GROUPS, panes::FOIL, panes::EXTRA, panes::POOL_TEXT, panes::POOL_HIDE, panes::COLUMN_HIDE] {
+    for name in [builder::GROUPS, builder::FOIL, builder::EXTRA, builder::TEXT, builder::HIDE, inspector::HIDE] {
         assert!(seen.iter().any(|own| own == name), "{name} is on no way: {seen:?}");
     }
     // Back the way it came, from the first to the last.
     hands.dispatch(Input::Key("tab", false, true, false));
     assert_eq!(Some(&on(&hands)), seen.last());
-    while on(&hands) != panes::GROUPS {
+    while on(&hands) != builder::GROUPS {
         key(&mut hands, "tab");
     }
     key(&mut hands, "enter");
-    assert!(hands.app.builder.groups_on && on(&hands) == panes::GROUPS);
+    assert!(hands.app.builder.groups_on && on(&hands) == builder::GROUPS);
     // A press of the pointer takes the mark away, and Enter presses nothing then.
     press(&mut hands, (900.0, 1070.0));
     assert_eq!(mark(&hands), None);
@@ -284,7 +284,7 @@ fn the_keys_stay_within_what_is_open_over_the_page() {
     let mut hands = narrow();
     hands.size = (720, 800);
     hands.lay_out();
-    choose(&mut hands, panes::ARRANGE);
+    choose(&mut hands, builder::ARRANGE);
     let mut rows = Vec::new();
     for _ in 0..4 {
         key(&mut hands, "tab");
@@ -307,26 +307,31 @@ fn the_card_read_is_folded_and_its_copies_stepped() {
     let home = card.required_section();
     let held = |hands: &Hands| hands.app.builder.copies_in(&card, home);
     let before = held(&hands);
+    let place = if home == neue_core::model::deck::DeckSection::Extra { "extra" } else { "main" };
+    let (more, less) = (format!("inspect:copies:{place}:more"), format!("inspect:copies:{place}:less"));
     // The keys bring what is below the column's foot into view.
-    while hands.shell.focused() != Some("copies:more:0") {
+    for _ in 0..200 {
+        if hands.shell.focused() == Some(more.as_str()) {
+            break;
+        }
         key(&mut hands, "tab");
     }
     let r = hands.shell.focus_mark(&hands.page).expect("in view");
     assert!(r[3] <= 1080.0 && r[1] >= 48.0, "{r:?}");
     key(&mut hands, "enter");
     assert_eq!(held(&hands), before + 1, "{:?} {:?}", hands.app.builder.said(), hands.shell.take_chosen());
-    choose(&mut hands, "copies:less:0");
+    choose(&mut hands, &less);
     assert_eq!(held(&hands), before);
     // The Side Deck is full, so one more goes nowhere until there is room.
-    choose(&mut hands, "copies:more:1");
+    choose(&mut hands, "inspect:copies:side:more");
     assert_eq!(hands.app.builder.copies_in(&card, neue_core::model::deck::DeckSection::Side), 0);
     hands.app.builder.deck.side.pop();
-    choose(&mut hands, "copies:more:1");
+    choose(&mut hands, "inspect:copies:side:more");
     assert_eq!(hands.app.builder.copies_in(&card, neue_core::model::deck::DeckSection::Side), 1);
     assert!(says(&hands, "Opening hand") || says(&hands, "Side deck"));
-    choose(&mut hands, "fold:deck");
+    choose(&mut hands, "inspect:fold:deck");
     assert!(!says(&hands, "Side deck") && hands.app.settings().inspector_folded == ["deck"]);
-    choose(&mut hands, "fold:deck");
+    choose(&mut hands, "inspect:fold:deck");
     assert!(says(&hands, "Side deck") && hands.app.settings().inspector_folded.is_empty());
 }
 

@@ -420,14 +420,27 @@ impl Kit {
     }
 
     fn field_on(&self, value: &str, label: Option<&str>, placeholder: &str, line: f32) -> Node {
+        self.field_in(value, label, placeholder, (line, Role::Text))
+    }
+
+    /// A field written in Title (`Field(textStyle = title)`), with its caret while it has the keys.
+    pub fn title_field(&self, value: &str, placeholder: &str, caret: Option<usize>) -> Node {
+        let mut field = self.field_in(value, None, placeholder, (self.field_line(), Role::Title));
+        if caret.is_some() {
+            set_typing(&mut field, value, None, caret.map(|at| (at, self.colors.caret)));
+        }
+        field
+    }
+
+    fn field_in(&self, value: &str, label: Option<&str>, placeholder: &str, (line, role): (f32, Role)) -> Node {
         let height = self.px(line);
         let mut inside = Vec::new();
         if value.is_empty() && !placeholder.is_empty() {
-            inside.push(self.nu_text(placeholder, Role::Text, self.colors.quiet, Some(1), TextAlign::Left));
+            inside.push(self.nu_text(placeholder, role, self.colors.quiet, Some(1), TextAlign::Left));
         }
         // The text field: as wide as the line, its words at its start, and the line at least a field high. It is read as
         // its value, never as words drawn.
-        let mut own = self.nu_text(value, Role::Text, self.colors.ink, Some(1), TextAlign::Left);
+        let mut own = self.nu_text(value, role, self.colors.ink, Some(1), TextAlign::Left);
         set_typing(&mut own, value, None, None);
         let text = Node::stack((Bias::START, Bias::CENTER), vec![own])
             .with(Modifier::FillMaxWidth)

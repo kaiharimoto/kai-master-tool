@@ -5,7 +5,7 @@
 mod common;
 
 use common::hands::Hands;
-use neue_pages::builder::{DECK_SCROLL, DockPane, Form};
+use neue_pages::builder::{self, DECK_SCROLL, DockPane, Form};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::panes;
 use neue_pages::phone::{PhoneCardSize, PoolStop};
@@ -82,13 +82,13 @@ fn the_dock_s_tabs_open_what_they_say() {
     hands.lay_out();
     assert!(says(&hands, &name) && says(&hands, "Copies in the deck"), "the last card read stays");
     // The groups turned on are the Groups tab, and off, the cards again.
-    tap(&mut hands, panes::GROUPS);
+    tap(&mut hands, builder::GROUPS);
     assert_eq!(hands.app.builder.dock_pane(), DockPane::Groups);
     assert!(says(&hands, "Questions"));
     tap(&mut hands, "dock-pane:cards");
     assert!(!says(&hands, "Questions") && !hands.page.targets("card:pool:").is_empty());
     tap(&mut hands, "dock-pane:groups");
-    tap(&mut hands, panes::GROUPS);
+    tap(&mut hands, builder::GROUPS);
     assert_eq!(hands.app.builder.dock_pane(), DockPane::Cards);
 }
 

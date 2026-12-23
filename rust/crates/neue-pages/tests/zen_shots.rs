@@ -41,7 +41,7 @@ fn every_zen_is_as_the_studio_draws_it() {
         let size = scene.framed.size;
         let far = |x, y| picture::distance(theirs.rgb(x, y), drawn.rgb(x, y)) > 40;
         let past: usize = (0..drawn.height()).map(|y| (0..drawn.width()).filter(|x| far(*x, y)).count()).sum();
-        if past > 12 && shot.name != LEANS {
+        if past > if shot.name == LEANS { LEANS_PAST } else { 12 } {
             wrong.push(format!("{}: {past} pixels far from the studio's", shot.name));
         }
         wrong.extend(
@@ -52,8 +52,11 @@ fn every_zen_is_as_the_studio_draws_it() {
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 
-/// The shot a pointer is over the deck in: the cards round it lean toward it in the studio's, which is not here yet (R7.13).
+/// The shot a pointer is over the deck in, whose cards lean toward it. The studio's lean as they would to a pointer 27 pixels
+/// under the one it was handed, and exactly so; nothing found says why, so theirs are held a pixel and a half further off.
 const LEANS: &str = "drags";
+/// As many of its pixels as that leaves far from the studio's.
+const LEANS_PAST: usize = 5_000;
 
 /// How far a card read may stand from where the studio has it, in thousandths of a pixel.
 const NEAR: i64 = 1_000;
@@ -62,7 +65,7 @@ const NEAR: i64 = 1_000;
 /// The studio's tree also holds what has faded and left the page, which no reader is told of, and is not counted against ours.
 fn misread(shot: &Shot, framed: &Framed) -> Vec<String> {
     let theirs = semantics_at(&folder_of("zen").join(format!("{}.semantics.jsonl", shot.name)));
-    let most = if shot.name == LEANS { 12 * NEAR } else { NEAR };
+    let most = if shot.name == LEANS { NEAR * 5 / 2 } else { NEAR };
     let near = |a: [i64; 4], b: [i64; 4]| (0..4).all(|i| (a[i] - b[i]).abs() <= most);
     let same = |r: &Read| theirs.iter().any(|t| t.0 == r.0 && t.1 == r.1 && near(t.2, r.2));
     let read = ours(&framed.lay_out());

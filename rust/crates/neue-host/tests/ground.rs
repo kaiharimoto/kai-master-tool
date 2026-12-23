@@ -39,7 +39,8 @@ fn frames(host: &mut Host) -> usize {
 #[test]
 fn the_ground_moves_while_somebody_is_there_and_lets_it() {
     let mut host = material();
-    host.dispatch(Input::Moved(400.0, 300.0));
+    // Over the bar: over the deck its cards would lean, a frame at a time.
+    host.dispatch(Input::Moved(400.0, 10.0));
     frames(&mut host);
     let moving = frames(&mut host);
     assert!((2..=7).contains(&moving), "fifteen a second at most: {moving} in 400 ms");

@@ -93,6 +93,12 @@ pub enum Slot {
     Pick(i32),
     /// A card in a guide's picture: which picture, and which of its cards.
     Guide(u32, usize),
+    /// The card opened large.
+    Viewer,
+    /// A row of the search pop-out, by passcode, and the card read beside them.
+    Found(i32),
+    /// That card.
+    Read,
     /// A card of the duel's table, by the number it has there; below nought, a card read beside it.
     Table(i32),
     /// The same face down, or whose face is not to be seen.
@@ -113,6 +119,9 @@ pub struct Faces {
     decodes: RefCell<HashMap<i32, (Image, bool, u64)>>,
     /// Each box drawn: its reach, and the decode it shows.
     reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
+    /// The cards on screen when this window was last drawn, and the other window's, while there is one.
+    on: HashSet<i32>,
+    beside: HashSet<i32>,
     /// Which frame is being drawn ([`Faces::frame`]): requests made in one frame all miss the cache together, as the
     /// requests a composition starts at once do.
     frame: Cell<u64>,
@@ -122,6 +131,9 @@ pub struct Faces {
     drawn: RefCell<(Vec<i32>, HashSet<i32>)>,
     /// The card whose whole original is wanted though none is drawn alone: the one being given the person's own art.
     wanted: Option<i32>,
+    /// The picture drawn larger than a small render has pixels for (`library?.want(card)`), whose whole original is wanted
+    /// while the one above asks for none.
+    large: Cell<Option<i32>>,
     /// The picture each card is drawn with where that is not its own, by the card's passcode (`LocalArts`).
     worn: HashMap<i32, i32>,
     /// The person's own pictures, each a file: its place here is its number ([`Faces::own`]).
@@ -131,6 +143,13 @@ pub struct Faces {
     settled: u64,
     /// How the cards that shine do (`LocalCardFoil`, `LocalNameStyle`), and the light on them.
     shine: Cell<Shine>,
+    lights: Rc<Lights>,
+}
+
+/// The boxes one window draws its cards in, and the cards it has on screen.
+#[derive(Default)]
+pub(crate) struct Boxes {
+    reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
     lights: Rc<Lights>,
 }
 
@@ -155,6 +174,18 @@ impl Faces {
     /// No pictures.
     pub fn new() -> Self {
         Faces::default()
+    }
+
+    /// This window's boxes put away in `other`, and the other window's in their place.
+    pub(crate) fn swap_boxes(&mut self, other: &mut Boxes) {
+        self.reach.swap(&other.reach);
+        std::mem::swap(&mut self.lights, &mut other.lights);
+        std::mem::swap(&mut self.on, &mut self.beside);
+    }
+
+    /// The other window is gone, and with it what it had on screen.
+    pub fn alone(&mut self) {
+        self.beside = HashSet::new();
     }
 
     /// The picture for `passcode`, from its file's bytes (PNG or JPEG).
@@ -243,7 +274,7 @@ impl Faces {
 
     /// The card whose whole original is wanted, while it is neither here nor known to be nowhere.
     pub fn wanted_whole(&self) -> Option<i32> {
-        self.wanted.filter(|passcode| !self.has_whole(*passcode) && !self.failed(whole(*passcode)))
+        self.wanted.or(self.large.get()).filter(|passcode| !self.has_whole(*passcode) && !self.failed(whole(*passcode)))
     }
 
     /// The whole original of `passcode`, when it is here.
@@ -300,16 +331,19 @@ impl Faces {
     /// of a card no longer drawn is forgotten, as Compose forgets a box's state with the box, so drawn again it is asked
     /// for again; and past [`KEPT`] pictures, the ones drawn longest ago are let go.
     pub fn settle(&mut self) -> Vec<i32> {
-        let (order, on_screen) = std::mem::take(self.drawn.get_mut());
+        let (order, now) = std::mem::take(self.drawn.get_mut());
+        self.on = now;
+        let on_screen: HashSet<i32> = self.on.union(&self.beside).copied().collect();
         self.settled += 1;
         for passcode in &order {
             if self.originals.contains_key(passcode) {
                 self.seen.insert(*passcode, self.settled);
             }
         }
-        let wanted = self.wanted.map(whole);
-        self.failed
-            .retain(|p| on_screen.contains(p) || (*p < 0 && on_screen.contains(&whole(*p))) || Some(*p) == wanted);
+        let wanted = [self.wanted, self.large.take()].map(|wanted| wanted.map(whole));
+        self.failed.retain(|p| {
+            on_screen.contains(p) || (*p < 0 && on_screen.contains(&whole(*p))) || wanted.contains(&Some(*p))
+        });
         if self.originals.len() > KEPT {
             let mut old: Vec<(u64, i32)> = self
                 .originals
@@ -461,10 +495,15 @@ impl Print {
         // The card shown alone is drawn from its whole original once it is here, as smoothly as Compose draws it
         // (`FilterQuality.High`); every other from its small render, at Compose's default, `FilterQuality.Low`: bilinear,
         // no mipmaps.
-        let whole = if matches!(slot, Slot::Reader | Slot::Shown) {
-            faces.decoded_whole(faces.drawn_in(slot, card), width)
-        } else {
-            None
+        let whole = match slot {
+            Slot::Reader | Slot::Shown => faces.decoded_whole(faces.drawn_in(slot, card), width),
+            // Drawn wider than the small render: the original is asked for.
+            Slot::Viewer | Slot::Read if width > decode::SMALL_WIDTH => {
+                let own = faces.drawn_in(slot, card);
+                faces.large.set(Some(own).filter(|own| *own >= 0));
+                faces.decoded_whole(own, width)
+            }
+            _ => None,
         };
         let sampling = if whole.is_some() {
             SamplingOptions::from(CubicResampler::mitchell())

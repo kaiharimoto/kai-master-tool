@@ -195,6 +195,12 @@ impl Lights {
         }
     }
 
+    /// The card in `slot` tipped that much more, as it is painted after what else leans it.
+    pub(crate) fn tips(&self, slot: Slot, (x, y): At) {
+        let was = self.leans.borrow().iter().find(|(other, _)| *other == slot).map_or((0.0, 0.0), |(_, light)| *light);
+        self.leans(slot, Some(((was.0 + x).clamp(-1.0, 1.0), (was.1 + y).clamp(-1.0, 1.0))));
+    }
+
     /// How the card in `slot` is foiled in this frame, `key` what it is drawn from: one that floats from a sheet that is shaded
     /// anew every so often, each in a frame of its own, and any other where it stands.
     pub(crate) fn afloat(&self, slot: Slot, key: &Key) -> Foil {

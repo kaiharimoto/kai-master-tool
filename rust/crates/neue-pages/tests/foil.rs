@@ -113,7 +113,7 @@ fn the_light_follows_the_pointer_over_one_card_and_goes_back() {
     hands.wait(400);
     let back = painted(&mut hands);
     // The card read beside the deck is another now.
-    let column = hands.rect("scroll:inspector")[0];
+    let column = hands.rect("scroll:column-card")[0];
     let left = differs(&hands, &rest, &back);
     assert!(left.is_none_or(|d| d[0] as f32 >= column - 40.0), "its light is as it was: {left:?} from {column}");
 }
