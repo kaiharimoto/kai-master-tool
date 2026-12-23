@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use common::window::Window;
 use neue_core::deck::deck_groups_codec;
-use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::action::DuelAction;
+use neue_core::duel::log::{DuelCodec, DuelHeader, SeatSetup};
 use neue_core::json::{self, Element, Object};
 use neue_core::model::card::Format;
 use neue_core::stored::generated::TestGame;
@@ -314,6 +315,83 @@ fn a_script_forks_the_duel_on_the_table_and_never_two_people_s() {
     w.hands.app.with(|d: &mut Duels, app| d.start(app, &header(true)));
     let alone = said(&mut w);
     assert!(alone.out.starts_with("a fork"), "{} {}", alone.out, alone.err);
+    // The one an app closed on, before its table is looked at again: a networked one is two people's on disk too.
+    let record = w.hands.app.with(|d: &mut Duels, app| {
+        d.start(app, &header(false));
+        assert!(d.act(app, &[DuelAction::EndTurn], Some(0)));
+        d.game.as_ref().map(|g| g.record("", None, None, 0)).expect("a duel")
+    });
+    let text = DuelCodec::encode(&record).expect("its text");
+    assert!(text.contains(r#""by":{"#), "{text}");
+    for (kept, forks) in [(text.clone(), true), (text.replacen(r#""by":{"#, r#""by":{"net":true,"#, 1), false)] {
+        let mut left = made("Left");
+        put(&left, "duel/current.json", &kept);
+        let out = said(&mut left).out;
+        assert_eq!(out.starts_with("a fork"), forks, "{out}");
+    }
+}
+
+#[test]
+fn a_run_says_what_it_printed_as_far_as_it_is_asked_to() {
+    let mut w = made("Words");
+    let words = |w: &mut Window, code: &str, limit: usize| js(w, code).expect("it ran").words(limit);
+    let whole = words(&mut w, "print('0123456789')", 11);
+    assert!(whole.contains("\nOutput:\n0123456789\n") && !whole.contains('\u{2026}'), "{whole}");
+    let cut = words(&mut w, "print('0123456789')", 8);
+    assert!(cut.contains("\nOutput:\n012345\n\u{2026}\n9\n"), "{cut}");
+    let blank = words(&mut w, "print('  ')", 100);
+    assert!(!blank.contains("Output") && !blank.contains("Error"), "{blank}");
+}
+
+#[test]
+fn a_run_that_cannot_begin_says_why_in_the_terminal() {
+    let mut w = made("Refused");
+    let last = |x: &Worlds| x.terminal.last().map(|l| (l.kind, l.text.clone())).expect("a line");
+    world(&mut w, |x, app| {
+        x.editor_path = Some("gone.js".into());
+        x.run_editor(app);
+        assert_eq!(last(x), (LineKind::Err, "There is no gone.js. world_state lists the files.".to_string()));
+        x.editor_path = Some("../no.js".into());
+        x.person_edited("1".into());
+        x.run_editor(app);
+        assert!(last(x).0 == LineKind::Err && last(x).1.contains("is not a path inside the world"));
+        assert!(x.running().is_none());
+        app.update_settings(|s| s.world.python = true);
+        x.open = None;
+        let none = Err("No world is open: world_new makes one.".to_string());
+        assert_eq!(x.tool(app, "ratios", &Object::default(), YOU), none);
+        assert_eq!(x.run(app, None, Some("1"), None, 1, YOU), none);
+    });
+}
+
+#[test]
+fn a_python_run_s_pages_and_its_output_are_held_as_a_script_s_are() {
+    if python::find("").is_none() {
+        eprintln!("no Python 3 on this machine: nothing run");
+        return;
+    }
+    let mut w = made("Py pages");
+    w.hands.app.update_settings(|s| s.world.python = true);
+    let mut run = |code: &str| {
+        world(&mut w, |x, app| {
+            x.terminal.clear();
+            x.run(app, None, Some(code), Some("py"), 30, YOU)
+        })
+        .expect("begun");
+        let record = over(&mut w).expect("it ran").record;
+        (record, terminal(&mut w))
+    };
+    let (_, said) = run("print('@@ygo-show {')\nprint('after')");
+    assert!(said.iter().any(|(k, l)| *k == LineKind::Err && l.contains("the board is not JSON")), "{said:?}");
+    assert!(said.contains(&(LineKind::Out, "after".to_string())), "{said:?}");
+    let (most, _) = run("print('x' * 64000)");
+    assert!(!most.cut && most.out.starts_with(&"x".repeat(64_000)));
+    let (over, _) = run("print('x' * 64001)");
+    assert!(over.cut);
+    let (two, _) = run("print('x' * 63998)\nprint('y')");
+    assert!(!two.cut, "a line and its end are counted: 63,999, and one more");
+    let (two, _) = run("print('x' * 63999)\nprint('y')");
+    assert!(two.cut);
 }
 
 #[test]
@@ -759,7 +837,7 @@ fn the_app_s_own_folder_is_read_and_written_where_it_lives() {
             (by == AI && rel == "kept.js").then(|| "Nobody asked for it.".to_string())
         }
         fn listed(&self, _: &App) -> Vec<String> {
-            vec!["kept.js".to_string()]
+            vec!["kept.js".to_string(), "more.js".to_string()]
         }
         fn changed(&self, _: &mut App, rel: &str, _: &str, deleted: bool) -> Option<String> {
             Some(format!("{} {rel}", if deleted { "Dropped" } else { "Compiled" }))
@@ -773,7 +851,11 @@ fn the_app_s_own_folder_is_read_and_written_where_it_lives() {
     world(&mut w, |x, app| {
         x.mounts.push(Box::new(Shelf));
         x.refresh(app);
-        assert_eq!(x.files, ["README.md", "lib/shelf/kept.js"], "a copy of its own never stands before it");
+        assert_eq!(
+            x.files,
+            ["README.md", "lib/shelf/kept.js", "lib/shelf/more.js"],
+            "a copy of its own never stands before it"
+        );
         assert_eq!(x.peek("lib/shelf/kept.js").as_deref(), Some("'from the shelf'"));
         assert_eq!((x.peek("lib/shelf/secret.js"), x.size_of("lib/shelf/secret.js")), (None, None));
         assert_eq!(x.write(app, "lib/shelf/kept.js", "1", AI), Err("Nobody asked for it.".to_string()));
