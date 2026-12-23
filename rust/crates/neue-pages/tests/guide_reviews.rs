@@ -310,7 +310,14 @@ fn a_passage_is_read_in_context_and_written_in_from_its_review() {
     desk.click("reviews:passage:c");
     desk.click("reviews:visit");
     assert!(desk.hands.page.press_at("reviews:setup").is_none(), "the page is shown");
-    assert!(desk.hands.app.scrolled(page::LIST) > 0);
+    let visited = desk.hands.app.scrolled(page::LIST);
+    desk.hands.app.with(|books: &mut Books, _| books.jump = Some("two".into()));
+    desk.settle();
+    let chapter = desk.hands.app.scrolled(page::LIST);
+    desk.hands.app.with(|books: &mut Books, _| books.jump = Some("c".into()));
+    desk.settle();
+    assert_eq!(visited, desk.hands.app.scrolled(page::LIST), "the block itself, and not its chapter at {chapter}");
+    assert!(visited > 0);
 }
 
 #[test]

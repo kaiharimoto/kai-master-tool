@@ -147,6 +147,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (h.neue.prefs.ai.enabled) Action(\"Teaching notes\", {",
             "Label(\"Cover\", quiet = true)",
             "Label(if (publishInBar) \"Export\" else \"Export and publish\", quiet = true)",
+            "if (hasPages) Action(\"Make a deck profile\", {",
             "if (!publishInBar) Action(\"Publish\", publish, opens = true)",
             "visit = { id -> reviewCenter = false; jump(id) },",
             ".onFailure { h.neue.note = Note(\"Could not save the reminder setting.\") }",
@@ -307,11 +308,12 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {",
             "Words(m.note.ifBlank { \"A highlight\" }, Modifier.weight(1f))",
             "Word(\"Remove\") { remove(m.block) }",
-            "fun make(what: suspend () -> Unit) {",
-            "Action(if (making) \"Making…\" else \"PDF\", { make { AiDocs.deliverBook(h, deckId, book, deck) } }, enabled = !making, reason = \"The PDF is being made\")",
-            "Action(\"Slides\", { make { AiDocs.deliverBookSlides(h, deckId, book, deck) } }, enabled = !making, reason = \"A file is being made\")",
-            "Action(\"HTML\", { make { AiDocs.deliverBookHtml(h, deckId, book, deck) } }, enabled = !making, reason = \"A file is being made\")",
-            "Action(\"JSON\", { scope.launch { AiDocs.deliverBookJson(h, book) } })",
+            "fun file(label: String, caption: String, write: suspend () -> Unit) {",
+            "}, enabled = making == null, reason = making?.let { \"Preparing $it\" }, caption = caption)",
+            "file(\"PDF\", \"Printable guide\") { AiDocs.deliverBook(h, deckId, book, deck) }",
+            "file(\"Slide PDF\", \"Fixed pages. For an editable presentation, choose Make a deck profile.\") {",
+            "file(\"HTML\", \"Interactive guide for offline reading\") { AiDocs.deliverBookHtml(h, deckId, book, deck) }",
+            "file(\"JSON\", \"Guide data\") { AiDocs.deliverBookJson(h, book) }",
             "private fun GuideSync(h: NeueHolders, deckId: String, reviewCopies: () -> Unit, modifier: Modifier = Modifier) {",
             "val compact = maxWidth < 264.dp",
             "if (sync.on) Action(\"Sync now\", { sync.syncNow() }, Modifier.flushStart(), enabled = !sync.running, reason = \"Sync in progress\")",
@@ -420,7 +422,12 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "else -> FontWeight.Normal",
         ],
     ),
-    ("reader/drawing", "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideInk.kt", &[]),
+    (
+        "reader/drawing",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideInk.kt",
+        &[
+        ],
+    ),
     (
         "reader/{layout,rows}",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/ReaderLayout.kt",
@@ -534,7 +541,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
     (
         "reader/page",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideArt.kt",
-        &["internal const val GUIDE_ART_DESCRIPTION = \"Guide cover artwork\""],
+        &[
+            "internal const val GUIDE_ART_DESCRIPTION = \"Guide cover artwork\"",
+        ],
     ),
     (
         "reader/contents",
@@ -1408,5 +1417,5 @@ fn the_kotlin_lines_the_reader_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 1233, "pinned lines were lost: {held}");
+    assert!(held >= 1235, "pinned lines were lost: {held}");
 }

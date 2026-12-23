@@ -325,6 +325,9 @@ fn a_name_rested_on_says_what_it_is_at_the_side_it_is_not_on() {
     assert!(!reading.says("ATK"));
     reading.hands.wait(1);
     assert!(reading.says("ATK"), "{:?}", reading.said());
+    let shown = reading.hands.page.readings().into_iter().find(|r| r.value == "ATK").expect("its attack");
+    let middle = reading.hands.size.0 as f32 / 2.0;
+    assert_eq!(shown.exact[0] < middle, at.0 > middle, "{:?} for a name at {at:?}", shown.exact);
     reading.hands.dispatch(Input::Moved(2.0, 900.0));
     assert!(!reading.says("ATK"));
 }
@@ -768,7 +771,7 @@ fn a_print_of_a_deck_off_the_builder_leaves_out_its_other_zones() {
     page::open(&mut reading.hands.app, Some(&deck));
     reading.settle();
     reading.click(page::TOOLS);
-    assert!(reading.kept("PDF").1 != live);
+    assert_ne!(reading.kept("PDF").1.len(), live.len());
 }
 
 #[test]
@@ -1210,7 +1213,7 @@ fn a_pass_that_is_gone_is_no_longer_worked_in_and_the_others_stand_newest_first(
     let path = book_suggestions::path(&reading.deck);
     let passes = r#"{"version":1,"passes":[{"id":"a","name":"Oldest","at":1,"savedAt":1},
         {"id":"b","name":"Middle","at":2,"savedAt":2},{"id":"c","name":"Newest","at":3,"savedAt":3}],"items":[]}"#;
-    let mut write = |reading: &mut Reading, text: &str| {
+    let write = |reading: &mut Reading, text: &str| {
         shelf::write(&reading.hands.app, &path, text).expect("written");
         shelf::changed(&mut reading.hands.app);
         reading.settle();
@@ -1259,4 +1262,56 @@ fn only_the_reader_writes_the_person_s_side() {
         }
     }
     assert_eq!(found, ["suggestions.rs"]);
+}
+
+#[test]
+fn each_endnote_is_named_by_its_place() {
+    let mut reading = Reading::desk();
+    reading.rewrite(|book| {
+        let blocks = &mut book.chapters[2].sections;
+        let blocks = blocks.iter_mut().map(|s| &mut s.blocks.0).find(|b| b.iter().any(|b| b.id() == "against/note"));
+        let blocks = blocks.expect("the notes' section");
+        let at = blocks.iter().position(|b| b.id() == "against/note").expect("the note");
+        let guide_book::Block::Note(mut second) = blocks[at].clone() else { panic!("no note") };
+        (second.id, second.reference, second.text) = ("against/more".into(), "more".into(), "Three more.".into());
+        blocks.insert(at + 1, guide_book::Block::Note(second));
+    });
+    let mut reading = writing(reading);
+    reading.go("against/noted");
+    assert!(reading.says("Edit endnote 1") && reading.says("Edit endnote 2"), "{:?}", reading.said());
+}
+
+#[test]
+fn the_first_chapter_s_sections_are_out_before_it_begins() {
+    let mut reading = Reading::desk();
+    reading.wheel(1.0);
+    assert!(!reading.says("01/04"), "the cover is still at the top");
+    assert!(reading.has("reader:go:lines") && reading.has("reader:go:start/idea"));
+}
+
+#[test]
+fn a_term_opens_on_a_sheet_of_its_own_entry_alone() {
+    let mut reading = Reading::desk();
+    reading.rewrite(|book| {
+        let blocks = book.chapters.iter_mut().flat_map(|c| &mut c.sections).map(|s| &mut s.blocks.0);
+        for blocks in blocks {
+            let Some(at) = blocks.iter().position(|b| b.id() == "against/term") else { continue };
+            let guide_book::Block::Term(mut next) = blocks[at].clone() else { panic!("no term") };
+            (next.id, next.term) = ("against/next".into(), "Second wind".into());
+            (next.definition, next.also) = ("A turn after the turn.".into(), Vec::new());
+            blocks.insert(at + 1, guide_book::Block::Term(next));
+        }
+        let guide_book::Block::Text(text) = &mut book.chapters[0].sections[0].blocks.0[3] else { panic!("no words") };
+        text.text = "Find an Opener, and mind the Second wind.".into();
+    });
+    reading.go("start/after");
+    let link = reading.tags("link:glossary/").into_iter().next().expect("the term in the words");
+    reading.click(&link);
+    let app = &reading.hands.app;
+    let dialog = app.top_dialog().expect("the reader") as &dyn std::any::Any;
+    let reader = dialog.downcast_ref::<page::Reader>().expect("the reader");
+    let (kit, wide) = (&reading.hands.kit, reader.sheet_wide(&reading.hands.kit));
+    let sheet = reader.sheet(kit, app, wide).expect("its sheet");
+    let shown: Vec<&str> = sheet.rows.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(shown, [link.split_once("|link:").expect("a link").1]);
 }

@@ -213,3 +213,59 @@ pub fn view(
     let wide = grids.first().map_or(0.0, |g| g.drawing.width);
     Node::column(kit.px(between), Bias::START, column).outside(vec![Modifier::Width(kit.px(wide))])
 }
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups::DeckGroup;
+
+    use super::*;
+
+    /// A Main Deck of groups of `sizes`, three copies of a card at the most, and what is left in none.
+    fn deck(sizes: &[(&str, i32)], loose: i32) -> FittedDeck {
+        let (mut main, mut groups, mut assignments) = (Vec::new(), Vec::new(), Vec::new());
+        let mut next = 900_000_001;
+        let mut fill = |count: i32, id: Option<&str>, main: &mut Vec<CardId>| {
+            for i in 0..count {
+                if i % 3 == 0 {
+                    next += 1;
+                    assignments.extend(id.map(|id| (CardId(next), id.to_string())));
+                }
+                main.push(CardId(next));
+            }
+        };
+        for (order, (name, count)) in sizes.iter().enumerate() {
+            fill(*count, Some(name), &mut main);
+            let order = i32::try_from(order).expect("few");
+            groups.push(DeckGroup { id: (*name).into(), name: format!("{name} cards"), color: order, order });
+        }
+        fill(loose, None, &mut main);
+        let deck = Deck { main, ..Deck::default() };
+        FittedDeck { deck, groups: DeckGroups { groups, assignments, fitted: Vec::new() }, shown: None }
+    }
+
+    fn laid(deck: &FittedDeck, width: f32) -> Grid {
+        deck.grids(width, false, &|id| Some(format!("Made-up {}", id.0))).remove(0)
+    }
+
+    /// A group too large for a band stands on a phone in rows of its own.
+    #[test]
+    fn a_deck_no_bands_fit_is_laid_in_rows_of_its_groups_on_a_phone() {
+        let deck = deck(&[("Openers", 43), ("Closers", 9)], 0);
+        let pieces = laid(&deck, 400.0).pieces;
+        assert_eq!((pieces.columns, pieces.col(42), pieces.col(43)), (6, 0, 0));
+    }
+
+    /// In an overview a group's name stands whole over two cards, and as its mark over one.
+    #[test]
+    fn only_a_tab_over_one_card_is_a_mark() {
+        let deck = deck(&[("Openers", 6), ("Closers", 1)], 12);
+        let names = |overview: bool| {
+            let grid = deck.grids(520.0, overview, &|id| Some(format!("Made-up {}", id.0))).remove(0);
+            deck.named(&grid, overview).keys.into_iter().map(|key| key.label).collect::<Vec<_>>()
+        };
+        assert_eq!(names(false), ["Openers cards", "Closers cards"]);
+        let short = names(true);
+        assert_eq!(short[0], "Openers cards");
+        assert!(short[1].encode_utf16().count() <= 3 && !short[1].is_empty(), "{short:?}");
+    }
+}
