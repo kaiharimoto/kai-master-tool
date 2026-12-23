@@ -40,6 +40,7 @@ fn bytes(colour: Color) -> [u8; 4] {
 }
 
 use crate::asks::{self, Asks, what};
+use crate::buttons::Buttons;
 use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
@@ -138,7 +139,7 @@ struct Shell {
     /// The soft keyboard as Java last said it.
     keyboard: i32,
     /// The mouse button held, while one is.
-    button: Option<desk::Button>,
+    buttons: Buttons,
     /// The deck's save last seen: changed and not yet saved.
     dirty: bool,
     /// The activity is gone: the loop ends.
@@ -233,7 +234,7 @@ pub fn run(app: &AndroidApp) {
         screen: None,
         tilting: false,
         keyboard: -1,
-        button: None,
+        buttons: Buttons::default(),
         dirty: false,
         gone: false,
     };
@@ -608,13 +609,12 @@ impl Shell {
             MotionAction::HoverMove | MotionAction::Move => Input::Moved(x, y),
             MotionAction::HoverExit => Input::Left,
             MotionAction::Down | MotionAction::ButtonPress => {
-                let button = if buttons.secondary() { desk::Button::Secondary } else { desk::Button::Primary };
-                self.button = Some(button);
+                let Some(button) = self.buttons.pressed(buttons.secondary()) else { return InputStatus::Handled };
                 self.host.dispatch(Input::Moved(x, y));
                 Input::Pressed(x, y, button, shift)
             }
             MotionAction::Up | MotionAction::ButtonRelease => {
-                let Some(button) = self.button.take() else { return InputStatus::Handled };
+                let Some(button) = self.buttons.released() else { return InputStatus::Handled };
                 Input::Released(x, y, button)
             }
             _ => return InputStatus::Unhandled,

@@ -15,9 +15,12 @@ use neue_pages::builder::{BuilderState, Preferences};
 use neue_pages::faces::Faces;
 use neue_pages::library::{self, UNTITLED};
 use neue_pages::scene;
-use neue_pages::shell::App;
+use neue_pages::shell::{App, Note};
 use neue_pages::webs;
 use neue_profile::DataRoot;
+
+/// How long a window that keeps nothing says so.
+const UNKEPT: i64 = 10 * 60 * 1000;
 
 /// Where the builder's cards come from.
 pub enum Source {
@@ -56,10 +59,10 @@ pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
         Ok(app) => Loaded { app, said: None },
         Err(why) => {
             let state = BuilderState::new(Vec::new(), Deck::default(), UNTITLED, StoredGroups::default(), &today());
-            Loaded {
-                app: App::new(state, Faces::new()),
-                said: Some(format!("Neue (Rust preview): the builder starts empty: {why}")),
-            }
+            let mut app = App::new(state, Faces::new());
+            // Nothing done in this window is kept, which nobody would know by looking at it.
+            app.notes.say(Note::new(format!("Nothing you do here will be kept: {why}")).lasting(UNKEPT));
+            Loaded { app, said: Some(format!("Neue (Rust preview): the builder starts empty: {why}")) }
         }
     }
 }

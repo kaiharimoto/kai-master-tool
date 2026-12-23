@@ -54,6 +54,7 @@ use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::shell::{App, Drawn, Shell};
 use neue_pages::{backups, prep, updates};
+use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
 use crate::builder::Loaded;
@@ -64,6 +65,10 @@ pub const AUTO_SAVE: Duration = Duration::from_millis(1_500);
 
 /// A changed setting is kept this long after the last change (`NeueState.update`'s 400 ms), so a wheel turning writes once.
 pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
+
+/// How long after a write that failed it is tried again: a disk that was full or a database another program held may be
+/// free by then, and a person who has stopped typing never makes the edit that would try it.
+pub const TRY_AGAIN: Duration = Duration::from_secs(10);
 
 /// Where a window asks for the pictures of the cards it draws.
 pub trait Pictures {
@@ -81,8 +86,8 @@ pub trait Pictures {
 /// its system's are ([`Host::keep_matches`]); the desk's is the wall's twice, as Kotlin's desktop has it.
 pub type Clocks = Box<dyn Fn() -> RoundInstant>;
 
-/// The wall's clock twice over (`CompanionPlatform.jvm.kt`).
-fn wall() -> RoundInstant {
+/// The wall's clock twice over (`CompanionPlatform.jvm.kt`): a desk's.
+pub fn wall() -> RoundInstant {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let now = since.map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX));
     RoundInstant { elapsed: now, wall: now }
@@ -142,6 +147,9 @@ pub struct Host {
     keep_at: Option<Instant>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
+    /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
+    /// write tried again says nothing more.
+    told: (bool, bool),
     /// The format played and whether a search reads the cards' text, as the classic row keeps them.
     classic: (Format, bool),
     /// When the host started: the hands' clock.
@@ -188,6 +196,7 @@ impl Host {
             save_at: None,
             keep_at: None,
             owed: (false, false),
+            told: (false, false),
             classic,
             started: Instant::now(),
             redraw: true,
@@ -668,11 +677,34 @@ impl Host {
         }
         let (settings, classic) = std::mem::take(&mut self.owed);
         let Some(library) = &self.app.library else { return };
-        if classic && let Err(why) = neue_store::prefs::save_classic_choices(library, self.classic.0, self.classic.1) {
+        let mut failed = Vec::new();
+        if classic && let Err(why) = prefs::save_classic_choices(library, self.classic.0, self.classic.1) {
             (self.say)(&format!("the format and the search were not kept: {why:?}"));
+            self.owed.1 = matches!(why, SaveError::Sqlite(_));
+            failed.push(why);
         }
-        if settings && let Err(why) = neue_store::prefs::save_neue_ui(library, self.app.settings()) {
+        if settings && let Err(why) = prefs::save_neue_ui(library, self.app.settings()) {
             (self.say)(&format!("the settings were not kept: {why:?}"));
+            self.owed.0 = matches!(why, SaveError::Sqlite(_));
+            failed.push(why);
+        }
+        // What the disk refused is still owed; a document this build cannot read whole is never written over, however often
+        // it is tried.
+        if self.owed != (false, false) {
+            self.keep_at = Some(Instant::now() + TRY_AGAIN);
+        }
+        let told = self.told.1;
+        if settings || classic {
+            self.told.1 = !failed.is_empty();
+        }
+        if let Some(why) = failed.last().filter(|_| !told) {
+            self.app.note(match why {
+                SaveError::Sqlite(why) => format!("The settings could not be kept: {why}. They will be tried again."),
+                _ => "The settings kept here are ones this version cannot read whole. They are left as they are, and \
+                      changes last only while the app is open."
+                    .to_string(),
+            });
+            self.invalidate();
         }
     }
 
@@ -683,6 +715,8 @@ impl Host {
             self.save_at = Some(Instant::now() + AUTO_SAVE);
         }
         if outcome.save {
+            // One the person asked for is answered each time.
+            self.told.0 = false;
             // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing.
             if self.write_deck() {
                 let said = format!("Saved \"{}\".", self.app.builder.name);
@@ -752,9 +786,18 @@ impl Host {
             return false;
         }
         match neue_pages::library::save_builder(&mut self.app) {
-            Ok(()) => self.invalidate(),
+            Ok(()) => {
+                self.told.0 = false;
+                self.invalidate();
+            }
             Err(why) => {
                 (self.say)(&format!("the deck was not saved: {why}"));
+                // Said on the window once, and tried again until it is written: the deck is only in memory until then.
+                self.save_at = Some(Instant::now() + TRY_AGAIN);
+                if !std::mem::replace(&mut self.told.0, true) {
+                    self.app.note(format!("The deck was not saved: {why}. It will be tried again."));
+                    self.invalidate();
+                }
                 return false;
             }
         }

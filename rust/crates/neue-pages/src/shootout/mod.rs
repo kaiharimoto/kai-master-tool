@@ -450,9 +450,16 @@ fn input(
 /// The hands kept at `path`; the log begun when none are, and why not when the file is one that cannot be read, which is then
 /// never written over.
 fn kept(app: &App, path: &str) -> Result<Option<ShootoutLog>, String> {
-    let there = app.folder.as_ref().and_then(|root| root.read(path).ok());
-    let Some(bytes) = there else { return Ok(None) };
-    let log = String::from_utf8(bytes).ok().and_then(|text| shootout_log::decode(Some(&text)));
+    let Some(root) = &app.folder else { return Ok(None) };
+    // Only a file that is not there is none: one the system will not hand over now is there, and is not written over.
+    if root.file_path(path).is_ok_and(|file| !file.exists()) {
+        return Ok(None);
+    }
+    let log = root
+        .read(path)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| shootout_log::decode(Some(&text)));
     log.map(Some).ok_or_else(|| {
         "The hands kept for this deck are in a file this version cannot read. It is left as it is.".to_string()
     })
@@ -531,6 +538,13 @@ impl Shootouts {
         self.follows.clone_from(&app.builder.deck_id);
         self.look(app);
         true
+    }
+
+    /// `reload()`: the hands kept were written by something else, and are read again; never under a session's feet.
+    pub fn reload(&mut self, app: &mut App) {
+        if !self.running() && !self.compares() && (self.log.is_some() || self.problem.is_some()) {
+            self.prepare(app, self.deck_id.clone(), self.opponent_id.clone());
+        }
     }
 
     /// Another deck: its own hands, the deck alone first.

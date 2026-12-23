@@ -99,13 +99,18 @@ pub struct Webs {
     from: Option<Stamp>,
     /// How many times the webs or the decks were made anew here: what is worked out from them is worked out again then.
     pub revision: u64,
+    /// The webs kept could not be read: nothing is written over them.
+    unread: bool,
 }
 
 impl Held for Webs {
     fn make(app: &App) -> Self {
         let mut webs = Webs::default();
-        webs.library =
-            app.library.as_ref().and_then(|l| prefs::webs(l).ok()).map(|read| read.value).unwrap_or_default();
+        match app.library.as_ref().map(prefs::webs) {
+            Some(Ok(read)) => webs.library = read.value,
+            Some(Err(_)) => webs.unread = true,
+            None => {}
+        }
         webs.reread(app);
         webs
     }
@@ -174,6 +179,10 @@ impl Webs {
     }
 
     fn commit(&mut self, app: &mut App, next: WebLibrary) {
+        if self.unread {
+            app.note("The webs could not be read, so nothing is written over them. Open the app again to go on");
+            return;
+        }
         self.library = next;
         self.revision += 1;
         if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_webs(library, &self.library)) {

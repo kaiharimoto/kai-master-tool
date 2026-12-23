@@ -322,6 +322,12 @@ impl Duels {
         (self.clock)()
     }
 
+    /// `reload()`, `reloadRulings()` and `reloadResults()`: the duel in play, the rulings and the results are the ones in
+    /// their files, which something else has written; what was held of them is let go of, so it is never written over them.
+    pub fn reload(&mut self, app: &App) {
+        *self = Duels { clock: self.clock, ..Duels::make(app) };
+    }
+
     fn leave(&mut self, file: &'static str, what: &str) {
         self.unread.push(file);
         self.unsaid.push(format!("{what} cannot be read by this version. The file is left as it is, in duel/{file}."));

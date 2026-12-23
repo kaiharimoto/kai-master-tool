@@ -507,7 +507,8 @@ public final class NeueActivity extends GameActivity {
             if (!shared.isDirectory() && !shared.mkdirs()) {
                 throw new IOException("cannot make " + shared);
             }
-            File file = new File(shared, name);
+            // A name a person gives a deck may hold what a file's may not: "Fire/Water" is one file, not one in a folder.
+            File file = new File(shared, name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " "));
             PreviewApplication.write(file, content);
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
             Intent send = new Intent(Intent.ACTION_SEND);

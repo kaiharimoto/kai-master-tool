@@ -43,6 +43,8 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 pub mod lexical;
 
@@ -59,6 +61,9 @@ pub const FOLDER_LINUX: &str = "neue-rs-preview";
 
 /// The file that marks a folder as the preview's. A folder with files and without it is never used.
 pub const MARKER: &str = "neue-rs-preview.json";
+
+/// The file whose lock says that an app has the folder open ([`DataRoot::hold`]). It holds nothing, and stays.
+pub const LOCK: &str = "neue-rs-preview.lock";
 
 const MARKER_TEXT: &str = "{\"what\":\"Neue (Rust preview) data folder\",\"format\":1}\n";
 
@@ -857,6 +862,13 @@ pub struct Scratch {
     dir: PathBuf,
 }
 
+/// A data folder held by this process alone ([`DataRoot::hold`]), until this is let go of or the process ends, however it
+/// ends.
+#[derive(Debug)]
+pub struct Hold {
+    _file: fs::File,
+}
+
 impl Scratch {
     /// The folder, through the wall's doors.
     #[must_use]
@@ -1073,6 +1085,29 @@ impl DataRoot {
         self.inside(relative)
     }
 
+    /// The folder held for this process, waiting up to `wait` for another that has it: none when that one still does. Two
+    /// apps on one folder each hold the settings, the webs and the open deck, and each save writes over the other's
+    /// (`InstanceLock.kt`). The system lets go of it when a process ends, so a crash never leaves the folder shut.
+    ///
+    /// # Errors
+    ///
+    /// The file cannot be made or the system will not lock it: nothing is known of another app then.
+    pub fn hold(&self, wait: Duration) -> Result<Option<Hold>, Refusal> {
+        const STEP: Duration = Duration::from_millis(100);
+        let path = self.inside(LOCK)?;
+        let opened = fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path);
+        let file = opened.map_err(|error| io(&path, &error))?;
+        let until = Instant::now() + wait;
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(Some(Hold { _file: file })),
+                Err(fs::TryLockError::WouldBlock) if Instant::now() < until => std::thread::sleep(STEP),
+                Err(fs::TryLockError::WouldBlock) => return Ok(None),
+                Err(fs::TryLockError::Error(error)) => return Err(io(&path, &error)),
+            }
+        }
+    }
+
     /// The bytes of a file inside the folder.
     pub fn read(&self, relative: &str) -> Result<Vec<u8>, Refusal> {
         let path = self.inside(relative)?;
@@ -1082,13 +1117,18 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
-        let beside = format!("{relative}.writing-{}", std::process::id());
+        // A name no other write of this process has, so two threads never write into one.
+        let beside = format!("{relative}.writing-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let temporary = self.inside(&beside)?;
-        let written = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
+        let make = || fs::OpenOptions::new().write(true).create_new(true).open(&temporary);
+        let written = make()
+            // One that is there already was left by a process that ended in a write and had this one's number.
+            .or_else(|error| match error.kind() {
+                io::ErrorKind::AlreadyExists => fs::remove_file(&temporary).and_then(|()| make()),
+                _ => Err(error),
+            })
             .and_then(|mut file| io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all()));
         if let Err(error) = written {
             let _ = fs::remove_file(&temporary);

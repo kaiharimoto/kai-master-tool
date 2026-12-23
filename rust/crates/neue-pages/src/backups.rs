@@ -28,8 +28,10 @@ use neue_store::prefs;
 use crate::library::{self, civil};
 use crate::menus::Ask;
 use crate::own_art;
+use crate::pages::duel::duels::Duels;
 use crate::prep;
 use crate::shell::{After, App, Dialog, Held, Waker};
+use crate::shootout::Shootouts;
 use crate::webs::{self, Webs};
 
 /// The folder in the preview's own, and the file in it that says which version last opened it.
@@ -454,6 +456,13 @@ fn read_back(app: &mut App) {
     app.with(|prep: &mut prep::Prep, app| *prep = prep::Prep::make(app));
     webs::reread(app);
     own_art::reread(app);
+    // Only what was read already: the rest is read from what was restored when it is first asked for.
+    if app.held::<Duels>().is_some() {
+        app.with(|duels: &mut Duels, app| duels.reload(app));
+    }
+    if app.held::<Shootouts>().is_some() {
+        app.with(|shootouts: &mut Shootouts, app| shootouts.reload(app));
+    }
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
     }
