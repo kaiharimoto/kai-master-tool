@@ -1388,7 +1388,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "operator-scripts",
         file: UNATTENDED,
         from: "said += \" && findstr",
-        to: "said = \" && findstr",
+        to: "said.clear();\n        said += \" && findstr",
         what: "a server that opened under any version enough",
     },
     Mutant {
@@ -1647,7 +1647,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-updates",
         file: ARCHIVE,
-        from: "n != mine && ours(n)",
+        from: "*n != mine && ours(n)",
         to: "ours(n)",
         what: "this version's own archive deleted",
     },
