@@ -1,0 +1,216 @@
+//! Wrong ports of the takeover and the sounds made in code: `chessy-takeover`, `sounds` and `soundtrack` (R7.8a).
+
+use super::Mutant;
+
+const TAKEOVER: &str = "crates/neue-core/src/ai/chessy/takeover.rs";
+const TAKEOVER_HORN: &str = "crates/neue-core/src/ai/chessy/takeover_horn.rs";
+const SYNTH: &str = "crates/neue-core/src/audio/synth.rs";
+const PET_SOUNDS: &str = "crates/neue-core/src/audio/pet_sounds.rs";
+const TAKEOVER_SOUND: &str = "crates/neue-core/src/audio/takeover_sound.rs";
+
+/// The wrong ports.
+pub const MUTANTS: &[Mutant] = &[
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "(SNAP_AT + 0.4, SNAP_AT + 0.55)",
+        to: "(SNAP_AT + 0.3, SNAP_AT + 0.45)",
+        what: "the second flash early",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "pub const GLOW_HZ: f32 = 0.8;",
+        to: "pub const GLOW_HZ: f32 = 3.2;",
+        what: "the red glow flashing",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "rfind(|b| t >= b.span().0)",
+        to: "rfind(|b| t > b.span().0)",
+        what: "a beat begun late",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "t >= l.at && t < l.at + l.life && t < AI_ON + 0.2",
+        to: "t >= l.at && t < l.at + l.life",
+        what: "a line of hers over Ai",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "if knocked_back(t) { 1.0 } else { 0.28 }",
+        to: "0.28",
+        what: "a knock that shows nothing",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "34.0 - smooth(KNOCK_AT, KNOCK_AT + 0.35, t) * 20.0",
+        to: "34.0",
+        what: "nothing lost at the knock",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "return if pushing(t) > 0.3 {",
+        to: "return if pushing(t) > 0.9 {",
+        what: "her shoves with the wrong face",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "(knocked_back(t) && rnd(fr, 6) < 0.5)",
+        to: "knocked_back(t)",
+        what: "the knock flickering at every frame",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "if !is_blank(unit) {",
+        to: r#"if unit != "~" {"#,
+        what: "a tick for each space",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "if restored(x) >= p && restored(x - 0.01) < p {",
+        to: "if restored(x) >= p {",
+        what: "a tenth won back that was lost again",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER,
+        from: "c.push(cue(7.5, Sound::Crush));",
+        to: "",
+        what: "one crush in the chaos",
+    },
+    Mutant {
+        lane: "chessy-takeover",
+        file: TAKEOVER_HORN,
+        from: "pub const SAG: f32 = 0.88;",
+        to: "pub const SAG: f32 = 0.87;",
+        what: "a horn that sags less",
+    },
+    Mutant {
+        lane: "sounds",
+        file: SYNTH,
+        from: "Wave::Saw => (2.0 * p - 1.0) - blep(p, inc),",
+        to: "Wave::Saw => 2.0 * p - 1.0,",
+        what: "a saw with a raw edge",
+    },
+    Mutant {
+        lane: "sounds",
+        file: SYNTH,
+        from: "coerce64(f, 10.0, self.rate * 0.49)",
+        to: "coerce64(f, 10.0, self.rate * 0.4)",
+        what: "a filter stopped too low",
+    },
+    Mutant {
+        lane: "sounds",
+        file: SYNTH,
+        from: "self.y = [y, y1];",
+        to: "self.y = [y, y];",
+        what: "a filter that forgets",
+    },
+    Mutant {
+        lane: "sounds",
+        file: SYNTH,
+        from: "if t < attack {\n        return peak * t / attack;\n    }",
+        to: "",
+        what: "a sound with no attack",
+    },
+    Mutant {
+        lane: "sounds",
+        file: SYNTH,
+        from: "if i.is_multiple_of(32) {",
+        to: "if i == 0 {",
+        what: "a buzz that never sweeps",
+    },
+    Mutant {
+        lane: "sounds",
+        file: SYNTH,
+        from: "y = o - v * 0.5;",
+        to: "y = o;",
+        what: "a room that colours the horn",
+    },
+    Mutant {
+        lane: "sounds",
+        file: SYNTH,
+        from: "i16::try_from(n).unwrap_or(if n > 0 { i16::MAX } else { i16::MIN })",
+        to: "i16::try_from(n).unwrap_or(i16::MAX)",
+        what: "a sample past the bottom at the top",
+    },
+    Mutant {
+        lane: "sounds",
+        file: PET_SOUNDS,
+        from: "(f64::from(take) - f64::from(VARIANTS - 1) / 2.0) * 0.06",
+        to: "f64::from(take) * 0.06",
+        what: "every take a step higher",
+    },
+    Mutant {
+        lane: "sounds",
+        file: PET_SOUNDS,
+        from: "PetSound::Snap => self.snap(p * SNAP_PITCH),",
+        to: "PetSound::Snap => self.snap(p),",
+        what: "a snap at its first pitch",
+    },
+    Mutant {
+        lane: "sounds",
+        file: PET_SOUNDS,
+        from: "if h * f0 >= rate * 0.45 {\n                    break;\n                }",
+        to: "",
+        what: "overtones past what the rate holds",
+    },
+    Mutant {
+        lane: "sounds",
+        file: PET_SOUNDS,
+        from: "(CEILING / super::synth::peak(x).max(1e-9)).min(4.0)",
+        to: "CEILING / super::synth::peak(x).max(1e-9)",
+        what: "a quiet sound lifted without limit",
+    },
+    Mutant {
+        lane: "sounds",
+        file: PET_SOUNDS,
+        from: "take.wrapping_add(k).clamp(0, 7)",
+        to: "k.clamp(0, 7)",
+        what: "each chime the same notes",
+    },
+    Mutant {
+        lane: "sounds",
+        file: PET_SOUNDS,
+        from: "if self.voices.len() > MAX {",
+        to: "if self.voices.len() > MAX + 1 {",
+        what: "a sound too many",
+    },
+    Mutant {
+        lane: "sounds",
+        file: PET_SOUNDS,
+        from: "if gain <= 0.0 {\n            return 0;\n        }",
+        to: "",
+        what: "a silent sound started",
+    },
+    Mutant {
+        lane: "soundtrack",
+        file: TAKEOVER_SOUND,
+        from: "take += 1;",
+        to: "",
+        what: "her voice the same take each time",
+    },
+    Mutant {
+        lane: "soundtrack",
+        file: TAKEOVER_SOUND,
+        from: "for (x, room) in mix.iter_mut().zip(s.room(&echo)) {\n        *x += room;\n    }",
+        to: "",
+        what: "the horn with no room",
+    },
+    Mutant {
+        lane: "soundtrack",
+        file: TAKEOVER_SOUND,
+        from: ".filter(|c| !mute.contains(&c.sound))",
+        to: "",
+        what: "a muted sound heard",
+    },
+];
