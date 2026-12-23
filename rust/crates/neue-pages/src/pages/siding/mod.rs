@@ -195,7 +195,11 @@ impl Page for Siding {
                     webs.begin(app);
                 });
             }
-            BACK => app.go(PageId::Format, None),
+            BACK => {
+                // Back to where the field is: Format for a deck of a web, the event for one that is taken to it.
+                let of_a_web = read(app, |m| m.webs.library().web_of(Some(&m.me.entry.id)).map(|_| ())).is_some();
+                app.go(if of_a_web { PageId::Format } else { PageId::Prep }, None);
+            }
             AS => app.menu = as_menu(app, drawn.below(AS)),
             GUIDE => app.missing("The siding guide"),
             THEIRS => app.update_settings(|s| s.siding_theirs = !s.siding_theirs),

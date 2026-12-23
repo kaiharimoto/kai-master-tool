@@ -66,6 +66,33 @@ stands in a field, with its share and its games.
 Steps then: title, Prep, New event, its name, its date, and four entries a deck (name, Enter, share, Enter). **Seventeen for
 three decks, on one page.** My first draft said eleven; it did not count Enter.
 
+## The fourth stranger
+
+A fresh one tried it in Rust with the same goals as the third. The text its session starts with had named the app too.
+
+| | Third stranger, 1.3.0 | Fourth, this branch |
+| --- | --- | --- |
+| The event, its rounds and its record | 13 | 21, eight of them lost to names that could not be selected and written over |
+| The field and the chances | 66, and would have quit | **15, no wrong turn** |
+| Two siding plans and their drills | 31 | 32 |
+| Three practice games | 7 | 7 |
+| The judge's list | 5, with a Forbidden card and no word about it | 6 for the first sheet, "the program told me so clearly"; 29 with mending the deck |
+| The day, and mending round 1 | 8 | 7 |
+
+It got through all seven of its goals, the test hand among them, and never came close to quitting. **The field holds up.** So do
+the drills and logging games, which needed no change.
+
+Mended after it, with tests, and not yet seen by a stranger: a new event's name is written over instead of after; the odds say
+"too early to say" with no games, and "under 1%" where they said 0%; a round just logged can be undone from its note; the way back
+from Siding goes to the event it came from; a hand says "Hand 2 of 3".
+
+What it found that is still so:
+
+- Text in a field cannot be selected in Rust, by Ctrl A or a double-click (bug 12 in the note).
+- A date that is no date ("2027-01-062027-01-23") is taken without a word, and the page goes on counting to the old one.
+- The warning of an illegal deck names the card, and offers no way to it.
+- "83% sure" stands on three games, beside a line saying that under five games say little.
+
 Left as designs:
 
 - An opponent made on Siding by name and three cards joins the field, and is shared by all of your decks.
@@ -74,7 +101,6 @@ Left as designs:
 - Three fields first (name, date, your deck), the others under "More about the event…".
 - A round logged can be pressed to mend it. After a loss the page says what record is needed now: at 0–1 it still says
   "8-0 or better makes Top 8".
-- "Top 8: 0% at this rate" from no games at all is said as "Too early to say".
 
 **For the person who knows the app:** a web made on Format still opens as the event's field, with everything in it. Nothing is
 renamed in what is stored or in a `.ydkw`. Siding now lists the event's field for a deck that is in no web, where it listed none.

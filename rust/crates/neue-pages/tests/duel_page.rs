@@ -135,6 +135,7 @@ fn a_new_hand_is_one_press_and_the_ones_before_it_are_kept_as_they_were_left() {
     assert!(!t.window.says("Next hand"));
     for i in [2, 1, 0] {
         t.click("duel:bar:hand:before");
+        assert!(t.window.says(&format!("Hand {} of 4", i + 1)));
         assert_eq!((t.hand(0), t.log()), left[i]);
     }
     assert!(!t.window.says("Previous hand") && t.window.says("Next hand"));

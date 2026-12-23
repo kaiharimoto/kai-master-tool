@@ -65,6 +65,7 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
         if after && !phone {
             row.push(action(kit, "Next hand", ActionStyle::default(), Press::new(HAND_AFTER)));
         }
+        row.extend(duels.and_then(Duels::which_hand).filter(|_| !phone).map(|which| kit.label(&which, true)));
     }
     if !(alone && phone) {
         row.push(action(kit, new, opens(), tip));

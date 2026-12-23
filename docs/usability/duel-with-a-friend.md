@@ -1,8 +1,10 @@
-# A duel with a friend on another device
+# A duel with a friend on another device, and practising a matchup
 
-**The goal in a player's words:** "Let me play my friend, each on our own machine."
+**The goal in a player's words:** "Let me play my friend, each on our own machine. Best of three, and I want to know how the
+matchup is going."
 
-Walked in Neue 1.3.0 for Linux by me, with two copies on one machine joined through its network.
+Walked in Neue 1.3.0 for Linux by me, with two copies on one machine joined through its network, from the code to the end of
+one game. No stranger has walked it, and nobody has yet played a whole matchup at one screen.
 
 | | Steps |
 | --- | --- |
@@ -20,11 +22,28 @@ It connected the first time. The code is short, can be read aloud, and is taken 
 | C | The box for the code holds an example that looks like a code already typed | Small |
 | D | "Response windows" and "Pass by myself after" stand before the code, for both players | Slows them |
 | E | New duel says there "Both decks are shuffled and five cards drawn each…", and nothing about two devices | Small |
+| F | **There is no second game.** When one ends, nothing offers another. New duel shows the old table's code and Close. For game 2 both leave the table, and it is opened and joined again | Stops a match |
+| G | **Nobody can side** between games at such a table. Each would change their deck in the Builder by hand and change it back after | Stops a match |
+| H | **The game is not counted.** It ended with a winner and a record was kept, but Prep's Practice said 0 games. It has to be logged there by hand, as if it had been played with paper cards | Work done twice |
+| I | At a table for two devices nobody draws for the turn. At one screen the card is drawn for you. Nothing says which it is | Slows them |
+| J | With B, the end reads "Player 1 conceded: Player 1 wins the duel" | Small |
 
 ## The least change
 
 **Built in Rust on this branch**: A is said first ("A duel on two devices on the same Wi-Fi…"), the one who joins is "Player 2"
 unless they typed a name (B), the empty box says "The code on the other device" (C), and E.
+
+Left as a design, and the one that matters most for practising:
+
+- **When a game ends, its line offers what comes next**: `Next game  Side first  Leave the table`. Next game deals the same two
+  decks again at the same table, and the loser chooses who goes first. Side first opens the Side Deck board against this
+  opponent, with the plan already laid out where there is one, and the count and the three minutes of a real match.
+- **The match is counted by itself**: "1–0 to you" stands beside the names. At the end a note says "Logged to Prep: 2–1 against
+  Made-up Herons" with Undo, where the friend's deck is one of the event's field. Where it is not, it asks who they were.
+- **The draw is the same at every table**, and the phase says "Draw a card" until it is done.
+
+This is a slice of its own: the two devices need a message for "another game" and one for "I am siding". The rounds of the
+Lounge already know a match, and what they use may serve.
 
 Still to do:
 

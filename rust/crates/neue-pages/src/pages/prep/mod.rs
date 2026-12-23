@@ -160,6 +160,8 @@ impl Page for Prep {
         let of = |prefix: &str| name.strip_prefix(prefix);
         if name.starts_with(FIELD) {
             let kept = self.kept(app, name).unwrap_or_default();
+            // The name an event is given for want of one is written over, never written after.
+            let kept = if name == plan::NAME && kept == prep::NEW_EVENT { String::new() } else { kept };
             self.writing = Some(Writing::new(name, &kept, name == plan::NOTES));
         } else if plan::adds(name) {
             self.expect(app);

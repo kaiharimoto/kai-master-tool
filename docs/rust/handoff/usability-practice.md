@@ -2,22 +2,22 @@
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
-- **Done:** my first walk (`docs/usability/practice-first-impressions.md`); three strangers, one at a time: practising on 1.3.0,
-  the redesigned test hand, preparing for an event on 1.3.0. Findings in `docs/usability/`.
+- **Done:** four strangers, one at a time: practising on 1.3.0, the redesigned test hand, preparing on 1.3.0, then both redesigns
+  together. **The test hand and the event's field have held up.** Findings in `docs/usability/`.
 - **Built in Rust, on this branch:** New duel asks who you play; New, Previous and Next hand; a card's menu stays under the
   pointer; two players told apart by name; the deck stays still while siding; Shootout's answers whole on a phone; an event's
-  field typed on Plan; Siding lists that field; the Decklist page says when a deck is not legal; a removed round comes back.
-  To take the pages without the code, take `docs/usability/` by its path.
-- **In hand:** a fourth stranger, on all of that.
-- **Next:** what they find; the decklist, drills and day as pages of their own; the phone, counted. No user guide yet.
+  field typed on Plan; Siding lists that field; the Decklist page says when a deck is not legal; rounds logged or removed can
+  be undone. To take the pages without the code, take `docs/usability/` by its path.
+- **Next:** a matchup played at one screen; a stranger on the duel with a friend; the phone, counted; then user guides for
+  the test hand and the event's field (`docs/help/`), which may be written now.
+- **Others:** improvement pair B was told what is built here and what is free (points left as designs, the game against the app).
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`
   and `-Duser.home` given through `JAVA_TOOL_OPTIONS`. Rust: `neue-preview --scene fixtures/ui/builder`, which needs
   `libxkbcommon-x11-0`.
-- **Checks:** clippy on `neue-pages` was clean before the event's field was built. The prep tests pass on the newest code, siding
-  and webs on it but for the last few lines, the duel page, hands and net tests before it. The picture tests differ from
-  Kotlin's on purpose: `duel_shots` in `alone` and `setup`; `decks_shots` or `webs_shots` in `day`, `siding-none`, `siding-extra` and `setup-first-phone`
-  among others, and Plan's pictures will too. I read only the first differences of each. Never run: the rest of the
-  workspace, and parity.
+- **Checks:** clippy is clean on `neue-pages` and `neue-host`. On the newest code the duel page, event, prep and siding tests
+  pass; the duel's hands and net, webs, Shootout and the host's window tests passed earlier in the day. The picture tests differ from
+  Kotlin's on purpose (`alone`, `setup`, `day`, `siding-none`, `siding-extra`, `setup-first-phone`, and Plan's to come); I read
+  only the first differences. Never run: the rest of the workspace, and parity.
 - **Decided:** all of it stays on this one branch, the only one this session may push to. Pictures of the real pool stay on
   the machine. New duel always offers the Builder's deck.
 
@@ -46,3 +46,5 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 10. **Rust only: a bullet in a card's text is an empty box** in the Builder's card panel.
 11. An event with no games says "Practise next: … against" and a long code, where the deck has no games yet
     (`PracticePlan`, the name falls back to the key). In both; mended here in Rust.
+12. **Rust only: nothing in a field can be selected.** Ctrl A and a double-click do nothing, so a value is cleared only by holding
+    Backspace. In Kotlin Ctrl A selects.

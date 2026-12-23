@@ -433,6 +433,12 @@ impl Duels {
         (!self.hands.0.is_empty(), !self.hands.1.is_empty())
     }
 
+    /// "Hand 2 of 3", once there is more than one.
+    pub(super) fn which_hand(&self) -> Option<String> {
+        let (before, after) = (self.hands.0.len(), self.hands.1.len());
+        (before + after > 0).then(|| format!("Hand {} of {}", before + 1, before + after + 1))
+    }
+
     /// The hand before the one on the table, or the one after it, as it was left.
     pub(super) fn turn_to_hand(&mut self, back: bool) {
         let (before, after) = &mut self.hands;

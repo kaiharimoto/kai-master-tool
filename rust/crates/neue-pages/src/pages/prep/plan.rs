@@ -26,7 +26,7 @@ use crate::rules;
 use crate::shell::{App, Drawn, Menu, Row};
 use crate::webs::{self, Webs};
 
-const NAME: &str = "prep:in:name";
+pub(super) const NAME: &str = "prep:in:name";
 const DATE: &str = "prep:in:date";
 const PLAYERS: &str = "prep:in:players";
 const REST: &str = "prep:in:rest";
@@ -364,7 +364,7 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     let kit = sheet.kit;
     let mut lines = vec![kit.label("Your odds at this event", false)];
     let Some(i) = r.interval else {
-        let words = "Give the field's decks their shares on Format, and the match win to expect against it stands here \
+        let words = "Give each deck of the field its share, and the match win to expect against it stands here \
                      with its range.";
         lines.push(sheet.quiet(words));
         return sheet.column(6.0, lines);
@@ -399,7 +399,15 @@ fn range_words(r: &Reading) -> String {
 /// The chance of the cut and the record it takes, when the event has one.
 pub(in crate::pages) fn cut_words(r: &Reading) -> Option<String> {
     let (cut, swiss, record) = (r.cut?, r.swiss?, r.cut_record.as_ref()?);
-    Some(format!("Top {}: {} at this rate. {record}.", swiss.top_cut, pct(cut)))
+    let top = swiss.top_cut;
+    Some(if r.games == 0 {
+        format!("Top {top}: too early to say, with no games logged. {record}.")
+    } else if cut < 0.01 {
+        // Never a flat nought: the chance is small, and the field is a guess.
+        format!("Top {top}: under 1% at this rate. {record}.")
+    } else {
+        format!("Top {top}: {} at this rate. {record}.", pct(cut))
+    })
 }
 
 /// The games that narrow the range most, while they narrow it by anything.

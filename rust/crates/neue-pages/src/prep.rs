@@ -70,6 +70,8 @@ impl Tab {
 
 /// `ALL_VERSIONS`: the version filter's word for none.
 pub const ALL_VERSIONS: &str = "*";
+/// What an event is called until it is given its name.
+pub const NEW_EVENT: &str = "New event";
 /// `EventOdds.read`'s draws.
 const DRAWS: i32 = 4_000;
 
@@ -273,7 +275,7 @@ impl Prep {
         let starred = web.as_ref().and_then(|w| w.entries.iter().find(|e| e.mine)).map(|e| e.deck_id.clone());
         let event = PrepEvent {
             id: self.new_id("ev"),
-            name: "New event".to_string(),
+            name: NEW_EVENT.to_string(),
             date: prep_plan::iso_of(today + 14),
             web_id: web.map(|w| w.id),
             deck_id: starred.or_else(|| app.builder.deck_id.clone()),

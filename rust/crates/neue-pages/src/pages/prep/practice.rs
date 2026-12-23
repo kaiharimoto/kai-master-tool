@@ -357,7 +357,7 @@ fn summary(sheet: &Sheet<'_>, games: &[TestGame], odds: &Reading, width: i32) ->
         kit.figure("Record", &format!("{}-{}-{}", ended(WIN), ended(LOSS), ended(DRAW))),
     ];
     let how = if shares.is_empty() {
-        "Give the field's decks their shares on Format and the match win to expect against it follows."
+        "Give each deck of the field its share on Plan and the match win to expect against it follows."
     } else {
         "Best of three against the field by its shares: game 1's turn a coin flip at the Game 1 rates, then the loser of \
          each duel going first at the sided ones. Your own deck's share is the mirror, at its games or else even. Few \

@@ -88,7 +88,8 @@ A fresh stranger tried it in Rust, on made-up cards. The text its session starts
 | Playing both sides, a turn each | Not asked | 10 |
 
 It gave up because my first version offered the last hand in a note that went away after some seconds. Previous hand and Next
-hand replaced the note. **That change has not had a stranger yet.**
+hand replaced the note. **A third stranger then drew three hands and went back to the first in seven presses, with no wrong turn.** The
+test hand holds up.
 
 They also found that a duel begun from New duel was left half-dealt on the screen until something was pressed. That was a
 fault of the Rust page (it forgot where the last duel's cards were, and asked for no new frame). It is mended here, with a test.

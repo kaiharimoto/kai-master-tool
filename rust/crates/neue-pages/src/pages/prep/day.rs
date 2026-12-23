@@ -13,7 +13,7 @@ use skia_safe::textlayout::TextAlign;
 use super::{PLAIN, Sheet, foes, game, played, practice, stands};
 use crate::library::fixed;
 use crate::prep::Prep as Kept;
-use crate::shell::App;
+use crate::shell::{App, Note};
 use crate::webs::Webs;
 
 pub(super) const AGAINST: &str = "prep:in:round";
@@ -95,12 +95,16 @@ fn record(against: &mut String, app: &mut App, label: &str, result: &str) {
             source: Some(SOURCE_PERSON.to_string()),
             ..game()
         };
+        let id = game.id.clone();
         prep.log(app, game);
-        Some(round)
+        Some((round, id))
     });
-    let Some(round) = round else { return };
+    let Some((round, id)) = round else { return };
     *against = String::new();
-    app.note(format!("Round {round}: {label}. Restore the deck to its registered list before the next."));
+    let words = format!("Round {round}: {label}. Restore the deck to its registered list before the next.");
+    app.notes.say(Note::new(words).with("Undo", move |app| {
+        app.with(|prep: &mut Kept, app| prep.remove_game(app, &id));
+    }));
 }
 
 // ---- how it is drawn -------------------------------------------------------------------------------------------------
