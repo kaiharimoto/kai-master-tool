@@ -229,6 +229,9 @@ internal object ParityGuideExport {
         val overview = ParityGuide.one(listOf("""{"type":"cells","id":"o/1","overview":true}"""))
         for (which in listOf("fitted", "shown", "another deck shown", "a card unknown", "no groups", "a group a card")) add("the deck, $which", overview, true, which)
         add("every kind", ParityGuide.one(ParityGuide.BLOCKS), true)
+        // The facts deal every copy, and are worked out only where a block asks for one.
+        val countless = """{"title":"One","roles":[{"name":"Starters","cards":[{"card":"Delta Ox","copies":2147483647}]}],"chapters":[{"id":"c1","title":"Open","sections":[{"id":"s1","title":"First","blocks":[{"type":"text","id":"t1","text":"Set and pass."}]}]}]}"""
+        add("more copies than can be dealt", countless, false, deck = false)
         cases += ParityGuideFlow.shaken("guides read", "shaken") { i, source -> read(source, i % 4 > 0, if (i % 3 == 0) "fitted" else "none", i % 5 > 0) }
         return ParityLane("guide-reading", "com.kaiharimoto.mastertool.core.ai.report.book.GuideReadingHtml, GuideCardArt, GuideCardLinks, GuideDeckFit, GuideMethodologyHtml", cases)
     }

@@ -364,6 +364,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
         ("lq", "2026-12-27"),
         ("l", "in 5 days"),
         ("tm", "7 rounds of Swiss, then Top 8."),
+        ("t", "6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "KDE-US Tournament Policy v2.5. The event's own documents outrank it."),
     ]);
     says(&window, "Practise next: 5 sided games going second against Marsh Choir (\u{2212}1 points of width).");
@@ -741,6 +742,7 @@ fn the_bricks_logged_are_read_against_the_deck_s_first_question() {
     window.settled();
     let set = window.set();
     assert!(set.iter().any(|s| s.starts_with("tm 12 of 12 games bricked (100%)")), "{set:#?}");
+    says(&window, "The deck won 0% of 12.");
 }
 
 #[test]
@@ -812,6 +814,9 @@ fn a_plan_is_sided_from_memory_and_checked() {
             assert!(window.dark(copy(n)) > 0, "{title}: copy {n} of {copies}");
         }
         assert_eq!(window.dark(copy(copies)), 0, "{title}: and no more");
+        // Something of a picture as it is stands in ink; nothing of a dimmed one does.
+        let faint = window.darkest_of(copy(0));
+        assert_eq!(faint < 60, title.ends_with("in"), "{title}: {faint}");
     }
     window.click("prep:next");
     window.is_set(&[("T", "vs Marsh Choir"), ("T", "3:00")]);
@@ -1202,6 +1207,7 @@ fn ten_rounds_are_enough_to_say_whether_the_odds_beat_a_coin() {
     }
     window.prepare(doc.clone());
     window.settled();
+    window.is_set(&[("l", "Rounds"), ("t", "Marsh Choir")]);
     // Ten are enough, and nine are not.
     says(&window, "Better than a coin by ");
     let ten = doc.clone();
@@ -1295,6 +1301,7 @@ fn a_rate_is_quiet_until_five_games_and_a_card_s_too() {
     window.settled();
     window.is_set(&[("t", "100% \u{b7} 5"), ("tq", "100% \u{b7} 4")]);
     assert_eq!(window.said().iter().filter(|s| *s == "100% \u{b7} 5").count(), 2, "the turn's and the card's");
+    assert!(!window.set().contains(&"tq 100% \u{b7} 5".to_string()), "neither quiet");
 }
 
 #[test]
@@ -1557,4 +1564,55 @@ fn a_screen_reader_is_told_each_event_by_its_name_and_what_the_two_menus_choose(
     for name in ["Regional Qualifier", "field", "deck"] {
         assert!(told.iter().any(|said| said == name), "{name:?} is not in {told:?}");
     }
+}
+
+#[test]
+fn the_bricks_are_read_against_the_list_they_were_drawn_from() {
+    let mut window = on(Tab::Practice);
+    demo::ledger(&mut window.hands.app);
+    let id = window.ids()[0].clone();
+    // The card at the deck's foot is what the first version kept had fewest of.
+    let mut stored = window.deck(&id);
+    let extended = format!(
+        r#"{{"groups":{{"cards":{{"{}":"g"}},"defs":[{{"color":0,"id":"g","name":"Starters","order":0}}],"goals":[{{"id":"o","name":"Opens","asks":{{"g":"AT_LEAST_1"}}}}]}}}}"#,
+        stored.entry.deck.main.last().expect("a card").0
+    );
+    stored.extended = neue_core::json::parse_strict(&extended).expect("a payload").as_object().cloned();
+    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &stored).expect("kept");
+    webs::reread(&mut window.hands.app);
+    window.settled();
+    let given = |window: &Window| {
+        let said = window.said().into_iter().find(|s| s.contains(" games bricked (")).expect("the bricks");
+        let (_, after) = said.split_once(" the deck's odds give ").expect("against the odds");
+        let (_, percent) = after.split_once('(').expect("a share");
+        percent.split_once('%').expect("of the games").0.parse::<i32>().expect("a number")
+    };
+    let now = given(&window);
+    let root = window.hands.app.folder.as_ref().expect("a folder");
+    let oldest = neue_pages::library::versions(root, &id).into_iter().min_by_key(|v| v.at).expect("a version").print;
+    window.click(&format!("prep:version:{oldest}"));
+    let first = given(&window);
+    assert_eq!((now, first), (87, 100));
+    window.click("prep:version:*");
+    window.is_set(&[("t", "Paper Comet")]);
+    says(&window, "The deck won 54% of 13.");
+}
+
+#[test]
+fn the_versions_are_offered_once_there_is_more_than_the_list_as_it_is() {
+    let mut window = on(Tab::Practice);
+    let deck = window.deck(&window.ids()[0]).entry.deck;
+    let print = prep::print_of(&window.hands.app, &deck);
+    let mut doc = doc(&window);
+    for g in &mut doc.games {
+        g.deck_print.clone_from(&print);
+    }
+    window.prepare(doc.clone());
+    window.settled();
+    assert!(!window.has("prep:version:*"), "every game is of the deck as it is");
+    let first = doc.games.iter_mut().find(|g| g.round.is_none()).expect("a game");
+    first.deck_print = Some("v2:earlier".into());
+    window.prepare(doc);
+    window.settled();
+    assert!(window.has("prep:version:*") && window.has("prep:version:v2:earlier"));
 }

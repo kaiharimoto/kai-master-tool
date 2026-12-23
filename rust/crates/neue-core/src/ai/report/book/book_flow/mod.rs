@@ -12,6 +12,7 @@ mod tables;
 mod textbook;
 mod words;
 
+use std::cell::LazyCell;
 use std::rc::Rc;
 
 use super::book_grid::{self, BookGrid, Type};
@@ -231,11 +232,15 @@ pub struct Named {
 /// `CardKind`: a card's letter by its name, M, S or T.
 pub type CardKind<'a> = Rc<dyn Fn(&str) -> Option<char> + 'a>;
 
+/// A guide's facts, worked out once and only where the guide asks for one (`by lazy`): a stored guide may say any number of
+/// copies of a card, and its facts deal them all.
+pub type Facts<'a> = Rc<LazyCell<GuideFacts, Box<dyn FnOnce() -> GuideFacts + 'a>>>;
+
 /// What a guide is laid out knowing: the deck's numbers, its cards and who the names are.
 #[derive(Clone)]
 pub struct Known<'a> {
     /// The numbers.
-    pub facts: Rc<GuideFacts>,
+    pub facts: Facts<'a>,
     /// `CardKind`: a card's letter, M, S or T.
     pub kind: CardKind<'a>,
     /// How many copies of a card the deck runs.
@@ -285,7 +290,9 @@ impl<'a> Known<'a> {
         }
         let known = move |name: &str| kind.as_ref().and_then(|kind| kind(name));
         Self {
-            facts: Rc::new(guide_facts::of(&book.roles, decks.main, &[], guide_facts::SEED)),
+            facts: Rc::new(LazyCell::new(Box::new(move || {
+                guide_facts::of(&book.roles, decks.main, &[], guide_facts::SEED)
+            }))),
             kind: Rc::new(move |name| known(name).or_else(|| Some(book_kinds::guess_kind(book, name)))),
             copies: Rc::new(move |name| {
                 let key = kotlin::lowercase(name);
