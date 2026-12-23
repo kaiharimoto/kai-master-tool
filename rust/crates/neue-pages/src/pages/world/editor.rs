@@ -19,8 +19,8 @@ use crate::world::Worlds;
 pub(super) const IN_PLACE: u64 = 1_000_000;
 /// What the box the code scrolls in is called, and across.
 pub(super) const SCROLL: &str = "scroll:world:code";
-const ACROSS: &str = "scroll:across:world:code";
-const LARGE: &str = "scroll:world:large";
+pub(super) const ACROSS: &str = "scroll:across:world:code";
+pub(super) const LARGE: &str = "scroll:world:large";
 /// A line of code, dp.
 const LINE: f32 = 20.0;
 
@@ -112,7 +112,7 @@ impl View<'_> {
         let gutter = self.px((lines.to_string().len() * 8 + 26) as f32);
         let numbers = kit
             .nu_text(&numbers, Role::Text, kit.colors.quiet, None, TextAlign::Right)
-            .outside(vec![Modifier::Width(gutter), Modifier::Padding(0, 0, self.px(14.0), 0), Modifier::Silent]);
+            .outside(vec![Modifier::Width(gutter), Modifier::Padding(0, 0, self.px(14.0), 0)]);
         if self.worlds.is_typing() {
             let last = text.rsplit_once('\n').map_or(text.as_str(), |(_, last)| last);
             self.page.caret.set(kit.width_of(last, Role::Text));
@@ -125,11 +125,11 @@ impl View<'_> {
         let words = kit.typed(text, caret.filter(|at| *at <= text.len()), None).outside(vec![
             Modifier::WidthIn((width - gutter - self.px(8.0)).max(0), neue_kit::layout::INFINITY),
             Modifier::HeightIn(self.px(LINE), neue_kit::layout::INFINITY),
-            Modifier::Editable(text.clone()),
-            Modifier::Silent,
             Modifier::Named(CODE.into()),
             Modifier::Press(press),
             Modifier::Padding(0, 0, self.px(16.0), 0),
+            Modifier::Editable(text.clone()),
+            Modifier::Silent,
         ]);
         let across = Node::stack((Bias::START, Bias::START), vec![words])
             .outside(vec![

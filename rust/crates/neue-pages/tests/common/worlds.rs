@@ -145,6 +145,8 @@ pub fn payload(i: usize, names: &[String]) -> String {
 /// `studioWorld`: a world put on the page at once.
 pub fn seed(app: &mut App, fresh: bool) {
     app.update_settings(|s| s.ai.enabled = false);
+    // The studio's deck is one of its library's.
+    app.builder.deck_id.get_or_insert_with(|| "made-up".into());
     let scope = app.builder.deck_id.clone().map(|deck| format!("{SCOPE_DECK}{deck}"));
     let index = &app.builder.cards;
     let mut names: Vec<String> = Vec::new();

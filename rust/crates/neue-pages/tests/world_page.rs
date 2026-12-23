@@ -364,10 +364,11 @@ fn a_new_world_is_made_opened_and_opened_again_next_time() {
     let mut w = desk();
     w.click("world:bar:new");
     let made = world(&mut w, |x, _| x.open.clone().expect("a world"));
-    assert_eq!(made.title, "World 2");
+    assert_eq!(made.title, "deck study", "about the deck in the builder");
+    assert_eq!(made.scope.as_deref(), Some("deck:made-up"));
     assert_eq!(w.hands.app.settings().world.open.as_ref(), Some(&made.id));
     w.click("world:bar:worlds");
-    assert_eq!(w.menu(), ["[World 2 | 0 pages]", "deck openings | 16 pages", "New world | Alt N"]);
+    assert_eq!(w.menu(), ["[deck study | 0 pages]", "deck openings | 16 pages", "New world | Alt N"]);
     w.click("menu:worlds:wstudio");
     assert_eq!(world(&mut w, |x, _| x.open.clone().expect("a world").id), "wstudio");
 }
@@ -532,6 +533,7 @@ fn while_ai_types_the_editor_is_not_the_person_s_until_they_take_it() {
 #[test]
 fn a_line_typed_at_the_terminal_runs_and_is_brought_back() {
     let mut w = desk();
+    world(&mut w, |x, _| x.terminal = Vec::new());
     open(&mut w, &[BuiltInApp::Terminal]);
     w.click("world:field:prompt");
     w.typed("js print('<b>2 + 2</b> = ' + (2 + 2))");
@@ -561,10 +563,19 @@ fn the_terminal_keeps_up_with_its_last_line_only_while_its_reader_is_there() {
     open(&mut w, &[BuiltInApp::Terminal]);
     w.settled();
     let end = |w: &Window| w.hands.page.scroll("scroll:world:terminal").expect("its lines");
+    // Its window opened on more than it holds is read from the top, and follows nothing yet, as Kotlin's does.
     let (at, most) = end(&w);
-    assert!(most > 0 && at == most, "{at} of {most}");
+    assert!(most > 0 && at == 0, "{at} of {most}");
+    world(&mut w, |x, _| x.line(LineKind::Out, "not followed"));
+    w.settled();
+    assert_eq!(end(&w).0, 0);
     let r = rect(&mut w, "terminal");
     w.point((r.center().x as f32, r.center().y as f32 + 48.0));
+    wheel(&mut w, 100.0);
+    world(&mut w, |x, _| x.line(LineKind::Out, "followed"));
+    w.settled();
+    let (at, most) = end(&w);
+    assert_eq!(at, most);
     wheel(&mut w, -3.0);
     let read = end(&w).0;
     assert!(read < most);

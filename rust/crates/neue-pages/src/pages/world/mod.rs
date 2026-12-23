@@ -562,7 +562,7 @@ impl World {
     }
 
     /// Where everything Ai may go to stands, and the desktop's own measure, from the page as laid out.
-    fn measured(&mut self, app: &App, w: &mut Worlds, drawn: &Drawn<'_>) {
+    fn measured(&mut self, app: &mut App, w: &mut Worlds, drawn: &Drawn<'_>) {
         let Some(place) = place(drawn) else { return };
         let d = place.density;
         let rect = |r: [f32; 4]| {
@@ -612,6 +612,10 @@ impl World {
         }
         for gone in self.framed.iter().filter(|app| !framed.contains(app)) {
             avatar.targets.forget(gone);
+            // A window put away and brought back is read from its top again.
+            for list in lists_of(gone) {
+                app.scrolls.remove(*list);
+            }
         }
         self.framed = framed;
         if let Some(r) = one(CODE) {
@@ -638,9 +642,12 @@ impl World {
         if let Some((_, most)) = drawn.placed.scroll(terminal::SCROLL) {
             let (most, at) = (most as f32, app.scrolls.get(terminal::SCROLL).copied().unwrap_or(0.0));
             let now = (w.open.as_ref().map(|w| w.id.clone()), w.terminal.len());
-            if self.shown.as_ref().is_none_or(|(world, _)| *world != now.0) {
+            if self.shown.is_none() {
+                // As its window opens it is read from its top, and followed only when there is no more of it than that.
+                self.follow.reader_scrolled(most <= at);
+                self.shown = Some(now.clone());
+            } else if self.shown.as_ref().is_some_and(|(world, _)| *world != now.0) {
                 self.follow = ChatFollow::new(true);
-                self.shown = None;
             } else if (at - self.ends).abs() >= 1.0 {
                 self.follow.reader_scrolled(at >= most - 1.0);
             }
@@ -711,6 +718,16 @@ pub fn desk_key(w: &mut Worlds, key: &str) -> bool {
         _ => return false,
     }
     true
+}
+
+/// The boxes a window's own lists scroll in.
+fn lists_of(app: &str) -> &'static [&'static str] {
+    match BuiltInApp::of(app) {
+        Some(BuiltInApp::Files) => &[files::SCROLL],
+        Some(BuiltInApp::Editor) => &[editor::SCROLL, editor::ACROSS, editor::LARGE],
+        Some(BuiltInApp::Terminal) => &[terminal::SCROLL],
+        _ => &[],
+    }
 }
 
 /// Where the page's corner is in the window.

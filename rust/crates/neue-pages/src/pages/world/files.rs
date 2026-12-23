@@ -18,6 +18,9 @@ use super::{FILE, NEW_FILE, launcher};
 use crate::shell::{App, Row};
 use crate::world::{LineKind, Worlds, on_worlds, opens_as_page};
 
+/// What the box its rows scroll in is called.
+pub(super) const SCROLL: &str = "scroll:world:files";
+
 /// One row of the tree: a folder's heading, or a file (`TreeRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeRow {
@@ -127,15 +130,14 @@ impl View<'_> {
             ])
         };
         let edge = self.px(6.0);
-        let scroll = "scroll:world:files";
         let list = Node::column(0, Bias::START, rows(self.worlds).into_iter().map(row).collect())
             .outside(vec![
                 Modifier::Width(width),
                 Modifier::Height(height),
-                Modifier::VerticalScrolled(0, self.app.scrolled(scroll)),
+                Modifier::VerticalScrolled(0, self.app.scrolled(SCROLL)),
                 Modifier::Padding(0, edge, 0, edge),
             ])
-            .named(scroll);
+            .named(SCROLL);
         let mut layers = vec![list];
         if self.worlds.files.is_empty() {
             let none = kit.words("No files yet.", false, true);

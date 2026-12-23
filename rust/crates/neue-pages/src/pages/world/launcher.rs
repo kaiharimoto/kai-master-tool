@@ -79,10 +79,6 @@ pub(super) fn open_found(app: &mut App, w: &mut Worlds, found: &Found) {
     }
 }
 
-fn grid(of: i32) -> f32 {
-    of as f32
-}
-
 impl View<'_> {
     /// `DeskOverlays`: over a desk `size` pixels, the taskbar's `bottom` at its foot.
     pub(super) fn overlays(&self, size: (i32, i32), bottom: i32, taskbar: &Node) -> Vec<Node> {
@@ -125,10 +121,10 @@ impl View<'_> {
     /// `LauncherContent`: over the desktop, or a phone's whole page.
     pub(super) fn launcher(&self, scroll: &str) -> Node {
         let (worlds, kit) = (self.worlds, self.kit);
-        let (gutter, unit) = (self.px(grid(tokens().grid.gutter)), self.px(grid(tokens().grid.unit)));
+        let (gutter, half) = (self.px(tokens().grid.gutter as f32), self.px((tokens().grid.unit * 2) as f32));
         let query = self.page.drafts.get(SEARCH).map_or("", String::as_str);
         let mut parts = vec![self.field(SEARCH, None, "Find an app, a world, a page or a file")];
-        let section = |words: &str| kit.label(words, false).with(Modifier::Padding(0, unit * 2, 0, 0));
+        let section = |words: &str| kit.label(words, false).with(Modifier::Padding(0, half, 0, 0));
         if kotlin::is_blank(query) {
             let recent = worlds.desk.desk.recent();
             if !recent.is_empty() && !self.phone() {
@@ -169,7 +165,7 @@ impl View<'_> {
             });
             parts.push(Node::column(0, Bias::START, rows.collect()));
         }
-        Node::column(unit * 2, Bias::START, parts)
+        Node::column(half, Bias::START, parts)
             .outside(vec![
                 Modifier::FillMaxWidth,
                 Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(scroll)),
@@ -235,6 +231,7 @@ impl View<'_> {
         let walk = desk.switching.as_ref().filter(|s| self.worlds.now() - s.since >= STRIP_AFTER_MS)?;
         let grid = tokens().grid;
         let (gutter, unit) = (self.px(grid.gutter as f32), self.px(grid.unit as f32));
+        let half = self.px((grid.unit * 2) as f32);
         let names = walk.order.iter().enumerate().filter(|(_, app)| AppRef::parse(app).is_some()).map(|(i, app)| {
             let (chosen, title) = (i == walk.at, desk.title(app));
             let role = if chosen { Role::TextMedium } else { Role::Text };
@@ -248,14 +245,15 @@ impl View<'_> {
         Some(Node::row(gutter, Bias::CENTER, names.collect()).outside(vec![
             Modifier::Ground(Ground::Over(self.kit.colors.paper)),
             Modifier::Named(format!("{WALL}strip")),
-            Modifier::Padding(gutter, unit * 2, gutter, unit * 2),
+            Modifier::Padding(gutter, half, gutter, half),
         ]))
     }
 
     /// `Toast`: one notice, over the tray's corner.
     fn toast(&self, n: &Notice) -> Node {
         let grid = tokens().grid;
-        let (gutter, unit) = (self.px(grid.gutter as f32), self.px(grid.unit as f32));
+        let gutter = self.px(grid.gutter as f32);
+        let half = self.px((grid.unit * 2) as f32);
         let words = |words: &str| {
             let words = self.kit.nu_text(words, Role::Text, self.kit.colors.ink, Some(2), TextAlign::Left);
             words.weighted(1.0, false)
@@ -275,14 +273,15 @@ impl View<'_> {
             Modifier::Named(format!("{WALL}toast")),
             // Its page hears the pointer on it, which holds it.
             Modifier::Press(Press::new(TOAST).handed()),
-            Modifier::Padding(gutter, unit * 2, gutter, unit * 2),
+            Modifier::Padding(gutter, half, gutter, half),
         ])
     }
 
     /// `Tray`: the last notices, the newest first, each with its action.
     pub(super) fn tray(&self, size: (i32, i32), bottom: i32) -> Node {
         let grid = tokens().grid;
-        let (gutter, unit) = (self.px(grid.gutter as f32), self.px(grid.unit as f32));
+        let gutter = self.px(grid.gutter as f32);
+        let half = self.px((grid.unit * 2) as f32);
         let notices = &self.worlds.desk.notices;
         let head = vec![
             self.kit.label("Notices", true),
@@ -291,7 +290,7 @@ impl View<'_> {
         ];
         let head = Node::row(0, Bias::CENTER, head)
             .with(Modifier::FillMaxWidth)
-            .with(Modifier::Padding(gutter, unit * 2, unit * 2, 0));
+            .with(Modifier::Padding(gutter, half, half, 0));
         let mut rows = Vec::new();
         if notices.tray.is_empty() {
             let pad = Modifier::Padding(gutter, gutter, gutter, gutter);
@@ -310,14 +309,14 @@ impl View<'_> {
             rows.push(
                 Node::row(gutter, Bias::CENTER, row)
                     .with(Modifier::FillMaxWidth)
-                    .with(Modifier::Padding(gutter, unit * 3, unit * 2, 0)),
+                    .with(Modifier::Padding(gutter, self.px((grid.unit * 3) as f32), half, 0)),
             );
         }
         let scroll = "scroll:world:tray";
         let rows = Node::column(0, Bias::START, rows)
             .outside(vec![
                 Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(scroll)),
-                Modifier::Padding(0, 0, 0, unit * 2),
+                Modifier::Padding(0, 0, 0, half),
             ])
             .named(scroll);
         let edge = self.px(8.0);

@@ -103,7 +103,7 @@ impl View<'_> {
         let (said, caret) = parts::written(self.page.writing.as_ref(), PROMPT, kept);
         let hint =
             if said.is_empty() && caret.is_none() { "run, js, tool, open, ls, cat, help" } else { "" };
-        let field = kit.field_typed(said, None, hint, caret, None).outside(vec![
+        let field = kit.bare_typed(said, hint, caret).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Named(PROMPT.into()),
             Modifier::Press(Press::field(PROMPT)),

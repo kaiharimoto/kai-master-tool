@@ -199,8 +199,28 @@ impl Shot {
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
             _ if self.page == "duel" => self.resting_dice(),
+            _ if self.page == "world" => self.taskbar_clock(),
             _ => Vec::new(),
         }
+    }
+
+    /// The taskbar's clock, which says when each picture was made: nothing of a phone, which has none.
+    fn taskbar_clock(&self) -> Vec<[i32; 4]> {
+        let (width, height) = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
+        let d = self.number("density", 1.0) as i32;
+        if self.arg("form") == Some("phone") {
+            return Vec::new();
+        }
+        let mut aside = vec![[width - 60 * d, height - 48 * d, width, height]];
+        if ["several", "launcher", "switcher", "notices"].contains(&self.arg("world-desk").unwrap_or_default()) {
+            // Thoughts, which is not here yet and says so: its window stands seven tenths of the way across.
+            let desk = (width, height - 48 * d - if self.says("touch", "true") { 48 * d } else { 44 * d });
+            let part = |of: i32, by: i32| of * by / 100;
+            let top = 48 * d + part(desk.1, 4);
+            let bar = 41 * d;
+            aside.push([part(desk.0, 70) + d, top + bar, part(desk.0, 98) - d, top + part(desk.1, 88) - d]);
+        }
+        aside
     }
 
     /// Where the dice and the coin lie beside each field, waiting to be thrown: they are not here yet (R7.3d).
@@ -225,6 +245,7 @@ impl Shot {
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
         self.name.starts_with("drills")
+            || self.page == "world"
             || ["event-unplayed", "cards", "navigation", "display-material", "start-art", "exam"]
                 .contains(&self.name.as_str())
     }

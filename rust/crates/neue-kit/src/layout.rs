@@ -1022,8 +1022,10 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             let max_width =
                 if constraints.max_width == INFINITY { INFINITY } else { constraints.max_width.saturating_add(*pad) };
             let mut inner = chain(node, rest, Constraints { max_width, ..constraints });
-            let (width, height) = ((inner.bounds.width - pad).max(0), inner.bounds.height);
-            inner.moved(-pad, 0);
+            let (asked, height) = ((inner.bounds.width - pad).max(0), inner.bounds.height);
+            // Narrower than it may be, it is read as wide as that and stands about the middle of it, as every `Placeable` does.
+            let width = asked.max(constraints.min_width);
+            inner.moved((width - asked) / 2 - pad, 0);
             Placed::around(inner, width, height)
         }
     }
