@@ -40,6 +40,11 @@ pub fn web_guard(input: &Value) -> Value {
         "looked-up" => {
             words(input, "of").iter().map(|h| json!(url_guard::address_refused(&bytes(h)).to_string())).collect()
         }
+        "redirect" => words(input, "at")
+            .iter()
+            .zip(words(input, "to"))
+            .map(|(at, to)| json!(url_guard::resolved(at, &to)))
+            .collect(),
         "cache" => {
             let titled = |b: &str| b.contains("title");
             let never = |_: &str| false;

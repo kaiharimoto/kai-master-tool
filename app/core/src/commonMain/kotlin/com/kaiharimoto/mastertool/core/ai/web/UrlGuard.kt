@@ -5,8 +5,6 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
-import io.ktor.http.URLBuilder
-import io.ktor.http.takeFrom
 
 /**
  * Which addresses `web_fetch` may read: public https pages, and nothing on the person's own
@@ -82,9 +80,41 @@ object UrlGuard {
             val r = client.get(at, block)
             val location = r.headers[HttpHeaders.Location]
             if (r.status.value !in 300..399 || location.isNullOrBlank()) return@runCatching r
-            at = URLBuilder(at).takeFrom(location).buildString()
+            at = resolved(at, location)
         }
         error("Too many redirects from “$url”.")
+    }
+
+    /**
+     * Where a page at [at] sends its reader with [location], as RFC 3986 (5.2) resolves it: the query and the fragment are
+     * the new address's own, or none. Only one that names no path and no query is the same page, its query with it.
+     */
+    internal fun resolved(at: String, location: String): String {
+        val to = location.trim()
+        if (SCHEME.containsMatchIn(to)) return to
+        val base = at.trim().substringBefore('#')
+        val scheme = base.substringBefore("://", "https")
+        if (to.startsWith("//")) return "$scheme:$to"
+        val rest = base.substringAfter("://")
+        val authority = rest.takeWhile { it != '/' && it != '?' }
+        val path = rest.drop(authority.length).substringBefore('?')
+        val site = "$scheme://$authority"
+        if (to.isEmpty() || to.startsWith("#")) return base + to
+        if (to.startsWith("?")) return site + path.ifEmpty { "/" } + to
+        val own = to.takeWhile { it != '?' && it != '#' }
+        val whole = if (own.startsWith("/")) own else path.substringBeforeLast('/', "") + "/" + own
+        return site + straight(whole) + to.drop(own.length)
+    }
+
+    private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
+
+    /** [path], which begins with `/`, with its `.` and `..` taken as the steps they are. */
+    private fun straight(path: String): String {
+        val steps = path.drop(1).split('/')
+        val out = mutableListOf<String>()
+        for (s in steps) when (s) { "." -> Unit; ".." -> out.removeLastOrNull(); else -> out += s }
+        if (steps.last() == "." || steps.last() == "..") out += ""
+        return "/" + out.joinToString("/")
     }
 
     private fun local(u: String) = "That address is on this computer or its own network, which Ai may not read: “$u”."

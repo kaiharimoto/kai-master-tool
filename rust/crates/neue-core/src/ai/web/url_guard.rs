@@ -98,6 +98,61 @@ pub fn refusal(url: &str) -> Option<String> {
     None
 }
 
+/// `UrlGuard.resolved(at, location)`: where a page at `at` sends its reader, as RFC 3986 (5.2) resolves it: the query and the
+/// fragment are the new address's own, or none. Only one that names no path and no query is the same page, its query with it.
+#[must_use]
+pub fn resolved(at: &str, location: &str) -> String {
+    let to = kotlin::trim(location);
+    if has_scheme(to) {
+        return to.to_string();
+    }
+    let base = kotlin::trim(at);
+    let base = base.split_once('#').map_or(base, |(before, _)| before);
+    let (scheme, rest) = base.split_once("://").unwrap_or(("https", base));
+    if to.starts_with("//") {
+        return format!("{scheme}:{to}");
+    }
+    let (authority, path) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
+    let path = path.split_once('?').map_or(path, |(before, _)| before);
+    if to.is_empty() || to.starts_with('#') {
+        return format!("{base}{to}");
+    }
+    if to.starts_with('?') {
+        return format!("{scheme}://{authority}{}{to}", if path.is_empty() { "/" } else { path });
+    }
+    let (own, after) = to.split_at(to.find(['?', '#']).unwrap_or(to.len()));
+    let folder = path.rsplit_once('/').map_or("", |(before, _)| before);
+    let whole = if own.starts_with('/') { own.to_string() } else { format!("{folder}/{own}") };
+    format!("{scheme}://{authority}{}{after}", straight(&whole))
+}
+
+fn has_scheme(to: &str) -> bool {
+    to.split_once(':').is_some_and(|(name, _)| {
+        name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'))
+    })
+}
+
+/// `path`, which begins with `/`, with its `.` and `..` taken as the steps they are.
+fn straight(path: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    let mut last = "";
+    for step in path[1..].split('/') {
+        last = step;
+        match step {
+            "." => {}
+            ".." => {
+                out.pop();
+            }
+            _ => out.push(step),
+        }
+    }
+    if last == "." || last == ".." {
+        out.push("");
+    }
+    format!("/{}", out.join("/"))
+}
+
 /// What follows `https://`, in whatever case Kotlin takes for it.
 fn after_scheme(u: &str) -> Option<&str> {
     let end = u.char_indices().nth("https://".len()).map_or(u.len(), |(at, _)| at);

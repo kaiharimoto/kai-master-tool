@@ -99,6 +99,11 @@ internal object ParityAiOutside {
             listOf("", "08", "080808", "0808080808", "0".repeat(30), "0".repeat(34))
         for ((i, some) in told.distinct().chunked(100).withIndex())
             add(case("looked up, ${i + 1}", "looked-up", "of" to words(some), expect = words(some.map { h -> UrlGuard.addressRefused(h.chunked(2).map { it.toInt(16).toByte() }.toByteArray()) })))
+        // Where a page's answer sends its reader.
+        val from = listOf("https://page.example/a/b/c?q=1#part", "https://page.example", "https://page.example/", "https://page.example?q=/x", "https://page.example:8443/a//b/", " https://[2606::1]/a/../b ")
+        val sent = listOf("https://other.example/x", "HTTP://other.example", "//other.example/x?y=2", "//other.example", "/x", "/x?y=2#z", "/x/../../y/.", "x", "x/y?to=../z", "./x", "../x", "../../../x", ".", "..", "", "  ", "?y=2", "?", "#z", "a:b", "1a:b", "/a:b", "x/a:b", "mailto:x", "\\\\other.example", "...", "a//b", "//", "/", "x#../y", " /x ")
+        val asked = from.flatMap { a -> sent.map { a to it } }
+        add(case("where an answer sends its reader", "redirect", "at" to words(asked.map { it.first }), "to" to words(asked.map { it.second }), expect = words(asked.map { (a, l) -> UrlGuard.resolved(a, l) })))
         val bodies = listOf("{}", """{"error":{"code":"x"}}""", """{"error":null}""", """{"parse":{"title":"x"}}""", "[]", "\"error\"", "<html>", "", "  ", "null", """{"cardData":{}}""", """{"a":{"error":1}}""")
         val ages = listOf(0L, -5L, ReplyCache.WEEK - 1, ReplyCache.WEEK, Long.MAX_VALUE)
         val readers = listOf<Pair<String, ((String) -> Boolean)?>>("none" to null, "titled" to { it.contains("title") }, "never" to { false })
