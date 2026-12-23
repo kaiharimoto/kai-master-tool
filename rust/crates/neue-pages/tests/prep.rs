@@ -813,6 +813,9 @@ fn a_plan_is_sided_from_memory_and_checked() {
             assert!(window.dark(copy(n)) > 0, "{title}: copy {n} of {copies}");
         }
         assert_eq!(window.dark(copy(copies)), 0, "{title}: and no more");
+        // Something of a picture as it is stands in ink; nothing of a dimmed one does.
+        let faint = window.darkest_of(copy(0));
+        assert_eq!(faint < 60, title.ends_with("in"), "{title}: {faint}");
     }
     window.click("prep:next");
     window.is_set(&[("T", "vs Marsh Choir"), ("T", "3:00")]);
@@ -1203,6 +1206,7 @@ fn ten_rounds_are_enough_to_say_whether_the_odds_beat_a_coin() {
     }
     window.prepare(doc.clone());
     window.settled();
+    window.is_set(&[("l", "Rounds"), ("t", "Marsh Choir")]);
     // Ten are enough, and nine are not.
     says(&window, "Better than a coin by ");
     let ten = doc.clone();
@@ -1591,4 +1595,23 @@ fn the_bricks_are_read_against_the_list_they_were_drawn_from() {
     window.click("prep:version:*");
     window.is_set(&[("t", "Paper Comet")]);
     says(&window, "The deck won 54% of 13.");
+}
+
+#[test]
+fn the_versions_are_offered_once_there_is_more_than_the_list_as_it_is() {
+    let mut window = on(Tab::Practice);
+    let deck = window.deck(&window.ids()[0]).entry.deck;
+    let print = prep::print_of(&window.hands.app, &deck);
+    let mut doc = doc(&window);
+    for g in &mut doc.games {
+        g.deck_print.clone_from(&print);
+    }
+    window.prepare(doc.clone());
+    window.settled();
+    assert!(!window.has("prep:version:*"), "every game is of the deck as it is");
+    let first = doc.games.iter_mut().find(|g| g.round.is_none()).expect("a game");
+    first.deck_print = Some("v2:earlier".into());
+    window.prepare(doc);
+    window.settled();
+    assert!(window.has("prep:version:*") && window.has("prep:version:v2:earlier"));
 }

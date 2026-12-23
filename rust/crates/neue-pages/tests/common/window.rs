@@ -245,6 +245,15 @@ impl Window {
         ink(&painted((width, height), |canvas| page.paint(canvas)), width, area)
     }
 
+    /// The darkest point of `area`, from ink at 0 to paper at 255.
+    pub fn darkest_of(&self, area: [i32; 4]) -> u8 {
+        let (width, height) = self.hands.size;
+        let mut page = self.hands.shell.lay_out(&self.hands.kit, &self.hands.app, width, height);
+        let pixels = painted((width, height), |canvas| page.paint(canvas));
+        let points = (area[1]..area[3]).flat_map(|y| (area[0]..area[2]).map(move |x| (x, y)));
+        points.map(|(x, y)| pixels[((y * width + x) * 4) as usize]).min().unwrap_or(255)
+    }
+
     pub fn set(&self) -> Vec<String> {
         let kit = &self.hands.kit;
         let (width, height) = self.hands.size;
