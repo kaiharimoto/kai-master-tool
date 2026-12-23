@@ -481,7 +481,7 @@ impl Sheet<'_> {
     fn list(&self, room: (i32, i32)) -> Node {
         let Some(decks) = self.library.decks() else { return Node::space() };
         if decks.is_empty() {
-            let line = "Build a deck and save it, or import a .ydk file, and it is kept here.";
+            let line = "Build a deck, or import one, and it is kept here.";
             let style = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
             // The page's bar says it too; this one is the one to press.
             let new = self.kit.action("New deck", style).pressing(Press::new(NEW));

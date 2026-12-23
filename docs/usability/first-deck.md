@@ -50,7 +50,7 @@ without understanding.
 | 3 | The app closed itself during setup, once in five first launches | Stops | A settings write waits for the card pool, and a failed one is tried again |
 | 4 | Eleven setup steps, eight of them about things not yet met | Slows | Three steps for someone new; the rest stay in Settings |
 | 5 | The three empty decks have no names, and two have the same words | Slows | Each empty deck says which it is |
-| 6 | The list of decks is behind the word "Builder" | Slows | Not settled: see "Left for later" |
+| 6 | The list of decks is behind the word "Builder" | Slows | See "Left for later" |
 | 7 | On a phone, Import and New deck are about twenty rows down More, under Ai's test scores | Slows | The deck's own rows come first |
 | 8 | In a 1500 px window, "Card art 2%" pushes Import and Export into More. At 1440 px they are in the bar | Slows | What is being fetched gives up its room first |
 | 9 | "1 issue" on a deck with no cards | Puzzles | "Needs 40 cards", counting down |
@@ -68,6 +68,46 @@ without understanding.
 | 21 | "Type" and "Level" are two scrolls down the filters | Slows | Not settled |
 
 Rows 1 and 3 are faults, not designs. Their steps are in the [handoff note](../rust/handoff/usability-first-deck.md).
+
+## The redesign
+
+Built on `usability/first-deck`, in the Rust app. It waits there until the rewrite is complete. The picture of the builder shows
+made-up cards.
+
+| Now | Proposed |
+| --- | --- |
+| ![Step 3 of 11](pictures/setup-now.png) | ![Step 3 of 3](pictures/setup-proposed.png) |
+
+![An empty deck, each of its three parts named](pictures/builder-proposed.png)
+
+| Change | What it does | For someone who knows the app |
+| --- | --- | --- |
+| Three steps for someone new: light or dark, what you play, your first deck | Sync, Ai and the rest wait in Settings, which already offers every step not done | Nothing: someone updating is still told of new steps as before |
+| A step in the list can be pressed, Enter goes on, Next stays in one place | The three things strangers tried now work | Nothing |
+| Import opens two rows: a deck file, or Paste a deck | A code, a deck file's lines, or a list of names with counts. Lines that name no card are said | One more click for a file. Ctrl O still opens the file window at once |
+| Ctrl V on Builder and Decks pastes a deck | In the search, words that are no deck are searched for | A new key, where it did nothing |
+| A paste that is no deck says so, and what to copy | | Nothing |
+| Each empty deck says its name and how a card gets there | Gone with the first card | Nothing: a deck with cards looks as it did |
+| "Needs 40 more" in place of "1 issue", while being short is all that is wrong | Pressing it opens Legality, as now | A few words change |
+| The deck's name is typed where it stands, and saved | "Untitled Deck" is written over | Nothing |
+| The deck on screen is saved before another takes its place | An edit made just before New deck was lost | Nothing |
+| "Clear" stands where "/" was, once something is typed | | The key hint shows only while the search is empty |
+| On a phone, New deck, Import and Export are at the top of More | | Rows move, once |
+
+**Where Rust now differs from Kotlin on purpose.** No parity lane moves: `start-steps`, `cursor` and the import lanes hold
+`:core`, which is as it was. What differs is `neue-pages`: `start`, `menus`, `imports`, `deck_list` (new), `builder`, and the
+builder's and Decks' pages. The Rust search takes a click and Ctrl A only here; on the lead's branch it does not yet.
+
+## Left for later, with a recommendation
+
+- **The way to the other pages.** Every stranger met "01 Builder" as a title. Neue UI's own rule is that a word which opens
+  something ends in "…", so "01 Builder…" would say it. The corner is kai's own wording (8 December), so this is kai's to
+  decide. I recommend it.
+- **"Ex", "Si", "Set 1…", "Fitted…", "Text", "Side", "New list".** No stranger could say what they do. They are one row's worth
+  of design and belong with the pool's and the deck's own rows.
+- **A new deck from the builder itself.** It is only on the Decks page and a key.
+- **On a phone**, pasting a deck needs the clipboard read through Android's own code, and the split view shows half a row of cards.
+- **What is being fetched** ("Card art 2%") should give up its room before Import does.
 
 ## What already works, and must not be lost
 
