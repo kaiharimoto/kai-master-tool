@@ -28,6 +28,8 @@ For the desktop, and [on a phone](#on-a-phone).
 2. **Press New hand for another.** **Previous hand** and **Next hand** stand under it from the second hand on.
 3. **Tap a card to see what it can do.** **Read it** shows its words. You can also hold a card and drag it to its place.
 
+![A test hand on a phone, the second of two](pictures/phone-test-hand.png)
+
 ## Good to know
 
 - Changed a card in the Builder? The next **New hand** is dealt from the deck as it is now.

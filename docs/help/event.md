@@ -29,6 +29,8 @@ For the desktop, and [on a phone](#on-a-phone).
 **Prep** is at the foot of the screen, and everything stands in one column. The rounds come under the players, and your chances under
 the field. After typing, tap an empty place to put the keyboard away.
 
+![An event on a phone: its rounds, its field and the chances](pictures/phone-event.png)
+
 ## Good to know
 
 - With few games logged, the chances are close to a guess. The range beside them shows how wide the guess is.

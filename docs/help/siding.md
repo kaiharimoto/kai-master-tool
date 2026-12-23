@@ -23,7 +23,10 @@ For the desktop, and [on a phone](#on-a-phone).
 
 ## On a phone
 
-**Siding** is at the foot of the screen. In **New opponent**, tap the line under **Name** before you type. The cards to tap are below the plan, so slide up to reach them.
+**Siding** is at the foot of the screen. **New opponent** reads **+ Opponent** once there is one; tap the line under **Name** before you
+type. The cards to tap are below the plan, so slide up to reach them.
+
+![Siding on a phone, the plan going first](pictures/phone-siding.png)
 
 ## Good to know
 
