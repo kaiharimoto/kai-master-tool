@@ -8,16 +8,18 @@ use common::shortcut;
 use common::table::{NAMES, Table, onto, zone};
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{DuelAction, Move, Pile, Place, Under};
-use neue_core::duel::effects::fx_samples::uid;
+use neue_core::duel::effects::fx_samples::{self, uid};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::DuelVerb;
+use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
 use neue_pages::pages::duel::shortcuts::Choosing;
 use neue_pages::pages::duel::voice::Heard;
+use skia_safe::{Color, surfaces};
 
 /// A table whose two seats have not one card in common, seen by the near seat alone: the name in every place of the far
 /// seat's, and the name in every place of the near seat's.
@@ -485,6 +487,8 @@ fn unnamed(t: &Table, when: &str) {
 /// questions come when it does.
 fn across((form, size, density): (Form, (i32, i32), f32), at_once: bool) -> Table {
     let mut t = Table::bare(form, size, density);
+    // The cards' own faces are there to be drawn, as in the app.
+    t.window.hands.app.builder.cards = CardIndex::build(fx_samples::cards());
     t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
     t.duels(|d, app| {
         shortcut::dealt(app, d, false);
@@ -619,6 +623,46 @@ fn a_shortcut_of_the_other_seats_names_nothing_this_one_has_not_seen_on_the_desk
     let desk = (Form::Desk, (1920, 1080), 1.0);
     asked_across(desk, true);
     asked_across(desk, false);
+}
+
+/// A card this seat cannot see is its back in the window, the same whichever it is, and its face once it may be seen.
+#[test]
+fn a_card_not_seen_is_drawn_as_its_back_among_the_candidates() {
+    let screens = [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)];
+    for (form, size, density) in screens {
+        let drawn = |code: i32, pos: CardPosition| {
+            let mut t = across((form, size, density), true);
+            // Art told apart at any size.
+            for (code, colour) in [(fx_samples::SENTRY, Color::GREEN), (fx_samples::WARDEN, Color::BLUE)] {
+                let mut art = surfaces::raster_n32_premul((60, 88)).expect("a surface");
+                art.canvas().clear(colour);
+                t.window.hands.app.faces.put(code, art.image_snapshot());
+            }
+            t.duels(|d, app| {
+                d.swap(app);
+                // Theirs, laid by hand from where nobody saw it.
+                let theirs = |c: &&i32| d.state().and_then(|s| s.card(**c)).is_some_and(|i| i.code == code);
+                let s = d.state().expect("a duel").clone();
+                let deck = s.seats[1].deck.clone();
+                let card = *deck.iter().find(theirs).expect("one of theirs");
+                let to = zone(1, ZoneKind::Monster, 3);
+                let lay = DuelAction::Move(Move { uid: card, to, pos: Some(pos), how: None, over: false });
+                assert!(d.act(app, &[lay], Some(1)), "{:?}", d.problem);
+                assert!(d.use_shortcut(app, uid::HERALD, Some("sweep")), "{:?}", d.problem);
+            });
+            t.window.hands.lay_out();
+            let card = t.zone(1, ZoneKind::Monster, 3).expect("laid");
+            let among = t.duel().choosing().and_then(|c| c.cards()).map(|q| q.among.clone()).expect("which to destroy");
+            let at = among.iter().position(|u| *u == card).expect("a candidate");
+            let [l, top, r, bottom] =
+                t.window.hands.page.press_at(&format!("duel:shortcut:pick:{at}")).expect("its cell");
+            t.window.cut([l, top, r, bottom].map(|v| v.round() as i32))
+        };
+        let (sentry, warden) = (fx_samples::SENTRY, fx_samples::WARDEN);
+        let (down, up) = (CardPosition::FaceDownDef, CardPosition::FaceUpAtk);
+        assert!(drawn(sentry, down) == drawn(warden, down), "{form:?}: which it is can be seen");
+        assert!(drawn(sentry, up) != drawn(warden, up) && drawn(sentry, up) != drawn(sentry, down), "{form:?}");
+    }
 }
 
 #[test]

@@ -348,7 +348,6 @@ impl Duels {
         let answers = |line: &str, said: String| State { mode: Mode::Answer, answer: Some(said), ..shown(line) };
         match meant {
             Spoken::Command(line) if !app.settings().duel.voice_confirm => {
-                self.spot.open = Some(shown(&line));
                 self.spot_make(app, &line, false, Some(heard.to_string()));
             }
             Spoken::Command(line) => {

@@ -129,6 +129,7 @@ fn a_move_is_made_at_once_where_nothing_is_to_confirm() {
     let st = t.duel().spot.open.clone().expect("the box says why");
     assert!(st.problem.is_some(), "{st:?}");
     assert_eq!(st.heard.as_deref(), Some("attack monster one with monster two"));
+    assert!(!st.text.is_empty(), "the line stands to be put right: {st:?}");
 }
 
 #[test]

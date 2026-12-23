@@ -386,3 +386,25 @@ fn a_line_longer_than_its_room_shows_its_end() {
     }
     assert_eq!(dark(&t, right, right + 20) + dark(&t, left - 20, left), 0);
 }
+
+/// A record is not a table to type at: over a replay no key, no press and no letter opens the box.
+#[test]
+fn nothing_opens_it_over_a_replay() {
+    let mut t = Table::desk();
+    t.key("slash");
+    assert_eq!(mode(&t), Some(Mode::Typing));
+    t.key("escape");
+    t.duels(|d, _| {
+        let game = d.game.clone().expect("a duel");
+        assert!(d.open_game("The one in play", &game));
+    });
+    for key in ["slash", "ctrl l", "m", "q"] {
+        t.key(key);
+        assert_eq!(mode(&t), None, "{key}");
+    }
+    t.duels(|d, _| d.open_spotlight("draw", Mode::Typing));
+    assert_eq!(mode(&t), None);
+    t.duels(|d, _| d.close_replay());
+    t.key("slash");
+    assert_eq!(mode(&t), Some(Mode::Typing), "and at the table again it does");
+}

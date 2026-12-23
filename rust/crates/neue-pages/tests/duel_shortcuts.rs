@@ -13,7 +13,7 @@ use common::table::{Table, lane_case};
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{ChainAdd, DuelAction, Place, Zone};
 use neue_core::duel::effects::fx_codec::FxCodec;
-use neue_core::duel::effects::fx_engine::Decision;
+use neue_core::duel::effects::fx_engine::{Decision, FxSource};
 use neue_core::duel::effects::fx_library::{self, FxReview};
 use neue_core::duel::effects::fx_samples::{self, uid};
 use neue_core::duel::shortcuts::{NO_SHORTCUTS, Shortcuts};
@@ -334,6 +334,23 @@ fn over_a_replay_no_shortcut_is_used() {
     assert!(t.duel().choosing().is_none());
     t.key("u");
     assert!(t.duel().choosing().is_none() && t.entries() == was);
+    assert!(t.duel().shortcuts().is_none(), "nothing written is offered of a record");
+    assert!(t.duel().options(uid::HERALD).is_empty());
+    t.duels(|d, _| d.close_replay());
+    assert!(!t.duel().options(uid::HERALD).is_empty(), "and the duel's are there again");
+}
+
+#[test]
+fn a_use_asked_for_here_is_not_made_on_a_table_another_app_joined() {
+    let mut t = called(false, "call");
+    pick(&mut t, &[uid::VELL_HAND]);
+    t.key("enter");
+    assert!(matches!(asked(&t), Decision::Zone { .. }));
+    let was = (t.entries(), t.log());
+    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Role::Host));
+    t.window.hands.lay_out();
+    t.key("3");
+    assert_eq!((t.note().as_str(), t.entries(), t.log()), (NO_SHORTCUTS, was.0, was.1));
 }
 
 #[test]
@@ -383,6 +400,52 @@ fn a_press_on_the_table_answers_and_nothing_there_is_moved() {
     assert_eq!((t.entries(), t.log()), was);
     assert!(matches!(asked(&t), Decision::Cards(_)));
     assert!(t.duel().spot.open.is_none());
+}
+
+/// How dark the darkest point of a candidate's card is, its name and place under it left out.
+fn face_of(t: &Table, card: i32) -> u8 {
+    let Decision::Cards(q) = asked(t) else { panic!("{:?}", asked(t)) };
+    let at = q.among.iter().position(|u| *u == card).expect("a candidate");
+    let cell = t.window.hands.page.press_at(&format!("duel:shortcut:pick:{at}")).expect("its cell");
+    let [l, top, r, _] = cell.map(|v| v.round() as i32);
+    t.window.darkest_of([l, top, r, top + 70])
+}
+
+#[test]
+fn a_card_that_can_no_longer_be_picked_is_faint_and_one_picked_is_not() {
+    let mut t = called(true, "rally");
+    let (first, second, third) = (uid::VELL_HAND, uid::ECHO_HAND, uid::VELL_GY);
+    let whole = [first, second, third].map(|u| face_of(&t, u));
+    assert!(whole.iter().all(|dark| *dark < 60), "{whole:?}");
+    pick(&mut t, &[first]);
+    assert!([first, second, third].iter().all(|u| face_of(&t, *u) < 60), "one more may be picked");
+    pick(&mut t, &[second]);
+    assert!(face_of(&t, first) < 60 && face_of(&t, second) < 60, "what is picked stands");
+    assert!(face_of(&t, third) > 100, "no more may: {}", face_of(&t, third));
+    // One let go, and it is offered again.
+    pick(&mut t, &[first]);
+    assert!(face_of(&t, third) < 60);
+}
+
+#[test]
+fn the_row_enter_takes_is_never_one_the_rules_refuse() {
+    let mut t = desk(true);
+    t.duels(|d, app| assert!(d.use_shortcut(app, uid::HERALD, Some("call"))));
+    pick(&mut t, &[uid::VELL_HAND]);
+    t.key("enter");
+    t.key("3");
+    t.duels(|d, app| d.use_shortcut(app, uid::HERALD, None));
+    t.window.hands.lay_out();
+    let legal: Vec<bool> = t.duel().options(uid::HERALD).iter().map(|o| o.legal).collect();
+    assert_eq!(legal, [false, true, true], "used once in this turn already");
+    let set = t.window.set();
+    for (row, how) in [("Call", "tq"), ("Rally", "tm"), ("Sweep", "t")] {
+        let set: Vec<&str> = set.iter().filter_map(|w| w.split_once(' ')).filter(|w| w.1 == row).map(|w| w.0).collect();
+        assert_eq!(set, [how], "{row}: quiet, medium where Enter takes it, plain");
+    }
+    t.key("enter");
+    let Decision::Cards(q) = asked(&t) else { panic!("{:?}", asked(&t)) };
+    assert_eq!(q.max, 2, "Rally's");
 }
 
 #[test]
@@ -495,6 +558,72 @@ fn what_is_typed_answers_and_what_matches_nothing_says_so() {
 }
 
 #[test]
+fn a_zone_answers_only_where_a_zone_is_asked_for() {
+    // One card is asked for: a zone's number is no card's.
+    let mut t = called(true, "call");
+    let cards = asked(&t);
+    assert!(!t.duels(|d, app| d.place_in(app, 0)));
+    assert!(asked(&t) == cards && picked(&t).is_empty());
+    pick(&mut t, &[uid::VELL_HAND]);
+    t.key("enter");
+    let Decision::Zone { among, .. } = asked(&t) else { panic!("{:?}", asked(&t)) };
+    let was = t.entries();
+    assert!(!t.duels(|d, app| d.place_in(app, among.len())), "nor a zone there is not");
+    assert!(matches!(asked(&t), Decision::Zone { .. }) && t.entries() == was);
+    assert!(t.duels(|d, app| d.place_in(app, 0)));
+    assert!(t.duel().choosing().is_none());
+}
+
+#[test]
+fn a_letter_is_the_positions_where_one_is_asked_and_else_the_fields() {
+    for letter in ["a", "d", "e"] {
+        let mut t = called(true, "call");
+        t.key(letter);
+        assert_eq!(t.duel().choosing().expect("asks").typed.as_deref(), Some(letter));
+        assert_eq!(t.duel().choosing().expect("asks").position, None);
+    }
+    let mut t = called(true, "call");
+    pick(&mut t, &[uid::VELL_HAND]);
+    t.key("enter");
+    t.key("d");
+    let c = t.duel().choosing().map(|c| (c.position, c.typed.clone()));
+    assert_eq!(c, Some((Some(CardPosition::FaceUpDef), None)));
+}
+
+#[test]
+fn up_and_down_walk_the_rows_to_their_ends() {
+    let mut t = desk(true);
+    t.duels(|d, app| d.use_shortcut(app, uid::HERALD, None));
+    t.window.hands.lay_out();
+    let mut walked = Vec::new();
+    for key in ["down", "down", "down", "up", "up", "up"] {
+        t.key(key);
+        walked.push(t.duel().choosing().expect("asks").cursor);
+    }
+    assert_eq!(walked, [1, 2, 2, 1, 0, 0]);
+    t.key("down");
+    t.key("enter");
+    let Decision::Cards(q) = asked(&t) else { panic!("{:?}", asked(&t)) };
+    assert_eq!(q.max, 2, "the second row is Rally's");
+}
+
+#[test]
+fn a_waiting_triggers_question_is_still_whose_it_is_with_its_card_unnamed() {
+    let mut t = desk(false);
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    let to = Place::Zone(Zone { seat: 1, kind: ZoneKind::Monster, index: 2 });
+    let hidden = uid::SENTRY_GY + 2;
+    t.duels(|d, app| shortcut::face_down(app, d, hidden, to));
+    let of = |uid: i32| FxSource { uid, effect: "draw".into(), label: "Draw".into() };
+    for (card, named) in [(uid::ECHO_HAND, true), (hidden, false)] {
+        let asks = Decision::YesNo { why: "Use Gatekeeper Echo?".into(), effect: Some(of(card)), by: Some(1) };
+        let told = t.duels(|d, app| d.told(app, &asks, 0));
+        let Decision::YesNo { why, by, .. } = told else { panic!("{told:?}") };
+        assert_eq!((why.contains("Echo"), by), (named, Some(1)), "{why}: Use or Skip, not Yes or No");
+    }
+}
+
+#[test]
 fn which_and_yes_or_no_are_answered_in_words() {
     let mut t = desk(true);
     t.duels(|d, app| d.use_shortcut(app, uid::HERALD, None));
@@ -556,8 +685,9 @@ fn waiting() -> Table {
 #[test]
 fn a_written_chain_is_resolved_by_hand_or_as_it_is_written() {
     // Asked both ways: the key, then Enter, a press, U, a press, Esc and another key.
-    let ends: [(&str, bool, bool); 6] = [
+    let ends: [(&str, bool, bool); 7] = [
         ("enter", true, false),
+        ("shift q", true, false),
         ("duel:resolve:hand", true, false),
         ("u", false, true),
         ("duel:resolve:shortcut", false, true),
@@ -661,6 +791,27 @@ fn effects_are_read_from_the_folder_and_what_is_played_is_marked_there() {
     assert!(!marks().contains(&fx_samples::HERALD.to_string()), "{}", marks());
     t.key("ctrl y");
     assert!(marks().contains(&fx_samples::HERALD.to_string()));
+}
+
+#[test]
+fn effects_read_again_for_another_pool_are_the_tables_at_once() {
+    let mut t = from_the_folder(|t| std::fs::remove_dir_all(folder(t)).expect("removed"));
+    assert!(t.duel().shortcuts().is_none() && t.duel().options(uid::HERALD).is_empty());
+    // The pool come in while the page is away: what is written is read against it, and the table, which has not moved, has it.
+    let back = |t: &mut Table| {
+        t.window.hands.app.builder.cards = CardIndex::build(fx_samples::cards());
+        t.window.go(PageId::Decks);
+        t.window.go(PageId::Duel);
+        t.window.hands.wait(600);
+        t.window.hands.lay_out();
+    };
+    with_a_library(&mut t);
+    back(&mut t);
+    assert_eq!(t.duel().options(uid::HERALD).len(), 3);
+    // One taken away again is offered no more, on the same table.
+    std::fs::remove_file(folder(&t).join(format!("{}.json", fx_samples::HERALD))).expect("removed");
+    back(&mut t);
+    assert!(t.duel().shortcuts().is_some() && t.duel().options(uid::HERALD).is_empty());
 }
 
 #[test]

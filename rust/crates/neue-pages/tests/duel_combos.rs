@@ -391,6 +391,27 @@ fn over_a_replay_with_no_duel_behind_it_the_builders_deck_shows_its_combos() {
 }
 
 #[test]
+fn a_combo_is_played_by_the_seat_it_was_run_for() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let mut header = of_the_deck(&t, 41);
+    header.seats[1].deck_id = Some(DECK.into());
+    t.duels(|d, app| {
+        d.start(app, &header);
+        d.act(app, &[DuelAction::EndTurn], Some(0));
+        d.swap(app);
+    });
+    keep(&t, &[], &["draw", "draw"]);
+    let hands = [t.hand(0), t.hand(1)];
+    let had = t.entries();
+    run(&mut t);
+    t.pass(5000);
+    assert_eq!((t.hand(0), t.hand(1).len()), (hands[0].clone(), hands[1].len() + 2), "{}", t.note());
+    let duel = t.duel();
+    let made = &duel.game.as_ref().expect("a duel").entries[had..];
+    assert!(made.len() == 2 && made.iter().all(|e| e.seat == Some(1)), "{made:?}");
+}
+
+#[test]
 fn the_table_draws_or_does_not_as_the_dialog_says() {
     let mut t = desk();
     open(&mut t);
