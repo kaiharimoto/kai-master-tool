@@ -28,6 +28,7 @@ use crate::shell::{App, Bar, Command, Drawn, Menu, Page, PageId, Room};
 mod around;
 mod bar;
 mod chrome;
+pub mod dice;
 pub mod duels;
 mod focus;
 mod glide;
@@ -46,6 +47,7 @@ pub mod store;
 mod table;
 mod wiring;
 
+use dice::Dice;
 use duels::{Drawer, Duels};
 use glide::Glides;
 use hands::{Hands, Who};
@@ -54,7 +56,6 @@ use table::{Layers, View};
 
 /// What is asked for and is not in this version yet, as the note says it.
 const COMBOS: &str = "Combos";
-const DICE: &str = "Dice and coins on the table";
 const SHORTCUTS: &str = "The Shortcut window";
 const REPLAYS: &str = "Replays";
 const SOLVING: &str = "Solving a turn";
@@ -73,6 +74,7 @@ const ASK_TEST: &str = "test";
 pub(super) struct Duel {
     hands: Hands,
     glides: RefCell<Glides>,
+    dice: RefCell<Dice>,
     log: RefCell<log::Kept>,
     /// The field being written.
     writing: Option<Writing>,
@@ -86,8 +88,8 @@ pub(super) struct Duel {
     at: Option<(f32, f32)>,
     /// How far the clock the page is given is ahead of the wall's.
     ahead: Option<i64>,
-    /// How far the log went when it was last laid out.
-    ended: Option<i32>,
+    /// How many lines the log had when it was last laid out.
+    read: Option<i32>,
     /// The seat whose life points' pad was open last.
     pad: Option<i32>,
     /// The duel last drawn: another is dealt, never slid into place.
@@ -120,7 +122,16 @@ impl Duel {
         let [left, top, right, bottom] = drawn.placed.whole(TABLE)?;
         let d = drawn.density;
         let size = ((right - left) / d, (bottom - top) / d);
-        Scene::of(app, duels, size, (left as i32, top as i32), d, self.riffle(app, duels))
+        self.laid(app, duels, size, (left as i32, top as i32), d)
+    }
+
+    /// The table laid out `size` dp big, with the dice lying out on it.
+    fn laid(&self, app: &App, duels: &Duels, size: (f32, f32), at: (i32, i32), density: f32) -> Option<Scene> {
+        let mut scene = Scene::of(app, duels, size, at, density, self.riffle(app, duels))?;
+        let mut dice = self.dice.borrow_mut();
+        dice.see(&scene.state);
+        scene.out = dice.out(&scene.stage);
+        Some(scene)
     }
 
     fn view<'a>(&'a self, kit: &'a Kit, app: &'a App, duels: &'a Duels, scene: &'a Scene) -> View<'a> {
@@ -131,6 +142,7 @@ impl Duel {
             scene,
             hands: &self.hands,
             glides: &self.glides,
+            dice: &self.dice,
             writing: self.writing.as_ref(),
             conceding: self.conceding,
             battle_let_go: self.battle_let_go,
@@ -142,7 +154,7 @@ impl Duel {
     fn play_area(&self, kit: &Kit, app: &App, duels: &Duels, at: (i32, i32), size: (i32, i32)) -> Option<Node> {
         let d = kit.density;
         let dp = (size.0 as f32 / d, size.1 as f32 / d);
-        let scene = Scene::of(app, duels, dp, at, d, self.riffle(app, duels))?;
+        let scene = self.laid(app, duels, dp, at, d)?;
         duels.layout.replace(Some(scene.layout.clone()));
         let view = self.view(kit, app, duels, &scene);
         let mut layers = Layers::new(kit);
@@ -190,8 +202,9 @@ impl Duel {
         if self.dealt != dealt {
             self.dealt = dealt;
             self.glides.get_mut().forget();
+            self.dice.get_mut().forget();
             self.battle_let_go = None;
-            self.ended = None;
+            self.read = None;
         }
         if self.pad != duels.lp_pad {
             self.pad = duels.lp_pad;
@@ -215,9 +228,17 @@ impl Duel {
             let duels = app.held::<Duels>().filter(|d| d.spot.open.is_none())?;
             let scene = self.scene(app, duels, drawn)?;
             let (x, y) = scene.point(at.0, at.1);
-            let frame = scene.frame(duels.hovered?).filter(|_| scene.covers(x, y))?;
-            let words = table::caption(app, duels, &scene, frame)?;
-            let (seen, d) = (scene::seen_box(frame), scene.density);
+            // The dice lie over the cards.
+            let piece = scene.piece_words(duels, (x, y)).filter(|_| scene.covers(x, y));
+            let emphasis = piece.is_none();
+            let (name, seen, words) = if let Some(piece) = piece {
+                piece
+            } else {
+                let frame = scene.frame(duels.hovered?).filter(|_| scene.covers(x, y))?;
+                let words = table::caption(app, duels, &scene, frame)?;
+                (format!("duel:card:{}", frame.uid), scene::seen_box(frame), words)
+            };
+            let d = scene.density;
             let bounds = CursorBox {
                 x: scene.at.0 as f32 + seen.left * d,
                 y: scene.at.1 as f32 + seen.top * d,
@@ -225,8 +246,7 @@ impl Duel {
                 h: seen.height * d,
             };
             let target =
-                CursorTarget { caption: Some(words), emphasis: true, ..CursorTarget::new(CursorMode::Pointer, bounds) };
-            let name = format!("duel:card:{}", frame.uid);
+                CursorTarget { caption: Some(words), emphasis, ..CursorTarget::new(CursorMode::Pointer, bounds) };
             cursor::caption(app.desk.caption.as_ref(), (&name, Some(&target)), None, at, drawn.density)
         });
         let changed = next != app.desk.caption;
@@ -266,8 +286,14 @@ impl Duel {
         let card = drawn.placed.hit(picks::ORDER_CARD, at.0, at.1);
         let card = card.and_then(|name| name.strip_prefix(picks::ORDER_CARD)?.parse().ok());
         self.on_table(app, |page, app, duels| {
-            let Some(scene) = page.scene(app, duels, drawn) else { return };
+            let Some(mut scene) = page.scene(app, duels, drawn) else { return };
             let (x, y) = scene.point(at.0, at.1);
+            // A die clicked and waiting on a second click is thrown first, unless this is it: then the table is another.
+            if page.hands.thrown_again(app, duels, &scene, (x, y), time)
+                && let Some(now) = page.scene(app, duels, drawn)
+            {
+                scene = now;
+            }
             if let Some(card) = card.filter(|_| duels.ordering.is_some()) {
                 if !secondary {
                     page.hands.slide_from(who, card, x);
@@ -309,8 +335,9 @@ impl Duel {
 
     /// Time went by: a press held long enough, the cards on their way, and what stands on the table only for a moment.
     fn tick(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
-        let moving = self.glides.borrow().moving();
+        let moving = self.glides.borrow().moving() || self.dice.borrow().moving();
         self.glides.get_mut().step(time);
+        self.dice.get_mut().step(time);
         self.on_table(app, |page, app, duels| {
             let ripe = page.scene(app, duels, drawn).is_some_and(|scene| page.hands.ripen(app, duels, &scene, time));
             moving | ripe | duels.moments()
@@ -445,9 +472,7 @@ impl Duel {
             spotlight::AWAY | spotlight::SHUT => duels.close_spotlight(),
             spotlight::FIELD => {}
             _ => {
-                if let Some(seat) = name.strip_prefix(around::THROW).and_then(|n| n.parse().ok()) {
-                    duels.throw_dice(app, seat);
-                } else if let Some(tab) = name.strip_prefix(around::TAB) {
+                if let Some(tab) = name.strip_prefix(around::TAB) {
                     self.log_tab = tab == "1";
                 } else if let Some(at) = name.strip_prefix(spotlight::ROW).and_then(|n| n.parse().ok()) {
                     duels.spot_choose(app, at);
@@ -620,7 +645,7 @@ impl Page for Duel {
         if !self.on || app.held::<Duels>().is_none() {
             return false;
         }
-        let mut changed = log::follow(app, drawn, &mut self.ended);
+        let mut changed = log::follow(app, drawn, &mut self.read);
         changed |= self.on_table(app, |page, app, duels| {
             let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));
             let now = shape.map(|shape| (duels.turn(), shape));
@@ -646,7 +671,7 @@ impl Page for Duel {
 
     fn wakes(&self, app: &App) -> Option<i64> {
         let duels = app.held::<Duels>().filter(|_| self.on)?;
-        let moving = self.glides.borrow().moving().then_some(i64::MIN);
+        let moving = (self.glides.borrow().moving() || self.dice.borrow().moving()).then_some(i64::MIN);
         let moment = duels.next_moment().map(|at| self.ahead.map_or(i64::MIN, |ahead| at + ahead));
         moving.into_iter().chain(moment).chain(self.hands.due()).min()
     }
@@ -717,5 +742,6 @@ impl Page for Duel {
         });
         app.desk.caption = None;
         self.glides.get_mut().forget();
+        self.dice.get_mut().forget();
     }
 }

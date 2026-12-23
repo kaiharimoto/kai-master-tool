@@ -33,8 +33,10 @@ const INSERT: &str = "duel:log:insert";
 const COMBO: &str = "duel:log:combo";
 const CLEAR: &str = "duel:log:clear";
 const COMBOS: &str = "duel:combos";
-/// A log read within this many lines of its end follows it.
-const FOLLOWS: i32 = 3;
+/// A log with no more lines than this out of sight below follows its end.
+const FOLLOWS: usize = 3;
+/// Each line of it, by its place.
+const ROW: &str = "duel:log:row:";
 
 /// One entry in words, and whether the table took it (`LogRead`).
 #[derive(Debug, Clone)]
@@ -125,15 +127,44 @@ pub(super) enum Line {
     Said(String),
 }
 
+/// The lines of throws still in the air, and what each says until it lands: that it was thrown, never what it will read.
+fn in_the_air(v: &View<'_>, game: &DuelGame) -> Vec<(usize, String)> {
+    let dice = v.dice.borrow();
+    let last = |thrown: &dyn Fn(&DuelAction) -> bool| game.played().iter().rposition(|e| thrown(&e.action));
+    let mut out = Vec::new();
+    for seat in 0..2 {
+        let name = words::seat_name(&game.state, seat);
+        if dice.rolling(seat) {
+            let roll = last(&|a| matches!(a, DuelAction::OpeningRoll(r) if r.seat == seat));
+            out.extend(roll.map(|i| (i, format!("{name} throws the dice\u{2026}"))));
+        }
+        if dice.tossed(seat, false) {
+            let one = last(&|a| matches!(a, DuelAction::Dice(d) if d.seat == seat));
+            out.extend(one.map(|i| (i, format!("{name} rolls a die\u{2026}"))));
+        }
+        if dice.tossed(seat, true) {
+            let coin = last(&|a| matches!(a, DuelAction::Coin(c) if c.seat == seat));
+            out.extend(coin.map(|i| (i, format!("{name} tosses a coin\u{2026}"))));
+        }
+    }
+    out
+}
+
 /// `logLines`: the log as it is read from the bottom seat.
 pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
     let Some(game) = &v.duels.game else { return Vec::new() };
     let reads = v.log.borrow_mut().reads(v.app, v.duels, game, viewer);
     let opening = format!("Turn {}", game.header.start.as_ref().map_or(1, |s| s.turn));
+    let in_air = in_the_air(v, game);
     let mut out = Vec::new();
     for (i, (e, r)) in game.entries.iter().zip(reads).enumerate().skip(game.floor) {
         if i == game.floor {
             out.push(Line::Turn(opening.clone()));
+        }
+        if let Some((_, words)) = in_air.iter().find(|(at, _)| *at == i) {
+            let mine = e.seat == Some(v.duels.bottom);
+            out.push(Line::Done { text: words.clone(), mine, struck: false, entry: i32::try_from(i).ok() });
+            continue;
         }
         out.push(match &e.action {
             DuelAction::Chat(_) => Line::Said(r.text),
@@ -173,7 +204,9 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
     let mut inside = vec![head];
     inside.extend(turn_tally(v, viewer));
-    let rows = lines(v, viewer).iter().map(|line| row(v, line)).collect();
+    let named = |(i, line): (usize, &Line)| row(v, line).outside(vec![Modifier::Named(format!("{ROW}{i}"))]);
+    let rows: Vec<Node> = lines(v, viewer).iter().enumerate().map(named).collect();
+    v.duels.log_lines.set(i32::try_from(rows.len()).unwrap_or(i32::MAX));
     let list = Node::column(0, Bias::START, rows).outside(vec![
         Modifier::Named(LIST.into()),
         Modifier::FillMaxWidth,
@@ -283,19 +316,23 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
     *writing = Writing::new(SAY, &duels.chat, false);
 }
 
-/// After the log is laid out again: a reader at its end goes on being there. Whether the list moved.
-pub(super) fn follow(app: &mut App, drawn: &Drawn<'_>, ended: &mut Option<i32>) -> bool {
+/// After the log is laid out again: where lines have come since, a reader who still sees one of its last few goes on to its
+/// end. More of them at once than that, or a log opened with more than it shows, stay where they are. Whether the list moved.
+pub(super) fn follow(app: &mut App, drawn: &Drawn<'_>, read: &mut Option<i32>) -> bool {
     let Some((at, most)) = drawn.placed.scroll(LIST) else {
-        *ended = None;
+        *read = None;
         app.scrolls.remove(LIST);
         return false;
     };
-    let line = (24.0 * drawn.density) as i32;
-    let (grew, seen) = ended.map_or((false, false), |was| (was < most, at >= was - FOLLOWS * line));
-    *ended = Some(most);
-    if grew && seen && at < most {
-        app.scrolls.insert(LIST.into(), most as f32);
-        return true;
+    let lines = app.held::<Duels>().map_or(0, |d| d.log_lines.get());
+    if read.replace(lines) == Some(lines) {
+        return false;
     }
-    false
+    let rows = drawn.placed.targets(ROW);
+    let below = rows.iter().rev().take_while(|(_, [_, top, _, foot])| foot <= top).count();
+    if below > FOLLOWS || at >= most {
+        return false;
+    }
+    app.scrolls.insert(LIST.into(), most as f32);
+    true
 }

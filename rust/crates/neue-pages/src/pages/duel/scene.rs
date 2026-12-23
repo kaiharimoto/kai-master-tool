@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{Place, Zone};
+use neue_core::duel::dice::stage::DiceStage;
 use neue_core::duel::drop::{DeckPart, DropSpot};
 use neue_core::duel::seats::DuelSeats;
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
@@ -15,6 +16,7 @@ use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, solve};
 use neue_core::layout::form_factor::FormFactor;
 use neue_core::layout::slot::Slot;
 
+use super::dice::Out;
 use super::duels::Duels;
 use crate::builder::Form;
 use crate::shell::App;
@@ -57,6 +59,9 @@ pub(super) struct Scene {
     /// The table's corner, in the window's pixels, and how many of them a dp is.
     pub at: (i32, i32),
     pub density: f32,
+    /// The table the dice are thrown on, and those lying out on it.
+    pub stage: DiceStage,
+    pub out: Vec<Out>,
 }
 
 /// One person plays both seats at this table: both hands face-up, and nobody else at the other seat.
@@ -120,7 +125,8 @@ impl Scene {
             let n = state.seat(seat).ok()?.pile(kind).len();
             Some(strip_ground(&layout, n))
         });
-        Some(Scene { layout, state, frames, ground, viewers, both: plays_both(app), at, density })
+        let (dice_table, both) = (DiceStage::new(&layout), plays_both(app));
+        Some(Scene { layout, state, frames, ground, viewers, both, at, density, stage: dice_table, out: Vec::new() })
     }
 
     /// A point of the window as a point of the table.

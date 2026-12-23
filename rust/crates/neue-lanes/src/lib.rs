@@ -161,6 +161,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
+    LaneRunner { name: "clear-of", at_least: 1, answer: |i| effects::packed(duel_dice::clear_of(i)) },
     LaneRunner { name: "command-help", at_least: 98, answer: frame::command_help },
     LaneRunner { name: "course-guard", at_least: 1270, answer: course::course_guard },
     LaneRunner { name: "course-kept", at_least: 322, answer: course::course_kept },

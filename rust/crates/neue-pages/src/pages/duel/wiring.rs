@@ -131,9 +131,11 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
             duels.select_focused(app);
         }
         DeskAction::DuelRoll => {
-            duels.throw_dice(app, bottom);
+            duels.throw_dice(app, bottom, None);
         }
-        DeskAction::DuelStow => duels.later = Some(super::DICE),
+        DeskAction::DuelStow => {
+            duels.stow_chance(app, duels.bottom, None);
+        }
         DeskAction::DuelShortcut => duels.later = Some(super::SHORTCUTS),
         DeskAction::DuelSolve => duels.later = Some(super::SOLVING),
         DeskAction::DuelVoice => duels.later = Some(super::SPEAKING),

@@ -97,17 +97,6 @@ fn a_roll_is_thrown_by_each_seat_and_its_winner_chooses() {
     assert!(!t.window.mentions("Opening roll"), "the panel goes with the choice");
 }
 
-#[test]
-fn a_throw_pressed_is_two_dice() {
-    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
-    let mut dealt = header(&t.window);
-    dealt.opening_roll = true;
-    t.duels(|d, app| d.start(app, &dealt));
-    t.click("duel:opening:throw:0");
-    let dice = t.state().opening.clone().expect("a roll").dice[0].clone();
-    assert!(dice.len() == 2 && dice.iter().all(|d| (1..=6).contains(d)), "{dice:?}");
-}
-
 // ---- what is kept
 
 #[test]
@@ -233,6 +222,25 @@ fn the_log_says_each_move_and_follows_the_last() {
     t.key("d");
     assert_eq!(t.hand(0).len(), cards + 1);
     assert!(t.window.says(&first), "and a move made since does not take the reader away");
+}
+
+#[test]
+fn a_log_told_a_few_lines_at_once_goes_on_to_the_last_and_told_many_stays_where_it_was() {
+    let told = |lines: i32| {
+        let mut t = Table::desk();
+        for i in 0..40 {
+            t.duels(|d, app| d.say(app, &format!("line {i}")));
+        }
+        assert!(t.window.mentions("line 39"));
+        t.duels(|d, app| {
+            for i in 40..40 + lines {
+                d.say(app, &format!("line {i}"));
+            }
+        });
+        t.window.mentions(&format!("line {}", 39 + lines))
+    };
+    assert!(told(3));
+    assert!(!told(4));
 }
 
 #[test]

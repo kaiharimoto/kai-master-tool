@@ -58,7 +58,7 @@ pub(super) fn border(kit: &Kit, width: f32, colour: Color) -> Modifier {
 }
 
 /// A block of one colour behind what stands on a card.
-fn block(colour: Color) -> Modifier {
+pub(super) fn block(colour: Color) -> Modifier {
     Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
         let mut paint = Paint::default();
         paint.set_color(colour);

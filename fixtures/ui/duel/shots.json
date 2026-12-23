@@ -42,5 +42,19 @@
   {"name": "spot-answer", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-spot-state=answer"]},
   {"name": "spot-attack", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-spot=attack"]},
   {"name": "spot-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-spot=s_h1_m1", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
-  {"name": "spot-phone-empty", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-spot=true", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+  {"name": "spot-phone-empty", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-spot=true", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "dice-rest", "args": ["--page=duel", "--duel=two", "--duel-dice=rest"]},
+  {"name": "dice-held", "args": ["--page=duel", "--duel=two", "--duel-dice=held"]},
+  {"name": "dice-flying", "args": ["--page=duel", "--duel=two", "--duel-dice=flying", "--duel-dice-frames=10", "--frames=4"]},
+  {"name": "dice-settled", "args": ["--page=duel", "--duel=two", "--duel-dice=settled", "--theme=ink"]},
+  {"name": "dice-choose", "args": ["--page=duel", "--duel=two", "--duel-dice=choose"]},
+  {"name": "dice-over", "args": ["--page=duel", "--duel=two", "--duel-dice=over"]},
+  {"name": "dice-phone", "args": ["--page=duel", "--duel=two", "--duel-dice=rest", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "chance-landed", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=landed"]},
+  {"name": "chance-dark", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=landed", "--theme=ink"]},
+  {"name": "chance-flying", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=flying", "--duel-dice-frames=20", "--frames=4"]},
+  {"name": "chance-far", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=far"]},
+  {"name": "chance-home", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=home"]},
+  {"name": "chance-carried", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=carried"]},
+  {"name": "chance-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=landed", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
 ]

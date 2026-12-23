@@ -15,6 +15,7 @@ use std::path::Path;
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
     // R7.3d, the dice and the coin.
+    ("layout/clear_of.rs", "clear_of"),
     ("duel/dice/faces.rs", "faces"),
     ("duel/dice/math.rs", "V3"),
     ("duel/dice/math.rs", "Quat"),

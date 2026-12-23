@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.duel.dice.Quat
 import com.kaiharimoto.mastertool.core.duel.dice.Toss
 import com.kaiharimoto.mastertool.core.duel.dice.TossRuns
 import com.kaiharimoto.mastertool.core.duel.dice.V3
+import com.kaiharimoto.mastertool.core.layout.ClearOf
 import com.kaiharimoto.mastertool.core.layout.DuelLayouter
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.layout.Slot
@@ -25,7 +26,7 @@ import kotlinx.serialization.json.put
  * place; a float (the table's own numbers) is written as Kotlin writes it. An answer is words with spaces between.
  */
 internal object ParityDuelDice {
-    fun lanes(): List<ParityLane> = listOf(dice(), faces(), stage(), toss())
+    fun lanes(): List<ParityLane> = listOf(dice(), faces(), stage(), toss(), clear())
 
     // ---- the words both sides read ----------------------------------------------------------------------------------
 
@@ -292,6 +293,40 @@ internal object ParityDuelDice {
                 )),
                 kept("throws asked again", listOf(0, 1, 0, 1, 2, 3, 0, 4, 0, 1, 5, 6, 7, 8, 2, 2, 3, 0, 1)),
             ) + ParityStir.made("duel-toss", 4) { i, r -> listOf(lets("random throws $i", List(10) { let(r) }), kept("random asks $i", List(24) { r.below(9) })) },
+        )
+    }
+
+    // ---- clear-of ---------------------------------------------------------------------------------------------------
+
+    private class Wanted(val want: Slot, val avoid: List<Slot>, val within: Slot, val gap: Float = 8f, val step: Float = 8f) {
+        val words get() = (listOf(want, within) + avoid).joinToString(" ") { rect(it) } + " $gap $step"
+    }
+
+    private fun placed(name: String, all: List<Wanted>): ParityCase = one(name, "clear", all.map { it.words }) { i ->
+        with(all[i]) { rect(ClearOf.place(want, avoid, within, gap, step)) + " " + avoid.joinToString("") { if (ClearOf.overlaps(want, it)) "1" else "0" } }
+    }
+
+    private fun clear(): ParityLane {
+        val table = Slot(4f, 4f, 900f, 600f)
+        val panel = Slot(300f, 240f, 300f, 120f)
+        fun box(l: Int, t: Int, w: Int = 40, h: Int = 40) = Slot(l.toFloat(), t.toFloat(), w.toFloat(), h.toFloat())
+        return ParityLane(
+            "clear-of",
+            "ClearOf.place and overlaps",
+            listOf(
+                placed("a panel among dice", listOf(
+                    Wanted(panel, emptyList(), table), Wanted(panel, listOf(box(100, 100)), table), Wanted(panel, listOf(box(320, 340)), table), Wanted(panel, listOf(box(320, 210)), table),
+                    Wanted(panel, listOf(box(320, 340), box(320, 210)), table), Wanted(panel, listOf(box(592, 240)), table), Wanted(panel, listOf(box(600, 240)), table), Wanted(panel, listOf(box(608, 240)), table),
+                    Wanted(panel, listOf(box(260, 0, 40, 600)), table), Wanted(panel, listOf(box(440, 0, 20, 700)), table), Wanted(panel, listOf(box(0, 0, 900, 600)), table), Wanted(panel, listOf(box(0, 290, 900, 20)), table),
+                    Wanted(panel, listOf(box(440, 290, 20, 20)), Slot(290f, 236f, 320f, 130f)), Wanted(Slot(-50f, 240f, 300f, 120f), listOf(box(0, 250)), table),
+                    Wanted(panel, listOf(box(320, 340)), table, gap = 0f), Wanted(panel, listOf(box(320, 340)), table, gap = 20.5f, step = 3f), Wanted(panel, listOf(box(320, 340)), Slot(4f, 4f, 0f, 0f)),
+                )),
+            ) + ParityStir.made("clear-of", 4) { i, r ->
+                fun any(most: Int) = r.between(0, most * 8) / 8f
+                listOf(placed("random windows $i", List(12) {
+                    Wanted(Slot(any(700), any(500), 40f + any(300), 40f + any(150)), List(1 + r.below(5)) { Slot(any(880), any(580), 1f + any(90), 1f + any(90)) }, table, any(16), 2f + any(14))
+                }))
+            },
         )
     }
 }

@@ -22,6 +22,7 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Turned, meas
 use skia_safe::textlayout::TextAlign;
 
 use super::chrome::{self, over};
+use super::dice::{self, Dice};
 use super::duels::{Duels, Pool};
 use super::glide::{Drawn, Glides};
 use super::hands::Hands;
@@ -57,6 +58,7 @@ pub(super) struct View<'a> {
     pub scene: &'a Scene,
     pub hands: &'a Hands,
     pub glides: &'a RefCell<Glides>,
+    pub dice: &'a RefCell<Dice>,
     /// The field being written.
     pub writing: Option<&'a Writing>,
     /// Concede has been pressed and is asked about.
@@ -216,17 +218,18 @@ pub(super) fn draw(v: &View<'_>, out: &mut Layers<'_>) {
     if let Some(seat) = v.duels.lp_pad {
         chrome::lp_pad(v, out, seat);
     }
+    dice::draw(v, out);
     spotlight::dim(v, out);
 }
 
 /// A box of a slot's size, what is in it in its middle.
-fn boxed(kit: &Kit, slot: Slot, inside: Vec<Node>) -> Node {
+pub(super) fn boxed(kit: &Kit, slot: Slot, inside: Vec<Node>) -> Node {
     Node::stack((Bias::CENTER, Bias::CENTER), inside)
         .outside(vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height))])
 }
 
 /// A word held over the table, `across` and `down` dp of room round it.
-fn tagged(kit: &Kit, words: &str, quiet: bool, across: f32, down: f32) -> Node {
+pub(super) fn tagged(kit: &Kit, words: &str, quiet: bool, across: f32, down: f32) -> Node {
     let (x, y) = (kit.px(across), kit.px(down));
     kit.label(words, quiet).outside(vec![over(kit), Modifier::Padding(x, y, x, y)])
 }

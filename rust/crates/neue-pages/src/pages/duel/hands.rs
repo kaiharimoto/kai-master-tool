@@ -13,6 +13,7 @@ use neue_core::layout::duel_frames::{self, CardFrame, StripGrid};
 use neue_core::layout::slot::Slot;
 
 use super::chrome;
+use super::dice::{Fling, Lying, Piece};
 use super::duels::{Aim, Duels, Ordering};
 use super::scene::{Hit, Scene};
 use crate::desk::Holding;
@@ -77,6 +78,13 @@ enum Stage {
         from: i32,
         grid: StripGrid,
     },
+    /// Dice or a coin in the hand.
+    Fling(Box<Fling>),
+    /// The second click on a die or coin lying out: let go, it is put back.
+    Stowing {
+        seat: i32,
+        coin: bool,
+    },
     /// The gesture has done what it does; what is left of it means nothing.
     Spent,
 }
@@ -113,6 +121,10 @@ pub(super) struct Hands {
     down: Option<Down>,
     slide: Option<Slide>,
     last_click: Option<(Hit, i64, bool)>,
+    /// A die or coin lying out that was clicked, and when it is thrown again unless it is clicked twice.
+    again: Option<(Lying, i64)>,
+    /// The time of what is being heard.
+    now: i64,
     /// Where the pointer was last, dp.
     pointer: Option<(f32, f32)>,
 }
@@ -123,10 +135,28 @@ impl Hands {
         self.down.is_some() || self.slide.is_some()
     }
 
-    /// When a press held still is a hold.
+    /// When a press held still is a hold, or a die clicked once is thrown again.
     pub fn due(&self) -> Option<i64> {
+        self.hold_due().into_iter().chain(self.again.map(|(_, at)| at)).min()
+    }
+
+    fn hold_due(&self) -> Option<i64> {
         let down = self.down.as_ref().filter(|d| matches!(d.stage, Stage::Waiting))?;
         Some(down.time + hold_ms(down.who))
+    }
+
+    /// A press comes while a die clicked once waits on a second click: anywhere but on it, or too late, it is thrown again
+    /// first. True where it was, the table being another then.
+    pub fn thrown_again(&mut self, app: &App, duels: &mut Duels, scene: &Scene, at: (f32, f32), time: i64) -> bool {
+        let Some((lying, _)) = self.again.take_if(|(l, due)| {
+            let on = scene.piece_at(duels, at);
+            let same = matches!(on, Some(Piece::Own { seat, coin, .. }) if seat == l.seat && coin == l.coin);
+            !same || time >= *due
+        }) else {
+            return false;
+        };
+        lying.hop(app, duels, scene.state.solo);
+        true
     }
 
     /// The card of the ordering strip being dragged, and how far, in pixels.
@@ -188,7 +218,17 @@ impl Hands {
             return;
         }
         duels.keys_last = false;
+        self.now = time;
         let (x, y) = at;
+        // The dice lie over everything else on the table, and either button picks them up.
+        if let Some(piece) = scene.piece_at(duels, at) {
+            let stage = match (self.again.take(), piece) {
+                (Some(_), Piece::Own { seat, coin, .. }) => Stage::Stowing { seat, coin },
+                _ => Stage::Fling(Box::new(Fling::pick(duels, piece, at, time))),
+            };
+            self.down = Some(Down { who, hit: Hit::Table, at, time, held, stage });
+            return;
+        }
         let hit = scene.hit(x, y);
         if let Some((seat, kind)) = duels.strip
             && hit != Hit::Pile(seat, kind)
@@ -215,7 +255,12 @@ impl Hands {
 
     /// Time went by, or something moved: a press still where it was long enough is a hold.
     pub fn ripen(&mut self, app: &mut App, duels: &mut Duels, scene: &Scene, time: i64) -> bool {
-        let due = self.due().is_some_and(|due| time >= due);
+        self.now = time;
+        if let Some((lying, _)) = self.again.take_if(|(_, due)| time >= *due) {
+            lying.hop(app, duels, scene.state.solo);
+            return true;
+        }
+        let due = self.hold_due().is_some_and(|due| time >= due);
         let Some(down) = self.down.as_mut().filter(|_| due) else { return false };
         let finger = down.who != Who::Mouse;
         down.stage = Stage::Still { stirred: false };
@@ -283,6 +328,10 @@ impl Hands {
             }
             Stage::Rows { from, grid } => {
                 duels.strip_row = rows_at(*from, grid, down.at.1, at.1);
+                true
+            }
+            Stage::Fling(fling) => {
+                fling.goes(duels, &scene.stage, at, self.now);
                 true
             }
             _ => false,
@@ -382,6 +431,13 @@ impl Hands {
                 }
             }
             Stage::Rows { from, grid } => duels.strip_row = rows_at(from, &grid, down.at.1, at.1),
+            Stage::Fling(fling) => {
+                let clicked = fling.let_go(app, duels, scene, at, time);
+                self.again = clicked.map(|lying| (lying, time + desk_mouse::DOUBLE_CLICK_MS));
+            }
+            Stage::Stowing { seat, coin } => {
+                duels.stow_chance(app, seat, Some(coin));
+            }
             Stage::Card | Stage::Spent => {}
         }
         true
@@ -392,9 +448,9 @@ impl Hands {
         self.down = None;
         self.slide = None;
         self.boxed = None;
-        if self.carry.take().is_some() {
-            duels.carrying = false;
-        }
+        self.carry = None;
+        self.again = None;
+        super::dice::empty_handed(duels);
     }
 
     /// A press let go where it was, before it was a hold.

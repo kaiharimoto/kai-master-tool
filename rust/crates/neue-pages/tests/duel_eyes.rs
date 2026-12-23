@@ -11,7 +11,7 @@ use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::DuelVerb;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
-use neue_pages::pages::duel::duels::{Aim, Drawer};
+use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
 
 /// A table whose two seats have not one card in common, seen by the near seat alone: the name in every place of the far
 /// seat's, and the name in every place of the near seat's.
@@ -118,6 +118,7 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
         t.duels(|d, app| d.run_line(app, line));
         silent(&t, theirs, line);
     }
+    with_the_dice(&mut t, theirs);
     in_the_spotlight(&mut t, theirs);
     // From the other chair it is the near seat that is hidden, in the log's old lines too.
     t.duels(|d, _| d.swap());
@@ -128,6 +129,25 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
     });
     assert!(t.everything().iter().any(|w| w.contains(theirs)) || t.window.hands.app.builder.form.phone());
     silent(&t, ours, "from the other chair");
+}
+
+/// The dice and the coin thrown over it all, in the air, lying on the far seat's cards and carried off them.
+fn with_the_dice(t: &mut Table, theirs: &str) {
+    for (seat, coin) in [(0, false), (0, true), (1, false), (1, true)] {
+        t.window.hands.app.with(|d: &mut Duels, app| d.throw_chance(app, seat, coin, None));
+        for _ in 0..4 {
+            t.window.hands.wait(120);
+            t.window.hands.lay_out();
+            silent(t, theirs, "a die or a coin in the air");
+        }
+        t.still();
+        t.still();
+        silent(t, theirs, "a die or a coin lying out");
+    }
+    for seat in 0..2 {
+        t.duels(|d, app| d.stow_chance(app, seat, None));
+    }
+    silent(t, theirs, "all put back");
 }
 
 /// The Spotlight over it all: lines that point at the far seat's cards by their places and by the start of their name, each

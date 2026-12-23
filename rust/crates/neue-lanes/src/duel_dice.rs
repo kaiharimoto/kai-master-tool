@@ -1,5 +1,5 @@
-//! The dice and the coin (R7.3d): the lanes `duel-dice`, `duel-die-faces`, `duel-dice-stage` and `duel-toss`, in the shapes
-//! `ParityDuelDice.kt` wrote Kotlin's answers. A line asked is words with spaces between, and so is an answer; a double is
+//! The dice and the coin (R7.3d): the lanes `duel-dice`, `duel-die-faces`, `duel-dice-stage`, `duel-toss` and
+//! `clear-of`, in the shapes `ParityDuelDice.kt` wrote Kotlin's answers. A line asked is words with spaces between, and so is an answer; a double is
 //! its bits in hex, so a run's frames are held to the last place, and a float is written as Kotlin writes it.
 
 use std::rc::Rc;
@@ -12,6 +12,7 @@ use neue_core::duel::dice::stage::{DiceStage, Seen};
 use neue_core::duel::dice::throw::{self, DiceThrow, DieStart, HELD};
 use neue_core::duel::dice::toss::{self, Toss};
 use neue_core::kotlin;
+use neue_core::layout::clear_of;
 use neue_core::layout::slot::Slot;
 use serde_json::{Value, json};
 
@@ -400,4 +401,26 @@ pub fn duel_toss(input: &Value) -> Value {
         Some("kept") => kept(input),
         other => panic!("no op {other:?}"),
     }
+}
+
+/// `clear-of`: a window placed clear of what lies on the table.
+pub fn clear_of(input: &Value) -> Value {
+    let asked = input["asked"].as_array().expect("lines");
+    let answer = |line: &Value| {
+        let read: Vec<f32> = line.as_str().expect("a line").split(' ').map(|n| n.parse().expect("a float")).collect();
+        let (boxes, rest) = read.split_at(read.len() - 2);
+        let slots: Vec<Slot> =
+            boxes.chunks_exact(4).map(|b| Slot { left: b[0], top: b[1], width: b[2], height: b[3] }).collect();
+        let [want, within, avoid @ ..] = slots.as_slice() else { panic!("{line} names no window") };
+        // The page tells it neither the room nor the step, and has Kotlin's own.
+        let told = rest != [8.0, 8.0];
+        let at = if told {
+            clear_of::place_by(*want, avoid, *within, rest[0], rest[1])
+        } else {
+            clear_of::place(*want, avoid, *within)
+        };
+        let over: String = avoid.iter().map(|b| if clear_of::overlaps(want, b) { '1' } else { '0' }).collect();
+        json!(format!("{} {over}", floats(&[at.left, at.top, at.width, at.height])))
+    };
+    Value::Array(asked.iter().map(answer).collect())
 }

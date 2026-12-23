@@ -323,12 +323,19 @@ fn does_it(action: DeskAction) -> bool {
             press(&mut t, action);
             t.state().opening.as_ref().is_some_and(|o| o.dice.first().is_some_and(|d| d.len() == 2))
         }
+        DeskAction::DuelStow => {
+            for coin in [false, true] {
+                t.duels(|d, app| d.throw_chance(app, 0, coin, None));
+            }
+            press(&mut t, action);
+            t.state().chance.is_empty() && t.entries() == had + 3
+        }
         DeskAction::DuelCommand => {
             press(&mut t, action);
             t.duel().spot.open.is_some()
         }
         // What is not here yet says so.
-        DeskAction::DuelShortcut | DeskAction::DuelVoice | DeskAction::DuelStow | DeskAction::DuelSolve => {
+        DeskAction::DuelShortcut | DeskAction::DuelVoice | DeskAction::DuelSolve => {
             press(&mut t, action);
             t.note().contains(NOT_YET)
         }

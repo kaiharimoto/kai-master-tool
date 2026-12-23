@@ -33,6 +33,7 @@ use neue_core::layout::duel_layout::DuelLayout;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 
+use super::dice::{ChanceCarry, DiceCarry};
 use super::spotlight::{LINES, Spot, read_lines};
 use super::store::{CURRENT, Kept, Store};
 use crate::library::now;
@@ -135,6 +136,10 @@ pub struct Duels {
     pub strip_row: i32,
     /// A card is being carried across the table.
     pub carrying: bool,
+    /// A seat's two dice in the hand, before they are thrown for the first turn.
+    pub dice_carry: Option<DiceCarry>,
+    /// The table's own die or coin in the hand.
+    pub chance_carry: Option<ChanceCarry>,
     /// A deck looked through and closed: "Shuffle Deck" stands by it until this time.
     pub offer_shuffle: Option<(i32, i64)>,
     /// A card waiting for the card it goes under.
@@ -197,6 +202,8 @@ pub struct Duels {
     pub(super) auto_acting: bool,
     /// The table as last drawn: the focus's grid is read off its shape.
     pub layout: RefCell<Option<Rc<DuelLayout>>>,
+    /// How many lines the log had as last drawn.
+    pub log_lines: Cell<i32>,
     /// Changed with everything the log or the table is: what is worked out from them is kept against it.
     turn: Cell<u64>,
     tally: RefCell<Option<Tallied>>,
@@ -256,6 +263,8 @@ impl Duels {
             strip: None,
             strip_row: 0,
             carrying: false,
+            dice_carry: None,
+            chance_carry: None,
             offer_shuffle: None,
             attaching: None,
             attacking: None,
@@ -287,6 +296,7 @@ impl Duels {
             auto_group: None,
             auto_acting: false,
             layout: RefCell::default(),
+            log_lines: Cell::default(),
             turn: Cell::new(0),
             tally: RefCell::default(),
             known: RefCell::default(),

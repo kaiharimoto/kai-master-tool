@@ -3,7 +3,12 @@
 
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
-use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::dice::math::{Quat, V3};
+use neue_core::duel::dice::sim::ACROSS;
+use neue_core::duel::dice::stage::DiceStage;
+use neue_core::duel::dice::throw::DiceThrow;
+use neue_core::duel::dice::toss::Toss;
+use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::text::notation;
 use neue_core::duel::text::spotlight::Mode;
@@ -11,6 +16,7 @@ use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::duel_focus::{self, FocusSlot, Shape};
 use neue_pages::desk::Input;
+use neue_pages::pages::duel::dice::{ChanceCarry, DiceCarry, die_home, resting};
 use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
 use neue_pages::shell::App;
 
@@ -26,12 +32,15 @@ fn moves() -> i64 {
 /// How long the cards are given to come to rest, in milliseconds.
 const GLIDES: i64 = 1_600;
 
+/// How many of the studio's frames pass before a throw it makes has set off.
+const LATE: i64 = 2;
+
 fn later() -> i64 {
     DAY + 60_000
 }
 
-/// The two decks and who has them.
-fn header(app: &App, solo: bool) -> DuelHeader {
+/// The two decks and who has them, with the opening roll before the first turn where it is of the dice.
+fn header(app: &App, solo: bool, opening_roll: bool) -> DuelHeader {
     let ids = |cards: &[neue_core::model::card::CardId]| cards.iter().map(|c| c.0).collect::<Vec<i32>>();
     let (main, extra) = (ids(&app.builder.deck.main), ids(&app.builder.deck.extra));
     let seat = |name: &str, empty: bool| SeatSetup {
@@ -40,14 +49,23 @@ fn header(app: &App, solo: bool) -> DuelHeader {
         extra: if empty { Vec::new() } else { extra.clone() },
         ..SeatSetup::default()
     };
-    DuelHeader {
+    let seeded = |seed: i64| DuelHeader {
         id: "studio".into(),
-        seed: 7,
+        seed,
         seats: vec![seat("You", false), seat("Rival", solo)],
         solo,
-        opening_roll: false,
+        opening_roll,
         ..DuelHeader::default()
-    }
+    };
+    // For the choice, a seed whose first round the near seat wins.
+    let near_wins = |header: &DuelHeader| {
+        let roll = |seat: i32| DuelAction::OpeningRoll(action::OpeningRoll { seat, values: Vec::new(), toss: None });
+        let thrown = [0, 1].into_iter().fold(DuelGame::start(header, DAY).expect("a duel"), |game, seat| {
+            game.act(&[roll(seat)], Some(seat), DAY, false, None, &[]).expect("a throw").game
+        });
+        thrown.state.opening.as_ref().and_then(|o| o.winner) == Some(0)
+    };
+    if opening_roll { (7..400).map(seeded).find(near_wins).expect("a seed") } else { seeded(7) }
 }
 
 fn state(d: &Duels) -> DuelState {
@@ -79,6 +97,26 @@ fn chain(seat: i32, uid: i32, targets: Vec<i32>) -> DuelAction {
 fn controlled(d: &Duels, by: i32) -> Option<i32> {
     let s = state(d);
     s.on_field().into_iter().find(|u| s.card(*u).is_some_and(|c| c.controller == by))
+}
+
+/// A point of the near seat's side of the table, where the window draws it, dp.
+fn on_the_table(d: &Duels, p: V3) -> (f32, f32) {
+    let at = DiceStage::new(d.layout.borrow().as_ref().expect("a table")).to_table(0, p);
+    (at.x as f32, at.y as f32)
+}
+
+/// How a die is turned a little in the hand.
+fn in_the_hand() -> Quat {
+    Quat { w: 0.93, x: 0.25, y: 0.2, z: 0.18 }.normalized()
+}
+
+/// So many of the studio's frames after a throw, a sixtieth of a second each: what is thrown sets off with one, and is as
+/// far as the last by the next. Gives the time after them.
+fn frames_on(framed: &mut Framed, from: i64, count: i64) -> i64 {
+    let last = from + ((count - LATE) * 1_000 + 30) / 60;
+    framed.dispatch_at(Input::Tick, from);
+    framed.dispatch_at(Input::Tick, last);
+    last + 1_000
 }
 
 /// `studioDuelMoves`: a turn's worth of moves on both sides, and the other seat asking to move on.
@@ -146,19 +184,18 @@ impl Shot {
         let waits = self.reads("Wait");
         framed.app.with(|d: &mut Duels, app| {
             d.clock = moves;
-            d.start(app, &header(app, mode == "solo"));
+            d.start(app, &header(app, mode == "solo", self.arg("duel-dice").is_some()));
         });
-        // The log follows a duel it has been drawn with; where the studio's window was slower than its moves, and in a drawer,
-        // it is drawn with all of them there already, from the first.
-        if !self.reads("Main 1 Phase") {
-            settle(framed);
-        }
         framed.app.with(|d: &mut Duels, app| {
             if self.flag("duel-play") {
                 play(app, d);
             }
-            self.on_table(app, d);
             self.picked(app, d);
+        });
+        // Drawn before what else is asked for is done, as the studio draws it: the log follows a line or two more, and not all.
+        settle(framed);
+        framed.app.with(|d: &mut Duels, app| {
+            self.on_table(app, d);
             self.by_keys(app, d);
             self.typed_in(app, d);
             if !waits {
@@ -171,8 +208,82 @@ impl Shot {
         for frame in 1..=GLIDES / 16 {
             framed.dispatch_at(Input::Tick, 1_000 + frame * 16);
         }
+        self.rolled(framed);
+        self.tossed(framed);
         if self.flag("duel-setup") {
             framed.run(DeskAction::DuelNew);
+        }
+    }
+
+    /// The opening roll's dice (`studioDice`): at rest, in the hand, or thrown by the studio's own two hands.
+    fn rolled(&self, framed: &mut Framed) {
+        let Some(how) = self.arg("duel-dice") else { return };
+        let throw = |at: V3, v: V3, wobble: f64| DiceThrow::from_drag(at, &resting(), v, wobble);
+        let near = throw(V3::of(6.5, 7.0, 0.0), V3::of(13.0, -21.0, 0.0), 3.0);
+        let far = throw(V3::of(13.0, 7.0, 0.0), V3::of(-9.0, -19.0, 0.0), -2.0);
+        let mut time = 1_000 + 2 * GLIDES;
+        let mut thrown = |seat: i32, toss: DiceThrow, frames: i64| {
+            framed.app.with(|d: &mut Duels, app| d.throw_dice(app, seat, Some(toss)));
+            time = frames_on(framed, time, frames);
+        };
+        match how {
+            "held" => framed.app.with(|d: &mut Duels, _| {
+                let at = on_the_table(d, V3::of(9.0, 5.5, 0.0));
+                let held = resting().iter().map(|q| in_the_hand().times(*q).normalized()).collect();
+                d.dice_carry = Some(DiceCarry { seat: 0, at, held });
+            }),
+            "flying" => {
+                thrown(1, far, 240);
+                thrown(0, near, self.frames(7.0));
+            }
+            "settled" => thrown(0, near, 240),
+            "over" => thrown(0, throw(V3::of(9.4, 7.0, 0.0), V3::of(0.5, -27.0, 0.0), 1.0), 240),
+            "choose" => {
+                thrown(0, near, 30);
+                thrown(1, far, 260);
+            }
+            _ => {}
+        }
+    }
+
+    /// How many frames pass between a throw and the picture: those it is let fly for, and those before any picture.
+    fn frames(&self, flown: f32) -> i64 {
+        (self.number("duel-dice-frames", flown) + self.number("frames", 90.0)) as i64
+    }
+
+    /// The table's own die and coin (`studioChance`).
+    fn tossed(&self, framed: &mut Framed) {
+        let Some(how) = self.arg("duel-chance") else { return };
+        let mut thrown = |seat: i32, coin: bool, toss: Option<Toss>| {
+            framed.app.with(|d: &mut Duels, app| d.throw_chance(app, seat, coin, toss));
+        };
+        let die = |x: f64, y: f64, vx: f64, vy: f64, wobble: f64| {
+            Some(Toss::die(V3::of(x, y, 0.0), die_home(), V3::of(vx, vy, 0.0), wobble, ACROSS))
+        };
+        let coin = |x: f64, y: f64, vx: f64, vy: f64, wobble: f64| {
+            Some(Toss::coin(V3::of(x, y, 0.0), Quat::IDENTITY, V3::of(vx, vy, 0.0), wobble, ACROSS))
+        };
+        match how {
+            "far" => {
+                thrown(0, false, die(9.0, 7.0, 1.5, -25.0, 3.0));
+                thrown(1, true, coin(12.0, 7.0, -1.0, -38.0, -2.0));
+            }
+            "flying" => thrown(0, true, coin(5.0, 6.5, 8.0, -14.0, 2.0)),
+            "home" | "carried" => thrown(0, false, die(5.0, 6.5, 12.0, -16.0, 3.0)),
+            _ => {
+                thrown(0, false, die(5.0, 6.5, 12.0, -16.0, 3.0));
+                thrown(0, true, coin(4.0, 6.5, 10.0, -12.0, -2.0));
+                thrown(1, false, None);
+                thrown(1, true, None);
+            }
+        }
+        frames_on(framed, 1_000 + 2 * GLIDES, if how == "flying" { self.frames(14.0) } else { 420 });
+        if matches!(how, "home" | "carried") {
+            framed.app.with(|d: &mut Duels, _| {
+                let home = DiceStage::new(d.layout.borrow().as_ref().expect("a table")).home(0).expect("a home").die;
+                let at = if how == "home" { home } else { on_the_table(d, V3::of(9.0, 3.0, 0.0)) };
+                d.chance_carry = Some(ChanceCarry { seat: 0, coin: false, at, held: in_the_hand() });
+            });
         }
     }
 

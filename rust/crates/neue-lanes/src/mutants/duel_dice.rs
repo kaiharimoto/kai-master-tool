@@ -2,6 +2,7 @@
 
 use super::Mutant;
 
+const CLEAR: &str = "crates/neue-core/src/layout/clear_of.rs";
 const FACES: &str = "crates/neue-core/src/duel/dice/faces.rs";
 const MATH: &str = "crates/neue-core/src/duel/dice/math.rs";
 const RUNS: &str = "crates/neue-core/src/duel/dice/runs.rs";
@@ -215,5 +216,34 @@ pub const MUTANTS: &[Mutant] = &[
         "        self.runs.insert(0, (key.clone(), run.clone()));",
         "        self.runs.push((key.clone(), run.clone()));",
         "the oldest throws kept and the newest let go",
+    ),
+    // ---- clear-of
+    wrong(
+        "clear-of",
+        CLEAR,
+        "down.abs() + 2.0 * across.abs()",
+        "down.abs() + across.abs()",
+        "a window as ready to go sideways as up or down",
+    ),
+    wrong(
+        "clear-of",
+        CLEAR,
+        "a.left < b.right() && b.left < a.right()",
+        "a.left <= b.right() && b.left <= a.right()",
+        "boxes that only touch taken for one over the other",
+    ),
+    wrong(
+        "clear-of",
+        CLEAR,
+        "if cost >= best_cost {",
+        "if cost > best_cost {",
+        "of two places as near, the last tried",
+    ),
+    wrong(
+        "clear-of",
+        CLEAR,
+        "best.unwrap_or(want)",
+        "best.unwrap_or(within)",
+        "a window with nowhere clear thrown to the corner",
     ),
 ];
