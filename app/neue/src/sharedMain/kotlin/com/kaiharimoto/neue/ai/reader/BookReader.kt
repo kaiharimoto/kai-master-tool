@@ -118,6 +118,7 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.AiDocs
 import com.kaiharimoto.neue.ai.GuideArtwork
@@ -689,6 +690,16 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                         Label(if (publishInBar) "Export" else "Export and publish", quiet = true)
                         FlowRow(Modifier.fillMaxWidth()) {
                             Exports(h, deckId, book, deck, scope)
+                            if (hasPages) Action("Make a deck profile", {
+                                more = false
+                                h.present.flushNow()
+                                if (h.present.saveProblem == null) {
+                                    h.present.guideStart = deckId
+                                    h.neue.reading = null
+                                    h.neue.go(Page.PRESENT)
+                                    h.present.creating = true
+                                }
+                            }, opens = true)
                             if (!publishInBar) Action("Publish", publish, opens = true)
                         }
                     }
