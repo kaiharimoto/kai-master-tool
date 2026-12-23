@@ -59,7 +59,7 @@ actual object SecretStore {
     fun putChecked(key: String, value: String): Result<Unit> = store.put(key, value)
 
     /** Every value kept (Phase K): the operator withholds each from every result, whatever file it turned up in. */
-    fun values(): Collection<String> = store.values()
+    actual fun values(): Collection<String> = store.values()
 }
 
 /**

@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolGroup
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.schema
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiEndpoint
@@ -428,6 +429,8 @@ internal object ParityAiWire {
             Triple("h.example/x", "  ", null), Triple("https://h.example", null, null), Triple("https://h.example", "Failed to connect to h", "X"),
             Triple("", "something odd", null), Triple("ftp://h.example/", " Temporary failure in name resolution ", null),
             Triple("https://h.example", "Failed to connect: no such host is known", null),
+            Triple("https://h.example/v1?key=made-up", "odd", null), Triple("https://name:word@homehost:1/v1", "odd", null), Triple("https://h.example?key=made-up", "timeout", null),
+            Triple("http://[::1]:11434/v1", "odd", null), Triple("http://a:1@homehost\\x", "odd", null), Triple("https://?key=made-up", "odd", null),
         ).forEachIndexed { i, (url, message, kind) ->
             cases += ParityCase(
                 "say ${i + 1}",
@@ -435,6 +438,17 @@ internal object ParityAiWire {
                 buildJsonObject { put("said", Unreachable.say(url, message, kind)); put("host", Unreachable.host(url)) },
             )
         }
-        return ParityLane("ai-wire", "com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable", cases)
+        val secrets = listOf("made-up-1", " made-up-1-longer ", "seven77", "eight888", "", "made-up-1")
+        listOf(
+            "sent made-up-1-longer and made-up-1, seven77 and eight888", "MADE-UP-1", "https://h.example/v1?key=made-up-1", "at HTTPS://name:word@Homehost:8/x) then http://b.example", "(http://?a) \"https://c.example/d\" 'http://[::1]:5/x'",
+            "https:// alone", "", "made-up-1made-up-1",
+        ).forEachIndexed { i, text ->
+            cases += ParityCase(
+                "withheld ${i + 1}",
+                buildJsonObject { put("op", "withheld"); put("text", text); put("secrets", JsonArray(secrets.map(::JsonPrimitive))) },
+                JsonArray(listOf(Withheld.from(text, secrets), Withheld.keys(text, secrets), Withheld.from(text, emptyList())).map(::JsonPrimitive)),
+            )
+        }
+        return ParityLane("ai-wire", "com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable; ai.Withheld", cases)
     }
 }
