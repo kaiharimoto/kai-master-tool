@@ -1,0 +1,58 @@
+From 2f05e955463a96520f1f09e69c59f64b86100c23 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 17:32:43 +0000
+Subject: [PATCH] Keep a hand card raised while its menu is open, so the menu
+ does not slide from under the pointer
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mPvTyMWED2ugbrEzRv
+---
+ rust/crates/neue-pages/src/pages/duel/mod.rs |  5 ++++-
+ rust/crates/neue-pages/tests/duel_hands.rs   | 15 +++++++++++++++
+ 2 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/rust/crates/neue-pages/src/pages/duel/mod.rs b/rust/crates/neue-pages/src/pages/duel/mod.rs
+index 3f628359..141409bf 100644
+--- a/rust/crates/neue-pages/src/pages/duel/mod.rs
++++ b/rust/crates/neue-pages/src/pages/duel/mod.rs
+@@ -121,7 +121,10 @@ impl Duel {
+                 _ => None,
+             };
+         }
+-        let uid = if self.hands.finger_last { duels.inspected } else { duels.hovered }?;
++        // A card whose verbs stand open keeps its place while the pointer goes to them: they hang from it, and would
++        // slide away from the pointer with it.
++        let chosen = self.hands.finger_last || (duels.verbs_shown() && duels.inspected.is_some());
++        let uid = if chosen { duels.inspected } else { duels.hovered }?;
+         let in_hand = duels.state()?.seats.iter().any(|seat| seat.hand.contains(&uid));
+         in_hand.then_some(uid)
+     }
+diff --git a/rust/crates/neue-pages/tests/duel_hands.rs b/rust/crates/neue-pages/tests/duel_hands.rs
+index c2385aa3..7519fa87 100644
+--- a/rust/crates/neue-pages/tests/duel_hands.rs
++++ b/rust/crates/neue-pages/tests/duel_hands.rs
+@@ -39,6 +39,21 @@ fn a_click_reads_a_card_and_a_verb_over_another_presses_only_itself() {
+     let _ = foot;
+ }
+ 
++#[test]
++fn a_hand_cards_verbs_stay_where_they_are_as_the_pointer_goes_to_them() {
++    let mut t = Table::desk();
++    for uid in t.hand(0) {
++        t.click_at(t.card(uid), Button::Primary);
++        let set = t.verb("Point at it");
++        let stood = t.window.at(&set);
++        // The pointer leaves the card for the menu.
++        t.window.hands.dispatch(Input::Moved(stood.0, stood.1));
++        t.still();
++        assert_eq!(t.window.at(&t.verb("Point at it")), stood, "the menu does not slide from under the pointer");
++        t.key("escape");
++    }
++}
++
+ #[test]
+ fn a_phase_a_name_and_a_score_are_pressed_without_the_felt_hearing() {
+     let mut t = Table::desk();
+-- 
+2.43.0
+

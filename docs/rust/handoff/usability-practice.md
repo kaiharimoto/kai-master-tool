@@ -25,10 +25,14 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 
 1. **A card's menu slides from under the pointer** in Kotlin (`DuelChrome.kt`, `VerbStrip`) and in Rust. Test hand, click a card
    in the hand, go to its menu: the menu drops two rows. Mended here in Rust.
+   **The mend alone, for the reviewer:** `docs/usability/patches/card-menu.patch`, one commit with its test, made on the lead's
+   b6a9d70b (`git am`). The lead asked for it on `hunt/card-menu`; this session may push to its own branch only.
 2. **A menu of choices covers the window's width**, its words at the far left: New duel, Across the table; Prep, The field.
    `NuKit.kt:324` gives the list a least width and no greatest, where every other menu has one of 320. Not looked for in Rust.
 3. **A duel is lost to the next one** unless kept by hand, though New duel says "The duel is kept as you play"
-   (`Duels.start` saves over `current.json`). In both.
+   (`Duels.start` saves over `current.json`). In both by the code.
+   Tried in 1.3.0: New duel, Shuffle and draw, both dice thrown, New duel, Shuffle and draw. `current.json` then held only the
+   new duel, no other file had the first, and Replays said "No replays yet".
 4. Format says "Star the decks you play" beside a button named "Mine".
 5. On a phone a card's "ATK / DEF" is cut after the stroke on the table for two.
 6. **Rust only: the card panel in the Builder presses nothing.** Its `−` and `+` for copies and its folds are drawn with no press
