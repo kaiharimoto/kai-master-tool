@@ -24,11 +24,15 @@ use neue_core::json::{self, Element, Object};
 use neue_core::kotlin::double_to_string as dec;
 use neue_core::kotlin::length;
 use neue_core::kotlinx;
+use neue_parity::{Within, near};
 use serde_json::{Value, json};
 use std::rc::Rc;
 
 use crate::input::text;
 use crate::world_desk::{int, long, many, name, opt, or_null, real, sha, steps, words};
+
+/// What a logarithm's number is held to.
+const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
 
 fn held(t: &str) -> String {
     format!("{} {}", length(t), sha(t))
@@ -304,7 +308,7 @@ pub fn ai_trials(input: &Value) -> Value {
                 pair(r.range.1),
                 r.only.0.to_string(),
                 r.only.1.to_string(),
-                dec(r.p),
+                String::new(),
                 or_null(r.per_pass.0.map(dec)),
                 or_null(r.per_pass.1.map(dec)),
                 r.asked.to_string(),
@@ -313,7 +317,11 @@ pub fn ai_trials(input: &Value) -> Value {
                 call.to_string(),
                 format!("{} {}", r.over.0, r.over.1),
             ];
-            head.into_iter().chain(r.advised_words("The advised", "the other")).chain(r.crew_words()).collect()
+            let said = head.into_iter().chain(r.advised_words("The advised", "the other")).chain(r.crew_words());
+            let mut said: Vec<Value> = said.map(Value::from).collect();
+            // A sign test's is a logarithm's.
+            said[7] = near(r.p, NEAR);
+            json!(said)
         }
         "held" => {
             let o = ItemOutcome {

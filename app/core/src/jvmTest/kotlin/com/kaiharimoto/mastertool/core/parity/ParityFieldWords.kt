@@ -32,6 +32,9 @@ internal object ParityFieldWords {
     ))
 
     private fun p(x: Any?) = JsonPrimitive("$x")
+
+    /** Answers in words, and a number near: a list weighs by a power of its age, and each system has its own last digit of one. */
+    private fun nearly(all: List<Any?>) = JsonArray(all.map { if (it is Double) ParityWorldPages.near(it) else p(it) })
     private fun all(decks: List<TournamentDeck>) = JsonArray(decks.map { ParityField.json(it) })
     private fun ids(d: List<CardId>) = d.joinToString(" ") { "${it.value}" }
 
@@ -50,8 +53,8 @@ internal object ParityFieldWords {
                 listOf(yours, Deck(emptyList(), emptyList(), emptyList()), c.decks[0].deck).mapIndexed { i, d -> FieldWords.compare(StrategyRatios.of(c.name, c.decks, d, index::byId, weigh), "Mine", if (i == 1) null else 0.125 * (i + 2), name) }
             }
             val none = { _: TournamentDeck -> 0.0 }
-            add(case("$what${if (budget) ", by event" else ""}", "words", "decks" to all(decks), "budget" to p(budget), "yours" to words(listOf(ids(yours.main), ids(yours.extra), ids(yours.side))), expect = words(
-                listOf(FieldWords.profile(profile, name), FieldWords.profile(profile, name, 1), FieldWords.presence(FieldShares.presence(clusters, weigh)), FieldShares.presence(clusters, weigh).map { "$it ${it.conversion}" }, FieldShares.shares(clusters, weigh), FieldShares.presence(clusters, none), weighting.words) + ratios + decks.map { aged(it) },
+            add(case("$what${if (budget) ", by event" else ""}", "words", "decks" to all(decks), "budget" to p(budget), "yours" to words(listOf(ids(yours.main), ids(yours.extra), ids(yours.side))), expect = nearly(
+                listOf(FieldWords.profile(profile, name), FieldWords.profile(profile, name, 1), FieldWords.presence(FieldShares.presence(clusters, weigh)), weighting.words, FieldShares.presence(clusters, none)) + FieldShares.presence(clusters, weigh).flatMap { listOf(it.name, it.lists, it.share, it.presence, it.conversion) } + FieldShares.shares(clusters, weigh).flatMap { listOf(it.key, it.value) } + ratios + decks.map { aged(it) },
             )))
         }
         val days = listOf("2026-01-01", "2026-09-18", "2026-02-10", "2026-05-14", "2026-09-19", "soon", "2026-04-11")

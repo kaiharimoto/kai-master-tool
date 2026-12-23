@@ -41,6 +41,7 @@ import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.sha
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.steps
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.words
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -62,6 +63,9 @@ internal object ParityEval {
     ))
 
     private fun p(x: Any?) = JsonPrimitive("$x")
+
+    /** Answers in words, but for those that hold a logarithm's number, held near. */
+    private fun nearly(all: List<Any?>) = JsonArray(all.map { it as? JsonObject ?: p(it) })
     private fun opt(s: String): String? = s.takeIf { it != "-" }
     private fun clean(t: String): String = t.encodeToByteArray().decodeToString()
 
@@ -232,7 +236,7 @@ internal object ParityEval {
             val a = AdvisorTrial.read(AdvisorTrial.Arm("a", both.first, dollars[0], asked), AdvisorTrial.Arm("b", both.second, dollars[1]))
             val c = CrewTrial.read(CrewTrial.Arm("a", both.first, dollars[0], 5, asked, over), CrewTrial.Arm("b", both.second, dollars[1], 5, 0, overB))
             add(case("two arms $i", "read", "first" to steps(both.first.map { listOf(it.id, it.firstPass) }), "second" to steps(both.second.map { listOf(it.id, it.firstPass) }), "dollars" to words(dollars.map { it ?: "-" }), "asked" to words(listOf(asked, over, overB)),
-                expect = words(listOf(a.n, a.passAdvised, a.passAlone, a.rangeAdvised, a.rangeAlone, a.onlyAdvised, a.onlyAlone, a.p, a.perPassAdvised, a.perPassAlone, a.consults, a.unpaired, a.call.ordinal, c.call.ordinal, "${c.overCrew} ${c.overLoop}") + a.words("The advised", "the other") + c.words())))
+                expect = nearly(listOf(a.n, a.passAdvised, a.passAlone, a.rangeAdvised, a.rangeAlone, a.onlyAdvised, a.onlyAlone, ParityWorldPages.near(a.p), a.perPassAdvised, a.perPassAlone, a.consults, a.unpaired, a.call.ordinal, c.call.ordinal, "${c.overCrew} ${c.overLoop}") + a.words("The advised", "the other") + c.words())))
         }
         val spent = listOf(0L, 119_999, 120_000, 120_001, 1_234_567)
         val o = ItemOutcome("i", 2, 3, true, "\ud835\udd52".repeat(90), "a", 9)

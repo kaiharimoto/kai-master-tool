@@ -12,6 +12,7 @@ use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::remote::tournament_decks::TournamentDeck;
 use neue_core::search::card_index::CardIndex;
+use neue_parity::{Within, near};
 use serde_json::{Value, json};
 
 use crate::field::{decks_at, ids, pool};
@@ -52,6 +53,9 @@ pub fn field_words(input: &Value) -> Value {
     }
 }
 
+/// What a power of a list's age is held to.
+const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
+
 fn in_words(input: &Value) -> Value {
     let index = CardIndex::build(pool());
     let find = |id: CardId| index.by_id(id);
@@ -67,28 +71,31 @@ fn in_words(input: &Value) -> Value {
     let seen = field_shares::presence(&clusters, &weigh);
     let row = |p: &field_shares::Presence| {
         let (share, presence) = (dec(p.share), dec(p.presence));
-        let said = format!("Presence(name={}, share={share}, presence={presence}, lists={})", p.name, p.lists);
-        format!("{said} {}", dec(p.conversion()))
+        format!("Presence(name={}, share={share}, presence={presence}, lists={})", p.name, p.lists)
     };
-    let shares = field_shares::shares(&clusters, &weigh);
-    let shares = shares.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ");
     let mut out = vec![
         field_words::profile(&profile, &name, 6),
         field_words::profile(&profile, &name, 1),
         field_words::presence(&seen),
-        many(seen.iter().map(row)),
-        format!("{{{shares}}}"),
-        many(field_shares::presence(&clusters, &|_| 0.0).iter().map(row)),
         if by_event { field_shares::BUDGET_WORDS } else { field_shares::RESULTS_WORDS }.to_string(),
+        many(field_shares::presence(&clusters, &|_| 0.0).iter().map(row)),
     ];
+    let mut out: Vec<Value> = out.drain(..).map(Value::from).collect();
+    for p in &seen {
+        out.extend([json!(p.name), json!(p.lists.to_string())]);
+        out.extend([p.share, p.presence, p.conversion()].map(|x| near(x, NEAR)));
+    }
+    for (k, v) in field_shares::shares(&clusters, &weigh) {
+        out.extend([json!(k), json!(v.to_string())]);
+    }
     for c in clusters.iter().take(2) {
         let against = [(deck(input, "yours"), 0.25), (Deck::default(), 0.0), (c.decks[0].deck.clone(), 0.5)];
         for (i, (d, alike)) in against.into_iter().enumerate() {
             let r = StrategyRatios::of(&c.name, &c.decks, Some(&d), &find, &weigh);
-            out.push(field_words::compare(&r, "Mine", (i != 1).then_some(alike), &name));
+            out.push(json!(field_words::compare(&r, "Mine", (i != 1).then_some(alike), &name)));
         }
     }
-    out.extend(decks.iter().map(|d| dec(if by_event { aged(d) } else { d.weight() })));
+    out.extend(decks.iter().map(|d| near(if by_event { aged(d) } else { d.weight() }, NEAR)));
     json!(out)
 }
 
