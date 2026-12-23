@@ -6,9 +6,9 @@
 //! asked for between two events ([`Host::answer_asks`]) and what it ended with arrives as an event of its own
 //! ([`Host::answered`]).
 
-use neue_pages::imports;
 use neue_pages::menus::{Ask, From};
-use neue_pages::webs;
+use neue_pages::{backups, imports, webs};
+use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
 use crate::Host;
@@ -22,6 +22,8 @@ pub enum Opens {
     Web(Option<String>),
     /// A picture, for a card.
     Picture,
+    /// A backup, to restore from.
+    Backup,
 }
 
 impl Opens {
@@ -30,6 +32,7 @@ impl Opens {
         match self {
             Opens::Deck | Opens::Web(_) => "Import deck",
             Opens::Picture => "Choose a picture for this card",
+            Opens::Backup => "Choose a backup to restore",
         }
     }
 
@@ -38,6 +41,17 @@ impl Opens {
         match self {
             Opens::Deck | Opens::Web(_) => &["ydk", "ydkx", "ydkw"],
             Opens::Picture => &neue_pages::own_art::EXTENSIONS,
+            Opens::Backup => &[neue_core::backup::EXTENSION, "zip"],
+        }
+    }
+
+    /// The most a file opened for it may hold, in bytes: no deck and no picture is as large, but a backup holds every
+    /// picture and every note there is.
+    pub fn most(&self) -> u64 {
+        const MEGABYTE: u64 = 1024 * 1024;
+        match self {
+            Opens::Deck | Opens::Web(_) | Opens::Picture => 64 * MEGABYTE,
+            Opens::Backup => 4 * 1024 * MEGABYTE,
         }
     }
 }
@@ -109,6 +123,19 @@ pub trait System {
 
     /// The picture on the clipboard, none when there is none, or why it could not be looked at.
     fn paste(&mut self) -> Result<Option<Pasted>, String>;
+
+    /// The address `url` opened in the system's browser, or why it could not be.
+    fn browse(&mut self, url: &str) -> Result<(), String>;
+
+    /// The preview's own folder shown in the system's file manager, or why it could not be.
+    fn reveal(&mut self, folder: &DataRoot) -> Result<(), String>;
+}
+
+/// Whether `url` is one a browser may be handed: a page on the web, over an encrypted connection. What a release or a
+/// record says is an address is somebody else's words, and a system opens a file or a program by one as readily.
+pub fn is_page(url: &str) -> bool {
+    url.strip_prefix("https://").is_some_and(|rest| !rest.is_empty())
+        && url.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\'' | '`' | '\\' | '<' | '>'))
 }
 
 impl Host {
@@ -135,11 +162,13 @@ impl Host {
                 Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
                     self.export(&name, &bytes);
                 }
-                Ask::ImportFile | Ask::ChoosePicture | Ask::Web { from: From::File, .. } => {
+                Ask::ImportFile | Ask::ChoosePicture | Ask::ChooseBackup | Ask::Web { from: From::File, .. } => {
                     self.app.note("Drop the file on the window: there is no file dialog here");
                 }
                 Ask::Copy { .. } => self.app.missing("Copying a deck"),
                 Ask::PastePicture => self.app.missing("Pasting a picture"),
+                Ask::DataFolder => self.app.missing("Opening the data folder"),
+                Ask::Browse(url) => self.app.note(url),
                 _ => self.app.missing("Reading a deck's code"),
             }
             return;
@@ -148,6 +177,7 @@ impl Host {
             // One dialog at a time, as Kotlin's hold the window while they stand.
             Ask::ImportFile
             | Ask::ChoosePicture
+            | Ask::ChooseBackup
             | Ask::Keep { .. }
             | Ask::KeepPicture { .. }
             | Ask::KeepDocument { .. }
@@ -156,6 +186,19 @@ impl Host {
             Ask::ImportFile => self.opening(system, Opens::Deck),
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
+            Ask::ChooseBackup => self.opening(system, Opens::Backup),
+            Ask::DataFolder => {
+                let shown = self.app.folder.as_ref().map(|folder| system.reveal(folder));
+                if let Some(Err(why)) = shown {
+                    self.app.note(format!("The data folder could not be opened: {why}"));
+                }
+            }
+            Ask::Browse(url) => {
+                let opened = if is_page(&url) { system.browse(&url) } else { Err("it is no web page".to_string()) };
+                if let Err(why) = opened {
+                    self.app.note(format!("The page could not be opened: {why}"));
+                }
+            }
             Ask::Keep { name, text } => {
                 self.dialog = true;
                 system.save(Saves::Deck, &name, text.into_bytes());
@@ -169,6 +212,7 @@ impl Host {
                 system.save(Saves::Document, &name, bytes);
             }
             Ask::Copy { text, said } => match system.copy(&text) {
+                Ok(()) if said.is_empty() => {}
                 Ok(()) => self.app.note(said),
                 Err(why) => self.app.note(format!("That could not be copied: {why}")),
             },
@@ -207,6 +251,7 @@ impl Host {
                 webs::file(&mut self.app, into.as_deref(), &name, &String::from_utf8_lossy(&bytes));
             }
             Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
+            Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
             Answer::Saved(Saves::Picture(0) | Saves::Document, name, Ok(())) => self.app.note(format!("Saved {name}")),
             Answer::Saved(Saves::Picture(missing), name, Ok(())) => {

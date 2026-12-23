@@ -8,6 +8,9 @@ use crate::stored::generated::{NeuePreferences, NeueTheme};
 /// `NeuePreferences.SCALES`: the sizes the interface comes in.
 pub const SCALES: [f32; 7] = [0.875, 1.0, 1.125, 1.25, 1.5, 1.75, 2.0];
 
+/// `NeuePreferences.TEXT_SCALES`: the sizes words come in.
+pub const TEXT_SCALES: [f32; 3] = [1.0, 1.15, 1.3];
+
 /// `NeuePreferences.TABLET_TEXT_SCALE`: a size up on a tablet, held at arm's length.
 pub const TABLET_TEXT_SCALE: f32 = 1.15;
 

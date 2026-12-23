@@ -526,7 +526,7 @@ fn subject(app: &App) -> String {
 fn unsaved(kit: &Kit, app: &App, room: Room) -> Node {
     let mut said = Vec::new();
     if parts::headed(kit, app, room) {
-        said.push(parts::head(kit, &subject(app), Vec::new()));
+        said.push(parts::head(kit, &subject(app), None, Vec::new()));
     }
     let style = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
     let save = kit.action("Save the deck", style).pressing(Press::new(SAVE));

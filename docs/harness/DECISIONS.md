@@ -546,6 +546,19 @@ decisions are at the top of each section, each with its date (UTC).
 - **The parity lanes are answered one area at a time** (2026-12-23). Core tests on `1cd29f0f4` ran out of memory: every
   lane's answers were held at once, in a test program with 512 megabytes. Each lane is now compared and let go before the
   next. The whole suite passes with its memory at 377 megabytes at the most, and the limit is where it was.
-- **An order Kotlin takes from a hash of a model's words is not copied** (2026-12-23, R6.5b). It decides only how an
-  advisor's list of contradictions is shown. An exact copy of Java's table would also have to stop on words chosen to
-  collide. Rust keeps the order they were said in.
+- **An order Kotlin takes from a hash is copied** (2026-12-23, R6.5b). It was first left out where a model's words are
+  hashed, since words chosen to collide could stop an exact copy of Java's table. Only the order such words come out in is
+  worked out (`java_hash_map::in_java_order`), so nothing can stop, and the lanes compare the two as they are.
+- **The core tests keep their memory limit** (2026-12-23). A session proposed a heap of one gigabyte for them. Answering the
+  lanes one area at a time had already mended it, so the limit stays where it was.
+- **A finished duel names its Decks by their cards where Kotlin does** (2026-12-23, R6.6b): at the table, and not in an Ai
+  vs Ai match or the Lounge (B106). Both are copied, and held in `duel-records`.
+- **The preview looks only for its own releases** (2026-12-23, R7.1b). It asks GitHub for tags that begin `neue-rs-v`, never
+  for Kotlin's `neue-v`, and says a newer one exists without installing it. The switch (R8) decides how the app updates.
+- **CI passes over a push of pictures alone** (2026-12-23). Kotlin's pictures of Shootout went up with `[skip ci]`, so a run
+  of an hour on the commit before was not cancelled. The push after it runs every check on them.
+- **Workers wait for the review** (2026-12-23, kai, through another of their chats). The workers are kept busy as they
+  finish. If finished slices start waiting on the lead's review, no new ones are handed out until it has caught up. A
+  question only kai can settle is written down with a recommendation, its step is left undone, and other work goes on.
+  The fourth cloud session started the same morning, on kai's own word in this session: sync, Your site and the Mapper's
+  training (R7.10a).

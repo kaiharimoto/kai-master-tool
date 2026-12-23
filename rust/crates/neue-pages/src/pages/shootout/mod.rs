@@ -88,7 +88,7 @@ impl Page for Shootout {
         let s = sheet.s;
         let mut above = Vec::new();
         if !s.running() && parts::headed(kit, app, room) {
-            above.push(parts::head(kit, &sheet.subtitle(), sheet.head_actions()));
+            above.push(parts::head(kit, &sheet.subtitle(), None, sheet.head_actions()));
         } else if s.running() && sheet.phone {
             above.push(sheet.session_row());
         }

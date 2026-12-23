@@ -18,7 +18,7 @@ use neue_kit::tokens::tokens;
 
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, Shootout, charts, results, teach};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Menu, Row};
+use crate::shell::{After, App, Dialog, Menu, Row, Stands};
 use crate::shootout::Shootouts;
 
 const SOLO: &str = "trust:solo:";
@@ -57,6 +57,10 @@ fn against(s: &Shootouts) -> String {
 }
 
 impl Dialog for Trust {
+    fn stands(&self) -> Stands {
+        Stands::Page
+    }
+
     fn title(&self, _: &App) -> String {
         "Trust".into()
     }
@@ -392,6 +396,10 @@ impl Rubric {
 }
 
 impl Dialog for Rubric {
+    fn stands(&self) -> Stands {
+        Stands::Page
+    }
+
     fn title(&self, _: &App) -> String {
         "Rubric".into()
     }

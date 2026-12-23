@@ -5,7 +5,7 @@
 
 use crate::ai::swarm::campaign_log::{line_of, lines_of, next_of};
 use crate::ai::{count, take};
-use crate::kotlin;
+use crate::kotlin::{self, java_hash_map::in_java_order};
 use crate::kotlinx::Failure;
 use crate::kotlinx_class;
 use crate::sync::sha256;
@@ -252,7 +252,7 @@ pub fn called(all: &[GateEntry], week: &str) -> Vec<(String, bool)> {
     for v in own {
         put(&v.key, v.pass == Some(true));
     }
-    out
+    in_java_order(out)
 }
 
 /// `GateLedger.regressed(all)`: the questions whose last verdict fell after one that passed.

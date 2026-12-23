@@ -28,6 +28,8 @@ use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Companion, Field, Page};
 use neue_pages::desk::{self, Input};
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::offline::{self, Job};
+use neue_pages::{backups, start, updates};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
 
@@ -198,21 +200,19 @@ pub fn run(app: &AndroidApp) {
         say(START, "the pool is empty: it is fetched from YGOPRODeck (the walk seeds the made-up scene instead)");
     }
     let root = root.ok();
+    // An empty pool is fetched whatever its record says (`DeckBuilderState.start`).
+    let empty = state.cards.size() == 0;
     // The pictures read from the preview's folder or fetched, and the pool brought up to date, off this thread.
     let pictures = root.as_ref().map(|root| {
-        fetch::start_pool(Arc::clone(root), false);
+        fetch::start_pool(Arc::clone(root), empty);
         Box::new(fetch::Pictures::start(Arc::clone(root))) as Box<dyn neue_host::Pictures>
     });
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = env!("CARGO_PKG_VERSION").to_string();
     host.app.waker.bind(platform::wake);
-    // The banlists and where cards were printed, on threads of their own.
-    neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
-    // The field, when somebody asks for it.
-    neue_pages::field::fetched_by(&mut host.app, Arc::new(neue_net::text));
-    if let Some(root) = &root {
-        keep_match(&mut host, root);
-    }
+    host.app.android = true;
+    host.app.zone = platform::zone_ahead;
+    given(&mut host, root.as_ref());
     let mut shell = Shell {
         app: app.clone(),
         host,
@@ -242,6 +242,36 @@ pub fn run(app: &AndroidApp) {
         shell.after_events();
     }
     say(LIFE, "android_main ends");
+}
+
+/// What the app is given to work with, and what it does as it opens (`NeueEffects`).
+fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
+    // The banlists and where cards were printed, on threads of their own.
+    neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
+    // The field, when somebody asks for it.
+    neue_pages::field::fetched_by(&mut host.app, Arc::new(neue_net::text));
+    if let Some(root) = root {
+        keep_match(host, root);
+        offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
+    }
+    // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
+    // once the device's own words for itself are, so a copy says whose it is.
+    named(host);
+    updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    backups::opened(&mut host.app);
+    start::offer(&mut host.app, false);
+    updates::check(&mut host.app, false);
+}
+
+/// The system's text size and the device's name, once Java said them.
+fn named(host: &mut Host) {
+    if let Some((font_scale, name)) = handed::take_device() {
+        host.app.device = name;
+        if host.app.font_scale.to_bits() != font_scale.to_bits() {
+            host.app.font_scale = font_scale;
+            host.invalidate();
+        }
+    }
 }
 
 /// The companion's match kept in the preview's folder, by the clock that counts sleep and the wall's, and what it holds
@@ -706,6 +736,7 @@ impl Shell {
     /// What the launcher, another app and the sensors handed over, and what the companion asked of the window; then the
     /// screen's way, its bars and the sensors, each asked for when it changed.
     fn follow_companion(&mut self) {
+        named(&mut self.host);
         if handed::take_companion() {
             self.host.open_companion();
             say(COMPANION, &format!("opened by its shortcut: {}", self.companion_said()));
@@ -822,6 +853,15 @@ impl Shell {
             match found {
                 Found::Picture(passcode, image) => self.host.picture(passcode, image),
                 Found::Step(step) => self.host.pool_step(&step),
+                Found::Checked(check) => self.host.pool_checked(check),
+                Found::Asked(job) => {
+                    if let Some(root) = &self.root {
+                        match job {
+                            Job::Check => fetch::check_pool(Arc::clone(root)),
+                            Job::Update => fetch::start_pool(Arc::clone(root), true),
+                        }
+                    }
+                }
                 Found::Pool(ended) => {
                     say(NET, &format!("the card pool: {}", ended.said));
                     if ended.changed

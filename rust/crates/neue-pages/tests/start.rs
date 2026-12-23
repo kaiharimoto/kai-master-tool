@@ -1,0 +1,461 @@
+//! Setup on opening, pressed as a window presses it: which steps are heard by whom, each choice made there and then, the ways
+//! on, back and out, and it in a short window and at 360 dp.
+
+mod common;
+
+use common::window::Window;
+use neue_core::start::start_steps::StartStep;
+use neue_core::stored::generated::NeueTheme;
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input};
+use neue_pages::menus::Ask;
+use neue_pages::shell::PageId;
+use neue_pages::start;
+
+const PHONE: Form = Form::Phone { tall: true };
+const BODY: &str = "scroll:dialog:start";
+const WELCOME: &str = "Welcome to Neue Master Tool";
+
+/// A window of version 0.4.0 with nothing seen and no decks, as someone new opens it.
+fn sized(form: Form, size: (i32, i32), density: f32) -> Window {
+    let mut window = Window::bare(form, size, density);
+    window.hands.app.version = "0.4.0".into();
+    window.hands.app.take_unsaved();
+    window
+}
+
+fn desk() -> Window {
+    sized(Form::Desk, (1920, 1080), 1.0)
+}
+
+fn offered(window: &mut Window, again: bool) {
+    start::offer(&mut window.hands.app, again);
+    window.settled();
+}
+
+fn done(window: &Window) -> Vec<String> {
+    window.hands.app.settings().start.done.clone()
+}
+
+fn seen(window: &Window) -> String {
+    window.hands.app.settings().start.seen.clone()
+}
+
+/// The steps listed beside the one in hand, by their numbers.
+fn listed(window: &Window) -> Vec<String> {
+    let said = window.said();
+    let from = said.iter().position(|said| said == "Setting up" || said == "To set up").expect("the list");
+    let number = |at: usize| format!("{at:02}");
+    (1..)
+        .zip(said[from + 1..].chunks(2))
+        .take_while(|(at, pair)| pair[0] == number(*at))
+        .map(|(_, pair)| pair[1].clone())
+        .collect()
+}
+
+const ALL: [&str; 11] = [
+    "Paper or ink",
+    "What you play",
+    "Your decks",
+    "Every device",
+    "Ai",
+    "Offline art",
+    "Keys and voice",
+    "Ai World",
+    "Camera",
+    "The Lounge",
+    "Seminars",
+];
+
+#[test]
+fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
+    let mut window = desk();
+    offered(&mut window, false);
+    assert!(start::open(&window.hands.app));
+    assert_eq!(listed(&window), ALL);
+    window.is_set(&[("l", WELCOME), ("lq", "Setting up"), ("lq", "1 of 11"), ("T", "Welcome."), ("t", "Later")]);
+    window.is_set(&[("l", "01"), ("tm", "Paper or ink"), ("lq", "02"), ("tq", "What you play")]);
+    assert!(!window.has("start:back") && !window.has("start:skip") && window.has("start:next"));
+    assert_eq!(seen(&window), "", "it is seen once it is over, and no sooner");
+    // Each in turn: what it is called over it, and what it says where its part is not here.
+    let titles = [
+        "What do you play?",
+        "Bring your decks",
+        "Your decks on every device",
+        "Meet Ai",
+        "Every card's picture, offline",
+        "Duel by keys and voice",
+        "Ai's own computer",
+        "Record deck profiles with your camera",
+        "Duel friends from their browsers",
+        "Teach Ai in a seminar",
+    ];
+    for (at, title) in (2..).zip(titles) {
+        window.click("start:next");
+        window.is_set(&[("lq", &format!("{at} of 11")), ("T", title)]);
+        assert!(!window.says("Welcome.") && window.has("start:back") && window.has("start:skip"));
+        let absent = window.says("Not in this version yet. The app you have now has it.");
+        assert_eq!(absent, at > 3, "{title}");
+        window.is_set(&[
+            ("l", &format!("{:02}", at - 1)),
+            ("t", ALL[at - 2]),
+            ("l", &format!("{at:02}")),
+            ("tm", ALL[at - 1]),
+        ]);
+    }
+    assert!(window.says("Done") && !window.says("Next"));
+    assert_eq!(done(&window), ["look", "play", "decks"], "one that is not here is offered when it comes");
+    let wakes = window.hands.shell.wakes(&window.hands.app, window.hands.clock + 60_000);
+    assert_eq!(wakes, None, "nothing of it asks for a frame");
+    window.click("start:next");
+    assert!(!start::open(&window.hands.app) && window.hands.shell.page() == PageId::Builder);
+    assert_eq!(seen(&window), "0.4.0");
+    assert!(window.hands.app.take_unsaved(), "and that is kept");
+    // Opened again there is nothing to say, though what is not here was never done.
+    offered(&mut window, false);
+    assert!(!start::open(&window.hands.app) && !window.hands.app.unsaved());
+}
+
+#[test]
+fn someone_updating_hears_only_of_what_came_since() {
+    // What it is all of now came with the first version, so nothing is new; that version is simply seen.
+    let mut window = desk();
+    window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
+    window.hands.app.take_unsaved();
+    offered(&mut window, false);
+    assert!(!start::open(&window.hands.app));
+    assert_eq!((seen(&window).as_str(), window.hands.app.take_unsaved()), ("0.4.0", true));
+    // The same version opened again changes nothing, and an older one offers nothing and is the one seen last.
+    offered(&mut window, false);
+    assert_eq!((seen(&window).as_str(), window.hands.app.unsaved()), ("0.4.0", false));
+    window.hands.app.version = "0.3.0".into();
+    offered(&mut window, false);
+    assert!(!start::open(&window.hands.app));
+    assert_eq!((seen(&window).as_str(), window.hands.app.unsaved()), ("0.3.0", true));
+    // Settings that were never opened by a version, over decks: not someone new, so only the steps that are here.
+    let mut window = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Format);
+    window.hands.app.version = "0.4.0".into();
+    offered(&mut window, false);
+    assert_eq!(listed(&window), ["What you play"], "the look is for someone new, and there are decks");
+    assert!(window.says("New since you last opened it \u{b7} 0.4.0") && window.says("To set up"));
+    window.is_set(&[("lq", "1 of 1"), ("tm", "Done")]);
+    assert!(!window.says("Welcome.") && !window.has("start:back"));
+    window.click("start:skip");
+    assert_eq!((done(&window), seen(&window).as_str()), (vec!["play".to_string()], "0.4.0"));
+    assert_eq!(window.hands.shell.page(), PageId::Format, "and the page is where it was");
+}
+
+#[test]
+fn someone_new_on_a_phone_hears_nothing_of_what_a_phone_never_has() {
+    let mut window = sized(PHONE, (1080, 2400), 2.625);
+    window.hands.app.android = true;
+    offered(&mut window, false);
+    assert!(window.says("1 of 7") && !window.says("Setting up"));
+    let mut said = Vec::new();
+    for _ in 0..7 {
+        said.extend(window.said().into_iter().filter(|said| {
+            ["Duel by keys and voice", "Record deck profiles with your camera"].contains(&said.as_str())
+        }));
+        window.tap("start:next");
+    }
+    assert_eq!(said, ["Record deck profiles with your camera"]);
+    assert!(!start::open(&window.hands.app));
+}
+
+#[test]
+fn asked_for_again_it_offers_what_was_skipped_but_not_what_is_settled() {
+    let mut window = desk();
+    offered(&mut window, false);
+    for _ in 0..11 {
+        window.click("start:next");
+    }
+    assert!(!start::open(&window.hands.app));
+    offered(&mut window, true);
+    assert_eq!(listed(&window), ALL);
+    window.click("start:later");
+    // What a person has settled is not asked.
+    window.hands.app.update_settings(|s| {
+        s.ai.enabled = false;
+        s.hd_art = false;
+        s.sync.service = "folder".into();
+        s.genesys = true;
+        s.record.chosen = true;
+    });
+    offered(&mut window, true);
+    assert_eq!(listed(&window), ["Paper or ink", "Your decks", "Keys and voice", "The Lounge", "Seminars"]);
+    window.click("start:next");
+    window.click("start:back");
+    window.is_set(&[("lq", "1 of 5"), ("tm", "Paper or ink")]);
+    window.click("start:later");
+    window.hands.app.update_settings(|s| {
+        s.genesys = false;
+        s.legal_as_of = "2005-04-01".into();
+        s.ai.enabled = true;
+        s.ai.name = "Bram".into();
+        s.world.python = true;
+    });
+    offered(&mut window, true);
+    let said = ["Paper or ink", "Your decks", "Bram", "Keys and voice", "The Lounge", "Seminars"];
+    assert_eq!(listed(&window), said, "a day chosen is a list chosen");
+}
+
+#[test]
+fn later_esc_back_and_a_page_turned_to_put_it_away_with_nothing_marked() {
+    type Way = fn(&mut Window);
+    let ways: [(&str, Way); 4] = [
+        ("Later", |window| window.click("start:later")),
+        ("Esc", |window| window.key("escape")),
+        ("Back", |window| assert!(window.hands.shell.back(&mut window.hands.app))),
+        ("a page", |window| window.hands.app.go(PageId::Decks, None)),
+    ];
+    for (name, way) in ways {
+        let mut window = desk();
+        offered(&mut window, false);
+        window.click("start:next");
+        way(&mut window);
+        window.settled();
+        assert!(!start::open(&window.hands.app), "{name}");
+        assert_eq!((done(&window), seen(&window).as_str()), (vec!["look".to_string()], "0.4.0"), "{name}");
+        let page = if name == "a page" { PageId::Decks } else { PageId::Builder };
+        assert_eq!(window.hands.shell.page(), page);
+        offered(&mut window, false);
+        assert!(!start::open(&window.hands.app), "{name}: it does not come by itself again");
+    }
+}
+
+#[test]
+fn the_page_under_it_hears_nothing() {
+    let mut window = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Format);
+    window.hands.app.version = "0.4.0".into();
+    let cards = window.hands.main();
+    window.hands.app.go(PageId::Builder, None);
+    window.settled();
+    offered(&mut window, false);
+    for at in [(300.0, 300.0), (1000.0, 1000.0), (1800.0, 200.0)] {
+        window.click_at(at, Button::Primary);
+        window.click_at(at, Button::Secondary);
+    }
+    for key in ["1", "2", "g", "slash", "tab"] {
+        window.key(key);
+    }
+    assert!(start::open(&window.hands.app) && window.hands.main() == cards);
+    assert_eq!(window.hands.shell.page(), PageId::Builder);
+    assert!(window.hands.app.menu.is_none() && window.hands.shell.field(&window.hands.app).is_none());
+}
+
+#[test]
+fn a_look_and_a_foil_are_chosen_there_and_then() {
+    let mut window = desk();
+    window.hands.app.update_settings(|s| s.foil = "holo".into());
+    window.hands.app.take_unsaved();
+    offered(&mut window, false);
+    window.is_set(&[("tm", "Paper"), ("tq", "Ink"), ("tm", "Holographic"), ("tq", "Classic"), ("tq", "Off")]);
+    window.click("start:theme:0");
+    window.click("start:foil:0");
+    assert!(!window.hands.app.unsaved(), "the ones in force change nothing");
+    window.click("start:theme:1");
+    assert_eq!(window.hands.app.settings().theme, NeueTheme::Ink);
+    window.is_set(&[("tm", "Ink"), ("tq", "Paper")]);
+    window.click("start:foil:2");
+    assert_eq!(window.hands.app.settings().foil, "off");
+    assert_eq!(window.why_not("start:foil:1").as_deref(), Some("Not in this version yet"));
+    window.click("start:foil:1");
+    assert_eq!(window.hands.app.settings().foil, "off", "one that cannot be drawn cannot be chosen");
+    window.click("start:theme:0");
+    assert_eq!(window.hands.app.settings().theme, NeueTheme::Paper);
+    assert!(window.says("1 of 11"), "a choice stays on its step");
+}
+
+#[test]
+fn what_is_played_is_chosen_there_and_a_cap_typed() {
+    let mut window = desk();
+    offered(&mut window, false);
+    window.click("start:next");
+    window.is_set(&[("tm", "TCG"), ("tq", "OCG"), ("tq", "Genesys")]);
+    assert!(window.says("The TCG's Forbidden & Limited List, and the cards released in the TCG."));
+    window.click("start:play:1");
+    window.is_set(&[("tm", "OCG"), ("tq", "TCG")]);
+    assert!(window.says("The OCG's Forbidden & Limited List, and the cards released in the OCG."));
+    assert!(!window.has("rules:cap") && !window.hands.app.settings().genesys);
+    window.click("start:play:2");
+    assert!(window.hands.app.settings().genesys && window.mentions("Konami's points format"));
+    window.click("rules:cap");
+    let cap = |window: &Window| window.hands.app.settings().genesys_cap;
+    let was = cap(&window).to_string();
+    assert_eq!(window.hands.shell.field(&window.hands.app), Some(was.as_str()));
+    window.hands.dispatch(Input::Query("2x50"));
+    assert_eq!((window.hands.shell.field(&window.hands.app), cap(&window)), (Some("250"), 250));
+    window.hands.dispatch(Input::Query("5"));
+    assert_eq!(cap(&window), 250, "too low a cap waits for the rest of it");
+    window.typed("0");
+    assert_eq!(cap(&window), 50);
+    // Another choice lets go of the field, and of a cap that is out of range.
+    window.click("start:play:0");
+    assert!(window.hands.shell.field(&window.hands.app).is_none() && !window.has("rules:cap"));
+    assert!(!window.hands.app.settings().genesys);
+    // The field again, left for the next step.
+    window.click("start:play:2");
+    window.click("rules:cap");
+    window.click("start:next");
+    assert!(window.says("Bring your decks") && window.hands.shell.field(&window.hands.app).is_none());
+}
+
+#[test]
+fn a_past_list_is_opened_on_the_builder_once_the_setup_is_over() {
+    let legality = |window: &Window| window.set().contains(&"T Legality".to_string());
+    // By the last step's Done, and by Later.
+    for later in [false, true] {
+        let mut window = desk();
+        window.go(PageId::Decks);
+        offered(&mut window, false);
+        window.click("start:next");
+        window.click("start:past");
+        assert!(window.says("3 of 11") && !legality(&window), "it goes on to the next step");
+        assert_eq!(done(&window), ["look", "play"]);
+        if later {
+            window.click("start:later");
+        } else {
+            for _ in 0..9 {
+                window.click("start:next");
+            }
+        }
+        window.settled();
+        assert!(!start::open(&window.hands.app) && window.hands.shell.page() == PageId::Builder);
+        assert!(legality(&window), "{:?}", window.said());
+    }
+    // Asked for on the only step, it opens at once; and not asked for, it does not.
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Play], 0);
+    window.settled();
+    window.click("start:past");
+    window.settled();
+    assert!(legality(&window));
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Play], 0);
+    window.settled();
+    window.click("start:next");
+    window.settled();
+    assert!(!legality(&window) && !start::open(&window.hands.app));
+}
+
+#[test]
+fn a_deck_is_brought_from_a_file_without_leaving_the_step() {
+    let mut window = desk();
+    offered(&mut window, false);
+    window.click("start:next");
+    window.click("start:next");
+    assert!(!window.mentions("QR"), "there is no camera on a desk");
+    window.click("start:import");
+    assert_eq!(window.asked(), [Ask::ImportFile]);
+    assert!(start::open(&window.hands.app) && window.says("3 of 11"));
+    window.hands.app.android = true;
+    window.settled();
+    assert!(window.mentions(", or scan a deck's QR code from Import."));
+}
+
+#[test]
+fn a_short_window_scrolls_a_step_and_keeps_its_way_out_in_sight() {
+    let mut window = sized(Form::Desk, (900, 300), 1.0);
+    offered(&mut window, false);
+    let page = &window.hands.page;
+    let (seen, next) = (page.whole(BODY).expect("the step"), page.whole("start:next").expect("the way on"));
+    assert!(
+        next[3] > seen[3] && [seen[1], seen[3]].map(f32::to_bits) == [48.0_f32, 300.0].map(f32::to_bits),
+        "{next:?} {seen:?}"
+    );
+    window.point((600.0, 200.0));
+    let wheel = neue_pages::desk::Wheel {
+        notches: 100.0,
+        shift: false,
+        system: neue_pages::desk::WheelSystem::Windows,
+        lines: 3.0,
+    };
+    window.hands.dispatch(Input::Wheel(wheel));
+    let (_, most) = window.hands.page.scroll(BODY).expect("the step");
+    assert!(most > 0 && window.hands.app.scrolled(BODY) == most, "{most} {}", window.hands.app.scrolled(BODY));
+    // Put away and offered again it begins at its top.
+    window.click("start:later");
+    offered(&mut window, true);
+    assert_eq!(window.hands.app.scrolled(BODY), 0);
+    window.point((600.0, 200.0));
+    window.hands.dispatch(Input::Wheel(wheel));
+    assert_eq!(window.hands.app.scrolled(BODY), window.hands.page.scroll(BODY).expect("the step").1);
+    // Later stays where it is, at the top.
+    let later = window.hands.page.press_at("start:later").expect("Later");
+    assert!(later[1] >= 0.0 && later[3] <= 48.0);
+    window.click("start:next");
+    assert_eq!(done(&window), ["look"]);
+    // A turn over a row that goes across goes to the step it is in.
+    window.hands.app.scrolls.remove(BODY);
+    window.settled();
+    let row = window.hands.page.targets("scroll:dialog:across:start:play:").remove(0).1;
+    window.point((row[0] + 20.0, f32::midpoint(row[1], row[3]).min(290.0)));
+    window.hands.dispatch(Input::Wheel(neue_pages::desk::Wheel { notches: 1.0, ..wheel }));
+    assert!(window.hands.app.scrolled(BODY) > 0);
+}
+
+#[test]
+fn the_steps_are_listed_beside_it_from_840_dp() {
+    for (width, wide) in [(839, false), (840, true)] {
+        let mut window = sized(Form::Desk, (width, 900), 1.0);
+        offered(&mut window, false);
+        assert_eq!(window.says("Setting up"), wide, "{width}");
+        if wide {
+            let read = window.hands.page.readings();
+            // The last of the numeral's, since the page under it has one too.
+            let left = |words: &str| read.iter().rfind(|read| read.value == words).expect("listed").exact[0].to_bits();
+            assert_eq!(left("Setting up"), left("01"), "its heading over its numerals");
+        }
+        // The step is no wider than 600 dp, in the middle of what is left.
+        let step = window.hands.page.whole("start:next").expect("the way on");
+        assert!(step[2] <= width as f32 - 16.0);
+    }
+}
+
+#[test]
+fn a_finger_runs_a_step_up_and_a_row_across_whichever_way_it_goes() {
+    let mut window = sized(PHONE, (360, 400), 1.0);
+    window.hands.app.font_scale = 2.0;
+    window.hands.app.update_settings(|s| s.foil = "holo".into());
+    offered(&mut window, false);
+    let across = "scroll:dialog:across:start:foil:";
+    let down = window.hands.page.whole(across).expect("the row")[1];
+    window.hands.app.scrolls.insert(BODY.into(), down - 200.0);
+    window.settled();
+    let row = window.hands.page.targets(across).remove(0).1;
+    let at = (row[0] + 60.0, f32::midpoint(row[1], row[3]));
+    assert!(window.hands.page.scroll(across).expect("the row").1 > 0, "too long for the window");
+    let was = window.hands.app.scrolled(BODY);
+    window.hands.drag(at, (at.0 - 40.0, at.1 - 4.0), 8);
+    let along = window.hands.app.scrolled(across);
+    assert!(along > 0 && window.hands.app.scrolled(BODY) == was, "{along} {was} {row:?}");
+    window.hands.drag(at, (at.0 - 4.0, at.1 + 60.0), 8);
+    assert!(window.hands.app.scrolled(BODY) < was && window.hands.app.scrolled(across) == along);
+    assert_eq!(window.hands.app.settings().foil, "holo", "and chooses nothing");
+}
+
+#[test]
+fn a_phone_of_360_dp_holds_every_step_and_scrolls_a_row_too_long_for_it() {
+    let mut window = sized(PHONE, (360, 640), 1.0);
+    offered(&mut window, false);
+    for at in 1..=11 {
+        assert!(window.says(&format!("{at} of 11")), "{at}: {:?}", window.said());
+        for read in window.hands.page.readings() {
+            assert!(read.exact[2] <= 360.0, "{:?} at {:?}", read.value, read.exact);
+        }
+        let later = window.hands.page.press_at("start:later").expect("Later has its width");
+        assert!(later[2] <= 360.0 && later[2] - later[0] > 20.0);
+        // The way on, wherever it is scrolled to.
+        let (_, most) = window.hands.page.scroll(BODY).expect("the step");
+        window.hands.app.scrolls.insert(BODY.into(), most as f32);
+        window.settled();
+        if at == 2 {
+            assert!(window.mentions("the line under the deck's name, or More \u{203a} Legality."));
+        }
+        if at < 11 {
+            window.tap("start:next");
+        }
+    }
+    window.tap("start:next");
+    assert!(!start::open(&window.hands.app) && seen(&window) == "0.4.0");
+}

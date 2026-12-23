@@ -1,13 +1,15 @@
 //! The card pool, kept up to date as the Kotlin app keeps it (`CardRepository.sync`): at launch, on a thread of its own,
-//! fetched again only when it is a week old or was stored without its release data. The preview keeps its own pool in
-//! its own folder (`docs/rust/R3.md`, "The card pool"); a failure keeps whatever pool is there.
+//! fetched again only when it is a week old or was stored without its release data; and when the person asks, however
+//! young it is, or only asked after. The preview keeps its own pool in its own folder (`docs/rust/R3.md`, "The card
+//! pool"); a failure keeps whatever pool is there.
 
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use neue_core::data::pool_sync::{self, PoolProgress, PoolVersion};
+use neue_core::data::pool_sync::{self, PoolCheck, PoolProgress, PoolVersion};
 use neue_core::model::card::Card;
 use neue_host::pool::{Ended, Steps};
+use neue_pages::offline::Job;
 use neue_profile::DataRoot;
 use neue_store::pool::PoolSource;
 
@@ -18,6 +20,18 @@ pub enum PoolEvent {
     Step(PoolProgress),
     /// How it ended.
     Done(Ended),
+    /// What asking after it said; none where the pool here could not be read.
+    Checked(Option<PoolCheck>),
+}
+
+/// What is done for the pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    /// The app opened: an old pool is fetched again, and one that is not is said nothing of. An empty one is fetched
+    /// whatever its record says.
+    Launch,
+    /// The person asked for it.
+    Asked(Job),
 }
 
 /// YGOPRODeck, through the preview's one way out.
@@ -38,8 +52,15 @@ fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// Whether the pool in the preview's folder is current.
+fn check() -> Option<PoolCheck> {
+    let connection = neue_store::open(&DataRoot::open().ok()?).ok()?;
+    neue_store::pool::check(&connection, &Ygoprodeck, now()).ok()
+}
+
 /// Brings the pool up to date in the preview's folder, telling `tell` each step that moves the bar and how it ended.
-fn update(tell: &mut dyn FnMut(PoolEvent)) -> Ended {
+/// `asked`: the person did, so it is fetched however young it is.
+fn update(asked: bool, tell: &mut dyn FnMut(PoolEvent)) -> Ended {
     let root = match DataRoot::open() {
         Ok(root) => root,
         Err(why) => return Ended::failed(format!("The preview's folder cannot be used: {why}")),
@@ -55,17 +76,28 @@ fn update(tell: &mut dyn FnMut(PoolEvent)) -> Ended {
         }
     };
     let max_age = pool_sync::DEFAULT_MAX_AGE_MS;
-    let result = neue_store::pool::sync(&mut connection, &Ygoprodeck, now(), false, max_age, &mut on_progress);
-    Ended::of(result, false)
+    let result = neue_store::pool::sync(&mut connection, &Ygoprodeck, now(), asked, max_age, &mut on_progress);
+    Ended::of(result, asked, now())
 }
 
-/// Starts the update on a thread of its own; `tell` hears from that thread.
-pub fn start(mut tell: impl FnMut(PoolEvent) + Send + 'static) {
+/// Starts `work` on a thread of its own; `tell` hears from that thread.
+pub fn start(work: Work, mut tell: impl FnMut(PoolEvent) + Clone + Send + 'static) {
+    let mut failed = tell.clone();
     let spawned = thread::Builder::new().name(String::from("pool")).spawn(move || {
-        let done = update(&mut tell);
-        tell(PoolEvent::Done(done));
+        let done = match work {
+            Work::Asked(Job::Check) => PoolEvent::Checked(check()),
+            Work::Launch | Work::Asked(Job::Update) => {
+                PoolEvent::Done(update(work == Work::Asked(Job::Update), &mut tell))
+            }
+        };
+        tell(done);
     });
     if let Err(why) = spawned {
-        eprintln!("the pool's thread did not start: {why}");
+        let why = format!("The pool's thread did not start: {why}");
+        failed(if work == Work::Asked(Job::Check) {
+            PoolEvent::Checked(None)
+        } else {
+            PoolEvent::Done(Ended::failed(why))
+        });
     }
 }

@@ -320,6 +320,9 @@ pub struct BuilderState {
     pub(crate) edits: u64,
     /// What the builder is laid out for: the desk unless a window says otherwise.
     pub form: Form,
+    /// Whether the window is the page and nothing else (`NeueState.immersive`): a strip of paper stands over the page
+    /// ([`IMMERSIVE_TOP`]), the deck in the middle under it, and the index comes out over it.
+    pub immersive: bool,
     /// The part of the search that an input method is still composing, as byte offsets into it: drawn underlined.
     pub composing: Option<(usize, usize)>,
     /// How tall the pool's header was last laid out on an upright phone, in dp: what the dock's Split keeps room for
@@ -374,6 +377,7 @@ impl BuilderState {
             told: 0,
             edits: 0,
             form: Form::Desk,
+            immersive: false,
             composing: None,
             pool_header: Cell::new(0.0),
             frame: RefCell::new(None),
@@ -507,6 +511,10 @@ const ROW_LEAST: f32 = 720.0;
 
 /// `RAIL_GUTTER`: paper between the window's edge and the pool, where the rail comes out.
 const RAIL_GUTTER: f32 = 32.0;
+
+/// `IMMERSIVE_TOP`: the paper over the page in immersive mode, where the bar comes out: the deck's first row is not the
+/// window's edge.
+pub(crate) const IMMERSIVE_TOP: f32 = 32.0;
 
 /// `SEARCH_FIELD_MIN`: the least the pool's search field keeps on one line with its words.
 const SEARCH_FIELD_MIN: f32 = 120.0;
@@ -785,8 +793,9 @@ impl Dock {
 }
 
 impl Frame {
-    /// The page `width` × `under` pixels at `density` (the window under its bar), laid out for the builder's form.
-    pub fn of(state: &BuilderState, width: i32, under: i32, density: f32) -> Self {
+    /// The page `width` × `window` pixels at `density` (the window under its bar), laid out for the builder's form.
+    pub fn of(state: &BuilderState, width: i32, window: i32, density: f32) -> Self {
+        let under = window - strip(state, density);
         let px = |dp: i32| kotlin_round(dp as f32 * density);
         let form = state.form;
         let nothing = pane_budget::Panes {
@@ -803,7 +812,8 @@ impl Frame {
             Form::Desk | Form::Tablet => {
                 let budget = pane_budget::solve(
                     (width as f32 / density) as i32,
-                    (under as f32 / density) as i32,
+                    // The panes' heights are asked of the whole page, its strip of paper with it.
+                    (window as f32 / density) as i32,
                     Choices {
                         touch: form.touch(),
                         groups_on: state.groups_on,
@@ -880,11 +890,21 @@ pub(crate) fn body(kit: &Kit, state: &BuilderState, faces: &Faces, (width, heigh
     }
     let frame = Rc::new(Frame::of(state, width, height, kit.density));
     *state.frame.borrow_mut() = Some(Rc::clone(&frame));
-    match state.form {
+    let page = match state.form {
         Form::Desk | Form::Tablet => panes(kit, state, faces, &frame),
         Form::Phone { tall: true } => upright(kit, state, faces, &frame),
         Form::Phone { tall: false } => lying(kit, state, faces, &frame),
+    };
+    match strip(state, kit.density) {
+        0 => page,
+        strip => Node::stack((Bias::START, Bias::START), vec![page])
+            .outside(vec![Modifier::FillMaxSize, Modifier::Padding(0, strip, 0, 0)]),
     }
+}
+
+/// The paper over the page in immersive mode ([`IMMERSIVE_TOP`]), in pixels.
+fn strip(state: &BuilderState, density: f32) -> i32 {
+    if state.immersive { kotlin_round(IMMERSIVE_TOP * density) } else { 0 }
 }
 
 /// The card a finger carries, over everything, above the finger where a drop lands (`CarryOffset.carried`). A mouse's
@@ -1075,9 +1095,10 @@ fn pool(
         .with(Modifier::Padding(gutter, 0, 0, 0))
 }
 
-/// The paper before the pool, in dp ([`RAIL_GUTTER`]).
+/// The paper before the pool, in dp ([`RAIL_GUTTER`]): none where the index stands beside the page.
 fn gutter(state: &BuilderState, form: Form) -> f32 {
-    if form.touch() || state.prefs.rail_pinned { 0.0 } else { RAIL_GUTTER }
+    let stands = (state.prefs.rail_pinned || form.touch()) && !state.immersive;
+    if form.phone() || stands { 0.0 } else { RAIL_GUTTER }
 }
 
 /// The pool's header (`PoolPane`), `width` pixels wide: its search, its lists and switches, and its count.
@@ -1377,7 +1398,8 @@ fn aspect_height(width: i32) -> i32 {
 }
 
 /// The deck (`DeckColumn`, `DeckBody`): its row over it, then each section on show, fitted to the column, and a deck
-/// the wheel has made smaller standing down the room it leaves (`standing(DeckZoom.centring(zoom))`).
+/// the wheel has made smaller standing down the room it leaves (`standing(DeckZoom.centring(zoom))`), any in immersive
+/// mode in the middle of it.
 fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     let fit = &frame.fit.fit;
     let row = lens_row(kit, state, frame.deck_width, frame.inset);
@@ -1390,7 +1412,8 @@ fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
         panes_of.push(section_pane(kit, state, faces, frame, section, section_fit, (content_width, grid_height)));
     }
     let (above, below) = (kit.px(row_dp(state) as f32), kit.px(bottom_safe(state) as f32));
-    let down = standing(deck_zoom::centring(state.prefs.deck_zoom), frame.height - above - below, tall);
+    let share = if state.immersive { 0.5 } else { deck_zoom::centring(state.prefs.deck_zoom) };
+    let down = standing(share, frame.height - above - below, tall);
     let sections = Node::column(0, Bias::START, panes_of)
         .outside(vec![Modifier::Padding(0, above + down, 0, below), Modifier::FillMaxSize]);
     Node::stack((Bias::START, Bias::START), vec![row, sections]).with(Modifier::FillMaxSize)

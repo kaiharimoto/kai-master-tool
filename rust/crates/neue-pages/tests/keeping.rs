@@ -1,0 +1,640 @@
+//! Backups and the newer version: one made by itself and by hand, the list of them restored from, and what GitHub's answer
+//! opens, pressed as a window presses them.
+
+mod common;
+
+use common::window::Window;
+use neue_core::model::card::Format;
+use neue_core::update::release_track::{Release, ReleaseAsset, Update};
+use neue_pages::backups::{self, Backups, Entry};
+use neue_pages::builder::Form;
+use neue_pages::desk::{Input, Wheel, WheelSystem};
+use neue_pages::menus::Ask;
+use neue_pages::shell::{Held, Notes, PageId};
+use neue_pages::updates;
+use neue_pages::webs::Webs;
+use std::cell::Cell;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+const PHONE: Form = Form::Phone { tall: true };
+const DAY: i64 = 24 * 60 * 60 * 1000;
+/// 2026-12-21 22:55:59 UTC, a Monday.
+const FIRST: i64 = 1_797_893_759_000;
+
+thread_local! {
+    static NOW: Cell<i64> = const { Cell::new(FIRST) };
+}
+
+fn now() -> i64 {
+    NOW.get()
+}
+
+fn later(by: i64) {
+    NOW.set(NOW.get() + by);
+}
+
+/// A window of version 0.4.0 over a library of one deck, whose backups are made as they are asked for.
+fn sized(form: Form, size: (i32, i32), density: f32) -> Window {
+    let mut window = Window::bare(form, size, density);
+    window.hands.app.version = "0.4.0".into();
+    window.hands.app.device = "A desk".into();
+    window.hands.app.zone = |_| 0;
+    backups::at_once(&mut window.hands.app, now);
+    window.keep("d1", "Lantern Parade", &[0, 0, 1], None);
+    window
+}
+
+fn desk() -> Window {
+    sized(Form::Desk, (1920, 1080), 1.0)
+}
+
+fn kept(window: &Window) -> Vec<Entry> {
+    window.hands.app.held::<Backups>().map(|backups| backups.kept().to_vec()).unwrap_or_default()
+}
+
+fn reasons(window: &Window) -> Vec<String> {
+    kept(window).into_iter().map(|entry| entry.manifest.reason).collect()
+}
+
+/// The app opened again at `version`.
+fn opened(window: &mut Window, version: &str) {
+    window.hands.app.version = version.into();
+    backups::opened(&mut window.hands.app);
+    window.settled();
+}
+
+fn note(window: &Window) -> String {
+    window.hands.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default()
+}
+
+#[test]
+fn one_is_made_by_itself_before_a_new_version_and_once_a_week() {
+    let mut window = desk();
+    opened(&mut window, "0.4.0");
+    assert_eq!(reasons(&window), ["Before 0.4.0"]);
+    assert_eq!(kept(&window)[0].file, "2026-12-21 2255 Before 0.4.0.nmtbackup");
+    assert_eq!((kept(&window)[0].manifest.decks, kept(&window)[0].manifest.device.as_str()), (1, "A desk"));
+    assert_eq!(note(&window), "", "nobody asked, and nobody is told");
+    // The same version again makes none, until a week has passed.
+    later(7 * DAY - 1);
+    opened(&mut window, "0.4.0");
+    assert_eq!(reasons(&window).len(), 1);
+    later(1);
+    opened(&mut window, "0.4.0");
+    assert_eq!(reasons(&window), ["Weekly", "Before 0.4.0"]);
+    later(60_000);
+    opened(&mut window, "0.5.0");
+    assert_eq!(reasons(&window)[0], "Before 0.5.0 (from 0.4.0)");
+    // Nothing to keep, nothing kept; and the first deck since then is.
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    backups::at_once(&mut window.hands.app, now);
+    opened(&mut window, "0.4.0");
+    later(8 * DAY);
+    opened(&mut window, "0.4.0");
+    assert_eq!(reasons(&window), Vec::<String>::new());
+    window.keep("d1", "Lantern Parade", &[0], None);
+    opened(&mut window, "0.4.0");
+    assert_eq!(reasons(&window), ["Weekly"]);
+}
+
+#[test]
+fn the_newest_ten_are_kept_and_the_setting_says_the_last() {
+    let mut window = desk();
+    window.go(PageId::Settings);
+    window.click("settings:family:3");
+    window.click("settings:topic:11");
+    assert!(window.mentions("None yet. One is made by itself"));
+    for n in 0..12 {
+        window.click("settings:backup");
+        assert_eq!(note(&window), "Backed up");
+        assert!(window.mentions("Last: ") && window.mentions(" \u{b7} by hand. "), "{n}");
+        later(60_000);
+    }
+    let files: Vec<String> = kept(&window).into_iter().map(|entry| entry.file).collect();
+    let made = |minute: i32| format!("2026-12-21 23{minute:02} By hand.nmtbackup");
+    assert_eq!(
+        files,
+        (0..=6).rev().map(made).chain([59, 58, 57].map(|m| made(m).replace("21 23", "21 22"))).collect::<Vec<_>>()
+    );
+    assert!(window.mentions("the last ten are kept"));
+}
+
+#[test]
+fn one_is_handed_over_to_be_kept_elsewhere() {
+    let mut window = desk();
+    backups::export(&mut window.hands.app);
+    let asked = window.asked();
+    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    assert_eq!(name, "2026-12-21 2255 Export.nmtbackup");
+    let read = neue_store::backup::read(bytes).expect("a backup");
+    assert_eq!((read.manifest.reason.as_str(), read.manifest.decks), ("Export", 1));
+    assert_eq!(reasons(&window), ["Export"], "and one is kept here too");
+}
+
+/// How much wider the control `name` is than the words `words` in it: the room round them, and the mark of what opens or goes
+/// where it has one.
+fn beside(window: &Window, name: &str, words: &str) -> f32 {
+    let r = window.hands.page.press_at(name).expect("the control");
+    let inside = |read: &&neue_kit::layout::Reading| {
+        read.value == words
+            && read.exact[0] >= r[0]
+            && read.exact[1] >= r[1]
+            && read.exact[2] <= r[2]
+            && read.exact[3] <= r[3]
+    };
+    let words = window.hands.page.readings().into_iter().find(|read| inside(&read)).expect("its words").exact;
+    (r[2] - r[0]) - (words[2] - words[0])
+}
+
+#[test]
+fn what_was_kept_before_is_there_from_the_start() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    window.keep("d1", "Lantern Parade", &[0], None);
+    let root = window.hands.app.folder.clone().expect("a folder");
+    root.create_dir("backups").expect("made");
+    root.write("backups/2026-12-20 1000 By hand.nmtbackup", b"unreadable, and still one").expect("written");
+    root.write("backups/last-version.txt", b" 0.4.0\n").expect("written");
+    // The file says when it was written, which is within the week: nothing is due.
+    backups::at_once(&mut window.hands.app, || {
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("after 1970");
+        i64::try_from(since.as_millis()).expect("in range")
+    });
+    backups::opened(&mut window.hands.app);
+    assert_eq!(reasons(&window), ["1000 By hand"]);
+}
+
+#[test]
+fn what_opens_or_goes_says_so() {
+    let mut window = desk();
+    backups::back_up(&mut window.hands.app);
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    let cancel = beside(&window, "restore:cancel", "Cancel");
+    assert!(
+        beside(&window, "restore:0", "Restore") > cancel + 4.0
+            && beside(&window, "restore:file", "From a file") > cancel + 4.0
+    );
+    window.click("restore:cancel");
+    updates::offer(&mut window.hands.app, newer("0.5.0", ""));
+    window.settled();
+    assert!(beside(&window, "update:page", "Release page") > beside(&window, "update:later", "Later") + 4.0);
+    window.is_set(&[("tm", "Release page"), ("t", "Later")]);
+}
+
+#[test]
+fn nothing_is_put_back_where_no_backup_can_be_made_first() {
+    let mut window = desk();
+    backups::export(&mut window.hands.app);
+    let asked = window.asked();
+    let [Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
+    window.keep("d1", "Marsh Choir", &[4], None);
+    // The folder of them can be neither read nor written: a file stands in its place.
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let file = kept(&window).remove(0).file;
+    root.remove_file(&format!("backups/{file}")).expect("removed");
+    std::fs::remove_dir_all(root.file_path("backups/x").expect("inside").parent().expect("a folder")).expect("removed");
+    root.write("backups", b"in the way").expect("written");
+    backups::back_up(&mut window.hands.app);
+    assert_eq!(note(&window), "The backup could not be made");
+    backups::export(&mut window.hands.app);
+    assert_eq!((note(&window).as_str(), window.asked().len()), ("The backup could not be made", 0));
+    backups::restore(&mut window.hands.app, bytes.clone());
+    assert!(note(&window).starts_with("The backup could not be restored: "), "{}", note(&window));
+    assert_eq!(window.deck("d1").entry.name, "Marsh Choir", "nothing is put over what could not be kept");
+    assert_eq!(backups::working(&window.hands.app), None);
+}
+
+#[test]
+fn what_is_shown_is_what_was_restored() {
+    let mut window = desk();
+    let web = |id: &str, name: &str| format!(r#"{{"id":"{id}","name":"{name}","entries":[]}}"#);
+    let webs = |all: &[String]| format!(r#"{{"webs":[{}]}}"#, all.join(","));
+    let put = |window: &mut Window, text: String| {
+        let library = neue_core::kotlinx::constant::<neue_core::stored::generated::WebLibrary>;
+        let library = library(Box::leak(text.into_boxed_str()));
+        neue_store::prefs::save_webs(window.hands.app.library.as_ref().expect("a library"), &library).expect("saved");
+        window.hands.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
+    };
+    put(&mut window, webs(&[web("w1", "Lake"), web("w2", "Hill")]));
+    window.hands.app.builder.format = Format::Ocg;
+    window.hands.app.builder.prefs.search_effects = false;
+    backups::back_up(&mut window.hands.app);
+    later(60_000);
+    put(&mut window, webs(&[web("w1", "Lake"), web("w2", "Dune")]));
+    window.hands.app.with(|webs: &mut Webs, _| webs.select("w2"));
+    window.hands.app.builder.format = Format::Tcg;
+    window.hands.app.builder.prefs.search_effects = true;
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    assert_eq!(window.web().name, "Hill", "the web that was open, as it was kept");
+    let builder = &window.hands.app.builder;
+    assert_eq!((builder.format, builder.prefs.search_effects), (Format::Ocg, false));
+}
+
+/// Three backups, each of another name for the one deck and another size of the window's words.
+fn three(window: &mut Window) {
+    for (name, scale) in [("Lantern Parade", 1.0), ("Marsh Choir", 1.25), ("Glass Heron", 1.5)] {
+        window.keep("d1", name, &[0, 1], None);
+        window.hands.app.update_settings(|s| s.scale = scale);
+        backups::back_up(&mut window.hands.app);
+        later(60_000);
+    }
+    window.keep("d1", "Quiet Harbour", &[2], None);
+    window.keep("d2", "Tin Orchard", &[3], None);
+    window.hands.app.update_settings(|s| s.scale = 2.0);
+}
+
+#[test]
+fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
+    let mut window = desk();
+    three(&mut window);
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.is_set(&[("T", "Restore a backup"), ("tq", "By hand \u{b7} 1 decks \u{b7} v0.4.0"), ("t", "Cancel")]);
+    let dates: Vec<String> = window.set().into_iter().filter(|words| words.starts_with("tm ")).collect();
+    assert!(window.has("restore:0") && window.has("restore:2") && !window.has("restore:3"), "{dates:?}");
+    // The middle one, which is neither the newest nor the oldest.
+    window.click("restore:1");
+    assert!(!window.hands.app.dialog_open());
+    let names: Vec<String> = window.kept().into_iter().map(|deck| deck.entry.name).collect();
+    assert!(names.contains(&"Marsh Choir".to_string()) && names.contains(&"Tin Orchard".to_string()), "{names:?}");
+    assert_eq!(window.deck("d1").entry.deck.main.len(), 2);
+    assert_eq!(window.hands.app.settings().scale.to_string(), "1.25");
+    assert!(note(&window).starts_with("Restored 1 decks from "), "{}", note(&window));
+    assert_eq!(backups::working(&window.hands.app), None);
+    assert_eq!(reasons(&window), ["Before restoring", "By hand", "By hand", "By hand"]);
+    // How things were is a restore away.
+    later(60_000);
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    assert_eq!((window.deck("d1").entry.name.as_str(), window.hands.app.settings().scale), ("Quiet Harbour", 2.0));
+}
+
+#[test]
+fn the_deck_on_the_builder_is_read_again_unless_it_is_being_changed() {
+    for dirty in [false, true] {
+        let mut window = desk();
+        backups::back_up(&mut window.hands.app);
+        later(60_000);
+        window.keep("d1", "Marsh Choir", &[4, 5, 6, 7], None);
+        neue_pages::library::load(&mut window.hands.app, "d1");
+        window.hands.app.builder.dirty = dirty;
+        backups::ask(&mut window.hands.app);
+        window.settled();
+        window.click("restore:0");
+        let main = window.hands.app.builder.deck.main.len();
+        assert_eq!(
+            (main, window.hands.app.builder.name.as_str()),
+            if dirty { (4, "Marsh Choir") } else { (3, "Lantern Parade") }
+        );
+    }
+}
+
+#[test]
+fn cancel_esc_and_a_file_leave_everything_as_it_is() {
+    let mut window = desk();
+    three(&mut window);
+    let was = (window.kept().len(), window.hands.app.settings().clone(), kept(&window));
+    for name in ["restore:cancel", "restore:file", "escape"] {
+        backups::ask(&mut window.hands.app);
+        window.settled();
+        assert!(window.hands.app.dialog_open());
+        if name == "escape" {
+            window.key(name);
+        } else {
+            window.click(name);
+        }
+        assert!(!window.hands.app.dialog_open(), "{name}");
+        assert_eq!(window.asked(), if name == "restore:file" { vec![Ask::ChooseBackup] } else { Vec::new() });
+        assert_eq!((window.kept().len(), window.hands.app.settings().clone(), kept(&window)), was, "{name}");
+    }
+    // The file chosen, and one that is not a backup.
+    let entry = kept(&window).remove(2);
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let bytes = root.read(&format!("backups/{}", entry.file)).expect("its bytes");
+    backups::restore(&mut window.hands.app, bytes);
+    assert_eq!(window.deck("d1").entry.name, "Lantern Parade");
+    let held = kept(&window);
+    for wrong in [b"nothing of the kind".to_vec(), Vec::new()] {
+        backups::restore(&mut window.hands.app, wrong);
+        assert!(note(&window).starts_with("The backup could not be restored: "), "{}", note(&window));
+        assert_eq!(kept(&window), held, "nothing is made for one that cannot be read");
+    }
+}
+
+#[test]
+fn with_none_there_is_only_a_file_and_a_window_that_keeps_nothing_says_so() {
+    let mut window = desk();
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.is_set(&[("tq", "No backups on this device yet."), ("t", "From a file")]);
+    assert!(!window.has("restore:0") && window.has("restore:file"));
+    window.click("restore:cancel");
+    window.hands.app.folder = None;
+    backups::back_up(&mut window.hands.app);
+    assert_eq!(note(&window), "This window keeps nothing, so there is nothing to back up");
+}
+
+#[test]
+fn a_file_that_does_not_read_is_listed_by_its_name() {
+    let mut window = desk();
+    backups::back_up(&mut window.hands.app);
+    let root = window.hands.app.folder.clone().expect("a folder");
+    root.write("backups/2026-12-22 1000 Before 9.9.nmtbackup", b"cut short").expect("written");
+    root.write("backups/notes.txt", b"not one").expect("written");
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    assert_eq!(reasons(&window), ["1000 Before 9.9", "By hand"]);
+    window.click("restore:0");
+    assert!(note(&window).starts_with("The backup could not be restored: "));
+}
+
+#[test]
+fn a_list_longer_than_the_window_scrolls_under_its_footer() {
+    let mut window = sized(PHONE, (360, 420), 1.0);
+    for _ in 0..10 {
+        backups::back_up(&mut window.hands.app);
+        later(60_000);
+    }
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    let list = "scroll:dialog:0";
+    assert!(window.hands.page.scroll(list).expect("the list").1 > 0);
+    for read in window.hands.page.readings() {
+        assert!(read.exact[2] <= 360.0, "{:?} at {:?}", read.value, read.exact);
+    }
+    let cancel = window.hands.page.press_at("restore:cancel").expect("the footer");
+    assert!(cancel[3] <= 420.0 && cancel[3] > cancel[1]);
+    let r = window.hands.rect(list);
+    let (x, top, foot) = (f32::midpoint(r[0], r[2]), r[1] + 4.0, r[3] - 4.0);
+    for _ in 0..30 {
+        window.hands.clock += 1_000;
+        window.hands.drag((x, foot), (x, top), 6);
+    }
+    let (at, most) = window.hands.page.scroll(list).expect("the list");
+    assert_eq!(at, most, "a finger takes it to its end");
+    window.tap("restore:9");
+    assert!(!window.hands.app.dialog_open() && reasons(&window)[0] == "Before restoring");
+}
+
+/// How many more times [`stepped`] answers.
+static STEPS: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+/// One test at a time has [`STEPS`].
+static STEPPING: Mutex<()> = Mutex::new(());
+
+/// A clock that answers once for each [`step`], so a thread asking it stands where it asks.
+fn stepped() -> i64 {
+    let (left, told) = &STEPS;
+    let left = left.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut left = told.wait_while(left, |left| *left == 0).unwrap_or_else(PoisonError::into_inner);
+    *left -= 1;
+    FIRST
+}
+
+fn step() {
+    *STEPS.0.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+    STEPS.1.notify_all();
+}
+
+/// Asked until `done`, as the window's ticks ask.
+fn waited(window: &mut Window, done: impl Fn(&Window) -> bool) {
+    let until = Instant::now() + Duration::from_secs(30);
+    while !done(window) {
+        assert!(Instant::now() < until, "it never came");
+        std::thread::sleep(Duration::from_millis(2));
+        backups::follow(&mut window.hands.app);
+        updates::follow(&mut window.hands.app);
+        window.settled();
+    }
+}
+
+#[test]
+fn while_one_is_being_made_its_row_says_so_and_begins_no_other() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    window.keep("d1", "Lantern Parade", &[0], None);
+    window.go(PageId::Settings);
+    window.click("settings:family:3");
+    window.click("settings:topic:11");
+    let _alone = STEPPING.lock().unwrap_or_else(PoisonError::into_inner);
+    backups::timed(&mut window.hands.app, stepped);
+    window.click("settings:backup");
+    assert_eq!(backups::working(&window.hands.app), Some("Backing up"));
+    for name in ["settings:backup", "settings:backup:export", "settings:backup:restore"] {
+        assert_eq!(window.why_not(name).as_deref(), Some("Working"), "{name}");
+    }
+    window.click("settings:backup:export");
+    window.click("settings:backup:restore");
+    assert!(!window.hands.app.dialog_open());
+    // Once there is one to say the date of, the page asks the clock too.
+    window.go(PageId::Builder);
+    step();
+    waited(&mut window, |window| backups::working(&window.hands.app).is_none() && !kept(window).is_empty());
+    assert_eq!(note(&window), "Backed up");
+    assert_eq!(reasons(&window), ["By hand"]);
+    assert!(window.asked().is_empty());
+}
+
+#[test]
+fn what_is_under_way_is_said_as_it_goes() {
+    let _alone = STEPPING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    window.keep("d1", "Lantern Parade", &[0], None);
+    backups::timed(&mut window.hands.app, stepped);
+    // One made by itself says nothing until it is known to be due.
+    backups::opened(&mut window.hands.app);
+    assert_eq!(backups::working(&window.hands.app), None);
+    step();
+    waited(&mut window, |window| backups::working(&window.hands.app) == Some("Backing up"));
+    step();
+    waited(&mut window, |window| backups::working(&window.hands.app).is_none() && !kept(window).is_empty());
+    assert_eq!(note(&window), "");
+    // A restore says so, then that it keeps how things are, then so again.
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let bytes = root.read(&format!("backups/{}", kept(&window)[0].file)).expect("its bytes");
+    backups::restore(&mut window.hands.app, bytes);
+    waited(&mut window, |window| backups::working(&window.hands.app) == Some("Backing up"));
+    step();
+    waited(&mut window, |window| backups::working(&window.hands.app) == Some("Restoring"));
+    step();
+    waited(&mut window, |window| backups::working(&window.hands.app).is_none());
+    assert!(note(&window).starts_with("Restored 1 decks from "), "{}", note(&window));
+}
+
+// ---- The newer version -------------------------------------------------------------------------------------------------
+
+/// The preview's release `version`, whose notes are `notes`.
+fn release(version: &str, notes: &str) -> Release {
+    Release {
+        version_name: format!("neue-rs-v{version}"),
+        tag_name: format!("neue-rs-v{version}"),
+        notes: notes.into(),
+        html_url: format!("https://example.invalid/releases/{version}"),
+        pre_release: true,
+        assets: Vec::<ReleaseAsset>::new(),
+    }
+}
+
+fn newer(version: &str, notes: &str) -> Update {
+    Update { version_name: version.into(), release: release(version, notes), installer: None }
+}
+
+#[test]
+fn a_newer_version_is_offered_on_the_bar_and_read_before_anything() {
+    let mut window = desk();
+    assert!(!window.has("shell:update"));
+    updates::offer(&mut window.hands.app, newer("0.5.0", "One line."));
+    window.settled();
+    window.is_set(&[("T", "Neue (Rust preview) 0.5.0"), ("t", "One line."), ("t", "Later")]);
+    assert!(window.mentions("You have 0.4.0. This release has no installer for this system yet."));
+    window.click("update:page");
+    assert_eq!(window.asked(), [Ask::Browse("https://example.invalid/releases/0.5.0".into())]);
+    assert!(window.hands.app.dialog_open(), "the notes stay to be read beside its page");
+    window.click("update:later");
+    assert!(!window.hands.app.dialog_open());
+    assert!(window.has("shell:update"), "it is still there");
+    window.click("shell:update");
+    assert!(window.says("Neue (Rust preview) 0.5.0"));
+    window.key("escape");
+    assert!(!window.hands.app.dialog_open());
+    let clock = window.hands.clock + 60_000;
+    assert_eq!(window.hands.shell.wakes(&window.hands.app, clock), None);
+}
+
+#[test]
+fn long_notes_scroll_above_a_footer_that_stays() {
+    let notes = (1..=60).map(|n| format!("Line {n} of what changed.")).collect::<Vec<_>>().join("\n");
+    for (form, size) in [(Form::Desk, (900, 420)), (PHONE, (360, 420))] {
+        let mut window = sized(form, size, 1.0);
+        updates::offer(&mut window.hands.app, newer("0.5.0", &notes));
+        window.settled();
+        let list = "scroll:dialog:update";
+        let (at, most) = window.hands.page.scroll(list).expect("the notes");
+        assert!(at == 0 && most > 0);
+        let r = window.hands.rect(list);
+        let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+        window.point((x, y));
+        window.hands.dispatch(Input::Wheel(Wheel {
+            notches: 2.0,
+            shift: false,
+            system: WheelSystem::Windows,
+            lines: 3.0,
+        }));
+        assert!(window.hands.app.scrolled(list) > 0, "{form:?}");
+        let page = window.hands.page.press_at("update:page").expect("the footer");
+        assert!(page[3] <= size.1 as f32 && page[3] - page[1] > 20.0 && page[2] <= size.0 as f32, "{page:?}");
+        // Opened again it begins at its top.
+        window.click("update:later");
+        updates::open(&mut window.hands.app);
+        window.settled();
+        assert_eq!(window.hands.page.scroll(list).expect("the notes").0, 0);
+    }
+}
+
+#[test]
+fn github_is_asked_once_at_a_time_and_its_answer_said_only_to_who_asked() {
+    type Answer = Result<Option<Release>, String>;
+    let answer: Arc<Mutex<Answer>> = Arc::new(Mutex::new(Ok(None)));
+    let asks = Arc::new(Mutex::new(0));
+    let mut window = desk();
+    let (gives, counts) = (Arc::clone(&answer), Arc::clone(&asks));
+    updates::fetched_by(
+        &mut window.hands.app,
+        Arc::new(move || {
+            *counts.lock().expect("a count") += 1;
+            gives.lock().expect("an answer").clone()
+        }),
+    );
+    window.go(PageId::Settings);
+    window.click("settings:family:5");
+    window.click("settings:topic:16");
+    assert!(window.says("Not checked yet"), "{:?}", window.said());
+    let ask = |window: &mut Window, says: Answer| {
+        window.hands.app.notes = Notes::default();
+        let waiting = answer.lock().expect("an answer");
+        window.click("settings:updates:check");
+        assert_eq!(window.why_not("settings:updates:check").as_deref(), Some("Checking"));
+        assert!(window.says("Checking"), "and in its place");
+        window.click("settings:updates:check");
+        updates::check(&mut window.hands.app, true);
+        drop(waiting);
+        *answer.lock().expect("an answer") = says;
+    };
+    // What it is asked while the lock is held is answered by what is there once it is let go, so each is asked in turn.
+    ask(&mut window, Ok(None));
+    waited(&mut window, |window| !updates::checking(&window.hands.app));
+    assert_eq!((note(&window).as_str(), *asks.lock().expect("a count")), ("Up to date", 1));
+    window.hands.app.notes = Notes::default();
+    window.settled();
+    assert!(window.says("Up to date"), "and in its row");
+    *answer.lock().expect("an answer") = Err("no way there".into());
+    ask(&mut window, Err("no way there".into()));
+    waited(&mut window, |window| !updates::checking(&window.hands.app));
+    assert_eq!(note(&window), "Update check failed: no way there");
+    assert!(window.mentions("Could not check \u{b7} no way there"));
+    // One of the app's own track, or no newer, is not one.
+    for tag in ["neue-v9.9.9", "v9.9.9", "neue-rs-v0.4.0", "neue-rs-v0.3.9"] {
+        let other = Release { tag_name: tag.into(), ..release("9.9.9", "") };
+        *answer.lock().expect("an answer") = Ok(Some(other.clone()));
+        ask(&mut window, Ok(Some(other)));
+        waited(&mut window, |window| !updates::checking(&window.hands.app));
+        assert_eq!((note(&window).as_str(), window.has("shell:update")), ("Up to date", false), "{tag}");
+    }
+    *answer.lock().expect("an answer") = Ok(Some(release("0.4.1", "")));
+    ask(&mut window, Ok(Some(release("0.4.1", ""))));
+    waited(&mut window, |window| !updates::checking(&window.hands.app));
+    assert!(window.says("No notes for this release.") && window.has("shell:update"));
+    assert_eq!(note(&window), "", "its notes are the answer");
+    window.click("update:later");
+    assert!(window.says("0.4.1 is available"));
+    // Asked by nobody, an answer is only on the bar, and one that failed keeps what was known.
+    *answer.lock().expect("an answer") = Err(String::new());
+    updates::check(&mut window.hands.app, false);
+    waited(&mut window, |window| !updates::checking(&window.hands.app));
+    assert_eq!((note(&window).as_str(), window.hands.app.dialog_open()), ("", false));
+    assert!(window.has("shell:update") && window.mentions("Could not check \u{b7} "));
+}
+
+/// The phone's menu opened, and run up by a finger until its last row is in sight.
+fn more(window: &mut Window) {
+    window.tap("action:more");
+    let (name, r) = window.hands.page.targets("scroll:menu:").remove(0);
+    let (x, top, foot) = (f32::midpoint(r[0], r[2]), r[1] + 4.0, r[3] - 4.0);
+    while window.hands.page.scroll(&name).is_some_and(|(at, most)| at < most) {
+        window.hands.clock += 1_000;
+        window.hands.drag((x, foot), (x, top), 6);
+    }
+    window.hands.clock += 1_000;
+}
+
+#[test]
+fn a_phones_menu_asks_and_then_opens_what_was_found() {
+    let mut window = sized(PHONE, (360, 800), 1.0);
+    let asks = Arc::new(Mutex::new(0));
+    let counts = Arc::clone(&asks);
+    updates::fetched_by(
+        &mut window.hands.app,
+        Arc::new(move || {
+            *counts.lock().expect("a count") += 1;
+            Ok(None)
+        }),
+    );
+    more(&mut window);
+    assert!(window.menu().contains(&"Check for updates | v0.4.0".to_string()), "{:?}", window.menu());
+    window.tap("menu:more:updates");
+    waited(&mut window, |window| !updates::checking(&window.hands.app));
+    assert_eq!((*asks.lock().expect("a count"), note(&window).as_str()), (1, "Up to date"));
+    updates::offer(&mut window.hands.app, newer("0.5.0", ""));
+    window.settled();
+    window.tap("update:later");
+    more(&mut window);
+    assert!(window.menu().contains(&"Update to 0.5.0 | v0.4.0".to_string()), "{:?}", window.menu());
+    window.tap("menu:more:updates");
+    assert!(window.says("Neue (Rust preview) 0.5.0"));
+    assert_eq!(*asks.lock().expect("a count"), 1, "nobody is asked for what is known");
+}

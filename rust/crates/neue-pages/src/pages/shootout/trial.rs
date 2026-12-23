@@ -90,7 +90,7 @@ impl Sheet<'_> {
             below.push(self.row(12.0, row).with(Modifier::FillMaxWidth));
         }
         if !self.phone {
-            below.extend(self.keys_line(!dealt.rates(), alone));
+            below.push(self.keys_line(!dealt.rates(), alone));
         }
         self.filled(above, below, room, |size| {
             if dealt.rates() {
@@ -241,15 +241,12 @@ impl Sheet<'_> {
         self.flow_middle((6.0, 6.0), row)
     }
 
-    /// `KeysLine`: the trial's keys, read from the table.
-    fn keys_line(&self, compares: bool, alone: bool) -> Option<Node> {
-        if self.touch {
-            return None;
-        }
+    /// `KeysLine`: the trial's keys, read from the table; on a tablet, which shows no keys, what they do alone.
+    fn keys_line(&self, compares: bool, alone: bool) -> Node {
         let key = |action| chord(action).unwrap_or_default();
         let mut row = Vec::new();
         let mut say = |keys: &str, words: &str| {
-            row.push(self.kit.keys(keys));
+            row.extend(self.cap(keys));
             row.push(self.kit.label(words, true));
         };
         if compares {
@@ -269,7 +266,7 @@ impl Sheet<'_> {
         }
         say(&key(DeskAction::ShootoutResults), "results");
         say("Esc", "stop");
-        Some(self.flow((6.0, 4.0), row))
+        self.flow((6.0, 4.0), row)
     }
 
     /// `WhyView`: the hand just answered stands again, with one short "why?".
@@ -293,7 +290,8 @@ impl Sheet<'_> {
         }
         // The words are Kotlin's; the card they name is one everybody plays.
         let hint = "A few words, if you like: “they had Imperm for my only starter”";
-        below.push(self.field(WHY, hint).outside(vec![Modifier::WidthIn(0, self.px(760.0))]));
+        // As wide as the page: `fillMaxWidth().widthIn(max = 760.dp)` holds it to nothing.
+        below.push(self.field(WHY, hint));
         let mut does = vec![self.act("Skip", PLAIN, SKIP), self.act("Done", PRIMARY, DONE)];
         if !self.phone {
             does.extend(self.key(DeskAction::ShootoutStart));

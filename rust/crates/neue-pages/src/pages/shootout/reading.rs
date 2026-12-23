@@ -12,7 +12,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::setup::READ;
 use super::{PLAIN, PRIMARY, Sheet};
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, Stands};
 use crate::shootout::{Shootouts, Stand};
 
 /// A role's lean less, more, or on and off; a pair on and off: each by its place.
@@ -110,7 +110,8 @@ impl Sheet<'_> {
             line(row)
         }));
         page.push(self.column(0.0, lines));
-        let does = vec![self.act("Read it again", PLAIN, READ_IT), self.act("Put it away", PLAIN, PUT_AWAY)];
+        let again = self.act_unless("Read it again", PLAIN, READ_IT, !self.ai, Some("Ai is off."));
+        let does = vec![again, self.act("Put it away", PLAIN, PUT_AWAY)];
         page.push(self.flush(self.row(8.0, does)));
         page.push(self.quiet(
             "Where the ratings start, and only that: your answers move every number from there, and a lean that is wrong \
@@ -177,6 +178,10 @@ impl WriteUp {
 }
 
 impl Dialog for WriteUp {
+    fn stands(&self) -> Stands {
+        Stands::Page
+    }
+
     fn title(&self, _: &App) -> String {
         format!("Into the guide of {}", self.deck)
     }

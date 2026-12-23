@@ -743,6 +743,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "swarm-measure",
+        file: GATES,
+        from: "in_java_order(out)",
+        to: "out",
+        what: "a week's calls in the order they were made",
+    },
+    Mutant {
+        lane: "swarm-measure",
         file: EXAM,
         from: "now.wrapping_sub(last) >= WEEK_MS",
         to: "now.wrapping_sub(last) > WEEK_MS",

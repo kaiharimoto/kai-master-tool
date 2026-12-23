@@ -17,7 +17,7 @@ use super::setup::READ;
 use super::teach::sentence_of;
 use super::{PLAIN, PRIMARY, card_name};
 use crate::library;
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, Stands};
 use crate::shootout::{Listed, Shootouts};
 
 /// `MAX_LISTED`.
@@ -250,6 +250,10 @@ impl Trials {
 }
 
 impl Dialog for Trials {
+    fn stands(&self) -> Stands {
+        Stands::Page
+    }
+
     fn title(&self, app: &App) -> String {
         let listed = app.held::<Shootouts>().and_then(|s| Some(title(app, s, s.behind.as_ref()?)));
         listed.unwrap_or_default()

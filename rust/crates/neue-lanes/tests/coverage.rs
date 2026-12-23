@@ -116,6 +116,18 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/swarm/rate/teach_back.rs", "teach_back"),
     ("duel/lounge/lounge_auth.rs", "lounge_auth"),
     ("duel/lounge/lounge_auth.rs", "Lockouts"),
+    // R7.1b, Settings.
+    ("settings/settings_catalog.rs", "settings_catalog"),
+    ("settings/settings_catalog.rs", "SettingsFamily"),
+    ("settings/settings_catalog.rs", "SettingsTopic"),
+    ("start/start_steps.rs", "start_steps"),
+    ("start/start_steps.rs", "StartStep"),
+    ("offline.rs", "offline"),
+    ("operator/unattended.rs", "unattended"),
+    ("update/release_track.rs", "release_track"),
+    ("update/release_track.rs", "DesktopOs"),
+    ("update/release_track.rs", "CpuArch"),
+    ("update/release_track.rs", "Track"),
     // R7.2b, the Format and Siding pages.
     ("web/deck_web.rs", "deck_web"),
     ("web/deck_web.rs", "WebLibrary"),
@@ -1071,6 +1083,22 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/swarm/keep/seminar_cite.rs", "judge", "keep_gates::judge asks G11 through it"),
     ("ai/swarm/rate/allocation.rs", "gain", "choose weighs every unit through it"),
     ("ai/swarm/keep/keep_journal.rs", "outside_sourced", "keeper_calibration::of and swarm_feed::row read it"),
+    // R7.1b, Settings.
+    ("start/start_steps.rs", "pending_in", "pending is it with Kotlin's own arrivals, which start-steps asks"),
+    (
+        "store/backup.rs",
+        "manifest_in",
+        "the manifest read finds, by itself; the file's own tests hold the two together",
+    ),
+    ("store/backup.rs", "restore_work", "restore's own first half, which the window has done on a thread of its own"),
+    ("store/backup.rs", "restore_settings", "restore's own second half, which the window does through what it holds"),
+    ("data/pool_sync.rs", "checked_at", "pool_line says it, which offline-words asks"),
+    ("operator/unattended.rs", "AT_START_MS", "crash_loop measures by it, which crash-loop asks"),
+    ("settings/settings_catalog.rs", "rows", "the table search reads, which settings-catalogue asks row by row"),
+    ("stored/in_force.rs", "TEXT_SCALES", "sanitised reads it, which the stored settings' lanes ask"),
+    ("update/release_track.rs", "extension", "installer_name says it, which release-track asks"),
+    ("update/release_track.rs", "suffix", "installer_name says it, which release-track asks"),
+    ("update/release_track.rs", "PREVIEW", "the same track as NEUE's by another word, held by the file's own tests"),
     // R6.5a, the crews.
     ("ai/brain/brain_measure.rs", "exam", "read says it, which lab-book asks"),
     ("ai/crew/agent_role.rs", "SCOUT", "a role crew-claims asks whole, by its name"),
@@ -2539,13 +2567,20 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     assert!(runner_files.len() >= 4, "the runners were not found: {runner_files:?}");
     let runners =
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
-    // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other.
-    let users: Vec<(String, String)> = ["exchange.rs", "copy_check.rs"]
-        .iter()
-        .map(|file| {
-            (format!("xtask/{file}"), fs::read_to_string(here.join("../xtask/src").join(file)).expect("an xtask"))
-        })
-        .collect();
+    // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
+    // releases the preview asks after, and the backups its window makes and restores.
+    let users: Vec<(String, String)> = [
+        ("xtask/src", "exchange.rs"),
+        ("xtask/src", "copy_check.rs"),
+        ("neue-net/src", "releases.rs"),
+        ("neue-pages/src", "backups.rs"),
+    ]
+    .iter()
+    .map(|(folder, file)| {
+        let text = fs::read_to_string(here.join("..").join(folder).join(file)).expect("a crate built on the port");
+        (format!("{folder}/{file}"), text)
+    })
+    .collect();
     // What the exporter cannot reach is asked by its own tests, as a lane's runner asks, and its Kotlin pinned.
     let (outside, port): (Vec<_>, Vec<_>) =
         port.into_iter().partition(|(file, _)| OUTSIDE.iter().any(|(named, _)| named == file));

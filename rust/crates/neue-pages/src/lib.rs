@@ -32,9 +32,13 @@
 //! - [`qr`], [`qr_dialog`]: a deck as QR codes to scan (`qr/`).
 //! - [`phone`]: a phone's dock and card sizes (`PoolDock.kt`, `PhoneDeck.kt`).
 //! - [`imports`]: a deck file opened, and the codes read by a camera or out of pictures (`importFromFile`, `readCode`).
+//! - [`start`]: the setup offered as the app opens (`start/`).
+//! - [`backups`]: when a backup is made, the ones kept, and one put back (`backup/`).
+//! - [`updates`], [`offline`]: a newer version and the card pool, asked after (`update/`, `DeckBuilderState`).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
 pub mod art_crop;
+pub mod backups;
 pub mod banlists;
 pub mod builder;
 pub mod carry;
@@ -59,6 +63,7 @@ pub mod legality;
 pub mod library;
 pub mod markers;
 pub mod menus;
+pub mod offline;
 pub mod own_art;
 pub mod pages;
 pub mod panel;
@@ -72,6 +77,8 @@ pub mod scene;
 pub mod shell;
 pub mod shootout;
 pub mod shot;
+pub mod start;
 pub mod tournaments;
+pub mod updates;
 pub mod versions;
 pub mod webs;

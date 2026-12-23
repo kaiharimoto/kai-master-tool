@@ -2029,3 +2029,53 @@ fn the_deck_alone_s_hand_fills_the_room_and_a_draw_is_marked_on_its_card() {
     let wide = (1856.0 - 12.0 * 3.0 - 12.0 * 6.0) / 7.0;
     assert!((after[2] - after[0] - wide).abs() < 2.0, "{after:?} of {wide}");
 }
+
+#[test]
+fn the_bar_stays_lit_and_answers_over_a_dialog_of_the_page_s() {
+    let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut window = judged(window, Some(1), &Ask { teach: Some("solo".into()), ..Ask::of(60, View::Setup) });
+    key(&mut window, "t");
+    let veil = window.hands.page.press_at("shell:veil").expect("a veil");
+    assert_eq!((veil[0], veil[1], veil[3]), (0.0, 48.0, 1400.0), "under the bar");
+    window.is_set(&[("t", "Results"), ("T", "Trust")]);
+    // The bar's own press is the page's, and the panel stays.
+    press(&mut window, "shootout:results");
+    assert_eq!((s(&window).view, window.hands.app.dialog_open()), (View::Results, true));
+    // A press on the panel's own is still the panel's, and one on the veil puts it away.
+    press(&mut window, "trust:solo:off");
+    assert_eq!(kept(&window, Some(1)).trust.map(|t| t.solo), Some(false));
+    window.click_at((20.0, 700.0), Button::Primary);
+    assert!(!window.hands.app.dialog_open());
+}
+
+#[test]
+fn a_phone_s_answer_with_no_room_for_a_second_line_ends_on_its_first() {
+    let mut window = phone(None);
+    press(&mut window, "shootout:begin");
+    let said = window.hands.page.readings();
+    let tall = |words: &str| {
+        let at = said.iter().find(|r| r.value == words).expect("an answer").exact;
+        (at[3] - at[1]) / 2.625
+    };
+    assert!((tall("Plays through") - 20.0).abs() < 0.5 && (tall("Bricks") - 20.0).abs() < 0.5);
+}
+
+#[test]
+fn a_tablet_says_what_its_keys_would_do_and_no_key() {
+    let mut window = on(Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder), Some(1));
+    run(&mut window, DeskAction::ShootoutStart);
+    says(&window, "draw for you");
+    says(&window, "the card that decided it");
+    never(&window, "Shift D");
+}
+
+#[test]
+fn a_reading_is_read_again_only_while_ai_is_on() {
+    let mut window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let ids = window.ids();
+    made_up::priors(&window.hands.app, &ids[0], None);
+    window.hands.app.update_settings(|s| s.ai.enabled = false);
+    let window = on(window, None);
+    assert_eq!(window.why_not("shootout:read").as_deref(), Some("Ai is off."));
+    assert!(window.has("shootout:read:away"));
+}

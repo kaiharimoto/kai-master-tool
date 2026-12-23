@@ -1,7 +1,8 @@
 //! The card pool brought up to date, as the window says it (`DeckBuilderState.refreshCardPool`): how far it has got in the
 //! bar, and how it ended in a passing note. Fetching it is each window's own, on a thread of its own.
 
-use neue_core::data::pool_sync::{PoolProgress, grouped};
+use neue_core::data::pool_sync::{PoolCheck, PoolProgress, grouped};
+use neue_pages::offline;
 use neue_pages::shell::Work;
 use neue_store::pool::{PoolError, SyncResult};
 
@@ -16,25 +17,34 @@ pub struct Ended {
     pub note: Option<String>,
     /// Whether the pool is another one now.
     pub changed: bool,
+    /// What a pool just fetched is known to be, as if it had been asked after.
+    pub check: Option<PoolCheck>,
 }
 
 impl Ended {
-    /// How `result` is said; `asked` when a person asked for the update, who is told of a pool that was fresh already.
-    pub fn of(result: Result<SyncResult, PoolError>, asked: bool) -> Self {
+    /// How `result` is said at `now`; `asked` when a person asked for the update, who is told of a pool that was fresh
+    /// already.
+    pub fn of(result: Result<SyncResult, PoolError>, asked: bool, now: i64) -> Self {
         match result {
             Ok(SyncResult::UpToDate(cards)) => Ended {
                 said: format!("up to date, {} cards", grouped(cards)),
                 note: asked.then(|| "Card database is up to date.".into()),
                 changed: false,
+                check: None,
             },
             Ok(SyncResult::Updated { cards, version }) => Ended {
                 said: format!(
                     "{} cards{}",
                     grouped(i64::try_from(cards).unwrap_or(i64::MAX)),
-                    version.map_or_else(String::new, |version| format!(", version {version}"))
+                    version.as_ref().map_or_else(String::new, |version| format!(", version {version}"))
                 ),
                 note: Some(format!("Card database updated \u{2014} {cards} cards.")),
                 changed: true,
+                check: Some(PoolCheck::Current {
+                    version,
+                    cards: i64::try_from(cards).unwrap_or(i64::MAX),
+                    checked_at: now,
+                }),
             },
             Ok(SyncResult::Failed { why, cards }) => {
                 let kept = if cards > 0 {
@@ -46,6 +56,7 @@ impl Ended {
                     said: format!("{why} {} cards kept.", grouped(cards)),
                     note: Some(format!("Couldn't reach the card database. {kept}")),
                     changed: false,
+                    check: None,
                 }
             }
             Err(why) => Ended::failed(why.to_string()),
@@ -54,7 +65,7 @@ impl Ended {
 
     /// An update that could not begin, `why`.
     pub fn failed(why: String) -> Self {
-        Ended { note: Some(why.clone()), said: why, changed: false }
+        Ended { note: Some(why.clone()), said: why, changed: false, check: None }
     }
 }
 
@@ -75,6 +86,16 @@ impl Host {
     pub fn pool_step(&mut self, step: &PoolProgress) {
         self.app.syncing = true;
         self.app.work = Some(Work::pool(step));
+        self.app.pool.progress = Some(*step);
+        self.invalidate();
+    }
+
+    /// The pool was asked after: what it is, or none where nothing could be read of it.
+    pub fn pool_checked(&mut self, check: Option<PoolCheck>) {
+        match check {
+            Some(check) => offline::checked(&mut self.app, check),
+            None => self.app.pool.checking = false,
+        }
         self.invalidate();
     }
 
@@ -82,6 +103,10 @@ impl Host {
     pub fn pool_ended(&mut self, ended: &Ended) {
         self.app.syncing = false;
         self.app.work = None;
+        self.app.pool.progress = None;
+        if let Some(check) = &ended.check {
+            self.app.pool.check = Some(check.clone());
+        }
         if let Some(note) = &ended.note {
             self.app.builder.say(note.as_str());
         }
@@ -95,10 +120,13 @@ mod tests {
 
     #[test]
     fn an_update_is_said_as_the_app_says_it() {
-        let ended = |result, asked| Ended::of(Ok(result), asked).note;
+        let ended = |result, asked| Ended::of(Ok(result), asked, 7).note;
         let updated = SyncResult::Updated { cards: 1_234, version: Some("1.2".into()) };
         assert_eq!(ended(updated.clone(), false).as_deref(), Some("Card database updated \u{2014} 1234 cards."));
-        assert_eq!(Ended::of(Ok(updated), false).said, "1,234 cards, version 1.2");
+        let done = Ended::of(Ok(updated), false, 7);
+        assert_eq!(done.said, "1,234 cards, version 1.2");
+        let known = PoolCheck::Current { version: Some("1.2".into()), cards: 1_234, checked_at: 7 };
+        assert_eq!(done.check, Some(known), "what was just fetched is current");
         assert_eq!(ended(SyncResult::UpToDate(3), true).as_deref(), Some("Card database is up to date."));
         assert_eq!(ended(SyncResult::UpToDate(3), false), None, "nobody asked");
         let failed = |cards| ended(SyncResult::Failed { why: "No way out.".into(), cards }, false).expect("said");

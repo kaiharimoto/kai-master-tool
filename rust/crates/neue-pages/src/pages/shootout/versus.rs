@@ -27,7 +27,7 @@ use crate::builder::CARD_RATIO;
 use crate::cursor;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Room, Row};
+use crate::shell::{After, App, Dialog, Drawn, Menu, Room, Row, Stands};
 use crate::shootout::versus::Phase;
 use crate::shootout::{Dealt, Shootouts};
 
@@ -532,6 +532,10 @@ impl Chooser {
 }
 
 impl Dialog for Chooser {
+    fn stands(&self) -> Stands {
+        Stands::Page
+    }
+
     fn title(&self, _: &App) -> String {
         "Choose its substitute".into()
     }
