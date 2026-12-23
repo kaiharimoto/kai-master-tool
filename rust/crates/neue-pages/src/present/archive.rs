@@ -16,6 +16,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use super::files::{media_name, valid_media};
+use super::holder::drawable;
 
 /// A travel copy's extension.
 pub const EXT: &str = "neuepresent";
@@ -113,8 +114,7 @@ fn check_picture(bytes: &[u8], name: &str) -> Result<(), String> {
     // Its size first: none too large is ever decoded.
     let size = Codec::from_data(data.clone()).map(|codec| codec.dimensions());
     let size = size.ok_or_else(|| format!("Could not read {name}."))?;
-    let within = (1..=8192).contains(&size.width) && (1..=8192).contains(&size.height);
-    require(within && i64::from(size.width) * i64::from(size.height) <= 24_000_000, || {
+    require(drawable((size.width, size.height)), || {
         format!("Resize {name} to at most 8192 pixels per side and 24 megapixels.")
     })?;
     let decoded = Image::from_encoded(data).and_then(|image| image.make_raster_image(None, None));

@@ -15,7 +15,7 @@ const FOLDER: &str = "present";
 /// Its pictures'.
 const MEDIA: &str = "present/media";
 /// The largest a picture may be, in bytes.
-const LARGEST: usize = 16_777_216;
+pub const LARGEST: usize = 16_777_216;
 
 /// `validId(id)`.
 pub fn valid_id(id: &str) -> bool {

@@ -92,7 +92,7 @@ enum Picks {
 /// It is none that can be read.
 fn keep_picture(app: &mut App, bytes: &[u8]) -> Result<String, String> {
     let extension = own_art::kind(bytes).unwrap_or("png");
-    app.with(|present: &mut Presentations, _| present.put_media(bytes.to_vec(), extension))
+    app.with(|present: &mut Presentations, _| present.put_media(bytes.to_vec(), extension)).map(|(name, _)| name)
 }
 
 /// A picture asked for, to be put where `what` says once it comes.

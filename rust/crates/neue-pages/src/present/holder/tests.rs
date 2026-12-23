@@ -82,7 +82,7 @@ fn a_write_that_fails_is_said_and_made_good_by_the_next() {
     let said = settle(&mut present);
     assert!(said.len() == 1 && said[0].starts_with("Presentation could not be saved. "), "{said:?}");
     assert!(present.saving() && present.save_problem.is_some());
-    assert_eq!(present.wakes(), Some(i64::MAX), "it does not ask again by itself");
+    assert_eq!(present.wakes(), None, "it does not ask again by itself");
     assert_eq!(root.read("present/p.json").expect("read"), b"a later build's", "never written over");
     root.remove_file("present/p.json").expect("moved away");
     present.rename("Again");
@@ -287,7 +287,7 @@ fn closing_waits_for_what_is_kept_and_for_no_job() {
         Err("let go".into())
     });
     present.create(talk("p"));
-    let name = present.put_media(png(12), "png").expect("a picture");
+    let (name, _) = present.put_media(png(12), "png").expect("a picture");
     present.flush_now();
     assert!(on_disk(&root, "p").is_some() && Files::new(Some(root)).intact(&name));
     assert_eq!((present.busy.len(), present.job), (1, Some("A long export")), "it goes on by itself");
@@ -317,10 +317,15 @@ fn png(side: i32) -> Vec<u8> {
 }
 
 #[test]
-fn a_picture_added_is_seen_at_once_and_read_again_another_day() {
+fn a_picture_added_is_decoded_beside_the_window_and_read_again_another_day() {
     let (_dir, root) = folder();
     let mut present = holder(&root);
-    let name = present.put_media(png(12), "PNG").expect("kept");
+    let (name, size) = present.put_media(png(12), "PNG").expect("kept");
+    assert_eq!(size, (12, 12), "its size is known at once");
+    assert!(present.picture(&name).is_none() && !present.settled([name.as_str()]));
+    present.fetch();
+    assert_eq!(present.busy.len(), 1, "it is not asked of the folder as well");
+    assert_eq!(settle(&mut present), Vec::<String>::new());
     assert_eq!(present.picture(&name).expect("seen").width(), 12);
     assert!(present.put_media(b"not a picture".to_vec(), "png").is_err());
     present.flush_now();
@@ -330,6 +335,60 @@ fn a_picture_added_is_seen_at_once_and_read_again_another_day() {
     settle(&mut later);
     assert_eq!(later.picture(&name).expect("decoded").width(), 12);
     assert!(later.settled([name.as_str(), "../no name"]));
+}
+
+#[test]
+fn a_picture_too_large_or_of_no_pixels_is_refused_in_words() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    let sized = |w: i32, h: i32| {
+        let mut surface = surfaces::raster_n32_premul((w, h)).expect("a surface");
+        surface.image_snapshot().encode(None, EncodedImageFormat::PNG, None).expect("a PNG").as_bytes().to_vec()
+    };
+    let refused = |present: &mut Presentations, bytes: Vec<u8>| present.put_media(bytes, "png").expect_err("refused");
+    let sides = "Use a picture of at most 8192 pixels per side and 24 megapixels.";
+    assert_eq!(refused(&mut present, sized(8_193, 1)), sides);
+    assert_eq!(refused(&mut present, sized(1, 8_193)), sides);
+    assert_eq!(refused(&mut present, sized(6_000, 4_001)), sides);
+    assert_eq!(refused(&mut present, vec![0; 16 * 1024 * 1024 + 1]), "Use a picture up to 16 MB.");
+    assert!(present.busy.is_empty() && present.put_media(sized(8_192, 1), "png").is_ok());
+    settle(&mut present);
+    // One whose head can be read and whose pixels cannot is said when it is known. A damaged one is drawn as far as it goes.
+    let name = media_name(b"made up", "png").expect("a name");
+    let said = present.did(Done::Kept(name.clone(), None, Ok(())));
+    assert_eq!(said.as_deref(), Some("That is not a picture Neue can read."));
+    assert!(present.picture(&name).is_none() && present.settled([name.as_str()]));
+}
+
+#[test]
+fn one_that_cannot_be_written_is_not_tried_at_every_edit_of_another() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    in_the_way(&root, "a");
+    present.create(talk("a"));
+    present.flush();
+    assert_eq!(settle(&mut present).len(), 1);
+    present.create(talk("b"));
+    settle(&mut present);
+    present.tick(0);
+    for at in 1..=50 {
+        present.rename(&format!("Named {at}"));
+        assert!(present.busy.is_empty(), "no thread for each edit");
+        present.tick(at);
+    }
+    let due = present.wakes().expect("b's own");
+    // It is tried once beside the other's own write, and what was said is not said again.
+    present.tick(due);
+    assert_eq!(present.busy.len(), 2);
+    assert_eq!(settle(&mut present), Vec::<String>::new());
+    assert!(present.saving() && present.save_problem.is_some() && present.wakes().is_none());
+    cleared(&root, "a");
+    present.rename("Once more");
+    present.tick(due);
+    let due = present.wakes().expect("b's own");
+    present.tick(due);
+    settle(&mut present);
+    assert!(on_disk(&root, "a").is_some() && !present.saving() && present.save_problem.is_none());
 }
 
 #[test]

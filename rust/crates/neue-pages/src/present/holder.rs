@@ -21,7 +21,7 @@ use neue_core::present::stage::webcam_layout::Box;
 use neue_core::present::themes;
 use skia_safe::{Data, Image};
 
-use super::files::{Files, Read, media_name, valid_media};
+use super::files::{Files, LARGEST, Read, media_name, valid_media};
 use super::paint::faces::SlideFaces;
 use super::pictures::{SHELF, SlidePictures};
 use super::service::Made;
@@ -76,7 +76,8 @@ enum Done {
     Wrote(i64, Result<(), String>),
     /// The presentation of this name taken away, or why it is still there.
     Removed(String, Result<(), String>),
-    Kept(String, Result<(), String>),
+    /// A picture added: decoded, none when it cannot be, and whether its file was written.
+    Kept(String, Option<Image>, Result<(), String>),
     /// A picture decoded; none when it cannot be.
     Decoded(String, Option<Image>),
     /// The job is over ([`Presentations::job`]).
@@ -561,8 +562,9 @@ impl Presentations {
 
     fn save(&mut self, p: Arc<Presentation>) {
         self.pending.retain(|pending| pending.of.id != p.id);
-        // Another's still waiting (a duplicate made from the library) goes now, not never.
-        self.flush();
+        // Another's still waiting (a duplicate made from the library) goes now, not never. One that could not be waits for this
+        // one's turn: it is not tried at every move of a drag.
+        self.write(|pending| pending.due != Some(i64::MAX));
         self.turn += 1;
         self.pending.push(Pending { of: p, turn: self.turn, due: None, begun: false });
     }
@@ -572,12 +574,15 @@ impl Presentations {
         for pending in &mut self.pending {
             pending.due.get_or_insert(time + LATER);
         }
-        self.write(|pending| pending.due.is_some_and(|due| time >= due));
+        if self.pending.iter().any(|pending| !pending.begun && pending.due.is_some_and(|due| time >= due)) {
+            // One that could not be written is tried again beside it.
+            self.write(|pending| pending.due.is_some_and(|due| time >= due || due == i64::MAX));
+        }
     }
 
     /// When it next wants the time.
     pub fn wakes(&self) -> Option<i64> {
-        let waits = self.pending.iter().filter(|pending| !pending.begun);
+        let waits = self.pending.iter().filter(|pending| !pending.begun && pending.due != Some(i64::MAX));
         waits.map(|pending| pending.due.unwrap_or(i64::MIN)).min()
     }
 
@@ -636,8 +641,10 @@ impl Presentations {
                 // Kept, for the next edit or the next flush to try again.
                 (self.pending[at].begun, self.pending[at].due) = (false, Some(i64::MAX));
                 let said = format!("Presentation could not be saved. {why}");
+                // The same is said once.
+                let new = self.save_problem.as_ref() != Some(&said);
                 self.save_problem = Some(said.clone());
-                Some(said)
+                new.then_some(said)
             }
         }
     }
@@ -697,8 +704,14 @@ impl Presentations {
                 self.load();
                 Some(format!("Presentation could not be deleted. {why}"))
             }
-            Done::Kept(name, result) => {
+            Done::Kept(name, picture, result) => {
+                self.decoding.remove(&name);
+                let Some(picture) = picture else {
+                    self.without.insert(name);
+                    return Some(UNREADABLE.to_string());
+                };
                 self.without.remove(&name);
+                self.pictures.put(&name, picture);
                 result.err().map(|why| format!("The picture could not be kept. {why}"))
             }
             Done::Did(turn, made) => {
@@ -723,21 +736,31 @@ impl Presentations {
 
     // ---- the pictures
 
-    /// `putMedia(bytes, extension)`: a picture kept for the presentation, and what it is called. It is seen at once.
+    /// `putMedia(bytes, extension)`: a picture kept for the presentation, what it is called, and how wide and high it is. It is
+    /// decoded away from the window, and seen a moment later.
     ///
     /// # Errors
     ///
-    /// Bytes that are no picture, or a name none may have.
-    pub fn put_media(&mut self, bytes: Vec<u8>, extension: &str) -> Result<String, String> {
+    /// Bytes that are no picture, one too large to travel with the talk, or a name none may have, in words.
+    pub fn put_media(&mut self, bytes: Vec<u8>, extension: &str) -> Result<(String, (i32, i32)), String> {
+        if bytes.len() > LARGEST {
+            return Err("Use a picture up to 16 MB.".to_string());
+        }
+        // Its size is read off its first bytes: nothing is decoded for it.
+        let size = Image::from_encoded(Data::new_copy(&bytes)).ok_or(UNREADABLE)?.dimensions();
+        if !drawable((size.width, size.height)) {
+            return Err("Use a picture of at most 8192 pixels per side and 24 megapixels.".to_string());
+        }
         let name = media_name(&bytes, extension)?;
-        let picture = decoded(&bytes).ok_or("That is not a picture Neue can read.")?;
-        self.pictures.put(&name, picture);
+        self.decoding.insert(name.clone());
         let (files, kept) = (self.files.clone(), name.clone());
         self.keep("present: picture", move || {
-            let result = files.put_media(&kept, &bytes);
-            Done::Kept(kept, result)
+            let picture = decoded(&bytes);
+            // What cannot be drawn is not written.
+            let result = picture.as_ref().map_or(Ok(()), |_| files.put_media(&kept, &bytes));
+            Done::Kept(kept, picture, result)
         });
-        Ok(name)
+        Ok((name, (size.width, size.height)))
     }
 
     /// `bitmap(name)`: a picture, decoded; none while it is on its way, which it is from now on.
@@ -777,6 +800,15 @@ impl Presentations {
         }
         // The rest are asked for again as they are drawn again, which the last to come sees to.
     }
+}
+
+/// What is said of bytes that are no picture.
+const UNREADABLE: &str = "That is not a picture Neue can read.";
+
+/// Whether a picture so many pixels wide and high may be drawn, and travel with a talk.
+pub fn drawable((wide, high): (i32, i32)) -> bool {
+    let side = 1..=8192;
+    side.contains(&wide) && side.contains(&high) && i64::from(wide) * i64::from(high) <= 24_000_000
 }
 
 /// A picture's pixels, whole.

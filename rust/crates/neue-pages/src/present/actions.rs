@@ -412,9 +412,11 @@ pub fn code_of(deck: &DeckSnapshot) -> String {
 
 /// `addPictureBytes(h, bytes, extension)`: a picture kept with the presentation and put on the slide in its own shape.
 pub fn insert_picture(present: &mut Presentations, bytes: Vec<u8>, extension: &str) -> Said {
-    let Ok(name) = present.put_media(bytes, extension) else { return said!("That picture would not open") };
-    let picture = present.picture(&name)?;
-    let shape = picture.width() as f32 / picture.height().max(1) as f32;
+    let (name, (wide, high)) = match present.put_media(bytes, extension) {
+        Ok(kept) => kept,
+        Err(why) => return Some(why),
+    };
+    let shape = wide as f32 / high.max(1) as f32;
     let w = (600.0 * shape).min(900.0);
     let e = new_element(present, Element::IMAGE);
     insert_sized(present, Element { w, h: w / shape, media: Some(name), ..e }, false);
@@ -607,7 +609,10 @@ mod tests {
         assert!(selected(&present)[0].qr.as_ref().is_some_and(|code| code.starts_with("ydke://")));
         insert_deck(&mut present);
         assert_eq!(selected(&present)[0].anchor, Element::ANCHOR_STAGE);
-        assert_eq!(insert_picture(&mut present, vec![1, 2, 3], "png").as_deref(), Some("That picture would not open"));
+        assert_eq!(
+            insert_picture(&mut present, vec![1, 2, 3], "png").as_deref(),
+            Some("That is not a picture Neue can read.")
+        );
     }
 
     #[test]
