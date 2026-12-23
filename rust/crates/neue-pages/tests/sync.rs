@@ -297,6 +297,7 @@ fn it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes() 
     assert_eq!(phone.names(), ["Lantern Parade"]);
     assert!(phone.status().contains("1 received") && phone.status().ends_with(" With Desk."), "{}", phone.status());
 
+    assert!(!sync::follow(desk.app()) && !sync::follow(phone.app()), "at rest nothing is drawn again");
     // A save goes a second and a half after the last.
     phone.window.keep("d2", "Second", &[2], None);
     sync::follow(phone.app());
@@ -320,6 +321,24 @@ fn it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes() 
     sync::follow(desk.app());
     desk.rest();
     assert_eq!(desk.names(), ["Lantern Parade", "Second", "Third"]);
+}
+
+#[test]
+fn what_is_saved_as_the_app_opens_goes_too() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.folder(folder.path());
+    later(5_000);
+    sync::follow(desk.app());
+    desk.rest();
+    // Opened again, and a deck saved before the window first looks.
+    desk.reached(false);
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    desk.rest();
+    later(1_600);
+    sync::follow(desk.app());
+    assert!(sync::running(desk.app()));
+    desk.rest();
 }
 
 #[test]
@@ -466,6 +485,14 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     *desk.back.lock().expect("its answer") = Some("state=other&code=c".into());
     desk.rest();
     assert_eq!(desk.status(), "The sign-in did not come from this app. Try again.");
+    // Nothing of Google's to be reached, and nothing kept of it.
+    made.0.lock().expect("kept").down = true;
+    begin(&mut desk);
+    *desk.back.lock().expect("its answer") = Some(format!("state={state}&code=c"));
+    desk.rest();
+    assert!(desk.status().starts_with("Google Drive could not be reached"), "{}", desk.status());
+    assert_eq!(desk.app().settings().sync.service, sync::OFF);
+    made.0.lock().expect("kept").down = false;
     // Pasted, where the browser cannot reach the app.
     assert!(!sync::paste(desk.app(), "http://localhost:53682/?state=x&code=c"), "nothing waits for it");
     begin(&mut desk);
@@ -621,12 +648,23 @@ fn what_came_is_on_the_page_and_in_the_builder_unless_it_was_being_edited() {
     };
     send(&mut desk, &mut phone, &[0, 1, 2]);
     assert_eq!(count(&mut phone), 3, "{}", phone.status());
+    // Edits the app saves by itself are saved first, and go with the rest.
+    phone.app().builder.prefs.auto_save = true;
+    phone.app().builder.deck.main.pop();
+    phone.app().builder.dirty = true;
+    sync::sync_now(phone.app());
+    phone.rest();
+    assert!(!phone.app().builder.dirty);
+    sync::sync_now(desk.app());
+    desk.rest();
+    let entry = neue_store::decks::by_id(desk.app().library.as_ref().expect("a library"), "d1");
+    assert_eq!(entry.expect("read").expect("there").entry.deck.main.len(), 2, "{}", desk.status());
     // With edits not saved, and not to be, it stays as the person has it.
     phone.app().builder.prefs.auto_save = false;
     phone.app().builder.deck.main.pop();
     phone.app().builder.dirty = true;
-    send(&mut desk, &mut phone, &[0]);
-    assert_eq!((count(&mut phone), phone.app().builder.dirty), (2, true));
+    send(&mut desk, &mut phone, &[0, 1, 2, 1]);
+    assert_eq!((count(&mut phone), phone.app().builder.dirty), (1, true));
 }
 
 /// A place that ends the thread that looks at it.
@@ -684,6 +722,8 @@ fn a_server_with_no_password_here_is_not_set_up() {
     assert!(sync::on(desk.app()) && desk.asked() > 0);
     desk.app().update_settings(|settings| settings.sync.webdav_url = String::new());
     assert!(!sync::on(desk.app()), "nor with no address");
+    desk.app().update_settings(|settings| settings.sync.service = "folder".into());
+    assert!(!sync::on(desk.app()) && desk.status() == "Not set up yet.", "nor with no folder");
 }
 
 #[test]
