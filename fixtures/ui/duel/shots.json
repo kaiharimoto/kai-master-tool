@@ -34,5 +34,8 @@
   {"name": "phone-360", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--touch=true", "--form=phone", "--width=720", "--height=1560", "--density=2.0"]},
   {"name": "lying", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
   {"name": "tablet", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--touch=true", "--width=2560", "--height=1600", "--density=2.0"]},
-  {"name": "tablet-verbs", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-select=near", "--touch=true", "--width=2560", "--height=1600", "--density=2.0"]}
+  {"name": "tablet-verbs", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-select=near", "--touch=true", "--width=2560", "--height=1600", "--density=2.0"]},
+  {"name": "records", "args": ["--page=duel", "--duel=two", "--duel-records=demo"]},
+  {"name": "records-dark", "args": ["--page=duel", "--duel=two", "--duel-records=demo", "--theme=ink"]},
+  {"name": "records-phone", "args": ["--page=duel", "--duel=two", "--duel-records=demo", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
 ]

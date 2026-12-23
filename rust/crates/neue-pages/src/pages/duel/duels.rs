@@ -6,7 +6,8 @@
 //! nothing. A file this version cannot read is left alone ([`super::store`]).
 //!
 //! Its parts are beside it, as Kotlin's are: [`super::focus`] (the arrows), [`super::picking`] (several cards),
-//! [`super::opening`] (how a turn opens), [`super::line`] (a typed line), [`super::replays`] (duels kept and watched again). What is not here yet: the Shortcut window, the
+//! [`super::opening`] (how a turn opens), [`super::line`] (a typed line), [`super::replays`] (duels kept and watched again),
+//! [`super::records`] (how the finished ones ended). What is not here yet: the Shortcut window, the
 //! Spotlight, the dice drawn, combos (R7.3d), Ai at the table (R7.8).
 
 use std::cell::{Cell, RefCell};
@@ -34,6 +35,7 @@ use neue_core::layout::duel_layout::DuelLayout;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 
+use super::records::Records;
 use super::replays::{Library, Replay};
 use super::store::{CURRENT, Kept, Store};
 use crate::library::now;
@@ -126,6 +128,8 @@ pub struct Duels {
     pub replay: Option<Replay>,
     /// The replays kept.
     pub library: Library,
+    /// The finished duels' results.
+    pub records: Records,
     /// The seat drawn at the bottom of the table: the one acting, at one screen for two.
     pub bottom: i32,
     /// The cards selected, in the order they were picked.
@@ -249,6 +253,7 @@ impl Duels {
             game: None,
             replay: None,
             library: Library::default(),
+            records: Records::default(),
             bottom: 0,
             selection: Vec::new(),
             hovered: None,

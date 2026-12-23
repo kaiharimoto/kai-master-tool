@@ -10,7 +10,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::duel_focus::{self, FocusSlot, Shape};
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
-use neue_pages::shell::App;
+use neue_pages::shell::{App, PageId};
 
 use super::decks::{DAY, Shot, settle};
 use super::frame::Framed;
@@ -141,6 +141,9 @@ impl Shot {
             s.duel.facing = self.flag("duel-facing");
             s.duel.coordinates = self.flag("duel-coords");
         });
+        if self.arg("duel-records").is_some() {
+            tallied(framed);
+        }
         let waits = self.reads("Wait");
         framed.app.with(|d: &mut Duels, app| {
             d.clock = moves;
@@ -170,6 +173,11 @@ impl Shot {
         }
         if self.flag("duel-setup") {
             framed.run(DeskAction::DuelNew);
+        }
+        if self.arg("duel-records").is_some() {
+            framed.app.go(PageId::Duel, Some("replays".into()));
+            framed.dispatch(Input::Tick);
+            settle(framed);
         }
     }
 
@@ -303,4 +311,59 @@ fn show_verbs(d: &mut Duels, uid: i32) {
     d.inspected = Some(uid);
     d.selection = vec![uid];
     d.show_verbs(true);
+}
+
+/// `studioRecords`: finished duels against two people at several settings, and Ai against itself by its models and decks.
+fn tallied(framed: &mut Framed) {
+    let root = framed.app.folder.clone().expect("a folder");
+    root.create_dir("duel/records").expect("a folder");
+    let mut n = 0;
+    let mut keep = |kind: &str, rest: String| {
+        let text = format!(
+            r#"{{"id": "studio-{kind}{n}", "duel": "studio-{kind}{n}", "ended": {}, {rest}}}"#,
+            1_760_000_000_000_i64 + n
+        );
+        root.write(&format!("duel/records/studio-{kind}{n}.json"), text.as_bytes()).expect("written");
+        n += 1;
+    };
+    let won = |winner: Option<i32>| winner.map_or("null".to_string(), |w| w.to_string());
+    let mut table = |person: &str, winner: Option<i32>, first: i32, ai: &str, eyes: &str, net: bool| {
+        let player = if net { "guest" } else { "person" };
+        keep(
+            "d",
+            format!(
+                r#""first": {first}, "firstBy": "roll", "winner": {}, "turns": 7, "net": {net}, "eyes": {eyes}, "ai": {{"moves": 30, {ai}}},
+                "seats": [{{"name": "{person}", "deckId": "lab", "deckName": "Paper Comet", "player": "{player}"}},
+                    {{"name": "Ai", "deckId": "k9", "deckName": "Tin Harbour", "player": "ai"}}]"#,
+                won(winner)
+            ),
+        );
+    };
+    for (winner, first) in [(Some(1), 1), (Some(1), 0), (Some(0), 0), (None, 1), (Some(1), 0)] {
+        table("Robin", winner, first, r#""knows": "self""#, r#""seat""#, false);
+    }
+    table("Robin", Some(1), 1, r#""knows": "auto", "peeks": 2"#, r#""all""#, false);
+    table("Robin", Some(0), 0, r#""knows": "auto", "peeks": 1"#, r#""all""#, false);
+    table("Sam", Some(0), 1, r#""knows": "self""#, "null", true);
+    let mut met = |winner: Option<i32>, first: i32, a: (&str, &str), b: (&str, &str)| {
+        let seat = |(model, deck): (&str, &str)| {
+            format!(r#"{{"name": "{model}", "deckName": "{deck}", "player": "ai", "model": "{model}"}}"#)
+        };
+        keep(
+            "m",
+            format!(
+                r#""first": {first}, "firstBy": "roll", "winner": {}, "turns": 9, "kind": "ai-vs-ai", "seats": [{}, {}]"#,
+                won(winner),
+                seat(a),
+                seat(b)
+            ),
+        );
+    };
+    let (one, two) = (("model-one", "Paper Comet"), ("model-two", "Tin Harbour"));
+    met(Some(0), 0, one, two);
+    met(Some(1), 1, two, one);
+    met(Some(1), 1, one, two);
+    met(None, 0, one, two);
+    met(Some(0), 0, one, two);
+    met(Some(1), 1, one, ("model-one", "Glass Orchard"));
 }

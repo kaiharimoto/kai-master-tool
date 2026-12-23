@@ -1,5 +1,7 @@
-//! The library of replays (`DuelReplay.kt`'s `ReplayLibrary`): the duel in play kept as one, one opened, or one let go.
+//! The library of replays (`DuelReplay.kt`'s `ReplayLibrary`): the duel in play kept as one, one opened, or one let go; and
+//! over them how the finished duels against Ai ended, and Ai's against itself.
 
+use neue_core::duel::record::duel_scores::{self, MatchScore, Score};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -16,6 +18,10 @@ const NAME: &str = "duel:library:name";
 const KEEP: &str = "duel:library:keep";
 const WATCH: &str = "duel:library:watch:";
 const DELETE: &str = "duel:library:delete:";
+/// The tally's columns: who Ai played, how it went, what Ai saw, what they saw, who went first (`TALLY_WEIGHTS`).
+const TALLY: [f32; 5] = [0.9, 1.1, 1.1, 1.1, 1.2];
+/// Ai's other face's name (`CHESSY_NAME`), and what its setting says.
+const CHESSY: &str = "Chessy";
 
 /// "Replays".
 #[derive(Default)]
@@ -32,6 +38,7 @@ pub(super) fn open(app: &mut App, duels: &mut Duels) {
         return;
     }
     duels.load_replays();
+    duels.load_results();
     app.open_dialog(Library::default());
 }
 
@@ -85,6 +92,87 @@ fn told<R>(app: &mut App, does: impl FnOnce(&mut Duels, &mut App) -> R) -> R {
     })
 }
 
+/// What Ai is called (`AiState.name`).
+pub(super) fn ai_name(app: &App) -> &str {
+    let ai = &app.settings().ai;
+    if ai.persona == "chessy" { CHESSY } else { &ai.name }
+}
+
+/// `TallyHead`: the columns' names, or one over them all.
+fn tally_head(kit: &Kit, cells: &[&str]) -> Node {
+    let unit = tokens().grid.unit as f32;
+    let row = cells.iter().enumerate().map(|(i, words)| {
+        let share = if cells.len() == 1 { 1.0 } else { TALLY[i] };
+        kit.label(words, false).weighted(share, true)
+    });
+    Node::row(kit.px(unit * 2.0), Bias::START, row.collect())
+        .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, kit.px(unit), 0, kit.px(unit))])
+}
+
+/// `ResultsTable`: a row for each person and setting; a sentence on a phone, where five columns do not fit.
+fn results_table(kit: &Kit, scores: &[Score], ai: &str, phone: bool) -> Node {
+    let saw = format!("{ai} saw");
+    let head: &[&str] = if phone { &["Against people"] } else { &["Against", "Result", &saw, "They saw", "First"] };
+    let mut rows = vec![tally_head(kit, head)];
+    for score in scores {
+        let mut said = Vec::new();
+        if phone {
+            said.push(kit.words(&duel_scores::words(score, ai), false, false));
+        } else {
+            let cells = duel_scores::cells(score, ai);
+            let row = [&cells.against, &cells.result, &cells.ai_saw, &cells.they_saw, &cells.first];
+            let row = row
+                .into_iter()
+                .zip(TALLY)
+                .enumerate()
+                .map(|(i, (words, share))| kit.words(words, false, i != 0).weighted(share, true));
+            said.push(Node::row(kit.px(8.0), Bias::START, row.collect()).with(Modifier::FillMaxWidth));
+            said.extend(cells.note.as_ref().map(|note| kit.words(note, false, true)));
+        }
+        rows.push(
+            Node::column(kit.px(2.0), Bias::START, said)
+                .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, kit.px(6.0), 0, kit.px(6.0))]),
+        );
+    }
+    Node::column(0, Bias::START, rows).with(Modifier::FillMaxWidth)
+}
+
+/// `MatchesTable`: Ai against itself, a sentence a pairing.
+fn matches_table(kit: &Kit, matches: &[MatchScore]) -> Node {
+    let unit = kit.px(tokens().grid.unit as f32);
+    let mut rows = vec![tally_head(kit, &["Ai vs Ai"])];
+    rows.extend(matches.iter().map(|m| {
+        kit.words(&duel_scores::match_words(m), false, false)
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, unit, 0, unit)])
+    }));
+    Node::column(0, Bias::START, rows).with(Modifier::FillMaxWidth)
+}
+
+/// Ai's games counted, its name over them; none before there is one.
+fn tallies(kit: &Kit, app: &App, duels: &Duels) -> Option<Node> {
+    let results = &duels.records.results;
+    let (scores, matches) = (duel_scores::ai_against(results, None, false), duel_scores::ai_vs_ai(results));
+    if scores.is_empty() && matches.is_empty() {
+        return None;
+    }
+    let ai = ai_name(app);
+    let mut parts = vec![kit.label(ai, false)];
+    if !scores.is_empty() {
+        parts.push(results_table(kit, &scores, ai, app.builder.form.phone()));
+    }
+    if !matches.is_empty() {
+        parts.push(matches_table(kit, &matches));
+    }
+    Some(Node::column(kit.px((tokens().grid.unit * 2) as f32), Bias::START, parts).with(Modifier::FillMaxWidth))
+}
+
+/// What of a folder cannot be read, and that it is left alone.
+fn left(kit: &Kit, n: usize, (one, some): (&str, &str), folder: &str) -> Option<Node> {
+    let what = if n == 1 { one } else { some };
+    let words = format!("{what} in duel/{folder} cannot be read by this version ({n}). Each file is left as it is.");
+    (n > 0).then(|| kit.words(&words, false, true))
+}
+
 fn row(kit: &Kit, app: &App, r: &ReplayInfo) -> Node {
     let unit = tokens().grid.unit as f32;
     let mut about = vec![replays::dated(app, r.saved), format!("{} steps", r.entries)];
@@ -127,20 +215,17 @@ impl Dialog for Library {
         if duels.game.is_some() {
             parts.extend([self.in_play(kit), Node::space()]);
         }
+        if let Some(tallies) = tallies(kit, app, duels) {
+            parts.extend([tallies, Node::space()]);
+        }
         let library = &duels.library;
         if library.replays.is_empty() {
             parts.push(kit.words("No replays yet. Keep a duel above and it is here to watch.", false, true));
         }
         let rows = library.replays.iter().map(|r| row(kit, app, r)).collect();
         parts.push(Node::column(0, Bias::START, rows).with(Modifier::FillMaxWidth));
-        if library.unread > 0 {
-            let what = if library.unread == 1 { "One replay" } else { "Some replays" };
-            let words = format!(
-                "{what} in duel/replays cannot be read by this version ({}). Each file is left as it is.",
-                library.unread
-            );
-            parts.push(kit.words(&words, false, true));
-        }
+        parts.extend(left(kit, library.unread, ("One replay", "Some replays"), "replays"));
+        parts.extend(left(kit, duels.records.unread(), ("One result", "Some results"), "records"));
         let gap = kit.px(tokens().grid.line as f32);
         Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth))
     }

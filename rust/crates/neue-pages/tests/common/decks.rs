@@ -125,6 +125,9 @@ impl Shot {
     pub fn parts(&self) -> Option<Vec<Part>> {
         let still = |at: [i32; 4]| Part { at, moved: (0, 0), over: false };
         let over = |at: [i32; 4]| Some(vec![Part { at, moved: (0, 0), over: true }]);
+        let dialog = |parts: &[[i32; 4]], down: i32| {
+            Some(parts.iter().map(|at| Part { at: *at, moved: (0, down), over: false }).collect())
+        };
         let moved = |at: [i32; 4], down: i32| Some(vec![Part { at, moved: (0, down), over: false }]);
         match self.name.as_str() {
             // Behind a dialog on a phone stands the phone's builder, which is not the studio's yet (R7.11), and the dialogs are
@@ -151,6 +154,10 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" => moved([624, 368, 1296, 762], -24),
+            // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
+            // line is not judged.
+            "records" | "records-dark" => dialog(&[[656, 242, 1264, 452], [656, 480, 1264, 886]], -24),
+            "records-phone" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
             // down as the window goes without the tabs.
             "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),

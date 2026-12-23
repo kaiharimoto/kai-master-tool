@@ -767,6 +767,55 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "drawLine(ink, Offset(x, 0f), Offset(x, base), 3.dp.toPx())",
         ],
     ),
+    (
+        "neue_pages::pages::duel::records (the finished duels' results)",
+        "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelRecords.kt",
+        &[
+            "d.store.list(DuelResultCodec.FOLDER, \".json\").mapNotNull { f -> runCatching { DuelResultCodec.decode(f.text) }.getOrNull() }",
+            "results = (made + list.filter { r -> made.none { it.id == r.id } }).sortedByDescending { it.ended }",
+            "if (d.network.role == Duels.NetRole.GUEST) return",
+            "val id = if (origin == null) g.header.id else \"${g.header.id}-w${origin.first}-${origin.second}\"",
+            "val r = DuelResults.of(g, Duels.now(), id, whatIf = origin != null, cards = d.cardIndex?.let { it::byId })",
+            "val kept = results.firstOrNull { it.id == id }",
+            "if (kept?.kind == DuelResult.AI_VS_AI) return",
+            "if (kept != null) forget(id)",
+            "if (kept != null && kept.copy(ended = r.ended) == r) return",
+            "results = (listOf(r) + results.filterNot { it.id == id })",
+            "results = results.filterNot { it.id == id }",
+        ],
+    ),
+    (
+        "neue_pages::pages::duel::library (Ai's games counted)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelReplay.kt",
+        &["private val TALLY_WEIGHTS = listOf(0.9f, 1.1f, 1.1f, 1.1f, 1.2f)"],
+    ),
+    (
+        "neue_pages::pages::duel::records (a finished duel logged to Prep)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelAi.kt",
+        &[
+            "if (!h.neue.prefs.ai.enabled) { h.neue.note = Note(\"Ai is off. Turn it on in Settings › Ai.\"); return }",
+            "val g = h.duel.game ?: return",
+            "SAY(\"\", \"They said this to you at the table. Answer briefly; move only if they ask you to.\"),",
+            "YOUR_MOVE(\"Your move\", \"Your move: respond to what they did, or play your turn with duel_act. Stop where they could respond.\"),",
+            "CATCH_UP(\"Catch up\", \"Read what they did. If a move of theirs is unclear, or could have been an activation you would answer, ask with ask_user. Move nothing yet.\"),",
+            "NO_RESPONSE(\"No response\", \"They do not respond to your last move. Go on.\"),",
+            "DONE(\"Done responding\", \"They responded on the table: their moves are above. Go on from there, resolving the chain as it now stands.\"),",
+            "PASS(\"Over to you\", \"They activated something and pass priority to you: respond with a chain link, or say you do not and let them resolve it.\"),",
+        ],
+    ),
+    (
+        "neue_pages::pages::duel::library (the tallies)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelReplay.kt",
+        &[
+            "Row(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit), horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {",
+            "if (cells.size == 1) Label(cells.single(), Modifier.weight(1f))",
+            "TallyHead(if (phone) listOf(\"Against people\") else listOf(\"Against\", \"Result\", \"$aiName saw\", \"They saw\", \"First\"))",
+            "Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {",
+            "Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {",
+            "Words(t, Modifier.weight(TALLY_WEIGHTS[i]), quiet = i != 0)",
+            "TallyHead(listOf(\"Ai vs Ai\"))",
+        ],
+    ),
 ];
 
 fn repository() -> PathBuf {
@@ -788,5 +837,5 @@ fn the_kotlin_lines_the_duels_table_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 601, "pinned lines were lost: {held}");
+    assert!(held >= 628, "pinned lines were lost: {held}");
 }

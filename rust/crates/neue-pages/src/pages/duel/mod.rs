@@ -3,7 +3,7 @@
 //! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
 //!
 //! Not here yet, and said so where a press would open one: the command line's box, spoken commands, combos, dice and coins
-//! and the Shortcut window (R7.3d); records, the review, solving a turn and two devices (R7.3e); Ai at the table (R7.8).
+//! and the Shortcut window (R7.3d); the review, solving a turn and two devices (R7.3e); Ai at the table (R7.8).
 
 use std::cell::RefCell;
 
@@ -39,6 +39,7 @@ mod opening;
 mod picking;
 mod picks;
 mod rails;
+pub mod records;
 mod replay_bar;
 pub mod replays;
 mod scene;
@@ -176,6 +177,7 @@ impl Duel {
 
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
+        duels.look_at_the_end(app);
         for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
             app.note(words);
         }
