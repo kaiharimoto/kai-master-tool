@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- NeueMasterTool.app, the Rust app in the Kotlin app's place (docs/rust/R8.md). The names are the Kotlin bundle's. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>NeueMasterTool</string>
+  <key>CFBundleDisplayName</key><string>Neue Master Tool</string>
+  <key>CFBundleIdentifier</key><string>com.kaiharimoto.neue</string>
+  <key>CFBundleExecutable</key><string>NeueMasterTool</string>
+  <key>CFBundleIconFile</key><string>NeueMasterTool.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@VERSION@</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Neue Master Tool listens while you speak to Ai, turning your words into text on this Mac, and records your voice when you record a take of a presentation.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Neue Master Tool shows your camera in a presentation's camera zone and records it when you record a take. The video stays on this Mac.</string>
+</dict>
+</plist>

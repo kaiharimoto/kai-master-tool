@@ -18,6 +18,13 @@ val repository = workspace.parentFile
 val rustLibs = layout.buildDirectory.dir("rustJniLibs")
 val sceneAssets = layout.buildDirectory.dir("sceneAssets")
 
+// The app in the Kotlin APK's place (docs/rust/R8.md, docs/release/INSTALLERS.md): `-PneueTakesOver=<version>` gives the APK the
+// Kotlin one's id, its version codes' own rule and its key, and the `takesOver` build type its launcher's name. For the
+// switch's trial on an emulator, and one day the release. Nothing else passes it, and the data wall still refuses that id's
+// folder, so such a build opens nobody's decks before the switch does.
+val takesOver = providers.gradleProperty("neueTakesOver").orNull
+val kotlinKeys = java.util.Properties().apply { repository.resolve("app/gradle.properties").inputStream().use { load(it) } }
+
 android {
     namespace = "rs.neue.preview"
     compileSdk = 36
@@ -31,9 +38,32 @@ android {
         versionCode = 60001
         versionName = "0.0.0-r5"
         ndk { abiFilters += abis }
+        if (takesOver != null) {
+            applicationId = "com.kaiharimoto.mastertool"
+            val (major, minor, patch) = takesOver.split('.').map(String::toInt)
+            // release.yml's: it only ever rises.
+            versionCode = 100000 + major * 10000 + minor * 100 + patch
+            versionName = takesOver
+        }
+    }
+
+    signingConfigs {
+        create("kotlins") {
+            // An update signed by another key is refused by every device that has the app.
+            storeFile = repository.resolve("app/androidApp").resolve(kotlinKeys.getProperty("mastertool.storeFile"))
+            storePassword = kotlinKeys.getProperty("mastertool.storePassword")
+            keyAlias = kotlinKeys.getProperty("mastertool.keyAlias")
+            keyPassword = kotlinKeys.getProperty("mastertool.keyPassword")
+        }
     }
 
     buildTypes {
+        if (takesOver != null) {
+            create("takesOver") {
+                isMinifyEnabled = false
+                signingConfig = signingConfigs.getByName("kotlins")
+            }
+        }
         // Debug signs with the plugin's own key (~/.android/debug.keystore, made on each machine's first build).
         debug { isMinifyEnabled = false }
     }

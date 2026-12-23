@@ -6,6 +6,9 @@
 //! cards it draws. When the last two runs each closed as they started, the crash report's own window is shown first, and
 //! nothing of the app is read until it is told to go on.
 
+// Windows gives a program built for its console a black window of its own beside the app's.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod crashes;
 mod keys;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -236,7 +239,7 @@ impl App {
         if self.shown.is_some() {
             return;
         }
-        let window = Window::default_attributes().with_title(TITLE);
+        let window = Window::default_attributes().with_title(TITLE).with_window_icon(shown::icon());
         let window = place::placed(window, self.host.app.settings().window.as_ref());
         self.shown = Shown::open(event_loop, window);
         if self.shown.is_none() {
