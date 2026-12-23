@@ -477,7 +477,7 @@ internal object ParityDuelAi {
     private val watches = listOf(
         Watch(1, listOf("summon")), Watch(2, listOf("special_summon", "activate"), card = "wyrm"), Watch(3, listOf("phase_enter"), phase = "battle phase", by = "any"), Watch(4, listOf("set", "banish", "send"), by = "self"), Watch(5, listOf("summon", "set"), atLeast = 3, by = "any", note = "enough"),
         Watch(6, listOf("draw", "search"), by = "any", once = true), Watch(7, listOf("attack"), card = "mage", until = "turn", turn = 1, own = true), Watch(8, listOf("activate"), card = " ", phase = "main1", by = "any"), Watch(9, listOf("nothing"), by = "any"), Watch(10, listOf("normal_summon"), by = "somebody", card = "MOTH"),
-        Watch(11, listOf("activate", "set", "send"), card = "fens", by = "any"), Watch(14, listOf("summon"), atLeast = 1, by = "any"), Watch(15, listOf("summon"), atLeast = 2, by = "any"), Watch(16, listOf("summon"), atLeast = 4, by = "any"), Watch(12, listOf("phase_leave"), phase = "nowhere", by = "any"), Watch(13, listOf("summon"), by = "any", card = "Sheep"),
+        Watch(11, listOf("activate", "set", "send"), card = "fens", by = "any"), Watch(14, listOf("summon"), atLeast = 1, by = "any"), Watch(15, listOf("summon"), atLeast = 2, by = "any"), Watch(16, listOf("summon"), atLeast = 4, by = "any"), Watch(17, listOf("normal_summon"), atLeast = 2, by = "any"), Watch(18, listOf("special_summon"), atLeast = 3, by = "any"), Watch(12, listOf("phase_leave"), phase = "nowhere", by = "any"), Watch(13, listOf("summon"), by = "any", card = "Sheep"),
     )
 
     private fun triggers(): ParityLane = ParityLane(
@@ -534,6 +534,7 @@ internal object ParityDuelAi {
             DuelAction.ChainAdd(1, u(1, 6)), DuelAction.ChainAdd(0, null, "Dusk Mage's effect"), DuelAction.ChainAdd(1, null, " "), DuelAction.ChainAdd(1, u(1, 8), "a hidden one"), DuelAction.ChainClear,
             DuelAction.Token(1, T.zone(1, ZoneKind.MONSTER, 0), name = "Sheep"), DuelAction.Token(1, T.zone(1, ZoneKind.MONSTER, 1), name = " "), DuelAction.Phase(DuelPhase.MAIN1), DuelAction.Phase(DuelPhase.BATTLE),
             DuelAction.Attack(0, u(0, 9), null), DuelAction.EndTurn, DuelAction.Draw(1), DuelAction.Phase(DuelPhase.END), DuelAction.EndTurn, DuelAction.Move(u(0, 4), Place.Pile(0, PileKind.HAND)), DuelAction.Move(u(0, 4), T.zone(0, ZoneKind.MONSTER, 0), atk, "normal"),
+            DuelAction.Counter(u(0, 4), 2, "Lap"), DuelAction.Counter(u(0, 4), -1, "Lap"), DuelAction.Counter(u(0, 4), 0, "Lap"), DuelAction.Move(u(0, T.EXTRA + 1), T.zone(0, ZoneKind.EMZ, 1), atk, "special"), DuelAction.Move(u(0, T.EXTRA + 1), Place.Pile(0, PileKind.EXTRA), atk, "return"),
         )
     }
 
@@ -642,7 +643,7 @@ internal object ParityDuelAi {
             val settings = listOf(Windows.OFF, Windows.ACTIVATIONS, Windows.SUMMONS, Windows.ALWAYS, Windows.FULL, "sometimes")
             val moves: List<List<DuelAction>> = listOf(
                 emptyList(), listOf(DuelAction.Chat(0, "x")), listOf(DuelAction.ChainAdd(0, 1)), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "normal")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "special")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "tribute")),
-                listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "set")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER))), listOf(DuelAction.Token(0, T.zone(0, ZoneKind.MONSTER))), listOf(DuelAction.Attack(0, 1, null)), listOf(DuelAction.Phase(DuelPhase.BATTLE)), listOf(DuelAction.EndTurn), listOf(DuelAction.Chat(0, "x"), DuelAction.Draw(0)),
+                listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "set")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER))), listOf(DuelAction.Token(0, T.zone(0, ZoneKind.MONSTER))), listOf(DuelAction.Attack(0, 1, null)), listOf(DuelAction.Phase(DuelPhase.BATTLE)), listOf(DuelAction.EndTurn), listOf(DuelAction.Chat(0, "x"), DuelAction.Draw(0)), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "normal"), DuelAction.Draw(0)), listOf(DuelAction.Attack(0, 1, null), DuelAction.Lp(1, -100)),
             )
             add(ParityCase("which moves ask the other player", buildJsonObject { put("op", "windows"); put("settings", T.words(settings)); put("moves", JsonArray(moves.map { T.strings(it.map(W::actionText)) })) }, JsonArray(settings.map { s -> T.ints(moves.map { if (Windows.opens(it, s)) 1 else 0 }) })))
             val all = listOf<String?>(Windows.ACTIVATIONS, Windows.FULL)

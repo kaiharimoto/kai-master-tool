@@ -85,6 +85,7 @@ internal object ParityDuelSeries {
         override val engine: String get() = inner.engine
         override suspend fun cue(door: SeatDoor): CueResult {
             val seen: Seen = door.seen()
+            if (said.none { it.startsWith("sat ${door.seat}") }) said += "sat ${door.seat} ${seen.source.header.let { h -> "${h.id} ${h.created} ${h.first} ${h.openingRoll} ${h.seats.map { "${it.name} ${it.deckId} ${it.deckName}" }}" }}"
             said += "${door.seat} ${door.kind} ${seen.view.turn} ${seen.seed} ${seen.lines.map { "${it.needs} ${it.cards} ${it.sure}" }}"
             return inner.cue(door)
         }
@@ -188,7 +189,7 @@ internal object ParityDuelSeries {
             }))
             // A comparison played by its runner: whole, stopped part way and gone on with.
             val versions = listOf(bench(0), bench(0).copy(deck = MatchSeries.changed(bench(0).deck, DeckChange(out = Bench.decks[0].main[0], into = FxRef.WARD), isExtra)!!))
-            val field = listOf(SeriesOpponent(bench(1), 0.6, listOf(SidePlan() to SidePlan(), SidePlan(ids(FxRef.WARD), emptyList()) to SidePlan())), SeriesOpponent(bench(2), 0.4))
+            val field = listOf(SeriesOpponent(bench(1), 0.6, listOf(SidePlan() to SidePlan(), SidePlan(ids(FxRef.WARD), emptyList()) to SidePlan(ids(FxRef.KNIGHT), emptyList()))), SeriesOpponent(bench(2), 0.4))
             val begun = SeriesRun("c", pairs = 1, opponents = field.map { OpponentRun(it.deck.id, it.deck.name, it.share) }, pairing = 2)
             fun go(run: SeriesRun, most: Int): Pair<SeriesRun, List<String>> {
                 val kept = mutableListOf<String>()
@@ -200,6 +201,14 @@ internal object ParityDuelSeries {
             add(ParityCase("a comparison played, stopped and gone on with", buildJsonObject {
                 put("op", "runner"); put("versions", JsonArray(versions.map(::seriesDeck))); put("field", JsonArray(field.map { f -> buildJsonObject { put("deck", seriesDeck(f.deck)); put("plans", JsonArray(f.plans.map { (a, b) -> JsonArray(listOf(planJson(a), planJson(b))) })) } })); put("run", SeriesCodec.encode(begun)); put("most", 3)
             }, buildJsonObject { put("part", SeriesCodec.encode(part)); put("whole", SeriesCodec.encode(whole)); put("kept", T.words(first + rest)) }))
+            // Told to stop while a match is played: that match is not kept. And a comparison whose first seed is played already.
+            fun counted(run: SeriesRun, field: List<SeriesOpponent>, calls: Int): SeriesRun { var n = 0; return one { SeriesRunner.run(run, versions, field, Bench.kit, { _, _ -> GreedyPlayer() }, isExtra, 1, { ++n >= calls }) { } } }
+            val had = MatchSeries.seeds(1).map { (s, o) -> SeriesMatch(s, o, winner = 0) }
+            val half = SeriesRun("h", pairs = 2, opponents = listOf(OpponentRun(field[1].deck.id, field[1].deck.name, 1.0, had, had)), pairing = 2)
+            for ((name, run, on, calls) in listOf(listOf("a stop in the middle of a match", begun, field, 2), listOf("a comparison whose first seed is played", half, field.drop(1), 3))) add(ParityCase(name as String, buildJsonObject {
+                put("op", "counted"); put("versions", JsonArray(versions.map(::seriesDeck))); put("field", JsonArray((on as List<*>).map { f -> f as SeriesOpponent; buildJsonObject { put("deck", seriesDeck(f.deck)); put("plans", JsonArray(f.plans.map { (a, b) -> JsonArray(listOf(planJson(a), planJson(b))) })) } })); put("run", SeriesCodec.encode(run as SeriesRun)); put("calls", calls as Int)
+            }, JsonPrimitive(SeriesCodec.encode(counted(run as SeriesRun, on as List<SeriesOpponent>, calls as Int)))))
+            add(reading("one pair alone", SeriesRun("s", pairs = 1, opponents = listOf(OpponentRun("x", "X", 1.0, listOf(m(1L, 0, 1)), listOf(m(1L, 0, 0)))), complete = true)))
             for (i in 0 until 24) add(reading("two versions read in pairs ${i + 1}", run(SplitMix(500L + i), i % 4, 2 + i % 9 * 4, i % 3 > 0)))
             add(reading("a change that gains every match", SeriesRun("s", pairs = 3, opponents = listOf(OpponentRun("x", "X", 1.0, List(6) { m(it.toLong(), 0, 1) }, List(6) { m(it.toLong(), 0, 0) })), complete = true)))
             add(reading("a change that loses every match", SeriesRun("s", pairs = 3, opponents = listOf(OpponentRun("x", "X", 3.0, List(6) { m(it.toLong(), 0, 0) }, List(6) { m(it.toLong(), 0, 1) }), OpponentRun("y", "Y", 1.0, List(6) { m(it.toLong(), 0, 0) }, List(6) { m(it.toLong(), 0, 1) })), complete = true)))
@@ -218,10 +227,10 @@ internal object ParityDuelSeries {
             add(ParityCase("a bar as a percentage", buildJsonObject { put("op", "bars"); put("bars", JsonArray(bars.map(::bits))) }, buildJsonObject { put("said", T.words(bars.map(PlayerSeries::percent))); put("spent", JsonArray((listOf(-1, 0) + (1..12)).map { bits(PlayerSeries.spend(it)) })) }))
             val plan = PlayerSeries.plan(listOf(opponent("Bronze", 1.0)), 1)
             val said = mutableListOf<String>()
-            val (paired, verdict) = one { PlayerSeries.run(plan, sided, listOf(opponent("Bronze", 1.0)), Bench.kit, { said += "base"; GreedyPlayer() }, { said += "candidate"; Told(GreedyPlayer(), said) }, { said += "field"; Told(GreedyPlayer(), said) }, isExtra, hints, { said += "$it" }) }
+            val (paired, verdict) = one { PlayerSeries.run(plan, sided, listOf(opponent("Bronze", 1.0)), Bench.kit, { said += "base"; GreedyPlayer() }, { said += "candidate"; Told(GreedyPlayer(), said) }, { said += "field"; Told(GreedyPlayer(), said) }, isExtra, hints, { said += "dealt ${it.deal.opener}" }) }
             val stopped = one { PlayerSeries.run(plan, sided, listOf(opponent("Bronze", 1.0)), Bench.kit, { GreedyPlayer() }, { GreedyPlayer() }, { GreedyPlayer() }, isExtra, cancelled = { true }) }
             add(ParityCase("two players on one deck", buildJsonObject { put("op", "players"); put("mine", seriesDeck(sided)); put("field", seriesDeck(opponent("Bronze", 1.0).deck)); put("lines", JsonArray(hints.map(::hintJson))) }, buildJsonObject {
-                put("paired", T.words(paired.map { "${it.deal.seed} ${it.deal.opener} ${it.base} ${it.candidate}" })); put("verdict", verdict(verdict)); put("told", ParityJson.sha256(said.filterNot { it.startsWith("Paired") }.joinToString("\n").encodeToByteArray())); put("stopped", "${stopped.first.size} ${stopped.second}")
+                put("paired", T.words(paired.map { "${it.deal.seed} ${it.deal.opener} ${it.base} ${it.candidate}" })); put("verdict", verdict(verdict)); put("told", ParityJson.sha256(said.joinToString("\n").encodeToByteArray())); put("stopped", "${stopped.first.size} ${stopped.second}")
             }))
             val on = PlaybookSeriesRecord("d1", "print-a", pass = true, words = "ahead on 9", at = 3L, use = true, attempts = mapOf("print-a" to 2, "print-b" to Int.MAX_VALUE))
             val records = listOf(on, on.copy(use = false), on.copy(pass = false), on.copy(print = " "), PlaybookSeriesRecord("d1", "", false, ""))
@@ -269,6 +278,16 @@ internal object ParityDuelSeries {
                 put("of", said(of)); put("lines", said(late)); put("at", said(late.at(t, 0))); put("again", said(of.at(t, 0))); put("theirs", T.words(late.at(t, 1).order(t, 0, moves).map(::moveText))); put("asked", T.words(of.order(t, 1, moves).map(::moveText))); put("one", T.words(of.order(t, 0, moves.take(1)).map(::moveText)))
                 put("live", T.words(PlaybookOrder.live(hints, hand, canonical).map { "${it.needs} ${it.sure}" })); put("bare", PlaybookOrder.live(hints, emptyList(), canonical).size); put("hand", T.ints(hand))
             }))
+            // A search under a budget it can spend: what its own lines change of what it tries.
+            for (reads in listOf(false, true)) {
+                val lines = listOf(LineHint(hand.take(1), listOf(played[6], played[4], played[2]), true))
+                val table = com.kaiharimoto.mastertool.core.duel.match.MatchTable(g, Bench.kit.catalog, com.kaiharimoto.mastertool.core.duel.match.MatchRules(), lines = { lines })
+                val made = mutableListOf<String>()
+                val asked = SearchPlayer({ Prior.Blank }, SearchPlayer.Strength.FAST, lines = reads, decided = { d, _ -> made += "${d.moves} ${d.complete} ${d.choice?.root?.let(ParityDuelSearch::root)} ${d.all.joinToString { ParityDuelSearch.root(it.root) + " " + it.worlds }}" })
+                table.beginCue(0, com.kaiharimoto.mastertool.core.duel.match.CueKind.CHAIN)
+                one { asked.cue(table.door(0, com.kaiharimoto.mastertool.core.duel.match.CueKind.CHAIN, Bench.kit)) }
+                add(ParityCase("a search that reads its lines: $reads", buildJsonObject { put("op", "search"); put("hints", JsonArray(lines.map(::hintJson))); put("reads", reads) }, T.words(made.take(1) + "${made.size}")))
+            }
             // The lines a seat is handed: its own turn's, by the hand its plays began from.
             val hints = sets[2] + LineHint(listOf(FxRef.BEACON), listOf(FxRef.BEACON)) + LineHint(listOf(FxRef.PAWN), listOf(FxRef.PAWN)) + hand.distinct().take(12).flatMap { c -> listOf(LineHint(listOf(c), listOf(c)), LineHint(listOf(c, c), listOf(c, 2)), LineHint(listOf(c, c, c), listOf(c, 3))) }
             val drawn = g.act(listOf(com.kaiharimoto.mastertool.core.duel.DuelAction.Draw(0, 3), com.kaiharimoto.mastertool.core.duel.DuelAction.Move(g.state.seats[0].hand[1], com.kaiharimoto.mastertool.core.duel.Place.Pile(0, com.kaiharimoto.mastertool.core.duel.PileKind.GY)), com.kaiharimoto.mastertool.core.duel.DuelAction.Phase(com.kaiharimoto.mastertool.core.board.DuelPhase.BATTLE)), 0).game

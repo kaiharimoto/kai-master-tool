@@ -548,8 +548,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "search-lines",
         file: ORDER,
-        from: "let key = if h.sure { 0 } else { STEPS } + i.min(STEPS - 1);",
-        to: "let key = STEPS + i.min(STEPS - 1);",
+        from: "let kind = if h.sure { 0 } else { STEPS };",
+        to: "let kind = STEPS;",
         what: "a proved line after another",
     },
     Mutant {

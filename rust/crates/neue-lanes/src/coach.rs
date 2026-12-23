@@ -27,8 +27,9 @@ use neue_core::duel::provenance::Provenance;
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::search_player::Strength;
-use neue_core::duel::search::search_version;
+use neue_core::duel::search::search_version::{self, SearchVersion};
 use neue_core::duel::search::turn_search::Root;
+use neue_core::duel::search::turn_value::ValueWeights;
 use neue_core::duel::search::worlds::Prior;
 use neue_core::kotlinx::{self, Config};
 use neue_parity::{Within, near};
@@ -166,7 +167,17 @@ fn tags(input: &Value) -> Value {
 fn judged(input: &Value) -> Value {
     let kit = kit();
     let prior = prior_of(field(input, "prior"));
-    let version = if int(input, "version") == 0 { search_version::v0() } else { search_version::v1() };
+    let version = match int(input, "version") {
+        0 => search_version::v0(),
+        1 => search_version::v1(),
+        _ => SearchVersion {
+            n: 9,
+            weights: ValueWeights { bodies: 0.0, set: 4.0, hand: 3.0, ..ValueWeights::default() },
+            hold: 0.9,
+            ties: search_version::CANONICAL.to_string(),
+            ..search_version::v0()
+        },
+    };
     let stop = flag(input, "stop");
     let floor = int(input, "floor");
     let with = Judge {

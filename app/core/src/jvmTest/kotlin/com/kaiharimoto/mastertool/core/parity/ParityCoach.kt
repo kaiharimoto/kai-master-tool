@@ -121,9 +121,12 @@ internal object ParityCoach {
 
     private class How(val prior: Prior = Prior.Blank, val version: Int = 0, val stop: Boolean = false)
 
+    /** A version of the app's own, or one of other weights, ties and hold. */
+    private fun version(n: Int) = SearchVersions.builtIn.getOrNull(n) ?: SearchVersions.V0.copy(n = 9, weights = com.kaiharimoto.mastertool.core.duel.search.ValueWeights(bodies = 0.0, set = 4.0, hand = 3.0), hold = 0.9, ties = SearchVersions.CANONICAL)
+
     private fun judge(g: DuelGame, d: Decision, how: How): JsonElement = T.or {
         val words = { r: Root, s: com.kaiharimoto.mastertool.core.duel.DuelState, seat: Int -> "${S.root(r)} ${s.turn} $seat" }
-        val j = Review.judge(g, d, Bench.kit, how.prior, SearchVersions.builtIn[how.version], SearchPlayer.Strength.FAST, words, { listOf("${it.worlds.size} worlds", "${it.lines.size} lines") }, { how.stop })
+        val j = Review.judge(g, d, Bench.kit, how.prior, version(how.version), SearchPlayer.Strength.FAST, words, { listOf("${it.worlds.size} worlds", "${it.lines.size} lines") }, { how.stop })
         W.text(json.encodeToString(Judged.serializer(), j))
     }
 
@@ -256,6 +259,8 @@ internal object ParityCoach {
             add(judged("a move that is no way of the search's", lethal().then(0, DuelAction.Lp(1, delta = -1)), { it }))
             add(judged("a review stopped before it began", lethal().then(0, DuelAction.EndTurn), { it }, How(stop = true)))
             add(judged("a duel by hand judged", hand, { it.take(6) }))
+            add(judged("a table of other weights", lethal(8000).then(0, DuelAction.EndTurn), { it }, How(version = 2)))
+            add(judged("before the first turn", DuelGame.start(MatchTable.header("m1", 1L, listOf(0, 1).map { i -> Bench.decks[i].let { MatchSeat(it.id, it.id, it.name, it.main, it.extra) } }, 0L)).let { it.copy(floor = it.cursor) }.then(0, DuelAction.Lp(0, -100)), { it }, twins = false))
             add(judged("a one-player table", lethal().let { l -> l.copy(header = l.header.copy(solo = true)) }.let { read(DuelCodec.encode(it.record())).copy(floor = it.floor) }.then(0, DuelAction.EndTurn), { it }, twins = false))
             fun some(n: Int, from: Int = 0): (List<Decision>) -> List<Decision> = { l -> l.drop(from).let { d -> d.filterIndexed { i, _ -> i % maxOf(1, d.size / n) == 0 }.take(n) } }
             add(judged("a greedy player's decisions", greedy, some(3, 1), twins = false))
@@ -269,11 +274,12 @@ internal object ParityCoach {
             val three = listOf("r2" to replay, "r1" to replay, "r3" to replay)
             val plays = listOf(
                 entry, entry.copy(id = "x2", why = "always swing"), entry.copy(id = "x3", cards = listOf("Example Colossus")), entry.copy(id = "x4", againstId = "d9"), entry.copy(id = "x5", againstId = "d2", going = Play.Going.FIRST),
-                entry.copy(id = "x6", going = Play.Going.SECOND), entry.copy(id = "x7", choice = "keep the lamp"), entry.copy(id = "x8", choice = "bp; end"), entry.copy(id = "x9", cards = listOf("", "example pawn")), entry.copy(id = "y1", choice = ""), entry.copy(id = "y2", cards = listOf("Example Echo")),
+                entry.copy(id = "x6", going = Play.Going.SECOND), entry.copy(id = "x7", choice = "keep the lamp"), entry.copy(id = "x8", choice = "bp; end"), entry.copy(id = "x9", cards = listOf("", "example pawn")), entry.copy(id = "y1", choice = ""), entry.copy(id = "y2", cards = listOf("Example Echo")), entry.copy(id = "y3", againstId = " "),
             )
             add(checked("an entry judged where its cards stand", plays, three, "d1", 1L))
             add(checked("the other deck's decisions", plays.take(6), three, "d2", 1L))
             add(checked("two replays, and one of another deck", plays.take(3), three.take(2) + ("r9" to kept(hand, "d7", "d1")), "d1", 1L))
+            add(checked("a mirror, and one player's table", plays.take(4) + entry.copy(id = "y4", againstId = "d1"), listOf("r1" to kept(lethal().then(0, DuelAction.Phase(DuelPhase.BATTLE)).then(1, DuelAction.Lp(1, -1)), "d1", "d1")) + ("r2" to DuelCodec.encode(DuelCodec.decode(replay)!!.let { it.copy(header = it.header.copy(solo = true)) })), "d1", 1L))
             add(checked("a run stopped at once", plays.take(2), three, "d1", 1L, stopAfter = 0))
             add(checked("a run stopped part way", plays.take(2), three, "d1", 1L, stopAfter = 2))
             add(checked("the search's own reading", plays.take(2), three.take(1) + ("r4" to kept(lethal(8000).then(0, DuelAction.EndTurn))) + ("r5" to kept(lethal().then(0, DuelAction.EndTurn))), "d1", 1L, real = true))
@@ -370,12 +376,15 @@ internal object ParityCoach {
             // A lesson's edges: one world, the way played among the others, a title at its length, points that round.
             val edge = Judged(3, 1, "ai", "Keep it", "b".repeat(119) + "cde", drop = 12.27, mark = "MISTAKE", worlds = 2, knows = "self", ways = listOf(Way("best", 0.0), Way("Keep it", 12.27), Way("Else", 3.99), Way("Other", 4.0), Way("Last", 5.0)))
             add(reviews("a lesson's edges", listOf(ReviewCodec.encode(ReviewBook("e", decisions = listOf(edge, edge.copy(worlds = 1, at = 9), edge.copy(at = 10, best = "c".repeat(120)), edge.copy(at = 11, mark = "BLUNDER", ways = emptyList())))))))
+            // One of the two judged at nothing: neither misplays the less.
+            for (who in listOf("ai", "person")) add(reviews("nothing of the $who's judged", List(4) { b -> ReviewCodec.encode(ReviewBook("n$b", at = 5L, decisions = listOf("ai" to 0, "person" to 1).flatMap { (by, seat) -> List(10) { i -> Judged(i, seat, by, mark = if (by == who) null else "BLUNDER", why = if (by == who) "not here" else null, knows = "self") } })) }))
             // Enough of one side's to tell it from the other: Ai's the fewer, then the person's.
             fun met(ai: Int, you: Int, n: Int) = List(n) { b -> ReviewCodec.encode(ReviewBook("m$b", at = 5L, played = 3L, decisions = List(10) { i -> Judged(i, 0, "ai", drop = if (i < ai) 12.0 else 0.0, mark = if (i < ai) "MISTAKE" else null, knows = "self") } + List(10) { i -> Judged(20 + i, 1, "person", drop = if (i < you) 20.0 else 0.5, mark = if (i < you) "BLUNDER" else null) })) }
             add(reviews("Ai misplays less", met(1, 6, 8))); add(reviews("the person misplays less", met(7, 2, 8))); add(reviews("one replay tells nothing", met(1, 2, 1))); add(reviews("each as often", met(3, 3, 4))); add(reviews("fewer by the ranges alone", met(0, 10, 2))); add(reviews("fewer by the days alone", met(3, 4, 7)))
             ParityStir.made("misplay-words") { i, r -> listOf(reviews("reviews of a stir $i", List(1 + r.below(5)) { ReviewCodec.encode(book(r, it)) }), report("measures of a stir $i", r), printed("priors of a stir $i", List(3) { prior(r) })) }.forEach(::add)
             ParityStir.documents("misplay-reviews", listOf(ReviewCodec.encode(book(SplitMix(901L), 3)))).forEach { add(reviews("a review's file ${ParityJson.sha256(it.encodeToByteArray()).take(12)}", listOf(it))) }
             add(edges())
+            add(report("a sitting of one answer", listOf(ExamRun(1L, "d1", answers = listOf(ExamAnswer("a", 0, 1, 1, listOf("Fens"), first = true)))), emptyList(), emptyList()))
             for (k in 1..10) add(report("what measured how well it plays $k", SplitMix(40L * k)))
             add(printed("what a review guessed from", listOf(
                 Prior.Blank, Prior.Decklist(listOf(3, 1, 2), listOf(9, 8)), Prior.Decklist(listOf(1, 2, 3), listOf(8, 9)), Prior.Decklist(emptyList(), emptyList()), Prior.Field(emptyList()), Prior.Field(listOf(Prior.Strategy(0.5, listOf(listOf(2, 1), listOf(1))), Prior.Strategy(0.25, listOf(listOf(4))))),

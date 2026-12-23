@@ -619,6 +619,15 @@ fn a_cue_through_a_door_that_runs_out_of_time_has_failed() {
 }
 
 #[test]
+fn a_seat_the_app_plays_with_no_engine_to_play_it_forfeits() {
+    let players = [0, 1].map(|_| Player::Door(Box::new(Ends { cues: Rc::default() }))).into_iter().collect();
+    let quiet = Rc::new(RefCell::new(|_: &str| {}));
+    let mut m = AiMatch::new(table(rules()), players, engines(), quiet, None);
+    let end = m.run().expect("a table that holds").expect("the match is over");
+    assert!(end.words.contains("(a seat the app plays is cued through its door): it forfeits"), "{}", end.words);
+}
+
+#[test]
 fn a_match_the_app_plays_is_stopped_with_no_result() {
     for at in [0, 1, 3] {
         let (mut m, cues) = doors(move |cues| (cues >= at).then_some(Cut::Stopped));
