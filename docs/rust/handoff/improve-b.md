@@ -7,7 +7,7 @@ merged before the rewrite is complete.
 
 | Design | Branch | On top of | Critic | Stranger |
 | --- | --- | --- | --- | --- |
-| [Your decks from the builder's bar](../../improve/your-decks.md) | `improve/your-decks` `cce8cf58` | `usability/first-deck` | not yet | one, mended |
+| [Your decks from the builder's bar](../../improve/your-decks.md) | `improve/your-decks` `82301133` | `usability/first-deck` | one round, mended; none more asked for | one, mended |
 | [One opponent for Siding, Format and Prep](../../improve/one-opponent.md) | `improve/one-opponent` `898b77b2` | `usability/practice` | held up, its last change made | three; the last, on a phone, reached all of eight goals |
 | [A round mended, and what the record asks](../../improve/round-mended.md) | `improve/round-mended` `0608e01b` | `usability/practice` | held up, its change of words made | one, mended |
 | [The pool's filters as an index](../../improve/filters.md) | `improve/filters` `fbb5e0e1` | `rust-work/r713` | held up at 6815884d, and its wish added | one at a desk, mended |
@@ -30,8 +30,8 @@ the pool at all, filters or none; its words take the room.
 The menus as wide as the window: in Rust every menu stops at 320 (`shell/menu.rs`).
 
 **Next.** The lead asks this session to read, and to start no new redesign while readers are short. Read: the address guard (holds, on the
-desktop), and pair A's four that held up. **Waiting for:** B198 and B199 in Kotlin, which nobody has pushed yet; then critic A on your decks. The
-others have held up.
+desktop), and pair A's four that held up. **Waiting for:** B198 and B199 in Kotlin, which nobody has pushed yet; and strangers on the filters on a phone. All
+five have held up with critic A.
 
 **Checks.** What was run for each is in its page. On the last commits: one opponent, its own tests, Siding, Format, events, Prep,
 keeping and fingers; a round mended, its own tests, Prep, events, fingers and coverage; clippy clean on both. `webs_shots` was not run
