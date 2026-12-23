@@ -35,6 +35,7 @@
 //! - [`start`]: the setup offered as the app opens (`start/`).
 //! - [`backups`]: when a backup is made, the ones kept, and one put back (`backup/`).
 //! - [`updates`], [`offline`]: a newer version and the card pool, asked after (`update/`, `DeckBuilderState`).
+//! - [`tools`]: what each of Ai's tools does in the app, and whether it may (`ai/AiHost.kt` and its groups).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
 pub mod art_crop;
@@ -82,6 +83,7 @@ pub mod shell;
 pub mod shootout;
 pub mod shot;
 pub mod start;
+pub mod tools;
 pub mod tournaments;
 pub mod updates;
 pub mod versions;

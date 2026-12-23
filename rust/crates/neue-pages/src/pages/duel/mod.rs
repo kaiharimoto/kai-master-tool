@@ -810,3 +810,29 @@ impl Page for Duel {
         self.glides.get_mut().forget();
     }
 }
+
+/// What the pool says of a duel's cards, and of no other.
+struct Named(std::collections::HashMap<i32, Option<neue_core::duel::verbs::DuelCardInfo>>);
+
+impl neue_core::duel::verbs::DuelCatalog for Named {
+    fn info(&self, code: i32) -> Option<neue_core::duel::verbs::DuelCardInfo> {
+        self.0.get(&code).cloned().flatten()
+    }
+}
+
+/// The table as it stands with what its cards are called, when Ai's words are read across it: a duel for two on this device
+/// alone.
+pub(crate) fn seen_by_both(app: &mut App) -> Option<SeenByBoth> {
+    use neue_core::duel::verbs::DuelCatalog as _;
+    app.with(|duels: &mut Duels, app| {
+        let state =
+            duels.game.as_ref().filter(|g| duels.net.role.is_none() && !g.state.solo).map(|g| g.state.clone())?;
+        let pool = duels.pool(app);
+        let known = state.cards.values().map(|c| (c.code, pool.info(c.code))).collect();
+        Some((state, std::rc::Rc::new(Named(known)) as _))
+    })
+}
+
+/// A table, and what its cards are called.
+pub(crate) type SeenByBoth =
+    (std::rc::Rc<neue_core::duel::state::DuelState>, std::rc::Rc<dyn neue_core::duel::verbs::DuelCatalog>);

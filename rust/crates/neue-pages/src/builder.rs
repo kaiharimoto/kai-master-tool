@@ -44,7 +44,7 @@ use crate::markers::{self, Outlines};
 use crate::own_art::Artwork;
 use crate::phone::{self, PhoneCardSize, PoolStop};
 use crate::rules::Checks;
-use crate::{inspector, panel};
+use crate::{inspector, panel, tools};
 
 /// How the groups stand when they are out (`GroupArrangement`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -281,6 +281,9 @@ pub struct BuilderState {
     pub groups_on: bool,
     /// The pool's search.
     pub query: String,
+    /// What else the pool is held to, and the search it was asked for with (Ai's `show_in_pool`): another search typed over it
+    /// lets it go. The panel the person sets facets in comes with R7.13.
+    pub pool_filter: Option<(String, CardFilter<'static>)>,
     /// The preferences the page reads.
     pub prefs: Preferences,
     /// The rules the deck is checked against.
@@ -339,6 +342,7 @@ pub struct BuilderState {
 /// A search kept: what was asked of which pool, the cards it found by passcode, and how many matched.
 struct Found {
     query: String,
+    filtered: bool,
     scope: SearchScope,
     pool: (usize, usize),
     ids: Vec<CardId>,
@@ -358,6 +362,7 @@ impl BuilderState {
             groups,
             groups_on: false,
             query: String::new(),
+            pool_filter: None,
             prefs: Preferences::default(),
             format: Format::Tcg,
             checks: Checks::default(),
@@ -422,15 +427,28 @@ impl BuilderState {
         let scope = if self.prefs.search_effects { SearchScope::All } else { SearchScope::Names };
         // The pool by where its cards are and how many: a pool read again is another.
         let pool = (self.cards.cards().as_ptr().addr(), self.cards.size());
+        let filter = self.pool_filter.as_ref().filter(|(asked, _)| *asked == self.query).map(|(_, filter)| filter);
+        // What a filter lets through turns on the rules in force too: it is asked again rather than kept.
         if let Some(found) = self.found.borrow().as_ref()
+            && filter.is_none()
+            && !found.filtered
             && (found.query.as_str(), found.scope, found.pool) == (self.query.as_str(), scope, pool)
         {
             return (found.ids.iter().filter_map(|id| self.cards.by_id(*id)).collect(), found.matched);
         }
-        let outcome = self.cards.search(&self.query, &CardFilter::default(), scope, RESULT_LIMIT, || false);
+        let rules = self.rules();
+        let source = rules.ban_source();
+        let asked = filter.map_or(CardFilter::NONE, |f| tools::within(f.clone(), &rules, source.as_ref(), &self.today));
+        let outcome = self.cards.search(&self.query, &asked, scope, RESULT_LIMIT, || false);
         let ids = outcome.cards.iter().map(|card| card.id).collect();
-        *self.found.borrow_mut() =
-            Some(Found { query: self.query.clone(), scope, pool, ids, matched: outcome.match_count });
+        *self.found.borrow_mut() = Some(Found {
+            query: self.query.clone(),
+            filtered: filter.is_some(),
+            scope,
+            pool,
+            ids,
+            matched: outcome.match_count,
+        });
         (outcome.cards, outcome.match_count)
     }
 

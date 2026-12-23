@@ -359,12 +359,12 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything kept for a deck deleted with it: its versions and its Shootout's hands. What Ai learned about it goes through
-/// one list in Kotlin (`DeckLearning`, R6.4a), with the goldfish's, the Mapper's and its guide on the site; that list is
-/// called from here once it is brought over.
+/// Everything kept for a deck deleted with it: its Shootout's hands, its versions, and all that Ai learned of it, from the one
+/// list ([`crate::tools::forget_deck`]). Its guide on the person's site comes down with R7.10b.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
     let Some(root) = &app.folder else { return };
+    crate::tools::forget_deck(root, id);
     for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
