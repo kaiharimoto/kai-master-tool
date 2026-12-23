@@ -25,7 +25,7 @@ internal object ParityKeyScrub {
         "1//0$MADE", "1//012345678", "1//0123456789", "11//0$MADE", "a1//0$MADE", "http://1//0$MADE", "1/0$MADE",
         "two: sk-$MADE and sk-other$MADE, then ghp_$MADE.",
         // A header's scheme.
-        "Bearer $MADE", "bearer   $MADE", "BEARER $MADE", "Bearer\t$MADE", "Bearer abcde", "Bearer abcdef", "forbearer $MADE", "Bearer $MADE==", "Basic a~b+c/d=e:f-g.h!",
+        "Bearer $MADE", "bearer   $MADE", "BEARER $MADE", "Bearer\t$MADE", "Bearer \t $MADE", "Bearer\n$MADE", "Bearer\u000b$MADE", "Bearer abcde", "Bearer abcdef", "forbearer $MADE", "Bearer $MADE==", "Basic a~b+c/d=e:f-g.h!",
         "Bas\u0131c $MADE", "BAS\u0130C $MADE", "Ba\u017fic $MADE", "Basic $MADE\u00e9", "Authorization: Bearer $MADE", "authorization=Basic $MADE", "Basic  ", "Bearer <left out>",
         // A value under a name that says so.
         "x-goog-api-key: $MADE", "https://page.example/a?key=$MADE&x=1", "client_secret=$MADE", "password = '$MADE'", "passcode:$MADE;", "to\u212aen: $MADE", "\u212aey=$MADE",
@@ -34,6 +34,16 @@ internal object ParityKeyScrub {
         "token'': $MADE", "token:: $MADE", "token:=$MADE", "token=\"\"$MADE", "key=$MADE)", "key=(${MADE})", "key=[${MADE}]", "key={$MADE}", "key=<$MADE>", "key=caf\u00e9\ud83d\ude00\ud83d\ude00", "key=\ud83d\ude00\ud83d\ude00\ud83d\ude00",
         "secret: secret: $MADE", "passwordtoken=$MADE", "tokenkey=abcdef",
         """{"access_token":"$MADE","expires_in":3600}""", """{"refresh_token" : "$MADE"}""", """{\"password\":\"$MADE\"}""", """{"tokens":4,"key":1234567}""", """{"key":null,"token":false}""",
+        // Its value whole, whatever it holds: in quotes, in apostrophes, escaped once, and with none.
+        """{"password":"ab&cdefghij","n":1}""", """{"password":"made up words"}""", """{"passcode":"12345"}""", """{"secret":"7"}""", """{"password":""}""", """{"password":"a\"b, c","n":1}""", """{"password":"a\\","n":1}""",
+        """{"password":"a\\\"b","n":1}""", """{"password":"a""", "{\"password\":\"a\\\nb\"", "{\"password\":\"a\nb\"", """{"password":"a\""", "password:\"\u00e9\\\ud83d\ude00\ud83d\ude00\" n", """password':"x" n""", """password\":"x" n""", "password\"\":\"x\"",
+        "key = 'it is' n", "token='a\"b\\' n'", "token=''", "token='a\nb'", "'password':'x' n", "\"password\" = 'x' n", "secret='x",
+        """{\"secret\":\"made up\",\"n\":1}""", """{\"secret\":\"a\\\"b\",\"n\":1}""", """{\"secret\":\"a\\nb\",\"n\":1}""", """{\"secret\":\"a\\","n":1}""", """{\"secret\":\"a\\\\\"b\"}""", """{\"secret\":\"a""", """{\"secret\":\"\"}""", """{\"secret\":\"a"b""",
+        """{\"secret":\"a\"}""", """{"secret\":\"a\"}""", "{\\\"secret\\\":\\\"a\\\nb", """{\"secret\" = \"a b\" }""", """{\\"secret\\":\\"a b\\"}""",
+        "password=ab&cd,ef;gh) x", "password=<left out> x", "password=<leftover> x", "password=<lef x", "password: <left out>,b", "passcode: 1", "secret=\\x", "secret:=x y", "password =\n x y", "my_password=x", "password= ",
+        "key=<$MADE>", "key=[$MADE]", "token: ($MADE)", "key=(abcde", "key=[abcde", "key=<abcde", "key=((abcde", "key=((abcd", "key=<<$MADE>", "key={abcdef}", "token: 4, tokens: 1200", "key=<left out>", "key=<leftov>", "key=<leftover>",
+        "password=\"" + "a\\\\".repeat(249) + "b\" n", "password=\"" + "a\\\\".repeat(250) + "b\" n", "password=\"" + "a\\\\".repeat(251) + "b\" n", "password=\"" + "\\\\".repeat(499) + "b\" n", "password=\"" + "\\\\".repeat(500) + "b\" n",
+        "token\\\":\\\"" + "a\\\\\\\"".repeat(250) + "b\\\" n", "token\\\":\\\"" + "a\\\\\\\"".repeat(251) + "b\\\" n",
         // A member of the keys file.
         """{"connection:c1":"$MADE"}""", """{"operator:token":"$MADE","sync:webdav":"$MADE"}""", """{\"sync:x\":\"$MADE\"}""", """{"a:b":"c"}""", """{"a:b":""}""", """{"A:b":"c"}""",
         """{"a:":"c"}""", """{":b":"c"}""", """{"a:b" : "c d\"e"}""", """{"a:b":"c""", "\"a:b\":\"c\nd\"", """{"a:b::c.d-e_f":"g"}""", """{"a:b c":"d"}""", """{"a1:b":"c"}""", """{\"a:b":"c"}""",
@@ -48,6 +58,8 @@ internal object ParityKeyScrub {
         "JSON input:x\n" + "\ud83d\ude00".repeat(3_998) + "\n\tat a.b", "JSON input:x\n" + "\ud83d\ude00".repeat(3_999) + "\n\tat a.b",
         // A login in an address. (No host here may read as somebody's e-mail address.)
         "https://some:$MADE@page/dav", "https://some@page", "https://@page", "https://so me@page", "https://some/one@page", "https://so'me@page", "ftp://a:b@c://d:e@f", "://x@", "https://a@b@c", "https://some:\ud83d\ude00@page",
+        "https://me:made/up@page/x", "https://me:made@up@page", "https://:x@page", "https://me:@page", "https://me:x@", "https://a:b:c@page", "https://page:8443/@name", "https://page:8443/@name/a@b", "https://page:84430/@x", "https://page:844300/@x",
+        "https://page:/@x", "https://page:84a/@x", "https://page:8443@x", "https://me:123/x@page", "https://page:\u0661/@x", "https://<a:b@page", "https://a:b<c@page", "https://a:b c@page", "https://page/a:b@c", "https://<left out>@page", "https://a<b@page",
         "https://user:sk-$MADE@page", "https://page?token=$MADE@x",
         // Two at once, the order of the patterns, and what is left alone.
         "Authorization: Bearer sk-$MADE", "key=sk-$MADE", """{"connection:c1":"Bearer $MADE"}""", "parse literal 'key=$MADE'", "JSON input: key=$MADE\nkey=$MADE",
@@ -59,7 +71,7 @@ internal object ParityKeyScrub {
     /** What a shaken line has put in. */
     private val pieces = listOf(
         "sk-", "ghp_", "gsk_", "AIza", "ya29.", "eyJ", "1//", "Bearer ", "basic ", "key", "token", "secret", "authorization", ":", "=", "\"", "'", "\\", "\\\"", " ", "\n", "\n\tat ", "\\n\\tat ", "JSON input:",
-        "for input ", "parse literal ", "input string:", "://", "@", "sync:x", "abcdef", "012345", "-", "_", ".", "\u0301", "\u00e9", "\u212a", "\u0131", "\u017f", "\ud83d\ude00", "&", "}", "<",
+        "for input ", "parse literal ", "input string:", "://", "@", "sync:x", "abcdef", "012345", "password", "\\\\", "\\\"", "<left out>", "<", "[", "(", "8443/", "/", ";", "-", "_", ".", "\u0301", "\u00e9", "\u212a", "\u0131", "\u017f", "\ud83d\ude00", "&", "}", "<",
     )
 
     private fun cases(): List<ParityCase> = listOf(

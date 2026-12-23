@@ -1,7 +1,7 @@
 //! What a log and a crash leave out: anything that reads as a key or a login, whoever wrote the words it stands in, and
 //! any text from a file or an answer (`core/files/KeyScrub.kt`).
 //!
-//! Kotlin asks seven patterns one after another. Each is a function here that reads one match from a place, as Java's
+//! Kotlin asks its patterns one after another. Each is a function here that reads one match from a place, as Java's
 //! `Pattern` reads it: `\w` and `\s` are ASCII's, a letter's case is Unicode's where Kotlin ignores it (`K` is a `k`), and
 //! `\b` looks through a mark over a letter.
 //!
@@ -15,10 +15,18 @@ pub const PLACE: &str = "<left out>";
 /// The most of a quoted text looked through for the trace's first frame, in characters.
 const QUOTED_MOST: usize = 4_000;
 
-/// A match: where it ends, and where what it keeps ends. All before that stands, and all after it is left out.
-struct Match {
-    keeps: usize,
-    ends: usize,
+/// The most pieces of a quoted value read: Kotlin's bound, which it needs and a long line shows.
+const PIECES_MOST: usize = 500;
+
+/// The names that say what follows is a key.
+const NAMES: [&str; 6] = ["key", "token", "secret", "password", "passcode", "authorization"];
+
+/// What a pattern read from a place, and where it ends.
+enum Match {
+    /// Left out, but for what stands before `keeps`.
+    Out { keeps: usize, ends: usize },
+    /// Left as it stands.
+    Stays { ends: usize },
 }
 
 type Text<'a> = &'a [char];
@@ -30,14 +38,19 @@ type Reads = fn(Text<'_>, usize) -> Option<Match>;
 #[must_use]
 pub fn scrub(text: &str) -> String {
     let mut out: Vec<char> = text.chars().collect();
-    let patterns: [(Reads, &str, &str); 7] = [
+    let patterns: [(Reads, &str, &str); 12] = [
         (quoted, " ", ""),
         (literal, "", ""),
         (kept, "", ""),
+        (escaped_value, "", ""),
+        (quoted_value, "", ""),
+        (single_quoted, "", ""),
         (header, " ", ""),
-        (named, "", ""),
+        (password, "", ""),
+        (key, "", ""),
         (shapes, "", ""),
         (login, "", "@"),
+        (name, "", "@"),
     ];
     for (reads, before, after) in patterns {
         out = replaced(&out, reads, &format!("{before}{PLACE}{after}"));
@@ -50,14 +63,21 @@ fn replaced(text: Text<'_>, reads: Reads, with: &str) -> Vec<char> {
     let mut out = Vec::with_capacity(text.len());
     let mut at = 0;
     while at < text.len() {
-        if let Some(found) = reads(text, at) {
-            out.extend_from_slice(&text[at..found.keeps]);
-            out.extend(with.chars());
-            at = found.ends;
-        } else {
-            out.push(text[at]);
-            at += 1;
-        }
+        at = match reads(text, at) {
+            Some(Match::Out { keeps, ends }) => {
+                out.extend_from_slice(&text[at..keeps]);
+                out.extend(with.chars());
+                ends
+            }
+            Some(Match::Stays { ends }) => {
+                out.extend_from_slice(&text[at..ends]);
+                ends
+            }
+            None => {
+                out.push(text[at]);
+                at + 1
+            }
+        };
     }
     out
 }
@@ -67,7 +87,7 @@ fn quoted(t: Text<'_>, at: usize) -> Option<Match> {
     let from = word(t, at, "JSON input:")?;
     let last = t.len().min(from + QUOTED_MOST);
     let frame = (from..=last).find(|i| word(t, *i, "\n\tat ").or_else(|| word(t, *i, "\\n\\tat ")).is_some());
-    Some(Match { keeps: from, ends: frame.unwrap_or_else(|| run(t, from, |c| c != '\n')) })
+    Some(Match::Out { keeps: from, ends: frame.unwrap_or_else(|| run(t, from, |c| c != '\n')) })
 }
 
 /// The number or word a reader quotes after its error.
@@ -76,7 +96,7 @@ fn literal(t: Text<'_>, at: usize) -> Option<Match> {
     let from = optional(t, said, ' ');
     let mark = *t.get(from).filter(|c| matches!(c, '\'' | '"'))?;
     let ends = run(t, from + 1, |c| c != mark && c != '\n');
-    (t.get(ends) == Some(&mark)).then_some(Match { keeps: from, ends: ends + 1 })
+    (t.get(ends) == Some(&mark)).then_some(Match::Out { keeps: from, ends: ends + 1 })
 }
 
 /// A member of the keys file itself, whose names are `connection:…`, `sync:…` and the like.
@@ -87,29 +107,84 @@ fn kept(t: Text<'_>, at: usize) -> Option<Match> {
     let ends = word(t, optional(t, rest, '\\'), "\"")?;
     let value = run(t, word(t, run(t, ends, is_space), ":")?, is_space);
     let keeps = word(t, optional(t, value, '\\'), "\"")?;
-    Some(Match { keeps, ends: least(t, keeps, 1, |c| !matches!(c, '"' | '\\' | '\n'))? })
+    Some(Match::Out { keeps, ends: least(t, keeps, 1, |c| !matches!(c, '"' | '\\' | '\n'))? })
 }
 
 /// What a request's header says after its scheme.
 fn header(t: Text<'_>, at: usize) -> Option<Match> {
     let scheme = ["bearer", "basic"].iter().find_map(|w| any_case(t, at, w)).filter(|_| starts_word(t, at))?;
-    let from = least(t, scheme, 1, |c| c == ' ')?;
+    let from = least(t, scheme, 1, |c| matches!(c, ' ' | '\t'))?;
     let ends = least(t, from, 6, |c| is_word(c) || matches!(c, '.' | '~' | '+' | '/' | '=' | ':' | '-'))?;
-    Some(Match { keeps: scheme, ends })
+    Some(Match::Out { keeps: scheme, ends })
 }
 
-/// A value under a name that says it is a key: a JSON member, an address's part, a header; its quotes may be escaped.
-fn named(t: Text<'_>, at: usize) -> Option<Match> {
-    let names = ["key", "token", "secret", "password", "passcode", "authorization"];
+/// Where the value begins under one of `names` at `at`: past what `closes` the name, then a colon or an equals sign.
+fn value_of(t: Text<'_>, at: usize, names: &[&str], closes: impl Fn(usize) -> Option<usize>) -> Option<usize> {
     let name = names.iter().find_map(|w| any_case(t, at, w))?;
-    let mark = |at: usize| {
-        let quote = optional(t, at, '\\');
-        if matches!(t.get(quote), Some('"' | '\'')) { quote + 1 } else { quote }
+    let is = run(t, closes(name)?, is_space);
+    matches!(t.get(is), Some(':' | '=')).then(|| run(t, is + 1, is_space))
+}
+
+/// A quote or an apostrophe, or none.
+fn maybe_quote(t: Text<'_>, at: usize) -> usize {
+    if matches!(t.get(at), Some('"' | '\'')) { at + 1 } else { at }
+}
+
+/// Where a run of pieces from `from` ends, each read by `piece`: one at the least, and Kotlin's bound at the most.
+fn pieces(from: usize, piece: impl Fn(usize) -> Option<usize>) -> Option<usize> {
+    let mut end = piece(from)?;
+    for _ in 1..PIECES_MOST {
+        let Some(next) = piece(end) else { break };
+        end = next;
+    }
+    Some(end)
+}
+
+/// The words of a quoted value up to a quote, a backslash or the line's end.
+fn plain(t: Text<'_>, at: usize) -> Option<usize> {
+    least(t, at, 1, |c| !matches!(c, '"' | '\\' | '\n'))
+}
+
+/// A quoted value under a name that says it is a key: all of it, to the quote that closes it, or its line's end.
+fn quoted_value(t: Text<'_>, at: usize) -> Option<Match> {
+    let keeps = word(t, value_of(t, at, &NAMES, |end| Some(maybe_quote(t, end)))?, "\"")?;
+    let escape = |at| word(t, at, "\\").filter(|next| t.get(*next).is_some_and(|c| *c != '\n')).map(|next| next + 1);
+    Some(Match::Out { keeps, ends: pieces(keeps, |at| plain(t, at).or_else(|| escape(at)))? })
+}
+
+/// The same in apostrophes.
+fn single_quoted(t: Text<'_>, at: usize) -> Option<Match> {
+    let keeps = word(t, value_of(t, at, &NAMES, |end| Some(maybe_quote(t, end)))?, "'")?;
+    Some(Match::Out { keeps, ends: least(t, keeps, 1, |c| !matches!(c, '\'' | '\n'))? })
+}
+
+/// The same inside another string, its quotes escaped once.
+fn escaped_value(t: Text<'_>, at: usize) -> Option<Match> {
+    let keeps = word(t, value_of(t, at, &NAMES, |end| word(t, end, "\\\""))?, "\\\"")?;
+    let inner = |at| word(t, at, "\\\\\\\"");
+    let escape = |at| {
+        let next = word(t, at, "\\")?;
+        t.get(next).is_some_and(|c| !matches!(c, '"' | '\n')).then_some(next + 1)
     };
-    let is = run(t, mark(name), is_space);
-    let keeps = matches!(t.get(is), Some(':' | '=')).then(|| mark(run(t, is + 1, is_space)))?;
-    let of_value = |c| !is_space(c) && !matches!(c, '"' | '\'' | '\\' | '&' | ',' | ';' | '<' | '>' | ')' | ']' | '}');
-    Some(Match { keeps, ends: least(t, keeps, 6, of_value)? })
+    Some(Match::Out { keeps, ends: pieces(keeps, |at| inner(at).or_else(|| plain(t, at)).or_else(|| escape(at)))? })
+}
+
+/// A password with no quotes, to the next space, since it may hold anything. What was left out once stays as it was said.
+fn password(t: Text<'_>, at: usize) -> Option<Match> {
+    let keeps = value_of(t, at, &["secret", "password", "passcode"], Some)?;
+    let ends = least(t, keeps, 1, |c| !is_space(c) && !matches!(c, '"' | '\'' | '\\'))?;
+    Some(if word(t, keeps, "<left").is_some() { Match::Stays { ends } } else { Match::Out { keeps, ends } })
+}
+
+/// A key with no quotes, by its length, since "token: 4" is none; it may stand in brackets.
+fn key(t: Text<'_>, at: usize) -> Option<Match> {
+    let from = value_of(t, at, &["key", "token", "authorization"], Some)?;
+    let of_value =
+        |c: char| !is_space(c) && !matches!(c, '"' | '\'' | '\\' | '&' | ',' | ';' | '<' | '>' | ')' | ']' | '}');
+    let long = |keeps| least(t, keeps, 6, of_value).map(|ends| Match::Out { keeps, ends });
+    // Too short past its bracket, the bracket is the value's own first letter where it may be.
+    let bracket = matches!(t.get(from), Some('<' | '[' | '(')).then(|| long(from + 1)).flatten();
+    bracket.or_else(|| long(from))
 }
 
 /// The shapes services give their keys.
@@ -141,14 +216,27 @@ fn shapes(t: Text<'_>, at: usize) -> Option<Match> {
         .or_else(|| ends("GOCSPX-", 6, &dashed))
         .or_else(three)
         .or_else(|| ends("1//", 10, &dashed))?;
-    Some(Match { keeps: at, ends: end })
+    Some(Match::Out { keeps: at, ends: end })
 }
 
-/// The name and password before an address's host.
+/// A name and password before an address's host, to the last `@` they may hold; `https://host:8443/@name` has a port and a
+/// path and is left.
 fn login(t: Text<'_>, at: usize) -> Option<Match> {
     let keeps = word(t, at, "://")?;
-    let ends = least(t, keeps, 1, |c| !is_space(c) && !matches!(c, '/' | '"' | '\'' | '@'))?;
-    Some(Match { keeps, ends: word(t, ends, "@")? })
+    let user = run(t, keeps, |c| !is_space(c) && !matches!(c, '"' | '\'' | '<' | '>' | '/' | ':' | '@'));
+    let secret = word(t, user, ":")?;
+    let rest = run(t, secret, |c| !is_space(c) && !matches!(c, '"' | '\'' | '<' | '>'));
+    let ends = secret + t.get(secret..rest)?.iter().rposition(|c| *c == '@')?;
+    let digits = run(t, secret, |c| c.is_ascii_digit());
+    let port = (1..=5).contains(&(digits - secret)) && digits < ends && t.get(digits) == Some(&'/');
+    Some(if port { Match::Stays { ends: ends + 1 } } else { Match::Out { keeps, ends: ends + 1 } })
+}
+
+/// A name alone before an address's host.
+fn name(t: Text<'_>, at: usize) -> Option<Match> {
+    let keeps = word(t, at, "://")?;
+    let ends = least(t, keeps, 1, |c| !is_space(c) && !matches!(c, '/' | '"' | '\'' | '<' | '>' | '@'))?;
+    Some(Match::Out { keeps, ends: word(t, ends, "@")? })
 }
 
 /// Where `w` ends, when it stands at `at`.
