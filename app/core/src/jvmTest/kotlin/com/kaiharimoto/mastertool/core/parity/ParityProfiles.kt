@@ -120,7 +120,7 @@ internal object ParityProfiles {
         deckPrint = "0123", notesHash = "89ab", writingStyle = "PRIVATE-STYLE", methodology = "PRIVATE-METHOD",
         cardAliases = linkedMapOf(
             "Keeper" to "Lantern Keeper", "keep" to "Lantern Keeper", "Trim" to "Wick Trimmer", "TRIM" to "Oil Merchant", "Paper Moth" to "Tidal Bell", " " to "Glass Heron", "Heron, the glass one" to "Glass Heron",
-            "Bear\u0007er" to "Lantern Bearer", "Moth" to "Nobody's card", "Apprentice" to "the lamplighter's very patient apprentice",
+            "Bear\u0007er" to "Lantern Bearer", "Glass\u0085" to "Glass Heron", "Oil-Merchant" to "Oil Merchant", "Rope Bridge" to "Long Procession", "Wick" to "Wick Trimmer", "WICK" to "Somebody's longer card", "Moth" to "Nobody's card", "Apprentice" to "the lamplighter's very patient apprentice",
         ),
     )
 
@@ -292,7 +292,7 @@ internal object ParityProfiles {
         a("a page of every kind", whole)
         for (where in WebcamZone.PRESETS + listOf("OFF", "off", "", "MIDDLE")) a("the camera at \"$where\"", whole.copy(camera = where, pages = pages.take(if (where in WebcamZone.PRESETS) 4 else 1)))
         for (look in listOf("neue", "Neue Ink", "NEUE UI", "neue-paper", "neue light", "neue_dark", "neue-ui-dark", "paper", "master ui", "gone", "")) a("the look \"$look\"", one.copy(theme = look))
-        a("another format", one.copy(format = "neue-profile/2")); a("another deck", one.copy(deckId = "d2")); a("no pages", one.copy(pages = emptyList())); a("500 pages and one", one.copy(pages = List(501) { ProfilePage("row") })); a("a blank name", one.copy(name = " "))
+        a("another format", one.copy(format = "neue-profile/2")); a("another deck", one.copy(deckId = "d2")); a("no pages", one.copy(pages = emptyList())); a("500 pages", one.copy(pages = List(500) { ProfilePage("row") })); a("500 pages and one", one.copy(pages = List(501) { ProfilePage("row") })); a("a blank name", one.copy(name = " "))
         a("another list", one.copy(listStamp = "changed")); a("no list stamp", one.copy(listStamp = "", chapters = emptyMap())); a("a chapter that changed", one.copy(chapters = stamps + ("c-side" to "changed"))); a("a chapter that went", one.copy(chapters = mapOf("c-gone" to "x")))
         a("complete, and it is not", whole.copy(complete = true)); a("complete, and only the unknown is missing", whole.copy(complete = true, listStamp = ""), sources[5])
         a("no deck to belong to", one.copy(deckId = "", listStamp = "", chapters = emptyMap(), pages = listOf(ProfilePage("spread", "All of it", zone = "M"))), sources[3])
@@ -314,7 +314,7 @@ internal object ParityProfiles {
         a.ask("pictures' keys", "keys", "words" to keys) { keys.map(ProfileInputs.IMAGE_KEY::matches) }
         val addresses = listOf(
             "https://example.org", "https://example.org/", "https://a.io", "https://a.i", "http://example.org", "HTTPS://example.org", "https://example", "https://example.org/a b", "https://example.org?q", "https://example.org#a", "https://example.org:8080/", "https://ex_ample.org",
-            "https://example.org/" + "x".repeat(364), "https://example.org/" + "x".repeat(365), "https://example.org/\u00e9", "https://example.org\n", "", "https://-.aa", "https://exa.mple.org/~",
+            "https://example.org/" + "x".repeat(364), "https://example.org/" + "x".repeat(365), "https://example.org/\u00e9", "https://example.org\n", "", "https://-.aa", "https://.org", "https://exa.mple.org/~",
         )
         a.ask("addresses", "addresses", "words" to addresses) { addresses.map { outcome { main.inputs.checkPage(ProfilePage("link", "t", address = it)); true } } }
 
@@ -326,7 +326,7 @@ internal object ParityProfiles {
             "keys with no quotes" to """{deckId:"d1",name:"n",pages:[]}""", "a key given twice" to """{"deckId":"a","name":"n","pages":[],"deckId":"b"}""", "another format" to """{"format":"neue-profile/2","deckId":"d1","name":"n","pages":[]}""", "a blank deck" to but(" "), "a deck with a slash" to but("a/b"), "a deck with a backslash" to but("a\\b"),
             "a deck of 256" to but("d".repeat(256)), "a deck of 257" to but("d".repeat(257)), "a script for a name" to """{"deckId":"d1","name":"<script>x</script>","pages":[{"layout":"cover","body":"<b>"}]}""",
             "chapters with their stamps" to """{"deckId":"d1","name":"n","listStamp":"l","chapters":{"c":"x"},"pages":[{"layout":"row","chapters":["c"]}]}""", "a chapter with a blank stamp" to """{"deckId":"d1","name":"n","listStamp":"l","chapters":{"c":" "},"pages":[{"layout":"row","chapters":["c"]}]}""",
-            "a chapter with no stamp" to """{"deckId":"d1","name":"n","listStamp":"l","chapters":{"d":"x"},"pages":[{"layout":"row","chapters":["d"]},{"layout":"row","chapters":["c"]}]}""", "a blank list stamp" to """{"deckId":"d1","name":"n","listStamp":" ","pages":[]}""",
+            "a chapter with no stamp" to """{"deckId":"d1","name":"n","listStamp":"l","chapters":{"d":"x"},"pages":[{"layout":"row","chapters":["d"]},{"layout":"row","chapters":["c"]}]}""", "two chapters, one with a stamp" to """{"deckId":"d1","name":"n","listStamp":"l","chapters":{"d":"x"},"pages":[{"layout":"row","chapters":["d","c"]}]}""", "a blank list stamp" to """{"deckId":"d1","name":"n","listStamp":" ","pages":[]}""",
         )
         for ((name, text) in texts + ParityStir.documents("outlines", texts.map { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }) a.ask(name, "read", "text" to text) { read(text) }
         for ((name, file, keysOf) in shapes) for (key in keysOf) {
@@ -348,7 +348,9 @@ internal object ParityProfiles {
 
     private fun make(s: Source, p: ProfilePage, z: WebcamZone) = outcome { doc(tidy(s.inputs.make(p, z, images))) }
 
-    private fun payments(s: Source, prior: PriorCannons?, focus: Int?) = (0..30).flatMap { n -> (0..14).mapNotNull { t -> s.inputs.example(n, t, prior, focus)?.let { "$n $t: ${it.pair} ${it.rank} ${it.fusion} ${it.level} ${it.spare} ${it.returnRank}" } } }
+    private fun against(s: Source) = (-1..15).map { t -> s.inputs.countsAgainst(t).joinToString("; ") { (n, e) -> "$n ${e?.pair} ${e?.fusion}" } }
+
+    private fun payments(s: Source, prior: PriorCannons?, focus: Int?) = ((0..30) + (99..102)).flatMap { n -> (0..14).mapNotNull { t -> s.inputs.example(n, t, prior, focus)?.let { "$n $t: ${it.pair} ${it.rank} ${it.fusion} ${it.level} ${it.spare} ${it.returnRank}" } } }
 
     private fun slides(): ParityLane {
         val a = Asking()
@@ -369,6 +371,9 @@ internal object ParityProfiles {
         val odd = listOf(
             pages[3].copy(layout = "later"), pages[5].copy(cards = emptyList()), pages[11].copy(zone = "S", title = "Side"), pages[18].copy(cards = listOf(id(31), id(32), id(2), id(12)), points = listOf(1, 1, 1, 101).map { ProfilePoint("", card = id(it)) }),
             pages[18].copy(points = pages[18].points.take(1)), pages[18].copy(points = listOf(ProfilePoint(""), ProfilePoint(""))), pages[8].copy(points = pages[8].points.take(3), reveal = false), pages[6].copy(points = pages[6].points.take(1)), pages[3].copy(body = " "), pages[3].copy(cards = listOf(id(12)), zone = "S", partner = null),
+            pages[6].copy(aside = "", points = List(5) { ProfilePoint("P$it") }), pages[6].copy(aside = "", points = List(7) { ProfilePoint("P$it") }), pages[0].copy(cards = (1..4).map(::id)), pages[18].copy(cards = emptyList(), points = emptyList()),
+            pages[18].copy(points = List(2) { ProfilePoint("", "d", id(1)) }), pages[18].copy(points = List(2) { ProfilePoint("", card = id(1), value = "v") }),
+            pages[20].copy(points = listOf(ProfilePoint(" "))), pages[20].copy(points = listOf(ProfilePoint(""))), pages[20].copy(points = listOf(ProfilePoint("x", card = id(23)))), pages[20].copy(points = listOf(ProfilePoint("x", "d"))), pages[20].copy(points = listOf(ProfilePoint("x", value = "v"))),
             pages[19].copy(cards = listOf(1, 2, 3, 4, 5, 6).map(::id), points = listOf("a", "b", "c", "d", "e", "f").map { ProfilePoint(it) }), pages[23].copy(cards = listOf(id(3), id(4))), pages[12].copy(title = "x", body = "\u3000"), pages[0].copy(cards = listOf(id(1)), label = " ", aside = "\n"),
         )
         a.ask("pages made to break it", "make", "source" to main.said(), "camera" to camera(corner), "images" to images, "pages" to odd.map(::page)) { odd.map { make(main, it, corner) } }
@@ -377,12 +382,19 @@ internal object ParityProfiles {
             a.ask("${s.name}, its piles", "make", "source" to s.said(), "camera" to camera(corner), "images" to images, "pages" to asked.map(::page)) { asked.map { make(s, it, corner) } }
         }
         // Totals with gaps between them, in one row of up to six and in two rows past it.
-        val wide = library + listOf(card(41, "First Spark", "xyz", 1), card(42, "Last Lamp", "xyz", 9), card(43, "Great Fire", "fusion", 11), card(44, "Small Fire", "fusion", 3), card(45, "Six Lamps", "xyz", 6))
-        for ((ns, targets) in listOf(listOf(21, 22, 23, 23, 24, 24, 25, 28) to listOf(8, 9, 5), listOf(41, 41, 42, 42, 23, 23, 43, 44) to listOf(12, 8), listOf(41, 41, 45, 45, 43, 25) to listOf(12, 10), listOf(41, 41, 24, 24, 27, 28, 44) to listOf(8, 9, 10))) {
+        val wide = library + listOf(card(41, "First Spark", "xyz", 1), card(42, "Last Lamp", "xyz", 9), card(43, "Great Fire", "fusion", 11), card(44, "Small Fire", "fusion", 3), card(45, "Six Lamps", "xyz", 6), card(46, "Seven Fires", "fusion", 7), card(47, "Two Fires", "fusion", 2), card(48, "Eight Lamps", "xyz", 8))
+        for ((ns, targets) in listOf(listOf(21, 22, 23, 23, 24, 24, 25, 28) to listOf(8, 9, 5), listOf(41, 41, 42, 42, 23, 23, 43, 44) to listOf(12, 8), listOf(41, 41, 45, 45, 43, 25) to listOf(12, 10), listOf(41, 41, 24, 24, 27, 28, 44) to listOf(8, 9, 10), listOf(41, 41, 24, 24, 46, 28) to listOf(8), listOf(41, 41, 45, 45, 46, 47) to listOf(8), listOf(41, 41, 48, 48, 27, 28) to listOf(9))) {
             val s = Source("an Extra Deck of ${ns.joinToString()}", deck.copy(extra = ns.map(::id)), null, wide)
             val asked = targets.flatMap { t -> listOf(true, false).map { ProfilePage("totals", "What it pays", target = t, body = "So hold two.", reveal = it) } }
             a.ask("${s.name}, its totals", "make", "source" to s.said(), "camera" to camera(corner), "images" to images, "pages" to asked.map(::page)) { asked.map { make(s, it, corner) } }
         }
+        // Piles that could be taken for one another, a swap of all that is allowed, a hand of the whole deck, and a Fusion sided.
+        fun alone(s: Source, vararg asked: ProfilePage) = a.ask(s.name, "make", "source" to s.said(), "camera" to camera(corner), "images" to images, "pages" to asked.map(::page)) { asked.map { make(s, it, corner) } }
+        fun swap(n: Int) = pages[18].copy(chapters = emptyList(), topic = "", cards = List(n) { id(31) }, points = List(n) { ProfilePoint("", card = id(1)) })
+        alone(Source("a side deck in the order of the main deck's fitting", deck.copy(main = listOf(1, 2, 3).map(::id), side = listOf(2, 1, 5).map(::id), fitted = listOf(5, 2, 1).map(::id)), null), ProfilePage("spread", "Side", zone = "S"), ProfilePage("spread", "Main", zone = "M"))
+        alone(Source("eleven of one card on each side", deck.copy(main = List(11) { id(1) }, side = List(11) { id(31) }), null), swap(10), swap(11), swap(1))
+        alone(Source("a deck that is one hand", deck.copy(main = List(4) { id(1) } + id(2)), null), ProfilePage("pair", "Both", zone = "M", cards = listOf(id(1), id(2))), ProfilePage("pair", "Both", zone = "M", cards = listOf(id(1), id(2)), hand = 6))
+        alone(Source("a Fusion in the Side Deck too", deck.copy(side = listOf(id(25))), null), ProfilePage("slot", zone = "S", cards = listOf(id(25)), total = 12, target = 8), ProfilePage("slot", zone = "E", cards = listOf(id(25)), total = 12, target = 8))
         val many = Source("piles past what is laid out", deck.copy(main = List(101) { id(1) }, side = List(100) { id(2) }, extra = List(16) { id(21) }), null)
         val asked = listOf("M", "E", "S").map { ProfilePage("spread", "All of it", zone = it) }
         a.ask(many.name, "make", "source" to many.said(), "camera" to camera(corner), "images" to images, "pages" to asked.map(::page)) { asked.map { make(many, it, corner) } }
@@ -397,10 +409,16 @@ internal object ParityProfiles {
             main, sources[7], Source("a fusion of every Level", deck.copy(extra = listOf(21, 21, 22, 23, 24, 24, 25, 27, 28).map(::id)), null), Source("Ranks with a gap", deck.copy(extra = listOf(21, 22, 23, 23, 24, 24, 25, 27).map(::id)), null), Source("no Extra Deck", deck.copy(extra = emptyList()), null),
             Source("cards with no level, and past every Level", deck.copy(extra = listOf(21, 22, 25, 25, 26).map(::id)), null, library.map { if (it.id.value == id(21)) it.copy(level = null) else if (it.id.value == id(26)) it.copy(level = 900) else it }),
         )
+        // Levels no card has, at the ends of what is counted: 0, 1, 13 and 14 for a target, and a total of 100 and 101.
+        val ends = library + listOf(card(51, "Nothing Lit", "xyz", 0), card(52, "All Lit", "xyz", 9), card(53, "Long Night", "xyz", 87), card(54, "Longer Night", "xyz", 88), card(61, "Ember", "fusion", 0), card(62, "Five Fires", "fusion", 5), card(63, "Four Fires", "fusion", 4), card(64, "Under Ground", "fusion", -74), card(65, "Under That", "fusion", -75), card(66, "Under Nothing", "xyz", -1), card(67, "Two Below", "fusion", 2), card(68, "One Lit", "xyz", 1), card(69, "One Below", "fusion", -1))
+        for (ns in listOf(listOf(51, 51, 61, 28), listOf(52, 52, 62, 63), listOf(53, 53, 54, 54, 64, 65), listOf(66, 66, 67), listOf(68, 68, 69))) Source("an Extra Deck of ${ns.joinToString()}", deck.copy(extra = ns.map(::id)), null, ends).let { s ->
+            a.ask("${s.name}, what it pays", "payments", "source" to s.said(), "prior" to null, "focus" to null) { payments(s, null, null) }
+            a.ask("${s.name}, every total against a target", "against", "source" to s.said()) { against(s) }
+        }
         for (s in extras) for ((prior, focus) in listOf(null to null, PriorCannons(12, 8) to null, PriorCannons(9, 5) to null, null to id(25), null to id(26), null to id(22), null to id(24), null to id(77), PriorCannons(12, 8) to id(21), PriorCannons(14, 9) to id(23))) {
             a.ask("${s.name}, what it pays after $prior with $focus", "payments", "source" to s.said(), "prior" to prior?.let { listOf(it.total, it.target) }, "focus" to focus) { payments(s, prior, focus) }
         }
-        for (s in extras) a.ask("${s.name}, every total against a target", "against", "source" to s.said()) { (-1..15).map { t -> s.inputs.countsAgainst(t).joinToString("; ") { (n, e) -> "$n ${e?.pair} ${e?.fusion}" } } }
+        for (s in extras) a.ask("${s.name}, every total against a target", "against", "source" to s.said()) { against(s) }
         val hands = listOf(listOf(1, 2) to 5, listOf(1, 2) to 6, listOf(1, 2) to 4, listOf(1, 2) to 7, listOf(1, 1) to 5, listOf(1) to 5, listOf(1, 2, 3, 4, 5) to 5, listOf(1, 2, 3, 4, 5, 6) to 6, listOf(1, 31) to 5, listOf(101, 12) to 5, listOf(12, 101) to 6, emptyList<Int>() to 5)
             .map { (ids, n) -> ids.map(::id) to n }
         val thick = Source("two cards alone", deck.copy(main = List(39) { id(1) } + List(1) { id(2) }), null)
@@ -417,7 +435,7 @@ internal object ParityProfiles {
         }
 
         val crops = listOf(
-            emptyList(), listOf(0f, 0f, 1f, 1f), listOf(0.1f, 0.2f, 0.5f, 0.75f), listOf(0f, 0f, 0.01f, 0.01f), listOf(0f, 0f, 0.0099f, 1f), listOf(0f, 0f, 1f, 0.0099f), listOf(0.95f, 0.95f, 1f, 1f), listOf(0.951f, 0f, 1f, 1f), listOf(0f, 0.951f, 1f, 1f), listOf(-0.0f, 0f, 1f, 1f),
+            emptyList(), listOf(0f, 0f, 1f, 1f), listOf(0.1f, 0.2f, 0.5f, 0.75f), listOf(0f, 0f, 0.01f, 0.01f), listOf(0f, 0f, 0.0099f, 1f), listOf(0f, 0f, 1f, 0.0099f), listOf(0.95f, 0.95f, 1f, 1f), listOf(0.951f, 0f, 1f, 1f), listOf(0f, 0.951f, 1f, 1f), listOf(0f, 0.5f, 1f, 0.505f), listOf(0.5f, 0f, 0.505f, 1f), listOf(-0.0f, 0f, 1f, 1f),
             listOf(-0.01f, 0f, 1f, 1f), listOf(0f, 0f, 1.01f, 1f), listOf(0.5f, 0f, 0.4f, 1f), listOf(0f, 0f, 1f), listOf(0f, 0f, 1f, 1f, 1f),
         )
         a.ask("crops", "crops", "crops" to crops.map { it.map(Float::toString) }) { crops.map(PictureDetail::valid) }
@@ -432,6 +450,7 @@ internal object ParityProfiles {
             with(l = last.copy(anchor = Element.ANCHOR_STAGE)), with(l = last.copy(type = Element.CARD)), with(first.copy(animations = emptyList())), with(l = last.copy(animations = last.animations + last.animations)), with(first.anim { it.copy(kind = Anim.ENTRANCE) }), with(l = last.anim { it.copy(kind = Anim.EXIT) }), with(first.anim { it.copy(trigger = Anim.WITH_PREVIOUS) }),
             with(l = last.anim { it.copy(trigger = Anim.ON_CLICK) }), with(l = last.anim { it.copy(order = 9) }), with(first.anim { it.copy(order = -5) }, last.anim { it.copy(order = -4) }), with(first.anim { it.copy(order = Int.MAX_VALUE - 1) }, last.anim { it.copy(order = Int.MAX_VALUE) }), with(first.anim { it.copy(order = Int.MAX_VALUE) }, last.anim { it.copy(order = Int.MIN_VALUE) }), with(first, last, last.copy(id = "third")), with(first.copy(group = null), last), with(first.copy(x = -0.0f), last.copy(x = 0f)),
             Slide("s", elements = listOf(pic)), Slide("s", elements = listOf(pic.copy(group = "alone"))), Slide("s", elements = listOf(pic.copy(animations = listOf(Anim("x"))))), Slide("s", elements = listOf(pic, pic.copy(id = "z", animations = listOf(Anim("x", order = Int.MAX_VALUE - 1))))), Slide("s", elements = listOf(pic, pic.copy(id = "z", animations = listOf(Anim("x", order = -9))))),
+            with(first.copy(group = null), last.copy(group = null)), Slide("s", elements = listOf(pic, pic.copy(id = "z", animations = listOf(Anim("x", order = 9), Anim("y", order = 2))))), Slide("s", elements = listOf(pic.copy(crop = crops[1], imageFit = Element.FIT_COVER))),
             Slide("s", elements = listOf(pic.copy(media = null))), Slide("s", elements = listOf(pic.copy(type = Element.CARD))), Slide("s", elements = listOf(pic.copy(id = "elsewhere"))),
         )
         val picked = listOf("e", last.id, "other", "z", "gone")
@@ -489,16 +508,16 @@ internal object ParityProfiles {
         // One card, one heading and one pile at a time: whose note it is.
         val headings = listOf(
             "Side Deck", "side-deck", "SIDEDECK", "Sideboard", "sideboarding", "Siding", "side", "Inside", "besides", "Side by side", "sided", "sidings", "The Extra Deck", "extra-deck", "extradeck", "Extra", "extra  deck", "Main Deck", "main-deck cards", "Maindeck", "Main", "domain deck", "Main Deck and Side Deck", " side ",
-            "\u30b5\u30a4\u30c9\u30c7\u30c3\u30ad\u306e\u8a71", "\u30e1\u30a4\u30f3\u30c7\u30c3\u30ad", "\u30a8\u30af\u30b9\u30c8\u30e9\u30c7\u30c3\u30ad", "side\u0301", "\u00e9side", "side\u00e9", "", "Notes",
+            "\u30b5\u30a4\u30c9\u30c7\u30c3\u30ad\u306e\u8a71", "\u30e1\u30a4\u30f3\u30c7\u30c3\u30ad", "\u30a8\u30af\u30b9\u30c8\u30e9\u30c7\u30c3\u30ad", "\u30b5\u30a4\u30c9\u30c7\u30c3", "\u30e1\u30a4\u30f3\u30c7\u30c3", "\u30a8\u30af\u30b9\u30c8\u30e9\u30c7\u30c3", "side\u0301", "\u00e9side", "side\u00e9", "", "Notes",
         )
         fun headed(chapter: String, section: String) = Source("headed", DeckSnapshot("d1", "n", listOf(1, 2, 2).map(::id), listOf(id(21)), listOf(id(2))), GuideBook("G", chapters = listOf(GuideBook.Chapter("c", chapter, "", listOf(section(section, "s", notes(Triple("Lantern Bearer", "Why.", 1), Triple("Copper Beacon", "Lit.", 1))))))))
         for (h in headings) for ((c, s) in listOf(h to "Notes", "Side Deck" to h)) headed(c, s).let { of -> a.ask("under \"$c\" and \"$s\"", "whose", "source" to of.said()) { whose(of) } }
         // A card in two piles that a chapter with no pile's name and the guide's roles both speak of.
         val both = headed("Notes", "Notes").let { of -> of to of.guide!!.copy(roles = listOf(ReaderGuide.Role("Jobs", listOf(ReaderGuide.RoleCard("Lantern Bearer", "Its job.", 2))))) }
-        for ((name, g) in listOf("roles beside a chapter" to both.second, "roles alone" to both.second.copy(chapters = emptyList()))) Source(name, both.first.deck, g).let { of -> a.ask("$name, whose note", "whose", "source" to of.said()) { whose(of) } }
+        for ((name, g) in listOf("roles beside a chapter" to both.second, "roles alone" to both.second.copy(chapters = emptyList()), "a role with nothing said" to both.second.copy(roles = listOf(ReaderGuide.Role("Jobs", listOf(ReaderGuide.RoleCard("Lantern Bearer", " "), ReaderGuide.RoleCard("Copper Beacon", ""))))))) Source(name, both.first.deck, g).let { of -> a.ask("$name, whose note", "whose", "source" to of.said()) { whose(of) } }
         // A quote, whole, by its first sentence, or not at all.
         val quotes = listOf(
-            LONG, LONG.drop(4), "Short.", "x".repeat(86), "x".repeat(87), "x".repeat(17) + ". " + "y".repeat(150), "x".repeat(18) + ". " + "y".repeat(150), "x".repeat(16) + ". " + "y".repeat(9) + "! " + "z".repeat(150), "x".repeat(85) + ". " + "y".repeat(150), "x".repeat(86) + ". " + "y".repeat(150), "a".repeat(30) + "?no" + "b".repeat(9) + "? " + "c".repeat(150),
+            LONG, LONG.drop(4), "Short.", "x".repeat(86), "x".repeat(87), "x".repeat(98), "x".repeat(99), "x".repeat(138), "x".repeat(139), "x".repeat(142), "x".repeat(143), "It begins the first turn alone. It ends the second as well. And then the third. " + "y".repeat(150), "x".repeat(17) + ". " + "y".repeat(150), "x".repeat(18) + ". " + "y".repeat(150), "x".repeat(16) + ". " + "y".repeat(9) + "! " + "z".repeat(150), "x".repeat(85) + ". " + "y".repeat(150), "x".repeat(86) + ". " + "y".repeat(150), "a".repeat(30) + "?no" + "b".repeat(9) + "? " + "c".repeat(150),
             "\u706f".repeat(30) + "\u3002" + "\u706f".repeat(200), "\u706f".repeat(10) + "\u3002" + "\u706f".repeat(200), "\ud83c\udccf".repeat(20) + "\uff01" + "x".repeat(200), "a".repeat(40) + " e.g. " + "b".repeat(200), "a".repeat(40) + ".\n" + "b".repeat(200), "**bold** [[One|two|three]] [[#c]] [[#s]] [[#x]] [[^n]] [[^^m]] [[]] [[a]b]] [[|]] [[#]]", "  \n ", "[[Lantern Keeper", "[[a\nb]]",
         )
         val links = listOf("[[", "]]", "[[#c]]", "|", "**", ". ", "! ", "?", "\u3002", "e.g. ", "^", "#", "\n", "x".repeat(60), " ")
@@ -514,8 +533,16 @@ internal object ParityProfiles {
             val of = Source("a caption that nearly fits", main.deck.copy(main = listOf(id(1), id(2)), side = emptyList(), extra = emptyList()), GuideBook("G", chapters = listOf(GuideBook.Chapter("c", "C", "", listOf(section("S", "s", Block.Cells(captions = mapOf("Openers" to words))))))))
             for (extra in 0..6) { val more = "$words" + " 1".repeat(extra); val it2 = Source(of.name, of.deck, of.guide!!.copy(chapters = listOf(GuideBook.Chapter("c", "C", "", listOf(section("S", "s", Block.Cells(captions = mapOf("Openers" to more)))))))); a.ask("${of.name}, ${more.split(' ').size}", "outline", "source" to it2.said(), "ask" to Ask(individual = false).said()) { told(it2, Ask(individual = false)) } }
         }
+        // Groups named as piles are, as the cards left over are, and as nothing is; and one of six cards, which stays whole.
+        val names = listOf("Extra Deck", "Side Deck", "Other cards", " ", "Six")
+        val confused = Source(
+            "groups named as piles are", deck.copy(main = (1..12).map(::id), groups = names.mapIndexed { i, n -> SnapGroup("g$i", n, order = i) }, assignments = mapOf(id(1) to "g0", id(2) to "g1", id(3) to "g2", id(4) to "g3") + (5..10).associate { id(it) to "g4" }),
+            GuideBook("G", chapters = listOf(GuideBook.Chapter("c", "Many parts", "", (1..6).map { GuideBook.Section("s$it", "Part $it", if (it > 1) emptyList() else listOf(Block.Cells(captions = names.associateWith { n -> "Said of \"$n\"." }))) }))),
+        )
+        a.ask(confused.name, "outline", "source" to confused.said(), "ask" to Ask(chapters = listOf("c")).said()) { told(confused, Ask(chapters = listOf("c"))) }
+        a.ask("an outline asked for by its name alone", "plain", "source" to main.said()) { ProfilePlan.write(GuideProfile.outline(main.inputs, "The parade")) }
         val text = GuideBook.json.encodeToString(GuideBook.serializer(), guide)
-        val wild = text.replaceFirst("\"blocks\":[", "\"blocks\":[{\"type\":\"later\",\"secret\":\"PRIVATE-BLOCK\"},{\"type\":\"visual\",\"composer\":\"cannons.panels\"},")
+        val wild = text.replaceFirst("\"blocks\":[", "\"blocks\":[{\"type\":\"later\",\"secret\":\"PRIVATE-BLOCK\"},{\"type\":\"visual\",\"of\":\"cannons.panels\",\"id\":\"PRIVATE-VISUAL\"},")
         val odd = Source("a guide with blocks this build does not know", deck, GuideBook.read(wild))
         val briefed = listOf(main, odd, sources[3], sources[1], sources[7])
         for (s in briefed) {
@@ -558,7 +585,7 @@ internal object ParityProfiles {
     private fun talks(): List<Pair<String, Presentation>> {
         fun at(layout: String, of: Presentation = few) = of.slides.indexOfFirst { it.source?.kind == layout }
         val card = at("card")
-        val old = ParityPresent.deck.let { d -> Presentation("old", "An older talk", deck = d, slides = listOf(Slide("a", notes = "One\n---\nTwo"), Slide("b", "Said", deck = DeckFocus(note = "Its note\n---\nand more"), notes = " ", elements = listOf(Element("t", Element.TEXT, paras = listOf(Para.of("Words")), link = "gone"))), Slide("c", elements = listOf(Element("x", Element.TEXT, paras = listOf(Para.of(" "))), Element("y", Element.TEXT, paras = listOf(Para.of("Its words")), animations = listOf(Anim("a1"))))), Slide("d", hidden = true, notes = "PRIVATE-HIDDEN"))) }
+        val old = ParityPresent.deck.let { d -> Presentation("old", "An older talk", deck = d, slides = listOf(Slide("a", notes = "One\n---\nTwo"), Slide("b", "Said", deck = DeckFocus(note = "Its note\n---\nand more"), notes = " ", elements = listOf(Element("t", Element.TEXT, paras = listOf(Para.of("Words")), link = "gone"))), Slide("c", elements = listOf(Element("x", Element.TEXT, paras = listOf(Para.of(" "))), Element("y", Element.TEXT, paras = listOf(Para.of("Its words")), animations = listOf(Anim("a1"))), Element("y2", Element.TEXT, paras = listOf(Para.of("And more"))))), Slide("d", hidden = true, notes = "PRIVATE-HIDDEN"))) }
         return listOf(
             "a guide's talk" to made, "a page of each" to shown, "a few pages" to few, "an older talk" to old, "nothing shown" to made.copy(slides = made.slides.take(2).map { it.copy(hidden = true) }), "no slides" to made.copy(slides = emptyList()),
             "a figure changed" to few.slide(at("cannons")) { it.words("Banish", "13") }, "a title changed" to few.slide(at("cannons")) { it.words("Title", "Another") }, "a swap changed" to few.slide(at("side")) { s -> s.copy(elements = s.elements.map { if (it.name == "Into Main") it.copy(cards = listOf(id(1))) else it }) }, "an address changed" to few.slide(at("link")) { s -> s.copy(elements = s.elements.map { if (it.type == Element.QR) it.copy(qr = null) else it }) },
@@ -567,7 +594,13 @@ internal object ParityProfiles {
             "a note reworded" to made.copy(slides = made.slides.map { it.copy(notes = it.notes + ".") }), "a card's slide hidden" to made.copy(slides = made.slides.map { if (it.source?.focus == id(1)) it.copy(hidden = true) else it }), "a card's picture gone" to made.copy(slides = made.slides.map { s -> if (s.source?.focus == id(1)) s.copy(elements = s.elements.filter { it.cards.isEmpty() }) else s }),
             "links" to made.copy(slides = made.slides.take(3).mapIndexed { i, s -> s.copy(hidden = i == 2, elements = s.elements.mapIndexed { n, e -> if (n == 0) e.copy(link = listOf("s2", "s3", "gone")[i]) else e }) }), "a link to a slide shown" to made.slide(1) { s -> s.copy(elements = s.elements.map { it.copy(link = "s1") }) },
             "pictures of cards kept inside" to made.copy(cardMedia = mapOf(id(77) to "print.png", id(2) to "two.png"), slides = made.slides + Slide("z", background = Fill(media = "back.png"), elements = listOf(Element("z1", Element.CARD, cards = listOf(id(77))), Element("z2", Element.IMAGE, media = "back.png"), Element("z3", Element.CARD, cards = listOf(id(78)), name = "Unknown")))),
-            "names with no words, and an id that begins another" to old.copy(slides = listOf(Slide("a", elements = listOf(Element("t", Element.TEXT, 0f, 0f, 9000f, 90f, name = " ", paras = listOf(Para.of("x"))), Element("t1", Element.TEXT, 0f, 0f, 9000f, 90f, name = "Named", paras = listOf(Para.of("x"))))))),
+            "names with no words, and an id that begins another" to old.copy(slides = listOf(Slide("a", elements = listOf(Element("t", Element.TEXT, 0f, 0f, 9000f, 90f, name = " ", paras = listOf(Para.of("x"))), Element("t1", Element.TEXT, 0f, 0f, 9000f, 90f, name = "Named", paras = listOf(Para.of("x"))), Element("t12", Element.TEXT, 0f, 0f, 9000f, 90f, name = "Longer", paras = listOf(Para.of("x"))))))),
+            "what stands in no figure's place" to few.slide(card) { s -> s.copy(title = " ", elements = s.elements + Element("shape", Element.SHAPE, name = "Copies", paras = listOf(Para.of("9"))) + Element("art", Element.SHAPE, name = "Art", media = "back.png") + Element("tiny", Element.TEXT, 0f, 0f, 20f, 20f, paras = listOf(Para.of("tiny words here", RunStyle(size = 9f))))) },
+            "a print carried and not another" to made.copy(cardMedia = mapOf(id(77) to "print.png"), slides = listOf(Slide("z", notes = "n", elements = listOf(Element("z1", Element.CARD, cards = listOf(id(77))))))),
+            "the note of one pile on the other's slide" to made.copy(slides = made.slides.map { if (it.source?.focus == id(2) && it.source?.zone == "S") it.copy(notes = "Follows the first.") else it }),
+            "a count of none, said and remembered" to made.copy(slides = made.slides.take(5).map { s -> s.words("Copies", "0").let { it.copy(source = it.source?.copy(focus = id(9), copies = 0)) } }),
+            "chapters nobody knows, two and with no section" to made.copy(slides = made.slides.take(1).map { it.copy(source = it.source!!.copy(chapters = listOf("c-gone", "c-side"), chapterStamps = emptyMap(), credit = "")) }, profile = made.profile!!.copy(chapterStamps = emptyMap())),
+            "answers and notes, one without the other" to few.copy(deck = null, slides = listOf("" to "", " " to " ", "Said" to "", "" to "noted", "Said" to "noted").mapIndexed { i, (answer, notes) -> few.slides[card].words("Explanation", answer).copy(id = "s$i", notes = notes, title = if (i == 1) " " else "T") } + few.slides[card].copy(id = "none", title = "", source = few.slides[card].source!!.copy(copies = null), elements = few.slides[card].elements.filter { it.cards.isNotEmpty() }.map { it.copy(name = "") } + Element("later", Element.CARD, cards = listOf(id(2)), name = "Another"))),
             "a kind this build does not know" to made.slide(3) { it.copy(source = it.source!!.copy(kind = "later")) }, "one card in two piles" to made.copy(slides = made.slides.filter { it.source?.focus in listOf(id(2), id(12)) }),
         )
     }

@@ -243,6 +243,7 @@ internal object ParityPresentMade {
         val profile = base.copy(slides = listOf(
             reasons, reasons.copy(id = "i", source = ProfileSource(kind = "index")), reasons.copy(id = "l", elements = reasons.elements.map { it.copy(locked = true) }), reasons.copy(id = "d", elements = reasons.elements + reasons.elements.map { it.copy(id = it.id + "2") }),
             reasons.copy(id = "f", elements = reasons.elements.map { it.copy(paras = it.paras + Para.of("more", RunStyle(italic = true))) }), reasons.copy(id = "b", elements = emptyList()), reasons.copy(id = "e", elements = reasons.elements.map { it.copy(paras = emptyList()) }),
+            reasons.copy(id = "k", elements = reasons.elements + words("h2", "Title", "Shaped", Element.ROLE_TITLE).copy(type = Element.SHAPE)),
             reasons.copy(id = "s", elements = reasons.elements.map { if (it.role == Element.ROLE_TITLE) it.copy(type = Element.SHAPE) else it }),
         ))
         val slots = listOf(

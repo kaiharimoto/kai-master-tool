@@ -268,7 +268,7 @@ internal object ParityPresentStage {
         // A profile's slide about a card in one pile is where that copy of it leads, in that pile alone.
         val twice = deck.copy(side = listOf(deck.main[0], deck.side.firstOrNull() ?: 900000300))
         fun about(id: String, zone: String, focus: Int?, held: List<Int> = listOfNotNull(focus), hidden: Boolean = false, section: String? = null) =
-            Slide(id, notes = "$id\n---\nthen", hidden = hidden, section = section, source = ProfileSource(zone = zone, focus = focus), elements = listOf(Element("e$id", Element.CARD, cards = held, animations = listOf(Anim("a$id")))))
+            Slide(id, notes = "$id\n---\nthen", hidden = hidden, section = section, source = ProfileSource(zone = zone, focus = focus), elements = listOf(Element("t$id", Element.TEXT), Element("e$id", Element.CARD, cards = held, animations = listOf(Anim("a$id")))))
         val profiled = listOf(
             Slide("p0", deck = DeckFocus(cards = listOf(deck.main[0], deck.main.last()))), about("p1", "S", deck.main[0], hidden = true, section = "Hidden"), about("p2", "S", deck.main[0], held = emptyList(), section = " "), about("p3", "S", deck.main[0], section = "Side"), about("p4", "M", deck.main[0], section = ""),
             about("p5", "M", null, held = listOf(deck.main.last())), about("p6", "E", deck.main[0], section = "Extra"), Slide("p7", notes = " ", deck = DeckFocus(note = "One\n---\nTwo\n---\nThree")), about("p8", "M", deck.main[0]),
