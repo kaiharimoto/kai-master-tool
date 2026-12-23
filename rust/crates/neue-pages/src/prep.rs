@@ -174,6 +174,8 @@ pub struct Prep {
     doc: PrepDoc,
     /// The document kept could not be read: nothing is written over it.
     unread: bool,
+    /// The last write failed, and the person was told.
+    failed: bool,
     /// A typed change is still to be written, and whether the window was told since it was made.
     typed: bool,
     told: bool,
@@ -202,6 +204,7 @@ impl Held for Prep {
         Prep {
             doc,
             unread,
+            failed: false,
             typed: false,
             told: false,
             tab: Tab::Plan,
@@ -261,7 +264,13 @@ impl Prep {
             return;
         }
         if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_prep(library, &self.doc)) {
-            app.note(format!("Prep was not saved: {why}"));
+            // Said once, and still owed where only the disk refused it: the window tries again.
+            if !std::mem::replace(&mut self.failed, true) {
+                app.note(format!("Prep was not saved: {why}"));
+            }
+            (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
+        } else {
+            self.failed = false;
         }
     }
 

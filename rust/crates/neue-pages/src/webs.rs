@@ -101,6 +101,8 @@ pub struct Webs {
     pub revision: u64,
     /// The webs kept could not be read: nothing is written over them.
     unread: bool,
+    /// The last write failed, and the person was told.
+    failed: bool,
     /// A web's typed name or notes are still to be written, and whether the window was told since they were.
     typed: bool,
     told: bool,
@@ -201,7 +203,13 @@ impl Webs {
     fn write(&mut self, app: &mut App) {
         self.typed = false;
         if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_webs(library, &self.library)) {
-            app.note(format!("The webs were not saved: {why}"));
+            // As Prep's: said once, and still owed where only the disk refused it.
+            if !std::mem::replace(&mut self.failed, true) {
+                app.note(format!("The webs were not saved: {why}"));
+            }
+            (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
+        } else {
+            self.failed = false;
         }
     }
 

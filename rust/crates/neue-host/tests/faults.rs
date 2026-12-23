@@ -224,3 +224,24 @@ fn a_large_pool_is_searched_once_the_typing_stops_or_something_acts_on_what_was_
     assert!(matched(&host) < 1_500, "{}", matched(&host));
     assert_eq!(host.app.builder.results().0[0].name, "Even Lantern 2998");
 }
+
+#[test]
+fn prep_and_webs_that_could_not_be_written_are_said_once_and_written_later() {
+    let (_dir, root) = root();
+    let (mut host, _said) = open(&root);
+    host.app.with(|_: &mut Prep, _| ());
+    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    let other = held(&root);
+    host.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+    assert!(says(&mut host, "not saved"));
+    host.keep_settings();
+    let next = host.tick().expect("tried again");
+    let wait = next.saturating_duration_since(std::time::Instant::now());
+    assert!(wait > Duration::from_secs(1) && wait <= neue_host::TRY_AGAIN, "and not at once: {wait:?}");
+    drop(other);
+    host.keep_settings();
+    let library = neue_store::open(&root).expect("opened");
+    assert_eq!(prefs::prep(&library).expect("read").value.events.len(), 1);
+    assert_eq!(prefs::webs(&library).expect("read").value.webs.len(), 1);
+}

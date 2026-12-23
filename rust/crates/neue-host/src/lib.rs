@@ -676,6 +676,10 @@ impl Host {
         if prep::keep(&mut self.app) {
             self.invalidate();
         }
+        // What the disk refused of them is still owed, and tried again as the settings are.
+        if prep::typed(&mut self.app) | webs::typed(&mut self.app) {
+            self.keep_at = Some(Instant::now() + TRY_AGAIN);
+        }
         let (settings, classic) = std::mem::take(&mut self.owed);
         let Some(library) = &self.app.library else { return };
         let mut failed = Vec::new();

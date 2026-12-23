@@ -47,9 +47,9 @@ const TITLE: &str = "Neue (Rust preview)";
 /// The preview's own version.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// How long a start waits for the app before it to let the folder go: one just closed is still writing. Kotlin's waits
-/// twenty seconds for an update's own start (`InstanceLock.WAIT_MS`), which the preview has none of, and says nothing.
-const ANOTHER: std::time::Duration = std::time::Duration::from_secs(3);
+/// How long a start waits for the app before it to let the folder go (`InstanceLock.WAIT_MS`): one closing on a slow disk may
+/// still be writing. Then it says that the app is open, where Kotlin's leaves without a word.
+const ANOTHER: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Whose scroll configuration Compose's desktop would use here, and the lines a notch AWT's wheel event says: X11's is
 /// 3 (`sun.awt.X11.XWindow`, read from the JDK's class), Windows' the system's setting, whose default is 3 (not read
