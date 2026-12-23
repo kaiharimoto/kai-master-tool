@@ -9,9 +9,6 @@ package com.kaiharimoto.mastertool.core.files
 object KeyScrub {
     const val PLACE = "<left out>"
 
-    /** The shortest kept value looked for by itself: a shorter one would take ordinary words apart. */
-    private const val SHORTEST = 6
-
     /** Text from a file or an answer, to the trace's first frame, or its line's end where none follows. */
     private val QUOTED = Regex("""JSON input:(?:[\s\S]{0,4000}?(?=\n\tat |\\n\\tat )|[^\n]*)""")
     private val LITERAL = Regex("""((?:for input|parse literal|input string:) ?)('[^'\n]*'|"[^"\n]*")""", RegexOption.IGNORE_CASE)
@@ -31,11 +28,9 @@ object KeyScrub {
     private val KEPT = Regex("""(\\?"[a-z]+:[\w.:-]+\\?"\s*:\s*\\?")([^"\\\n]+)""")
     private val LOGIN = Regex("""(://)[^/\s"'@]+@""")
 
-    /** [text] without them; [kept] are the values this device keeps now, looked for as they are. */
-    fun scrub(text: String, kept: Collection<String> = emptyList()): String {
-        var out = text
-        for (value in kept.filter { it.length >= SHORTEST }.sortedByDescending { it.length }) out = out.replace(value, PLACE)
-        out = QUOTED.replace(out) { "JSON input: $PLACE" }
+    /** [text] without them. The keys this device keeps, whatever they look like, are `Withheld.keys`'. */
+    fun scrub(text: String): String {
+        var out = QUOTED.replace(text) { "JSON input: $PLACE" }
         out = LITERAL.replace(out) { it.groupValues[1] + PLACE }
         out = KEPT.replace(out) { it.groupValues[1] + PLACE }
         out = HEADER.replace(out) { "${it.groupValues[1]} $PLACE" }

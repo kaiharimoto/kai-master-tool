@@ -23,7 +23,6 @@ class KeyScrubTest {
             """{"connection:c1":"$made"}""", """{"operator:token":"$made","sync:webdav":"$made"}""", "Failed to parse literal '$made' as an int",
             "For input string: \"$made\"",
         ).forEach(::gone)
-        assertFalse("plain words" in KeyScrub.scrub("a note of plain words here", listOf("plain words")))
     }
 
     @Test

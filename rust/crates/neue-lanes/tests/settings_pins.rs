@@ -272,7 +272,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "appendLine(\"**What happened**\")",
             "appendLine(\"**What you expected**\")",
-            "appendLine(detail.take(5000))",
+            "appendLine(CrashReport.of(detail).take(5000))",
             "fun enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8).replace(\"+\", \"%20\")",
             "browse(\"$REPOSITORY/issues/new?labels=neue&title=${enc(title.ifBlank { \"Neue: \" })}&body=${enc(body)}\")",
         ],
@@ -319,7 +319,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val kept = File(Platform.dataDir, \"last-crash.txt\")",
             "var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }",
             "state = rememberWindowState(size = DpSize(900.dp, 640.dp))) {",
-            "MainWindow(deps, previousCrash.takeIf { loop == null }, quit)",
+            "MainWindow(here.made, previousCrash.takeIf { loop == null }, quit)",
             "if (!Unattended.crashLoop(runs, DiagnosticLog.previous?.session?.let(::ms))) return null",
             "entries.maxByOrNull { it.at }?.let { e -> e.trace.ifBlank { e.headline } }",
             "val headline = trace.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.drop(1).firstOrNull()?.take(160) ?: \"an error\"",

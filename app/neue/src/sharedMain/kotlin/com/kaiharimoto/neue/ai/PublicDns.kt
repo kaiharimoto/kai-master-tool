@@ -23,6 +23,9 @@ import javax.net.SocketFactory
  *
  * Where the computer reaches the web through a proxy, the proxy looks the page's name up, and these are asked for the
  * proxy's own address alone, which is usually on the network and is let by.
+ *
+ * What is left: a device at home that has a public IPv6 address of its own, and a public name that a proxy itself looks up
+ * to an address of its network. Neither can be told from a page here.
  */
 internal class PublicDns(
     private val lookUp: Dns = Dns.SYSTEM,

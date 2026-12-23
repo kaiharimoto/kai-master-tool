@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.trace.TraceBook
 import com.kaiharimoto.mastertool.core.ai.trace.TraceWords
 import com.kaiharimoto.mastertool.core.async.Background
@@ -42,7 +43,7 @@ class Diagnostics internal constructor(private val h: NeueHolders) {
         scope.launch {
             try {
                 val about = about()
-                val bytes = withContext(Dispatchers.IO) { DiagnosticBundle.zip(Platform.dataDir, about, kept = SecretStore.values()) }
+                val bytes = withContext(Dispatchers.IO) { DiagnosticBundle.zip(Platform.dataDir, about) }
                 val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm"))
                 val where = deliverFile("neue-diagnostics-$stamp.zip", "application/zip", bytes)
                 h.neue.note = Note(if (where != null) "Diagnostics saved: $where" else "Diagnostics ready to share.")
@@ -115,9 +116,10 @@ object DiagnosticBundle {
         )
     }
 
-    /** The zip: [about] as `about.txt`, then [files], each read as text without what [KeyScrub] leaves out ([kept] too) and [scrub]'s folders and addresses. */
-    fun zip(dataDir: File, about: String, scrub: PathScrub = scrubFor(dataDir), kept: Collection<String> = emptyList()): ByteArray {
-        fun clean(text: String) = scrub.scrub(KeyScrub.scrub(text, kept))
+    /** The zip: [about] as `about.txt`, then [files], each read as text with [scrub]'s folders and addresses and every key of
+     * [secrets] taken out, and what [KeyScrub] leaves out. */
+    fun zip(dataDir: File, about: String, scrub: PathScrub = scrubFor(dataDir), secrets: Collection<String> = SecretStore.values()): ByteArray {
+        fun clean(text: String) = scrub.scrub(KeyScrub.scrub(Withheld.keys(text, secrets)))
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { z ->
             z.putNextEntry(ZipEntry("about.txt"))

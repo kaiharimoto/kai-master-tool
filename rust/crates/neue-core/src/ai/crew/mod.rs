@@ -29,6 +29,7 @@ pub mod crew_history;
 pub mod crew_log;
 pub mod crew_review;
 pub mod crew_rules;
+pub mod review_targets;
 pub mod routes;
 pub mod run_profile;
 pub mod schedules;
