@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.present
 
+import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.neue.platform.Platform
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -97,6 +99,7 @@ fun PresentPage(h: NeueHolders) {
     val open = present.open
     if (open == null) PresentLibrary(h) else PresentEditor(h, open)
     if (present.creating) NewPresentationDialog(h)
+    if (open != null) present.cropping?.let { PictureDetailDialog(h, open, it) }
     if (present.reviewing && open != null) ProfileCheckDialog(h, open)
     if (present.composingProfile && open != null) ProfileSlideDialog(h, open)
     present.progress?.let { message ->
@@ -127,6 +130,14 @@ private fun PresentLibrary(h: NeueHolders) {
     val present = h.present
     if (!present.loaded) return
     val all = present.library
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(all, query) {
+        val words = query.trim()
+        if (words.isBlank()) all else all.filter { item ->
+            listOfNotNull(item.name, item.creator, item.deck?.name).any { it.contains(words, ignoreCase = true) } ||
+                item.slides.any { it.title.contains(words, ignoreCase = true) || it.section.orEmpty().contains(words, ignoreCase = true) }
+        }
+    }
     if (all.isEmpty()) {
         EmptyState(
             "No presentations yet.",
@@ -148,13 +159,17 @@ private fun PresentLibrary(h: NeueHolders) {
             Action("Import", { ProfileService(h).importFile() }, opens = true)
             Action("New deck profile", { present.creating = true }, primary = true, opens = true)
         }
+        if (all.size > 3 || query.isNotEmpty()) {
+            Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Find a presentation, deck, creator or slide")
+        }
+        if (filtered.isEmpty()) Words("No matching presentations.", quiet = true)
         LazyVerticalGrid(
-            GridCells.Adaptive(260.dp),
+            GridCells.Adaptive(318.dp),
             Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            items(all, key = { it.id }) { p -> LibraryTile(h, p) }
+            items(filtered, key = { it.id }) { p -> LibraryTile(h, p) }
         }
     }
 }
@@ -164,7 +179,8 @@ private fun LibraryTile(h: NeueHolders, p: Presentation) {
     val present = h.present
     val ctx = rememberSlideContext(h, p)
     val show = remember(p) { CompiledShow(p) }
-    val first = p.slides.firstOrNull()
+    val first = p.slides.firstOrNull { !it.hidden } ?: p.slides.firstOrNull()
+    val start = first?.let { p.slides.indexOf(it) } ?: 0
     val source = remember { MutableInteractionSource() }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
@@ -174,25 +190,28 @@ private fun LibraryTile(h: NeueHolders, p: Presentation) {
                 .muClickable(interactionSource = source) { present.openIt(p) },
         ) {
             if (first != null) {
-                SlideView(ctx, first, show.zone(0), show.stage(0), Modifier.fillMaxSize(), deck = { show.deckFrame(0) }, deckKeys = emptyList())
+                SlideView(ctx, first, show.zone(start), show.stage(start), Modifier.fillMaxSize(), deck = { show.deckFrame(start) }, deckKeys = emptyList())
             }
         }
-        Words(p.name, medium = true, maxLines = 1)
+        Words(p.name, medium = true, maxLines = 2)
         Words(
             listOfNotNull(
-                p.deck?.name?.takeIf { it.isNotBlank() },
+                if (p.slides.size == 1) "1 slide" else "${p.slides.size} slides",
+                p.deck?.name?.takeIf { it.isNotBlank() && !p.name.contains(it, ignoreCase = true) },
                 if (p.profile != null) "Guide profile" else Presentation.styleName(p.style),
-                "${p.slides.size} slides",
-                if (p.webcam.enabled) "camera" else null,
                 SimpleDateFormat("d MMM").format(Date(p.updatedAt)),
             ).joinToString(" · "),
             quiet = true,
-            maxLines = 1,
+            maxLines = 2,
         )
         var moreAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
         Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
             Action("Open", { present.openIt(p) })
             Action("Present", { present.openIt(p); present.present() })
+            if (Platform.os != DesktopOs.ANDROID) {
+                Action("OBS", { present.openIt(p); present.present(forObs = true) },
+                    caption = "Start in a separate slides window with private speaker notes")
+            }
             // Its foot, in pixels: a fixed 30 px fell inside the button on a dense phone (the red team, 2026-10).
             Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft }) {
                 Action("More", {
@@ -253,6 +272,7 @@ private fun NewPresentationDialog(h: NeueHolders) {
     val appDark = neue.prefs.theme == NeueTheme.INK
     var theme by remember { mutableStateOf(prefs.startTheme(appDark)) }
     var themeChosen by remember { mutableStateOf(prefs.themeChosen) }
+    var allThemes by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf(prefs.webcam) }
     var preset by remember { mutableStateOf(prefs.webcamPreset) }
     var creator by remember { mutableStateOf(prefs.creator) }
@@ -318,21 +338,41 @@ private fun NewPresentationDialog(h: NeueHolders) {
     ) {
         // One form (§6.13): the deck, its name, how it is told, its look, the webcam and your name, a line apart.
         Form {
-            Labelled("Deck") {
-                if (decks.isEmpty()) Words("Save a deck or start a blank presentation.", quiet = true)
-                else Choice.menu(deck, decks, { it?.name ?: "Choose a saved deck" }, { deck = it }, name = "Deck")
-                if (requested != null && stored.isNotEmpty() && stored.none { it.entry.id == requested }) {
-                    Words("The guide’s deck is missing on this device. Sync it or choose another list.", quiet = true)
+            @Composable fun deckChoice() {
+                Labelled("Deck") {
+                    if (decks.isEmpty()) Words("Save a deck or start a blank presentation.", quiet = true)
+                    else Choice.menu(deck, decks, { it?.name ?: "Choose a saved deck" }, { deck = it }, name = "Deck")
+                    if (requested != null && stored.isNotEmpty() && stored.none { it.entry.id == requested }) {
+                        Words("The guide’s deck is missing on this device. Sync it or choose another list.", quiet = true)
+                    }
                 }
             }
-            Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Presentation title", placeholder = deck?.let { "${it.stored?.entry?.name ?: builder.deckName.ifBlank { "Untitled deck" }} deck profile" } ?: "Deck profile")
+            @Composable fun profileName(modifier: Modifier) {
+                Field(name, { name = it }, modifier, label = "Presentation title", placeholder = deck?.let { "${it.stored?.entry?.name ?: builder.deckName.ifBlank { "Untitled deck" }} deck profile" } ?: "Deck profile")
+            }
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 600.dp) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Column(Modifier.weight(1f)) { deckChoice() }
+                        profileName(Modifier.weight(1.35f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        deckChoice()
+                        profileName(Modifier.fillMaxWidth())
+                    }
+                }
+            }
             Labelled("Structure") {
                 Choice.menu(profile, listOf(true, false), { if (it) "Guide profile" else "Animated deck" },
                     { profile = it }, name = "Structure")
                 if (profile) {
-                    Words("An overview of each pile, then your groups. Card counts come from this list. Guide notes stay with their sources.", quiet = true)
+                    val d = deck?.stored?.entry?.deck ?: builder.deck
+                    val counts = listOf(d.main, d.extra, d.side)
+                    val perPile = counts.sumOf { it.distinct().size }
+                    if (perPile > 0) Words("${d.main.size} Main   ${d.extra.size} Extra   ${d.side.size} Side    ·    Saved groups and guide notes", quiet = true)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Words("One slide per card in each pile", Modifier.weight(1f))
+                        Words("One slide per card in each pile" + if (perPile > 0) "   ($perPile)" else "", Modifier.weight(1f))
                         Toggle(individual, { individual = it }, name = "Individual card slides")
                     }
                     val chapters = book?.chapters.orEmpty()
@@ -368,7 +408,8 @@ private fun NewPresentationDialog(h: NeueHolders) {
             }
             Labelled("Look") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Themes.all.forEach { t ->
+                    val mainThemes = setOf(Themes.NEUE, Themes.NEUE_INK, theme)
+                    Themes.all.filter { allThemes || it.id in mainThemes }.forEach { t ->
                         val followsApp = t.id == (if (appDark) Themes.NEUE_INK else Themes.NEUE)
                         ThemeSwatch(
                             t, t.id == theme, {
@@ -380,15 +421,16 @@ private fun NewPresentationDialog(h: NeueHolders) {
                             caption = if (followsApp) "Default" else null,
                         )
                     }
+                    Action(if (allThemes) "Fewer themes" else "All themes", { allThemes = !allThemes })
                 }
-                Words("Neue uses the same Instrument Sans as the player’s guide.", quiet = true)
+                if (theme in setOf(Themes.NEUE, Themes.NEUE_INK)) Words("Instrument Sans, as in the player’s guide.", quiet = true)
             }
             Labelled("Webcam") {
                 Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
                     Toggle(camera, { camera = it }, name = "Webcam")
                     if (camera) Choice.menu(preset, WebcamZone.PRESETS.filter { it != WebcamZone.CUSTOM }, WebcamZone::presetName, { preset = it }, name = "Where the camera stands")
                 }
-                Words(if (camera) "The slides make room for your camera. $CAMERA_NOTE" else "The slides make room for it when it is on.", quiet = true)
+                Words("Reserve space for a video overlay. This leaves the camera and microphone off.", quiet = true)
             }
             Column {
                 Field(creator, { creator = it }, Modifier.fillMaxWidth(), label = "Your name", placeholder = "Channel or handle")

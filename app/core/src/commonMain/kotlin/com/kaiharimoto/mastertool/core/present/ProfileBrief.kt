@@ -38,11 +38,13 @@ object ProfileBrief {
                 put("metric", "Provide metric and up to 5 cards. Cite the calculation and assumptions in notes.")
                 put("side", "cards in from Side, points out of Main. For each outgoing copy use an empty title and a card passcode. Balanced, 1 to 10.")
                 put("cannons", "total across both hands and fields and target Level or Rank. Optional prior object with first total and target to reuse the spare. Use body, no aside.")
+                put("resolution", "Same fields as cannons. Keep the prints in place and reveal which two return to the Extra Deck.")
                 put("slot", "One Extra print in cards, zone E, total and target. Its picture and all three cards from a valid first Cannons payment are shown.")
                 put("totals", "A target Level or Rank. Show the payable totals and gaps in the fresh Extra Deck.")
                 put("cover", "Title, label, body, aside and up to 3 cards.")
+                put("picture", "ZIP only. Image filename in image. Optional crop [left, top, right, bottom] from 0 to 1. With reveal show the entire picture before the detail.")
                 put("link", "A verified HTTPS address in address becomes a QR code. Never guess one.")
-                put("reveal", "true shows the next step on a click in card, index, sequence, side, slot and cannons, or the conclusion on totals, a row or a group with body.")
+                put("reveal", "true shows the next step on a click in card, index, sequence, side, slot, resolution and cannons, or the conclusion on totals, a row or a group with body.")
             }
             putJsonArray("list") {
                 for (zone in ProfileInputs.ZONES) {

@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.present.GuideProfile
 import com.kaiharimoto.mastertool.core.present.PresentCodec
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.ProfileInputs
+import com.kaiharimoto.mastertool.core.present.ProfileBrief
 import com.kaiharimoto.mastertool.core.present.ProfilePlan
 import com.kaiharimoto.mastertool.core.present.ProfileReview
 import com.kaiharimoto.mastertool.core.present.pictureCards
@@ -57,7 +58,7 @@ object ProfileProof {
         prepared.assets.forEach { (key, bytes) -> media[keys.getValue(key)] = bytes }
         val p = prepared.document ?: run {
             val doc = requireNotNull(data) { "Profile recipes require a fixture directory." }
-                .compile(requireNotNull(prepared.plan), "proof", 1, keys)
+                .compile(requireNotNull(prepared.plan).also { it.requireEvidence() }, "proof", 1, keys)
             val pins = doc.pictureCards().associateWith { id ->
                 val path = File(fixture, "prints/$id.jpg")
                 require(path.isFile) { "Missing $path." }
@@ -66,6 +67,13 @@ object ProfileProof {
             }
             doc.copy(cardMedia = pins)
         }
+        // Exercise the same path as a second computer without writing to the live library.
+        val portable = ProfileArchive.pack(p) { key -> media.getValue(key) }
+        val travel = ProfileArchive.read(portable)
+        check(travel.document == p && travel.assets.keys == media.keys &&
+            media.all { (key, bytes) -> bytes.contentEquals(travel.assets[key]) }) { "The travel copy changed in transit." }
+        File(out, "proof.neuepresent").writeBytes(portable)
+        File(out, "speaker.txt").writeText(ProfileBrief.cues(p))
         File(out, "snapshot.json").writeText(PresentCodec.encode(p))
         val checks = ProfileReview.check(p, data, measuredText = true) { it in media }
         val audience = p.slides.indices.filter { !p.slides[it].hidden }

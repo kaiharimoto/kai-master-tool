@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import com.kaiharimoto.mastertool.core.present.PictureDetail
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -196,7 +197,10 @@ fun SlideView(
     modifier: Modifier = Modifier,
     deck: (() -> StageFrame?)? = null,
     deckKeys: List<String> = emptyList(),
-    state: (Element) -> ElementState = { ElementState.SHOWN },
+    state: (Element) -> ElementState = {
+        if (it.type == Element.IMAGE && it.group != null && PictureDetail.pair(slide, it)?.first?.id == it.id)
+            ElementState.HIDDEN else ElementState.SHOWN
+    },
     hidden: Set<String> = emptySet(),
     editing: Boolean = false,
     drawBackground: Boolean = true,

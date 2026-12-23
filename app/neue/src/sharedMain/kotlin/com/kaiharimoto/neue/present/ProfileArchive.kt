@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.present.pictureNames
 import com.kaiharimoto.mastertool.core.present.stage.SlideCamera
 import com.kaiharimoto.neue.platform.PICTURE_EXTENSIONS
 import com.kaiharimoto.neue.platform.decodePicture
+import com.kaiharimoto.neue.platform.encodedPictureSize
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -121,10 +122,11 @@ internal object ProfileArchive {
 
     private fun checkPicture(bytes: ByteArray, name: String) {
         require(bytes.size in 1..IMAGE_MAX) { "Use a picture up to 16 MB for $name." }
-        val image = requireNotNull(decodePicture(bytes)) { "Could not read $name." }
-        require(image.width in 1..8192 && image.height in 1..8192 && image.width.toLong() * image.height <= 24_000_000L) {
-            "Picture too large. Resize $name to 24 megapixels or less."
+        val (width, height) = requireNotNull(encodedPictureSize(bytes)) { "Could not read $name." }
+        require(width in 1..8192 && height in 1..8192 && width.toLong() * height <= 24_000_000L) {
+            "Resize $name to at most 8192 pixels per side and 24 megapixels."
         }
+        requireNotNull(decodePicture(bytes)) { "Could not decode $name." }
     }
 
     /** Only the referenced files travel. Never copy the whole library, a guide, recording, or local paths. */

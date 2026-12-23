@@ -391,6 +391,16 @@ private fun ElementProps(h: NeueHolders, p: Presentation, slide: Slide, ctx: Sli
         if (sel.any(Placeholders::untouched)) Words("This still shows a placeholder: fill it in before the slide goes out.", quiet = true)
     }
 
+    if (e.type == Element.IMAGE && e.media != null &&
+        (sel.size == 1 || sel.size == 2 && com.kaiharimoto.mastertool.core.present.PictureDetail.pair(slide, e)?.let {
+            setOf(it.first.id, it.last.id) == ids
+        } == true)
+    ) {
+        Action("Frame picture", { present.cropping = e.id }, Modifier.flushStart(), opens = true,
+            enabled = sel.none { it.locked }, reason = "Unlock this picture first.",
+            caption = "Crop the picture or reveal a detail on click")
+    }
+
     if (sel.size == 1) key(e.id) {
         PropPart("Position and size", hint = "of 1920 × 1080; Enter sets it") {
             Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {

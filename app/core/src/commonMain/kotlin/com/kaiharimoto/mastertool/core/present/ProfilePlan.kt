@@ -35,9 +35,9 @@ internal fun List<Element>.profileFacts(kind: String): String {
         "card", "group" -> setOf("Copies", "Deck zone")
         "spread" -> setOf("Pile", "Count")
         "pair" -> setOf("Copies", "Pool", "Hand", "Figure")
-        "slot", "totals", "cannons" -> setOf(
+        "slot", "totals", "cannons", "resolution" -> setOf(
             "Copies", "Total", "Count", "Opposing monster", "Find the Rank", "Rank pair", "Find the Level",
-            "Fusion", "Banish", "Return", "Earlier payment", "Earlier total", "New count", "Payment",
+            "Fusion", "Banish", "Return", "Earlier payment", "Earlier total", "New count", "Payment", "Print value", "Destination",
         )
         "link" -> setOf("Link")
         "side" -> setOf("Remove", "Add")
@@ -118,6 +118,8 @@ data class ProfilePage(
     val cards: List<Int> = emptyList(),
     val points: List<ProfilePoint> = emptyList(),
     val image: String = "",
+    /** Fractions of an image, [left, top, right, bottom]. With reveal, show the original before the crop. */
+    val crop: List<Float> = emptyList(),
     val emblem: String = "",
     val companion: String = "",
     val address: String = "",
@@ -197,14 +199,18 @@ class ProfileInputs(
         }
         require(page.partner == null || layout == "card") { "A partner belongs on a card slide." }
         require(page.body.isEmpty() || layout != "index") { "Use the aside below an index." }
-        require(page.aside.isEmpty() || (layout !in setOf("spread", "cannons", "slot") && (layout != "index" || page.points.size <= 4))) {
+        require(page.aside.isEmpty() || (layout !in setOf("spread", "cannons", "slot", "resolution") && (layout != "index" || page.points.size <= 4))) {
             "This layout has no room for an aside. Move the detail to notes."
         }
         require(page.metric.isEmpty() || layout == "metric") { "Use a metric layout for a figure." }
-        require(!page.reveal || layout in setOf("card", "side", "sequence", "index", "row", "group", "cannons", "slot", "totals")) {
+        require(!page.reveal || layout in setOf("card", "side", "sequence", "index", "row", "group", "cannons", "slot", "totals", "resolution", "picture")) {
             "This layout has no steps to reveal."
         }
         if (layout in setOf("row", "group", "totals") && page.reveal) require(page.body.isNotBlank()) { "Give the row a conclusion to reveal." }
+        if (page.crop.isNotEmpty()) require(layout == "picture" && PictureDetail.valid(page.crop)) {
+            "A picture crop needs left, top, right and bottom fractions inside the image."
+        }
+        if (layout == "picture" && page.reveal) require(page.crop.isNotEmpty()) { "Select a crop to reveal." }
         if (layout == "side") {
             require(page.zone.isEmpty()) { "A side swap uses both Main and Side." }
             require(page.points.all { it.title.isEmpty() && it.detail.isEmpty() && it.value.isEmpty() }) {
@@ -246,7 +252,7 @@ class ProfileInputs(
             require(page.total == null && page.prior == null && countsAgainst(page.target ?: 0).isNotEmpty()) {
                 "Choose a Level or Rank with a payable total in this Extra Deck."
             }
-        } else if (layout == "cannons" || layout == "slot") {
+        } else if (layout == "cannons" || layout == "slot" || layout == "resolution") {
             val t = requireNotNull(page.total) { "Give the card count." }
             val m = requireNotNull(page.target) { "Give the opposing Level or Rank." }
             if (layout == "slot") {

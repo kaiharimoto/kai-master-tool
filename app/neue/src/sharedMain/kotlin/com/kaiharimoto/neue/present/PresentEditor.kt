@@ -537,7 +537,7 @@ private class PressMods {
 @Composable
 private fun SlideSorter(h: NeueHolders, p: Presentation, ctx: SlideContext, show: CompiledShow, modifier: Modifier) {
     val present = h.present
-    val list = rememberLazyListState()
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = present.slideIndex.coerceAtLeast(0))
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragY by remember { mutableStateOf(0f) }
     var rowHeight by remember { mutableStateOf(1f) }
@@ -545,6 +545,19 @@ private fun SlideSorter(h: NeueHolders, p: Presentation, ctx: SlideContext, show
     val density = LocalDensity.current
     val gapPx = with(density) { 8.dp.toPx() }
     val picked = present.pickedSlides.toSet()
+
+    // The outline, audit, keys and End all select a slide without touching the thumbnail rail.
+    // Keep that thumbnail in reach without fighting a person browsing other slides or dragging.
+    androidx.compose.runtime.LaunchedEffect(p.id, present.slideId) {
+        if (dragging != null) return@LaunchedEffect
+        val selected = present.slideIndex.takeIf { it in p.slides.indices } ?: return@LaunchedEffect
+        val view = list.layoutInfo
+        val item = view.visibleItemsInfo.firstOrNull { it.index == selected }
+        if (item == null || item.offset < view.viewportStartOffset || item.offset + item.size > view.viewportEndOffset) {
+            // Defer to the next layout. A first composition can still be inside measurement here.
+            list.requestScrollToItem((selected - 1).coerceAtLeast(0))
+        }
+    }
 
     /** A drag of row [s] by [by] rows: the picked slides when it is one of them, else it alone. */
     fun drop(s: Slide) {
@@ -802,12 +815,15 @@ private fun NotesPane(h: NeueHolders, p: Presentation, slide: Slide, modifier: M
     val frames = remember(slide.elements) { com.kaiharimoto.mastertool.core.present.play.Builds.compile(slide).count }
     val label = when {
         LocalPhone.current -> "Speaker notes"
-        frames > 1 -> "Speaker notes · $frames cues with --- on its own line"
+        frames > 1 -> "Notes · $frames cues"
         else -> "Speaker notes · private"
     }
     Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(label, Modifier.weight(1f), quiet = true)
+            Tip("Use --- on its own line between cues. Include one for arrival and one per click.") {
+                Label(label, quiet = true)
+            }
+            Box(Modifier.weight(1f))
             ReadyLine(h, p)
         }
         NotesField(slide.notes, { text ->

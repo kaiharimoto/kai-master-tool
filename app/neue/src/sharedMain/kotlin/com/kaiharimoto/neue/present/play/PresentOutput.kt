@@ -64,9 +64,12 @@ internal fun presentOutputEntries(h: NeueHolders): List<MenuEntry> {
     if (Platform.os == DesktopOs.ANDROID) return emptyList()
     val output = h.present.output
     return listOf(
+        MenuEntry("Present for OBS", hint = "From here in a separate slides window", separatorBefore = true) {
+            h.present.present(h.present.slideIndex, forObs = true)
+        },
         MenuEntry(
             if (output.slidesWindow) "Slides in a window: on" else "Slides in a window: off",
-            hint = "For OBS: record that window; your notes stay here",
+            hint = "Use a separate slides window for every show",
         ) { output.slidesWindow = !output.slidesWindow },
     )
 }

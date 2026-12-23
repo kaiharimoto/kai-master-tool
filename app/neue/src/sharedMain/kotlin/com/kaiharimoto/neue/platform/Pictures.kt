@@ -20,6 +20,9 @@ const val MAX_PICTURE_SIDE = 4096
 /** [bytes] as pixels, or null when they are not a picture this platform reads. */
 expect fun decodePicture(bytes: ByteArray): ImageBitmap?
 
+/** Authoring packages check the unsampled dimensions before allocating the full picture. */
+internal expect fun encodedPictureSize(bytes: ByteArray): Pair<Int, Int>?
+
 /** [image] as a PNG file's bytes, or null when it could not be written. */
 expect fun encodePng(image: ImageBitmap): ByteArray?
 

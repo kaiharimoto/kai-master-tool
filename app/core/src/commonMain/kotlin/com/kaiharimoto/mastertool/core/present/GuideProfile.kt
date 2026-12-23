@@ -32,7 +32,22 @@ object GuideProfile {
         return if (stop != null) quote.substring(0, stop.range.last + 1) else ""
     }
 
-    private data class Citation(val chapter: String, val topic: String, val quote: String, val zone: String?)
+    private data class Citation(val chapter: String, val topic: String, val quote: String, val zone: String?, val copies: Int = 0)
+
+    /** Only a caption from the deck-list block, keyed by the saved group or pile. No partial matches. */
+    private fun captions(book: GuideBook?): Map<String, Citation> {
+        if (book == null) return emptyMap()
+        val found = mutableMapOf<String, MutableList<Citation>>()
+        for (chapter in book.chapters) for (part in chapter.sections) for (block in part.blocks) {
+            if (block !is Block.Cells) continue
+            for ((label, words) in block.captions) {
+                val note = clean(words, book)
+                if (note.isNotBlank()) found.getOrPut(label) { mutableListOf() }
+                    .add(Citation(chapter.id, part.id, note, null))
+            }
+        }
+        return found.mapNotNull { (key, sources) -> sources.singleOrNull()?.let { key to it } }.toMap()
+    }
 
     // A card can have two separate jobs and copy counts in Main and Side. Avoid last-write-wins,
     // avoid assigning a shared card to a pile just because both piles have the same copy count.
@@ -54,14 +69,14 @@ object GuideProfile {
             for (block in s.blocks) {
                 if (block is Block.CardNotes && !block.comparison) for (c in block.cards) {
                     if (c.note.isNotBlank()) notes.getOrPut(guideNameKey(c.card)) { mutableListOf() }
-                        .add(Citation(chapter.id, s.id, clean(c.note, book), zone))
+                        .add(Citation(chapter.id, s.id, clean(c.note, book), zone, c.copies))
                 }
             }
         }
         for (role in book.roles) for (c in role.cards) {
             val key = guideNameKey(c.card)
             if (c.note.isNotBlank() && notes[key].orEmpty().none { it.zone == DeckSnapshot.SECTION_MAIN }) {
-                notes.getOrPut(key) { mutableListOf() }.add(Citation("", "", clean(c.note, book), DeckSnapshot.SECTION_MAIN))
+                notes.getOrPut(key) { mutableListOf() }.add(Citation("", "", clean(c.note, book), DeckSnapshot.SECTION_MAIN, c.copies))
             }
         }
         return notes
@@ -74,6 +89,23 @@ object GuideProfile {
         val remaining = zones - candidates.mapNotNull { it.zone }.toSet()
         if (remaining.singleOrNull() != zone) return null
         return candidates.filter { it.zone == null }.distinctBy { it.quote }.singleOrNull()
+    }
+
+    /** A note may still explain a role after a list edit. Keep such notes private and flag the
+     *  original cue until the speaker rewrites it or reconciles the guide with the saved pile. */
+    internal fun disputedNotes(data: ProfileInputs): Map<Pair<String, Int>, String> {
+        val facts = index(data.book)
+        if (facts.isEmpty()) return emptyMap()
+        return buildMap {
+            for (id in data.deck.distinct) {
+                val name = data.card(id)?.name ?: continue
+                val zones = ProfileInputs.ZONES.filterTo(mutableSetOf()) { id in data.deck.section(it) }
+                for (zone in zones) {
+                    val note = select(facts[guideNameKey(name)].orEmpty(), zone, zones) ?: continue
+                    if (note.copies > 0 && note.copies != data.deck.section(zone).count { it == id }) put(zone to id, note.quote)
+                }
+            }
+        }
     }
 
     /** A guide chapter, with its own summary and source in notes. Never flatten a chapter into a wall of type. */
@@ -104,6 +136,14 @@ object GuideProfile {
         require(!deck.isEmpty) { "The deck is empty." }
         val pages = mutableListOf<ProfilePage>()
         val facts = index(data.book)
+        val captions = captions(data.book)
+        val names = deck.distinct.mapNotNull { id -> data.card(id)?.name?.let(::guideNameKey) }.toSet()
+        // Only the writer defines shorthand. The card slide and private notes keep the printed name.
+        val aliases = data.book?.cardAliases.orEmpty().entries.filter { (alias, name) ->
+            alias.isNotBlank() && alias.length < name.length && alias.none(Char::isISOControl) &&
+                guideNameKey(alias) !in names && guideNameKey(name) in names
+        }.groupBy { guideNameKey(it.key) }.values.mapNotNull { it.singleOrNull() }
+            .groupBy { guideNameKey(it.value) }.mapValues { (_, v) -> v.first().key }
         val lead = clean(data.book?.bigIdea.orEmpty(), data.book)
         pages += ProfilePage("cover", title = deck.name.ifBlank { name }, label = creator,
             body = line(lead, 86), cards = deck.main.distinct().take(2),
@@ -115,22 +155,42 @@ object GuideProfile {
             val count = (cards.size + parts - 1) / parts
             cards.chunked(count).forEachIndexed { i, pile ->
                 val total = deck.section(zone).count { it in pile }
-                val line = pile.joinToString("\n") { id ->
+                val inventory = pile.joinToString("\n") { id ->
                     "${deck.section(zone).count { it == id }} × ${data.card(id)?.name ?: id}"
                 }
-                pages += ProfilePage("group", label = if (parts > 1) "${zoneName(zone)}    ${i + 1} / $parts" else zoneName(zone),
+                val note = captions[label]?.takeIf {
+                    i == 0 && when (zone) {
+                        DeckSnapshot.SECTION_MAIN -> label !in listOf("Extra Deck", "Side Deck") &&
+                            (deck.groups.isEmpty() || deck.groups.count { it.name == label } == 1 && section.isNotBlank())
+                        else -> deck.groups.none { it.name == label }
+                    }
+                }
+                val display = pile.map { id ->
+                    val printed = data.card(id)?.name ?: id.toString()
+                    ProfilePoint(aliases[guideNameKey(printed)] ?: printed)
+                }
+                val heading = if (parts > 1) "${zoneName(zone)}    ${i + 1} / $parts" else zoneName(zone)
+                val explanation = note?.let { line(it.quote, 138) }.orEmpty()
+                // Keep long captions intact as speaker cues when the printed names fill the slide.
+                val words = (heading + " " + label + " " + display.joinToString(" ") { it.title } + " " + explanation)
+                    .split(Regex("""\s+""")).count { word -> word.any(Char::isLetterOrDigit) } + pile.size
+                pages += ProfilePage("group", label = heading, points = display,
                     title = label, zone = zone, cards = pile,
                     section = if (i == 0) section else "",
-                    body = "$total " + if (total == 1) "card" else "cards", notes = line)
+                    body = explanation.takeIf { words <= com.kaiharimoto.mastertool.core.present.ai.PresentReport.WORDS }
+                        .orEmpty().ifBlank { "$total " + if (total == 1) "card" else "cards" },
+                    notes = if (note == null) inventory else note.quote + "\n\n" + inventory,
+                    chapters = listOfNotNull(note?.chapter), topic = note?.topic.orEmpty())
             }
             if (individual) for (cardId in cards) {
                 val title = data.card(cardId)?.name ?: error("Missing print $cardId")
                 val zones = ProfileInputs.ZONES.filterTo(mutableSetOf()) { cardId in deck.section(it) }
                 val fact = select(facts[guideNameKey(title)].orEmpty(), zone, zones)
+                val count = deck.section(zone).count { it == cardId }
                 val quote = fact?.quote.orEmpty()
                 pages += ProfilePage(
                     "card", title = title, label = label, zone = zone, cards = listOf(cardId),
-                    body = line(quote, 142), notes = quote,
+                    body = if (fact != null && fact.copies > 0 && fact.copies != count) "" else line(quote, 142), notes = quote,
                     chapters = listOfNotNull(fact?.chapter?.takeIf { it.isNotBlank() }), topic = fact?.topic.orEmpty(),
                 )
             }

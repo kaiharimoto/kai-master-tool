@@ -18,6 +18,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
+internal actual fun encodedPictureSize(bytes: ByteArray): Pair<Int, Int>? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth > 0 && bounds.outHeight > 0) bounds.outWidth to bounds.outHeight else null
+}.getOrNull()
+
 actual fun decodePicture(bytes: ByteArray): ImageBitmap? = runCatching {
     // A phone's photograph is 50 megapixels: read it at the largest halving under the cap.
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

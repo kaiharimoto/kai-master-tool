@@ -35,6 +35,7 @@ object ProfileReview {
                 add(Finding(null, "${ProfileInputs.zoneName(zone)} has no visible card slide for ${live?.card?.invoke(id)?.name ?: id}."))
             }
         }
+        val disputed = live?.let(GuideProfile::disputedNotes).orEmpty()
         val missing = p.pictureNames().filterNot(mediaPresent).toSet()
         if (missing.isNotEmpty()) add(Finding(null, "${missing.size} picture files are missing. Check sync or import the travel copy."))
         for ((i, slide) in p.slides.withIndex()) {
@@ -59,6 +60,9 @@ object ProfileReview {
             }
             if (ref.focus != null && saved != null) {
                 val n = saved.section(ref.zone).count { it == ref.focus }
+                if (disputed[ref.zone to ref.focus] == slide.notes) {
+                    flag("This guide note came from a different copy count. Review it before speaking.")
+                }
                 if (ref.focus !in ids) flag("The card on screen has changed since the ratio was set.")
                 if (n != ref.copies || n == 0 || slide.elements.firstOrNull { it.name == "Copies" }?.plainText != n.toString()) {
                     flag("The snapshot has $n in the ${ProfileInputs.zoneName(ref.zone)}. Check the copy count.")

@@ -12,7 +12,7 @@ import kotlin.math.min
  * Nothing here is a flattened slide: even the equations are ordinary editable type and cards.
  */
 object EditorialSlides {
-    val layouts = setOf("cover", "card", "row", "index", "sequence", "metric", "spread", "cannons", "picture", "side", "group", "link", "pair", "totals", "slot")
+    val layouts = setOf("cover", "card", "row", "index", "sequence", "metric", "spread", "cannons", "picture", "side", "group", "link", "pair", "totals", "slot", "resolution")
 
     internal fun make(data: ProfileInputs, page: ProfilePage, webcam: WebcamZone, images: Map<String, String>): Slide {
         val image = images[page.image]
@@ -36,12 +36,13 @@ object EditorialSlides {
                 "pair" -> pair()
                 "spread" -> spread()
                 "cannons" -> cannons()
+                "resolution" -> resolution()
                 "picture" -> picture(requireNotNull(image) { "A picture slide needs an image." })
                 "side" -> side()
             }
         }
         val focus = page.cards.singleOrNull().takeIf { page.layout == "card" || page.layout == "slot" }
-        return Slide(
+        val slide = Slide(
             id = PresentIds.next("s"), title = title.replace('\n', ' '),
             elements = pageArt.elements,
             notes = page.notes, section = page.section.takeIf(String::isNotBlank),
@@ -49,6 +50,9 @@ object EditorialSlides {
             source = ProfileSource(page.chapters, page.topic, page.credit, page.zone, focus,
                 focus?.let { n -> data.deck.section(page.zone).count { it == n } }, page.total, page.target, page.layout,
                 data.stamps.filterKeys { it in page.chapters }, page.prior, pageArt.elements.profileFacts(page.layout)),
+        )
+        return if (page.crop.isEmpty()) slide else PictureDetail.reframe(
+            slide, slide.elements.single { it.type == Element.IMAGE }.id, page.crop, page.reveal,
         )
     }
 
@@ -296,6 +300,36 @@ object EditorialSlides {
             text("Count", ids.size.toString(), 1386f, 253f, 426f, 179f, 146f, medium = true)
             text("Pile", zoneName(page.zone), 1394f, 442f, 425f, 73f, 44f, medium = true)
             text("Detail", page.body, 1394f, 524f, 425f, 210f, 36f, quiet = true)
+        }
+
+        /** Keep each print fixed. On the next click reveal which two go back.
+         *  The spare from a previous resolution never contributes to the new total. */
+        fun resolution() {
+            val n = page.total!!
+            val t = page.target!!
+            val (pair, r, fusion, f, old, back) = data.example(n, t, page.prior)!!
+            val prints = pair + fusion + listOfNotNull(old)
+            val cell = (grid + 44f) / prints.size
+            header()
+            prints.forEachIndexed { i, id ->
+                val x = edge + i * cell
+                cards(listOf(id), x, 267f, 211f, 307f, if (i == 3) "Earlier Xyz" else "Banish")
+                val line = when (i) {
+                    2 -> "Level $f"
+                    3 -> "Earlier Rank $back"
+                    else -> "Rank $r"
+                }
+                text("Print value", line, x, 598f, cell - 40f, 62f, 46f, medium = true)
+            }
+            text("Banish", "Banish    $r + $r + $f = $n", edge, 792f, 610f, 105f, 50f, medium = true)
+            build()
+            prints.indices.forEach { i ->
+                val returns = i == 2 || i == (if (old == null) 0 else 3)
+                text("Destination", if (returns) "Back to Extra Deck" else "Stays banished", edge + i * cell,
+                    665f, cell - 36f, 73f, 39f, quiet = !returns, medium = returns)
+            }
+            text("Return", "Return    $back + $f = $t", 701f, 792f, 610f, 105f, 50f, medium = true)
+            text("Detail", page.body, edge, 923f, 1228f, 98f, 35f, quiet = true)
         }
 
         fun cannons() {

@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.present
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -32,7 +31,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /** A presentation playing: where it is, and what the presenter has over the slides. */
-class Playing(val show: CompiledShow, start: Cursor) {
+class Playing(val show: CompiledShow, start: Cursor, val forObs: Boolean = false) {
     var cursor by mutableStateOf(start)
 
     /** The cursor before the last move, and when the move came, for the transition and the builds. */
@@ -129,6 +128,7 @@ class Presentations(
     internal var transfer: Job? = null
     internal var progress by mutableStateOf<String?>(null)
     internal var transferError by mutableStateOf<String?>(null)
+    internal var cropping by mutableStateOf<String?>(null)
     internal var reviewing by mutableStateOf(false)
     internal var composingProfile by mutableStateOf(false)
 
@@ -294,7 +294,7 @@ class Presentations(
     var confirmDelete by mutableStateOf<Presentation?>(null)
 
     /** The pictures decoded, by media file name. */
-    private val bitmaps = mutableStateMapOf<String, ImageBitmap>()
+    private val bitmaps = SlidePictures()
 
     val slide: Slide? get() = open?.slide(slideId) ?: open?.slides?.firstOrNull()
 
@@ -358,6 +358,7 @@ class Presentations(
     fun openIt(p: Presentation) {
         composingProfile = false
         reviewing = false
+        cropping = null
         open = p
         history.clear()
         slideId = p.slides.firstOrNull()?.id
@@ -372,6 +373,7 @@ class Presentations(
     }
 
     fun close() {
+        cropping = null
         flushNow()
         open = null
         selection = emptySet()
@@ -597,13 +599,16 @@ class Presentations(
 
     // ---- presenting ----------------------------------------------------------------
 
+    /** A one-off OBS launch leaves the selected output for future shows untouched. */
+    val inSlidesWindow: Boolean get() = playing?.forObs == true || output.slidesWindow
+
     /** Starts the open presentation from slide [from] (its index), or the first. */
-    fun present(from: Int? = null, rehearse: Boolean = false) {
+    fun present(from: Int? = null, rehearse: Boolean = false, forObs: Boolean = false) {
         val p = open ?: return
         flush()
         val show = CompiledShow(p)
         val start = from?.let { show.at(it) }?.takeIf { p.slides.getOrNull(it.slide)?.hidden == false } ?: show.first ?: return
-        playing = Playing(show, start).also { it.rehearse = rehearse }
+        playing = Playing(show, start, forObs).also { it.rehearse = rehearse }
     }
 
     fun next() {

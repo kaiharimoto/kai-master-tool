@@ -46,6 +46,8 @@ class ProfilePlanTest {
         assertEquals(2, focus.source?.copies)
         assertEquals("2", focus.elements.single { it.name == "Copies" }.plainText)
         assertEquals("Hold it for the second search.", focus.notes)
+        assertTrue(focus.elements.none { it.plainText == focus.notes })
+        assertTrue(ProfileReview.check(p, data).any { "different copy count" in it.message })
         assertEquals("", p.slides.first { it.source?.focus == 8 }.notes)
         assertTrue(ProfileReview.uncovered(p).isEmpty())
         assertEquals("The hand starts with Card 1.", p.slides.last().notes)
@@ -54,6 +56,34 @@ class ProfilePlanTest {
         assertEquals(p, PresentCodec.decode(encoded))
         assertTrue(ProfileReview.check(p, data).any { it.message.startsWith("No speaker") })
         assertEquals(listOf("M" to 1), ProfileReview.uncovered(p.copy(slides = p.slides.map { if (it == focus) it.copy(hidden = true) else it })))
+    }
+
+    @Test fun shorthandIsLocalToTheGuideAndCannotDisguiseAnotherPrint() {
+        val aliases = mapOf("A" to "Card 1", "Card 1" to "Card 3", "b" to "Card 2", "B" to "Card 3")
+        val source = ProfileInputs(deck, guide.copy(cardAliases = aliases), ::card)
+        val pages = GuideProfile.outline(source, "Profile").pages
+        assertEquals(listOf("A", "Card 3"), pages.first { it.title == "Starters" }.points.map { it.title })
+        assertEquals("Card 1", pages.first { it.layout == "card" }.title)
+    }
+
+    @Test fun groupExplanationsAreExactCitedAndUnambiguous() {
+        fun outline(vararg blocks: Block): List<ProfilePage> {
+            val book = guide.copy(chapters = listOf(guide.chapters.single().copy(
+                sections = listOf(GuideBook.Section("s", "My list", blocks.toList())))))
+            return GuideProfile.outline(ProfileInputs(deck, book, ::card), "Deck").pages
+        }
+        val note = Block.Cells(captions = mapOf("Starters" to "Keep [[Card 1]] in hand.", "Side Deck" to "For the mirror."))
+        val pages = outline(note, Block.CardNotes(listOf(ReaderGuide.RoleCard("Card 1", "I want three.", 3))))
+        val group = pages.first { it.title == "Starters" }
+        assertEquals("Keep Card 1 in hand.", group.body)
+        assertEquals("s", group.topic)
+        assertEquals(listOf("c"), group.chapters)
+        assertTrue(group.notes.contains("2 × Card 1"))
+        assertEquals("For the mirror.", pages.first { it.zone == "S" && it.layout == "group" }.body)
+        assertTrue(pages.none { "I want three." in it.body })
+        assertEquals("I want three.", pages.first { it.layout == "card" && it.cards == listOf(1) }.notes)
+        val other = note.copy(captions = mapOf("Starters" to "Discard it."))
+        assertEquals("3 cards", outline(note, other).first { it.title == "Starters" }.body)
     }
 
     @Test fun indexKeepsSeparateJobsForOneCardAndRefusesAmbiguity() {
@@ -156,6 +186,44 @@ class ProfilePlanTest {
         assertTrue(ProfileReview.check(p, missing).any { "cannot pay" in it.message })
     }
 
+    @Test fun pictureDetailsStayInSourceCoordinatesAndSurviveTheTravelCodec() {
+        val crop = listOf(.31f, .24f, .82f, .7f)
+        val page = ProfilePage("picture", "Search", image = "chapter.png", crop = crop, reveal = true)
+        val doc = data.compile(plan(page), "p", 0, mapOf("chapter.png" to "chapter.png"))
+        val s = requireNotNull(PresentCodec.decode(PresentCodec.encode(doc))).slides.single()
+        val base = s.elements.first { it.type == Element.IMAGE }
+        val pair = assertNotNull(PictureDetail.pair(s, base))
+        assertEquals(setOf("chapter.png"), doc.pictureNames())
+        assertEquals(crop, pair.last.crop)
+        val cues = com.kaiharimoto.mastertool.core.present.play.Builds.compile(s)
+        assertEquals(2, cues.count)
+        fun visible(step: Int) = s.elements.filter {
+            it.type == Element.IMAGE && com.kaiharimoto.mastertool.core.present.play.Builds.state(cues, it, step, 1000).visible
+        }
+        assertEquals(listOf(base), visible(0))
+        assertEquals(listOf(pair.last), visible(1))
+        val off = PictureDetail.reframe(s, pair.last.id, emptyList(), false)
+        assertEquals(emptyList(), off.elements.single { it.type == Element.IMAGE }.crop)
+        for (bad in listOf(emptyList(), listOf(.5f, 0f, .2f, 1f), listOf(-1f, 0f, 1f, 1f), listOf(Float.NaN, 0f, 1f, 1f))) {
+            assertFailsWith<IllegalArgumentException> { data.checkPage(page.copy(crop = bad)) }
+        }
+        assertFailsWith<IllegalArgumentException> { data.checkPage(ProfilePage("cover", "No", crop = crop)) }
+    }
+
+    @Test fun resolutionDistinguishesTheEarlierRankFromTheFreshThree() {
+        val round = ProfilePage("resolution", "Returns", total = 12, target = 8, reveal = true)
+        val second = round.copy(total = 14, prior = PriorCannons(12, 8))
+        val talk = data.compile(plan(round, second), "p", 0)
+        val (a, b) = talk.slides
+        assertEquals(listOf(4, 5, 6), a.elements.flatMap { it.cards })
+        assertEquals(listOf(7, 7, 6, 5), b.elements.flatMap { it.cards })
+        fun Slide.returns() = elements.filter { it.name == "Destination" }.map { it.plainText == "Back to Extra Deck" }
+        assertEquals(listOf(true, false, true), a.returns())
+        assertEquals(listOf(false, false, true, true), b.returns())
+        assertEquals(2, CompiledShow(talk).builds.first().count)
+        assertFailsWith<IllegalArgumentException> { data.compile(plan(second.copy(prior = null)), "p", 0) }
+    }
+
     @Test fun secondCannonsNeedsAPriorMatchAndThreeFreshCards() {
         val example = data.example(14, 8, PriorCannons(12, 8))!!
         assertEquals(4, example.returnRank)
@@ -198,6 +266,8 @@ class ProfilePlanTest {
             ProfilePage("sequence", "Choices", points = points),
             ProfilePage("metric", "Price", metric = "20%", cards = listOf(1, 2)),
             ProfilePage("pair", "Any partner", zone = "M", cards = listOf(1, 2, 3)),
+            ProfilePage("resolution", "Returns", total = 12, target = 8),
+            ProfilePage("resolution", "Earlier Rank", total = 14, target = 8, prior = PriorCannons(12, 8)),
             ProfilePage("cannons", "Second", total = 14, target = 8, prior = PriorCannons(12, 8)),
             ProfilePage("card", zone = "S", cards = listOf(2), partner = 3),
             ProfilePage("row", "Hand", cards = listOf(1, 2, 3)),

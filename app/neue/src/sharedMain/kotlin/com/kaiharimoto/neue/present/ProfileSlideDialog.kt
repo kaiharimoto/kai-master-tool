@@ -142,6 +142,7 @@ internal fun ProfileSlideDialog(h: NeueHolders, p: Presentation) {
         var partners by remember { mutableStateOf(names.drop(1).take(1)) }
         var hand by remember { mutableStateOf(5) }
         val first = data.rounds.firstOrNull { it.total == 12 && it.target == 8 } ?: data.rounds.firstOrNull()
+        var destinations by remember { mutableStateOf(false) }
         var round by remember { mutableStateOf(first) }
         var after by remember { mutableStateOf<PriorCannons?>(null) }
         val next = remember(round) {
@@ -176,7 +177,8 @@ internal fun ProfileSlideDialog(h: NeueHolders, p: Presentation) {
             CANNONS -> {
                 val question = after ?: round!!
                 val ex = source.example(question.total, question.target, round.takeIf { after != null })!!
-                ProfilePage("cannons", if (after == null) "Two subtractions" else "A second Cannons",
+                ProfilePage(if (destinations) "resolution" else "cannons",
+                    if (destinations) "Which two come back?" else if (after == null) "Two subtractions" else "A second Cannons",
                     label = "Simultaneous Equation Cannons", target = question.target, total = question.total,
                     prior = round.takeIf { after != null }, reveal = true,
                     notes = "${question.total} across both hands and fields at resolution. Banish two Rank ${ex.rank} Xyz and a Level ${ex.level} Fusion. " +
@@ -197,7 +199,7 @@ internal fun ProfileSlideDialog(h: NeueHolders, p: Presentation) {
         var body by remember(choice) { mutableStateOf(page.body) }
         var cue by remember(page.notes) { mutableStateOf(page.notes) }
         var reveal by remember(choice) { mutableStateOf(page.reveal) }
-        val buildable = page.layout in listOf("cannons", "card", "index", "slot", "side", "sequence") ||
+        val buildable = page.layout in listOf("cannons", "resolution", "card", "index", "slot", "side", "sequence") ||
             page.layout in listOf("group", "row", "totals") && body.isNotBlank()
         val edited = page.copy(title = title.ifBlank { page.title }, body = body, reveal = buildable && reveal, notes = cue, section = "")
         val made = remember(edited, p.webcam) { runCatching { source.make(edited, p.webcam) } }
@@ -255,6 +257,10 @@ internal fun ProfileSlideDialog(h: NeueHolders, p: Presentation) {
                         }
                         CANNONS -> {
                             fun caption(s: PriorCannons) = "${s.total} cards   /   Level or Rank ${s.target}"
+                            Labelled("Show") {
+                                Choice.row(destinations, listOf(false, true), { if (it) "Card movement" else "Equations" },
+                                    { destinations = it })
+                            }
                             Labelled("First resolution") {
                                 Choice.menu(round!!, data.rounds, ::caption, { round = it; after = null }, name = "First resolution")
                             }

@@ -90,6 +90,7 @@ internal fun dismissPresent(h: NeueHolders, esc: Boolean): Boolean {
     if (h.neue.page != Page.PRESENT || h.neue.hasTop || h.overlays.isOpen) return false
     if (present.transferError != null) { present.transferError = null; return true }
     if (present.transfer != null) { present.transfer?.cancel(); return true }
+    if (present.cropping != null) { present.cropping = null; return true }
     if (present.reviewing) { present.reviewing = false; return true }
     if (present.composingProfile) { present.composingProfile = false; return true }
     if (present.takes.confirmDelete != null) { present.takes.confirmDelete = null; return true }
@@ -129,8 +130,23 @@ internal fun PresentOverlay(h: NeueHolders) {
     // would cover on one screen.
     val wasImmersive = remember(pl) { h.neue.immersive }
     androidx.compose.runtime.LaunchedEffect(pl) { wantArt(h, pl.show.presentation) }
-    DisposableEffect(pl, h.present.output.slidesWindow) {
-        if (!h.neue.immersive && !h.present.output.slidesWindow) {
+    // A screen capture should never catch the generic print while an attached picture is decoding.
+    // Prime just the next two visible pages, even when a hidden slide separates them.
+    androidx.compose.runtime.LaunchedEffect(pl, pl.cursor.slide) {
+        val talk = pl.show.presentation
+        val upcoming = talk.slides.asSequence().drop(pl.cursor.slide + 1).filterNot { it.hidden }.take(2)
+        val media = linkedSetOf<String>()
+        for (slide in upcoming) {
+            slide.background?.media?.let { media += it }
+            for (element in slide.elements) {
+                element.media?.let { media += it }
+                element.cards.mapNotNullTo(media) { talk.cardMedia[it] }
+            }
+        }
+        media.take(24).forEach { h.present.bitmap(it) }
+    }
+    DisposableEffect(pl, h.present.inSlidesWindow) {
+        if (!h.neue.immersive && !h.present.inSlidesWindow) {
             h.neue.immersive = true
             h.neue.revealed = Revealed.NONE
         }
@@ -151,4 +167,4 @@ internal fun wantArt(h: NeueHolders, p: com.kaiharimoto.mastertool.core.present.
 
 /** Whether the slides are shown elsewhere and this window is the presenter's console. */
 internal fun consoleShown(h: NeueHolders): Boolean =
-    h.present.output.slidesWindow || (h.present.audience && h.present.screens > 1)
+    h.present.inSlidesWindow || (h.present.audience && h.present.screens > 1)

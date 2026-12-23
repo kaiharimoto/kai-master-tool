@@ -95,7 +95,7 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
     // The console holds the whole window over the page (a pane's ground, §6.9); the slides in it are content.
     Column(Modifier.fillMaxSize().hold().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Label(if (present.output.slidesWindow) "Presenter view · slides in a window" else "Presenter view", quiet = true)
+            Label(if (present.inSlidesWindow) "Presenter view · slides in a window" else "Presenter view", quiet = true)
             Label("Slide ${cursor.slide + 1} of ${show.slides.size} · click ${cursor.step + 1} of ${show.builds[cursor.slide].count}", Modifier.weight(1f))
             // The time spent is the one figure here, in Title (§3); the slide's own times beside it in Label quiet.
             Title("%d:%02d".format(elapsed / 60, elapsed % 60))

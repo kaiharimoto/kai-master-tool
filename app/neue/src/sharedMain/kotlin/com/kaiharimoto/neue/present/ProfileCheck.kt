@@ -3,6 +3,11 @@ package com.kaiharimoto.neue.present
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import com.kaiharimoto.mastertool.core.present.stage.SlideCamera
+import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.neue.platform.Platform
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -115,7 +120,7 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
 
     NuDialog("Presentation check", ::close, width = 760.dp,
         description = "${visible.size} visible slides · ${visible.count { it.notes.isNotBlank() }} with notes · " +
-            if (p.webcam.enabled) "camera on" else "camera off",
+            if (p.webcam.enabled) "camera space reserved" else "no camera space",
         footer = { Action("Done", ::close, primary = true) },
     ) {
         Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
@@ -134,7 +139,7 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
                 }
                 if (matches.isEmpty()) Words("No slides match.", quiet = true)
                 matches.forEach { (i, s) ->
-                    if (!s.section.isNullOrBlank()) Words(s.section.orEmpty(), medium = true)
+                    if (!s.section.isNullOrBlank()) Words(s.section.orEmpty(), Modifier.padding(top = 16.dp, bottom = 4.dp), medium = true)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Action((i + 1).toString().padStart(2, '0'), { move(i) }, toggled = s.id == slide?.id,
                             caption = "Edit slide ${i + 1}")
@@ -151,7 +156,7 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
                     Words("No linked guide on this device. Sync the saved deck and guide to check the sources.")
                 } else {
                     val ref = slide?.source
-                    Words("Slide ${present.slideIndex + 1}    ${slide?.title.orEmpty()}", medium = true)
+                    Words("Slide ${present.slideIndex + 1}    ${slide?.title.orEmpty()}", Modifier.padding(top = 12.dp), medium = true)
                     val linked = ref?.chapters.orEmpty().mapNotNull { source.chapters[it] }
                     if (linked.isEmpty()) Words("No chapter linked to this slide.", quiet = true)
                     for (chapter in linked) {
@@ -169,7 +174,7 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
                     }
                     if (!ref?.credit.isNullOrBlank()) Words(ref.credit, quiet = true)
                     val id = current?.takeIf { it in chapterIds } ?: chapterIds.first()
-                    Words("Player’s guide", medium = true)
+                    Words("Player’s guide", Modifier.padding(top = 20.dp, bottom = 4.dp), medium = true)
                     Choice.menu(id, chapterIds, { source.chapters[it]?.title ?: it }, { current = it }, name = "Chapter")
                     val selected = source.chapters.getValue(id)
                     if (selected.summary.isNotBlank()) Words(selected.summary, quiet = true)
@@ -185,7 +190,7 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
             else -> {
                 val attached = cards.count { p.cardMedia[it]?.let { name -> name !in missing } == true }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Words("Recording", medium = true)
+                    Words("Recording", Modifier.padding(top = 12.dp), medium = true)
                     if (cards.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Words("$attached of ${cards.size} card pictures attached", Modifier.weight(1f))
@@ -200,15 +205,27 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
                         val cited = visible.flatMap { it.source?.chapters.orEmpty() }.distinct().count { it in source.chapters }
                         Words("$cited of $total guide chapters cited", quiet = true)
                     }
-                    Words("Use Slides window as the OBS source. Speaker notes stay in the console.", quiet = true)
+                    if (Platform.os != DesktopOs.ANDROID && visible.isNotEmpty()) {
+                        Words("In OBS, capture Neue Master Tool · Slides. Notes stay in the presenter window.", quiet = true)
+                        val zones = visible.map { SlideCamera.zone(p, it) }.distinct()
+                        val zone = zones.singleOrNull()
+                        if (zone != null) {
+                            Words("Camera on a 1920 × 1080 canvas    ${zone.w.roundToInt()} × ${zone.h.roundToInt()} px    " +
+                                "Left ${zone.x.roundToInt()}    Top ${zone.y.roundToInt()}", quiet = true)
+                        } else if (zones.size > 1) {
+                            Words("The camera area changes during this show. Check the overlay on each slide.")
+                        }
+                        Action("Present for OBS", { close(); present.present(forObs = true) },
+                            Modifier.flushStart(), caption = "From the start with a private presenter window")
+                    }
                 }
-                Words("On another device", medium = true)
+                Words("On another device", Modifier.padding(top = 20.dp, bottom = 4.dp), medium = true)
                 Words(h.sync.presentationStatus(p))
                 Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
                     if (h.sync.on) Action("Sync now", { h.sync.syncNow() }, enabled = !h.sync.running)
                     Action("Export travel copy", { service.travel(p) }, opens = true)
                 }
-                Words("Before presenting", medium = true)
+                Words("Before presenting", Modifier.padding(top = 20.dp, bottom = 4.dp), medium = true)
                 val issues = findings
                 if (issues == null) Working("Checking slides")
                 else if (issues.isEmpty()) Words("No issues found in the automatic checks. Review the strategy and rulings separately.")

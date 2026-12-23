@@ -3535,6 +3535,9 @@ desktop that might be outdated or be outdated by changes we make in the future, 
 
 ### 4o. Present: deck profiles as slides (1.0.70–1.1.13)
 
+The current [Present handbook](PRESENT-PROFILES.md) covers Neue profiles, guide integration,
+private speaker cues, OBS and the portable formats. The original design follows below.
+
 kai: "There's a lot of content creators on YouTube who do deck profiles explaining and presenting their
 deck by using a webcam and a screen recording of their deck list on duelingbook … Present mode should work
 like a slideshow presentation creator that's animated and interactive, as well as the ability to record in

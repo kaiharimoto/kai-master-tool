@@ -27,6 +27,21 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class ProfileArchiveTest {
+    @Test fun activePicturesStayAvailableWhenThePreviewShelfFills() {
+        val cache = SlidePictures(100)
+        val full = androidx.compose.ui.graphics.ImageBitmap(10, 10)
+        val next = androidx.compose.ui.graphics.ImageBitmap(5, 5)
+        cache["a"] = full
+        cache["b"] = next
+        assertEquals(25L, cache.heldPixels)
+        assertTrue(cache["a"] === full)
+        assertEquals(100L, cache.heldPixels)
+        cache["a"] = next
+        assertEquals(25L, cache.heldPixels)
+        assertTrue(cache["b"] === next)
+        assertTrue(cache["missing"] == null)
+    }
+
     private fun picture(color: Int): ByteArray = ByteArrayOutputStream().also { out ->
         val image = BufferedImage(4, 6, BufferedImage.TYPE_INT_RGB)
         image.setRGB(0, 0, color)
@@ -110,6 +125,12 @@ class ProfileArchiveTest {
         assertEquals(plan, extracted.plan)
         assertEquals(artName, extracted.keys()["reading.png"])
         assertEquals(plan, ProfileArchive.read(json).plan)
+        val longPicture = ByteArrayOutputStream().also { out ->
+            ImageIO.write(BufferedImage(8193, 1, BufferedImage.TYPE_INT_RGB), "png", out)
+        }.toByteArray()
+        assertTrue("8192" in assertFails {
+            ProfileArchive.read(archive("profile.json" to json, "artwork/reading.png" to longPicture))
+        }.message.orEmpty())
         assertFails { ProfileArchive.read(archive("profile.json" to json, "artwork/reading.png" to byteArrayOf(0))) }
         assertFails { ProfileArchive.read(archive("profile.json" to json, "artwork/reading.png" to art, "other.txt" to page)) }
     }
