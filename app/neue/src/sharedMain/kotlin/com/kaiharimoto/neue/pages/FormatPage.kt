@@ -5,6 +5,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,12 +22,15 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -198,7 +202,9 @@ fun FormatPage(
         )
     }
 
-    Column(Modifier.fillMaxSize()) {
+    // On a phone the whole page scrolls as one: its head, the webs and the notes alone are taller than one lying down (B81).
+    val page = rememberScrollState()
+    Column(if (phone) Modifier.fillMaxSize().verticalScroll(page) else Modifier.fillMaxSize()) {
         PageHeader(
             numeral = 4,
             title = "Format",
@@ -370,36 +376,54 @@ private fun WebBody(
         val list = decks
         when {
             list == null -> Unit
-            view == WebView.MATCHUPS -> MatchupTable(webs, web, list, state, neue, Modifier.fillMaxSize().padding(horizontal = gutter))
-            view == WebView.EVENT -> EventTable(web, list, state, neue, webs, Modifier.fillMaxSize().padding(horizontal = gutter))
+            view == WebView.MATCHUPS -> MatchupTable(webs, web, list, state, neue, Modifier.fillMaxSize().padding(horizontal = gutter), scrolls = !phone)
+            view == WebView.EVENT -> EventTable(web, list, state, neue, webs, Modifier.fillMaxSize().padding(horizontal = gutter), scrolls = !phone)
             list.isEmpty() -> EmptyState(
                 "No decks in this web yet.",
                 "Import the decks you expect to face, or copy yours in from the library. Each is a deck of its own, editable in the builder.",
             )
-            else -> Box(Modifier.fillMaxSize()) {
-                val grid = rememberLazyGridState()
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(if (phone) 160.dp else 208.dp),
-                    state = grid,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = gutter),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(list, key = { it.entry.id }) { stored ->
-                        val entry = web.entry(stored.entry.id) ?: WebEntry(stored.entry.id)
-                        FieldTile(
-                            stored = stored,
-                            entry = entry,
-                            state = state,
-                            neue = neue,
-                            current = stored.entry.id == state.deckId,
-                            onOpen = { onOpenDeck(stored.entry.id) },
-                            onStar = { webs.star(web.id, stored.entry.id, !entry.mine) },
-                            onMenu = { at -> tileMenu(web, stored, entry, at, webs, neue, onOpenDeck, onRemove) },
-                        )
+            else -> {
+                val tile: @Composable (StoredDeck) -> Unit = { stored ->
+                    val entry = web.entry(stored.entry.id) ?: WebEntry(stored.entry.id)
+                    FieldTile(
+                        stored = stored,
+                        entry = entry,
+                        state = state,
+                        neue = neue,
+                        current = stored.entry.id == state.deckId,
+                        onOpen = { onOpenDeck(stored.entry.id) },
+                        onStar = { webs.star(web.id, stored.entry.id, !entry.mine) },
+                        onMenu = { at -> tileMenu(web, stored, entry, at, webs, neue, onOpenDeck, onRemove) },
+                    )
+                }
+                if (phone) {
+                    // Whole, in the page that scrolls: a list of its own in it would have no height to scroll in.
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = gutter)) {
+                        val wide = ((maxWidth + TILES) / (160.dp + TILES)).toInt().coerceAtLeast(1)
+                        Column(verticalArrangement = Arrangement.spacedBy(TILES)) {
+                            list.chunked(wide).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(TILES)) {
+                                    row.forEach { stored -> key(stored.entry.id) { Box(Modifier.weight(1f)) { tile(stored) } } }
+                                    repeat(wide - row.size) { Box(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Box(Modifier.fillMaxSize()) {
+                        val grid = rememberLazyGridState()
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(208.dp),
+                            state = grid,
+                            modifier = Modifier.fillMaxSize().padding(horizontal = gutter),
+                            horizontalArrangement = Arrangement.spacedBy(TILES),
+                            verticalArrangement = Arrangement.spacedBy(TILES),
+                        ) {
+                            items(list, key = { it.entry.id }) { tile(it) }
+                        }
+                        ScrollbarFor(grid)
                     }
                 }
-                ScrollbarFor(grid)
             }
         }
     }
@@ -443,6 +467,9 @@ private fun tileMenu(
 
 /** What the web's page shows under its notes: the decks, or how yours side against them. */
 private enum class WebView(val title: String) { FIELD("The field"), EVENT("The event"), MATCHUPS("Matchups") }
+
+/** Between two tiles of the field. */
+private val TILES = 10.dp
 
 /** The shares offered for a deck, in percent of the field. */
 private val SHARES = listOf(5, 10, 15, 20, 25, 30, 35, 40, 50)
