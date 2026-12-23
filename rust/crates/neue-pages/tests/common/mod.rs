@@ -13,6 +13,7 @@ pub mod gestures;
 pub mod hands;
 pub mod present;
 pub mod shootout;
+pub mod sweep;
 pub mod table;
 pub mod window;
 

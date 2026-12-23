@@ -95,10 +95,9 @@ pub(super) fn open(app: &mut App) {
     let deck = p.deck.clone().unwrap_or_else(DeckSnapshot::new);
     let book = service::book(app, deck.deck_id.as_deref());
     let cards = service::cards(app, deck.distinct());
-    let main = deck.distinct().into_iter().filter(|id| deck.main.contains(id)).collect::<Vec<_>>();
     let mut profile = Profile {
-        base: main.first().copied().unwrap_or(0),
-        partners: main.iter().skip(1).take(1).copied().collect(),
+        base: 0,
+        partners: Vec::new(),
         p,
         deck,
         book,
@@ -119,7 +118,7 @@ pub(super) fn open(app: &mut App) {
         address: String::new(),
         out: Vec::new(),
         into: Vec::new(),
-        points: vec![ProfilePoint::new(""), ProfilePoint::new("")],
+        points: Vec::new(),
         title: String::new(),
         body: None,
         cue: None,
@@ -242,11 +241,23 @@ impl Profile {
             kinds.push((CHAPTER, chapters));
         }
         kinds.push((LINK, vec![ProfilePage { title: "Read the guide".into(), ..ProfilePage::new("link") }]));
-        self.round = rounds.iter().find(|round| **round == (12, 8)).or(rounds.first()).copied();
-        self.target = self.round.map_or(8, |(_, target)| target);
         (self.pages, self.rounds, self.slots) = (kinds, rounds, slots);
-        self.follow_round();
+        self.begin();
         Ok(())
+    }
+
+    /// Every choice as each kind of slide begins with it.
+    fn begin(&mut self) {
+        let main = once(&self.deck.main);
+        self.base = main.first().copied().unwrap_or(0);
+        self.partners = main.into_iter().skip(1).take(1).collect();
+        self.round = self.rounds.iter().find(|round| **round == (12, 8)).or(self.rounds.first()).copied();
+        self.target = self.round.map_or(8, |(_, target)| target);
+        (self.page, self.slot, self.comparison, self.hand, self.destinations) = (0, 0, 0, 5, false);
+        (self.out, self.into, self.address) = (Vec::new(), Vec::new(), String::new());
+        self.points = vec![ProfilePoint::new(""), ProfilePoint::new("")];
+        self.follow_round();
+        self.turned();
     }
 
     /// What a second resolution may be, for the first one chosen: those against the same Level first.
@@ -401,6 +412,16 @@ impl Profile {
         (self.body, self.cue, self.reveal) = (None, None, None);
     }
 
+    /// Something of the page chosen. Notes that say another thing for it take the place of those written.
+    fn choose(&mut self, put: impl FnOnce(&mut Self)) {
+        let notes = |profile: &Self| profile.chosen().map(|page| page.notes).ok();
+        let before = notes(self);
+        put(self);
+        if self.cue.is_some() && notes(self) != before {
+            self.cue = None;
+        }
+    }
+
     // ---- what each kind asks
 
     /// One of `all`, each by its words.
@@ -414,7 +435,7 @@ impl Profile {
         let put = Rc::new(put);
         let one = |value: &T| {
             let (put, own) = (Rc::clone(&put), value.clone());
-            let deed = kept.does(move |profile: &mut Self| put(profile, &own));
+            let deed = kept.does(move |profile: &mut Self| profile.choose(|profile| put(profile, &own)));
             Choice { label: words(value), chosen: Some(value) == now, deed: Rc::new(deed) }
         };
         form.menu(name, all.iter().map(one).collect())
@@ -441,20 +462,26 @@ impl Profile {
             });
             let mut line = vec![(menu, Wide::Rest)];
             if self.partners.len() > 1 {
-                let gone = form.word("Remove", kept.does(move |profile: &mut Self| _ = profile.partners.remove(i)));
+                let gone = form.word(
+                    "Remove",
+                    kept.does(move |profile: &mut Self| profile.choose(|profile| _ = profile.partners.remove(i))),
+                );
                 line.push((Hold::Flow(vec![gone]), Wide::Own));
             }
             holds.push(Hold::Along(line));
         }
         let other = main.iter().find(|id| **id != self.base && !self.partners.contains(id)).copied();
         if let Some(other) = other.filter(|_| self.partners.len() < PARTNERS) {
-            let add = form.word("Add partner", kept.does(move |profile: &mut Self| profile.partners.push(other)));
+            let add = form.word(
+                "Add partner",
+                kept.does(move |profile: &mut Self| profile.choose(|profile| profile.partners.push(other))),
+            );
             holds.push(Hold::Flow(vec![add]));
         }
         form.part("With any of", None, holds);
         if self.deck.main.len() >= 6 {
             let one = |hand: i32| {
-                let deed = kept.does(move |profile: &mut Self| profile.hand = hand);
+                let deed = kept.does(move |profile: &mut Self| profile.choose(|profile| profile.hand = hand));
                 Choice { label: hand.to_string(), chosen: self.hand == hand, deed: Rc::new(deed) }
             };
             let seen = form.one(vec![one(5), one(6)]);
@@ -464,7 +491,7 @@ impl Profile {
 
     fn cannons(&self, form: &mut Form, kept: &Kept<Self>) {
         let one = |on: bool, label: &str| {
-            let deed = kept.does(move |profile: &mut Self| profile.destinations = on);
+            let deed = kept.does(move |profile: &mut Self| profile.choose(|profile| profile.destinations = on));
             Choice { label: label.to_string(), chosen: self.destinations == on, deed: Rc::new(deed) }
         };
         let ways = form.one(vec![one(false, "Equations"), one(true, "Card movement")]);
@@ -492,7 +519,9 @@ impl Profile {
         let all: Vec<usize> = (0..self.slots.len()).collect();
         let name = |at: &usize| self.name(self.slots[*at].0);
         let card = Self::menu((form, kept), "Extra Deck card", (&all, Some(&self.slot)), name, |profile, at| {
-            (profile.slot, profile.comparison) = (*at, 0);
+            if profile.slot != *at {
+                (profile.slot, profile.comparison) = (*at, 0);
+            }
         });
         form.part("Extra Deck card", None, vec![card]);
         let rounds = self.slots.get(self.slot).map_or(&[][..], |(_, rounds)| rounds);
@@ -610,8 +639,10 @@ impl Profile {
                     }
                 };
                 let menu = Self::menu((form, kept), "Source", (&all, Some(&self.page)), name, |profile, at| {
-                    profile.page = *at;
-                    profile.turned();
+                    if profile.page != *at {
+                        profile.page = *at;
+                        profile.turned();
+                    }
                 });
                 form.part(if kind == CHAPTER { "Chapter" } else { "From the deck" }, None, vec![menu]);
             }
@@ -642,8 +673,10 @@ impl Asks for Profile {
         let all: Vec<usize> = (0..self.pages.len()).collect();
         let name = |at: &usize| self.pages[*at].0.to_string();
         let kinds = Self::menu((&mut form, kept), "Profile slide", (&all, Some(&self.kind)), name, |profile, at| {
-            (profile.kind, profile.page) = (*at, 0);
-            profile.turned();
+            if profile.kind != *at {
+                profile.kind = *at;
+                profile.begin();
+            }
         });
         form.part("Show", None, vec![kinds]);
         self.asks(&mut form, kept);
