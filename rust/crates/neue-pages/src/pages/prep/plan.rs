@@ -49,6 +49,8 @@ const OUT: &str = "prep:foe:out:";
 const TIERS: [&str; 4] = ["1 \u{b7} Locals", "2 \u{b7} Regional", "3 \u{b7} YCS", "4 \u{b7} Worlds"];
 const METHODS: [(&str, &str); 3] =
     [(DECKLIST_PAPER, "Paper"), (DECKLIST_NEURON, "NEURON"), (DECKLIST_ONLINE, "Online")];
+/// Beside a date that is none.
+const NO_DATE: &str = "not a date: write it as 2027-01-31";
 /// Practising is worth naming from half a point of the range on.
 const WORTH: f64 = 0.5;
 
@@ -293,6 +295,8 @@ pub(super) fn adds(name: &str) -> bool {
 fn form(sheet: &Sheet<'_>) -> Node {
     let (kit, e) = (sheet.kit, sheet.event);
     let days = prep_plan::days_between(Some(&sheet.today), Some(&e.date)).map(prep_plan::days_words);
+    // What follows a date is not read, and so was never said: "2027-01-062027-01-23" counted down to the sixth.
+    let dated = kotlin::is_blank(&e.date) || (days.is_some() && kotlin::trim(&e.date).len() <= 10);
     let menu = |value: &str, name: &str, what: &str| {
         let press = Press::new(name).caption(format!("Choose the {what}"));
         let says = Modifier::Describes(what.to_string());
@@ -315,7 +319,7 @@ fn form(sheet: &Sheet<'_>) -> Node {
     let mut lines = vec![
         sheet.head("Event", None),
         sheet.field(NAME, "Regional, YCS, locals\u{2026}"),
-        sheet.head("Date", Some(days.as_deref().unwrap_or("yyyy-mm-dd"))),
+        sheet.head("Date", Some(if dated { days.as_deref().unwrap_or("yyyy-mm-dd") } else { NO_DATE })),
         sheet.field(DATE, "2026-10-17"),
         sheet.head("Tier", Some("Konami's")),
         sheet.sideways("scroll:prep:tier", sheet.choice(tier, &TIERS, TIER)),

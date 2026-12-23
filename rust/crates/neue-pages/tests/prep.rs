@@ -1786,3 +1786,30 @@ fn a_decklist_of_a_deck_that_is_not_legal_says_so_where_it_is_printed() {
     let note = window.hands.app.notes.said().map(|n| n.words().to_string());
     assert_eq!(note.as_deref(), Some("This decklist is of a deck that is not legal on the day"));
 }
+
+#[test]
+fn a_new_event_has_a_field_of_its_own() {
+    let mut window = on_no_field();
+    window.click("prep:in:foe");
+    typed(&mut window, "Made-up Herons");
+    window.key("enter");
+    let first = event(&window);
+    assert!(first.web_id.is_some());
+    window.click("prep:new");
+    assert_eq!(event(&window).web_id, None, "not on the first event's");
+    window.click("prep:in:foe");
+    typed(&mut window, "Made-up Lanterns");
+    window.key("enter");
+    assert_eq!(field_of(&window), [("Made-up Lanterns".to_string(), None)]);
+    window.click(&format!("prep:event:{}", first.id));
+    assert_eq!(field_of(&window), [("Made-up Herons".to_string(), None)], "and the first is as it was");
+}
+
+#[test]
+fn a_date_that_is_none_is_said() {
+    let mut window = on_no_field();
+    for (date, said) in [("2027-01-062027-01-23", true), ("next week", true), ("2027-01-23", false), ("", false)] {
+        write(&mut window, "prep:in:date", date);
+        assert_eq!(window.mentions("not a date"), said, "{date:?}");
+    }
+}

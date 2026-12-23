@@ -13,7 +13,8 @@ matchup is going."
    event never learn from it.
 
 Walked in Neue 1.3.0 for Linux by me, with two copies on one machine joined through its network, from the code to the end of
-one game. Then one game at one screen, to its end. No stranger has walked it.
+one game. Then one game at one screen, to its end.
+A stranger, an agent that saw only the two windows, then played a friend on the Rust version of this branch.
 
 | | Steps |
 | --- | --- |
@@ -37,6 +38,27 @@ It connected the first time. The code is short, can be read aloud, and is taken 
 | I | At a table for two devices nobody draws for the turn. At one screen the card is drawn for you. Nothing says which it is | Slows them |
 | K | **When the host leaves, the other player is not told.** Their table still says Online. They learn it from "Not connected to the table" when they next press a card | Slows them |
 | J | With B, the end reads "Player 1 conceded: Player 1 wins the duel" | Small |
+
+### The stranger, in Rust
+
+| | Actions, both players | |
+| --- | --- | --- |
+| Open a table, join it, and throw for who goes first | 16 | **No wrong turn.** "Told me exactly what to do" |
+| Two turns, a move taken back, and giving up | 15 | |
+| The second game | **26**, and "I would have given up" | Eleven at the shortest, to the new deal |
+| Ending it | 2 | The friend is told nothing |
+
+So the way in holds up. What comes after it does not. New from this walk:
+
+- **The friend types the old code again, presses Join, and nothing happens.** The window closes as if it had worked.
+- The friend is told to "Join again with the same code", but a table opened again has a new one.
+- **A take-back is asked for before it is known to be possible.** The other player is asked, says yes, and only then the app says "The
+  last move is not theirs to take back". The one who asked is told nothing. The word should be quiet until the last move is theirs,
+  and the question should name the move.
+- After a mid-game leave the friend's table still says Online, with the other's turn running.
+- Clicking your own Deck, as one does to draw, lays it open. A click there in the Draw Phase should draw.
+- Concede stands beside Leave the table, and neither asks first.
+- The code's `C000` cannot be read aloud: nought or the letter?
 
 ### At one screen
 

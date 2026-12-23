@@ -2,8 +2,8 @@
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
-- **Done:** four strangers, one at a time: practising on 1.3.0, the redesigned test hand, preparing on 1.3.0, then both redesigns
-  together. **The test hand and the event's field have held up.** Findings in `docs/usability/`.
+- **Done:** five strangers, one at a time: practising on 1.3.0, the redesigned test hand, preparing on 1.3.0, both redesigns
+  together, then a duel with a friend. **The test hand and the event's field have held up.** Findings in `docs/usability/`.
 - **Built in Rust, on this branch:** New duel asks who you play; New, Previous and Next hand; a card's menu stays under the
   pointer; two players told apart by name; the deck stays still while siding; Shootout's answers whole on a phone; an event's
   field typed on Plan; Siding lists that field; the Decklist page says when a deck is not legal; rounds logged or removed can
@@ -11,8 +11,9 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. No
   newcomer has followed either yet. They go out with the rewrite, not before: 1.3.0 does not work this way.
 - **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
-- **Next:** a stranger on the duel with a friend, who is also given the small mends no stranger has seen; a newcomer following each
-  guide. A match between two devices is agreed with the lead as a slice of its own, after the rewrite.
+- **Next:** a newcomer following each guide; the take-back asked for only when it can be given, and Join that says when a code
+  is old (both small, in `pages/duel/net.rs` and `online.rs`); improvement pair B's shared opponent, when it is built. A match
+  between two devices is agreed with the lead as a slice of its own, after the rewrite.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
   Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`
@@ -52,3 +53,6 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
     (`PracticePlan`, the name falls back to the key). In both; mended here in Rust.
 12. **Rust only: nothing in a field can be selected.** Ctrl A and a double-click do nothing, so a value is cleared only by holding
     Backspace. In Kotlin Ctrl A selects.
+13. **Joining with an old code closes New duel and says nothing** (Rust, seen by the fifth stranger; not tried in Kotlin).
+14. **The caption "Edit" stays where a field was** after the page has moved, over other words: the rounds' results on Prep's day,
+    and the note at a networked table. Seen by three strangers, in both.
