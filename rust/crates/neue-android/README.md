@@ -97,7 +97,9 @@ Back to the system; and the app opened afresh on the deck it saved. Every step i
 R5.2's steps follow (`walk.sh <apk> <folder> <codes.png> <main> <extra> <side>`): a request to the pool's host through the
 platform verifier, said with its status; Import's file and picture entries each reaching the system's document picker;
 a deck file and a picture of several codes handed in by the path the picker's answer takes (`--es neue.document`,
-`--es neue.picture`: the picker itself is the system's and cannot be driven reliably), each opened with its counts; the
+`--es neue.picture`: the picker itself is the system's and cannot be driven reliably), each opened with its counts;
+the deck's code copied from Export and brought back by Paste a deck, and words pasted into the search and the deck's name by a
+keyboard's Ctrl V, all through Android's clipboard; the
 camera taken away, asked for by the scanner and granted on the system's dialog, frames analysed, Back with nothing read;
 the export written (`--es neue.export`) and the share sheet reached (`--es neue.share`); then a Rust panic, a Java
 exception and a native crash (`--es neue.crash rust|java|native`), each shown on the next launch, Share and Continue

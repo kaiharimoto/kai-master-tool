@@ -423,6 +423,78 @@ if wait_total 3 10; then pass "the builder holds the file's 3 cards"; else fail 
 sleep 2
 shot 13-document
 
+# 11b. Copy and paste, which go through Android's own clipboard: the deck's code copied from Export, another deck opened,
+# and the code brought back by Import's Paste a deck, its cards counted. Then words that are no deck pasted into the pool's
+# search, and into the deck's name, by a keyboard's Ctrl V: a finger on a button takes the keys from a field first, so a
+# finger pastes there with the soft keyboard's own paste, which is not the app's. The app copies nothing but decks, so the
+# words are the text list of a deck whose one card is not in the pool: no list of cards the app knows, its first line is
+# what is pasted.
+open_export() {
+  if [ -n "$(centre action:export)" ]; then
+    tap_name action:export
+  else
+    more export
+  fi
+  sleep 2
+}
+# Export's row <name>, and what it said of the copy: how many characters are on the clipboard, in `copied`.
+copy_as() {
+  local n
+  copied=""
+  open_export
+  n=$(count NeueAsk)
+  tap_name "menu:export:$1" || return 1
+  cexpect "$n" NeueAsk 'copied: [1-9][0-9]* characters' 15 "$2"
+  copied=$(cafter "$n" NeueAsk | sed -n 's/.*copied: \([0-9]*\) characters.*/\1/p' | tail -1)
+}
+printf '#main\n900999999\n#extra\n!side\n' > "$out/walk-unknown.ydk"
+into_files "$out/walk-unknown.ydk" walk-unknown.ydk
+other_deck() {
+  local n
+  n=$(count NeueAsk)
+  adb shell am start -W $carrying -n "$activity" --es neue.document walk-unknown.ydk > /dev/null 2>&1
+  cexpect "$n" NeueAsk 'document: .* main 1 extra 0 side 0' 20 "another deck opened, of one card"
+  wait_total 1 10 || fail "the builder holds $(total) cards, not 1"
+  sleep 2
+}
+ctrl_v() { adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_V; }
+copy_as ydke "the deck's code copied from Export"
+other_deck
+open_import
+shot 13b-import-menu
+n=$(count NeueAsk)
+tap_name menu:import:paste
+cexpect "$n" NeueAsk "pasted: ${copied:-none} characters .*main 3 extra 0 side 0" 15 "Import's Paste a deck read what was copied, all of it"
+if wait_total 3 10; then pass "the pasted deck holds the 3 cards that were copied"; else fail "the pasted deck holds $(total) cards, not the 3 copied"; fi
+sleep 2
+shot 13c-pasted
+other_deck
+copy_as text "a text list copied from Export"
+n=$(count NeueIme)
+tap_name field:search
+cexpect "$n" NeueIme 'keyboard asked for: Search' 10 "the search has the keys"
+sleep 2
+n=$(count NeueAsk)
+f=$(count NeueFrame)
+ctrl_v
+cexpect "$n" NeueAsk "pasted: ${copied:-none} characters" 15 "Ctrl V in the search read what was copied"
+cexpect "$f" NeueFrame 'query ".*Main Deck \(1\)"' 15 "its first line is in the search"
+if [ "$(total)" = 1 ]; then pass "and the deck is as it was"; else fail "words pasted in the search changed the deck: $(total) cards"; fi
+sleep 1
+shot 13d-pasted-words
+# The keyboard's own Back puts it away, and the search lets go.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+tap_name action:name
+sleep 2
+n=$(count NeueAsk)
+ctrl_v
+cexpect "$n" NeueAsk "pasted: ${copied:-none} characters in the field" 15 "Ctrl V in the deck's name read what was copied"
+sleep 2
+shot 13e-pasted-name
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+
 # 12. One picture holding every part of a split deck's code, drawn by another encoder, decoded by ZXing's multi reader
 # and opened as that deck.
 if [ -n "$codes" ] && [ -f "$codes" ]; then

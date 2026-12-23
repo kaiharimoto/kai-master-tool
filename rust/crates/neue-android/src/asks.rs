@@ -250,6 +250,7 @@ impl Asks {
                 host.invalidate();
             }
             Answer::Ended { ask: what::PASTE_WORDS, outcome: outcome::DONE, text, .. } => {
+                say(ASK, &format!("pasted: {} characters in the field", text.chars().count()));
                 if let Some(line) = text.lines().map(neue_core::kotlin::trim).find(|line| !line.is_empty()) {
                     host.dispatch(neue_pages::desk::Input::Typed(line));
                 }

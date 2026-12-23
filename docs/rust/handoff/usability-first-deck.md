@@ -10,14 +10,16 @@ desktop. The ninth tried pair B's `Decks…`: 2 clicks to another deck.
 
 **Next.**
 - The phone's guide, once R7.11 has redone the phone's builder: its rows still change.
-- A walk on the emulator: Copy, Paste a deck and pasting words go through Java now (`asks.rs`, `NeueActivity.java`) and have never run.
+- The walk on the emulator again: it passed at 8ba130bb without a copy or a paste in it. `walk.sh` step 11b now does both (Copy the
+  code, Paste a deck, words by Ctrl V in the search and in the name), and has not run yet. A finger cannot paste words with the app's
+  own buttons: touching one takes the keys from the field. The soft keyboard's paste does it, without the app's Java.
 - When `Decks…` is merged, the guide's "Find it again" says so.
 
 **Checks.** neue-pages and neue-host were being run whole when this was written. **These fail on purpose, do not mend them**:
 `tests/frame.rs`, two tests, shots `phone-menu` (New deck, Import and Export come first, and what each page is for) and `rail` and
 `rail-dark` (the index says what each page is for) and `phone-lying` (its tabs have names), and `tests/settings_shots.rs`, one test, shots
 `start…` (the setup's words, and where Next stands). neue-android: clippy for x86_64 is clean, before the last three commits, which do not
-touch it. No APK was built here: Gradle could not find `rustls-platform-verifier`'s Java part. The two new Java methods compile against
+touch it. The lead's run built the APK; none was built here: Gradle could not find `rustls-platform-verifier`'s Java part. The two new Java methods compile against
 Android 36 by themselves. Not run: Kotlin, parity.
 
 **How to run it here.** `Xvfb`, `openbox`, `xdotool`, `libxkbcommon-x11-0`; make `~/.local/share` first (bug 4).

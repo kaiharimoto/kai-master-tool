@@ -291,3 +291,27 @@ fn a_phone_lying_down_names_its_pages() {
         assert!(window.says(name), "{name}: {:?}", window.said());
     }
 }
+
+/// The Android walk's words (`neue-android/walk.sh`, 11b): the text list of a deck whose one card the pool does not have
+/// is no deck to paste, so with the keys in the search its first line goes there, and into the name while that is written.
+#[test]
+fn the_list_of_a_deck_nobody_knows_is_pasted_as_words() {
+    let mut window = desk();
+    let file = "#main\n900999999\n#extra\n!side\n";
+    imports::document(&mut window.hands.app, "walk-unknown.ydk", file);
+    window.settled();
+    assert_eq!(window.hands.app.builder.deck.total_cards(), 1);
+    let builder = neue_pages::deck_files::Which::Builder;
+    neue_pages::deck_files::export(&mut window.hands.app, &builder, neue_pages::deck_files::Format::Text);
+    let asked = window.asked();
+    let [Ask::Copy { text, .. }] = asked.as_slice() else { panic!("{asked:?}") };
+    window.click(SEARCH);
+    ctrl(&mut window, "v");
+    assert_eq!(window.asked(), [Ask::PasteDeck]);
+    imports::pasted(&mut window.hands.app, text);
+    assert_eq!(query(&window), "Main Deck (1)");
+    assert_eq!(window.hands.app.builder.deck.total_cards(), 1, "the deck is as it was");
+    window.click("action:name");
+    ctrl(&mut window, "v");
+    assert_eq!(window.asked(), [Ask::PasteWords]);
+}
