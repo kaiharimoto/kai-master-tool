@@ -41,8 +41,18 @@ impl Room {
         let folder = DataRoot::scratch().expect("a folder");
         let traces = Traces::new(folder.root().clone(), Arc::new(Ticking(Mutex::new(1000))));
         let connection = kotlinx::decode(r#"{"id":"c-1","provider":"anthropic","model":"scripted"}"#, &SESSION_JSON);
-        let names =
-            ["calculate", "card_info", "rulings", "edit_deck", "web_search", "duel_state", "duel_act", "brain_read"];
+        let names = [
+            "calculate",
+            "card_info",
+            "rulings",
+            "edit_deck",
+            "web_search",
+            "duel_state",
+            "duel_act",
+            "brain_read",
+            "context_status",
+            "search_cards",
+        ];
         Self {
             _folder: folder,
             traces,
@@ -67,9 +77,15 @@ impl Room {
                 "odd" => return Err(Thrown { message: None, kind: "Made".to_string() }),
                 "gone" | "ref-1" => "no such entry",
                 id if id.starts_with("ref-") => "Its text.",
-                _ => "0.34",
+                _ => match call.name.as_str() {
+                    "rulings" => "In 50% of them",
+                    "search_cards" => &"word ".repeat(2_000),
+                    _ => "34",
+                },
             };
-            Ok(ToolResult::new(&call.id, &call.name, said))
+            let mut result = ToolResult::new(&call.id, &call.name, said);
+            result.is_error = call.name == "rulings";
+            Ok(result)
         }));
         what(&mut Helper {
             session: "made-up-talk",
@@ -126,6 +142,7 @@ fn a_big_reading_job_comes_back_as_its_report() {
     assert!(refused.is_error && refused.content == "A helper can only look; edit_deck is not one of its tools.");
     let trace = room.traces.recent();
     assert_eq!((trace.len(), trace[0].mode.as_str(), trace[0].session.as_str()), (1, "delegate", "made-up-talk"));
+    assert_eq!((trace[0].rounds.len(), trace[0].tools.len()), (3, 2));
     // With the outside off it has no web, its own nor the provider's.
     room.prefs.tiers.outward = "off".to_string();
     room.with(vec![answer("x")], job).expect("a report");
@@ -160,7 +177,8 @@ fn an_advisor_is_given_what_it_is_to_read_and_nothing_of_the_conversation() {
     assert!(brief.contains("- Replay 12: a replay is not given to an advisor;") && brief.contains("Its text."));
     assert!(brief.contains("the assistant in the person's conversation"));
     assert!(asked[0].system.contains("## Your role: advisor") && asked[0].effort == "high" && asked[0].server_web);
-    assert!(!offered(&asked[0]).contains(&"edit_deck"));
+    let open = offered(&asked[0]);
+    assert!(!open.contains(&"edit_deck") && !open.contains(&"context_status"), "{open:?}");
     assert_eq!(room.ran(), ["card_info", "brain_read", "brain_read", "brain_read", "card_info"]);
     let calls = room.ran.lock().expect("ran").clone();
     assert!(format!("{:?}", calls[1].input).contains("made-up-deck"), "{:?}", calls[1]);
@@ -191,16 +209,16 @@ const CLAIMS: &str = r#"{"claims":[{"claim":"it is seen in 34% of hands","verdic
 fn an_answers_claims_are_held_to_what_was_looked_up() {
     let room = Room::new();
     let index = cards();
-    let rounds = vec![uses("calculate"), uses("duel_state"), uses("web_search"), answer(CLAIMS)];
+    let rounds = vec![uses("calculate"), uses("rulings"), uses("duel_state"), uses("web_search"), answer(CLAIMS)];
     let checked = room.with(rounds, |h| h.check(REPLY, &index, false)).expect("not stopped");
     let verdicts: Vec<Verdict> = checked.claims.iter().map(|c| c.verdict).collect();
     assert_eq!(verdicts, [Verdict::Ok, Verdict::Unsure, Verdict::Wrong], "nothing computed the second");
-    assert!(checked.complete && checked.spent.input == 40, "{checked:?}");
+    assert!(checked.complete && checked.spent.input == 50, "{checked:?}");
     let asked = room.asked();
     assert_eq!((asked[0].system.as_str(), asked[0].effort.as_str()), (fact_check::CHECKER, "low"));
-    assert!(!asked[0].server_web && offered(&asked[0]) == ["calculate", "card_info", "rulings"]);
+    assert!(!asked[0].server_web && offered(&asked[0]) == ["calculate", "card_info", "rulings", "search_cards"]);
     assert!(asked[0].history[0].text().contains("- Pond Newt: Draw 1 card."));
-    assert_eq!(room.ran(), ["calculate"], "a look-up it was not given is refused");
+    assert_eq!(room.ran(), ["calculate", "rulings"], "a look-up it was not given is refused");
     // At the table it reads the table too, by the coach's own instructions.
     let table = room.with(vec![uses("duel_state"), answer("Not a word of JSON")], |h| h.check(REPLY, &index, true));
     let table = table.expect("not stopped");
@@ -218,6 +236,19 @@ fn an_answers_claims_are_held_to_what_was_looked_up() {
     let fails = || BackendEvent::Failed { message: "No.".to_string(), auth: false, retryable: false };
     let none = room.with(vec![says(fails)], |h| h.check(REPLY, &index, false)).expect("not stopped");
     assert_eq!(none, Checked { claims: Vec::new(), spent: Usage::default(), complete: true });
+}
+
+/// A long reading job is kept within the model's window: the oldest of what it read goes first.
+#[test]
+fn a_helper_reads_within_its_window() {
+    let mut room = Room::new();
+    room.connection.window = Some(8_000);
+    let rounds = (0..6).map(|_| uses("search_cards")).chain([answer("Read.")]).collect();
+    assert_eq!(room.with(rounds, |h| h.delegate(AI, "Read", 9)), Some(Ok("Read.".to_string())));
+    let asked = room.asked();
+    let read = asked[6].history.iter().flat_map(ChatTurn::tool_results).map(|r| r.content.len());
+    let read: Vec<usize> = read.collect();
+    assert!(read.len() == 6 && read[0] < 1_000 && read[5] == 10_000, "{read:?}");
 }
 
 #[test]
