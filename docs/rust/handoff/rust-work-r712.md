@@ -46,9 +46,43 @@ The brief: `docs/harness/briefs/r77b.md`. Reviewer A. R7.12 ends at `af069df14`;
 2. The holder: `files.rs`, `holder.rs`, `module_data.rs`. Written 400 ms after the last edit on a thread, and before the app
    closes or leaves a phone's screen.
 
-**To do**: 3 the page and the editor, 4 the show, 5 out of the app, then the pins, the planted mistakes and the report.
+3. The page and the editor: `src/pages/present/` (`editor`, `canvas`, `sorter`, `props/`, the dialogs over `asked.rs` and
+   `form.rs`), `src/present/actions.rs`, `marks.rs`.
+4. The show: `src/present/show.rs`, `stand.rs`, `paint/show.rs`, `src/pages/present/show.rs`, `console.rs`; the slides' own
+   window is `neue-app/src/beside.rs`.
+5. Out of the app: `out.rs`, `offline/`, `archive.rs`, `service.rs`, `export.rs`, `review.rs`, `reasons.rs`.
+
+**The proof**: twenty-six windows against the studio's (`fixtures/ui/present/shots.json`, `tests/present_shots.rs`), presses in
+`present_page.rs`, `present_show.rs` and `present_out.rs`, 28 Kotlin files pinned in `neue-lanes/tests/present_page_pins.rs`.
+The PDF of the studio's talk has Kotlin's eleven pages at Kotlin's size, and the same pictures.
+
+**The shell got**: `App.{time, screens, beside_changed, taking, shut}`, `Page::{fills, pointer, beside, beside_drawn,
+beside_input, beside_closed, leaves}`, `Shell::{wears, beside, lay_out_beside, beside_input}`, `Ask::ChooseTalk`,
+`Opens::Talk`. A page with nothing of its own to say leaves them alone.
+
+**Not here, and a press says so**: a take and what is recorded, Build with Ai and Restyle, the player's guide opened at a
+chapter, sync's word on another device.
 
 **Decided**
+- A show's moves are timed from the press. Kotlin times them from the last frame drawn (below).
+- Esc puts away a menu, the palette or a dialog before the show; Kotlin ends the show under it. Another page turned to by the
+  palette ends the show; Kotlin keeps it over that page.
+- A held laser asks for no frame. The show's prints are those already on this computer: nothing is fetched for a slide.
+- A repair says in a note, not a dialog, how many pictures are still missing.
+- A slide is one thing to a screen reader, by its title: its words are not read one by one.
+- An amount steps and is typed; Kotlin's scrub by dragging its number is not here.
+- A zip with a name twice is read by its directory's order.
+
+**Faults of Kotlin's**, not ported
+- `Presentations.kt`, `Playing.moveTo` and `toggleOverview`: `since = now`, and `now` is the last frame drawn
+  (`PresentStage.kt:113`), which after a rest is long ago. Every transition, build and overview is over before its first
+  frame. The studio shows it: `--present-frames=4,6` writes four stills alike of a half-second fade.
+- `PresentFiles`: a file it cannot read is written over by the next save.
+- `PresentPage.kt`, `LibraryTile`: `deckKeys = emptyList()`, so a first slide that is a deck stands in the library without cards.
+- `PresentPage.kt` and the dialogs under it stand in the page's column, not over the window: the bar stays bright and
+  pressable, and on a phone lying down there is room for two of the form's lines.
+
+**Decided in the drawing**
 - Compose lays every line of a slide's words over an unseen line 14 units tall in the system's own face. Every slide ever made
   breaks by it, so it is kept, with `DejaVu Sans`' numbers on every system (`words.rs`, `strut`).
 - A size that is no number makes Skia look for ever in its own cache of paragraphs. `words.rs` lets none through.
