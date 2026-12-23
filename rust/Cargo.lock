@@ -1139,7 +1139,6 @@ dependencies = [
 name = "neue-ai"
 version = "0.0.0"
 dependencies = [
- "neue-core",
  "tempfile",
 ]
 

@@ -18,11 +18,11 @@
 - **In hand**: R6.7b (`docs/harness/briefs/r67b.md`), on this branch: the session may push to no other.
   - Done: a search's page read (`ai/web/search_results.rs`, lane `web-search`) and where a redirect leads
     (`ai/web/redirect.rs`, lane `web-hops`): 182 cases, 49 wrong ports caught, 300 random inputs of each kind.
-  - Done: the crate `neue-ai` with the keys (`secret_store.rs`) and the folders that are this device's alone
-    (`private_folders.rs`), its tests transcribed and its Kotlin lines pinned. A store that cannot be read is never written
-    over, Android's sealed one included, which Kotlin takes for an empty one. Windows sets its access list with the
-    system's `icacls`, on the keys' folder, and is not tried here: CI's Windows runs the tests.
-  - Not done of the keys: Android's Keystore behind `secret_store::Seal`, over the Java layer of `neue-android`.
+  - Done: the crate `neue-ai`, with the folders that are this device's alone (`private_folders.rs`: the command-line apps'
+    own, a turn's files, and the move of the keys' file from its place before 1.0.99). The keys are `neue-store`'s
+    `secrets.rs`, from `release-prep/installs`: this crate has none of its own.
+  - Open from the review of R6.7a, three mistakes no case asks: `combos::reach` left out of `puzzle_table::step`; who
+    `puzzle_table::greedy` attacks with, and in what order; the words of the optimization's own bounds.
   - Next: the streaming requests in `neue-net` (the brief's second piece).
   - Found in Kotlin: a redirect that names no query keeps the last address's, so what was asked of one host is sent to the
     next (`UrlGuard.get`, Ktor's `takeFrom`); a redirect to `?page=2` alone is read as a path. Both ported as they are.

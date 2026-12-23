@@ -214,7 +214,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-writes", at_least: 24, answer: |i| effects::packed(ai_outside::ai_writes(i)) },
     LaneRunner { name: "field-words", at_least: 94, answer: |i| effects::packed(field_words::field_words(i)) },
     LaneRunner { name: "ai-library", at_least: 102, answer: |i| effects::packed(ai_servers::ai_library(i)) },
-    LaneRunner { name: "ai-mcp", at_least: 23, answer: |i| effects::packed(ai_servers::ai_mcp(i)) },
+    LaneRunner { name: "ai-mcp", at_least: 24, answer: |i| effects::packed(ai_servers::ai_mcp(i)) },
     LaneRunner { name: "ai-cli", at_least: 590, answer: |i| effects::packed(ai_servers::ai_cli(i)) },
     LaneRunner { name: "ai-eval", at_least: 116, answer: |i| effects::packed(eval::ai_eval(i)) },
     LaneRunner { name: "ai-eval-sets", at_least: 12, answer: |i| effects::packed(eval::ai_eval_sets(i)) },

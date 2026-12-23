@@ -24,28 +24,6 @@ const PINS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/AiPlatform.jvm.kt",
-        &[
-            "const val NAME = \"credentials.json\"",
-            "if (!file.exists()) return@runCatching emptyMap()",
-            "if (text.isBlank()) return@runCatching emptyMap()",
-            "json.parseToJsonElement(text).jsonObject.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()",
-            "OwnerOnly.writeText(temp, JsonObject(values.mapValues { JsonPrimitive(it.value) }).toString())",
-            "onSuccess = { runCatching { write(it + (key to value)) } },",
-            "onSuccess = { runCatching { write(it - key) } },",
-        ],
-    ),
-    (
-        "app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/ai/AiPlatform.android.kt",
-        &[
-            "private const val ALIAS = \"neue-ai-secrets\"",
-            "SecretFiles.file(Platform.dataDir, \"credentials.bin\")",
-            "val iv = bytes.copyOfRange(0, 12)",
-            "GCMParameterSpec(128, iv)",
-            "val sealed = cipher.iv + cipher.doFinal(",
-        ],
-    ),
-    (
         "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/PrivateFoldersTest.kt",
         &[
             "fun aPre1099KeysFileIsMovedOutOfAisFolderAndRead() {",
@@ -71,5 +49,5 @@ fn the_kotlin_lines_ais_connections_are_ported_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 27, "pinned lines were lost: {held}");
+    assert!(held >= 15, "pinned lines were lost: {held}");
 }

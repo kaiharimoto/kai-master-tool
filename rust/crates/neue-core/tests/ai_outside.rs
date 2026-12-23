@@ -630,3 +630,20 @@ fn percent_decoding() {
     assert_eq!(resolve("//x.org/p").as_deref(), Some("https://x.org/p"));
     assert_eq!(resolve("/html/?q=next"), None);
 }
+
+/// One save is written at a time: a second is not handed out while the first is on its way, and what was put meanwhile is
+/// the newest when it is.
+#[test]
+fn a_save_waits_for_the_one_being_written() {
+    let mut w = LatestWrites::default();
+    assert!(w.put("a", 1));
+    assert_eq!(w.take_next(), Some(("a", 1)));
+    assert!(!w.put("b", 2) && !w.put("a", 3) && !w.put("a", 4));
+    assert_eq!(w.take_next(), None);
+    w.written();
+    assert_eq!([w.take_next(), w.take_next()], [Some(("b", 2)), None]);
+    w.written();
+    assert_eq!(w.take_next(), Some(("a", 4)));
+    w.written();
+    assert!(w.settled() && w.take_next().is_none());
+}
