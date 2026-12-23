@@ -21,7 +21,8 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **Rehearsals**, by a throwaway key, nothing published: `android-release-rehearsal.yml` (51437020441) and
   `android-key-rehearsal.yml` (all nine Androids by hand, 51426376825; by the app's own Update button, 51443034319). The walks
   by hand run only when dispatched. An emulator now and then allows an app 16 MB, and it dies: the walk sets the limit itself.
-- **With reviewer B, for the second patch**: `bb00d0bef` (an update goes to Android's installer) and `c128d6912` (the log).
+- **With reviewer B, for the second patch**: `bb00d0bef` (an update goes to Android's installer) and the log's three,
+  `c128d6912`, `7a283b76f` and `686e7075c`, which go together.
   The log's Rust half is with the Android, storage and performance hunter; until it is ported, `crash_pins.rs` says less than it
   seems to.
 - **For the patch after**: `9ffc7484a`, one commit on reviewer B's line at `7432a75f7`: which addresses Ai may read, judged as
