@@ -29,6 +29,7 @@ const PINS: &[(&str, &[&str])] = &[
             "fun aPre1099KeysFileIsMovedOutOfAisFolderAndRead() {",
             "fun aLeftoverOldFileNeverWinsAndNeverStays() {",
             "fun theClisFolderIsEmptyAndOutsideAisAndTheKeys() {",
+            "fun theMcpServerRefusesAPageWhoseOriginOnlyContainsLoopback() {",
             "fun claudeCodeRunsInTheEmptyFolderAndItsTokenFileLastsTheTurnOnly() = runBlocking {",
         ],
     ),
@@ -55,6 +56,13 @@ const PINS: &[(&str, &[&str])] = &[
             "ProcessBuilder(\"cmd\", \"/c\", \"start\", \"\\\"Neue Master Tool\\\"\", \"cmd\", \"/k\", command).start()",
             "val script = \"$command; exec \\\"\\${SHELL:-bash}\\\"\"",
             "listOf(\"xfce4-terminal\", \"-x\", \"bash\", \"-lc\", script)",
+            "ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString(\"\") { \"%02x\".format(it) }",
+            "HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)",
+            "!McpServerCore.originAllowed(exchange.requestHeaders.getFirst(\"Origin\")) -> McpReply(403, null)",
+            "exchange.requestMethod == \"DELETE\" -> McpReply(200, null)",
+            "exchange.requestMethod != \"POST\" -> McpReply(405, null)",
+            "runCatching { exchange.sendResponseHeaders(500, -1) }",
+            "override val url = \"http://127.0.0.1:$port/mcp\"",
         ],
     ),
     (
@@ -86,6 +94,17 @@ const PINS: &[(&str, &[&str])] = &[
             "fun withNoInboxTheProgramGetsPlainWordsOnAClosedStdinAsBefore() = runBlocking {",
         ],
     ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiConnections.kt",
+        &[
+            "internal fun AiState.ownMcp(tools: List<ToolSpec>, call: suspend (Part.ToolUse) -> Part.ToolResult): McpHandle? {",
+            "instructions = \"The tools of Neue Master Tool for this piece of work only.\",",
+        ],
+    ),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/AiEndToEndTest.kt",
+        &["fun theMcpServerAnswersOverHttpAndOnlyWithTheToken() {"],
+    ),
 ];
 
 #[test]
@@ -104,5 +123,5 @@ fn the_kotlin_lines_ais_connections_are_ported_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 15, "pinned lines were lost: {held}");
+    assert!(held >= 60, "pinned lines were lost: {held}");
 }

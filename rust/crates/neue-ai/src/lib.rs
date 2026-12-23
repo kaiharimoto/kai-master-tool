@@ -2,6 +2,7 @@
 //! this device's alone. The keys themselves are `neue-store`'s. The logic is `neue-core`'s; nothing here draws, and no window is needed to test it.
 
 pub mod cli_backend;
+pub mod mcp_desk;
 pub mod open_ai;
 pub mod private_folders;
 pub mod programs;

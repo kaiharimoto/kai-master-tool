@@ -11,6 +11,7 @@ repository.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 neue-net = { workspace = true }
+getrandom = { workspace = true }
 
 # Starting the command-line apps, which a phone or a tablet never does (`programs`).
 [target.'cfg(not(target_os = "android"))'.dependencies]

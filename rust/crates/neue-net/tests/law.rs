@@ -5,14 +5,17 @@
 use std::fs;
 use std::path::Path;
 
-/// Two people's table on their own network, whose sockets are the standard library's: the one file that opens any.
+/// Two people's table on their own network, whose sockets are the standard library's.
 const TABLE: &str = "table.rs";
 
 /// Requests whose answer comes a line at a time: a model where the person said it is, and the pages Ai asks for.
 const LIVE: &str = "live.rs";
 
+/// The app's own server, which answers and asks nobody.
+const DOOR: &str = "door.rs";
+
 fn source() -> String {
-    read(|name| ![TABLE, LIVE].contains(&name))
+    read(|name| ![TABLE, LIVE, DOOR].contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -83,4 +86,20 @@ fn a_live_request_is_judged_before_it_is_made_and_follows_nothing() {
     {
         assert_eq!(code.matches(kept).count(), 1, "{kept}");
     }
+}
+
+/// The app's own server listens in one place, reaches nothing but itself as it shuts, and writes nothing down.
+#[test]
+fn a_door_answers_and_asks_nobody() {
+    let door = read(|name| name == DOOR);
+    let code: String = door.lines().filter(|l| !l.trim_ascii_start().starts_with("//")).collect();
+    for word in ["ureq", "UdpSocket", "ToSocketAddrs", "println", "eprintln", "set_ttl", "http://"] {
+        assert!(!code.contains(word), "{word}");
+    }
+    assert_eq!(code.matches("TcpListener::bind").count(), 1, "it listens in one place, while it is held");
+    assert_eq!(code.matches("TcpStream::connect").count(), 1, "to its own door, as it shuts");
+    let judged = code.find("serves.judge(").expect("judged");
+    assert!(
+        judged < code.find("from.just(n)").expect("read") && judged < code.find("serves.answer(").expect("answered")
+    );
 }

@@ -1139,6 +1139,7 @@ dependencies = [
 name = "neue-ai"
 version = "0.0.0"
 dependencies = [
+ "getrandom 0.4.4",
  "neue-core",
  "neue-net",
  "process-wrap",
@@ -1240,6 +1241,7 @@ dependencies = [
 name = "neue-net"
 version = "0.0.0"
 dependencies = [
+ "httparse",
  "jni",
  "neue-core",
  "rustls",
