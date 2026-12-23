@@ -56,6 +56,19 @@ object ReviewTargets {
                 "shootout_judge", "shootout_rubric", "shootout_priors",
             )
 
+    /**
+     * Of those with no review yet, the ones that delete or change how the app behaves (the lead, 2026-12-23): refused to a task
+     * that read outside the app, under a profile ([outsideRefusal]), since they can neither wait for a Keep nor be taken back.
+     * `CrewReviewTest` holds every tool of [NONE_YET] that deletes to being here.
+     */
+    val NOT_AFTER_OUTSIDE: Set<String> = setOf("delete_deck", "delete_web", "remove_from_web", "set_setting")
+
+    /** Why [tool] is refused to a task that read [outside] the app, or null; judged as the tool is about to run. */
+    fun outsideRefusal(tool: String, outside: List<String>): String? =
+        if (outside.isEmpty() || tool !in NOT_AFTER_OUTSIDE) null
+        else "Not done: this task ${Taint.words(outside)}, and what $tool does can neither wait for the person's Keep nor be taken back. " +
+            "Write in your report what should change and why, for the person to do."
+
     /** What a write by [tool] on [resource] changes, as the review keeps it: the file under `<data>/ai/` and its kind; null for one not reviewed. */
     fun target(tool: String, resource: String): Pair<String, String>? {
         val kind = resource.substringBefore(':')

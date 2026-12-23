@@ -619,7 +619,10 @@ internal object ParityCrew {
                 c.ask("on", { put("tool", tool); put("input", "$i") }, strs(ReviewTargets.resources(tool, i, listOf("claimed"))))
             }
         }
-        c.ask("lists", {}, JsonArray(listOf(strs(ReviewTargets.REVIEWED), strs(ReviewTargets.UNREVIEWED.map { (tool, why) -> "$tool: $why" }.sorted()))))
+        c.ask("lists", {}, JsonArray(listOf(strs(ReviewTargets.REVIEWED), strs(ReviewTargets.UNREVIEWED.map { (tool, why) -> "$tool: $why" }.sorted()), strs(ReviewTargets.NOT_AFTER_OUTSIDE))))
+        for (tool in ReviewTargets.NOT_AFTER_OUTSIDE + "set_event") for (o in listOf(emptyList(), listOf("web_fetch https://pond.example/a"), List(6) { "web_search fold $it" })) {
+            c.ask("outside", { put("tool", tool); put("outside", strs(o)) }, opt(ReviewTargets.outsideRefusal(tool, o)))
+        }
     }
 
     fun lanes(): List<ParityLane> = listOf(crewLog(), crewWords(), crewClaims(), crewProfile(), crewRoutes(), crewSchedules(), crewReview())
