@@ -30,8 +30,9 @@ Twelve presses for someone who knows all of it. My own first walk took about twe
 | B | The setting is on the table, after the duel has begun, under a name about combos. At a one-player table the row for it is not there at all | Stops them |
 | C | "Search" names how it works, not what it is. The words under it (engine moves, guesses, a decision) are for its maker | Stops them |
 | D | **The opponent's hand is face-up**, because one screen starts as two people sharing it | Spoils the game |
-| E | **With a modern deck it hardly plays.** Only cards whose effects have been written as code are used, and writing them needs Ai. In a deck of mostly effect cards it passed both turns I watched. With a deck of plain monsters it summoned one a turn | Spoils the game |
+| E | **With a modern deck it hardly plays.** Only cards whose effects have been written as code are used, and writing them needs Ai. In a deck of mostly effect cards it passed both turns I watched. With a deck of plain monsters it summoned, and attacked directly when I had nothing in the way | Spoils the game |
 | F | Nothing says E before the duel or during it. A passed turn looks like a fault | Stops them |
+| H | Once set, it stays set: a later duel meant for two people had the app in the other seat, and nothing said so | Slows them |
 | G | Its moves are logged with "(Shortcut, unverified)" | Small |
 
 E is not a matter of layout. **It decides whether this can be offered to the public at all**, so it goes to kai (below).
