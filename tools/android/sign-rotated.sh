@@ -47,6 +47,8 @@ seen() { "$TOOLS/apksigner" verify --min-sdk-version "$1" --max-sdk-version "$2"
 [ "$(seen 26 27)" = "$OLD_PRINT" ] || { echo "::error::Android 8 would not see the old key"; exit 1; }
 for api in 28 30 33 36; do [ "$(seen $api $api)" = "$NEW_PRINT" ] || { echo "::error::Android API $api would not see the new key"; exit 1; }; done
 "$TOOLS/apksigner" lineage --in "$OUT" --print-certs > "$SCRATCH/said"
-! grep -qE 'rollback capability *: true' "$SCRATCH/said" || { echo "::error::The old key may still take the app back"; exit 1; }
+# Asked of the finished file too: what the old key, the first in the lineage, may still do.
+MAY="$(grep 'capability' "$SCRATCH/said" | sed -n 1,5p | sed -E 's/^Has (.*) capability *: /\1=/' | paste -sd, -)"
+[ "$MAY" = "installed data=true,shared UID=false,permission=true,rollback=false,auth=false" ] || { echo "::error::The old key may do something else than it should: $MAY"; exit 1; }
 grep -E 'Signer #|SHA-256|capability' "$SCRATCH/said"
 echo "Signed: Android 8 sees $OLD_PRINT, Android 9 and later $NEW_PRINT."

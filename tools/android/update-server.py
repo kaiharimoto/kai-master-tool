@@ -31,7 +31,7 @@ class Answers(http.server.BaseHTTPRequestHandler):
         self.wfile.write(out)
 
 
-server = http.server.ThreadingHTTPServer(("0.0.0.0", 443), Answers)
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 8443), Answers)
 tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 tls.load_cert_chain(pem)
 server.socket = tls.wrap_socket(server.socket, server_side=True)

@@ -25,7 +25,9 @@ import re, sys, xml.etree.ElementTree as E
 try: root = E.fromstring(sys.stdin.read())
 except E.ParseError: sys.exit()
 for n in root.iter("node"):
-    if any(re.fullmatch(sys.argv[1], n.get(k) or "") for k in ("text", "content-desc", "resource-id")):
+    # Some installers give their button no id: then it is known by its word, on their own screen alone.
+    named = "button1" in sys.argv[1] and "packageinstaller" in (n.get("package") or "") and re.fullmatch("(?i)update|install", n.get("text") or "")
+    if named or any(re.fullmatch(sys.argv[1], n.get(k) or "") for k in ("text", "content-desc", "resource-id")):
         a = list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
         if a[2] > a[0] and a[3] > a[1]: print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
 ' "$1")"
@@ -45,10 +47,11 @@ openssl req -newkey rsa:2048 -nodes -keyout "$W/leaf.key" -out "$W/leaf.csr" -su
 printf 'subjectAltName=DNS:github.com,DNS:api.github.com\n' > "$W/ext"
 openssl x509 -req -in "$W/leaf.csr" -CA "$W/ca.pem" -CAkey "$W/ca.key" -CAcreateserial -days 2 -extfile "$W/ext" -out "$W/leaf.pem" 2> /dev/null
 cat "$W/leaf.pem" "$W/leaf.key" > "$W/both.pem"
-sudo python3 "$HERE/update-server.py" "$DIR/2-rotated.apk" "$VERSION" "$W/both.pem" > "$DIR/server.txt" 2>&1 &
+python3 "$HERE/update-server.py" "$DIR/2-rotated.apk" "$VERSION" "$W/both.pem" > "$DIR/server.txt" 2>&1 &
+sleep 2; adb reverse tcp:443 tcp:8443 > /dev/null && kill -0 $! || fail "GitHub's stand-in did not start: $(tail -1 "$DIR/server.txt")"
 HASH="$(openssl x509 -subject_hash_old -noout -in "$W/ca.pem")"
 adb push "$W/ca.pem" /data/local/tmp/$HASH.0 > /dev/null
-adb shell "printf '127.0.0.1 localhost\n10.0.2.2 github.com\n10.0.2.2 api.github.com\n' > /data/local/tmp/hosts
+adb shell "printf '127.0.0.1 localhost\n127.0.0.1 github.com\n127.0.0.1 api.github.com\n' > /data/local/tmp/hosts
   mkdir -p /data/local/tmp/certs && cp /system/etc/security/cacerts/* /data/local/tmp/certs/ && cp /data/local/tmp/$HASH.0 /data/local/tmp/certs/
   mount -t tmpfs tmpfs /system/etc/security/cacerts && cp /data/local/tmp/certs/* /system/etc/security/cacerts/
   chown root:root /system/etc/security/cacerts/* && chmod 644 /system/etc/security/cacerts/* /data/local/tmp/hosts
@@ -62,8 +65,10 @@ fi'
 
 adb install -r "$DIR/$FIRST" | grep -q Success || fail "the first app would not install"
 adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
-adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; adb shell am force-stop $APP
-sql "insert into deckEntity(id, name, main, createdAtEpochMs, updatedAtEpochMs) values ('rehearsal', 'Rehearsal deck', '900000001,900000001,900000002', 1, 1)"
+adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25
+for _ in $(seq 1 30); do [ "$(sql "select count(*) from deckEntity")" = 0 ] && break; sleep 3; done
+adb shell am force-stop $APP
+SAIDSQL="$(sql "insert into deckEntity(id, name, main, createdAtEpochMs, updatedAtEpochMs) values ('rehearsal', 'Rehearsal deck', '900000001,900000001,900000002', 1, 1)")"; [ -z "$SAIDSQL" ] || fail "the deck did not go in: $SAIDSQL"
 # As someone who has been through the setup already.
 sql "insert or replace into preferenceEntity(prefKey, prefValue) values ('neue.ui', '{\\\"start\\\":{\\\"seen\\\":\\\"999.0.0\\\"}}')"
 OWNER="$(adb shell stat -c %u:%g /data/data/$APP | tr -d '\r')"; adb shell "chown -R $OWNER /data/data/$APP/databases; restorecon -R /data/data/$APP/databases"
