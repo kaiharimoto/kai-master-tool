@@ -260,7 +260,13 @@ impl App {
                 self.host.invalidate();
                 self.ask_frame();
             }
-            WindowEvent::Focused(focused) => self.host.set_focused(focused),
+            WindowEvent::Focused(focused) => {
+                // A button let go of over another window is never told to this one.
+                if !focused {
+                    self.dispatch(Input::Lost);
+                }
+                self.host.set_focused(focused);
+            }
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::ModifiersChanged(modifiers) => {
                 let m = modifiers.state();

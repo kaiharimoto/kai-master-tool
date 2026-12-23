@@ -669,6 +669,10 @@ impl Page for Duel {
                 let left = !self.hands.busy() && self.on_table(app, |_, _, duels| Hands::leave(duels));
                 left | self.point(app, drawn)
             }
+            Input::Lost => {
+                self.on_table(app, |page, _, duels| page.hands.cut_off(duels));
+                true
+            }
             Input::Wheel(wheel) => self.at.is_some_and(|at| {
                 self.on_table(app, |page, app, duels| {
                     let scene = page.scene(app, duels, drawn);

@@ -283,7 +283,10 @@ impl Shell {
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
-        let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
+        let quiet = matches!(
+            input,
+            Input::Moved(..) | Input::Left | Input::Lost | Input::Tick | Input::Wheel(_) | Input::Holding(_)
+        );
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = (!quiet).then(|| deck(app));
         let mut outcome = match input {
@@ -291,6 +294,7 @@ impl Shell {
             Input::Pressed(x, y, button, shift) => self.pressed(app, drawn, ((x, y), button, shift), time),
             Input::Released(x, y, button) => self.released(app, drawn, ((x, y), button), time),
             Input::Left => self.left(app, drawn, time),
+            Input::Lost => self.lost(app, drawn, time),
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),

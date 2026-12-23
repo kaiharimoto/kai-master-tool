@@ -89,6 +89,24 @@ fn a_right_click_on_the_way_does_not_let_go_of_a_card() {
     assert_eq!(t.hand(0).len(), 5, "a card drawn");
 }
 
+/// Alt Tab with a card in the air: the button comes up over another window, which this one never hears of.
+#[test]
+fn a_card_in_the_air_goes_home_when_the_window_loses_the_focus() {
+    let mut t = Table::desk();
+    let (uid, before) = (t.held(0, true, 0), t.log());
+    let to = t.at_zone(0, ZoneKind::Monster, 4);
+    t.lift(t.card(uid), to);
+    t.window.hands.dispatch(Input::Lost);
+    assert!(!t.duel().carrying);
+    t.window.hands.dispatch(Input::Moved(to.0, to.1));
+    t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    t.still();
+    assert_eq!((t.log(), t.zone(0, ZoneKind::Monster, 4)), (before, None), "nothing was played");
+    // The next press is a press again.
+    t.carry(t.card(uid), to);
+    assert_eq!(t.zone(0, ZoneKind::Monster, 4), Some(uid));
+}
+
 #[test]
 fn a_card_let_go_off_the_table_or_off_the_window_goes_nowhere() {
     let mut t = Table::desk();

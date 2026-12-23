@@ -42,6 +42,24 @@ fn a_second_button_mid_drag_puts_the_card_down_once_and_leaves_none_in_the_air()
 }
 
 #[test]
+fn the_window_losing_the_focus_puts_a_carried_card_back() {
+    let mut h = desk();
+    let (from, to) = (h.middle("card:pool:2"), h.middle("card:main:5"));
+    let before = h.main();
+    h.dispatch(Input::Moved(from.0, from.1));
+    h.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+    h.dispatch(Input::Moved(to.0, to.1));
+    assert!(h.app.builder.carry.is_some(), "a card is in the air");
+    h.dispatch(Input::Lost);
+    assert!(h.app.builder.carry.is_none(), "it went back");
+    // Neither a move with no button held nor the button's late release does anything.
+    h.dispatch(Input::Moved(from.0, from.1));
+    h.dispatch(Input::Moved(to.0, to.1));
+    h.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    assert_eq!((h.app.builder.carry.is_none(), h.main()), (true, before));
+}
+
+#[test]
 fn the_help_asked_for_over_the_help_is_one_help() {
     let mut h = desk();
     key(&mut h, "f1", false);

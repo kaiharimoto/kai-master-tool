@@ -308,6 +308,24 @@ impl Shell {
         self.choose(app, drawn, &down.name)
     }
 
+    /// The window lost the focus: a press under way does nothing, and nothing is held by it any more.
+    pub(super) fn lost(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
+        if self.hands.button.take().is_none() {
+            return Outcome::default();
+        }
+        if self.hands.grip.is_some() {
+            let outcome = self.grip(app, drawn, |_| Grip::Up(0));
+            self.hands.grip = None;
+            return outcome;
+        }
+        let pressed = self.hands.down.take().is_some();
+        let mut outcome = Outcome { redraw: pressed, ..Outcome::default() };
+        if std::mem::take(&mut self.hands.page) {
+            outcome.with(self.shown_mut().input(app, drawn, Input::Lost, time));
+        }
+        outcome
+    }
+
     /// The wheel: the list under the pointer, else the page's own.
     pub(super) fn wheel(&mut self, app: &mut App, drawn: &Drawn<'_>, wheel: Wheel, time: i64) -> Outcome {
         let over = self.hands.pointer.and_then(|at| Some((at, drawn.placed.pressed(at.0, at.1)?.0)));
