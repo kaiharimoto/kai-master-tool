@@ -90,6 +90,18 @@ fn heard(x: &[f64]) -> Vec<Stretch> {
 }
 
 #[test]
+fn most_of_a_voice_that_hardly_pauses_is_found_and_not_a_syllable_here_and_there() {
+    // Its own voice is more than a third of the levels: a hum looked for any higher than the lowest tenth would be the voice.
+    for seed in 0..6 {
+        let m = &mut Made::new(seed);
+        let x = with(m.hiss(0.002), 0.0, &m.voice(0.006, SECONDS, 0.1));
+        let found: i64 = heard(&x).iter().map(|v| v.to - v.from).sum();
+        println!("found {found} ms of 28000, seed {seed}");
+        assert!(found > 14_000, "{found} ms, seed {seed}");
+    }
+}
+
+#[test]
 fn a_last_window_too_short_to_tell_is_read_if_it_sounds_at_all() {
     for seed in 0..20 {
         let m = &mut Made::new(seed);
