@@ -131,7 +131,7 @@ fn a_share_says_where_it_came_from() {
         webs.share(app, &web.id, &web.entries[2].deck_id, Some(5));
     });
     window.settled();
-    window.is_set(&[("tq", "yours"), ("t", "5%")]);
+    window.is_set(&[("tq", "yours"), ("t", "5%\u{2026}")]);
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn with_no_shares_there_is_no_match_win_and_every_deck_costs_nothing() {
         "Give the decks their shares (a tile's menu) and your match win against the field stands here with its range.";
     window.is_set(&[("tq", words)]);
     never(&window, "The room");
-    window.is_set(&[("t", "0%"), ("t", "--")]);
+    window.is_set(&[("t", "0%\u{2026}"), ("t", "--")]);
 }
 
 #[test]

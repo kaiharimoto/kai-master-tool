@@ -214,6 +214,8 @@ impl Format {
             app.menu = tile_menu(app, id, drawn.below(name));
         } else if let Some(id) = of(TILE) {
             library::open_kept(app, id);
+        } else if let Some(deck) = of(event::SHARE) {
+            app.menu = share_menu(app, deck, drawn.under_choice(name));
         } else if let Some(against) = of(event::SIDE) {
             app.with(|webs: &mut Webs, app| {
                 let Some(me) = matchups::own(webs, self.read_as.as_deref()) else { return };
@@ -675,7 +677,11 @@ impl Sheet<'_> {
         }
         named.push(kit.nu_text(&stored.entry.name, Role::TextMedium, kit.colors.ink, Some(2), TextAlign::Left));
         let on = if current { " \u{b7} on the builder" } else { "" };
-        let counts = format!("{} \u{b7} {} \u{b7} {}{on}", deck.main.len(), deck.extra.len(), deck.side.len());
+        let counts = if deck.total_cards() == 0 {
+            format!("Name only{on}")
+        } else {
+            format!("{} \u{b7} {} \u{b7} {}{on}", deck.main.len(), deck.extra.len(), deck.side.len())
+        };
         let words =
             vec![Node::row(0, Bias::CENTER, named), kit.label(&counts, self.page.hovered.as_deref() != Some(id))];
         let mut lines = vec![

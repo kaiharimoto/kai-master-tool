@@ -63,6 +63,7 @@ const THEIRS: &str = "siding:theirs";
 const TO: &str = "siding:to:";
 const NEW: &str = "siding:new";
 const EDIT: &str = "siding:edit";
+const JOIN: &str = "siding:join";
 const LINK: &str = "siding:link";
 const UNLINK: &str = "siding:unlink";
 const REMOVE: &str = "siding:remove";
@@ -205,10 +206,14 @@ impl Page for Siding {
             THEIRS => app.update_settings(|s| s.siding_theirs = !s.siding_theirs),
             NEW => app.open_dialog(opponent::Opponent::new(None, "")),
             EDIT => {
-                if let Some(matchup) = read(app, |m| m.matchup().cloned()) {
+                if let Some(deck) = read(app, |m| m.name_only().cloned()) {
+                    let known = library::covers(app, &deck.entry.id).iter().map(|id| CardId(*id)).collect();
+                    app.open_dialog(opponent::Opponent::of_deck(&deck, known));
+                } else if let Some(matchup) = read(app, |m| m.matchup().cloned()) {
                     app.open_dialog(opponent::Opponent::new(Some(matchup), ""));
                 }
             }
+            JOIN => opponent::join(app),
             LINK => app.menu = link_menu(app, drawn.below(LINK)),
             UNLINK => change(app, |matchup| Matchup { deck_id: None, ..matchup }),
             REMOVE => remove(app),
@@ -324,6 +329,11 @@ impl<'a> Model<'a> {
     /// The web's deck it is sided against now, when it is one.
     fn opponent(&self) -> Option<&'a StoredDeck> {
         self.opponents.iter().copied().find(|o| Some(&o.entry.id) == self.selected.as_ref())
+    }
+
+    /// The same, while it is known by its name alone.
+    fn name_only(&self) -> Option<&'a StoredDeck> {
+        self.opponent().filter(|d| d.entry.deck.total_cards() == 0)
     }
 
     /// The matchup it is on, once it has one.

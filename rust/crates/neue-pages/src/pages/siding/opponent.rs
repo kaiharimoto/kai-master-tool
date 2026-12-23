@@ -10,11 +10,13 @@ use neue_core::siding::opponent_guess;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
-use super::{EDIT, LINK, LOOSE, REMOVE, Sheet, UNLINK, keep, read};
+use super::{EDIT, JOIN, LINK, LOOSE, REMOVE, Sheet, UNLINK, keep, read};
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
+use crate::library;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog};
 use crate::webs::{self, Webs};
@@ -49,18 +51,66 @@ pub(super) fn header(sheet: &Sheet<'_>) -> Node {
     if made {
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
         let does = |words: &str, name: &str, style| kit.action(words, style).pressing(Press::new(name));
-        let mut actions = vec![
+        // It joins the field where there is one, and every deck sided against that field then has it.
+        let join = ActionStyle { primary: true, ..ActionStyle::default() };
+        let mut actions: Vec<Node> = model.web.iter().map(|_| does("Put in the field", JOIN, join)).collect();
+        actions.extend([
             does("Name and cards", EDIT, opens),
             does(if linked.is_none() { "Link a decklist" } else { "Change decklist" }, LINK, opens),
-        ];
+        ]);
         if linked.is_some() {
             actions.push(does("Unlink", UNLINK, ActionStyle::default()));
         }
         actions.push(does("Remove", REMOVE, ActionStyle::default()));
         let gap = kit.px(8.0);
         parts.push(Node::flow(gap, Along::Start, gap, actions));
+    } else if model.name_only().is_some() {
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        parts.push(kit.action("Name and cards", opens).pressing(Press::new(EDIT)));
     }
     Node::column(kit.px(10.0), Bias::START, parts)
+}
+
+/// The opponent the page is on, made for the deck being sided alone, put in its field: a copy of the decklist linked to it,
+/// else a deck known by its name and its three cards. Its plans and all written with them stay the matchup's, which is
+/// against that deck from now on.
+pub(super) fn join(app: &mut App) {
+    let Some((deck, siding, matchup, web, linked)) = read(app, |m| {
+        let web = m.web?;
+        let linked = m.linked().map(|d| d.entry.id.clone());
+        Some((
+            m.me.entry.id.clone(),
+            m.siding.clone(),
+            m.matchup()?.clone(),
+            (web.id.clone(), web.name.clone()),
+            linked,
+        ))
+    }) else {
+        return;
+    };
+    let joined = app.with(|webs: &mut Webs, app| match &linked {
+        Some(list) => webs.add_from_library(app, &web.0, list),
+        None => webs.expect(app, &web.0, &matchup.name),
+    });
+    match joined {
+        Ok(id) => {
+            if linked.is_none() {
+                know_by(app, &id, &matchup.covers);
+            }
+            let name = matchup.name.clone();
+            keep(app, &deck, &siding.with_matchup(Matchup { deck_id: Some(id.clone()), ..matchup }));
+            app.with(|webs: &mut Webs, _| webs.editor.selected = Some(id));
+            app.note(format!("\u{201c}{name}\u{201d} is in {} now.", web.1));
+        }
+        Err(why) => app.note(format!("The opponent was not put in the field: {why}")),
+    }
+}
+
+/// The cards a deck of the field is known by, unless some were chosen for it already.
+fn know_by(app: &mut App, deck: &str, cards: &[CardId]) {
+    if !cards.is_empty() && library::covers(app, deck).is_empty() {
+        library::set_covers(app, deck, Some(cards.iter().map(|id| id.0).collect()));
+    }
 }
 
 const NAME: &str = "opponent:name";
@@ -77,6 +127,8 @@ const FOUND: usize = 24;
 pub(super) struct Opponent {
     /// The matchup being changed; none for a new one.
     start: Option<Matchup>,
+    /// The field's deck being changed, by its id, while it is known by its name alone.
+    of: Option<String>,
     name: String,
     covers: Vec<CardId>,
     query: String,
@@ -92,7 +144,19 @@ impl Opponent {
     pub(super) fn new(start: Option<Matchup>, typed: &str) -> Self {
         let name = start.as_ref().map_or(typed.to_string(), |m| m.name.clone());
         let covers = start.as_ref().map(|m| m.covers.clone()).unwrap_or_default();
-        Opponent { start, name, covers, query: String::new(), writing: None, suggested: None, found: Vec::new() }
+        let (of, query, writing, suggested, found) = (None, String::new(), None, None, Vec::new());
+        Opponent { start, of, name, covers, query, writing, suggested, found }
+    }
+
+    /// The field's `deck`, known by its name and by `covers`.
+    pub(super) fn of_deck(deck: &StoredDeck, covers: Vec<CardId>) -> Self {
+        let name = deck.entry.name.as_str();
+        Opponent { of: Some(deck.entry.id.clone()), covers, ..Opponent::new(None, name) }
+    }
+
+    /// Whether it is one not made yet.
+    fn new_one(&self) -> bool {
+        self.start.is_none() && self.of.is_none()
     }
 
     fn suggestions(&self, app: &App) -> Vec<Card> {
@@ -105,7 +169,7 @@ impl Opponent {
 
     /// The cards it is known by: those picked, else the first of a new opponent's suggestions.
     fn taken(&self, app: &App) -> Vec<CardId> {
-        if !self.covers.is_empty() || self.start.is_some() {
+        if !self.covers.is_empty() || !self.new_one() {
             return self.covers.clone();
         }
         self.suggestions(app).iter().take(COVERS).map(|c| c.id).collect()
@@ -148,7 +212,31 @@ impl Opponent {
 
     fn save(&self, app: &mut App) {
         let (name, covers) = (kotlin::trim(&self.name).to_string(), self.taken(app));
-        let Some((deck, siding)) = read(app, |m| Some((m.me.entry.id.clone(), m.siding.clone()))) else { return };
+        if let Some(deck) = &self.of {
+            if let Err(why) = app.with(|webs: &mut Webs, app| webs.rename_deck(app, deck, &name)) {
+                app.note(format!("The opponent was not changed: {why}"));
+                return;
+            }
+            let covers: Vec<i32> = covers.iter().map(|id| id.0).collect();
+            library::set_covers(app, deck, Some(covers).filter(|cards| !cards.is_empty()));
+            return;
+        }
+        let Some((deck, siding, web)) =
+            read(app, |m| Some((m.me.entry.id.clone(), m.siding.clone(), m.web.map(|w| w.id.clone()))))
+        else {
+            return;
+        };
+        // Where the deck has a field, a new opponent is one of the field's.
+        if let (None, Some(web)) = (&self.start, web) {
+            match app.with(|webs: &mut Webs, app| webs.expect(app, &web, &name)) {
+                Ok(id) => {
+                    know_by(app, &id, &covers);
+                    app.with(|webs: &mut Webs, _| webs.editor.selected = Some(id));
+                }
+                Err(why) => app.note(format!("The opponent was not added: {why}")),
+            }
+            return;
+        }
         let matchup = match &self.start {
             Some(start) => Matchup { name, covers, ..start.clone() },
             None => Matchup { id: webs::new_matchup(), name, covers, ..Matchup::default() },
@@ -190,7 +278,7 @@ fn thumb(kit: &Kit, app: &App) -> (i32, i32) {
 
 impl Dialog for Opponent {
     fn title(&self, _: &App) -> String {
-        if self.start.is_none() { "New opponent".into() } else { "Edit opponent".into() }
+        if self.new_one() { "New opponent".into() } else { "Edit opponent".into() }
     }
 
     fn describes(&self, _: &App) -> Option<String> {
@@ -248,7 +336,7 @@ impl Dialog for Opponent {
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
         let bare = kotlin::is_blank(&self.name);
-        let words = if self.start.is_none() { "Add the opponent" } else { "Save" };
+        let words = if self.new_one() { "Add the opponent" } else { "Save" };
         let style = ActionStyle { primary: true, disabled: bare, ..ActionStyle::default() };
         vec![
             kit.action("Cancel", ActionStyle::default()).pressing(Press::new(CANCEL)),

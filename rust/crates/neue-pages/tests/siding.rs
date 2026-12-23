@@ -44,6 +44,21 @@ fn plan(window: &Window, against: usize, turn: Turn) -> SidePlan {
     matchup(window, against).plan(turn).clone()
 }
 
+/// The page on a deck of the library that is in no web and taken to no event: its opponents are its own, as Kotlin's all are
+/// (`tests/one_opponent.rs` has those of a field).
+fn alone() -> Window {
+    let mut window = siding(1);
+    window.keep("mine", "A deck of mine", &[0, 0, 1], None);
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, "mine", None));
+    window.settled();
+    window
+}
+
+/// Its plans as the library keeps them.
+fn mine(window: &Window) -> DeckSiding {
+    deck_siding::read(window.deck("mine").extended.as_ref())
+}
+
 fn choose(window: &mut Window, menu: &str, key: &str) {
     window.click(&format!("menu:{menu}:{key}"));
     window.settled();
@@ -356,7 +371,7 @@ fn the_deck_sided_is_chosen_from_the_web_and_the_way_back_goes_to_it() {
 
 #[test]
 fn an_opponent_is_made_from_a_name_and_three_cards() {
-    let mut window = siding(1);
+    let mut window = alone();
     window.click("siding:new");
     says(&window, "New opponent");
     window.is_set(&[("l", "Its cards, 0 of 3"), ("tmq", "Add the opponent")]);
@@ -413,30 +428,30 @@ fn an_opponent_is_made_from_a_name_and_three_cards() {
     assert_eq!(full.as_deref(), Some("Three cards already: take one out first"));
     window.click("opponent:done");
     window.settled();
-    let made = kept(&window).matchups.last().cloned().expect("a matchup");
+    let made = mine(&window).matchups.last().cloned().expect("a matchup");
     assert_eq!((made.name.as_str(), made.deck_id.as_deref()), ("Made-up Lantern", None));
     assert_eq!(made.covers, [found[0], more[0], more[1]].map(CardId));
     says(&window, "vs Made-up Lantern");
     // Sided like any other.
     window.click("siding:card:main:0");
-    assert_eq!(kept(&window).by_id(Some(&made.id)).map(|m| m.first.out.len()), Some(1));
+    assert_eq!(mine(&window).by_id(Some(&made.id)).map(|m| m.first.out.len()), Some(1));
 }
 
 #[test]
 fn an_opponent_with_nothing_picked_takes_what_its_name_suggests_and_cancel_makes_none() {
-    let mut window = siding(1);
+    let mut window = alone();
     window.click("siding:new");
     window.click("opponent:name");
     window.typed("Made-up Lantern");
     window.click("opponent:cancel");
-    assert_eq!(kept(&window).matchups.len(), 3);
+    assert!(mine(&window).matchups.is_empty());
     window.click("siding:new");
     window.click("opponent:name");
     window.typed("Made-up Lantern");
     window.is_set(&[("tq", "Nothing picked: Add the opponent takes the first three suggestions.")]);
     window.click("opponent:done");
     window.settled();
-    let made = kept(&window).matchups.last().cloned().expect("a matchup");
+    let made = mine(&window).matchups.last().cloned().expect("a matchup");
     let lantern = window.hands.app.builder.cards.by_name("Made-up Lantern").expect("the card").id;
     assert_eq!(made.covers.first(), Some(&lantern));
 }

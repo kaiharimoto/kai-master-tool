@@ -29,6 +29,8 @@ use crate::webs;
 pub(super) const AS: &str = "format:as:";
 pub(super) const SIDE: &str = "format:costs:";
 pub(super) const READ: &str = "format:read";
+/// Opens the shares for a deck of the field, by its id, where its own is read (`docs/improve/one-opponent.md`).
+pub(super) const SHARE: &str = "format:room:";
 /// The page's scrolling box.
 pub(super) const SCROLL: &str = "scroll:format:event";
 
@@ -302,6 +304,12 @@ impl Against<'_> {
         sheet.kit.action(words, ActionStyle::default()).pressing(Press::new(format!("{SIDE}{}", self.deck.entry.id)))
     }
 
+    /// Its share of the room, which a press changes.
+    fn share(&self, sheet: &Sheet<'_>, words: &str) -> Node {
+        let press = Press::new(format!("{SHARE}{}", self.deck.entry.id)).caption("Change its share");
+        sheet.kit.choice_menu(words).pressing(press)
+    }
+
     /// Its line, a few under one another.
     fn stacked(&self, sheet: &Sheet<'_>) -> Node {
         let kit = sheet.kit;
@@ -318,7 +326,8 @@ impl Against<'_> {
             self.win(sheet).with(Modifier::FillMaxWidth),
         ];
         lines.extend(self.call.as_ref().map(|call| kit.words(&format!("Win the roll: {call}"), false, false)));
-        lines.push(self.siding(sheet, if self.plans > 0 { "Siding" } else { "Write the plans" }));
+        let siding = self.siding(sheet, if self.plans > 0 { "Siding" } else { "Write the plans" });
+        lines.push(Node::row(kit.px(16.0), Bias::CENTER, vec![siding, self.share(sheet, "Share")]));
         let pad = kit.px(10.0);
         Node::column(kit.px(6.0), Bias::START, lines)
             .with(Modifier::FillMaxWidth)
@@ -328,7 +337,7 @@ impl Against<'_> {
     /// Its line, across the page.
     fn across(&self, sheet: &Sheet<'_>) -> Node {
         let kit = sheet.kit;
-        let mut share = vec![kit.words(&format!("{}%", self.line.share), false, false)];
+        let mut share = vec![self.share(sheet, &format!("{}%", self.line.share))];
         share.extend(self.source.map(|w| kit.words_line(w, true, TextAlign::Left)));
         let cost = if self.line.share == 0 { "--".to_string() } else { format!("\u{2212}{}", self.cost()) };
         let call = self.call.as_deref().unwrap_or("");

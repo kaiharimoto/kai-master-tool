@@ -74,13 +74,15 @@ pub(crate) fn shares(room: i32, n: i32) -> Vec<i32> {
 }
 
 /// The cards a deck in a web is known by: those chosen for its cover that are still in it, else its three most-played of the
-/// Main Deck.
+/// Main Deck. A deck known by its name alone has no cards to be in, so what was chosen for it stands; Kotlin's shows none.
 pub(crate) fn known_by<'a>(app: &'a App, stored: &StoredDeck) -> Vec<&'a Card> {
     let (chosen, deck) = (library::covers(app, &stored.entry.id), &stored.entry.deck);
     let ids: Vec<CardId> = if chosen.is_empty() {
         let mut played = counted(&deck.main);
         played.sort_by_key(|(_, copies)| std::cmp::Reverse(*copies));
         played.into_iter().map(|(id, _)| id).take(deck_covers::MAX).collect()
+    } else if deck.total_cards() == 0 {
+        chosen.iter().map(|id| CardId(*id)).take(deck_covers::MAX).collect()
     } else {
         deck_covers::shown(chosen, deck)
     };

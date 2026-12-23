@@ -242,6 +242,33 @@ impl Webs {
         Ok(id)
     }
 
+    /// A deck of the web known by its name alone: the one there already by that name, whatever its capitals, else a new one
+    /// with no cards yet. Its id. Not Kotlin's (`docs/improve/one-opponent.md`).
+    ///
+    /// # Errors
+    ///
+    /// The library cannot be written.
+    pub fn expect(&mut self, app: &mut App, web: &str, name: &str) -> Kept<String> {
+        let plain = |name: &str| kotlin::lowercase(kotlin::trim(name));
+        let there = self.library.by_id(Some(web)).map(|w| self.decks_of(w)).unwrap_or_default();
+        if let Some(deck) = there.iter().find(|d| plain(&d.entry.name) == plain(name)) {
+            return Ok(deck.entry.id.clone());
+        }
+        self.add(app, web, kotlin::trim(name), &YdkDocument::default())
+    }
+
+    /// A saved deck called `name` from now on, its cards and all it holds as they were.
+    ///
+    /// # Errors
+    ///
+    /// The library cannot be written.
+    pub fn rename_deck(&mut self, app: &App, deck: &str, name: &str) -> Kept<()> {
+        let library = app.library.as_ref().ok_or(NO_LIBRARY)?;
+        decks::rename(library, deck, name, now()).map_err(|why| why.to_string())?;
+        self.reread(app);
+        Ok(())
+    }
+
     /// `addFromLibrary`: a copy of a saved deck at the end of the web; the library keeps its own.
     ///
     /// # Errors
