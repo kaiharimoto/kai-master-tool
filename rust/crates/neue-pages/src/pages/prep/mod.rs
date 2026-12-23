@@ -55,6 +55,8 @@ pub(super) struct Prep {
     drill: drills::Drills,
     /// Who the next round is against, as it is typed.
     against: String,
+    /// The round being mended, by its game's id: what is chosen below is of that round while there is one.
+    mending: Option<String>,
     /// The deck expected in the field, as it is typed.
     expected: String,
 }
@@ -176,7 +178,7 @@ impl Page for Prep {
                 || self.log.chose(app, name)
                 || self.drill.chose(app, name)
                 || decklist::chose(app, name)
-                || day::chose(&mut self.against, app, name);
+                || day::chose(self, app, name);
             if !done {
                 return Outcome::default();
             }
@@ -241,6 +243,12 @@ impl Prep {
         }
         if tab || event {
             self.expected = String::new();
+            self.mended();
+        }
+        // One taken out of the log is no longer there to mend.
+        let gone = |id: &String| app.held::<Kept>().is_none_or(|prep| !prep.doc().games.iter().any(|g| g.id == *id));
+        if self.mending.as_ref().is_some_and(gone) {
+            self.mended();
         }
         self.log.moved(event, deck);
         let drills = on.0 == Tab::Drills && self.drill.follow(app, deck);
@@ -248,6 +256,13 @@ impl Prep {
             plan::ask(app);
         }
         changed || drills
+    }
+
+    /// No round is being mended, and what was written of it goes.
+    fn mended(&mut self) {
+        if self.mending.take().is_some() {
+            self.against = String::new();
+        }
     }
 
     /// What the field called `name` says when nothing is being typed in it.

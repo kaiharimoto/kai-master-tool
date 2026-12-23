@@ -4,13 +4,13 @@
 use neue_core::kotlin;
 use neue_core::prep::backtest::{self, Score};
 use neue_core::prep::prep_model::{DRAW, LOSS, REASON_TIME, SOURCE_PERSON, WIN};
-use neue_core::prep::{pct, policy, prep_plan};
+use neue_core::prep::{pct, policy, prep_plan, still_asks};
 use neue_core::stored::generated::TestGame;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use super::{PLAIN, Sheet, foes, game, played, practice, stands};
+use super::{PLAIN, Prep, Sheet, foes, game, played, practice, stands};
 use crate::library::fixed;
 use crate::prep::Prep as Kept;
 use crate::shell::{App, Note};
@@ -20,6 +20,8 @@ pub(super) const AGAINST: &str = "prep:in:round";
 /// A deck of the field the round is against, and how it ended, by their places.
 const FOE: &str = "prep:round-foe:";
 const ENDED: &str = "prep:round:";
+/// A round logged, by its game's id: pressed, it is mended below, and pressed again it is left as it was.
+const ROUND: &str = "prep:mend:";
 /// A thing to bring done (`on:`) or not (`off:`), by its id.
 const DONE: &str = "prep:tick:";
 
@@ -31,6 +33,10 @@ const RESULTS: [(&str, &str); 6] = [
     ("Draw", DRAW),
     ("Time", LOSS),
 ];
+/// What a round's opponent is called when nobody was named.
+const UNKNOWN: &str = "Unknown";
+/// Keeps the round being mended with who is written, ended as it was.
+const KEEP: &str = "prep:mended";
 /// How many matchups' calls are listed.
 const MATCHUPS: usize = 8;
 
@@ -46,7 +52,7 @@ fn next(rounds: &[&TestGame]) -> i32 {
     rounds.iter().filter_map(|g| g.round).max().unwrap_or(0) + 1
 }
 
-pub(super) fn chose(against: &mut String, app: &mut App, name: &str) -> bool {
+pub(super) fn chose(page: &mut Prep, app: &mut App, name: &str) -> bool {
     if let Some(item) = name.strip_prefix(DONE) {
         let (on, item) = match item.split_once(':') {
             Some(("on", item)) => (true, item),
@@ -61,31 +67,84 @@ pub(super) fn chose(against: &mut String, app: &mut App, name: &str) -> bool {
         let (Some(prep), Some(webs)) = (app.held::<Kept>(), app.held::<Webs>()) else { return true };
         let Some((_, web, mine)) = stands(prep, webs) else { return true };
         let Some(foe) = foes(webs, web, mine.map(|d| d.entry.id.as_str())).into_iter().nth(at) else { return true };
-        *against = if *against == foe.name { String::new() } else { foe.name };
+        page.against = if page.against == foe.name { String::new() } else { foe.name };
+    } else if let Some(id) = name.strip_prefix(ROUND) {
+        let again = page.mending.as_deref() == Some(id);
+        page.mended();
+        let game = app.held::<Kept>().and_then(|prep| prep.doc().games.iter().find(|g| g.id == id));
+        if let Some(game) = game.filter(|_| !again) {
+            page.mending = Some(id.to_string());
+            page.against = if game.opponent_name == UNKNOWN { String::new() } else { game.opponent_name.clone() };
+        }
+    } else if name == KEEP {
+        mend(page, app, None);
     } else if let Some((label, result)) =
         name.strip_prefix(ENDED).and_then(|at| at.parse::<usize>().ok()).and_then(|at| RESULTS.get(at))
     {
-        record(against, app, label, result);
+        if page.mending.is_some() {
+            mend(page, app, Some((label, result)));
+        } else {
+            record(&mut page.against, app, label, result);
+        }
     } else {
         return false;
     }
     true
 }
 
+/// Who a round is against: a deck of the field by its id, or the name written; and what it is called.
+fn opponent(against: &str, prep: &Kept, webs: &Webs) -> (String, String) {
+    let who = kotlin::trim(against);
+    let field = stands(prep, webs).map(|(_, web, mine)| foes(webs, web, mine.map(|d| d.entry.id.as_str())));
+    let key = field.into_iter().flatten().find(|f| f.name == against).map_or_else(|| who.to_string(), |f| f.key);
+    (key, if who.is_empty() { UNKNOWN } else { who }.to_string())
+}
+
+/// The round being mended kept with who is written below, and ended as pressed, or as it was: every other thing said of it
+/// stays, when it was played among them.
+fn mend(page: &mut Prep, app: &mut App, ended: Option<(&str, &str)>) {
+    let Some(id) = page.mending.clone() else { return };
+    let was = app.with(|prep: &mut Kept, app| {
+        let was = prep.doc().games.iter().find(|g| g.id == id)?.clone();
+        let (key, name) = opponent(&page.against, prep, app.held::<Webs>()?);
+        let mut game = was.clone();
+        let another = name != was.opponent_name;
+        if another {
+            (game.opponent, game.opponent_name, game.opponent_cards) = (key, name, None);
+        }
+        if let Some((label, result)) = ended {
+            (game.result, game.note) = (result.to_string(), label.to_string());
+            game.reason = (label == "Time").then(|| REASON_TIME.to_string());
+        }
+        if another {
+            // Its list is taken as it is now, as a round's is when it is logged.
+            prep.log(app, game);
+        } else if game != was {
+            prep.put_back_game(app, game);
+        }
+        Some(was)
+    });
+    page.mended();
+    let Some(was) = was else { return };
+    let words = format!("Round {} mended", was.round.unwrap_or(0));
+    app.notes.say(Note::new(words).with("Undo", move |app| {
+        app.with(|prep: &mut Kept, app| prep.put_back_game(app, was.clone()));
+    }));
+}
+
 /// The round kept as it ended, and what is to be done before the next.
 fn record(against: &mut String, app: &mut App, label: &str, result: &str) {
     let round = app.with(|prep: &mut Kept, app| {
         let webs = app.held::<Webs>()?;
-        let (event, web, mine) = stands(prep, webs)?;
+        let (event, _, mine) = stands(prep, webs)?;
         let round = next(&rounds(&prep.doc().games, &event.id));
-        let who = kotlin::trim(against);
-        let field = foes(webs, web, mine.map(|d| d.entry.id.as_str()));
+        let (opponent, opponent_name) = opponent(against, prep, webs);
         let game = TestGame {
             id: prep.new_id("r"),
             at: (prep.clock)(),
             deck_id: event.deck_id.clone(),
-            opponent: field.into_iter().find(|f| f.name == *against).map_or_else(|| who.to_string(), |f| f.key),
-            opponent_name: if who.is_empty() { "Unknown" } else { who }.to_string(),
+            opponent,
+            opponent_name,
             result: result.to_string(),
             reason: (label == "Time").then(|| REASON_TIME.to_string()),
             note: label.to_string(),
@@ -146,15 +205,27 @@ fn log(sheet: &Sheet<'_>) -> Node {
     figures.extend(swiss.map(|s| kit.figure("Rounds", &format!("{} of {}", rounds.len(), s.rounds))));
     let mut lines = vec![kit.label("Rounds", false), Node::row(sheet.px(32.0), Bias::START, figures)];
     lines.extend(swiss.map(|s| sheet.words(&format!("{}.", policy::cut_record(s, e.attendance)))));
+    let asks = swiss.and_then(|s| {
+        let won = i32::try_from(ended(WIN)).ok()?;
+        still_asks::of(s, e.attendance, won, i32::try_from(rounds.len()).ok()? - won)
+    });
+    lines.extend(asks.map(|asks| {
+        let lost = if ended(DRAW) > 0 { ", a draw counted as a loss" } else { "" };
+        kit.words(&format!("{asks}{lost}."), true, false)
+    }));
+    let mending = sheet.page.mending.as_deref();
     for r in &rounds {
         let round = r.round.unwrap_or(0);
         let who: Vec<&str> =
             [r.opponent_name.as_str(), r.note.as_str()].into_iter().filter(|w| !kotlin::is_blank(w)).collect();
         let mut cells = vec![
-            kit.label(&format!("R{round}"), true).with(Modifier::Width(sheet.px(36.0))),
+            kit.label(&format!("R{round}"), mending != Some(&*r.id)).with(Modifier::Width(sheet.px(36.0))),
             practice::result(sheet, &r.result),
-            sheet.words(&who.join(" \u{b7} ")).weighted(1.0, true),
+            kit.words(&who.join(" \u{b7} "), mending == Some(&*r.id), false).weighted(1.0, true),
         ];
+        let press =
+            Press::labelled(format!("{ROUND}{}", r.id), format!("Mend round {round}")).caption("Mend this round");
+        cells = vec![Node::row(0, Bias::CENTER, cells).pressing(press).weighted(1.0, true)];
         let call = scored.calls.iter().rev().find(|c| c.event == e.id && c.round == round);
         cells.extend(call.map(|call| {
             let games = if call.before == 1 { "game" } else { "games" };
@@ -166,8 +237,12 @@ fn log(sheet: &Sheet<'_>) -> Node {
         }));
         lines.push(practice::row(sheet, cells, &r.id));
     }
+    let mended = rounds.iter().find(|r| Some(&*r.id) == mending);
     let hint = format!("report it within {} minutes", policy::REPORT_MINUTES);
-    lines.push(sheet.head(&format!("Round {}", next(&rounds)), Some(&hint)));
+    lines.push(match mended {
+        Some(r) => sheet.head(&format!("Round {}", r.round.unwrap_or(0)), Some("mend who it was, or how it ended")),
+        None => sheet.head(&format!("Round {}", next(&rounds)), Some(&hint)),
+    });
     let field = foes(sheet.webs, sheet.web, sheet.mine.map(|d| d.entry.id.as_str()));
     let against = &sheet.page.against;
     let picks = field.iter().enumerate().map(|(i, f)| {
@@ -177,6 +252,10 @@ fn log(sheet: &Sheet<'_>) -> Node {
     lines.push(sheet.named_deck(AGAINST, "Their deck"));
     let results = RESULTS.iter().enumerate().map(|(i, (words, _))| sheet.act(words, PLAIN, &format!("{ENDED}{i}")));
     lines.push(sheet.flow((0.0, 0.0), results.collect()));
+    if let Some(r) = mended {
+        let keep = format!("Keep it at {}", if kotlin::is_blank(&r.note) { &r.result } else { &r.note });
+        lines.push(sheet.act(&keep, super::PRIMARY, KEEP));
+    }
     let words = "After each round, take the side cards back out: the deck must match its registered list at the start of \
                  every match.";
     lines.push(sheet.quiet(words));
