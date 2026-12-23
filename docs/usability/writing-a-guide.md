@@ -1,7 +1,7 @@
 # Writing a guide, as someone who has never seen it
 
 Tested on 23 December 2026 with the desktop release 1.3.0 and its phone preview, with a pretend model for Ai.
-[What I thought the first time](first-look-guide-ai.md) is kept apart. The redesign is a clickable try,
+[What I thought the first time](first-look-guide-ai.md) is kept apart. **[The design, for its builder](design-writing-a-guide.md).** The redesign is a clickable try,
 [`tools/usability/proto.html`](../../tools/usability/proto.html), because the guide's reader is not in Rust yet (R7.9a, R7.10b).
 
 ## In short
@@ -47,7 +47,8 @@ stand under every paragraph, so marking is easier there than on the desktop. Bac
 | 11 | "Update" opens two grey choices and no reason | Small | Leave it out until it can do something. |
 | 12 | Finish… asks about "3 changes to its memory" under "Deleted deck"; Undo there takes the chapters away | Costs them | "Ai wrote three chapters. Keep them?" |
 | 13 | "Save the deck first" on a new deck, beside Auto save | Small | Save it, and open the guide. |
-| 14 | "On this device. Connect both devices in Settings › Sync." with one device | Small | Say nothing until sync is on. |
+| 14 | An export carries the person's private notes, and nothing says so where it is saved | Costs them | What is shared never holds them. |
+| 15 | "On this device. Connect both devices in Settings › Sync." with one device | Small | Say nothing until sync is on. |
 
 Words nobody new understood: repository, owner/name, branch, token, pass, block, Review Center, release checks, Fine Tuning,
 Refactor, HTML, JSON, Heavy Swarm, the brain.
@@ -70,7 +71,8 @@ Refactor, HTML, JSON, Heavy Swarm, the brain.
    [a link that anyone can open](pictures/new-link.png). Slides and JSON are one press further.
 5. **The link** is four steps, each with the button that opens the right page already filled in. The app works out the
    repository, the branch and the address from the key; Settings › Your site keeps them for whoever wants to change them.
-6. **On the phone** the bar is ×, the name, Edit…, Share… and More…. Contents and the marks go under More….
+6. **On the phone** the bar is ×, the name, Contents…, Edit… and Share…. Contents… holds the chapters, the marks and More…. A file goes
+   to the phone's own share sheet.
 
 **For the person who knows the app.** Publish is one press further, through Share…. Update and Suggest move into More…, with the
 Review Center and the writing passes beside them. Nobody has to use Undo or the new words. A guide that has been published
@@ -101,7 +103,12 @@ Each was a fresh agent given the screen, a mouse and keyboard, a goal in a playe
 | A copy for a friend | 4 | 2 |
 | On the web | Failed after 11 | 8, with GitHub's pages described and not shown |
 
-The second reached all eight goals with no wrong turn. **The link is the one part that is not proven.** That stranger said a real
+**On the phone**, two more. The first wrote, changed, undid, marked and saved a copy with no help, and could not find the list of marks
+("Contents lists it", and there was no Contents), nor would have found the file in Downloads. Contents… and the phone's own sheet
+came of it. The second did everything, sending included, and found one dead press: a mark in the list went nowhere. It goes to
+its sentence now; **that last mend was checked by hand and not by another stranger**.
+
+The desktop's stranger reached all eight goals with no wrong turn. **The link is the one part that is not proven.** That stranger said a real
 Robin would probably stop at GitHub's own page for a key, and send the file. Two changes came of it: the steps now use GitHub's own
 words for what is on its pages, and they say which repository to choose. **What would mend it for good** is "Sign in with GitHub",
 which gives the app a key with no page of settings to read. It needs the app to be registered with GitHub, so it is kai's to

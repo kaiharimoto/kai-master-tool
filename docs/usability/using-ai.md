@@ -1,7 +1,7 @@
 # Using Ai, as someone who has never seen it
 
 Tested on 23 December 2026 with the desktop release 1.3.0 and its phone preview. Ai was a pretend model on the test machine.
-[What I thought the first time](first-look-guide-ai.md) is kept apart. The redesign is a clickable try,
+[What I thought the first time](first-look-guide-ai.md) is kept apart. **[The design, for its builder](design-using-ai.md).** The redesign is a clickable try,
 [`tools/usability/proto.html`](../../tools/usability/proto.html), because Ai's panel is not in Rust yet (R7.8b).
 
 ## In short
@@ -103,8 +103,10 @@ Each was a fresh agent given the screen, a mouse and keyboard, a goal in a playe
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Release 1.3.0 | 14 presses, and only because a model was already running on the test machine. "Sam would have closed it at Find the server." | 2 | 2 | 1 | Not found in 9 |
 | 2 | The redesign | 6 presses and a paste, no wrong press | 2 | 3 | 1 | 1 |
+| 3 | The redesign, phone | 6 and a paste | 6, three of them dead: the deck was behind the chat | 4 | 1 | 1 |
+| 4 | The same, with `See the deck →` | 5 and a paste | 4 | 4 | 1 | 1 |
 
-**It held up at the first try, on the desktop.** What the second still paused on: "API key", rescued by the sentence that says
+**It held up at the first try, on the desktop, and at the second on the phone.** What the second still paused on: "API key", rescued by the sentence that says
 what a key is; and a suggestion that fills the box and does not send, which for a moment looked as if nothing had happened.
 The first stays, because it is the word on Google's own button. The second stays too, so that nothing is sent, or paid for,
 by one press.
