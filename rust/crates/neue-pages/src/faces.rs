@@ -82,6 +82,8 @@ pub enum Slot {
     Board(DeckSection, i32, usize),
     /// A card a menu or a dialog of the siding editor shows.
     Side(i32),
+    /// A card of the duel's table, by the number it has there; below nought, a card read beside it.
+    Table(i32),
 }
 
 /// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's
@@ -544,6 +546,11 @@ fn frame(kit: &Kit) -> Painter {
         let r = skia_rect(bounds);
         canvas.draw_rect(skia_safe::Rect::new(r.left - out, r.top - out, r.right + out, r.bottom + out), &paint);
     }))
+}
+
+/// `CountMark`: a few letters on a card's face, in ink on paper with an ink edge, or `turned` over.
+pub(crate) fn count_mark(kit: &Kit, words: &str, turned: bool) -> Node {
+    block(kit, words, turned, MARK_LEAST)
 }
 
 /// Words on a block on a card's face (`CountMark`, the corner's marks): in ink on paper with an ink edge a pixel wide, or

@@ -22,7 +22,7 @@ use super::palette::Palette;
 use super::waker::Waker;
 use crate::art_crop::ArtCrop;
 use crate::builder::{BuilderState, Preferences};
-use crate::desk::Desk;
+use crate::desk::{Desk, Holding};
 use crate::faces::Faces;
 use crate::menus::Ask;
 use crate::{field, imports, offline, own_art, rules};
@@ -78,6 +78,8 @@ pub struct App {
     pub folder: Option<DataRoot>,
     /// Whether a file is held over the window, to be dropped on it.
     pub dropping: bool,
+    /// The modifiers held now.
+    pub holding: Holding,
     /// Whether the system has a share sheet (`Platform.canShare`).
     pub shares: bool,
     /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
@@ -143,6 +145,7 @@ impl App {
             folder: None,
             shares: false,
             dropping: false,
+            holding: Holding::default(),
             android: false,
             device: "This computer".into(),
             zone: |_| 0,

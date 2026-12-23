@@ -34,6 +34,7 @@ mod duel_match;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
+mod duel_table;
 mod duel_tables;
 mod duel_talk;
 mod duel_verbs;
@@ -224,6 +225,11 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-triggers", at_least: 20, answer: |i| effects::packed(duel_ai::duel_triggers(i)) },
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
     LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
+    LaneRunner { name: "duel-drop", at_least: 12, answer: |i| effects::packed(duel_table::duel_drop(i)) },
+    LaneRunner { name: "duel-past", at_least: 3, answer: |i| effects::packed(duel_table::duel_past(i)) },
+    LaneRunner { name: "duel-focus", at_least: 9, answer: |i| effects::packed(duel_table::duel_focus(i)) },
+    LaneRunner { name: "duel-frames", at_least: 10, answer: |i| effects::packed(duel_table::duel_frames(i)) },
+    LaneRunner { name: "duel-layout", at_least: 7, answer: |i| effects::packed(duel_table::duel_layout(i)) },
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
     LaneRunner { name: "duel-lookup", at_least: 8, answer: |i| effects::packed(duel_words::duel_lookup(i)) },
     LaneRunner { name: "duel-names", at_least: 16, answer: |i| effects::packed(duel_words::duel_names(i)) },

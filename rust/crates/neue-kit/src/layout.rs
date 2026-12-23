@@ -197,12 +197,17 @@ pub enum Modifier {
     Says(String),
     /// `semantics { contentDescription = … }`: read as these words, and what is inside as well.
     Describes(String),
+    /// A `Text` with a padding or a press of its own: its words are read over the whole of this box.
+    WordsOver,
     /// A text field's value, read as its `EditableText`.
     Editable(String),
     /// `graphicsLayer(scaleX = s, scaleY = s)`: what is inside drawn this many times its size about the box's centre,
     /// and read where it is drawn; laid out at its own size, so nothing round it moves. -1 is half a turn
     /// (`rotate(180f)`).
     Scale(f32),
+    /// `graphicsLayer(rotationZ, scaleX = s, scaleY = s, transformOrigin)`: what is inside drawn turned, and read where it is
+    /// drawn, laid out as it was: a card lying across, a card shrinking to where it is held.
+    Turned(Turned),
     /// `verticalScroll(…)` at its top: what is inside laid out as tall as it asks, with no most height, the box no
     /// taller than what comes in allows, and clipped as [`Modifier::ScrollClip`] clips, this many pixels out either side.
     VerticalScroll(i32),
@@ -212,12 +217,38 @@ pub enum Modifier {
     /// `horizontalScroll(…)`: what is inside laid out as wide as it asks, with no most width, the box no wider than what
     /// comes in allows, cut to it, and moved along by this many pixels, held between its start and its end.
     HorizontalScrolled(i32),
+    /// `wrapContentWidth(Start, unbounded = true)`: as wide as it asks for, however little comes in, read as wide as that
+    /// allows and standing past it.
+    Unbounded,
     /// `flushStart()`: laid out this many pixels narrower than it is and placed that far to the start, so a word control's
     /// words stand at the edge and its own padding reaches past it.
     FlushStart(i32),
     /// `cursorPointer(…).muClickable(…)`: something to press, or in the way of a press. What shows no words of its own is
     /// read as its name.
     Press(Press),
+}
+
+/// How a layer turns what is inside it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Turned {
+    /// Degrees with the clock.
+    pub degrees: f32,
+    /// How many times its size.
+    pub scale: f32,
+    /// The point that stays where it is, as shares of the box's width and height.
+    pub about: (f32, f32),
+}
+
+impl Turned {
+    /// Turned about the middle, at its own size.
+    pub fn by(degrees: f32) -> Self {
+        Turned { degrees, scale: 1.0, about: (0.5, 0.5) }
+    }
+
+    /// The point of `r` that stays, in pixels.
+    fn stays(&self, r: Rect) -> (f32, f32) {
+        (r.x as f32 + r.width as f32 * self.about.0, r.y as f32 + r.height as f32 * self.about.1)
+    }
 }
 
 /// What a screen reader is told of a box, as Compose's semantics properties name it.
@@ -505,6 +536,8 @@ pub struct Placed {
     pub reads: Vec<(Property, String)>,
     /// How many times its size what is inside is drawn, about its centre.
     pub scale: Option<f32>,
+    /// How what is inside is turned.
+    pub turned: Option<Turned>,
     /// How far a scrolling box is scrolled, and how far it may be, in pixels.
     pub scrolled: Option<(i32, i32)>,
     /// What a press on it is.
@@ -513,29 +546,61 @@ pub struct Placed {
     pub children: Vec<Placed>,
 }
 
-/// Where a box laid out at `x` stands on the page, by the layers' scales round it: `x · a + b` across, `y · c + d` down.
+/// Where a box laid out at `x`, `y` stands on the page, by the layers round it: `x · a + y · e + b` across, `x · f + y · c + d`
+/// down.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Drawn {
     a: f32,
     b: f32,
     c: f32,
     d: f32,
+    e: f32,
+    f: f32,
 }
 
 impl Drawn {
-    const AS_LAID: Drawn = Drawn { a: 1.0, b: 0.0, c: 1.0, d: 0.0 };
+    const AS_LAID: Drawn = Drawn { a: 1.0, b: 0.0, c: 1.0, d: 0.0, e: 0.0, f: 0.0 };
 
     /// Inside a layer scaled `s` about the centre of `r`.
     fn scaled(self, s: f32, r: Rect) -> Drawn {
         let (cx, cy) = (r.x as f32 + r.width as f32 / 2.0, r.y as f32 + r.height as f32 / 2.0);
-        Drawn { a: self.a * s, b: self.a * cx * (1.0 - s) + self.b, c: self.c * s, d: self.c * cy * (1.0 - s) + self.d }
+        self.after(s, 0.0, (cx, cy))
     }
 
-    /// `r` where it is drawn: left, top, right and bottom, also in a layer turned over.
+    /// Inside a layer that turns `r`.
+    fn turned(self, by: Turned, r: Rect) -> Drawn {
+        let turn = by.degrees.to_radians();
+        self.after(by.scale * turn.cos(), by.scale * turn.sin(), by.stays(r))
+    }
+
+    /// Inside a layer that takes a point `x`, `y` from `about` to `x · cos - y · sin`, `x · sin + y · cos` from it.
+    fn after(self, cos: f32, sin: f32, (cx, cy): (f32, f32)) -> Drawn {
+        let (across, down) = (cx * (1.0 - cos) + cy * sin, cy * (1.0 - cos) - cx * sin);
+        Drawn {
+            a: self.a * cos + self.e * sin,
+            e: self.e * cos - self.a * sin,
+            b: self.a * across + self.e * down + self.b,
+            f: self.f * cos + self.c * sin,
+            c: self.c * cos - self.f * sin,
+            d: self.f * across + self.c * down + self.d,
+        }
+    }
+
+    /// `r` where it is drawn: left, top, right and bottom of the box that holds it, also in a layer turned over.
     fn rect(self, r: Rect) -> [f32; 4] {
-        let across = [r.x as f32 * self.a + self.b, (r.x + r.width) as f32 * self.a + self.b];
-        let down = [r.y as f32 * self.c + self.d, (r.y + r.height) as f32 * self.c + self.d];
-        [across[0].min(across[1]), down[0].min(down[1]), across[0].max(across[1]), down[0].max(down[1])]
+        let (left, top) = (r.x as f32, r.y as f32);
+        let (right, bottom) = ((r.x + r.width) as f32, (r.y + r.height) as f32);
+        let mut out = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        for (x, y) in [(left, top), (right, top), (left, bottom), (right, bottom)] {
+            let (across, down) = (x * self.a + y * self.e + self.b, x * self.f + y * self.c + self.d);
+            out = [out[0].min(across), out[1].min(down), out[2].max(across), out[3].max(down)];
+        }
+        out
+    }
+
+    /// How many of the page's pixels one of its own is.
+    fn size(self) -> f32 {
+        if self.f == 0.0 { self.a } else { self.a.hypot(self.f) }
     }
 }
 
@@ -568,6 +633,7 @@ impl Placed {
             silent: false,
             reads: Vec::new(),
             scale: None,
+            turned: None,
             scrolled: None,
             press: None,
             children: Vec::new(),
@@ -578,19 +644,25 @@ impl Placed {
         Placed { children: vec![inner], ..Placed::leaf(width, height) }
     }
 
+    /// `drawn` inside the layers of this box.
+    fn layered(&self, drawn: Drawn) -> Drawn {
+        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        self.turned.map_or(drawn, |by| drawn.turned(by, self.bounds))
+    }
+
     /// Every named box's bounds, in the order the tree holds them, each within the clips round it.
     pub fn named(&self, out: &mut Vec<(String, Rect)>) {
         self.named_within(None, Drawn::AS_LAID, out);
     }
 
     fn named_within(&self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(String, Rect)>) {
-        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        let drawn = self.layered(drawn);
         let own = drawn.rect(self.bounds);
         let shown = clipped(own, clip);
         if let Some(name) = &self.name {
             out.push((name.clone(), covering(shown)));
         }
-        let inner = if self.clip { Some(clipped(self.reach(own, drawn.a), clip)) } else { clip };
+        let inner = if self.clip { Some(clipped(self.reach(own, drawn.size()), clip)) } else { clip };
         for child in &self.children {
             child.named_within(inner, drawn, out);
         }
@@ -606,13 +678,13 @@ impl Placed {
     }
 
     fn targets_within(&self, prefix: &str, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(String, [f32; 4])>) {
-        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        let drawn = self.layered(drawn);
         let own = drawn.rect(self.bounds);
         let shown = clipped(own, clip);
         if let Some(name) = self.name.as_ref().filter(|n| n.starts_with(prefix)) {
             out.push((name.clone(), shown));
         }
-        let inner = if self.clip { Some(clipped(self.reach(own, drawn.a), clip)) } else { clip };
+        let inner = if self.clip { Some(clipped(self.reach(own, drawn.size()), clip)) } else { clip };
         for child in &self.children {
             child.targets_within(prefix, inner, drawn, out);
         }
@@ -625,7 +697,7 @@ impl Placed {
     }
 
     fn whole_within(&self, name: &str, drawn: Drawn) -> Option<[f32; 4]> {
-        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        let drawn = self.layered(drawn);
         if self.name.as_deref() == Some(name) || self.press.as_ref().is_some_and(|press| press.name == name) {
             return Some(drawn.rect(self.bounds));
         }
@@ -651,12 +723,12 @@ impl Placed {
     }
 
     fn presses_within<'a>(&'a self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(&'a Press, [f32; 4])>) {
-        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        let drawn = self.layered(drawn);
         let own = drawn.rect(self.bounds);
         if let Some(press) = &self.press {
             out.push((press, clipped(own, clip)));
         }
-        let inner = if self.clip { Some(clipped(self.reach(own, drawn.a), clip)) } else { clip };
+        let inner = if self.clip { Some(clipped(self.reach(own, drawn.size()), clip)) } else { clip };
         for child in &self.children {
             child.presses_within(inner, drawn, out);
         }
@@ -680,8 +752,19 @@ impl Placed {
         out
     }
 
+    /// Read as the words inside it, over the whole of it.
+    fn read_over(&mut self) {
+        fn words(p: &Placed) -> Option<&String> {
+            p.text.as_ref().or_else(|| p.children.iter().find_map(words))
+        }
+        if let Some(words) = words(self).cloned() {
+            self.reads.push((Property::Text, words));
+            self.silent = true;
+        }
+    }
+
     fn read_within(&self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<Reading>) {
-        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        let drawn = self.layered(drawn);
         let own = drawn.rect(self.bounds);
         let shown = clipped(own, clip);
         let bounds = covering(shown);
@@ -694,7 +777,7 @@ impl Placed {
         if let Some(text) = &self.text {
             out.push(Reading { property: Property::Text, value: text.clone(), bounds, exact: shown });
         }
-        let inner = if self.clip { Some(clipped(self.reach(own, drawn.a), clip)) } else { clip };
+        let inner = if self.clip { Some(clipped(self.reach(own, drawn.size()), clip)) } else { clip };
         for child in &self.children {
             child.read_within(inner, drawn, out);
         }
@@ -766,6 +849,15 @@ impl Placed {
             canvas.translate((-cx, -cy));
             saved
         });
+        let turned = self.turned.map(|by| {
+            let saved = canvas.save();
+            let (cx, cy) = by.stays(self.bounds);
+            canvas.translate((cx, cy));
+            canvas.rotate(by.degrees, None);
+            canvas.scale((by.scale, by.scale));
+            canvas.translate((-cx, -cy));
+            saved
+        });
         let layer = self.alpha.map(|alpha| {
             let r = self.bounds;
             let bounds = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
@@ -799,6 +891,9 @@ impl Placed {
             canvas.restore_to_count(saved);
         }
         if let Some(saved) = layer {
+            canvas.restore_to_count(saved);
+        }
+        if let Some(saved) = turned {
             canvas.restore_to_count(saved);
         }
         if let Some(saved) = scaled {
@@ -861,16 +956,8 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             let (w, h) = (inner.bounds.width, inner.bounds.height);
             Placed::around(inner, w, h)
         }
-        Modifier::Named(name) => {
-            let inner = chain(node, rest, constraints);
-            let (w, h) = (inner.bounds.width, inner.bounds.height);
-            Placed { name: Some(name.clone()), ..Placed::around(inner, w, h) }
-        }
-        Modifier::Ground(ground) => {
-            let inner = chain(node, rest, constraints);
-            let (w, h) = (inner.bounds.width, inner.bounds.height);
-            Placed { ground: Some(*ground), ..Placed::around(inner, w, h) }
-        }
+        Modifier::Named(name) => wrapped(node, rest, constraints, |p| p.name = Some(name.clone())),
+        Modifier::Ground(ground) => wrapped(node, rest, constraints, |p| p.ground = Some(*ground)),
         Modifier::Clip => wrapped(node, rest, constraints, |p| p.clip = true),
         Modifier::ScrollClip(out) => wrapped(node, rest, constraints, |p| {
             p.clip = true;
@@ -886,10 +973,12 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         Modifier::Describes(words) => {
             wrapped(node, rest, constraints, |p| p.reads.push((Property::ContentDescription, words.clone())))
         }
+        Modifier::WordsOver => wrapped(node, rest, constraints, Placed::read_over),
         Modifier::Editable(value) => {
             wrapped(node, rest, constraints, |p| p.reads.push((Property::EditableText, value.clone())))
         }
         Modifier::Scale(s) => wrapped(node, rest, constraints, |p| p.scale = Some(*s)),
+        Modifier::Turned(by) => wrapped(node, rest, constraints, |p| p.turned = Some(*by)),
         Modifier::Press(press) => wrapped(node, rest, constraints, |p| {
             if !press.shows_words
                 && let Some(label) = &press.label
@@ -922,6 +1011,12 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             let by = (*by).clamp(0, most);
             inner.moved(-by, 0);
             Placed { clip: true, scrolled: Some((by, most)), ..Placed::around(inner, width, height) }
+        }
+        Modifier::Unbounded => {
+            let inner = chain(node, rest, Constraints { min_width: 0, max_width: INFINITY, ..constraints });
+            let width = constraints.constrain_width(inner.bounds.width);
+            let height = constraints.constrain_height(inner.bounds.height);
+            Placed::around(inner, width, height)
         }
         Modifier::FlushStart(pad) => {
             let max_width =
@@ -1067,8 +1162,20 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
         (crate::text::asked(&paragraph) as i32).clamp(constraints.min_width, constraints.max_width.max(0))
     };
     paragraph.layout(width as f32);
+    let mut tall = words.tall(&paragraph);
+    // Words that may be cut end in an ellipsis on the last line there is height for, as they do on the last they may have.
+    if words.max_lines.is_some_and(|most| most > 1) && tall > constraints.max_height {
+        let mut below = 0.0;
+        let lines = paragraph.get_line_metrics().iter().map(|line| line.height as f32).collect::<Vec<_>>();
+        let fits = lines.iter().take_while(|line| {
+            below += **line;
+            below <= constraints.max_height as f32
+        });
+        paragraph = Words { max_lines: Some(fits.count().max(1)), ..words.clone() }.paragraph();
+        paragraph.layout(width as f32);
+        tall = words.tall(&paragraph);
+    }
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
-    let tall = words.tall(&paragraph);
     let size_h = constraints.constrain_height(tall);
     Placed {
         caret: crate::text::caret(words, &paragraph),
@@ -1454,5 +1561,34 @@ mod tests {
             assert!((v - want).abs() < 1e-3, "{drawn:?}");
         }
         assert_eq!(read[1].bounds, Rect { x: 7, y: 7, width: 106, height: 106 });
+    }
+
+    #[test]
+    fn a_turned_layer_is_read_pressed_and_named_where_it_is_drawn() {
+        // A card 40 by 60 at (30, 20), lying across: 60 by 40 about the same middle, its top left corner at the top right.
+        let corner =
+            || Node::space().outside(vec![Modifier::Width(10), Modifier::Height(6), Modifier::Named("corner".into())]);
+        let press = || {
+            Node::space().outside(vec![Modifier::Width(40), Modifier::Height(6), Modifier::Press(Press::new("top"))])
+        };
+        let card = |by: Turned| {
+            let inside = Node::stack((Bias::START, Bias::START), vec![press(), corner()]);
+            let sides =
+                vec![Modifier::Width(40), Modifier::Height(60), Modifier::Turned(by), Modifier::Named("card".into())];
+            measure(&Node::place(vec![(30, 20)], vec![inside.outside(sides)]), Constraints::fixed(200, 200))
+        };
+        let near = |placed: &Placed, name: &str, want: [f32; 4]| {
+            let at = placed.whole(name).expect("it is there");
+            assert!(at.iter().zip(want).all(|(v, w)| (v - w).abs() < 1e-3), "{name}: {at:?}");
+        };
+        let across = card(Turned::by(90.0));
+        near(&across, "card", [20.0, 30.0, 80.0, 70.0]);
+        near(&across, "corner", [74.0, 30.0, 80.0, 40.0]);
+        assert_eq!(across.pressed(77.0, 65.0).map(|(press, _)| press.name.as_str()), Some("top"));
+        assert!(across.pressed(35.0, 22.0).is_none(), "nothing is where it was laid");
+        near(&card(Turned::by(180.0)), "corner", [60.0, 74.0, 70.0, 80.0]);
+        // Half its size about its bottom right corner.
+        let small = card(Turned { degrees: 0.0, scale: 0.5, about: (1.0, 1.0) });
+        near(&small, "card", [50.0, 50.0, 70.0, 80.0]);
     }
 }

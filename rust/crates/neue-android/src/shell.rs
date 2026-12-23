@@ -598,6 +598,8 @@ impl Shell {
         let Some(pointer) = motion.pointers().next() else { return InputStatus::Unhandled };
         let (x, y) = (pointer.x() - left as f32, pointer.y() - top as f32);
         let buttons = motion.button_state();
+        let (ctrl, shift, alt) = keys::modifiers(motion.meta_state().0);
+        self.host.dispatch(Input::Holding(desk::Holding { ctrl, shift, alt }));
         let input = match motion.action() {
             MotionAction::HoverMove | MotionAction::Move => Input::Moved(x, y),
             MotionAction::HoverExit => Input::Left,
@@ -605,7 +607,7 @@ impl Shell {
                 let button = if buttons.secondary() { desk::Button::Secondary } else { desk::Button::Primary };
                 self.button = Some(button);
                 self.host.dispatch(Input::Moved(x, y));
-                Input::Pressed(x, y, button, motion.meta_state().shift_on())
+                Input::Pressed(x, y, button, shift)
             }
             MotionAction::Up | MotionAction::ButtonRelease => {
                 let Some(button) = self.button.take() else { return InputStatus::Handled };

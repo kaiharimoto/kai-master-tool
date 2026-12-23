@@ -74,6 +74,11 @@ const NAMED: &[(&str, &[&str])] = &[
     // The decklist handed in at an event (`DecklistPdf.kt`, content): a document in Inter and JetBrains Mono, its own two
     // families, which are embedded in it and never drawn with here.
     ("../neue-pages/src/decklist_pdf.rs", &["one family"]),
+    // The back of a card (`CardBackArt.kt`, content): the app's own artwork, read from the folder Kotlin keeps it in.
+    ("../neue-pages/src/card_back.rs", &["one family"]),
+    // What stands on the cards of the duel's table (`CardMarks.kt`, content): the plate of a monster's numbers, a token's
+    // face and the word on a set card; the zones' outlines, the arrows between cards and the ring on what the keys are at.
+    ("../neue-pages/src/pages/duel/marks.rs", &["no boxes or lines"]),
     // The triangle cursor (`NeueCursor.kt`'s `CursorLayer`, NEUE-UI §8): the pointer's triangle, paper edged in ink, drawn
     // where the platform cannot show it as its own pointer.
     ("../neue-pages/src/cursor.rs", &["no boxes or lines"]),

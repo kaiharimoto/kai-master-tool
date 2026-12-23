@@ -1,0 +1,679 @@
+//! `07`, Duel (`DuelPage.kt`, `:table`): a duel played by hand, alone or at one screen for two. Everything moves because
+//! somebody moved it: the table knows where cards may lie and never what they say. The duel is its log, so a move is an entry
+//! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
+//!
+//! Not here yet, and said so where a press would open one: the command line's box, spoken commands, combos, dice and coins
+//! and the Shortcut window (R7.3d); replays, records, the review, solving a turn, the ladder and two devices (R7.3e); Ai at
+//! the table (R7.8).
+
+use std::cell::RefCell;
+
+use neue_core::board::board_card::DuelPhase;
+use neue_core::input::back_chain::{BackFlags, Unwind};
+use neue_core::input::cursor_target::{CursorBox, CursorMode, CursorTarget};
+use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::kotlin;
+use neue_core::layout::duel_focus::FocusSlot;
+use neue_kit::kit::Kit;
+use neue_kit::layout::{Bias, Modifier, Node};
+
+use crate::cursor;
+use crate::desk::{Button, Holding, Input, Outcome};
+use crate::fingers::{Finger, FingerPhase};
+use crate::menus::Ask;
+use crate::parts::{Writing, Wrote};
+use crate::shell::{App, Bar, Command, Drawn, Menu, Page, PageId, Room};
+
+mod around;
+mod bar;
+mod chrome;
+pub mod duels;
+mod focus;
+mod glide;
+mod hands;
+pub mod line;
+mod log;
+mod marks;
+mod opening;
+mod picking;
+mod picks;
+mod rails;
+mod scene;
+mod setup;
+pub mod store;
+mod table;
+mod wiring;
+
+use duels::{Drawer, Duels};
+use glide::Glides;
+use hands::{Hands, Who};
+use scene::Scene;
+use table::{Layers, View};
+
+/// What is asked for and is not in this version yet, as the note says it.
+const SPOTLIGHT: &str = "The command line";
+const COMBOS: &str = "Combos";
+const DICE: &str = "Dice and coins on the table";
+const SHORTCUTS: &str = "The Shortcut window";
+const REPLAYS: &str = "Replays";
+const SOLVING: &str = "Solving a turn";
+const SPEAKING: &str = "Speaking a command";
+
+/// The table's own box, in which every press on it is the arbiter's.
+const TABLE: &str = "duel:table";
+/// A window narrower than this says less in its bar, dp (`narrow`).
+const NARROW: f32 = 1500.0;
+/// What the page may be asked to open with.
+const ASK_NEW: &str = "new";
+const ASK_TEST: &str = "test";
+
+/// The page: the hands on the table and what it is drawn with. The duel is [`Duels`]'.
+#[derive(Default)]
+pub(super) struct Duel {
+    hands: Hands,
+    glides: RefCell<Glides>,
+    log: RefCell<log::Kept>,
+    /// The field being written.
+    writing: Option<Writing>,
+    /// Concede has been pressed and is asked about.
+    conceding: bool,
+    /// The turn of the log whose battle's chip was let go.
+    battle_let_go: Option<u64>,
+    /// The log stands in the one rail there is room for.
+    log_tab: bool,
+    /// Where the pointer is, in the window's pixels; none for a finger, or out of the page.
+    at: Option<(f32, f32)>,
+    /// How far the clock the page is given is ahead of the wall's.
+    ahead: Option<i64>,
+    /// How far the log went when it was last laid out.
+    ended: Option<i32>,
+    /// The seat whose life points' pad was open last.
+    pad: Option<i32>,
+    /// The duel last drawn: another is dealt, never slid into place.
+    dealt: Option<(String, i64)>,
+    /// The table the focus was last made good on: its log's turn and its shape.
+    made_good: Option<(u64, (f32, f32, bool))>,
+    /// It is the page on show.
+    on: bool,
+}
+
+impl Duel {
+    /// The card a hand parts round: the one the keys have, else the one read by a finger or under the pointer.
+    fn riffle(&self, app: &App, duels: &Duels) -> Option<i32> {
+        if self.hands.carry.is_some() {
+            return None;
+        }
+        if duels.by_keys() {
+            return match duels.focus() {
+                Some(FocusSlot::HandCard(..)) => duels.focus_uid(app),
+                _ => None,
+            };
+        }
+        let uid = if self.hands.finger_last { duels.inspected } else { duels.hovered }?;
+        let in_hand = duels.state()?.seats.iter().any(|seat| seat.hand.contains(&uid));
+        in_hand.then_some(uid)
+    }
+
+    /// The table as it was last drawn.
+    fn scene(&self, app: &App, duels: &Duels, drawn: &Drawn<'_>) -> Option<Scene> {
+        let [left, top, right, bottom] = drawn.placed.whole(TABLE)?;
+        let d = drawn.density;
+        let size = ((right - left) / d, (bottom - top) / d);
+        Scene::of(app, duels, size, (left as i32, top as i32), d, self.riffle(app, duels))
+    }
+
+    fn view<'a>(&'a self, kit: &'a Kit, app: &'a App, duels: &'a Duels, scene: &'a Scene) -> View<'a> {
+        View {
+            kit,
+            app,
+            duels,
+            scene,
+            hands: &self.hands,
+            glides: &self.glides,
+            writing: self.writing.as_ref(),
+            conceding: self.conceding,
+            battle_let_go: self.battle_let_go,
+            log: &self.log,
+        }
+    }
+
+    /// `DuelPlayArea`: the table and what stands round it, `size` pixels, its corner at `at`.
+    fn play_area(&self, kit: &Kit, app: &App, duels: &Duels, at: (i32, i32), size: (i32, i32)) -> Option<Node> {
+        let d = kit.density;
+        let dp = (size.0 as f32 / d, size.1 as f32 / d);
+        let scene = Scene::of(app, duels, dp, at, d, self.riffle(app, duels))?;
+        duels.layout.replace(Some(scene.layout.clone()));
+        let view = self.view(kit, app, duels, &scene);
+        let mut layers = Layers::new(kit);
+        table::draw(&view, &mut layers);
+        around::opening(&view, &mut layers);
+        let (mut corners, mut nodes) = (vec![(0, 0)], vec![layers.stacked()]);
+        for (corner, node) in around::round(&view, size, self.log_tab) {
+            corners.push(corner);
+            nodes.push(node);
+        }
+        Some(Node::place(corners, nodes).outside(vec![
+            Modifier::Named(TABLE.into()),
+            Modifier::Width(size.0),
+            Modifier::Height(size.1),
+            Modifier::Clip,
+        ]))
+    }
+
+    /// Something done to the table with the page's own hands, and what follows from it said and set right.
+    fn on_table<R>(&mut self, app: &mut App, does: impl FnOnce(&mut Self, &mut App, &mut Duels) -> R) -> R {
+        app.with(|duels: &mut Duels, app| {
+            let answer = does(self, app, duels);
+            self.after(app, duels);
+            answer
+        })
+    }
+
+    /// What the table has to say is said, and the pad's field follows the pad.
+    fn after(&mut self, app: &mut App, duels: &mut Duels) {
+        for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
+            app.note(words);
+        }
+        if let Some(what) = duels.later.take() {
+            app.missing(what);
+        }
+        let dealt = duels.game.as_ref().map(|g| (g.header.id.clone(), g.header.seed));
+        if self.dealt != dealt {
+            self.dealt = dealt;
+            self.glides.get_mut().forget();
+            self.battle_let_go = None;
+            self.ended = None;
+        }
+        if self.pad != duels.lp_pad {
+            self.pad = duels.lp_pad;
+            self.conceding = false;
+            duels.lp_typed = String::new();
+            if self.pad.is_some() && !app.builder.form.touch() {
+                self.writing = Some(Writing::new(chrome::LP_FIELD, "", false));
+            } else if self.writes(chrome::LP_FIELD) {
+                self.writing = None;
+            }
+        }
+    }
+
+    fn writes(&self, name: &str) -> bool {
+        self.writing.as_ref().is_some_and(|w| w.name == name)
+    }
+
+    /// The caption of the card under the pointer (`CardWords.caption`): what a right-click does to it.
+    fn point(&self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let next = self.at.filter(|_| !self.hands.busy() && !app.builder.form.touch()).and_then(|at| {
+            let duels = app.held::<Duels>()?;
+            let scene = self.scene(app, duels, drawn)?;
+            let (x, y) = scene.point(at.0, at.1);
+            let frame = scene.frame(duels.hovered?).filter(|_| scene.covers(x, y))?;
+            let words = table::caption(app, duels, &scene, frame)?;
+            let (seen, d) = (scene::seen_box(frame), scene.density);
+            let bounds = CursorBox {
+                x: scene.at.0 as f32 + seen.left * d,
+                y: scene.at.1 as f32 + seen.top * d,
+                w: seen.width * d,
+                h: seen.height * d,
+            };
+            let target =
+                CursorTarget { caption: Some(words), emphasis: true, ..CursorTarget::new(CursorMode::Pointer, bounds) };
+            let name = format!("duel:card:{}", frame.uid);
+            cursor::caption(app.desk.caption.as_ref(), (&name, Some(&target)), None, at, drawn.density)
+        });
+        let changed = next != app.desk.caption;
+        app.desk.caption = next;
+        changed
+    }
+
+    /// The pointer moves, with something held or with nothing.
+    fn moved(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32), time: i64) -> bool {
+        self.at = Some(at);
+        let held = app.holding;
+        let stirred = self.on_table(app, |page, app, duels| {
+            let Some(scene) = page.scene(app, duels, drawn) else { return false };
+            let (x, y) = scene.point(at.0, at.1);
+            let ripe = page.hands.ripen(app, duels, &scene, time);
+            let moved = if page.hands.busy() {
+                page.hands.moved(app, duels, &scene, Who::Mouse, (x, y), held)
+            } else if scene.covers(x, y) {
+                page.hands.hover(duels, &scene, (x, y))
+            } else {
+                Hands::leave(duels)
+            };
+            ripe | moved
+        });
+        stirred | self.point(app, drawn)
+    }
+
+    /// Something comes down where nothing of the window's stands: on the table, it is the arbiter's.
+    fn pressed(
+        &mut self,
+        app: &mut App,
+        drawn: &Drawn<'_>,
+        (who, at): (Who, (f32, f32)),
+        (secondary, held): (bool, Holding),
+        time: i64,
+    ) {
+        let card = drawn.placed.hit(picks::ORDER_CARD, at.0, at.1);
+        let card = card.and_then(|name| name.strip_prefix(picks::ORDER_CARD)?.parse().ok());
+        self.on_table(app, |page, app, duels| {
+            let Some(scene) = page.scene(app, duels, drawn) else { return };
+            let (x, y) = scene.point(at.0, at.1);
+            if let Some(card) = card.filter(|_| duels.ordering.is_some()) {
+                if !secondary {
+                    page.hands.slide_from(who, card, x);
+                }
+            } else if scene.covers(x, y) {
+                page.hands.press(app, duels, &scene, who, (x, y), (secondary, held), time);
+            }
+        });
+    }
+
+    fn lifted(&mut self, app: &mut App, drawn: &Drawn<'_>, who: Who, at: (f32, f32), time: i64) {
+        let held = app.holding;
+        self.on_table(app, |page, app, duels| {
+            let Some(scene) = page.scene(app, duels, drawn) else { return page.hands.cut_off(duels) };
+            let at = scene.point(at.0, at.1);
+            page.hands.ripen(app, duels, &scene, time);
+            page.hands.lifted(app, duels, &scene, who, at, held, time);
+        });
+    }
+
+    fn finger(&mut self, app: &mut App, drawn: &Drawn<'_>, f: Finger, time: i64) -> bool {
+        self.at = None;
+        let (who, at) = (Who::Finger(f.id), (f.x, f.y));
+        match f.phase {
+            FingerPhase::Down => self.pressed(app, drawn, (who, at), (false, app.holding), time),
+            FingerPhase::Up => self.lifted(app, drawn, who, at, time),
+            FingerPhase::Cancelled => self.on_table(app, |page, _, duels| page.hands.cut_off(duels)),
+            FingerPhase::Moved => {
+                let held = app.holding;
+                return self.on_table(app, |page, app, duels| {
+                    let Some(scene) = page.scene(app, duels, drawn) else { return false };
+                    let ripe = page.hands.ripen(app, duels, &scene, time);
+                    ripe | page.hands.moved(app, duels, &scene, who, scene.point(at.0, at.1), held)
+                });
+            }
+        }
+        true
+    }
+
+    /// Time went by: a press held long enough, the cards on their way, and what stands on the table only for a moment.
+    fn tick(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
+        let moving = self.glides.borrow().moving();
+        self.glides.get_mut().step(time);
+        self.on_table(app, |page, app, duels| {
+            let ripe = page.scene(app, duels, drawn).is_some_and(|scene| page.hands.ripen(app, duels, &scene, time));
+            moving | ripe | duels.moments()
+        })
+    }
+
+    /// What is typed in the field that has the keys. None where it was not for it.
+    fn typed(&mut self, app: &mut App, input: &Input<'_>) -> Option<Outcome> {
+        let writing = self.writing.as_mut()?;
+        match writing.takes(input) {
+            Wrote::Nothing => return None,
+            Wrote::Moved => {}
+            Wrote::Changed => {
+                let (name, text) = (writing.name.clone(), writing.field.text().to_string());
+                app.with(|duels: &mut Duels, _| {
+                    if name == chrome::LP_FIELD {
+                        duels.lp_typed = text;
+                    } else {
+                        duels.chat = text;
+                    }
+                });
+            }
+            Wrote::Done if writing.name == log::SAY => self.on_table(app, |page, app, duels| {
+                if let Some(writing) = &mut page.writing {
+                    log::submit(app, duels, writing);
+                }
+            }),
+            Wrote::Done => {
+                let change = writing.field.text().to_string();
+                self.on_table(app, |_, app, duels| change_lp(app, duels, &change));
+            }
+        }
+        Some(Outcome::done())
+    }
+
+    /// What is pressed on the table's own chrome is done. Whether it was any of it.
+    fn on_chrome(&mut self, app: &mut App, duels: &mut Duels, name: &str) -> bool {
+        let Some(s) = duels.state().cloned() else { return false };
+        if let Some(seat) = name.strip_prefix(chrome::SCORE).and_then(|n| n.parse().ok()) {
+            if chrome::aimed(duels, &s, seat) {
+                duels.attack(app, None);
+            } else {
+                duels.attacking = None;
+                duels.lp_pad = if duels.lp_pad == Some(seat) { None } else { Some(seat) };
+            }
+            return true;
+        }
+        if let Some(what) = name.strip_prefix(chrome::PHASE) {
+            let seat_turn = what.parse::<usize>().ok().and_then(|i| DuelPhase::ENTRIES.get(i).copied());
+            let end = what == "end" || (what == "next" && s.phase == DuelPhase::End);
+            let to = if what == "next" { Some(s.phase.next()) } else { seat_turn };
+            if end || to.is_some_and(|to| to != s.phase) {
+                duels.go_phase(app, to.filter(|_| !end), end);
+            }
+            return true;
+        }
+        if let Some(what) = name.strip_prefix(chrome::STRIP) {
+            match what {
+                "earlier" => duels.turn_rows(-1),
+                "later" => duels.turn_rows(1),
+                "shuffle" => {
+                    let seat = duels.strip.map_or(duels.bottom, |(seat, _)| seat);
+                    duels.shuffle(app, seat);
+                    duels.strip = None;
+                }
+                _ => duels.close_strip(),
+            }
+            return true;
+        }
+        if let Some(what) = name.strip_prefix(chrome::VERB) {
+            let menu = duels.inspected.and_then(|uid| chrome::verb_menu(app, duels, uid, scene::plays_both(app)));
+            if what == "read" {
+                duels.drawer = Some(Drawer::Card);
+            } else if let Some((menu, at)) = menu.zip(what.parse().ok()) {
+                wiring::run_verb_item(app, duels, &menu, at);
+            }
+            return true;
+        }
+        if let Some(what) = name.strip_prefix(chrome::LP) {
+            match what {
+                "close" => duels.lp_pad = None,
+                "field" => self.writing = Some(Writing::new(chrome::LP_FIELD, &duels.lp_typed, false)),
+                change => change_lp(app, duels, change),
+            }
+            return true;
+        }
+        match name {
+            chrome::CONCEDE => self.conceding = true,
+            chrome::CONCEDE_NO => self.conceding = false,
+            chrome::CONCEDE_YES => {
+                self.conceding = false;
+                duels.run_line(app, "concede");
+            }
+            chrome::SHUFFLE => {
+                if let Some((seat, _)) = duels.offer_shuffle.take() {
+                    duels.shuffle(app, seat);
+                }
+            }
+            chrome::ATTACK_CANCEL => duels.attacking = None,
+            chrome::BATTLE_NO => self.battle_let_go = Some(duels.turn()),
+            chrome::BATTLE_APPLY => duels.apply_battle(app),
+            around::FIRST | around::SECOND => {
+                if let Some(winner) = s.opening.as_ref().and_then(|o| o.winner) {
+                    duels.go_first(app, winner, name == around::FIRST);
+                }
+            }
+            around::SHUT | around::VEIL => duels.drawer = None,
+            log::SAY => self.writing = Some(Writing::new(log::SAY, &duels.chat, false)),
+            _ => {
+                if let Some(seat) = name.strip_prefix(around::THROW).and_then(|n| n.parse().ok()) {
+                    duels.throw_dice(app, seat);
+                } else if let Some(tab) = name.strip_prefix(around::TAB) {
+                    self.log_tab = tab == "1";
+                } else {
+                    return picks::chose(app, duels, name) || rails::chose(app, duels, name) || log::chose(duels, name);
+                }
+            }
+        }
+        true
+    }
+
+    /// The page's own row's, and a phone's.
+    fn on_bar(app: &mut App, duels: &mut Duels, drawn: &Drawn<'_>, name: &str) -> bool {
+        match name {
+            bar::NEW => setup::open(app),
+            bar::REPLAYS => app.missing(REPLAYS),
+            bar::TABLE => {
+                if let Some(s) = duels.state().cloned() {
+                    app.menu = Some(bar::table_menu(app, duels, &s, drawn.below(name)));
+                }
+            }
+            bar::SEAT => duels.swap(),
+            bar::UNDO => duels.undo(),
+            bar::REDO => duels.redo(),
+            bar::COMMAND => app.missing(SPOTLIGHT),
+            bar::SPEAK => app.missing(SPEAKING),
+            bar::LOG if app.builder.form.phone() => {
+                duels.drawer = if duels.drawer == Some(Drawer::Log) { None } else { Some(Drawer::Log) };
+            }
+            bar::LOG => app.update_settings(|s| s.duel.log_shown = !s.duel.log_shown),
+            bar::FULL => app.run(DeskAction::Immersive),
+            around::TEST => setup::test_hand(app, duels),
+            _ => return false,
+        }
+        true
+    }
+
+    fn write_in_log(&mut self, app: &App, duels: &Duels) {
+        let shown = duels.layout.borrow().as_ref().is_some_and(|l| l.log.is_some());
+        let tabbed = duels.layout.borrow().as_ref().is_some_and(|l| l.log_in_inspector && self.log_tab);
+        let drawer = duels.drawer == Some(Drawer::Log);
+        // The box is written in only where it is on the page.
+        if shown || tabbed || drawer {
+            self.writing = Some(Writing::new(log::SAY, &duels.chat, false));
+        }
+        let _ = app;
+    }
+}
+
+/// `LpPad`'s change: `lp -1000` on a line, for the seat whose pad is open.
+fn change_lp(app: &App, duels: &mut Duels, change: &str) {
+    let Some(seat) = duels.lp_pad.filter(|_| !kotlin::trim(change).is_empty()) else { return };
+    let whose = if seat == duels.bottom { "" } else { "opp " };
+    if duels.run_line(app, &format!("lp {whose}{change}")).ok() {
+        duels.lp_pad = None;
+    }
+}
+
+impl Page for Duel {
+    fn id(&self) -> PageId {
+        PageId::Duel
+    }
+
+    fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
+        let duels = app.held::<Duels>();
+        let mut rows = Vec::new();
+        let mut used = 0;
+        if app.builder.form.phone() {
+            rows = bar::phone_rows(kit, app, duels);
+            let both = [bar::PHONE_ROWS.0, bar::PHONE_ROWS.1];
+            used = both.iter().take(rows.len()).map(|h| kit.px(*h)).sum();
+        }
+        let size = (room.width, (room.height - used).max(0));
+        let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));
+        rows.push(table.unwrap_or_else(|| around::empty(kit)));
+        Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
+    }
+
+    fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
+        let narrow = ((room.left + room.width) as f32) / kit.density < NARROW;
+        let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), narrow));
+        Bar::Own { edge: None, items, switches: false }
+    }
+
+    fn commands(&self, _app: &App, _here: bool) -> Vec<Command> {
+        let title = PageId::Duel.title();
+        vec![
+            Command::new(title, "Duel Companion \u{b7} life points, timer and cards", |app: &mut App| {
+                app.asked.push(Ask::Companion);
+            }),
+            Command::new(title, "New duel", |app: &mut App| app.go(PageId::Duel, Some(ASK_NEW.into()))),
+            Command::new(title, "Test hand: the builder's deck, one player", |app: &mut App| {
+                app.go(PageId::Duel, Some(ASK_TEST.into()));
+            }),
+            Command::new(title, "Replays: keep this duel, watch one again", |app: &mut App| app.missing(REPLAYS)),
+        ]
+    }
+
+    fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        let known = self.on_table(app, |page, app, duels| {
+            if name == chrome::PHASE_NOW {
+                if let Some(s) = duels.state() {
+                    app.menu = Some(Menu::new("duelphase", drawn.below(name), chrome::phase_menu(s)));
+                }
+                return true;
+            }
+            Self::on_bar(app, duels, drawn, name) || page.on_chrome(app, duels, name)
+        });
+        if known { Outcome::done() } else { Outcome::default() }
+    }
+
+    fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        if !self.on || app.held::<Duels>().is_none() {
+            return Outcome::default();
+        }
+        self.ahead = app.held::<Duels>().map(|d| time - d.now());
+        let down =
+            matches!(input, Input::Pressed(..)) || matches!(input, Input::Finger(f) if f.phase == FingerPhase::Down);
+        // A press anywhere else lets the field go, and goes on to do what it does.
+        let let_go = down && self.writing.take().is_some();
+        if let Some(took) = self.typed(app, &input) {
+            return took;
+        }
+        let redraw = match input {
+            Input::Moved(x, y) => self.moved(app, drawn, (x, y), time),
+            Input::Pressed(x, y, button, shift) => {
+                self.at = Some((x, y));
+                let held = Holding { shift, ..app.holding };
+                self.pressed(app, drawn, (Who::Mouse, (x, y)), (button == Button::Secondary, held), time);
+                self.point(app, drawn);
+                true
+            }
+            Input::Released(x, y, Button::Primary | Button::Secondary) => {
+                self.lifted(app, drawn, Who::Mouse, (x, y), time);
+                self.point(app, drawn);
+                true
+            }
+            Input::Left => {
+                self.at = None;
+                let left = !self.hands.busy() && self.on_table(app, |_, _, duels| Hands::leave(duels));
+                left | self.point(app, drawn)
+            }
+            Input::Wheel(wheel) => self.at.is_some_and(|at| {
+                self.on_table(app, |page, app, duels| {
+                    let scene = page.scene(app, duels, drawn);
+                    scene.is_some_and(|scene| Hands::wheel(duels, &scene, scene.point(at.0, at.1), wheel.notches))
+                })
+            }),
+            Input::Finger(f) => self.finger(app, drawn, f, time),
+            Input::Tick => self.tick(app, drawn, time),
+            // A letter that is no key of the duel's opens the command line on it.
+            Input::Key(name, false, _, false) => {
+                let letter = name.len() == 1 && name.starts_with(|c: char| c.is_ascii_lowercase());
+                let on = letter && app.held::<Duels>().is_some_and(|d| d.game.is_some());
+                if on {
+                    app.missing(SPOTLIGHT);
+                }
+                on
+            }
+            _ => false,
+        };
+        Outcome { redraw: redraw || let_go, ..Outcome::default() }
+    }
+
+    fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        if !self.on || app.held::<Duels>().is_none() {
+            return false;
+        }
+        let mut changed = log::follow(app, drawn, &mut self.ended);
+        changed |= self.on_table(app, |page, app, duels| {
+            let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));
+            let now = shape.map(|shape| (duels.turn(), shape));
+            let mut moved = false;
+            if now != page.made_good {
+                page.made_good = now;
+                let was = (duels.focus(), duels.picked);
+                duels.refocus(app);
+                moved = was != (duels.focus(), duels.picked);
+            }
+            // What is under a pointer that did not move is another card once the table is.
+            if let Some(at) = page.at.filter(|_| !page.hands.busy() && !app.builder.form.touch())
+                && let Some(scene) = page.scene(app, duels, drawn)
+            {
+                let (x, y) = scene.point(at.0, at.1);
+                moved |= if scene.covers(x, y) { page.hands.hover(duels, &scene, (x, y)) } else { Hands::leave(duels) };
+            }
+            moved
+        });
+        changed | self.point(app, drawn)
+    }
+
+    fn wakes(&self, app: &App) -> Option<i64> {
+        let duels = app.held::<Duels>().filter(|_| self.on)?;
+        let moving = self.glides.borrow().moving().then_some(i64::MIN);
+        let moment = duels.next_moment().map(|at| self.ahead.map_or(i64::MIN, |ahead| at + ahead));
+        moving.into_iter().chain(moment).chain(self.hands.due()).min()
+    }
+
+    fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
+        self.writing.as_ref().map(|w| w.field.text())
+    }
+
+    fn scope(&self, _app: &App, context: &mut DeskContext) {
+        context.on_duel = true;
+    }
+
+    fn unwinds(&self, app: &App, flags: &mut BackFlags) {
+        flags.focus = self.writing.is_some();
+        flags.siding = app.held::<Duels>().is_some_and(wiring::dismisses);
+    }
+
+    fn unwind(&mut self, app: &mut App, what: Unwind) {
+        match what {
+            Unwind::Focus => self.writing = None,
+            _ => {
+                self.on_table(app, |_, _, duels| wiring::dismiss(duels));
+            }
+        }
+    }
+
+    fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        if !self.on {
+            return Outcome::default();
+        }
+        match action {
+            DeskAction::Undo => self.on_table(app, |_, _, duels| duels.undo()),
+            DeskAction::Redo => self.on_table(app, |_, _, duels| duels.redo()),
+            action if wiring::answers(action) => {
+                let asked = self.on_table(app, |_, app, duels| wiring::run(app, duels, action));
+                match asked {
+                    wiring::Asked::Nothing => {}
+                    wiring::Asked::Setup => setup::open(app),
+                    wiring::Asked::Chat => self.on_table(app, |page, app, duels| page.write_in_log(app, duels)),
+                }
+            }
+            _ => return Outcome::default(),
+        }
+        Outcome { handled: true, ..Outcome::done() }
+    }
+
+    fn open(&mut self, app: &mut App, about: Option<&str>) {
+        self.on = true;
+        self.on_table(app, |_, app, duels| {
+            if about == Some(ASK_TEST) {
+                setup::test_hand(app, duels);
+            }
+        });
+        if about == Some(ASK_NEW) {
+            setup::open(app);
+        }
+    }
+
+    fn close(&mut self, app: &mut App) {
+        self.on = false;
+        self.at = None;
+        self.writing = None;
+        self.conceding = false;
+        self.on_table(app, |page, _, duels| {
+            page.hands.cut_off(duels);
+            Hands::leave(duels);
+        });
+        app.desk.caption = None;
+        self.glides.get_mut().forget();
+    }
+}
