@@ -25,7 +25,7 @@
 | Bug hunter | Android, storage and performance, B500 to B599 | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
 | improve-a | Pair A, the builder: Ai, crews, Claude at your desk | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
 | critic-a | Pair A, the critic | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| improve-b | Pair B, the builder: the redesigns, the pages, the phone | `improve/b` | @IB@ |
+| improve-b | Pair B, the builder: the redesigns, the pages, the phone | `improve/b` | session_01Sk61mQ3A3ivYMow31MKxuf |
 | critic-b | Pair B, the critic, and the usability sessions' builds | `improve/b-critic` | starts when R7.9a's builder has finished |
 | Usability | The first hour and the first deck | `usability/first-deck` | session_01Sk61mSjwY55yAL4YcbucGw |
 | Usability | Practising, and an event | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
