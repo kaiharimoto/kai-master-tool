@@ -633,3 +633,7 @@ decisions are at the top of each section, each with its date (UTC).
   read again by the lead). Mended in Kotlin for the second patch. The Kotlin release that holds it has to be on every device of
   kai's before a Rust version syncs with them; that goes into `docs/rust/R8.md` as a condition of the switch.
 - **The duel's hunter becomes the Lounge's builder.** Its last pass over the duel brought nothing new, and R7.10c was waiting.
+- **The rehearsal of Android's new key passed on its second run** (`51421526117`, 20:01 UTC; Android 8.0, 9, 10, 13 and 15, a
+  throwaway key). The first run was refused by Android 10, 13 and 15, for one thing the old key had not been allowed. Every
+  device kept its deck in both. kai makes the real key now; the check of it goes to `main` with the second patch, and the
+  key's own release waits for four more Androids and for two readings of the change to `release.yml`.
