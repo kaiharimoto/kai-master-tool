@@ -6,11 +6,13 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.present.DeckSnapshot
 import com.kaiharimoto.mastertool.core.present.GuideProfile
 import com.kaiharimoto.mastertool.core.present.Presentation
+import com.kaiharimoto.mastertool.core.present.ProfileBrief
 import com.kaiharimoto.mastertool.core.present.ProfileInputs
 import com.kaiharimoto.mastertool.core.present.ProfilePlan
 import com.kaiharimoto.mastertool.core.present.edit.PresentEdits
 import com.kaiharimoto.mastertool.core.present.pictureCards
 import com.kaiharimoto.mastertool.core.present.pictureNames
+import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.cards.GroupMarkers
@@ -21,6 +23,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 /** One local path for the editor, import and assistant. No call to a language model or sharing service. */
@@ -58,35 +62,46 @@ internal class ProfileService(private val h: NeueHolders) {
 
     /** Missing art stays visible in Check. Never replace a missing print with someone else's print. */
     suspend fun attach(p: Presentation, progress: (String) -> Unit = {}): Presentation {
-        val pins = mutableMapOf<Int, String>()
         val ids = p.pictureCards()
         val index = h.builder.index
-        val existing = withContext(Dispatchers.IO) {
-            p.cardMedia.filter { (id, key) ->
-                id in ids && PresentFiles.validMedia(key) && File(present.mediaDir, key).isFile
-            }
+        val pins = withContext(Dispatchers.IO) {
+            p.cardMedia.filter { (id, key) -> id in ids && PresentFiles.intact(present.mediaDir, key) }.toMutableMap()
         }
-        for ((i, id) in ids.withIndex()) {
+        suspend fun pin(id: Int, file: File?): Boolean {
+            if (file == null) return false
+            val bytes = withContext(Dispatchers.IO) { file.takeIf { it.isFile && it.length() in 1..16_777_216L }?.readBytes() }
+                ?: return false
+            pins[id] = present.putMedia(bytes, file.extension)
+            return true
+        }
+        val pending = (ids - pins.keys).mapNotNull { id ->
             currentCoroutineContext().ensureActive()
-            val key = existing[id]
-            if (key != null) {
-                pins[id] = key
-                continue
-            }
-            progress("Card ${i + 1} of ${ids.size}")
-            val card = index.byId(CardId(id)) ?: continue
+            val card = index.byId(CardId(id)) ?: return@mapNotNull null
             val choice = p.deck?.arts?.get(id)
-            val file = if (choice != null && choice < 0) {
-                h.customArt.files(id).getOrNull(-choice - 1)
-            } else {
-                val selected = h.customArt.drawn(card, choice)
-                h.art.fileFor(selected.id.value) ?: h.art.ensure(selected)
-            } ?: continue
-            val data = withContext(Dispatchers.IO) { file.takeIf { it.isFile && it.length() in 1..16_777_216L }?.readBytes() }
-                ?: continue
-            pins[id] = present.putMedia(data, file.extension)
+            if (choice != null && choice < 0) {
+                pin(id, h.customArt.files(id).getOrNull(-choice - 1))
+                return@mapNotNull null
+            }
+            val print = h.customArt.drawn(card, choice)
+            val path = h.art.fileFor(print.id.value) ?: File(h.art.dir, "${print.id.value}.jpg")
+            if (pin(id, path)) null else id to print
+        }.toMap().toMutableMap()
+        // Use the existing paced queue (including its in-flight de-duplication), not one network
+        // timeout per card. Work offline immediately when the player disabled HD downloads.
+        if (pending.isNotEmpty() && h.art.enabled) {
+            h.art.want(pending.values)
+            withTimeoutOrNull(12_000L) {
+                // not ambient: a user-requested export waits up to 12 seconds for missing prints, even after focus changes.
+                while (pending.isNotEmpty() && h.art.enabled && h.art.problem == null) {
+                    progress("Attaching pictures    ${pins.size} of ${ids.size}")
+                    delay(160)
+                    for ((id, print) in pending.toList()) {
+                        if (pin(id, h.art.fileFor(print.id.value))) pending.remove(id)
+                    }
+                }
+            }
         }
-        return p.copy(cardMedia = pins)
+        return p.copy(cardMedia = pins.toMap())
     }
 
     /** The entire plan is checked before a media file or a document is installed. */
@@ -96,6 +111,7 @@ internal class ProfileService(private val h: NeueHolders) {
         val now = h.deps.now()
         val keys = input.keys()
         val doc = if (input.plan != null) {
+            input.plan.requireEvidence()
             val data = requireNotNull(saved(input.plan.deckId)) { "Sync the original deck first, or open a travel copy instead." }
             withContext(Dispatchers.Default) { data.compile(input.plan, id, now, keys) }
         } else {
@@ -116,7 +132,7 @@ internal class ProfileService(private val h: NeueHolders) {
         present.creating = false
         if (withAi) present.briefing = true
         val missing = p.pictureCards().size - p.cardMedia.size
-        if (missing > 0) h.neue.note = Note("$missing prints are still online. Use Check to attach them before recording.")
+        if (missing > 0) h.neue.note = Note("$missing prints are missing. Use Check to attach them before recording.")
     }
 
     fun importFile() = task("Reading profile") {
@@ -143,18 +159,27 @@ internal class ProfileService(private val h: NeueHolders) {
         save("${safeName(p.name)}.${ProfileArchive.EXT}", "application/zip", bytes)
     }
 
-    fun outline(p: Presentation) = task("Preparing a starting outline") {
+    fun cues(p: Presentation) = task("Preparing speaker notes") {
+        val bytes = withContext(Dispatchers.Default) { ProfileBrief.cues(p).encodeToByteArray() }
+        save("${safeName(p.name)}.speaker.txt", "text/plain", bytes)
+    }
+
+    fun outline(p: Presentation, includeReference: Boolean = false) = task("Preparing a starting outline") {
         val data = requireNotNull(live(p)) { "An assistant outline needs a saved deck. Save or sync the deck first." }
-        val camera = p.webcam.preset.takeIf { p.webcam.enabled } ?: ProfileInputs.OFF
+        val camera = p.webcam.preset.takeIf { p.webcam.enabled }?.let {
+            if (it == WebcamZone.CUSTOM) WebcamZone.BOTTOM_RIGHT else it
+        } ?: ProfileInputs.OFF
         val bytes = withContext(Dispatchers.Default) {
-            ProfilePlan.write(GuideProfile.outline(data, p.name, p.creator, p.theme, camera,
-                chapterIds = data.chapters.keys.toList())).encodeToByteArray()
+            val draft = GuideProfile.outline(data, p.name, p.creator, p.theme, camera,
+                chapterIds = data.chapters.keys.toList())
+            (if (includeReference) ProfileBrief.prepare(data, draft) else ProfilePlan.write(draft)).encodeToByteArray()
         }
-        save("${safeName(p.name)}.profile.json", "application/json", bytes)
+        val kind = if (includeReference) "brief" else "profile"
+        save("${safeName(p.name)}.$kind.json", "application/json", bytes)
     }
 
     suspend fun missing(p: Presentation): Set<String> = withContext(Dispatchers.IO) {
-        p.pictureNames().filterNot { PresentFiles.validMedia(it) && File(present.mediaDir, it).isFile }.toSet()
+        p.pictureNames().filterNot { PresentFiles.intact(present.mediaDir, it) }.toSet()
     }
 
     private suspend fun save(name: String, mime: String, bytes: ByteArray) {

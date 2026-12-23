@@ -29,6 +29,14 @@ internal object PresentFiles {
         }.also { require(validMedia(it)) { "Invalid picture extension." } }
     }
 
+    /** A same-length damaged picture also needs to be downloaded or pinned again. */
+    fun intact(directory: File, key: String): Boolean {
+        if (!validMedia(key)) return false
+        val file = File(directory, key)
+        if (!file.isFile || file.length() !in 1..16_777_216L) return false
+        return runCatching { mediaName(file.readBytes(), file.extension) == key }.getOrDefault(false)
+    }
+
     /** Sync skips the temporary file. Leave the last good version alone on any failed write. */
     fun replace(target: File, bytes: ByteArray) {
         val parent = requireNotNull(target.parentFile)

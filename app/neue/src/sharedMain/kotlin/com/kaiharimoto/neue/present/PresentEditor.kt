@@ -181,7 +181,11 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
         BarTool("Undo", 2, tip = "Undo", kbd = kbd(DeskAction.UNDO)) { present.undo() },
         BarTool("Redo", 2, tip = "Redo", kbd = kbd(DeskAction.REDO)) { present.redo() },
         BarTool("New slide", 1, opens = true, tip = "A new slide, from a layout") { at ->
-            neue.menu = MenuSpec(at, SlideLayouts.all.map { l -> MenuEntry(SlideLayouts.name(l)) { addSlide(h, l) } })
+            neue.menu = MenuSpec(at, listOf(
+                MenuEntry("Profile slide", hint = "Deck or guide") { present.composingProfile = true },
+            ) + SlideLayouts.all.mapIndexed { i, l ->
+                MenuEntry(SlideLayouts.name(l), separatorBefore = i == 0) { addSlide(h, l) }
+            })
         },
         BarTool("Text", 2) { insertText(h) },
         BarTool("Shape", 3, opens = true) { at ->
@@ -287,7 +291,7 @@ private fun ExportButton(h: NeueHolders, p: Presentation, below: Float) {
     var exportAt by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     Box(Modifier.onGloballyPositioned { exportAt = it.positionInWindow() }) {
-        Tip("Export: a PDF, pictures or a thumbnail") {
+        Tip("Export slides, a travel copy, a starting outline or an offline show") {
             Action("Export", {
                 val shown = p.slides.indices.filter { !p.slides[it].hidden }
                 h.neue.menu = MenuSpec(
@@ -299,8 +303,11 @@ private fun ExportButton(h: NeueHolders, p: Presentation, below: Float) {
                         MenuEntry("PDF of every slide", hint = "${shown.size} pages") { present.exporting = ExportJob(ExportJob.PDF, shown) },
                         MenuEntry("This slide as a picture", hint = "1920 × 1080") { present.exporting = ExportJob(ExportJob.PNG, listOf(present.slideIndex)) },
                         MenuEntry("Every slide as pictures", hint = "a zip") { present.exporting = ExportJob(ExportJob.PNG, shown) },
-                        MenuEntry("Assistant outline", hint = "Fresh from the saved deck and guide", enabled = p.deck?.deckId != null,
+                        MenuEntry("Speaker notes", hint = "Private · text file") { ProfileService(h).cues(p) },
+                        MenuEntry("Starting outline", hint = "Editable JSON", enabled = p.deck?.deckId != null,
                             reason = "This needs a saved deck", separatorBefore = true) { ProfileService(h).outline(p) },
+                        MenuEntry("Assistant brief", hint = "Includes guide text and list", enabled = p.deck?.deckId != null,
+                            reason = "This needs a saved deck") { ProfileService(h).outline(p, includeReference = true) },
                         MenuEntry("YouTube thumbnail of this slide", hint = "1280 × 720", separatorBefore = true) { present.exporting = ExportJob(ExportJob.THUMBNAIL, listOf(present.slideIndex)) },
                     ),
                 )

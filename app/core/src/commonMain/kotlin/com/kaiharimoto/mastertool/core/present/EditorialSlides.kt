@@ -12,9 +12,10 @@ import kotlin.math.min
  * Nothing here is a flattened slide: even the equations are ordinary editable type and cards.
  */
 object EditorialSlides {
-    val layouts = setOf("cover", "card", "row", "index", "sequence", "metric", "spread", "cannons", "picture", "side")
+    val layouts = setOf("cover", "card", "row", "index", "sequence", "metric", "spread", "cannons", "picture", "side", "group", "link", "pair")
 
-    internal fun make(data: ProfileInputs, page: ProfilePage, webcam: WebcamZone, image: String?): Slide {
+    internal fun make(data: ProfileInputs, page: ProfilePage, webcam: WebcamZone, images: Map<String, String>): Slide {
+        val image = images[page.image]
         val title = page.title.ifBlank { data.card(page.cards.first())!!.name }
         val zone = WebcamLayout.zone(webcam)
         val bounds = if (zone == null || zone.x >= 1360f && zone.y >= 750f) Box.CANVAS
@@ -22,12 +23,15 @@ object EditorialSlides {
         val pageArt = Page(data, page, title, bounds)
         with(pageArt) {
             when (page.layout) {
-                "cover" -> cover(image)
+                "cover" -> cover(image, images[page.emblem], images[page.companion])
+                "group" -> group()
+                "link" -> link(image)
                 "card" -> focus()
                 "row" -> row()
                 "index" -> index()
                 "sequence" -> sequence()
                 "metric" -> metric()
+                "pair" -> pair()
                 "spread" -> spread()
                 "cannons" -> cannons()
                 "picture" -> picture(requireNotNull(image) { "A picture slide needs an image." })
@@ -41,7 +45,8 @@ object EditorialSlides {
             notes = page.notes, section = page.section.takeIf(String::isNotBlank),
             transition = Transition(Transition.FADE, durationMs = 180),
             source = ProfileSource(page.chapters, page.topic, page.credit, page.zone, focus,
-                focus?.let { n -> data.deck.section(page.zone).count { it == n } }, page.total, page.target, page.layout),
+                focus?.let { n -> data.deck.section(page.zone).count { it == n } }, page.total, page.target, page.layout,
+                data.stamps.filterKeys { it in page.chapters }, page.prior),
         )
     }
 
@@ -98,8 +103,8 @@ object EditorialSlides {
                 x, y, w, h, cards = ids, name = name))
         }
 
-        private fun image(key: String, x: Float, y: Float, w: Float, h: Float) {
-            place(Element(PresentIds.next("e"), Element.IMAGE, x, y, w, h, name = "Artwork", media = key,
+        private fun image(key: String, x: Float, y: Float, w: Float, h: Float, name: String = "Artwork") {
+            place(Element(PresentIds.next("e"), Element.IMAGE, x, y, w, h, name = name, media = key,
                 imageFit = Element.FIT_CONTAIN))
         }
 
@@ -114,13 +119,41 @@ object EditorialSlides {
             text("Detail", page.aside, edge, 947f, 1220f, 88f, 33f, quiet = true)
         }
 
-        fun cover(key: String?) {
-            if (key != null) image(key, 920f, 0f, 1000f, 730f)
-            else cards(page.cards.take(3), 928f, 112f, 886f, 596f)
-            text("Byline", page.label, edge, 165f, 778f, 74f, 38f, quiet = true)
-            text("Title", title, edge, 285f, 815f, 324f, 110f, medium = true, role = Element.ROLE_TITLE)
-            text("Subtitle", page.body, edge, 632f, 784f, 196f, 51f, role = Element.ROLE_SUBTITLE)
-            text("Address", page.aside, edge, 915f, 1150f, 80f, 39f)
+        fun cover(key: String?, emblem: String?, companion: String?) {
+            if (key != null) {
+                if (companion == null) image(key, 934f, 12f, 957f, 724f)
+                else {
+                    image(key, 954f, 43f, 584f, 690f)
+                    image(companion, 1388f, 185f, 506f, 546f, "Second figure")
+                }
+            } else cards(page.cards, 979f, 115f, 839f, 596f)
+            val left = if (emblem != null) 341f else edge
+            if (emblem != null) image(emblem, edge, 336f, 213f, 194f, "Emblem")
+            text("Byline", page.label, left, 201f, 942f - left, 72f, 38f, quiet = true)
+            text("Title", title, left, 314f, 948f - left, 279f, if (emblem != null) 98f else 108f,
+                medium = emblem == null, role = Element.ROLE_TITLE)
+            text("Subtitle", page.body, left, 646f, 940f - left, 198f, 45f, role = Element.ROLE_SUBTITLE)
+            text("Address", page.aside, left, 902f, 944f - left, 78f, 39f)
+        }
+
+        fun link(key: String?) {
+            // Keep both the code and a readable, unambiguous address visible above the camera.
+            if (key != null) image(key, 83f, 68f, 686f, 950f)
+            val x = if (key == null) edge else 840f
+            val width = if (key == null) 1080f else 962f
+            text("Section", page.label, x, 107f, width, 64f, 38f, quiet = true, role = Element.ROLE_CAPTION)
+            text("Title", title, x, 208f, width, 236f, 91f, medium = true, role = Element.ROLE_TITLE)
+            text("Explanation", page.body, x, 466f, width, 249f, 44f)
+            val short = page.address.removePrefix("https://").removeSuffix("/")
+            if (key != null) {
+                place(Element(PresentIds.next("e"), Element.QR, 814f, 731f, 296f, 296f, name = "Guide link", qr = page.address))
+                text("Link", short, 1126f, 816f, 240f, 131f, 36f)
+                text("Detail", page.aside, 1126f, 946f, 240f, 82f, 29f, quiet = true)
+            } else {
+                place(Element(PresentIds.next("e"), Element.QR, 1180f, 92f, 639f, 639f, name = "Guide link", qr = page.address))
+                text("Link", short, edge, 764f, 1144f, 113f, 72f, medium = true)
+                text("Detail", page.aside, edge, 921f, 1195f, 97f, 35f, quiet = true)
+            }
         }
 
         fun focus() {
@@ -133,9 +166,29 @@ object EditorialSlides {
             text("Explanation", page.body, 786f, 404f, 1004f, 278f, 50f)
             if (page.reveal) build()
             text("Copies", copies.toString(), 783f, 769f, 144f, 184f, 150f, medium = true)
-            text("Deck zone", zoneName(page.zone), 933f, 802f, 389f, 65f, 40f, medium = true)
+            val room = if (page.partner == null) 396f else 258f
+            text("Deck zone", zoneName(page.zone), 929f, 797f, room, 68f, 40f, medium = true)
             text("Ratio detail", page.aside.ifBlank { "of ${deck.section(page.zone).size}" },
-                933f, 872f, 392f, 127f, 32f, quiet = true)
+                929f, 870f, room, 129f, 32f, quiet = true)
+            page.partner?.let { cards(listOf(it), 1198f, 766f, 145f, 214f, data.card(it)!!.name) }
+        }
+
+        /** Distinct prints line up with their counts across one Swiss grid, without an inventory sidebar. */
+        fun group() {
+            header()
+            val n = page.cards.size
+            val cell = (grid + 24f) / n
+            val w = min(cell - 24f, 240f)
+            page.cards.forEachIndexed { i, id ->
+                val x = edge + i * cell
+                val copies = deck.section(page.zone).count { it == id }
+                val card = data.card(id)!!
+                val caption = page.points.getOrNull(i)?.title ?: card.name
+                cards(listOf(id), x, 256f, w, w / 0.685f, card.name)
+                text("Copies", copies.toString(), x, 626f, 53f, 80f, 52f, medium = true)
+                text("Print", caption, x + 53f, 632f, cell - 74f, 136f, 32f)
+            }
+            footer()
         }
 
         fun row() {
@@ -196,6 +249,24 @@ object EditorialSlides {
             text("Detail", page.aside, edge, 908f, 1224f, 112f, 36f, quiet = true)
         }
 
+        fun pair() {
+            header()
+            val hand = data.openingPair(page.cards, page.hand ?: 5)
+            val partners = page.cards.drop(1)
+            val n = hand.hand
+            text("Figure", hand.percent, 77f, 273f, 723f, 277f, 211f, medium = true)
+            text("Hand", "First $n of ${hand.deckSize}", edge, 561f, 725f, 93f, 50f, quiet = true)
+            cards(page.cards.take(1), 843f, 264f, 223f, 324f, "First card")
+            text("Copies", if (hand.first == 1) "1 copy" else "${hand.first} copies", 825f, 617f, 256f, 78f, 37f, align = Para.ALIGN_CENTER)
+            text("Together", "+", 1121f, 349f, 95f, 133f, 92f, quiet = true)
+            cards(partners, 1250f, 264f, 580f, 324f, "Partners")
+            val word = if (hand.second == 1) "copy" else "copies"
+            val count = if (partners.size == 1) "${hand.second} $word" else "Any of ${hand.second} $word"
+            text("Pool", count, 1250f, 617f, 580f, 78f, 37f, align = Para.ALIGN_CENTER)
+            text("Explanation", page.body, edge, 781f, 1220f, 145f, 48f)
+            text("Detail", page.aside, edge, 947f, 1220f, 88f, 33f, quiet = true)
+        }
+
         fun picture(key: String) {
             header()
             image(key, edge, 271f, 1018f, 718f)
@@ -228,9 +299,9 @@ object EditorialSlides {
         fun cannons() {
             val n = page.total!!
             val t = page.target!!
-            val (r, f) = data.cannons.solve(n, t)!!
-            val pair = data.cannons.ranks.getValue(r).flatMap { (id, copies) -> List(copies) { id.toInt() } }.take(2)
-            val fusion = data.cannons.levels.getValue(f).first().first.toInt()
+            val example = data.example(n, t, page.prior)!!
+            if (page.prior != null) return second(n, t, example)
+            val (pair, r, fusion, f) = example
             header()
             text("Total", "$n cards", edge, 289f, 501f, 112f, 84f, medium = true)
             text("Count", "Both hands and fields", edge, 400f, 575f, 76f, 38f, quiet = true)
@@ -248,6 +319,23 @@ object EditorialSlides {
             text("Banish", "Banish    $r + $r + $f = $n", edge, 797f, 627f, 95f, 48f, medium = true)
             text("Return", "Return    $r + $f = $t", 701f, 797f, 610f, 95f, 48f, medium = true)
             text("Detail", page.body, edge, 923f, 1228f, 98f, 35f, quiet = true)
+        }
+
+        private fun second(n: Int, t: Int, example: CannonsExample) {
+            val (pair, rank, fusion, level, spare, back) = example
+            header()
+            text("Left over", "Still banished", edge, 278f, 522f, 83f, 50f, medium = true)
+            cards(listOf(spare!!), edge, 377f, 190f, 279f, "Earlier Xyz")
+            text("Earlier payment", "Rank $back", 311f, 445f, 319f, 98f, 58f)
+            text("Earlier total", "From ${page.prior!!.total} cards", 311f, 547f, 309f, 97f, 36f, quiet = true)
+            build()
+            text("New payment", "Banish three more", 707f, 278f, 1078f, 83f, 50f, medium = true)
+            cards(pair + fusion, 704f, 377f, 616f, 279f, "New Xyz pair and Fusion")
+            text("New count", "$rank + $rank + $level", 1407f, 415f, 414f, 111f, 69f)
+            text("Total", "$n cards", 1409f, 535f, 414f, 105f, 46f, quiet = true)
+            build()
+            text("Return", "Return    $back + $level = $t", edge, 775f, 1217f, 120f, 72f, medium = true)
+            text("Detail", page.body, edge, 916f, 1220f, 107f, 37f, quiet = true)
         }
 
         fun side() {

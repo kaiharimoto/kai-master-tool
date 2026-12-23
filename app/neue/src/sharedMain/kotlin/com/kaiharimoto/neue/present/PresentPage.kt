@@ -98,6 +98,7 @@ fun PresentPage(h: NeueHolders) {
     if (open == null) PresentLibrary(h) else PresentEditor(h, open)
     if (present.creating) NewPresentationDialog(h)
     if (present.reviewing && open != null) ProfileCheckDialog(h, open)
+    if (present.composingProfile && open != null) ProfileSlideDialog(h, open)
     present.progress?.let { message ->
         NuDialog("Present", { present.transfer?.cancel() }, footer = {
             Action("Cancel", { present.transfer?.cancel() })
@@ -219,6 +220,8 @@ private fun NewPresentationDialog(h: NeueHolders) {
     val present = h.present
     val neue = h.neue
     val prefs = neue.prefs.present
+    val requested = remember { present.guideStart }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { present.guideStart = null } }
     val service = remember(h) { ProfileService(h) }
     var stored by remember { mutableStateOf<List<StoredDeck>>(emptyList()) }
     LaunchedEffect(Unit) { stored = h.deps.deckRepository.all().sortedBy { it.entry.name.lowercase() } }
@@ -228,11 +231,14 @@ private fun NewPresentationDialog(h: NeueHolders) {
     val openDeck = if (unsaved) DeckChoice("${builder.deckName.ifBlank { "Untitled deck" }} · open in the builder, unsaved") else null
     val decks = listOfNotNull(openDeck) + stored.map { DeckChoice(it.entry.name, it) }
     var deck by remember { mutableStateOf<DeckChoice?>(null) }
-    LaunchedEffect(decks.size) { if (deck == null) deck = decks.firstOrNull { it.stored == null } ?: decks.firstOrNull { it.stored?.entry?.id == builder.deckId } ?: decks.firstOrNull() }
+    LaunchedEffect(decks.size) {
+        if (deck == null) deck = if (requested != null) decks.firstOrNull { it.stored?.entry?.id == requested }
+            else decks.firstOrNull { it.stored == null } ?: decks.firstOrNull { it.stored?.entry?.id == builder.deckId } ?: decks.firstOrNull()
+    }
     var style by remember { mutableStateOf(prefs.style) }
-    var profile by remember { mutableStateOf(prefs.guideProfile) }
+    var profile by remember { mutableStateOf(requested != null || prefs.guideProfile) }
     var individual by remember { mutableStateOf(prefs.cardDetails) }
-    val deckId = deck?.stored?.entry?.id ?: builder.deckId.takeIf { deck?.stored == null }
+    val deckId = deck?.stored?.entry?.id ?: builder.deckId.takeIf { deck != null && deck?.stored == null } ?: requested
     var book by remember(deckId) { mutableStateOf<GuideBook?>(null) }
     var reading by remember(deckId) { mutableStateOf(deckId != null) }
     LaunchedEffect(deckId, h.ai.bookVersion) {
@@ -240,7 +246,7 @@ private fun NewPresentationDialog(h: NeueHolders) {
         book = service.book(deckId)
         reading = false
     }
-    var tour by remember(deckId) { mutableStateOf(false) }
+    var tour by remember(deckId) { mutableStateOf(requested != null && deckId == requested) }
     var selected by remember(book) { mutableStateOf(book?.chapters?.map { it.id }?.toSet().orEmpty()) }
     var choosing by remember(deckId) { mutableStateOf(false) }
     // Keep explicit choices while new work starts in Neue.
@@ -314,7 +320,10 @@ private fun NewPresentationDialog(h: NeueHolders) {
         Form {
             Labelled("Deck") {
                 if (decks.isEmpty()) Words("Save a deck or start a blank presentation.", quiet = true)
-                else Choice.menu(deck, decks, { it?.name ?: "None" }, { deck = it }, name = "Deck")
+                else Choice.menu(deck, decks, { it?.name ?: "Choose a saved deck" }, { deck = it }, name = "Deck")
+                if (requested != null && stored.isNotEmpty() && stored.none { it.entry.id == requested }) {
+                    Words("The guide’s deck is missing on this device. Sync it or choose another list.", quiet = true)
+                }
             }
             Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Presentation title", placeholder = deck?.let { "${it.stored?.entry?.name ?: builder.deckName.ifBlank { "Untitled deck" }} deck profile" } ?: "Deck profile")
             Labelled("Structure") {

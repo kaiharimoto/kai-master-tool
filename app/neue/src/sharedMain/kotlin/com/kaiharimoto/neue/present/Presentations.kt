@@ -130,6 +130,7 @@ class Presentations(
     internal var progress by mutableStateOf<String?>(null)
     internal var transferError by mutableStateOf<String?>(null)
     internal var reviewing by mutableStateOf(false)
+    internal var composingProfile by mutableStateOf(false)
 
     /** Every presentation, newest first. */
     var library by mutableStateOf<List<Presentation>>(emptyList())
@@ -285,6 +286,8 @@ class Presentations(
         }
 
     /** The New dialog, open. */
+    /** Only set when starting from the reader. Never substitute another open or unsaved deck. */
+    var guideStart: String? = null
     var creating by mutableStateOf(false)
 
     /** A presentation waiting on the delete confirmation. */
@@ -353,6 +356,8 @@ class Presentations(
     }
 
     fun openIt(p: Presentation) {
+        composingProfile = false
+        reviewing = false
         open = p
         history.clear()
         slideId = p.slides.firstOrNull()?.id
@@ -552,7 +557,7 @@ class Presentations(
     suspend fun putMedia(bytes: ByteArray, extension: String): String = withContext(Dispatchers.IO) {
         val name = PresentFiles.mediaName(bytes, extension)
         val f = File(mediaDir, name)
-        if (!f.isFile || f.length() != bytes.size.toLong()) PresentFiles.replace(f, bytes)
+        if (!PresentFiles.intact(mediaDir, name)) PresentFiles.replace(f, bytes)
         name
     }
 

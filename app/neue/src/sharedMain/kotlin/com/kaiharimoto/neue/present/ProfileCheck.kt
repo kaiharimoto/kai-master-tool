@@ -21,11 +21,9 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.present.GuideProfile
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.ProfileInputs
-import com.kaiharimoto.mastertool.core.present.ProfilePlan
 import com.kaiharimoto.mastertool.core.present.ProfileReview
 import com.kaiharimoto.mastertool.core.present.edit.PresentEdits
 import com.kaiharimoto.mastertool.core.present.pictureCards
-import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
@@ -100,15 +98,12 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
     var current by remember(chosen) { mutableStateOf(chosen) }
     fun insert(data: ProfileInputs, chapter: String) {
         service.task("Adding chapter") {
-            val camera = if (p.webcam.enabled && p.webcam.preset != WebcamZone.CUSTOM) p.webcam.preset else ProfileInputs.OFF
-            val plan = ProfilePlan(deckId = data.deck.deckId.orEmpty(), name = p.name, camera = camera,
-                pages = listOf(GuideProfile.chapter(data, chapter)))
-            val fresh = data.compile(plan, present.newId(), h.deps.now()).slides.single()
+            check(present.open === p) { "The presentation changed. Review the latest slide first." }
+            val fresh = data.make(GuideProfile.chapter(data, chapter), p.webcam)
             val at = present.slideIndex
             val next = PresentEdits.addSlide(p, fresh, at)
             val origin = p.profile ?: data.origin(false)
-            val stamp = data.stamps.getValue(chapter)
-            val updated = next.copy(profile = origin.copy(chapterStamps = origin.chapterStamps + (chapter to stamp)))
+            val updated = next.copy(profile = origin)
             present.commit(updated, "Add guide chapter")
             present.seal()
             present.slideId = fresh.id
@@ -163,6 +158,14 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
                         val topic = chapter.sections.firstOrNull { it.id == ref?.topic }
                         val label = listOfNotNull(chapter.title, topic?.title).joinToString("   /   ")
                         Action(label, { readChapter(topic?.id ?: chapter.id) }, Modifier.flushStart(), goes = true)
+                        if (ref != null && (ref.chapterStamps[chapter.id] ?: p.profile?.chapterStamps?.get(chapter.id)) != source.stamps[chapter.id]) {
+                            Words("The source has changed since this slide was written.", quiet = true)
+                            Action("Mark this slide reviewed", {
+                                val checked = ref.copy(chapterStamps = ref.chapterStamps + (chapter.id to source.stamps.getValue(chapter.id)))
+                                present.commit(PresentEdits.updateSlide(p, slide.id) { it.copy(source = checked) }, "Review source")
+                                present.seal()
+                            }, Modifier.flushStart())
+                        }
                     }
                     if (!ref?.credit.isNullOrBlank()) Words(ref.credit, quiet = true)
                     val id = current?.takeIf { it in chapterIds } ?: chapterIds.first()

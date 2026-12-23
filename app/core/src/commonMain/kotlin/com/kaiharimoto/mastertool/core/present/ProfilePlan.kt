@@ -21,6 +21,9 @@ data class ProfileSource(
     val total: Int? = null,
     val target: Int? = null,
     val kind: String = "",
+    /** Per-slide so adding or reviewing one example cannot clear another slide’s warning. */
+    val chapterStamps: Map<String, String> = emptyMap(),
+    val prior: PriorCannons? = null,
 )
 
 @Serializable
@@ -49,6 +52,13 @@ data class ProfilePlan(
     val complete: Boolean = false,
     val pages: List<ProfilePage>,
 ) {
+    fun requireEvidence() {
+        require(listStamp.isNotBlank()) { "This outline needs the saved list stamp. Export a fresh outline or ask present_state for sources." }
+        require(pages.all { page -> page.chapters.all { it in chapters && chapters[it]?.isNotBlank() == true } }) {
+            "Include the chapter stamps for every source. Export an outline or read sources in present_state."
+        }
+    }
+
     companion object {
         const val FORMAT = "neue-profile/1"
         private val json = Json { encodeDefaults = true; prettyPrint = true }
@@ -79,6 +89,12 @@ data class ProfilePage(
     val cards: List<Int> = emptyList(),
     val points: List<ProfilePoint> = emptyList(),
     val image: String = "",
+    val emblem: String = "",
+    val companion: String = "",
+    val address: String = "",
+    val partner: Int? = null,
+    val prior: PriorCannons? = null,
+    val hand: Int? = null,
     val notes: String = "",
     val chapters: List<String> = emptyList(),
     val topic: String = "",
@@ -86,7 +102,9 @@ data class ProfilePage(
     val reveal: Boolean = false,
     val total: Int? = null,
     val target: Int? = null,
-)
+) {
+    fun pictures(): List<String> = listOf(image, emblem, companion).filter(String::isNotEmpty)
+}
 
 @Serializable
 data class ProfilePoint(
@@ -142,24 +160,79 @@ class ProfileInputs(
             "The selected topic is not in the cited chapter."
         }
         if (page.zone.isNotEmpty()) require(page.zone in ZONES) { "Zone must be M, E or S." }
+        val layout = page.layout
+        require(page.chapters.distinct().size == page.chapters.size) { "A chapter is cited twice." }
+        require(page.points.isEmpty() || layout in setOf("index", "sequence", "side", "group")) { "This layout does not display points." }
+        require(page.cards.isEmpty() || layout in setOf("cover", "row", "metric", "side", "card", "group", "pair")) {
+            "This layout does not display a row of cards. Set a card on each point instead."
+        }
+        require(page.partner == null || layout == "card") { "A partner belongs on a card slide." }
+        require(page.body.isEmpty() || layout != "index") { "Use the aside below an index." }
+        require(page.aside.isEmpty() || (layout !in setOf("spread", "cannons") && (layout != "index" || page.points.size <= 4))) {
+            "This layout has no room for an aside. Move the detail to notes."
+        }
+        require(page.metric.isEmpty() || layout == "metric") { "Use a metric layout for a figure." }
+        require(!page.reveal || layout in setOf("card", "side", "sequence", "index", "row", "group", "cannons")) {
+            "This layout has no steps to reveal."
+        }
+        if (layout in setOf("row", "group") && page.reveal) require(page.body.isNotBlank()) { "Give the row a conclusion to reveal." }
+        if (layout == "side") {
+            require(page.zone.isEmpty()) { "A side swap uses both Main and Side." }
+            require(page.points.all { it.title.isEmpty() && it.detail.isEmpty() && it.value.isEmpty() }) {
+                "A side swap displays prints. Put the reason for the swap in the body or notes."
+            }
+        }
+        if (layout in setOf("index", "sequence")) require(page.points.all { it.title.isNotBlank() }) { "Give each point a heading." }
+        if (layout == "group") {
+            require(page.zone.isNotEmpty() && page.cards.size in 1..6 && page.cards.distinct().size == page.cards.size) {
+                "A group needs one zone and 1 to 6 different passcodes. Copy counts come from the deck."
+            }
+            require(page.points.isEmpty() || page.points.size == page.cards.size && page.points.all {
+                it.title.isNotBlank() && it.card == null && it.detail.isEmpty() && it.value.isEmpty()
+            }) { "Give each card one short label, or leave points empty to use its printed name." }
+        }
+        if (layout == "cover") require(page.cards.size <= 3 && (page.image.isEmpty() || page.cards.isEmpty())) {
+            "Choose up to three cover cards or an image."
+        }
+        if (layout == "metric") require(page.cards.size <= 5) { "Use up to five cards beside a figure." }
+        if (layout == "link") {
+            require(page.address.length in 10..384 && Regex("""https://[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:[/?#][!-~]*)?""").matches(page.address)) {
+                "Give the QR code a short HTTPS address with a complete domain."
+            }
+        } else require(page.address.isEmpty()) { "Use a link slide for a scannable address." }
         val ids = page.cards + page.points.mapNotNull { it.card }
         ids.distinct().forEach { id ->
             require(card(id) != null) { "Card $id is missing from this device’s card library." }
             if (page.zone.isNotEmpty()) require(id in deck.section(page.zone)) { "${card(id)?.name} is absent from ${zoneName(page.zone)}." }
         }
+        page.partner?.let { require(card(it) != null) { "Missing partner print $it." } }
         if (page.layout == "card") {
             require(page.cards.size == 1 && page.zone.isNotEmpty()) { "A card slide needs one passcode and its zone." }
         }
+        if (layout == "pair") {
+            require(page.zone == DeckSnapshot.SECTION_MAIN) { "Count pairs from the Main Deck." }
+            openingPair(page.cards, page.hand ?: 5)
+        } else require(page.hand == null) { "Only a pair slide takes a hand size." }
         if (page.layout == "cannons") {
             val t = requireNotNull(page.total) { "Give the card count." }
             val m = requireNotNull(page.target) { "Give the opposing Level or Rank." }
-            require(t in 1..100 && m in 1..13 && cannons.solve(t, m) != null) {
-                "This Extra Deck cannot pay $t against $m using a fresh pair and a Fusion."
+            require(example(t, m, page.prior) != null) {
+                if (page.prior == null) "This Extra Deck cannot pay $t against $m using a fresh pair and a Fusion."
+                else "This Extra Deck cannot banish a fresh triple and return the earlier Xyz at $t against $m."
             }
-        } else require(page.total == null && page.target == null) { "Only a Cannons slide takes a total and target." }
+        } else require(page.total == null && page.target == null && page.prior == null) { "Only a Cannons slide takes a total and target." }
         require(page.title.isNotBlank() || page.layout == "card") { "Give this slide a title." }
-        require(page.image.isEmpty() || page.layout in setOf("cover", "picture")) { "Use a cover or picture layout for an image." }
-        require(page.image.isEmpty() || IMAGE_KEY.matches(page.image)) { "Invalid image key." }
+        require(page.image.isEmpty() || layout in setOf("cover", "picture", "link")) { "Use a cover, link or picture layout for an image." }
+        require(page.emblem.isEmpty() || layout == "cover") { "Use the emblem on a cover." }
+        require(page.companion.isEmpty() || layout == "cover" && page.image.isNotEmpty()) { "A second figure needs a cover image." }
+        require(page.pictures().all(IMAGE_KEY::matches)) { "Invalid image key." }
+    }
+
+    /** Used by the editor preview, insertion, AI and imports. Respect an already customised OBS zone. */
+    fun make(page: ProfilePage, camera: WebcamZone, images: Map<String, String> = emptyMap()): Slide {
+        checkPage(page)
+        for (key in page.pictures()) require(!images[key].isNullOrBlank()) { "Supply $key in the artwork folder." }
+        return EditorialSlides.make(this, page, camera, images)
     }
 
     fun compile(plan: ProfilePlan, id: String, now: Long, images: Map<String, String> = emptyMap()): Presentation {
@@ -173,9 +246,7 @@ class ProfileInputs(
             shape = WebcamZone.SHAPE_RECT, fill = WebcamZone.FILL_NONE, borderWidth = 0f)
         val pages = plan.pages.mapIndexed { i, page ->
             try {
-                checkPage(page)
-                if (page.image.isNotEmpty()) require(!images[page.image].isNullOrBlank()) { "Supply ${page.image} in the artwork folder." }
-                EditorialSlides.make(this, page, camera, images[page.image])
+                make(page, camera, images)
             } catch (ex: IllegalArgumentException) {
                 throw IllegalArgumentException("Slide ${i + 1}. ${ex.message}", ex)
             }

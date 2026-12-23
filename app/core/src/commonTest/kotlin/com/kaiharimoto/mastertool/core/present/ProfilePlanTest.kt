@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.present.play.CompiledShow
 import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -51,6 +53,66 @@ class ProfilePlanTest {
         assertEquals(listOf("M" to 1), ProfileReview.uncovered(p.copy(slides = p.slides.map { if (it == focus) it.copy(hidden = true) else it })))
     }
 
+    @Test fun indexKeepsSeparateJobsForOneCardAndRefusesAmbiguity() {
+        fun part(name: String, id: String, quote: String) = GuideBook.Section(id, name, listOf(
+            Block.CardNotes(listOf(ReaderGuide.RoleCard("Card 2", quote, 1))),
+        ))
+        val primary = part("Monsters", "m", "This copy starts the turn.")
+        val second = part("Side Deck", "s", "My second copy is for the mirror.")
+        fun pages(vararg sections: GuideBook.Section): Map<String, ProfilePage> {
+            val index = guide.copy(chapters = listOf(guide.chapters.single().copy(sections = sections.toList())))
+            return GuideProfile.outline(ProfileInputs(deck, index, ::card), "Profile").pages
+                .filter { it.layout == "card" && it.cards == listOf(2) }.associateBy { it.zone }
+        }
+        for (pages in listOf(pages(primary, second), pages(second, primary))) {
+            assertEquals("This copy starts the turn.", pages.getValue("M").body)
+            assertEquals("My second copy is for the mirror.", pages.getValue("S").notes)
+        }
+        assertTrue(pages(primary).values.all { it.notes.isEmpty() })
+        assertEquals("", pages(second).getValue("M").body)
+        assertEquals("My second copy is for the mirror.", pages(second).getValue("S").body)
+    }
+
+    @Test fun anOutlineNeverSilentlyDiscardsAnAudienceField() {
+        val row = ProfilePage("row", "Cards", cards = listOf(1))
+        listOf(
+            row.copy(metric = "52%"), row.copy(points = listOf(ProfilePoint("One"))), row.copy(reveal = true),
+            row.copy(layout = "cover", cards = listOf(1, 2, 3, 4)), row.copy(layout = "cover", image = "art.jpg"),
+            row.copy(layout = "link", cards = emptyList(), address = "http://example.org"),
+            row.copy(layout = "group", zone = "M", cards = listOf(1, 1)),
+            row.copy(layout = "cannons", total = 12, target = 8),
+            row.copy(layout = "side", cards = listOf(8), points = listOf(ProfilePoint("unshown", card = 1))),
+        ).forEach { bad -> assertFailsWith<IllegalArgumentException> { data.checkPage(bad) } }
+    }
+
+    @Test fun aNewCitationDoesNotMarkAnOldOneAsReviewed() {
+        val page = ProfilePage("row", "Source", cards = listOf(1), chapters = listOf("c"))
+        val original = data.compile(plan(page, page), "p", 0)
+        val changed = ProfileInputs(deck, guide.copy(chapters = listOf(guide.chapters.single().copy(summary = "New"))), ::card)
+        val newSlide = changed.compile(plan(page), "s", 1).slides.single()
+        val combined = original.copy(slides = original.slides + newSlide, profile = changed.origin(false))
+        assertEquals(listOf(0, 1), ProfileReview.check(combined, changed)
+            .filter { "updated guide" in it.message }.map { it.slide })
+    }
+
+    @Test fun aBriefIncludesOnlyPublicGuideAndDeckDataAndUsesTheSameImportRules() {
+        val deckPlan = GuideProfile.outline(data, "New talk", chapterIds = listOf("c"))
+        val brief = ProfileBrief.prepare(data, deckPlan)
+        assertTrue("Hold it for the second search" in brief)
+        assertFalse("Not for export" in brief)
+        val inner = Json.parseToJsonElement(brief).jsonObject.getValue("startingPlan").toString()
+        val again = ProfilePlan.read(inner)
+        assertEquals(deckPlan, again)
+        again.requireEvidence()
+        assertFailsWith<IllegalArgumentException> { again.copy(chapters = emptyMap()).requireEvidence() }
+        assertFailsWith<IllegalArgumentException> { again.copy(listStamp = "").requireEvidence() }
+        val talk = data.compile(again, "my", 1)
+        val hidden = talk.slides.last().copy(id = "hidden", notes = "Do not speak", hidden = true)
+        val script = ProfileBrief.cues(talk.copy(slides = talk.slides + hidden))
+        assertTrue("The hand starts with Card 1." in script)
+        assertFalse("Do not speak" in script)
+    }
+
     @Test fun mismatchesFailBeforeCreatingAnySlideInTheLibrary() {
         val focus = ProfilePage("card", "Name", cards = listOf(1), zone = "M", chapters = listOf("c"), topic = "s")
         val good = plan(focus)
@@ -91,14 +153,47 @@ class ProfilePlanTest {
         assertTrue(ProfileReview.check(p, missing).any { "cannot pay" in it.message })
     }
 
+    @Test fun secondCannonsNeedsAPriorMatchAndThreeFreshCards() {
+        val example = data.example(14, 8, PriorCannons(12, 8))!!
+        assertEquals(4, example.returnRank)
+        assertEquals(5, example.spare)
+        assertEquals(listOf(7, 7), example.pair)
+        assertEquals(6, example.fusion)
+        assertEquals(null, data.example(14, 8))
+        assertEquals(null, data.example(14, 8, PriorCannons(9, 5)))
+        assertEquals(null, data.example(12, 8, PriorCannons(12, 8)))
+        val extraCopy = ProfileInputs(deck.copy(extra = deck.extra + 5), guide, ::card)
+        assertEquals(listOf(4, 5), extraCopy.example(12, 8, PriorCannons(12, 8))!!.pair)
+        val p = data.compile(plan(ProfilePage("cannons", "Second", total = 14, target = 8,
+            prior = PriorCannons(12, 8), reveal = true)), "s", 0)
+        assertEquals(listOf(5, 7, 7, 6), p.slides.single().elements.flatMap { it.cards })
+        assertEquals(3, CompiledShow(p).builds.single().count)
+        assertFalse(ProfileReview.check(p, data).any { "cannot pay" in it.message })
+    }
+
+    @Test fun openingPairsComeFromTheEntireMainDeck() {
+        val full = ProfileInputs(deck.copy(main = List(3) { 1 } + List(3) { 2 } + List(3) { 3 } + List(31) { 4 }), guide, ::card)
+        assertEquals("9.8%", full.openingPair(listOf(1, 2), 5).percent)
+        assertEquals("17.3%", full.openingPair(listOf(1, 2, 3), 5).percent)
+        assertFailsWith<IllegalArgumentException> { full.openingPair(listOf(1, 1), 5) }
+        assertFailsWith<IllegalArgumentException> { full.openingPair(listOf(1, 5), 5) }
+        val p = full.compile(plan(ProfilePage("pair", "Find both", zone = "M", cards = listOf(1, 2, 3))), "s", 0)
+        assertEquals("17.3%", p.slides.single().elements.single { it.name == "Figure" }.plainText)
+    }
+
     @Test fun everyLayoutAvoidsTheCameraAtEveryPreset() {
         val points = (1..4).map { ProfilePoint("P$it", "A line", card = it) }
         val pages = listOf(
-            ProfilePage("cover", "Deck", image = "cover.jpg"),
+            ProfilePage("cover", "Deck", image = "cover.jpg", companion = "cover.jpg", emblem = "cover.jpg"),
+            ProfilePage("group", "Starters", cards = listOf(1, 2), zone = "M"),
+            ProfilePage("link", "Read", address = "https://example.com/"),
+            ProfilePage("link", "Read", address = "https://example.com/", image = "cover.jpg"),
             ProfilePage("index", "Topics", points = points + points.take(2)),
             ProfilePage("sequence", "Choices", points = points),
             ProfilePage("metric", "Price", metric = "20%", cards = listOf(1, 2)),
-            ProfilePage("card", zone = "S", cards = listOf(2)),
+            ProfilePage("pair", "Any partner", zone = "M", cards = listOf(1, 2, 3)),
+            ProfilePage("cannons", "Second", total = 14, target = 8, prior = PriorCannons(12, 8)),
+            ProfilePage("card", zone = "S", cards = listOf(2), partner = 3),
             ProfilePage("row", "Hand", cards = listOf(1, 2, 3)),
             ProfilePage("spread", "In one view", zone = "M"),
             ProfilePage("picture", "Book", image = "cover.jpg"),
@@ -106,8 +201,9 @@ class ProfilePlanTest {
             ProfilePage("side", "Bring in", cards = listOf(8), points = listOf(ProfilePoint("", card = 1))),
         )
         assertEquals(EditorialSlides.layouts, pages.map { it.layout }.toSet())
+        val full = ProfileInputs(deck.copy(main = deck.main + List(36) { 3 }), guide, ::card)
         for (where in WebcamZone.PRESETS - WebcamZone.CUSTOM + ProfileInputs.OFF) {
-            val p = data.compile(plan(*pages.toTypedArray()).copy(camera = where), "p", 0, mapOf("cover.jpg" to "a.jpg"))
+            val p = full.compile(plan(*pages.toTypedArray()).copy(camera = where), "p", 0, mapOf("cover.jpg" to "a.jpg"))
             val compiled = CompiledShow(p)
             for ((i, s) in p.slides.withIndex()) {
                 val cam = compiled.zone(i)

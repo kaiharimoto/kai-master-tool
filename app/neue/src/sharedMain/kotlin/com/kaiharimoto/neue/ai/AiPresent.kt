@@ -262,11 +262,8 @@ internal class AiPresent(private val h: NeueHolders) {
             try {
                 val plan = ProfilePlan.read(op.getValue("profile_plan").toString())
                 require(deckId == null || deckId == plan.deckId) { "The requested deck and the profile deck differ." }
-                require(plan.listStamp.isNotBlank()) { "Get the listStamp from present_state in sources mode." }
+                plan.requireEvidence()
                 val source = requireNotNull(service.saved(plan.deckId)) { "No saved deck ${plan.deckId}." }
-                require(plan.pages.all { page -> page.chapters.all { it in plan.chapters } }) {
-                    "Include stamps for every cited chapter from present_state in sources mode."
-                }
                 return service.attach(source.compile(plan, present.newId(), now))
             } catch (cancelled: CancellationException) {
                 throw cancelled

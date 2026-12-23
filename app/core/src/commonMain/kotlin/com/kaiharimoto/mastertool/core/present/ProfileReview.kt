@@ -37,7 +37,6 @@ object ProfileReview {
         }
         val missing = p.pictureNames().filterNot(mediaPresent).toSet()
         if (missing.isNotEmpty()) add(Finding(null, "${missing.size} picture files are missing. Check sync or import the travel copy."))
-        val seenChanges = mutableSetOf<String>()
         for ((i, slide) in p.slides.withIndex()) {
             if (slide.hidden) continue
             fun flag(text: String) { add(Finding(i, text)) }
@@ -60,12 +59,11 @@ object ProfileReview {
             }
             if (live != null && origin != null) {
                 for (id in ref.chapters) {
-                    if (id !in seenChanges && (id !in live.chapters || live.stamps[id] != origin.chapterStamps[id])) {
-                        seenChanges += id
+                    if (id !in live.chapters || live.stamps[id] != (ref.chapterStamps[id] ?: origin.chapterStamps[id])) {
                         flag("Check the updated guide source for “${live.chapters[id]?.title ?: id}”.")
                     }
                 }
-                if (ref.total != null && ref.target != null && live.cannons.solve(ref.total, ref.target) == null) {
+                if (ref.total != null && ref.target != null && live.example(ref.total, ref.target, ref.prior) == null) {
                     flag("The current Extra Deck cannot pay this Cannons example.")
                 }
             }

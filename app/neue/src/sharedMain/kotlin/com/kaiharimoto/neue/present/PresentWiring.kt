@@ -91,6 +91,7 @@ internal fun dismissPresent(h: NeueHolders, esc: Boolean): Boolean {
     if (present.transferError != null) { present.transferError = null; return true }
     if (present.transfer != null) { present.transfer?.cancel(); return true }
     if (present.reviewing) { present.reviewing = false; return true }
+    if (present.composingProfile) { present.composingProfile = false; return true }
     if (present.takes.confirmDelete != null) { present.takes.confirmDelete = null; return true }
     if (present.takes.settingUp) { present.takes.settingUp = false; return true }
     if (present.takes.showing) { present.takes.showing = false; present.takes.renaming = null; return true }

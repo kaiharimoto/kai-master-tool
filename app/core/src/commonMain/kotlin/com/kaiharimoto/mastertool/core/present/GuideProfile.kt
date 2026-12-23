@@ -12,24 +12,68 @@ import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
  */
 object GuideProfile {
     private val link = Regex("""\[\[([^\]]+)]]""")
-    private fun clean(words: String) = link.replace(words) {
-        it.groupValues[1].substringAfter('|').trimStart('#', '^')
+    private fun clean(words: String, book: GuideBook? = null) = link.replace(words) {
+        val raw = it.groupValues[1]
+        val id = raw.removePrefix("#")
+        when {
+            '|' in raw -> raw.substringAfter('|')
+            raw.startsWith("#") -> book?.chapters?.firstOrNull { ch -> ch.id == id }?.title
+                ?: book?.chapters?.asSequence()?.flatMap { ch -> ch.sections.asSequence() }
+                    ?.firstOrNull { part -> part.id == id }?.title ?: id
+            else -> raw.trimStart('^')
+        }
     }.replace("**", "").trim()
 
-    private data class Citation(val chapter: String, val topic: String, val quote: String)
+    /** Show a complete thought or leave the copy in notes. Never cut a sentence to fit. */
+    private fun line(quote: String, limit: Int): String {
+        if (quote.length <= limit) return quote
+        val stop = Regex("""[。！？]|[.!?](?=\s|$)""").findAll(quote)
+            .firstOrNull { it.range.first in 18 until limit && !quote.substring(0, it.range.first).endsWith("e.g") }
+        return if (stop != null) quote.substring(0, stop.range.last + 1) else ""
+    }
 
-    private fun index(book: GuideBook?): Map<String, Citation> = buildMap {
-        if (book == null) return@buildMap
+    private data class Citation(val chapter: String, val topic: String, val quote: String, val zone: String?)
+
+    // A card can have two separate jobs and copy counts in Main and Side. Avoid last-write-wins,
+    // avoid assigning a shared card to a pile just because both piles have the same copy count.
+    private fun zoneHint(label: String): String? {
+        val name = label.trim().lowercase()
+        return when {
+            Regex("""\bside(?:[ -]?deck|boarding|board)?\b|\bsiding\b|サイドデッキ""").containsMatchIn(name) -> DeckSnapshot.SECTION_SIDE
+            Regex("""\bextra[ -]?deck\b|エクストラデッキ""").containsMatchIn(name) -> DeckSnapshot.SECTION_EXTRA
+            Regex("""\bmain[ -]?deck\b|メインデッキ""").containsMatchIn(name) -> DeckSnapshot.SECTION_MAIN
+            else -> null
+        }
+    }
+
+    private fun index(book: GuideBook?): Map<String, List<Citation>> {
+        if (book == null) return emptyMap()
+        val notes = mutableMapOf<String, MutableList<Citation>>()
         for (chapter in book.chapters) for (s in chapter.sections) {
+            val zone = zoneHint(s.title) ?: zoneHint(chapter.title)
             for (block in s.blocks) {
-                if (block is Block.CardNotes) for (c in block.cards) {
-                    if (c.note.isNotBlank()) put(guideNameKey(c.card), Citation(chapter.id, s.id, clean(c.note)))
+                if (block is Block.CardNotes && !block.comparison) for (c in block.cards) {
+                    if (c.note.isNotBlank()) notes.getOrPut(guideNameKey(c.card)) { mutableListOf() }
+                        .add(Citation(chapter.id, s.id, clean(c.note, book), zone))
                 }
             }
         }
         for (role in book.roles) for (c in role.cards) {
-            if (c.note.isNotBlank() && guideNameKey(c.card) !in this) put(guideNameKey(c.card), Citation("", "", clean(c.note)))
+            val key = guideNameKey(c.card)
+            if (c.note.isNotBlank() && notes[key].orEmpty().none { it.zone == DeckSnapshot.SECTION_MAIN }) {
+                notes.getOrPut(key) { mutableListOf() }.add(Citation("", "", clean(c.note, book), DeckSnapshot.SECTION_MAIN))
+            }
         }
+        return notes
+    }
+
+    private fun select(candidates: List<Citation>, zone: String, zones: Set<String>): Citation? {
+        val marked = candidates.filter { it.zone == zone }
+        if (marked.isNotEmpty()) return marked.distinctBy { it.quote }.singleOrNull()
+        // Unlabelled notes only work if there is exactly one possible pile left.
+        val remaining = zones - candidates.mapNotNull { it.zone }.toSet()
+        if (remaining.singleOrNull() != zone) return null
+        return candidates.filter { it.zone == null }.distinctBy { it.quote }.singleOrNull()
     }
 
     /** A guide chapter, with its own summary and source in notes. Never flatten a chapter into a wall of type. */
@@ -38,16 +82,16 @@ object GuideProfile {
         val names = data.deck.distinct.mapNotNull { key -> data.card(key)?.let { guideNameKey(it.name) to key } }.toMap()
         val cards = c.sections.flatMap { s -> s.blocks.flatMap { it.cards() } }
             .mapNotNull { names[guideNameKey(it)] }.distinct().take(4)
-        val quote = clean(c.summary).ifBlank {
-            c.sections.asSequence().flatMap { it.blocks.asSequence() }.filterIsInstance<Block.Text>().firstOrNull()?.let { clean(it.text) }.orEmpty()
+        val quote = clean(c.summary, data.book).ifBlank {
+            c.sections.asSequence().flatMap { it.blocks.asSequence() }.filterIsInstance<Block.Text>().firstOrNull()?.let { clean(it.text, data.book) }.orEmpty()
         }
         val label = c.part.ifBlank { data.book?.title.orEmpty() }
         return if (cards.isNotEmpty()) ProfilePage(
-            layout = "row", title = c.title, label = label, cards = cards, body = quote.takeIf { it.length <= 98 }.orEmpty(),
+            layout = "row", title = c.title, label = label, cards = cards, body = line(quote, 98),
             notes = quote, chapters = listOf(c.id),
         ) else ProfilePage(
             layout = "index", title = c.title, label = label, notes = quote, chapters = listOf(c.id),
-            points = c.sections.take(4).map { ProfilePoint(it.title) }.ifEmpty { listOf(ProfilePoint(label)) },
+            points = c.sections.filter { it.title.isNotBlank() }.take(4).map { ProfilePoint(it.title) }.ifEmpty { listOf(ProfilePoint(label.ifBlank { c.title })) },
         )
     }
 
@@ -60,9 +104,9 @@ object GuideProfile {
         require(!deck.isEmpty) { "The deck is empty." }
         val pages = mutableListOf<ProfilePage>()
         val facts = index(data.book)
-        val lead = data.book?.bigIdea?.let(::clean).orEmpty()
+        val lead = clean(data.book?.bigIdea.orEmpty(), data.book)
         pages += ProfilePage("cover", title = deck.name.ifBlank { name }, label = creator,
-            body = lead.takeIf { it.length <= 86 }.orEmpty(), cards = deck.main.distinct().take(2),
+            body = line(lead, 86), cards = deck.main.distinct().take(2),
             notes = lead, credit = data.book?.title.orEmpty())
         fun group(zone: String, label: String, cards: List<Int>, section: String) {
             if (cards.isEmpty()) return
@@ -74,18 +118,19 @@ object GuideProfile {
                 val line = pile.joinToString("\n") { id ->
                     "${deck.section(zone).count { it == id }} × ${data.card(id)?.name ?: id}"
                 }
-                pages += ProfilePage("row", label = if (parts > 1) "${zoneName(zone)}    ${i + 1} / $parts" else zoneName(zone),
+                pages += ProfilePage("group", label = if (parts > 1) "${zoneName(zone)}    ${i + 1} / $parts" else zoneName(zone),
                     title = label, zone = zone, cards = pile,
                     section = if (i == 0) section else "",
                     body = "$total " + if (total == 1) "card" else "cards", notes = line)
             }
             if (individual) for (cardId in cards) {
                 val title = data.card(cardId)?.name ?: error("Missing print $cardId")
-                val fact = facts[guideNameKey(title)]
+                val zones = ProfileInputs.ZONES.filterTo(mutableSetOf()) { cardId in deck.section(it) }
+                val fact = select(facts[guideNameKey(title)].orEmpty(), zone, zones)
                 val quote = fact?.quote.orEmpty()
                 pages += ProfilePage(
                     "card", title = title, label = label, zone = zone, cards = listOf(cardId),
-                    body = quote.takeIf { it.length <= 142 }.orEmpty(), notes = quote,
+                    body = line(quote, 142), notes = quote,
                     chapters = listOfNotNull(fact?.chapter?.takeIf { it.isNotBlank() }), topic = fact?.topic.orEmpty(),
                 )
             }

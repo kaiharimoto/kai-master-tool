@@ -61,7 +61,9 @@ internal object ProfileArchive {
         require(bytes.isNotEmpty() && bytes.size <= LIMIT) { "Choose a profile or travel file up to 96 MB." }
         if (bytes[0] != 80.toByte() || bytes.getOrNull(1) != 75.toByte()) {
             require(bytes.size <= JSON_MAX) { "Choose a profile outline up to 8 MB." }
-            return Input(plan = ProfilePlan.read(bytes.decodeToString(throwOnInvalidSequence = true)))
+            val raw = bytes.decodeToString(throwOnInvalidSequence = true)
+            require(!raw.take(160).contains("neue-brief/1")) { "This is an assistant brief. Import the edited startingPlan as a .profile.json file." }
+            return Input(plan = ProfilePlan.read(raw))
         }
         val entries = linkedMapOf<String, ByteArray>()
         var total = 0
@@ -101,7 +103,7 @@ internal object ProfileArchive {
         }
         require((plan == null) != (doc == null)) { "Use one profile outline or one travel copy." }
         val prefix = if (plan != null) "artwork/" else "media/"
-        val expected = plan?.pages?.mapNotNull { it.image.takeIf(String::isNotEmpty) }?.toSet()
+        val expected = plan?.pages?.flatMap { it.pictures() }?.toSet()
             ?: requireNotNull(doc).also(::validate).pictureNames()
         val needed = expected.mapTo(mutableSetOf()) { prefix + it }
         require(entries.keys == needed) {
