@@ -1203,7 +1203,9 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
         let marked = state.search_marked.then_some((0, state.query.len()));
         kit.field_typed(&state.query, None, placeholder, caret, marked).pressing(Press::field(SEARCH)).named(SEARCH)
     } else {
-        kit.field_composing(&state.query, placeholder, state.composing).named(SEARCH)
+        // With the keys it shows its caret: the deck and the tabs give way as it takes them, and nothing else says why.
+        let caret = state.search_focused.then_some(state.query.len());
+        kit.field_typed(&state.query, None, placeholder, caret, state.composing).named(SEARCH)
     };
     // The words are measured first, as `SearchLine` measures them before it gives the field its room.
     let words_width = measure(&words(), Constraints::up_to(width, INFINITY)).bounds.width;
