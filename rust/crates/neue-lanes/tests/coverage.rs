@@ -987,7 +987,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/swarm/keep/keep_apply.rs", "same", "undo, landed and left_in compare entries through it"),
     ("ai/swarm/keep/keep_gates.rs", "person_ref", "judge refuses a draft that names the person through it"),
     ("ai/swarm/keep/keep_journal.rs", "person", "reversal and agreement name the person's device through it"),
-    ("ai/swarm/keep/keep_journal.rs", "new", "agreement makes its line through it"),
     ("ai/swarm/keep/seminar_cite.rs", "said_in", "refusal finds a quote in what was said through it"),
     ("ai/swarm/keep/seminar_cite.rs", "judge", "keep_gates::judge asks G11 through it"),
     ("ai/swarm/rate/allocation.rs", "gain", "choose weighs every unit through it"),
@@ -1461,7 +1460,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     ("store/prefs.rs", "replace_classic_ui", "neue-store's backup restores the classic settings through it"),
     ("store/check.rs", "DATABASE", "check_copy reads the copy's database by it"),
-    ("store/check.rs", "passed", "verdict says nothing was lost through it"),
     (
         "store/check.rs",
         "verdict",
