@@ -56,6 +56,7 @@ pub mod store;
 mod table;
 mod wiring;
 
+pub(crate) use chrome::{can_concede, over};
 use duels::{Drawer, Duels};
 use glide::Glides;
 use hands::{Hands, Who};
@@ -80,7 +81,7 @@ const ASK_REPLAYS: &str = "replays";
 
 /// The page: the hands on the table and what it is drawn with. The duel is [`Duels`]'.
 #[derive(Default)]
-pub(super) struct Duel {
+pub(crate) struct Duel {
     hands: Hands,
     glides: RefCell<Glides>,
     log: RefCell<log::Kept>,
@@ -155,7 +156,14 @@ impl Duel {
     }
 
     /// `DuelPlayArea`: the table and what stands round it, `size` pixels, its corner at `at`.
-    fn play_area(&self, kit: &Kit, app: &App, duels: &Duels, at: (i32, i32), size: (i32, i32)) -> Option<Node> {
+    pub(crate) fn play_area(
+        &self,
+        kit: &Kit,
+        app: &App,
+        duels: &Duels,
+        at: (i32, i32),
+        size: (i32, i32),
+    ) -> Option<Node> {
         let d = kit.density;
         let dp = (size.0 as f32 / d, size.1 as f32 / d);
         let scene = Scene::of(app, duels, dp, at, d, self.riffle(app, duels))?;

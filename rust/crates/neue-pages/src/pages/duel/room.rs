@@ -158,7 +158,7 @@ impl Duels {
     }
 
     /// Whose cards a watcher looks at: a place in [`SIGHTS`].
-    pub(crate) fn watch_sight(&self) -> usize {
+    pub fn watch_sight(&self) -> usize {
         self.net.room.as_ref().map_or(0, |room| room.sight)
     }
 

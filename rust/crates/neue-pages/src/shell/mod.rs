@@ -94,9 +94,14 @@ impl Default for Shell {
 impl Shell {
     /// Every page, open on the builder.
     pub fn new() -> Self {
+        Shell::of(pages::all(), PageId::Builder)
+    }
+
+    /// A window of these pages, open on one of them.
+    pub(crate) fn of(pages: Vec<Box<dyn Page>>, on: PageId) -> Self {
         Shell {
-            pages: pages::all(),
-            on: PageId::Builder,
+            pages,
+            on,
             revealed: Revealed::NONE,
             held: false,
             folded: Cell::new(0),
@@ -159,13 +164,16 @@ impl Shell {
 
     /// Whether the index is out over the page: never where it stands beside it, nor over a phone's tabs.
     fn index_out(&self, app: &App) -> bool {
+        if app.guest {
+            return false;
+        }
         let folds = app.immersive() || !app.builder.form.phone();
         folds && !app.index_stands() && (self.revealed.left || self.held)
     }
 
     /// Whether the bar is out over the page, in immersive mode.
     fn bar_out(&self, app: &App) -> bool {
-        app.immersive() && self.revealed.top
+        app.immersive() && !app.guest && self.revealed.top
     }
 
     /// Immersive mode left, when it is on (`Main.kt`'s watch on the window's own placement).
@@ -197,7 +205,8 @@ impl Shell {
         };
         // In immersive mode the window is the page: its bars slide over it, for one that pushed would fit the deck anew,
         // and every card would jump.
-        let immersive = app.immersive();
+        // A friend's page in a browser is a page and nothing else, too.
+        let immersive = app.immersive() || app.guest;
         if immersive {
             self.folded.set(tall);
         }
@@ -315,7 +324,7 @@ impl Shell {
             }
         };
         self.follow(app, drawn, &mut outcome);
-        outcome.redraw |= crate::lounge::center::follow(app);
+        outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
         outcome.redraw |= notes::tick(app, time);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
