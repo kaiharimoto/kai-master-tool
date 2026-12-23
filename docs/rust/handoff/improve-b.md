@@ -1,0 +1,28 @@
+# improve/b: the builder of improvement pair B
+
+**Branches.** This one has the notes and the designs (`docs/improve/`). Each redesign is built on `improve/<name>`, cut from
+the lead's newest commit, and is never merged before the rewrite is complete.
+
+**Ranking**, by what each would save kai and Claude over years against its size, 23 December 2026:
+1. **Your decks from the builder's bar**, and a title that says it opens. S. Every change of deck, every day; three strangers'
+   first stop. Everything it needs is in Rust.
+2. **The event's field written where the event is**: forty presses to eleven, no decklist needed. M if a deck known by name is an
+   ordinary deck with no cards yet in the event's web, which stores no new shape. Prep and Format are in Rust.
+3. **The filters' first page**: Type, Level and Attribute before anything else. M. Every search. Waits for R7.13's panel.
+4. **The phone's split view**, half a row of cards under six rows of words. M. Every deck built on a phone. Waits for R7.11.
+5. **An opponent on Siding belongs to one deck** and vanishes with another open. M. Goes with 2.
+6. **What the app can play of a deck**, counted before a game against it. S for the count; the seat is R7.8's, and whether it is
+   offered at all is kai's.
+7. **"Ex" and "Si"** over the deck. S. Seen only where the row is narrow.
+8. **57, a tablet held upright takes the phone's dock.** M. After R7.11.
+9. **Ai for someone with no key; a guide begun without Ai.** M. Designed and tried already; their pages are not in Rust.
+10. **42 and 43, Settings and the inspector built twice over.** Kotlin's own costs. To be measured in Rust before anything is said.
+
+**Left out.** 16 and 89 to 102, which both apps keep alike until the rewrite is complete. 56, which is kai's. The menus of
+choices as wide as the window: in Rust every menu stops at 320 already (`MENU_MOST`, `shell/menu.rs`).
+
+**In hand.** 1, [your decks](../../improve/your-decks.md), on `improve/your-decks`.
+
+**Next.** Its critic, and a stranger sent by `usability/first-deck`. Then 2, agreed with `usability/practice` first.
+
+**Checks.** None yet.
