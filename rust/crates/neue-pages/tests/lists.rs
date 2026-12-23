@@ -173,18 +173,19 @@ fn the_palette_makes_a_list_puts_a_card_on_it_and_shows_it() {
 #[test]
 fn a_facet_narrows_the_pool_and_the_words_over_it_say_how_many_are_on() {
     let mut w = over(DESK);
-    assert!(!w.has("pool:filter:legal"));
+    assert!(!w.has("pool:filter:card:0"));
     w.click("pool:filters");
-    assert!(w.has("pool:filter:legal") && w.hands.app.settings().filters_open);
+    assert!(w.has("pool:filter:card:0") && w.hands.app.settings().filters_open);
     w.click("pool:filter:card:2");
     assert_eq!(sorted(&w), [33, 34, 35, 36, 37, 38, 39, 40, 58, 59], "the traps");
     assert!(w.says("Filters 1"), "{:?}", w.said());
-    assert!(!w.has("pool:filter:attribute:0"), "what cannot apply to a trap is not there");
+    assert!(!w.has("pool:filter:row:Attribute"), "what cannot apply to a trap is not there");
+    w.click("pool:filter:row:Spell or trap");
     w.click("pool:filter:property:0");
     let narrowed = pool(&w).len();
     assert!(narrowed < 10 && w.says("Filters 2"));
     w.click("pool:filters");
-    assert!(!w.has("pool:filter:legal") && pool(&w).len() == narrowed, "folded, they still hold");
+    assert!(!w.has("pool:filter:card:0") && pool(&w).len() == narrowed, "folded, they still hold");
     w.key("f");
     let open = w.hands.app.settings().filters_open;
     w.hands.app.builder.set_filter(CardFilter::NONE);
@@ -192,26 +193,39 @@ fn a_facet_narrows_the_pool_and_the_words_over_it_say_how_many_are_on() {
     assert!(!w.says("Filters 2") && open == w.hands.app.settings().filters_open);
 }
 
+/// A card by its type and its level, as the stranger was asked (`docs/usability/first-deck.md`): five presses and no wheel, and
+/// what is on is read without looking for it.
+#[test]
+fn a_type_and_a_level_are_five_presses_and_nothing_is_scrolled() {
+    let mut w = over((Form::Desk, (1440, 900), 1.0));
+    let of = |w: &Window, race: &str| {
+        let state = &w.hands.app.builder;
+        let card = |id: &i32| state.cards.by_id(CardId(900_000_000 + *id)).expect("a card").clone();
+        pool(w).iter().map(card).all(|c| c.race.as_deref() == Some(race) && c.level == Some(4))
+    };
+    let four = |c: &&neue_core::model::card::Card| c.level == Some(4) && c.race.is_some();
+    let race = w.hands.app.builder.cards.cards().iter().find(four).and_then(|c| c.race.clone()).expect("a monster");
+    for press in ["pool:filters", "pool:filter:row:Type", &format!("pool:filter:race:{race}")] {
+        w.click(press);
+    }
+    for press in ["pool:filter:row:Level or rank", "pool:filter:level:4"] {
+        w.click(press);
+    }
+    assert!(!pool(&w).is_empty() && of(&w, &race));
+    assert!(w.says(&format!("{race}\u{2026}")) && w.says("4\u{2026}") && w.says("Filters 2"), "{:?}", w.said());
+    assert!(!w.hands.app.scrolls.contains_key("scroll:pool-filters"));
+    // Off again from the foot, with the index as it stood.
+    w.click("pool:filter:clear");
+    assert!(!w.has("pool:filter:clear") && w.has("pool:filter:level:4"));
+    assert!(!w.says("4\u{2026}"));
+}
+
 #[test]
 fn a_range_is_typed_and_is_not_the_searchs() {
     let mut w = over(DESK);
     w.click("pool:filters");
-    let at = |w: &mut Window, name: &str| {
-        // Scrolled to, as a wheel over the box would.
-        for _ in 0..40 {
-            let r = w.hands.page.press_at(name).expect("the field");
-            let b = w.hands.page.targets("scroll:pool-filters")[0].1;
-            if r[1] >= b[1] && r[3] <= b[3] {
-                break;
-            }
-            w.point((b[0] + 20.0, b[1] + 40.0));
-            let system = neue_pages::desk::WheelSystem::Linux;
-            w.hands.dispatch(Input::Wheel(neue_pages::desk::Wheel { notches: 1.0, shift: false, system, lines: 3.0 }));
-            w.hands.lay_out();
-        }
-        w.click(name);
-    };
-    at(&mut w, "pool:filter:atk:low");
+    w.click("pool:filter:row:ATK");
+    w.click("pool:filter:atk:low");
     w.typed("1");
     w.typed("5a00");
     let state = &w.hands.app.builder;
@@ -327,7 +341,7 @@ fn the_lists_and_the_filters_are_the_settings_an_older_app_reads() {
     }
     w.go(PageId::Decks);
     w.go(PageId::Builder);
-    assert!(w.has("pool:filter:legal"), "and stand as they were on coming back");
+    assert!(w.has("pool:filter:card:0"), "and stand as they were on coming back");
 }
 
 fn stored(w: &Window) -> String {
@@ -378,14 +392,8 @@ fn a_field_of_the_filters_lets_go_of_the_keys_to_whatever_is_pressed_next() {
     w.key("f");
     assert!(w.hands.app.settings().filters_open);
     let atk = |w: &mut Window| {
-        // Down to where its field is in sight.
-        for by in 0..200_u16 {
-            let shown = w.hands.page.press_at("pool:filter:atk:low").is_some_and(|r| r[3] - r[1] > 20.0);
-            if shown {
-                break;
-            }
-            w.hands.app.scrolls.insert("scroll:pool-filters".into(), f32::from(by) * 20.0);
-            w.settled();
+        if !w.has("pool:filter:atk:low") {
+            w.click("pool:filter:row:ATK");
         }
         w.click("pool:filter:atk:low");
         assert!(!w.hands.app.builder.search_focused && w.hands.shell.field(&w.hands.app).is_some());
@@ -516,6 +524,7 @@ fn the_count_says_how_many_were_found_by_their_text_and_the_words_beside_the_sea
     assert_eq!(caption(&w, "pool:filters").0, "Every filter, under the search");
     w.click("pool:filters");
     assert_eq!(caption(&w, "pool:filters").0, "Fold the filters");
+    w.click("pool:filter:row:Legal and new");
     w.click("pool:filter:legal");
     assert!(w.says("Filters 1"));
 }

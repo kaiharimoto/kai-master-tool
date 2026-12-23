@@ -13,9 +13,11 @@ use neue_core::model::card::{Attribute, BanStatus, CardCategory};
 use neue_core::search::card_filter::{ALL_PROPERTIES, CardFilter, CardSort, LINK_ARROWS, MonsterAbility, MonsterFrame};
 use neue_core::search::card_index::CardIndex;
 use neue_core::search::effect_kinds::EffectKind;
-use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+use skia_safe::textlayout::TextAlign;
 
 use crate::desk::Input;
 use crate::inspector::attribute_words;
@@ -71,6 +73,142 @@ pub struct Filling {
     writing: Option<Writing>,
     /// Every type a monster of the pool has, by where the pool's cards are.
     races: RefCell<Option<(usize, Vec<String>)>>,
+    /// The facet open in the pool's index, and whether those asked of least are shown there.
+    open: Option<Facet>,
+    more: bool,
+}
+
+/// A way to narrow the pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Facet {
+    Order,
+    Rules,
+    Points,
+    Card,
+    Frame,
+    Ability,
+    Attribute,
+    Race,
+    Property,
+    Level,
+    Link,
+    Scale,
+    Arrows,
+    Atk,
+    Def,
+    Effect,
+    Archetype,
+    Banlist,
+}
+
+impl Facet {
+    /// Every one, in Kotlin's order.
+    const ALL: [Facet; 18] = [
+        Facet::Order,
+        Facet::Rules,
+        Facet::Points,
+        Facet::Card,
+        Facet::Frame,
+        Facet::Ability,
+        Facet::Attribute,
+        Facet::Race,
+        Facet::Property,
+        Facet::Level,
+        Facet::Link,
+        Facet::Scale,
+        Facet::Arrows,
+        Facet::Atk,
+        Facet::Def,
+        Facet::Effect,
+        Facet::Archetype,
+        Facet::Banlist,
+    ];
+
+    /// The index's order, what a card is standing open over it: what is printed at a card's head first, then its text, then
+    /// what is not on the card.
+    const INDEX: [Facet; 17] = [
+        Facet::Frame,
+        Facet::Attribute,
+        Facet::Race,
+        Facet::Level,
+        Facet::Link,
+        Facet::Atk,
+        Facet::Def,
+        Facet::Property,
+        Facet::Effect,
+        Facet::Archetype,
+        Facet::Rules,
+        Facet::Points,
+        Facet::Banlist,
+        Facet::Ability,
+        Facet::Scale,
+        Facet::Arrows,
+        Facet::Order,
+    ];
+
+    /// Whether it is in the index without More.
+    fn often(self) -> bool {
+        matches!(
+            self,
+            Facet::Frame
+                | Facet::Attribute
+                | Facet::Race
+                | Facet::Level
+                | Facet::Atk
+                | Facet::Effect
+                | Facet::Archetype
+                | Facet::Rules
+                | Facet::Points
+                | Facet::Order
+        )
+    }
+
+    /// What the open panel calls it, as Kotlin's does.
+    fn label(self) -> &'static str {
+        match self {
+            Facet::Order => "Order",
+            Facet::Rules => "The rules in force",
+            Facet::Points => "Genesys points",
+            Facet::Card => "Card",
+            Facet::Frame => "Monster type",
+            Facet::Ability => "Ability",
+            Facet::Attribute => "Attribute",
+            Facet::Race => "Type",
+            Facet::Property => "Spell and trap property",
+            Facet::Level => "Level or rank",
+            Facet::Link => "Link rating",
+            Facet::Scale => "Pendulum scale",
+            Facet::Arrows => "Link arrows \u{b7} every one chosen",
+            Facet::Atk => "ATK",
+            Facet::Def => "DEF",
+            Facet::Effect => "Effect \u{b7} every one chosen",
+            Facet::Archetype => "Archetype",
+            Facet::Banlist => "Banlist",
+        }
+    }
+
+    /// Whether what it offers is words to press, and not fields or arrows.
+    fn of_words(self) -> bool {
+        !matches!(self, Facet::Points | Facet::Atk | Facet::Def | Facet::Arrows | Facet::Archetype)
+    }
+
+    /// What it says while the filter asks nothing of it.
+    fn nothing(self) -> &'static str {
+        if self == Facet::Order { CardSort::ENTRIES[0].label() } else { "Any" }
+    }
+
+    /// What the index calls it: a name that fits its column, and no two alike. "Monster type" and "Type" were taken for each
+    /// other (`docs/usability/first-deck.md`).
+    fn name(self) -> &'static str {
+        match self {
+            Facet::Frame => "Monster card",
+            Facet::Rules => "Legal and new",
+            Facet::Property => "Spell or trap",
+            Facet::Arrows => "Link arrows",
+            Facet::Effect => "Effect",
+            other => other.label(),
+        }
+    }
 }
 
 /// The panel as it is drawn: for whom, and what it reads.
@@ -142,6 +280,19 @@ impl Filling {
             return None;
         }
         self.writing = None;
+        if name == "more" {
+            self.more = !self.more;
+            return None;
+        }
+        if part == "row" {
+            let facet = Facet::INDEX.into_iter().find(|facet| facet.name() == which);
+            self.open = facet.filter(|_| self.open != facet);
+            // There is one thing to do at an archetype, and it begins with typing.
+            if self.open == Some(Facet::Archetype) {
+                self.writing = Some(Writing::new("archetype", self.says("archetype"), false));
+            }
+            return None;
+        }
         let mut f = filter.clone();
         let at = which.parse::<usize>().unwrap_or(usize::MAX);
         match part {
@@ -245,13 +396,9 @@ impl Panel<'_> {
         self.kit.px(if self.kit.touch { CHIP_GAP as f32 } else { 4.0 })
     }
 
-    fn facet(&self, label: &str, content: Node) -> Node {
-        Node::column(self.kit.px(6.0), Bias::START, vec![self.kit.label(label, true), content])
-    }
-
     /// A facet's values, wrapping.
-    fn chips(&self, label: &str, chips: impl IntoIterator<Item = Node>) -> Node {
-        self.facet(label, Node::flow(self.gap(), Along::Start, self.gap(), chips.into_iter().collect()))
+    fn chips(&self, chips: Vec<Node>) -> Node {
+        Node::flow(self.gap(), Along::Start, self.gap(), chips)
     }
 
     /// One value of a facet: a size down on the desk, since a row holds a dozen.
@@ -271,13 +418,13 @@ impl Panel<'_> {
     }
 
     /// Between two numbers, either left blank for no bound.
-    fn range(&self, label: &str, part: &str) -> Node {
+    fn range(&self, part: &str) -> Node {
         let end = |end: &str, placeholder: &str| {
             let name = format!("{part}:{end}");
             self.field(&name, 72.0, placeholder, &shown(self.filter, part, end, self.filling))
         };
         let ends = vec![end("low", "From"), self.kit.words("\u{2013}", false, true), end("high", "To")];
-        self.facet(label, Node::row(self.kit.px(8.0), Bias::CENTER, ends))
+        Node::row(self.kit.px(8.0), Bias::CENTER, ends)
     }
 
     /// The link arrows as they stand round a Link card, every one chosen required.
@@ -299,7 +446,7 @@ impl Panel<'_> {
             Node::row(gap, Bias::START, vec![square(3), middle, square(4)]),
             Node::row(gap, Bias::START, vec![square(5), square(6), square(7)]),
         ];
-        self.facet("Link arrows \u{b7} every one chosen", Node::column(gap, Bias::START, rows))
+        Node::column(gap, Bias::START, rows)
     }
 
     /// Archetypes found by typing: those chosen, and up to a dozen that hold what is typed, those that begin with it first.
@@ -324,98 +471,252 @@ impl Panel<'_> {
             .chain(offered.iter().filter(|a| !chosen.contains(a)).map(|a| chip(a, false)))
             .collect();
         let field = self.field("archetype", 220.0, "Type an archetype", typed);
-        let chips = Node::flow(self.gap(), Along::Start, self.gap(), chips);
-        self.facet("Archetype", Node::column(self.kit.px(6.0), Bias::START, vec![field, chips]))
+        Node::column(self.kit.px(6.0), Bias::START, vec![field, self.chips(chips)])
     }
 
-    /// The whole of it: facets that cannot apply are not there, so with Spell chosen the monsters' go.
-    pub(crate) fn draw(&self) -> Node {
+    /// Whether a facet could narrow anything: with Spell chosen the monsters' could not, and points are asked where they are
+    /// counted, or where the filter already asks of them.
+    fn applies(&self, facet: Facet) -> bool {
         let f = self.filter;
         let has = |category| f.categories.is_empty() || f.categories.contains(&category);
-        let monsters = has(CardCategory::Monster);
-        let mut facets = Vec::new();
-        let mut order: Vec<Node> = CardSort::ENTRIES
-            .iter()
-            .enumerate()
-            .map(|(i, sort)| self.chip(format_args!("order:{i}"), sort.label(), f.sort == *sort))
-            .collect();
-        order.push(self.chip("reverse", if f.reverse { "\u{2191} Reversed" } else { "\u{2193}" }, f.reverse));
-        facets.push(self.chips("Order", order));
-        let mut rules = vec![
-            self.chip("legal", "Legal only", f.legal_only),
-            self.chip("coming", "Not yet in the TCG", f.not_yet_in_tcg),
-        ];
-        for (i, (months, label)) in MONTHS.iter().enumerate() {
-            if let Some(day) = months_before(self.today, *months) {
-                rules.push(self.chip(format_args!("since:{i}"), label, f.released_after == Some(day)));
+        match facet {
+            Facet::Points => self.rules.genesys_cap.is_some() || f.points.is_some(),
+            Facet::Property => has(CardCategory::Spell) || has(CardCategory::Trap),
+            Facet::Frame
+            | Facet::Ability
+            | Facet::Attribute
+            | Facet::Race
+            | Facet::Level
+            | Facet::Link
+            | Facet::Scale
+            | Facet::Arrows
+            | Facet::Atk
+            | Facet::Def => has(CardCategory::Monster),
+            Facet::Order | Facet::Rules | Facet::Card | Facet::Effect | Facet::Archetype | Facet::Banlist => true,
+        }
+    }
+
+    /// What a facet offers.
+    fn offers(&self, facet: Facet) -> Node {
+        let f = self.filter;
+        let numbers = |part: &str, of: RangeInclusive<i32>, chosen: &[i32]| -> Vec<Node> {
+            of.map(|n| self.chip(format_args!("{part}:{n}"), &n.to_string(), chosen.contains(&n))).collect()
+        };
+        self.chips(match facet {
+            Facet::Order => {
+                let sorts = CardSort::ENTRIES.iter().enumerate();
+                let mut order: Vec<Node> = sorts
+                    .map(|(i, sort)| self.chip(format_args!("order:{i}"), sort.label(), f.sort == *sort))
+                    .collect();
+                order.push(self.chip("reverse", if f.reverse { "\u{2191} Reversed" } else { "\u{2193}" }, f.reverse));
+                order
+            }
+            Facet::Rules => {
+                let mut rules = vec![
+                    self.chip("legal", "Legal only", f.legal_only),
+                    self.chip("coming", "Not yet in the TCG", f.not_yet_in_tcg),
+                ];
+                for (i, (months, label)) in MONTHS.iter().enumerate() {
+                    if let Some(day) = months_before(self.today, *months) {
+                        rules.push(self.chip(format_args!("since:{i}"), label, f.released_after == Some(day)));
+                    }
+                }
+                rules
+            }
+            Facet::Card => {
+                let values = CATEGORIES.iter().enumerate();
+                let mut cards: Vec<Node> = values
+                    .map(|(i, (value, label))| self.chip(format_args!("card:{i}"), label, f.categories.contains(value)))
+                    .collect();
+                cards.push(self.chip("main", "Main deck", f.extra_deck_only == Some(false)));
+                cards.push(self.chip("extra", "Extra deck", f.extra_deck_only == Some(true)));
+                cards
+            }
+            Facet::Frame => {
+                let values = MonsterFrame::ENTRIES.iter().enumerate();
+                values.map(|(i, v)| self.chip(format_args!("frame:{i}"), v.label(), f.frames.contains(v))).collect()
+            }
+            Facet::Ability => {
+                let values = MonsterAbility::ENTRIES.iter().enumerate();
+                let chip = |(i, v): (usize, &MonsterAbility)| {
+                    self.chip(format_args!("ability:{i}"), v.label(), f.abilities.contains(v))
+                };
+                values.map(chip).collect()
+            }
+            Facet::Attribute => {
+                let values = ATTRIBUTES.iter().enumerate();
+                let chip = |(i, v): (usize, &Attribute)| {
+                    self.chip(format_args!("attribute:{i}"), attribute_words(*v), f.attributes.contains(v))
+                };
+                values.map(chip).collect()
+            }
+            Facet::Race => {
+                let races = self.filling.races(self.index);
+                races.iter().map(|race| self.chip(format_args!("race:{race}"), race, f.races.contains(race))).collect()
+            }
+            Facet::Property => {
+                let on = |p: &str| f.properties.iter().any(|kept| kept == p);
+                let values = ALL_PROPERTIES.iter().enumerate();
+                values.map(|(i, p)| self.chip(format_args!("property:{i}"), p, on(p))).collect()
+            }
+            Facet::Level => numbers("level", 0..=13, &f.levels),
+            Facet::Link => numbers("link", 1..=6, &f.link_ratings),
+            Facet::Scale => numbers("scale", 0..=13, &f.scales),
+            Facet::Effect => {
+                let values = EffectKind::ENTRIES.iter().enumerate();
+                values.map(|(i, v)| self.chip(format_args!("effect:{i}"), v.label(), f.effects.contains(v))).collect()
+            }
+            Facet::Banlist => {
+                let values = STATUSES.iter().enumerate();
+                let chip = |(i, (v, label)): (usize, &(BanStatus, &str))| {
+                    self.chip(format_args!("ban:{i}"), label, f.ban_statuses.contains(v))
+                };
+                values.map(chip).collect()
+            }
+            Facet::Points => return self.range("points"),
+            Facet::Atk => return self.range("atk"),
+            Facet::Def => return self.range("def"),
+            Facet::Arrows => return self.arrows(),
+            Facet::Archetype => return self.archetypes(),
+        })
+    }
+
+    /// What clears the filters on, and says how many they are.
+    fn clears(&self) -> Option<Node> {
+        let active = self.filter.active_facet_count();
+        let words = format!("Clear {active} filter{}", if active == 1 { "" } else { "s" });
+        let clear = || self.kit.action(&words, ActionStyle::default());
+        let press = || Press::new(format!("{}clear", self.prefix));
+        (active > 0).then(|| clear().pressing(press()).outside(vec![self.kit.flush_start()]))
+    }
+
+    /// The whole of it, every facet open: facets that cannot apply are not there.
+    pub(crate) fn draw(&self) -> Node {
+        let facets = Facet::ALL.into_iter().filter(|facet| self.applies(*facet)).map(|facet| {
+            let label = match facet {
+                Facet::Rules => format!("The rules in force \u{b7} {}", self.rules.short(None)),
+                _ => facet.label().to_string(),
+            };
+            Node::column(self.kit.px(6.0), Bias::START, vec![self.kit.label(&label, true), self.offers(facet)])
+        });
+        Node::column(self.kit.px(14.0), Bias::START, facets.chain(self.clears()).collect())
+    }
+
+    /// The same as an index: a line a facet, what it asks now beside its name, and a press opens what it offers under it, one
+    /// at a time. What a card is stands open, being five words. The facets asked of least are behind More, unless one is in
+    /// use. Kotlin's pool has every facet open, in a box that shows four of them (`docs/improve/filters.md`).
+    pub(crate) fn index(&self) -> Node {
+        let shown = |facet: &Facet| {
+            let first = facet.often() || (*facet == Facet::Property && !self.applies(Facet::Frame));
+            first || self.filling.more || self.asks(*facet).is_some() || self.filling.open == Some(*facet)
+        };
+        let applies = |facet: &Facet| self.applies(*facet);
+        let kit = self.kit;
+        let under = |facet: Facet, above: f32, below: f32| {
+            let node = self.offers(facet).with(Modifier::Padding(0, kit.px(above), 0, kit.px(below)));
+            let node = node.outside(vec![Modifier::FillMaxWidth]);
+            // A word's own room before it hangs, so what a facet offers starts where its name does. A field has none.
+            if facet.of_words() { node.outside(vec![kit.flush_start()]) } else { node }
+        };
+        let mut lines = vec![under(Facet::Card, 0.0, 4.0)];
+        for facet in Facet::INDEX.into_iter().filter(applies).filter(shown) {
+            let open = self.filling.open == Some(facet);
+            lines.push(self.line(facet, open));
+            if open {
+                lines.push(under(facet, 2.0, 8.0));
             }
         }
-        facets.push(self.chips(&format!("The rules in force \u{b7} {}", self.rules.short(None)), rules));
-        if self.rules.genesys_cap.is_some() || f.points.is_some() {
-            facets.push(self.range("Genesys points", "points"));
+        let press = Press::new(format!("{}more", self.prefix));
+        let more = if self.filling.more { "Fewer filters" } else { "More filters" };
+        let mut foot = vec![self.kit.action(more, ActionStyle::default()).pressing(press)];
+        foot.extend(self.clears());
+        lines.push(Node::row(self.kit.px(8.0), Bias::CENTER, foot).outside(vec![self.kit.flush_start()]));
+        Node::column(0, Bias::START, lines)
+    }
+
+    /// A facet's line: its name, and what it asks, in medium when it asks anything.
+    fn line(&self, facet: Facet, open: bool) -> Node {
+        let kit = self.kit;
+        let asks = self.asks(facet);
+        let words = match &asks {
+            Some(words) => format!("{words}\u{2026}"),
+            None => format!("{}\u{2026}", facet.nothing()),
+        };
+        let role = if asks.is_some() { Role::TextMedium } else { Role::Text };
+        let tone = if asks.is_some() || open { kit.colors.ink } else { kit.colors.quiet };
+        let name = kit.label(facet.name(), !open).with(Modifier::Width(kit.px(tokens().grid.module as f32)));
+        let said = kit.nu_text(&words, role, tone, Some(1), TextAlign::Left).weighted(1.0, true);
+        let press = Press::labelled(
+            format!("{}row:{}", self.prefix, facet.name()),
+            format!("{}: {}", facet.name(), asks.as_deref().unwrap_or(facet.nothing())),
+        );
+        Node::row(0, Bias::CENTER, vec![name, said]).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::HeightIn(kit.line(), INFINITY),
+            Modifier::Press(press.caption(if open { "Fold" } else { "Choose" })),
+        ])
+    }
+
+    /// What the filter asks of a facet, in words; none for nothing.
+    fn asks(&self, facet: Facet) -> Option<String> {
+        let f = self.filter;
+        let some = |words: Vec<String>| (!words.is_empty()).then(|| words.join(", "));
+        let numbers = |of: &[i32]| {
+            let mut of = of.to_vec();
+            of.sort_unstable();
+            some(of.iter().map(i32::to_string).collect())
+        };
+        let sorted = |of: &[String]| {
+            let mut of = of.to_vec();
+            of.sort_by(|a, b| kotlin::compare(a, b));
+            some(of)
+        };
+        let range = |range: &Option<RangeInclusive<i32>>| {
+            range.as_ref().map(|range| match (*range.start(), *range.end()) {
+                (low, high) if high >= MOST => format!("{low} or more"),
+                (0, high) => format!("{high} or less"),
+                (low, high) => format!("{low}\u{2013}{high}"),
+            })
+        };
+        match facet {
+            Facet::Card => None,
+            Facet::Order => {
+                let back = if f.reverse { ", reversed" } else { "" };
+                (f.sort != CardSort::ENTRIES[0] || f.reverse).then(|| format!("{}{back}", f.sort.label()))
+            }
+            Facet::Rules => {
+                let since = f.released_after.as_ref().map(|day| {
+                    let named =
+                        MONTHS.iter().find(|(months, _)| months_before(self.today, *months).as_ref() == Some(day));
+                    named.map_or_else(|| format!("Since {day}"), |(_, label)| (*label).to_string())
+                });
+                let words =
+                    [f.legal_only.then(|| "Legal only".into()), f.not_yet_in_tcg.then(|| "Not yet in the TCG".into())];
+                some(words.into_iter().chain([since]).flatten().collect())
+            }
+            Facet::Frame => some(f.frames.iter().map(|v| v.label().to_string()).collect()),
+            Facet::Ability => some(f.abilities.iter().map(|v| v.label().to_string()).collect()),
+            Facet::Attribute => some(f.attributes.iter().map(|v| attribute_words(*v).to_string()).collect()),
+            Facet::Race => sorted(&f.races),
+            Facet::Property => some(f.properties.clone()),
+            Facet::Level => numbers(&f.levels),
+            Facet::Link => numbers(&f.link_ratings),
+            Facet::Scale => numbers(&f.scales),
+            Facet::Arrows => {
+                let glyphs =
+                    LINK_ARROWS.iter().zip(GLYPHS).filter(|(name, _)| f.link_arrows.iter().any(|a| a == *name));
+                some(glyphs.map(|(_, glyph)| glyph.to_string()).collect())
+            }
+            Facet::Atk => range(&f.atk_range),
+            Facet::Def => range(&f.def_range),
+            Facet::Points => range(&f.points),
+            Facet::Effect => some(f.effects.iter().map(|v| v.label().to_string()).collect()),
+            Facet::Archetype => sorted(&f.archetypes),
+            Facet::Banlist => {
+                let on = STATUSES.iter().filter(|(v, _)| f.ban_statuses.contains(v));
+                some(on.map(|(_, label)| (*label).to_string()).collect())
+            }
         }
-        let mut cards: Vec<Node> = CATEGORIES
-            .iter()
-            .enumerate()
-            .map(|(i, (value, label))| self.chip(format_args!("card:{i}"), label, f.categories.contains(value)))
-            .collect();
-        cards.push(self.chip("main", "Main deck", f.extra_deck_only == Some(false)));
-        cards.push(self.chip("extra", "Extra deck", f.extra_deck_only == Some(true)));
-        facets.push(self.chips("Card", cards));
-        if monsters {
-            let frames = MonsterFrame::ENTRIES.iter().enumerate();
-            let frames = frames.map(|(i, v)| self.chip(format_args!("frame:{i}"), v.label(), f.frames.contains(v)));
-            facets.push(self.chips("Monster type", frames));
-            let abilities = MonsterAbility::ENTRIES.iter().enumerate();
-            let abilities =
-                abilities.map(|(i, v)| self.chip(format_args!("ability:{i}"), v.label(), f.abilities.contains(v)));
-            facets.push(self.chips("Ability", abilities));
-            let attributes = ATTRIBUTES.iter().enumerate();
-            let attributes = attributes
-                .map(|(i, v)| self.chip(format_args!("attribute:{i}"), attribute_words(*v), f.attributes.contains(v)));
-            facets.push(self.chips("Attribute", attributes));
-            let races = self.filling.races(self.index);
-            let races = races.iter().map(|race| self.chip(format_args!("race:{race}"), race, f.races.contains(race)));
-            facets.push(self.chips("Type", races));
-        }
-        if has(CardCategory::Spell) || has(CardCategory::Trap) {
-            let properties = ALL_PROPERTIES.iter().enumerate();
-            let on = |p: &str| f.properties.iter().any(|kept| kept == p);
-            facets.push(self.chips(
-                "Spell and trap property",
-                properties.map(|(i, p)| self.chip(format_args!("property:{i}"), p, on(p))),
-            ));
-        }
-        if monsters {
-            let numbers = |label: &str, part: &str, of: std::ops::RangeInclusive<i32>, chosen: &[i32]| {
-                let chips: Vec<Node> =
-                    of.map(|n| self.chip(format_args!("{part}:{n}"), &n.to_string(), chosen.contains(&n))).collect();
-                self.chips(label, chips)
-            };
-            facets.push(numbers("Level or rank", "level", 0..=13, &f.levels));
-            facets.push(numbers("Link rating", "link", 1..=6, &f.link_ratings));
-            facets.push(numbers("Pendulum scale", "scale", 0..=13, &f.scales));
-            facets.push(self.arrows());
-            facets.push(self.range("ATK", "atk"));
-            facets.push(self.range("DEF", "def"));
-        }
-        let effects = EffectKind::ENTRIES.iter().enumerate();
-        let effects = effects.map(|(i, v)| self.chip(format_args!("effect:{i}"), v.label(), f.effects.contains(v)));
-        facets.push(self.chips("Effect \u{b7} every one chosen", effects));
-        facets.push(self.archetypes());
-        let statuses = STATUSES.iter().enumerate();
-        let statuses =
-            statuses.map(|(i, (v, label))| self.chip(format_args!("ban:{i}"), label, f.ban_statuses.contains(v)));
-        facets.push(self.chips("Banlist", statuses));
-        let active = f.active_facet_count();
-        if active > 0 {
-            let words = format!("Clear {active} filter{}", if active == 1 { "" } else { "s" });
-            let clear = self.kit.action(&words, ActionStyle::default());
-            facets.push(
-                clear.pressing(Press::new(format!("{}clear", self.prefix))).outside(vec![self.kit.flush_start()]),
-            );
-        }
-        Node::column(self.kit.px(14.0), Bias::START, facets)
     }
 }
 
@@ -494,11 +795,24 @@ mod tests {
         }
     }
 
-    /// The words of `node`, with the values in medium ink marked.
+    /// What can be pressed on the open panel, each with what a press does.
     fn says(filter: &CardFilter<'static>, filling: &Filling, touch: bool, genesys: Option<i32>) -> Vec<String> {
-        let fonts = neue_kit::fonts::Fonts::new().expect("the fonts");
-        let colors = neue_kit::tokens::tokens().colors(neue_kit::tokens::Look::Light, false);
-        let kit = &Kit::new(fonts, *colors, 1.0).for_touch(touch);
+        let placed = laid(filter, filling, touch, genesys, 300, as_whole);
+        let captions = placed.presses().into_iter().map(|(press, _)| {
+            format!("{} {}", press.name.trim_start_matches("p:"), press.caption.clone().unwrap_or_default())
+        });
+        captions.collect()
+    }
+
+    /// The panel over a small pool, drawn as `how` says, `width` pixels wide and as tall as it is.
+    fn laid(
+        filter: &CardFilter<'static>,
+        filling: &Filling,
+        touch: bool,
+        genesys: Option<i32>,
+        width: i32,
+        how: impl Fn(&Panel<'_>) -> Node,
+    ) -> neue_kit::layout::Placed {
         let named = |n: i32, archetype: &str| neue_core::model::card::Card {
             archetype: Some(archetype.into()),
             race: Some(if n == 1 { "Zombie" } else { "Aqua" }.into()),
@@ -508,15 +822,199 @@ mod tests {
             frame_type: "effect".into(),
             ..neue_core::model::card::Card::default()
         };
-        let index =
-            CardIndex::build(vec![named(1, "Set Tale"), named(2, "Tale"), named(3, "tales"), named(4, "Other")]);
+        let pool = CardIndex::build(vec![named(1, "Set Tale"), named(2, "Tale"), named(3, "tales"), named(4, "Other")]);
+        laid_over(&pool, filter, filling, touch, genesys, width, how)
+    }
+
+    fn laid_over(
+        index: &CardIndex,
+        filter: &CardFilter<'static>,
+        filling: &Filling,
+        touch: bool,
+        genesys: Option<i32>,
+        width: i32,
+        how: impl Fn(&Panel<'_>) -> Node,
+    ) -> neue_kit::layout::Placed {
+        let fonts = neue_kit::fonts::Fonts::new().expect("the fonts");
+        let colors = neue_kit::tokens::tokens().colors(neue_kit::tokens::Look::Light, false);
+        let kit = &Kit::new(fonts, *colors, 1.0).for_touch(touch);
         let rules = DeckRules { genesys_cap: genesys, ..DeckRules::default() };
-        let panel = Panel { kit, index: &index, filter, rules: &rules, today: "2026-12-23", filling, prefix: "p:" };
-        let placed = neue_kit::layout::measure(&panel.draw(), neue_kit::layout::Constraints::up_to(300, 100_000));
-        let captions = placed.presses().into_iter().map(|(press, _)| {
-            format!("{} {}", press.name.trim_start_matches("p:"), press.caption.clone().unwrap_or_default())
+        let panel = Panel { kit, index, filter, rules: &rules, today: "2026-12-23", filling, prefix: "p:" };
+        neue_kit::layout::measure(&how(&panel), neue_kit::layout::Constraints::up_to(width, 100_000))
+    }
+
+    fn as_whole(panel: &Panel<'_>) -> Node {
+        panel.draw()
+    }
+
+    fn as_index(panel: &Panel<'_>) -> Node {
+        panel.index()
+    }
+
+    // ---- the index -------------------------------------------------------------------------------------------------
+
+    /// The pool's width within its margins on a desk, and how much of its filters their box shows under its own margin
+    /// (`FILTERS_MOST` less that).
+    const WIDTH: i32 = 280;
+    const IN_SIGHT: i32 = 364;
+
+    /// The index's lines, in order: a facet's name and what it asks.
+    fn index(filter: &CardFilter<'static>, filling: &Filling) -> Vec<(String, String)> {
+        let placed = laid(filter, filling, false, None, WIDTH, as_index);
+        let lines = placed.presses().into_iter().filter_map(|(press, _)| {
+            press.name.strip_prefix("p:row:")?;
+            press.label.as_ref()?.split_once(": ").map(|(name, asks)| (name.to_string(), asks.to_string()))
         });
-        captions.collect()
+        lines.collect()
+    }
+
+    fn opened(name: &str) -> Filling {
+        let mut filling = Filling::default();
+        assert!(filling.chose(&CardFilter::NONE, "2026-12-23", &format!("row:{name}")).is_none(), "nothing is asked");
+        filling
+    }
+
+    /// The types of the game's own pool, by how many there are and how long their names are: made-up ones as long.
+    fn types() -> Vec<String> {
+        let long = [4, 5, 12, 6, 8, 5, 5, 4, 6, 4, 6, 7, 5, 7, 7, 4, 7, 11, 12, 7, 11, 7, 6, 12];
+        long.iter().enumerate().map(|(i, n)| format!("{}{}", char::from(b'A' + i as u8), "o".repeat(n - 1))).collect()
+    }
+
+    /// How far down the index what `facet` offers ends once it is opened, over a pool of every type.
+    fn ends(facet: Facet) -> i32 {
+        let filling = opened(facet.name());
+        let named = |(i, race): (usize, String)| neue_core::model::card::Card {
+            race: Some(race),
+            id: neue_core::model::card::CardId(900_000_001 + i as i32),
+            type_name: "Effect Monster".into(),
+            frame_type: "effect".into(),
+            ..neue_core::model::card::Card::default()
+        };
+        let pool = CardIndex::build(types().into_iter().enumerate().map(named).collect());
+        let placed = laid_over(&pool, &CardFilter::NONE, &filling, false, None, WIDTH, as_index);
+        let own = |name: &str| !name.starts_with("p:row:") && !name.starts_with("p:card:") && !name.ends_with(":more");
+        let own = |name: &str| own(name) && !["p:main", "p:extra", "p:more"].contains(&name);
+        let ends = placed.presses().into_iter().filter(|(press, _)| own(&press.name)).map(|(_, at)| at[3]);
+        ends.fold(0.0, f32::max).ceil() as i32
+    }
+
+    #[test]
+    fn every_facet_asked_of_often_is_in_sight_at_once_and_so_is_what_one_offers() {
+        let tall = |how: fn(&Panel<'_>) -> Node| {
+            laid(&CardFilter::NONE, &Filling::default(), false, None, WIDTH, how).bounds.height
+        };
+        assert!(tall(as_index) <= IN_SIGHT, "{}", tall(as_index));
+        // The open panel it was: more than three such boxes, one under another.
+        assert!(tall(as_whole) > 3 * IN_SIGHT, "{}", tall(as_whole));
+        let ends: Vec<(Facet, i32)> = Facet::INDEX.into_iter().filter(|f| f.often()).map(|f| (f, ends(f))).collect();
+        assert!(ends.iter().all(|(_, end)| *end <= IN_SIGHT), "{ends:?}");
+    }
+
+    #[test]
+    fn one_facet_is_open_at_a_time_and_a_press_on_it_folds_it() {
+        let offers = |filling: &Filling, part: &str| {
+            let placed = laid(&CardFilter::NONE, filling, false, None, WIDTH, as_index);
+            placed.presses().iter().filter(|(press, _)| press.name.starts_with(&format!("p:{part}:"))).count()
+        };
+        let mut filling = opened("Level or rank");
+        assert_eq!((offers(&filling, "level"), offers(&filling, "attribute")), (14, 0));
+        // A value chosen leaves it open for another.
+        assert!(filling.chose(&CardFilter::NONE, "", "level:4").is_some());
+        assert_eq!(offers(&filling, "level"), 14);
+        filling.chose(&CardFilter::NONE, "", "row:Attribute");
+        assert_eq!((offers(&filling, "level"), offers(&filling, "attribute")), (0, 7));
+        filling.chose(&CardFilter::NONE, "", "row:Attribute");
+        assert_eq!(offers(&filling, "attribute"), 0);
+        // An archetype is typed, and its line gives its field the keys; another line takes them.
+        filling.chose(&CardFilter::NONE, "", "row:Archetype");
+        assert_eq!(filling.field(), Some(""));
+        filling.chose(&CardFilter::NONE, "", "row:ATK");
+        assert_eq!(filling.field(), None);
+    }
+
+    #[test]
+    fn what_is_seldom_asked_is_behind_more_until_it_is_in_use() {
+        let names = |filter: &CardFilter<'static>, filling: &Filling| -> Vec<String> {
+            index(filter, filling).into_iter().map(|(name, _)| name).collect()
+        };
+        let often = names(&CardFilter::NONE, &Filling::default());
+        let few = [
+            "Monster card",
+            "Attribute",
+            "Type",
+            "Level or rank",
+            "ATK",
+            "Effect",
+            "Archetype",
+            "Legal and new",
+            "Order",
+        ];
+        assert_eq!(often, few);
+        let mut filling = Filling::default();
+        filling.chose(&CardFilter::NONE, "", "more");
+        let all = names(&CardFilter::NONE, &filling);
+        // All but the card's own words, over the lines, and points, which nobody counts here.
+        assert_eq!(all.len(), Facet::ALL.len() - 2);
+        assert_eq!(all.iter().collect::<std::collections::BTreeSet<_>>().len(), all.len(), "no two names alike");
+        filling.chose(&CardFilter::NONE, "", "more");
+        assert_eq!(names(&CardFilter::NONE, &filling), often);
+        let scaled = CardFilter { scales: vec![8, 1], ..CardFilter::NONE };
+        assert!(index(&scaled, &filling).contains(&("Pendulum scale".into(), "1, 8".into())));
+        // With only Spells asked for, what a Spell is stands first, and nothing of a monster's.
+        let spells = CardFilter { categories: vec![CardCategory::Spell], ..CardFilter::NONE };
+        assert_eq!(names(&spells, &filling), ["Spell or trap", "Effect", "Archetype", "Legal and new", "Order"]);
+    }
+
+    /// Every facet a press can ask of says so on its line, and says nothing when nothing is asked.
+    #[test]
+    fn a_line_says_what_its_facet_asks() {
+        let mut all = Filling::default();
+        all.chose(&CardFilter::NONE, "", "more");
+        let nothing = index(&CardFilter::NONE, &all);
+        assert!(nothing.iter().all(|(name, asks)| asks == if name == "Order" { "Best match" } else { "Any" }));
+        let cases: Vec<(&str, &str, CardFilter<'static>)> = vec![
+            ("Monster card", "Ritual", CardFilter { frames: vec![MonsterFrame::ENTRIES[2]], ..CardFilter::NONE }),
+            (
+                "Attribute",
+                "Dark, Fire",
+                CardFilter { attributes: vec![Attribute::Dark, Attribute::Fire], ..CardFilter::NONE },
+            ),
+            ("Type", "Aqua, Zombie", CardFilter { races: vec!["Zombie".into(), "Aqua".into()], ..CardFilter::NONE }),
+            ("Level or rank", "4, 7, 12", CardFilter { levels: vec![7, 12, 4], ..CardFilter::NONE }),
+            ("Link rating", "2", CardFilter { link_ratings: vec![2], ..CardFilter::NONE }),
+            ("ATK", "2500 or more", CardFilter { atk_range: Some(2500..=MOST), ..CardFilter::NONE }),
+            ("DEF", "1200 or less", CardFilter { def_range: Some(0..=1200), ..CardFilter::NONE }),
+            ("ATK", "100 or less", CardFilter { atk_range: Some(0..=100), ..CardFilter::NONE }),
+            ("Archetype", "Set Tale", CardFilter { archetypes: vec!["Set Tale".into()], ..CardFilter::NONE }),
+            (
+                "Legal and new",
+                "Legal only, Last year",
+                CardFilter { legal_only: true, released_after: Some("2025-12-23".into()), ..CardFilter::NONE },
+            ),
+            (
+                "Legal and new",
+                "Since 2020-01-01",
+                CardFilter { released_after: Some("2020-01-01".into()), ..CardFilter::NONE },
+            ),
+            (
+                "Banlist",
+                "Forbidden, Semi-limited",
+                CardFilter { ban_statuses: vec![BanStatus::SemiLimited, BanStatus::Forbidden], ..CardFilter::NONE },
+            ),
+            ("Order", "ATK", CardFilter { sort: CardSort::ENTRIES[2], ..CardFilter::NONE }),
+            ("Order", "Best match, reversed", CardFilter { reverse: true, ..CardFilter::NONE }),
+            (
+                "Link arrows",
+                "\u{2191}, \u{2192}",
+                CardFilter { link_arrows: vec![LINK_ARROWS[4].into(), LINK_ARROWS[1].into()], ..CardFilter::NONE },
+            ),
+        ];
+        for (name, asks, filter) in cases {
+            let lines = index(&filter, &all);
+            let on: Vec<_> =
+                lines.iter().zip(&nothing).filter(|(line, before)| line != before).map(|(line, _)| line).collect();
+            assert_eq!(on, [&(name.to_string(), asks.to_string())], "and no other line changes");
+        }
     }
 
     #[test]

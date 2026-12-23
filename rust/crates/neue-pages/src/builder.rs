@@ -1260,7 +1260,7 @@ fn pool(
         } else {
             px(FILTERS_MOST)
         };
-        let filters = panel.draw().with(Modifier::Padding(pad, pad, pad, pad)).outside(vec![
+        let filters = panel.index().with(Modifier::Padding(pad, pad, pad, pad)).outside(vec![
             Modifier::Named(FILTERS_SCROLL.into()),
             Modifier::FillMaxWidth,
             Modifier::HeightIn(0, most.max(0)),
