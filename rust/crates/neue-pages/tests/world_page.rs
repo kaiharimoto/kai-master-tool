@@ -2065,3 +2065,58 @@ fn a_run_says_it_is_running_where_its_words_come() {
     w.key("tab");
     assert!(w.says("lamp1.js   lamp2.js"), "{:?}", w.said());
 }
+
+#[test]
+fn the_other_windows_stand_back_while_ai_works_and_only_as_the_person_likes_it() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Files]);
+    world(&mut w, |x, app| {
+        x.desk.apply(&DeskOp::Unfocus);
+        // Ai's own avatar would stand over what is looked at.
+        app.update_settings(|s| (s.world.follow, s.world.recede, s.world.avatar) = (true, true, false));
+        x.desk.last_input = 0;
+        x.arrive_now(app, &BuiltInApp::Terminal.app(), &AiDoes::Run("a.js".into()));
+    });
+    world(&mut w, |x, _| x.desk.recede_broken = false);
+    // The darkest of its words, where the window in front does not cover them.
+    let back = |w: &mut Window| {
+        w.settled();
+        let body = w.hands.page.targets("scroll:world:files")[0].1;
+        let room = [body[0] as i32 + 4, body[1] as i32 + 4, body[0] as i32 + 30, body[1] as i32 + 200];
+        w.darkest_of(room) > 60
+    };
+    assert!(back(&mut w));
+    type Change = fn(&mut Worlds, &mut App, bool);
+    let each: [Change; 4] = [
+        |x, _, on| x.desk.desk.working = on,
+        |_, app, on| app.update_settings(|s| s.world.follow = on),
+        |_, app, on| app.update_settings(|s| s.world.recede = on),
+        |x, _, on| x.desk.recede_broken = !on,
+    ];
+    for (i, change) in each.into_iter().enumerate() {
+        world(&mut w, |x, app| change(x, app, false));
+        assert!(!back(&mut w), "{i}");
+        world(&mut w, |x, app| change(x, app, true));
+        assert!(back(&mut w), "{i} again");
+    }
+}
+
+#[test]
+fn kept_at_home_ai_has_a_mark_on_the_window_it_works_in() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Files]);
+    world(&mut w, |x, app| x.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("a.js".into())));
+    let marks = |w: &Window| w.hands.page.targets("world:mark").len();
+    let was = marks(&w);
+    w.hands.app.update_settings(|s| s.world.avatar = false);
+    w.settled();
+    assert_eq!(marks(&w), was + 1);
+    let bar = w.hands.page.targets("world:bar:editor")[0].1;
+    let on = w
+        .hands
+        .page
+        .targets("world:mark")
+        .into_iter()
+        .any(|(_, r)| bar[0] <= r[0] && r[2] <= bar[2] && bar[1] <= r[1] && r[3] <= bar[3]);
+    assert!(on, "on that window's own bar");
+}
