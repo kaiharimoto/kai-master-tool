@@ -43,8 +43,8 @@ pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 # Comparing a secret in a time that does not tell where it differs; rustls brings it in already.
 subtle = "2.6"
 # SQLite for the database the Kotlin app keeps (neue-store), built from its own source so every system has one version.
-rusqlite = { version = "0.37", features = ["bundled", "backup"] }
-zip = { version = "2.6", default-features = false, features = ["deflate"] }
+rusqlite = { version = "0.41", features = ["bundled", "backup"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 tempfile = "3"
 # The toolkit: Skia, at the version whose prebuilt archive exists for these features (docs/rust/R3.md).
 skia-safe = { version = "=0.93.1", features = ["textlayout"] }

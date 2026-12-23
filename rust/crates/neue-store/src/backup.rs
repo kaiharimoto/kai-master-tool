@@ -78,7 +78,7 @@ fn read_within(bytes: &[u8], mut room: u64) -> Result<Backup, ReadError> {
         if file.is_dir() {
             continue;
         }
-        let name = file.name().to_string();
+        let name = file.name().map_err(zip_error)?.into_owned();
         let mut data = Vec::new();
         file.take(room.saturating_add(1)).read_to_end(&mut data).map_err(|e| ReadError::Zip(e.to_string()))?;
         room = room
