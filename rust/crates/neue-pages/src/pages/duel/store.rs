@@ -23,6 +23,13 @@ pub enum Kept<T> {
     Unread,
 }
 
+impl<T> Kept<T> {
+    /// It is there, and is not one this version can read.
+    pub fn unread(&self) -> bool {
+        matches!(self, Kept::Unread)
+    }
+}
+
 /// A file of a folder: its name, how long it is, and when it was last written, in milliseconds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {

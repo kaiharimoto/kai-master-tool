@@ -22,9 +22,7 @@ use neue_core::duel::mapper::compare::ablation::{self, Copies};
 use neue_core::duel::mapper::compare::compare_words;
 use neue_core::duel::mapper::compare::field_hold::FieldHold;
 use neue_core::duel::mapper::compare::ratio_search::{self, Search, Step, Swap};
-use neue_core::duel::mapper::compare::version_compare::{
-    self, CompareAsk, CompareSetup, Comparison, DeckChange, MapCache,
-};
+use neue_core::duel::mapper::compare::version_compare::{self, CompareAsk, CompareSetup, Comparison, MapCache};
 use neue_core::duel::mapper::map_line::MapLine;
 use neue_core::duel::mapper::map_replay;
 use neue_core::duel::mapper::map_search::{self, MovePrior};
@@ -33,7 +31,7 @@ use neue_core::duel::mapper::mapper_files::{self, StarterRun};
 use neue_core::duel::mapper::mapper_report;
 use neue_core::duel::mapper::starter_table;
 use neue_core::duel::mapper::stress::stress_run::{self, Report};
-use neue_core::duel::mapper::stress::stress_suite::StressSet;
+use neue_core::duel::mapper::stress::stress_suite::{StressSet, StressSuite};
 use neue_core::model::card::CardId;
 
 use super::{Mappers, Side, at, keep, rows_of, unread};
@@ -575,13 +573,6 @@ impl Mappers {
         })
     }
 
-    /// `compareChange(change)`: "Compare with…" opened on a change, ready to run.
-    pub fn compare_change(&mut self, change: DeckChange) {
-        self.preset_change = Some(change);
-        self.compared = None;
-        self.comparing = true;
-    }
-
     /// The comparison on show let go, before another is asked.
     pub fn clear_compared(&mut self) {
         self.compared = None;
@@ -645,12 +636,11 @@ impl Mappers {
         })
     }
 
-    /// `closeCompare()`: put away, and stopped if it is under way.
+    /// `closeCompare()`: stopped if it is under way.
     pub fn close_compare(&mut self) {
         if self.running.as_ref().is_some_and(|r| r.kind == Kind::Compare) {
             self.stop();
         }
-        self.comparing = false;
     }
 
     /// `startWithout(deck, kit, ask)`: each engine card measured without a copy of it, the rows shown as each is done.
@@ -697,7 +687,7 @@ impl Mappers {
         })
     }
 
-    /// `startRatios(deck, kit, swaps, ask, held)`: swaps of the deck's ratios each compared with it, called once all are.
+    /// `startRatios(deck, kit, swaps, ask, held, hands)`: swaps of the deck's ratios each compared with it, called once all are.
     pub fn start_ratios(
         &mut self,
         app: &mut App,
@@ -705,6 +695,7 @@ impl Mappers {
         swaps: Vec<Swap>,
         ask: &Ask,
         held: Option<FieldHold>,
+        hands: i32,
     ) -> bool {
         if self.already() {
             return false;
@@ -720,7 +711,7 @@ impl Mappers {
             print: deck.fingerprint.clone(),
             first,
             ask: ask.name(),
-            hands: ratio_search::HANDS,
+            hands,
             swaps: swaps.clone(),
             held: held.clone(),
             steps: Vec::new(),
@@ -730,14 +721,8 @@ impl Mappers {
         self.launch(app, (Kind::Ratios, deck.id.clone().unwrap_or_default(), first, swaps.len()), move |run| {
             let kit = recipe.kit();
             let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
-            let set = ratio_search::Settings {
-                against: held,
-                first,
-                seed,
-                hands: ratio_search::HANDS,
-                budget: RUN_BUDGET,
-                stop: run.stop(),
-            };
+            let set =
+                ratio_search::Settings { against: held, first, seed, hands, budget: RUN_BUDGET, stop: run.stop() };
             let told = &mut |step: &Step, n: usize, all: usize| {
                 run.posted(n, all);
                 run.tell.say(Doing::Ratio(Box::new(step.clone())));
@@ -753,12 +738,11 @@ impl Mappers {
         })
     }
 
-    /// `closeRatios()`: put away, and stopped if it is under way.
+    /// `closeRatios()`: stopped if it is under way.
     pub fn close_ratios(&mut self) {
         if self.running.as_ref().is_some_and(|r| r.kind == Kind::Ratios) {
             self.stop();
         }
-        self.searching_ratios = false;
     }
 
     // ---- a line made again ------------------------------------------------------------------------------------------
@@ -918,5 +902,88 @@ impl Mappers {
         let rows = ablation::engine(deck, Copies::One, &ask.read(), &kit, &mut MapCache::default(), &set);
         let print = deck.fingerprint.clone();
         self.without = Some(Without { print, first: self.first, ask: ask.name(), rows, hands });
+    }
+
+    /// `demoStress`: the sets made the suite, each tested here and now in memory, for a scene.
+    pub fn demo_stress(&mut self, app: &mut App, deck: &GoldfishDeck, sets: &[StressSet], budget: i32) {
+        self.demo_suite(sets);
+        let (kit, _) = kits(app);
+        let never = Rc::new(|| false) as Rc<dyn Fn() -> bool>;
+        for set in sets {
+            let keys: Vec<String> =
+                self.ordered().iter().take(stress_run::MOST_BOARDS).map(|r| r.entry.key.clone()).collect();
+            let side = self.side();
+            let rows = side.starters.as_ref().map(|table| table.rows.clone()).unwrap_or_default();
+            let (library, report) = stress_run::run(&side.library, &rows, deck, set, &kit, &keys, budget, 1, &never);
+            self.files.sides[at(self.first)].library = library;
+            self.stressed.insert((set.key(), self.first), report);
+        }
+        self.stress_set = sets.first().map(StressSet::key);
+        self.revision += 1;
+    }
+
+    /// `demoSuite`: the sets made the suite, in memory.
+    pub fn demo_suite(&mut self, sets: &[StressSet]) {
+        self.files.suite = sets.iter().fold(StressSuite::default(), |suite, set| suite.put(set));
+    }
+
+    /// `demoCompare`: two versions compared here and now, for a scene.
+    pub fn demo_compare(&mut self, app: &mut App, decks: [GoldfishDeck; 2], label: &str, hands: i32, budget: i32) {
+        let (kit, _) = kits(app);
+        let [a, b] = decks;
+        let ask = CompareAsk::any();
+        let setup = CompareSetup {
+            first: self.first,
+            seed: 1,
+            batch: hands,
+            most: hands,
+            budget,
+            sequential: false,
+            ..CompareSetup::new(a.clone(), b.clone(), ask.clone())
+        };
+        let never = Rc::new(|| false) as Rc<dyn Fn() -> bool>;
+        let result = version_compare::run(&setup, &kit, &mut MapCache::default(), &never);
+        self.compared = Some(Compared {
+            label: label.to_string(),
+            ask: ask.name,
+            first: self.first,
+            seed: 1,
+            a,
+            b,
+            progress: None,
+            result: Some(result),
+        });
+    }
+
+    /// `demoRatios`: swaps searched here and now, for a scene.
+    pub fn demo_ratios(
+        &mut self,
+        app: &mut App,
+        deck: &GoldfishDeck,
+        swaps: Vec<Swap>,
+        held: Option<FieldHold>,
+        (hands, budget): (i32, i32),
+    ) {
+        let (kit, _) = kits(app);
+        let ask = CompareAsk::interruptions(1);
+        let set = ratio_search::Settings {
+            against: held.clone(),
+            first: self.first,
+            seed: 1,
+            hands,
+            budget,
+            stop: Rc::new(|| false),
+        };
+        let r = ratio_search::run(deck, &swaps, &ask, &kit, &mut MapCache::default(), &set);
+        self.ratios = Some(Ratios {
+            print: deck.fingerprint.clone(),
+            first: self.first,
+            ask: ask.name,
+            hands,
+            swaps,
+            held,
+            steps: r.steps.clone(),
+            result: Some(r),
+        });
     }
 }

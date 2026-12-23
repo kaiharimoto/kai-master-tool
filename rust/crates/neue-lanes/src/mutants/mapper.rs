@@ -706,6 +706,20 @@ pub const MUTANTS: &[Mutant] = &[
         to: "        let cards = set.cards.clone();",
         what: "a set put with its cards as given",
     },
+    Mutant {
+        lane: "mapper-stress",
+        file: STRESS_SUITE,
+        from: "        let percent = double_to_int(c.share * 100.0);",
+        to: "        let percent = double_to_int((c.share * 100.0).round());",
+        what: "a share of the field rounded, not cut",
+    },
+    Mutant {
+        lane: "mapper-stress",
+        file: STRESS_SUITE,
+        from: "    let common: Vec<_> = profile.interaction().into_iter().filter(|c| known(c.card)).take(top).collect();",
+        to: "    let common: Vec<_> = profile.interaction().into_iter().take(top).filter(|c| known(c.card)).collect();",
+        what: "a card nobody knows counted among the most played",
+    },
     // ---- mapper-compare: the paired counts and their arithmetic, the guard, comparisons, ablation and ratios -----
     Mutant {
         lane: "mapper-compare",

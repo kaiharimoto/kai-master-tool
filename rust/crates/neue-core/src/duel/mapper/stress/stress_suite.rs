@@ -1,10 +1,13 @@
 //! `core/duel/mapper/stress/StressSuite.kt`: the sets of interruptions a deck is tested against, in the order the person
-//! put them. Its file is the Mapper's store (R7), and the sets proposed from the field read Ai's meta (R6).
+//! put them, and the sets proposed from what the field plays. Its file is the Mapper's store.
 //!
 //! Parity lane: `mapper-stress`.
 
+use crate::ai::meta::field_profile::FieldProfile;
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
+use crate::layout::double_to_int;
+use crate::model::card::CardId;
 
 /// `StressSet.PERSON`.
 pub const PERSON: &str = "person";
@@ -105,6 +108,27 @@ impl StressSuite {
     pub fn remove(&self, key: &str) -> Self {
         Self { sets: self.sets.iter().filter(|s| s.key() != key).cloned().collect(), ..self.clone() }
     }
+}
+
+/// `fromField(profile, cards, top, at)`: the field's most played answers one by one, then its two most played together; a
+/// card that is not `known` is passed over.
+#[must_use]
+pub fn from_field(profile: &FieldProfile, known: &dyn Fn(CardId) -> bool, top: usize, at: i64) -> Vec<StressSet> {
+    let common: Vec<_> = profile.interaction().into_iter().filter(|c| known(c.card)).take(top).collect();
+    let mut sets: Vec<StressSet> = Vec::new();
+    for c in &common {
+        // `toInt()`: what is before the point.
+        let percent = double_to_int(c.share * 100.0);
+        let why = format!("played by {percent} % of the field");
+        sets.push(StressSet { why, share: Some(c.share), at, ..StressSet::new(vec![c.card.0]) });
+    }
+    if let [a, b, ..] = common[..] {
+        let mut cards = vec![a.card.0, b.card.0];
+        cards.sort_unstable();
+        let why = "the field's two most played answers together".to_string();
+        sets.push(StressSet { why, share: Some(a.share * b.share), at, ..StressSet::new(cards) });
+    }
+    sets
 }
 
 /// `keyOf(cards)`: the passcodes sorted, joined by "+".

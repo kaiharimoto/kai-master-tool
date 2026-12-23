@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use neue_core::ai::meta::field_profile::{CardCopies, FieldProfile, Opens, StrategyProfile};
 use neue_core::duel::ai::brief;
 use neue_core::duel::effects::fx_engine::FxMove;
 use neue_core::duel::effects::fx_fold;
@@ -52,6 +53,7 @@ use neue_core::duel::mapper::stress::stress_suite::{self, StressSet, StressSuite
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::turn_search::TurnStep;
 use neue_core::duel::search::turn_value::{self, TurnValue};
+use neue_core::model::card::CardId;
 use neue_core::shootout::bench::shootout_results;
 use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, near};
@@ -1078,8 +1080,31 @@ fn suite_case(input: &Value) -> Value {
     s = s.remove("nothing");
     log.push(show(&s));
     let keys = strs_of(field(input, "keys"));
+    let copies = strs_of(field(input, "field"));
+    let copies = copies.iter().filter_map(|c| c.split_once(':')).map(|(card, share)| CardCopies {
+        card: CardId(card.parse().expect("a card")),
+        share: double(&json!(share)),
+        mean: 2.0,
+    });
+    let strategy = StrategyProfile {
+        name: "Example".to_string(),
+        share: 100,
+        lists: 4,
+        hand_traps: copies.collect(),
+        negates: Vec::new(),
+        opens: Opens::default(),
+        side: Vec::new(),
+    };
+    let profile = FieldProfile { strategies: vec![strategy], field: Opens::default() };
+    let proposed = [(5, 0), (2, 0), (1, 0), (5, veil)].map(|(top, but)| {
+        let known = |id: CardId| id.0 != 900_000_999 && id.0 != but;
+        let sets = stress_suite::from_field(&profile, &known, top, 7);
+        let at: Vec<i64> = stress_suite::from_field(&profile, &|_| true, top, 7).iter().map(|s| s.at).collect();
+        format!("{}@{at:?}", show(&StressSuite { sets, ..StressSuite::default() }))
+    });
     json!({
         "log": log,
+        "proposed": proposed,
         "byKey": keys.iter().map(|k| s.by_key(k).map_or("-".to_string(), StressSet::key)).collect::<Vec<_>>(),
         "cardsOf": keys.iter().map(|k| join(&stress_suite::cards_of(k), ",")).collect::<Vec<_>>(),
         "words": keys.iter().map(|k| stress_suite::words(k, &name_of)).collect::<Vec<_>>(),

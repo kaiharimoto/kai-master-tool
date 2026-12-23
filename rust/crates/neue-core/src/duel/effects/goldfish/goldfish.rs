@@ -233,7 +233,7 @@ struct Table {
 
 impl Table {
     fn game(&self, k: i32) -> Result<DuelGame, String> {
-        hands::game(&self.main, &self.extra, self.seed, k, self.first, "", self.deal)
+        hands::game(&self.main, &self.extra, self.seed, k, self.first, "", self.deal, None)
     }
 
     /// `searchHand(k, stop)`.

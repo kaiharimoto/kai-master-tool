@@ -109,7 +109,7 @@ pub(super) fn prior_of(cards: Vec<(i32, f64)>) -> Prior {
 }
 
 /// `Ladders.inUse`: the search that plays and judges, of the built-in versions and the files.
-pub(super) fn version_in_use(store: &Store) -> SearchVersion {
+pub(crate) fn version_in_use(store: &Store) -> SearchVersion {
     let files = store.list(search_version::FOLDER, ".json").into_iter().filter(|f| f.name.starts_with("value-"));
     let read = files.filter_map(|f| {
         match store.read(&format!("{}/{}", search_version::FOLDER, f.name), search_version::decode) {

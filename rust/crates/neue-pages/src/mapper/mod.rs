@@ -6,7 +6,9 @@
 //! A file that is there and cannot be read is never written over: the runs say so and do not begin, and neither is a preset or
 //! a set kept. Kotlin reads such a file of presets or of sets as none, and its next save writes over it.
 
+pub mod puzzles;
 pub mod runs;
+pub mod series;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -17,7 +19,7 @@ use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::mapper::board_library::{self, BoardEntry, BoardLibrary};
 use neue_core::duel::mapper::board_query::{self, BoardFilter, BoardPreset, Ranked};
 use neue_core::duel::mapper::board_read::{BoardTraits, MORE_IS_BETTER};
-use neue_core::duel::mapper::compare::version_compare::{DeckChange, MapCache};
+use neue_core::duel::mapper::compare::version_compare::MapCache;
 use neue_core::duel::mapper::map_line::MapLine;
 use neue_core::duel::mapper::mapper::{self, MapperRun};
 use neue_core::duel::mapper::mapper_files::{self, MapperPresets, StarterRun};
@@ -212,24 +214,18 @@ pub struct Mappers {
     pub said: Option<String>,
     /// Moves on whenever a file is written or read again, and the libraries with it.
     pub revision: u32,
+    /// The card being added to the stress suite, as typed.
+    pub adding: String,
     /// The set of the stress suite on show, by its key.
     pub stress_set: Option<String>,
     /// The last run of each set since the app opened, by its key and side.
     stressed: HashMap<(String, bool), Report>,
     /// The starter whose stress line is open.
     pub stress_starter: Option<Vec<i32>>,
-    /// "Compare with…" is open.
+    /// "Compare with…" is to open once its page is on show, read once.
     pub comparing: bool,
-    /// The change it opens filled in with, read once.
-    pub preset_change: Option<DeckChange>,
-    /// It opens on simulated matches, read once.
-    pub preset_matches: bool,
-    /// It opens on another deck, read once.
-    pub preset_deck: Option<String>,
     compared: Option<Compared>,
     without: Option<Without>,
-    /// "Search the ratios" is open.
-    pub searching_ratios: bool,
     ratios: Option<Ratios>,
     /// Maps kept as long as the app runs by what they depend on, so a version compared once costs nothing the next time.
     cache: Arc<Mutex<MapCache>>,
@@ -272,16 +268,13 @@ impl Held for Mappers {
             seed_text: "1".to_string(),
             said: None,
             revision: 0,
+            adding: String::new(),
             stress_set: None,
             stressed: HashMap::new(),
             stress_starter: None,
             comparing: false,
-            preset_change: None,
-            preset_matches: false,
-            preset_deck: None,
             compared: None,
             without: None,
-            searching_ratios: false,
             ratios: None,
             cache: Arc::default(),
             running: None,
@@ -810,7 +803,9 @@ fn unread(name: &str) -> String {
 
 /// What the Mapper's threads found taken in, when a page has asked for it. Whether anything drawn changed.
 pub(crate) fn follow(app: &mut App) -> bool {
-    app.held::<Mappers>().is_some() && app.with(|m: &mut Mappers, app| m.take(app))
+    let ran = app.held::<Mappers>().is_some() && app.with(|m: &mut Mappers, app| m.take(app));
+    let solved = puzzles::follow(app);
+    series::follow(app) || solved || ran
 }
 
 /// A deck deleted: everything kept of its boards goes.

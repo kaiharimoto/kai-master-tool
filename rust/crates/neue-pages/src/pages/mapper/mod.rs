@@ -5,10 +5,14 @@
 
 mod board;
 mod charts;
+mod compare;
 mod dialogs;
 mod library;
+mod puzzles;
+mod ratios;
 mod sheet;
 mod starters;
+mod stress;
 
 use neue_core::duel::effects::goldfish::words::count;
 use neue_core::duel::mapper::board_query::BoardPreset;
@@ -27,11 +31,36 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use crate::desk::{Input, Outcome};
 use crate::effects::{self, Effects, coverage};
 use crate::library::now;
+use crate::mapper::puzzles::Puzzles;
 use crate::mapper::runs::{Ask, DESK_HANDS, PHONE_HANDS};
 use crate::mapper::{Mappers, Only, Show, Tab};
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Claim, Command, Drawn, Menu, Page, PageId, Room, Row, not_here};
 use sheet::{GOES, OPENS, PLAIN, PRIMARY, Sheet, tall};
+
+pub(super) use compare::{series_chose, series_shown};
+pub use puzzles::save as save_puzzle;
+
+/// "Compare with…" as a scene opens it: on the answer there is, or on the series called `run`.
+pub fn show_compare(app: &mut App, run: Option<&str>) {
+    match run {
+        Some(run) => compare::show(app, None, true, Some(run.to_string())),
+        None => compare::open(app, None, false),
+    }
+}
+
+/// "Search the ratios" as a scene opens it, with `swaps` of them searched here and now when there are any to.
+pub fn show_ratios(app: &mut App, searched: Option<(usize, i32, i32)>) {
+    if let Some((swaps, hands, budget)) = searched {
+        ratios::searched(app, swaps, hands, budget);
+    }
+    ratios::open(app);
+}
+
+/// A starter's line, open over a phone's list.
+pub fn show_line(app: &mut App) {
+    stress::show_line(app);
+}
 
 const TAB: &str = "mapper:tab:";
 const SIDE: &str = "mapper:side:";
@@ -81,6 +110,7 @@ const NAME_FIELD: &str = "mapper:in:name";
 /// The scrolling boxes: the library's or the starters', the weights', and the one beside them.
 const BODY: &str = "scroll:mapper";
 const QUERY_BODY: &str = "scroll:mapper:query";
+const SUITE_BODY: &str = "scroll:mapper:suite";
 const SIDE_BODY: &str = "scroll:mapper:beside";
 
 /// `askOf(n, query)`: what a comparison is put: at least so many interruptions, or at none the filters on show.
@@ -223,6 +253,8 @@ fn kept(app: &App, name: &str) -> Option<String> {
         HANDS_FIELD => Some(m.hands_text.clone().unwrap_or_else(|| default_hands(app).to_string())),
         SEED_FIELD => Some(m.seed_text.clone()),
         NAME_FIELD => m.naming.clone(),
+        stress::CARD_FIELD => Some(m.adding.clone()),
+        puzzles::TITLE_FIELD => app.held::<Puzzles>()?.renaming.as_ref().map(|(_, title)| title.clone()),
         _ => None,
     }
 }
@@ -233,10 +265,19 @@ fn default_hands(app: &App) -> i32 {
 
 /// `said` put in the field called `name`, cut to what it takes.
 fn write(app: &mut App, name: &str, said: &str) {
+    if name == puzzles::TITLE_FIELD {
+        app.with(|z: &mut Puzzles, _| {
+            if let Some((_, title)) = &mut z.renaming {
+                *title = said.to_string();
+            }
+        });
+        return;
+    }
     let digit = |c: &char| u16::try_from(u32::from(*c)).is_ok_and(kotlin::is_digit);
     app.with(|m: &mut Mappers, _| match name {
         HANDS_FIELD => m.hands_text = Some(said.chars().filter(digit).take(5).collect()),
         SEED_FIELD => m.seed_text = said.chars().filter(|c| digit(c) || *c == '-').take(18).collect(),
+        stress::CARD_FIELD => m.adding = said.to_string(),
         NAME_FIELD if m.naming.is_some() => m.naming = Some(first(said, 60)),
         _ => {}
     });
@@ -254,8 +295,11 @@ fn first(words: &str, n: usize) -> String {
 
 /// Enter in the field called `name`.
 fn submit(app: &mut App, name: &str) {
-    if name == NAME_FIELD {
-        save_preset(app);
+    match name {
+        NAME_FIELD => save_preset(app),
+        stress::CARD_FIELD => stress::alone(app),
+        puzzles::TITLE_FIELD => puzzles::renamed(app, true),
+        _ => {}
     }
 }
 
@@ -291,6 +335,10 @@ fn wrote(app: &mut App, writing: &mut Option<Writing>, input: &Input<'_>) -> boo
 
 /// `subtitle(h)`.
 fn subtitle(app: &App, m: &Mappers) -> String {
+    if m.tab == Tab::Puzzles {
+        let n = app.held::<Puzzles>().map_or(0, |z| z.all().len());
+        return format!("{n} puzzle{}", if n == 1 { "" } else { "s" });
+    }
     let deck = Some(app.builder.name.as_str()).filter(|name| !kotlin::is_blank(name)).unwrap_or("No deck");
     let mut parts = vec![deck.to_string(), going(m.first).to_string()];
     if m.loaded() {
@@ -546,7 +594,7 @@ impl Page for Mapper {
         let taken: i32 = above.iter().map(|node| tall(node, room.width)).sum();
         let room = Room { height: (room.height - taken).max(0), ..room };
         let body = match (m.tab, moment) {
-            (Tab::Puzzles, _) => sheet.not_yet("Puzzles"),
+            (Tab::Puzzles, _) => sheet.puzzles_tab(),
             (Tab::Training, _) => sheet.not_yet("Training"),
             (_, Moment::NoDeck) => parts::empty(
                 kit,
@@ -572,7 +620,7 @@ impl Page for Mapper {
             (_, Moment::FirstRun) => sheet.first_run(),
             (Tab::Library, _) => sheet.library_tab(&self.kept, room, moment),
             (Tab::Starters, _) => sheet.starters_tab(room),
-            (Tab::Stress, _) => sheet.not_yet("Stress tests"),
+            (Tab::Stress, _) => sheet.stress_tab(),
         };
         above.push(body.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
         Node::column(0, Bias::START, above).with(Modifier::FillMaxSize)
@@ -593,6 +641,7 @@ impl Page for Mapper {
         *self = Mapper::default();
         app.scrolls.remove(BODY);
         app.with(|_: &mut Effects, _| ());
+        app.with(|z: &mut Puzzles, _| z.load());
         read_deck(app);
     }
 
@@ -629,6 +678,16 @@ impl Page for Mapper {
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let mut changed = read_deck(app);
+        if holder(app).is_some_and(|m| m.tab == Tab::Stress) {
+            let read = |app: &App| app.held::<crate::field::Field>().is_some_and(|field| field.read().is_some());
+            let was = read(app);
+            crate::field::load(app);
+            changed |= read(app) != was;
+        }
+        if app.with(|m: &mut Mappers, _| std::mem::take(&mut m.comparing)) {
+            compare::open(app, None, false);
+            changed = true;
+        }
         let Some(m) = holder(app) else { return changed };
         let on = (m.tab, m.first, m.chosen_show);
         let selected = m.selected.clone();
@@ -670,6 +729,10 @@ impl Page for Mapper {
         if name == NAME {
             // The field it opened has the keys at once.
             self.writing = Some(Writing::new(NAME_FIELD, &kept(app, NAME_FIELD).unwrap_or_default(), false));
+        }
+        if puzzles::names(name) {
+            let title = kept(app, puzzles::TITLE_FIELD).unwrap_or_default();
+            self.writing = Some(Writing::new(puzzles::TITLE_FIELD, &title, false));
         }
         Outcome::done()
     }
@@ -769,7 +832,10 @@ fn tune(app: &mut App, on: Option<bool>) {
 /// What a press on the page or on a dialog of it does. Whether it was one of theirs.
 fn chose(app: &mut App, drawn: Option<&Drawn<'_>>, name: &str) -> bool {
     let under = |name: &str| drawn.map(|drawn| drawn.under_choice(name)).unwrap_or_default();
-    if coverage::chose(app, name, coverage_of) {
+    if coverage::chose(app, name, coverage_of)
+        || (name.starts_with(stress::STRESS) && stress::chose(app, name))
+        || (name.starts_with(puzzles::PUZZLE) && puzzles::chose(app, name))
+    {
         return true;
     }
     match name {
@@ -822,8 +888,8 @@ fn chose(app: &mut App, drawn: Option<&Drawn<'_>>, name: &str) -> bool {
                 m.start_without(app, &deck, &ask);
             });
         }
-        COMPARE => app.missing("Comparing two versions"),
-        RATIOS => app.missing("Searching the ratios"),
+        COMPARE => compare::open(app, None, false),
+        RATIOS => ratios::open(app),
         _ => return chose_one(app, name),
     }
     true
@@ -937,8 +1003,9 @@ fn keyed(app: &mut App, action: DeskAction) -> bool {
             tune(app, None);
         }
         DeskAction::MapperCompare => {
+            // Going to a page closes what is open over it, so the dialog waits for the page.
             app.go(PageId::Mapper, None);
-            app.missing("Comparing two versions");
+            app.with(|m: &mut Mappers, _| m.comparing = true);
         }
         _ => return false,
     }

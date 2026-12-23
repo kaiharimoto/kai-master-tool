@@ -147,10 +147,9 @@ impl Shot {
             // do: each is judged where it is.
             "opponent" => moved([616, 304, 1304, 878], -52),
             "opponent-phone" => moved([0, 505, 1080, 1900], -309),
-            // The same, down to the last line of the suggestion: playing it out is not here yet, and a line stands for it until
-            // then.
-            "choose" | "choose-dark" => moved([576, 292, 1344, 716], -22),
-            "choose-phone" => moved([0, 309, 1080, 1673], 9),
+            // The same.
+            "choose" | "choose-dark" => moved([576, 292, 1344, 816], -24),
+            "choose-phone" => moved([0, 330, 1080, 2050], -1),
             // The studio closes a menu before it reads the window: this is its picture as the press leaves it
             // (`menu-mouse0.png`), without the dice.
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
@@ -189,6 +188,13 @@ impl Shot {
             "at-table-phone" if self.page == "duel" => dialog(&[[0, 200, 1080, 2200]], -148),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
+            // The Mapper's dialogs stand in its page's column too.
+            "puzzle-save" => dialog(&[[676, 308, 1244, 820]], -24),
+            "compare" if self.page == "mapper" => dialog(&[[576, 190, 1344, 950]], -24),
+            "compare-phone" if self.page == "mapper" => dialog(&[[0, 480, 1080, 1960]], -148),
+            "ratios" | "ratios-setup" if self.page == "mapper" => dialog(&[[576, 280, 1344, 840]], -24),
+            "series" if self.page == "mapper" => dialog(&[[576, 351, 1344, 777]], -24),
+            "stress-line-phone" => dialog(&[[0, 940, 1080, 2090]], -306),
             // With Ai on, its badge in the bar moves what stands beside it (R7.8).
             "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
                 Some(vec![still([0, 48, 1920, 1080])])
@@ -359,6 +365,7 @@ impl Shot {
         self.duelled(&mut framed);
         self.set(&mut framed);
         self.offered(&mut framed);
+        super::mapper::over_page(&mut framed.app, self);
         settle(&mut framed);
         let pointer = self.played(&mut framed);
         settle(&mut framed);

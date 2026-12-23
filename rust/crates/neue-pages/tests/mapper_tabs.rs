@@ -1,0 +1,598 @@
+//! The Mapper's other tabs and its dialogs pressed as a window presses them (`StressTab.kt`, `PuzzleTab.kt`,
+//! `MapperPuzzles.kt`, `MapperCompare.kt`, `RatioPanel.kt`, `SeriesPanel.kt`): the suite and what is kept through it, puzzles
+//! saved from the duel's page and solved, a change compared, the ratios searched, and a series begun and stopped.
+
+mod common;
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use common::mapper::{
+    CALL, KNIGHT, SCOUT, WARD, WRITTEN, app, desk, folder, mapped, mapper, never, on, opened, over, over_with, phone,
+    said, says, until,
+};
+use common::window::Window;
+use neue_core::duel::effects::fx_ref;
+use neue_core::duel::mapper::puzzle::map_puzzle;
+use neue_core::duel::mapper::stress::stress_suite::{self, StressSet};
+use neue_core::duel::matches::series::series_compare;
+use neue_core::model::card::CardId;
+use neue_pages::builder::Form;
+use neue_pages::field::Field;
+use neue_pages::mapper::puzzles::Puzzles;
+use neue_pages::mapper::series::Series;
+use neue_pages::mapper::{Mappers, Tab};
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::shell::PageId;
+use neue_pages::webs::Webs;
+
+fn data(w: &Window) -> PathBuf {
+    w.dir.path().join("data")
+}
+
+fn suite(w: &Window) -> Vec<String> {
+    let text = std::fs::read_to_string(folder(w).join("suite.json")).unwrap_or_default();
+    stress_suite::decode(&text).map(|s| s.sets.iter().map(StressSet::key).collect()).unwrap_or_default()
+}
+
+fn key(cards: &[i32]) -> String {
+    stress_suite::key_of(cards)
+}
+
+// ---- the Stress tab -------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_set_is_added_by_its_name_tested_and_weighed() {
+    let mut w = desk();
+    w.key("t");
+    says(&w, "No interruptions to test against yet.");
+    says(&w, "Read the field on the Prep page, and its most played answers are offered here.");
+    w.click("mapper:in:card");
+    w.typed("e");
+    never(&w, "No card by that name.");
+    w.typed("xample zzz");
+    says(&w, "No card by that name.");
+    for _ in 0..3 {
+        w.key("backspace");
+    }
+    w.typed("ward");
+    assert_eq!(w.hands.app.held::<Mappers>().expect("the page").adding, "example ward");
+    // The first card of that name is another; its whole name finds it.
+    let ward = app(&mut w).builder.cards.by_id(CardId(WARD)).expect("the ward").name.clone();
+    for _ in 0..12 {
+        w.key("backspace");
+    }
+    w.typed(&ward);
+    w.key("enter");
+    assert_eq!(suite(&w), [key(&[WARD])]);
+    assert!(mapper(&w).adding.is_empty());
+    says(&w, &format!("Through {ward}"));
+    says(&w, "No board is tested through it yet: the run tests the first 60 of the library, in its order on screen.");
+    // A card with no effect written cannot answer: it is said, and nothing is tested.
+    let knight = app(&mut w).builder.cards.by_id(CardId(KNIGHT)).expect("the knight").name.clone();
+    w.click("mapper:in:card");
+    w.typed(&knight);
+    w.click("mapper:stress:with");
+    assert_eq!(suite(&w), [key(&[WARD, KNIGHT])], "the set on show took the card");
+    says(&w, &format!("Not written yet: {knight}."));
+    assert_eq!(w.why_not("mapper:stress:run").as_deref(), Some("Write its effects first"));
+    w.click("mapper:stress:write");
+    says(&w, "is not in this version yet");
+    w.click("mapper:in:card");
+    w.typed(&ward);
+    w.click("mapper:stress:alone");
+    assert_eq!(suite(&w), [key(&[WARD, KNIGHT]), key(&[WARD])]);
+    w.click(&format!("mapper:stress:set:{}", key(&[WARD, KNIGHT])));
+    says(&w, "Not written yet: ");
+    w.click("mapper:stress:remove");
+    assert_eq!(suite(&w), [key(&[WARD])]);
+    never(&w, "Not written yet: ");
+    says(&w, "Stress test to see each starter's guarantee and the line that keeps it.");
+    w.click("mapper:stress:run");
+    assert_eq!(w.why_not("mapper:stress:run").as_deref(), Some("A run is going"));
+    says(&w, "Stress testing");
+    over_with(&mut w);
+    assert!(said(&w).starts_with("Stress tested "), "{}", said(&w));
+    // What each starter keeps, and its line beside.
+    let hands = mapper(&w).stress_report(&key(&[WARD])).expect("a report").hands.clone();
+    let answered = hands.iter().find(|h| !h.result.chokes().is_empty());
+    let hand = answered.or(hands.first()).expect("a starter");
+    let named: Vec<String> = hand.starter.iter().map(i32::to_string).collect();
+    let row = format!("mapper:stress:hand:{}", named.join(","));
+    assert!(w.has(&row), "{row}");
+    w.click(&row);
+    if answered.is_some() {
+        says(&w, &format!("They answer with {ward}"));
+    }
+    says(&w, "The board it keeps");
+    let r = &hand.result;
+    says(&w, &format!("{}{} / {}", if r.complete { "" } else { "≥" }, r.guarantee, r.unopposed.expect("measured")));
+    let tested = mapper(&w).side().library.boards.iter().filter(|b| b.traits.through.contains_key(&key(&[WARD])));
+    let (tested, all) = (tested.count(), mapper(&w).side().library.live().len());
+    says(&w, &format!("{tested} of {all} boards tested. "));
+    // Another set's line is another's.
+    w.click(&format!("mapper:stress:set:{}", key(&[WARD])));
+    assert!(mapper(&w).stress_starter.is_none());
+    w.click("mapper:stress:weigh");
+    assert_eq!(mapper(&w).tab, Tab::Library);
+    let weight = mapper(&w).query().weights.0.iter().find(|(head, _)| *head == format!("through:{WARD}")).cloned();
+    assert_eq!(weight.map(|(_, w)| w), Some(1.0));
+}
+
+#[test]
+fn the_fields_answers_are_offered_once_it_has_been_read() {
+    let mut w = desk();
+    let trap = "(Quick Effect): You can discard this card from your hand; negate that effect.";
+    let mut cards: Vec<_> = fx_ref::cards();
+    for (at, id) in [WARD, KNIGHT].into_iter().enumerate() {
+        let card = cards.iter_mut().find(|c| c.id.0 == id).expect("a card");
+        card.description = trap.into();
+        // The second is played by one list fewer.
+        assert!(at < 2);
+    }
+    app(&mut w).builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    let list = |n: i32, main: Vec<i32>| {
+        let main: Vec<String> = main.iter().map(i32::to_string).collect();
+        format!(
+            r#"{{"number":{n},"name":"Example Field","event":"Example Regional","placement":"Winner","players":96,"daysAgo":3,"main":[{}],"extra":[],"side":[]}}"#,
+            main.join(",")
+        )
+    };
+    let main = |second: bool| {
+        let mut main = vec![SCOUT, SCOUT, SCOUT, CALL, CALL, CALL, WARD, WARD, WARD];
+        main.extend(second.then_some(KNIGHT));
+        main
+    };
+    let lists = [list(1, main(true)), list(2, main(true)), list(3, main(true)), list(4, main(false))];
+    let text = format!(r#"{{"readAt":1,"format":"TCG","tier":2,"days":45,"lists":[{}]}}"#, lists.join(","));
+    std::fs::create_dir_all(data(&w).join("field")).expect("a folder");
+    std::fs::write(data(&w).join("field").join("latest.json"), text).expect("written");
+    w.key("t");
+    until(&mut w, "the field", |w| w.hands.app.held::<Field>().is_some_and(|f| f.read().is_some()));
+    let answers = w.hands.app.held::<Field>().expect("read").read().expect("read").profile.interaction();
+    assert_eq!(answers.iter().map(|c| c.card.0).collect::<Vec<_>>(), [WARD, KNIGHT], "{answers:?}");
+    says(&w, "Add the field's 3");
+    says(&w, "What the field plays most, alone and the top two together: ");
+    w.click("mapper:stress:proposed");
+    let mut both = [WARD, KNIGHT];
+    both.sort_unstable();
+    assert_eq!(suite(&w), [key(&[WARD]), key(&[KNIGHT]), key(&both)]);
+    never(&w, "Add the field's");
+    says(&w, "played by 100 % of the field");
+}
+
+#[test]
+fn on_a_phone_a_starters_line_opens_over_the_list() {
+    let mut w = phone();
+    let set = StressSet::new(vec![WARD]);
+    on(&mut w, |m, app, deck| {
+        m.tab = Tab::Stress;
+        m.demo_stress(app, deck, &[set.clone(), StressSet::new(vec![WARD, SCOUT])], 2_000);
+    });
+    w.settled();
+    let hand = mapper(&w).stress_report(&set.key()).expect("a report").hands[0].starter.clone();
+    let hand: Vec<String> = hand.iter().map(i32::to_string).collect();
+    let row = format!("mapper:stress:hand:{}", hand.join(","));
+    while w.at(&row).1 > 2200.0 {
+        let at = w.hands.app.scrolled("scroll:mapper");
+        w.hands.app.scrolls.insert("scroll:mapper".into(), at as f32 + 400.0);
+        w.hands.lay_out();
+    }
+    w.tap(&row);
+    assert!(w.hands.app.dialog_open());
+    says(&w, "The line");
+    w.key("escape");
+    assert!(!w.hands.app.dialog_open() && mapper(&w).stress_starter.is_none());
+    w.tap(&format!("mapper:stress:set:{}", key(&[WARD, SCOUT])));
+    assert_eq!(mapper(&w).shown_set().map(StressSet::key), Some(key(&[WARD, SCOUT])));
+}
+
+// ---- puzzles --------------------------------------------------------------------------------------------------------
+
+/// The duel's page over the bench's first deck, its cards written.
+fn at_the_table() -> Window {
+    common::bench::desk(7).window
+}
+
+fn puzzle_files(w: &Window) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(data(w).join("duel").join("puzzles"))
+        .map(|dir| dir.flatten().map(|f| f.file_name().into_string().expect("a name")).collect())
+        .unwrap_or_default();
+    names.sort_unstable();
+    names
+}
+
+fn puzzles(w: &Window) -> &Puzzles {
+    w.hands.app.held::<Puzzles>().expect("asked for")
+}
+
+fn save(w: &mut Window, goal: &str, name: &str) {
+    let row = "Save as puzzle\u{2026}";
+    w.click("duel:bar:table");
+    assert!(w.menu().iter().any(|r| r.starts_with(row)), "{:?}", w.menu());
+    w.click("menu:dueltable:puzzle");
+    says(w, "The goal, by the end of the turn");
+    if !name.is_empty() {
+        w.click("puzzle:in:name");
+        w.typed(name);
+    }
+    w.click(&format!("puzzle:kind:{goal}"));
+}
+
+#[test]
+fn a_position_is_saved_from_the_table_solved_and_its_line_played() {
+    let mut w = at_the_table();
+    save(&mut w, "bodies", "Example puzzle");
+    says(&w, "End with at least 2 face-up monsters");
+    w.click("puzzle:count:1");
+    says(&w, "End with at least 1 face-up monsters");
+    w.click("puzzle:save");
+    assert_eq!((w.hands.shell.page(), mapper(&w).tab), (PageId::Mapper, Tab::Puzzles));
+    says(&w, "Example puzzle");
+    says(&w, "The duel in play · ");
+    says(&w, "1 puzzle");
+    says(&w, "Not solved yet");
+    let id = puzzles(&w).chosen().expect("one").id.clone();
+    assert_eq!(puzzle_files(&w), [format!("{id}.json")]);
+    until(&mut w, "the effects", |w| w.hands.app.held::<neue_pages::effects::Effects>().is_some_and(|e| e.loaded));
+    assert!(!w.has("mapper:puzzle:line"));
+    w.click("mapper:puzzle:solve");
+    says(&w, "Solving\u{2026}");
+    assert!(w.has("mapper:puzzle:stop") && !w.has("mapper:puzzle:solve"));
+    until(&mut w, "an answer", |w| puzzles(w).solving().is_none());
+    assert!(puzzles(&w).problem.is_none(), "{:?}", puzzles(&w).problem);
+    says(&w, "Solved in ");
+    says(&w, "moves · ");
+    // Its answer is on the file, and stands for the effects as they are.
+    let text = std::fs::read_to_string(data(&w).join("duel").join("puzzles").join(format!("{id}.json"))).expect("kept");
+    let kept = map_puzzle::decode(&text).expect("reads");
+    assert_eq!(kept.answer.as_ref().map(|a| a.verdict.as_str()), Some("SOLVED"));
+    never(&w, "effects changed");
+    w.click("mapper:puzzle:line");
+    let replay = |w: &Window| {
+        let replay = w.hands.app.held::<Duels>().expect("held").replay.as_ref().expect("a replay");
+        (replay.record.clone(), replay.kept)
+    };
+    assert_eq!(w.hands.shell.page(), PageId::Duel);
+    let (line, kept) = replay(&w);
+    assert_eq!((line.name.as_str(), kept), ("Solved: Example puzzle", false));
+    w.go(PageId::Mapper);
+    w.click("mapper:puzzle:position");
+    let (position, _) = replay(&w);
+    assert_eq!(position.name, "Puzzle: Example puzzle");
+    assert!(position.entries.len() < line.entries.len(), "the position has none of the line");
+}
+
+#[test]
+fn a_puzzle_is_renamed_and_deleted_and_one_of_a_newer_version_is_left() {
+    let mut w = at_the_table();
+    let dir = data(&w).join("duel").join("puzzles");
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let newer = r#"{"version":9,"goal":{"type":"later"},"seat":0}"#;
+    std::fs::write(dir.join("p1.json"), newer).expect("written");
+    save(&mut w, "lethal", "");
+    // Typing in the name's field goes to it, never to the page's keys.
+    w.click("puzzle:in:name");
+    w.typed("t");
+    w.key("backspace");
+    w.click("puzzle:save");
+    says(&w, "Turn 1");
+    says(&w, "1 written by a newer version, left as they are.");
+    w.click("mapper:puzzle:rename");
+    w.key("backspace");
+    w.typed("2");
+    w.click("mapper:puzzle:as-it-was");
+    assert_eq!(puzzles(&w).all()[0].title, "Turn 1");
+    w.click("mapper:puzzle:rename");
+    w.key("backspace");
+    w.typed("2");
+    w.key("enter");
+    let renamed = puzzles(&w).all()[0].clone();
+    assert_eq!((renamed.title.as_str(), renamed.record.name.as_str()), ("Turn 2", "Turn 2"));
+    let kept = std::fs::read_to_string(dir.join(format!("{}.json", renamed.id))).expect("kept");
+    assert_eq!(map_puzzle::decode(&kept).expect("reads").title, "Turn 2");
+    w.click("mapper:puzzle:delete");
+    says(&w, "No puzzles yet.");
+    says(&w, "1 puzzle file was written by a newer version: update the app to read them.");
+    assert_eq!(puzzle_files(&w), ["p1.json"]);
+    assert_eq!(std::fs::read_to_string(dir.join("p1.json")).expect("there"), newer);
+    w.click("mapper:puzzle:duel");
+    assert_eq!(w.hands.shell.page(), PageId::Duel);
+}
+
+#[test]
+fn a_solve_stops_when_asked_and_keeps_what_it_found() {
+    let mut w = at_the_table();
+    save(&mut w, "no-answers", "Example stop");
+    w.click("puzzle:save");
+    until(&mut w, "the effects", |w| w.hands.app.held::<neue_pages::effects::Effects>().is_some_and(|e| e.loaded));
+    w.click("mapper:puzzle:solve");
+    let begun = Instant::now();
+    w.click("mapper:puzzle:stop");
+    until(&mut w, "the end", |w| puzzles(w).solving().is_none());
+    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+    assert!(puzzles(&w).chosen().expect("one").answer.is_some());
+}
+
+#[test]
+fn what_cannot_be_saved_as_a_puzzle_says_why() {
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Duel, &WRITTEN);
+    assert_eq!(neue_pages::mapper::puzzles::save_refusal(&w.hands.app).as_deref(), Some("No duel is on the table."));
+    neue_pages::pages::save_puzzle(app(&mut w));
+    w.settled();
+    says(&w, "No duel is on the table.");
+    assert_eq!(w.why_not("puzzle:save").as_deref(), Some("No duel is on the table."));
+    w.click("puzzle:cancel");
+    assert!(!w.hands.app.dialog_open() && puzzle_files(&w).is_empty());
+}
+
+// ---- comparisons ----------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_change_is_chosen_compared_and_its_hands_opened() {
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Mapper, &[SCOUT, CALL]);
+    opened(&mut w);
+    let boards = mapped(&w);
+    on(&mut w, |m, _, deck| m.give(deck, boards));
+    // What a hand is asked may be the filters on show: here, any monster at all.
+    on(&mut w, |m, _, _| m.bound("bodies", 1));
+    w.settled();
+    w.click("mapper:compare");
+    says(&w, "The deck as it is against a change or another deck, going first, on the same hands");
+    assert_eq!(w.why_not("compare:run").as_deref(), Some("Choose the change, or the deck"));
+    w.click(&format!("compare:out:{KNIGHT}"));
+    says(&w, "Cut 1 Example Knight. Going first, from seed 1.");
+    w.click(&format!("compare:out:{KNIGHT}"));
+    assert_eq!(
+        w.why_not("compare:run").as_deref(),
+        Some("Choose the change, or the deck"),
+        "a second press lets it go"
+    );
+    w.click(&format!("compare:out:{SCOUT}"));
+    w.click("compare:in:card");
+    w.typed("example lamp");
+    w.click("compare:into:900000002");
+    w.click("compare:copies:1");
+    says(&w, "Cut 2 Example Scout, add 2 Example Lamp. Going first, from seed 1.");
+    // The Lamp has no effect written: nothing is compared until it has.
+    says(&w, "Example Lamp");
+    assert_eq!(w.why_not("compare:run").as_deref(), Some("The two versions cannot be compared fairly yet"));
+    w.click("compare:not-into");
+    says(&w, "Cut 2 Example Scout. Going first, from seed 1.");
+    assert!(w.why_not("compare:run").is_none());
+    // By simulated matches it needs a field, and the deck is in no web.
+    w.click("compare:by:1");
+    says(&w, "Put the deck in a web with the decks you expect to face (Format), and it plays them.");
+    assert!(w.why_not("compare:play").is_some_and(|why| why.starts_with("Put the deck in a web")));
+    w.click("compare:by:0");
+    w.click("compare:depth:3");
+    w.click("compare:run");
+    says(&w, "Dealing the first hands both ways");
+    assert_eq!(w.why_not("compare:again").as_deref(), Some("Stop the comparison first"));
+    until(&mut w, "a batch", |w| mapper(w).compared().is_some_and(|c| c.progress.is_some()) || !mapper(w).busy());
+    if mapper(&w).busy() {
+        w.click("compare:stop");
+    }
+    over_with(&mut w);
+    let r = mapper(&w).compared().expect("on show").result.clone().expect("an answer");
+    assert!(r.paired.hands() >= 100 && !r.changed.is_empty(), "{:?}", r.paired);
+    says(&w, "With the change");
+    says(&w, "The hands that changed");
+    says(&w, &format!("#{}", r.changed[0].k + 1));
+    assert_eq!(w.has("compare:all"), r.changed.len() > 10);
+    if w.has("compare:all") {
+        let eleventh = format!("compare:with:{}", r.changed[10].k);
+        assert!(!w.has(&eleventh));
+        w.click("compare:all");
+        assert!(w.has(&eleventh));
+    }
+    // A hand of it is the one the comparison dealt: with the change, the card cut is a blank where a Scout was.
+    w.click(&format!("compare:with:{}", r.changed[0].k));
+    assert!(!w.hands.app.dialog_open());
+    assert_eq!(w.hands.shell.page(), PageId::Duel);
+    let replay = w.hands.app.held::<Duels>().expect("held").replay.as_ref().expect("a replay");
+    let title = format!("Hand {}, with the change (Cut 2 Example Scout)", r.changed[0].k + 1);
+    assert_eq!((replay.record.name.as_str(), replay.kept), (title.as_str(), false));
+    let state = &replay.game().state;
+    let hand: Vec<i32> = state.seats[0].hand.iter().filter_map(|uid| state.card(*uid)).map(|c| c.code).collect();
+    assert_eq!(hand, r.changed[0].hand_b);
+    // Opened again it stands on its answer.
+    w.go(PageId::Mapper);
+    w.key("c");
+    says(&w, "With the change");
+    w.click("compare:again");
+    assert!(w.has("compare:run"));
+    w.click("compare:close");
+    assert!(!w.hands.app.dialog_open());
+}
+
+#[test]
+fn another_deck_is_held_against_this_one() {
+    let mut w = desk();
+    let places: Vec<usize> = {
+        let cards = w.hands.app.builder.cards.cards();
+        let at = |id: i32| cards.iter().position(|c| c.id.0 == id).expect("a card");
+        std::iter::repeat_n(at(SCOUT), 3).chain(std::iter::repeat_n(at(KNIGHT), 37)).collect()
+    };
+    w.keep("other", "Example Knights", &places, None);
+    w.key("c");
+    assert!(w.has("compare:against:1"), "{:?}", w.said());
+    w.click("compare:against:1");
+    says(&w, "Example Knights");
+    w.click("compare:other:other");
+    says(&w, "Example Knights. Going first, from seed 1.");
+    w.click("compare:other:other");
+    never(&w, "Example Knights. Going first");
+    // By simulated matches, a card with no effect written keeps them from being played.
+    w.click("compare:other:other");
+    w.click("compare:by:1");
+    let why = w.why_not("compare:play").expect("not to be played");
+    assert!(why.starts_with("Not compared: Example Warden, "), "{why}");
+    assert!(w.has("compare:write"));
+}
+
+// ---- the ratios -----------------------------------------------------------------------------------------------------
+
+/// The deck with a Scout for a Knight, so there is a swap to ask.
+fn one_scout_short(w: &mut Window) {
+    let main = &mut app(w).builder.deck.main;
+    let at = main.iter().position(|c| c.0 == SCOUT).expect("a Scout");
+    main[at] = CardId(KNIGHT);
+    w.settled();
+}
+
+#[test]
+fn the_ratios_are_searched_swap_by_swap_and_stop_when_asked() {
+    let mut w = desk();
+    one_scout_short(&mut w);
+    w.click("mapper:ratios");
+    says(&w, "One more copy of an engine card for one fewer of another");
+    says(&w, "The stress suite holds none of the field's interruptions");
+    let swaps = w.said().iter().find(|s| s.starts_with("The swaps · ")).cloned().expect("counted");
+    let of: Vec<usize> = swaps["The swaps · ".len()..].split(" of ").map(|n| n.parse().expect("a count")).collect();
+    assert!(of[0] > 1, "{swaps}");
+    for i in 1..of[0] {
+        w.click(&format!("ratios:swap:{i}"));
+    }
+    says(&w, &format!("The swaps · 1 of {}", of[1]));
+    says(&w, "1 swaps × 400 hands, each hand mapped both ways. Long:");
+    w.click("ratios:hands:0");
+    says(&w, "1 swaps × 200 hands");
+    w.click("ratios:swap:0");
+    assert_eq!(w.why_not("ratios:run").as_deref(), Some("Choose a swap"));
+    w.click("ratios:swap:0");
+    w.click("ratios:run");
+    says(&w, "Comparing");
+    says(&w, "0 of 1 swaps");
+    assert_eq!(mapper(&w).ratios().expect("on show").hands, 200);
+    let begun = Instant::now();
+    w.click("ratios:stop");
+    over_with(&mut w);
+    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+    says(&w, "Stopped before the end: only what was compared whole is called, among all 1 swaps asked.");
+    w.click("ratios:again");
+    assert!(w.has("ratios:run"));
+    w.click("ratios:close");
+    assert!(!w.hands.app.dialog_open());
+}
+
+#[test]
+fn a_swap_worth_a_look_opens_in_compare() {
+    let mut w = desk();
+    one_scout_short(&mut w);
+    neue_pages::pages::show_ratios(app(&mut w), Some((1, 12, 2_000)));
+    w.settled();
+    let swap = mapper(&w).ratios().expect("searched").steps[0].swap;
+    w.click("ratios:same:0");
+    assert!(!w.has("ratios:close"), "the one gives way to the other");
+    let name = |id: i32| w.hands.app.builder.cards.by_id(CardId(id)).expect("a card").name.clone();
+    let words = format!("Cut 1 {}, add 1 {}. Going first, from seed 1.", name(swap.cut), name(swap.add));
+    says(&w, &words);
+    w.click("compare:close");
+    w.click("mapper:ratios");
+    w.click("ratios:play:0");
+    says(&w, "Both versions play the same best-of-three matches");
+}
+
+// ---- simulated series -----------------------------------------------------------------------------------------------
+
+/// A plain monster of the bench's.
+const PAWN: i32 = 900_000_006;
+
+/// The page over the bench's deck, everything written, in a web with another deck.
+fn in_a_web(plain: bool) -> Window {
+    let all: Vec<i32> = fx_ref::all_scripts().iter().map(|s| s.card).collect();
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Mapper, &all);
+    opened(&mut w);
+    if plain {
+        // Monsters with nothing to say, whose games are soon played.
+        app(&mut w).builder.deck.main = std::iter::repeat_n(CardId(PAWN), 20).chain([CardId(KNIGHT); 20]).collect();
+        app(&mut w).builder.deck.extra.clear();
+    }
+    let places = |w: &Window| -> Vec<usize> {
+        let cards = w.hands.app.builder.cards.cards();
+        let main = &w.hands.app.builder.deck.main;
+        main.iter().map(|id| cards.iter().position(|c| c.id == *id).expect("a card")).collect()
+    };
+    let main = places(&w);
+    w.keep(common::mapper::DECK, "Example Scouts", &main, None);
+    w.keep("mirror", "Example Mirror", &main, None);
+    app(&mut w).with(|webs: &mut Webs, app| {
+        let web = webs.create(app, "Example Open");
+        // A web keeps copies of the decks put in it: the one on the builder is the web's.
+        let mine = webs.add_from_library(app, &web, common::mapper::DECK).expect("added");
+        webs.add_from_library(app, &web, "mirror").expect("added");
+        app.builder.deck_id = Some(mine);
+    });
+    w.settled();
+    w
+}
+
+#[test]
+fn a_series_is_begun_against_the_field_stopped_and_shown_as_it_stands() {
+    let mut w = in_a_web(false);
+    let ids: Vec<(String, String)> = {
+        let webs = w.hands.app.held::<Webs>().expect("held");
+        webs.saved().iter().map(|d| (d.entry.id.clone(), d.entry.name.clone())).collect()
+    };
+    assert!(ids.len() >= 2, "{ids:?}");
+    neue_pages::pages::show_compare(app(&mut w), None);
+    w.settled();
+    w.click("compare:by:1");
+    says(&w, "Choose the change, or the deck.");
+    w.click(&format!("compare:out:{SCOUT}"));
+    says(&w, "The field · Example Open");
+    says(&w, "100% of the field");
+    says(&w, "16 matches, 8 each version");
+    w.click("compare:pairs:1");
+    says(&w, "32 matches, 16 each version");
+    w.click("compare:pairs:0");
+    assert_eq!(w.why_not("compare:play"), None);
+    w.click("compare:play");
+    says(&w, "No pair of matches played yet.");
+    says(&w, "0 of 16 matches, search ");
+    let id = w.hands.app.held::<Series>().expect("held").playing().expect("playing").to_string();
+    assert!(!w.has("compare:another"));
+    let begun = Instant::now();
+    w.click("compare:stop-matches");
+    until(&mut w, "the end", |w| w.hands.app.held::<Series>().is_some_and(|s| s.playing().is_none()));
+    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+    assert!(w.hands.app.held::<Series>().expect("held").problem.is_none());
+    says(&w, "No pair of matches played yet.");
+    w.click("compare:another");
+    assert!(w.has("compare:play"));
+    // A match cut short is not kept.
+    assert!(!data(&w).join("duel").join(series_compare::FOLDER).join(format!("{id}.json")).exists());
+}
+
+#[test]
+fn every_match_of_a_series_is_kept_as_it_ends() {
+    let mut w = in_a_web(true);
+    neue_pages::pages::show_compare(app(&mut w), None);
+    w.settled();
+    w.click("compare:by:1");
+    w.click(&format!("compare:out:{PAWN}"));
+    assert_eq!(w.why_not("compare:play"), None);
+    w.click("compare:play");
+    let series = |w: &Window| w.hands.app.held::<Series>().expect("held").playing().map(String::from);
+    let id = series(&w).expect("playing");
+    let played =
+        |w: &Window| w.hands.app.held::<Series>().and_then(|s| s.run(&id).map(series_compare::SeriesRun::played));
+    until(&mut w, "two matches", |w| played(w) >= Some(2) || series(w).is_none());
+    if series(&w).is_some() {
+        w.click("compare:stop-matches");
+        until(&mut w, "the end", |w| series(w).is_none());
+    }
+    let held = w.hands.app.held::<Series>().expect("held");
+    assert!(held.problem.is_none(), "{:?}", held.problem);
+    let run = held.run(&id).expect("on show").clone();
+    let file = data(&w).join("duel").join(series_compare::FOLDER).join(format!("{id}.json"));
+    let kept = series_compare::decode(&std::fs::read_to_string(file).expect("kept")).expect("reads");
+    assert_eq!(kept, run);
+    assert!(run.played() >= 2);
+    says(&w, &format!("{} of 16 matches, search ", run.played()));
+    // Each is the match its seed and its opener give, whoever played it.
+    let seeds = neue_core::duel::matches::series::match_series::seeds(4, 1_000_003);
+    let matches = run.opponents[0].a.iter().chain(&run.opponents[0].b);
+    assert!(matches.clone().all(|m| seeds.contains(&(m.seed, m.opener)) && !m.games.is_empty()));
+}

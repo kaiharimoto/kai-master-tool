@@ -41,7 +41,7 @@ pub fn of(setup: &GoldfishSetup, kit: &GoldfishKit, k: i32) -> Result<Replay, St
     let main: Vec<i32> = setup.deck.main.iter().map(|c| kit.canonical(*c)).collect();
     let extra: Vec<i32> = setup.deck.extra.iter().map(|c| kit.canonical(*c)).collect();
     let found = goldfish::hand(setup, kit, k)?;
-    let game = hands::game(&main, &extra, setup.seed, k, setup.first, &setup.deck.name, setup.deal)?;
+    let game = hands::game(&main, &extra, setup.seed, k, setup.first, &setup.deck.name, setup.deal, None)?;
     let skeleton = words::skeleton(&found, kit);
     let mut at = Playing { t: hands::table(&game, kit), game };
     let problem = if found.end == HandEnd::Reached { at.play(&found).err() } else { None };

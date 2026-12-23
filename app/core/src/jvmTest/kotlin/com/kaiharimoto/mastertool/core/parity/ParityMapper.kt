@@ -1,5 +1,10 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.ai.meta.StrategyProfile
+import com.kaiharimoto.mastertool.core.ai.meta.Opens
+import com.kaiharimoto.mastertool.core.ai.meta.FieldProfile
+import com.kaiharimoto.mastertool.core.ai.meta.CardCopies
 import com.kaiharimoto.mastertool.core.duel.effects.FxEntry
 import com.kaiharimoto.mastertool.core.duel.effects.FxMove
 import com.kaiharimoto.mastertool.core.duel.effects.FxRead
@@ -984,15 +989,22 @@ internal object ParityMapper {
         s = s.remove(StressSuite.keyOf(listOf(r.WARD, r.VEIL))); log += show(s)
         s = s.remove("nothing"); log += show(s)
         val keys = listOf(StressSuite.keyOf(listOf(r.WARD, r.VEIL)), "${r.WARD}", "${r.WARD}+x", "", "abc", "${r.ECHO}+${r.WARD}")
+        // What the field plays: a share a hundredth of which is no whole number, a card nobody knows, and a tie.
+        val known = mapOf(CardId(r.WARD) to 0.29, CardId(r.VEIL) to 0.57, CardId(r.ECHO) to 0.57, CardId(900000999) to 0.9)
+        val profile = FieldProfile(listOf(StrategyProfile("Example", 100, 4, known.map { (c, x) -> CardCopies(c, x, 2.0) }, emptyList(), Opens.NONE, emptyList())), Opens.NONE)
+        val card = FxRef.cards.first()
+        fun proposed(top: Int, but: Int) = show(StressSuite(sets = StressSuite.fromField(profile, { id -> card.takeIf { id.value != 900000999 && id.value != but } }, top, 7L))) + "@" +
+            StressSuite.fromField(profile, { card }, top, 7L).map { it.at }
         return ParityCase(
             "the suite",
-            buildJsonObject { put("op", "suite"); put("keys", strs(keys)) },
+            buildJsonObject { put("op", "suite"); put("keys", strs(keys)); put("field", strs(known.map { (c, x) -> "${c.value}:${hex(x)}" })) },
             buildJsonObject {
                 put("log", strs(log))
                 put("byKey", strs(keys.map { k -> s.byKey(k)?.key ?: "-" }))
                 put("cardsOf", strs(keys.map { StressSuite.cardsOf(it).joinToString(",") }))
                 put("words", strs(keys.map { StressSuite.words(it, ::nameOf) }))
                 put("short", strs(keys.map { StressSuite.short(it, ::nameOf) }))
+                put("proposed", strs(listOf(5 to 0, 2 to 0, 1 to 0, 5 to r.VEIL).map { (top, but) -> proposed(top, but) }))
             },
         )
     }

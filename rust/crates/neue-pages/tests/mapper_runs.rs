@@ -209,7 +209,7 @@ fn every_refusal_is_said() {
     assert_eq!(said(&w), none);
     assert!(!on(&mut w, |m, app, deck| m.start_without(app, deck, &Ask::Any)));
     assert_eq!(said(&w), "None of this deck's cards has a written effect the mapper trusts yet.");
-    assert!(!on(&mut w, |m, app, deck| m.start_ratios(app, deck, Vec::new(), &Ask::Any, None)));
+    assert!(!on(&mut w, |m, app, deck| m.start_ratios(app, deck, Vec::new(), &Ask::Any, None, 400)));
     assert_eq!(said(&w), "No swap to compare: the engine has no card below its limit, or only one card.");
     assert!(!on(&mut w, |m, app, deck| m.start_check(app, deck, true)), "no board to play again");
     app(&mut w).builder.deck_id = None;

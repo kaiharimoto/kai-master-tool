@@ -15,6 +15,7 @@ mod siding;
 mod unported;
 
 use crate::shell::{Page, PageId};
+pub use mapper::{save_puzzle, show_compare, show_line, show_ratios};
 pub use shootout::{choose_substitute, list_hands, offer_write_up};
 pub use siding::{choose_side, new_opponent};
 use unported::Unported;

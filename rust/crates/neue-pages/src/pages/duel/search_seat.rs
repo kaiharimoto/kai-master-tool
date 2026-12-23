@@ -441,7 +441,7 @@ impl Duels {
     }
 
     /// `aiEngaged`: the seat the search holds, whose hand is its own, while it takes that seat's turns.
-    pub(super) fn searched_seat(&self, app: &App) -> Option<i32> {
+    pub(crate) fn searched_seat(&self, app: &App) -> Option<i32> {
         let settings = app.settings();
         let sits = settings.ai.enabled && settings.duel.ai_plays && settings.duel.ai_player == SEARCH;
         let two = self.game.as_ref().is_some_and(|g| !g.state.solo);

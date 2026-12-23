@@ -4,82 +4,16 @@
 
 mod common;
 
-use common::mapper::{DECK, SCOUT, WRITTEN, app, folder, mapper, on, opened, over, over_with, said, until};
+use common::mapper::{SCOUT, WRITTEN, app, desk, folder, mapper, never, on, over, over_with, phone, said, says, until};
 use common::window::Window;
-use neue_core::duel::mapper::board_library::BoardLibrary;
-use neue_core::duel::mapper::mapper::{self as core, MapperRun, MapperSetup};
-use neue_core::duel::mapper::mapper_files::{self, StarterRun};
 use neue_core::duel::mapper::mapper_view::Order;
-use neue_core::duel::mapper::starter_table;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
-use neue_pages::effects::{Effects, goldfish_deck};
 use neue_pages::fingers::FingerPhase;
-use neue_pages::mapper::{Mappers, Show, Side, Tab};
+use neue_pages::mapper::{Mappers, Show, Tab};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
-
-use std::sync::OnceLock;
-
-/// The deck's boards going first, mapped once for every test.
-fn mapped(w: &Window) -> Side {
-    static MAPPED: OnceLock<Side> = OnceLock::new();
-    let make = || {
-        let app = &w.hands.app;
-        let kit = app.held::<Effects>().expect("read").kit(app);
-        let deck = goldfish_deck(app);
-        let scripts = core::scripts(&deck, &kit);
-        let from =
-            BoardLibrary { deck_id: DECK.into(), ..BoardLibrary::default() }.rebased(&deck.fingerprint, &scripts);
-        let set = starter_table::Settings::default();
-        let table = starter_table::run(&deck.main, &deck.extra, &kit, &from, &set).expect("mapped");
-        let setup = MapperSetup { hands: 12, budget: 5_000, ..MapperSetup::new(deck.clone()) };
-        let (run, library): (MapperRun, _) = core::run_here(&setup, &kit, &table.library, 0).expect("mapped");
-        let kept = mapper_files::decode_starters("{}").expect("a table");
-        let starters = StarterRun { deck: deck.fingerprint, library: scripts, rows: table.rows, ..kept };
-        Side { library, run: Some(run), starters: Some(starters), unreadable: Vec::new() }
-    };
-    MAPPED.get_or_init(make).clone()
-}
-
-/// The page over the deck's boards, or over what `change` leaves of them.
-fn page(form: Form, size: (i32, i32), density: f32, change: impl FnOnce(&mut Side)) -> Window {
-    let mut w = over(form, size, density, PageId::Mapper, &WRITTEN);
-    opened(&mut w);
-    let mut kept = mapped(&w);
-    change(&mut kept);
-    let text = |text: Result<String, _>| text.expect("writes");
-    std::fs::create_dir_all(folder(&w)).expect("a folder");
-    std::fs::write(folder(&w).join("library.json"), text(kept.library.encode())).expect("written");
-    if let Some(run) = &kept.run {
-        std::fs::write(folder(&w).join("run.json"), text(run.encode())).expect("written");
-    }
-    if let Some(table) = &kept.starters {
-        std::fs::write(folder(&w).join("starters.json"), text(table.encode())).expect("written");
-    }
-    on(&mut w, |m, app, _| m.open(app, None));
-    w.settled();
-    opened(&mut w);
-    w.settled();
-    w
-}
-
-fn desk() -> Window {
-    page(Form::Desk, (1920, 1080), 1.0, |_| ())
-}
-
-fn phone() -> Window {
-    page(Form::Phone { tall: true }, (1080, 2400), 2.625, |_| ())
-}
-
-fn says(w: &Window, words: &str) {
-    assert!(w.mentions(words), "{words:?} is not in {:#?}", w.said());
-}
-
-fn never(w: &Window, words: &str) {
-    assert!(!w.mentions(words), "{words:?} is in {:#?}", w.said());
-}
 
 /// The keys of the boards in the order on show.
 fn order(w: &Window) -> Vec<String> {
