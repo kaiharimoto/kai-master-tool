@@ -87,7 +87,9 @@ fn the_window_is_the_page_and_comes_back_as_it_was() {
         // Laid out again it is where it was: nothing of the way in is still moving.
         window.settled();
         assert_eq!(placed(&window, ""), page_only);
-        let (app, clock) = (&window.hands.app, window.hands.clock + 60_000);
+        // The deck leaning under the pointer comes to rest, and then nothing asks for a frame.
+        window.hands.wait(60_000);
+        let (app, clock) = (&window.hands.app, window.hands.clock);
         assert_eq!(window.hands.shell.wakes(app, clock), None, "{page:?} asks for a frame");
         window.key("f11");
         assert_eq!((placed(&window, ""), window.set()), before, "{page:?}");

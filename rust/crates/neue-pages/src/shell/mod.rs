@@ -32,6 +32,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 pub use ambient::Ambient;
+pub(crate) use app::Own;
 pub(crate) use app::not_here;
 pub use app::{App, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
@@ -140,6 +141,7 @@ impl Shell {
         let (from, to) = (self.at(self.on), self.at(page));
         if from != to {
             self.pages[from].close(app);
+            app.desk.leave(&mut app.builder);
         }
         self.on = page;
         if from != to || about.is_some() {
@@ -262,7 +264,8 @@ impl Shell {
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
-        for (at, dialog) in standing(Stands::Middle) {
+        let over_page = |stands: Stands| matches!(stands, Stands::Middle | Stands::At(..));
+        for (at, dialog) in app.dialogs.iter().enumerate().filter(|(_, dialog)| over_page(dialog.stands())) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
@@ -311,6 +314,11 @@ impl Shell {
         };
         self.follow(app, drawn, &mut outcome);
         outcome.redraw |= notes::tick(app, time);
+        // What a dialog turns by itself holds still under the pointer.
+        let pointer = self.pointer().filter(|_| !app.builder.form.touch());
+        let on = pointer.and_then(|(x, y)| drawn.placed.pressed(x, y));
+        let rested = on.is_some_and(|(press, _)| press.name != VEIL);
+        outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.lives(app, rested, time))) == Some(true);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -352,8 +360,10 @@ impl Shell {
     pub fn wakes(&self, app: &App, time: i64) -> Option<i64> {
         let page = self.shown();
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
+        let dialog = app.top_dialog().and_then(|dialog| dialog.ambient(app));
+        let dialog = dialog.filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, dialog, menu].into_iter().flatten().min()
     }
 }
 

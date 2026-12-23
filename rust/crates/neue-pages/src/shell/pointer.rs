@@ -21,7 +21,7 @@ use crate::builder::IMMERSIVE_TOP;
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
-use crate::updates;
+use crate::{updates, viewer};
 use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a scrolling box the window moves is called.
@@ -139,7 +139,7 @@ impl Shell {
             outcome.redraw = true;
         }
         let mine = over.is_some_and(|press| press.holds() || press.name.starts_with("shell:"));
-        let input = if mine || app.overlaid() { Input::Left } else { Input::Moved(at.0, at.1) };
+        let input = if mine || app.covered() { Input::Left } else { Input::Moved(at.0, at.1) };
         outcome.with(self.shown_mut().input(app, drawn, input, time));
         outcome
     }
@@ -247,7 +247,7 @@ impl Shell {
             outcome.redraw = true;
         } else if button == Button::Secondary {
             if let Some(name) = menu_at(app, drawn, at) {
-                outcome.with(self.shown_mut().menu(app, drawn, &name, at));
+                outcome.with(self.menu_of(app, drawn, &name, at));
             }
         } else if button == Button::Primary && press.name.starts_with(GRIP) {
             self.hands.grip = Some(press.name.clone());
@@ -316,7 +316,7 @@ impl Shell {
             let pixels = wheel.pixels(tall.round() as i32, drawn.density);
             return Outcome { redraw: scroll(app, drawn, list, pixels), ..Outcome::taken() };
         }
-        if app.overlaid() {
+        if app.covered() {
             return Outcome::taken();
         }
         self.shown_mut().input(app, drawn, Input::Wheel(wheel), time)
@@ -571,7 +571,15 @@ impl Shell {
         let Some((name, _)) = down.menu.take_if(|(_, at)| time >= *at) else { return Outcome::default() };
         down.name = String::new();
         let at = down.run.as_ref().map_or((0.0, 0.0), |run| run.from);
-        self.shown_mut().menu(app, drawn, &name, at)
+        self.menu_of(app, drawn, &name, at)
+    }
+
+    /// The menu of what is called `name`: the newest dialog's to open, else the page's.
+    fn menu_of(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
+        match app.with_dialog(|dialog, app| (After::Stays, dialog.opens_menu(app, drawn, name, at))) {
+            Some(()) => Outcome::done(),
+            None => self.shown_mut().menu(app, drawn, name, at),
+        }
     }
 
     /// A finger up: what it tapped, and what the fingers tapped together do (`DeskTouch.window`).
@@ -685,7 +693,7 @@ fn index_width(app: &App, drawn: &Drawn<'_>) -> f32 {
 /// What at `at` opens a menu of its own: the topmost that has one, through what stands on it; none past what is in the way,
 /// or under what is open over the page.
 fn menu_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<String> {
-    if app.overlaid() {
+    if app.menu.is_some() || app.palette.is_some() {
         return None;
     }
     let presses = drawn.placed.presses();
@@ -705,6 +713,7 @@ fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
         () if app.menu.is_some() => list.starts_with("scroll:menu"),
         () if app.palette.is_some() => list.starts_with(palette::LIST),
         () if app.dialog_open() => list.starts_with("scroll:dialog:"),
+        () if app.desk.viewing.is_some() => list == viewer::SCROLL,
         () => true,
     };
     let under = |r: &[f32; 4]| at.0 >= r[0] && at.1 >= r[1] && at.0 < r[2] && at.1 < r[3];
