@@ -71,15 +71,16 @@ pub fn patterns(entries: &[CrashEntry], began: impl Fn(&str) -> Option<i64>) -> 
 }
 
 /// The first of `patterns` to be told now: [`RUNS`] of its runs were written down within a day of `now`, and it was not
-/// told within the last one. `told` holds when each fingerprint last was.
+/// told within the last one. `told` holds when each fingerprint last was. Its newest run must be of `version`, the one
+/// running now: a crash of the version before may be what this one mends.
 #[must_use]
-pub fn due<'a>(patterns: &'a [Pattern], told: &[(String, i64)], now: i64) -> Option<&'a Pattern> {
+pub fn due<'a>(patterns: &'a [Pattern], told: &[(String, i64)], version: &str, now: i64) -> Option<&'a Pattern> {
     // A clock set back leaves times ahead of now: what was told in the future was not told.
     let quiet =
         |p: &Pattern| told.iter().any(|(id, at)| id == p.id() && (0..WITHIN).contains(&now.saturating_sub(*at)));
     let recent =
         |p: &Pattern| p.runs.iter().filter(|r| now.saturating_sub(r.entry.at).saturating_abs() < WITHIN).count();
-    patterns.iter().find(|p| recent(p) >= RUNS && !quiet(p))
+    patterns.iter().find(|p| recent(p) >= RUNS && p.newest().entry.version == version && !quiet(p))
 }
 
 impl Pattern {

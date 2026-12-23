@@ -14,16 +14,22 @@ in those three?" is worked out by hand from several answers, and that goes wrong
 top of the Deck into stretches that do not overlap, and each kind of card is dealt over the hand and those stretches.
 - Looks may overlap, and a set may be asked of several.
 - A look past the end of the Deck sees the cards that are there, or none.
-- A question with too many looks to count is refused in words.
+- A question with too many looks to count is refused in words, after 250,000 steps: about 20 ms in a release build. The questions
+  above take a few hundred steps.
 - A question with no `next(…)` takes the present path, untouched, to the last bit.
 
 **What the answer must say.** It counts the Deck as it was shuffled: a search, or a shuffle, before the look changes what lies
-there. `hand::look` has that sentence and says which questions look. No page shows it yet.
+there. `hand::look` has that sentence and says which questions look. It belongs once where a question is written, not beside each number. No page in
+Rust writes one yet.
 
 **Touches.** `hand/look.rs`, new; `hand/goal_count.rs`. Siding shows such a question's number. Prep's "no starter" line reads the
 deck's first question, whatever it asks, as today.
 
-**Proof.** The critic's eight answers to ten digits; every order of small decks dealt out one by one; the edges above.
+**The Kotlin app refuses such a question**, in words, if one reaches it by sync or in a shared deck. The question itself is kept as
+it was written.
+
+**Proof.** The critic's eight answers to ten digits; every order of small decks dealt out one by one, for eleven questions of mine and for the
+critic's random ones (`hand_looks_oracle.rs`); the edges above.
 
 **Lanes that move.** None now. When `hand_odds` is answered in Rust (R6.7c), its description must name `next(…)`, which moves
 `ai-catalogue`, and its answer must carry the sentence above.

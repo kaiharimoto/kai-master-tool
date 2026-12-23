@@ -56,7 +56,7 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
         // A Rust program leaves no report of a native crash of its own to adopt.
         let journal = move || {
             crash::at_launch(&root, last.as_ref(), &version, &system, &[]);
-            if let Some(repeat) = crash::repeat(&root) {
+            if let Some(repeat) = crash::repeat(&root, &version) {
                 let _ = say.send(repeat);
             }
         };

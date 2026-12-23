@@ -49,9 +49,9 @@ pub(crate) struct Clause {
 /// What a question too large to count is told.
 pub(crate) const TOO_MANY: &str = "too many looks at once to count exactly";
 
-/// The most ways of dealing a kind of card that are tried over a whole question. One that people ask takes a few hundred,
-/// and one with looks at three places over four sets of cards some seven hundred thousand.
-const MOST_STEPS: u32 = 1_000_000;
+/// The most ways of dealing a kind of card that are tried over a whole question. One that people ask takes a few hundred. A
+/// million took 86 ms in a release build, which a page that counts a question as it is drawn would show.
+const MOST_STEPS: u32 = 250_000;
 
 /// What one clause counts, and the stretches it counts it in.
 struct Counter {

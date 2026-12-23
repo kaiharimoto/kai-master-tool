@@ -42,7 +42,7 @@ fn read(entries: &[CrashEntry]) -> Vec<Pattern> {
 }
 
 fn is_due(entries: &[CrashEntry], told: &[(String, i64)], now: i64) -> bool {
-    crash_pattern::due(&read(entries), told, now).is_some()
+    crash_pattern::due(&read(entries), told, "1.2.18", now).is_some()
 }
 
 #[test]
@@ -83,6 +83,18 @@ fn a_pattern_told_is_quiet_for_a_day_and_another_is_not() {
     assert!(is_due(&seventeen(), &told("another", now), now));
     // Told by a clock that was ahead: it must not keep quiet until then.
     assert!(is_due(&seventeen(), &told("c51f", now + 300 * DAY), now));
+}
+
+#[test]
+fn a_crash_of_the_version_before_is_not_told_by_the_one_that_may_mend_it() {
+    let now = T + 43 * HOUR;
+    let due = |entries: &[CrashEntry], version: &str| crash_pattern::due(&read(entries), &[], version, now).is_some();
+    let mut all = seventeen();
+    assert!(due(&all, "1.2.18"));
+    assert!(!due(&all, "1.2.19"));
+    // It was not mended: the first end of the new version says so at once.
+    all.push(CrashEntry { version: "1.2.19".into(), ..ended("unclean", "c51f", now - HOUR, now, now) });
+    assert!(due(&all, "1.2.19"));
 }
 
 #[test]

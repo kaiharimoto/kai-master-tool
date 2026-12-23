@@ -357,9 +357,8 @@ impl App {
         let event = match event {
             AppEvent::Woken => return,
             AppEvent::Repeats(repeat) => {
-                crashes::told(&repeat.id);
                 // In place of the last crash's own note: this one says more.
-                self.host.app.notes.say(neue_host::crash::repeat_note(repeat));
+                self.host.app.notes.say(neue_host::crash::repeat_note(repeat, crashes::told));
                 self.ask_frame();
                 return;
             }

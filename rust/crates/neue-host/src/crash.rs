@@ -271,7 +271,10 @@ pub fn note(trace: &str) -> Note {
     let said = format!(
         "Neue closed after an error last time: {headline}. The trace is in last-crash.txt and the crash journal."
     );
-    with_trace(Note::new(said).lasting(20_000), trace.to_string())
+    let trace = trace.to_string();
+    Note::new(said).lasting(20_000).with("Copy trace", move |app| {
+        app.asked.push(Ask::Copy { text: trace.clone(), said: String::new() });
+    })
 }
 
 /// When each crash that keeps coming back was last told, by its fingerprint: beside the journal, and this device's as it is.
@@ -284,16 +287,14 @@ pub struct Repeat {
     pub id: String,
     /// What the desk says.
     pub words: String,
-    /// Its newest trace, or nothing.
-    pub trace: String,
 }
 
 /// The crash to be told now, if one keeps coming back and was not told within a day (`crash_pattern`). Asked once the
-/// journal holds this launch's own entry ([`at_launch`]).
-pub fn repeat(root: &DataRoot) -> Option<Repeat> {
+/// journal holds this launch's own entry ([`at_launch`]), by the app at `version`.
+pub fn repeat(root: &DataRoot, version: &str) -> Option<Repeat> {
     let patterns = crash_pattern::patterns(&entries(root), log::began);
-    let due = crash_pattern::due(&patterns, &told(root), now())?;
-    Some(Repeat { id: due.id().to_string(), words: due.words(), trace: due.newest().entry.trace.clone() })
+    let due = crash_pattern::due(&patterns, &told(root), version, now())?;
+    Some(Repeat { id: due.id().to_string(), words: due.words() })
 }
 
 /// When each was told; nothing for a file that is not there or does not read, so that a crash is told again, not never.
@@ -312,17 +313,10 @@ pub fn tell(root: &DataRoot, id: &str) {
     let _ = root.write(TOLD, text.as_bytes());
 }
 
-/// The note of a crash that keeps coming back, with its trace to copy when it left one.
-pub fn repeat_note(repeat: Repeat) -> Note {
-    let note = Note::new(repeat.words).lasting(20_000);
-    if kotlin::is_blank(&repeat.trace) { note } else { with_trace(note, repeat.trace) }
-}
-
-/// `note` with "Copy trace" beside it.
-fn with_trace(note: Note, trace: String) -> Note {
-    note.with("Copy trace", move |app| {
-        app.asked.push(Ask::Copy { text: trace.clone(), said: String::new() });
-    })
+/// The note of a crash that keeps coming back. It stands until the person puts it away, and only then does `seen` write
+/// down that it was told: Keep Neue running starts the app at night, with nobody there to read it.
+pub fn repeat_note(repeat: Repeat, seen: impl Fn(&str) + 'static) -> Note {
+    Note::new(repeat.words).standing().with("Got it", move |_| seen(&repeat.id))
 }
 
 /// The names in the journal's folder; none when it is not there.
@@ -658,38 +652,36 @@ mod tests {
         let (_dir, root) = root();
         killed(&root, 300);
         killed(&root, 200);
-        assert_eq!(repeat(&root), None, "twice may be chance");
+        assert_eq!(repeat(&root, "1.2.18"), None, "twice may be chance");
         killed(&root, 100);
-        let told = repeat(&root).expect("three times, and no crash.txt among them");
+        let told = repeat(&root, "1.2.18").expect("three times, and no crash.txt among them");
         assert!(
             told.words.starts_with("Neue has ended without closing 3 times in 3 h 20 m, about every 1 h 40 m"),
             "{told:?}"
         );
-        assert_eq!(told.trace, "");
-        assert_eq!(repeat(&root).as_ref(), Some(&told), "asked is not told");
+        assert_eq!(repeat(&root, "1.2.18").as_ref(), Some(&told), "asked is not told");
+        assert_eq!(repeat(&root, "1.2.19"), None, "a new version may have mended it");
         tell(&root, &told.id);
         killed(&root, 50);
-        assert_eq!(repeat(&root), None, "told today");
+        assert_eq!(repeat(&root, "1.2.18"), None, "told today");
         assert_eq!(entries(&root).len(), 4, "what was told is no entry of the journal");
     }
 
     #[test]
-    fn a_crash_caught_three_times_brings_its_newest_trace_and_a_told_file_that_does_not_read_is_no_silence() {
+    fn a_crash_caught_three_times_is_told_and_a_told_file_that_does_not_read_is_no_silence() {
         let (_dir, root) = root();
         for i in 0..3 {
             let error = Caught { trace: format!("{}\tat a.library.Somewhere.x(X.kt:{i})\n", boom().trace), ..boom() };
             let session = log::stamp(now() - (4 - i) * 3_600_000);
             caught(&root, &error, "1.2.18", "Linux", &session, &[], &CrashScene::default());
         }
-        let first = repeat(&root).expect("three times");
+        let first = repeat(&root, "1.2.18").expect("three times");
         assert!(first.words.starts_with("Neue has crashed the same way 3 times"), "{first:?}");
-        assert!(first.trace.contains("X.kt:"), "{first:?}");
-        assert_eq!(repeat_note(first.clone()).words(), first.words);
         tell(&root, "another");
         tell(&root, &first.id);
         assert_eq!(super::told(&root).len(), 2);
-        assert_eq!(repeat(&root), None);
+        assert_eq!(repeat(&root, "1.2.18"), None);
         root.write(TOLD, b"{ not json").expect("written");
-        assert_eq!(repeat(&root), Some(first));
+        assert_eq!(repeat(&root, "1.2.18"), Some(first));
     }
 }

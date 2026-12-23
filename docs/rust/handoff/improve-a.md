@@ -19,13 +19,19 @@ page in `docs/improve/`, and not a branch of its own. The lead can cut a branch 
 9. **3** An orchestrator that survives a plan's limit. M. Needs a real capture of the refusal, which only kai's desk has.
 10. **48** The site published as one commit. M. Saves little beside the rest.
 
-**In hand**, each built and with the critic:
-- 19, [names with commas](../../improve/names-with-commas.md). One case of `world-hands` moves.
-- 22, [draws and looks](../../improve/draws-and-looks.md). No lane moves.
-- 24, [a crash that repeats](../../improve/a-crash-that-repeats.md), with 27's table. No lane moves.
+**In hand**, each built:
+- 19, [names with commas](../../improve/names-with-commas.md). Two rounds; the critic has a short last one to do. One case of
+  `world-hands` moves.
+- 22, [draws and looks](../../improve/draws-and-looks.md). One round: nothing had to change.
+- 24, [a crash that repeats](../../improve/a-crash-that-repeats.md), with 27's table. One round: the note now stands until kai answers it,
+  and only the version running now is told of. Its table and its line for Claude wait for R6.8.
 
-**Checks.** Clippy on `neue-core`, `neue-lanes`, `neue-host` and `neue-app`, and each improvement's tests: pass. Parity on 11
-lanes: that one case differs. Not finished: `goal-count`'s wrong ports, the workspace tests, every lane at once (I stopped it
-unfinished after about ten minutes in a debug build; run it in release).
+`coverage.rs` has a list, `OWN`, of files that are Rust's own: their own tests must name all they offer, as lanes do for the rest.
 
-**Next:** what the critic finds, then 13 made smaller (hand the fact-check the deck; list what stays unsure).
+**Checks.** Clippy and fmt on the workspace, `stale`, `coverage` and each improvement's tests pass. To run on the last tree: every parity lane in
+release (`cargo run --release -p xtask -- parity`) and `goal-count`'s wrong ports.
+
+**Put off:** 14 and 8 ([a design](../../improve/chapters-read-back.md)). Code would see only that pages were opened, and nothing
+measures whether the chapters get better. 13 waits until the fact-check is ported.
+
+**Next:** 5, the numbers the evidence check refuses though a tool computed them.

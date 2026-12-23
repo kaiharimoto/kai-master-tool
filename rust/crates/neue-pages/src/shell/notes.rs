@@ -24,13 +24,14 @@ pub(super) const UNDO: &str = "shell:toast";
 pub struct Note {
     words: String,
     action: Option<(String, Deed)>,
-    lasts: i64,
+    /// None for one that stands until it is answered.
+    lasts: Option<i64>,
 }
 
 impl Note {
     /// A note that says `words` for six seconds.
     pub fn new(words: impl Into<String>) -> Self {
-        Note { words: words.into(), action: None, lasts: LASTS_MS }
+        Note { words: words.into(), action: None, lasts: Some(LASTS_MS) }
     }
 
     /// With an action beside it, which does `does` and puts the note away.
@@ -43,7 +44,15 @@ impl Note {
     /// Standing for `milliseconds`.
     #[must_use]
     pub fn lasting(mut self, milliseconds: i64) -> Self {
-        self.lasts = milliseconds;
+        self.lasts = Some(milliseconds);
+        self
+    }
+
+    /// Standing until its action is pressed or another note takes its place: for what must be seen, however long nobody
+    /// is there.
+    #[must_use]
+    pub fn standing(mut self) -> Self {
+        self.lasts = None;
         self
     }
 
@@ -87,7 +96,7 @@ impl Notes {
     /// When the next one goes, `toast` the builder's; at once for one just said, which is not given its time yet.
     pub(super) fn next(&self, toast: Option<&Toast>) -> Option<i64> {
         const NOW: i64 = i64::MIN;
-        let own = self.own.as_ref().map(|_| self.own_until.unwrap_or(NOW));
+        let own = self.own.as_ref().filter(|note| note.lasts.is_some()).map(|_| self.own_until.unwrap_or(NOW));
         let toast = toast.map(|said| match &self.toast_until {
             Some((toast, until)) if toast == said => *until,
             _ => NOW,
@@ -99,8 +108,8 @@ impl Notes {
 /// Time passed: a note whose time is up goes, and one just said is given its time. Whether one went.
 pub(super) fn tick(app: &mut App, time: i64) -> bool {
     let mut went = false;
-    if let Some(note) = &app.notes.own {
-        let until = *app.notes.own_until.get_or_insert(time + note.lasts);
+    if let Some(lasts) = app.notes.own.as_ref().and_then(|note| note.lasts) {
+        let until = *app.notes.own_until.get_or_insert(time + lasts);
         if time >= until {
             app.notes.own = None;
             app.notes.own_until = None;

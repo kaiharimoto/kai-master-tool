@@ -319,3 +319,22 @@ fn the_page_on_show_offers_its_own_commands_before_the_rest_and_another_page_s_s
         assert_eq!(said.iter().any(|w| w == "on Shootout"), !first, "on {page:?}");
     }
 }
+
+#[test]
+fn a_standing_note_waits_for_as_long_as_nobody_answers_it() {
+    let mut h = desk();
+    let seen = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = seen.clone();
+    h.app.notes.say(Note::new("It keeps happening").standing().with("Got it", move |_| count.set(count.get() + 1)));
+    for _ in 0..3 {
+        h.dispatch(Input::Tick);
+        h.clock += 86_400_000;
+    }
+    assert!(h.app.notes.said().is_some(), "three days with nobody there");
+    assert_eq!(seen.get(), 0, "and nobody has seen it");
+    h.lay_out();
+    let button = middle(h.page.press_at("shell:note").expect("the note's action"));
+    h.dispatch(Input::Pressed(button.0, button.1, Button::Primary, false));
+    h.dispatch(Input::Released(button.0, button.1, Button::Primary));
+    assert_eq!((h.app.notes.said().is_none(), seen.get()), (true, 1));
+}
