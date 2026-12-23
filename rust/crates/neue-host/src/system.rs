@@ -6,6 +6,7 @@
 //! asked for between two events ([`Host::answer_asks`]) and what it ended with arrives as an event of its own
 //! ([`Host::answered`]).
 
+use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::pasting;
@@ -280,6 +281,19 @@ impl Host {
             Ask::OpenInstaller(_) => self.app.missing("Opening an installer"),
             _ => self.app.missing("Reading a deck's code"),
         }
+    }
+
+    /// What the field that has the keys says now, as an input method holds it: all of it, and its caret in it, as byte offsets.
+    pub fn written(&mut self, words: &str, caret: Caret) {
+        self.dispatch(neue_pages::desk::Input::Query(words));
+        if self.shell.put_caret(&mut self.app, caret) {
+            self.invalidate();
+        }
+    }
+
+    /// Where the caret of the field that has the keys stands (`Shell::caret`).
+    pub fn caret(&mut self) -> Option<Caret> {
+        self.shell.caret(&mut self.app)
     }
 
     /// Words from the clipboard typed where the keys are.

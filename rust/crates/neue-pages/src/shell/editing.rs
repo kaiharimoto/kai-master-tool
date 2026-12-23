@@ -10,6 +10,7 @@ use super::field::Field;
 use super::page::Drawn;
 use crate::desk::{Input, Outcome};
 use crate::menus::Ask;
+use neue_kit::text::Caret;
 
 /// How long after a press another on the same field is a double-click (`ViewConfiguration.doubleTapTimeoutMillis`).
 const DOUBLE_MS: i64 = 300;
@@ -40,6 +41,26 @@ impl Shell {
             return had;
         }
         self.shown_mut().edits(app, change)
+    }
+
+    /// Where the caret of the field that has the keys stands, and what is chosen in it. None where none has them, and for the
+    /// Builder's search, whose caret is always at its end.
+    pub fn caret(&mut self, app: &mut App) -> Option<Caret> {
+        let mut caret = None;
+        self.edits(app, &mut |field| caret = Some(field.caret()));
+        caret
+    }
+
+    /// The caret put where an input method has it, and what it has chosen. Whether that is another place.
+    pub fn put_caret(&mut self, app: &mut App, to: Caret) -> bool {
+        let mut moved = false;
+        self.edits(app, &mut |field| {
+            let was = field.caret();
+            field.put(to.from, false);
+            field.put(to.at, true);
+            moved = field.caret() != was;
+        });
+        moved
     }
 
     /// A press at `at` in the field called `name`, which has just been given the keys: the caret where it is, from where it stood
@@ -154,6 +175,12 @@ impl Shell {
                 app.asked.push(Ask::PasteWords);
                 Outcome::done()
             }),
+            "z" | "y" if ctrl && !(name == "y" && (mac || shift)) => {
+                if self.edits(app, &mut |_| ()) {
+                    *key = (if name == "z" && !shift { "undo" } else { "redo" }, false, false, false);
+                }
+                None
+            }
             "backspace" | "delete" if words => {
                 if self.edits(app, &mut |field| field.mark_rest(name)) {
                     *key = (name, false, false, false);

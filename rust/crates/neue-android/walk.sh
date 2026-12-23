@@ -419,6 +419,15 @@ if layout | tr ' ' '\n' | grep -q '^shell:go:prep='; then
   shot 10b-field-over-keyboard
   adb shell input text nine
   sleep 1
+  # All of it chosen and copied, and put in again after it (B309): the words themselves are never in the log.
+  m=$(mark)
+  adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
+  adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_C
+  expect "$m" NeueAsk 'copied' 10 "a field's words went to the clipboard"
+  adb shell input keyevent KEYCODE_MOVE_END
+  adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_V
+  expect "$m" NeueAsk "the clipboard's words: 4 characters" 10 "and came back from it"
+  sleep 1
   # The soft keyboard's own Enter, which is no key: at the right of a tablet's second row of letters and of a phone's last row,
   # looked for down that side. A letter or a backspace met on the way only changes the word.
   m=$(mark)

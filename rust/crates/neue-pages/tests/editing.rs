@@ -214,3 +214,67 @@ fn a_line_longer_than_its_field_shows_where_its_caret_is() {
     release(&mut window, at);
     assert!((inside(&window) - at.0).abs() < 12.0 || inside(&window) >= at.0);
 }
+
+#[test]
+fn ctrl_z_goes_back_in_the_field_and_the_deck_never_hears_of_it() {
+    let mut window = format();
+    let deck = window.hands.app.builder.deck.clone();
+    window.typed(" over");
+    chord(&mut window, "z", true, false);
+    assert_eq!((said(&window).as_str(), window.web().name.as_str()), ("Marsh choir twice", "Marsh choir twice"));
+    window.hands.dispatch(Input::Again("z", true, false, false));
+    assert_eq!(said(&window), "", "held down it goes on");
+    chord(&mut window, "z", true, true);
+    if cfg!(target_os = "macos") {
+        chord(&mut window, "z", true, true);
+    } else {
+        chord(&mut window, "y", true, false);
+    }
+    assert_eq!(
+        (said(&window).as_str(), window.web().name.as_str()),
+        ("Marsh choir twice over", "Marsh choir twice over")
+    );
+
+    window.click("format:notes");
+    window.typed("ab");
+    window.key("enter");
+    window.typed("cd");
+    let note = said(&window);
+    for _ in 0..3 {
+        chord(&mut window, "z", true, false);
+    }
+    assert_eq!((note, window.web().notes), (format!("{}ab\ncd", said(&window)), said(&window)));
+
+    // The palette's rows are for what its field says again.
+    chord(&mut window, "k", true, false);
+    let rows = |window: &Window| window.hands.page.press_at("shell:command:3").is_some();
+    assert!(rows(&window));
+    window.typed("zzz");
+    assert!(!rows(&window));
+    chord(&mut window, "z", true, false);
+    assert!(rows(&window) && said(&window).is_empty());
+    assert_eq!(window.hands.app.builder.deck, deck);
+}
+
+#[test]
+fn a_finger_s_tap_puts_the_caret_where_it_is_and_two_choose_a_word() {
+    let mut window = Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Format);
+    window.click(NAME);
+    chord(&mut window, "a", true, false);
+    window.typed("Marsh choir twice");
+    let at = place(&window, NAME, 6);
+    window.hands.clock += 1_000;
+    window.hands.tap(at);
+    window.typed("old ");
+    assert_eq!(said(&window), "Marsh old choir twice");
+    let at = place(&window, NAME, 7);
+    window.hands.clock += 1_000;
+    window.hands.tap(at);
+    window.hands.tap(at);
+    window.typed("new");
+    assert_eq!(said(&window), "Marsh new choir twice");
+    // A finger is not held after it: a pointer that moves chooses nothing.
+    window.point(place(&window, NAME, 0));
+    window.typed("er");
+    assert_eq!(said(&window), "Marsh newer choir twice");
+}
