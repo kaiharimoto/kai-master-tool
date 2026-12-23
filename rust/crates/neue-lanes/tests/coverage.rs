@@ -819,6 +819,13 @@ const NAMED_AS: &[(&str, &str)] = &[
     // R7.3a, the duel's words.
     ("ai/vision/name_match.rs", "name_match"),
     ("ai/voice/hints.rs", "hints"),
+    ("ai/voice/command_clip.rs", "command_clip"),
+    ("ai/voice/command_tuning.rs", "command_tuning"),
+    ("ai/voice/pcm.rs", "pcm"),
+    ("ai/voice/speech_gate.rs", "speech_gate"),
+    ("ai/voice/speech_gate.rs", "SpeechGate"),
+    ("ai/voice/spoken.rs", "spoken"),
+    ("ai/voice/voice_model.rs", "VoiceModel"),
     ("duel/selection.rs", "selection"),
     ("duel/shortcut_asking.rs", "ReplayChooser"),
     ("duel/shortcut_asking.rs", "ShortcutAsking"),

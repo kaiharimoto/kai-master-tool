@@ -108,6 +108,7 @@ mod sync_engine;
 mod takes;
 mod train;
 mod typed;
+mod voice;
 mod world_avatar;
 mod world_desk;
 mod world_library;
@@ -405,6 +406,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "lounge-auth", at_least: 178, answer: remote::lounge_auth },
     LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
     LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
+    LaneRunner { name: "voice", at_least: 232, answer: voice::voice },
     LaneRunner { name: "settings-catalogue", at_least: 628, answer: settings::catalogue },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },

@@ -135,6 +135,7 @@ internal object ParityLanes {
         { ParityAiCourseStudy.lanes() },
         { ParityAiExam.lanes() },
         { ParityAiSeminar.lanes() },
+        { ParityVoice.lanes() },
         { ParityAiLab.lanes() },
         { ParityPresent.lanes() },
         { ParityPresentStage.lanes() },
