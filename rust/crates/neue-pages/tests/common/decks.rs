@@ -7,19 +7,24 @@ use std::path::PathBuf;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
+use neue_core::model::deck::DeckSection;
+use neue_core::search::card_filter::CardFilter;
+use neue_core::search::effect_kinds::EffectKind;
 use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::{NeueTheme, PrepDoc, TestGame};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
-use neue_pages::builder::{Arrangement, Form};
+use neue_pages::builder::{Arrangement, Form, Selection};
 use neue_pages::deck_files::{self, Format, Which};
 use neue_pages::desk::{Button, Input};
 use neue_pages::faces::whole;
 use neue_pages::library;
+use neue_pages::lists;
 use neue_pages::menus;
 use neue_pages::pages;
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, Drawn, PageId, Shell};
+use neue_pages::questions;
 use neue_pages::shootout::Shootouts;
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::start;
@@ -329,6 +334,7 @@ impl Shot {
         }
         self.duelled(&mut framed);
         self.set(&mut framed);
+        self.built(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
         let pointer = self.played(&mut framed);
@@ -540,6 +546,76 @@ impl Shot {
             app.builder.groups_on = true;
             app.builder.prefs.arrangement =
                 if self.says("arrange", "as_is") { Arrangement::AsIs } else { Arrangement::Fitted };
+        }
+    }
+
+    /// What the builder's own tools show: the pool's list and filters, a card opened large, the search pop-out, and the deck's
+    /// questions, as the studio makes them up.
+    fn built(&self, framed: &mut Framed) {
+        let app = &mut framed.app;
+        let number = |name: &str| self.arg(name).map(|n| n.parse::<usize>().expect("a number"));
+        if self.says("questions", "demo") {
+            demo::questions(app);
+        }
+        if let Some(at) = self.arg("select").and_then(|at| at.strip_prefix("main:")) {
+            let at = at.parse().expect("a place");
+            app.builder.selection = Some(Selection::InDeck(app.builder.deck.main[at], DeckSection::Main, at));
+        }
+        if let Some(id) = number("inspect") {
+            let id = CardId(id as i32);
+            app.builder.query = app.builder.cards.by_id(id).expect("the card").name.clone();
+            app.builder.selection = Some(Selection::InPool(id, 0));
+            app.desk.viewing = self.says("inspect-view", "true").then_some(id);
+        }
+        if let Some(at) = number("view") {
+            let id = app.builder.deck.main[at];
+            app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, at));
+            app.desk.viewing = Some(id);
+        }
+        if let Some(n) = number("list") {
+            let id = lists::new(app);
+            let mut ids: Vec<i32> = Vec::new();
+            for card in &app.builder.deck.main {
+                if !ids.contains(&card.0) && ids.len() < n {
+                    ids.push(card.0);
+                }
+            }
+            app.update_settings(|s| s.card_lists[0].ids = ids);
+            lists::show(app, Some(id));
+        }
+        if self.says("filters", "true") {
+            app.builder.prefs.filters_open = true;
+        }
+        if self.says("effect", "SEARCH") {
+            let filter = CardFilter { effects: vec![EffectKind::Search], ..(*app.builder.filter).clone() };
+            app.builder.set_filter(filter);
+        }
+        if let Some(at) = self.arg("like").and_then(|at| at.strip_prefix("main:")) {
+            let at = at.parse::<usize>().expect("a place");
+            let id = app.builder.deck.main[at];
+            app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, at));
+            let card = app.builder.cards.by_id(id).cloned().expect("the card");
+            lists::show_like(app, vec![card.clone()], format!("Like {}", card.name), Some(&card));
+            while framed.app.builder.likeness.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                framed.dispatch(Input::Tick);
+            }
+        }
+        framed.dispatch(Input::Tick);
+        match self.arg("studio") {
+            Some("list") => {
+                let list = framed.app.settings().pool_list.clone();
+                lists::fill(&mut framed.app, list);
+            }
+            Some(_) => framed.run(DeskAction::AdvancedSearch),
+            None => {}
+        }
+        if self.says("goal", "true") {
+            questions::write(&mut framed.app, None);
+        }
+        if self.says("questions-edit", "true") {
+            let first = framed.app.builder.groups.goals[0].id.clone();
+            questions::write(&mut framed.app, Some(&first));
         }
     }
 

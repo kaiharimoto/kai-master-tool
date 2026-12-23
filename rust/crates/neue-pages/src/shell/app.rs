@@ -24,6 +24,7 @@ use crate::art_crop::ArtCrop;
 use crate::builder::{BuilderState, Preferences};
 use crate::desk::{Desk, Holding};
 use crate::faces::Faces;
+use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::{field, imports, offline, own_art, rules, shootout};
 
@@ -136,7 +137,9 @@ impl App {
     /// The app opened on a builder and its cards' pictures, its settings Kotlin's own but for what the builder says.
     pub fn new(builder: BuilderState, faces: Faces) -> Self {
         let mut settings = documents::default_preferences();
+        let mut builder = builder;
         builder.prefs.write(&mut settings);
+        builder.lists = Lists::of(&settings);
         App {
             builder,
             desk: Desk::new(),
@@ -178,6 +181,7 @@ impl App {
     pub fn with_settings(mut self, settings: NeuePreferences) -> Self {
         self.settings = settings;
         self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
+        self.builder.lists = Lists::of(&self.settings);
         self
     }
 
@@ -198,6 +202,7 @@ impl App {
     pub(crate) fn adopt_settings(&mut self, settings: NeuePreferences) {
         self.settings = settings.sanitised();
         self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
+        self.builder.lists = Lists::of(&self.settings);
         own_art::dress(self);
         rules::follow(self);
     }
@@ -315,7 +320,9 @@ impl App {
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
-        field::beside(self) || ruled || read || judged
+        let listed = lists::follow(self);
+        let found = self.builder.seek() || listed;
+        field::beside(self) || ruled || read || judged || found
     }
 
     /// Says `words` in a passing note (`neue.note`).

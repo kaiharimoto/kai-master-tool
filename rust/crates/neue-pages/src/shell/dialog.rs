@@ -94,6 +94,14 @@ pub trait Dialog: Any {
         None
     }
 
+    /// The whole of one that stands over the whole window, in a window this many pixels wide and high.
+    fn whole(&self, _kit: &Kit, _app: &App, _window: (i32, i32)) -> Option<Node> {
+        None
+    }
+
+    /// The menu of something on it asked for, `at` a point of the window, as a page's is ([`super::Page::menu`]).
+    fn opens_menu(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str, _at: (f32, f32)) {}
+
     /// Its actions, the one to press last. Each says its name with a [`Press`].
     fn footer(&self, _kit: &Kit, _app: &App) -> Vec<Node> {
         Vec::new()
@@ -184,7 +192,8 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
             // Nothing under it hears a press, and there is no veil to press.
             let ground = [Modifier::FillMaxSize, Modifier::Press(Press::hold())];
             let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
-            let whole = dialog.body(kit, app, width).unwrap_or_else(Node::space);
+            let whole = dialog.whole(kit, app, (width, height)).or_else(|| dialog.body(kit, app, width));
+            let whole = whole.unwrap_or_else(Node::space);
             return whole.outside(ground.into_iter().chain([paper]).collect());
         }
     };

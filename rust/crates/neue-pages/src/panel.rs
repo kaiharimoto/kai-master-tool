@@ -10,9 +10,9 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::builder::{BuilderState, Selection};
+use crate::builder::{BuilderState, GROUPS_SCROLL, SCROLL_REACH, Selection};
 use crate::groups::{DEFAULT_HAND, at_least_one, count_in, group_of, pct_bare};
-use crate::markers;
+use crate::{inspector, markers, questions};
 
 /// Groups' own menu in the side column: Share of the deck and the palettes.
 pub const MORE: &str = "groups:more";
@@ -22,33 +22,6 @@ const FIGURE: f32 = 32.0;
 
 /// The swatch beside a group's name on the desk.
 const SQUARE: f32 = 16.0;
-
-/// The questions over the groups (`QuestionsStrip`): its name, the column's Hide at the end of its line, what a question
-/// is for while the deck has none, and New question….
-fn questions(kit: &Kit, state: &BuilderState, hide: bool) -> Node {
-    let unit = tokens().grid.unit as f32;
-    let mut head = vec![kit.label("Questions", false).weighted(1.0, true)];
-    if hide {
-        head.push(kit.action("Hide", ActionStyle::default()).outside(vec![Modifier::Padding(
-            kit.px(unit * 2.0),
-            0,
-            0,
-            0,
-        )]));
-    }
-    let head = Node::row(0, Bias::CENTER, head);
-    let mut children = vec![head];
-    if state.groups.goals.is_empty() {
-        children.push(kit.words(
-            "Ask what an opening hand must hold \u{2014} a starter and a hand trap, no more than one brick \u{2014} and it \
-             is counted on every edit.",
-            false,
-            true,
-        ));
-    }
-    children.push(kit.action("New question", ActionStyle { opens: true, ..ActionStyle::default() }));
-    Node::column(0, Bias::START, children).with(Modifier::FillMaxWidth)
-}
 
 /// A figure in its column: `words` at the column's end, in Label or Text.
 fn figure(kit: &Kit, words: &str, role: Role, quiet: bool) -> Node {
@@ -69,7 +42,8 @@ pub fn groups(kit: &Kit, state: &BuilderState, hide: bool) -> Node {
     let odds =
         |of: &[(String, f64)], id: &str| of.iter().find(|(k, _)| k == id).map_or(String::new(), |(_, p)| pct_bare(*p));
     let mut children = Vec::new();
-    children.push(questions(kit, state, hide));
+    let trailing = hide.then(|| inspector::hidden(kit).outside(vec![Modifier::Padding(kit.px(unit * 2.0), 0, 0, 0)]));
+    children.push(questions::strip(kit, state, trailing));
     children.push(Node::space().with(Modifier::Height(kit.px(grid.line as f32))));
     let sets = &state.groups.sets;
     let title = if sets.is_plain() { "Groups".to_string() } else { format!("Groups \u{b7} {}", sets.current().name) };
@@ -140,5 +114,9 @@ pub fn groups(kit: &Kit, state: &BuilderState, hide: bool) -> Node {
         )
         .with(Modifier::FillMaxWidth),
     );
-    Node::column(0, Bias::START, children).with(Modifier::FillMaxWidth)
+    Node::column(0, Bias::START, children).outside(vec![
+        Modifier::Named(GROUPS_SCROLL.into()),
+        Modifier::FillMaxWidth,
+        Modifier::VerticalScrolled(kit.px(SCROLL_REACH), state.scrolled.get().groups),
+    ])
 }

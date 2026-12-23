@@ -19,7 +19,7 @@ use super::rail::turns;
 use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
-use crate::{offline, rules, sets, updates};
+use crate::{lists, offline, rules, sets, updates};
 
 /// What Legality and Genesys are also called (`LEGALITY_WORDS`, `GENESYS_WORDS`).
 const LEGALITY: &[&str] =
@@ -143,7 +143,7 @@ fn rest(app: &App) -> Vec<Command> {
             if settings.pool_list.is_some() { "Show every card in the pool" } else { "Show the list in the pool" },
             DeskAction::ShowList,
         ),
-        missing("Cards", "New list of cards"),
+        lists::command(),
         act("Deck", "New group", DeskAction::NewGroup),
     ];
     rows.extend(sets::commands(app));

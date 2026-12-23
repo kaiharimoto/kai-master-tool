@@ -112,15 +112,13 @@ impl Dialog for Slides {
 
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
         let state = &app.builder;
-        let report =
-            group_stats::of(&state.deck, &state.groups.groups, |id| state.cards.by_id(id), DEFAULT_HAND);
+        let report = group_stats::of(&state.deck, &state.groups.groups, |id| state.cards.by_id(id), DEFAULT_HAND);
         if report.groups.is_empty() {
             return None;
         }
         let gap = kit.px((tokens().grid.unit * 2) as f32);
-        let words = |said: &str, most: usize| {
-            kit.nu_text(said, Role::Text, kit.colors.ink, Some(most), TextAlign::Left)
-        };
+        let words =
+            |said: &str, most: usize| kit.nu_text(said, Role::Text, kit.colors.ink, Some(most), TextAlign::Left);
         let (title, note) = SLIDES[self.slide];
         let auto = app.settings().slides_autoplay;
         let head = vec![
@@ -128,8 +126,11 @@ impl Dialog for Slides {
             kit.label(&format!("{} / {}", self.slide + 1, SLIDES.len()), true),
             kit.glyph("\u{2039}", false, false).pressing(Press::labelled(BEFORE, "Previous")),
             kit.glyph("\u{203a}", false, false).pressing(Press::labelled(AFTER, "Next")),
-            kit.toggle(auto, "Auto", true)
-                .pressing(Press::new(AUTO).caption(if auto { "Turn off" } else { "Turn on" })),
+            kit.toggle(auto, "Auto", true).pressing(Press::new(AUTO).caption(if auto {
+                "Turn off"
+            } else {
+                "Turn on"
+            })),
         ];
         let mut rows = vec![Node::row(gap, Bias::CENTER, head).with(Modifier::FillMaxWidth)];
         rows.extend(lines(&report, self.slide).into_iter().map(|(name, figure)| {

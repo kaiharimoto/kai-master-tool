@@ -188,7 +188,9 @@ fn the_deck_s_row_puts_the_groups_the_foil_and_each_deck_away_and_back() {
         assert_eq!(now, on, "{name}");
     }
     assert!(!w.hands.app.settings().extra_visible && !w.hands.app.settings().side_visible, "and kept");
-    for (key, how) in [("as-is", Arrangement::AsIs), ("separate", Arrangement::Separate), ("fitted", Arrangement::Fitted)] {
+    for (key, how) in
+        [("as-is", Arrangement::AsIs), ("separate", Arrangement::Separate), ("fitted", Arrangement::Fitted)]
+    {
         w.click("deck:groups");
         assert_eq!(w.hands.app.builder.groups_on, key == "as-is", "on, then off again each time");
         w.click(&format!("deck:arrange:{key}"));
@@ -201,7 +203,10 @@ fn a_narrow_deck_s_row_has_the_three_ways_in_a_menu() {
     let mut w = over((Form::Desk, (1280, 800), 1.0));
     assert!(w.has("deck:arrange") && !w.has("deck:arrange:fitted"), "the deck between two panes is under 720 wide");
     w.click("deck:arrange");
-    assert_eq!((w.menu(), w.chosen()), (vec!["As is".into(), "Fitted".into(), "Separate".into()], vec!["Fitted".into()]));
+    assert_eq!(
+        (w.menu(), w.chosen()),
+        (vec!["As is".into(), "Fitted".into(), "Separate".into()], vec!["Fitted".into()])
+    );
     w.click("menu:arrange:separate");
     assert_eq!(w.hands.app.builder.prefs.arrangement, Arrangement::Separate);
     assert!(w.hands.app.builder.groups_on);

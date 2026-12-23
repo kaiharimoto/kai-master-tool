@@ -60,7 +60,7 @@ impl Shell {
         {
             return if took { Outcome::done() } else { Outcome::default() };
         }
-        if app.overlaid() {
+        if app.covered() {
             return Outcome::default();
         }
         self.shown_mut().input(app, drawn, input, time)

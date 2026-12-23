@@ -428,6 +428,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         // The window may have closed; then there is no one to wake.
         let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
     });
+    host.app.builder.away = Some(host.app.waker.clone());
     if let Some(trace) = crashed {
         host.app.notes.say(neue_host::crash::note(trace));
     }

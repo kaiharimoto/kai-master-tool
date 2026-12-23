@@ -1,0 +1,272 @@
+//! A card opened large, on a window lying down and on one standing up, and what can be done to it there; and the deck's
+//! questions, written and counted.
+
+mod common;
+
+use common::window::Window;
+use neue_core::model::deck::DeckSection;
+use neue_pages::builder::{Form, Selection};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::menus::Ask;
+use neue_pages::{questions, viewer};
+
+type Over = (Form, (i32, i32), f32);
+const DESK: Over = (Form::Desk, (1920, 1080), 1.0);
+const PHONE: Over = (Form::Phone { tall: true }, (1080, 2400), 2.625);
+
+fn over((form, size, density): Over) -> Window {
+    let mut w = Window::bare(form, size, density);
+    w.settled();
+    w
+}
+
+/// The first card of `section` opened large from the deck.
+fn opened(at: Over, section: DeckSection) -> Window {
+    let mut w = over(at);
+    let id = w.hands.app.builder.deck.section(section)[0];
+    w.hands.app.builder.selection = Some(Selection::InDeck(id, section, 0));
+    w.key("space");
+    w.settled();
+    assert_eq!(w.hands.app.desk.viewing, Some(id));
+    w
+}
+
+/// What is called `name` pressed, the words over it scrolled away first, as a wheel over them does.
+fn press(w: &mut Window, name: &str) {
+    for _ in 0..60 {
+        let r = w.hands.page.press_at(name).unwrap_or_else(|| panic!("nothing called {name}"));
+        let b = w.hands.page.targets("scroll:viewer")[0].1;
+        if r[1] >= b[1] && r[3] <= b[3] {
+            break;
+        }
+        w.point((b[0] + 4.0, b[1] + 200.0));
+        w.hands.dispatch(Input::Wheel(Wheel { notches: 1.0, shift: false, system: WheelSystem::Linux, lines: 3.0 }));
+        w.hands.lay_out();
+    }
+    w.click(name);
+}
+
+/// What can be done to it, by the names of its rows.
+fn does(w: &Window) -> Vec<String> {
+    let presses = w.hands.page.presses();
+    presses.iter().filter_map(|(press, _)| press.name.strip_prefix("viewer:do:").map(String::from)).collect()
+}
+
+#[test]
+fn a_deck_card_opened_large_has_everything_that_can_be_done_to_it() {
+    let mut w = opened(DESK, DeckSection::Main);
+    assert_eq!(
+        does(&w),
+        [
+            "copy",
+            "move",
+            "group-g-openers",
+            "group-g-extenders",
+            "group-g-answers",
+            "group-g-toolbox",
+            "group-g-siding",
+            "group-none",
+            "group-new",
+            "group-edit",
+            "groups",
+            "cover",
+            "list-new",
+            "copy-name",
+            "remove",
+            "remove-all"
+        ]
+    );
+    assert_eq!(w.why_not("viewer:do:copy").as_deref(), Some("No copies left"));
+    assert_eq!(w.why_not("viewer:do:cover").as_deref(), Some("Save the deck first"));
+    let before = w.hands.main();
+    press(&mut w, "viewer:do:remove");
+    assert_eq!((w.hands.main(), w.hands.app.desk.viewing), (before - 1, None), "done, and closed");
+}
+
+#[test]
+fn each_of_them_does_what_it_says() {
+    let mut w = opened(DESK, DeckSection::Main);
+    let id = w.hands.app.builder.deck.main[0];
+    press(&mut w, "viewer:do:remove-all");
+    assert!(!w.hands.app.builder.deck.main.contains(&id));
+    let mut w = opened(DESK, DeckSection::Main);
+    assert_eq!(w.why_not("viewer:do:move").as_deref(), Some("Side deck is full"));
+    w.hands.app.builder.deck.side.pop();
+    w.hands.lay_out();
+    press(&mut w, "viewer:do:move");
+    let deck = &w.hands.app.builder.deck;
+    assert_eq!((deck.main.len(), deck.side.len(), deck.side.last()), (39, 15, Some(&id)));
+    let mut w = opened(DESK, DeckSection::Main);
+    press(&mut w, "viewer:do:group-g-extenders");
+    assert_eq!(w.hands.app.builder.groups.groups.group_of(id), Some("g-extenders"));
+    w.hands.dispatch(Input::Key("z", true, false, false));
+    assert_ne!(w.hands.app.builder.groups.groups.group_of(id), Some("g-extenders"), "one step of undo");
+    let mut w = opened(DESK, DeckSection::Main);
+    press(&mut w, "viewer:do:copy-name");
+    let name = w.hands.app.builder.cards.by_id(id).expect("the card").name.clone();
+    assert!(matches!(&w.asked()[..], [Ask::Copy { text, .. }] if *text == name));
+    let mut w = opened(DESK, DeckSection::Main);
+    press(&mut w, "viewer:do:list-new");
+    assert_eq!(w.hands.app.settings().card_lists[0].ids, [id.0]);
+    let mut w = opened(DESK, DeckSection::Main);
+    press(&mut w, "viewer:do:groups");
+    assert!(w.hands.app.builder.groups_on);
+}
+
+#[test]
+fn a_pool_card_opened_large_is_added_and_its_copies_are_stepped_without_closing_it() {
+    let mut w = over(DESK);
+    let row = w
+        .hands
+        .app
+        .builder
+        .results()
+        .0
+        .iter()
+        .position(|c| c.id.0 == 900_000_016 || c.id.0 == 900_000_058)
+        .expect("the card");
+    let at = w.hands.middle(&format!("card:pool:{row}"));
+    w.point(at);
+    w.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    w.hands.wait(700);
+    w.hands.lay_out();
+    assert!(w.hands.app.desk.viewing.is_some(), "held, it opens");
+    w.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+    assert!(w.hands.app.desk.viewing.is_some(), "and the hand let go is not a press outside it");
+    assert_eq!(does(&w)[..2], ["add", "add-side"]);
+    let before = w.hands.main();
+    press(&mut w, "viewer:copies:main:more");
+    press(&mut w, "viewer:copies:main:more");
+    press(&mut w, "viewer:copies:main:less");
+    assert_eq!((w.hands.main(), w.hands.app.desk.viewing.is_some()), (before + 1, true));
+    press(&mut w, "viewer:do:add");
+    assert_eq!((w.hands.main(), w.hands.app.desk.viewing), (before + 2, None));
+}
+
+#[test]
+fn a_press_outside_it_esc_and_its_cross_close_it_and_nothing_else_hears_them() {
+    let deck = over(DESK).hands.app.builder.deck.clone();
+    let mut w = opened(DESK, DeckSection::Main);
+    w.click_at((6.0, 540.0), Button::Primary);
+    assert_eq!(w.hands.app.desk.viewing, None);
+    let mut w = opened(DESK, DeckSection::Main);
+    w.key("escape");
+    assert_eq!(w.hands.app.desk.viewing, None);
+    assert!(w.hands.app.builder.selection.is_some(), "Esc puts away one thing");
+    let mut w = opened(DESK, DeckSection::Main);
+    // On its paper, and between its words, nothing closes.
+    let r = w.hands.page.targets("scroll:viewer")[0].1;
+    w.click_at((r[0] - 10.0, r[1] + 10.0), Button::Primary);
+    assert!(w.hands.app.desk.viewing.is_some());
+    w.key("delete");
+    w.click("viewer:close");
+    assert_eq!((w.hands.app.desk.viewing, &w.hands.app.builder.deck), (None, &deck));
+}
+
+#[test]
+fn a_card_filed_under_a_kind_searches_the_pool_by_it() {
+    let mut w = opened(DESK, DeckSection::Main);
+    press(&mut w, "viewer:race");
+    assert_eq!(w.hands.app.builder.filter.races, ["Spellcaster"]);
+}
+
+#[test]
+fn on_a_window_standing_up_the_words_come_first_and_the_picture_has_the_rest() {
+    let mut w = over(PHONE);
+    let at = w.hands.middle("card:main:0");
+    w.hands.tap(at);
+    w.hands.wait(600);
+    w.hands.lay_out();
+    let id = w.hands.app.desk.viewing.expect("a tap opens it");
+    let desc = w.hands.app.builder.cards.by_id(id).expect("the card").description.clone();
+    let readings = w.hands.page.readings();
+    let words = readings.iter().find(|r| r.value == desc).expect("its words").bounds;
+    assert!(words.y + words.height <= 2400, "every word is in sight before a scroll: {words:?}");
+    let closes = w.at(viewer::CLOSE);
+    assert!(closes.1 < 2400.0);
+    assert!(w.has("viewer:do:remove"));
+    assert!(w.hands.shell.back(&mut w.hands.app) && w.hands.app.desk.viewing.is_none(), "Back closes it");
+}
+
+#[test]
+fn a_question_is_written_counted_and_kept_with_the_deck() {
+    let mut w = over(DESK);
+    w.click("deck:groups");
+    let steps = w.hands.app.builder.history.undo.len();
+    w.click(questions::NEW);
+    assert!(w.says("A new question") && w.says("Ask something to see what it comes out at."));
+    assert_eq!(w.why_not("goal:save").as_deref(), Some("Ask something of a group, or write a condition"));
+    w.click("goal:name");
+    w.typed("Opens");
+    w.click("goal:ask:0:1");
+    assert!(w.mentions("% going first"), "{:?}", w.said());
+    w.click("goal:condition");
+    w.typed("nothing at all >> 3");
+    assert!(w.why_not("goal:save").is_some_and(|why| !why.is_empty()), "a condition that does not read cannot be kept");
+    w.hands.dispatch(Input::Query(""));
+    w.click("goal:save");
+    let goals = &w.hands.app.builder.groups.goals;
+    assert_eq!((goals.len(), goals[0].name.as_str(), goals[0].asks.len()), (1, "Opens", 1));
+    assert_eq!(w.hands.app.builder.history.undo.len(), steps + 1);
+    let line = w.said().into_iter().find(|said| said.starts_with("Opens ")).expect("on the deck's row");
+    assert!(line.contains(" \u{b7} "), "{line}");
+    let id = format!("question:{}", goals[0].id);
+    w.click(&id);
+    assert!(w.says("Edit the question"));
+    w.click("goal:delete");
+    assert!(w.hands.app.builder.groups.goals.is_empty());
+    w.hands.dispatch(Input::Key("z", true, false, false));
+    assert_eq!(w.hands.app.builder.groups.goals.len(), 1, "and undone");
+}
+
+/// The side column's card scrolled down until `seen`.
+fn down_the_column(w: &mut Window, seen: impl Fn(&Window) -> bool) {
+    let b = w.hands.page.targets("scroll:column-card")[0].1;
+    w.point((b[0] + 4.0, b[1] + 100.0));
+    for _ in 0..40 {
+        if seen(w) {
+            return;
+        }
+        w.hands.dispatch(Input::Wheel(Wheel { notches: 1.0, shift: false, system: WheelSystem::Linux, lines: 3.0 }));
+        w.hands.lay_out();
+    }
+    panic!("never in sight: {:?}", w.said());
+}
+
+#[test]
+fn an_edit_says_how_far_it_moved_a_question_and_a_card_what_a_copy_more_would() {
+    let mut w = over(DESK);
+    w.click("deck:groups");
+    w.click(questions::NEW);
+    w.click("goal:condition");
+    w.typed("\"Made-up Lantern\">=1");
+    w.click("goal:save");
+    let id = w.hands.app.builder.deck.main[0];
+    w.hands.app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, 0));
+    w.key("delete");
+    w.settled();
+    // As Kotlin has it: a question first counted after it is written says nothing of the edit that follows.
+    assert!(!w.said().iter().any(|said| said.starts_with('\u{2212}') && said.contains('.')));
+    w.hands.app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, 3));
+    w.key("delete");
+    w.settled();
+    let moved = w.said().into_iter().find(|said| said.starts_with('\u{2212}') && said.contains('.'));
+    assert!(moved.is_some(), "{:?}", &w.said()[90..]);
+    w.click("deck:groups");
+    // As Kotlin has it: beside the last copy of a card a question names, the question is not there at all.
+    let other = w.hands.app.builder.deck.main[0];
+    w.hands.app.builder.selection = Some(Selection::InDeck(other, DeckSection::Main, 0));
+    w.settled();
+    down_the_column(&mut w, |w| w.says("+1") && w.mentions("in a Main Deck of 38"));
+}
+
+#[test]
+fn the_side_columns_card_is_scrolled_to_what_the_window_has_no_room_for() {
+    let mut w = over((Form::Desk, (1920, 700), 1.0));
+    let id = w.hands.app.builder.deck.main[0];
+    w.hands.app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, 0));
+    w.settled();
+    let sight = |w: &Window| w.hands.page.press_at("inspect:like").is_some_and(|r| r[3] > r[1]);
+    assert!(!sight(&w), "under the fold");
+    down_the_column(&mut w, sight);
+}
