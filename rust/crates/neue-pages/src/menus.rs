@@ -102,6 +102,8 @@ pub enum Ask {
     /// Artwork for a guide's home, from the system's picker: a picture, a page or a pack of them, handed back to
     /// [`crate::reader::shelf::Books::picked`].
     ChooseArt,
+    /// A review's findings, a JSON file, handed back the same way.
+    ChooseFindings,
     /// A guide's page, whole, opened in the system's browser (`presentGuideHome`).
     OpenGuide {
         /// The page.

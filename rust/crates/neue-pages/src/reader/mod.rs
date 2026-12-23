@@ -16,6 +16,8 @@ pub mod layout;
 pub mod list;
 pub mod page;
 pub mod passages;
+pub mod reviewing;
+pub mod reviews;
 pub mod rows;
 pub mod shelf;
 pub mod tools;
@@ -38,4 +40,9 @@ pub fn books_type() -> BookType {
 /// The same as it is measured.
 pub fn type_of_books() -> Faces {
     Faces::of(&books_type())
+}
+
+/// `text.take(most)`, in UTF-16's units: a field's words, no more of them than are kept.
+fn cut(text: &str, most: usize) -> String {
+    String::from_utf16_lossy(&text.encode_utf16().take(most).collect::<Vec<_>>())
 }

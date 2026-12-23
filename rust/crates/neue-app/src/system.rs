@@ -111,6 +111,7 @@ impl System for Desk {
             Opens::Picture => "Pictures",
             Opens::Backup => "Backups",
             Opens::Art => "Artwork",
+            Opens::Findings => "Findings",
         };
         let most = what.most();
         let dialog = AsyncFileDialog::new().set_title(what.title()).add_filter(words, what.kinds()).pick_file();

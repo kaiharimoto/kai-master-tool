@@ -35,10 +35,11 @@ use super::item::{self, Page, board_drawing};
 use super::layout::{ReaderLayout, cover_grid};
 use super::list::{Flows, List, Shape, Source, beside, first_at, flowing};
 use super::passages::{self, Topic};
+use super::reviews::{Reviews, Update};
 use super::rows::{self, IN_GLOSSARY, IN_SOURCES, Laid, ORPHANS, Row, SOURCES};
 use super::shelf::{self, Books};
 use super::trail::{Place, Trail, Visit};
-use super::{card, chrome, editing, tools, type_of_books};
+use super::{card, chrome, cut, editing, tools, type_of_books};
 use crate::builder::Arrangement;
 use crate::desk::Input;
 use crate::faces;
@@ -87,6 +88,10 @@ pub(super) const DESIGN: &str = "reader:design";
 pub(super) const TAGLINE: &str = "reader:tagline";
 pub(super) const REVIEWS: &str = "reader:reviews";
 pub(super) const PASS: &str = "reader:pass";
+/// The mark that the guide is older than its deck put away on this device, or shown again.
+pub(super) const REMINDER: &str = "reader:reminder";
+/// Older chapters' numbers said to be older, or not.
+pub(super) const NUMBERS: &str = "reader:numbers";
 pub(super) const TEACHING: &str = "reader:teaching";
 /// A passage's own words opened to be written in: the row, then which of its passages.
 pub(super) const WORDS: &str = "reader:words:";
@@ -1156,8 +1161,7 @@ impl Reader {
     fn takes(&mut self, app: &mut App, input: &Input<'_>) -> bool {
         if let Some(noting) = &mut self.noting {
             let wrote = noting.writing.takes(input);
-            let units: Vec<u16> = noting.writing.field.text().encode_utf16().take(NOTE_MAX).collect();
-            let kept = String::from_utf16_lossy(&units);
+            let kept = cut(noting.writing.field.text(), NOTE_MAX);
             noting.writing.kept(kept);
             return wrote != Wrote::Nothing;
         }
@@ -1504,6 +1508,26 @@ impl Reader {
                     app.open_dialog(TaglineEditor::new(&self.deck, book.key_tagline.clone(), facts));
                 }
             }
+            REVIEWS if self.book.is_some() => {
+                let center = Reviews::new(self, app);
+                app.open_dialog(center);
+            }
+            UPDATE => {
+                if let Some(update) = Update::new(self, app, self.chapter_in_sight(app)) {
+                    app.open_dialog(update);
+                }
+            }
+            REMINDER => {
+                let said = if self.dismissed { String::new() } else { self.reminder() };
+                match shelf::write(app, &reminder_path(&self.deck), &said) {
+                    Ok(()) => self.dismissed = !self.dismissed,
+                    Err(_) => app.note("Could not save the reminder setting."),
+                }
+            }
+            NUMBERS => {
+                self.flag_numbers = !self.flag_numbers;
+                self.forget_layout();
+            }
             item::WRITE => tools::not_here(app, "Writing the guide"),
             PASS => tools::not_here(app, "A writing pass"),
             TEACHING => tools::not_here(app, "Teaching notes"),
@@ -1516,6 +1540,14 @@ impl Reader {
                 }
             }
         }
+    }
+
+    /// The chapter at the top of the page; none on the cover.
+    fn chapter_in_sight(&self, app: &App) -> Option<usize> {
+        let (kit, list) = (self.kit.borrow().clone()?, self.laid()?);
+        let (tops, tall) = (self.tops(&kit, app, &list, self.size.get().0), self.tall());
+        let by = self.down(app, &tops, tall);
+        self.here(&list, &tops, (by, tall, self.head(&kit, &list)), self.end_room(app)).0
     }
 
     /// `editChoices`: the passages the row called `row` draws that somebody wrote: its own words, and the section's title

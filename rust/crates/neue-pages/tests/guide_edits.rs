@@ -48,16 +48,16 @@ impl Desk {
         desk
     }
 
-    fn path(&self) -> String {
+    fn path() -> String {
         guide_book::path("deck")
     }
 
     fn write(&self, text: &str) {
-        shelf::write(&self.app, &self.path(), text).expect("written");
+        shelf::write(&self.app, &Self::path(), text).expect("written");
     }
 
     fn raw(&self) -> String {
-        shelf::read(&self.app, &self.path()).expect("the guide's file")
+        shelf::read(&self.app, &Self::path()).expect("the guide's file")
     }
 
     fn book(&self) -> GuideBook {
@@ -502,9 +502,9 @@ fn a_home_changes_its_reading_s_type_and_no_page_of_paper_s() {
             Op::Text(words) => Some(words.size),
             _ => None,
         });
-        size.expect("words")
+        size.expect("words").to_string()
     };
-    assert_eq!(first(&book, Some(Scroll::DESK)), 16.0);
-    assert_eq!(first(&book, None), 24.0);
-    assert_eq!(first(&standard, Some(Scroll::DESK)), 24.0);
+    assert_eq!(first(&book, Some(Scroll::DESK)), "16");
+    assert_eq!(first(&book, None), "24");
+    assert_eq!(first(&standard, Some(Scroll::DESK)), "24");
 }

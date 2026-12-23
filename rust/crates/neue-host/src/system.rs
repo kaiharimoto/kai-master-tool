@@ -27,6 +27,8 @@ pub enum Opens {
     Backup,
     /// Artwork for a guide's home.
     Art,
+    /// What a review of a guide found.
+    Findings,
 }
 
 impl Opens {
@@ -36,6 +38,7 @@ impl Opens {
             Opens::Deck | Opens::Web(_) => "Import deck",
             Opens::Picture => "Choose a picture for this card",
             Opens::Backup => "Choose a backup to restore",
+            Opens::Findings => "Import review findings",
             Opens::Art => "Choose artwork, HTML or an art pack",
         }
     }
@@ -46,6 +49,7 @@ impl Opens {
             Opens::Deck | Opens::Web(_) => &["ydk", "ydkx", "ydkw"],
             Opens::Picture => &neue_pages::own_art::EXTENSIONS,
             Opens::Backup => &[neue_core::backup::EXTENSION, "zip"],
+            Opens::Findings => &["json"],
             Opens::Art => &["png", "webp", "jpg", "jpeg", "html", "zip"],
         }
     }
@@ -55,7 +59,7 @@ impl Opens {
     pub fn most(&self) -> u64 {
         const MEGABYTE: u64 = 1024 * 1024;
         match self {
-            Opens::Deck | Opens::Web(_) | Opens::Picture => 64 * MEGABYTE,
+            Opens::Deck | Opens::Web(_) | Opens::Picture | Opens::Findings => 64 * MEGABYTE,
             Opens::Art => 128 * MEGABYTE,
             Opens::Backup => 4 * 1024 * MEGABYTE,
         }
@@ -176,6 +180,7 @@ impl Host {
                 | Ask::ChoosePicture
                 | Ask::ChooseBackup
                 | Ask::ChooseArt
+                | Ask::ChooseFindings
                 | Ask::Web { from: From::File, .. } => {
                     self.app.note("Drop the file on the window: there is no file dialog here");
                 }
@@ -193,6 +198,7 @@ impl Host {
             | Ask::ChoosePicture
             | Ask::ChooseBackup
             | Ask::ChooseArt
+            | Ask::ChooseFindings
             | Ask::Keep { .. }
             | Ask::KeepPicture { .. }
             | Ask::KeepDocument { .. }
@@ -203,6 +209,7 @@ impl Host {
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
             Ask::ChooseBackup => self.opening(system, Opens::Backup),
             Ask::ChooseArt => self.opening(system, Opens::Art),
+            Ask::ChooseFindings => self.opening(system, Opens::Findings),
             Ask::OpenGuide { html } => self.show_guide(system, &html),
             Ask::DataFolder => {
                 let shown = self.app.folder.as_ref().map(|folder| system.reveal(folder));
@@ -284,7 +291,7 @@ impl Host {
             }
             Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
-            Answer::Opened(Opens::Art, name, Ok(bytes)) => {
+            Answer::Opened(Opens::Art | Opens::Findings, name, Ok(bytes)) => {
                 self.app.with(|books: &mut Books, _| books.picked = Some((name, bytes)));
             }
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),

@@ -534,8 +534,8 @@ fn writing(mut reading: Reading) -> Reading {
 
 #[test]
 fn a_passage_is_chosen_written_in_and_saved() {
-    for reading in [Reading::desk(), Reading::phone()] {
-        let mut reading = writing(reading);
+    for make in [Reading::desk, Reading::phone] {
+        let mut reading = writing(make());
         reading.go("start/why");
         let touched = reading.tags("").iter().any(|tag| tag.starts_with("reader:tag:start/why|"));
         assert!(!touched, "nothing in the words is touched while they are written in");

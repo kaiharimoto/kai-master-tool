@@ -26,25 +26,25 @@ const CANCEL: &str = "editor:cancel";
 const SAVE: &str = "editor:save";
 const FIELD: &str = "editor:field:";
 
-fn act(kit: &Kit, words: &str, name: impl Into<String>, style: ActionStyle, why: Option<&str>) -> Node {
+pub(super) fn act(kit: &Kit, words: &str, name: impl Into<String>, style: ActionStyle, why: Option<&str>) -> Node {
     kit.action(words, style).pressing(Press::new(name).unless(style.disabled, why))
 }
 
-fn plain(kit: &Kit, words: &str, name: impl Into<String>) -> Node {
+pub(super) fn plain(kit: &Kit, words: &str, name: impl Into<String>) -> Node {
     act(kit, words, name, ActionStyle::default(), None)
 }
 
 /// The same at the start of its line.
-fn first(kit: &Kit, node: Node) -> Node {
+pub(super) fn first(kit: &Kit, node: Node) -> Node {
     node.outside(vec![kit.flush_start()])
 }
 
-fn along(row: Vec<Node>) -> Node {
+pub(super) fn along(row: Vec<Node>) -> Node {
     Node::flow(0, Along::At(Bias::START), 0, row).with(Modifier::FillMaxWidth)
 }
 
 /// Words that may be several lines, called `name`, between `least` and `most` lines of them in sight.
-fn lines(
+pub(super) fn lines(
     kit: &Kit,
     app: &App,
     name: &str,
@@ -75,12 +75,12 @@ fn lines(
 }
 
 /// A field of one line under its name.
-fn one(kit: &Kit, name: &str, label: &str, (said, caret): (&str, Option<usize>), hint: &str) -> Node {
+pub(super) fn one(kit: &Kit, name: &str, label: &str, (said, caret): (&str, Option<usize>), hint: &str) -> Node {
     let field = kit.field_typed(said, Some(label), hint, caret, None);
     field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))]).named(name)
 }
 
-fn spaced(kit: &Kit, column: Vec<Node>) -> Node {
+pub(super) fn spaced(kit: &Kit, column: Vec<Node>) -> Node {
     Node::column(kit.px(tokens().grid.line as f32), Bias::START, column).with(Modifier::FillMaxWidth)
 }
 

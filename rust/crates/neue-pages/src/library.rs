@@ -514,6 +514,18 @@ pub fn civil(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
+/// A moment's day as `DateFormat.getDateInstance()` says it in English, `Dec 8, 2026`, by the device's own clock.
+pub fn medium_date(app: &App, at: i64) -> String {
+    let (year, month, day) = civil((at + (app.zone)(at)).div_euclid(86_400_000));
+    format!("{} {day}, {year}", short_month(month))
+}
+
+/// A month's name as `MMM` writes it in English, January the first.
+pub fn short_month(month: i64) -> &'static str {
+    const NAMES: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    usize::try_from(month - 1).ok().and_then(|m| NAMES.get(m)).copied().unwrap_or_default()
+}
+
 /// A moment's day, `yyyy-MM-dd`, in UTC (`IsoDate.of`).
 pub fn day(ms: i64) -> String {
     let (year, month, day) = civil(ms.div_euclid(86_400_000));
