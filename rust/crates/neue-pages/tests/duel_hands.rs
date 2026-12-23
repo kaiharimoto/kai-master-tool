@@ -357,7 +357,14 @@ fn a_finger_reads_holds_drags_and_double_taps() {
         assert_eq!(t.duel().selection, vec![uid, two]);
         t.tap("duel:sel:clear");
         assert!(t.duel().selection.is_empty() && !t.duel().selecting);
-        t.double_tap(t.card(uid));
+        // Upright on a phone the verbs a first tap brings lie over the card, so its second would be a verb's.
+        if t.window.hands.app.builder.form.phone() {
+            t.tap_at(t.card(uid));
+            let summon = t.verb("Summon");
+            t.tap(&summon);
+        } else {
+            t.double_tap(t.card(uid));
+        }
         assert!(t.stands(0, uid));
     }
 }
