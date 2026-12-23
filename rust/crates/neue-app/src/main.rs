@@ -24,6 +24,7 @@ use std::time::Instant;
 
 use neue_host::Host;
 use neue_host::builder;
+use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -45,6 +46,10 @@ use crate::shown::Shown;
 const TITLE: &str = "Neue (Rust preview)";
 /// The preview's own version.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// How long a start waits for the app before it to let the folder go (`InstanceLock.WAIT_MS`): one closing on a slow disk may
+/// still be writing. Then it says that the app is open, where Kotlin's leaves without a word.
+const ANOTHER: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Whose scroll configuration Compose's desktop would use here, and the lines a notch AWT's wheel event says: X11's is
 /// 3 (`sun.awt.X11.XWindow`, read from the JDK's class), Windows' the system's setting, whose default is 3 (not read
@@ -400,7 +405,7 @@ impl App {
 
 /// The app read and hosted, its window not opened yet; or why it could not be.
 fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Option<&str>) -> Result<App, String> {
-    let fonts = Fonts::new().map_err(|why| format!("the fonts did not load: {why}"))?;
+    let fonts = Fonts::for_a_person().map_err(|why| format!("the fonts did not load: {why}"))?;
     let loaded = builder::load(&source).map_err(|why| format!("the builder could not be read: {why}"))?;
     if let Some(said) = &loaded.said {
         eprintln!("{said}");
@@ -438,6 +443,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         host.app.notes.say(neue_host::crash::note(trace));
     }
     if own {
+        keep_match(&mut host, proxy);
         reaching_out(&mut host.app, proxy);
     }
     Ok(App {
@@ -451,6 +457,18 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         full: FullScreen::default(),
         stands_at: None,
     })
+}
+
+/// The Duel Companion's match kept in the preview's folder, as Android's is; where the folder cannot be used the companion
+/// says that it is not.
+fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
+    let Some(root) = host.app.folder.clone() else { return };
+    let waking = std::sync::Mutex::new(proxy.clone());
+    let matches = Matches::open(&Arc::new(root), move || {
+        // The window may have closed; then there is no one to wake.
+        let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
+    });
+    host.keep_matches(matches, Box::new(neue_host::wall), false, zone::ahead);
 }
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
@@ -593,6 +611,12 @@ fn main() -> std::process::ExitCode {
         builder::Source::Own => neue_profile::DataRoot::open().ok(),
         builder::Source::Scene(_) => None,
     };
+    // One app on one folder, asked before this run writes a line of its own there (`Main.kt`, `InstanceLock.take`).
+    let hold = before.as_ref().map(|root| root.hold(ANOTHER));
+    if let Some(Ok(None)) = hold {
+        system::already_open(TITLE);
+        return std::process::ExitCode::SUCCESS;
+    }
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]

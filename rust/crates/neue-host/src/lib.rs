@@ -53,7 +53,8 @@ use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::shell::{App, Drawn, Shell};
-use neue_pages::{backups, prep, updates};
+use neue_pages::{backups, prep, updates, webs};
+use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
 use crate::builder::Loaded;
@@ -64,6 +65,10 @@ pub const AUTO_SAVE: Duration = Duration::from_millis(1_500);
 
 /// A changed setting is kept this long after the last change (`NeueState.update`'s 400 ms), so a wheel turning writes once.
 pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
+
+/// How long after a write that failed it is tried again: a disk that was full or a database another program held may be
+/// free by then, and a person who has stopped typing never makes the edit that would try it.
+pub const TRY_AGAIN: Duration = Duration::from_secs(10);
 
 /// Where a window asks for the pictures of the cards it draws.
 pub trait Pictures {
@@ -81,8 +86,8 @@ pub trait Pictures {
 /// its system's are ([`Host::keep_matches`]); the desk's is the wall's twice, as Kotlin's desktop has it.
 pub type Clocks = Box<dyn Fn() -> RoundInstant>;
 
-/// The wall's clock twice over (`CompanionPlatform.jvm.kt`).
-fn wall() -> RoundInstant {
+/// The wall's clock twice over (`CompanionPlatform.jvm.kt`): a desk's.
+pub fn wall() -> RoundInstant {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let now = since.map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX));
     RoundInstant { elapsed: now, wall: now }
@@ -142,6 +147,9 @@ pub struct Host {
     keep_at: Option<Instant>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
+    /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
+    /// write tried again says nothing more.
+    told: (bool, bool),
     /// The format played and whether a search reads the cards' text, as the classic row keeps them.
     classic: (Format, bool),
     /// When the host started: the hands' clock.
@@ -188,6 +196,7 @@ impl Host {
             save_at: None,
             keep_at: None,
             owed: (false, false),
+            told: (false, false),
             classic,
             started: Instant::now(),
             redraw: true,
@@ -299,9 +308,13 @@ impl Host {
         }
     }
 
-    /// The soft keyboard now stands `ime` pixels over the page's bottom edge (`imePadding`): what the companion's fields
-    /// keep clear of.
+    /// The soft keyboard now stands `ime` pixels over the page's bottom edge (`imePadding`): what the page being
+    /// typed in, the dialogs and the companion's fields keep clear of.
     pub fn set_ime(&mut self, ime: i32) {
+        if self.app.ime != ime {
+            self.app.ime = ime;
+            self.invalidate();
+        }
         if let Some(open) = &mut self.companion
             && open.ime != ime
         {
@@ -461,7 +474,14 @@ impl Host {
                 placed = self.placed(&kit, width, height);
                 self.app.faces.settle();
             }
-            self.laid = Some(Laid { placed, kit, size: (window.width, window.height), look });
+            let mut laid = Laid { placed, kit, size: (window.width, window.height), look };
+            // What is under a pointer that did not move, and the caret a field follows, whatever changed the page: an input,
+            // the other player, or something a thread brought.
+            if self.companion.is_none() && self.shell.settle(&mut self.app, &laid.drawn()) {
+                laid.placed = self.placed(&laid.kit, width, height);
+                self.ask_pictures();
+            }
+            self.laid = Some(laid);
         }
         self.laid.as_ref()
     }
@@ -587,13 +607,7 @@ impl Host {
             self.invalidate();
         } else if outcome.redraw {
             self.invalidate();
-            // The card under a pointer that did not move, once the page is laid out again.
-            if self.lay_out().is_some()
-                && let Some(laid) = &self.laid
-                && self.shell.settle(&mut self.app, &laid.drawn())
-            {
-                self.invalidate();
-            }
+            self.lay_out();
         }
         self.edited(outcome);
         self.follow();
@@ -618,8 +632,8 @@ impl Host {
         let state = &self.app.builder;
         let classic = (state.format, state.prefs.search_effects);
         let changed = (self.app.take_unsaved(), std::mem::replace(&mut self.classic, classic) != classic);
-        // What Prep was typed waits with them, a moment from the last key.
-        let typed = prep::typed(&mut self.app);
+        // What Prep and a web were typed waits with them, a moment from the last key.
+        let typed = prep::typed(&mut self.app) | webs::typed(&mut self.app);
         if (changed != (false, false) || typed) && self.app.library.is_some() {
             self.keep_at = Some(Instant::now() + KEEP_SETTINGS);
             self.owed = (self.owed.0 | changed.0, self.owed.1 | changed.1);
@@ -673,16 +687,44 @@ impl Host {
     /// build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
         self.keep_at = None;
+        webs::keep_typed(&mut self.app);
         if prep::keep(&mut self.app) {
             self.invalidate();
         }
+        // What the disk refused of them is still owed, and tried again as the settings are.
+        if prep::typed(&mut self.app) | webs::typed(&mut self.app) {
+            self.keep_at = Some(Instant::now() + TRY_AGAIN);
+        }
         let (settings, classic) = std::mem::take(&mut self.owed);
         let Some(library) = &self.app.library else { return };
-        if classic && let Err(why) = neue_store::prefs::save_classic_choices(library, self.classic.0, self.classic.1) {
+        let mut failed = Vec::new();
+        if classic && let Err(why) = prefs::save_classic_choices(library, self.classic.0, self.classic.1) {
             (self.say)(&format!("the format and the search were not kept: {why:?}"));
+            self.owed.1 = matches!(why, SaveError::Sqlite(_));
+            failed.push(why);
         }
-        if settings && let Err(why) = neue_store::prefs::save_neue_ui(library, self.app.settings()) {
+        if settings && let Err(why) = prefs::save_neue_ui(library, self.app.settings()) {
             (self.say)(&format!("the settings were not kept: {why:?}"));
+            self.owed.0 = matches!(why, SaveError::Sqlite(_));
+            failed.push(why);
+        }
+        // What the disk refused is still owed; a document this build cannot read whole is never written over, however often
+        // it is tried.
+        if self.owed != (false, false) {
+            self.keep_at = Some(Instant::now() + TRY_AGAIN);
+        }
+        let told = self.told.1;
+        if settings || classic {
+            self.told.1 = !failed.is_empty();
+        }
+        if let Some(why) = failed.last().filter(|_| !told) {
+            self.app.note(match why {
+                SaveError::Sqlite(why) => format!("The settings could not be kept: {why}. They will be tried again."),
+                _ => "The settings kept here are ones this version cannot read whole. They are left as they are, and \
+                      changes last only while the app is open."
+                    .to_string(),
+            });
+            self.invalidate();
         }
     }
 
@@ -693,6 +735,8 @@ impl Host {
             self.save_at = Some(Instant::now() + AUTO_SAVE);
         }
         if outcome.save {
+            // One the person asked for is answered each time.
+            self.told.0 = false;
             // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing.
             if self.write_deck() {
                 let said = format!("Saved \"{}\".", self.app.builder.name);
@@ -762,9 +806,21 @@ impl Host {
             return false;
         }
         match neue_pages::library::save_builder(&mut self.app) {
-            Ok(()) => self.invalidate(),
+            Ok(()) => {
+                self.told.0 = false;
+                self.invalidate();
+            }
             Err(why) => {
                 (self.say)(&format!("the deck was not saved: {why}"));
+                // Said on the window once, and tried again until it is written: the deck is only in memory until then. With Auto
+                // save off nothing is written unasked: what stands on the builder by then may be more than the save asked for.
+                let again = self.app.builder.prefs.auto_save;
+                self.save_at = again.then(|| Instant::now() + TRY_AGAIN);
+                if !std::mem::replace(&mut self.told.0, true) {
+                    let next = if again { "It will be tried again" } else { "Save it again in a moment" };
+                    self.app.note(format!("The deck was not saved: {why}. {next}."));
+                    self.invalidate();
+                }
                 return false;
             }
         }

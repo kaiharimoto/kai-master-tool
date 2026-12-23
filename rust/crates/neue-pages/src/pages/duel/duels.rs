@@ -384,6 +384,20 @@ impl Duels {
         (self.clock)()
     }
 
+    /// `reload()`, `reloadRulings()` and `reloadResults()`: the duel in play, the rulings and the results are the ones in
+    /// their files, which something else has written; what was held of them is let go of, so it is never written over them.
+    ///
+    /// A duel with another person across the network goes on as it stands: the other device is playing it, and only what is
+    /// beside it, the rulings, the results and the replays, is read again.
+    pub fn reload(&mut self, app: &App) {
+        let fresh = Duels { clock: self.clock, ..Duels::make(app) };
+        if self.net.role.is_some() {
+            (self.rulings, self.records, self.library) = (fresh.rulings, fresh.records, fresh.library);
+        } else {
+            *self = fresh;
+        }
+    }
+
     fn leave(&mut self, file: &'static str, what: &str) {
         self.unread.push(file);
         self.unsaid.push(format!("{what} cannot be read by this version. The file is left as it is, in duel/{file}."));

@@ -41,9 +41,21 @@ impl Hands {
         let (width, height) = self.size;
         self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
         let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
+        let scrolls = self.app.scrolls.clone();
         if self.shell.settle(&mut self.app, &drawn) {
             self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
+        } else {
+            assert_eq!(self.app.scrolls, scrolls, "a page scrolled is drawn again");
         }
+        self.caption_stands_by_what_is_there();
+    }
+
+    /// The caption at a target's foot is at the foot of the one under the pointer as the page is now (B186).
+    fn caption_stands_by_what_is_there(&self) {
+        let Some(foot) = self.shell.caption(&self.app).and_then(|caption| caption.foot) else { return };
+        let Some(at) = self.shell.pointer() else { panic!("a caption with no pointer") };
+        let (_, under) = self.page.pressed(at.0, at.1).expect("a caption over nothing");
+        assert_eq!(foot.map(f32::to_bits), under.map(f32::to_bits), "the caption stands where its target was");
     }
 
     pub fn dispatch(&mut self, input: Input<'_>) -> Outcome {

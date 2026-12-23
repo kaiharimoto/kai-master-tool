@@ -25,7 +25,7 @@ use crate::menus::{Ask, From};
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::Prep;
 use crate::shell::{App, Bar, Claim, Confirm, Drawn, Menu, Page, PageId, Room, Row};
-use crate::webs::{View, Webs};
+use crate::webs::{self, View, Webs};
 
 /// The webs' page.
 #[derive(Default)]
@@ -97,9 +97,18 @@ impl Page for Format {
         Self::event_read(app);
     }
 
-    fn close(&mut self, _app: &mut App) {
+    fn close(&mut self, app: &mut App) {
         self.writing = None;
+        webs::keep_typed(app);
         self.hovered = None;
+    }
+
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
@@ -110,9 +119,10 @@ impl Page for Format {
         flags.focus = self.writing.is_some();
     }
 
-    fn unwind(&mut self, _app: &mut App, what: Unwind) {
+    fn unwind(&mut self, app: &mut App, what: Unwind) {
         if what == Unwind::Focus {
             self.writing = None;
+            webs::keep_typed(app);
         }
     }
 
@@ -124,14 +134,21 @@ impl Page for Format {
         match input {
             Input::Moved(x, y) => return self.hover(tile_under(drawn, (x, y))),
             Input::Left => return self.hover(None),
-            Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
+            Input::Pressed(..) if self.writing.take().is_some() => {
+                webs::keep_typed(app);
+                return Outcome::done();
+            }
             _ => {}
         }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
         match writing.takes(&input) {
             Wrote::Nothing => return Outcome::default(),
             Wrote::Moved => {}
-            Wrote::Done => self.writing = None,
+            // Let go of, what was typed is kept at once.
+            Wrote::Done => {
+                self.writing = None;
+                webs::keep_typed(app);
+            }
             Wrote::Changed => {
                 let (name, said) = (writing.name.clone(), writing.field.text().to_string());
                 app.with(|webs: &mut Webs, app| {

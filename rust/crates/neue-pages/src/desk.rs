@@ -76,6 +76,13 @@ pub enum Input<'a> {
     Finger(Finger),
 }
 
+/// How long after the last letter the pool is searched (`DeckBuilderState.SEARCH_DEBOUNCE_MS`), in milliseconds: a search
+/// of every card's text holds the window, and a word typed asks for it once.
+const SEARCH_WAIT: i64 = 130;
+
+/// A pool of no more cards than this is searched at each letter: it takes no time.
+const SEARCHED_AT_ONCE: usize = 2_000;
+
 /// The modifiers held: Ctrl (or Command), Shift and Alt.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Holding {
@@ -97,6 +104,8 @@ pub enum WheelSystem {
     Windows,
     /// `MacOSCocoaConfig`: a notch is 10 dp.
     Mac,
+    /// Foundation's own on Android (`AndroidConfig`): a notch is `ViewConfiguration`'s scroll factor, 64 dp.
+    Android,
 }
 
 /// A turn of the wheel as a window hands it to Compose (`ComposeSceneMediator.onMouseWheelEvent`).
@@ -104,7 +113,7 @@ pub enum WheelSystem {
 pub struct Wheel {
     /// Notches turned, positive down the page (AWT's `preciseWheelRotation`).
     pub notches: f32,
-    /// Shift held: the turn goes across the page, which a list that scrolls down takes as nothing.
+    /// Shift held: the turn goes across the page, which a list that scrolls down takes as nothing ([`Wheel::across`]).
     pub shift: bool,
     /// Whose scroll configuration.
     pub system: WheelSystem,
@@ -121,8 +130,14 @@ impl Wheel {
             WheelSystem::Linux => f64::from(height as f32).sqrt() as f32,
             WheelSystem::Windows => height as f32 / 20.0,
             WheelSystem::Mac => 10.0 * density,
+            WheelSystem::Android => 64.0 * density,
         };
         self.notches * step * self.lines
+    }
+
+    /// Whether the turn goes across the page: with Shift, as AWT has it. Android's never does.
+    pub fn across(&self) -> bool {
+        self.shift && self.system != WheelSystem::Android
     }
 }
 
@@ -259,6 +274,24 @@ impl Desk {
         self.pointer
     }
 
+    /// The page left with the pointer, a button or a finger still on it: whatever they were doing ends, a card in the air is
+    /// put back where it was, and no card is under the pointer until the page is come back to ([`Desk::point`]).
+    pub fn put_down(&mut self, state: &mut BuilderState) {
+        *self = Desk { last_click: self.last_click.take(), ..Desk::default() };
+        (state.carry, state.hovered, state.pointed) = (None, None, None);
+    }
+
+    /// The page come back to with the pointer already over it, where it may be still: the wheel turns what is under it.
+    pub fn point(&mut self, pointer: Option<(f32, f32)>) {
+        self.pointer = pointer;
+    }
+
+    /// A mouse's press the system took back (Android's `ACTION_CANCEL`): nothing is clicked or held, and a card in the air is
+    /// where it was.
+    pub fn cut_off(&mut self, state: &mut BuilderState) {
+        (self.press, state.carry) = (None, None);
+    }
+
     /// Whether a button is held over a card, for the triangle drawn hollow.
     pub fn holding(&self) -> bool {
         self.press.is_some()
@@ -301,6 +334,7 @@ impl Desk {
     /// One input at `time` (milliseconds on any steady clock), against the page as drawn now.
     pub fn dispatch(&mut self, state: &mut BuilderState, view: &View<'_>, input: Input<'_>, time: i64) -> Outcome {
         let before = (state.deck.clone(), state.groups.clone(), state.groups_on);
+        let query = state.query.clone();
         let mut outcome = match input {
             Input::Moved(x, y) => self.moved(state, view, (x, y), time),
             Input::Pressed(x, y, button, shift) => self.pressed(state, view, (x, y), button, shift, time),
@@ -336,6 +370,12 @@ impl Desk {
                 outcome
             }
         };
+        if state.query != query && state.cards.size() > SEARCHED_AT_ONCE {
+            state.searches_at = Some(time + SEARCH_WAIT);
+        } else if matches!(input, Input::Tick) && state.searches_at.is_some_and(|at| time >= at) {
+            state.searches_at = None;
+            outcome.redraw = true;
+        }
         if (&state.deck, &state.groups, state.groups_on) != (&before.0, &before.1, before.2) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -502,7 +542,7 @@ impl Desk {
         let Some(over) = view.page.hit(WHEEL, x, y) else { return Outcome::default() };
         if over == POOL_WHEEL {
             // A list down the page takes the turn's part down the page: across, with Shift, there is none.
-            let Some(grid) = pool_grid(state, view).filter(|_| !wheel.shift) else { return Outcome::default() };
+            let Some(grid) = pool_grid(state, view).filter(|_| !wheel.across()) else { return Outcome::default() };
             let pixels = wheel.pixels(grid.viewport, view.frame.density);
             // `isLowScrollingDelta`: less than half a pixel does nothing.
             if pixels.is_nan() || pixels.abs() < 0.5 {
@@ -880,5 +920,11 @@ mod tests {
         // Windows: a twentieth of it; the Mac: 10 dp.
         assert!((wheel(WheelSystem::Windows, 1.0, 3.0).pixels(900, 1.0) - 135.0).abs() < 1e-6);
         assert!((wheel(WheelSystem::Mac, 1.0, 1.0).pixels(900, 2.0) - 20.0).abs() < 1e-6);
+        assert!((wheel(WheelSystem::Android, 1.0, 1.0).pixels(900, 2.0) - 128.0).abs() < 1e-6);
+        let shifted = |system| Wheel { shift: true, ..wheel(system, 1.0, 1.0) }.across();
+        assert!(
+            shifted(WheelSystem::Linux) && !shifted(WheelSystem::Android),
+            "Shift turns no wheel across on Android"
+        );
     }
 }

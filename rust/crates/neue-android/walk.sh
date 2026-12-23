@@ -383,6 +383,74 @@ expect "$m" NeueFrame 'surface 1 frame [0-9]+ drawn: .*picture read back right' 
 sleep 2
 shot 10-reopened
 
+# 8b. A field low on a page, over the soft keyboard (B319): Prep opened from a phone's tabs or a tablet's
+# index, an event begun, and the field for the check-in pressed where it stands low. As the keyboard comes up, by itself and a
+# moment later, the page ends where it begins and the field is brought into sight. Enter ends the field and the keyboard goes;
+# in the notes Enter is another line, and the keyboard stays. Back puts it away.
+if layout | tr ' ' '\n' | grep -q '^shell:go:prep='; then
+  tap_name shell:go:prep
+  sleep 2
+  tap_name prep:new
+  sleep 2
+  x=$(centre prep:in:name | cut -d' ' -f1)
+  for _ in 1 2 3 4 5 6; do
+    if [ "$(tall prep:in:check-in)" -ge 60 ]; then break; fi
+    adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 2)" 600
+    sleep 1
+  done
+  m=$(mark)
+  tap_name prep:in:check-in
+  expect "$m" NeueIme 'keyboard asked for: Page' 10 "a page's own field takes the keys"
+  over=0
+  for _ in $(seq 1 15); do
+    over=$(layout | sed -n 's/.*; keyboard \([0-9]*\); .*/\1/p')
+    [ "${over:-0}" -gt 0 ] && break
+    sleep 1
+  done
+  sleep 1
+  foot=$(layout | tr ' ' '\n' | grep '^prep:in:check-in=' | head -1 | sed 's/^[^=]*=//' | cut -d, -f4)
+  edge=$(($(page_at 1 1) - ${over:-0}))
+  if [ "${over:-0}" -gt 0 ] && [ -n "$foot" ] && [ "$(tall prep:in:check-in)" -ge 60 ] && [ "$foot" -le "$edge" ]; then
+    pass "the field ends at $foot, over the keyboard's edge at $edge"
+  else
+    fail "the field ends at ${foot:-nowhere}, the keyboard (${over:-0} px) begins at $edge"
+  fi
+  shot 10b-field-over-keyboard
+  adb shell input text nine
+  sleep 1
+  # The soft keyboard's own Enter, which is no key: the last of its bottom row, looked for down its right side. A letter or a
+  # backspace met on the way only changes the word.
+  m=$(mark)
+  wide=$(layout | sed -n 's/.* ends: form .* page \([0-9]*\)x.*/\1/p')
+  for part in 60 68 75 81 86; do
+    adb shell input tap $((wide * 94 / 100)) $((edge + over * part / 100))
+    wait_for "$m" NeueIme "the page's field is done" 2 && break
+  done
+  expect "$m" NeueIme "the keyboard's own key: .*; the page's field is done" 3 "the soft keyboard's Enter reached the page"
+  expect "$m" NeueIme 'keyboard put away: the field let go' 10 "and ended the field"
+  sleep 2
+  shot 10c-field-ended
+  adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 4)" 600
+  sleep 1
+  m=$(mark)
+  tap_name prep:in:notes
+  expect "$m" NeueIme 'keyboard asked for: Page \{ lines: true \}' 10 "the notes take the keys, as many lines"
+  sleep 2
+  adb shell input text dice
+  before=$(tall prep:in:notes)
+  for _ in 1 2 3 4; do adb shell input keyevent KEYCODE_ENTER; done
+  sleep 2
+  if [ "$(tall prep:in:notes)" -gt "$before" ]; then pass "Enter in the notes began another line"; else fail "the notes stay $before tall after four Enters"; fi
+  shot 10d-notes
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  if [ -n "$(centre field:search)" ]; then pass "Back put the keyboard away, then led to the builder"; else fail "not on the builder after Back twice"; fi
+else
+  fail "no way to Prep on the page (layout: $(layout | tr ' ' '\n' | grep '^shell:' | tr '\n' ' '))"
+fi
+
 # 9. The network: one request to the pool's host through rustls and Android's own certificate verifier, said with its
 # status; the pool, seeded and so up to date, asked of nobody. An emulator with no network fails here, never passes.
 n=$(count NeueNet)

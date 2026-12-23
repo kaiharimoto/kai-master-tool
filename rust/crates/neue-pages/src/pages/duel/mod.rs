@@ -890,6 +890,10 @@ impl Page for Duel {
         moving.into_iter().chain(reading).chain(moment).chain(self.hands.due()).min()
     }
 
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         let spot = || app.held::<Duels>()?.spot.open.as_ref().filter(|_| self.on).map(|st| st.text.as_str());
         self.writing.as_ref().map(|w| w.field.text()).or_else(spot)

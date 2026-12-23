@@ -258,6 +258,7 @@ impl Words {
         paragraph_style.set_text_style(&self.style());
         paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
         paragraph_style.set_fake_missing_font_styles(false);
+        paragraph_style.set_replace_tab_characters(true);
         paragraph_style.set_text_align(self.align);
         if let Some(lines) = self.max_lines {
             paragraph_style.set_max_lines(lines);
@@ -323,6 +324,8 @@ fn build_with(fonts: &Fonts, text: &TextStyle, words: &str) -> Paragraph {
     paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
     // No synthetic weight or slant: a face is drawn as its file has it.
     paragraph_style.set_fake_missing_font_styles(false);
+    // A tab is a space, as Compose has it: no face has a glyph for one.
+    paragraph_style.set_replace_tab_characters(true);
     let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
     builder.add_text(words);
     builder.build()
@@ -454,6 +457,54 @@ mod tests {
         let tall = |text: &str, field: bool| tall_at(text, field, 1.0);
         assert_eq!([2.0, 2.3, 2.625].map(|density| tall_at("", true, density)), [43, 49, 56]);
         assert_eq!([tall("", false), tall("", true), tall("a", false), tall("a", true)], [20, 21, 20, 20]);
+    }
+
+    /// What a person reads is drawn from the system's fonts where the family has no letter for it, on the same lines, and from
+    /// the family where it has.
+    #[test]
+    fn a_letter_the_family_lacks_is_the_system_s_and_changes_nothing_else() {
+        let role = &tokens().types.text;
+        let (own, persons) = (Fonts::new().expect("the fonts"), Fonts::for_a_person().expect("the fonts"));
+        let set = |fonts: &Fonts, said: &str| {
+            let mut line = build(fonts, role, Color::BLACK, 1.0, Raster::compose(), said);
+            line.layout(1000.0);
+            // Whether the font it is drawn in has a letter for it.
+            let has = said.chars().next().is_some_and(|c| line.get_font_at(0).unichar_to_glyph(c as i32) != 0);
+            (line.max_intrinsic_width().to_bits(), line.height().to_bits(), has)
+        };
+        assert_eq!(set(&own, "Two words"), set(&persons, "Two words"));
+        // A system with no font for it draws the box still: its own to say.
+        if skia_safe::FontMgr::new().match_family_style_character("", FontStyle::normal(), &[], 0x436).is_some() {
+            assert_eq!((set(&own, "\u{436}").2, set(&persons, "\u{436}").2), (false, true));
+            assert_eq!(set(&own, "\u{436}").1, set(&persons, "\u{436}").1, "a line is as tall");
+        }
+    }
+
+    /// Compose has Skia set a tab as a space (`ParagraphBuilder`, `replaceTabCharacters`): no face here has a glyph for one.
+    #[test]
+    fn a_tab_is_a_space_and_never_an_empty_box() {
+        let fonts = Fonts::new().expect("the fonts");
+        let role = &tokens().types.text;
+        let set = |text: &str| {
+            let words = Words {
+                fonts: fonts.clone(),
+                role: role.clone(),
+                colour: Color::BLACK,
+                density: 1.0,
+                raster: Raster::compose(),
+                text: text.into(),
+                align: TextAlign::Left,
+                max_lines: None,
+                composing: None,
+                caret: None,
+                field: false,
+            };
+            let mut paragraph = words.paragraph();
+            paragraph.layout(1000.0);
+            let line = super::words(&fonts, role, Color::BLACK, 1.0, Raster::compose(), text);
+            [&paragraph, &line].map(|p| p.max_intrinsic_width().to_bits())
+        };
+        assert_eq!(set("Two\twords"), set("Two words"));
     }
 
     #[test]

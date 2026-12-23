@@ -55,6 +55,10 @@ impl Page for Builder {
         }
     }
 
+    fn close(&mut self, app: &mut App) {
+        app.desk.put_down(&mut app.builder);
+    }
+
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         builder::body(&plain(kit), &app.builder, &app.faces, (room.width, room.height))
     }
@@ -142,7 +146,7 @@ impl Page for Builder {
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
-        app.desk.wakes()
+        app.desk.wakes().into_iter().chain(app.builder.searches_at).min()
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {

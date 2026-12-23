@@ -106,6 +106,8 @@ pub struct App {
     pub palette: Option<Palette>,
     /// The passing notes.
     pub notes: Notes,
+    /// How many pixels of the page's foot the soft keyboard stands over: 0 while it is away, and at a desk.
+    pub ime: i32,
     /// Where each scrolling box called `scroll:…` is scrolled to, in pixels.
     pub scrolls: HashMap<String, f32>,
     /// What only the window can answer, for it to take.
@@ -158,6 +160,7 @@ impl App {
             menu: None,
             palette: None,
             notes: Notes::default(),
+            ime: 0,
             scrolls: HashMap::new(),
             asked: Vec::new(),
             ambient: Ambient::default(),
@@ -353,11 +356,11 @@ impl App {
             }
             return;
         }
-        match std::str::from_utf8(bytes) {
-            Ok(text) if imports::is_deck(name) => {
-                imports::document(self, name, text);
-            }
-            _ => self.note("That is not a deck file or a picture Neue can read."),
+        if imports::is_deck(name) {
+            // What is not UTF-8, a comment in an old program's file, is passed over, as Import passes over it.
+            imports::document(self, name, &String::from_utf8_lossy(bytes));
+        } else {
+            self.note("That is not a deck file or a picture Neue can read.");
         }
     }
 
