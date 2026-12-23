@@ -1965,6 +1965,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "restore",
         "neue-store's tests restore every backup the Kotlin app made through it, held to fixtures/backups",
     ),
+    (
+        "store/lib.rs",
+        "damaged",
+        "neue-host's tests of faults damage a library in two places, and hold one that is busy or newer",
+    ),
+    ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
     ("store/backup.rs", "write", "neue-store's tests write a backup and restore it into another store through it"),
     (
         "store/backup.rs",
