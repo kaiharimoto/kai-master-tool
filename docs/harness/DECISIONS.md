@@ -637,3 +637,10 @@ decisions are at the top of each section, each with its date (UTC).
   throwaway key). The first run was refused by Android 10, 13 and 15, for one thing the old key had not been allowed. Every
   device kept its deck in both. kai makes the real key now; the check of it goes to `main` with the second patch, and the
   key's own release waits for four more Androids and for two readings of the change to `release.yml`.
+- **One planted mistake that could not be built held the first patch's release** (`51419463079`, 20:02 UTC): the group's other
+  620 were caught, and so were all of the other eleven groups', but `ai-providers`' link-local mistake named something the
+  code no longer has, so it checked nothing. The mend is reviewer B's line, caught when run here. The release still waits
+  for a whole green run on the commit that has it (`9e72a9a54`, runs `51428426707` and `51428426680`), since `main` takes
+  only what the checks passed; nothing under `app/` differs from `745f4731a`.
+- **The second patch's damaged library is tried on Android**: `aDamagedDatabaseIsSetAsideAndNeverDeleted` passed on the
+  phone's emulator and on the tablet's (`51422871525`), read by its name in the results. Until then no device had run it.
