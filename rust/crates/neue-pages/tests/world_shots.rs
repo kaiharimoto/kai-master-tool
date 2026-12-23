@@ -16,7 +16,7 @@ use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::pages::world::boards::{Paints, Pictures};
 use neue_pages::world::Worlds;
-use neue_specimen::picture::Picture;
+use neue_specimen::picture::{Picture, distance};
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo, surfaces};
 
 /// The boards of cards, a field, a line and words, which the chat draws (R7.8), by their numbers; and one that does not read,
@@ -32,8 +32,13 @@ fn here(shot: &Shot) -> bool {
 
 #[test]
 fn every_window_drawn_is_as_the_studio_draws_it() {
-    let shots = shots_of("world").into_iter().filter(here);
-    let wrong: Vec<String> = shots.flat_map(|shot| compare::window(&shot)).collect();
+    let shots: Vec<Shot> = shots_of("world").into_iter().filter(here).collect();
+    let shots = shots.iter();
+    let mut wrong: Vec<String> = shots.clone().flat_map(compare::window).collect();
+    for shot in shots {
+        let Some(theirs) = shot.studio(&shot.name) else { continue };
+        wrong.extend(astray(&shot.name, &theirs, &shot.scene().drawn(), &shot.aside(), (8, 3_000)));
+    }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 
@@ -129,6 +134,11 @@ fn every_board_is_as_the_studio_s_browser_shows_it() {
             std::fs::write(format!("{out}/{}.png", shot.name), drawn.encode().expect("a picture")).expect("kept");
         }
         let theirs = cut(&theirs, area);
+        // A card's face is drawn from a picture made smaller, which differs a little at its edges.
+        let faces = i == 5 || form.phone();
+        if i != 13 {
+            wrong.extend(astray(&shot.name, &theirs, &drawn, &[], if faces { (45, 8_000) } else { (8, 1_500) }));
+        }
         let mut judged = if i == 13 { bars(size) } else { vec![([0, 0, size.0, size.1], true)] };
         let words = read.iter().filter(|r| r.0 == "Text").map(|r| common::covering(r.2));
         judged.extend(words.map(|b| ([b[0] - area[0], b[1] - area[1], b[2] - area[0], b[3] - area[1]], false)));
@@ -149,6 +159,34 @@ fn bars(size: (i32, i32)) -> Vec<([i32; 4], bool)> {
         (part.map(|v| v as i32), false)
     };
     [36.0, 41.0, 17.0, 5.0, 1.0].into_iter().enumerate().map(at).collect()
+}
+
+/// The tiles, 32 pixels each way, where `ours` is further from `theirs` than text drawn by the same hand is: more than `most`
+/// of its points plainly another colour, or their distances together past the second of it. What is `aside` is not judged.
+fn astray(name: &str, theirs: &Picture, ours: &Picture, aside: &[[i32; 4]], most: (usize, u32)) -> Vec<String> {
+    const TILE: u32 = 32;
+    let mut wrong = Vec::new();
+    let judged = |x: u32, y: u32| {
+        !aside.iter().any(|a| (a[0]..a[2]).contains(&(x as i32)) && (a[1]..a[3]).contains(&(y as i32)))
+    };
+    for top in (0..theirs.height()).step_by(TILE as usize) {
+        for left in (0..theirs.width()).step_by(TILE as usize) {
+            let (mut plain, mut sum) = (0, 0);
+            for y in top..(top + TILE).min(theirs.height()) {
+                for x in left..(left + TILE).min(theirs.width()) {
+                    let far = u32::from(distance(theirs.rgb(x, y), ours.rgb(x, y)));
+                    if far > 8 && judged(x, y) {
+                        sum += far;
+                        plain += usize::from(far > 64);
+                    }
+                }
+            }
+            if plain > most.0 || sum > most.1 {
+                wrong.push(format!("{name}: at {left},{top} {plain} points are another colour, {sum} in all"));
+            }
+        }
+    }
+    wrong
 }
 
 /// The part of `of` within `area`.
