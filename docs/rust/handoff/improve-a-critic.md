@@ -65,8 +65,21 @@ through, sent with the cases that catch them. Nobody has seen the note in a real
 **22, its time, measured in release on `eac58bc`**: the slowest of 192 questions takes 474 ms for a card's three numbers, about
 79 ms a count, where the builder had estimated 20. The answers are right; the bound or the page's number has to change.
 
+**Pair B's one opponent, round 1, on `a290a492`**, for the lead. `tools/improve/one_opponent_cases.rs` is to be added to the end
+of `rust/crates/neue-pages/tests/one_opponent.rs`; it prints and asserts nothing. Nothing stored is erased by the press. Must change:
+- Put in the field, where the field's deck of that name has a plan already: both plans stay, and the one earlier in the file is used
+  from then on. Which one it is depends on their order, and nothing is said.
+- An opponent called as the person's own deck (a mirror) is linked to that deck itself: it is said to be in the field and is not
+  on the list. A new opponent by that name does nothing, with no word.
+- A field whose event is over still takes every other deck's new opponents.
+Taken out of Format again, a joined opponent is back on Siding with its plans and cards.
+
 **14 and 8** (`chapters-read-back.md`): not now. A reading that code only sees happen costs tokens, is easily met without a gain
 (AUTONOMY A2), and nothing measures whether it helps. It also waits for R6.7d.
+
+**5, design, round 1** (`7f171bee5`): mend the refusal, not the check. The builder's rule for "3 in 4" lets 3.9% of random claims
+through against one `hand_odds` answer and 32% against twenty numbers, over its own bar of 2%. The refusal should quote the nearest
+computed line and ask for that number. It is ported code, so Kotlin and Rust move in one commit (the lead).
 
 **5, measured** (`rust/crates/neue-core/tests/probe_evidence.rs`): a number is refused when it is written as "3 in 4" or
 "1 in 13", as the rest to 100%, as a difference, when it came from an agent's report, or when hand_odds or calculate gave it and
@@ -75,8 +88,9 @@ unchecked. Which of these met the run of 4 December is not known: its log is on 
 
 **Checks run on my own branch**: the probe and the oracle only.
 
-**Asked of the lead**: to read R6.8a (`rust-work/r68a`) beside Kotlin once it is reported finished, on a branch the lead names.
-Not begun. For the design of 5, read `hunt/ai`'s newest row on how an estimate in a chapter loses its mark (`059f1e69e`).
+**R6.8a is mine to review** when session_01Sk61mUDvJu6kHiLFcmrAEa reports: beside Kotlin, mistakes planted, its lanes run. Above all the
+target lock, the envelope stamped by code, header fields of one line, keys that never leave, and the 30-day law. Faults go to its
+builder; the commit that passed goes to reviewer B, who merges, and to the lead. Not begun. For the design of 5, read `hunt/ai`'s newest row on how an estimate in a chapter loses its mark (`059f1e69e`).
 
 **Next**: the design of 5 (what I will look for is sent: a rule for odds in words, the price in false claims let through, and
 `hunt/ai`'s B403); until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
