@@ -1079,8 +1079,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "present-writer",
         file: WRITER,
-        from: "s.title = crate::ai::take(title, 60);",
-        to: "",
+        from: "s.title = title.to_string();\n    }\n    Ok(s)",
+        to: "let _ = title;\n    }\n    Ok(s)",
         what: "a filled title not the slide's name",
     },
     Mutant {
@@ -1170,15 +1170,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "present-report",
         file: REPORT,
-        from: "if kotlin::length(text) > n { \"\\u{2026}\" } else { \"\" }",
-        to: "\"\\u{2026}\"",
-        what: "words that fit said to go on",
+        from: "out.push_str(&format!(\": \\u{201c}{words}\\u{201d}\"));",
+        to: "out.push_str(&format!(\": \\u{201c}{}\\u{201d}\", crate::ai::take(words, 80)));",
+        what: "words cut at eighty characters, as an older build did",
     },
     Mutant {
         lane: "present-report",
         file: REPORT,
-        from: "cut(&s.notes, 160)",
-        to: "cut(&s.notes, 80)",
+        from: "\"   Notes: {}\\n\", s.notes",
+        to: "\"   Notes: {}\\n\", crate::ai::take(&s.notes, 160)",
         what: "notes cut short",
     },
     Mutant {
@@ -1212,8 +1212,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "present-report",
         file: REPORT,
-        from: "if sizes.iter().any(|s| *s < SMALLEST) {",
-        to: "if sizes.iter().any(|s| *s <= 28.0) {",
+        from: "if !measured_text && sizes.iter().any(|s| *s < SMALLEST) {",
+        to: "if !measured_text && sizes.iter().any(|s| *s <= 28.0) {",
         what: "a caption's words said to be too small",
     },
     Mutant {

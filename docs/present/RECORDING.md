@@ -1,5 +1,7 @@
 # Present: recording a take
 
+For a deck profile, private presenter notes, clickable reveals, OBS and a laptop copy, see [Present a deck profile](../PRESENT-PROFILES.md).
+
 Neue 1.1.13, the audit's track A (`docs/present/AUDIT.md`). kai: "a slideshow presentation creator that's animated
 and interactive … record in app using a webcam", for YouTube deck profiles.
 

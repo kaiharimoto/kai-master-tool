@@ -219,7 +219,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     }
     if !s.solo && !online {
         let swap = Row::new("swap", "Sit at the other seat", |app: &mut App| {
-            app.with(|duels: &mut Duels, _| duels.swap());
+            super::library::told(app, |duels, app| duels.swap(app));
         });
         rows.push(hinted(swap, DeskAction::DuelSwap));
     }

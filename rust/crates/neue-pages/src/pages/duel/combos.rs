@@ -1,7 +1,9 @@
-//! A deck's combos (`DuelCombos.kt`, and `DuelAi.kt`'s `DuelAiDialog` but for its rows about Ai): lines kept with the deck in
+//! A deck's combos (`DuelCombos.kt`, and `DuelAi.kt`'s `DuelAiDialog`, whose rows about Ai are [`super::seat_dialog`]'s): lines kept with the deck in
 //! the words of the command line, recorded from a turn or from lines picked in the log, and played out on the table a step at
 //! a time, by the cards' names, so against any shuffle. A file of them this version cannot read is left alone, and that is
 //! said.
+
+use std::fmt::Write;
 
 use neue_core::duel::Thrown;
 use neue_core::duel::action::DuelAction;
@@ -18,10 +20,11 @@ use skia_safe::textlayout::TextAlign;
 
 use super::duels::Duels;
 use super::library;
+use super::seat_dialog;
 use super::store::Kept;
 use crate::desk::Input;
 use crate::parts::{Writing, Wrote, written};
-use crate::shell::{After, App, Dialog, not_here};
+use crate::shell::{After, App, Dialog};
 
 const TITLE: &str = "Ai and combos";
 const NAME: &str = "duel:combo:name";
@@ -274,7 +277,7 @@ fn unread(deck: &str) -> String {
 
 // ---- the dialog ---------------------------------------------------------------------------------------------------------------
 
-/// "Ai and combos": who draws for each turn, and the deck's combos. Its rows about Ai come with Ai.
+/// "Ai and combos": who plays Ai's seat, who draws for each turn, and the deck's combos.
 struct Combos {
     /// The deck whose combos these are: the duel's, or with no duel the builder's; none for a deck that is not kept.
     deck: Option<String>,
@@ -295,16 +298,16 @@ pub(super) fn open(app: &mut App, duels: &Duels) {
     app.open_dialog(Combos { deck, book, name: String::new(), writing: None });
 }
 
-fn labelled(kit: &Kit, label: &str, held: Vec<Node>) -> Node {
+pub(super) fn labelled(kit: &Kit, label: &str, held: Vec<Node>) -> Node {
     let mut said = vec![kit.label(label, false)];
     said.extend(held);
     Node::column(0, Bias::START, said)
 }
 
-/// On and Off, the one not in force to be pressed (`Toggle`).
-fn switch(kit: &Kit, on: bool, name: &str) -> Node {
+/// On and Off, the one not in force to be pressed (`Toggle`): `name` to a reader, its presses `press` and which.
+pub(super) fn switch(kit: &Kit, on: bool, name: &str, press: &str) -> Node {
     let words = [(true, "On", "on", "Turn on"), (false, "Off", "off", "Turn off")].map(|(state, word, way, does)| {
-        let press = Press { label: Some(name.into()), ..Press::new(format!("{DRAW}{way}")) };
+        let press = Press { label: Some(name.into()), ..Press::new(format!("{press}{way}")) };
         let press = if state == on { press } else { press.caption(does) };
         kit.chosen_word(word, state == on, state == on).pressing(press)
     });
@@ -429,15 +432,21 @@ impl Dialog for Combos {
         let duels = app.held::<Duels>()?;
         let mut parts = Vec::new();
         if app.settings().ai.enabled && duels.game.is_some() {
-            let at_the_table = format!("{} at the table", library::ai_name(app));
-            let not_yet = kit.words(&not_here(&at_the_table), false, true);
-            parts.extend([kit.words(&at_the_table, true, false), not_yet, Node::space()]);
+            parts.extend(seat_dialog::seat(kit, app, duels));
         }
         let draws = app.settings().duel.auto_draw;
-        let about = kit.words(if draws { DRAWS_ON } else { DRAWS_OFF }, false, true);
+        let mut about = String::from(if draws { DRAWS_ON } else { DRAWS_OFF });
+        if draws && app.settings().ai.enabled {
+            let ai = library::ai_name(app);
+            let _ = write!(
+                about,
+                " A response {ai} is watching for in the Draw Phase pauses the draw until {ai} has answered."
+            );
+        }
+        let about = kit.words(&about, false, true);
         parts.extend([
             kit.words("Turns", true, false),
-            labelled(kit, DRAWS, vec![switch(kit, draws, DRAWS), about]),
+            labelled(kit, DRAWS, vec![switch(kit, draws, DRAWS, DRAW), about]),
             Node::space(),
             kit.words("Combos", true, false),
         ]);
@@ -448,6 +457,9 @@ impl Dialog for Combos {
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         self.writing = None;
+        if let Some(after) = seat_dialog::chose(app, name) {
+            return after;
+        }
         if name == NAME {
             self.writing = Some(Writing::new(NAME, &self.name, false));
         } else if name == RECORD {

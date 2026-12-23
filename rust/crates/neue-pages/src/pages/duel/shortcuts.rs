@@ -6,7 +6,8 @@
 //! is on the table until the last is answered, when all of it goes to the log as one group, each action tagged with the
 //! effect that made it. Esc takes one answer back.
 //!
-//! What is not here: a choice another player's move puts to the person (Ai's or the app's own at the other seat, R7.8).
+//! A choice that a move of the app's own search puts to the person stands in the window as any other ([`Duels::ask_for`]),
+//! and its answer goes back to that move ([`super::search_seat`]).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -43,6 +44,7 @@ const FOUND: usize = 12;
 /// written for it would name it.
 const UNSEEN: &str = "Shortcut is for a card you can see";
 const OVER_A_REPLAY: &str = "A replay is open: close it to use a Shortcut";
+const ANOTHERS: &str = "The window waits on your choice inside the other seat's move";
 const BY_HAND: &str = "Insert here takes moves made by hand: make it by hand, or let Insert here go";
 
 /// A row of a declaration: a name on the table, by its place in the list, or any card of the pool, by its passcode.
@@ -69,6 +71,8 @@ pub struct Choosing {
     pub asked: Vec<Decision>,
     /// It is the card's own "which Shortcut".
     pub which: bool,
+    /// `foreign`: it stands inside a move of the other seat's, which waits on the answer.
+    pub another: bool,
     /// The cards picked so far: indexes into the question's.
     pub picks: Vec<i32>,
     /// What the keys stand on: a candidate, a row, a lit zone.
@@ -98,6 +102,7 @@ impl Choosing {
             question,
             asked,
             which,
+            another: false,
             picks: Vec::new(),
             cursor: 0,
             position,
@@ -322,8 +327,9 @@ impl Duels {
 
     /// `start(asking)`: a Shortcut asked for, by a key, a menu or a line with its answers.
     pub fn ask(&mut self, app: &App, asking: ShortcutAsking) -> bool {
+        let anothers = self.choosing().is_some_and(|c| c.another).then_some(ANOTHERS);
         let none = || self.shortcuts().is_none().then_some(NONE_AT_TABLE);
-        if let Some(why) = self.by_hand_only().or_else(none) {
+        if let Some(why) = anothers.or_else(|| self.by_hand_only()).or_else(none) {
             self.problem = Some(why.to_string());
             return false;
         }
@@ -332,6 +338,34 @@ impl Duels {
         self.attacking = None;
         self.attaching = None;
         self.advance(app, asking)
+    }
+
+    /// `askFor(q, chooser)`: a choice of `chooser`'s inside a move of the other seat's, asked in the window until it is answered
+    /// or let go. What stood there of the person's own is let go.
+    pub(super) fn ask_for(&mut self, question: Decision, chooser: i32) {
+        self.close_choice();
+        let source = match &question {
+            Decision::Cards(Cards { effect, .. })
+            | Decision::Zone { effect, .. }
+            | Decision::Position { effect, .. }
+            | Decision::YesNo { effect, .. }
+            | Decision::Option { effect, .. }
+            | Decision::Declare { effect, .. } => effect.as_ref().map_or(0, |e| e.uid),
+            Decision::Order { .. } => 0,
+        };
+        // What the window reads of the use: the card whose effect asks, and the seat that answers.
+        let asking = ShortcutAsking::used(source, chooser, None, ShortcutAnswers::default());
+        self.choice.open = Some(Choosing { another: true, ..Choosing::new(asking, question, Vec::new(), false) });
+    }
+
+    /// `answerForeign(a)`: the other seat's move answered, or its choice let go, when one of its stands.
+    fn answer_another(&mut self, a: Option<&[i32]>) -> bool {
+        if !self.choosing().is_some_and(|c| c.another) {
+            return false;
+        }
+        self.close_choice();
+        self.answer_the_search(a.map(<[i32]>::to_vec));
+        true
     }
 
     /// `advance(asking)`: the use run with the answers given: its next question shown, or all of it made, refused or let go.
@@ -400,8 +434,8 @@ impl Duels {
         }
         self.problem.clone_from(&r.note);
         self.show_verbs(false);
-        // Not while a combo plays, whose moves are not the person's own.
-        if self.playing.is_none() {
+        // The person's own use: not one of Ai's, nor one made while a combo plays.
+        if self.acting.is_none() && self.playing.is_none() {
             self.played(before.as_deref(), r);
         }
         true
@@ -455,6 +489,9 @@ impl Duels {
 
     /// `answer(a)`: the answer to the question standing: the next is asked, or the use is made.
     pub fn answer_choice(&mut self, app: &App, a: &[i32]) -> bool {
+        if self.answer_another(Some(a)) {
+            return true;
+        }
         let Some(next) = self.choosing().map(|c| c.asking.answer(a)) else { return false };
         self.advance(app, next)
     }
@@ -467,6 +504,10 @@ impl Duels {
         }
         if self.strip.is_some() {
             return self.close_strip();
+        }
+        if c.another {
+            self.answer_another(None);
+            return;
         }
         let Some(mut before) = c.asking.back() else { return self.close_choice() };
         // A position the zone's chips answered goes back with its zone: Esc takes the card out of the zone.
@@ -821,6 +862,10 @@ impl Duels {
     pub fn declare(&mut self, app: &App, row: usize) -> bool {
         let Some(row) = self.declared(app).get(row).cloned() else { return false };
         if let Some(code) = row.code {
+            // The engine's list of names holds no other card, so for the other seat's move that is none of them.
+            if self.answer_another(None) {
+                return true;
+            }
             let Some(next) = self.choosing().map(|c| c.asking.named(code)) else { return false };
             return self.advance(app, next);
         }

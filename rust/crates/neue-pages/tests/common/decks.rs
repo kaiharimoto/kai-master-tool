@@ -168,22 +168,37 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
+            // Ai's face, what it is asked and "Thinking" stand in the log and a phone's bar, and are R7.8's: the table it was
+            // played on is judged, the keys and the moves in the log. The card just drawn has the last half of a pixel to go in
+            // Kotlin's picture, and each hand closes round it: they are other shots'.
+            "search" if self.page == "duel" => {
+                let table = [[0, 48, 505, 1080], [574, 190, 1366, 938], [1300, 335, 1540, 938]].map(still);
+                Some(
+                    table
+                        .into_iter()
+                        .chain([Part { at: [1540, 108, 1920, 280], moved: (0, -4), over: false }])
+                        .collect(),
+                )
+            }
+            "search-phone" if self.page == "duel" => Some(vec![still([0, 130, 1080, 2400])]),
+            // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
+            // line is not judged.
+            "records" | "records-dark" if self.page == "duel" => {
+                dialog(&[[656, 242, 1264, 452], [656, 480, 1264, 886]], -24)
+            }
+            "solve" if self.page == "duel" => dialog(&[[656, 364, 1264, 764]], -24),
+            "solve-phone" if self.page == "duel" => dialog(&[[0, 611, 1080, 1790]], -1),
+            "library" if self.page == "duel" => dialog(&[[656, 282, 1264, 860]], -24),
+            "library-phone" if self.page == "duel" => dialog(&[[0, 290, 1080, 2090]], -1),
+            "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // With Ai on, its badge in the bar moves what stands beside it (R7.8).
             "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
                 Some(vec![still([0, 48, 1920, 1080])])
             }
             "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
-            // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
-            // line is not judged.
-            "records" | "records-dark" => dialog(&[[656, 242, 1264, 452], [656, 480, 1264, 886]], -24),
             "combos" => dialog(&[[640, 314, 1280, 814]], -24),
             "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
             "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
-            "solve" => dialog(&[[656, 364, 1264, 764]], -24),
-            "solve-phone" => dialog(&[[0, 611, 1080, 1790]], -1),
-            "library" => dialog(&[[656, 282, 1264, 860]], -24),
-            "library-phone" => dialog(&[[0, 290, 1080, 2090]], -1),
-            "records-phone" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
             // down as the window goes without the tabs.
             "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),

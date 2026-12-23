@@ -566,7 +566,7 @@ fn what_lies_in_a_replay_or_under_it_lies_still_and_a_step_onto_a_throw_plays_it
     assert_eq!(lying(&t, 0, false), first);
     assert!(!in_the_air(&mut t), "it lay there when the replay was opened");
     // The die is a record: no hand and no key throws it.
-    assert!([0, 1].iter().all(|seat| !t.duel().may_roll(*seat, true)));
+    assert!([0, 1].iter().all(|seat| !t.duel().may_roll(&t.window.hands.app, *seat, true)));
     let steps = |t: &Table| t.duel().replay.as_ref().expect("a replay").record.entries.len();
     let was = steps(&t);
     for at in [where_it_lies(&t, 0, false), at_home(&t, 0, true), at_home(&t, 1, false)] {

@@ -147,7 +147,7 @@ impl Duels {
                     return Some(self.problem.clone().unwrap_or_else(|| "The table refused that".into()));
                 }
             }
-            UiKind::Swap => self.swap(),
+            UiKind::Swap => self.swap(app),
             UiKind::Undo => self.undo(app),
             UiKind::Redo => self.redo(),
         }

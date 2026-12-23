@@ -34,11 +34,11 @@ impl Duels {
         }
     }
 
-    /// `mayRoll(seat, playsBoth)`: whether the person throws a seat's dice, or chooses for it: never a replay's; at a
-    /// networked table their own seat's; else the seat they sit at, or either where they play both. No match of Ai's is
-    /// watched and Ai throws for no seat yet.
-    pub fn may_roll(&self, seat: i32, plays_both: bool) -> bool {
-        if self.replay.is_some() {
+    /// `mayRoll(seat, playsBoth)`: whether the person throws a seat's dice, or chooses for it: never a replay's, nor the seat
+    /// the app's own search holds, which throws its own; at a networked table their own seat's; else the seat they sit at,
+    /// or either where they play both. No match of Ai's is watched yet.
+    pub fn may_roll(&self, app: &App, seat: i32, plays_both: bool) -> bool {
+        if self.replay.is_some() || self.searched_seat(app) == Some(seat) {
             false
         } else if self.networked() {
             seat == self.my_seat()

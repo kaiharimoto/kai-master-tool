@@ -219,6 +219,20 @@ impl Table {
         self.still();
     }
 
+    /// The dialog standing over the page turned until a press of its is in view: its box, as laid out.
+    pub fn reach(&mut self, name: &str) -> [f32; 4] {
+        let size = self.window.hands.size;
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        for notches in std::iter::once(-60.0).chain(std::iter::repeat_n(1.0, 60)) {
+            self.wheel((w / 2.0, h / 2.0), notches);
+            let whole = |at: &[f32; 4]| at[1] >= 0.0 && at[3] <= h && at[3] - at[1] >= 8.0;
+            if let Some(at) = self.window.hands.page.press_at(name).filter(whole) {
+                return at;
+            }
+        }
+        panic!("no {name}: {:?}", self.window.set())
+    }
+
     /// Every word of the window: what is drawn and read aloud, every caption, tip and reason, the menu open, the caption by
     /// the pointer and the last note.
     pub fn everything(&self) -> Vec<String> {

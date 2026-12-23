@@ -51,6 +51,8 @@ mod replay_bar;
 pub mod replays;
 pub mod reviews;
 mod scene;
+pub mod search_seat;
+mod seat_dialog;
 mod setup;
 mod shortcut_window;
 pub mod shortcuts;
@@ -203,6 +205,9 @@ impl Duel {
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
         duels.look_at_the_end(app);
+        if self.on {
+            duels.poke_the_search(app, false);
+        }
         duels.mind_the_voice();
         // One note, since a note takes the place of the one before it: what the files had to say waits for the last of them.
         let mut words: Vec<String> = Vec::new();
@@ -321,7 +326,7 @@ impl Duel {
                 return cursor::caption(app.desk.caption.as_ref(), (&name, Some(&target)), None, at, drawn.density);
             }
             // The dice lie over the cards.
-            let piece = scene.piece_words(duels, (x, y)).filter(|_| scene.covers(x, y));
+            let piece = scene.piece_words(app, duels, (x, y)).filter(|_| scene.covers(x, y));
             let emphasis = piece.is_none();
             let (name, seen, words) = if let Some(piece) = piece {
                 piece
@@ -661,7 +666,7 @@ impl Duel {
                     app.menu = Some(bar::table_menu(app, duels, &s, drawn.below(name)));
                 }
             }
-            bar::SEAT => duels.swap(),
+            bar::SEAT => duels.swap(app),
             bar::UNDO => duels.undo(app),
             bar::REDO => duels.redo(),
             bar::COMMAND => duels.open_spotlight("", Mode::Typing),
@@ -972,6 +977,7 @@ impl Page for Duel {
             duels.stop_review();
             duels.waits_no_more();
             duels.voice_cancel();
+            duels.stop_the_search();
         });
         app.desk.caption = None;
         self.glides.get_mut().forget();

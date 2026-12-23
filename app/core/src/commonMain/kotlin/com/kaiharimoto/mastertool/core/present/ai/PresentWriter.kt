@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.present.Para
 import com.kaiharimoto.mastertool.core.present.PresentCodec
 import com.kaiharimoto.mastertool.core.present.PresentIds
 import com.kaiharimoto.mastertool.core.present.Presentation
+import com.kaiharimoto.mastertool.core.present.ProfileReasons
 import com.kaiharimoto.mastertool.core.present.Run
 import com.kaiharimoto.mastertool.core.present.RunStyle
 import com.kaiharimoto.mastertool.core.present.Slide
@@ -307,6 +308,27 @@ object PresentWriter {
      * the left column), `right`, `caption`, and `cards` / `card` for a layout's card slots.
      */
     private fun fillSlots(s: Slide, slots: JsonObject, ctx: Context, p: Presentation): Slide {
+        if (s.source != null) {
+            // Generated counts, ranks and group labels may be the first text. They are not body slots.
+            val choice = s.source.focus != null
+            val allowed = if (choice) setOf("title", "body", "left") else setOf("title")
+            if (slots.keys.any { it !in allowed } || ("body" in slots && "left" in slots)) {
+                fail("Use a named element id from present_state for this profile layout. A card reason uses slots.body.")
+            }
+            var slide = s
+            val title = slots.str("title")
+            if (title != null) {
+                val heading = s.elements.singleOrNull { it.role == Element.ROLE_TITLE && it.type == Element.TEXT }
+                if (heading == null || !ProfileReasons.canEdit(heading)) fail("Edit the title element by id.")
+                val base = heading.paras.firstOrNull() ?: Para()
+                val style = base.runs.firstOrNull()?.style ?: RunStyle()
+                val changed = heading.copy(paras = title.lines().map { base.copy(runs = listOf(Run(it, style))) })
+                slide = s.copy(elements = s.elements.map { if (it.id == heading.id) changed else it }, title = title.replace('\n', ' '))
+            }
+            val words = slots.str("body") ?: slots.str("left") ?: return slide
+            return try { ProfileReasons.answer(slide, words, slide.notes) }
+            catch (_: IllegalArgumentException) { fail("The reason was locked, formatted or removed. Edit the explanation element by id.") }
+        }
         val els = s.elements.toMutableList()
         fun firstIndex(pred: (Element) -> Boolean) = els.indexOfFirst(pred)
         fun setText(i: Int, text: String) {
@@ -332,7 +354,7 @@ object PresentWriter {
                 els[i] = els[i].copy(stat = Stat(n.str("value").orEmpty(), n.str("label").orEmpty(), n.str("sub").orEmpty()))
             }
         }
-        return s.copy(elements = els, title = slots.str("title")?.take(60) ?: s.title)
+        return s.copy(elements = els, title = slots.str("title") ?: s.title)
     }
 
     private fun parasOf(text: String, style: RunStyle, align: String): List<Para> =

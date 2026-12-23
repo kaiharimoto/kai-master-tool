@@ -158,7 +158,7 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
             duels.pass(app);
         }
         DeskAction::DuelSides => app.update_settings(|s| s.duel.two_sided = !s.duel.two_sided),
-        DeskAction::DuelSwap => duels.swap(),
+        DeskAction::DuelSwap => duels.swap(app),
         DeskAction::DuelFacing => app.update_settings(|s| s.duel.facing = !s.duel.facing),
         DeskAction::DuelResolve => {
             duels.resolve_chain(app, false);

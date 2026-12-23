@@ -245,7 +245,11 @@ fn each_player_throws_its_own_dice_and_the_host_says_what_they_read() {
     until(&mut [&mut host, &mut guest], "the duel", |two| two[1].duel().shown().is_some());
     assert!(guest.window.says("Opening roll"), "{:?}", guest.window.said());
     for (t, seat) in [(&host, 0), (&guest, 1)] {
-        assert!(t.duel().may_roll(seat, true) && !t.duel().may_roll(1 - seat, true), "its own alone");
+        assert!(
+            t.duel().may_roll(&t.window.hands.app, seat, true)
+                && !t.duel().may_roll(&t.window.hands.app, 1 - seat, true),
+            "its own alone"
+        );
     }
     // The guest throws: what it reads comes back from the host, the same on both tables.
     both(&mut host, &mut guest, "the guest's throw", |_, guest| guest.key("shift r"));

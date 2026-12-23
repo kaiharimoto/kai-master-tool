@@ -386,7 +386,7 @@ pub(super) fn draw(v: &View<'_>, out: &mut Layers<'_>) {
     let size = vec![Modifier::Width(kit.px(l.width)), Modifier::Height(kit.px(l.height))];
     out.put(DICE_Z, (0.0, 0.0), Node::space().with(Modifier::Draw(painter(strokes))).outside(size));
     if let Some(o) = roll.filter(|_| v.duels.dice_carry.is_none()) {
-        for seat in (0..2).filter(|seat| o.waits_on(*seat) && v.duels.may_roll(*seat, v.scene.both)) {
+        for seat in (0..2).filter(|seat| o.waits_on(*seat) && v.duels.may_roll(v.app, *seat, v.scene.both)) {
             if let Some(at) = rest_box(stage, seat) {
                 rest_marks(kit, out, at, seat == l.bottom || !l.two_sided);
             }
@@ -684,8 +684,8 @@ pub(super) enum Piece {
 impl super::scene::Scene {
     /// The dice or coin under a point of the table that may be thrown now: the opening roll's while it is in play
     /// (`diceAt`); after it (`chanceAt`) one lying where it landed first, then those kept beside each Extra Deck.
-    pub fn piece_at(&self, duels: &Duels, (x, y): (f32, f32)) -> Option<Piece> {
-        let may = |seat: i32| duels.may_roll(seat, self.both);
+    pub fn piece_at(&self, app: &App, duels: &Duels, (x, y): (f32, f32)) -> Option<Piece> {
+        let may = |seat: i32| duels.may_roll(app, seat, self.both);
         let stage = &self.stage;
         if let Some(o) = self.state.opening.as_ref().filter(|o| !o.decided()) {
             let on = |seat: &i32| {
@@ -710,9 +710,9 @@ impl super::scene::Scene {
     }
 
     /// The dice or coin the pointer is on, where they stand, dp, and what a press on them does, in words.
-    pub fn piece_words(&self, duels: &Duels, at: (f32, f32)) -> Option<(String, Slot, String)> {
+    pub fn piece_words(&self, app: &App, duels: &Duels, at: (f32, f32)) -> Option<(String, Slot, String)> {
         let square = |(x, y): (f32, f32), r: f32| Slot { left: x - r, top: y - r, width: 2.0 * r, height: 2.0 * r };
-        Some(match self.piece_at(duels, at)? {
+        Some(match self.piece_at(app, duels, at)? {
             Piece::Opening(seat) => (format!("duel:dice:{seat}"), rest_box(&self.stage, seat)?, "Throw".to_string()),
             Piece::Own { seat, coin, lying } => {
                 let verb = if coin { "Flip" } else { "Roll" };

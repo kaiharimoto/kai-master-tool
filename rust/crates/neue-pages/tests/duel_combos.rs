@@ -58,7 +58,7 @@ fn open(t: &mut Table) {
         }
     }
     t.click("duel:combos");
-    assert!(t.window.says("Turns"), "the dialog is open: {:?}", t.window.set());
+    assert!(t.window.says("Ai and combos"), "the dialog is open: {:?}", t.window.set());
 }
 
 /// The same from the Table menu, whose row is named for Ai too while Ai is on.
@@ -445,15 +445,10 @@ fn on_every_screen_the_dialog_stands_whole_in_the_window_and_records() {
         t.played("main1; mill 1");
         open(&mut t);
         for name in ["duel:combo:draw:on", "duel:combo:draw:off", RUN, "duel:combo:delete:0", FIELD, RECORD] {
-            let presses = t.window.hands.page.presses();
-            let at = presses.iter().find(|(press, _)| press.name == name).map(|(_, at)| *at);
-            let [left, _, right, _] = at.unwrap_or_else(|| panic!("no {name} at {size:?}"));
+            // Where the window is too low for it all, the rest is scrolled to.
+            let [left, _, right, _] = t.reach(name);
             assert!(left >= 0.0 && right <= size.0 as f32, "{name} at {size:?}: {left} to {right}");
         }
-        // Where the window is too low for it all, the rest is scrolled to.
-        t.wheel((size.0 as f32 / 2.0, size.1 as f32 / 2.0), 20.0);
-        let [_, top, _, bottom] = t.window.hands.page.press_at(RECORD).expect("the turn's own action");
-        assert!(top >= 0.0 && bottom <= size.1 as f32, "at {size:?}: {top} to {bottom}");
         t.click(RECORD);
         assert_eq!(t.note(), "Kept “Line 2”: 1 steps", "at {size:?}");
         assert_eq!(kept(&t)["combos"].as_array().map(Vec::len), Some(2));

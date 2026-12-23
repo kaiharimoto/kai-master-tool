@@ -162,7 +162,7 @@ impl Hands {
     /// first. True where it was, the table being another then.
     pub fn thrown_again(&mut self, app: &App, duels: &mut Duels, scene: &Scene, at: (f32, f32), time: i64) -> bool {
         let Some((lying, _)) = self.again.take_if(|(l, due)| {
-            let on = scene.piece_at(duels, at);
+            let on = scene.piece_at(app, duels, at);
             let same = matches!(on, Some(Piece::Own { seat, coin, .. }) if seat == l.seat && coin == l.coin);
             !same || time >= *due
         }) else {
@@ -253,7 +253,7 @@ impl Hands {
         self.now = time;
         let (x, y) = at;
         // The dice lie over everything else on the table, and either button picks them up.
-        if let Some(piece) = scene.piece_at(duels, at) {
+        if let Some(piece) = scene.piece_at(app, duels, at) {
             let stage = match (self.again.take(), piece) {
                 (Some(_), Piece::Own { seat, coin, .. }) => Stage::Stowing { seat, coin },
                 _ => Stage::Fling(Box::new(Fling::pick(duels, piece, at, time))),
