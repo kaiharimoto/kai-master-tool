@@ -622,3 +622,10 @@ decisions are at the top of each section, each with its date (UTC).
   makes the key on kai's own computer, adds it to GitHub and keeps a copy offline; no session makes, sees or asks for it. And in
   the Rust version Duel takes Shootout's place in the phone's bottom tabs, with Shootout under More. Neither covers registering
   with Google, an account or a payment.
+- **A held phone is counted again when the emulator moved it (19:35 UTC).** The tablet's walk of `745f4731a` (run 51413349736)
+  failed on "held still, the face still drew 16 frames": the emulator handed on a movement during the four seconds, which the
+  step saw and noted, and counted all the same. It now counts again after such a movement, twice at the most. The bound, one
+  frame in four seconds, is as it was, and a face that draws by itself still fails.
+- **The first Kotlin patch waits for the Rust checks as well.** Its own runs are green (`51413349744`, `51413349699`), but a
+  release moves `main`, and `main` carries both apps. One Rust test pinned three Kotlin lines the patch had moved; it is mended,
+  and nothing under `app/` changes from the commit those two runs passed.
