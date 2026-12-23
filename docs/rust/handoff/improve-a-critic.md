@@ -98,6 +98,9 @@ commit, since B404 is the Ai hunter's, who is asked to say whether it wants it.
 
 **21 with 4 is next**, before 8: it lost what kai said twice. Measured on `ai/seminar/seminar_listening.rs`: 28 s of hiss at 0.003 is
 skipped, but one knock of a tenth of a second sends the whole window to Whisper; hiss at 0.005 is read as sound; and `place`
-keeps "Thanks for watching!" and "a a a a a a" as words. I look first at quiet speech: a real word dropped is the worse fault.
+keeps "Thanks for watching!" and "a a a a a a" as words. I look first at quiet speech: a real word dropped is the worse fault. The lead's word:
+the warning while recording is also a small commit of Kotlin alone on `improve/a`, read by me and then given to reviewer B for the
+second patch, with a line on how to see it; the design is measured on made sounds; and no stretch is dropped without saying so
+and keeping its sound.
 
 **Next**: the design of 21; then R6.8a when it is reported.
