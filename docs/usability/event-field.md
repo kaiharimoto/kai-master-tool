@@ -9,6 +9,10 @@ was an agent that saw only the window; the text its session starts with had name
 **The stranger got through in sixty-six actions, and said they would have quit half way.** They found one trick for themselves:
 they saved three empty decks named for what they expected, and put those in the field.
 
+> **The one mistake here that costs a game: 1.3.0 prints a judge's decklist with a Forbidden card on it and says nothing.** Plan
+> knows the deck is not legal. The Decklist page, where the sheet is made, and the note after it do not say so. The stranger made
+> the sheet with a Forbidden card on it. In Rust, on this branch, both now say it.
+
 ## The steps today
 
 | # | Step | What a stranger sees |
