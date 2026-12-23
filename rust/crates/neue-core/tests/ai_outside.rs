@@ -116,7 +116,30 @@ fn ipv4_in_every_resolver_spelling_is_read() {
     for host in ["1.2.3.256", "example.123", "99999999999999"] {
         refused(&format!("https://{host}/"));
     }
-    allowed("https://134744072/");
+    // Public by one reading and not by another, or public in a spelling not everyone reads.
+    for host in
+        ["134744072", "010.8.8.8", "0127.0.0.1", "8.8.8.08", "8.8.8.8.", "8.8.2056", "0x8.8.8.8", "[::ffff:8.8.8.08]"]
+    {
+        refused(&format!("https://{host}/"));
+    }
+    for host in ["xn--1-", "127.0.0.xn--1-", "xn--2130706433-", "xn--localhost-", "a.xn--x-.example", "xn--.example"] {
+        refused(&format!("https://{host}/"));
+    }
+    for host in ["192.0.0.200", "203.0.113.200", "192.88.99.200", "192.168.200.1"] {
+        refused(&format!("https://{host}/"));
+    }
+    allowed("https://8.8.8.8/");
+}
+
+#[test]
+fn where_a_name_leads_is_judged_too() {
+    for own in [&[127, 0, 0, 1][..], &[192, 168, 0, 1], &[169, 254, 169, 254], &[], &[0; 16]] {
+        assert!(url_guard::address_refused(own), "{own:?}");
+    }
+    // The second: a program that carries every name itself answers with one of these.
+    for public in [[8, 8, 8, 8], [198, 18, 0, 1]] {
+        assert!(!url_guard::address_refused(&public), "{public:?}");
+    }
 }
 
 #[test]
@@ -139,6 +162,13 @@ fn private_ipv6_is_refused_and_read_into_groups() {
         "[::127.0.0.1]",
         "[64:ff9b::192.168.0.1]",
         "[2002:c0a8:0001::]",
+        "[64:ff9b:1::a00:1]",
+        "[2001:0:808:808::1]",
+        "[2001:db8::1]",
+        "[3fff::1]",
+        "[100::1]",
+        "[5f00::1]",
+        "[2606:4700::5efe:10.0.0.1]",
         "[::1]:8443",
         "[fe80::1%25eth0]",
         "[::1",
