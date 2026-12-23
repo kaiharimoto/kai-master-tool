@@ -2800,6 +2800,16 @@ const OUTSIDE_TESTS: &str = "../neue-core/tests/companion.rs";
 /// Where the Kotlin lines [`OUTSIDE`] was read from are pinned, and that they are pinned by name.
 const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 
+/// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
+/// as a lane's runner asks.
+const OWN: &[(&str, &str, &str)] = &[
+    ("update/download.rs", "download", "../neue-core/tests/download.rs"),
+    ("update/download.rs", "Wanted", "../neue-core/tests/download.rs"),
+    ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
+    ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
+    ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
+];
+
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
 #[derive(Debug, PartialEq, Eq)]
 struct Offered {
@@ -2981,6 +2991,16 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     for (file, _) in OUTSIDE {
         let kotlin = file.trim_end_matches(".rs");
         assert!(pins.contains(kotlin), "{OUTSIDE_PINS} pins no Kotlin for {kotlin}");
+    }
+    let (own, port): (Vec<_>, Vec<_>) =
+        port.into_iter().partition(|(file, _)| OWN.iter().any(|(named, _, _)| named == file));
+    for one in own {
+        let named: Vec<(&str, &str)> =
+            OWN.iter().filter(|(file, _, _)| *file == one.0).map(|(file, path, _)| (*file, *path)).collect();
+        let test = OWN.iter().find(|(file, _, _)| *file == one.0).expect("named").2;
+        let asked = fs::read_to_string(here.join(test)).expect("the test of what is Rust's own");
+        let wrong = unasked(&[one], &[], &asked, &named, &[]);
+        assert!(wrong.is_empty(), "\nof {test}:\n{}\n", wrong.join("\n"));
     }
     let wrong = unasked(&port, &users, &runners, NAMED_AS, THROUGH);
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));

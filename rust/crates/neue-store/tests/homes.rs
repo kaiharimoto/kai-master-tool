@@ -257,6 +257,10 @@ fn a_damaged_file_in_a_home_is_said_and_the_rest_is_read() {
     home(dir.path(), schema::VERSION);
     put(dir.path(), "duel/replays/broken.json", b"{\"header\":{");
     put(dir.path(), "ai/predictions.json", b"\0\0\0\0");
+    let read = files::read_all(dir.path(), &["duel"]);
+    assert!(read.kinds.contains_key("ai/predictions.json"), "{:?}", read.kinds.keys());
+    assert!(!read.kinds.contains_key("duel/replays/*.json"), "a folder passed over is not read");
+    assert!(read.kinds.keys().all(|kind| files::kinds().any(|known| known == *kind)));
     let report = check::check_copy(dir.path()).expect("run");
     assert_eq!(report.lost.len(), 2, "{:?}", report.lost);
     assert_eq!(report.lost[0], "ai/predictions.json: 1 of 1 do not read");
@@ -322,6 +326,7 @@ fn the_first_start_keeps_the_data_as_it_was_and_the_next_keeps_that() {
         let database = home(dir.path(), version);
         let before = everything(dir.path());
         let kept = adopt::keep(dir.path(), "1.3.0", NOW).unwrap_or_else(|why| panic!("version {version}: {why:?}"));
+        assert!(kept.place.starts_with(adopt::KEPT), "{}", kept.place);
         assert_eq!((kept.version, name_in(&kept.held)), (version, "Made up"));
         let copy = dir.path().join(&kept.place).join(check::DATABASE);
         assert_eq!(fs::read(&copy).expect("kept"), before[&database], "byte for byte");
