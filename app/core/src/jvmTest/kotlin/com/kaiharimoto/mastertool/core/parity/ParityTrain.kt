@@ -387,7 +387,8 @@ internal object ParityTrain {
                 val until = s.getOrNull(1)
                 val l = TrainLoop(deck, kit, folder, helper, loader, plan, sizes, confirmed, { ++tick }) { p ->
                     told++
-                    log += "told ${p.phase} ${p.done}/${p.total} ${p.words}${p.event?.let { " " + said(event(it)) } ?: ""}"
+                    val line = "told ${p.phase} ${p.done}/${p.total} ${p.words}${p.event?.let { " " + said(event(it)) } ?: ""}"
+                    synchronized(changed) { log += line }
                     if (until is Int && s[0] == "round" && told == until) halt = true
                 }
                 val stop = { halt || (until is String && folder.read(TrainLoop.STATE)?.let(TrainState::decode)?.phase == until) }
@@ -413,6 +414,7 @@ internal object ParityTrain {
                     // A set of many hands whose hand-written order found nothing, so that a network can pass at all.
                     else -> { folder.write(TrainLoop.GATE, easy(deck, kit, sizes).encode()); null }
                 }
+                if (workers > 1) log = inOrder(log)
                 mapOf(
                     "end" to if (end is TrainLoop.Outcome) listOf(end.kind.name, end.words, end.gate?.let { near(Json.encodeToString(GateRecord.serializer(), it)) }) else end, "log" to log.toList(),
                     "files" to changed.mapValues { (k, t) -> if (t == null) null else if (k == TrainLoop.LADDER && t.startsWith("{\"v")) near(t) else if (t.length > 6_000) listOf(Sha256.hex(t).take(16), t.length) else t },
@@ -420,6 +422,19 @@ internal object ParityTrain {
                 ).also { folder.disk?.let { d -> folder.files.clear(); folder.files.putAll(d) } }
             }
         }
+    }
+
+    /** What several workers tell as each finishes, by its count: they come in no order of their own. */
+    private fun inOrder(log: List<String>): ArrayList<String> {
+        fun phase(line: String) = if (line.startsWith("told ")) line.split(' ')[1] else null
+        val out = ArrayList<String>()
+        for (line in log) {
+            val from = out.indexOfLast { phase(it) == null || phase(it) != phase(line) } + 1
+            val count = { l: String -> l.split(' ')[2].substringBefore('/').toInt() }
+            val at = if (phase(line) == null) out.size else (from..out.size).first { it == out.size || count(out[it]) > count(line) }
+            out.add(at, line)
+        }
+        return out
     }
 
     private val SIZES = TrainSizes(hands = 12, budget = 120, recordsPerMap = 6, recordsPerRound = 20, window = 2, gateHands = 3, gateBudget = 20, exhaustive = 120)
