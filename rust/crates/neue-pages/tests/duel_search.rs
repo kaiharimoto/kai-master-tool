@@ -458,8 +458,7 @@ fn a_choice_goes_with_the_table_it_was_asked_on() {
 fn it_plays_on_under_the_persons_windows() {
     let mut t = seated(7);
     slowly(&mut t);
-    end(&mut t);
-    until(&mut t, "its thinking", |t| t.duel().search.thinking);
+    end_and_look(&mut t);
     t.key("slash");
     assert!(t.duel().spot.open.is_some());
     until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
