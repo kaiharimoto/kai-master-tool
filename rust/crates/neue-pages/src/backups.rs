@@ -1,0 +1,515 @@
+//! Backups (`backup/BackupCenter.kt`): made by themselves the first time a new version opens over somebody's work, before it
+//! changes anything, and once a week; by hand; and before a restore. The newest ten are kept in the preview's own folder,
+//! `backups/`, each a `.nmtbackup` the Kotlin app reads too (`docs/formats/NMTBACKUP.md`), written out as one file and
+//! restored from one.
+//!
+//! What a backup holds and how one is put back is [`neue_store::backup`]'s, which checks every member's place before it is
+//! written. Here is when one is made, the list of them, and what is said. Each is made and put back on a thread of its own,
+//! one at a time, on a connection of its own; what it ended with waits for the window's next tick ([`follow`]).
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::UNIX_EPOCH;
+
+use neue_core::backup::{self as rules, BackupManifest};
+use neue_core::kotlin;
+use neue_core::prep::dates;
+use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+use neue_profile::DataRoot;
+use neue_store::backup::{self as store, Made};
+use neue_store::prefs;
+
+use crate::library::{self, civil};
+use crate::menus::Ask;
+use crate::own_art;
+use crate::prep;
+use crate::shell::{After, App, Dialog, Held, Waker};
+use crate::webs::{self, Webs};
+
+/// The folder in the preview's own, and the file in it that says which version last opened it.
+const DIR: &str = "backups";
+const MARKER: &str = "backups/last-version.txt";
+/// How many are kept (`Backups.toDelete`'s `keep`).
+const KEPT: usize = 10;
+/// Its kind to the system (`deliverFile`).
+const BACKING_UP: &str = "Backing up";
+const RESTORING: &str = "Restoring";
+const NOT_MADE: &str = "The backup could not be made";
+
+/// The dialog's own names.
+const CANCEL: &str = "restore:cancel";
+const FROM_FILE: &str = "restore:file";
+const ONE: &str = "restore:";
+
+/// One in the folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// Its file's name.
+    pub file: String,
+    /// What it says of itself.
+    pub manifest: BackupManifest,
+}
+
+/// What a thread did.
+enum Told {
+    /// What it is doing now, or nothing.
+    Working(Option<&'static str>),
+    /// The folder holds others than it did.
+    Changed,
+    /// Said.
+    Note(String),
+    /// One made to be kept elsewhere.
+    Exported(String, Vec<u8>),
+    /// A backup's work put back, and what to say once the app reads it.
+    Restored(String),
+}
+
+/// `BackupCenter`.
+pub struct Backups {
+    /// The backups, newest first.
+    kept: Vec<Entry>,
+    /// What each file said of itself while its size and its time are what they were.
+    known: HashMap<String, (u64, u128, Option<BackupManifest>)>,
+    working: Option<&'static str>,
+    told: (Sender<Told>, Receiver<Told>),
+    /// One at a time.
+    turn: Arc<Mutex<()>>,
+    clock: fn() -> i64,
+    /// Whether what is asked for is done before it returns: a test's.
+    at_once: bool,
+}
+
+impl Held for Backups {
+    fn make(app: &App) -> Self {
+        let mut made = Backups {
+            kept: Vec::new(),
+            known: HashMap::new(),
+            working: None,
+            told: channel(),
+            turn: Arc::default(),
+            clock: library::now,
+            at_once: false,
+        };
+        made.read(app);
+        made
+    }
+}
+
+/// What a thread needs of the app.
+struct Work {
+    root: DataRoot,
+    version: String,
+    device: String,
+    zone: fn(i64) -> i64,
+    clock: fn() -> i64,
+    tell: Sender<Told>,
+    waker: Waker,
+}
+
+impl Backups {
+    /// The folder read again.
+    fn read(&mut self, app: &App) {
+        let Some(root) = &app.folder else { return };
+        self.kept = files(root).into_iter().map(|file| self.entry(root, file)).collect();
+    }
+
+    /// One, read only when its file is another than it was; one that does not read is known by its name and its time.
+    fn entry(&mut self, root: &DataRoot, file: String) -> Entry {
+        let opened = root.file_path(&format!("{DIR}/{file}")).ok().and_then(|path| File::open(path).ok());
+        let stat = opened.as_ref().and_then(|file| file.metadata().ok());
+        let modified = stat.as_ref().and_then(|stat| stat.modified().ok());
+        let modified = modified.and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map_or(0, |since| since.as_millis());
+        let length = stat.map_or(0, |stat| stat.len());
+        let known = self.known.get(&file).filter(|(l, m, _)| (*l, *m) == (length, modified));
+        let manifest = match known {
+            Some((_, _, manifest)) => manifest.clone(),
+            None => {
+                let read = opened.and_then(store::manifest_in);
+                self.known.insert(file.clone(), (length, modified, read.clone()));
+                read
+            }
+        };
+        let manifest = manifest.unwrap_or_else(|| named(&file, i64::try_from(modified).unwrap_or(0)));
+        Entry { file, manifest }
+    }
+
+    /// The backups, newest first.
+    pub fn kept(&self) -> &[Entry] {
+        &self.kept
+    }
+
+    /// `does`, on a thread of its own, once whatever is being done is done.
+    fn start(&mut self, app: &App, does: impl FnOnce(&Work) + Send + 'static) {
+        let Some(root) = app.folder.clone() else { return };
+        let work = Work {
+            root,
+            version: app.version.clone(),
+            device: app.device.clone(),
+            zone: app.zone,
+            clock: self.clock,
+            tell: self.told.0.clone(),
+            waker: app.waker.clone(),
+        };
+        let turn = Arc::clone(&self.turn);
+        let run = move || {
+            let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+            does(&work);
+            work.waker.wake();
+        };
+        if self.at_once {
+            run();
+        } else if let Err(why) = thread::Builder::new().name("backups".into()).spawn(run) {
+            self.working = None;
+            let _ = self.told.0.send(Told::Note(format!("{NOT_MADE}: {why}")));
+        }
+    }
+}
+
+/// The backups in `root`, by name, the newest first.
+fn files(root: &DataRoot) -> Vec<String> {
+    let mut files: Vec<String> = root.list(DIR).unwrap_or_default().into_iter().filter(|name| is_one(name)).collect();
+    files.sort_by(|a, b| kotlin::compare(b, a));
+    files
+}
+
+/// Whether a file of this name is a backup (`extension == Backups.EXTENSION`).
+fn is_one(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, kind)| kind == rules::EXTENSION)
+}
+
+/// What a backup that does not read is taken for: made when its file was, for the reason in its name.
+fn named(file: &str, at: i64) -> BackupManifest {
+    let name = file.rsplit_once('.').map_or(file, |(name, _)| name);
+    let reason = name.split_once(' ').map_or(name, |(_, reason)| reason);
+    BackupManifest { reason: reason.to_string(), ..BackupManifest { at, ..bare() } }
+}
+
+/// A manifest that says nothing (`BackupManifest()`).
+fn bare() -> BackupManifest {
+    neue_core::kotlinx::constant("{}")
+}
+
+/// `yyyy-MM-dd HHmm`, `ahead` milliseconds ahead of UTC.
+fn stamp(at: i64, ahead: i64) -> String {
+    let here = at + ahead;
+    let (year, month, day) = civil(here.div_euclid(86_400_000));
+    let minutes = here.rem_euclid(86_400_000) / 60_000;
+    format!("{year:04}-{month:02}-{day:02} {:02}{:02}", minutes / 60, minutes % 60)
+}
+
+/// When a backup was made, as the app writes a moment (`BackupCenter.date`).
+fn date(at: i64, zone: fn(i64) -> i64, now: i64) -> String {
+    dates::short(at, i32::try_from(zone(at) / 60_000).unwrap_or(0), now)
+}
+
+impl Work {
+    fn say(&self, told: Told) {
+        // The app may have closed; then there is no one to tell.
+        let _ = self.tell.send(told);
+    }
+
+    /// `write(reason)`: one made and put in the folder, the oldest let go past ten. Its name.
+    fn write(&self, reason: &str) -> Result<String, String> {
+        self.say(Told::Working(Some(BACKING_UP)));
+        let made = self.made(reason);
+        self.say(Told::Working(None));
+        self.say(Told::Changed);
+        made
+    }
+
+    fn made(&self, reason: &str) -> Result<String, String> {
+        let at = (self.clock)();
+        let connection = neue_store::open(&self.root).map_err(|why| why.to_string())?;
+        let made = Made { version: &self.version, reason, device: &self.device, at };
+        let bytes = store::write(&connection, &self.root, &made).map_err(|why| format!("{why:?}"))?;
+        let name = rules::file_name(&stamp(at, (self.zone)(at)), reason);
+        let wrote = self.root.create_dir(DIR).and_then(|()| self.root.write(&format!("{DIR}/{name}"), &bytes));
+        wrote.map_err(|why| why.to_string())?;
+        let all: Vec<String> = files(&self.root);
+        for old in rules::to_delete(&all, KEPT) {
+            let _ = self.root.remove_file(&format!("{DIR}/{old}"));
+        }
+        Ok(name)
+    }
+
+    /// `onOpen()`: one first, when this is a new version over somebody's work or a week has passed; then which version it is.
+    fn opened(&self) {
+        let last = self.root.read(MARKER).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+        let last = last.as_deref().map(kotlin::trim).filter(|last| !kotlin::is_blank(last)).map(str::to_string);
+        let decks = neue_store::open(&self.root).ok().and_then(|library| neue_store::decks::has_any(&library).ok());
+        let has_data = decks == Some(true) || self.root.read("ai/MEMORY.md").is_ok();
+        let newest = files(&self.root).into_iter().next();
+        let last_at = newest.map(|file| Backups::bare_entry(&self.root, file).manifest.at);
+        let due = rules::due(last.as_deref(), &self.version, last_at, (self.clock)(), has_data);
+        if let Some(reason) = due {
+            let _ = self.write(&reason);
+        }
+        let _ = self.root.create_dir(DIR).and_then(|()| self.root.write(MARKER, self.version.as_bytes()));
+    }
+
+    /// `restore(bytes)`: everything `bytes` hold put back, after a backup of how things are now.
+    fn restore(&self, bytes: &[u8]) {
+        self.say(Told::Working(Some(RESTORING)));
+        let done = self.put_back(bytes);
+        self.say(match done {
+            Ok(said) => Told::Restored(said),
+            Err(said) => Told::Note(said),
+        });
+        self.say(Told::Working(None));
+        self.say(Told::Changed);
+    }
+
+    fn put_back(&self, bytes: &[u8]) -> Result<String, String> {
+        let failed = |why: String| format!("The backup could not be restored: {why}");
+        let backup = store::read(bytes).map_err(|why| match why {
+            store::ReadError::NotABackup => "That file is not a Neue Master Tool backup".to_string(),
+            store::ReadError::Zip(why) => failed(why),
+        })?;
+        // Without one of how things are, nothing is put over them.
+        self.write("Before restoring").map_err(failed)?;
+        self.say(Told::Working(Some(RESTORING)));
+        let connection = neue_store::open(&self.root).map_err(|why| failed(why.to_string()))?;
+        let now = (self.clock)();
+        let done = store::restore(&connection, &self.root, &backup, now).map_err(|why| failed(format!("{why:?}")))?;
+        let made = date(backup.manifest.at, self.zone, now);
+        Ok(format!("Restored {} decks from {made}", done.decks))
+    }
+}
+
+impl Backups {
+    /// One read by itself.
+    fn bare_entry(root: &DataRoot, file: String) -> Entry {
+        let opened = root.file_path(&format!("{DIR}/{file}")).ok().and_then(|path| File::open(path).ok());
+        let at = opened.as_ref().and_then(|file| file.metadata().ok()?.modified().ok());
+        let at = at.and_then(|at| at.duration_since(UNIX_EPOCH).ok());
+        let at = at.map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0));
+        let manifest = opened.and_then(store::manifest_in).unwrap_or_else(|| named(&file, at));
+        Entry { file, manifest }
+    }
+}
+
+// ---- what is asked of them -------------------------------------------------------------------------------------------
+
+/// What is being done to them, to be said in the place of what does it.
+pub fn working(app: &App) -> Option<&'static str> {
+    app.held::<Backups>().and_then(|backups| backups.working)
+}
+
+/// The setting's own words: the last one and why it was made, and when they are made.
+pub fn help(app: &App) -> String {
+    let last = app.held::<Backups>().and_then(|backups| Some((backups.kept.first()?, (backups.clock)())));
+    let last = last.map_or_else(
+        || "None yet. ".to_string(),
+        |(last, now)| {
+            let made = date(last.manifest.at, app.zone, now);
+            format!("Last: {made} \u{b7} {}. ", kotlin::lowercase(&last.manifest.reason))
+        },
+    );
+    format!(
+        "{last}One is made by itself the first time a new version opens, before it changes anything, and once a week; the \
+         last ten are kept. Each holds your decks, webs, Prep, settings, Ai's notes and your own pictures."
+    )
+}
+
+/// The folder read again, for a page that shows it.
+pub fn reread(app: &mut App) {
+    app.with(|backups: &mut Backups, app| backups.read(app));
+}
+
+/// What the app holds that is not written yet, written before it is read for a backup.
+fn settle(app: &mut App) {
+    prep::keep(app);
+    let Some(library) = &app.library else { return };
+    // One that is not written over because this build cannot read it whole goes into the backup as it is stored.
+    let _ = prefs::save_neue_ui(library, app.settings());
+    let _ = prefs::save_classic_choices(library, app.builder.format, app.builder.prefs.search_effects);
+}
+
+/// Begins `does`, said to be `doing` from now on. A scene keeps nothing, and says so.
+fn begin(app: &mut App, doing: Option<&'static str>, does: impl FnOnce(&Work) + Send + 'static) {
+    if app.folder.is_none() {
+        app.note("This window keeps nothing, so there is nothing to back up");
+        return;
+    }
+    settle(app);
+    app.with(|backups: &mut Backups, app| {
+        backups.working = doing;
+        backups.start(app, does);
+    });
+    follow(app);
+}
+
+/// As the app opens (`onOpen`): called once its version is known, for the preview's own library.
+pub fn opened(app: &mut App) {
+    if app.folder.is_some() {
+        begin(app, None, Work::opened);
+    }
+}
+
+/// `backUpNow()`.
+pub fn back_up(app: &mut App) {
+    begin(app, Some(BACKING_UP), |work| {
+        let made = work.write("By hand");
+        work.say(Told::Note(if made.is_ok() { "Backed up" } else { NOT_MADE }.to_string()));
+    });
+}
+
+/// `export()`: a fresh one, handed to the person to keep elsewhere.
+pub fn export(app: &mut App) {
+    begin(app, Some(BACKING_UP), |work| {
+        let read = |name: String| {
+            let bytes = work.root.read(&format!("{DIR}/{name}")).map_err(|why| why.to_string())?;
+            Ok::<_, String>((name, bytes))
+        };
+        work.say(match work.write("Export").and_then(read) {
+            Ok((name, bytes)) => Told::Exported(name, bytes),
+            Err(_) => Told::Note(NOT_MADE.to_string()),
+        });
+    });
+}
+
+/// The backups to restore from, asked for.
+pub fn ask(app: &mut App) {
+    reread(app);
+    app.open_dialog(Restoring);
+}
+
+/// The backup in `bytes`, a file the person chose, put back.
+pub fn restore(app: &mut App, bytes: Vec<u8>) {
+    begin(app, Some(RESTORING), move |work| work.restore(&bytes));
+}
+
+/// The one in the folder called `file` put back.
+fn restore_kept(app: &mut App, file: String) {
+    begin(app, Some(RESTORING), move |work| match work.root.read(&format!("{DIR}/{file}")) {
+        Ok(bytes) => work.restore(&bytes),
+        Err(why) => {
+            work.say(Told::Note(format!("The backup could not be restored: {why}")));
+            work.say(Told::Working(None));
+        }
+    });
+}
+
+/// What the threads did since this was last asked, done to the app and said. Whether there was anything.
+pub fn follow(app: &mut App) -> bool {
+    if app.held::<Backups>().is_none() {
+        return false;
+    }
+    let told: Vec<Told> = app.with(|backups: &mut Backups, _| backups.told.1.try_iter().collect());
+    let any = !told.is_empty();
+    for one in told {
+        match one {
+            Told::Working(doing) => app.with(|backups: &mut Backups, _| backups.working = doing),
+            Told::Changed => reread(app),
+            Told::Note(words) => app.note(words),
+            Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes }),
+            Told::Restored(said) => {
+                read_back(app);
+                app.note(said);
+            }
+        }
+    }
+    any
+}
+
+/// Everything a restore may have changed read from where it is kept.
+fn read_back(app: &mut App) {
+    let Some(library) = &app.library else { return };
+    let (stored, classic) = (prefs::neue_ui(library), prefs::classic_ui(library));
+    if let Ok(stored) = stored {
+        app.adopt_settings(stored.value);
+    }
+    if let Ok(classic) = classic {
+        app.builder.prefs.search_effects = classic.value.search_effects;
+        app.builder.format = classic.value.format;
+    }
+    let selected = app.held::<Webs>().and_then(|webs| webs.selected()).map(|web| web.id.clone());
+    app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
+    if let Some(id) = selected {
+        app.with(|webs: &mut Webs, _| webs.select(&id));
+    }
+    app.with(|prep: &mut prep::Prep, app| *prep = prep::Prep::make(app));
+    webs::reread(app);
+    own_art::reread(app);
+    if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
+        library::load(app, &id);
+    }
+    app.follow_rules();
+}
+
+/// For a test: what is asked for from now on is done before it returns, by `clock`.
+pub fn at_once(app: &mut App, clock: fn() -> i64) {
+    app.with(|backups: &mut Backups, _| (backups.at_once, backups.clock) = (true, clock));
+}
+
+/// The backups to restore from (`BackupsSection`'s dialog).
+struct Restoring;
+
+impl Dialog for Restoring {
+    fn title(&self, _app: &App) -> String {
+        "Restore a backup".into()
+    }
+
+    fn describes(&self, _app: &App) -> Option<String> {
+        Some(
+            "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how \
+             things are now is backed up first."
+                .into(),
+        )
+    }
+
+    fn width(&self) -> f32 {
+        560.0
+    }
+
+    fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
+        let unit = tokens().grid.unit as f32;
+        let backups = app.held::<Backups>()?;
+        if backups.kept.is_empty() {
+            return Some(kit.words("No backups on this device yet.", false, true));
+        }
+        let now = (backups.clock)();
+        let rows = backups.kept.iter().enumerate().map(|(at, entry)| {
+            let made = &entry.manifest;
+            let of = format!("{} \u{b7} {} decks \u{b7} v{}", made.reason, made.decks, made.version);
+            let said = Node::column(0, Bias::START, vec![
+                kit.words(&date(made.at, app.zone, now), true, false),
+                kit.words(kotlin::trim(&of), false, true),
+            ]);
+            let style = ActionStyle { opens: true, ..ActionStyle::default() };
+            let restore = kit.action("Restore", style).pressing(Press::new(format!("{ONE}{at}")));
+            Node::row(kit.px(unit * 3.0), Bias::CENTER, vec![said.weighted(1.0, true), restore])
+                .with(Modifier::Padding(0, kit.px(unit), 0, kit.px(unit)))
+                .with(Modifier::FillMaxWidth)
+        });
+        Some(Node::column(0, Bias::START, rows.collect()).with(Modifier::FillMaxWidth))
+    }
+
+    fn footer(&self, kit: &Kit, _app: &App) -> Vec<Node> {
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        vec![
+            kit.action("Cancel", ActionStyle::default()).pressing(Press::new(CANCEL)),
+            kit.action("From a file", opens).pressing(Press::new(FROM_FILE)),
+        ]
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        match name {
+            CANCEL => {}
+            FROM_FILE => app.asked.push(Ask::ChooseBackup),
+            name => {
+                let at = name.strip_prefix(ONE).and_then(|at| at.parse::<usize>().ok());
+                let file = at.and_then(|at| Some(app.held::<Backups>()?.kept.get(at)?.file.clone()));
+                let Some(file) = file else { return After::Stays };
+                restore_kept(app, file);
+            }
+        }
+        After::Closes
+    }
+}

@@ -312,6 +312,12 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     topics.chain(rows).collect()
 });
 
+/// The names of a topic's rows, in the page's order: what stands under a topic whose part is not in this version yet. A name
+/// that finds a part of another row (Export, of Backups) is none of its own.
+pub fn rows(topic: SettingsTopic) -> impl Iterator<Item = &'static str> {
+    ROWS.iter().filter(move |(of, _, _, anchor)| *of == topic && anchor.is_none()).map(|(_, label, _, _)| *label)
+}
+
 /// `SettingsCatalog.search`: the settings a search finds among the topics `available`, the nearest first and otherwise in
 /// the page's order.
 pub fn search(query: &str, available: impl Fn(SettingsTopic) -> bool) -> Vec<SettingsMatch> {

@@ -121,7 +121,7 @@ fn check(value: &Value) -> Option<PoolCheck> {
     if value.is_null() {
         return None;
     }
-    let (cards, checked_at) = (int(value, "cards"), long(value, "at"));
+    let (cards, checked_at) = (long(value, "cards"), long(value, "at"));
     let owned = |key: &str| maybe(value, key).map(str::to_string);
     Some(match text(value, "is") {
         "current" => PoolCheck::Current { version: owned("version"), cards, checked_at },

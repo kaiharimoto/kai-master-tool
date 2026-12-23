@@ -80,6 +80,16 @@ pub fn read(bytes: &[u8]) -> Result<Backup, ReadError> {
     Ok(Backup { manifest, entries })
 }
 
+/// The manifest of the backup in `file`, found by the zip's own list of its entries, so nothing else of it is read
+/// (`BackupCenter.readManifest`); none for a file that is not one.
+#[must_use]
+pub fn manifest_in(file: impl std::io::Read + std::io::Seek) -> Option<BackupManifest> {
+    let mut archive = zip::ZipArchive::new(file).ok()?;
+    let mut text = String::new();
+    archive.by_name(backup::MANIFEST).ok()?.read_to_string(&mut text).ok()?;
+    backup::manifest(&text)
+}
+
 /// What a restore put back, and what it left, by name.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Restored {
@@ -412,6 +422,8 @@ mod tests {
 
         let bytes = write(&from, &from_root, &made("By hand")).expect("written");
         let backup = read(&bytes).expect("read");
+        assert_eq!(manifest_in(Cursor::new(&bytes)).as_ref(), Some(&backup.manifest), "read alone, the same");
+        assert_eq!(manifest_in(Cursor::new(b"not a zip")), None);
         assert_eq!(backup.manifest.decks, 1);
         assert_eq!(backup.manifest.files, 3, "the replay, the notes and the version");
         assert_eq!(backup.entries().last().map(|(n, _)| n), Some("manifest.json"), "the manifest last");

@@ -964,6 +964,15 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R7.1b, Settings.
+    ("backup.rs", "manifest_in", "the manifest read finds, by itself; the file's own tests hold the two together"),
+    ("data/pool_sync.rs", "checked_at", "pool_line says it, which offline-words asks"),
+    ("operator/unattended.rs", "AT_START_MS", "crash_loop measures by it, which crash-loop asks"),
+    ("settings/settings_catalog.rs", "rows", "the table search reads, which settings-catalogue asks row by row"),
+    ("stored/in_force.rs", "TEXT_SCALES", "sanitised reads it, which the stored settings' lanes ask"),
+    ("update/release_track.rs", "extension", "installer_name says it, which release-track asks"),
+    ("update/release_track.rs", "suffix", "installer_name says it, which release-track asks"),
+    ("update/release_track.rs", "PREVIEW", "the same track as NEUE's by another word, held by the file's own tests"),
     // R6.5a, the crews.
     ("ai/brain/brain_measure.rs", "exam", "read says it, which lab-book asks"),
     ("ai/crew/agent_role.rs", "SCOUT", "a role crew-claims asks whole, by its name"),

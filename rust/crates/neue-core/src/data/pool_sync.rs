@@ -34,7 +34,7 @@ pub enum PoolCheck {
         /// The version here, when it was written down.
         version: Option<String>,
         /// Cards here.
-        cards: i32,
+        cards: i64,
         /// When it was asked.
         checked_at: i64,
     },
@@ -45,14 +45,14 @@ pub enum PoolCheck {
         /// The version there is.
         remote: String,
         /// Cards here.
-        cards: i32,
+        cards: i64,
         /// When it was asked.
         checked_at: i64,
     },
     /// The database did not answer.
     Unreachable {
         /// Cards here.
-        cards: i32,
+        cards: i64,
         /// When it was asked.
         checked_at: i64,
     },
