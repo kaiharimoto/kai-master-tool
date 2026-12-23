@@ -10,9 +10,11 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   be undone. To take the pages without the code, take `docs/usability/` by its path.
 - **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. No
   newcomer has followed either yet. They go out with the rewrite, not before: 1.3.0 does not work this way.
-- **Next:** the phone, counted step by step (only looked over so far); a stranger on the duel with a friend; a newcomer following
-  each guide; then the match between two devices, as its own slice.
-- **Others:** improvement pair B was told what is built here and what is free (points left as designs, the game against the app).
+- **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
+- **Next:** a stranger on the duel with a friend, who is also given the small mends no stranger has seen; a newcomer following each
+  guide. A match between two devices is agreed with the lead as a slice of its own, after the rewrite.
+- **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
+  Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`
   and `-Duser.home` given through `JAVA_TOOL_OPTIONS`. Rust: `neue-preview --scene fixtures/ui/builder`, which needs
   `libxkbcommon-x11-0`.

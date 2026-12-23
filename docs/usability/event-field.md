@@ -44,7 +44,7 @@ be done at all.
 | G | "Decklist due" shows a date in the past, in grey, as its example. It reads as a real date | Slows them |
 | H | Thirteen fields at once, with a page of rules beside them. Nothing says which three matter | Slows them |
 | I | The day's checklist is worded On and Off: "Photo ID. Off." | Small |
-| J | On the phone, "the share no deck of the web stands for, and your match win against it" is cut in the middle | Small |
+| J | On the phone the rounds and the odds stand below the whole form ([the phone](phone.md)) | Slows them |
 
 ## The change
 
