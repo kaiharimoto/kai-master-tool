@@ -5,6 +5,8 @@
 //! Compiling a script is Ai World's, which is not here yet (R7.6): a card whose source has changed since it was compiled is
 //! read as one that does not compile, so nothing plays by an effect it no longer has.
 
+pub(crate) mod coverage;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -17,6 +19,7 @@ use neue_core::duel::effects::fx_library::{self, FOLDER, FxEntry, FxReview, PLAY
 use neue_core::duel::effects::fx_trust::{FxPlayed, FxTrust};
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
+use neue_core::duel::mapper::compare::deck_coverage::DeckCoverage;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
@@ -119,6 +122,8 @@ pub struct Effects {
     pub loaded: bool,
     /// Moves on with every reading.
     pub revision: u32,
+    /// The coverage unfolded on the page (`CoverageStrip`'s `shown`), folded again as the deck or the library changes.
+    pub(crate) unfolded: Option<DeckCoverage>,
     /// Why the library could not be read.
     pub problem: Option<String>,
     reading: Option<Work<Shelf>>,

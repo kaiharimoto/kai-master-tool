@@ -909,3 +909,14 @@ fn watch(app: &mut App, line: &MapLine, opened: &Opened) {
         app.note(format!("The line stopped short: {why}"));
     }
 }
+
+impl Mappers {
+    /// `demoWithout`: every engine card measured here and now, for a scene.
+    pub fn demo_without(&mut self, app: &mut App, deck: &GoldfishDeck, ask: &Ask, hands: i32, budget: i32) {
+        let (kit, _) = kits(app);
+        let set = ablation::Settings { first: self.first, seed: 1, hands, budget, stop: Rc::new(|| false) };
+        let rows = ablation::engine(deck, Copies::One, &ask.read(), &kit, &mut MapCache::default(), &set);
+        let print = deck.fingerprint.clone();
+        self.without = Some(Without { print, first: self.first, ask: ask.name(), rows, hands });
+    }
+}

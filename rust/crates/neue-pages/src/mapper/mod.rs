@@ -202,6 +202,8 @@ pub struct Mappers {
     pub inspecting: bool,
     /// The starter row chosen, by its cards.
     pub starter: Option<Vec<i32>>,
+    /// The name being given to the query, while it is.
+    pub naming: Option<String>,
     /// Hands a run deals, as typed; none for the device's own number.
     pub hands_text: Option<String>,
     /// The seed, as typed.
@@ -265,6 +267,7 @@ impl Held for Mappers {
             only: None,
             inspecting: false,
             starter: None,
+            naming: None,
             hands_text: None,
             seed_text: "1".to_string(),
             said: None,
@@ -443,7 +446,7 @@ impl Mappers {
         self.only = None;
         self.stress_set = None;
         self.stress_starter = None;
-        self.stressed.clear();
+        self.stressed = HashMap::new();
         self.reading = None;
         self.revision += 1;
     }
@@ -637,8 +640,7 @@ impl Mappers {
 
     /// The query changed by hand: nobody's preset any more.
     fn asked(&mut self, change: impl FnOnce(&mut BoardPreset)) {
-        self.query.id.clear();
-        self.query.name.clear();
+        (self.query.id, self.query.name) = (String::new(), String::new());
         change(&mut self.query);
     }
 
@@ -667,7 +669,7 @@ impl Mappers {
         self.asked(|q| {
             q.weights = p.weights.clone();
             q.by = board_query::PERSON.to_string();
-            q.why.clear();
+            q.why = String::new();
         });
     }
 

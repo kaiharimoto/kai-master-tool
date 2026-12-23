@@ -7,8 +7,11 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
   by `mapper::decode_run`, the starter table by `mapper_files::decode_starters`, the presets by `mapper_files::decode_presets`
   and the suite by `stress_suite::decode`: what `xtask/src/stores.txt` is to name once its list is on the lead's branch. A kept
   line made again (lane `mapper-replay`). The holder, `neue-pages/src/mapper/`: every run of `Mappers.kt` on a thread of its own.
-- **Next.** The page (`MapperPage.kt`), then the other tabs, the effects, the goldfish and training.
-- **Checks.** `mapper_runs` for the holder; both lanes with their wrong ports; coverage and stale.
+- **The page**, `neue-pages/src/pages/mapper/`: the library at its densities and as a map, the weights, the board and the
+  starters, held to 14 of the studio's pictures (`fixtures/ui/mapper/`, whose `effects/` are the studio's own scripts compiled).
+- **Next.** Stress, puzzles, comparing, the ratios and series; then teaching a line, the effects, the goldfish and training.
+  Until each comes, its tab or its press says it is not here yet.
+- **Checks.** `mapper_runs` for the holder, `mapper` and `mapper_shots` for the page; both lanes with their wrong ports; coverage and stale.
 - **Decisions.** A library that changed on disk while a run went on is put together with the run's, and one that stopped
   reading is left; presets and sets are not kept over a file that does not read. Playing every line again can be stopped,
   which Kotlin's cannot. The card pool is shared with the threads that search, no longer copied, and an effects kit reads a card

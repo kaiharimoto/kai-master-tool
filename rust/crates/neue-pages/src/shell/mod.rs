@@ -33,7 +33,7 @@ use neue_kit::tokens::tokens;
 
 pub use ambient::Ambient;
 pub(crate) use app::not_here;
-pub use app::{App, Held, Work};
+pub use app::{App, Held, Tapped, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
@@ -406,6 +406,7 @@ mod tests {
                 PageId::Prep,
                 PageId::Shootout,
                 PageId::Duel,
+                PageId::Mapper,
                 PageId::Settings,
             ]
             .contains(&page);

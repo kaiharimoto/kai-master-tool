@@ -325,10 +325,14 @@ impl Shot {
             Some("shootout") => Some(PageId::Shootout),
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
+            Some("mapper") => Some(PageId::Mapper),
             _ => None,
         };
         if self.says("shootout", "demo") {
             self.judged(&mut framed.app);
+        }
+        if self.says("mapper", "demo") {
+            super::mapper::demo(&mut framed.app, self);
         }
         if let Some(page) = page {
             framed.app.go(page, None);

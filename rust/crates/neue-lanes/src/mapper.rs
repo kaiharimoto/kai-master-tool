@@ -39,6 +39,7 @@ use neue_core::duel::mapper::mapper::{self, MapperRun, MapperSetup, RunPart};
 use neue_core::duel::mapper::mapper_lines;
 use neue_core::duel::mapper::mapper_report;
 use neue_core::duel::mapper::mapper_view::{self, Density, Moment, Order};
+use neue_core::duel::mapper::mapper_words;
 use neue_core::duel::mapper::puzzle::board_goal::{self, BoardGoal};
 use neue_core::duel::mapper::puzzle::map_puzzle::{self, MapPuzzle};
 use neue_core::duel::mapper::puzzle::puzzle_solve;
@@ -1967,8 +1968,7 @@ fn moment_case() -> Value {
         .iter()
         .flat_map(|n| [true, false].map(|p| density_name(mapper_view::auto_density(*n, p))))
         .collect();
-    let orders: Vec<String> =
-        [Order::Asked, Order::Often, Order::Shortest].iter().map(|o| format!("{}:{}", o.words(), o.help())).collect();
+    let orders: Vec<String> = Order::ENTRIES.iter().map(|o| format!("{}:{}", o.words(), o.help())).collect();
     let heads = [
         "interruptions".to_string(),
         "negates".to_string(),
@@ -2017,6 +2017,10 @@ fn moment_case() -> Value {
         "autoOverview": mapper_view::AUTO_OVERVIEW,
         "orders": orders,
         "labels": labels,
+        "shorts": heads
+            .iter()
+            .map(|h| format!("{}|{}", mapper_words::short(h, None), mapper_words::short(h, Some(&name_of))))
+            .collect::<Vec<_>>(),
         "pct": pct,
         "asks": asks,
         "askOf": tried.iter().map(|t| mapper_view::ask_of(t).map_or("-".to_string(), |p| p.id)).collect::<Vec<_>>(),

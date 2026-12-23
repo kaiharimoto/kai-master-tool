@@ -55,6 +55,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressDeal
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperLines
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperReport
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperView
+import com.kaiharimoto.mastertool.core.duel.mapper.MapperWords
 import com.kaiharimoto.mastertool.core.duel.mapper.StarterRun
 import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.BoardGoal
 import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.BoardGoals
@@ -1689,6 +1690,7 @@ internal object ParityMapper {
             put("autoOverview", MapperView.AUTO_OVERVIEW)
             put("orders", strs(MapperView.Order.entries.map { "${it.words}:${it.help}" }))
             put("labels", strs(listOf("interruptions", "negates", "removal", "bodies", "set", "hand", "gy", "banished", "handInterruptions", "through:${FxRef.WARD}+${FxRef.VEIL}", "through:x", "other").flatMap { h -> listOf(0, 1, 2).map { n -> MapperView.unit(h, n, ::nameOf) + "|" + MapperView.label(h, n) } }))
+            put("shorts", strs(listOf("interruptions", "negates", "removal", "bodies", "set", "hand", "gy", "banished", "handInterruptions", "through:${FxRef.WARD}+${FxRef.VEIL}", "through:x", "other").map { h -> MapperWords.short(h) + "|" + MapperWords.short(h, ::nameOf) }))
             put("pct", strs(listOf(0.0, 0.0004, 0.05, 0.0999, 0.1, 0.287, 1.0).map { MapperView.pct(it) + "|" + MapperView.often(it) }))
             put("asks", strs(MapperView.ASKS.map { "${it.id}:${it.name}:${it.weights.entries.joinToString(",") { e -> "${e.key}=${hex(e.value)}" }}" }))
             put("askOf", strs(listOf(mapOf("interruptions" to 1.0), mapOf("interruptions" to 1.0, "hand" to 1.0), mapOf("hand" to 1.0, "interruptions" to 1.0, "gy" to 0.0), mapOf("interruptions" to 2.0)).map { MapperView.askOf(it)?.id ?: "-" }))

@@ -1,0 +1,16 @@
+[
+  {"name": "library", "args": ["--page=mapper", "--mapper=demo"]},
+  {"name": "rows", "args": ["--page=mapper", "--mapper=demo", "--mapper-show=rows"]},
+  {"name": "cards-dark", "args": ["--page=mapper", "--mapper=demo", "--mapper-show=cards", "--theme=ink"]},
+  {"name": "map", "args": ["--page=mapper", "--mapper=demo", "--mapper-show=map", "--mapper-select=9"]},
+  {"name": "tuned", "args": ["--page=mapper", "--mapper=demo", "--mapper-tune=true", "--mapper-weights=negates:2,hand:-1", "--mapper-select=none", "--mapper-order=often"]},
+  {"name": "shortest-material", "args": ["--page=mapper", "--mapper=demo", "--mapper-order=shortest", "--look=material", "--material-motion=false", "--mapper-select=3"]},
+  {"name": "first-run", "args": ["--page=mapper", "--mapper=demo", "--mapper-moment=first"]},
+  {"name": "uncounted", "args": ["--page=mapper", "--mapper=demo", "--mapper-moment=uncounted", "--mapper-select=none"]},
+  {"name": "starters", "args": ["--page=mapper", "--mapper=demo", "--mapper-tab=starters", "--mapper-without=true"]},
+  {"name": "starters-dark", "args": ["--page=mapper", "--mapper=demo", "--mapper-tab=starters", "--theme=ink"]},
+  {"name": "library-phone", "args": ["--page=mapper", "--mapper=demo", "--mapper-select=none", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "cards-phone", "args": ["--page=mapper", "--mapper=demo", "--mapper-show=cards", "--mapper-select=none", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "starters-phone", "args": ["--page=mapper", "--mapper=demo", "--mapper-tab=starters", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "first-run-phone", "args": ["--page=mapper", "--mapper=demo", "--mapper-moment=first", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+]

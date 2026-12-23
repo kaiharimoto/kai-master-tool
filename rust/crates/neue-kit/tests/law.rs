@@ -89,6 +89,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/pages/duel/marks.rs", &["no boxes or lines"]),
     // A replay's timeline and the misplays by month (`ReplayCharts.kt`, content): ticks, marks and bars in ink and quiet.
     ("../neue-pages/src/pages/duel/charts.rs", &["no boxes or lines"]),
+    // The Mapper's charts (`MapperCharts.kt`, content): the map's squares and the training's curves, in ink.
+    ("../neue-pages/src/pages/mapper/charts.rs", &["no boxes or lines"]),
     // The triangle cursor (`NeueCursor.kt`'s `CursorLayer`, NEUE-UI §8): the pointer's triangle, paper edged in ink, drawn
     // where the platform cannot show it as its own pointer.
     ("../neue-pages/src/cursor.rs", &["no boxes or lines"]),

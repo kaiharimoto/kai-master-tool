@@ -7,6 +7,7 @@ mod builder;
 mod decks;
 pub mod duel;
 mod format;
+mod mapper;
 mod prep;
 mod settings;
 mod shootout;
@@ -39,7 +40,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::<shootout::Shootout>::default(),
         //
-        Box::new(Unported(PageId::Mapper)),
+        Box::<mapper::Mapper>::default(),
         //
         Box::<settings::Settings>::default(),
     ]

@@ -63,6 +63,17 @@ pub(crate) fn not_here(what: &str) -> String {
     format!("{what} is not in this version yet. The app you have now has it.")
 }
 
+/// A press from its going down to its coming up, on the clock the inputs are on.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Tapped {
+    /// When it went down.
+    pub down: i64,
+    /// When it came up.
+    pub up: i64,
+    /// Where it went down, in pixels.
+    pub at: (f32, f32),
+}
+
 /// The app as every page sees it. Drawing reads it; a page's hands change it.
 #[allow(clippy::struct_excessive_bools)] // What the window can do and is doing, each read alone.
 pub struct App {
@@ -110,6 +121,8 @@ pub struct App {
     pub scrolls: HashMap<String, f32>,
     /// What only the window can answer, for it to take.
     pub asked: Vec<Ask>,
+    /// The last press that chose something: when it went down and came up, and where.
+    pub tapped: Tapped,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
@@ -160,6 +173,7 @@ impl App {
             notes: Notes::default(),
             scrolls: HashMap::new(),
             asked: Vec::new(),
+            tapped: Tapped::default(),
             ambient: Ambient::default(),
             waker: Waker::default(),
             dialogs: Vec::new(),
