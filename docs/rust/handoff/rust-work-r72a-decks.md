@@ -16,12 +16,21 @@ All that the lead and reviewer A sent is mended, each with a test; the last word
   go of when the reader closes, as Kotlin's scope is. The copy holds the frame 13 to 24 ms with a pool of 13,500 cards (reviewer A).
 - A file or page first waits for the pictures it draws (`faces.need`, asked for by `Host::ask_pictures`), and a card nobody has a
   picture of is drawn without. They are the small renders: Kotlin's full originals come with the art library's slice.
-- Pictures: 71 shots in `fixtures/ui/reader/shots.json`, none drawn by Kotlin yet: that needs the Android SDK
-  and its licence accepted, which this session was refused, so the lead's machine draws them. The studio's new flags (`--book-sample=<path>`,
-  `--reader-suggest=<path>`, `--reader-marks=<path>`) were not compiled here. Those with `--mouse` press where Rust lays things.
+- Pictures: 71 shots in `fixtures/ui/reader/shots.json`. The lead drew Kotlin's 68 (`68404a71e`), and `tests/reader_shots.rs`
+  lays each beside ours, every word and the whole window. Three stay undrawn (`at-lookup`, `at-term`, `at-checklist`), for
+  Kotlin's refusal of a lookup names a printed card there. Set aside: the ground under the note in `cover-material`, by a few
+  steps of 255; on a phone, the words of the builder the reader covers (R7.11).
+- What the pictures found is mended, a commit each: the glossary's signs were off, so no Summon was marked; the page moved as Edit
+  was pressed; a picture's words stood a pixel off; names a screen reader hears; fields' heights; lines of words at their tops.
 
 **Owed to other slices.** Anything that asks a model; Present ("Make a deck profile"); Your site; sync's status and recovered
 copies; and on a phone the four saves' question whether the desk is writing the guide (`swarmWritesOnDesk`: the text, the key
 line, the home and Mark reviewed), which needs the remote's holder.
 
 **Left as Kotlin has it.** Slides carry a campaign's own chapter (B165); striking out a chapter needs a reason, a block none.
+A card set face down shows its front in the reader, for Kotlin measures its back within the cut it is drawn through
+(`DrawingView.kt`, `Tile`); the PDF and the page show the back.
+
+**Reviewed: R7.8a, Chessy's logic** (024b462cc, read again to 13a10ad6e). No fault found. Of 9,272 mistakes planted 8,592 were
+noticed, 661 were not and 19 were never reached; the ten gaps worth a case went to its builder. Not looked at: the drawing, and
+what came after 13a10ad6e.
