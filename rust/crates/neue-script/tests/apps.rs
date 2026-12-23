@@ -658,3 +658,17 @@ fn what_the_store_refuses_it_says_and_a_name_never_leads_out_of_its_folder() {
     store.start_fresh(out);
     assert_eq!(root.files("world/w1/secret").expect("files").len(), 3, "none of it moved");
 }
+
+/// A state is taken from its place only once its copy is written.
+#[test]
+fn a_state_whose_copy_cannot_be_written_stays_where_it_is() {
+    let data = DataRoot::scratch().expect("a folder");
+    let store = AppStore::new(data.root(), "world/w1");
+    store.make(&AppManifest::new("odds"), "function init(){return {};}", 1).expect("made");
+    store.write_state("odds", "{\"v\":1}").expect("kept");
+    // Something that is no file has its name.
+    data.root().create_dir("world/w1/apps/odds/state.prev.json/in").expect("a folder in its way");
+    store.start_fresh("odds");
+    let there = data.root().read("world/w1/apps/odds/state.json").expect("still there");
+    assert_eq!(there, b"{\"v\":1}");
+}

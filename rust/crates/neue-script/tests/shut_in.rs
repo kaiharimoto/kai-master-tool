@@ -208,3 +208,102 @@ fn code_too_long_is_not_run_at_all() {
     let c = failed(JsApp::default().on(&app("probe", &long), "{}", &press(), &host(library())));
     assert!(!c.stopped && c.ms == 0 && !c.error.is_empty());
 }
+
+/// A text as long as asked, which `repeat` would not make.
+const BIG: &str = "function big(t, n) { while (t.length < n) t += t; return t.slice(0, n); }";
+
+/// What a script hands the app is bounded before a byte of it is copied out of the engine: the app's own memory is not.
+#[test]
+fn more_than_the_door_takes_at_once_is_refused_before_it_is_read() {
+    let caught = |make: &str| {
+        let code = format!(
+            "{BIG} var raw = {make}; JSON.stringify = function () {{ return raw; }}; try {{ ygo.card('x'); 'taken' }} catch (e) {{ e.message }}"
+        );
+        let r = bound(&code, Limits::default());
+        assert!(r.ok, "{make}: {}", r.err);
+        r.value.expect("a word")
+    };
+    let long = "ygo: that is more than 48 MB in one call. Hand over less at once.";
+    assert_eq!(caught("big('x', 48 * 1024 * 1024 + 1)"), long);
+    assert_eq!(caught("big('x', 48 * 1024 * 1024)"), "taken", "as much as it takes is no more than it takes");
+    // A letter of three bytes is three.
+    assert_eq!(caught("big('\u{4e16}', 17 * 1024 * 1024)"), long);
+    let many = "ygo: that is more than 2200 thousand parts in one call. Hand over less at once.";
+    assert_eq!(caught("'[' + '0,'.repeat(2200000) + '0]'"), many);
+    assert_eq!(caught("'[' + '0,'.repeat(2199999) + '0]'"), "taken");
+    assert_eq!(caught("'[]['.repeat(1100001)"), many, "a list is one as well as what is in it");
+    assert_eq!(caught("'{}'.repeat(2200001)"), many);
+    // Through the prelude, as a script would: caught like any error of its own.
+    let code = "var l = new Array(5000000).fill(0); try { ygo.show.table({ columns: ['a'], rows: l }) } catch (e) { e.message }";
+    let said = bound(code, Limits::default()).value.expect("a word");
+    assert!(said.contains("Hand over less at once."), "{said}");
+}
+
+/// Two samples of a million, each number written out in full, still go through.
+#[test]
+fn a_sample_as_long_as_the_app_takes_goes_through_the_door() {
+    let code =
+        "var r = ygo.rng(5), a = []; for (var i = 0; i < 1000000; i++) a.push(r.next()); ygo.stats.mean(a) > 0.49";
+    let r = bound(code, Limits::default());
+    assert_eq!((r.err.as_str(), r.value.as_deref()), ("", Some("true")));
+}
+
+/// One text in many places of a value read as data is a copy for each once it is out: the text is counted, not the places.
+#[test]
+fn a_value_read_as_data_holds_so_much_text_and_no_more() {
+    let read = |code: &str| {
+        let r = run(
+            Limits::default(),
+            Script { code: &format!("{BIG} {code}"), name: "test.js", data: true },
+            &host(library()),
+            &Ears::default(),
+        );
+        r.data.map(|d| json::to_text(&d).len()).ok_or(r.err)
+    };
+    let much = "The value holds more than 8 MB of text.";
+    assert_eq!(
+        read("var t = big('x', 8000000), l = []; for (var i = 0; i < 400; i++) l.push(t); ({ l: l })"),
+        Err(much.into())
+    );
+    assert_eq!(
+        read("({ a: big('x', 8 * 1024 * 1024 - 1) })"),
+        Ok(8 * 1024 * 1024 - 1 + 8),
+        "its key is a letter of it"
+    );
+    assert_eq!(read("({ a: big('x', 8 * 1024 * 1024) })"), Err(much.into()));
+    let keys = "var o = {}; o[big('k', 9000000)] = 1; o";
+    assert_eq!(read(keys), Err(much.into()), "a key is text too");
+    // Where something is refused is said with all of its way there, and with nothing of what was read before it.
+    let deep = "({ a: { b: 1 }, c: [[0], { 'd e': [1, 2, function () {}] }] })";
+    let at = "A function at c[1].d e[2]: an effect is built as data, never code. Call the builder, do not pass it.";
+    assert_eq!(read(deep), Err(at.into()));
+    // A long key over many values is not written out for each of them.
+    let began = Instant::now();
+    let wide = "var o = {}, l = []; for (var i = 0; i < 40000; i++) l.push(i); o['k'.repeat(4000000)] = l; o";
+    assert!(read(wide).is_ok());
+    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
+}
+
+/// With nothing left the engine has no room for an error, and throws `null`: by the time it is looked at the room is back.
+#[test]
+fn memory_is_blamed_when_the_script_let_go_of_it_as_it_ended() {
+    let small = Limits { heap_mb: 32, ..Limits::default() };
+    for code in [
+        "function f() { var a = []; for (;;) a.push({}) } f()",
+        "var a = []; for (var i = 0; i < 3000000; i++) a.push(i); a.sort()",
+        "function f() { var a = []; for (;;) a.push('x' + a.length) } f()",
+    ] {
+        assert_eq!(bound(code, small).err, "Stopped: past 32 MB of memory. Keep less at once.", "{code}");
+    }
+}
+
+/// An error may be as long as a script likes; what is said of it may not.
+#[test]
+fn the_words_of_an_error_are_cut() {
+    for code in ["throw big('x', 60000000)", "throw new Error(big('x', 60000000))", "throw big('\u{4e16}', 20000000)"] {
+        let r = bound(&format!("{BIG} {code}"), Limits::default());
+        assert!(r.err.len() < 4_100 && r.err.contains('\u{2026}'), "{code}: {} bytes", r.err.len());
+    }
+    let r = bound("throw 'x'.repeat(3000)", Limits::default());
+    assert_eq!(r.err, "x".repeat(3000), "one of a common length is whole");
+}
