@@ -137,6 +137,9 @@ internal object ParityWorldPages {
             }
             add(case("a free place $i", "free", "boards" to steps(boards.map { listOf(it.x, it.y, it.w, it.h) }), expect = p(WorldCanvas.free(boards))))
         }
+        // A board whose right edge is where the next slot begins leaves it free.
+        val beside = listOf(Board("b", x = 32.0, y = 0.0, w = 520.0, h = 380.0))
+        add(case("a free place beside a board", "free", "boards" to steps(beside.map { listOf(it.x, it.y, it.w, it.h) }), expect = p(WorldCanvas.free(beside))))
         // Boards put in, put again and taken out, past the most a world holds.
         val made = List(90) { if (r.below(6) == 0) listOf("out", "b${r.below(70)}") else listOf("in", "b${r.below(70)}", "n$it") }
         var w = World("w", "Edits")
@@ -154,14 +157,14 @@ internal object ParityWorldPages {
     private val shows = listOf(
         "chart" to """{"type":"bar","title":"By turn","labels":["T1","T2"],"series":[{"name":"Seen","values":[40.5,"63 %"]}],"unit":"%"}""",
         "Plot" to """{"type":"scatter","title":"Runs","x":"starters","yLabel":"odds","series":[{"name":"a","points":[[1,2],{"x":3,"y":4.5,"label":"best"},["5"," 6% ","late"]]},{"name":"b","data":[]}]}""",
-        "chart" to """{"type":"xy","points":[[0,0]]}""", "chart" to """{"type":"scatter","points":[[1]]}""", "chart" to """{"type":"scatter","points":[7]}""", "chart" to """{"type":"scatter","points":[{"x":1}]}""", "chart" to """{"type":"points","series":[]}""",
+        "chart" to """{"type":"scatter","xLabel":"starters","y":"odds","points":[[1,2]]}""", "chart" to """{"type":"xy","points":[[0,0]]}""", "chart" to """{"type":"scatter","points":[[1]]}""", "chart" to """{"type":"scatter","points":[7]}""", "chart" to """{"type":"scatter","points":[{"x":1}]}""", "chart" to """{"type":"points","series":[]}""",
         "chart" to """{"type":"points","series":[4]}""", "chart" to """{"type":"scatter","points":[["NaN",1]]}""", "chart" to """{"type":"scatter","points":[[1,"Infinity"]]}""",
         "chart" to """{"type":"heatmap","title":"Matchups","rows":["a","b"],"columns":["first","second"],"values":[[50,null],["61.5 %","x"]],"unit":"%"}""",
         "chart" to """{"type":"grid","rows":["a"],"cols":["b"],"data":[[1,2]]}""", "chart" to """{"type":"matrix","cols":[]}""", "chart" to """{"type":"heat","rows":["a"]}""", "chart" to """{"type":"heat","rows":["a"],"cols":["b"]}""", "chart" to """{"type":"heat","rows":[],"cols":[],"values":[]}""",
         "chart" to """{"type":"heat","rows":["a"],"cols":["b"],"values":[3]}""", "chart" to """{"type":"histogram","values":[1,2,2,3,"4",9.5],"bins":4,"title":"ATK"}""", "chart" to """{"type":"hist","data":[5,5,5],"bins":"0","name":" "}""",
         "chart" to """{"type":"hist","values":[]}""", "chart" to """{"type":"hist","values":["x"]}""", "chart" to """{"type":"hist"}""", "chart" to """{"type":"hist","values":[-3,4000,1700,2500.25],"name":"cards"}""", "chart" to "bar: 1, 2", "chart" to "[1]", "chart" to """{"type":"pie"}""",
         "graph" to """{"title":"Web","nodes":["a",{"id":"b","label":"Bee","role":"Starters","size":"3","card":true},{"name":"c","weight":99,"card":"true"},"a"," "],"edges":[["a","b","searches"],{"source":"b","target":"c","verb":"makes","weight":2},["a","z"],[" ","a"]]}""",
-        "flow" to """{"links":[["start","end"]]}""", "graph" to """{"nodes":[]}""", "graph" to """{"nodes":[{}]}""", "graph" to """{"nodes":[[]]}""", "graph" to """{"edges":[["a"]]}""", "graph" to """{"edges":[7]}""", "graph" to """{"edges":[{"to":"b"}]}""", "graph" to """{"edges":[{"from":"b"}]}""", "graph" to """{"edges":[[]]}""",
+        "graph" to """{"edges":[["a","b"],["c","d"]]}""", "table" to """{"columns":["A","B","C"],"rows":[[1,2,3]],"cards":[2,"a"]}""", "flow" to """{"links":[["start","end"]]}""", "graph" to """{"nodes":[]}""", "graph" to """{"nodes":[{}]}""", "graph" to """{"nodes":[[]]}""", "graph" to """{"edges":[["a"]]}""", "graph" to """{"edges":[7]}""", "graph" to """{"edges":[{"to":"b"}]}""", "graph" to """{"edges":[{"from":"b"}]}""", "graph" to """{"edges":[[]]}""",
         "table" to """{"title":"Cards","columns":["Card","Copies"],"rows":[["Pond Newt",3],["Reed Otter"],{"Copies":2,"Card":"Marsh Heron"},"alone",[1,2,{"x":1}]],"cards":["card",1,"none",9]}""",
         "table" to """{"data":[{"a":1,"b":null},{"c":[1]}],"cards":true}""", "table" to """{"rows":[]}""", "table" to "{}", "table" to """{"rows":[[1]],"cards":0}""", "table" to """{"columns":["A"],"rows":[],"cardColumns":"a"}""", "table" to """{"columns":["A"],"rows":[],"cards":{"a":1}}""", "table" to """{"columns":["A"],"rows":[],"cards":"true"}""",
         "stat" to """{"value":"63 %","label":"Opens a starter","detail":"of 100,000 seeded hands"}""", "number" to """{"value":7,"title":"Wins"}""", "stat" to """{"label":"none"}""", "stat" to """{"value":"${"9".repeat(40)}","label":"${"x".repeat(200)}","detail":"${"y".repeat(500)}"}""",
@@ -245,12 +248,12 @@ internal object ParityWorldPages {
         add(case("Wilson's intervals", "wilson", "asked" to steps(wilson), expect = words(wilson.map { WorldStats.wilson((it[0] as Number).toInt(), (it[1] as Number).toInt(), (it[2] as Number).toDouble()) })))
         fun held(name: String, op: String, asked: List<List<Any>>, f: (List<Any>) -> Double) =
             add(case(name, op, "asked" to steps(asked), expect = JsonArray(asked.map { near(f(it)) })))
-        val coins = List(50) { listOf(r.below(60), r.below(64) - 2, r.below(101) / 100.0) } + listOf(listOf(3, 0, 0.0), listOf(3, 1, 0.0), listOf(3, 3, 1.0), listOf(3, 2, 1.0), listOf(200, 90, 0.45), listOf(5, 2, -0.5), listOf(5, 5, 1.5))
+        val coins = List(50) { listOf(r.below(60), r.below(64) - 2, r.below(101) / 100.0) } + listOf(listOf(3, 0, 0.0), listOf(3, 1, 0.0), listOf(3, 3, 1.0), listOf(3, 2, 1.0), listOf(200, 90, 0.45), listOf(5, 2, -0.5), listOf(5, 5, 1.5), listOf(5, -2, 0.5), listOf(5, -1, 0.5))
         held("so many of so many", "pmf", coins) { WorldStats.binomPmf((it[0] as Number).toInt(), (it[1] as Number).toInt(), it[2] as Double) }
         held("so many or fewer", "cdf", coins) { WorldStats.binomCdf((it[0] as Number).toInt(), (it[1] as Number).toInt(), it[2] as Double) }
         held("under the bell", "normal", (-40..40).map { listOf(it / 8.0) } + listOf(listOf(-9.0), listOf(12.5))) { WorldStats.normalCdf(it[0] as Double) }
         val square = List(24) { val n = 2 + r.below(5); List(n) { (1 + r.below(40)).toDouble() } to List(n) { (1 + r.below(40)).toDouble() } } +
-            listOf(listOf(1.0) to listOf(1.0), listOf(1.0, 2.0) to listOf(1.0), listOf(1.0, 2.0) to listOf(0.0, 0.0), listOf(5.0, 5.0) to listOf(5.0, 5.0), listOf(4.0, 0.0) to listOf(1.0, 0.0), listOf(900.0, 1.0) to listOf(1.0, 1.0))
+            listOf(listOf(1.0) to listOf(1.0), listOf(1.0, 2.0) to listOf(1.0), listOf(1.0, 2.0) to listOf(0.0, 0.0), listOf(5.0, 5.0) to listOf(5.0, 5.0), listOf(4.0, 0.0) to listOf(1.0, 0.0), listOf(900.0, 1.0) to listOf(1.0, 1.0), listOf(1000.0, 1000.001) to listOf(1000.0, 1000.0))
         square.forEachIndexed { i, (o, e) ->
             val got = runCatching { WorldStats.chiSquare(o, e) }
             add(case("against the expected $i", "chi", "observed" to words(o), "expected" to words(e), expect = got.fold({ JsonArray(listOf(p(it.statistic), p(it.df), near(it.p))) }, { p("refused: ${it.message}") })))
@@ -305,7 +308,7 @@ internal object ParityWorldPages {
     private val manifests = listOf(
         """{"slug":"other-name","name":"Season log","kind":"spreadsheet","glyph":"hologram","monogram":"SL","api":2,"version":7,"size":{"w":800,"h":600},"permissions":["camera"],"by":"ai","created":1,"updated":2}""",
         """{"name":"  \n Hand\u0007 odds\u200b  \nsecond line","description":"How often.\nMore.","kind":" Calculator ","version":0,"size":{"w":0.5,"h":9000}}""",
-        """{"name":7,"kind":null,"description":["x"],"size":"big"}""", """{"slug":"a","name":"${"long ".repeat(20)}","description":"${"words ".repeat(60)}","version":-4}""", "", "not json", "[]", """{"name":"","kind":" "}""",
+        """{"name":7,"kind":null,"description":["x"],"size":"big"}""", """{"slug":"a","name":"${"long ".repeat(20)}","description":"${"words ".repeat(60)}","version":-4}""", """{"slug":"a","name":"Small","size":{"w":-5,"h":0.25}}""", """{"slug":"a","size":{"w":4000.5,"h":9000}}""", "", "not json", "[]", """{"name":"","kind":" "}""",
     )
 
     private fun apps(): List<ParityCase> = buildList {
@@ -445,15 +448,21 @@ internal object ParityWorldPages {
             s("Pond Snare", "When your opponent's monster declares an attack: Target 1 monster your opponent controls; destroy that target, then you can Special Summon 1 \"Pond Newt\" from your hand or Deck.", trap = true),
             s("Quiet Wall", "Negate the Summon of a monster(s), and if you do, destroy it.", race = "Counter", trap = true),
             s("Bell & Candle, the Quiet Pair", "Draw 1 card, then discard 1 \"Bell\" card.", race = "Quick-Play"),
-            m("7 Reed Fish", "This card's name is treated as \"Reed Otter\" while in the hand. You can send 1 Fish monster from your Deck to the GY.", level = 3, atk = 700, def = 100, race = "Fish"),
+            m("7 Reed Fish", "This card's name is treated as \"Reed Otter\" while in the hand. You can send 1 Fish monster from your Deck to the GY. You can add 1 \"Pond Newt\" from your Deck to your hand, or Special Summon 1 \"Pond Newt\" from your GY.", level = 3, atk = 700, def = 100, race = "Fish"),
             s("Marsh Draw", "Draw 2 cards. You cannot Special Summon monsters from the Extra Deck this turn, except Fairy monsters.", race = null),
         )
     }
 
     private val phrases = listOf(
         "1 \"Pond\" monster", "1 Level 4 or lower \"Pond\" monster, except \"Pond Heron\"", "1 Level 1 FIRE monster", "1 \"Marsh\" Tuner", "1 monster that mentions \"Marsh Lantern\"", "1 non-Tuner monster", "2 Level 4 monsters", "1 LIGHT or DARK monster", "1 Fairy or Zombie monster with 1500 or less ATK", "1 monster with 1500 DEF",
-        "1 \"Pond\" Spell/Trap", "1 Continuous Spell", "1 Field Spell Card", "1 Ritual Monster", "1 Rank 4 Xyz Monster", "1 card", "that monster", "1 monster from your Deck", "1 Warrior-Type monster", "1 Level 5 or higher monster", "1 monster with 2000 or more ATK", "1 \"Pond\" or \"Marsh\" card", "any number of cards", "1 Normal Monster", "1 Quick-Play Spell",
+        "1 \"Pond\" Spell/Trap", "1 Continuous Spell", "1 Field Spell Card", "1 Ritual Monster", "1 Rank 4 Xyz Monster", "1 Rank 4 monster", "1 card", "that monster", "1 monster from your Deck", "1 Warrior-Type monster", "1 Level 5 or higher monster", "1 monster with 2000 or more ATK", "1 \"Pond\" or \"Marsh\" card", "any number of cards", "1 Normal Monster", "1 Quick-Play Spell",
         "1 \"Pond\" card, except a Trap", "1 Level 4 or 5 monster", "1 Link-2 monster", "1 Fusion Monster", "1 Effect Monster", "1 Machine monster with 1000 ATK and 500 DEF", "1 Tuner", "1 Counter Trap", "1 purple monster", "", "\"Pond Newt\"", "1 Beast-Warrior monster", "1 Winged Beast monster", "a WATER monster", "1 monster whose Level is 4",
+    )
+
+    /** Locks, the Extra Deck, a clause's mark inside a name, and two names where a material's would be: each as [first] would say it. */
+    private val written = listOf(
+        "You cannot add 1 \"Pond\" monster from your Deck to your hand.", "You can't Special Summon 1 \"Pond\" monster from your Deck.", "Special Summon 1 \"Marsh\" monster from your Extra Deck.",
+        "Add 1 \"Reed: Otter\" from your Deck to your hand. Add 1 \"Reed; Otter\" from your Deck to your hand.", "\"Pond Newt\" or \"Reed Otter\" + 1 Tuner", "\"Pond Newt\" + \"Reed Otter\"",
     )
 
     private fun texts(): List<ParityCase> = buildList {
@@ -461,6 +470,9 @@ internal object ParityWorldPages {
         val said = listOf("\"Pond\"", "Level 4", "or lower", "from your Deck", "from your GY", "to your hand", "add 1", "Special Summon 1", "send 1", "cannot", "except", "Tuner", "non-Tuner", "1+", "2+", "ATK", "DEF", "or more", "or less", ".", ";", ":", "\n", "WATER", "Fairy", "Spell/Trap", "monster", "card", "mentions", "negate", "draw 2 cards", "destroy", "discard", "Set 1", "including")
         fun read(c: Card): JsonElement = words(listOf(CardText.links(c), CardText.materials(c), CardText.roles(c)) + (CardText.links(c).map { it.filter } + CardText.materials(c)).map { f -> "${f.specific} ${f.describe()} ${cards.filter { f.matches(it) }.map { it.name }}" })
         cards.forEach { c -> add(case(c.name, "card", "card" to p(c.name), "text" to p(c.description), expect = read(c))) }
+        val first = cards.first { it.name == "Reed Knight" }
+        written.forEach { t -> add(case("written: $t", "card", "card" to p(first.name), "text" to p(t), expect = read(first.copy(description = t)))) }
+        add(case("clauses with a mark inside a name", "segments", "texts" to words(written), expect = words(written.map { CardText.segments(it) })))
         ParityStir.texts("a card's text", texts, said).forEachIndexed { i, t ->
             val c = cards[(t.length + i) % cards.size]
             add(case("$i as ${c.name}: $t", "card", "card" to p(c.name), "text" to p(t), expect = read(c.copy(description = t))))

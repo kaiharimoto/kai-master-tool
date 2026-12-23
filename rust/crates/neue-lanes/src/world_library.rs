@@ -229,7 +229,7 @@ fn written() -> Vec<Card> {
         monster(
             (
                 "7 Reed Fish",
-                "This card's name is treated as \"Reed Otter\" while in the hand. You can send 1 Fish monster from your Deck to the GY.",
+                "This card's name is treated as \"Reed Otter\" while in the hand. You can send 1 Fish monster from your Deck to the GY. You can add 1 \"Pond Newt\" from your Deck to your hand, or Special Summon 1 \"Pond Newt\" from your GY.",
             ),
             ("Effect Monster", "effect"),
             [Some(3), Some(700), Some(100)],
@@ -357,8 +357,9 @@ fn decks() -> Vec<DeckEntry> {
     let extra = copies(&[("Reed Knight", 1), ("Pond Twins", 2), ("Pond Gate", 2), ("Marsh Colossus", 1)]);
     let mut side = copies(&[("Marsh Rite", 2), ("Quiet Bell", 1), ("7 Reed Fish", 2)]);
     side.push(CardId(UNKNOWN));
-    let mut marsh = copies(&[("Marsh Lantern", 20), ("Marsh Tuner", 21)]);
+    let mut marsh = copies(&[("Marsh Lantern", 19), ("Marsh Tuner", 21)]);
     marsh.extend([CardId(UNKNOWN); 3]);
+    marsh.extend(copies(&[("Marsh Lantern", 1), ("Pond Gate", 1)]));
     let of = |extra: bool| fx_ref::cards().into_iter().filter(move |c| c.is_extra_deck() == extra).map(|c| c.id);
     vec![
         deck("d1", "Pond Study", [main, extra, side]),

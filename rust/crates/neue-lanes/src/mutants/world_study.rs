@@ -195,8 +195,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "world-hands",
         file: MATH,
         from: "*most = n.max(*most)",
-        to: "*most = n",
-        what: "the last need of a union",
+        to: "*most = n.min(*most)",
+        what: "the least need of a union",
     },
     Mutant {
         lane: "world-hands",

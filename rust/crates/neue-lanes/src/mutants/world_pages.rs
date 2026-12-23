@@ -565,8 +565,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "world-text",
         file: TEXT,
         from: "q.matches('\"').count() == 2",
-        to: "false",
-        what: "a material named alone unread",
+        to: "true",
+        what: "two names as one",
     },
     Mutant {
         lane: "world-text",
