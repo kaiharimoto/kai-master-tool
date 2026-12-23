@@ -10,13 +10,14 @@ merged before the rewrite is complete.
 | [Your decks from the builder's bar](../../improve/your-decks.md) | `improve/your-decks` `cce8cf58` | `usability/first-deck` | not yet | one, mended |
 | [One opponent for Siding, Format and Prep](../../improve/one-opponent.md) | `improve/one-opponent` `898b77b2` | `usability/practice` | held up, its last change made | three; the last, on a phone, reached all of eight goals |
 | [A round mended, and what the record asks](../../improve/round-mended.md) | `improve/round-mended` `0608e01b` | `usability/practice` | held up, its change of words made | one, mended |
-| [The pool's filters as an index](../../improve/filters.md) | `improve/filters` `6815884d` | `rust-work/r713` | two rounds, mended | one at a desk, mended |
+| [The pool's filters as an index](../../improve/filters.md) | `improve/filters` `fbb5e0e1` | `rust-work/r713` | held up at 6815884d, and its wish added | one at a desk, mended |
 | [The phone's split view](../../improve/phone-split.md) | `improve/phone-split` `0ed58b28` | `rust-work/r710a-sync` | held up at 0ed58b28 | one |
 | [A title that says it opens](../../improve/title-opens.md), for kai to take or leave | `improve/title-opens` `a7c64ef4` | your decks, one commit | no | no |
 
 **What moves.** No branch moves a parity lane. Each moves compared pictures, named in its page: those tests stay red on it on purpose.
 
-**Ranking of what is left**, by what each would save against its size:
+**Ranking of what is left**, by what each would save against its size. New from the critic: a phone lying down, at 360 dp tall, shows no card of
+the pool at all, filters or none; its words take the room.
 1. **Filters on the split phone**: opening them there should give the dock to the pool. S. Needs the two branches together.
 2. **"Ex" and "Si"** over the deck. S. Seen only where the row is narrow.
 3. **A practice game pressed to mend it**, as a round is. S.
@@ -29,8 +30,8 @@ merged before the rewrite is complete.
 The menus as wide as the window: in Rust every menu stops at 320 (`shell/menu.rs`).
 
 **Next.** The lead asks this session to read, and to start no new redesign while readers are short. Read: the address guard (holds, on the
-desktop), and pair A's four that held up. **Waiting for:** B198 and B199 in Kotlin, which nobody has pushed yet; then critic A's third look at the
-filters. The others have held up, but your decks, which no critic has read.
+desktop), and pair A's four that held up. **Waiting for:** B198 and B199 in Kotlin, which nobody has pushed yet; then critic A on your decks. The
+others have held up.
 
 **Checks.** What was run for each is in its page. On the last commits: one opponent, its own tests, Siding, Format, events, Prep,
 keeping and fingers; a round mended, its own tests, Prep, events, fingers and coverage; clippy clean on both. `webs_shots` was not run
