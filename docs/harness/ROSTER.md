@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | Reviewer A | The pages and the duel: R7.3, R7.5, R7.7, R7.9 to R7.11, R7.13 | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
 | Reviewer B | Ai, the operator, the World, sound, the app's health: R6, R7.6, R7.8, R7.12, R7.14 | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Builder | R7.9a the guide's reader, then R7.14 | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | R7.9a the guide's reader; it ends with that | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
 | Builder | R6.7a (merged), then R6.7b Ai's clients and tools running | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
 | Builder | R7.7c (merged), then R7.11 the builder's last parts, screen readers | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
 | Builder | R7.3e (merged), then R7.5 the Mapper's page | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
@@ -25,11 +25,12 @@
 | Bug hunter | Android, storage and performance, B500 to B599 | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
 | improve-a | Pair A, the builder: Ai, crews, Claude at your desk | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
 | critic-a | Pair A, the critic | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| improve-b | Pair B, the builder: the redesigns, the pages, the phone | `improve/b` | @IB@ |
+| critic-b | Pair B, the critic, and the usability sessions' builds | `improve/b-critic` | starts when R7.9a's builder has finished |
 | Usability | The first hour and the first deck | `usability/first-deck` | session_01Sk61mSjwY55yAL4YcbucGw |
 | Usability | Practising, and an event | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
 | Usability | Writing a guide, and Ai | `usability/guide-ai` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Release | Security and privacy | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | Security and privacy, and the Kotlin app's next patch | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
 | Release | Installs, updates, moving data, slower devices, crash reports | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
-The second improvement pair, on the redesigns, starts when the usability sessions have written the first ones down.
 Ready and waiting for a builder: R7.14, R7.7b, R7.10b, R7.10c.
