@@ -49,6 +49,7 @@ These can lose work, show what should stay hidden, send a key in the clear, or s
 | B11 | A course link whose host hides another one (`https://evil.example%2f.courses.example/`) passes the study's check. Whether a browser would follow it to the wrong site was not checked. | `ai/course/BrowseGuard.kt:43-55` | Open in both |
 | B105 | On a phone lying down, Shootout never shows the hand it asks about, with the deck alone, with two hands to choose from, or against an opponent: the words above and the answers below take the whole height. Two people who had never seen the app gave answers blind, and the app kept them; an answer moves a card's rating. First seen in a picture the studio drew, `fixtures/ui/shootout/trial-lying.png`. | `neue/shootout/ShootoutPage.kt` (`TrialView`, `RateHands`) | Mended in Rust on `usability/first-deck` (`9f70dee6`), waiting for its review; the same is asked for in Kotlin. Until then, turn the phone upright to rate hands |
 | B634 | On World, renaming a file that is not text ruins it: the app reads it as text, writes that under the new name and deletes the original. A picture Python saved is lost, and a file past 16 MB loses its end. | `neue/world/Worlds.kt:425-430` (`rename`) | Open in both. Found by reviewer C in R7.6b, by reading |
+| B643 | A device whose own stored webs, or whose own Prep, do not read (damaged, or written by a newer version) opens with none, and its next sync says so to every other device: the webs are deleted there and Prep is emptied. A deck library that does not read is already set aside; these are not. Found by the release's session and by reviewer B, by reading. | `neue/sync/` (`NeueSyncLocal`), the documents `neue.webs` and `neue.prep` | Open in both; with the release's installs session |
 
 ## Middling
 
@@ -244,6 +245,9 @@ These need odd input, or are only words.
 | B628 | On World, an app of Ai's that is deleted while it still has something to save makes its folder again, with that alone in it. | `neue/world/apps/WorldApps.kt:369`, `:377` | Open in Kotlin. Rust saves nothing for an app that is gone |
 | B630 | With an advisor set, the request to Anthropic names what to fall back on twice. | `neue/ai/AnthropicBackend.kt` | Open in Kotlin |
 | B633 | When the network fails, the app names Anthropic's own address, even where the connection has another one. | `neue/ai/AnthropicBackend.kt` `:180` | Open in Kotlin |
+| B641 | In the guide's reader a card set face down shows its front: the back is squashed into the part of the box it is cut to, and lands outside the cut. The PDF and the web page draw it right. | `neue/ai/reader/DrawingView.kt` (`Tile`, `Drawing.Back`) | Open in Kotlin, which Rust follows until it is mended |
+| B642 | After a Stop, one of Ai's tool calls can be given the answer of an earlier one, where a provider uses the same id twice in one run. | `neue/ai/AiRun.kt` (`ranResults`, emptied only at a run's end) | Open in Kotlin, by reading. Mended in Rust |
+| B644 | A Mapper run whose file is damaged ends the app when its page is opened. | `core/duel/mapper/Mapper.kt:101` (`MapperRun.reaching`) | Open in both; found by reviewer A in R7.5 |
 
 ## In tests, CI and tools
 
