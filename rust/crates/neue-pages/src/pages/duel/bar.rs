@@ -17,6 +17,8 @@ pub(super) const NEW: &str = "duel:bar:new";
 pub(super) const HAND: &str = "duel:bar:hand";
 pub(super) const HAND_BEFORE: &str = "duel:bar:hand:before";
 pub(super) const HAND_AFTER: &str = "duel:bar:hand:after";
+const FIRST_HAND: &str = "This is the first hand";
+const LAST_HAND: &str = "This is the last hand drawn";
 pub(super) const REPLAYS: &str = "duel:bar:replays";
 pub(super) const TABLE: &str = "duel:bar:table";
 pub(super) const SEAT: &str = "duel:bar:seat";
@@ -57,13 +59,16 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
     if alone {
         let tip = Press::new(HAND).tip("Shuffle the deck again and draw five", None);
         row.push(action(kit, "New hand", ActionStyle::default(), tip));
-        // Only once there is one to go to; a phone has them under Table.
+        // Only once there is a second one; then both, each in its place, so that two presses in one place do one thing. A
+        // phone has them under Table.
         let (before, after) = duels.map(Duels::other_hands).unwrap_or_default();
-        if before && !phone {
-            row.push(action(kit, "Previous hand", ActionStyle::default(), Press::new(HAND_BEFORE)));
-        }
-        if after && !phone {
-            row.push(action(kit, "Next hand", ActionStyle::default(), Press::new(HAND_AFTER)));
+        if (before || after) && !phone {
+            for (name, words, there, why) in
+                [(HAND_BEFORE, "Previous hand", before, FIRST_HAND), (HAND_AFTER, "Next hand", after, LAST_HAND)]
+            {
+                let style = ActionStyle { disabled: !there, ..ActionStyle::default() };
+                row.push(action(kit, words, style, Press::new(name).unless(!there, Some(why))));
+            }
         }
         row.extend(duels.and_then(Duels::which_hand).filter(|_| !phone).map(|which| kit.label(&which, true)));
     }
@@ -219,8 +224,10 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
             })
         };
         let (before, after) = duels.other_hands();
-        rows.extend(before.then(|| turn("before", "Previous hand", true)));
-        rows.extend(after.then(|| turn("after", "Next hand", false)));
+        if before || after {
+            rows.push(turn("before", "Previous hand", true).unless(!before, FIRST_HAND));
+            rows.push(turn("after", "Next hand", false).unless(!after, LAST_HAND));
+        }
         rows.push(Row::new("new", "New duel\u{2026}", super::setup::open));
     }
     if !s.solo && !online {

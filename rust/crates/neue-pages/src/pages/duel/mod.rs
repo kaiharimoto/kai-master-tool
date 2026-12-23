@@ -72,7 +72,7 @@ const TABLE: &str = "duel:table";
 const NARROW: f32 = 1500.0;
 /// What the page may be asked to open with.
 const ASK_NEW: &str = "new";
-const ASK_TEST: &str = "test";
+pub(crate) const ASK_TEST: &str = "test";
 const ASK_REPLAYS: &str = "replays";
 
 /// The page: the hands on the table and what it is drawn with. The duel is [`Duels`]'.
@@ -622,7 +622,8 @@ impl Page for Duel {
             Command::new(title, "New duel", |app: &mut App| app.go(PageId::Duel, Some(ASK_NEW.into()))),
             Command::new(title, "Test hand: the builder's deck, one player", |app: &mut App| {
                 app.go(PageId::Duel, Some(ASK_TEST.into()));
-            }),
+            })
+            .also(&["opening hand", "draw", "goldfish", "sample hand"]),
             Command::new(title, "Replays: keep this duel, watch one again", |app: &mut App| {
                 app.go(PageId::Duel, Some(ASK_REPLAYS.into()));
             }),

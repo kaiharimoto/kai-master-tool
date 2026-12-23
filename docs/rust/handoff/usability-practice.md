@@ -61,3 +61,8 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
     and the note at a networked table. Seen by three strangers, in both.
 15. **Rust, on a phone: the Gestures page cannot be read.** Its three columns are kept side by side at 390 dp, so what a gesture does is
     cut to a letter with the gesture's name over it. Not looked at in Kotlin.
+16. **A friend who joins again with the code while still seated is turned away once.** The guest leaves and dials in one press, and
+    the host, which may not have heard of the leaving yet, lets the new connection go (`net.rs`, `guest_arrived`, by the code). The
+    friend reads "The table closed. Join again with the same code", and the second press works. By the same rule a friend whose
+    network died with no goodbye would be kept out until the host notices; not tried. A token that is the seat's own could take
+    the place of the old connection.

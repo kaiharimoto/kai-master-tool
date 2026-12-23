@@ -418,13 +418,21 @@ fn a_guest_whose_app_closed_comes_back_to_its_seat_by_its_token() {
 #[test]
 fn the_code_of_a_game_that_has_ended_says_that_it_has() {
     let (mut host, mut guest, code) = seated();
-    joins(&mut guest, &code);
+    comes_back(&mut host, &mut guest, &code);
     until(&mut [&mut host, &mut guest], "the seat again", |two| two[1].duel().shown().is_some());
     assert!(!guest.note().contains("over"), "a game that goes on is only come back to");
     host.played("concede");
     until(&mut [&mut host, &mut guest], "the end", |two| two[1].state().conceded.is_some());
-    joins(&mut guest, &code);
+    comes_back(&mut host, &mut guest, &code);
     until(&mut [&mut host, &mut guest], "what the table says", |two| two[1].note().contains("this game is over"));
+}
+
+/// The guest leaves, the host hears of it, and the guest joins by the same code.
+fn comes_back(host: &mut Table, guest: &mut Table, code: &str) {
+    guest.click("duel:bar:table");
+    guest.choose("Leave the table");
+    until(&mut [host], "the leaving", |two| two[0].duel().net.status.as_deref().is_some_and(|s| s.contains("left")));
+    joins(guest, code);
 }
 
 /// The app gone with not a word, and another over the same folder.

@@ -1813,3 +1813,26 @@ fn a_date_that_is_none_is_said() {
         assert_eq!(window.mentions("not a date"), said, "{date:?}");
     }
 }
+
+#[test]
+fn on_a_phone_the_rounds_follow_the_players_and_the_odds_the_field() {
+    let window = phone(Tab::Plan);
+    let top = |words: &str| {
+        let said = window.hands.page.readings();
+        said.iter().find(|r| r.value.starts_with(words)).unwrap_or_else(|| panic!("no {words}")).exact[1]
+    };
+    let order = ["Players", "7 rounds of Swiss", "The field", "Your odds at this event", "Everyone else", "Countdown"];
+    let tops = order.map(top);
+    assert!(tops.is_sorted(), "{order:?} at {tops:?}");
+    assert_eq!(window.said().iter().filter(|said| *said == "Your odds at this event").count(), 1);
+}
+
+#[test]
+fn a_finger_on_nothing_lets_a_field_go() {
+    let mut window = phone(Tab::Plan);
+    window.click("prep:in:name");
+    assert!(window.hands.shell.field(&window.hands.app).is_some());
+    let [_, top, _, foot] = window.hands.page.press_at("prep:in:name").expect("the field");
+    window.hands.tap((1075.0, foot + (foot - top) * 0.1));
+    assert!(window.hands.shell.field(&window.hands.app).is_none());
+}
