@@ -1,0 +1,356 @@
+//! This device's side of a sync (`NeueSyncLocal.kt`): everything that is the person's, as items, and what comes put where it
+//! lives. The files are read and written here, on the sync's own thread, through the preview's folder and its wall; what the
+//! window holds is asked of it ([`Window`]).
+//!
+//! What cannot be put anywhere here (a kind of file this app does not know, a deck it does not read) is kept on the
+//! [`Shelf`] and never taken for deleted.
+
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+
+use neue_core::ai::chat::is_seat_text;
+use neue_core::backup::paths;
+use neue_core::sync::sha256;
+use neue_core::sync::sync::{LocalItem, SyncError, SyncLocal};
+use neue_core::sync::synced_deck;
+use neue_profile::DataRoot;
+
+use super::seen::{self, SeenTimes};
+use super::shelf::{Shelf, Shelved};
+use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
+
+/// What the sync's thread asks of the window. Each waits for its answer.
+pub(super) trait Window {
+    fn here(&self) -> Result<Here, SyncError>;
+    fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError>;
+    fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
+    /// The library's mark (`memory.rs`).
+    fn mark(&self) -> Result<String, SyncError>;
+    /// The library marked anew: whether it is still the one marked `was`.
+    fn mark_again(&self, was: &str, next: &str) -> Result<bool, SyncError>;
+}
+
+/// The folders that travel: each one's own, and the name its files go by.
+const FOLDERS: [(&str, &str); 8] = [
+    ("ai", "ai/"),
+    ("custom-art", "art/"),
+    ("present", "present/"),
+    ("duel", "duel/"),
+    ("world", "world/"),
+    ("shootout", "shootout/"),
+    ("deckversions", "deckversions/"),
+    ("effects", "effects/"),
+];
+
+/// Whether `rel`, below `folder`, travels at all, by its name (`snapshot`'s filters).
+#[allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin's `endsWith`: case for case.
+fn travels(folder: &str, rel: &str) -> bool {
+    match folder {
+        "ai" => !paths::ai_private(rel) && !rel.starts_with("courses/"),
+        "present" => paths::take_syncs(rel),
+        "duel" => rel.rsplit('/').next() != Some("current.json"),
+        "world" => paths::world_syncs(rel),
+        "deckversions" => rel.ends_with(".json"),
+        "effects" => paths::fx_syncs(rel),
+        _ => true,
+    }
+}
+
+/// Where the item `path` is kept in this device's folder; none for one that is not a file here, or that this device does not
+/// take.
+fn place(path: &str) -> Option<String> {
+    paths::safe(path)?;
+    let (folder, name) = FOLDERS.iter().find(|(_, name)| path.starts_with(name))?;
+    let rel = &path[name.len()..];
+    (travels(folder, rel) && !rel.ends_with(".tmp")).then(|| format!("{folder}/{rel}"))
+}
+
+/// What came in this sync, by the word its screens go by (`changed`).
+pub(super) type Changed = BTreeSet<String>;
+
+/// This device's side.
+pub(super) struct Items<'a> {
+    pub window: &'a dyn Window,
+    pub root: DataRoot,
+    pub seen: RefCell<SeenTimes>,
+    pub shelf: RefCell<Shelf>,
+    /// The app's version, which could not read what is on the shelf.
+    pub version: String,
+    pub changed: RefCell<Changed>,
+    /// Each item's hash as the sync found it.
+    found: RefCell<HashMap<String, String>>,
+    clock: fn() -> i64,
+}
+
+impl<'a> Items<'a> {
+    /// This device's side, its files in `root`.
+    pub fn new(window: &'a dyn Window, root: &DataRoot, version: &str, clock: fn() -> i64) -> Result<Self, SyncError> {
+        Ok(Self {
+            window,
+            root: root.clone(),
+            seen: RefCell::new(SeenTimes::read(root, clock)),
+            shelf: RefCell::new(Shelf::read(root)?),
+            version: version.to_string(),
+            changed: RefCell::default(),
+            found: RefCell::default(),
+            clock,
+        })
+    }
+
+    fn change(&self, of: impl Into<String>) {
+        self.changed.borrow_mut().insert(of.into());
+    }
+
+    /// The hash of what is at `path` here, as the sync found it or left it.
+    fn was(&self, path: &str) -> Option<String> {
+        self.found.borrow().get(path).cloned()
+    }
+
+    /// Everything here but what the shelf stands for.
+    fn everything(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
+        let here = self.window.here()?;
+        let mut out = HashMap::new();
+        for d in &here.decks {
+            let item = LocalItem::of(window::deck_text(d)?.into_bytes(), d.entry.updated_at);
+            out.insert(synced_deck::path(&d.entry.id), item);
+        }
+        for (id, text, at) in here.webs {
+            out.insert(format!("{WEBS}{id}.json"), LocalItem::of(text.into_bytes(), at));
+        }
+        let mut seen = self.seen.borrow_mut();
+        for (path, text) in [(SETTINGS, here.settings), (FORMAT, here.format), (PREP, here.prep)] {
+            let mut item = LocalItem::of(text.into_bytes(), 0);
+            item.at = seen.at(path, &item.hash);
+            out.insert(path.to_string(), item);
+        }
+        for (folder, name) in FOLDERS {
+            let files = self.root.files(folder).map_err(|why| SyncError::Said(why.to_string()))?;
+            for at in files {
+                let Some(rel) = at.strip_prefix(folder).and_then(|rel| rel.strip_prefix('/')) else { continue };
+                if !travels(folder, rel) || (folder == "ai" && self.seat(&at, rel)) {
+                    continue;
+                }
+                let path = format!("{name}{rel}");
+                let item = if paths::guide_deck(&path).is_some() {
+                    // Neither its time nor its size says a guide was edited: these are the very bytes that go.
+                    LocalItem::of(seen::read(&self.root, &at)?, seen::stat(&self.root, &at)?.1)
+                } else {
+                    seen.file(&path, &at)?
+                };
+                out.insert(path, item);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether a conversation is a seat's at an Ai duel, by its mode whatever its name: it never leaves the device that
+    /// played it.
+    fn seat(&self, at: &str, rel: &str) -> bool {
+        let conversation = rel.starts_with("sessions/") && rel.ends_with(".json");
+        conversation && self.root.read(at).is_ok_and(|bytes| is_seat_text(&String::from_utf8_lossy(&bytes)))
+    }
+
+    /// What is on the shelf that this version of the app can put in its place, put there.
+    fn unshelve(&self) -> Result<(), SyncError> {
+        let waiting: Vec<(String, Shelved)> = self.shelf.borrow().items().to_vec();
+        for (path, item) in waiting.into_iter().filter(|(_, item)| item.unread && item.by != self.version) {
+            let bytes = self.shelf.borrow().bytes(&item)?;
+            // A deck changed here since is kept beside what came.
+            if self.was(&path).unwrap_or_default() != item.held
+                && let Some(mine) = self.mine(&path)?
+            {
+                self.window.copy(mine, "this device")?;
+            }
+            self.shelf.borrow_mut().take_off(&path);
+            self.set(&path, Some(&bytes))?;
+        }
+        self.shelf.borrow_mut().save()
+    }
+
+    /// The deck saved here as `path`.
+    fn mine(&self, path: &str) -> Result<Option<synced_deck::SyncedDeck>, SyncError> {
+        let Some(id) = synced_deck::id_of(path) else { return Ok(None) };
+        let here = self.window.here()?;
+        let deck = here.decks.iter().find(|d| d.entry.id == id).map(window::deck_text).transpose()?;
+        Ok(deck.and_then(|text| window::deck_of(text.as_bytes())))
+    }
+
+    /// `bytes` put where `path` lives, or `path` taken away; and on the shelf what cannot be, or not whole.
+    fn set(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        let was = self.was(path);
+        let held = match self.route(path, bytes, was.as_deref())? {
+            Routed::Put(put) => {
+                if put.beside {
+                    return Ok(());
+                }
+                put.held
+            }
+            Routed::Unread => {
+                let bytes = bytes.unwrap_or_default();
+                return self.keep(path, bytes, was.unwrap_or_default(), true);
+            }
+        };
+        match (bytes, &held) {
+            (Some(bytes), Some(held)) if *held != sha256::hex(bytes) => self.keep(path, bytes, held.clone(), false)?,
+            _ => self.shelf.borrow_mut().take_off(path),
+        }
+        let mut found = self.found.borrow_mut();
+        match held {
+            Some(held) => found.insert(path.to_string(), held),
+            None => found.remove(path),
+        };
+        Ok(())
+    }
+
+    fn keep(&self, path: &str, bytes: &[u8], held: String, unread: bool) -> Result<(), SyncError> {
+        let hash = sha256::hex(bytes);
+        let item = Shelved { hash, held, at: (self.clock)(), unread, by: self.version.clone() };
+        self.shelf.borrow_mut().put(path, bytes, item)
+    }
+
+    fn route(&self, path: &str, bytes: Option<&[u8]>, was: Option<&str>) -> Result<Routed, SyncError> {
+        let put = |came: Option<Came>| match came {
+            Some(came) => self.window.put(came, was).map(Routed::Put),
+            None => Ok(Routed::Unread),
+        };
+        // A path that is not one, or a folder of this device's own, is nobody's to write here.
+        if paths::safe(path).is_none() {
+            return Ok(if bytes.is_some() { Routed::Unread } else { Routed::Put(Put::default()) });
+        }
+        if path.starts_with(synced_deck::FOLDER) {
+            let Some(id) = synced_deck::id_of(path) else { return Ok(Routed::unless(bytes)) };
+            let deck = bytes.map(window::deck_of);
+            let out = match deck {
+                Some(None) => return Ok(Routed::Unread),
+                Some(Some(deck)) => put(Some(Came::Deck(id.to_string(), Some(Box::new(deck))))),
+                None => put(Some(Came::Deck(id.to_string(), None))),
+            };
+            self.change("decks");
+            self.change(format!("deck:{id}"));
+            return out;
+        }
+        if let Some(id) = path.strip_prefix(WEBS) {
+            let Some(id) = id.strip_suffix(".json").filter(|id| !id.contains('/')) else {
+                return Ok(Routed::unless(bytes));
+            };
+            let web = bytes.map(window::web_of);
+            let out = match web {
+                Some(None) => return Ok(Routed::Unread),
+                // Its place is its own id's, whatever the web says of itself.
+                Some(Some(web)) if web.id != id => return Ok(Routed::Unread),
+                Some(Some(web)) => put(Some(Came::Web(id.to_string(), Some(Box::new(web))))),
+                None => put(Some(Came::Web(id.to_string(), None))),
+            };
+            self.change("webs");
+            return out;
+        }
+        if [SETTINGS, FORMAT, PREP].contains(&path) {
+            // These are never away: one another device took out is still here.
+            let Some(bytes) = bytes else {
+                return Ok(Routed::Put(Put { held: was.map(str::to_string), beside: false }));
+            };
+            let came = match path {
+                SETTINGS => Some(Came::Settings(bytes.to_vec())),
+                FORMAT => Some(Came::Format(bytes.to_vec())),
+                _ => window::prep_of(bytes).map(|doc| Came::Prep(Box::new(doc))),
+            };
+            let out = put(came)?;
+            if let Routed::Put(Put { held: Some(held), .. }) = &out {
+                self.seen.borrow_mut().agree(path, held);
+            }
+            self.change(path);
+            return Ok(out);
+        }
+        match place(path) {
+            Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
+            None => Ok(Routed::unless(bytes)),
+        }
+    }
+
+    /// The file at `at` written or taken away, over what the sync found there and nothing newer.
+    fn file(
+        &self,
+        path: &str,
+        at: &str,
+        bytes: Option<&[u8]>,
+        was: Option<&str>,
+        moved: &str,
+    ) -> Result<Put, SyncError> {
+        let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
+        let there = self.root.size(at).is_ok();
+        let now = if there { Some(sha256::hex(&seen::read(&self.root, at)?)) } else { None };
+        if now.as_deref() != was {
+            return Err(SyncError::said(moved));
+        }
+        if let Some(bytes) = bytes {
+            if let Some((folder, _)) = at.rsplit_once('/') {
+                self.root.create_dir(folder).map_err(unwritten)?;
+            }
+            self.root.write(at, bytes).map_err(unwritten)?;
+        } else if there {
+            self.root.remove_file(at).map_err(unwritten)?;
+        }
+        self.seen.borrow_mut().forget(path);
+        self.change(path.split('/').next().unwrap_or(path));
+        Ok(Put { held: bytes.map(sha256::hex), beside: false })
+    }
+}
+
+/// What became of an item.
+enum Routed {
+    Put(Put),
+    /// This device has no place for it, or does not read it.
+    Unread,
+}
+
+impl Routed {
+    /// An item of no kind known here: kept aside, and nothing to take away.
+    fn unless(bytes: Option<&[u8]>) -> Self {
+        if bytes.is_some() { Routed::Unread } else { Routed::Put(Put::default()) }
+    }
+}
+
+const GUIDE_MOVED: &str = "A guide changed while syncing. Your edits are safe. Sync again to include them.";
+
+impl SyncLocal for Items<'_> {
+    fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
+        let hashes = |all: &HashMap<String, LocalItem>| all.iter().map(|(p, i)| (p.clone(), i.hash.clone())).collect();
+        let mut all = self.everything()?;
+        *self.found.borrow_mut() = hashes(&all);
+        if self.shelf.borrow().items().iter().any(|(_, item)| item.unread && item.by != self.version) {
+            self.unshelve()?;
+            all = self.everything()?;
+            *self.found.borrow_mut() = hashes(&all);
+        }
+        // What came whole stands for what this device made of it, until that is changed here; and what it could make nothing of
+        // stands until it can.
+        let shelf = self.shelf.borrow();
+        for (path, item) in shelf.items() {
+            if item.unread || all.get(path).is_some_and(|here| here.hash == item.held) {
+                all.insert(path.clone(), shelf.item(item));
+            }
+        }
+        Ok(all)
+    }
+
+    fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        self.set(path, bytes)
+    }
+
+    fn apply_guide(&self, path: &str, bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(), SyncError> {
+        let at = place(path).ok_or_else(|| SyncError::Fault(format!("{path} is no guide's")))?;
+        self.file(path, &at, bytes, expected, GUIDE_MOVED)?;
+        self.change("guides");
+        Ok(())
+    }
+
+    fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
+        if synced_deck::id_of(path).is_none() {
+            return Ok(false);
+        }
+        let Some(deck) = window::deck_of(bytes) else { return Ok(false) };
+        self.window.copy(deck, from)?;
+        self.change("decks");
+        Ok(true)
+    }
+}

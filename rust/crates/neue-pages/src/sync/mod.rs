@@ -1,0 +1,72 @@
+//! Sync between a person's devices, running (`:neue`'s `sync/`, `docs/SYNC.md`): this device's side of it ([`items`]), what it
+//! remembers of the last ([`memory`], [`seen`], [`shelf`]), and what of it is the window's ([`window`]). What is decided about
+//! each item is `neue-core`'s (`sync/sync_engine.rs`), and the places are `neue-store`'s and `neue-net`'s.
+
+mod items;
+mod memory;
+mod seen;
+mod shelf;
+#[cfg(test)]
+mod tests;
+mod window;
+
+use neue_core::sync::own_place::OwnPlace;
+use neue_core::sync::sync::{SyncError, SyncReport, SyncStore};
+use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
+use neue_profile::DataRoot;
+
+use items::{Changed, Items, Window};
+
+/// Whose sync it is.
+struct Who<'a> {
+    /// What the other devices call this one.
+    name: &'a str,
+    root: &'a DataRoot,
+    /// The app's version.
+    version: &'a str,
+    clock: fn() -> i64,
+}
+
+/// One sync with `place`, which is known here as `at`: what `SyncCenter.run` does on its own thread. What it agreed is kept
+/// only once all of it is done. What came is told beside it, whether it ended early or not: files put in place before another
+/// could not be fetched are there to be read.
+fn run_once(
+    place: &dyn SyncStore,
+    at: &str,
+    who: &Who<'_>,
+    window: &dyn Window,
+    known: Option<&mut ManifestCache>,
+) -> (Result<SyncReport, SyncError>, Changed) {
+    let items = match Items::new(window, who.root, who.version, who.clock) {
+        Ok(items) => items,
+        Err(why) => return (Err(why), Changed::new()),
+    };
+    let done = run(place, at, who, window, known, &items);
+    (done, items.changed.take())
+}
+
+fn run(
+    place: &dyn SyncStore,
+    at: &str,
+    who: &Who<'_>,
+    window: &dyn Window,
+    known: Option<&mut ManifestCache>,
+    items: &Items<'_>,
+) -> Result<SyncReport, SyncError> {
+    let place = OwnPlace::met(place)?;
+    let mark = window.mark()?;
+    let state = memory::read(who.root, at, &mark);
+    let clock = || (who.clock)();
+    let engine =
+        SyncEngine { store: &place, local: items, device: &state.device, device_name: who.name, clock: &clock };
+    let (next, report) = engine.run(&state, known)?;
+    items.shelf.borrow_mut().save()?;
+    items.seen.borrow_mut().save();
+    // The time alone is no reason to write it all again.
+    if next.items != state.items || state.last_sync == 0 {
+        let again = crate::library::new_id();
+        memory::write(who.root, &next, at, &again).map_err(SyncError::Said)?;
+        window.mark_again(&mark, &again)?;
+    }
+    Ok(report)
+}

@@ -1,0 +1,698 @@
+//! Two devices and one folder between them, each with a library and a folder of its own: every order of edits, a deletion
+//! against an edit, a sync cut off, a clock an hour out, a device an older version, and a device that lost its library. Once
+//! both have synced twice they hold the same, and nothing either wrote is gone but by a rule of `docs/SYNC.md`.
+
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+
+use neue_core::deck::deck_groups_codec::StoredGroups;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
+use neue_core::sync::sync::{BLOBS, SyncError, SyncReport, SyncStore};
+use neue_core::sync::synced_deck::SyncedDeck;
+use neue_profile::DataRoot;
+use neue_store::folder_place::FolderPlace;
+use neue_store::{decks, prefs};
+
+use super::items::{Items, Window};
+use super::window::{self, Came, Here, Put};
+use super::{Who, memory, run_once, seen};
+use crate::builder::BuilderState;
+use crate::faces::Faces;
+use crate::shell::App;
+use crate::webs::Webs;
+
+/// The time, which every device's clock reads and a test moves.
+const START: i64 = 1_797_893_759_000;
+
+thread_local! {
+    static NOW: Cell<i64> = const { Cell::new(START) };
+}
+
+fn now() -> i64 {
+    NOW.with(|now| now.replace(now.get() + 1))
+}
+
+struct Device {
+    name: &'static str,
+    dir: tempfile::TempDir,
+    root: DataRoot,
+    app: RefCell<App>,
+    version: String,
+    /// What happens here once the sync has looked at what is here.
+    meanwhile: RefCell<Option<Box<dyn FnOnce(&Device)>>>,
+}
+
+impl Window for Device {
+    fn here(&self) -> Result<Here, SyncError> {
+        let here = window::here(&mut self.app.borrow_mut());
+        if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
+            meanwhile(self);
+        }
+        here
+    }
+    fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
+        window::put(&mut self.app.borrow_mut(), came, was, now())
+    }
+    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
+        window::copy(&self.app.borrow(), &deck, from, now())
+    }
+    fn mark(&self) -> Result<String, SyncError> {
+        window::mark(&self.app.borrow())
+    }
+    fn mark_again(&self, was: &str, next: &str) -> Result<bool, SyncError> {
+        window::mark_again(&self.app.borrow(), was, next)
+    }
+}
+
+fn builder() -> BuilderState {
+    BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15")
+}
+
+fn app(root: &DataRoot) -> App {
+    let library = neue_store::open(root).expect("a library");
+    let settings = prefs::neue_ui(&library).expect("settings").value;
+    let mut app = App::new(builder(), Faces::new()).with_settings(settings);
+    (app.library, app.folder) = (Some(library), Some(root.clone()));
+    app
+}
+
+impl Device {
+    fn new(name: &'static str) -> Self {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let app = RefCell::new(app(&root));
+        Device { name, dir, root, app, version: "1".into(), meanwhile: RefCell::default() }
+    }
+
+    /// Closed and opened again, as it is on the disk.
+    fn restart(&self) {
+        let _ = self.app.replace(App::new(builder(), Faces::new()));
+        *self.app.borrow_mut() = app(&self.root);
+    }
+
+    /// Its library gone and its other files left.
+    fn lose_the_library(&self) {
+        self.app.borrow_mut().library = None;
+        for name in std::fs::read_dir(self.dir.path().join("data")).expect("its folder").flatten() {
+            if name.file_name().to_string_lossy().starts_with(neue_store::FILE) {
+                std::fs::remove_file(name.path()).expect("gone");
+            }
+        }
+        self.restart();
+    }
+
+    fn sync(&self, place: &dyn SyncStore) -> Result<SyncReport, SyncError> {
+        let who = Who { name: self.name, root: &self.root, version: &self.version, clock: now };
+        run_once(place, "here", &who, self, None).0
+    }
+
+    fn deck(&self, id: &str, name: &str, cards: &[i32]) {
+        let deck = Deck { main: cards.iter().copied().map(CardId).collect(), ..Deck::default() };
+        let app = self.app.borrow();
+        decks::save(app.library.as_ref().expect("a library"), id, name, &deck, None, "", now()).expect("saved");
+    }
+
+    fn drop_deck(&self, id: &str) {
+        decks::delete(self.app.borrow().library.as_ref().expect("a library"), id).expect("deleted");
+    }
+
+    fn write(&self, at: &str, text: &str) {
+        self.root.create_dir(at.rsplit_once('/').expect("a folder").0).expect("a folder");
+        self.root.write(at, text.as_bytes()).expect("written");
+        // Its time says when it changed, by this test's clock.
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_millis(now().unsigned_abs());
+        let file =
+            std::fs::File::options().write(true).open(self.root.file_path(at).expect("its place")).expect("open");
+        file.set_modified(time).expect("its time");
+    }
+
+    fn read(&self, at: &str) -> Option<String> {
+        self.root.read(at).ok().map(|bytes| String::from_utf8(bytes).expect("words"))
+    }
+
+    /// The names of its decks, in order.
+    fn decks(&self) -> Vec<String> {
+        let app = self.app.borrow();
+        let all = decks::all(app.library.as_ref().expect("a library")).expect("read");
+        let mut names: Vec<String> = all.into_iter().map(|d| d.entry.name).collect();
+        names.sort();
+        names
+    }
+
+    /// Everything that travels, by path.
+    fn holds(&self) -> BTreeMap<String, String> {
+        use neue_core::sync::sync::SyncLocal;
+        let items = Items::new(self, &self.root, &self.version, now).expect("read");
+        items.snapshot().expect("read").into_iter().map(|(path, item)| (path, item.hash)).collect()
+    }
+}
+
+/// Two devices, and the folder between them.
+struct Pair {
+    desk: Device,
+    phone: Device,
+    folder: tempfile::TempDir,
+}
+
+impl Pair {
+    fn new() -> Self {
+        NOW.with(|now| now.set(START));
+        Pair { desk: Device::new("Desk"), phone: Device::new("Phone"), folder: tempfile::tempdir().expect("a folder") }
+    }
+
+    fn place(&self) -> FolderPlace {
+        FolderPlace::new(self.folder.path())
+    }
+
+    fn sync(&self, device: &Device) -> SyncReport {
+        device.sync(&self.place()).unwrap_or_else(|why| panic!("{}: {why}", device.name))
+    }
+
+    /// Both twice, and then they hold the same; a copy one of them kept meanwhile goes out with its next.
+    fn settle(&self) {
+        let copies: i32 = (0..2).map(|_| self.sync(&self.desk).copies + self.sync(&self.phone).copies).sum();
+        if copies > 0 {
+            self.sync(&self.desk);
+            self.sync(&self.phone);
+        }
+        self.same();
+    }
+
+    fn same(&self) {
+        let (desk, phone) = (self.desk.holds(), self.phone.holds());
+        assert_eq!(desk.keys().collect::<Vec<_>>(), phone.keys().collect::<Vec<_>>());
+        assert_eq!(desk, phone);
+        for device in [&self.desk, &self.phone] {
+            assert!(self.sync(device).nothing(), "{} has more to say", device.name);
+        }
+    }
+
+    /// Every byte in the place, for what must never be there.
+    fn everything(&self) -> Vec<u8> {
+        fn walk(folder: &Path, out: &mut Vec<u8>) {
+            for entry in std::fs::read_dir(folder).expect("a folder").flatten() {
+                out.extend_from_slice(entry.file_name().to_string_lossy().as_bytes());
+                if entry.path().is_dir() {
+                    walk(&entry.path(), out);
+                } else {
+                    out.extend(std::fs::read(entry.path()).expect("read"));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(self.folder.path(), &mut out);
+        out
+    }
+}
+
+#[test]
+fn what_one_device_has_the_other_gets() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1, 2, 2]);
+    pair.phone.deck("b", "Reed", &[3]);
+    for at in [
+        "ai/MEMORY.md",
+        "custom-art/1/own.png",
+        "present/p.json",
+        "duel/replays/r.json",
+        "world/w/world.json",
+        "shootout/a/x.json",
+        "deckversions/a/v.json",
+    ] {
+        pair.desk.write(at, at);
+    }
+    let auto_save = {
+        let app = &mut *pair.desk.app.borrow_mut();
+        app.with(|webs: &mut Webs, app| webs.create(app, "A field"));
+        app.update_settings(|settings| settings.auto_save_on = !settings.auto_save_on);
+        app.settings().auto_save_on
+    };
+    pair.settle();
+    assert_eq!((pair.desk.decks(), pair.phone.decks()), (vec!["Moss".to_string(), "Reed".into()], pair.desk.decks()));
+    assert_eq!(pair.phone.read("custom-art/1/own.png").as_deref(), Some("custom-art/1/own.png"));
+    let phone = &mut *pair.phone.app.borrow_mut();
+    assert_eq!(phone.settings().auto_save_on, auto_save);
+    assert_eq!(phone.with(|webs: &mut Webs, _| webs.library().webs[0].name.clone()), "A field");
+}
+
+#[test]
+fn what_is_this_devices_own_never_leaves_it() {
+    let pair = Pair::new();
+    let planted = "planted-7Qx";
+    for at in [
+        "secrets/credentials.json",
+        "ai/credentials.json",
+        "ai/run/x",
+        "ai/cache/x",
+        "ai/traces/x.jsonl",
+        "ai/crews/c/log.jsonl",
+        "ai/courses/c/course.json",
+        "ai/swarm/s/journal.jsonl",
+        "ai/remote/phones.json",
+        "ai/sessions/seat-1.json",
+        "cli-run/x",
+        "browser/login",
+        "site/site.json",
+        "operator/log.jsonl",
+        "crashes/x.json",
+        "duel/current.json",
+        "present/p/takes/t.json",
+        "world/w/.py/ygo.py",
+        "fxcache/x",
+        "seminar-audio/x",
+        "logs/neue.log",
+        "backups/x.nmtbackup",
+    ] {
+        pair.desk.write(at, planted);
+    }
+    pair.desk.write("ai/sessions/one.json", &format!(r#"{{"mode" : "ai-vs-ai","x":"{planted}"}}"#));
+    pair.desk.app.borrow_mut().update_settings(|settings| {
+        settings.sync.webdav_user = planted.into();
+        settings.lounge.address = planted.into();
+    });
+    pair.settle();
+    let everything = pair.everything();
+    assert!(!everything.windows(planted.len()).any(|part| part == planted.as_bytes()), "it left the device");
+}
+
+/// What one device does before it syncs.
+type Deed = fn(&Device);
+
+const DEEDS: [(&str, Deed); 7] = [
+    ("nothing", |_| {}),
+    ("renames the deck", |d| d.deck("a", if d.name == "Desk" { "Desk's" } else { "Phone's" }, &[1])),
+    ("changes its cards", |d| d.deck("a", "Moss", if d.name == "Desk" { &[7] } else { &[8] })),
+    ("deletes the deck", |d| d.drop_deck("a")),
+    ("adds a deck", |d| d.deck(d.name, d.name, &[9])),
+    ("writes a memory", |d| {
+        d.write(
+            "ai/MEMORY.md",
+            if d.name == "Desk" { "- One.\n- From the desk.\n" } else { "- One.\n- From the phone.\n" },
+        )
+    }),
+    ("changes a file", |d| d.write("shootout/a/x.json", d.name)),
+];
+
+/// Every pair of deeds, the desk's sync first and the phone's first, by a clock that is right and by one an hour behind.
+#[test]
+fn every_order_of_edits_settles_and_loses_nothing() {
+    for (mine, desk) in DEEDS {
+        for (theirs, phone) in DEEDS {
+            for (phone_first, behind) in [(false, false), (true, false), (false, true), (true, true)] {
+                let what =
+                    format!("the desk {mine}, the phone {theirs}, phone first {phone_first}, an hour behind {behind}");
+                let pair = Pair::new();
+                pair.desk.deck("a", "Moss", &[1]);
+                pair.desk.write("ai/MEMORY.md", "- One.\n");
+                pair.desk.write("shootout/a/x.json", "before");
+                pair.settle();
+                desk(&pair.desk);
+                let hour = if behind { 3_600_000 } else { 0 };
+                NOW.with(|now| now.set(now.get() - hour));
+                phone(&pair.phone);
+                if phone_first {
+                    pair.sync(&pair.phone);
+                }
+                NOW.with(|now| now.set(now.get() + hour));
+                pair.settle();
+                let decks = pair.desk.decks();
+                let has = |cards: &[i32]| {
+                    let app = pair.desk.app.borrow();
+                    let all = decks::all(app.library.as_ref().expect("a library")).expect("read");
+                    all.iter().any(|d| d.entry.deck.main.iter().map(|c| c.0).eq(cards.iter().copied()))
+                };
+                for (of, name, cards) in [(mine, "Desk", 7), (theirs, "Phone", 8)] {
+                    match of {
+                        "renames the deck" => {
+                            assert!(decks.iter().any(|d| d.starts_with(&format!("{name}'s"))), "{what}: {decks:?}")
+                        }
+                        "changes its cards" => assert!(has(&[cards]), "{what}: {decks:?}"),
+                        "adds a deck" => assert!(decks.contains(&name.to_string()), "{what}: {decks:?}"),
+                        "writes a memory" => {
+                            let memory = pair.phone.read("ai/MEMORY.md").expect("there");
+                            assert!(memory.contains(&format!("From the {}", name.to_lowercase())), "{what}: {memory}");
+                        }
+                        _ => {}
+                    }
+                }
+                // A deletion holds against nothing done, and an edit beats it.
+                let edits = |of: &str| ["renames the deck", "changes its cards"].contains(&of);
+                let gone = [mine, theirs].contains(&"deletes the deck") && !edits(mine) && !edits(theirs);
+                assert_eq!(has(&[1]) || edits(mine) || edits(theirs), !gone, "{what}: {decks:?}");
+            }
+        }
+    }
+}
+
+/// A place that fails at its nth call, before it is done or after.
+struct Fails<'a> {
+    place: &'a dyn SyncStore,
+    left: Cell<u32>,
+    after: bool,
+}
+
+impl Fails<'_> {
+    fn through<T>(&self, does: impl FnOnce() -> Result<T, SyncError>) -> Result<T, SyncError> {
+        let left = self.left.get();
+        self.left.set(left.wrapping_sub(1));
+        let cut = || Err(SyncError::said("cut"));
+        if left == 0 && !self.after {
+            return cut();
+        }
+        let done = does();
+        if left == 0 { cut() } else { done }
+    }
+}
+
+impl SyncStore for Fails<'_> {
+    fn label(&self) -> String {
+        self.place.label()
+    }
+    fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
+        self.through(|| self.place.list(folder))
+    }
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        self.through(|| self.place.read(name))
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        self.through(|| self.place.write(name, bytes))
+    }
+    fn delete(&self, name: &str) -> Result<(), SyncError> {
+        self.place.delete(name)
+    }
+}
+
+/// A place on which something happens as the first content is fetched from it.
+struct Meanwhile<'a> {
+    place: &'a dyn SyncStore,
+    happens: Cell<Option<Box<dyn FnOnce() + 'a>>>,
+}
+
+impl SyncStore for Meanwhile<'_> {
+    fn label(&self) -> String {
+        self.place.label()
+    }
+    fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
+        self.place.list(folder)
+    }
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        if name.starts_with(BLOBS)
+            && let Some(happens) = self.happens.take()
+        {
+            happens();
+        }
+        self.place.read(name)
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        self.place.write(name, bytes)
+    }
+    fn delete(&self, name: &str) -> Result<(), SyncError> {
+        self.place.delete(name)
+    }
+}
+
+#[test]
+fn a_sync_cut_off_anywhere_leaves_the_place_readable_and_is_made_good() {
+    for after in [false, true] {
+        for at in 0..60 {
+            let pair = Pair::new();
+            pair.desk.deck("a", "Moss", &[1]);
+            pair.settle();
+            pair.phone.deck("a", "Phone's", &[2]);
+            pair.sync(&pair.phone);
+            pair.desk.deck("a", "Desk's", &[3]);
+            pair.desk.deck("b", "New", &[4]);
+            pair.desk.write("ai/MEMORY.md", "- One.\n");
+            let place = pair.place();
+            let fails = Fails { place: &place, left: Cell::new(at), after };
+            let cut = pair.desk.sync(&fails).is_err();
+            // The app was closed in the middle of it. The other device syncs with what is there.
+            pair.desk.restart();
+            pair.sync(&pair.phone);
+            pair.settle();
+            let decks = pair.phone.decks();
+            for name in ["Desk's", "Phone's", "New"] {
+                assert!(decks.iter().any(|d| d.starts_with(name)), "cut at {at}, {after}: {decks:?}");
+            }
+            if !cut {
+                assert!(at > 5, "it has more to ask of the place than {at}");
+                break;
+            }
+        }
+    }
+}
+
+#[test]
+fn a_device_that_lost_its_library_deletes_nothing_anywhere() {
+    for restored in [false, true] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1]);
+        pair.phone.deck("b", "Reed", &[2]);
+        pair.settle();
+        let library = pair.desk.dir.path().join("data").join(neue_store::FILE);
+        let older = std::fs::read(&library).expect("a copy of it");
+        pair.desk.deck("c", "Later", &[3]);
+        pair.settle();
+        pair.desk.lose_the_library();
+        if restored {
+            // An older copy put back in its place, which has a mark of its own time.
+            pair.desk.app.borrow_mut().library = None;
+            std::fs::write(&library, &older).expect("put back");
+            pair.desk.restart();
+        }
+        assert_ne!(pair.desk.decks(), pair.phone.decks());
+        assert!(pair.desk.root.read("sync/state.json").is_ok(), "what was agreed is still there");
+        pair.settle();
+        assert_eq!(pair.phone.decks(), ["Later", "Moss", "Reed"], "restored {restored}");
+        // And from then on a deletion is one again.
+        pair.desk.drop_deck("a");
+        pair.settle();
+        assert_eq!(pair.phone.decks(), ["Later", "Reed"]);
+    }
+}
+
+#[test]
+fn a_library_that_goes_in_the_middle_of_a_sync_is_met_afresh_by_the_next() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    pair.desk.deck("b", "Reed", &[2]);
+    pair.desk.meanwhile.replace(Some(Box::new(Device::lose_the_library)));
+    let _ = pair.desk.sync(&pair.place());
+    pair.settle();
+    assert_eq!(pair.phone.decks(), pair.desk.decks());
+    assert!(pair.phone.decks().contains(&"Moss".to_string()), "{:?}", pair.phone.decks());
+}
+
+#[test]
+fn a_sync_folder_emptied_here_or_there_loses_nothing() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    std::fs::remove_dir_all(pair.desk.dir.path().join("data/sync")).expect("emptied");
+    pair.settle();
+    std::fs::remove_dir_all(pair.folder.path().join("NeueMasterTool")).expect("emptied");
+    pair.settle();
+    assert_eq!((pair.desk.decks(), pair.phone.decks()), (vec!["Moss".to_string()], vec!["Moss".to_string()]));
+}
+
+/// The place written to as a device with a newer app would write.
+fn newer(pair: &Pair, items: &[(&str, &str)]) {
+    use neue_core::kotlinx::Map;
+    use neue_core::sync::sha256;
+    use neue_core::sync::sync::{Manifest, Version, encode};
+    let place = pair.place();
+    let version = |text: &str| {
+        let hash = sha256::hex(text.as_bytes());
+        place.write(&format!("{BLOBS}/{hash}"), text.as_bytes()).expect("sent");
+        Version { hash, at: now(), device: "rs-newer".into(), deleted: false, guide: None }
+    };
+    let held = items.iter().map(|(path, text)| ((*path).to_string(), version(text))).collect();
+    let manifest = Manifest { device: "rs-newer".into(), name: "Newer".into(), at: now(), items: Map(held), format: 1 };
+    place.write("devices/rs-newer.json", encode(&manifest).expect("words").as_bytes()).expect("sent");
+}
+
+/// What every device in the place last said of an item: its hash, or none for one it says is deleted.
+fn said(pair: &Pair, path: &str) -> HashMap<String, Option<String>> {
+    use neue_core::sync::sync::{Manifest, decode};
+    let place = pair.place();
+    let names = place.list("devices").expect("listed");
+    let of = |name: &String| {
+        let bytes = place.read(&format!("devices/{name}")).expect("read").expect("there");
+        let m: Manifest = decode(std::str::from_utf8(&bytes).expect("words")).expect("a list");
+        let held = m.items.0.iter().find(|(p, _)| p == path).map(|(_, v)| v.content().map(str::to_string));
+        held.map(|held| (m.device, held))
+    };
+    names.iter().filter_map(of).collect()
+}
+
+#[test]
+fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_deleted() {
+    let pair = Pair::new();
+    pair.desk.deck("d", "Old", &[1]);
+    pair.settle();
+    let strange = [
+        ("newkind/x.json", "a kind of file of a later year"),
+        ("decks/d.json", r#"{"name":["no","longer","a","word"]}"#),
+        ("decks/e.json", "[]"),
+        ("webs/w.json", r#"{"id":"w","entries":"another shape"}"#),
+        ("prefs/prep.json", "not a Prep"),
+        ("secrets/credentials.json", "never written here"),
+        ("../outside.txt", "nor there"),
+        ("ai/../../outside.txt", "nor there"),
+    ];
+    newer(&pair, &strange);
+    let mine = |d: &Device| d.app.borrow_mut().with(|prep: &mut crate::prep::Prep, _| prep.doc().clone());
+    let before = mine(&pair.desk);
+    pair.settle();
+    pair.desk.restart();
+    pair.settle();
+    for (path, text) in strange {
+        let hash = neue_core::sync::sha256::hex(text.as_bytes());
+        let said = said(&pair, path);
+        assert_eq!(said.len(), 3, "{path}: {said:?}");
+        assert!(said.values().all(|held| held.as_deref() == Some(&hash)), "{path}: {said:?}");
+    }
+    assert_eq!(pair.desk.decks(), ["Old"], "what is here is as it was");
+    assert_eq!(mine(&pair.desk), before);
+    assert!(pair.desk.root.read("secrets/credentials.json").is_err());
+    for device in [&pair.desk, &pair.phone] {
+        assert!(
+            !device.dir.path().join("outside.txt").exists() && !device.dir.path().join("data/outside.txt").exists()
+        );
+    }
+}
+
+#[test]
+fn an_older_app_sends_a_newer_ones_document_back_whole() {
+    let pair = Pair::new();
+    pair.settle();
+    let web = r#"{"id":"w","name":"A field","from a later year":{"kept":true}}"#;
+    newer(&pair, &[("webs/w.json", web)]);
+    pair.settle();
+    let hash = neue_core::sync::sha256::hex(web.as_bytes());
+    assert!(said(&pair, "webs/w.json").values().all(|held| held.as_deref() == Some(&hash)), "as it came");
+    // Changed here, it is this device's own.
+    pair.desk.app.borrow_mut().with(|webs: &mut Webs, app| webs.rename(app, "w", "Renamed"));
+    pair.settle();
+    let name = pair.phone.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs[0].name.clone());
+    assert_eq!(name, "Renamed");
+}
+
+#[test]
+fn an_app_brought_up_to_date_reads_what_it_could_not() {
+    let mut pair = Pair::new();
+    pair.settle();
+    // As if this version could not read it: the shelf says so, and the next version can.
+    let deck = r#"{"name":"Moss","main":[1]}"#;
+    let hash = neue_core::sync::sha256::hex(deck.as_bytes());
+    pair.desk.root.create_dir("sync/shelf").expect("a shelf");
+    pair.desk.write(&format!("sync/shelf/{hash}"), deck);
+    pair.desk
+        .write("sync/shelf.json", &format!(r#"{{"decks/a.json":{{"hash":"{hash}","at":5,"unread":true,"by":"1"}}}}"#));
+    pair.sync(&pair.desk);
+    assert!(pair.desk.decks().is_empty());
+    pair.desk.version = "2".into();
+    pair.settle();
+    assert_eq!((pair.desk.decks(), pair.phone.decks()), (vec!["Moss".to_string()], vec!["Moss".to_string()]));
+    // A shelf that does not read is not taken for an empty one.
+    pair.desk.write("sync/shelf.json", "{");
+    assert!(pair.desk.sync(&pair.place()).expect_err("stopped").to_string().contains("sync/shelf.json"));
+}
+
+#[test]
+fn what_changes_here_while_its_newer_version_is_on_its_way_is_kept() {
+    let pair = Pair::new();
+    pair.desk.write("shootout/a/x.json", "one");
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    for (theirs, mine) in [
+        (Box::new(|d: &Device| d.write("shootout/a/x.json", "theirs")) as Box<dyn Fn(&Device)>, "file"),
+        (Box::new(|d: &Device| d.deck("a", "Theirs", &[2])), "deck"),
+    ] {
+        theirs(&pair.phone);
+        pair.sync(&pair.phone);
+        let deed: Deed =
+            if mine == "file" { |d| d.write("shootout/a/x.json", "mine") } else { |d| d.deck("a", "Mine", &[3]) };
+        let place = pair.place();
+        let place = Meanwhile { place: &place, happens: Cell::new(Some(Box::new(|| deed(&pair.desk)))) };
+        assert_eq!(pair.desk.sync(&place).expect_err("stopped").to_string(), window::MOVED);
+        pair.settle();
+    }
+    // The file's newer stands, and the decks are both there.
+    assert_eq!(pair.phone.read("shootout/a/x.json").as_deref(), Some("mine"));
+    let decks = pair.phone.decks();
+    assert!(decks.contains(&"Mine".to_string()) && decks.iter().any(|d| d.starts_with("Theirs (from")), "{decks:?}");
+}
+
+#[test]
+fn the_deck_open_with_edits_is_never_written_under() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    pair.phone.deck("a", "Theirs", &[2]);
+    pair.sync(&pair.phone);
+    {
+        let builder = &mut pair.desk.app.borrow_mut().builder;
+        (builder.deck_id, builder.dirty) = (Some("a".into()), true);
+    }
+    pair.sync(&pair.desk);
+    assert_eq!(pair.desk.decks(), ["Moss", "Theirs (from another device)"]);
+}
+
+#[test]
+fn a_settings_document_that_does_not_read_is_not_sent_for_the_persons() {
+    let pair = Pair::new();
+    pair.settle();
+    prefs::upsert(pair.desk.app.borrow().library.as_ref().expect("a library"), "neue.webs", "{").expect("written");
+    let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
+    assert!(why.starts_with("The webs on this device cannot be read"), "{why}");
+}
+
+#[test]
+fn a_kotlin_apps_place_is_left_as_it_was() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    let theirs = pair.folder.path().join("NeueMasterTool/devices");
+    std::fs::create_dir_all(&theirs).expect("made");
+    std::fs::write(theirs.join("d12345678.json"), "{}").expect("theirs");
+    let before = pair.everything();
+    assert!(pair.desk.sync(&pair.place()).expect_err("refused").to_string().starts_with("Neue already syncs here"));
+    assert_eq!(pair.everything(), before);
+}
+
+#[test]
+fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
+    let pair = Pair::new();
+    let root = &pair.desk.root;
+    pair.desk.write("ai/a.txt", "one");
+    let mut times = seen::SeenTimes::read(root, now);
+    let first = times.at("prefs/x", "h");
+    assert_eq!(times.at("prefs/x", "h"), first);
+    let item = times.file("ai/a.txt", "ai/a.txt").expect("read");
+    times.save();
+    let mut times = seen::SeenTimes::read(root, now);
+    assert_eq!(times.at("prefs/x", "h"), first, "as it was kept");
+    assert!(times.at("prefs/x", "other") > first);
+    let again = times.file("ai/a.txt", "ai/a.txt").expect("read");
+    assert_eq!((again.hash, again.at), (item.hash.clone(), item.at));
+    pair.desk.write("ai/a.txt", "two");
+    assert_ne!(times.file("ai/a.txt", "ai/a.txt").expect("read").hash, item.hash);
+}
+
+#[test]
+fn what_was_agreed_is_one_places_and_one_librarys() {
+    let pair = Pair::new();
+    let root = &pair.desk.root;
+    let fresh = memory::read(root, "folder:/a", "m1");
+    assert!(fresh.items.0.is_empty() && fresh.device.starts_with("rs-"));
+    let state = neue_core::sync::sync::SyncState { last_sync: 5, ..fresh };
+    memory::write(root, &state, "folder:/a", "m1").expect("written");
+    assert_eq!(memory::read(root, "folder:/a", "m1"), state);
+    for (place, mark) in [("folder:/b", "m1"), ("folder:/a", "m2")] {
+        let other = memory::read(root, place, mark);
+        assert_eq!((other.device, other.last_sync), (state.device.clone(), 0), "its name is kept");
+    }
+}

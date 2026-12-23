@@ -83,6 +83,7 @@ pub mod shell;
 pub mod shootout;
 pub mod shot;
 pub mod start;
+pub mod sync;
 pub mod tournaments;
 pub mod updates;
 pub mod versions;
