@@ -13,6 +13,7 @@ use neue_kit::press::Press;
 use neue_pages::ai::run::Problem;
 use neue_pages::ai::{AiState, Standing, hands};
 use neue_pages::builder::Form;
+use neue_pages::desk::Input;
 use neue_pages::shell::PageId;
 
 const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1600), 1.0);
@@ -211,13 +212,19 @@ fn a_conversation_says_what_it_was_and_where_it_was_kept() {
     w.click("ai:more");
     w.click("ai:directory:scope:2");
     looked(&mut w, |w| rows(w).len() == 3);
+    assert!(w.says("Back to chat"));
     assert_eq!(rows(&w), ["Untitled", "A game", "A lesson"], "the latest first");
     let day = |w: &Window, more: &str| w.said().iter().any(|said| said.ends_with(more));
     assert!(w.says("2026-12-23 \u{b7} 2 messages") || w.says("2026-12-22 \u{b7} 2 messages"), "{:?}", w.said());
     assert!(day(&w, " \u{b7} Ai vs Ai \u{b7} 1 messages") && day(&w, " \u{b7} Fine Tuning \u{b7} 1 messages"));
     w.click("ai:directory:row:0");
     assert!(w.says("Saved on another connection. Sending here starts a new conversation."));
-    assert!(w.says("Untitled") && w.says("Picture") && w.says("You"));
+    assert!(w.says("Untitled") && w.says("Back to results") && w.says("You"));
+    assert_eq!(
+        w.said().iter().filter(|said| *said == "Picture").count(),
+        2,
+        "the turn's, and the box's own way to add one"
+    );
     w.click("ai:directory:back");
     w.click("ai:directory:row:1");
     assert!(w.says("Ai vs Ai. Sending a message starts a new conversation."));
@@ -379,7 +386,7 @@ fn a_phone_and_a_tablet_say_how_a_finger_sends() {
     };
     assert_eq!(hint(PHONE, false), (true, false, false, false));
     assert_eq!(hint(PHONE, true), (false, false, true, false), "a hint is shown whole or not at all");
-    assert_eq!(hint(TALL, false).1, true);
+    assert!(hint(TALL, false).1);
     let (mut w, _) = open((Form::Desk, (2560, 1440), 1.0));
     w.go(PageId::Settings);
     set(&mut w, |s| s.panel_width = 720.0);
@@ -468,6 +475,7 @@ fn the_quick_settings_say_what_each_choice_is() {
     ] {
         assert!(w.says(words), "{words}: {:?}", w.said());
     }
+    assert!(!w.mentions(" offered") && !w.has("ai:quick:model"), "its maker offers none to choose from");
     assert!(!w.has("ai:quick:connection"), "with one connection there is none to choose");
     assert!(!w.has("ai:quick:use"), "what is typed is what is in use");
     set(&mut w, |s| s.voice_model = "tiny.en".into());
@@ -510,6 +518,7 @@ fn a_provider_s_models_and_how_hard_it_thinks_are_chosen_from_its_own() {
     w.settled();
     w.click("ai:model");
     assert!(w.says("How hard it thinks: higher is slower and costs more."), "{:?}", w.said());
+    assert!(w.says("Xhigh") && !w.has("ai:quick:window"), "{:?}", w.said());
     assert!(w.says("Low") && w.says("Default") && w.mentions(" offered"), "{:?}", w.said());
     let provider = neue_core::ai::providers::providers::by_id(Some("claude-code")).expect("it");
     w.click("ai:quick:choice:0:1");
@@ -525,6 +534,204 @@ fn a_provider_s_models_and_how_hard_it_thinks_are_chosen_from_its_own() {
     let now = w.hands.app.settings().ai.connections.clone();
     let offered = provider.preset_models.iter().find(|m| !m.is_empty()).expect("one");
     assert_eq!((now[0].model.as_str(), now[1].model.as_str()), (*offered, "paper-lamp-2"), "the one in use alone");
+    assert!(w.says(offered) && !w.has("ai:quick:use"), "and the field says it: {:?}", w.said());
+    set(&mut w, |s| s.connections[0].model = " ".into());
+    w.click("ai:quick:model");
+    assert_eq!(w.menu().len(), 1 + provider.preset_models.iter().filter(|m| !m.is_empty()).count());
+    w.key("escape");
     w.click("ai:quick:connection");
     assert_eq!(w.chosen(), ["Paper Lamp"]);
+}
+
+#[test]
+fn a_conversation_is_found_by_its_title_and_its_words_together() {
+    let (mut w, _) = open(TALL);
+    let words = format!("{} Then the PAPER one goes first. {}", "a".repeat(60), "b".repeat(200));
+    kept(&w, "a", "Lanterns", &words);
+    kept(&w, "b", "Kettles", "Nothing of it");
+    w.click("ai:more");
+    w.click("ai:directory:scope:2");
+    looked(&mut w, |w| rows(w).len() == 2);
+    w.click("ai:directory:find");
+    w.typed("paper lanterns");
+    looked(&mut w, |w| rows(w) == ["Lanterns"]);
+    let letters: Vec<char> = words.chars().collect();
+    let from = words.find("PAPER").expect("it") - 40;
+    let shown: String = letters[from..from + 150].iter().collect();
+    assert!(w.says(&format!("\u{2026}{shown}\u{2026}")), "{:?}", w.said());
+    (0..14).for_each(|_| w.key("backspace"));
+    w.typed("nothing");
+    looked(&mut w, |w| w.says("Nothing of it"));
+    // One that no longer matches is found again once the words are cleared.
+    w.typed(" zebra");
+    looked(&mut w, |w| w.says("No results."));
+    w.click("ai:directory:clear");
+    looked(&mut w, |w| rows(w).len() == 2);
+}
+
+#[test]
+fn a_conversation_read_says_whose_each_turn_is() {
+    use neue_core::ai::crew::{crew_carry_on, schedules};
+    use neue_core::ai::operator_words;
+    let (mut w, _) = open(TALL);
+    let mut s = long(0);
+    let by = |by: &str, words: String| ChatTurn { by: by.into(), ..ChatTurn::user(&words, None, 0, Vec::new()) };
+    s.turns = vec![
+        by(operator_words::BY, format!("{}Look.", operator_words::LEAD)),
+        by(schedules::BY, "Read the field.".into()),
+        by(crew_carry_on::BY, format!("{}Go on.", crew_carry_on::LEAD)),
+        ChatTurn::assistant("So I will.", 0),
+    ];
+    keep(&w, &s);
+    w.click("ai:more");
+    w.click("ai:directory:scope:2");
+    looked(&mut w, |w| rows(w).len() == 1);
+    w.click("ai:directory:row:0");
+    let said = w.said();
+    for (who, words) in
+        [("Claude", "Look."), ("Scheduled", "Read the field."), ("The app", "Go on."), ("Ai", "So I will.")]
+    {
+        let at = said.iter().position(|s| s == words).unwrap_or_else(|| panic!("{words}: {said:?}"));
+        assert_eq!(said[at - 1], who);
+    }
+}
+
+#[test]
+fn a_conversation_deleted_takes_its_pictures_and_no_other_s() {
+    let (mut w, _) = open(TALL);
+    kept(&w, "a", "Lanterns", "How many?");
+    kept(&w, "b", "Kettles", "And these?");
+    let root = w.hands.app.folder.clone().expect("a folder");
+    for of in ["a", "b"] {
+        root.create_dir(&format!("ai/images/{of}")).expect("a folder");
+        root.write(&format!("ai/images/{of}/p.png"), b"p").expect("kept");
+    }
+    w.click("ai:more");
+    w.click("ai:directory:scope:2");
+    looked(&mut w, |w| rows(w).len() == 2);
+    let row = |w: &Window, title: &str| {
+        format!("ai:directory:row:{}", rows(w).iter().position(|row| row == title).expect("it"))
+    };
+    w.click(&row(&w, "Lanterns"));
+    w.click("ai:directory:delete");
+    w.click("ai:directory:really");
+    looked(&mut w, |w| w.has("ai:directory:find") && rows(w) == ["Kettles"]);
+    assert!(root.read("ai/images/a/p.png").is_err() && root.read("ai/images/b/p.png").is_ok());
+    w.click(&row(&w, "Kettles"));
+    assert!(w.has("ai:directory:delete") && !w.has("ai:directory:really"), "each is asked of by itself");
+    // One that cannot be deleted says so.
+    root.remove_file("ai/sessions/b.json").expect("gone");
+    w.click("ai:directory:delete");
+    w.click("ai:directory:really");
+    assert!(w.mentions("The conversation could not be deleted."), "{:?}", w.said());
+}
+
+#[test]
+fn a_fresh_conversation_opens_the_panel_ready_to_be_written_in() {
+    let (mut w, made) = open(TALL);
+    show(&mut w, long(1));
+    w.click("ai:groups");
+    assert!(!w.has("ai:box"));
+    hands::set_open(&mut w.hands.app, false);
+    hands::set_open(&mut w.hands.app, true);
+    w.settled();
+    assert!(w.has("ai:box"), "it opens on the conversation, not the groups");
+    hands::set_open(&mut w.hands.app, false);
+    hands::new_chat(&mut w.hands.app);
+    w.settled();
+    assert!(hands::open(&w.hands.app) && ai(&w).session().is_none());
+    w.click("ai:more");
+    let fresh = called(&w, "ai:directory:row:")[0].clone();
+    w.click(&fresh);
+    assert!(w.has("ai:box"));
+    w.typed("Hello");
+    assert_eq!(draft(&w), "Hello", "with the keys in the box");
+    // Neither Ctrl's Enter nor nothing at all is sent; what is sent has no space round it.
+    w.hands.dispatch(Input::Key("enter", true, false, false));
+    assert!(made.0.borrow().begun.is_empty());
+    (0..5).for_each(|_| w.key("backspace"));
+    w.typed("  ");
+    w.key("enter");
+    assert!(made.0.borrow().begun.is_empty());
+    w.typed("Go ");
+    w.key("enter");
+    assert_eq!(made.0.borrow().begun[0].session.turns[0].text(), "Go");
+    w.typed(" ");
+    w.key("enter");
+    assert!(ai(&w).waiting().is_empty(), "nothing is not queued either");
+}
+
+#[test]
+fn a_finger_opens_more_with_the_keyboard_down() {
+    let (mut w, _) = open(PHONE);
+    w.tap("ai:more");
+    assert_eq!(hands::field(&w.hands.app), None);
+    let (mut w, _) = open(TALL);
+    w.click("ai:more");
+    assert_eq!(hands::field(&w.hands.app), Some(""));
+}
+
+#[test]
+fn an_idea_takes_the_keys_from_wherever_they_were() {
+    let (mut w, _) = open(DESK);
+    w.click("ai:name");
+    let idea = called(&w, "ai:idea:")[0].clone();
+    w.click(&idea);
+    w.typed("!");
+    assert!(draft(&w).ends_with('!'));
+    assert_eq!(w.hands.app.settings().ai.name, "Ai");
+}
+
+#[test]
+fn what_is_not_here_yet_says_so_by_its_name() {
+    let (mut w, _) = open((Form::Desk, (2560, 1440), 1.0));
+    w.go(PageId::Settings);
+    set(&mut w, |s| s.panel_width = 720.0);
+    let missing = |w: &mut Window, press: &str, what: &str| {
+        w.click(press);
+        assert!(w.mentions(&format!("{what} is not in this version yet")), "{press}: {:?}", w.said());
+    };
+    missing(&mut w, "ai:demo", "Ai's show of what it can do");
+    for (press, what) in [
+        ("ai:crew", "A swarm"),
+        ("ai:seminar", "Recording a seminar"),
+        ("ai:teach", "Fine Tuning"),
+        ("ai:about", "Learn About You"),
+        ("ai:picture", "Showing Ai a picture"),
+        ("ai:speak", "Speaking to Ai"),
+        ("ai:talk", "Talk mode"),
+    ] {
+        missing(&mut w, press, what);
+    }
+    show(&mut w, moded(MODE_WRITE));
+    missing(&mut w, "ai:finish", "Fine Tuning");
+    missing(&mut w, "ai:read", "Reading a guide as it is written");
+    let problem = Some(Problem { message: "The key was refused.".into(), auth: true });
+    w.hands.app.with(|ai: &mut AiState, _| ai.stand(Standing { problem, ..Standing::default() }));
+    w.settled();
+    missing(&mut w, "ai:fix", "Setting up a connection");
+    w.click("ai:more");
+    looked(&mut w, |w| rows(w).iter().any(|row| row == "Read the deck guide"));
+    let at = rows(&w).iter().position(|row| row == "Read the deck guide").expect("it");
+    missing(&mut w, &format!("ai:directory:row:{at}"), "\u{201c}Read the deck guide\u{201d}");
+}
+
+#[test]
+fn the_context_waits_while_it_answers_and_says_when_there_is_none() {
+    let (mut w, _) = open(TALL);
+    hands::open_context(&mut w.hands.app);
+    w.settled();
+    assert!(w.says("No conversation yet."));
+    w.click("ai:context:done");
+    show(&mut w, long(4));
+    send(&mut w, "Go");
+    w.click("ai:context");
+    assert_eq!(w.why_not("ai:context:compact").as_deref(), Some("Answering"));
+    assert_eq!(w.why_not("ai:context:fresh").as_deref(), Some("Answering"));
+    assert!(!w.says("This deck's guide"), "the deck is in no library yet");
+    w.click("ai:context:memory:0");
+    assert!(w.mentions("Ai's brain is not in this version yet"));
+    w.hands.app.builder.deck_id = Some("d".into());
+    w.settled();
+    assert!(w.says("This deck's guide") && w.has("ai:context:memory:2"));
 }

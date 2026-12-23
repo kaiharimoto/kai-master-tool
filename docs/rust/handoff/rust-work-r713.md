@@ -48,8 +48,8 @@ provider; what answers is a trait nobody has yet.
   words and no context yet: putting them together is the run's. `AiState::runs_on` takes it.
 - **For R7.8e**: the squares for the face are left empty at 28, 44, 40 and 120 dp, with the marks beside names and the line
   under the face at the box. `tests/common/decks.rs`'s `faces` sets them aside: take that off with them.
-- **Held by**: `neue-lanes/tests/ai_panel_pins.rs`; 44 studio pictures in `fixtures/ui/ai/` (`tools/rust/ai_talks.py` writes
-  the made-up conversations, `--ai=talk` draws them); `neue-pages/tests/` `answers`, `ai_panel` (`AiQueueTest`'s cases by
+- **Held by**: `neue-lanes/tests/ai_panel_pins.rs`; 47 studio pictures in `fixtures/ui/ai/` (`tools/rust/ai_talks.py` writes
+  the made-up conversations, `--ai=talk` draws them); `neue-pages/tests/` `answers`, `ai_rows`, `ai_talk`, `ai_more`, `ai_panel` (`AiQueueTest`'s cases by
   their names) and `ai_shots`.
 - **Says it is not here yet**: pictures sent, speaking and talk mode, Teach, About you, a swarm, a seminar, the wizard, the
   demo, a proposal's Apply, an effect's Write. "Not now" on a proposal is not written to the proposals' book. Pictures in a

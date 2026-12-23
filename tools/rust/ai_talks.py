@@ -136,6 +136,20 @@ CHARTS = "\n\n".join(
     ]
 )
 
+FIGURES = "\n\n".join(
+    [
+        "| Card | Now | Odds | Copies | Mixed |\n| --- | --- | --- | --- | --- |\n"
+        "| Heron | \u22123 | 12.5% | 3 cards | 3 |\n| Kettle | +2 | 1,024 | 1 game | x |\n| Quill |  | 7 x | 2 games | 5 of 9 |",
+        "| Middle | End | Start |\n| :---: | ---: | :--- |\n| one | two | 3 |\n| three | 4 | 5 |",
+        "| Heading | Alone |\n| --- | --- |",
+        "One series is numbered over its bars, and one with no name has no legend:",
+        chart(type="bar", labels=["Opens", "Never", "Falls"], series=[{"values": [34.5, 0, -2]}], unit="%"),
+        chart(type="bar", labels=[str(i) for i in range(1, 14)], series=[{"name": " ", "values": list(range(13))}]),
+        chart(type="line", title=" ", labels=["A", "B", "C"], series=[{"values": [1, 3, 2]}]),
+        chart(type="hbar", labels=["Paper", "Glass"], series=[{"name": "First", "values": [4, 0]}, {"values": [2, 3]}]),
+    ]
+)
+
 CARDS = "\n\n".join(
     [
         fence("cards", "Starters:\n3 Made-up Lantern\n1 Made-up Heron\nHeld back:\n2 Made-up Compass\n1 Paper Comet of Nowhere"),
@@ -206,6 +220,7 @@ TALKS = {
     "words": talk(user("What does the deck want?"), said(WORDS)),
     "tables": talk(user("Compare them, and the matchups."), said(TABLES)),
     "charts": talk(user("Show me."), said(CHARTS)),
+    "charts-more": talk(user("In figures."), said(FIGURES)),
     "cards": talk(user("What changes?"), said(CARDS)),
     "boards": talk(user("What does it end on?"), said(BOARDS)),
     "steps": talk(
@@ -287,11 +302,11 @@ TALL = ["--height=2200"]
 
 SHOTS = [
     *[(name, name, []) for name in TALKS],
-    *[(f"{name}-tall", name, TALL) for name in ("words", "tables", "charts", "cards", "boards")],
+    *[(f"{name}-tall", name, TALL) for name in ("words", "tables", "charts", "charts-more", "cards", "boards")],
     *[(f"{name}-dark", name, DARK) for name in ("words", "charts", "boards", "queue")],
     *[(f"{name}-material", name, MATERIAL) for name in ("cards", "charts", "asked")],
     *[(f"{name}-tablet", name, TABLET) for name in ("words", "cards", "asked", "queue")],
-    *[(f"{name}-phone", name, PHONE) for name in ("words", "tables", "charts", "boards", "queue", "empty", "context", "quick", "offered")],
+    *[(f"{name}-phone", name, PHONE) for name in ("words", "tables", "charts", "boards", "queue", "empty", "context", "quick", "offered", "charts-more")],
     *[(f"{name}-lying", name, LYING) for name in ("tables", "queue")],
 ]
 

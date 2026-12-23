@@ -150,6 +150,7 @@ impl Sheet<'_> {
     /// enough, and else a row at a time; never out of sight. Figures stand at their column's end.
     fn table(&self, header: &[Vec<Inline>], rows: &[Vec<Vec<Inline>>], align: &[Align], width: i32) -> Node {
         let kit = self.kit;
+        let tall = tokens().types.text.line_height as f32 * kit.text_scale;
         let all: Vec<&[Vec<Inline>]> = std::iter::once(header).chain(rows.iter().map(Vec::as_slice)).collect();
         let columns = all.iter().map(|row| row.len()).max().unwrap_or(0);
         let says: Vec<Vec<String>> = all.iter().map(|row| row.iter().map(|cell| plain(cell)).collect()).collect();
@@ -187,7 +188,11 @@ impl Sheet<'_> {
                     _ => TextAlign::Left,
                 };
                 let words = cells.get(column).map_or(&[][..], Vec::as_slice);
-                self.inline(words, role(row), false, stands)
+                let said = self.inline(words, role(row), false, stands);
+                // Compose cuts the height of a line with nothing on it to whole pixels, and takes any other up to them.
+                let empty = words.is_empty() && row > 0;
+                let cut = Modifier::Height((tall * kit.density) as i32);
+                (if empty { said.with(cut) } else { said })
                     .outside(vec![Modifier::Width(chart::whole(*wide)), Modifier::Padding(inset, 0, inset, 0)])
             };
             let cells = widths.iter().enumerate().map(cell).collect();

@@ -2,6 +2,7 @@
   {"name": "words", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/words.talk.json"]},
   {"name": "tables", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/tables.talk.json"]},
   {"name": "charts", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/charts.talk.json"]},
+  {"name": "charts-more", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/charts-more.talk.json"]},
   {"name": "cards", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/cards.talk.json"]},
   {"name": "boards", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/boards.talk.json"]},
   {"name": "steps", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/steps.talk.json"]},
@@ -19,6 +20,7 @@
   {"name": "words-tall", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/words.talk.json", "--height=2200"]},
   {"name": "tables-tall", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/tables.talk.json", "--height=2200"]},
   {"name": "charts-tall", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/charts.talk.json", "--height=2200"]},
+  {"name": "charts-more-tall", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/charts-more.talk.json", "--height=2200"]},
   {"name": "cards-tall", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/cards.talk.json", "--height=2200"]},
   {"name": "boards-tall", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/boards.talk.json", "--height=2200"]},
   {"name": "words-dark", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/words.talk.json", "--theme=ink"]},
@@ -41,6 +43,7 @@
   {"name": "context-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/context.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
   {"name": "quick-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/quick.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
   {"name": "offered-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/offered.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
+  {"name": "charts-more-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/charts-more.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
   {"name": "tables-lying", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/tables.talk.json", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--touch=true"]},
   {"name": "queue-lying", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/queue.talk.json", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--touch=true"]}
 ]

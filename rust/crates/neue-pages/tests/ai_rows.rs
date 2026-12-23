@@ -212,7 +212,9 @@ fn a_run_reads_what_waits_up_to_the_first_with_a_picture_and_only_while_it_may()
 fn the_next_message_takes_as_many_as_one_message_s_pictures_allow() {
     let next = |of: &[usize]| {
         let queue = Queue::default();
-        of.iter().for_each(|n| queue.push("m", pictures(*n)));
+        for n in of {
+            queue.push("m", pictures(*n));
+        }
         (queue.next().len(), queue.waiting().len())
     };
     assert_eq!(next(&[0, 0, 0]), (3, 0));

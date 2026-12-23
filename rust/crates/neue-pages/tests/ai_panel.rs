@@ -9,7 +9,7 @@ use common::ai::{
 };
 use common::window::Window;
 use neue_core::ai::agent_loop::AgentEvent;
-use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
+use neue_core::ai::chat::{AiSession, ChatTurn, Role, StopReason, ToolResult, ToolUse, Usage};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
@@ -272,6 +272,7 @@ fn the_plan_and_what_it_does_are_said_as_it_works() {
     w.hands.app.with(|ai: &mut AiState, _| ai.show(None));
     hands::new_chat(&mut w.hands.app);
     w.settled();
+    send(&mut w, "Again");
     assert!(!w.mentions("Plan \u{b7}"), "a fresh conversation has no plan");
 }
 
@@ -615,4 +616,89 @@ fn old_tool_results_are_cleared_and_the_conversation_kept() {
     assert!(root.read("ai/sessions/long.json").is_ok(), "kept as it is now");
     w.click("ai:context:done");
     assert!(w.mentions("Old tool results are sent cut short from now on"));
+}
+
+#[test]
+fn a_turn_kept_takes_its_live_words_with_it_while_the_run_goes_on() {
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Go");
+    let happens = Told::Event;
+    let seen = || AgentEvent::ToolSeen { name: "field".into(), summary: "Read 12 lists".into() };
+    let live = |w: &Window| (w.mentions("Bring in"), w.says("Two copies."), w.says("Read 12 lists"));
+    let says = || {
+        [
+            happens(AgentEvent::Reasoning("Two copies.".into())),
+            happens(AgentEvent::Text("Bring in two".into())),
+            happens(seen()),
+        ]
+    };
+    tell(&mut w, &made, says());
+    assert_eq!(live(&w), (true, true, true));
+    // The person's own words read mid-run leave them; a tool's results take the steps; an answer kept takes all.
+    let mine = ChatTurn::user("Wait", None, 0, Vec::new());
+    tell(&mut w, &made, [happens(AgentEvent::Appended(mine))]);
+    assert_eq!(live(&w), (true, true, true));
+    tell(&mut w, &made, [happens(AgentEvent::Appended(results(&[])))]);
+    assert_eq!(live(&w), (true, true, false));
+    tell(&mut w, &made, [happens(AgentEvent::Retrying)]);
+    assert_eq!(live(&w), (true, false, false), "asked again, it thinks again");
+    tell(&mut w, &made, says());
+    tell(&mut w, &made, [happens(AgentEvent::Appended(ChatTurn::assistant("Kept.", 0)))]);
+    assert_eq!(live(&w), (false, false, false));
+    assert!(ai(&w).running());
+}
+
+#[test]
+fn a_queued_message_that_cannot_go_is_back_in_the_box() {
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Go");
+    send(&mut w, "Then this");
+    made.0.borrow_mut().refuses = Some("The key was refused.".into());
+    tell(&mut w, &made, [OVER]);
+    assert!(w.says("The key was refused.") && !ai(&w).running());
+    assert!(queued(&w).is_empty());
+    let said = ai(&w).session().is_some_and(|s| s.turns.iter().any(|turn| turn.text() == "Then this"));
+    assert!(said || draft(&w) == "Then this", "its words are never lost");
+    // Nothing waiting, nothing is sent after an answer.
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Go");
+    w.typed("Half a thought");
+    tell(&mut w, &made, [OVER]);
+    assert_eq!((made.0.borrow().begun.len(), draft(&w).as_str()), (1, "Half a thought"));
+}
+
+#[test]
+fn an_answer_of_nothing_is_none_and_the_keys_leave_the_question_with_it() {
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Go");
+    tell(&mut w, &made, [asks(question(false))]);
+    w.click("ai:own");
+    w.key("enter");
+    assert!(made.0.borrow().answers.is_empty() && w.has("ai:own"));
+    w.typed("Neither");
+    w.key("enter");
+    assert_eq!(made.0.borrow().answers.len(), 1);
+    assert_eq!(hands::field(&w.hands.app), None);
+}
+
+#[test]
+fn another_conversation_is_not_begun_where_the_last_was_left() {
+    let (mut w, _) = open(DESK);
+    show(&mut w, long(40));
+    wheel(&mut w, 3.0);
+    let mut other = long(40);
+    other.id = "other".into();
+    show(&mut w, other);
+    assert!(w.says("Question 0"), "{:?}", questions(&w.hands.page));
+}
+
+#[test]
+fn the_edge_keeps_to_the_pointer_whatever_size_the_words_are() {
+    let (mut w, _) = open(DESK);
+    w.go(PageId::Settings);
+    w.hands.app.update_settings(|s| s.scale = 1.25);
+    w.settled();
+    let was = w.hands.app.settings().ai.panel_width;
+    hands::widen(&mut w.hands.app, 40.0);
+    assert!((w.hands.app.settings().ai.panel_width - was - 50.0).abs() < 0.01);
 }
