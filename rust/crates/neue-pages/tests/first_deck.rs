@@ -6,8 +6,10 @@ use common::window::Window;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::imports;
+use neue_pages::library;
 use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
+use neue_store::decks;
 
 const SEARCH: &str = "field:search";
 
@@ -69,4 +71,33 @@ fn a_paste_in_the_search_is_a_deck_or_words() {
     assert_eq!((query(&window), window.hands.app.builder.deck.total_cards()), ("made-up heron", cards));
     imports::pasted(&mut window.hands.app, "#main\n900000001\n");
     assert_eq!((query(&window), window.hands.app.builder.deck.total_cards()), ("made-up heron", 1));
+}
+
+/// A name is typed where it stands, and is a change to be saved with no card changed: Auto save says Saved and means it.
+#[test]
+fn a_deck_is_named_where_it_stands_and_the_name_is_kept() {
+    let mut window = desk();
+    window.hands.app.builder.new_deck();
+    window.hands.app.builder.dirty = false;
+    window.settled();
+    window.click("action:name");
+    typed(&mut window, "Friday night");
+    let builder = &window.hands.app.builder;
+    assert_eq!((builder.name.as_str(), builder.dirty), ("Friday night", true), "written over Untitled Deck");
+    assert!(builder.query.is_empty() && window.says("Save"));
+    library::save_builder(&mut window.hands.app).expect("saved");
+    let kept = decks::all(window.hands.app.library.as_ref().expect("a library")).expect("the decks");
+    assert!(kept.iter().any(|deck| deck.entry.name == "Friday night"));
+    window.key("enter");
+    typed(&mut window, "z");
+    assert_eq!(window.hands.app.builder.name, "Friday night", "Enter is the end of it");
+    // Taken up again its own name is there to change, and a name taken away whole is none.
+    window.click("action:name");
+    typed(&mut window, "s");
+    assert_eq!(window.hands.app.builder.name, "Friday nights");
+    for _ in 0.."Friday nights".len() {
+        window.key("backspace");
+    }
+    window.key("escape");
+    assert_eq!(window.hands.app.builder.name, "Untitled Deck");
 }

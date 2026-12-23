@@ -3,6 +3,7 @@
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
@@ -15,13 +16,32 @@ use crate::desk::{Input, Outcome, View};
 use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
+use crate::parts::{Writing, Wrote};
 use crate::rules;
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
 use crate::{library, own_art, shot};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
-pub(super) struct Builder;
+#[derive(Default)]
+pub(super) struct Builder {
+    /// The deck's name while it is being written.
+    naming: Option<Writing>,
+}
+
+/// The deck's name in the bar.
+const NAME: &str = "action:name";
+/// What a deck is called until it is given a name.
+const UNNAMED: &str = "Untitled Deck";
+
+impl Builder {
+    /// The name as it is written so far, given to the deck.
+    fn named(&self, app: &mut App) {
+        let Some(writing) = &self.naming else { return };
+        let written = writing.field.text();
+        app.builder.rename(if kotlin::is_blank(written) { UNNAMED } else { written });
+    }
+}
 
 /// What the bar's other actions are called.
 const GUIDE: &str = "action:guide";
@@ -63,13 +83,13 @@ impl Page for Builder {
         Bar::Own {
             // The deck's name stands on the deck's own edge (NEUE-UI §7).
             edge: Some(room.left + app.builder.frame().map_or(0, |frame| frame.deck_left + frame.inset)),
-            items: Box::new(move |room| bar(kit, app, room)),
+            items: Box::new(move |room| bar(kit, app, self.naming.as_ref(), room)),
             switches: true,
         }
     }
 
     fn phone_bar(&self, kit: &Kit, app: &App, room: f32) -> Option<Node> {
-        Some(phone_bar(kit, app, room / kit.text_scale.max(1.0)))
+        Some(phone_bar(kit, app, self.naming.as_ref(), room / kit.text_scale.max(1.0)))
     }
 
     fn count(&self, app: &App) -> Option<String> {
@@ -97,7 +117,14 @@ impl Page for Builder {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        self.naming = None;
         match name {
+            NAME => {
+                app.builder.let_go_of_search();
+                // A name of its own is written over the one every deck begins with.
+                let now = Some(app.builder.name.as_str()).filter(|name| *name != UNNAMED).unwrap_or_default();
+                self.naming = Some(Writing::new(NAME, now, false));
+            }
             builder::SEARCH => app.builder.search_focused = true,
             builder::CLEAR => {
                 app.builder.search_focused = true;
@@ -137,6 +164,21 @@ impl Page for Builder {
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        if let Some(writing) = &mut self.naming {
+            match writing.takes(&input) {
+                Wrote::Nothing if matches!(input, Input::Pressed(..) | Input::Finger(_)) => self.naming = None,
+                Wrote::Nothing => {}
+                Wrote::Moved => return Outcome::done(),
+                Wrote::Changed => {
+                    self.named(app);
+                    return Outcome { edited: true, ..Outcome::done() };
+                }
+                Wrote::Done => {
+                    self.naming = None;
+                    return Outcome::done();
+                }
+            }
+        }
         let Some(frame) = app.builder.frame() else { return Outcome::default() };
         app.desk.dispatch(&mut app.builder, &View { page: drawn.placed, frame: &frame }, input, time)
     }
@@ -151,7 +193,8 @@ impl Page for Builder {
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
-        app.builder.search_focused.then_some(app.builder.query.as_str())
+        let naming = self.naming.as_ref().map(|writing| writing.field.text());
+        naming.or_else(|| app.builder.search_focused.then_some(app.builder.query.as_str()))
     }
 
     fn scope(&self, app: &App, context: &mut DeskContext) {
@@ -159,13 +202,16 @@ impl Page for Builder {
     }
 
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
-        flags.focus = app.builder.search_focused;
+        flags.focus = app.builder.search_focused || self.naming.is_some();
         flags.selection = app.builder.selection.is_some();
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
-            Unwind::Focus => app.builder.let_go_of_search(),
+            Unwind::Focus => {
+                self.naming = None;
+                app.builder.let_go_of_search();
+            }
             Unwind::Selection => app.builder.selection = None,
             _ => {}
         }
@@ -354,18 +400,23 @@ fn undo_redo(kit: &Kit, app: &App) -> [Node; 2] {
 }
 
 /// The deck's name where it stands, editable, `hugged` pixels wide where it is given a width.
-fn name(kit: &Kit, app: &App, hugged: Option<i32>) -> Node {
+fn name(kit: &Kit, app: &App, naming: Option<&Writing>, hugged: Option<i32>) -> Node {
     let state = &app.builder;
-    let named = Node::stack((Bias::START, Bias::START), vec![kit.title(&state.name, false).with(Modifier::Silent)]);
+    let caret = naming.map(|writing| (writing.field.text(), writing.field.caret()));
+    let title = match caret {
+        Some((written, at)) => kit.typed_as(written, Role::Title, Some(at), None),
+        None => kit.title(&state.name, false),
+    };
+    let named = Node::stack((Bias::START, Bias::START), vec![title.with(Modifier::Silent)]);
     let named = match hugged {
         Some(width) => named.with(Modifier::Width(width)),
         None => named.with(Modifier::FillMaxWidth),
     };
-    named.with(Modifier::Editable(state.name.clone()))
+    named.with(Modifier::Editable(state.name.clone())).pressing(Press::field(NAME).caption("Name the deck"))
 }
 
 /// The builder's part of the bar (`BuilderBar`), `room` dp wide: everything at 900 and up, the least below 540.
-fn bar(kit: &Kit, app: &App, room: f32) -> Node {
+fn bar(kit: &Kit, app: &App, naming: Option<&Writing>, room: f32) -> Node {
     let state = &app.builder;
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
@@ -374,7 +425,7 @@ fn bar(kit: &Kit, app: &App, room: f32) -> Node {
     // The deck's name: the page's title, editable where it stands, as wide as the name and room for the caret.
     let hugged = (kit.width_of(if state.name.is_empty() { " " } else { &state.name }, Role::Title) + px(4))
         .clamp(px(48), px(560));
-    let mut named = vec![name(kit, app, Some(hugged)).weighted(1.0, false)];
+    let mut named = vec![name(kit, app, naming, Some(hugged)).weighted(1.0, false)];
     if !least {
         named.push(legality::standing(kit, state, keys(DeskAction::Issues).as_deref()));
     }
@@ -457,14 +508,19 @@ fn save(kit: &Kit, app: &App) -> Node {
 
 /// The builder's part of a phone's bar (`PhoneBar`), `room` dp wide: the deck's name over its standing, Guide, and Undo and
 /// Redo where they fit; they are also at the start of More.
-fn phone_bar(kit: &Kit, app: &App, room: f32) -> Node {
+fn phone_bar(kit: &Kit, app: &App, naming: Option<&Writing>, room: f32) -> Node {
     let grid = tokens().grid;
     let state = &app.builder;
-    let small =
-        kit.nu_text(&state.name, Role::TextMedium, kit.colors.ink, Some(1), skia_safe::textlayout::TextAlign::Left);
+    let small = match naming {
+        Some(writing) => kit.typed_as(writing.field.text(), Role::TextMedium, Some(writing.field.caret()), None),
+        None => {
+            kit.nu_text(&state.name, Role::TextMedium, kit.colors.ink, Some(1), skia_safe::textlayout::TextAlign::Left)
+        }
+    };
     let named = Node::stack((Bias::START, Bias::START), vec![small.with(Modifier::Silent)])
         .with(Modifier::FillMaxWidth)
-        .with(Modifier::Editable(state.name.clone()));
+        .with(Modifier::Editable(state.name.clone()))
+        .pressing(Press::field(NAME).caption("Name the deck"));
     let under = if app.syncing { kit.label("Sync", true) } else { legality::standing(kit, state, None) };
     let mut items = vec![Node::column(0, Bias::START, vec![named, under]).weighted(1.0, true), guide(kit, app)];
     if room >= PHONE_UNDO {
