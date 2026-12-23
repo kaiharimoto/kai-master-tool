@@ -41,6 +41,7 @@ pub mod art_crop;
 pub mod backups;
 pub mod banlists;
 pub mod builder;
+mod card_back;
 pub mod carry;
 pub mod companion;
 pub mod covers;

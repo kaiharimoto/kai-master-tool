@@ -237,7 +237,7 @@ impl Sheet<'_> {
         }));
         if selected {
             let pad = self.px(4.0);
-            let mark = cursor::focus_on_card(kit).outside(vec![Modifier::Padding(pad, pad, pad, pad)]);
+            let mark = cursor::focus_mark_on_card(kit).outside(vec![Modifier::Padding(pad, pad, pad, pad)]);
             on.push(sized((Bias::START, Bias::END), mark));
         }
         Node::stack((Bias::START, Bias::START), on).pressing(press)

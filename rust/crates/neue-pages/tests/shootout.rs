@@ -2104,3 +2104,27 @@ fn the_next_hand_waits_under_the_question_and_its_note_is_held_to_its_length() {
     run(&mut window, DeskAction::ShootoutStart);
     assert!(s(&window).running() && !window.has("shootout:note:on"));
 }
+
+#[test]
+fn the_key_that_opened_the_trust_panel_closes_it_and_no_other_reaches_the_page() {
+    let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut window = judged(window, Some(1), &Ask { teach: Some("solo".into()), ..Ask::of(60, View::Trial) });
+    let before = log(&window);
+    key(&mut window, "t");
+    says(&window, "Which kinds of hand Ai may judge for you");
+    for other in ["3", "r", "b", "d", "enter"] {
+        key(&mut window, other);
+        assert!(window.hands.app.dialog_open() && s(&window).view == View::Trial, "{other}");
+    }
+    assert_eq!((log(&window), s(&window).drawn), (before, (0, 0)));
+    key(&mut window, "t");
+    assert!(!window.hands.app.dialog_open());
+    // A list of hands is over the page to every key, R's too: only Esc puts it away.
+    pages::list_hands(&mut window.hands.app, Behind::All);
+    wait(&mut window);
+    key(&mut window, "r");
+    key(&mut window, "t");
+    assert!(window.hands.app.dialog_open() && s(&window).view == View::Trial);
+    window.key("escape");
+    assert!(!window.hands.app.dialog_open());
+}

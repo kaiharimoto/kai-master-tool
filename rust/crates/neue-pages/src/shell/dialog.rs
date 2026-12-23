@@ -4,6 +4,7 @@
 
 use std::any::Any;
 
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
@@ -13,6 +14,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::VEIL;
 use super::app::App;
+use super::page::Drawn;
 
 /// Whether a dialog stands after it was pressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +99,16 @@ pub trait Dialog: Any {
     /// Something on it was pressed, by its name.
     fn chose(&mut self, _app: &mut App, _name: &str) -> After {
         After::Stays
+    }
+
+    /// The same against the window as it was last laid out, for one that opens a menu where the press was.
+    fn chose_at(&mut self, app: &mut App, _drawn: &Drawn<'_>, name: &str) -> After {
+        self.chose(app, name)
+    }
+
+    /// The one action whose key still works while it is the newest: the one that opened it, which closes it again.
+    fn keeps(&self) -> Option<DeskAction> {
+        None
     }
 
     /// Closed by Esc, by Back, by a press on the veil or by a page turned to, and not by anything on it.

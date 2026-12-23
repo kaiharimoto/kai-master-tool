@@ -115,6 +115,10 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/Prep.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/PrepPage.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/Shootouts.kt'
+      # The lines rust/crates/neue-lanes/tests/duel_pins.rs holds the duel's table to (R7.3c); the rest of them are the table's.
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/FileDuelStore.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/NeueTable.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -219,6 +223,10 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/Prep.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/PrepPage.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/Shootouts.kt'
+      # The lines rust/crates/neue-lanes/tests/duel_pins.rs holds the duel's table to (R7.3c); the rest of them are the table's.
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/FileDuelStore.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/NeueTable.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'

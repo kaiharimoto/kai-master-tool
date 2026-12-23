@@ -38,6 +38,15 @@ impl Shell {
         if app.palette.is_some() {
             return self.palette_key(app, &chord);
         }
+        let kept = app.dialogs.last().filter(|_| app.menu.is_none()).and_then(|dialog| dialog.keeps());
+        if kept.is_some() {
+            let under = DeskContext { overlay_open: false, ..self.context(app) };
+            let row = desk_shortcuts::resolve_shortcut(&chord, &under).filter(|row| Some(row.action) == kept);
+            if let Some(row) = row {
+                let runs = !matches!(input, Input::Again(..)) && self.echo.admit(row.action, time);
+                return if runs { self.run(app, drawn, row.action) } else { Outcome::taken() };
+            }
+        }
         let paste = ctrl && !alt && key == "v";
         let keyed = |dialog: &mut dyn Dialog, app: &mut App| {
             // A field of its own has the paste.

@@ -657,8 +657,7 @@ impl Shell {
             }
             name if name.starts_with("shell:") => {}
             name if app.dialog_open() && !clear_of_veil(drawn, name) => {
-                app.under = drawn.under_choice(name);
-                app.with_dialog(|dialog, app| (dialog.chose(app, name), ()));
+                app.with_dialog(|dialog, app| (dialog.chose_at(app, drawn, name), ()));
             }
             name => return self.shown_mut().chose(app, drawn, name),
         }

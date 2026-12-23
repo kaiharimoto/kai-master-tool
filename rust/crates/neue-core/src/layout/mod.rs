@@ -7,11 +7,15 @@
 //! and card sizes ([`pool_dock`], [`phone_deck`]). Where a card's art is framed ([`art_frame`]) stands beside them, as in
 //! Kotlin.
 //!
+//! The duel's table is here too: where everything stands ([`duel_layout`]), where every card is drawn ([`duel_frames`]) and
+//! what the arrow keys walk ([`duel_focus`]).
+//!
 //! Every number here is Kotlin's: a `Float` is an `f32` and a `Double` an `f64`, each operation in the width Kotlin
 //! does it in, an `Int` that can overflow wraps, and the few conversions and comparisons Rust spells differently are
 //! the functions below, written out, since the crate takes no `as`.
 //!
-//! Parity lanes: `art-frame`, `deck-fit`, `deck-reorder`, `grid`, `group-bands`, `group-pieces`, `panes`, `phone-deck` and `pool-dock`.
+//! Parity lanes: `art-frame`, `deck-fit`, `deck-reorder`, `duel-focus`, `duel-frames`, `duel-layout`, `grid`, `group-bands`,
+//! `group-pieces`, `panes`, `phone-deck` and `pool-dock`.
 
 use std::cmp::Ordering;
 
@@ -23,6 +27,9 @@ pub mod deck_labels;
 pub mod deck_list;
 pub mod deck_reorder;
 pub mod deck_zoom;
+pub mod duel_focus;
+pub mod duel_frames;
+pub mod duel_layout;
 pub mod edge_reveal;
 pub mod follow_scroll;
 pub mod form_factor;

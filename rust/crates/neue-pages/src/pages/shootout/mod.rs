@@ -283,6 +283,8 @@ impl Page for Shootout {
             // Turned to first where it is not on show: what turns to a page closes what is open over the last.
             if app.settings().ai.enabled && !shown {
                 app.go(PageId::Shootout, Some(TRUST.to_string()));
+            } else if app.dialog_is::<trust::Trust>() {
+                app.close_dialog();
             } else if app.settings().ai.enabled {
                 app.with(|s: &mut Shootouts, app| trust::open(s, app));
             }

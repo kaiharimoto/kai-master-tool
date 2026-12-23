@@ -2,6 +2,7 @@
 //! answers kept, and every one opens its hands.
 
 use neue_core::ai::memory::ai_memory;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin::{is_blank, trim};
 use neue_core::prep::pct;
 use neue_core::shootout::bench::shootout_results::Behind;
@@ -18,7 +19,7 @@ use neue_kit::tokens::tokens;
 
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, Shootout, charts, results, teach};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Menu, Row, Stands};
+use crate::shell::{After, App, Dialog, Drawn, Menu, Row, Stands};
 use crate::shootout::Shootouts;
 
 const SOLO: &str = "trust:solo:";
@@ -46,7 +47,7 @@ pub(super) fn open(s: &mut Shootouts, app: &mut App) {
 
 /// `TrustDialog`.
 #[derive(Default)]
-struct Trust {
+pub(super) struct Trust {
     /// The data, its certainty and what its answers moved, folded until asked for.
     details: bool,
 }
@@ -98,7 +99,11 @@ impl Dialog for Trust {
         Some(sheet.form(form))
     }
 
-    fn chose(&mut self, app: &mut App, name: &str) -> After {
+    fn keeps(&self) -> Option<DeskAction> {
+        Some(DeskAction::ShootoutTrust)
+    }
+
+    fn chose_at(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> After {
         if let Some(on) = results::stands_on(name) {
             results::list(app, on);
             return After::Stays;
@@ -108,9 +113,23 @@ impl Dialog for Trust {
             return After::Stays;
         }
         match name {
-            BAR => app.menu = Some(menu(app, "trustbar", &BARS, |s| s.bar, |s, bar| TrustSettings { bar, ..s })),
+            BAR => {
+                app.menu = Some(menu(
+                    app,
+                    ("trustbar", drawn.under_choice(name)),
+                    &BARS,
+                    |s| s.bar,
+                    |s, bar| TrustSettings { bar, ..s },
+                ));
+            }
             SURE => {
-                app.menu = Some(menu(app, "trustsure", &SURE_FROM, |s| s.sure, |s, sure| TrustSettings { sure, ..s }));
+                app.menu = Some(menu(
+                    app,
+                    ("trustsure", drawn.under_choice(name)),
+                    &SURE_FROM,
+                    |s| s.sure,
+                    |s, sure| TrustSettings { sure, ..s },
+                ));
             }
             DETAILS => self.details = !self.details,
             _ => {}
@@ -131,7 +150,7 @@ fn set(app: &mut App, change: impl FnOnce(TrustSettings) -> TrustSettings) {
 
 fn menu(
     app: &App,
-    name: &str,
+    (name, at): (&str, (f32, f32)),
     options: &[f64],
     now: impl Fn(TrustSettings) -> f64,
     with: fn(TrustSettings, f64) -> TrustSettings,
@@ -141,7 +160,7 @@ fn menu(
         let of = *of;
         Row::new(pct(of), pct(of), move |app: &mut App| set(app, |settings| with(settings, of))).chosen(now == Some(of))
     });
-    Menu::new(name, app.under, rows.collect())
+    Menu::new(name, at, rows.collect())
 }
 
 impl Sheet<'_> {

@@ -344,7 +344,7 @@ impl Sheet<'_> {
             on.push(placed(
                 (Bias::CENTER, Bias::END),
                 if small {
-                    cursor::focus_on_card(kit).outside(vec![Modifier::Padding(0, 0, 0, kit.px(4.0))])
+                    cursor::focus_mark_on_card(kit).outside(vec![Modifier::Padding(0, 0, 0, kit.px(4.0))])
                 } else {
                     over("Decided it", 6.0)
                 },
