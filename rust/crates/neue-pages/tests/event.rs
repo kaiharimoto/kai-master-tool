@@ -506,6 +506,8 @@ fn a_matchup_with_no_decklist_is_drafted_from_the_field_s_lists_of_its_name() {
     let faces: Vec<[f32; 4]> = window.hands.page.readings().into_iter().filter(picture).map(|r| r.exact).collect();
     let edges = [faces[0][0], faces[1][0] - faces[0][2], faces[2][0] - faces[1][2], faces[2][2]];
     assert_eq!(edges.map(f32::round).map(|v| v as i32), [1616, 8, 8, 1920 - 16], "{faces:?}");
+    let wide = [0, 1, 2].map(|at: usize| faces[at][2] - faces[at][0]);
+    assert!((wide[0] - wide[2]).abs() <= 1.0 && (wide[0] - wide[1]).abs() <= 1.0, "alike: {wide:?}");
     window.click("siding:to:m:c");
     window.settled();
     never(&window, "They may bring in");
