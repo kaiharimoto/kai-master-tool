@@ -29,7 +29,7 @@ boxes.
 5. **"Monster type" is called "Monster card"**, so that "Type" is one thing.
 
 Level and type are then **five presses with nothing scrolled**. One facet costs a press more than it did for someone who knew where it was;
-what is on is read at a glance. Closed, the index is 296 px where the box was 380, so the pool shows most of a row of cards more.
+what is on is read at a glance. With none open the index is 328 px tall where the box was 380, so half a row of cards more is in sight.
 
 ## What it touches
 
