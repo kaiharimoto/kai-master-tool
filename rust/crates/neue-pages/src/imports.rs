@@ -183,16 +183,15 @@ mod tests {
 
     /// Three cards, one of the Extra Deck, by made-up names.
     fn named() -> App {
-        let card = |id: i32, name: &str, frame: &str| {
-            let json =
-                format!(r#"{{"id":{id},"name":"{name}","type":"Effect Monster","frameType":"{frame}","desc":""}}"#);
-            serde_json::from_str(&json).expect("a card")
+        let card = |id: i32, name: &str, kind: &str, frame: &str| {
+            format!(r#"{{"id":{id},"name":"{name}","type":"{kind}","frameType":"{frame}","desc":"","race":"Fiend"}}"#)
         };
-        let cards = vec![
-            card(900_000_001, "Made-up Lantern", "effect"),
-            card(900_000_002, "7 Paper Boats", "effect"),
-            card(900_000_003, "Made-up Harbour Wyrm", "fusion"),
+        let cards = [
+            card(900_000_001, "Made-up Lantern", "Effect Monster", "effect"),
+            card(900_000_002, "7 Paper Boats", "Effect Monster", "effect"),
+            card(900_000_003, "Made-up Harbour Wyrm", "Fusion Monster", "fusion"),
         ];
+        let cards = crate::scene::cards_of(&format!(r#"{{"data":[{}]}}"#, cards.join(","))).expect("the cards");
         App::new(BuilderState::new(cards, Deck::default(), "deck", StoredGroups::default(), "2026-12-21"), Faces::new())
     }
 

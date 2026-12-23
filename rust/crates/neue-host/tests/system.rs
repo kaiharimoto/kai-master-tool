@@ -147,6 +147,24 @@ fn words_are_copied_and_said_to_be_only_once_they_are() {
 }
 
 #[test]
+fn a_deck_copied_elsewhere_is_the_builders_and_anything_else_is_said_to_be_none() {
+    let (mut host, asked) = scene();
+    let cards = host.app.builder.deck.total_cards();
+    for (held, said) in [
+        (None, "What you copied is not a deck."),
+        (Some(Ok(Some("see you on friday".to_string()))), "What you copied is not a deck."),
+        (Some(Err("it is held".to_string())), "The clipboard could not be read: it is held"),
+    ] {
+        asked.borrow_mut().words = held;
+        ask(&mut host, Ask::PasteDeck);
+        assert!(says(&mut host, said) && host.app.builder.deck.total_cards() == cards, "{said}");
+    }
+    asked.borrow_mut().words = Some(Ok(Some("#main\n900000001\n".into())));
+    ask(&mut host, Ask::PasteDeck);
+    assert!(says(&mut host, "Imported 1 cards.") && host.app.builder.deck.total_cards() == 1);
+}
+
+#[test]
 fn a_picture_chosen_or_pasted_is_the_open_cards() {
     let (mut host, asked) = scene();
     let card = host.app.builder.cards.cards()[0].clone();

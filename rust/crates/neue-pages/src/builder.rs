@@ -479,8 +479,7 @@ impl BuilderState {
     pub fn standing(&self) -> (String, Option<String>) {
         let (rules, points) = (self.rules(), self.points());
         if let Some(short) = self.short_by() {
-            let cards = if short == 1 { "card" } else { "cards" };
-            return (format!("Needs {short} more {cards}"), rules.tag(points).map(|tag| format!("\u{b7} {tag}")));
+            return (format!("Needs {short} more"), rules.tag(points).map(|tag| format!("\u{b7} {tag}")));
         }
         let words = match self.failing() {
             (0, 0) => return (format!("Legal in {}", rules.short(points)), None),

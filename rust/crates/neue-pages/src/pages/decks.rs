@@ -20,7 +20,7 @@ use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome};
 use crate::faces::{self, Shown, Slot};
 use crate::library::{self, Library};
-use crate::menus::{self, Ask};
+use crate::menus;
 use crate::parts;
 use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Menu, Page, PageId, Room, Row};
 use crate::versions::Versions;
