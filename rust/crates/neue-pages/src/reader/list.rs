@@ -113,7 +113,7 @@ pub fn flowing<R>(
     let marks = BookMarks {
         card: Some(&name),
         deck: Some(&deck),
-        terms: false,
+        terms: true,
         frame: Some(&frame),
         stats: Some(&stats),
         refs: None,
