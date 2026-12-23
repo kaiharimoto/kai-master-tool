@@ -112,6 +112,33 @@ Left as designs:
 but it has not held up yet: an opponent made on Siding first, and typed on Plan afterwards, kept its plan and lost its three cards.
 What they found went to pair B. "Siding as" was where they looked for their own other decks.
 
+**A ninth stranger** tried it mended (27d982fc), with rounds that can be mended (`improve/round-mended`), on the desktop. All nine
+goals were reached with no help:
+
+| Goal | Actions | Shortest now |
+| --- | --- | --- |
+| Plan two out, two in against a deck they keep meeting | 10 | 6 |
+| Put the event in | 28 | 12 |
+| Two decks in its field, with shares; the plan is still there | 11 | 9 |
+| Another share | 8 | 5 |
+| Show an opponent by two of its cards | 6 | 4 |
+| Side another deck against the same field | 8 | 2 |
+| The same field on Format, and a share changed there | 10 | 5 |
+| Three rounds written down | 9 | 9 |
+| Round 2 put right, and what the cut still asks | 2 | 2 |
+
+It has not held up yet, for one trap. On Format they pressed a share to change it. That opened the opponent, a deck of no cards, in the
+Builder. Siding then sided *that* deck, so their plan seemed gone, and the list to choose their own deck opened empty and unseen
+and took the next press. It is with pair B, with five smaller points. Nine of the twenty-eight actions for the event went on a date that could
+not be selected (bug 12); once it was typed into Players, unseen: 12,020 of them.
+
+Two things weaken this run, both mine: the library still held an old plan against that deck, so making a first opponent was not tried,
+and a second opponent of one name was left from a deck I had taken out.
+
+**Checked by hand:** an opponent that three decks have plans against was renamed. All three show the new name, their plans stay, and
+Decks shows none of them as changed. The library then opened in Kotlin 1.3.0: every plan, opponent, share and round reads. There a
+renamed opponent keeps its old name on the plans ("vs …"), with the new one beside "Decklist".
+
 **Known of decks that are only a name**, from improvement pair B's reading of the code: a `.ydkw` holds them, and sync carries them.
 The deck can reach another device before its field does, and until then that device lists it among its Decks.
 

@@ -710,7 +710,7 @@ fn menu_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<String> {
 }
 
 /// Whether `list` runs across the page.
-fn flat(list: &str) -> bool {
+pub(super) fn flat(list: &str) -> bool {
     ACROSS.iter().any(|across| list.starts_with(across))
 }
 

@@ -186,11 +186,11 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     assert_eq!(host.tick(), Some(later));
     std::thread::sleep(neue_host::KEEP_SETTINGS);
     host.tick();
-    assert_eq!(stored().events[0].name, "New event!!");
+    assert_eq!(stored().events[0].name, "!!", "the name it came with is written over");
     // And as the window closes.
     host.dispatch(Input::Typed("?"));
     host.keep_settings();
-    assert_eq!(stored().events[0].name, "New event!!?");
+    assert_eq!(stored().events[0].name, "!!?");
 }
 
 /// A deck expected at an event is kept as a name with no cards. It is the last one saved, and never what the builder opens on.

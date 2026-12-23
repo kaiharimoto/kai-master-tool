@@ -262,6 +262,12 @@ pub trait Page {
         None
     }
 
+    /// What its field that has the keys is called, where the page is to stand clear of the soft keyboard and show it. None by
+    /// default, and the page keeps its height.
+    fn typing(&self) -> Option<&str> {
+        None
+    }
+
     /// The scope its keys are read in (`deskContext`).
     fn scope(&self, _app: &App, _context: &mut DeskContext) {}
 

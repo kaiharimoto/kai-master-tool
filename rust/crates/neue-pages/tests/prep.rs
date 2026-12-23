@@ -1847,3 +1847,28 @@ fn nothing_is_better_than_winning_every_round() {
     window.typed("250");
     assert!(window.mentions("8-0 makes Top 8") && !window.mentions("8-0 or better"), "{:?}", window.said());
 }
+
+#[test]
+fn a_field_stays_in_sight_over_a_phones_keyboard() {
+    let mut window = ready(Window::over(Form::Phone { tall: true }, (1080, 2400), 2.625, PageId::Builder), Tab::Plan);
+    let keyboard = 950;
+    for field in ["prep:in:players", "prep:in:foe"] {
+        // Low on the screen, where the keyboard comes up over it.
+        let [_, top, ..] = window.hands.page.whole(field).expect("the field");
+        window.hands.app.scrolls.insert("scroll:prep".into(), (top - 2000.0).max(0.0));
+        window.settled();
+        window.tap(field);
+        assert!(window.hands.shell.field(&window.hands.app).is_some(), "{field}");
+        window.hands.app.ime = keyboard;
+        window.settled();
+        let [_, top, _, foot] = window.hands.page.whole(field).expect("the field");
+        assert!(top > 0.0 && foot <= (2400 - keyboard) as f32, "{field} at {top} to {foot}");
+        // What is read away from it stays read.
+        window.hands.app.scrolls.insert("scroll:prep".into(), 0.0);
+        window.settled();
+        assert_eq!(window.hands.app.scrolled("scroll:prep"), 0);
+        window.key("escape");
+        window.hands.app.ime = 0;
+        window.settled();
+    }
+}
