@@ -2004,7 +2004,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "ai-providers",
         file: PROVIDERS,
         from: "        || (a == 169 && b == 254)",
-        to: "        || (a == 169 && b == 254 && parts[2] == 0)",
+        to: "        || (a == 169 && b == 254 && ipv4(host).is_some_and(|parts| parts[2] == 0))",
         what: "a link-local address refused past its first block",
     },
 ];
