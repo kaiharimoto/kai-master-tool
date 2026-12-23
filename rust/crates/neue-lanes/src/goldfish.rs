@@ -64,7 +64,7 @@ fn card(v: &Value) -> Card {
     c
 }
 
-fn entry(s: CardScript, stands: Option<&str>) -> FxEntry {
+pub(crate) fn entry(s: CardScript, stands: Option<&str>) -> FxEntry {
     let finding = |level, code: &str, message: &str| FxReport {
         card: s.card,
         findings: vec![FxFinding {
