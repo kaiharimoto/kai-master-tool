@@ -3,15 +3,26 @@
 The brief: `docs/harness/briefs/r712.md`. Reviewer B.
 
 **Done**
-- The rest of `core/ai/voice/Voice.kt` (it was not ported: only `Hints` was), in `neue-core/src/ai/voice`, with lane `voice`.
-- `rust/crates/neue-sound`: the seam (`lib.rs`), who holds the microphone (`mic.rs`), listening (`desk.rs`), the models
-  (`models.rs`), reading aloud (`aloud.rs`), the speaker (`speaker.rs`), all tried on made-up devices. Behind features: `devices`
-  (`cpal`) and `whisper` (`whisper-rs`), which `neue-app` turns on.
-- `neue-pages/src/sound.rs`: the pages' way in. `neue-net/src/speech.rs`: the model's download.
+- `neue-core/src/ai/voice`: the rest of `Voice.kt` (only `Hints` was ported), lane `voice`.
+- `neue-sound`: the seam (`lib.rs`), who holds the microphone (`mic.rs`), listening on a desk (`desk.rs`) and on a phone
+  (`recognised.rs`), the models (`models.rs`), reading aloud (`aloud.rs`), the speaker (`speaker.rs`). No device in it.
+- `neue-devices`: `cpal` and `whisper-rs`. Only the apps bring it in.
+- `neue-pages/src/sound.rs`: what a page calls. `neue-net/src/speech.rs`: the one way a model is fetched.
+- Android: `Hearing.java`, `neue-android/src/voice.rs`. Kotlin's lines are pinned in `neue-lanes/tests/sound_pins.rs`.
 
-**In hand**: the checks of the above; then Android (its recogniser, its voice, the speaker), the Kotlin pins, and mistakes planted.
+**Left out**: every page that listens, speaks or plays (R7.3's *Speaking a command*, R7.8b, R7.8c); a seminar's own recording.
+
+**CI needs** (`.github/` is the lead's)
+- Linux: `libasound2-dev`, `clang`, `cmake`. Windows: LLVM's `libclang`, or whisper.cpp's bindings do not compile. Macs: Xcode's.
+- `rust-android.yml` is to be `neue-android/workflow.yml` again: a third permission, `RECORD_AUDIO`.
+- `rust.yml` watches `app/neue/src/*Main/kotlin/com/kaiharimoto/neue/platform/{Voice,Mic,Speaker}*.kt`.
 
 **Decided**
-- `neue-pages` depends on `neue-sound` with no feature, so pages build without `cpal` or whisper.cpp.
-- A microphone pulled out mid-word: a message keeps its words, a command is refused. Kotlin reads nothing for ever there.
-- whisper.cpp is never built for the machine that builds it (`rust/.cargo/config.toml`).
+- A microphone pulled out mid-word: a message keeps its words, a command is refused. One that gives nothing for eight seconds is
+  given up on. On a phone nobody listens once the app is out of sight. Kotlin has none of the three.
+- What only the app's thread may ask Java waits for it (`voice.rs`): the activity's pointer is that thread's.
+- whisper.cpp is never built for the machine that builds it (`rust/.cargo/config.toml`); an x86 without AVX2 and a Mac before
+  13.3 are told so instead of ending.
+- *Any language* writes nothing, as in Kotlin (`whisper.rs` says why, and the one line that mends it).
+
+**By hand**: `neue-devices/tests/by_hand.rs`. Tried here with a synthesised voice and a pretend sound card, never a real one.

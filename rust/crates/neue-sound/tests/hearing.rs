@@ -460,10 +460,22 @@ fn a_seminar_keeps_the_microphone() {
     drop(listens);
     mic.stop();
     assert!(records.asked().stopped() && !records.asked().gone());
-    let (second, _) = mic.take(Owner::Seminar).expect("its own");
+    let (second, still) = mic.take(Owner::Seminar).expect("its own");
     assert!(records.asked().gone() && seminar.taken_by().is_none());
+    seminar.stop();
+    assert!(records.asked().gone(), "what is gone is not wanted again by a stop");
     drop(second);
-    assert!(mic.take(Owner::Duel).is_ok(), "one let go of keeps nobody out");
+    assert_eq!(mic.owner(), None);
+    let (duel, mut next) = mic.take(Owner::Duel).expect("one let go of keeps nobody out");
+    // It waits for a microphone nobody shuts, and is let go of itself.
+    let begun = Instant::now();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(30));
+        drop(duel);
+    });
+    next.wait();
+    assert!(begun.elapsed() < Duration::from_millis(250), "{:?}", begun.elapsed());
+    drop(still);
 }
 
 #[test]

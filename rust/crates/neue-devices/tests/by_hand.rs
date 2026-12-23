@@ -100,7 +100,8 @@ fn this_machine_hears() {
     while begun.elapsed() < Duration::from_secs(3) {
         match source.next(Duration::from_millis(10)) {
             Some(Sound::Samples(some)) => heard.extend(some),
-            Some(other) => println!("{:?}: {other:?}", begun.elapsed()),
+            Some(Sound::Open) => println!("open after {:?}", begun.elapsed()),
+            Some(Sound::Gone(why)) => return println!("gone after {:?}: {why}", begun.elapsed()),
             None => {}
         }
     }
