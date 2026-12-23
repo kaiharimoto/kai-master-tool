@@ -19,7 +19,19 @@ object KeyScrub {
     )
     private val HEADER = Regex("""\b(Bearer|Basic)[ \t]+[\w.~+/=:-]{6,}""", RegexOption.IGNORE_CASE)
 
-    private const val NAMES = "key|token|secret|password|passcode|authorization"
+    private const val NAMES = "key|token|secret|password|passcode|authorization|cookie"
+
+    /** A header that is a login whatever its scheme: the rest of its line. */
+    private val HEADER_LINE = Regex("""\b((?:proxy-)?authorization|(?:set-)?cookie)([ \t]*:[ \t]*)([^\s"'\\][^\\\n]*)""", RegexOption.IGNORE_CASE)
+
+    /** What a program is started with: `--token value`, or the two as members of a list. */
+    private val FLAG = Regex("""(--[\w-]*(?:key|token|secret|password|passcode)(?:[ \t]+|\\?["'][ \t]*,[ \t]*)\\?["']?)([^\s"'\\,\]-][^\s"'\\]*)""", RegexOption.IGNORE_CASE)
+
+    /** A login's one-time answer in an address, and a signed address's sign. */
+    private val ANSWER = Regex("""([?&](?:code|state|sig|signature)=)([^\s"'\\&#<>]+)""", RegexOption.IGNORE_CASE)
+
+    /** A service saying back the key it was sent. */
+    private val PROVIDED = Regex("""((?:key|token) provided:?[ \t]+)([^\s"'\\]{6,})""", RegexOption.IGNORE_CASE)
 
     /** A quoted value under a name that says it is a key: all of it, to the quote that closes it, or its line's end. Bounded, since
      * the JVM goes a step deeper for each piece and a log's line may be long. */
@@ -51,9 +63,10 @@ object KeyScrub {
         var out = QUOTED.replace(text) { "JSON input: $PLACE" }
         out = LITERAL.replace(out) { it.groupValues[1] + PLACE }
         for (value in listOf(KEPT, ESCAPED_VALUE, QUOTED_VALUE, SINGLE_QUOTED)) out = value.replace(out) { it.groupValues[1] + PLACE }
+        out = HEADER_LINE.replace(out) { if (it.groupValues[3].startsWith("<left")) it.value else it.groupValues[1] + it.groupValues[2] + PLACE }
         out = HEADER.replace(out) { "${it.groupValues[1]} $PLACE" }
         // What was left out once stays as it was said: the diagnostics file goes over every line again.
-        for (value in listOf(BARE_PASSWORD, BARE_KEY, PASSWORD, KEY)) out = value.replace(out) {
+        for (value in listOf(FLAG, ANSWER, PROVIDED, BARE_PASSWORD, BARE_KEY, PASSWORD, KEY)) out = value.replace(out) {
             if (it.groupValues[2].startsWith("<left") || it.groupValues[2] in SAYS_NOTHING) it.value else it.groupValues[1] + PLACE
         }
         out = SHAPES.replace(out) { PLACE }

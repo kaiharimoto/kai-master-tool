@@ -204,12 +204,15 @@ object PrepCodec {
 
     fun encode(doc: PrepDoc): String = json.encodeToString(PrepDoc.serializer(), doc)
 
-    fun decode(text: String?): PrepDoc {
-        if (text.isNullOrBlank()) return PrepDoc.EMPTY
+    fun decode(text: String?): PrepDoc = read(text) ?: PrepDoc.EMPTY
+
+    /** The document [text] holds, or null when it does not read: a synced one that does not is never saved over the person's. */
+    fun read(text: String?): PrepDoc? {
+        if (text.isNullOrBlank()) return null
         return try {
             json.decodeFromString(PrepDoc.serializer(), text)
         } catch (e: Exception) {
-            PrepDoc.EMPTY
+            null
         }
     }
 }
