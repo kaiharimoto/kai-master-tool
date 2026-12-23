@@ -16,6 +16,11 @@
   is nearly all the same answer another way, a bound held twice, or a table the puzzles' own cards cannot make. A few are
   words no lane shows: a puzzle card's type line, and the titles the optimization's own bounds propose.
 - **In hand**: R6.7b (`docs/harness/briefs/r67b.md`), on this branch: the session may push to no other.
+  - Done: a search's page read (`ai/web/search_results.rs`, lane `web-search`) and where a redirect leads
+    (`ai/web/redirect.rs`, lane `web-hops`): 182 cases, 49 wrong ports caught, 300 random inputs of each kind.
+  - Next: the crate `neue-ai` and its keys (`SecretFileStore`), then the streaming requests in `neue-net`.
+  - Found in Kotlin: a redirect that names no query keeps the last address's, so what was asked of one host is sent to the
+    next (`UrlGuard.get`, Ktor's `takeFrom`); a redirect to `?page=2` alone is read as a path. Both ported as they are.
 
 ## The record of R6.7a, for `docs/rust/R6.md`
 

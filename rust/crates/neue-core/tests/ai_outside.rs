@@ -581,3 +581,52 @@ fn an_events_budget_is_shared_and_a_trend_is_presence_in_two_windows() {
     assert!(low < -50.0 && high > -50.0 && high < 0.0 && row.moved(), "{low}..{high}");
     assert_eq!(trend.banlists, ["2026-09-01"], "only the list between the windows is marked");
 }
+
+/// `HtmlTextTest.duckDuckGoResults`, on a page of our own in the shape of its fixture: an advertisement first, then
+/// results through the redirect, one address twice, and what is said of each in a link and in a `div`.
+#[test]
+fn a_searchs_page_is_read_without_its_advertisements() {
+    use neue_core::ai::web::search_results;
+    let page = r#"<a name="top"></a><div class="result result--ad "><a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=example.org">Buy Newts</a></div>
+<div class="result"><h2><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fpond%2Dnewt&amp;rut=6a4f">Pond Newt - a guide</a></h2>
+<a class="result__snippet" href="//x">&quot;<b>Pond</b> Newt&quot; is a Level 1 monster&hellip;</a></div>
+<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fpond%2Dnewt&amp;rut=ffff">Pond Newt (again)</a></div>
+<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.net%2Fdeck%3Fsort%3Dnew%26page%3D2">Newts &amp; Combos</a>
+<div class="result__snippet">The <b>Newt</b> engine&#39;s best extenders &#x2014; updated daily.</div></div>"#;
+    let hits = search_results::duck_duck_go(page, 8);
+    let said: Vec<[&str; 3]> = hits.iter().map(|h| [&*h.title, &*h.url, &*h.snippet]).collect();
+    assert_eq!(
+        said,
+        [
+            ["Pond Newt - a guide", "https://example.org/pond-newt", "\"Pond Newt\" is a Level 1 monster\u{2026}"],
+            [
+                "Newts & Combos",
+                "https://example.net/deck?sort=new&page=2",
+                "The Newt engine's best extenders \u{2014} updated daily."
+            ],
+        ]
+    );
+    assert_eq!(search_results::duck_duck_go(page, 1).len(), 1);
+    assert!(!search_results::blocked(page));
+}
+
+/// `HtmlTextTest.duckDuckGoChallengeIsBlockedNotEmpty`.
+#[test]
+fn a_challenge_is_told_from_a_search_that_found_nothing() {
+    use neue_core::ai::web::search_results;
+    let page = r#"<a name="top"></a><form action="//duckduckgo.com/anomaly.js?q=x"><div class="anomaly-modal__mask"></div></form>"#;
+    assert!(search_results::duck_duck_go(page, 8).is_empty() && search_results::blocked(page));
+}
+
+/// `HtmlTextTest.percentDecoding`.
+#[test]
+fn percent_decoding() {
+    use neue_core::ai::web::search_results::{percent_decode, resolve};
+    assert_eq!(percent_decode("https%3A%2F%2Fa.b%2Fc%20d%3Fe%3Df%26g"), "https://a.b/c d?e=f&g");
+    assert_eq!(percent_decode("%E8%9B%87%E7%9C%BC"), "\u{86c7}\u{773c}");
+    assert_eq!(percent_decode("100% a+b %zz"), "100% a+b %zz");
+    let through = "//duckduckgo.com/l/?uddg=https%3A%2F%2Fx.org%2Fp&amp;rut=1";
+    assert_eq!(resolve(through).as_deref(), Some("https://x.org/p"));
+    assert_eq!(resolve("//x.org/p").as_deref(), Some("https://x.org/p"));
+    assert_eq!(resolve("/html/?q=next"), None);
+}

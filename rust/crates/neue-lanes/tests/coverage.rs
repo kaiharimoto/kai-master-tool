@@ -14,6 +14,9 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R6.7b, reaching a model and the web.
+    ("ai/web/redirect.rs", "redirect"),
+    ("ai/web/search_results.rs", "search_results"),
     // R6.7a, the rest of the harness's logic.
     ("ai/advisor/mod.rs", "advisor"),
     ("ai/ai_demo.rs", "ai_demo"),
