@@ -794,6 +794,7 @@ class DeckBuilderState(
 
     private fun applyIdentity(identity: DeckIdentity) {
         deckName = identity.name
+        asking = null
         deckId = identity.id
         extended = identity.extended
     }
@@ -1178,7 +1179,7 @@ class DeckBuilderState(
     var savesByItself: () -> Boolean = { false }
 
     /** A deck as it stands, taken at once, so what the builder does next is never written under its id. */
-    private class Standing(val id: String, val name: String, val deck: Deck, val extended: JsonObject?, val serial: Long, val first: ((String) -> Unit)?)
+    private class Standing(val id: String, val name: String, val deck: Deck, val extended: JsonObject?, val serial: Long, val fresh: Boolean, val first: ((String) -> Unit)?)
 
     /** Whether the deck here holds anything that is not saved: an empty one never saved has nothing to lose. */
     private fun unkept() = dirty && (deckId != null || deck.totalCards > 0)
@@ -1194,7 +1195,8 @@ class DeckBuilderState(
     fun answer(save: Boolean) {
         val asked = asking ?: return
         asking = null
-        if (save) scope.launch { if (keepStanding()) asked.then() } else asked.then()
+        // Saved since it was asked about (Ai may), it is no longer one to let go.
+        if (save || deckId != null) scope.launch { if (keepStanding()) asked.then() } else asked.then()
     }
 
     /** The question put away: the deck stays, and nothing takes its place. */
@@ -1221,15 +1223,11 @@ class DeckBuilderState(
      */
     suspend fun keepStanding(): Boolean {
         while (unkept()) {
-            val fresh = deckId == null
-            val id = deckId ?: deps.newDeckId().also { deckId = it }
-            val kept = Standing(id, deckName.ifBlank { "Untitled Deck" }, deck, extendedForWrite(), editSerial, afterFirstSave.takeIf { fresh })
             try {
-                write(kept)
+                write(standing())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (fresh && deckId == id) deckId = null
                 showToast("The deck was not saved: ${e.message ?: "the library could not be written"}")
                 return false
             }
@@ -1237,9 +1235,23 @@ class DeckBuilderState(
         return true
     }
 
+    /** The deck as it stands, with an id from now on. */
+    private fun standing(): Standing {
+        val fresh = deckId == null
+        val id = deckId ?: deps.newDeckId().also { deckId = it }
+        return Standing(id, deckName.ifBlank { "Untitled Deck" }, deck, extendedForWrite(), editSerial, fresh, afterFirstSave.takeIf { fresh })
+    }
+
+    /** [kept] written, whatever stands on the builder by the time it is: another deck there is never told of, nor let off its own save. */
     private suspend fun write(kept: Standing) {
-        deps.deckRepository.save(kept.id, kept.name, kept.deck, kept.extended)
-        if (kept.first != null) afterFirstSave = null
+        try {
+            deps.deckRepository.save(kept.id, kept.name, kept.deck, kept.extended)
+        } catch (e: Exception) {
+            // A deck that is nowhere has no id.
+            if (kept.fresh && deckId == kept.id) deckId = null
+            throw e
+        }
+        if (afterFirstSave === kept.first) afterFirstSave = null
         kept.first?.invoke(kept.id)
         afterEverySave?.invoke(kept.id, kept.name, kept.deck)
         // A new name is no step of its own, and is compared.
@@ -1248,6 +1260,7 @@ class DeckBuilderState(
 
     /** An empty deck begun; [keep] says what becomes of the changes not saved yet. */
     fun newDeck(keep: KeepFirst = KeepFirst.ASK) = replace(keep, "A new deck") {
+        asking = null
         afterFirstSave = null
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
         deck = Deck.EMPTY
@@ -1266,34 +1279,32 @@ class DeckBuilderState(
 
     /** Saves the deck; [quiet] is an autosave, which says nothing. */
     fun save(quiet: Boolean = false, onSaved: (String) -> Unit = {}) {
-        val serial = editSerial
-        val named = deckName
         scope.launch {
-            val fresh = deckId == null
-            val id = deckId ?: deps.newDeckId().also { deckId = it }
-            deps.deckRepository.save(
-                id,
-                deckName.ifBlank { "Untitled Deck" },
-                deck,
-                extendedForWrite(),
-            )
-            if (fresh) afterFirstSave?.invoke(id)
-            afterFirstSave = null
-            afterEverySave?.invoke(id, deckName.ifBlank { "Untitled Deck" }, deck)
-            // An edit made while the write was in flight is still unsaved.
-            if (editSerial == serial && deckName == named) dirty = false
-            if (!quiet) showToast("Saved \"$deckName\".")
-            onSaved(id)
+            val kept = standing()
+            write(kept)
+            if (!quiet) showToast("Saved \"${kept.name}\".")
+            onSaved(kept.id)
         }
     }
 
     /**
      * The saved deck [id] put on the builder, once what stands there is saved as [keep] says: a load leaves no undo.
-     * [loaded] hears that it is there.
+     * [loaded] hears that it is there. What is edited while the library is read is kept too.
      */
     fun load(id: String, keep: KeepFirst = KeepFirst.ASK, loaded: () -> Unit = {}) = replace(keep, "Opening another deck") {
+        val (serial, named) = editSerial to deckName
         scope.launch {
             val stored = deps.deckRepository.byId(id) ?: return@launch
+            if (keep != KeepFirst.NEVER && (editSerial != serial || deckName != named) && unkept()) {
+                // Edited while the library was read. The same deck, read again, is never put over its own edits; any other waits
+                // until they are saved.
+                if (deckId == id) {
+                    loaded()
+                    return@launch
+                }
+                if (!keepStanding()) return@launch
+            }
+            asking = null
             afterFirstSave = null
             deck = stored.entry.deck
             deckName = stored.entry.name
@@ -1375,6 +1386,7 @@ class DeckBuilderState(
     private var afterFirstSave: ((String) -> Unit)? = null
 
     private fun adopt(parsed: YdkParseResult, name: String, first: ((String) -> Unit)? = null) = replace(KeepFirst.ASK, "Importing a deck") {
+        asking = null
         afterFirstSave = first
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
         deck = parsed.document.deck

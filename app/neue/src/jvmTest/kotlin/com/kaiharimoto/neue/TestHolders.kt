@@ -66,6 +66,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -114,7 +115,8 @@ import kotlin.test.assertTrue
 internal object TestHolders {
     /**
      * [webClient]: Ai's web tools' client, offline unless a test hands one of its own (a recording engine). [picked]: the file
-     * its Import finds. [opened] is handed the database, for a test that has it refuse a write.
+     * its Import finds. [opened] is handed the database, for a test that has it refuse a write; [library] is what the decks are
+     * read and written on, for a test that holds one up.
      */
     fun make(
         scope: CoroutineScope,
@@ -122,6 +124,7 @@ internal object TestHolders {
         webClient: (() -> KtorClient)? = null,
         picked: ImportedFile? = null,
         opened: (JdbcSqliteDriver) -> Unit = {},
+        library: CoroutineDispatcher = Dispatchers.IO,
     ): NeueHolders {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
         opened(driver)
@@ -150,7 +153,7 @@ internal object TestHolders {
         val offline = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
         val deps = AppDependencies(
             cardRepository = CardRepository(database = database, api = YgoProDeckApi(offline), clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-            deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
+            deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = library),
             preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO),
             fileAccess = object : DeckFileAccess {
                 override suspend fun importDeck(): ImportedFile? = picked
