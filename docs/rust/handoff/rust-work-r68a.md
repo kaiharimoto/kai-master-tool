@@ -59,8 +59,9 @@ Brief: `docs/harness/briefs/r714.md`.
   - reading memory through `tasklist` and `ps`, a process a minute: the system is asked itself;
   - Material's ground held still past the warning: it is still here;
   - the law on loops that wait for a frame: a page can only say when it next wants a tick, and `rest_law.rs` holds that.
-- **Seen on the way, in another slice's code**: the duel's log lays out every line it has in every frame, where Kotlin's list
-  lays out the ones in view. On this machine a desk frame took 1.9 ms with 4 lines and 3.4 ms with 31.
+- **Seen on the way, and mended here by the lead's word**: the duel's log laid out every line in every frame. It keeps how
+  tall each line is and lays out the ones in view (`pages/duel/log.rs`). With 300 entries a frame takes 2.8 ms here where it
+  took 10.7, and the window is the same point for point at 40 places it was scrolled to.
 
 ## R6.8a, the operator's logic
 

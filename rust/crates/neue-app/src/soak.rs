@@ -27,8 +27,7 @@ const FRAMES: u32 = 300;
 /// What a page may hold more at the end than after its first frames, in MB. Kotlin's leak at its least, 34 KB a frame, is 10 MB
 /// over the fewest frames this draws.
 const GROWS: u64 = 8;
-/// The frames of one duel. Its log grows with every move and all of it is laid out in every frame, so one duel played for a
-/// night would measure that.
+/// The frames of one duel. It grows with every move, log and all, as it should: one played for a night would measure that.
 const DUEL: u32 = 1_000;
 /// How many times over a page has to grow as much to be a leak.
 const ROUNDS: usize = 3;
