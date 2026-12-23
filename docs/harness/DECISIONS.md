@@ -655,3 +655,8 @@ decisions are at the top of each section, each with its date (UTC).
   fail it. No bound is changed, and neither is the app.
 - **A fault in Anthropic's own wire goes to the hunter of Ai** (B632), after what that session has in hand. The Rust half is
   mended by the builder of R6.7b, who found it.
+- **The Rust checks run each lane once on Windows and the Macs, and the Intel Mac has 150 minutes** (22:50 UTC). Its tests and
+  their build took 73 of 90 minutes on run 51428426707, against 21 in the morning, so the steps after them would have been cut
+  off. Three tests answer every lane, and the step after them answered every lane again, with the same changed copies, on a fresh
+  copy that it first holds to be the committed one. Linux still runs both. No test is left out on any system: what those three
+  hold is held there by that step, but for the count of the cases compared, which no system changes and Linux holds.
