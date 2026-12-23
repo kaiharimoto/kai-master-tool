@@ -596,6 +596,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-view",
         file: REACH,
+        from: "if takes || covers {",
+        to: "if takes {",
+        what: "a card laid on top of a hidden one",
+    },
+    Mutant {
+        lane: "duel-view",
+        file: REACH,
+        from: "there != m.uid && Self::hidden(s, there, seat)",
+        to: "there != m.uid",
+        what: "no card laid on top of one that is seen",
+    },
+    Mutant {
+        lane: "duel-view",
+        file: REACH,
         from: "m.pos.is_none_or(CardPosition::face_up);",
         to: "m.pos.is_some_and(CardPosition::face_up);",
         what: "a hidden card set down with no position let face-up",
