@@ -44,7 +44,7 @@ fn a_sound_is_played_from_where_it_is_asked_and_to_its_end() {
     let expected: Vec<i32> = (401..=600).chain(std::iter::repeat_n(0, 100)).collect();
     assert_eq!((rest, more), (expected, false));
     assert!(!playing.over(), "what the device holds is still to be heard");
-    assert!(playing.heard() < Duration::from_micros(400 * 125), "{:?}", playing.heard());
+    assert!(playing.heard() < Duration::from_millis(50), "{:?}", playing.heard());
     device.shuts();
     assert!(playing.over());
     assert_eq!(playing.heard(), Duration::from_micros(500 * 125), "to its end, once the device has played it");
