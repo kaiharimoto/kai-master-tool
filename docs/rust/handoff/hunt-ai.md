@@ -2,7 +2,7 @@
 
 For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`; the numbers are B400 to B499.
 
-- **Listed:** B400, B401, B403 to B408. B402 was told to the lead in a message and is in no file, since someone could use it.
+- **Listed:** B400, B401, B403 to B409. B402 was told to the lead in a message and is in no file, since someone could use it.
 - **Mended in Rust:** B401 (`kotlin/regex.rs`: a pattern is now steps in a list, never a call inside a call) and B408
   (`ai/wire/open_ai_chat.rs`: the halves of a character cut between two pieces are joined).
 - **How it was looked for.** A test that is not committed calls each of the 855 public functions of `neue-core` that take
