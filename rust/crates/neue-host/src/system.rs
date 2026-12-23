@@ -22,6 +22,8 @@ pub enum Opens {
     Web(Option<String>),
     /// A picture, for a card.
     Picture,
+    /// A talk: its outline, or a travel copy.
+    Talk,
     /// A backup, to restore from.
     Backup,
 }
@@ -32,6 +34,7 @@ impl Opens {
         match self {
             Opens::Deck | Opens::Web(_) => "Import deck",
             Opens::Picture => "Choose a picture for this card",
+            Opens::Talk => "Open a profile or travel copy",
             Opens::Backup => "Choose a backup to restore",
         }
     }
@@ -41,6 +44,7 @@ impl Opens {
         match self {
             Opens::Deck | Opens::Web(_) => &["ydk", "ydkx", "ydkw"],
             Opens::Picture => &neue_pages::own_art::EXTENSIONS,
+            Opens::Talk => &["json", "zip", neue_pages::present::archive::EXT],
             Opens::Backup => &[neue_core::backup::EXTENSION, "zip"],
         }
     }
@@ -51,6 +55,7 @@ impl Opens {
         const MEGABYTE: u64 = 1024 * 1024;
         match self {
             Opens::Deck | Opens::Web(_) | Opens::Picture => 64 * MEGABYTE,
+            Opens::Talk => 96 * MEGABYTE,
             Opens::Backup => 4 * 1024 * MEGABYTE,
         }
     }
@@ -162,7 +167,11 @@ impl Host {
                 Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
                     self.export(&name, &bytes);
                 }
-                Ask::ImportFile | Ask::ChoosePicture | Ask::ChooseBackup | Ask::Web { from: From::File, .. } => {
+                Ask::ImportFile
+                | Ask::ChoosePicture
+                | Ask::ChooseTalk
+                | Ask::ChooseBackup
+                | Ask::Web { from: From::File, .. } => {
                     self.app.note("Drop the file on the window: there is no file dialog here");
                 }
                 Ask::Copy { .. } => self.app.missing("Copying a deck"),
@@ -177,6 +186,7 @@ impl Host {
             // One dialog at a time, as Kotlin's hold the window while they stand.
             Ask::ImportFile
             | Ask::ChoosePicture
+            | Ask::ChooseTalk
             | Ask::ChooseBackup
             | Ask::Keep { .. }
             | Ask::KeepPicture { .. }
@@ -186,6 +196,7 @@ impl Host {
             Ask::ImportFile => self.opening(system, Opens::Deck),
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
+            Ask::ChooseTalk => self.opening(system, Opens::Talk),
             Ask::ChooseBackup => self.opening(system, Opens::Backup),
             Ask::DataFolder => {
                 let shown = self.app.folder.as_ref().map(|folder| system.reveal(folder));
@@ -250,7 +261,7 @@ impl Host {
             Answer::Opened(Opens::Web(into), name, Ok(bytes)) => {
                 webs::file(&mut self.app, into.as_deref(), &name, &String::from_utf8_lossy(&bytes));
             }
-            Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
+            Answer::Opened(Opens::Picture | Opens::Talk, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
             Answer::Saved(Saves::Picture(0) | Saves::Document, name, Ok(())) => self.app.note(format!("Saved {name}")),

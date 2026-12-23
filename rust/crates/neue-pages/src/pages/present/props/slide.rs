@@ -85,7 +85,7 @@ impl Of<'_> {
         let kind = now.map_or("THEME", |fill| if fill.media.is_some() { "PICTURE" } else { fill.kind.as_str() });
         let name = |kind: &str| {
             match kind {
-                "THEME" => "The theme\u{2019}s",
+                "THEME" => "The theme's",
                 Fill::SOLID => "Colour",
                 Fill::LINEAR => "Gradient",
                 Fill::RADIAL => "Radial gradient",

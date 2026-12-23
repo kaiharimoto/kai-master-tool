@@ -128,6 +128,8 @@ pub struct App {
     pub beside_changed: bool,
     /// The dialogs, the newest last.
     pub(super) dialogs: Vec<Box<dyn Dialog>>,
+    /// What kind of dialog was last closed by what it was asked.
+    shut: Option<TypeId>,
     /// The settings, as they are kept.
     settings: NeuePreferences,
     /// What the faces were last given their artworks from ([`crate::own_art`]).
@@ -179,6 +181,7 @@ impl App {
             screens: 1,
             beside_changed: false,
             dialogs: Vec::new(),
+            shut: None,
             settings,
             worn: own_art::Worn::default(),
             unsaved: false,
@@ -414,6 +417,8 @@ impl App {
     /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.
     pub(crate) fn shut<T: Dialog>(&mut self) {
         self.dialogs.retain(|dialog| !(dialog.as_ref() as &dyn Any).is::<T>());
+        // One that closes itself is off the list while it is asked.
+        self.shut = Some(TypeId::of::<T>());
         self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
     }
 
@@ -427,8 +432,10 @@ impl App {
     pub(super) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
         let mut dialog = self.dialogs.pop()?;
         let at = self.dialogs.len();
+        self.shut = None;
         let (after, said) = change(dialog.as_mut(), self);
-        if after == After::Stays {
+        let shut = self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id());
+        if after == After::Stays && !shut {
             // Under any it opened itself.
             self.dialogs.insert(at.min(self.dialogs.len()), dialog);
         } else {

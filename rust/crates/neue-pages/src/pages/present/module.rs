@@ -191,7 +191,7 @@ impl Module {
     fn siding(&self, kept: &Kept<Self>, form: &mut Form) {
         let mut holds = Vec::new();
         if self.p.deck.as_ref().is_none_or(|deck| deck.deck_id.is_none()) {
-            holds.push(quiet("This presentation\u{2019}s deck was never saved, so it has no siding plans."));
+            holds.push(quiet("This presentation's deck was never saved, so it has no siding plans."));
         } else if self.matchups.is_empty() {
             holds.push(quiet("No siding plans yet. Side the deck on 03 Siding, then add this module."));
         }
@@ -324,7 +324,7 @@ impl Asks for Module {
         modules::name(self.kind).to_string()
     }
 
-    fn describes(&self) -> Option<String> {
+    fn describes(&self, _: &App) -> Option<String> {
         Some(modules::line(self.kind).to_string())
     }
 

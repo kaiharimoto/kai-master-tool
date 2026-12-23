@@ -170,13 +170,16 @@ impl Asks {
                 | Ask::PastePicture
                 | Ask::KeepPicture { .. }
                 | Ask::KeepDocument { .. }
+                | Ask::ChooseTalk
                 | Ask::ChooseBackup => {
                     host.app.missing(match &asked {
                         Ask::KeepPicture { .. } => "Sharing the deck's picture",
                         Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
                             "Saving a backup elsewhere"
                         }
-                        Ask::KeepDocument { .. } => "Saving the decklist",
+                        Ask::KeepDocument { name, .. } if !name.ends_with(".pdf") => "Saving a file elsewhere",
+                        Ask::KeepDocument { .. } => "Saving a document",
+                        Ask::ChooseTalk => "Choosing a presentation's file",
                         Ask::ChooseBackup => "Choosing a backup's file",
                         _ => "Choosing a picture",
                     });

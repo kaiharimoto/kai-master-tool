@@ -66,6 +66,12 @@ impl<S> Foot<S> {
         Foot { label: label.to_string(), primary: false, off: None, deed }
     }
 
+    /// Not to be pressed while there is a reason.
+    pub(super) fn unless(mut self, off: Option<&str>) -> Self {
+        self.off = off.map(str::to_string);
+        self
+    }
+
     /// The one to press, unless there is a reason it cannot be.
     pub(super) fn first(mut self, off: Option<&str>) -> Self {
         (self.primary, self.off) = (true, off.map(str::to_string));
@@ -75,9 +81,12 @@ impl<S> Foot<S> {
 
 /// What a dialog asks.
 pub(super) trait Asks: Sized + 'static {
+    /// How many stand under it: what is in it is called otherwise than what is in them.
+    const LAYER: usize = 0;
+
     fn title(&self) -> String;
 
-    fn describes(&self) -> Option<String> {
+    fn describes(&self, _: &App) -> Option<String> {
         None
     }
 
@@ -149,8 +158,8 @@ impl<S: Asks> Dialog for Asked<S> {
         self.kept.0.borrow().title()
     }
 
-    fn describes(&self, _: &App) -> Option<String> {
-        self.kept.0.borrow().describes()
+    fn describes(&self, app: &App) -> Option<String> {
+        self.kept.0.borrow().describes(app)
     }
 
     fn width(&self) -> f32 {
@@ -163,7 +172,7 @@ impl<S: Asks> Dialog for Asked<S> {
         let theme = state.theme();
         let (from, share, over) = state.splits();
         let sheet = |width: i32| {
-            Sheet { kit, app, theme: &theme, writing: self.writing.as_ref(), width, asked: true }.draw(&form)
+            Sheet { kit, app, theme: &theme, writing: self.writing.as_ref(), width, asked: Some(S::LAYER) }.draw(&form)
         };
         let gap = kit.px(28.0);
         let wide = room as f32 >= from * kit.density;
@@ -186,14 +195,15 @@ impl<S: Asks> Dialog for Asked<S> {
         let each = feet.iter().enumerate().map(|(i, foot)| {
             let off = foot.off.is_some();
             let style = ActionStyle { primary: foot.primary, disabled: off, ..ActionStyle::default() };
-            kit.action(&foot.label, style).pressing(Press::new(format!("{FOOT}{i}")).unless(off, foot.off.as_deref()))
+            kit.action(&foot.label, style)
+                .pressing(Press::new(format!("{FOOT}{}:{i}", S::LAYER)).unless(off, foot.off.as_deref()))
         });
         each.collect()
     }
 
     fn chose_at(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> After {
         self.writing = None;
-        if let Some(at) = name.strip_prefix(FOOT).and_then(|at| at.parse::<usize>().ok()) {
+        if let Some(at) = name.strip_prefix(FOOT).and_then(|at| at.rsplit_once(':')?.1.parse::<usize>().ok()) {
             let foot = self.kept.0.borrow().foot(app).into_iter().nth(at);
             return foot.and_then(|foot| foot.deed).map_or(After::Closes, |deed| deed(&self.kept, app));
         }

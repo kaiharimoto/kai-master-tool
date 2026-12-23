@@ -18,7 +18,7 @@ use neue_pages::shell::{Drawn, PageId, Pointer};
 fn seen(window: &Window, name: &str) {
     let Ok(dir) = std::env::var("NEUE_SHOTS") else { return };
     let write = |name: &str, size: (i32, i32), pixels: &[u8]| {
-        let info = skia_safe::ImageInfo::new_n32_premul(size, None);
+        let info = skia_safe::ImageInfo::new(size, skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
         let data = skia_safe::Data::new_copy(pixels);
         let image = skia_safe::images::raster_from_data(&info, data, size.0 as usize * 4).expect("a picture");
         let png = image.encode(None, skia_safe::EncodedImageFormat::PNG, None).expect("a png");

@@ -103,8 +103,8 @@ impl Tool {
             Tool::Undo => "Undo",
             Tool::Redo => "Redo",
             Tool::Slide => "A new slide, from a layout",
-            Tool::Insert => "Cards in a row, the deck, the camera, a number, a table, a chart, the deck\u{2019}s code",
-            Tool::Module => "Slides made from the app\u{2019}s data: siding, matchups, odds\u{2026}",
+            Tool::Insert => "Cards in a row, the deck, the camera, a number, a table, a chart, the deck's code",
+            Tool::Module => "Slides made from the app's data: siding, matchups, odds\u{2026}",
             Tool::Check => "Review the outline, guide sources, artwork, camera and sync",
             Tool::Style => "The look of every slide",
             Tool::Build => {

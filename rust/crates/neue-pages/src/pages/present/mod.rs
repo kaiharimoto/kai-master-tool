@@ -19,6 +19,7 @@ mod new;
 mod picture;
 mod profile_slide;
 mod props;
+mod reasons;
 mod review;
 mod show;
 mod sorter;
@@ -28,6 +29,7 @@ use std::sync::Arc;
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::kotlin;
 use neue_core::present::present_model::{Element, Fill, Presentation, Slide};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node};
@@ -37,9 +39,9 @@ use crate::fingers::FingerPhase;
 use crate::menus::Ask;
 use crate::own_art;
 use crate::parts::{Writing, Wrote};
-use crate::present::actions;
 use crate::present::holder::Presentations;
 use crate::present::service::Made;
+use crate::present::{actions, archive, service};
 use crate::shell::{App, Beside, Drawn, Held, Page, PageId, Pointer, Room};
 use editor::Editor;
 
@@ -79,6 +81,8 @@ enum Picks {
     Background,
     /// Another for the one selected.
     Replace,
+    /// No picture: a talk's file.
+    Talk,
 }
 
 /// A picture kept with the presentations, by the name it is drawn by.
@@ -107,11 +111,19 @@ impl Held for Asked {
 }
 
 /// A file dropped on the page, chosen or pasted: a picture is put where it was asked for, or on the slide in view.
-fn take(app: &mut App, _name: &str, bytes: &[u8]) -> bool {
+fn take(app: &mut App, name: &str, bytes: &[u8]) -> bool {
+    let ends = |of: &str| kotlin::lowercase(name).ends_with(&format!(".{of}"));
+    let asked = app.held::<Asked>().is_some_and(|asked| asked.0 == Some(Picks::Talk));
+    if ends(archive::EXT) || asked && (ends("json") || ends("zip")) {
+        app.with(|asked: &mut Asked, _| asked.0 = None);
+        let bytes = bytes.to_vec();
+        export::job(app, |present, _| service::import(present, bytes));
+        return true;
+    }
     if !editing(app) || !own_art::is_picture(bytes) {
         return false;
     }
-    let what = app.with(|asked: &mut Asked, _| asked.0.take()).filter(|what| *what != Picks::New);
+    let what = app.with(|asked: &mut Asked, _| asked.0.take()).filter(|what| ![Picks::New, Picks::Talk].contains(what));
     let Some(what) = what else {
         let extension = own_art::kind(bytes).unwrap_or("png");
         menus::with(app, |present| actions::insert_picture(present, bytes.to_vec(), extension));
@@ -120,7 +132,7 @@ fn take(app: &mut App, _name: &str, bytes: &[u8]) -> bool {
     match keep_picture(app, bytes) {
         Err(why) => app.note(why),
         Ok(name) => app.with(|present: &mut Presentations, _| match what {
-            Picks::New => {}
+            Picks::New | Picks::Talk => {}
             Picks::Background => actions::on_slide(present, "Background", None, |s| {
                 let fill = Fill { media: Some(name.clone()), scrim: 0.35, ..Fill::solid("@bg") };
                 Slide { background: Some(fill), ..s }
@@ -141,12 +153,13 @@ fn present(app: &mut App, start: Start) {
 
 /// An outline or a travel copy, from the system's picker.
 fn import(app: &mut App) {
-    app.missing("Importing an outline or a travel copy");
+    app.with(|asked: &mut Asked, _| asked.0 = Some(Picks::Talk));
+    app.asked.push(Ask::ChooseTalk);
 }
 
 /// A travel copy of `p`, for the person to keep.
-fn travel(app: &mut App, _p: &Arc<Presentation>) {
-    app.missing("A travel copy");
+fn travel(app: &mut App, p: &Arc<Presentation>) {
+    export::job(app, |present, app| service::travel(app, present, p));
 }
 
 fn profile_slide(app: &mut App) {
@@ -164,10 +177,13 @@ fn made(app: &mut App) -> bool {
         None => return false,
         Some(Err(why)) => app.open_dialog(ask::Wrong(why)),
         Some(Ok(Made::New(p))) => {
-            let id = p.id.clone();
+            let (id, lacks) = (p.id.clone(), service::missing(&p));
             app.with(|present: &mut Presentations, _| present.create(*p));
             app.shut::<new::New>();
             app.update_settings(|s| s.present.open = Some(id));
+            if lacks > 0 {
+                app.note(format!("{lacks} prints are missing. Use Check to attach them before recording."));
+            }
         }
         Some(Ok(Made::Changed(from, next, label, said))) => {
             let same = |present: &Presentations| present.open().is_some_and(|open| Arc::ptr_eq(open, &from));
@@ -183,6 +199,7 @@ fn made(app: &mut App) -> bool {
                 app.note(words);
             }
         }
+        Some(Ok(Made::Read(input))) => export::job(app, |present, app| service::imported(app, present, *input)),
         Some(Ok(Made::File(name, bytes))) => app.asked.push(Ask::KeepDocument { name, bytes }),
     }
     true
@@ -360,17 +377,21 @@ impl Page for Present {
         let naming = app.held::<Presentations>().is_some_and(|present| present.naming_section.is_some());
         let begun = naming && self.writing.is_none() && self.write(app, sorter::NAMING);
         let settled = editing(app) && self.editor.settle(app, drawn);
-        made(app) || begun || settled
+        let written = export::follow(app) | review::follow(app);
+        made(app) || begun || settled || written
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
         let saves = app.held::<Presentations>().and_then(Presentations::wakes);
         let own = if self.fills(app) { self.ticks.wakes(app) } else { self.editor.wakes() };
-        [saves, own].into_iter().flatten().min()
+        [saves, own, export::wakes(app)].into_iter().flatten().min()
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.with(|present: &mut Presentations, _| present.tick(time));
+        if matches!(input, Input::Tick) && (export::follow(app) | review::follow(app)) {
+            return Outcome::done();
+        }
         if self.fills(app) {
             let changed = match input {
                 Input::Tick => self.ticks.tick(app),

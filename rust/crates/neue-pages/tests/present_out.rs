@@ -1,0 +1,432 @@
+//! A talk written out and read back, and checked before it is shown: the files, what is refused, the check's four parts, and a
+//! card's reason answered.
+
+mod common;
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use common::window::Window;
+use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
+use neue_core::kotlinx::{Config, Map, Typed};
+use neue_core::present::present_model::{Element, Presentation, Slide};
+use neue_core::present::profile_plan::{ProfileSource, picture_cards, picture_names};
+use neue_pages::builder::Form;
+use neue_pages::desk::Input;
+use neue_pages::menus::Ask;
+use neue_pages::present::holder::Presentations;
+use neue_pages::shell::PageId;
+
+const CHECK: &str = "present:tool:9";
+
+/// Where `NEUE_SHOTS` names a folder, the window as it stands is written there.
+fn seen(window: &Window, name: &str) {
+    let Ok(dir) = std::env::var("NEUE_SHOTS") else { return };
+    let (size, pixels) = (window.hands.size, window.picture());
+    let info = skia_safe::ImageInfo::new(size, skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
+    let data = skia_safe::Data::new_copy(&pixels);
+    let image = skia_safe::images::raster_from_data(&info, data, size.0 as usize * 4).expect("a picture");
+    let png = image.encode(None, skia_safe::EncodedImageFormat::PNG, None).expect("a png");
+    std::fs::write(format!("{dir}/{name}.png"), png.as_bytes()).expect("written");
+}
+
+fn present(window: &Window) -> &Presentations {
+    window.hands.app.held::<Presentations>().expect("Present")
+}
+
+fn opened(window: &Window) -> Arc<Presentation> {
+    Arc::clone(present(window).open().expect("one open"))
+}
+
+/// Ticked until `done`, as a window is woken by its threads.
+fn until(window: &mut Window, what: &str, done: impl Fn(&Window) -> bool) {
+    let end = Instant::now() + Duration::from_secs(60);
+    while !done(window) {
+        assert!(Instant::now() < end, "never {what}: {:?}", window.said());
+        window.hands.app.follow_rules();
+        window.settled();
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    window.settled();
+}
+
+fn waited(window: &mut Window) {
+    until(window, "ended", |window| {
+        let present = present(window);
+        present.loaded && present.job.is_none() && present.made.is_none()
+    });
+}
+
+/// The press that says `label` among those whose names start with `prefix`.
+fn reads(window: &Window, prefix: &str, label: &str) -> String {
+    let page = &window.hands.page;
+    let read = page.readings().into_iter().filter(|r| r.value == label).map(|r| r.exact);
+    let mut on = read.flat_map(|r| {
+        page.presses()
+            .into_iter()
+            .filter(move |(_, b)| b[0] <= r[0] + 1.0 && b[1] <= r[1] + 1.0 && b[2] >= r[2] - 1.0 && b[3] >= r[3] - 1.0)
+    });
+    let found = on.find(|(press, _)| press.name.starts_with(prefix));
+    found.unwrap_or_else(|| panic!("no {label:?} in {:?}", window.said())).0.name.clone()
+}
+
+fn press(window: &mut Window, label: &str) {
+    let name = reads(window, "present:asked:", label);
+    window.click(&name);
+}
+
+fn foot(window: &mut Window, label: &str) {
+    let name = reads(window, "present:foot:", label);
+    window.click(&name);
+}
+
+fn says(window: &Window, words: &str) {
+    assert!(window.mentions(words), "{words:?} is not in {:#?}", window.said());
+}
+
+fn picture(red: u8) -> Vec<u8> {
+    let mut surface = skia_safe::surfaces::raster_n32_premul((59, 86)).expect("a surface");
+    surface.canvas().clear(skia_safe::Color::from_rgb(red, 90, 30));
+    let image = surface.image_snapshot();
+    image.encode(None, skia_safe::EncodedImageFormat::JPEG, 90).expect("a jpeg").as_bytes().to_vec()
+}
+
+const DECK: &str = "made-up-deck";
+
+/// A guide profile of a deck that is saved, open in the editor; its prints are here when `prints`.
+fn profiled(prints: bool) -> Window {
+    let mut window = Window::over(Form::Desk, (1920, 1200), 1.0, PageId::Present);
+    window.keep(DECK, "Made-up tide", &[0, 0, 0, 1, 1, 2], None);
+    let ids: Vec<i32> = [0, 1, 2].map(|i: usize| window.hands.app.builder.cards.cards()[i].id.0).to_vec();
+    let root = window.hands.app.folder.clone().expect("a folder");
+    if prints {
+        root.create_dir("pictures/cards").expect("made");
+        for (id, red) in ids.iter().zip([10, 90, 200]) {
+            root.write(&format!("pictures/cards/{id}.jpg"), &picture(red)).expect("a print");
+        }
+    }
+    let book = GuideBook {
+        chapters: vec![Chapter { summary: "Slow water.".into(), ..Chapter::new("c1", "Ebb") }],
+        ..GuideBook::new("The tide")
+    };
+    root.create_dir("ai/guides").expect("made");
+    let text = neue_core::json::write(&book.write(&Config::DEFAULT).expect("a tree")).expect("its text");
+    root.write(&format!("ai/{}", guide_book::path(DECK)), text.as_bytes()).expect("a guide");
+    waited(&mut window);
+    window.hands.app.go(PageId::Present, Some(DECK.into()));
+    window.settled();
+    window.click("presentnew:make");
+    waited(&mut window);
+    assert_eq!(opened(&window).deck.as_ref().and_then(|deck| deck.deck_id.as_deref()), Some(DECK));
+    window
+}
+
+fn export(window: &mut Window, row: &str) -> (String, Vec<u8>) {
+    window.asked();
+    window.click("present:bar:export");
+    window.click(&format!("menu:export:{row}"));
+    until(window, "written", |window| !window.hands.app.asked.is_empty());
+    match window.asked().pop() {
+        Some(Ask::KeepDocument { name, bytes }) => (name, bytes),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_pdf_and_a_slideshow_are_written_a_slide_at_a_time() {
+    let mut window = profiled(true);
+    let shown = opened(&window).slides.iter().filter(|slide| !slide.hidden).count();
+    window.click("present:bar:export");
+    window.click("menu:export:pdf");
+    says(&window, "Writing the PDF");
+    seen(&window, "writing");
+    says(&window, &format!("1 of {shown}"));
+    says(&window, "The audience copy leaves out notes and the camera feed.");
+    until(&mut window, "written", |window| !window.hands.app.asked.is_empty());
+    let Some(Ask::KeepDocument { name, bytes }) = window.asked().pop() else { panic!("a document") };
+    assert!(name.ends_with(".pdf") && !window.hands.app.dialog_open(), "{name}");
+    assert_eq!(String::from_utf8_lossy(&bytes).matches("/Type /Page ").count(), shown);
+    let (name, bytes) = export(&mut window, "offline");
+    assert!(name.ends_with(".html") && String::from_utf8(bytes).expect("text").contains("\"frames\":[["));
+    let (name, bytes) = export(&mut window, "thumbnail");
+    assert!(name.ends_with(" thumbnail.png") && bytes.starts_with(b"\x89PNG"));
+}
+
+#[test]
+fn an_export_is_stopped() {
+    let mut window = profiled(true);
+    window.click("present:bar:export");
+    window.click("menu:export:pictures");
+    window.click("present:export:stop");
+    assert!(!window.hands.app.dialog_open());
+    window.hands.wait(20_000);
+    assert!(window.asked().is_empty(), "nothing comes of it");
+}
+
+#[test]
+fn a_travel_copy_opens_as_a_talk_of_its_own() {
+    let mut window = profiled(true);
+    let before = opened(&window);
+    let (name, bytes) = export(&mut window, "travel");
+    assert!(name.ends_with(".neuepresent"), "{name}");
+    window.click("present:bar:back");
+    window.click("present:import");
+    assert_eq!(window.asked(), [Ask::ChooseTalk]);
+    window.hands.app.given("copy.zip", &bytes);
+    window.settled();
+    waited(&mut window);
+    let after = opened(&window);
+    assert_ne!(after.id, before.id);
+    let same = Presentation {
+        id: before.id.clone(),
+        created_at: before.created_at,
+        updated_at: before.updated_at,
+        ..(*after).clone()
+    };
+    let pinned = Presentation { card_media: after.card_media.clone(), ..(*before).clone() };
+    assert_eq!(same, pinned);
+    assert!(picture_names(&after).iter().all(|name| present(&window).files().intact(name)));
+    // A file nobody asked for is a deck or nothing.
+    window.hands.app.given("other.zip", &bytes);
+    window.settled();
+    assert_eq!(opened(&window).id, after.id);
+}
+
+#[test]
+fn a_travel_copy_without_every_print_is_refused_in_words() {
+    let mut window = profiled(false);
+    window.click("present:bar:export");
+    window.click("menu:export:travel");
+    waited(&mut window);
+    says(&window, "Some prints are missing. Attach all card pictures and export again.");
+    assert!(window.asked().is_empty());
+}
+
+#[test]
+fn an_outline_and_a_brief_are_of_the_saved_deck_and_an_outline_comes_back_as_slides() {
+    let mut window = profiled(true);
+    let (name, outline) = export(&mut window, "outline");
+    assert!(name.ends_with(".profile.json"), "{name}");
+    let (name, brief) = export(&mut window, "brief");
+    assert!(name.ends_with(".brief.json") && String::from_utf8(brief.clone()).expect("text").contains("Slow water."));
+    let (name, notes) = export(&mut window, "notes");
+    assert!(name.ends_with(".speaker.txt") && String::from_utf8(notes).expect("text").contains("Speaker notes"));
+    let count = present(&window).library.len();
+    let given = |window: &mut Window, bytes: &[u8]| {
+        window.click("present:bar:back");
+        window.click("present:import");
+        window.asked();
+        window.hands.app.given("talk.json", bytes);
+        window.settled();
+        waited(window);
+    };
+    given(&mut window, &outline);
+    assert_eq!(present(&window).library.len(), count + 1);
+    assert!(opened(&window).slides.len() > 2);
+    given(&mut window, &brief);
+    says(&window, "This is an assistant brief.");
+    assert_eq!(present(&window).library.len(), count + 1);
+}
+
+// ---- the check -----------------------------------------------------------------------------------------------------------
+
+fn change(window: &mut Window, change: impl Fn(&mut Presentation)) {
+    window.hands.app.with(|present: &mut Presentations, _| {
+        present.edit("Test", None, |mut p, _| {
+            change(&mut p);
+            p
+        });
+        present.seal();
+    });
+    window.settled();
+}
+
+fn checked(window: &mut Window) {
+    window.click(CHECK);
+    until(window, "checked", |window| !window.says("Checking slides"));
+}
+
+#[test]
+fn the_check_says_what_is_wrong_and_goes_to_it() {
+    let mut window = profiled(false);
+    change(&mut window, |p| {
+        p.slides[1].elements.push(Element {
+            paras: vec![neue_core::present::present_model::Para::of(
+                &"Far too many words for so small a box. ".repeat(30),
+                neue_core::present::present_model::RunStyle::new(),
+                "LEFT",
+            )],
+            name: "Small box".into(),
+            ..Element::placed("small", Element::TEXT, 100.0, 100.0, 200.0, 60.0)
+        });
+    });
+    checked(&mut window);
+    says(&window, "0 of 3 card pictures attached");
+    says(&window, "Small box");
+    seen(&window, "check");
+    press(&mut window, "Slide 2");
+    assert!(!window.hands.app.dialog_open());
+    assert_eq!(present(&window).slide_index(), 1);
+}
+
+#[test]
+fn prints_that_are_here_are_attached_from_the_check() {
+    let mut window = profiled(true);
+    change(&mut window, |p| p.card_media = Map(Vec::new()));
+    checked(&mut window);
+    says(&window, "0 of 3 card pictures attached");
+    press(&mut window, "Attach pictures");
+    waited(&mut window);
+    until(&mut window, "checked again", |window| !window.says("Checking slides"));
+    says(&window, "3 of 3 card pictures attached");
+    assert_eq!(opened(&window).card_media.0.len(), 3);
+}
+
+#[test]
+fn the_default_print_takes_the_place_of_the_persons_own_in_this_talk_alone() {
+    let mut window = profiled(true);
+    let id = picture_cards(&opened(&window))[0];
+    let before = opened(&window).card_media.clone();
+    change(&mut window, |p| {
+        if let Some(deck) = &mut p.deck {
+            deck.arts = Map(vec![(id, -1)]);
+        }
+        p.card_media.0.retain(|(of, _)| *of != id);
+    });
+    checked(&mut window);
+    press(&mut window, "Review custom pictures");
+    says(&window, "The Builder keeps your artwork.");
+    seen(&window, "custom");
+    press(&mut window, "Use default");
+    waited(&mut window);
+    let after = opened(&window);
+    assert!(after.deck.as_ref().is_some_and(|deck| deck.arts.0.is_empty()));
+    let of = |media: &Map<i32, String>| media.0.iter().find(|(of, _)| *of == id).cloned();
+    assert_eq!(of(&after.card_media), of(&before));
+    // With no print here the person's own stays.
+    let mut window = profiled(false);
+    change(&mut window, |p| {
+        if let Some(deck) = &mut p.deck {
+            deck.arts = Map(vec![(id, -1)]);
+        }
+    });
+    checked(&mut window);
+    press(&mut window, "Review custom pictures");
+    press(&mut window, "Use default");
+    waited(&mut window);
+    says(&window, "Your custom picture is still in place.");
+    assert_eq!(opened(&window).deck.as_ref().map(|deck| deck.arts.0.clone()), Some(vec![(id, -1)]));
+}
+
+#[test]
+fn the_outline_finds_a_slide_by_what_it_says() {
+    let mut window = profiled(false);
+    change(&mut window, |p| p.slides[2].notes = "Mention the lighthouse".into());
+    window.click(CHECK);
+    press(&mut window, "Outline");
+    let find = reads(&window, "present:asked:", "Find a slide, chapter or speaker cue");
+    window.click(&find);
+    window.hands.dispatch(Input::Query("LIGHTHOUSE"));
+    window.settled();
+    let numbers = |window: &Window| {
+        let presses = window.hands.page.presses();
+        presses
+            .iter()
+            .filter(|(press, _)| press.caption.as_deref().is_some_and(|c| c.starts_with("Edit slide")))
+            .count()
+    };
+    assert_eq!(numbers(&window), 1, "{:?}", window.said());
+    press(&mut window, "Present");
+    let playing = present(&window).playing.as_ref().expect("a show");
+    assert_eq!(playing.cursor.slide, 2);
+    window.key("escape");
+    window.click(CHECK);
+    press(&mut window, "Outline");
+    let find = reads(&window, "present:asked:", "Find a slide, chapter or speaker cue");
+    window.click(&find);
+    window.hands.dispatch(Input::Query("nowhere at all"));
+    window.settled();
+    says(&window, "No slides match.");
+}
+
+#[test]
+fn a_chapter_of_the_guide_is_put_in_and_marked_read() {
+    let mut window = profiled(true);
+    change(&mut window, |p| {
+        let stamps = Map(vec![("c1".to_string(), "an older one".to_string())]);
+        let source = ProfileSource { chapters: vec!["c1".into()], chapter_stamps: stamps, ..ProfileSource::new() };
+        p.slides[0].source = Some(source);
+    });
+    window.hands.app.with(|present: &mut Presentations, _| {
+        let first = present.open().map(|p| p.slides[0].id.clone());
+        present.turn_to(first.as_deref());
+    });
+    checked(&mut window);
+    says(&window, "guide chapters cited");
+    press(&mut window, "Guide");
+    says(&window, "The source has changed since this slide was written.");
+    says(&window, "Slow water.");
+    seen(&window, "guide");
+    press(&mut window, "Mark this slide reviewed");
+    until(&mut window, "read again", |window| window.says("Player\u{2019}s guide"));
+    assert!(!window.mentions("The source has changed"), "{:?}", window.said());
+    let before = opened(&window);
+    press(&mut window, "Insert after slide 1");
+    let after = opened(&window);
+    assert_eq!(after.slides.len(), before.slides.len() + 1);
+    assert_eq!(present(&window).slide_index(), 1);
+    let source = after.slides[1].source.as_ref().expect("its source");
+    assert_eq!(source.chapters, ["c1"]);
+    assert!(!window.hands.app.dialog_open());
+}
+
+fn written(window: &mut Window, placeholder: &str, words: &str) {
+    let name = reads(window, "present:asked:", placeholder);
+    window.click(&name);
+    window.hands.dispatch(Input::Query(words));
+    window.settled();
+}
+
+#[test]
+fn a_cards_count_is_explained_and_the_next_one_asked_of() {
+    let mut window = profiled(false);
+    change(&mut window, |p| {
+        for slide in &mut p.slides {
+            slide.notes.clear();
+        }
+    });
+    window.click(CHECK);
+    press(&mut window, "Card choices");
+    says(&window, "Explain the count in each pile.");
+    seen(&window, "choices");
+    press(&mut window, "Add reason");
+    says(&window, "Why do I want it in my opener? What happens if I draw two?");
+    let empty = |window: &Window| {
+        let p = opened(window);
+        neue_core::present::profile_reasons::choices(&p).iter().filter(|choice| choice.empty()).count()
+    };
+    let before = empty(&window);
+    seen(&window, "reason");
+    written(&mut window, "The trade, a specific hand or a question to revisit", "Because it is made up");
+    foot(&mut window, "Save and next");
+    assert_eq!(empty(&window), before - 1);
+    says(&window, "When do I want the second copy? What would I cut for a third?");
+    let notes =
+        |slide: &Slide| (slide.notes.clone(), slide.elements.iter().map(Element::plain_text).collect::<Vec<_>>());
+    let said: Vec<_> = opened(&window).slides.iter().map(notes).collect();
+    assert!(said.iter().any(|(notes, _)| notes == "Because it is made up"), "{said:#?}");
+    // One changed meanwhile is not written over.
+    written(&mut window, "The trade, a specific hand or a question to revisit", "Too late");
+    change(&mut window, |p| {
+        for slide in &mut p.slides {
+            slide.notes.push('!');
+        }
+    });
+    says(&window, "This slide changed during the edit.");
+    let save = reads(&window, "present:foot:", "Save and next");
+    assert_eq!(window.why_not(&save).as_deref(), Some("Review the newer slide first"));
+    foot(&mut window, "Cancel");
+    assert!(opened(&window).slides.iter().all(|slide| !slide.notes.contains("Too late")));
+    foot(&mut window, "Done");
+    assert!(!window.hands.app.dialog_open());
+}

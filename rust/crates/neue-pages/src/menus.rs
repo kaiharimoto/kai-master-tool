@@ -51,6 +51,8 @@ pub enum Ask {
     ScanPicture,
     /// A picture for a card, from the system's picker (`Platform.pick`): handed back to [`crate::shell::App::given`].
     ChoosePicture,
+    /// A talk's outline or its travel copy, from the system's picker (`importFile` of Present): handed back the same.
+    ChooseTalk,
     /// The picture on the clipboard (`pastedPicture`), handed back the same.
     PastePicture,
     /// The deck's picture kept where the person says (`DeckShots.export`).

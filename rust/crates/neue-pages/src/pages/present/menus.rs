@@ -130,7 +130,7 @@ pub(super) fn camera(at: (f32, f32)) -> Menu {
     };
     let rows = vec![
         does("always", "Where it always is", move |p| place(p, "Camera", Slide::CAMERA_DEFAULT))
-            .hint("the Theme tab\u{2019}s place"),
+            .hint("the Theme tab's place"),
         does("big", "Big on this slide", |p| {
             actions::on_slide(p, "Big camera", None, |slide| slide_camera::moved(slide, &slide_camera::big()));
         }),

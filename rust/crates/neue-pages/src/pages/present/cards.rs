@@ -148,14 +148,14 @@ impl Dialog for Picker {
 
     fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
         let (said, caret) = parts::written(self.writing.as_ref(), FIND, &self.query);
-        let none = "A card\u{2019}s name, or text: what it says";
+        let none = "A card's name, or text: what it says";
         let field = kit.field_typed(said, Some("Search the pool"), none, caret, None);
         let field = field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(FIND))]).named(FIND);
         let mut head = vec![field];
         let shown = self.found.as_ref().unwrap_or(&self.deck);
         if shown.is_empty() {
             let bare = kotlin::is_blank(&self.query);
-            head.push(kit.words(if bare { "Type a card\u{2019}s name." } else { "No card matches." }, false, true));
+            head.push(kit.words(if bare { "Type a card's name." } else { "No card matches." }, false, true));
         }
         let gap = kit.px(8.0);
         let columns = parts::columns(room, kit.px(CARD), gap);

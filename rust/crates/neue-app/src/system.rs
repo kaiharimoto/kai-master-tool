@@ -109,6 +109,7 @@ impl System for Desk {
         let words = match &what {
             Opens::Deck | Opens::Web(_) => "Decks",
             Opens::Picture => "Pictures",
+            Opens::Talk => "Presentations",
             Opens::Backup => "Backups",
         };
         let most = what.most();

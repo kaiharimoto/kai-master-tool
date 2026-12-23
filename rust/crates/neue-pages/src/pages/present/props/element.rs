@@ -364,8 +364,7 @@ impl Of<'_> {
         });
         let mut holds = vec![form.one(roles)];
         let faces = std::iter::once(None).chain(slide_fonts::ALL.iter().map(|face| Some(face.to_string())));
-        let face_name =
-            |face: &Option<String>| face.as_ref().map_or("The theme\u{2019}s", |f| slide_fonts::name(f)).into();
+        let face_name = |face: &Option<String>| face.as_ref().map_or("The theme's", |f| slide_fonts::name(f)).into();
         let faces =
             choices(faces, &first.font, face_name, |app, face| runs(app, ("Text", None), |r| r.font.clone_from(face)));
         holds.push(form.menu("Face", faces));

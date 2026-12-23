@@ -7,7 +7,7 @@ use neue_core::model::hsb;
 use neue_core::present::present_model::Presentation;
 use neue_core::present::themes::Theme;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Painter, Rect as Bounds};
+use neue_kit::layout::{Modifier, Node, Painter, Rect as Bounds};
 use skia_safe::gradient_shader::{self, Flags};
 use skia_safe::{Canvas, Color, Paint, Rect, TileMode};
 
@@ -153,4 +153,17 @@ pub fn style(kit: &Kit, style: &str) -> Painter {
             }
         }
     })
+}
+
+/// A picture whole in `size` pixels, in the middle of them; nothing while it is on its way.
+pub fn print(picture: Option<skia_safe::Image>, size: (i32, i32)) -> Node {
+    let draw = Painter(Rc::new(move |canvas: &Canvas, b: Bounds| {
+        if let Some(picture) = &picture {
+            canvas.save();
+            canvas.translate((b.x as f32, b.y as f32));
+            super::pictures::cover(canvas, picture, (b.width as f32, b.height as f32), &[], true);
+            canvas.restore();
+        }
+    }));
+    Node::space().outside(vec![Modifier::Width(size.0), Modifier::Height(size.1), Modifier::Draw(draw)])
 }

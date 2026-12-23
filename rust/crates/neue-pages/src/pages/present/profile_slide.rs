@@ -624,7 +624,7 @@ impl Asks for Profile {
         "Profile slide".into()
     }
 
-    fn describes(&self) -> Option<String> {
+    fn describes(&self, _: &App) -> Option<String> {
         let line = if self.p.deck.is_none() {
             "Add a scannable link. A deck profile also includes cards, groups and examples."
         } else {

@@ -146,7 +146,7 @@ impl Of<'_> {
             |v| webcam_layout::shape_name(v).into(),
             of(|z, v| z.shape = v.into()),
         );
-        holds.push(form.menu("The camera\u{2019}s shape", shapes));
+        holds.push(form.menu("The camera's shape", shapes));
         if zone.preset == WebcamZone::CUSTOM {
             let corner = WebcamZone { preset: WebcamZone::BOTTOM_RIGHT.into(), ..zone.clone() };
             let stands = || webcam_layout::zone(&corner, Slide::CAMERA_DEFAULT, None);

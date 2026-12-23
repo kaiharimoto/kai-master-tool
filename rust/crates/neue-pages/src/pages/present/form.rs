@@ -20,6 +20,7 @@ use super::new;
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing};
+use crate::present::holder::Presentations;
 use crate::present::paint::{looks, shapes};
 use crate::present::stand;
 use crate::shell::{App, Drawn, Menu, Row};
@@ -65,6 +66,7 @@ pub(super) enum Voice {
     /// On one line, cut short with an ellipsis.
     Line,
     Label,
+    Medium,
     Quiet,
     Title,
 }
@@ -148,6 +150,11 @@ pub(super) enum Hold {
     Themes(Vec<(&'static Theme, bool, usize)>),
     Styles(Vec<(&'static str, bool, usize)>),
     Cards(Vec<(Card, bool, usize)>),
+    /// A picture of the presentation's, as a card's is.
+    Picture {
+        name: String,
+        label: String,
+    },
     /// A line: what stands before it and how wide, its words, and what stands after them.
     Line {
         before: Option<(String, f32)>,
@@ -215,7 +222,9 @@ impl Word {
 
 /// The place a name says, whichever of the two it is of.
 fn placed(name: &str) -> Option<usize> {
-    name.strip_prefix(PROP).or_else(|| name.strip_prefix(ASKED))?.parse().ok()
+    let at = name.strip_prefix(PROP).or_else(|| name.strip_prefix(ASKED))?;
+    // One over another says which it is before the place.
+    at.rsplit_once(':').map_or(at, |(_, at)| at).parse().ok()
 }
 
 impl Form {
@@ -485,7 +494,7 @@ pub(super) struct Sheet<'a> {
     /// How wide its words may be, in pixels.
     pub width: i32,
     /// Whether it is a dialog's.
-    pub asked: bool,
+    pub asked: Option<usize>,
 }
 
 impl Sheet<'_> {
@@ -494,7 +503,11 @@ impl Sheet<'_> {
     }
 
     fn name_of(&self, act: usize) -> String {
-        format!("{}{act}", if self.asked { ASKED } else { PROP })
+        match self.asked {
+            None => format!("{PROP}{act}"),
+            Some(0) => format!("{ASKED}{act}"),
+            Some(layer) => format!("{ASKED}{layer}:{act}"),
+        }
     }
 
     /// The parts, a line apart.
@@ -540,6 +553,7 @@ impl Sheet<'_> {
             Hold::Say(words, Voice::Title) => kit.title(words, false),
             Hold::Say(words, Voice::Line) => self.cut(words, false, false, 1),
             Hold::Say(words, Voice::Label) => kit.label(words, false),
+            Hold::Say(words, Voice::Medium) => kit.words(words, true, false),
             Hold::Say(words, voice) => kit.words(words, false, *voice == Voice::Quiet),
             Hold::Flow(words) => Node::flow(0, Along::Start, 0, words.iter().map(|word| self.word(word)).collect())
                 .outside(vec![kit.flush_start()]),
@@ -604,6 +618,11 @@ impl Sheet<'_> {
             Hold::Field { .. } | Hold::Number { .. } => self.typed(hold, width),
             Hold::Themes(_) | Hold::Styles(_) | Hold::Cards(_) | Hold::Gallery(_) => self.pictures(hold, width),
             Hold::Line { .. } => self.line(hold, width),
+            Hold::Picture { name, label } => {
+                let picture = self.app.held::<Presentations>().and_then(|present| present.picture(name));
+                let size = (width, neue_kit::layout::kotlin_round(width as f32 * 102.0 / 70.0));
+                looks::print(picture, size).outside(vec![Modifier::Says(label.clone())])
+            }
         }
     }
 
@@ -641,7 +660,9 @@ impl Sheet<'_> {
                     return parts::notes(kit, self.app, &name, said, placeholder);
                 }
                 let field = match label {
-                    label if self.asked => kit.field_typed(said.0, label.as_deref(), placeholder, said.1, None),
+                    label if self.asked.is_some() => {
+                        kit.field_typed(said.0, label.as_deref(), placeholder, said.1, None)
+                    }
                     Some(label) => {
                         let field = kit.dense_typed(said.0, placeholder, said.1);
                         Node::column(0, Bias::START, vec![kit.label(label, false), field])

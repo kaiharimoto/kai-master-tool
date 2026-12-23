@@ -55,7 +55,7 @@ pub(super) fn draw(kit: &Kit, seen: &Seen<'_>, (width, height): (i32, i32)) -> N
         Modifier::Padding(across, down, across, down),
     ]);
     let theme = themes::of_presentation(seen.p);
-    let sheet = Sheet { kit, app, theme: &theme, writing: seen.writing, width: width - 2 * across, asked: false };
+    let sheet = Sheet { kit, app, theme: &theme, writing: seen.writing, width: width - 2 * across, asked: None };
     let form = sheet.draw(&now(app, seen.present)).with(Modifier::Padding(across, down, across, down));
     let form =
         form.outside(vec![Modifier::Width(width), Modifier::VerticalScrolled(0, app.scrolled(PANEL))]).named(PANEL);

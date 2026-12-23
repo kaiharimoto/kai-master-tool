@@ -40,6 +40,8 @@ pub enum Place {
     Console = 5,
     /// In a dialog.
     Dialog = 6,
+    /// In a file, at its full size.
+    Out = 7,
 }
 
 /// The app's cards and the presentation's pictures, as a slide asks for them.
@@ -280,6 +282,47 @@ pub fn stage(cards: &Cards<'_>, playing: &Playing, time: i64, size: (i32, i32)) 
         paint::show::stage(canvas, view, playing, time, (size.0 as f32, size.1 as f32));
     };
     framed(recorded(cards, &playing.of, size, paint), size)
+}
+
+/// A moment of `show`, `p` compiled, with its builds done, as a finished picture `size` pixels large: no empty camera panel and
+/// no guides.
+pub fn finished(
+    cards: &Cards<'_>,
+    p: &Presentation,
+    show: &CompiledShow,
+    at: Cursor,
+    size: (i32, i32),
+) -> Option<Picture> {
+    let slide = p.slides.get(usize::try_from(at.slide).ok()?)?;
+    let (zone, stage) = (show.zone(at.slide), show.stage(at.slide));
+    let frame = show.deck_frame(at.slide, false).filter(|_| slide.deck.is_some());
+    let moment = Moment {
+        slide,
+        zone: zone.as_ref(),
+        stage: &stage,
+        deck: frame.as_deref(),
+        state: &|e| show.state(at, e, i64::MAX / 4),
+        hidden: &[],
+        ground: 1.0,
+        elements: 1.0,
+    };
+    recorded(cards, p, size, |canvas, view| {
+        let view = View { finished: true, ..*view };
+        paint::slide(canvas, &view, &moment, (size.0 as f32, size.1 as f32));
+    })
+}
+
+/// `picture`, `whole` pixels large, as a node `size` pixels large.
+pub fn shrunk(picture: &Picture, whole: (i32, i32), size: (i32, i32)) -> Node {
+    let picture = picture.clone();
+    let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+        canvas.save();
+        canvas.translate((bounds.x as f32, bounds.y as f32));
+        canvas.scale((size.0 as f32 / whole.0 as f32, size.1 as f32 / whole.1 as f32));
+        canvas.draw_picture(&picture, None, None);
+        canvas.restore();
+    }));
+    Node::space().outside(vec![Modifier::Width(size.0), Modifier::Height(size.1), Modifier::Clip, Modifier::Draw(draw)])
 }
 
 /// The pen's strokes on a slide `size` pixels large.
