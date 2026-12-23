@@ -7,7 +7,7 @@ use neue_core::model::card::CardId;
 use neue_core::shootout::bench::trial_draws::{Ordered, Shown as Hand};
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Role;
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
@@ -179,24 +179,36 @@ impl Sheet<'_> {
     pub fn rated(&self, mine: &Hand, theirs: Option<&Hand>, how: How, room: Room) -> Node {
         let gap = self.between();
         let mut parts = Vec::new();
-        // A finger's "Draw" is taller than the words beside it: lying down, where every line counts, it is counted.
-        let least = |head: &Node| {
-            let measured = || super::tall(head, self.px(room.0)) as f32 / self.kit.density;
-            if self.lying() { measured() } else { HEAD }
-        };
-        if let Some(theirs) = theirs {
-            let (over, under) =
-                (self.hand_head(&words(false, theirs), true, false), self.hand_head(&words(true, mine), false, false));
-            let tall = room.1 - least(&over) - least(&under) - gap * 3.0;
-            parts.push(over);
+        let over = |theirs: bool, alone: bool, hand: &Hand| self.hand_head(&words(!theirs, hand), theirs, alone);
+        if self.lying() {
+            // Every line counts there: a head is as tall as its press, and the hands share what is left as Compose shares it
+            // between two weights, in whole pixels.
+            let tall = |head: &Node| super::tall(head, self.px(room.0)) + self.px(gap);
+            let dp = |px: i32| px.max(0) as f32 / self.kit.density;
+            let all = self.px(room.1);
+            if let Some(theirs) = theirs {
+                let heads = (over(true, false, theirs), over(false, false, mine));
+                let left = (all - tall(&heads.0) - tall(&heads.1) - self.px(gap)).max(0);
+                let mine_tall = kotlin_round(left as f32 * 0.62);
+                parts.push(heads.0);
+                parts.push(self.hand(theirs, How::read(1), (room.0, dp(left - mine_tall)), gap));
+                parts.push(heads.1);
+                parts.push(self.hand(mine, how, (room.0, dp(mine_tall)), gap));
+            } else {
+                let head = over(false, true, mine);
+                let left = all - tall(&head);
+                parts.push(head);
+                parts.push(self.hand(mine, how, (room.0, dp(left)), gap));
+            }
+        } else if let Some(theirs) = theirs {
+            let tall = room.1 - HEAD * 2.0 - gap * 3.0;
+            parts.push(over(true, false, theirs));
             parts.push(self.hand(theirs, How::read(1), (room.0, tall * 0.38), gap));
-            parts.push(under);
+            parts.push(over(false, false, mine));
             parts.push(self.hand(mine, how, (room.0, tall * 0.62), gap));
         } else {
-            let over = self.hand_head(&words(true, mine), false, true);
-            let tall = room.1 - least(&over) - gap;
-            parts.push(over);
-            parts.push(self.hand(mine, how, (room.0, tall), gap));
+            parts.push(over(false, true, mine));
+            parts.push(self.hand(mine, how, (room.0, room.1 - HEAD - gap), gap));
         }
         Node::column(self.px(gap), Bias::START, parts).with(Modifier::FillMaxSize)
     }

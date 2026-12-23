@@ -11,7 +11,7 @@ use neue_core::shootout::model::trial::Answer;
 use neue_core::shootout::store::shootout_log::RATE;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::ActionStyle;
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
 
 use super::hands::{CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
@@ -168,7 +168,11 @@ impl Sheet<'_> {
         let width = (room.width - 2 * across).max(0);
         // Two hands to choose from ask one short question, and need the width.
         let compares = self.s.view == View::Trial && self.s.dealt.as_ref().is_some_and(|d| !d.rates());
-        let asks = if compares && self.s.asking.is_none() { width / 3 } else { width * 2 / 5 };
+        let asks = if compares && self.s.asking.is_none() {
+            kotlin_round(width as f32 / 3.0)
+        } else {
+            kotlin_round(width as f32 * 0.4)
+        };
         let left = width - asks - across;
         let alone = self.one_hand();
         let mut taken: i32 = above.iter().map(|node| tall(node, left) + gap).sum();
@@ -208,7 +212,11 @@ impl Sheet<'_> {
 
     /// The situation, and how far the session has come.
     pub fn situation(&self, situation: &str, progress: &str) -> Vec<Node> {
-        let title = self.title(situation, 2).weighted(1.0, true);
+        let title = self.title(situation, 2);
+        if self.lying() {
+            return vec![title, self.lines(progress, true, 2)];
+        }
+        let title = title.weighted(1.0, true);
         if self.phone {
             let row = Node::row(self.px(16.0), Bias::END, vec![title]).with(Modifier::FillMaxWidth);
             return vec![row, self.lines(progress, true, 2)];
