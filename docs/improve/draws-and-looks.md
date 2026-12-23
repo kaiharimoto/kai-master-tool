@@ -1,0 +1,32 @@
+# A question can count a draw and a look at the top cards (entry 22)
+
+**Now.** A hand's question deals the opening hand and stops. "Do I hold a trap, or the card that digs three deep and a trap
+in those three?" is worked out by hand from several answers, and that goes wrong unseen. On a deck of 40 with 9 traps and
+3 diggers, multiplying the parts gives 78.9%. The exact answer is 80.7% (the critic's oracle, `tools/improve/look_oracle.py`).
+
+**What will happen.** One word more in a condition, the critic's idea, instead of new parameters:
+- `next(3, Traps)>=1`: at least one trap in the three cards on top of the Deck after the opening hand is dealt.
+- `next(3 after 1, Traps)>=1`: in the three after the first, which a draw took.
+- What stands after the comma is anything a condition counts already: a group, a card, `any(…)`, `reach(…)`.
+- So the question above is `Traps>=1 | Digger>=1 & next(3, Traps)>=1`, going first and second in one answer.
+
+**How it is counted.** The hand and every look are counted together, exactly, never multiplied. The looks cut the cards on
+top of the Deck into stretches that do not overlap, and each kind of card is dealt over the hand and those stretches.
+- Looks may overlap, and a set may be asked of several.
+- A look past the end of the Deck sees the cards that are there, or none.
+- A question with too many looks to count is refused in words.
+- A question with no `next(…)` takes the present path, untouched, to the last bit.
+
+**What the answer must say.** It counts the Deck as it was shuffled: a search, or a shuffle, before the look changes what lies
+there. `goal_count` hands that sentence out for any question that looks.
+
+**Touches.** `hand/look.rs`, new; `hand/goal_count.rs`. Siding shows such a question's number. Prep's "no starter" line reads the
+deck's first question, whatever it asks, as today.
+
+**Proof.** The critic's eight answers to ten digits; every order of small decks dealt out one by one; the edges above.
+
+**Lanes that move.** None now. When `hand_odds` is answered in Rust (R6.7c), its description must name `next(…)`, which moves
+`ai-catalogue`, and its answer must carry the sentence above.
+
+**What it does not do.** Follow a card's effect, put searched cards back, or look in the World's instruments: `openings`
+also deals hands at random as a check, and that needs a second method of its own.
