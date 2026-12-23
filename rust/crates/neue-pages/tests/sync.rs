@@ -567,6 +567,34 @@ fn what_is_said_of_a_guide_is_what_another_device_has() {
         sync::guide_status(desk.app(), "other"),
         "Checked at 22:55. No guide for this deck on the connected devices."
     );
+    // Open in the reader it is looked at at once and every ten seconds, and what is written in it goes as it closes.
+    let runs = |device: &mut Device| {
+        sync::follow(device.app());
+        let runs = sync::running(device.app());
+        device.rest();
+        runs
+    };
+    later(5_000);
+    assert!(!runs(&mut desk));
+    sync::open_guide(desk.app(), "d1");
+    assert!(runs(&mut desk));
+    sync::open_guide(desk.app(), "d1");
+    assert!(!runs(&mut desk), "the same guide is not opened twice");
+    later(10_000);
+    assert!(runs(&mut desk));
+    sync::close_guide(desk.app());
+    assert!(!runs(&mut desk), "nothing was written in it");
+    sync::open_guide(desk.app(), "d1");
+    desk.rest();
+    sync::book_changed(desk.app());
+    sync::close_guide(desk.app());
+    assert!(runs(&mut desk));
+    desk.app().update_settings(|settings| settings.sync.auto = false);
+    sync::open_guide(desk.app(), "d1");
+    sync::book_changed(desk.app());
+    sync::close_guide(desk.app());
+    assert!(!runs(&mut desk));
+    desk.app().update_settings(|settings| settings.sync.auto = true);
     sync::book_changed(desk.app());
     assert_eq!(said(&mut desk), "Saved here. Waiting to sync\u{2026}");
     assert!(sync::guide_recoveries(desk.app(), "d1").is_empty());
@@ -811,6 +839,9 @@ fn a_folder_is_chosen_from_its_settings_and_let_go_of() {
     let name = desk.app().settings().sync.device_name.clone();
     assert_eq!(name, format!("Reed {}", "x".repeat(34)), "forty letters, and no spaces round them");
     assert!(!desk.window.has("settings:sync:rename"));
+    desk.place(2);
+    assert!(desk.window.says("Connect") && !desk.window.says("Connect again"), "a folder is no server");
+    desk.place(1);
     // By itself, off and on.
     desk.window.click("settings:sync:auto:off");
     assert!(!desk.app().settings().sync.auto);
@@ -854,6 +885,13 @@ fn a_server_is_signed_in_to_from_its_settings_and_its_password_is_never_shown() 
     assert!(desk.window.says("rowanan"));
     desk.window.key("backspace");
     desk.window.key("backspace");
+    desk.window.click(URL);
+    for _ in 0..26 {
+        desk.window.key("backspace");
+    }
+    assert_eq!(desk.window.why_not(CONNECT).as_deref(), Some("Fill in the address, user name and password"));
+    desk.window.typed("https://dav.example/files/");
+    assert_eq!(desk.window.why_not(CONNECT), None);
     // Refused, it says why, and what was typed stays to be mended.
     made.0.lock().expect("kept").refuses = true;
     desk.window.click(CONNECT);
@@ -863,6 +901,7 @@ fn a_server_is_signed_in_to_from_its_settings_and_its_password_is_never_shown() 
     assert!(shown(&desk) && desk.app().settings().sync.service == sync::OFF);
     made.0.lock().expect("kept").refuses = false;
     desk.window.click(CONNECT);
+    assert!(!desk.window.said().iter().any(|said| said.starts_with("The server refused")), "it is being tried again");
     desk.seen();
     assert!(desk.window.says("Connected as rowan.") && desk.window.says("Password kept"), "{:?}", desk.window.said());
     assert!(!shown(&desk), "and is no longer the page's to hold");

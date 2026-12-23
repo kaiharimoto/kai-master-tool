@@ -399,6 +399,8 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     desk.window.click("site:cancel");
     desk.settings();
     assert!(desk.window.says("Not set up."));
+    assert!(!desk.window.has("settings:site:remove"));
+    assert!(desk.window.says("Open a deck's guide in the reader and press Publish to put it up."));
     assert_eq!(desk.window.why_not("settings:site:save").as_deref(), Some("Type a token first"));
     desk.window.click("settings:site:make");
     assert_eq!(std::mem::take(&mut desk.app().asked), [Ask::Browse(site_publish::TOKEN_PAGE.into())]);
@@ -415,6 +417,7 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     desk.window.key("backspace");
     desk.window.key("backspace");
     desk.window.key("tab");
+    assert!(desk.window.says("Save a token for the repository first (Settings \u{203a} Your site)."));
     desk.window.typed(TOKEN);
     let dots = "\u{2022}".repeat(TOKEN.len());
     assert!(desk.window.says(&dots) && desk.window.hands.page.readings().iter().all(|r| !r.value.contains(TOKEN)));
@@ -447,6 +450,74 @@ fn a_repository_named_as_a_guide_goes_up_is_not_given_the_last_ones_files() {
     desk.rest();
     let state = desk.state();
     assert_eq!((&*state.repo, &*state.deck, state.written.0.len()), ("rowan/reeds-two", "", 0));
+}
+
+/// How wide each JPEG in `page` is.
+fn pictures(page: &str) -> Vec<i32> {
+    let of = |rest: &str| {
+        let body = format!(r#"{{"content":"{}"}}"#, rest.split('"').next().unwrap_or_default());
+        let bytes = json::parse_strict(&body).ok()?.as_object()?.get("content").and_then(|content| match content {
+            Element::Primitive { content, .. } => neue_core::ydk::deck_exports::unbase64(content),
+            _ => None,
+        })?;
+        skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&bytes)).map(|image| image.width())
+    };
+    let mut all: Vec<i32> = page.split("data:image/jpeg;base64,").skip(1).filter_map(of).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
+#[test]
+fn a_page_has_every_card_its_words_name_and_the_day_it_was_written() {
+    let mut desk = Desk::ready();
+    // A deck named in the words is drawn by the card that stands for it.
+    let count = |desk: &Desk| desk.github.page().matches("data:image/jpeg;base64,").count();
+    desk.publish("d1");
+    let (few, page) = (count(&desk), desk.github.page());
+    assert!(page.contains("1 January 1970"));
+    let back = pictures(&page).into_iter().find(|wide| ![480, 600].contains(wide));
+    desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 0, "Against [[Other]] hold it."));
+    desk.publish("d1");
+    assert!(count(&desk) > few && !desk.github.page().contains("1970"));
+    // The card the cover sets large is larger than the rest.
+    let roles = r#"{"roles":[{"name":"Starters","cards":[{"card":"Made-up Lantern","copies":3}]}],"#;
+    desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 9, "").replacen('{', roles, 1));
+    desk.publish("d1");
+    let mut wide = vec![480, 600];
+    wide.extend(back);
+    wide.sort_unstable();
+    assert_eq!(pictures(&desk.github.page()), wide);
+}
+
+#[test]
+fn how_far_the_review_got_is_said_before_it_goes_up() {
+    let mut desk = Desk::ready();
+    let said = |desk: &mut Desk, notes: &str| {
+        desk.write("ai/guides/d1.notes.json", notes);
+        desk.asks("d1");
+        let said = desk.window.said();
+        desk.window.click("site:cancel");
+        said.into_iter().find(|said| said.contains("eview ") && !said.starts_with("Notes,"))
+    };
+    assert_eq!(said(&mut desk, r#"{"marks":[]}"#), None);
+    assert!(!site::follow(desk.app()), "at rest nothing is drawn again");
+    for broken in ["{", r#"{"reviews":"x"}"#, r#"{"marks":["x"]}"#, r#"{"reviews":{"a":"x"}}"#] {
+        assert_eq!(said(&mut desk, broken).as_deref(), Some("Some review records could not be checked."), "{broken}");
+    }
+    let open = said(&mut desk, r#"{"reviewScope":"release"}"#).expect("said");
+    assert!(
+        open.starts_with("Review Center \u{b7} ") && open.ends_with(" open, including 0 changed since review."),
+        "{open}"
+    );
+    // The public words of how it was written are said to be in it.
+    desk.asks("d1");
+    assert!(!desk.window.says("Includes the public Methodology text."));
+    desk.window.click("site:cancel");
+    let text = guide("Rowing upstream", 5, "").replacen('{', r#"{"methodology":"By hand.","#, 1);
+    desk.write("ai/guides/d1.book.json", &text);
+    desk.asks("d1");
+    assert!(desk.window.says("Includes the public Methodology text."));
 }
 
 #[test]

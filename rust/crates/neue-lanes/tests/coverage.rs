@@ -1866,6 +1866,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     ("ai/report/book/guide_book.rs", "blocks", "what every part of a guide is found by, from hero to its review"),
     ("ydk/deck_exports.rs", "base64", "ydke_encode writes every section through it"),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
         "store/pool.rs",

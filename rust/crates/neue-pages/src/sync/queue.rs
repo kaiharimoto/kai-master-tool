@@ -104,6 +104,7 @@ mod tests {
         assert_eq!(checks.known(10_000), Some(&known));
         assert_eq!((checks.known(179_999).is_some(), checks.known(180_000)), (true, None));
         checks.failed(200_000);
+        assert!(checks.known(1_000).is_none(), "what was known before it failed is not gone by");
         assert!(!checks.ready(209_999) && checks.ready(210_000));
         checks.failed(210_000);
         assert!(!checks.ready(229_999) && checks.ready(230_000) && checks.known(230_000).is_none());
