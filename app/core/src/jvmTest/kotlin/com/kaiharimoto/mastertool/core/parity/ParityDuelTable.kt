@@ -197,6 +197,7 @@ internal object ParityDuelTable {
             "a monster in Defense Position with five under it", DuelAction.Move(uid(0, 0), T.zone(0, ZoneKind.MONSTER, 1), CardPosition.FACE_UP_DEF),
             *(1..5).map { DuelAction.Move(uid(0, it), Place.Under(uid(0, 0))) }.toTypedArray(),
         )
+        val whole = ParityTables.Table("a Deck of sixty laid open", T.header().seats[0].main.let { some -> T.header(main = List(60) { some[it % some.size] }) }, emptyList())
         fun at(t: ParityTables.Table, seat: Int, vararg looks: Pair<Window, Look>) = atTable(t.name, t, listOf(framesAsked(t.secret, seat, looks.map { (w, l) -> "${w.words} ${l.words}" })))
         return ParityLane(
             "duel-frames",
@@ -213,6 +214,8 @@ internal object ParityDuelTable {
                 at(T.full, 0, deskW to Look("0"), deskW to Look("0", "0/EXTRA")),
                 at(T.workedChain, 0, deskW to Look("0", viewer = "0"), deskW to Look("1", viewer = "1", riffle = "${uid(1, 0)}")),
                 at(T.emptied, 0, deskW to Look("0", "0/DECK"), deskW to Look("0", "1/HAND")),
+                // Sixty cards in seven rows, scrolled past two of them: the second row's do not wait where they stood.
+                at(whole, 0, Window(850f, 380f, form = FormFactor.PHONE) to Look("0", "0/DECK", row = 2), Window(1000f, 200f) to Look("0", "0/DECK", row = 9)),
             ) + ParityStir.made("duel-frames", 3) { i, r ->
                 val t = wandering(r, "random table $i")
                 val cards = t.state.cards.keys.toList()
@@ -512,6 +515,9 @@ internal object ParityDuelTable {
     private fun past(): ParityLane {
         val g = gone()
         val alone = gone(solo = true)
+        val dealt = DuelGame.start(T.header(solo = true, hand = 5), at = 10L)
+        val tooMany = dealt.entries.last().copy(seat = 0, action = DuelAction.Draw(0, dealt.state.seats[0].deck.size + 1))
+        val short = dealt.copy(entries = dealt.entries + tooMany, cursor = dealt.cursor + 1)
         return ParityLane(
             "duel-past",
             "Past.stamp, redeals; Replays.insert",
@@ -519,6 +525,8 @@ internal object ParityDuelTable {
                 pastCase("a move put in at every place of three turns", g, listOf(-1, 0, 3, 4, 5, 6, 7, 8, 9, g.entries.size - 1, g.entries.size, 99), put(g).take(3), Provenance(eyes = "seat")),
                 pastCase("every move put in between two gestures, and inside one", g, listOf(4, 5, 8), put(g), Provenance(by = Provenance.AI, aiSeat = 1, aiKnows = "full")),
                 pastCase("one player's", alone, listOf(4, 6), put(alone), null),
+                // A draw of a card more than the Deck held changed nothing, so nothing was dealt by it, whatever it would deal now.
+                pastCase("a draw the Deck was a card short of", short, listOf(dealt.cursor), listOf(0 to listOf(DuelAction.Move(dealt.state.seats[0].hand[0], Place.Pile(0, PileKind.DECK)))), null),
             ) + ParityStir.made("duel-past", 5) { i, r ->
                 val from = wandering(r, "random table $i")
                 val u = from.state.cards.keys.toList()

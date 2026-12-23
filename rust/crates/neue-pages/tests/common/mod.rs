@@ -10,6 +10,7 @@ pub mod duel;
 pub mod frame;
 pub mod gestures;
 pub mod hands;
+pub mod table;
 pub mod window;
 
 use std::collections::BTreeSet;

@@ -302,8 +302,8 @@ pub const MUTANTS: &[Mutant] = &[
         "duel-focus",
         FOCUS,
         "(matches!(moved, FocusSlot::PileCard(..)) || settle(moved, s, viewer, shape)? == moved)",
-        "settle(moved, s, viewer, shape)? == moved",
-        "the focus not kept on a card of an open pile past its row's end",
+        "true",
+        "the focus gone with a card into a hand that is not drawn",
     ),
     wrong(
         "duel-focus",
