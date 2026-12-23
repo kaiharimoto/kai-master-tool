@@ -113,8 +113,11 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B164 | Chessy's takeover, which comes by itself after Ai's fifth answer, takes the keyboard: a question being typed when it begins goes to the page as shortcuts, and is lost. | `neue/ai/chessy/TakeoverLayer.kt` | Open in Kotlin. Rust has not drawn it yet (R7.8a) |
 | B165 | The slides made from a guide take the whole book, where the PDF, the page and the JSON leave out what Heavy Swarm wrote for its owner alone: such a chapter can leave home in the slides. Read, not run. | `neue/ai/AiDocs.kt` (`deliverBookSlides`) | Open in Kotlin. Rust's reader is under review (R7.9a) |
 | B168 | A guide exported before its cards' pictures have arrived goes out with grey boxes in their place, and nothing warns of it. | `neue/ai/AiDocs.kt` | Open in Kotlin; Rust to be looked at with R7.9a |
-| B169 | An exported guide may carry the person's own marks and notes to whoever it is sent to. Read in the code, being tried in a real file. | `neue/ai/AiDocs.kt` | Being looked into |
+| B169 | A guide saved as a page or a PDF carries the person's own highlights and notes, word for word, and nothing says so before it is sent to somebody. The JSON, the slides and the published page do not. Tried in Neue 1.3.0 with a made-up guide. | `neue/ai/AiDocs.kt` (`deliverBook`, `deliverBookHtml`) | Open. Meant for one's own copy, so what to do is kai's to choose; recommended: leave them out unless asked for |
 | B170 | On a Linux system that has no file chooser, Import does nothing in the preview and says nothing. | Rust `neue-app` | Open in Rust |
+| B172 | A duel on the table is lost when New duel is pressed: only the newest is kept, and Replays holds none, though New duel says that the duel is kept as you play. Tried in Neue 1.3.0. | `neue/duel/Duels.kt`; `current.json` | Open in Kotlin; Rust reads the same way |
+| B173 | At a table of two devices, a guest who opens a replay of their own has their moves swallowed by it; a guest never tells the host of a change to when they are asked; and a guest's seat at one host is offered to the next. | `neue/duel/DuelNetTable.kt` | Open in Kotlin |
+| B174 | A duel's review never judges ending a turn while a card could still be Set. | `core/duel/coach/Review.kt` | Open in both |
 
 ## Small
 
@@ -197,6 +200,7 @@ These need odd input, or are only words.
 | B166 | On an exported guide the bar at the top names the chapter before the one being read. | `files/guide/navigation.js` or the page's script | Open; not placed yet |
 | B167 | "Sources" is printed at the foot of an exported guide that has none. | `core/ai/report/book` | Open; not placed yet |
 | B171 | More, Gestures cannot be read at a phone's width: its table is cut to single letters printed over each other. Seen in the Phone preview of Neue 1.3.0. | The help's gestures table | Open in Kotlin; Rust to be looked at |
+| B175 | On the Duel page, in small: on a phone "Allow" does not fit the row that asks to take a move back, and Solve goes when Teach Ai is there; on the desk the bar that proposes a phase covers Respond and Pass; the library says "(edited since…)" of reviews that are as they were; a solve cut short says "Nothing is worth doing"; and a choice shown in a replay reads the seed of the duel on the table. | `neue/duel/DuelOnline.kt`, `DuelReplay.kt`, `SolveTurn.kt`; `:table`'s `DuelPicks.kt:128`, `:255` | Open in Kotlin, read by the worker of R7.3e and not tried |
 
 ## In tests, CI and tools
 
