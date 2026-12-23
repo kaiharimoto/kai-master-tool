@@ -5,6 +5,7 @@
 mod board;
 mod builder;
 mod decks;
+pub mod duel;
 mod format;
 mod prep;
 mod settings;
@@ -30,7 +31,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::new(Unported(PageId::Present)),
         //
-        Box::new(Unported(PageId::Duel)),
+        Box::<duel::Duel>::default(),
         //
         Box::new(Unported(PageId::World)),
         //

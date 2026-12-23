@@ -282,7 +282,7 @@ impl Shell {
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
-        let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_));
+        let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = (!quiet).then(|| deck(app));
         let mut outcome = match input {
@@ -296,6 +296,10 @@ impl Shell {
             Input::Chosen(action) => self.chosen(app, drawn, action, time),
             Input::Typed(words) => self.typed(app, drawn, words, time),
             Input::Query(words) => self.said(app, drawn, words, time),
+            Input::Holding(held) => {
+                app.holding = held;
+                Outcome::default()
+            }
             Input::Tick => {
                 let mut outcome = self.held_still(app, drawn, time);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
@@ -389,8 +393,16 @@ mod tests {
             assert!(words.contains(&page.title().to_string()), "{page:?}: {words:?}");
             assert_eq!(page.numeral().is_none(), page == PageId::Settings);
             let missing = format!("{} is not in this version yet. The app you have now has it.", page.title());
-            let here = [PageId::Builder, PageId::Decks, PageId::Format, PageId::Siding, PageId::Prep, PageId::Settings]
-                .contains(&page);
+            let here = [
+                PageId::Builder,
+                PageId::Decks,
+                PageId::Format,
+                PageId::Siding,
+                PageId::Prep,
+                PageId::Duel,
+                PageId::Settings,
+            ]
+            .contains(&page);
             assert_eq!(words.contains(&missing), !here, "{page:?}: {words:?}");
         }
         app.builder.form = Form::Phone { tall: true };

@@ -189,9 +189,14 @@ impl Framed {
     }
 
     pub fn dispatch(&mut self, input: Input<'_>) {
+        self.dispatch_at(input, 1_000);
+    }
+
+    /// The same at `time`, in milliseconds.
+    pub fn dispatch_at(&mut self, input: Input<'_>, time: i64) {
         let placed = self.lay_out();
         let drawn = Drawn { placed: &placed, size: self.size, density: self.density };
-        self.shell.input(&mut self.app, &drawn, input, 1_000);
+        self.shell.input(&mut self.app, &drawn, input, time);
     }
 
     pub fn run(&mut self, action: DeskAction) {

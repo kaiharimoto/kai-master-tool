@@ -65,10 +65,23 @@ pub enum Input<'a> {
     /// An action chosen from the system's own menu bar (a Mac's): another way to press its key, so it does what the key would
     /// where the window stands, and nothing where the key would not.
     Chosen(DeskAction),
+    /// The modifiers held changed, for a press that reads more of them than Shift.
+    Holding(Holding),
     /// Time passed, for a press held still.
     Tick,
     /// A finger on a touch screen ([`crate::fingers`]): read by `DeskTouch`'s table, never the mouse's.
     Finger(Finger),
+}
+
+/// The modifiers held: Ctrl (or Command), Shift and Alt.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Holding {
+    /// Ctrl, or Command.
+    pub ctrl: bool,
+    /// Shift.
+    pub shift: bool,
+    /// Alt.
+    pub alt: bool,
 }
 
 /// Whose scroll configuration turns a wheel's notches into pixels of a list (Compose's desktop `ScrollConfig`,
@@ -304,7 +317,7 @@ impl Desk {
                 set_query(state, view, words.to_string())
             }
             // An action of the system's menu is the window's own to answer.
-            Input::Query(_) | Input::Chosen(_) => Outcome::default(),
+            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) => Outcome::default(),
             Input::Wheel(wheel) => self.wheel(state, view, wheel),
             Input::Tick => {
                 let mut outcome = self.tick(state, time);

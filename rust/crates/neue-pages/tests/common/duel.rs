@@ -1,0 +1,306 @@
+//! A duel in each of the states the studio puts it in (`NeueStudio.kt`'s `--duel-…`): the same moves by the same calls, over
+//! the builder's made-up deck on both sides.
+
+use neue_core::board::board_card::{CardPosition, DuelPhase};
+use neue_core::duel::action::{self, DuelAction, Place, Zone};
+use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
+use neue_core::duel::verbs::{self, DuelVerb};
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::layout::duel_focus::{self, FocusSlot, Shape};
+use neue_pages::desk::Input;
+use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
+use neue_pages::shell::App;
+
+use super::decks::{DAY, Shot, settle};
+use super::frame::Framed;
+
+/// When the moves are made; a shot is looked at then, while the ping among them still stands, or [`later`], once it has gone:
+/// as quick as the studio was.
+fn moves() -> i64 {
+    DAY
+}
+
+/// How long the cards are given to come to rest, in milliseconds.
+const GLIDES: i64 = 1_600;
+
+fn later() -> i64 {
+    DAY + 60_000
+}
+
+/// The two decks and who has them.
+fn header(app: &App, solo: bool) -> DuelHeader {
+    let ids = |cards: &[neue_core::model::card::CardId]| cards.iter().map(|c| c.0).collect::<Vec<i32>>();
+    let (main, extra) = (ids(&app.builder.deck.main), ids(&app.builder.deck.extra));
+    let seat = |name: &str, empty: bool| SeatSetup {
+        name: name.into(),
+        main: if empty { Vec::new() } else { main.clone() },
+        extra: if empty { Vec::new() } else { extra.clone() },
+        ..SeatSetup::default()
+    };
+    DuelHeader {
+        id: "studio".into(),
+        seed: 7,
+        seats: vec![seat("You", false), seat("Rival", solo)],
+        solo,
+        opening_roll: false,
+        ..DuelHeader::default()
+    }
+}
+
+fn state(d: &Duels) -> DuelState {
+    (**d.state().expect("a duel")).clone()
+}
+
+fn hand(d: &Duels, seat: i32) -> Vec<i32> {
+    state(d).seat(seat).expect("a seat").hand.to_vec()
+}
+
+fn pile(d: &Duels, seat: i32, kind: PileKind) -> Vec<i32> {
+    state(d).seat(seat).expect("a seat").pile(kind).to_vec()
+}
+
+fn to_pile(uid: i32, kind: PileKind, pos: Option<CardPosition>, how: &str) -> DuelAction {
+    DuelAction::Move(action::Move {
+        uid,
+        to: Place::Pile(action::Pile { seat: 0, kind, at: None }),
+        pos,
+        how: Some(how.into()),
+        over: false,
+    })
+}
+
+fn chain(seat: i32, uid: i32, targets: Vec<i32>) -> DuelAction {
+    DuelAction::ChainAdd(action::ChainAdd { seat, uid: Some(uid), note: "".into(), targets })
+}
+
+fn controlled(d: &Duels, by: i32) -> Option<i32> {
+    let s = state(d);
+    s.on_field().into_iter().find(|u| s.card(*u).is_some_and(|c| c.controller == by))
+}
+
+/// `studioDuelMoves`: a turn's worth of moves on both sides, and the other seat asking to move on.
+fn play(app: &mut App, d: &mut Duels) {
+    d.act(app, &[DuelAction::Phase(action::Phase { phase: DuelPhase::Main1 })], Some(0));
+    for seat in 0..2 {
+        if state(d).solo && seat == 1 {
+            break;
+        }
+        d.bottom = seat;
+        for uid in hand(d, seat).into_iter().take(3) {
+            d.verb(app, uid, DuelVerb::Default, Aim::default());
+        }
+        if let Some(x) = pile(d, seat, PileKind::Extra).first().copied()
+            && d.verb(app, x, DuelVerb::Summon, Aim::default())
+            && let Some(m) = hand(d, seat).first().copied()
+        {
+            d.verb(app, m, DuelVerb::Attach, Aim { host: Some(x), ..Aim::default() });
+        }
+        let sent: Vec<DuelAction> = pile(d, seat, PileKind::Deck)
+            .into_iter()
+            .take(2)
+            .map(|uid| {
+                DuelAction::Move(action::Move {
+                    uid,
+                    to: Place::Pile(action::Pile { seat, kind: PileKind::Gy, at: None }),
+                    pos: None,
+                    how: Some("send".into()),
+                    over: false,
+                })
+            })
+            .collect();
+        d.act(app, &sent, Some(seat));
+    }
+    d.bottom = 0;
+    if let (Some(theirs), Some(mine)) = (controlled(d, 1), controlled(d, 0)) {
+        d.act(app, &[chain(1, theirs, vec![mine])], Some(1));
+        let wait = action::Ping { seat: 0, kind: action::PING_WAIT.into(), uid: Some(theirs), place: None };
+        d.act(app, &[DuelAction::Ping(wait)], Some(0));
+    }
+    d.act(app, &[DuelAction::Lp(action::Lp { seat: 1, delta: -1500, set: None })], Some(1));
+    d.act(app, &[DuelAction::Thinking(action::Thinking { seat: 1, on: true })], Some(1));
+    d.act(app, &[DuelAction::Chat(action::Chat { seat: 0, text: "Anything on that?".into() })], Some(0));
+    d.run_line(app, "lock Synchro Monsters only from the Extra Deck");
+    d.run_line(app, "token sheep atk 0 def 0 def");
+    d.bottom = 1;
+    d.run_line(app, "bp");
+    d.bottom = 0;
+}
+
+impl Shot {
+    fn flag(&self, name: &str) -> bool {
+        self.arg(name) == Some("true")
+    }
+
+    /// The duel the shot is of, on the page.
+    pub fn duelled(&self, framed: &mut Framed) {
+        let Some(mode) = self.arg("duel") else { return };
+        framed.app.update_settings(|s| {
+            s.duel.two_sided = mode != "one";
+            s.duel.knowledge = if self.arg("duel-know") == Some("seat") { "seat" } else { "all" }.into();
+            s.duel.facing = self.flag("duel-facing");
+            s.duel.coordinates = self.flag("duel-coords");
+        });
+        let waits = self.reads("Wait");
+        framed.app.with(|d: &mut Duels, app| {
+            d.clock = moves;
+            d.start(app, &header(app, mode == "solo"));
+        });
+        // The log follows a duel it has been drawn with; where the studio's window was slower than its moves, and in a drawer,
+        // it is drawn with all of them there already, from the first.
+        if !self.reads("Main 1 Phase") {
+            settle(framed);
+        }
+        framed.app.with(|d: &mut Duels, app| {
+            if self.flag("duel-play") {
+                play(app, d);
+            }
+            self.on_table(app, d);
+            self.picked(app, d);
+            self.by_keys(app, d);
+            if !waits {
+                d.clock = later;
+            }
+            d.moments();
+        });
+        // Every card glides to its place, and is there by the time the window is looked at.
+        settle(framed);
+        for frame in 1..=GLIDES / 16 {
+            framed.dispatch_at(Input::Tick, 1_000 + frame * 16);
+        }
+        if self.flag("duel-setup") {
+            framed.run(DeskAction::DuelNew);
+        }
+    }
+
+    fn on_table(&self, app: &mut App, d: &mut Duels) {
+        if let Some(n) = self.arg("duel-chain") {
+            let n: usize = n.parse().expect("a number");
+            let s = state(d);
+            let mut pool: Vec<(i32, i32)> = hand(d, 0).into_iter().map(|u| (0, u)).collect();
+            pool.extend(s.on_field().into_iter().filter_map(|u| s.card(u).map(|c| (c.controller, u))));
+            for (seat, uid) in pool {
+                let links = state(d).chain;
+                if links.len() >= n {
+                    break;
+                }
+                if !links.iter().any(|l| l.uid == Some(uid)) {
+                    d.act(app, &[chain(seat, uid, Vec::new())], Some(seat));
+                }
+            }
+        }
+        if let Some(whose) = self.arg("duel-lp") {
+            d.lp_pad = Some(i32::from(whose == "far"));
+        }
+        d.drawer = match self.arg("duel-drawer") {
+            Some("card") => Some(Drawer::Card),
+            Some(_) => Some(Drawer::Log),
+            None => None,
+        };
+        if let Some(kind) = self.arg("duel-strip") {
+            let kind = match kind {
+                "deck" => PileKind::Deck,
+                "extra" => PileKind::Extra,
+                "banished" => PileKind::Banished,
+                _ => PileKind::Gy,
+            };
+            d.open_pile(0, kind);
+        }
+        if let Some(how) = self.arg("duel-attack") {
+            d.bottom = 0;
+            d.act(app, &[DuelAction::Phase(action::Phase { phase: DuelPhase::Battle })], Some(0));
+            let s = state(d);
+            let mine = s.on_field().into_iter().find(|u| verbs::can_attack(&s, 0, *u)).expect("one to attack with");
+            let stands = |u: i32| match s.place_of(u) {
+                Some(Place::Zone(Zone { kind, .. })) => kind != ZoneKind::Spell && kind != ZoneKind::Field,
+                _ => false,
+            };
+            let theirs = s
+                .on_field()
+                .into_iter()
+                .find(|u| s.card(*u).is_some_and(|c| c.controller == 1 && c.face_up()) && stands(*u));
+            d.verb(app, mine, DuelVerb::Default, Aim::default());
+            if how == "declared" {
+                d.attack(app, theirs);
+            }
+        }
+        if self.flag("duel-over") {
+            d.act(app, &[DuelAction::Concede(action::Concede { seat: 1 })], Some(1));
+        }
+        if self.flag("duel-defense") {
+            let s = state(d);
+            let up = |u: &i32| s.card(*u).is_some_and(|c| c.pos == CardPosition::FaceUpAtk);
+            let turned = s.seat(0).expect("a seat").monsters.iter().flatten().copied().find(|u| up(u));
+            d.verb(app, turned.expect("one to turn"), DuelVerb::Position, Aim::default());
+        }
+        if let Some(side) = self.arg("duel-select") {
+            let seat = i32::from(side == "far");
+            let s = state(d);
+            let first = s.seat(seat).expect("a seat").monsters.iter().flatten().copied().next();
+            show_verbs(d, first.or_else(|| hand(d, seat).first().copied()).expect("a card"));
+        }
+    }
+
+    fn picked(&self, app: &mut App, d: &mut Duels) {
+        let order = self.arg("duel-order");
+        if !self.flag("duel-multi") && order.is_none() {
+            return;
+        }
+        d.bottom = 0;
+        let up = Some(CardPosition::FaceUpAtk);
+        let gone: Vec<DuelAction> = pile(d, 0, PileKind::Deck)
+            .into_iter()
+            .take(2)
+            .map(|uid| to_pile(uid, PileKind::Banished, up, "banish"))
+            .collect();
+        d.act(app, &gone, Some(0));
+        let (gy, ban) = (pile(d, 0, PileKind::Gy), pile(d, 0, PileKind::Banished));
+        for uid in [gy.first(), ban.first(), gy.get(1), ban.get(1)].into_iter().flatten() {
+            d.toggle_select(*uid);
+        }
+        let Some(to) = order else {
+            d.open_pile(0, PileKind::Banished);
+            return;
+        };
+        let three = [gy.first().copied(), ban.first().copied(), hand(d, 0).first().copied()];
+        d.clear_selection();
+        for uid in three.into_iter().flatten() {
+            d.toggle_select(uid);
+        }
+        d.verb_all(app, if to == "bottom" { DuelVerb::DeckBottom } else { DuelVerb::DeckTop }, None);
+        d.order_move(1, None);
+    }
+
+    fn by_keys(&self, app: &mut App, d: &mut Duels) {
+        if let Some(link) = self.arg("duel-chain-focus") {
+            d.bottom = 0;
+            for uid in [hand(d, 0).first().copied(), controlled(d, 0)].into_iter().flatten() {
+                d.act(app, &[chain(0, uid, Vec::new())], Some(0));
+            }
+            let n = state(d).chain.len();
+            let link = link.parse::<usize>().map_or(n - 1, |l| (l - 1).min(n - 1));
+            d.focus_on(app, Some(FocusSlot::Link(i32::try_from(link).expect("a few links"))));
+            if self.flag("duel-chain-menu") {
+                (d.chain_menu, d.chain_cursor) = (Some(link), 0);
+            }
+        }
+        if let Some(at) = self.arg("duel-focus") {
+            let s = state(d);
+            let shape = Shape { two_sided: app.settings().duel.two_sided, ..Shape::default() };
+            let cells = duel_focus::cells(&s, d.bottom, &shape).expect("cells");
+            let slot = cells.iter().map(|c| c.slot).find(|slot| duel_focus::label(*slot, d.bottom) == at);
+            d.focus_on(app, Some(slot.expect("a place of that name")));
+            if self.flag("duel-focus-menu") {
+                let uid = d.focus_uid(app).expect("a card there");
+                show_verbs(d, uid);
+                d.verb_cursor = Some(1);
+            }
+        }
+    }
+}
+
+fn show_verbs(d: &mut Duels, uid: i32) {
+    d.inspected = Some(uid);
+    d.selection = vec![uid];
+    d.show_verbs(true);
+}

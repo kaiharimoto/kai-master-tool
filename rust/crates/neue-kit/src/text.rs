@@ -167,6 +167,8 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
     let last = (unit > 0).then(|| boxes(0..unit)).and_then(|all| all.last().map(|b| b.rect));
     let broken = words.text.get(..at).is_some_and(|before| before.ends_with('\n'));
     let place = match last {
+        // An empty field's words are narrower than the caret, which stands over their edge: half of it is cut off.
+        None if words.field && words.text.is_empty() => [0.0, 0.0, thick / 2.0, words.tall(paragraph) as f32],
         None => [0.0, 0.0, thick, line],
         Some(r) if broken => {
             // The line the break begins: where the character after it stands, or under the last one.
@@ -180,6 +182,10 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
     Some(([place[0].min(most), place[1], place[2], place[3]], colour))
 }
 
+/// How much taller than its role's line Compose draws the line of a one-line field with nothing in it: 21 pixels for 20, 43
+/// for 40, 49 for 46 and 56 for 52.5, as the studio's trees have them.
+const EMPTY_FIELD: f32 = 1.07;
+
 impl Words {
     /// How far right of their box's left edge the paragraph is painted, so their glyphs stand where Compose's do: this Skia puts
     /// half of a letter's tracking before it, and Compose's own build puts it all after, so tracked words (Title) begin half
@@ -191,12 +197,11 @@ impl Words {
 
     /// How tall their box is, laid out in `paragraph`: the paragraph's own height, in whole pixels already. Words that say
     /// nothing are a line of their role (a cell with no answer, 20 pixels at one a dp). A one-line field with nothing in it
-    /// yet has a line whose height Compose's Skia leaves as it comes, a little over the role's, so its box is a pixel
-    /// taller there (the palette's own field, 21).
+    /// yet has a line whose height Compose's Skia leaves as it comes, a little over the role's ([`EMPTY_FIELD`]).
     pub(crate) fn tall(&self, paragraph: &Paragraph) -> i32 {
         let line = self.role.line_height * self.density;
         match (self.text.is_empty(), self.field) {
-            (true, true) => (line + self.taller()).ceil() as i32,
+            (true, true) => (line * EMPTY_FIELD).round() as i32,
             (true, false) => line.round() as i32,
             (false, _) => paragraph.height().ceil() as i32,
         }
@@ -350,7 +355,7 @@ mod tests {
             caret(&words, &paragraph).expect("a caret").0
         };
         let whole = |r: [f32; 4]| (r[1].round() as i32, r[3].round() as i32);
-        assert_eq!((place("", 0)[0] as i32, whole(place("", 0))), (0, (0, 20)));
+        assert_eq!((place("", 0)[0] as i32, whole(place("", 0)), place("", 0)[2] as i32), (0, (0, 21), 1));
         assert_eq!(place("neue", 0)[0] as i32, 0);
         assert!(place("neue", 4)[0] > place("neue", 1)[0] && place("neue", 1)[0] > 0.0);
         // Two units and four bytes past a letter of two bytes, and the same place its text alone ends at.
@@ -404,12 +409,12 @@ mod tests {
     #[test]
     fn words_that_say_nothing_are_a_line_and_an_empty_field_a_pixel_more() {
         let fonts = Fonts::new().expect("the fonts");
-        let tall = |text: &str, field: bool| {
+        let tall_at = |text: &str, field: bool, density: f32| {
             let words = Words {
                 fonts: fonts.clone(),
                 role: tokens().types.text.clone(),
                 colour: Color::BLACK,
-                density: 1.0,
+                density,
                 raster: Raster::compose(),
                 text: text.to_string(),
                 align: TextAlign::Left,
@@ -422,6 +427,8 @@ mod tests {
             paragraph.layout(200.0);
             words.tall(&paragraph)
         };
+        let tall = |text: &str, field: bool| tall_at(text, field, 1.0);
+        assert_eq!([2.0, 2.3, 2.625].map(|density| tall_at("", true, density)), [43, 49, 56]);
         assert_eq!([tall("", false), tall("", true), tall("a", false), tall("a", true)], [20, 21, 20, 20]);
     }
 
