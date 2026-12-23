@@ -400,7 +400,8 @@ jobs:
       inputs.ports || github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
       || startsWith(github.ref, 'refs/heads/claude/')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # A share took 26 to 45 minutes on 2026-12-23, by the machine it was given, and three of twelve were cut off at 45.
+    timeout-minutes: 90
     # Twelve shares side by side, each every twelfth wrong port. A share builds once, with its wrong ports as branches, and
     # switches each on in a run of its own, a few a second; the one in fifteen that cannot be a branch is built alone. On
     # 2026-12-22, with one build each, all twelve ran out of their 45 minutes on 6ae4d1d0's 3,664 wrong ports.
