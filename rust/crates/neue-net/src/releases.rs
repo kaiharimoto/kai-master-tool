@@ -142,11 +142,8 @@ mod tests {
         assert_eq!(release.notes, "What is new.");
         assert_eq!(release.html_url, "https://example.org/r");
         assert!(release.pre_release);
-        let file = ReleaseAsset {
-            name: "a.msi".to_string(),
-            url: "https://example.org/a.msi".to_string(),
-            size_bytes: 12,
-        };
+        let file =
+            ReleaseAsset { name: "a.msi".to_string(), url: "https://example.org/a.msi".to_string(), size_bytes: 12 };
         assert_eq!(release.assets, [file]);
     }
 
@@ -172,32 +169,52 @@ mod tests {
     #[test]
     fn the_newest_of_the_previews_tags_is_the_one_asked_for() {
         let tags = |names: &[&str]| {
-            let refs: Vec<String> = names.iter().map(|name| format!(r#"{{"ref":"refs/tags/{name}","url":"u"}}"#)).collect();
+            let refs: Vec<String> =
+                names.iter().map(|name| format!(r#"{{"ref":"refs/tags/{name}","url":"u"}}"#)).collect();
             newest_tag(&format!("[{}]", refs.join(","))).unwrap()
         };
         assert_eq!(tags(&[]), None);
         assert_eq!(tags(&["neue-rs-v0.3.0", "neue-rs-v0.10.0", "neue-rs-v0.9.0"]).as_deref(), Some("neue-rs-v0.10.0"));
-        assert_eq!(tags(&["neue-rs-vnext", "neue-rs-v99999999999", "neue-rs-v0.3.0"]).as_deref(), Some("neue-rs-v0.3.0"));
+        assert_eq!(
+            tags(&["neue-rs-vnext", "neue-rs-v99999999999", "neue-rs-v0.3.0"]).as_deref(),
+            Some("neue-rs-v0.3.0")
+        );
         assert_eq!(tags(&["neue-v9.9.9", "v9.9.9"]), None, "another track's is never the preview's");
         assert!(newest_tag("{}").is_err());
     }
 
     #[test]
     fn only_the_previews_own_tags_and_releases_may_be_asked_for() {
-        for own in ["/git/matching-refs/tags/neue-rs-v", "/releases/tags/neue-rs-v0.3.0", "/releases/tags/neue-rs-v1.0.0-beta.1"] {
+        for own in [
+            "/git/matching-refs/tags/neue-rs-v",
+            "/releases/tags/neue-rs-v0.3.0",
+            "/releases/tags/neue-rs-v1.0.0-beta.1",
+        ] {
             let url = format!("{REPOSITORY}{own}");
             assert!(allowed(&url) && crate::allowed(&url), "{url}");
         }
         for other in [
-            "/releases", "/releases/latest", "/releases?per_page=30", "/releases/tags/neue-v1.2.24", "/releases/tags/v1.4.98",
-            "/git/matching-refs/tags/neue-", "/git/matching-refs/tags/", "/releases/tags/neue-rs-v1/../../latest",
-            "/releases/tags/neue-rs-v0.3.0?x=1", "/releases/assets/1", "",
+            "/releases",
+            "/releases/latest",
+            "/releases?per_page=30",
+            "/releases/tags/neue-v1.2.24",
+            "/releases/tags/v1.4.98",
+            "/git/matching-refs/tags/neue-",
+            "/git/matching-refs/tags/",
+            "/releases/tags/neue-rs-v1/../../latest",
+            "/releases/tags/neue-rs-v0.3.0?x=1",
+            "/releases/assets/1",
+            "",
         ] {
             let url = format!("{REPOSITORY}{other}");
             assert!(!allowed(&url) && !crate::allowed(&url), "{url}");
         }
         assert!(!crate::allowed("https://api.github.com/repos/someone/else/releases/tags/neue-rs-v0.3.0"));
-        assert!(!crate::allowed("https://github.com/kaiharimoto/kai-master-tool/releases/download/neue-rs-v0.3.0/a.msi"));
-        assert!(!crate::allowed("http://api.github.com/repos/kaiharimoto/kai-master-tool/releases/tags/neue-rs-v0.3.0"));
+        assert!(!crate::allowed(
+            "https://github.com/kaiharimoto/kai-master-tool/releases/download/neue-rs-v0.3.0/a.msi"
+        ));
+        assert!(!crate::allowed(
+            "http://api.github.com/repos/kaiharimoto/kai-master-tool/releases/tags/neue-rs-v0.3.0"
+        ));
     }
 }

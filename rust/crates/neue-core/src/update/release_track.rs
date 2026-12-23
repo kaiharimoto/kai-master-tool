@@ -174,9 +174,7 @@ impl Track {
             }
             let above = match &newest {
                 None => true,
-                Some((held, _)) => {
-                    AppVersion::parse(&version)?.compare(&AppVersion::parse(held)?) == Ordering::Greater
-                }
+                Some((held, _)) => AppVersion::parse(&version)?.compare(&AppVersion::parse(held)?) == Ordering::Greater,
             };
             if above {
                 newest = Some((version, release));

@@ -10,8 +10,12 @@
 //!
 //! - [`builder`]: where the builder is read from (a scene, or the preview's own folder) and where its deck is saved.
 //! - [`companion`]: the Duel Companion's match kept in the preview's own folder, and the saved decks it offers.
-//! - [`crash`]: the crash journal written, through the preview's own folder.
+//! - [`crash`]: the crash journal written, through the preview's own folder, and what a crash last time leaves.
+//! - [`crash_screen`]: the crash report shown when the app cannot open its own window, drawn without the theme.
+//! - [`frames`], [`panics`]: a panic's frames named as the app's own, and its trace as the journal reads one.
+//! - [`fullscreen`]: when the window is told to fill the screen, and how long a frame waits for it to.
 //! - [`kept`]: where a card's picture is kept in the preview's own folder.
+//! - [`log`]: what the app was doing, a line a moment, so the next launch knows how this one ended.
 //! - [`pool`]: the card pool's update as the window says it.
 //! - [`seed`]: the made-up studio scene put into the preview's own store, for a window with no network.
 //! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
@@ -19,7 +23,12 @@
 pub mod builder;
 pub mod companion;
 pub mod crash;
+pub mod crash_screen;
+pub mod frames;
+pub mod fullscreen;
 pub mod kept;
+pub mod log;
+pub mod panics;
 pub mod pool;
 pub mod seed;
 pub mod system;
@@ -31,6 +40,7 @@ use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::card_art;
 use neue_core::motion::lean_pose::LeanPose;
+use neue_core::stored::generated::WindowBounds;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
@@ -42,8 +52,8 @@ use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
-use neue_pages::prep;
 use neue_pages::shell::{App, Drawn, Shell};
+use neue_pages::{backups, prep, updates};
 use skia_safe::{Canvas, Image};
 
 use crate::builder::Loaded;
@@ -200,6 +210,7 @@ impl Host {
     /// and how many milliseconds a zone is ahead of UTC at a moment.
     pub fn keep_matches(&mut self, matches: Matches, clocks: Clocks, pinnable: bool, zone: fn(i64) -> i64) {
         (self.matches, self.clocks, self.pinnable, self.zone) = (matches, clocks, pinnable, zone);
+        self.app.zone = zone;
     }
 
     /// The Duel Companion opened over the builder on the match as it stands (`openCompanion`): the menu put away, and the
@@ -559,8 +570,12 @@ impl Host {
             return Outcome::default();
         }
         let Some(laid) = &self.laid else { return Outcome::default() };
+        let filled = self.app.immersive();
         let outcome = self.shell.input(&mut self.app, &laid.drawn(), input, time);
-        if outcome.redraw {
+        if outcome.redraw && self.app.immersive() != filled {
+            // The window is about to have another size: the page is laid out once, at that one.
+            self.invalidate();
+        } else if outcome.redraw {
             self.invalidate();
             // The card under a pointer that did not move, once the page is laid out again.
             if self.lay_out().is_some()
@@ -598,6 +613,23 @@ impl Host {
         if (changed != (false, false) || typed) && self.app.library.is_some() {
             self.keep_at = Some(Instant::now() + KEEP_SETTINGS);
             self.owed = (self.owed.0 | changed.0, self.owed.1 | changed.1);
+        }
+    }
+
+    /// Where the window stands, kept with the settings: the next one opens there (`NeuePreferences.window`). Nothing drawn
+    /// depends on it.
+    pub fn stands(&mut self, bounds: WindowBounds) {
+        if self.app.settings().window.as_ref() != Some(&bounds) {
+            self.app.update_settings(|settings| settings.window = Some(bounds));
+            self.follow();
+        }
+    }
+
+    /// The window no longer fills the screen by the system's own doing: immersive mode is left with it.
+    pub fn left_full_screen(&mut self) {
+        if self.app.immersive() {
+            self.shell.leave_immersive(&mut self.app);
+            self.invalidate();
         }
     }
 
@@ -674,6 +706,14 @@ impl Host {
         let woken = open && self.app.waker.take();
         if open && self.app.follow_rules() {
             self.invalidate();
+        }
+        if open && woken {
+            // What the threads of the backups and of the updates ended with; either may ask the window for something.
+            let (backed_up, checked) = (backups::follow(&mut self.app), updates::follow(&mut self.app));
+            if backed_up || checked {
+                self.follow();
+                self.invalidate();
+            }
         }
         if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);

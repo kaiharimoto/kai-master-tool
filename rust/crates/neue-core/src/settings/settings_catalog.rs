@@ -27,7 +27,8 @@ pub enum SettingsFamily {
 
 impl SettingsFamily {
     /// Every family, in order.
-    pub const ENTRIES: [SettingsFamily; 6] = [Self::Appearance, Self::Building, Self::Assistant, Self::Data, Self::Sharing, Self::Support];
+    pub const ENTRIES: [SettingsFamily; 6] =
+        [Self::Appearance, Self::Building, Self::Assistant, Self::Data, Self::Sharing, Self::Support];
 
     /// The family's title.
     #[must_use]
@@ -94,7 +95,27 @@ pub enum SettingsTopic {
 
 impl SettingsTopic {
     /// Every topic, in order.
-    pub const ENTRIES: [SettingsTopic; 19] = [Self::Display, Self::CardTreatment, Self::Navigation, Self::Pool, Self::Pictures, Self::Connections, Self::Permissions, Self::Teaching, Self::Memory, Self::Runs, Self::Sync, Self::Backups, Self::Offline, Self::Lounge, Self::Operator, Self::Site, Self::Updates, Self::Diagnostics, Self::Licences];
+    pub const ENTRIES: [SettingsTopic; 19] = [
+        Self::Display,
+        Self::CardTreatment,
+        Self::Navigation,
+        Self::Pool,
+        Self::Pictures,
+        Self::Connections,
+        Self::Permissions,
+        Self::Teaching,
+        Self::Memory,
+        Self::Runs,
+        Self::Sync,
+        Self::Backups,
+        Self::Offline,
+        Self::Lounge,
+        Self::Operator,
+        Self::Site,
+        Self::Updates,
+        Self::Diagnostics,
+        Self::Licences,
+    ];
 
     /// The topic's family.
     #[must_use]
@@ -212,8 +233,18 @@ const ROWS: &[(SettingsTopic, &str, &str, Option<&str>)] = &[
     (SettingsTopic::Pool, "Search card text", "effect text keywords names", None),
     (SettingsTopic::Pictures, "Screenshot", "decklist export picture image style", None),
     (SettingsTopic::Connections, "Assistant", "ai enable disable turn on off", None),
-    (SettingsTopic::Connections, "Connection", "model provider api key credentials setup wizard claude chatgpt openai gemini openrouter local forget", None),
-    (SettingsTopic::Connections, "Chat settings", "voice dictation tuning length context window model gemini video key fact check", None),
+    (
+        SettingsTopic::Connections,
+        "Connection",
+        "model provider api key credentials setup wizard claude chatgpt openai gemini openrouter local forget",
+        None,
+    ),
+    (
+        SettingsTopic::Connections,
+        "Chat settings",
+        "voice dictation tuning length context window model gemini video key fact check",
+        None,
+    ),
     (SettingsTopic::Connections, "Thinking", "effort model reasoning level", None),
     (SettingsTopic::Connections, "Reasoning", "thinking transcript folded open hidden", None),
     (SettingsTopic::Connections, "Advisor on connection", "advisor model connection review", None),
@@ -227,7 +258,12 @@ const ROWS: &[(SettingsTopic, &str, &str, Option<&str>)] = &[
     (SettingsTopic::Teaching, "Takeover", "chessy animation sound", None),
     (SettingsTopic::Teaching, "Petting sounds", "chessy meow purr", None),
     (SettingsTopic::Teaching, "Seminars", "record teach demonstration", None),
-    (SettingsTopic::Teaching, "Seminar speech model", "voice microphone dictation transcription local speech model", None),
+    (
+        SettingsTopic::Teaching,
+        "Seminar speech model",
+        "voice microphone dictation transcription local speech model",
+        None,
+    ),
     (SettingsTopic::Teaching, "Seminar language", "multilingual speech transcription language", None),
     (SettingsTopic::Teaching, "Keep a seminar's sound", "audio recording retention", None),
     (SettingsTopic::Memory, "What it knows", "forget everything memory markdown user notes persona voice", None),

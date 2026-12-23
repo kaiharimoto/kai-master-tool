@@ -1,0 +1,120 @@
+//! What the desk keeps of a crash (`Main.kt`, `Platform.writeCrash`): the run's log, a panic on the window's own thread
+//! written down before the process ends, and what the run before this one left. A panic on another thread ends that thread
+//! alone, as Kotlin's `Background` work fails without closing the app, and is a line in the log.
+//!
+//! **Safe from a crash's handler.** The hook takes no lock it could wait on for ever: the page in view is asked for with
+//! `try_lock`, and the journal reads it on a thread of its own with a bound ([`CrashScene`]).
+
+use std::panic::PanicHookInfo;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::{self, ThreadId};
+
+use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_host::log::Log;
+use neue_host::panics;
+use neue_profile::DataRoot;
+
+/// What the hook writes a crash with.
+struct Keeper {
+    root: Arc<DataRoot>,
+    log: Log,
+    version: String,
+    system: String,
+    /// The window's own thread: a crash there is the app's.
+    main: ThreadId,
+}
+
+static KEEPER: OnceLock<Keeper> = OnceLock::new();
+
+/// The page in view, for a crash's entry.
+static PAGE: Mutex<String> = Mutex::new(String::new());
+
+/// What the run before this one left.
+#[derive(Default)]
+pub struct Before {
+    /// Its crash's trace, when it crashed.
+    pub trace: Option<String>,
+    /// The trace to show in place of the app, when the last two runs each crashed as they started.
+    pub closes: Option<String>,
+}
+
+/// The run begun: its log, what the last one left, and every crash kept from here on. Called on the window's own thread
+/// before anything of the app is read. `system` is the app and the machine in a line.
+pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
+    let root = Arc::new(root);
+    let log = Log::started(Arc::clone(&root), system);
+    // The loop is read before the journal gains this launch's own entry for a run that never closed.
+    let closes = crash::loop_trace(&root, log.previous.as_ref());
+    let trace = crash::previous(&root);
+    {
+        let (root, last) = (Arc::clone(&root), log.previous.clone());
+        let (version, system) = (version.to_string(), system.to_string());
+        // A Rust program leaves no report of a native crash of its own to adopt.
+        let journal = move || crash::at_launch(&root, last.as_ref(), &version, &system, &[]);
+        // Where it cannot be started, the journal waits for the next launch.
+        let _ = thread::Builder::new().name("the crash journal".into()).spawn(journal);
+    }
+    let keeper =
+        Keeper { root, log, version: version.to_string(), system: system.to_string(), main: thread::current().id() };
+    if KEEPER.set(keeper).is_ok() {
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            default(info);
+            panicked(info);
+        }));
+    }
+    Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace }
+}
+
+/// One thing that happened, in the log.
+pub fn event(words: &str) {
+    if let Some(keeper) = KEEPER.get() {
+        keeper.log.event(words);
+    }
+}
+
+/// The app closed as a program should.
+pub fn closed() {
+    if let Some(keeper) = KEEPER.get() {
+        keeper.log.closed();
+    }
+}
+
+/// The page in view is `title` now.
+pub fn at(title: &str) {
+    if let Ok(mut page) = PAGE.lock()
+        && *page != title
+    {
+        title.clone_into(&mut page);
+    }
+}
+
+/// The hook's part.
+fn panicked(info: &PanicHookInfo<'_>) {
+    let Some(keeper) = KEEPER.get() else { return };
+    let current = thread::current();
+    let thread = current.name().unwrap_or("a thread with no name").to_string();
+    if thread == SCENE_THREAD {
+        return;
+    }
+    let message = info.payload_as_str().unwrap_or("a panic with no words");
+    let place = info.location().map(|l| (l.file(), l.line()));
+    if current.id() != keeper.main {
+        let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));
+        keeper.log.event(&format!("failed in the background \u{b7} {thread} \u{b7} {message}{place}"));
+        return;
+    }
+    let trace = panics::trace(message, place);
+    let headline = format!("panic: {message}");
+    keeper.log.event(&format!("crashed, {} written: {headline}", crash::CRASH_FILE));
+    crash::leave(&keeper.root, &keeper.system, &trace);
+    let scene = CrashScene {
+        page: Arc::new(|| PAGE.try_lock().map(|page| page.clone()).unwrap_or_default()),
+        ..CrashScene::default()
+    };
+    let caught = Caught { trace, headline, thread };
+    let log = keeper.log.last_lines();
+    crash::caught(&keeper.root, &caught, &keeper.version, &keeper.system, &keeper.log.session, &log, &scene);
+    // As Kotlin's handler ends the process: nothing unwinds through the window system's own frames.
+    std::process::exit(1);
+}

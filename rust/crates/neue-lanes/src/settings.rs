@@ -139,9 +139,7 @@ fn progress(value: &Value) -> Option<PoolProgress> {
     }
     Some(match text(value, "is") {
         "asking" => PoolProgress::Asking,
-        "downloading" => {
-            PoolProgress::Downloading { bytes: long(value, "bytes"), expected: long(value, "expected") }
-        }
+        "downloading" => PoolProgress::Downloading { bytes: long(value, "bytes"), expected: long(value, "expected") },
         "reading" => PoolProgress::Reading,
         "saving" => PoolProgress::Saving { done: int(value, "done"), total: int(value, "total") },
         other => panic!("no progress {other:?}"),
@@ -192,8 +190,7 @@ pub fn offline_words(input: &Value) -> Value {
         "readout" => {
             let pool = progress(field(input, "pool"));
             let art = Some(field(input, "art")).filter(|art| !art.is_null()).map(art);
-            let said =
-                offline::readout(pool.as_ref(), art.as_ref(), flag(input, "running"), maybe(input, "problem"));
+            let said = offline::readout(pool.as_ref(), art.as_ref(), flag(input, "running"), maybe(input, "problem"));
             said.map_or(Value::Null, |said| {
                 json!({"label": said.label, "figure": said.figure, "fraction": bits(said.fraction), "detail": said.detail})
             })
@@ -254,9 +251,7 @@ pub fn release_track(input: &Value) -> Value {
         "newest" => {
             let releases: Vec<Release> =
                 field(input, "releases").as_array().expect("releases").iter().map(release).collect();
-            outcome(
-                Track::NEUE.newest(&releases, text(input, "current"), system(input), arch(input)).map(update),
-            )
+            outcome(Track::NEUE.newest(&releases, text(input, "current"), system(input), arch(input)).map(update))
         }
         "apk" => {
             let latest = Some(field(input, "release")).filter(|r| !r.is_null()).map(release);

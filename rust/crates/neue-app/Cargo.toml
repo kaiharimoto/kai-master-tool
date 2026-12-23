@@ -34,6 +34,13 @@ pollster = "1"
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
 # arboard holds words and pictures.
 arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
+# How far this computer's clock is ahead of UTC, by the system's own rules for its place: a zone's table is the system's to
+# keep, and reading it needs what this workspace's own code may not write. Nothing else of it is used.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# The menu bar at the top of a Mac's screen (`src/menu.rs`), by the menus' own library beside winit's.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.21", default-features = false }
 
 [lints]
 workspace = true

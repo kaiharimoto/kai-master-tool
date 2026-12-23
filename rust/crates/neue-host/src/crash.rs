@@ -19,7 +19,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint, crash_journal};
 use neue_core::kotlin;
+use neue_core::operator::unattended;
+use neue_pages::menus::Ask;
+use neue_pages::shell::Note;
 use neue_profile::DataRoot;
+
+use crate::log;
 
 /// What the app was in the middle of, for a crash's entry (`CrashScene`): the page in view and what ran. A crash's
 /// handler asks it on a thread of its own and waits at most [`CrashScene::WAIT`].
@@ -225,6 +230,49 @@ fn adopt_reports(root: &DataRoot, places: &[&dyn ReportPlace], session: &str, ve
 /// `crashes(data)`: the entries that are crashes; what counts crashes reads this, never [`entries`].
 pub fn crashes(root: &DataRoot) -> Vec<CrashEntry> {
     crash_journal::crashes(entries(root))
+}
+
+/// The file a crash leaves for the next launch (`Platform.crashFile`), and what it is kept as once that has read it.
+pub const CRASH_FILE: &str = "crash.txt";
+/// The last crash's trace, kept (`last-crash.txt`).
+pub const LAST_CRASH: &str = "last-crash.txt";
+
+/// `Platform.writeCrash`: a crash's trace left for the next launch, under what the app is in a line (`system`).
+pub fn leave(root: &DataRoot, system: &str, trace: &str) {
+    let _ = root.write(CRASH_FILE, format!("{system}\n\n{trace}").as_bytes());
+}
+
+/// The trace the last launch left, if it crashed, kept under its other name from now on (`Main.kt`'s `previousCrash`).
+pub fn previous(root: &DataRoot) -> Option<String> {
+    let bytes = root.read(CRASH_FILE).ok()?;
+    let _ = root.write(LAST_CRASH, &bytes);
+    let _ = root.remove_file(CRASH_FILE);
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// `crashLoopTrace()`: the newest crash's trace when the last two runs each crashed at start, else none: the window itself
+/// is what crashes, so a note in it would never be drawn. `last` is the run before this one, as its log told it.
+pub fn loop_trace(root: &DataRoot, last: Option<&crash_journal::LastRun>) -> Option<String> {
+    let entries = crashes(root);
+    let runs: Vec<(i64, i64)> = entries.iter().filter_map(|e| Some((log::began(&e.session)?, e.at))).collect();
+    if !unattended::crash_loop(&runs, last.and_then(|last| log::began(&last.session))) {
+        return None;
+    }
+    let newest = entries.into_iter().max_by_key(|e| e.at)?;
+    Some(if kotlin::is_blank(&newest.trace) { newest.headline } else { newest.trace })
+}
+
+/// `crashNote(trace)`: the note a crash last time leaves, its headline said, with the trace to copy.
+pub fn note(trace: &str) -> Note {
+    let mut words = kotlin::lines(trace).into_iter().map(kotlin::trim).filter(|line| !line.is_empty());
+    let headline = words.nth(1).map_or_else(|| "an error".to_string(), |line| take_units(line, 160));
+    let said = format!(
+        "Neue closed after an error last time: {headline}. The trace is in last-crash.txt and the crash journal."
+    );
+    let trace = trace.to_string();
+    Note::new(said).lasting(20_000).with("Copy trace", move |app| {
+        app.asked.push(Ask::Copy { text: trace.clone(), said: String::new() });
+    })
 }
 
 /// The names in the journal's folder; none when it is not there.

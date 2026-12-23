@@ -187,8 +187,9 @@ fn encoded(words: &str) -> String {
     out
 }
 
-/// The system in a line, for an issue (`Platform.systemLine`): the preview's own name, so nobody reads it as the app's.
-fn system(version: &str) -> String {
+/// The app and the system in a line, for an issue and for the log (`Platform.systemLine`): the preview's own name, so nobody
+/// reads it as the app's.
+pub fn system(version: &str) -> String {
     format!("Neue (Rust preview) {version} \u{b7} {} ({})", std::env::consts::OS, std::env::consts::ARCH)
 }
 

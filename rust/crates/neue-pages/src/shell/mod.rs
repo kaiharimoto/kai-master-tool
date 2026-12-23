@@ -23,6 +23,7 @@ mod waker;
 
 use std::cell::Cell;
 
+use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::layout::edge_reveal::Revealed;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
@@ -78,6 +79,8 @@ pub struct Shell {
     held: bool,
     /// How tall the bar was when it last came out over the page, in pixels (`FoldedBars.top`): 0 until it has.
     folded: Cell<i32>,
+    /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
+    echo: ActionEcho,
     hands: Hands,
 }
 
@@ -96,6 +99,7 @@ impl Shell {
             revealed: Revealed::NONE,
             held: false,
             folded: Cell::new(0),
+            echo: ActionEcho::new(),
             hands: Hands::default(),
         }
     }
@@ -161,6 +165,13 @@ impl Shell {
     /// Whether the bar is out over the page, in immersive mode.
     fn bar_out(&self, app: &App) -> bool {
         app.immersive() && self.revealed.top
+    }
+
+    /// Immersive mode left, when it is on (`Main.kt`'s watch on the window's own placement).
+    pub fn leave_immersive(&mut self, app: &mut App) {
+        if app.immersive() {
+            self.immerse(app);
+        }
     }
 
     /// Immersive mode, begun or left: both begin with every bar folded.
@@ -281,6 +292,7 @@ impl Shell {
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
+            Input::Chosen(action) => self.chosen(app, drawn, action, time),
             Input::Typed(words) => self.typed(app, drawn, words, time),
             Input::Query(words) => self.said(app, drawn, words, time),
             Input::Tick => {

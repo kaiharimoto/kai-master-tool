@@ -3,33 +3,46 @@
 //! without a screen lives in the kit, the pages and the host ([`neue_host`], which Android's activity hosts too), so this
 //! file only opens the window, passes its pointer, wheel and keys to the builder's hands ([`neue_pages::desk`], the same
 //! dispatch the tests play scripts through), draws a frame when something changed, and fetches the pictures of the
-//! cards it draws.
+//! cards it draws. When the last two runs each closed as they started, the crash report's own window is shown first, and
+//! nothing of the app is read until it is told to go on.
 
+mod crashes;
 mod keys;
+mod menu;
 mod pictures;
+mod place;
 mod pointer;
 mod pool;
+mod report;
+mod shown;
 mod system;
+mod zone;
 
-use std::num::NonZeroU32;
-use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Instant;
 
 use neue_host::Host;
 use neue_host::builder;
+use neue_host::fullscreen::FullScreen;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Input, Outcome, Wheel, WheelSystem};
-use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
+use neue_pages::{backups, offline, start, updates};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
-use winit::window::{Window, WindowId};
+use winit::window::{Fullscreen, Window, WindowId};
+
+use crate::report::{Ended, Report};
+use crate::shown::Shown;
 
 /// The window's title: the preview's own name, never the Kotlin app's.
 const TITLE: &str = "Neue (Rust preview)";
+/// The preview's own version.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Whose scroll configuration Compose's desktop would use here, and the lines a notch AWT's wheel event says: X11's is
 /// 3 (`sun.awt.X11.XWindow`, read from the JDK's class), Windows' the system's setting, whose default is 3 (not read
@@ -50,14 +63,11 @@ enum AppEvent {
     Picture(pictures::PictureEvent),
     /// How a file dialog ended.
     Answered(neue_host::system::Answer),
+    /// An action chosen from the Mac's menu bar.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac has the bar.
+    Chosen(neue_core::input::desk_shortcuts::DeskAction),
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
-}
-
-/// The window and what draws into it, once the system has given one.
-struct Shown {
-    window: Rc<Window>,
-    surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
 }
 
 struct App {
@@ -73,6 +83,16 @@ struct App {
     modifiers: ModifiersState,
     /// Whether every input is said on the terminal.
     trace: bool,
+    /// What the window was told of immersive mode.
+    full: FullScreen,
+    /// When where the window stands is next kept, once it has stood still a moment.
+    stands_at: Option<Instant>,
+}
+
+/// How large `shown`'s window is, in pixels.
+fn size_of(shown: &Shown) -> (u32, u32) {
+    let size = shown.window.inner_size();
+    (size.width, size.height)
 }
 
 impl App {
@@ -84,39 +104,66 @@ impl App {
         true
     }
 
-    /// A frame asked for when something drawn changed.
+    /// A frame asked for when something drawn changed; not while the window is to have another size at any moment.
     fn ask_frame(&mut self) {
-        if self.host.take_redraw()
-            && let Some(shown) = &self.shown
+        if let Some(shown) = &self.shown
+            && !self.full.waits(size_of(shown), Instant::now())
+            && self.host.take_redraw()
         {
             shown.window.request_redraw();
         }
     }
 
+    /// The window made to fill the screen, or put back as it was, when the app says otherwise than it was last told; and
+    /// immersive mode left when something else took the window out of it.
+    fn follow_full_screen(&mut self) {
+        let Some(shown) = &self.shown else { return };
+        let (size, now) = (size_of(shown), Instant::now());
+        // On Windows nothing but the app itself changes it (`Main.kt`, `!borderless`).
+        if !cfg!(target_os = "windows") {
+            let screen = shown.window.current_monitor().map(|screen| (screen.size().width, screen.size().height));
+            if self.full.left(shown.window.fullscreen().is_some(), screen == Some(size)) {
+                self.host.left_full_screen();
+            }
+        }
+        if let Some(full) = self.full.follow(self.host.app.immersive(), size, now) {
+            shown.window.set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
+        }
+    }
+
+    /// The window moved, or has another size: where it stands is kept once it has stood still a moment. Never a scene's, and
+    /// never while it fills the screen, which is a mode, not a place to open at.
+    fn moved(&mut self) {
+        self.stands_at = matches!(self.source, builder::Source::Own).then(|| Instant::now() + place::SETTLES);
+    }
+
+    fn keep_place(&mut self) {
+        if self.stands_at.is_none_or(|at| Instant::now() < at) {
+            return;
+        }
+        self.stands_at = None;
+        if !self.full.told()
+            && let Some(bounds) = self.shown.as_ref().and_then(|shown| place::standing(&shown.window))
+        {
+            self.host.stands(bounds);
+        }
+    }
+
     /// One frame: the page as laid out, drawn on the CPU, then handed over.
     fn draw(&mut self) {
+        if let Some(shown) = &self.shown
+            && self.full.waits(size_of(shown), Instant::now())
+        {
+            // The last frame stays up; the next is drawn at the size the window is to have.
+            return;
+        }
         if !self.measure() || self.host.lay_out().is_none() {
             return;
         }
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
-        let (width, height) = laid.size;
-        let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else { return };
-        if shown.surface.resize(w, h).is_err() {
-            return;
-        }
-        let info = ImageInfo::new((width as i32, height as i32), ColorType::BGRA8888, AlphaType::Premul, None);
-        let Some(mut canvas) = surfaces::raster(&info, None, None) else { return };
-        self.host.paint(canvas.canvas());
-        let Ok(mut buffer) = shown.surface.buffer_mut() else { return };
-        if let Some(pixels) = canvas.peek_pixels()
-            && let Some(bytes) = pixels.bytes()
-        {
-            // BGRA in memory is 0xAARRGGBB as a little-endian word; softbuffer takes 0x00RRGGBB.
-            for (out, px) in buffer.iter_mut().zip(bytes.chunks_exact(4)) {
-                *out = u32::from_le_bytes([px[0], px[1], px[2], px[3]]) & 0x00ff_ffff;
-            }
-        }
-        let _ = buffer.present();
+        let size = laid.size;
+        let host = &mut self.host;
+        shown.present(size, |canvas| host.paint(canvas));
     }
 
     /// A file is held over the window, or no longer is.
@@ -129,7 +176,7 @@ impl App {
     /// A file dropped on the window: a deck, or a picture for a card. One too large to be either is not read.
     fn dropped(&mut self, path: &std::path::Path) {
         let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        match system::read(path) {
+        match system::read(path, neue_host::system::Opens::Deck.most()) {
             Ok(bytes) => self.host.app.given(&name, &bytes),
             Err(why) => {
                 self.host.app.dropping = false;
@@ -177,41 +224,37 @@ impl App {
     }
 }
 
-impl ApplicationHandler<AppEvent> for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+impl App {
+    /// The window opened, where the last one was left.
+    fn open(&mut self, event_loop: &ActiveEventLoop) {
         if self.shown.is_some() {
             return;
         }
-        let attributes =
-            Window::default_attributes().with_title(TITLE).with_inner_size(winit::dpi::LogicalSize::new(1600.0, 900.0));
-        let Ok(window) = event_loop.create_window(attributes) else {
+        let window = Window::default_attributes().with_title(TITLE);
+        let window = place::placed(window, self.host.app.settings().window.as_ref());
+        self.shown = Shown::open(event_loop, window);
+        if self.shown.is_none() {
             event_loop.exit();
             return;
-        };
-        let window = Rc::new(window);
-        let Ok(context) = softbuffer::Context::new(window.clone()) else {
-            event_loop.exit();
-            return;
-        };
-        let Ok(surface) = softbuffer::Surface::new(&context, window.clone()) else {
-            event_loop.exit();
-            return;
-        };
-        self.shown = Some(Shown { window, surface });
+        }
         self.wear_triangle(event_loop);
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
+    /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar, and not the
+    /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
+    /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
+    fn closing(&mut self) {
+        self.host.keep_settings();
+    }
+
+    /// One of the window's events.
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => {
-                // As Kotlin's desktop closes (`Main.kt:428-434`, `NeueEffects.kt:178-186`): it writes its settings, the
-                // Prep page, the duel, the slides and the seminar, and not the deck. A change made within Auto save's
-                // second and a half of the close is not saved, there as here; only the APK saves a changed deck as it
-                // leaves the screen (`MainActivity.kt:472`).
-                self.host.keep_settings();
-                event_loop.exit();
-            }
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Moved(_) => self.moved(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                self.moved();
                 self.host.invalidate();
                 self.ask_frame();
             }
@@ -280,23 +323,32 @@ impl ApplicationHandler<AppEvent> for App {
         }
     }
 
+    /// Every event there was has been heard.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.keep_place();
         // Asleep until something happens, but for a press held for a hold, a note that is to go or a save that is owed.
         let next = if self.measure() { self.host.tick() } else { None };
         // Between two events, never inside a frame: a dialog runs the system's own loop.
         self.host.answer_asks();
+        self.follow_full_screen();
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
         self.ask_frame();
-        match next {
+        crashes::at(self.host.shell.page().title());
+        match next.into_iter().chain(self.stands_at).chain(self.full.until()).min() {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
             None => event_loop.set_control_flow(ControlFlow::Wait),
         }
     }
 
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
+    /// Something from another thread, or the Mac's menu bar.
+    fn user_event(&mut self, event: AppEvent) {
         let event = match event {
             AppEvent::Woken => return,
+            AppEvent::Chosen(action) => {
+                self.dispatch(Input::Chosen(action));
+                return;
+            }
             AppEvent::Answered(answer) => {
                 self.host.answered(answer);
                 self.ask_frame();
@@ -315,6 +367,7 @@ impl ApplicationHandler<AppEvent> for App {
         };
         match event {
             pool::PoolEvent::Step(step) => self.host.pool_step(&step),
+            pool::PoolEvent::Checked(check) => self.host.pool_checked(check),
             pool::PoolEvent::Done(ended) => {
                 // The pool brought up to date is the builder's, unless it shows a scene.
                 if ended.changed
@@ -330,46 +383,14 @@ impl ApplicationHandler<AppEvent> for App {
     }
 }
 
-fn main() -> std::process::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
-    // without building anything: no window, no fonts, the same words as `cargo xtask copy-check`.
-    if let [flag, folder] = args.as_slice()
-        && flag == "--copy-check"
-    {
-        return copy_check(folder);
-    }
-    let fonts = match Fonts::new() {
-        Ok(fonts) => fonts,
-        Err(why) => {
-            eprintln!("{TITLE}: the fonts did not load: {why}");
-            return std::process::ExitCode::FAILURE;
-        }
-    };
-    let source = match args.as_slice() {
-        [] => builder::Source::Own,
-        [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
-        _ => {
-            eprintln!("usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder>]");
-            return std::process::ExitCode::FAILURE;
-        }
-    };
-    let loaded = match builder::load(&source) {
-        Ok(loaded) => loaded,
-        Err(why) => {
-            eprintln!("{TITLE}: the builder could not be read: {why}");
-            return std::process::ExitCode::FAILURE;
-        }
-    };
+/// The app read and hosted, its window not opened yet; or why it could not be.
+fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Option<&str>) -> Result<App, String> {
+    let fonts = Fonts::new().map_err(|why| format!("the fonts did not load: {why}"))?;
+    let loaded = builder::load(&source).map_err(|why| format!("the builder could not be read: {why}"))?;
     if let Some(said) = &loaded.said {
         eprintln!("{said}");
+        crashes::event(said);
     }
-    let Ok(event_loop) = EventLoop::<AppEvent>::with_user_event().build() else {
-        eprintln!("{TITLE}: this system has no window to open");
-        return std::process::ExitCode::FAILURE;
-    };
-    let proxy: EventLoopProxy<AppEvent> = event_loop.create_proxy();
-    let waking = std::sync::Mutex::new(proxy.clone());
     // A scene is drawn from its own files: the network is not asked.
     let own = matches!(source, builder::Source::Own);
     let pictures = own.then(|| {
@@ -380,28 +401,30 @@ fn main() -> std::process::ExitCode {
         });
         Box::new(pictures) as Box<dyn neue_host::Pictures>
     });
-    let answers = proxy.clone();
-    if own {
-        start_pool(proxy);
-    }
-    let say = Box::new(|words: &str| eprintln!("{TITLE}: {words}"));
+    let say = Box::new(|words: &str| {
+        eprintln!("{TITLE}: {words}");
+        crashes::event(words);
+    });
     let mut host = Host::new(fonts.clone(), loaded, pictures, say);
+    let answers = proxy.clone();
     host.set_system(Box::new(system::Desk::new(move |answer| {
         // The window may have closed; then there is no one to tell.
         let _ = answers.send_event(AppEvent::Answered(answer));
     })));
-    host.app.version = env!("CARGO_PKG_VERSION").to_string();
+    host.app.version = VERSION.to_string();
+    host.app.zone = zone::ahead;
+    let waking = std::sync::Mutex::new(proxy.clone());
     host.app.waker.bind(move || {
         // The window may have closed; then there is no one to wake.
         let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
     });
-    // The banlists and where cards were printed, for the preview's own pool; a scene fetches nothing.
-    if own {
-        neue_pages::banlists::fetched_by(&mut host.app, std::sync::Arc::new(neue_net::text));
-        // The field, when somebody asks for it.
-        neue_pages::field::fetched_by(&mut host.app, std::sync::Arc::new(neue_net::text));
+    if let Some(trace) = crashed {
+        host.app.notes.say(neue_host::crash::note(trace));
     }
-    let mut app = App {
+    if own {
+        reaching_out(&mut host.app, proxy);
+    }
+    Ok(App {
         fonts,
         shown: None,
         worn: None,
@@ -409,8 +432,174 @@ fn main() -> std::process::ExitCode {
         host,
         modifiers: ModifiersState::empty(),
         trace: std::env::var_os("NEUE_PREVIEW_TRACE").is_some(),
+        full: FullScreen::default(),
+        stands_at: None,
+    })
+}
+
+/// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
+/// scene asks nothing.
+fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEvent>) {
+    start_pool(pool::Work::Launch, proxy.clone());
+    // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
+    neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
+    neue_pages::field::fetched_by(app, Arc::new(neue_net::text));
+    let asked = std::sync::Mutex::new(proxy.clone());
+    offline::worked_by(
+        app,
+        Arc::new(move |job| {
+            let proxy = asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+            start_pool(pool::Work::Asked(job), proxy);
+        }),
+    );
+    // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
+    updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    backups::opened(app);
+    start::offer(app, false);
+    updates::check(app, false);
+}
+
+/// The window's events, heard by the crash report while it stands and by the app from then on.
+struct Preview {
+    /// The report, while the app waits for it.
+    report: Option<Report>,
+    /// What the report copies with, kept until the end: on X11 what was copied is given out by whoever copied it.
+    desk: Option<system::Desk>,
+    app: Option<App>,
+    /// Where the app's builder comes from, until it is read.
+    source: Option<builder::Source>,
+    /// The last run's crash, to be said in a note when no report stood for it.
+    crashed: Option<String>,
+    proxy: EventLoopProxy<AppEvent>,
+    #[cfg(target_os = "macos")]
+    bar: Option<menu::MenuBar>,
+    failed: bool,
+}
+
+impl Preview {
+    /// The app read, unless it was already, and its window opened; the loop ends where either cannot be.
+    fn begin(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(source) = self.source.take() {
+            match hosted(source, &self.proxy, self.crashed.take().as_deref()) {
+                Ok(app) => self.app = Some(app),
+                Err(why) => {
+                    eprintln!("{TITLE}: {why}");
+                    crashes::event(&why);
+                    self.failed = true;
+                    event_loop.exit();
+                }
+            }
+        }
+        #[cfg(target_os = "macos")]
+        if self.app.is_some() && self.bar.is_none() {
+            let proxy = std::sync::Mutex::new(self.proxy.clone());
+            self.bar = menu::MenuBar::up(TITLE, move |action| {
+                let proxy = proxy.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let _ = proxy.send_event(AppEvent::Chosen(action));
+            });
+        }
+        if let Some(app) = &mut self.app {
+            app.open(event_loop);
+        }
+    }
+}
+
+impl ApplicationHandler<AppEvent> for Preview {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.report.as_mut().is_some_and(|report| report.open(event_loop)) {
+            return;
+        }
+        // A report with no window to stand in is no reason not to try the app.
+        self.report = None;
+        self.begin(event_loop);
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        if let Some(report) = &mut self.report {
+            let desk = self.desk.get_or_insert_with(|| system::Desk::new(|_| {}));
+            match report.heard(&event, desk) {
+                Some(Ended::Continue) => {
+                    self.report = None;
+                    self.begin(event_loop);
+                }
+                Some(Ended::Closed) => event_loop.exit(),
+                None => {}
+            }
+        } else if let Some(app) = &mut self.app {
+            app.window_event(event_loop, event);
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(app) = &mut self.app {
+            app.about_to_wait(event_loop);
+        } else {
+            event_loop.set_control_flow(ControlFlow::Wait);
+        }
+    }
+
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
+        if let Some(app) = &mut self.app {
+            app.user_event(event);
+        }
+    }
+
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(app) = &mut self.app {
+            app.closing();
+        }
+        crashes::closed();
+    }
+}
+
+fn main() -> std::process::ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
+    // without building anything: no window, no fonts, the same words as `cargo xtask copy-check`.
+    if let [flag, folder] = args.as_slice()
+        && flag == "--copy-check"
+    {
+        return copy_check(folder);
+    }
+    let source = match args.as_slice() {
+        [] => builder::Source::Own,
+        [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
+        _ => {
+            eprintln!("usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder>]");
+            return std::process::ExitCode::FAILURE;
+        }
     };
-    match event_loop.run_app(&mut app) {
+    // What the last run left and this one's log, before anything that could crash. A scene writes nothing anywhere.
+    let before = match &source {
+        builder::Source::Own => neue_profile::DataRoot::open().ok(),
+        builder::Source::Scene(_) => None,
+    };
+    let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
+    let mut building = EventLoop::<AppEvent>::with_user_event();
+    #[cfg(target_os = "macos")]
+    {
+        // The bar at the top of the screen is the app's own (`menu`).
+        use winit::platform::macos::EventLoopBuilderExtMacOS;
+        building.with_default_menu(false);
+    }
+    let Ok(event_loop) = building.build() else {
+        eprintln!("{TITLE}: this system has no window to open");
+        return std::process::ExitCode::FAILURE;
+    };
+    let report = before.closes.map(|trace| Report::new(trace, VERSION));
+    let mut preview = Preview {
+        crashed: before.trace.filter(|_| report.is_none()),
+        report,
+        desk: None,
+        app: None,
+        source: Some(source),
+        proxy: event_loop.create_proxy(),
+        #[cfg(target_os = "macos")]
+        bar: None,
+        failed: false,
+    };
+    match event_loop.run_app(&mut preview) {
+        Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("{TITLE}: {why}");
@@ -437,11 +626,12 @@ fn copy_check(folder: &str) -> std::process::ExitCode {
     }
 }
 
-/// The pool brought up to date on a thread of its own, each step told to the window.
-fn start_pool(proxy: EventLoopProxy<AppEvent>) {
-    pool::start(move |event| {
+/// Something done for the pool on a thread of its own, each step told to the window.
+fn start_pool(work: pool::Work, proxy: EventLoopProxy<AppEvent>) {
+    pool::start(work, move |event| {
         if let pool::PoolEvent::Done(ended) = &event {
             eprintln!("{TITLE}: the card pool: {}", ended.said);
+            crashes::event(&format!("the card pool: {}", ended.said));
         }
         // The window may have closed; then there is no one to tell.
         let _ = proxy.send_event(AppEvent::Pool(event));

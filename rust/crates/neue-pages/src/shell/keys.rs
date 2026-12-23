@@ -3,6 +3,7 @@
 //! show, then of the others.
 
 use neue_core::input::back_chain::{self, BackFlags, Unwind};
+use neue_core::input::desk_menu_bar;
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskContext};
 use neue_core::input::key_chord::KeyChord;
 
@@ -29,6 +30,9 @@ impl Shell {
             if matches!(input, Input::Again(..)) && !row.repeatable {
                 return Outcome::taken();
             }
+            if !self.echo.admit(row.action, time) {
+                return Outcome::taken();
+            }
             return self.run(app, drawn, row.action);
         }
         if app.palette.is_some() {
@@ -48,6 +52,14 @@ impl Shell {
             return Outcome::default();
         }
         self.shown_mut().input(app, drawn, input, time)
+    }
+
+    /// An action chosen from the system's menu (`runFromMenu`): only where its key would have worked, and once a press.
+    pub(super) fn chosen(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        if !desk_menu_bar::enabled(action, &self.context(app)) || !self.echo.admit(action, time) {
+            return Outcome::default();
+        }
+        self.run(app, drawn, action)
     }
 
     /// What is on screen, as the shortcut table reads it (`deskContext`). Ai has no keys until it is brought over (R7.8).
