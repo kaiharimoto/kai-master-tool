@@ -590,6 +590,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/mapper_lines.rs", "mapper_lines"),
     ("duel/mapper/mapper_report.rs", "mapper_report"),
     ("duel/mapper/mapper_view.rs", "mapper_view"),
+    ("duel/mapper/mapper_view.rs", "Order"),
     ("duel/mapper/mapper_words.rs", "mapper_words"),
     ("duel/mapper/puzzle/board_goal.rs", "board_goal"),
     ("duel/mapper/puzzle/board_goal.rs", "BoardGoal"),
