@@ -62,7 +62,7 @@ impl Field {
     fn unmark(&mut self, away: bool) -> bool {
         let taken = std::mem::take(&mut self.marked) && away;
         if taken {
-            self.text.clear();
+            self.text = String::new();
             self.caret = 0;
         }
         taken

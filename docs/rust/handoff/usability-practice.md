@@ -17,8 +17,10 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **B189** (a test hand does not say which deck it is, and its foot is cut): mended here. The deck's name stands where "Player 1" did.
   On a phone the hand stands whole in the height that is left over (`Asked.whole_hand`, not Kotlin's). At a desk a fifth of the hand
   stays under the window's foot, on purpose and the same in Kotlin (`DuelLayout.kt`, `HAND_CUT`); Kotlin says "Player 1" too.
-- **Joined** with `usability/first-deck` at c2a8ba18 (its walk passed) and the lead's branch at 32886761. First-deck's later 3c8ceee2
-  (Duel in the phone's tabs) is to be taken in by itself, and the guides' phone pictures shot after it.
+- **Joined** with `usability/first-deck` at 7c5776dd (Duel in the phone's tabs) and the lead's branch at 32886761.
+- **One opponent has held up** (pair B's `improve/one-opponent`, 6d637c5d): a ninth stranger on the desktop, a tenth on a phone from an
+  empty library, eight of eight. Its guide is `docs/help/siding.md`; it describes that branch, so it goes in with it. No newcomer has
+  followed it yet. Its pictures are drawn by a copy of that branch's `examples/one_opponent.rs`, all cards made up.
 - **Meant to differ from Kotlin:** the last section of `docs/usability/phone.md`.
 - **The soft keyboard** (Android), read in the code and mended; **no emulator or phone has shown it yet** (`walk.sh` step 8b does):
   - A page's own field was taken for the Builder's search, so the keyboard's Enter did nothing on Prep, Siding, Format, Shootout, Settings
@@ -28,18 +30,18 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
     (`Page::typing`: Prep, Format, Siding, Shootout, Settings, and the duel's log), the field is scrolled into sight, and dialogs, the palette and the notes
     stand clear.
   - Checked: neue-android's clippy for x86_64 with the NDK r27d, clean. No APK was built.
-- **Next:** pair B's one opponent on a phone with a stranger, once "Siding as" no longer opens an empty list (a ninth met it on the
-  desktop at 27d982fc: nine of nine goals, one trap); the join with `usability/first-deck` once its walk on the emulator has passed,
-  with a step in `walk.sh` for a field low on the page; then the picture tests and the whole of neue-pages on the joined commit.
+- **Next:** the walk on the emulator (the lead starts it), with step 8b; a newcomer with the siding guide; the guides' phone parts with
+  a picture each; the next phone stranger, who meets the mends listed in `phone.md`.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
   Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`
   and `-Duser.home` given through `JAVA_TOOL_OPTIONS`. Rust: `neue-preview --scene fixtures/ui/builder`, which needs
   `libxkbcommon-x11-0`.
-- **Checks:** clippy is clean on `neue-pages` and `neue-host`. On the newest code the duel page, net, event, prep and siding tests
-  pass; the duel's hands, webs, Shootout and the host's window tests passed earlier in the day. The picture tests differ from
-  Kotlin's on purpose (`alone`, `setup`, `day`, `siding-none`, `siding-extra`, `setup-first-phone`, and Plan's to come); I read
-  only the first differences. Never run: the rest of the workspace, and parity.
+- **Checks,** on the join: every test of neue-pages passes but five that hold pictures to Kotlin's. **They differ on purpose:**
+  `frame` (`phone-menu`, `rail`, `rail-dark`, `phone-lying`), `settings_shots` (`start…`, `display-lying`), `decks_shots` (`decks-lying`),
+  `duel_shots` (`alone`, `setup`, `phone-card`, `tablet`, `lying`), `webs_shots` (`plan…`, `day…`, `siding-none`, `siding-extra`,
+  `trial-phone`, `trial-against-phone`, `trust-phone`, `setup-first-phone`, and every `…-lying`). Each was read for its words. What
+  ran after the last changes stands in the newest commit's message.
 - **Decided:** all of it stays on this one branch, the only one this session may push to. Pictures of the real pool stay on
   the machine. New duel always offers the Builder's deck.
 
