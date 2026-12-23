@@ -12,7 +12,7 @@ use neue_core::ydk::ydk_codec::{self, YdkParseResult};
 use crate::builder::BuilderState;
 use crate::deck_list;
 use crate::shell::{App, PageId};
-use crate::{start, webs};
+use crate::{library, start, webs};
 
 /// `importFrom`'s name for a scanned deck that carried none.
 pub const SCANNED: &str = "Scanned deck";
@@ -60,6 +60,7 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
     // `substringBeforeLast('.').ifBlank { "Imported Deck" }`.
     let base = name.rfind('.').map_or(name, |at| &name[..at]);
     let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };
+    library::keep_before_another(app);
     adopt(&mut app.builder, ydk_codec::parse(text), deck_name)
 }
 
@@ -83,6 +84,18 @@ pub const PASTED: &str = "Pasted deck";
 /// Said when what was copied is no deck.
 pub const NOTHING_PASTED: &str =
     "What you copied is not a deck. Copy its ydke code or its list of cards, then paste again.";
+
+/// [`PASTED`], or the first of `Pasted deck 2` and on that no deck in the library is called.
+fn free_name(app: &App) -> String {
+    let kept = app.library.as_ref().and_then(|library| neue_store::decks::all(library).ok()).unwrap_or_default();
+    let mut name = PASTED.to_string();
+    let mut next = 2;
+    while kept.iter().any(|deck| deck.entry.name == name) {
+        name = format!("{PASTED} {next}");
+        next += 1;
+    }
+    name
+}
 
 /// Words copied elsewhere made the builder's deck: a code or a deck file's lines as [`code`] reads them, else a list of
 /// card names ([`deck_list`]). The builder is turned to, unless the setup stands over it. What was said, for the log.
@@ -108,7 +121,9 @@ pub fn pasted(app: &mut App, text: &str) -> String {
     if !start::open(app) {
         app.go(PageId::Builder, None);
     }
-    let said = adopt(&mut app.builder, parsed, name.as_deref().unwrap_or(PASTED));
+    library::keep_before_another(app);
+    let name = name.unwrap_or_else(|| free_name(app));
+    let said = adopt(&mut app.builder, parsed, &name);
     if unknown.is_empty() {
         return said;
     }

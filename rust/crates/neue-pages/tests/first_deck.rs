@@ -3,6 +3,7 @@
 mod common;
 
 use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::imports;
@@ -100,4 +101,38 @@ fn a_deck_is_named_where_it_stands_and_the_name_is_kept() {
     }
     window.key("escape");
     assert_eq!(window.hands.app.builder.name, "Untitled Deck");
+}
+
+/// Another deck never takes the place of one Auto save still owes, however soon it is asked for; and two friends' decks
+/// are not called the same.
+#[test]
+fn a_deck_just_edited_is_kept_before_another_takes_its_place() {
+    let mut window = desk();
+    let kept = |window: &Window| -> Vec<(String, usize)> {
+        let library = window.hands.app.library.as_ref().expect("a library");
+        let mut all: Vec<_> = decks::all(library)
+            .expect("the decks")
+            .into_iter()
+            .map(|deck| (deck.entry.name, deck.entry.deck.total_cards()))
+            .filter(|(name, _)| name.starts_with("Pasted") || name.starts_with("Mine"))
+            .collect();
+        all.sort();
+        all
+    };
+    window.hands.app.builder.new_deck();
+    imports::pasted(&mut window.hands.app, "#main\n900000001\n");
+    imports::pasted(&mut window.hands.app, "#main\n900000001\n900000002\n");
+    assert_eq!(window.hands.app.builder.name, "Pasted deck 2");
+    window.hands.app.builder.rename("Mine");
+    window.hands.app.run(DeskAction::NewDeck);
+    window.settled();
+    assert_eq!(kept(&window), [("Mine".to_string(), 2), ("Pasted deck".to_string(), 1)]);
+    assert_eq!(window.hands.app.builder.deck.total_cards(), 0);
+    // With Auto save off nothing is written that was not asked for.
+    window.hands.app.update_settings(|s| s.auto_save_on = false);
+    imports::pasted(&mut window.hands.app, "#main\n900000001\n");
+    window.hands.app.builder.rename("Mine too");
+    window.hands.app.run(DeskAction::NewDeck);
+    window.settled();
+    assert_eq!(kept(&window).len(), 2);
 }
