@@ -41,7 +41,7 @@ Download from the newest **`neue-v*`** release on the
 | | |
 |---|---|
 | **Windows** | `neue-master-tool-<version>.msi` — installs for your user, no administrator. |
-| **macOS** | `neue-master-tool-<version>-arm64.dmg` (Apple silicon) or `-x64.dmg` (Intel) — drag it into Applications; the first time, right-click the app and choose **Open** (it is not notarised yet). After that it updates itself in place. |
+| **macOS** | `neue-master-tool-<version>-arm64.dmg` (Apple silicon) or `-x64.dmg` (Intel) — drag it into Applications; it is not notarised, so the first time open it once, choose **Done**, then press **Open Anyway** in System Settings › Privacy & Security (on macOS 14 or older, right-click the app and choose **Open**). After that it updates itself in place. |
 | **Linux** | `neue-master-tool-<version>.deb` |
 
 Once installed it checks for the next version on launch and offers to install it.
