@@ -4,15 +4,17 @@
 mod common;
 
 use common::window::Window;
+use neue_core::model::card::Format;
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
 use neue_pages::backups::{self, Backups, Entry};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
-use neue_pages::shell::PageId;
+use neue_pages::shell::{Held, PageId};
 use neue_pages::updates;
+use neue_pages::webs::Webs;
 use std::cell::Cell;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 const PHONE: Form = Form::Phone { tall: true };
@@ -130,6 +132,108 @@ fn one_is_handed_over_to_be_kept_elsewhere() {
     assert_eq!(reasons(&window), ["Export"], "and one is kept here too");
 }
 
+/// How much wider the control `name` is than the words `words` in it: the room round them, and the mark of what opens or goes
+/// where it has one.
+fn beside(window: &Window, name: &str, words: &str) -> f32 {
+    let r = window.hands.page.press_at(name).expect("the control");
+    let inside = |read: &&neue_kit::layout::Reading| {
+        read.value == words
+            && read.exact[0] >= r[0]
+            && read.exact[1] >= r[1]
+            && read.exact[2] <= r[2]
+            && read.exact[3] <= r[3]
+    };
+    let words = window.hands.page.readings().into_iter().find(|read| inside(&read)).expect("its words").exact;
+    (r[2] - r[0]) - (words[2] - words[0])
+}
+
+#[test]
+fn what_was_kept_before_is_there_from_the_start() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    window.keep("d1", "Lantern Parade", &[0], None);
+    let root = window.hands.app.folder.clone().expect("a folder");
+    root.create_dir("backups").expect("made");
+    root.write("backups/2026-12-20 1000 By hand.nmtbackup", b"unreadable, and still one").expect("written");
+    root.write("backups/last-version.txt", b" 0.4.0\n").expect("written");
+    // The file says when it was written, which is within the week: nothing is due.
+    backups::at_once(&mut window.hands.app, || {
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("after 1970");
+        i64::try_from(since.as_millis()).expect("in range")
+    });
+    backups::opened(&mut window.hands.app);
+    assert_eq!(reasons(&window), ["1000 By hand"]);
+}
+
+#[test]
+fn what_opens_or_goes_says_so() {
+    let mut window = desk();
+    backups::back_up(&mut window.hands.app);
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    let cancel = beside(&window, "restore:cancel", "Cancel");
+    assert!(
+        beside(&window, "restore:0", "Restore") > cancel + 4.0
+            && beside(&window, "restore:file", "From a file") > cancel + 4.0
+    );
+    window.click("restore:cancel");
+    updates::offer(&mut window.hands.app, newer("0.5.0", ""));
+    window.settled();
+    assert!(beside(&window, "update:page", "Release page") > beside(&window, "update:later", "Later") + 4.0);
+    window.is_set(&[("tm", "Release page"), ("t", "Later")]);
+}
+
+#[test]
+fn nothing_is_put_back_where_no_backup_can_be_made_first() {
+    let mut window = desk();
+    backups::export(&mut window.hands.app);
+    let asked = window.asked();
+    let [Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
+    window.keep("d1", "Marsh Choir", &[4], None);
+    // The folder of them can be neither read nor written: a file stands in its place.
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let file = kept(&window).remove(0).file;
+    root.remove_file(&format!("backups/{file}")).expect("removed");
+    std::fs::remove_dir_all(root.file_path("backups/x").expect("inside").parent().expect("a folder")).expect("removed");
+    root.write("backups", b"in the way").expect("written");
+    backups::back_up(&mut window.hands.app);
+    assert_eq!(note(&window), "The backup could not be made");
+    backups::export(&mut window.hands.app);
+    assert_eq!((note(&window).as_str(), window.asked().len()), ("The backup could not be made", 0));
+    backups::restore(&mut window.hands.app, bytes.clone());
+    assert!(note(&window).starts_with("The backup could not be restored: "), "{}", note(&window));
+    assert_eq!(window.deck("d1").entry.name, "Marsh Choir", "nothing is put over what could not be kept");
+    assert_eq!(backups::working(&window.hands.app), None);
+}
+
+#[test]
+fn what_is_shown_is_what_was_restored() {
+    let mut window = desk();
+    let web = |id: &str, name: &str| format!(r#"{{"id":"{id}","name":"{name}","entries":[]}}"#);
+    let webs = |all: &[String]| format!(r#"{{"webs":[{}]}}"#, all.join(","));
+    let put = |window: &mut Window, text: String| {
+        let library = neue_core::kotlinx::constant::<neue_core::stored::generated::WebLibrary>;
+        let library = library(Box::leak(text.into_boxed_str()));
+        neue_store::prefs::save_webs(window.hands.app.library.as_ref().expect("a library"), &library).expect("saved");
+        window.hands.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
+    };
+    put(&mut window, webs(&[web("w1", "Lake"), web("w2", "Hill")]));
+    window.hands.app.builder.format = Format::Ocg;
+    window.hands.app.builder.prefs.search_effects = false;
+    backups::back_up(&mut window.hands.app);
+    later(60_000);
+    put(&mut window, webs(&[web("w1", "Lake"), web("w2", "Dune")]));
+    window.hands.app.with(|webs: &mut Webs, _| webs.select("w2"));
+    window.hands.app.builder.format = Format::Tcg;
+    window.hands.app.builder.prefs.search_effects = true;
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    assert_eq!(window.web().name, "Hill", "the web that was open, as it was kept");
+    let builder = &window.hands.app.builder;
+    assert_eq!((builder.format, builder.prefs.search_effects), (Format::Ocg, false));
+}
+
 /// Three backups, each of another name for the one deck and another size of the window's words.
 fn three(window: &mut Window) {
     for (name, scale) in [("Lantern Parade", 1.0), ("Marsh Choir", 1.25), ("Glass Heron", 1.5)] {
@@ -160,6 +264,7 @@ fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
     assert_eq!(window.deck("d1").entry.deck.main.len(), 2);
     assert_eq!(window.hands.app.settings().scale, 1.25);
     assert!(note(&window).starts_with("Restored 1 decks from "), "{}", note(&window));
+    assert_eq!(backups::working(&window.hands.app), None);
     assert_eq!(reasons(&window), ["Before restoring", "By hand", "By hand", "By hand"]);
     // How things were is a restore away.
     later(60_000);
@@ -276,12 +381,23 @@ fn a_list_longer_than_the_window_scrolls_under_its_footer() {
     assert!(!window.hands.app.dialog_open() && reasons(&window)[0] == "Before restoring");
 }
 
-/// Held by a test for as long as a backup is to be under way.
-static HELD: Mutex<()> = Mutex::new(());
+/// How many more times [`stepped`] answers.
+static STEPS: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+/// One test at a time has [`STEPS`].
+static STEPPING: Mutex<()> = Mutex::new(());
 
-fn when_let_go() -> i64 {
-    let _held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+/// A clock that answers once for each [`step`], so a thread asking it stands where it asks.
+fn stepped() -> i64 {
+    let (left, told) = &STEPS;
+    let left = left.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut left = told.wait_while(left, |left| *left == 0).unwrap_or_else(PoisonError::into_inner);
+    *left -= 1;
     FIRST
+}
+
+fn step() {
+    *STEPS.0.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+    STEPS.1.notify_all();
 }
 
 /// Asked until `done`, as the window's ticks ask.
@@ -304,11 +420,8 @@ fn while_one_is_being_made_its_row_says_so_and_begins_no_other() {
     window.go(PageId::Settings);
     window.click("settings:family:3");
     window.click("settings:topic:11");
-    let held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
-    // The clock of the page's own words is the thread's, so it is the thread that waits.
-    backups::timed(&mut window.hands.app, now);
-    backups::reread(&mut window.hands.app);
-    backups::timed(&mut window.hands.app, when_let_go);
+    let _alone = STEPPING.lock().unwrap_or_else(PoisonError::into_inner);
+    backups::timed(&mut window.hands.app, stepped);
     window.click("settings:backup");
     assert_eq!(backups::working(&window.hands.app), Some("Backing up"));
     for name in ["settings:backup", "settings:backup:export", "settings:backup:restore"] {
@@ -317,11 +430,40 @@ fn while_one_is_being_made_its_row_says_so_and_begins_no_other() {
     window.click("settings:backup:export");
     window.click("settings:backup:restore");
     assert!(!window.hands.app.dialog_open());
-    drop(held);
+    // Once there is one to say the date of, the page asks the clock too.
+    window.go(PageId::Builder);
+    step();
     waited(&mut window, |window| backups::working(&window.hands.app).is_none() && !kept(window).is_empty());
     assert_eq!(note(&window), "Backed up");
     assert_eq!(reasons(&window), ["By hand"]);
     assert!(window.asked().is_empty());
+}
+
+#[test]
+fn what_is_under_way_is_said_as_it_goes() {
+    let _alone = STEPPING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    window.keep("d1", "Lantern Parade", &[0], None);
+    backups::timed(&mut window.hands.app, stepped);
+    // One made by itself says nothing until it is known to be due.
+    backups::opened(&mut window.hands.app);
+    assert_eq!(backups::working(&window.hands.app), None);
+    step();
+    waited(&mut window, |window| backups::working(&window.hands.app) == Some("Backing up"));
+    step();
+    waited(&mut window, |window| backups::working(&window.hands.app).is_none() && !kept(window).is_empty());
+    assert_eq!(note(&window), "");
+    // A restore says so, then that it keeps how things are, then so again.
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let bytes = root.read(&format!("backups/{}", kept(&window)[0].file)).expect("its bytes");
+    backups::restore(&mut window.hands.app, bytes);
+    waited(&mut window, |window| backups::working(&window.hands.app) == Some("Backing up"));
+    step();
+    waited(&mut window, |window| backups::working(&window.hands.app) == Some("Restoring"));
+    step();
+    waited(&mut window, |window| backups::working(&window.hands.app).is_none());
+    assert!(note(&window).starts_with("Restored 1 decks from "), "{}", note(&window));
 }
 
 // ---- The newer version -------------------------------------------------------------------------------------------------
@@ -417,6 +559,7 @@ fn github_is_asked_once_at_a_time_and_its_answer_said_only_to_who_asked() {
         let waiting = answer.lock().expect("an answer");
         window.click("settings:updates:check");
         assert_eq!(window.why_not("settings:updates:check").as_deref(), Some("Checking"));
+        assert!(window.says("Checking"), "and in its place");
         window.click("settings:updates:check");
         updates::check(&mut window.hands.app, true);
         drop(waiting);
@@ -455,4 +598,43 @@ fn github_is_asked_once_at_a_time_and_its_answer_said_only_to_who_asked() {
     waited(&mut window, |window| !updates::checking(&window.hands.app));
     assert_eq!((note(&window).as_str(), window.hands.app.dialog_open()), ("", false));
     assert!(window.has("shell:update") && window.mentions("Could not check \u{b7} "));
+}
+
+/// The phone's menu opened, and run up by a finger until its last row is in sight.
+fn more(window: &mut Window) {
+    window.tap("action:more");
+    let (name, r) = window.hands.page.targets("scroll:menu:").remove(0);
+    let (x, top, foot) = (f32::midpoint(r[0], r[2]), r[1] + 4.0, r[3] - 4.0);
+    while window.hands.page.scroll(&name).is_some_and(|(at, most)| at < most) {
+        window.hands.clock += 1_000;
+        window.hands.drag((x, foot), (x, top), 6);
+    }
+    window.hands.clock += 1_000;
+}
+
+#[test]
+fn a_phones_menu_asks_and_then_opens_what_was_found() {
+    let mut window = sized(PHONE, (360, 800), 1.0);
+    let asks = Arc::new(Mutex::new(0));
+    let counts = Arc::clone(&asks);
+    updates::fetched_by(
+        &mut window.hands.app,
+        Arc::new(move || {
+            *counts.lock().expect("a count") += 1;
+            Ok(None)
+        }),
+    );
+    more(&mut window);
+    assert!(window.menu().contains(&"Check for updates | v0.4.0".to_string()), "{:?}", window.menu());
+    window.tap("menu:more:updates");
+    waited(&mut window, |window| !updates::checking(&window.hands.app));
+    assert_eq!((*asks.lock().expect("a count"), note(&window).as_str()), (1, "Up to date"));
+    updates::offer(&mut window.hands.app, newer("0.5.0", ""));
+    window.settled();
+    window.tap("update:later");
+    more(&mut window);
+    assert!(window.menu().contains(&"Update to 0.5.0 | v0.4.0".to_string()), "{:?}", window.menu());
+    window.tap("menu:more:updates");
+    assert!(window.says("Neue (Rust preview) 0.5.0"));
+    assert_eq!(*asks.lock().expect("a count"), 1, "nobody is asked for what is known");
 }

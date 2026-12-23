@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"f0d6642ea6929ebff71fab2ba9a8c76f71d65fef","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"e2da7238cb8f076da1c5809fc5f1b0165d38d29b","lanes":{
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
@@ -179,7 +179,7 @@
 "present-text":{"file":"present-text.json","kotlin":"com.kaiharimoto.mastertool.core.present.edit.RichText","cases":44,"sha256":"0ef3d11f92526bb7854daefafc122513c2be033b1d83a4e987be7725f25d2e4f"},
 "present-themes":{"file":"present-themes.json","kotlin":"com.kaiharimoto.mastertool.core.present: Theme, Themes, SlideFonts, SlideColor, ChartInks","cases":36,"sha256":"67b47ef70e69d1c618796cae77e33d5853331bb177e3d8c9d3860af78c92fd29"},
 "present-writer":{"file":"present-writer.json","kotlin":"com.kaiharimoto.mastertool.core.present.ai.PresentWriter","cases":187,"sha256":"c247d2eeaf5a358bb1418479e6c4b465073f2114b42696fb3a3df83d0cfd5f66"},
-"release-track":{"file":"release-track.json","kotlin":"com.kaiharimoto.mastertool.core.update: DesktopOs, CpuArch, NeueReleaseTrack (versionOf, newest, installerFor, apkUpdate, installerName)","cases":239,"sha256":"23c8c879957c0fc0f60204a28932353cd378f2608e1a2b300303907e4f16ee87"},
+"release-track":{"file":"release-track.json","kotlin":"com.kaiharimoto.mastertool.core.update: DesktopOs, CpuArch, NeueReleaseTrack (versionOf, newest, installerFor, apkUpdate, installerName)","cases":239,"sha256":"183c047a2d7272f9e398459de018a01e4d23e0c0dd28729eae6488361a779c61"},
 "replay-convert":{"file":"replay-convert.json","kotlin":"core/duel/replay/DbConvert.kt: a DuelingBook replay as our own duel log, a game at a time","cases":65,"sha256":"1898a424dcc40628008ad1e363e1f5690598e27352d577529ce1c09c20481a27"},
 "search-battle":{"file":"search-battle.json","kotlin":"core/duel/search/BattlePlan.kt","cases":18,"sha256":"214477bd76798425ec59727364764323026ce3aabe4f5ed83a3f72889b9f54ef"},
 "search-ladder":{"file":"search-ladder.json","kotlin":"core/duel/search/SearchPlayer.kt, ladder/GreedyPlayer.kt, Carry.kt, Regret.kt; their doors as the ladder's match table answered them; how a game ends, core/duel/record/DuelResults.kt and match/MatchReferee.kt","cases":7,"sha256":"d92cd4140146692efa1b89c0cabeb33a9af421c2c2784ca76ea250e11957542e"},

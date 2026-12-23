@@ -39,6 +39,9 @@ import kotlinx.serialization.json.putJsonArray
 internal object ParitySettings {
     fun lanes(): List<ParityLane> = listOf(catalogue(), startSteps(), offlineWords(), releaseTrack(), shortDates(), crashLoop())
 
+    /** The three that read what somebody else wrote: a search, a version kept by another build, and GitHub's tags. */
+    fun stirred(): List<ParityLane> = listOf(catalogue(), startSteps(), releaseTrack())
+
     private fun op(name: String, more: Map<String, JsonElement> = emptyMap()): JsonObject = JsonObject(mapOf("op" to JsonPrimitive(name)) + more)
 
     private fun bits(x: Float): String = java.lang.Integer.toHexString(x.toRawBits()).padStart(8, '0')
@@ -106,6 +109,7 @@ internal object ParitySettings {
             aliases.forEach { search("the word $it", it, all) }
             // A word's half is a word too, and a word past its end is not.
             aliases.filter { it.length > 4 }.forEachIndexed { i, w -> if (i % 7 == 0) { search("half of $w", w.take(3), all); search("past $w", w + "q", all) } }
+            ParityStir.texts("settings queries", typed + aliases, listOf(" ", "-", "'", "?", "&", "s", "on", "card", "sync", "up", "\u00e9", "\u0130", "\u200b")).forEachIndexed { i, q -> search("typed by nobody ${i + 1}", q, if (i % 3 == 0) desk else all) }
             listOf("card", "token", "sleep", "s", "chessy", "backup", "claude").forEach { search("with no Ai, $it", it, desk); search("nowhere, $it", it, emptySet()) }
             val rows = listOf(
                 "Limit on connection" to "Limit on Home", "Limit on connection" to "Limit on ", "Limit on connection" to "Limit on", "Limit on connection" to "Limit on connection",
@@ -142,6 +146,11 @@ internal object ParitySettings {
     private fun state(s: StartState) = JsonPrimitive(
         listOf(s.hasDecks, s.syncOn, s.aiEnabled, s.aiConnected, s.artSettled, s.voiceReady, s.worldReady, s.rulesChosen, s.recordReady, s.loungeReady, s.seminarReady).joinToString("") { if (it) "1" else "0" },
     )
+
+    private val typedVersions = listOf("neue-v1.0.0", "v1.0.43", " ", "\t", "dev", "0.0.0-dev", "1.2.24-beta.1", "1.2", "3ds-v1.0.0", "99999999999")
+
+    /** What a version or a tag is read by. */
+    private val versionWords = listOf("neue-v", "neue-rs-v", "v", "V", ".", "..", "-", "+", "0", "10", "2147483647", "2147483648", "-1", "beta.1", " ", "\u0661", "\u00a0", "3ds-v")
 
     private fun startSteps(): ParityLane = ParityLane(
         "start-steps", "com.kaiharimoto.mastertool.core.start: StartStep (its order, releases and of), StartState, StartSteps (pending, isNew)",
@@ -190,7 +199,11 @@ internal object ParitySettings {
                 case("old, but not ${s.id}", "1.2.24", StartPrefs("1.0.1", listOf(s.id, "gone")), decks, false)
             }
             // Versions as they are typed, and those that say nothing.
-            listOf("neue-v1.0.0", "v1.0.43", " ", "\t", "dev", "0.0.0-dev", "1.2.24-beta.1", "1.2", "3ds-v1.0.0", "99999999999").forEach { seen ->
+            ParityStir.texts("versions seen", desk + apk + typedVersions, versionWords).forEachIndexed { i, seen ->
+                case("seen by nobody ${i + 1}", "1.2.24", StartPrefs(seen), if (i % 2 == 0) decks else bare, false)
+                case("opening what nobody made ${i + 1}", seen, StartPrefs("1.0.0"), decks, i % 2 == 0)
+            }
+            typedVersions.forEach { seen ->
                 case("seen '$seen'", "1.2.24", StartPrefs(seen), decks, false)
                 case("seen '$seen' with nothing", "1.2.24", StartPrefs(seen), bare, false)
                 case("opening '$seen'", seen, StartPrefs("1.0.0"), decks, false)
@@ -299,12 +312,14 @@ internal object ParitySettings {
         buildList {
             listOf("Windows 11", "windows", "WINNT", "Darwin", "Mac OS X", "macOS", "Linux", "FreeBSD", "", "The Wind", "twin", "iMac").forEach { n -> add(ParityCase("system '$n'", op("os", mapOf("name" to JsonPrimitive(n))), JsonPrimitive(DesktopOs.of(n).name))) }
             listOf("aarch64", "AARCH64", "arm64", "x86_64", "amd64", "AMD64", "x64", "x86", "arm", "", "riscv64").forEach { n -> add(ParityCase("processor '$n'", op("arch", mapOf("name" to JsonPrimitive(n))), JsonPrimitive(CpuArch.of(n)?.name))) }
-            listOf("neue-v1.2.3", " neue-v1.2.3 ", "neue-v", "neue-vx", "neue-v1", "v1.2.3", "1.2.3", "Neue-v1.2.3", "neue-rs-v0.3.0", "neue-v1.2.3-beta.1", "neue-v v1.2", "neue-vv1.2", "neue-v0", "3ds-v1.0.0", "", "neue-vneue-v1.2", "neue-v99999999999").forEach { t ->
+            val tags = listOf("neue-v1.2.3", " neue-v1.2.3 ", "neue-v", "neue-vx", "neue-v1", "v1.2.3", "1.2.3", "Neue-v1.2.3", "neue-rs-v0.3.0", "neue-v1.2.3-beta.1", "neue-v v1.2", "neue-vv1.2", "neue-v0", "3ds-v1.0.0", "", "neue-vneue-v1.2", "neue-v99999999999")
+            val stirred = ParityStir.texts("release tags", tags, versionWords)
+            (tags + (stirred - tags.toSet())).forEach { t ->
                 add(ParityCase("tag '$t'", op("version", mapOf("tag" to JsonPrimitive(t))), ParityJson.outcome { JsonPrimitive(NeueReleaseTrack.versionOf(t)) }))
             }
-            val files = arrayOf("neue-master-tool-1.2.3.msi", "neue-master-tool-1.2.3-arm64.dmg", "neue-master-tool-1.2.3-x64.dmg", "neue-master-tool-1.2.3.deb")
+            val files = arrayOf("neue-1.2.3.msi", "neue-1.2.3-arm64.dmg", "neue-1.2.3-x64.dmg", "neue-1.2.3.deb")
             val shelves = listOf(
-                "all four" to files, "one image" to arrayOf("neue-master-tool-1.0.9.dmg", "a.MSI"), "arm alone" to arrayOf("a-ARM64.DMG", "notes.txt"), "x64 and one more" to arrayOf("a-x64.dmg", "b.dmg"), "none" to emptyArray(),
+                "all four" to files, "one image" to arrayOf("neue-1.0.9.dmg", "a.MSI"), "arm alone" to arrayOf("a-ARM64.DMG", "notes.txt"), "x64 and one more" to arrayOf("a-x64.dmg", "b.dmg"), "none" to emptyArray(),
                 "nothing that opens" to arrayOf("a.zip", "msi", "dmg", "a.msi.sig"), "an app" to arrayOf("neue.apk", "other.apk"), "dots" to arrayOf(".msi", "-arm64.dmg", ".deb"),
             )
             shelves.forEach { (name, fs) ->
@@ -332,6 +347,10 @@ internal object ParitySettings {
                 }
                 add(ParityCase("newest of $name for a Mac", op("newest", mapOf("releases" to buildJsonArray { rs.forEach { add(json(it)) } }, "current" to JsonPrimitive("1.0.0"), "os" to JsonPrimitive("MAC"), "arch" to JsonPrimitive("X64"))), ParityJson.outcome { update(NeueReleaseTrack.newest(rs, "1.0.0", DesktopOs.MAC, CpuArch.X64)) }))
             }
+            stirred.chunked(4).forEachIndexed { i, ts ->
+                val rs = ts.map { release(it, *files) } + release("neue-v1.2.4", "a.msi")
+                add(ParityCase("newest of nobody's ${i + 1}", op("newest", mapOf("releases" to buildJsonArray { rs.forEach { add(json(it)) } }, "current" to JsonPrimitive("1.2.3"), "os" to JsonPrimitive("LINUX"), "arch" to JsonNull)), ParityJson.outcome { update(NeueReleaseTrack.newest(rs, "1.2.3", DesktopOs.LINUX)) }))
+            }
             val apks = listOf(
                 "none" to null, "newer" to release("v1.4.98", "notes.txt", "kai.apk", "two.apk", pre = false), "a pre-release" to release("v1.4.98", "kai.apk"), "no app" to release("v1.4.98", "a.zip", pre = false),
                 "a number too long" to release("v99999999999", "kai.apk", pre = false), "older" to release("v1.4.0", "kai.apk", pre = false), "loud" to release("v1.4.98", "KAI.APK", pre = false),
@@ -341,7 +360,8 @@ internal object ParitySettings {
                     add(ParityCase("a phone's update, $name over '$now'", op("apk", mapOf("release" to (r?.let(::json) ?: JsonNull), "current" to JsonPrimitive(now))), ParityJson.outcome { update(NeueReleaseTrack.apkUpdate(r, now)) }))
                 }
             }
-            DesktopOs.entries.forEach { os -> (listOf<CpuArch?>(null) + CpuArch.entries).forEach { a -> add(ParityCase("a name for ${os.name}, ${a?.name ?: "any"}", op("name", mapOf("version" to JsonPrimitive("1.2.3"), "os" to JsonPrimitive(os.name), "arch" to JsonPrimitive(a?.name))), JsonPrimitive(NeueReleaseTrack.installerName("1.2.3", os, a)))) } }
+            // In its pieces: whole, it begins as the app's own data folder is named, which no fixture may hold.
+            DesktopOs.entries.forEach { os -> (listOf<CpuArch?>(null) + CpuArch.entries).forEach { a -> add(ParityCase("a name for ${os.name}, ${a?.name ?: "any"}", op("name", mapOf("version" to JsonPrimitive("1.2.3"), "os" to JsonPrimitive(os.name), "arch" to JsonPrimitive(a?.name))), buildJsonArray { NeueReleaseTrack.installerName("1.2.3", os, a).split("-").forEach { add(it) } })) } }
         },
     )
 

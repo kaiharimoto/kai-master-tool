@@ -571,6 +571,7 @@ fn the_pool_is_asked_after_and_fetched_and_says_how_far_it_is() {
     assert_eq!(window.why_not("settings:pool:check").as_deref(), Some("Asking YGOPRODeck"));
     window.click("settings:pool:check");
     assert_eq!(asked.lock().expect("heard").len(), 1, "once while it is under way");
+    window.is_set(&[("tq", "Not yet")]);
     let behind =
         PoolCheck::Behind { local: Some("1.0".into()), remote: "1.1".into(), cards: 60, checked_at: 1_797_893_759_000 };
     offline::checked(&mut window.hands.app, behind);
@@ -590,6 +591,10 @@ fn the_pool_is_asked_after_and_fetched_and_says_how_far_it_is() {
     window.settled();
     assert!(window.has("settings:pool:update"));
     still(&window);
+    let current = PoolCheck::Current { version: Some("1.1".into()), cards: 60, checked_at: 1_797_893_759_000 };
+    offline::checked(&mut window.hands.app, current);
+    window.settled();
+    window.is_set(&[("tq", "Not ready for offline yet: download the art."), ("tq", "Not yet")]);
 }
 
 #[test]
@@ -708,6 +713,9 @@ fn the_search_and_what_it_finds_are_walked_by_the_keys() {
     assert_eq!(window.hands.shell.field(&window.hands.app), None, "the keys go to what was found");
     let first = marked(&window);
     assert!(first[0] > plain[0] && first[1] == plain[1]);
+    ctrl(&mut window, "tab");
+    window.alt("tab");
+    assert_eq!(marked(&window), first, "Tab alone goes on");
     window.key("tab");
     let second = marked(&window);
     assert!(second[0] == plain[0] && second[1] > plain[1]);
@@ -766,6 +774,35 @@ fn a_setting_found_that_is_gone_since_says_so() {
     // The topics of the index put it away.
     window.click(&topic_name(SettingsTopic::Navigation));
     assert!(!window.says(gone) && !window.has("settings:back"));
+}
+
+#[test]
+fn a_press_on_the_page_lets_go_of_the_search_and_keeps_what_was_found() {
+    let mut window = desk();
+    window.click("settings:find");
+    window.typed("look");
+    let find = rect(&window, "settings:find").map(|v| v as i32);
+    let written = window.dark(find);
+    let at = (rect(&window, RESULTS)[2] - 8.0, rect(&window, RESULTS)[3] - 8.0);
+    window.point(at);
+    let pressed = window.hands.dispatch(Input::Pressed(at.0, at.1, neue_pages::desk::Button::Primary, false));
+    assert!(pressed.redraw, "the caret is taken away there and then");
+    assert_eq!(window.hands.shell.field(&window.hands.app), None);
+    assert!(window.dark(find) < written && window.says("Search results"));
+}
+
+#[test]
+fn what_is_found_stands_no_lower_than_a_finger_needs() {
+    for (form, size, density, least) in [(Form::Desk, (1600, 1000), 1.0, 24.0), (Form::Tablet, (2560, 1600), 2.0, 96.0)]
+    {
+        let mut window = sized(form, size, density);
+        window.click("settings:find");
+        window.typed("look");
+        let r = rect(&window, "settings:result:0");
+        let words = window.hands.page.readings().into_iter().find(|read| read.value == "Look" && read.exact[1] >= r[1]);
+        let words = words.expect("its words").exact;
+        assert!(r[3] - r[1] >= least && words[1] >= r[1] && words[3] <= r[3], "{form:?} {r:?} {words:?}");
+    }
 }
 
 #[test]
@@ -883,6 +920,13 @@ fn a_page_with_no_room_for_both_lists_its_topics_in_the_settings_place() {
     window.click("settings:find");
     window.typed("look");
     assert!(window.says("Search results") && window.says("Topics"));
+    // Its topics put over what was found, there is nothing found to walk to.
+    window.click("settings:topics");
+    window.click("settings:find");
+    window.key("down");
+    assert_eq!(window.hands.shell.field(&window.hands.app), Some("look"), "the search is still written in");
+    window.click("settings:topics");
+    assert!(window.says("Search results"));
     // A window made wide again lists them beside the settings.
     window.key("escape");
     window.click("settings:topics");

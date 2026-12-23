@@ -370,6 +370,13 @@ fn a_short_window_scrolls_a_step_and_keeps_its_way_out_in_sight() {
     window.hands.dispatch(Input::Wheel(wheel));
     let (_, most) = window.hands.page.scroll(BODY).expect("the step");
     assert!(most > 0 && window.hands.app.scrolled(BODY) == most, "{most} {}", window.hands.app.scrolled(BODY));
+    // Put away and offered again it begins at its top.
+    window.click("start:later");
+    offered(&mut window, true);
+    assert_eq!(window.hands.app.scrolled(BODY), 0);
+    window.point((600.0, 200.0));
+    window.hands.dispatch(Input::Wheel(wheel));
+    assert_eq!(window.hands.app.scrolled(BODY), window.hands.page.scroll(BODY).expect("the step").1);
     // Later stays where it is, at the top.
     let later = window.hands.page.press_at("start:later").expect("Later");
     assert!(later[1] >= 0.0 && later[3] <= 48.0);
@@ -390,6 +397,12 @@ fn the_steps_are_listed_beside_it_from_840_dp() {
         let mut window = sized(Form::Desk, (width, 900), 1.0);
         offered(&mut window, false);
         assert_eq!(window.says("Setting up"), wide, "{width}");
+        if wide {
+            let read = window.hands.page.readings();
+            // The last of the numeral's, since the page under it has one too.
+            let left = |words: &str| read.iter().rfind(|read| read.value == words).expect("listed").exact[0];
+            assert_eq!(left("Setting up"), left("01"), "its heading over its numerals");
+        }
         // The step is no wider than 600 dp, in the middle of what is left.
         let step = window.hands.page.whole("start:next").expect("the way on");
         assert!(step[2] <= width as f32 - 16.0);

@@ -449,18 +449,10 @@ impl Sheet<'_> {
             "Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading \
              first.",
         );
-        // Every card's picture is never here: the library of them is not.
+        // Never ready yet: the library of every card's picture is not here.
         let ready = readiness(check, cards, &ArtCount::default(), false);
-        let device = if app.android { "device" } else { "computer" };
-        let help = if ready.ready {
-            format!(
-                "The card pool is current and every card's picture is on this {device}: nothing here needs the network."
-            )
-        } else {
-            format!("{}.", ready.words)
-        };
-        let said = if ready.ready { kit.words("Ready", true, false) } else { kit.words("Not yet", false, true) };
-        self.row("Ready for offline", &help, None, Node::row(self.px(8.0), Bias::CENTER, vec![said]));
+        let said = Node::row(self.px(8.0), Bias::CENTER, vec![kit.words("Not yet", false, true)]);
+        self.row("Ready for offline", &format!("{}.", ready.words), None, said);
     }
 
     fn updates(&mut self) {

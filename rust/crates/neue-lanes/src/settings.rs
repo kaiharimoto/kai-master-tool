@@ -257,7 +257,10 @@ pub fn release_track(input: &Value) -> Value {
             let latest = Some(field(input, "release")).filter(|r| !r.is_null()).map(release);
             outcome(release_track::apk_update(latest.as_ref(), text(input, "current")).map(update))
         }
-        "name" => json!(release_track::installer_name(text(input, "version"), system(input), arch(input))),
+        "name" => {
+            let name = release_track::installer_name(text(input, "version"), system(input), arch(input));
+            json!(name.split('-').collect::<Vec<&str>>())
+        }
         other => panic!("no op {other:?}"),
     }
 }
