@@ -307,6 +307,11 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// The page it is about to turn to.
+    pub fn going(&self) -> Option<PageId> {
+        self.going.as_ref().map(|(page, _)| *page)
+    }
+
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
     pub fn run(&mut self, action: DeskAction) {
         self.doing.push(action);

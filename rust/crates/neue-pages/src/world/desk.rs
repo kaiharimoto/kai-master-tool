@@ -496,14 +496,13 @@ impl Worlds {
     }
 
     /// `showed(boards, by, group)`: each board pinned is a tab of the Browser.
-    pub(super) fn showed(&mut self, app: &App, boards: &[Board], by: &str, group: &str) {
+    pub(super) fn showed(&mut self, app: &mut App, boards: &[Board], by: &str, group: &str) {
         let Some(last) = boards.last() else { return };
         let browser = BuiltInApp::Browser.app();
         let ai = by == AI;
         let front = self.desk.desk.front.as_deref() == Some(BuiltInApp::Browser.id());
         // Ai's pages come forward as the focus policy lets them; the person's own run's beside the tab in view.
-        let decision = self.decide(app, &browser);
-        let raise = if ai { decision == FocusDecision::Raise } else { front };
+        let raise = if ai { self.decide(app, &browser) == FocusDecision::Raise } else { front };
         let mut tabs = self.desk.desk.tabs.clone();
         let turn = self.desk.desk.turn;
         for b in boards {
@@ -519,11 +518,7 @@ impl Worlds {
         }
         self.desk.apply(&DeskOp::AiShowed);
         // At once, never later: an arrival after the turn ended would begin a turn nobody ends.
-        self.desk.start_turn();
-        let now = self.now();
-        let does = AiDoes::Show(tab, Some(last.title.clone()));
-        self.desk.avatar.on(&does, &self.desk.desk, decision, now);
-        self.desk.land(&browser, decision);
+        self.arrive_now(app, &browser, &AiDoes::Show(tab, Some(last.title.clone())));
     }
 
     /// `waiting()`: Ai asked the person something.
@@ -615,6 +610,8 @@ pub struct Avatar {
     /// When its loop wants to be asked again, on the window's clock.
     due: Option<i64>,
     current: Option<AvatarTarget>,
+    /// Which of its pilot's targets that is.
+    going: u64,
     point: Option<DeskPoint>,
     since: Option<i64>,
     squash_from: Option<i64>,
@@ -643,6 +640,7 @@ impl Default for Avatar {
             woken: false,
             due: None,
             current: None,
+            going: 0,
             point: None,
             since: None,
             squash_from: None,
@@ -689,7 +687,7 @@ impl Avatar {
     }
 
     /// `ran(…)`: Ai's run ended.
-    fn ran(&mut self, label: &str, ok: Result<(), &str>, at: i64) {
+    pub fn ran(&mut self, label: &str, ok: Result<(), &str>, at: i64) {
         self.outcome = Some(avatar_status::ran(label, ok.is_ok(), ok.err().unwrap_or_default()));
         self.outcome_at = at;
     }
@@ -784,7 +782,7 @@ impl Avatar {
         let next = self.pilot.next(now, arrived).cloned();
         if let Some(t) = next {
             let there = self.point_for(&t, here);
-            if self.current.as_ref() == Some(&t) {
+            if self.current.is_some() && self.going == self.pilot.gone() {
                 if let Some(there) = there.filter(|p| self.point != Some(*p)) {
                     self.point = Some(there);
                     if t.follow {
@@ -795,6 +793,7 @@ impl Avatar {
                 }
             } else {
                 self.current = Some(t);
+                self.going = self.pilot.gone();
                 self.since = None;
                 self.point = there;
                 if let Some(there) = there {
@@ -831,8 +830,8 @@ impl Avatar {
         if self.pilot.behind() > 0 {
             return Next::After(FRAME_MS);
         }
-        let next = self.pilot.next(now, true).cloned();
-        if next == self.current {
+        self.pilot.next(now, true);
+        if self.current.is_none() || self.going == self.pilot.gone() {
             self.refresh(wall);
             Next::Asleep
         } else {

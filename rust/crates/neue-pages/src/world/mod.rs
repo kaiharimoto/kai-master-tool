@@ -688,7 +688,7 @@ impl Worlds {
     // ---- Boards ----
 
     /// `pin(shown, source, by, tab)`: a board with an id that is there takes its place; a new one a free slot.
-    pub fn pin(&mut self, app: &App, shown: &[Shown], source: Option<&str>, by: &str, tab: bool) -> Vec<Board> {
+    pub fn pin(&mut self, app: &mut App, shown: &[Shown], source: Option<&str>, by: &str, tab: bool) -> Vec<Board> {
         let Some(mut w) = self.open.clone() else { return Vec::new() };
         let mut placed: Vec<Board> = Vec::new();
         for s in shown {
@@ -734,7 +734,14 @@ impl Worlds {
     /// # Errors
     ///
     /// What its body did not say right.
-    pub fn put_board(&mut self, app: &App, asked: &Shown, kind: &str, by: &str, tab: bool) -> Result<Board, String> {
+    pub fn put_board(
+        &mut self,
+        app: &mut App,
+        asked: &Shown,
+        kind: &str,
+        by: &str,
+        tab: bool,
+    ) -> Result<Board, String> {
         if self.open.is_none() {
             return Err(NO_WORLD.to_string());
         }
