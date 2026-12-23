@@ -11,6 +11,7 @@ mod keys;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
+mod operator;
 mod pictures;
 mod place;
 mod pointer;
@@ -50,6 +51,10 @@ use crate::shown::Shown;
 const TITLE: &str = "Neue (Rust preview)";
 /// The preview's own version.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then
+/// leaves without a word (BUGS B24); an update's script starts this only once the old app has ended.
+const OTHER_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Whose scroll configuration Compose's desktop would use here, and the lines a notch AWT's wheel event says: X11's is
 /// 3 (`sun.awt.X11.XWindow`, read from the JDK's class), Windows' the system's setting, whose default is 3 (not read
@@ -99,6 +104,8 @@ struct App {
     full: FullScreen,
     /// Whether the system says nothing of the window is seen: covered whole, or the screen locked or asleep.
     covered: bool,
+    /// Claude at the person's desk; none for a scene.
+    operator: Option<operator::Operator>,
     /// The memory guard; none for a scene.
     guard: Option<Guard>,
     /// Whether the app is to end now and start again.
@@ -278,6 +285,9 @@ impl App {
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         self.host.keep_settings();
+        if let Some(operator) = &self.operator {
+            operator.close();
+        }
     }
 
     /// One of the window's events.
@@ -375,6 +385,9 @@ impl App {
         let next = if !waits && self.measure() { self.host.tick() } else { None };
         // Between two events, never inside a frame: a dialog runs the system's own loop.
         self.host.answer_asks();
+        if let Some(operator) = &mut self.operator {
+            operator.follow(&mut self.host);
+        }
         if let Some(guard) = &mut self.guard {
             self.again |= self.host.start_again(guard, &memory::read());
         }
@@ -485,6 +498,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     if own {
         reaching_out(&mut host.app, proxy);
     }
+    let operator = own.then(|| operator::begin(&mut host.app, proxy)).flatten();
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
         host.restarted(&folder);
@@ -499,6 +513,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         trace: std::env::var_os("NEUE_PREVIEW_TRACE").is_some(),
         full: FullScreen::default(),
         covered: false,
+        operator,
         guard,
         again: false,
         stands_at: None,
@@ -649,6 +664,14 @@ fn main() -> std::process::ExitCode {
         builder::Source::Own => neue_profile::DataRoot::open().ok(),
         builder::Source::Scene(_) => None,
     };
+    // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
+    // starts, as Kotlin's does (`InstanceLock.take`).
+    let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
+    if matches!(held, Some(Ok(None))) {
+        eprintln!("{TITLE}: already open");
+        system::say(TITLE, "Neue is already open. Look for its window on the taskbar or in the dock.");
+        return std::process::ExitCode::SUCCESS;
+    }
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]

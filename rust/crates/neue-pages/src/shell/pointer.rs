@@ -21,7 +21,7 @@ use crate::builder::IMMERSIVE_TOP;
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
-use crate::updates;
+use crate::{operator, updates};
 use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a scrolling box the window moves is called.
@@ -638,6 +638,7 @@ impl Shell {
             PLACE => self.held = !self.held,
             WORK => self.go(app, PageId::Settings, None),
             UPDATE => updates::open(app),
+            operator::CLAUDE => app.menu = Some(operator::menu(app, drawn.below(operator::CLAUDE))),
             PIN => {
                 app.update_settings(|s| s.rail_pinned = !s.rail_pinned);
                 self.held = false;

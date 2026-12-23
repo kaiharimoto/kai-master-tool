@@ -6,6 +6,7 @@
 //!
 //! - [`rows`]: every topic's settings, and what choosing one does.
 
+mod operator;
 mod rows;
 
 use neue_core::input::back_chain::{BackFlags, Unwind};

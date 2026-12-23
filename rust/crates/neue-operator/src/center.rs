@@ -12,7 +12,7 @@
 //! The parts that are for a later version stand where they will join: the tunnel ([`Around::want_tunnel`] says there is none),
 //! and Ai's word to Claude with the lock it holds, whose store is read with the inbox already.
 
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::thread;
 use std::time::Duration;
@@ -26,6 +26,7 @@ use neue_core::operator::operator_lock::{self, OperatorDeliveries};
 use neue_core::operator::operator_log::{self, FILE, FOLDER, LIMIT, OperatorAlive, OperatorCall, OperatorRefusal};
 use neue_core::operator::paired_measures::MeasuredDeck;
 use neue_core::stored::generated::OperatorPrefs;
+use neue_pages::operator::{AtDesk, View};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -83,25 +84,6 @@ pub fn command(port: i32, token: &str) -> String {
     operator_door::add_command(port_here(port), token).replacen("neue-desk", server::NAME, 1)
 }
 
-/// What the app shows of it, copied out ([`Center::view`]).
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct View {
-    /// `running`.
-    pub running: bool,
-    /// `problem`.
-    pub problem: Option<String>,
-    /// What the tunnel said last.
-    pub tunnel: Option<String>,
-    /// The newest calls, newest first.
-    pub calls: Vec<OperatorCall>,
-    /// When a call last came in; 0 for never.
-    pub last_at: i64,
-    /// Knocks refused since the app opened.
-    pub refused: i32,
-    /// Missed check-ins the person has not dismissed: each one's key and words.
-    pub missed: Vec<(String, String)>,
-}
-
 /// What the center stands on.
 pub struct Outside {
     /// The data folder.
@@ -139,6 +121,8 @@ pub struct Center {
     clients: Mutex<Vec<String>>,
     /// When this launch's first stamp was written; 0 before.
     launched: AtomicI64,
+    /// Whether this launch's own news was said to Claude.
+    told: AtomicBool,
     /// Which watch over the check-ins is the current one, and whether it runs.
     watch: Mutex<(u64, bool)>,
 }
@@ -221,6 +205,7 @@ impl Center {
             writing: Mutex::default(),
             clients: Mutex::default(),
             launched: AtomicI64::new(0),
+            told: AtomicBool::new(false),
             watch: Mutex::default(),
         })
     }
@@ -257,6 +242,8 @@ impl Center {
 
     /// `apply()`: the server made to match the switches, at every launch and after every change.
     pub fn apply(&self, prefs: &OperatorPrefs) {
+        // The tunnel is not in this version, so its door is shut whatever the settings say.
+        let prefs = &OperatorPrefs { port: port_here(prefs.port), door: false, ..prefs.clone() };
         *held(&self.prefs) = prefs.clone();
         if prefs.on {
             // This launch is said to be alive before the keys are read or the port opened, and the server's own stamp beside
@@ -274,8 +261,11 @@ impl Center {
             }
             self.load_calls();
         }
-        held(&self.life).apply(&OperatorPrefs { port: port_here(prefs.port), ..prefs.clone() });
+        held(&self.life).apply(prefs);
         self.shown();
+        if prefs.on && !self.told.swap(true, Ordering::SeqCst) {
+            self.tell_launch();
+        }
         self.watch_check_ins(prefs.on);
     }
 
@@ -429,7 +419,10 @@ impl Center {
         if kept != marks {
             self.write_whole(operator_digest::FILE, &kept.write());
         }
-        self.change(|view| view.missed = shown);
+        self.change(|view| {
+            view.looked = view.looked.wrapping_add(u32::from(!shown.is_empty()));
+            view.missed = shown;
+        });
     }
 
     /// The person dismissed a missed check-in.
@@ -457,6 +450,26 @@ impl Center {
         })
     }
 
+    /// `tellLaunch()`: a crash of the last week that this inbox has not told of yet. How the last update ended is told once
+    /// updating is here, and the turns that were left open once Ai's are.
+    fn tell_launch(&self) {
+        let center = self.me.clone();
+        let tells = move || {
+            let Some(center) = center.upgrade() else { return };
+            let now = (center.outside.now)();
+            let told: Vec<String> = center.letters().everything(now).into_iter().flat_map(|m| m.about).collect();
+            let mut crashes = neue_host::crash::crashes(&center.outside.root);
+            crashes.retain(|c| c.at > now - 7 * 24 * HOUR_MS && !told.contains(&format!("crash:{}", c.at)));
+            crashes.sort_by_key(|c| c.at);
+            for c in &crashes[crashes.len().saturating_sub(5)..] {
+                let headline = if kotlin::is_blank(&c.headline) { "(no headline)" } else { &c.headline };
+                let words = format!("{} on {}: {headline}. desk_crashes has it.", c.kind, c.version);
+                center.tell(operator_inbox::CRASH, &words, &[format!("crash:{}", c.at)]);
+            }
+        };
+        let _ = thread::Builder::new().name("Claude's inbox at launch".to_string()).spawn(tells);
+    }
+
     /// `tell(kind, words, about)`: said to Claude while the operator is on; off, nothing is kept, since nobody would read it.
     pub fn tell(&self, kind: &str, words: &str, about: &[String]) {
         // Kotlin takes a key out of it only as it is read.
@@ -466,6 +479,32 @@ impl Center {
         {
             self.says(&format!("Claude at your desk: {why}"));
         }
+    }
+}
+
+impl AtDesk for Center {
+    fn view(&self) -> View {
+        Center::view(self)
+    }
+
+    fn address(&self, port: i32) -> String {
+        address(port)
+    }
+
+    fn command(&self, port: i32, token: &str) -> String {
+        command(port, token)
+    }
+
+    fn token(&self) -> Option<String> {
+        self.load_token()
+    }
+
+    fn regenerate(&self) -> Result<(), String> {
+        Center::regenerate(self)
+    }
+
+    fn dismiss(&self, key: &str) {
+        Center::dismiss(self, key);
     }
 }
 

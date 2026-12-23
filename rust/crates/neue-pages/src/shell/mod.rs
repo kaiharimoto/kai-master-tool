@@ -47,6 +47,7 @@ pub use waker::Waker;
 
 use crate::builder::Form;
 use crate::desk::{Input, Outcome};
+use crate::operator;
 use crate::pages;
 use pointer::Hands;
 
@@ -314,6 +315,7 @@ impl Shell {
         };
         self.follow(app, drawn, &mut outcome);
         outcome.redraw |= notes::tick(app, time);
+        outcome.redraw |= operator::tick(app, time);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -356,7 +358,8 @@ impl Shell {
         let page = self.shown();
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
+        let claude = operator::next(app);
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu, claude].into_iter().flatten().min()
     }
 }
 

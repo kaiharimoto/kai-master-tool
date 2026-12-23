@@ -67,6 +67,7 @@ pub mod library;
 pub mod markers;
 pub mod menus;
 pub mod offline;
+pub mod operator;
 pub mod own_art;
 pub mod pages;
 pub mod panel;

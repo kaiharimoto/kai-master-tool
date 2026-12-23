@@ -18,7 +18,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 
-use super::ROW;
+use super::{ROW, operator};
 use crate::desk::Outcome;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 use crate::{backups, diagnostics, offline, start, updates};
@@ -62,11 +62,11 @@ const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"
 const SHOTS: [(&str, &str); 2] = [("picture", "Picture"), ("list", "List")];
 
 /// A setting that is on or off: what it is called, and how it is read and written.
-struct Switch {
+pub(super) struct Switch {
     /// What its two words are called, each with `on` or `off` after it, and its whole row alone.
-    name: &'static str,
-    read: fn(&App) -> bool,
-    write: fn(&mut App, bool),
+    pub(super) name: &'static str,
+    pub(super) read: fn(&App) -> bool,
+    pub(super) write: fn(&mut App, bool),
 }
 
 const TILT: Switch = Switch {
@@ -85,7 +85,7 @@ const EFFECTS: Switch = Switch {
     // The classic row's, which the app keeps beside its own settings (`onSearchEffectsChange`).
     write: |app, on| app.builder.prefs.search_effects = on,
 };
-const SWITCHES: [Switch; 3] = [TILT, MARKS, EFFECTS];
+const SWITCHES: [Switch; 4] = [TILT, MARKS, EFFECTS, operator::ON];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -169,9 +169,9 @@ pub(super) struct Listed {
 }
 
 /// One topic being drawn.
-struct Sheet<'a> {
-    kit: &'a Kit,
-    app: &'a App,
+pub(super) struct Sheet<'a> {
+    pub(super) kit: &'a Kit,
+    pub(super) app: &'a App,
     /// How wide the settings are, in pixels.
     width: i32,
     rows: Vec<Node>,
@@ -193,6 +193,7 @@ pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, ask
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
         SettingsTopic::Licences => sheet.licences(),
+        SettingsTopic::Operator if sheet.operator() => {}
         _ => sheet.absent(topic),
     }
     let missing = asked.is_some_and(|asked| !sheet.labels.iter().any(|shown| catalog::matches_row(asked, shown)));
@@ -210,7 +211,7 @@ fn percent(scale: f32) -> String {
 }
 
 impl Sheet<'_> {
-    fn px(&self, dp: f32) -> i32 {
+    pub(super) fn px(&self, dp: f32) -> i32 {
         self.kit.px(dp)
     }
 
@@ -220,7 +221,7 @@ impl Sheet<'_> {
 
     /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
     /// there is no room.
-    fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
+    pub(super) fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
         let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
         let pad = self.px((grid.unit * 2) as f32);
@@ -246,7 +247,7 @@ impl Sheet<'_> {
     }
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
-    fn not_here(&mut self, label: &'static str, help: &str) {
+    pub(super) fn not_here(&mut self, label: &'static str, help: &str) {
         let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
         self.row(label, help, None, words);
     }
@@ -262,13 +263,13 @@ impl Sheet<'_> {
     }
 
     /// A value with its choices a press away (`Choice.menu`): `name` is what a press is called, `what` what is chosen.
-    fn menu(&self, name: &str, value: &str, what: &str) -> Node {
+    pub(super) fn menu(&self, name: &str, value: &str, what: &str) -> Node {
         let press = Press::new(name).caption(format!("Choose the {what}"));
         self.kit.choice_menu(value).outside(vec![Modifier::Describes(what.to_string()), Modifier::Press(press)])
     }
 
     /// `On` and `Off`, each a press of its own (`Toggle`).
-    fn toggle(&self, switch: &Switch) -> Node {
+    pub(super) fn toggle(&self, switch: &Switch) -> Node {
         let on = (switch.read)(self.app);
         let ways =
             [(true, "On", "on", "Turn on"), (false, "Off", "off", "Turn off")].map(|(state, word, way, does)| {
@@ -280,7 +281,7 @@ impl Sheet<'_> {
     }
 
     /// An action called `name`, which cannot be pressed while `off`, for that reason.
-    fn action(&self, name: &str, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
+    pub(super) fn action(&self, name: &str, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
         let style = ActionStyle { disabled: off.is_some(), ..style };
         self.kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
     }
@@ -584,6 +585,9 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         if (switch.read)(app) != on {
             (switch.write)(app, on);
         }
+        return Outcome::done();
+    }
+    if operator::chose(app, drawn, name) {
         return Outcome::done();
     }
     if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {

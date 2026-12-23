@@ -33,7 +33,8 @@ enum Question {
     Decks(SyncSender<Vec<MeasuredDeck>>),
 }
 
-/// The window as the server asks it.
+/// The window as the server asks it. Its waker is its own: the app's is taken only while its pages are on show, and a question is
+/// answered whatever is.
 #[derive(Clone, Default)]
 pub struct Window {
     asked: Arc<Mutex<Vec<(Instant, Question)>>>,
@@ -122,6 +123,8 @@ impl Window {
 
     /// Whatever was asked, answered from `host` on the window's own thread. Whether anything was.
     pub fn answer(&self, host: &mut Host, about: &dyn Fn() -> About) -> bool {
+        // Taken before the questions are, so that one put down meanwhile wakes the window again.
+        self.waker.take();
         let asked = std::mem::take(&mut *self.asked.lock().unwrap_or_else(PoisonError::into_inner));
         let any = !asked.is_empty();
         for (until, question) in asked {
