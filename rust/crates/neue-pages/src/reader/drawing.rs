@@ -379,9 +379,14 @@ fn tile(
     let kit = look.kit;
     let sized = |node: Node, w: i32, h: i32| node.outside(vec![Modifier::Width(w), Modifier::Height(h)]);
     let faded = |node: Node, alpha: f32| if alpha < 1.0 { node.outside(vec![Modifier::Alpha(alpha)]) } else { node };
+    let size = |clip: Points| [(0, 2), (1, 3)].map(|(from, to)| kit.px((clip[to] - clip[from]) * zoom).max(0));
+    // What stands in a cut box is no bigger than the box, wherever in it it is placed: Kotlin measures it there. So of a
+    // card set face down in a guide nothing of its back is seen (`Drawing.Back`, whose cuts are each a part of its height).
+    let held = |w: i32, h: i32| mark.clip.map(size).map_or((w, h), |[wide, high]| (w.min(wide), h.min(high)));
     let (area, node, mut place, mut alpha) = match &mark.op {
         Op::Card { name, area } => {
             let (at, (w, h)) = tile_bounds(kit, points(*area), zoom);
+            let (w, h) = held(w, h);
             let node = if let Some(card) = (look.cards)(name) {
                 faces::face(kit, look.faces, slot, &card, w, h, Shown::default())
             } else {
@@ -400,7 +405,8 @@ fn tile(
         }
         Op::Back(area) => {
             let back = Node::space().with(Modifier::Draw(card_back::back(1.0)));
-            let node = sized(back, kit.px(area.w * zoom), kit.px(area.h * zoom));
+            let (w, h) = held(kit.px(area.w * zoom), kit.px(area.h * zoom));
+            let node = sized(back, w, h);
             (*area, node, (kit.px(area.x * zoom), kit.px(area.top * zoom)), mark.alpha)
         }
         _ => return ((0, 0), Node::space()),
@@ -418,7 +424,7 @@ fn tile(
     let node = faded(node, alpha);
     let Some(clip) = mark.clip else { return (place, node) };
     let corner = (kit.px(clip[0] * zoom), kit.px(clip[1] * zoom));
-    let (wide, high) = (kit.px((clip[2] - clip[0]) * zoom).max(0), kit.px((clip[3] - clip[1]) * zoom).max(0));
+    let [wide, high] = size(clip);
     let inside = Node::place(vec![(place.0 - corner.0, place.1 - corner.1)], vec![node]);
     (corner, inside.outside(vec![Modifier::Width(wide), Modifier::Height(high), Modifier::Clip]))
 }
