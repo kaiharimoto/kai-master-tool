@@ -192,7 +192,7 @@ impl Host {
             copy.as_ref().map(kept).unwrap_or_default()
         );
         let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
-        // Kotlin's names the deck and its whole path here; the log and the journal are sent, and hold none of the person's words.
+        // The log and the journal are sent, and hold none of the person's words: where the copy is, never what it is called.
         let kept = if copy.is_some() { ", unsaved deck kept in the recovered folder" } else { "" };
         let running = blockers(&self.app);
         guard.journal(RESTARTED, &format!("Restarted at {grown}{kept}"), self.shell.page().title(), running);

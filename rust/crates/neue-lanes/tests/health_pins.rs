@@ -118,7 +118,7 @@ const PINS: &[(&str, &[&str])] = &[
             r#""Neue restarted itself at $at because its memory had grown to $gb, and opened again on the deck you saved last. ""#,
             r#"" Your unsaved deck was kept as ${it.name} in the recovered folder.""#,
             r#"builder.deckName.replace(Regex("[^A-Za-z0-9 _.-]"), "").ifBlank { "deck" }"#,
-            // The deck's name and its whole path, which the port leaves out of the log and the journal on purpose.
+            // Said in the port's own words.
             r#"", unsaved deck kept as ${it.path}""#,
             r"it.kind == CrashEntry.GUARD && it.id == id && it.at >= since",
             "Note(text, lastsMs = 20_000)",
