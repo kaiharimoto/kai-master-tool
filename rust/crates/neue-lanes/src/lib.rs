@@ -21,6 +21,7 @@ use serde_json::Value;
 
 mod ai;
 mod ai_outside;
+mod ai_servers;
 mod ai_tools;
 mod coach;
 mod course;
@@ -42,6 +43,7 @@ mod duel_verbs;
 mod duel_words;
 mod effects;
 mod effects_library;
+mod eval;
 mod exam;
 mod field;
 mod field_words;
@@ -197,10 +199,19 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "web-guard", at_least: 16, answer: |i| effects::packed(ai_outside::web_guard(i)) },
     LaneRunner { name: "ai-spend", at_least: 28, answer: |i| effects::packed(ai_outside::ai_spend(i)) },
     LaneRunner { name: "ai-pictures", at_least: 9, answer: |i| effects::packed(ai_outside::ai_pictures(i)) },
-    LaneRunner { name: "ai-video", at_least: 7, answer: |i| effects::packed(ai_outside::ai_video(i)) },
+    LaneRunner { name: "ai-video", at_least: 8, answer: |i| effects::packed(ai_outside::ai_video(i)) },
     LaneRunner { name: "ai-advisor", at_least: 69, answer: |i| effects::packed(ai_outside::ai_advisor(i)) },
     LaneRunner { name: "ai-writes", at_least: 24, answer: |i| effects::packed(ai_outside::ai_writes(i)) },
-    LaneRunner { name: "field-words", at_least: 80, answer: |i| effects::packed(field_words::field_words(i)) },
+    LaneRunner { name: "field-words", at_least: 86, answer: |i| effects::packed(field_words::field_words(i)) },
+    LaneRunner { name: "ai-library", at_least: 101, answer: |i| effects::packed(ai_servers::ai_library(i)) },
+    LaneRunner { name: "ai-mcp", at_least: 23, answer: |i| effects::packed(ai_servers::ai_mcp(i)) },
+    LaneRunner { name: "ai-cli", at_least: 521, answer: |i| effects::packed(ai_servers::ai_cli(i)) },
+    LaneRunner { name: "ai-eval", at_least: 115, answer: |i| effects::packed(eval::ai_eval(i)) },
+    LaneRunner { name: "ai-eval-sets", at_least: 12, answer: |i| effects::packed(eval::ai_eval_sets(i)) },
+    LaneRunner { name: "ai-trust", at_least: 163, answer: |i| effects::packed(eval::ai_trust(i)) },
+    LaneRunner { name: "ai-trials", at_least: 67, answer: |i| effects::packed(eval::ai_trials(i)) },
+    LaneRunner { name: "ai-puzzles", at_least: 417, answer: |i| effects::packed(eval::ai_puzzles(i)) },
+    LaneRunner { name: "ai-optimize", at_least: 43, answer: |i| effects::packed(eval::ai_optimize(i)) },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },
     LaneRunner { name: "world-desk", at_least: 99, answer: |i| effects::packed(world_desk::world_desk(i)) },
     LaneRunner { name: "world-focus", at_least: 4, answer: |i| effects::packed(world_desk::world_focus(i)) },

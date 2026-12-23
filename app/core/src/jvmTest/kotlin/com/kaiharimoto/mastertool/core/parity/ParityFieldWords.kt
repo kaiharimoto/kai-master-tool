@@ -75,16 +75,17 @@ internal object ParityFieldWords {
     }
 
     private fun decks(): List<ParityCase> = buildList {
-        val index = CardIndex.build(ParityWorldPages.cards)
+        val other = CardId(900008888)
+        val index = CardIndex.build(ParityWorldPages.cards.map { if (it.name == "Pond Newt") it.copy(alternateIds = listOf(other)) else it })
         val main = index.cards.filter { !it.isExtraDeck }
         val extra = index.cards.filter { it.isExtraDeck }
         fun of(copies: Int, of: List<Int>, more: Int = 0) = of.flatMap { i -> List(copies) { main[i % main.size].id } } + List(more) { CardId(900009999) }
         val groups = DeckGroups(
             listOf(DeckGroup("s", "Starters", 0, 1), DeckGroup("h", "Hand traps", 1, 0), DeckGroup("n", "Nowhere", 2, 2)),
-            mapOf(main[0].id to "s", main[1].id to "s", main[5].id to "h", main[9].id to "h", extra[0].id to "s", main[3].id to "gone"),
+            mapOf(main[0].id to "s", main[1].id to "s", main[5].id to "h", main[9].id to "h", extra[0].id to "s", main[3].id to "gone", index.cards.first { it.name == "Pond Newt" }.id to "s"),
         )
         val sets = listOf(
-            "nothing" to Deck(), "one card" to Deck(of(1, listOf(0))), "forty" to Deck(of(3, (0..12).toList()) + main[4].id, extra.map { it.id }, of(1, (0..14).toList())), "sixty" to Deck(of(3, (0..19).toList())), "four of one" to Deck(of(4, (0..9).toList())), "plain ones" to Deck(of(20, listOf(4)) + of(20, listOf(3))), "cards unknown" to Deck(of(2, (0..18).toList(), 4)), "all one" to Deck(of(40, listOf(9))), "five" to Deck(of(1, listOf(0, 1, 2, 9, 9))),
+            "nothing" to Deck(), "one card" to Deck(of(1, listOf(0))), "forty" to Deck(of(3, (0..12).toList()) + main[4].id, extra.map { it.id }, of(1, (0..14).toList())), "sixty" to Deck(of(3, (0..19).toList())), "four of one" to Deck(of(4, (0..9).toList())), "plain ones" to Deck(of(20, listOf(4)) + of(20, listOf(3))), "another printing" to Deck(List(3) { other } + of(3, (0..11).toList())), "cards unknown" to Deck(of(2, (0..18).toList(), 4)), "all one" to Deck(of(40, listOf(9))), "five" to Deck(of(1, listOf(0, 1, 2, 9, 9))),
         )
         val rules = listOf<Pair<String, DeckRules?>>("-" to null, "tcg" to DeckRules(Format.TCG), "ocg" to DeckRules(Format.OCG), "noted" to DeckRules(Format.TCG, asOf = "2026-01-02", note = "The list of that day is not known."), "genesys" to DeckRules(Format.TCG, genesysCap = 100))
         for ((what, d) in sets) for ((r, how) in rules) for (g in if (r == "-") listOf(true, false) else listOf(true)) {

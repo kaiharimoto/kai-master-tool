@@ -108,7 +108,10 @@ fn trend(input: &Value) -> Value {
 }
 
 fn describe(input: &Value) -> Value {
-    let index = CardIndex::build(world_library::studied().to_vec());
+    let mut cards = world_library::studied().to_vec();
+    let newt = cards.iter_mut().find(|c| c.name == "Pond Newt").expect("a made-up card");
+    newt.alternate_ids = vec![CardId(900_008_888)];
+    let index = CardIndex::build(cards);
     let groups = steps(input, "groups");
     let group = |w: &Vec<&str>| DeckGroup { id: w[0].to_string(), name: w[1].to_string(), color: 0, order: int(w[2]) };
     let groups = DeckGroups {
