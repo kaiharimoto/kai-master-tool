@@ -94,6 +94,9 @@ fn a_new_duel_is_a_test_hand_of_the_builders_deck_until_something_else_is_asked(
     assert!(t.state().solo);
     let main = t.window.hands.app.builder.deck.main.len();
     assert_eq!((t.hand(0).len(), t.pile(0, PileKind::Deck).len()), (5, main - 5));
+    // The deck by its own name, and not as the dialog told it from the library's: a game is logged under it.
+    let seat = &t.duel().game.as_ref().expect("a hand").header.seats[0];
+    assert_eq!(seat.deck_name, t.window.hands.app.builder.name);
 }
 
 #[test]
@@ -171,6 +174,7 @@ fn a_duel_begun_from_a_dialog_is_drawn_again_where_its_cards_are() {
 #[test]
 fn a_phone_has_the_other_hands_and_new_duel_under_table() {
     let mut t = Table::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
+    assert!(t.window.mentions("double-tap it") && !t.window.mentions("right-click"));
     t.click("duel:test");
     let first = t.hand(0);
     t.pass(50);

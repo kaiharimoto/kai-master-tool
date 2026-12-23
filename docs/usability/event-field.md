@@ -44,7 +44,7 @@ be done at all.
 | G | "Decklist due" shows a date in the past, in grey, as its example. It reads as a real date | Slows them |
 | H | Thirteen fields at once, with a page of rules beside them. Nothing says which three matter | Slows them |
 | I | The day's checklist is worded On and Off: "Photo ID. Off." | Small |
-| J | On the phone, "the share no deck of the web stands for, and your match win against it" is cut in the middle | Small |
+| J | On the phone the rounds and the odds stand below the whole form ([the phone](phone.md)) | Slows them |
 
 ## The change
 
@@ -101,6 +101,9 @@ Left as designs:
 - Three fields first (name, date, your deck), the others under "More about the event…".
 - A round logged can be pressed to mend it. After a loss the page says what record is needed now: at 0–1 it still says
   "8-0 or better makes Top 8".
+
+**Known of decks that are only a name**, from improvement pair B's reading of the code: a `.ydkw` holds them, and sync carries them.
+The deck can reach another device before its field does, and until then that device lists it among its Decks.
 
 **For the person who knows the app:** a web made on Format still opens as the event's field, with everything in it. Nothing is
 renamed in what is stored or in a `.ydkw`. Siding now lists the event's field for a deck that is in no web, where it listed none.

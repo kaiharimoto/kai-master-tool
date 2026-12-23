@@ -3,8 +3,17 @@
 **The goal in a player's words:** "Let me play my friend, each on our own machine. Best of three, and I want to know how the
 matchup is going."
 
+**Start here.** Three faults stop two friends from practising a matchup on two devices, in 1.3.0:
+
+1. **There is no game 2.** Both leave the table, one opens it again, reads out a code and the other types it: about nine presses
+   between them (four and five), after every game. A best of three needs that twice.
+2. **Nobody can side.** Games 2 and 3 are most of a match, and here they are played with game 1's decks, unless each player
+   changes their deck in the Builder by hand and changes it back afterwards.
+3. **The finished game is not counted.** Prep said 0 games. Each player has to log every game by hand, or their chances at the
+   event never learn from it.
+
 Walked in Neue 1.3.0 for Linux by me, with two copies on one machine joined through its network, from the code to the end of
-one game. No stranger has walked it, and nobody has yet played a whole matchup at one screen.
+one game. Then one game at one screen, to its end. No stranger has walked it.
 
 | | Steps |
 | --- | --- |
@@ -26,7 +35,18 @@ It connected the first time. The code is short, can be read aloud, and is taken 
 | G | **Nobody can side** between games at such a table. Each would change their deck in the Builder by hand and change it back after | Stops a match |
 | H | **The game is not counted.** It ended with a winner and a record was kept, but Prep's Practice said 0 games. It has to be logged there by hand, as if it had been played with paper cards | Work done twice |
 | I | At a table for two devices nobody draws for the turn. At one screen the card is drawn for you. Nothing says which it is | Slows them |
+| K | **When the host leaves, the other player is not told.** Their table still says Online. They learn it from "Not connected to the table" when they next press a card | Slows them |
 | J | With B, the end reads "Player 1 conceded: Player 1 wins the duel" | Small |
+
+### At one screen
+
+It does better. When the game ends, a line says "New duel starts another; Undo takes it back", and a note says "Logged to Prep: a
+loss against …" with Undo. What was wrong:
+
+- The game was logged against "… (the builder)", the words New duel tells the open deck by. Mended in Rust, with a test.
+- **The app played the other seat without a word**, since it had been told to in an earlier duel. New duel should say who sits
+  there each time ("Who you play", [a game against the app](duel-against-the-app.md)).
+- Game 2 is New duel again, two presses. Nothing asks whether either side wants to side first, and every game is logged as game 1.
 
 ## The least change
 

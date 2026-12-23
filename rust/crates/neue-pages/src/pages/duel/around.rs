@@ -45,13 +45,13 @@ pub(super) fn empty(kit: &Kit) -> Node {
         action(kit, NEW, "Set up a duel", opens, None),
         action(kit, TEST, "Test hand", first, None),
     ];
-    parts::empty(
-        kit,
-        "No duel yet.",
+    // A finger has no right-click: a double-tap is its own.
+    let press = if kit.touch { "double-tap" } else { "right-click" };
+    let line = format!(
         "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Every card moves by \
-         hand \u{2014} drag it, right-click it, or type what you would say.",
-        Some(Node::row(0, Bias::CENTER, row).with(kit.flush_start())),
-    )
+         hand \u{2014} drag it, {press} it, or type what you would say."
+    );
+    parts::empty(kit, "No duel yet.", &line, Some(Node::row(0, Bias::CENTER, row).with(kit.flush_start())))
 }
 
 /// Everything round the table, over it, in the order it stands: each with its corner in pixels of the table's own room.

@@ -46,17 +46,25 @@ const STIR: i64 = 1_000_003;
 #[derive(Clone)]
 struct DeckChoice {
     id: Option<String>,
+    /// How the dialog says it, and what the deck is called.
     name: String,
+    called: String,
     deck: Deck,
 }
 
 /// The builder's own first, then the library's others.
 fn choices(app: &App) -> Vec<DeckChoice> {
     let b = &app.builder;
-    let first = DeckChoice { id: b.deck_id.clone(), name: format!("{} (the builder)", b.name), deck: b.deck.clone() };
+    let first = DeckChoice {
+        id: b.deck_id.clone(),
+        name: format!("{} (the builder)", b.name),
+        called: b.name.clone(),
+        deck: b.deck.clone(),
+    };
     let saved = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let rest = saved.into_iter().filter(|d| Some(&d.entry.id) != b.deck_id.as_ref()).map(|d| DeckChoice {
         id: Some(d.entry.id),
+        called: d.entry.name.clone(),
         name: d.entry.name,
         deck: d.entry.deck,
     });
@@ -252,9 +260,9 @@ impl Setup {
         let opening_roll = !solo && app.settings().duel.opening_roll;
         let across = theirs.map_or_else(
             || SeatSetup { name: them.clone(), ..SeatSetup::default() },
-            |t| seat(&them, &t.deck, t.id.clone(), &t.name),
+            |t| seat(&them, &t.deck, t.id.clone(), &t.called),
         );
-        let near = seat(&me, &mine.deck, mine.id.clone(), &mine.name);
+        let near = seat(&me, &mine.deck, mine.id.clone(), &mine.called);
         app.with(|duels: &mut Duels, app| duels.start(app, &header(vec![near, across], solo, opening_roll)));
         After::Closes
     }
@@ -293,7 +301,7 @@ impl Setup {
     /// The person's own seat at a table over the network.
     fn mine(&self) -> SeatSetup {
         let mine = &self.choices[self.seated.borrow().mine];
-        seat(&self.names[0], &mine.deck, mine.id.clone(), &mine.name)
+        seat(&self.names[0], &mine.deck, mine.id.clone(), &mine.called)
     }
 
     /// The table a code names, joined; what stops it is said over the dialog.

@@ -14,7 +14,7 @@ app and its assistant.
 | Each hand after it | 3 (`Ctrl K`, "test hand", Enter) | 3, after four ways that failed |
 | Four hands | 12 | **25** |
 | The first hand on a phone | 3, Duel being the tenth row of More… | Not tried |
-| Each hand after it on a phone | 5 (New…, the deck across, No one, Shuffle and draw, with a menu between) | Not tried |
+| Each hand after it on a phone | 4 (New…, the deck across, No one, Shuffle and draw) | Not tried |
 
 I cannot say honestly what other deck builders take: I have not counted them here. A shuffle and a new hand is one press in
 every one I know of.
