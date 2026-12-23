@@ -8,23 +8,23 @@
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
 | Reviewer A | The pages and the duel: R7.3, R7.5, R7.7, R7.9 to R7.11, R7.13 | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C | What A hands over: R7.3e (done), then the installs' branch, then the release workflow's patch for the new Android key | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | Ai, the operator, the World, sound, the app's health: R6, R7.6, R7.8, R7.12, R7.14 | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reviewer C | The installs' branch (passed, `25abfb1d5`), the release workflow's patch for the new Android key (passed, `07a8340e7`), then R7.6b, then R7.10b | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | The Kotlin app's next patches, then R7.8 | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
 | Builder | R7.9a the guide's reader (`ea90561ce`, being merged; its pictures laid beside Kotlin's), then it reads R7.8a's logic for reviewer B | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
 | Builder | R6.7a (merged), then R6.7b, reaching a model: the keys, the streamed requests and every provider of OpenAI's shape have held up (`f9cb7ca13`); Anthropic's wire and the conversation are next | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
 | Builder | R6.7b's command-line apps and the app's own MCP server | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
 | Builder | R7.7c (merged), then R7.11 zen, the foil, screen readers, the builder's last parts; then a group edited on its row | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
 | Builder | R7.3e (merged), then R7.5 the Mapper's page | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | R6.8a the operator's logic (merged), then R7.14 the app's own health | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | R7.14 the app's own health (`d3cdf0b6e`, with improve-a), then it reads R7.12 for reviewer B | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
 | Builder | R7.8a Chessy's, the face's and sounds' logic (done at `77d8b8fd`, with reviewer B), then R7.8e: both drawn, petting, the gifts and the takeover | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | R7.6b the World's desktop | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | R7.6b the World's desktop (`f955eaca`, with reviewer C), then R7.6c on the same branch | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
 | Builder | R7.13 the search pop-out, lists, sets of groups, the leaning deck (`37fcccd6`, being mended), then R7.8b Ai's panel | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
 | Builder | R7.12 hearing and sounding (being mended after its reading), then R7.7b Present's page | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
 | Builder | The duel hunt is done (B200 to B212); R7.10c, the Lounge: its browser trial works, the page is next | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
 | Bug hunter | The pages, B300 to B399 | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
 | Bug hunter | Ai's harness, B400 to B499 | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
 | Bug hunter | Android, storage and performance, B500 to B599; reads R6.7a's later commits for reviewer B | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | Pair A, the builder: Ai, crews, Claude at your desk | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| improve-a | Pair A, the builder; it reads R7.14 now, since reviews were behind | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
 | critic-a | Pair A, the critic; reads `hunt/platform`, then R6.7b as it comes, then pair B's work | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
 | improve-b | Pair B, the builder: the redesigns, the pages, the phone | `improve/b` | session_01Sk61mQ3A3ivYMow31MKxuf |
 | Usability | Practising, and an event | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
