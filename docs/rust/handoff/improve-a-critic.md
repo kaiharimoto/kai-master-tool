@@ -155,5 +155,9 @@ not in UTF-8. The lead and its session know. **97d00a98 on `improve/a` holds** (
 **`improve/filters`, round 2 on `04e162ec4`**: very good on a desk. On a phone 360 by 640 dp the list is not seen at Split or lying down, what a line opens at Pool
 falls under the box's edge, and its lines are 24 dp tall.
 
-**Under way**: `improve/phone-split` 0ed58b28e and `improve/one-opponent` 898b77b2a, both mended and read; their tests and the double-taps on the phone running. **Then**: whatever
-comes back mended; 5 and 8 when built.
+**Held up**: `improve/phone-split` on `0ed58b28e` and `improve/one-opponent` on `898b77b2a` (141 and 187 tests here).
+
+**8 has held up on `841f0834`**: on pairs of my own that its builder had not seen (`tools/improve/said_again_pairs.tsv`) it names none of 28 look-alikes, 9 of 16 repeats with a
+few words changed, and none of 4 said wholly anew. Nothing shows it to a person yet (R6.7c and the reader's page).
+
+**Next**: `filters` when mended on the phone (its third and last round); R6.7b's web reading when mended; 5 when built; the two cases of R6.8a.

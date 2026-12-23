@@ -1,0 +1,48 @@
+same	Never spend the Copper Kettle on an empty field, because it has nothing to answer.	Never spend the Copper Kettle on an empty field, because it has nothing to answer.
+same	The Salt Clock is strongest when the other player has already used their one search this turn.	The Salt Clock is strongest once the other player has already used their one search this turn.
+same	Hold back one card in your hand so that a single board wipe does not end the game.	Always hold back one card in your hand so that a single board wipe does not end your game.
+same	If you open two starters, play the one your opponent is more likely to stop first.	When you open two starters, play the one your opponent is more likely to stop first.
+same	Count the cards left in their hand before you decide to commit the second monster.	Count the cards left in their hand before you commit the second monster to the board.
+same	This deck loses to itself more often than it loses to the other player's cards.	The deck loses to itself more often than it ever loses to the other player's cards.
+same	Do not chain the Paper Comet to a search, since the card they found is still in hand.	Do not chain the Paper Comet to a search, because the card they found is still in their hand.
+same	Your side deck is for the matchups you lose, not for the ones you already win.	Remember that your side deck is for the matchups you lose, not the ones you already win.
+reworded	Never spend the Copper Kettle on an empty field, because it has nothing to answer.	With no monsters across from you, the Copper Kettle does nothing, so keep it.
+reworded	Hold back one card in your hand so that a single board wipe does not end the game.	A board wipe should never cost you everything, so leave something in reserve.
+reworded	Count the cards left in their hand before you decide to commit the second monster.	How many cards they still hold tells you whether a second monster is safe to play.
+reworded	Your side deck is for the matchups you lose, not for the ones you already win.	Fifteen cards go toward fixing bad matchups; good ones need no help.
+differs	Going first, side out two copies of the Copper Kettle for two copies of the Salt Clock.	Going second, side out two copies of the Copper Kettle for two copies of the Salt Clock.
+differs	Side out three copies of the Copper Kettle when you expect a slow and patient game.	Side out one copy of the Copper Kettle when you expect a slow and patient game.
+differs	You should chain the Paper Comet to the second summon of the turn in this matchup.	You should not chain the Paper Comet to the second summon of the turn in this matchup.
+differs	The line ends on the Glass Heron with two cards still in your hand to protect it.	The line ends on the Marsh Choir with two cards still in your hand to protect it.
+differs	A hand with one starter reaches the full board in 84% of the hands we dealt.	A hand with one starter reaches the full board in 61% of the hands we dealt.
+differs	Always attack the Glass Heron first, because its effect only works while it is face-up.	Never attack the Glass Heron first, because its effect only works while it is face-up.
+differs	If they go first, keep the Salt Clock in your opening hand at almost any cost.	If you go first, keep the Salt Clock in your opening hand at almost any cost.
+differs	Summon the Tin Orchard before the search, so that a response costs them more than you.	Summon the Tin Orchard after the search, so that a response costs them more than you.
+differs	This matchup is good for you before siding, and it is decided by who draws a starter.	This matchup is bad for you before siding, and it is decided by who draws a starter.
+differs	Banish the Paper Comet from your graveyard to take back the card you discarded earlier.	Banish the Paper Comet from their graveyard to take back the card you discarded earlier.
+differs	In the first game you can risk the longer line with only four cards in hand.	In the third game you can risk the longer line with only four cards in hand.
+differs	Activate the Marsh Choir during the Main Phase, while their backrow is still face-down.	Activate the Marsh Choir during the Battle Phase, while their backrow is still face-down.
+apart	The Copper Kettle finds any starter in the deck, which is why three copies are played.	The Copper Kettle is a poor topdeck, and late in a long game it is often set as a bluff.
+apart	Expect the Glass Heron on their first turn, and plan your opening hand around removing it.	Expect a long third game here, and plan the clock around finishing with ten minutes left.
+apart	The best time to use the Salt Clock is after the other player commits their normal summon.	The best time to stop a combo is not always the first moment at which you can.
+apart	There is no reason to rush when they have no cards left that can stop your next turn.	There is no reason to play the fourth copy of an effect that you only need once a game.
+apart	Most lists play three copies of this card, and most players side out one of them too early.	Most losses in this matchup come from the second turn, when players attack into set cards.
+apart	You win this matchup by making them answer two different threats in the same turn.	You lose this matchup by answering the first threat and having nothing for the one behind it.
+same	A trap that is never activated still did its job if it kept them from attacking.	A trap that you never activate has still done its job if it kept them from attacking.
+same	The Marsh Choir belongs in the graveyard, and every line should end with it there.	The Marsh Choir belongs in the graveyard, so every line you play should end with it there.
+same	Think about which card you would hate to see negated, and play something else before it.	Think about which card you would hate to have negated, and play something else before it.
+same	It is better to end on two disruptions you can protect than on three you cannot.	Ending on two disruptions you can protect is better than ending on three you cannot.
+same	Your opponent reads this deck as a combo deck, and that mistake wins you games.	Opponents read this deck as a combo deck, and that mistake wins you a lot of games.
+same	When the Tin Orchard leaves the field you draw a card, so do not be afraid to lose it.	You draw a card when the Tin Orchard leaves the field, so do not be afraid to lose it.
+same	Most hands lose to one well-timed interruption, so practise the lines that come after it.	Most hands lose to a single well-timed interruption, so practise the lines that come after it.
+same	The opponent will usually keep their best card for the monster with the longest text.	Your opponent usually keeps their best card for the monster with the longest text.
+differs	Discard the Salt Clock to pay for the search whenever the graveyard is still empty.	Banish the Salt Clock to pay for the search whenever the graveyard is still empty.
+differs	You can activate this effect in response to a summon, even while the field is locked.	You can activate this effect in response to a search, even while the field is locked.
+differs	The deck draws fewer cards than it seems to, and long games are where that shows.	The deck draws more cards than it seems to, and long games are where that shows.
+differs	A hand trap on the Glass Heron ends the turn, so bait it with something smaller.	A hand trap on the Glass Heron rarely ends the turn, so bait it with something smaller.
+differs	Put the Paper Comet in attack position when you expect them to clear the field.	Put the Paper Comet in defense position when you expect them to clear the field.
+differs	If the search is stopped, set everything and pass, because the next turn is yours to win.	If the search resolves, set everything and pass, because the next turn is yours to win.
+differs	The Copper Kettle is worth playing at three copies while the format stays this slow.	The Copper Kettle is worth playing at three copies unless the format stays this slow.
+differs	They need two monsters on the field before any of their traps can hurt you.	They need two monsters in the graveyard before any of their traps can hurt you.
+differs	Tribute the Tin Orchard for the Marsh Choir if the board is already safe.	Tribute the Marsh Choir for the Tin Orchard if the board is already safe.
+differs	Keep the Salt Clock face-down until the end phase, then flip it and draw a card.	Keep the Salt Clock face-up until the end phase, then flip it and draw a card.
