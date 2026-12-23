@@ -68,7 +68,8 @@ fn text<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
 /// A run of floats, twelve to a line.
 fn run_of(numbers: &str, indent: &str) -> Result<String, String> {
     let all: Vec<&str> = numbers.split(' ').map(number).collect::<Result<_, _>>()?;
-    Ok(all.chunks(12).map(|line| format!("{indent}{},\n", line.join(", "))).collect())
+    let lines: Vec<String> = all.chunks(12).map(|line| format!("{indent}{},\n", line.join(", "))).collect();
+    Ok(lines.concat())
 }
 
 /// Named fields of one shape, from its numbers in order.
