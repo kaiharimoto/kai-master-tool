@@ -43,7 +43,6 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 pub mod lexical;
 
@@ -62,20 +61,6 @@ pub const FOLDER_LINUX: &str = "neue-rs-preview";
 pub const MARKER: &str = "neue-rs-preview.json";
 
 const MARKER_TEXT: &str = "{\"what\":\"Neue (Rust preview) data folder\",\"format\":1}\n";
-
-/// The file held for as long as an app is open on the folder ([`DataRoot::hold`]). Never the Kotlin app's own, `neue.lock`.
-pub const LOCK: &str = "preview.lock";
-
-/// How long a start waits for the app before it to let the folder go (`InstanceLock.WAIT_MS`).
-pub const WAIT: Duration = Duration::from_secs(20);
-
-/// How often it asks meanwhile.
-const STEP: Duration = Duration::from_millis(200);
-
-/// The folder held by this app, until this is dropped or the process ends, however it ends.
-#[derive(Debug)]
-#[must_use = "the folder is let go when this is dropped"]
-pub struct Held(#[allow(dead_code)] Option<fs::File>); // Never read: the open file is the lock.
 
 /// A desktop system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1213,26 +1198,6 @@ impl DataRoot {
         }
         out.sort();
         Ok(out)
-    }
-
-    /// Holds the folder for this app alone (`InstanceLock.take`), waiting up to `wait` while another holds it: none only when
-    /// another still does. Two apps on one folder would each write its own decks and settings over the other's. A folder the
-    /// system will not lock is no reason not to start.
-    pub fn hold(&self, wait: Duration) -> Option<Held> {
-        let until = Instant::now() + wait;
-        let file = self
-            .inside(LOCK)
-            .ok()
-            .and_then(|path| fs::OpenOptions::new().write(true).create(true).truncate(false).open(path).ok());
-        let Some(file) = file else { return Some(Held(None)) };
-        loop {
-            match file.try_lock() {
-                Ok(()) => return Some(Held(Some(file))),
-                Err(fs::TryLockError::Error(_)) => return Some(Held(None)),
-                Err(fs::TryLockError::WouldBlock) if Instant::now() >= until => return None,
-                Err(fs::TryLockError::WouldBlock) => std::thread::sleep(STEP),
-            }
-        }
     }
 
     /// Removes a file inside the folder.
