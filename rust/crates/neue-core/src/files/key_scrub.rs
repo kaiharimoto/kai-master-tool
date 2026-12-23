@@ -38,7 +38,7 @@ type Reads = fn(Text<'_>, usize) -> Option<Match>;
 #[must_use]
 pub fn scrub(text: &str) -> String {
     let mut out: Vec<char> = text.chars().collect();
-    let patterns: [(Reads, &str, &str); 12] = [
+    let patterns: [(Reads, &str, &str); 14] = [
         (quoted, " ", ""),
         (literal, "", ""),
         (kept, "", ""),
@@ -46,6 +46,8 @@ pub fn scrub(text: &str) -> String {
         (quoted_value, "", ""),
         (single_quoted, "", ""),
         (header, " ", ""),
+        (bare_password, "", ""),
+        (bare_key, "", ""),
         (password, "", ""),
         (key, "", ""),
         (shapes, "", ""),
@@ -169,19 +171,49 @@ fn escaped_value(t: Text<'_>, at: usize) -> Option<Match> {
     Some(Match::Out { keeps, ends: pieces(keeps, |at| inner(at).or_else(|| plain(t, at)).or_else(|| escape(at)))? })
 }
 
-/// A password with no quotes, to the next space, since it may hold anything. What was left out once stays as it was said.
+/// The names that say a password.
+const PASSWORDS: [&str; 3] = ["secret", "password", "passcode"];
+/// The names that say a key, whose value is told by its length.
+const KEYS: [&str; 3] = ["key", "token", "authorization"];
+
+/// A bare value after a quoted name, a JSON number most likely: to the comma or the bracket that ends it, `shortest` or longer.
+fn bare(t: Text<'_>, at: usize, names: &[&str], shortest: usize) -> Option<Match> {
+    let closes = |end| {
+        let quote = optional(t, end, '\\');
+        matches!(t.get(quote), Some('"' | '\'')).then_some(quote + 1)
+    };
+    let keeps = value_of(t, at, names, closes)?;
+    let of_value = |c: char| !is_space(c) && !matches!(c, '"' | '\'' | '\\' | ',' | ']' | '}');
+    Some(told(t, keeps, least(t, keeps, shortest, of_value)?))
+}
+
+fn bare_password(t: Text<'_>, at: usize) -> Option<Match> {
+    bare(t, at, &PASSWORDS, 1)
+}
+
+fn bare_key(t: Text<'_>, at: usize) -> Option<Match> {
+    bare(t, at, &KEYS, 6)
+}
+
+/// A value found: left out, but for one that says there is none, and what was left out once, which stays as it was said.
+fn told(t: Text<'_>, keeps: usize, ends: usize) -> Match {
+    let nothing = ["null", "true", "false"].iter().any(|w| word(t, keeps, w) == Some(ends));
+    if nothing || word(t, keeps, "<left").is_some() { Match::Stays { ends } } else { Match::Out { keeps, ends } }
+}
+
+/// A password with no quotes, to the next space, since it may hold anything.
 fn password(t: Text<'_>, at: usize) -> Option<Match> {
-    let keeps = value_of(t, at, &["secret", "password", "passcode"], Some)?;
+    let keeps = value_of(t, at, &PASSWORDS, Some)?;
     let ends = least(t, keeps, 1, |c| !is_space(c) && !matches!(c, '"' | '\'' | '\\'))?;
-    Some(if word(t, keeps, "<left").is_some() { Match::Stays { ends } } else { Match::Out { keeps, ends } })
+    Some(told(t, keeps, ends))
 }
 
 /// A key with no quotes, by its length, since "token: 4" is none; it may stand in brackets.
 fn key(t: Text<'_>, at: usize) -> Option<Match> {
-    let from = value_of(t, at, &["key", "token", "authorization"], Some)?;
+    let from = value_of(t, at, &KEYS, Some)?;
     let of_value =
         |c: char| !is_space(c) && !matches!(c, '"' | '\'' | '\\' | '&' | ',' | ';' | '<' | '>' | ')' | ']' | '}');
-    let long = |keeps| least(t, keeps, 6, of_value).map(|ends| Match::Out { keeps, ends });
+    let long = |keeps| least(t, keeps, 6, of_value).map(|ends| told(t, keeps, ends));
     // Too short past its bracket, the bracket is the value's own first letter where it may be.
     let bracket = matches!(t.get(from), Some('<' | '[' | '(')).then(|| long(from + 1)).flatten();
     bracket.or_else(|| long(from))

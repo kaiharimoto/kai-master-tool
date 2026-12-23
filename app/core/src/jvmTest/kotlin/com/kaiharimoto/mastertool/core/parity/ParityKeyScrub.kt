@@ -44,6 +44,10 @@ internal object ParityKeyScrub {
         "key=<$MADE>", "key=[$MADE]", "token: ($MADE)", "key=(abcde", "key=[abcde", "key=<abcde", "key=((abcde", "key=((abcd", "key=<<$MADE>", "key={abcdef}", "token: 4, tokens: 1200", "key=<left out>", "key=<leftov>", "key=<leftover>",
         "password=\"" + "a\\\\".repeat(249) + "b\" n", "password=\"" + "a\\\\".repeat(250) + "b\" n", "password=\"" + "a\\\\".repeat(251) + "b\" n", "password=\"" + "\\\\".repeat(499) + "b\" n", "password=\"" + "\\\\".repeat(500) + "b\" n",
         "token\\\":\\\"" + "a\\\\\\\"".repeat(250) + "b\\\" n", "token\\\":\\\"" + "a\\\\\\\"".repeat(251) + "b\\\" n",
+        // A bare value after a quoted name, to what ends it.
+        """{"passcode":123456}""", """{"password":12345,"n":1}""", """{"token":$MADE}""", """["x",{"secret" : 7},2]""", """{\"passcode\":123456,\"n\":1}""", "{'password':12,'n':1}", "'key'=abcdef]x", """{"key":abcde}""", """{"key":abcdef}""",
+        """{"password":a&b;c)d>e,f}""", """{"password":null,"token":false}""", """{"password":true}""", """{"password":false}""", """{"password":nullable}""", """{"password":NULL}""", """{"password":nul}""", """{"token":4,"tokens":1200000}""",
+        """{"password":<left out>,"n":1}""", """{"password":<left}""", """{"key":<left out>}""", """{"key":(abcdef)}""", """{"password\\":12}""", """{"password"":12}""", """{"password":}""", "password=null", "password=false x", "password=null,1", "passcode: true",
         // A member of the keys file.
         """{"connection:c1":"$MADE"}""", """{"operator:token":"$MADE","sync:webdav":"$MADE"}""", """{\"sync:x\":\"$MADE\"}""", """{"a:b":"c"}""", """{"a:b":""}""", """{"A:b":"c"}""",
         """{"a:":"c"}""", """{":b":"c"}""", """{"a:b" : "c d\"e"}""", """{"a:b":"c""", "\"a:b\":\"c\nd\"", """{"a:b::c.d-e_f":"g"}""", """{"a:b c":"d"}""", """{"a1:b":"c"}""", """{\"a:b":"c"}""",
