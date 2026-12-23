@@ -1,0 +1,68 @@
+# The first hour: opening Neue, and a first deck
+
+What someone new meets between the first window and a deck they can take to a table, and what would mend it.
+Measured on Neue 1.3.0 for Linux, each time from an empty profile, on 23 December 2026. The raw first use is in
+[first impressions](first-impressions.md).
+
+**Who walked it.** I did, once before reading anything and again after. Then strangers: agents who were given only the
+picture of the screen, a hand to click and type with, and a goal in a player's words. What they say is evidence of where
+words mislead. It is not a count of people.
+
+## A deck from nothing, on the desktop
+
+Stranger 1, a player who has used deck websites. Twelve main deck cards, two extra, one side, a name, kept, and sent on.
+
+| Step | Actions | What happened |
+| --- | ---: | --- |
+| Past the setup | 4 | Read three steps of eleven, then pressed Later, guessing it meant "skip all this" |
+| Twelve kinds of card in | 33 | Search and right-click worked at once. One card went into the wrong deck |
+| A card out | 1 | Guessed that a right-click removes. Nothing had said so |
+| A name | 3 | Looked finished: the bar said "Auto save" and "Saved" |
+| Closed, opened, found again | 23 | The name was gone, twice. Ctrl S, pressed from habit, kept it |
+| Out to a chat | 3 | Export, Text list |
+
+About 67 actions, 23 of them on the lost name.
+
+## Where someone gets stuck
+
+**Stops** means they give up or lose work. **Slows** means they go the wrong way first. **Puzzles** means they carry on
+without understanding.
+
+| # | Where | How bad | The least that mends it |
+| --- | --- | --- | --- |
+| 1 | A new name is not saved, and the bar says "Saved" | Stops | A rename counts as a change to the deck |
+| 2 | A copied code cannot be brought in on the desktop. Import opens a file window, Ctrl V does nothing, and in the search it finds "No matches" | Stops | Import offers "Paste a code or list"; Ctrl V does the same |
+| 3 | The app closed itself during setup, once in five first launches | Stops | A settings write waits for the card pool, and a failed one is tried again |
+| 4 | Eleven setup steps, eight of them about things not yet met | Slows | Three steps for someone new; the rest stay in Settings |
+| 5 | The three empty decks have no names, and two have the same words | Slows | Each empty deck says which it is |
+| 6 | The list of decks is behind the word "Builder" | Slows | Not settled: see "Left for later" |
+| 7 | On a phone, Import and New deck are about twenty rows down More, under Ai's test scores | Slows | The deck's own rows come first |
+| 8 | In a 1500 px window, "Card art 2%" pushes Import and Export into More. At 1440 px they are in the bar | Slows | What is being fetched gives up its room first |
+| 9 | "1 issue" on a deck with no cards | Puzzles | "Needs 40 cards", counting down |
+| 10 | The setup's steps look like a list to press, and are not. Enter does nothing. Next moves on every step | Slows | Pressing a step goes to it, Enter goes on, Next stays in one place |
+| 11 | "Paper or ink" in the setup, "Light, Dark, Material" in Settings, "Dark" in the index | Puzzles | Light and Dark everywhere |
+| 12 | After Enter adds a card, the panel still shows the one before, with its "3 of 3" | Slows | The panel follows the card just added |
+| 13 | "Ex" and "Si" over the deck; "/", "Text" and "Side" by the search | Puzzles | Not settled |
+| 14 | A percentage at the top right with nothing beside it | Puzzles | "Card art 12%", or nothing |
+| 15 | 2 GB of pictures begins to download five steps before the setup asks | Puzzles | Ask first, or say that it has begun |
+| 16 | The window opens past the edge of a 1440 px screen | Slows | Open no larger than the screen |
+| 17 | The setup names a file, `docs/LOUNGE.md`, that a person does not have | Puzzles | Point to Settings |
+| 18 | On a phone, the split view shows half of one row of cards under six rows of words | Slows | Not settled |
+| 19 | No way to rename a deck from the list of decks | Slows | Rename in the row's menu |
+
+Rows 1 and 3 are faults, not designs. Their steps are in the [handoff note](../rust/handoff/usability-first-deck.md).
+
+## What already works, and must not be lost
+
+- The cards are there within seconds of the first launch, and the search puts the meant card first.
+- One right-click adds, one removes, and every removal offers Undo.
+- A forbidden card is refused in a plain sentence.
+- An Extra Deck monster finds its own deck.
+- Cards are kept without anyone asking.
+
+## Beside other deck builders
+
+From memory of the well-known websites and simulators, not measured, so no counts are given: most open straight on the
+search and an empty deck with no setup, most name the three decks on screen, and the ones that write a `ydke://` code
+also read one. On each of these points Neue asks more of someone new. I know of none that beats its search, its refusals or
+its undo.
