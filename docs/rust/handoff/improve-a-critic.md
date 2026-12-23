@@ -160,4 +160,9 @@ falls under the box's edge, and its lines are 24 dp tall.
 **8 has held up on `841f0834`**: on pairs of my own that its builder had not seen (`tools/improve/said_again_pairs.tsv`) it names none of 28 look-alikes, 9 of 16 repeats with a
 few words changed, and none of 4 said wholly anew. Nothing shows it to a person yet (R6.7c and the reader's page).
 
-**Next**: `filters` when mended on the phone (its third and last round); R6.7b's web reading when mended; 5 when built; the two cases of R6.8a.
+**`improve/filters` has held up on `6815884d`**, its third round: on a phone the filters have the pool, 48 dp a line. A wish: a way back to the cards that says so.
+
+**`improve/your-decks`, round 1 on `cce8cf58`**: right in design. Asked: New deck with Auto save off, or when the save fails, and then another deck, loses the edit with nothing
+asked and nothing to undo. No second round once that is mended with a test.
+
+**Next**: R6.7b's web reading when mended (a page over 8 MB, one not in UTF-8); 5 when built; the two cases of R6.8a; whatever the lead sends to be read.
