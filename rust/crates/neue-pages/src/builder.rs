@@ -1400,7 +1400,18 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
     let room = width - px(across) - px(end);
     // A deck card held over the pool leaves the deck if it is let go.
     let over = state.carry.as_ref().is_some_and(|c| c.from.is_some() && c.hover.is_some_and(|h| h.section.is_none()));
-    let count = if over { kit.label("Let go to remove", false) } else { kit.label(&meta, true) };
+    let count = if over {
+        kit.label("Let go to remove", false)
+    } else if state.form == (Form::Phone { tall: true }) && state.filters_shown() && !state.results().0.is_empty() {
+        // No card is in sight while a phone's filters are out, so how many are left is the way to them. Lying down there is
+        // room for none of them either way.
+        let n = state.results().0.len();
+        let words = format!("Show {n} card{}", if n == 1 { "" } else { "s" });
+        let kit = kit.clone().for_touch(true);
+        kit.action(&words, ActionStyle::default()).pressing(Press::new(FOUND)).outside(vec![kit.flush_start()])
+    } else {
+        kit.label(&meta, true)
+    };
     let mut lists = vec![
         lists::row(kit, state, room),
         Node::row(
@@ -1923,6 +1934,8 @@ const ASKED: &str = "deck:asked";
 /// The pool's own words to press: its filters out or in, the search pop-out, the pool put away, its search reading the
 /// cards' text, and what is added going to the Side Deck.
 pub const FILTERS: &str = "pool:filters";
+/// How many cards a phone's filters leave, pressed to see them.
+pub const FOUND: &str = "pool:found";
 /// The search pop-out.
 pub const ADVANCED: &str = "pool:advanced";
 /// The pool put away.

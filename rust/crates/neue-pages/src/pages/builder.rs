@@ -330,7 +330,7 @@ const STUDIO: &str = "Search";
 fn pool(app: &mut App, name: &str) -> bool {
     let prefs = &mut app.builder.prefs;
     match name {
-        builder::FILTERS => app.builder.turn_filters(),
+        builder::FILTERS | builder::FOUND => app.builder.turn_filters(),
         builder::ADVANCED => studio::open(app, None),
         builder::HIDE => prefs.pool_visible = false,
         builder::TEXT => prefs.search_effects = !prefs.search_effects,

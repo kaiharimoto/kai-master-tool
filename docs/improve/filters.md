@@ -67,8 +67,9 @@ what is on is read at a glance. With none open the index is 328 px tall where th
 
 ![On the smallest phone: at Split, the filters pressed, a line opened; and lying down](pictures/filters-phone.png)
 
-Lying down the box holds two lines and scrolls, since the search and its words have the rest. No card is seen while a phone's filters are out:
-how many are left is said over them, and `Filters` pressed again shows them.
+Upright no card is seen while the filters are out: `Show 13 cards` stands over them, and pressed shows those that are left, as `Filters`
+pressed again does. Lying down the box holds two lines and scrolls, since the search and its words have the rest. No card fits there with
+them folded either, which is the page's to mend and not the filters'.
 
 Left: nothing says that the list goes on under the box; "Legal and new" is an odd pair, though "Legal" was found by it at once; and it does
 not say which list or day it goes by, which the rules' own place does.

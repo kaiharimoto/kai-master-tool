@@ -717,3 +717,28 @@ fn a_phone_s_filters_have_the_pool_and_show_what_a_line_pressed_offers() {
         }
     }
 }
+
+/// The critic's: after Spell on a phone no card was in sight, and only a small figure said that there were any.
+#[test]
+fn how_many_a_phone_s_filters_leave_is_pressed_to_see_them() {
+    let mut w = over((Form::Phone { tall: true }, (1080, 1920), 3.0));
+    assert!(!w.has("pool:found"));
+    w.tap("pool:filters");
+    w.tap("pool:filter:card:1");
+    let left = pool(&w).len();
+    assert!(left > 1 && w.says(&format!("Show {left} cards")), "{:?}", w.said());
+    let at = w.hands.page.press_at("pool:found").expect("there");
+    assert!(at[3] - at[1] >= 48.0 * 3.0 - 1.0);
+    w.tap("pool:found");
+    assert!(!w.has("pool:filter:card:1") && !w.has("pool:found") && !w.hands.page.targets("card:pool:").is_empty());
+    assert_eq!(pool(&w).len(), left, "and they are still asked of");
+    // None left is nothing to show.
+    w.tap("pool:filters");
+    w.hands.app.builder.set_filter(CardFilter { levels: vec![4], ..(*w.hands.app.builder.filter).clone() });
+    w.settled();
+    assert!(pool(&w).is_empty() && !w.has("pool:found"));
+    // At a desk the cards are beside them.
+    let mut w = over(DESK);
+    w.click("pool:filters");
+    assert!(!w.has("pool:found"));
+}
