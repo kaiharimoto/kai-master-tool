@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# The new key taken the way a person takes it: the released app, unchanged, sees an update, fetches it and hands it to
+# Android (docs/release/android-key.md). On this one emulator GitHub's names lead to update-server.py, whose certificate the
+# emulator is made to trust for the run.
+#
+#   rehearse-update.sh <folder with today.apk, 2-rotated.apk, names.sed> <version of the rotated one>
+set -uo pipefail
+DIR="$1"; VERSION="$2"; HERE="$(cd "$(dirname "$0")" && pwd)"; APP=com.kaiharimoto.mastertool
+DB=/data/data/$APP/databases/kai_master_tool.db; SAID="$DIR/said-update.txt"; SHOTS="$DIR/update"; mkdir -p "$SHOTS"
+say() { echo "$*" | tee -a "$SAID"; }
+sql() { adb shell "sqlite3 $DB \"$1\"" 2>&1 | tr -d '\r'; }
+code() { adb shell dumpsys package $APP | tr -d '\r' | grep -m1 -oE 'versionCode=[0-9]+'; }
+shot() { adb exec-out screencap -p > "$SHOTS/$1.png"; }
+fail() { say "FAILED: $1"; shot failed; adb shell cat /sdcard/ui.xml > "$SHOTS/failed.xml"; adb logcat -d | tail -400 > "$SHOTS/logcat.txt"; exit 1; }
+tap() { # <what its words or id match> <what it is>: pressed once it is on the screen
+  local at
+  for _ in $(seq 1 40); do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    at="$(adb shell cat /sdcard/ui.xml | python3 -c '
+import re, sys, xml.etree.ElementTree as E
+try: root = E.fromstring(sys.stdin.read())
+except E.ParseError: sys.exit()
+for n in root.iter("node"):
+    if any(re.fullmatch(sys.argv[1], n.get(k) or "") for k in ("text", "content-desc", "resource-id")):
+        a = list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
+        if a[2] > a[0] and a[3] > a[1]: print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
+' "$1")"
+    if [ -n "$at" ]; then shot "$2"; say "   pressed: $2"; adb shell input tap $at; return 0; fi
+    sleep 3
+  done
+  fail "$2 never came"
+}
+
+adb root > /dev/null; adb wait-for-device; sleep 3
+say "Android $(adb shell getprop ro.build.version.release | tr -d '\r'), by the app's own updater"
+
+# A certificate for GitHub's names, made here and trusted by this emulator alone.
+W="$(mktemp -d)"
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$W/ca.key" -out "$W/ca.pem" -days 2 -subj "/CN=Rehearsal" 2> /dev/null
+openssl req -newkey rsa:2048 -nodes -keyout "$W/leaf.key" -out "$W/leaf.csr" -subj "/CN=github.com" 2> /dev/null
+printf 'subjectAltName=DNS:github.com,DNS:api.github.com\n' > "$W/ext"
+openssl x509 -req -in "$W/leaf.csr" -CA "$W/ca.pem" -CAkey "$W/ca.key" -CAcreateserial -days 2 -extfile "$W/ext" -out "$W/leaf.pem" 2> /dev/null
+cat "$W/leaf.pem" "$W/leaf.key" > "$W/both.pem"
+sudo python3 "$HERE/update-server.py" "$DIR/2-rotated.apk" "$VERSION" "$W/both.pem" > "$DIR/server.txt" 2>&1 &
+HASH="$(openssl x509 -subject_hash_old -noout -in "$W/ca.pem")"
+adb push "$W/ca.pem" /data/local/tmp/$HASH.0 > /dev/null
+adb shell "printf '127.0.0.1 localhost\n10.0.2.2 github.com\n10.0.2.2 api.github.com\n' > /data/local/tmp/hosts
+  mkdir -p /data/local/tmp/certs && cp /system/etc/security/cacerts/* /data/local/tmp/certs/ && cp /data/local/tmp/$HASH.0 /data/local/tmp/certs/
+  mount -t tmpfs tmpfs /system/etc/security/cacerts && cp /data/local/tmp/certs/* /system/etc/security/cacerts/
+  chown root:root /system/etc/security/cacerts/* && chmod 644 /system/etc/security/cacerts/* /data/local/tmp/hosts
+  chcon u:object_r:system_file:s0 /system/etc/security/cacerts/* /data/local/tmp/hosts
+  mount -o bind /data/local/tmp/hosts /system/etc/hosts"
+
+adb install -r "$DIR/today.apk" | grep -q Success || fail "today's app would not install"
+adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
+adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; adb shell am force-stop $APP
+sql "insert into deckEntity(id, name, main, createdAtEpochMs, updatedAtEpochMs) values ('rehearsal', 'Rehearsal deck', '900000001,900000001,900000002', 1, 1)"
+# As someone who has been through the setup already.
+sql "insert or replace into preferenceEntity(prefKey, prefValue) values ('neue.ui', '{\\\"start\\\":{\\\"seen\\\":\\\"999.0.0\\\"}}')"
+OWNER="$(adb shell stat -c %u:%g /data/data/$APP | tr -d '\r')"; adb shell "chown -R $OWNER /data/data/$APP/databases; restorecon -R /data/data/$APP/databases"
+say "Today's released app: $(code)"
+adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+tap 'Update( .*)?' "1-update"
+tap 'Download' "2-download"
+tap 'android:id/button1' "3-androids-own-install"
+for _ in $(seq 1 30); do [ "$(code)" = versionCode=119902 ] && break; sleep 3; done
+[ "$(code)" = versionCode=119902 ] || fail "the update did not go in: $(code)"
+say "After it: $(code)"
+say "   certificate: $(adb shell dumpsys package $APP | tr -d '\r' | grep -m1 'signatures=PackageSignatures' | sed -f "$DIR/names.sed" | sed -E 's/^ *signatures=PackageSignatures\{[^ ]* //; s/\}$//')"
+adb shell am force-stop $APP; adb logcat -b crash -c
+adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; shot 4-after
+[ -n "$(adb shell pidof $APP | tr -d '\r')" ] || fail "it does not open"
+say "   it opens"; adb shell am force-stop $APP
+KEPT="$(sql "select name || ' ' || main from deckEntity where id = 'rehearsal'")"
+[ "$KEPT" = "Rehearsal deck 900000001,900000001,900000002" ] || fail "the deck is not there: $KEPT"
+say "   the deck is there"

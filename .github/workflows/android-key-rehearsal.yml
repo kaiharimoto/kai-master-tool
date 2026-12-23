@@ -11,6 +11,8 @@ on:
       - '.github/workflows/android-key-rehearsal.yml'
       - 'tools/android/sign-rotated.sh'
       - 'tools/android/rehearse-rotation.sh'
+      - 'tools/android/rehearse-update.sh'
+      - 'tools/android/update-server.py'
   workflow_dispatch:
 
 permissions:
@@ -91,6 +93,10 @@ jobs:
           - { api: 26, target: google_apis, arch: x86 }
           - { api: 28, target: google_apis, arch: x86_64 }
           - { api: 29, target: google_apis, arch: x86_64 }
+          - { api: 30, target: google_apis, arch: x86_64 }
+          - { api: 31, target: google_apis, arch: x86_64 }
+          - { api: 34, target: google_apis, arch: x86_64 }
+          - { api: 36, target: google_apis, arch: x86_64 }
           - { api: 33, target: google_apis, arch: x86_64 }
           - { api: 35, target: google_apis, arch: x86_64 }
     steps:
@@ -127,4 +133,48 @@ jobs:
           path: |
             walk/said-*.txt
             walk/screen-*.png
+          if-no-files-found: warn
+
+  update:
+    name: By the app's own updater
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rehearsal-apks
+          path: walk
+      - name: Fetch the app people have today
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | xargs curl -fsSL -o walk/today.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Walk it
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          disable-animations: true
+          script: tools/android/rehearse-update.sh walk 1.99.2
+      - name: Say it on the run's page
+        if: always()
+        run: |
+          { echo '```'; cat walk/said-update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: said-update
+          path: |
+            walk/said-update.txt
+            walk/server.txt
+            walk/update/
           if-no-files-found: warn
