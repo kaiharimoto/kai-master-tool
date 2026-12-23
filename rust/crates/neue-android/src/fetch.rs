@@ -10,11 +10,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use neue_core::data::pool_sync::{self, PoolProgress, PoolVersion};
+use neue_core::data::pool_sync::{self, PoolCheck, PoolProgress, PoolVersion};
 use neue_core::model::card::Card;
 use neue_host::kept::kept_as;
 use neue_host::pool::{Ended, Steps};
 use neue_pages::faces;
+use neue_pages::offline::Job;
 use neue_profile::DataRoot;
 use neue_store::pool::PoolSource;
 use skia_safe::Image;
@@ -36,6 +37,10 @@ pub enum Found {
     Step(PoolProgress),
     /// The pool's update in the preview's folder is over, and how.
     Pool(Ended),
+    /// What asking after the pool said; none where the pool here could not be read.
+    Checked(Option<PoolCheck>),
+    /// The person asked for this in Settings.
+    Asked(Job),
 }
 
 static FOUND: Mutex<Vec<Found>> = Mutex::new(Vec::new());
@@ -44,7 +49,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn tell(found: Found) {
+/// The app's thread told of `found`, and woken.
+pub fn tell(found: Found) {
     lock(&FOUND).push(found);
     platform::wake();
 }
@@ -102,10 +108,23 @@ pub fn start_pool(root: Arc<DataRoot>, force: bool) {
             pool_sync::DEFAULT_MAX_AGE_MS,
             &mut on_progress,
         );
-        tell(Found::Pool(Ended::of(result, force)));
+        tell(Found::Pool(Ended::of(result, force, now())));
     });
     if let Err(why) = spawned {
-        say(NET, &format!("the pool's thread did not start: {why}"));
+        tell(Found::Pool(Ended::failed(format!("the pool's thread did not start: {why}"))));
+    }
+}
+
+/// Whether the pool in `root` is current, asked on a thread of its own.
+pub fn check_pool(root: Arc<DataRoot>) {
+    let ask = move || {
+        let connection = neue_store::open(&root).ok()?;
+        neue_store::pool::check(&connection, &Ygoprodeck, now()).ok()
+    };
+    let spawned = thread::Builder::new().name("pool check".to_string()).spawn(move || tell(Found::Checked(ask())));
+    if let Err(why) = spawned {
+        say(NET, &format!("the check's thread did not start: {why}"));
+        tell(Found::Checked(None));
     }
 }
 

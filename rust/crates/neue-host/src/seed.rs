@@ -19,6 +19,9 @@ pub const DECK_ID: &str = "made-up-scene";
 /// The pool record's version for the scene's pool: no YGOPRODeck version was asked for it.
 pub const VERSION: &str = "made-up-scene";
 
+/// The version setup was last seen at, for the scene: later than any there will be.
+const SEEN: &str = "9999.0.0";
+
 /// What a seed put into the store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seeded {
@@ -41,6 +44,10 @@ pub fn seed(root: &DataRoot, folder: &Path, now: i64) -> Result<Seeded, String> 
     neue_store::cards::replace_all(&mut connection, &cards, now).map_err(|why| why.to_string())?;
     let record = PoolRecord { version: Some(VERSION.to_string()), bytes: pool.len() as i64, misc: true };
     neue_store::prefs::save_pool_record(&connection, &record).map_err(|why| format!("{why:?}"))?;
+    // The scene is not somebody new: setup would stand over the page it is for.
+    let mut settings = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
+    settings.start.seen = SEEN.to_string();
+    neue_store::prefs::save_neue_ui(&connection, &settings).map_err(|why| format!("{why:?}"))?;
     neue_store::decks::save(
         &connection,
         DECK_ID,

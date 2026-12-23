@@ -37,6 +37,8 @@ arboard = { version = "3.7.0", default-features = false, features = ["image-data
 # How far this computer's clock is ahead of UTC, by the system's own rules for its place: a zone's table is the system's to
 # keep, and reading it needs what this workspace's own code may not write. Nothing else of it is used.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# What this computer is called, for the copies it keeps: the library winit's own X11 side asks already.
+gethostname = "1"
 
 # The menu bar at the top of a Mac's screen (`src/menu.rs`), by the menus' own library beside winit's.
 [target.'cfg(target_os = "macos")'.dependencies]

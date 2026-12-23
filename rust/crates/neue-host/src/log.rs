@@ -30,7 +30,7 @@ fn now() -> i64 {
 }
 
 /// `yyyy-MM-dd HH:mm:ss` for `ms`, in UTC.
-fn stamp(ms: i64) -> String {
+pub(crate) fn stamp(ms: i64) -> String {
     let seconds = ms.div_euclid(1_000);
     let (days, rest) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
     let (year, month, day) = civil(days);

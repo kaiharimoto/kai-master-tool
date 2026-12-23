@@ -1136,6 +1136,7 @@ version = "0.0.0"
 dependencies = [
  "arboard",
  "chrono",
+ "gethostname",
  "muda",
  "neue-core",
  "neue-host",

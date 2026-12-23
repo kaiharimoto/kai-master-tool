@@ -150,7 +150,8 @@ mod tests {
         let items: Vec<&Item> = menus.iter().flat_map(|(_, items)| items).collect();
         assert!(items.iter().all(|item| !DeskAction::AI.contains(&item.action)), "nothing of Ai's");
         let of = |action| items.iter().find(|item| item.action == action).expect("an item");
-        assert_eq!(of(DeskAction::Undo).accelerator.as_deref(), Some("Cmd+KeyZ"));
+        assert_eq!(of(DeskAction::Undo).accelerator, None, "a field has an undo of its own");
+        assert_eq!(of(DeskAction::Save).accelerator.as_deref(), Some("Cmd+KeyS"));
         assert_eq!(of(DeskAction::GoBuilder).accelerator.as_deref(), Some("Cmd+Digit1"));
         assert_eq!(of(DeskAction::Palette).accelerator.as_deref(), Some("Cmd+KeyK"));
         assert!(of(DeskAction::Undo).label == "Undo" && of(DeskAction::Redo).ruled && !of(DeskAction::Undo).ruled);

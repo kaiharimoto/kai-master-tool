@@ -8,14 +8,17 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.content.res.AssetManager;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
@@ -81,6 +84,7 @@ public final class NeueActivity extends GameActivity {
     static final int PIN = 8;
     static final int TILT = 9;
     static final int SCREEN = 10;
+    static final int BROWSE = 11;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -149,6 +153,7 @@ public final class NeueActivity extends GameActivity {
         // settings are read (MainActivity).
         turn(Rust.firstWay(getResources().getConfiguration().smallestScreenWidthDp));
         Rust.pinnable(canPin());
+        Rust.device(getResources().getConfiguration().fontScale, name());
         tilt = new Tilt(this);
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
@@ -208,6 +213,30 @@ public final class NeueActivity extends GameActivity {
         if (uri != null) {
             Say.line(ASK, "a file handed over by another app (" + intent.getAction() + ")");
             off(() -> document(uri, HANDED));
+        }
+    }
+
+    /** What the device is called ({@code SyncPlatform.deviceName}): its own name, or its maker's for it. */
+    private String name() {
+        String named = null;
+        try {
+            named = Settings.Global.getString(getContentResolver(), "device_name");
+        } catch (RuntimeException e) {
+            Say.line(ASK, "the device's name was not read: " + e);
+        }
+        if (named != null && !named.trim().isEmpty()) {
+            return named;
+        }
+        String maker = Build.MANUFACTURER;
+        return (maker.isEmpty() ? maker : Character.toTitleCase(maker.charAt(0)) + maker.substring(1)) + " " + Build.MODEL;
+    }
+
+    /** The system's own text size may be another: the activity is not made again for it (the manifest's configChanges). */
+    @Override
+    public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        if (tilt != null) {
+            Rust.device(now.fontScale, name());
         }
     }
 
@@ -393,6 +422,9 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case SCREEN:
                         screen(first);
+                        break;
+                    case BROWSE:
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(first)));
                         break;
                     default:
                         Log.w(ASK, "no ask " + what);

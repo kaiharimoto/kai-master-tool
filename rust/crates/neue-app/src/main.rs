@@ -8,6 +8,7 @@
 
 mod crashes;
 mod keys;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
 mod pictures;
 mod place;
@@ -326,11 +327,13 @@ impl App {
     /// Every event there was has been heard.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.keep_place();
-        // Asleep until something happens, but for a press held for a hold, a note that is to go or a save that is owed.
-        let next = if self.measure() { self.host.tick() } else { None };
+        self.follow_full_screen();
+        let waits = self.shown.as_ref().is_some_and(|shown| self.full.waits(size_of(shown), Instant::now()));
+        // Asleep until something happens, but for a press held for a hold, a note that is to go or a save that is owed; and
+        // nothing is laid out while the window is to have another size at any moment.
+        let next = if !waits && self.measure() { self.host.tick() } else { None };
         // Between two events, never inside a frame: a dialog runs the system's own loop.
         self.host.answer_asks();
-        self.follow_full_screen();
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
         self.ask_frame();
@@ -413,6 +416,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     })));
     host.app.version = VERSION.to_string();
     host.app.zone = zone::ahead;
+    host.app.device = system::device_name();
     let waking = std::sync::Mutex::new(proxy.clone());
     host.app.waker.bind(move || {
         // The window may have closed; then there is no one to wake.

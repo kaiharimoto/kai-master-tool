@@ -85,6 +85,13 @@ fn opener(what: &str) -> (&'static str, Vec<&str>) {
     }
 }
 
+/// What this computer is called (`SyncPlatform.deviceName`).
+pub fn device_name() -> String {
+    let named = gethostname::gethostname().to_string_lossy().into_owned();
+    let named = named.strip_suffix(".local").unwrap_or(&named);
+    if neue_core::kotlin::is_blank(named) { "This computer".to_string() } else { named.to_string() }
+}
+
 /// What the file at `path` holds, or why it is not read: one of more than `most` bytes is not.
 pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, String> {
     let file = std::fs::metadata(path).map_err(|why| why.to_string())?;
@@ -167,6 +174,12 @@ mod tests {
         assert!(read(&here.join("Cargo.toml"), most).is_ok_and(|bytes| bytes.starts_with(b"[package]")));
         assert_eq!(read(&here.join("Cargo.toml"), 3), Err("it is too large".into()));
         assert!(Opens::Backup.most() > most, "a backup holds every picture there is");
+    }
+
+    #[test]
+    fn this_computer_has_a_name() {
+        let name = device_name();
+        assert!(!name.is_empty() && !name.ends_with(".local"));
     }
 
     #[test]
