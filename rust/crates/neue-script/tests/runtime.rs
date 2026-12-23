@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::{dated, host, library};
+use neue_core::json;
 use neue_core::world::world::BoardKind;
 use neue_core::world::world_api::{Limits as Door, WorldApi};
 use neue_script::{Ears, Limits, Ran, Script, run};
@@ -430,4 +431,29 @@ fn a_run_whose_app_fails_is_said() {
     // As with any other error, a script may go on without the answer.
     let r = go("try { ygo.decks(); } catch (e) { print('caught'); } ygo.comb(5, 2)");
     assert_eq!((value(&r), r.out.as_str()), ("10", "caught\n"));
+}
+
+/// A value read as data: one thing in two places is two, and there are so many parts of it at the most.
+#[test]
+fn data_is_read_a_part_at_a_time_and_only_so_many() {
+    let read = |code: &str| {
+        let ran =
+            run(Limits::default(), Script { code, name: "test.js", data: true }, &host(library()), &Ears::default());
+        ran.data.map(|e| json::to_text(&e)).ok_or(ran.err)
+    };
+    let twice = read("var a = { n: 1 }; ({ l: [a, a], m: a, k: [[1], [2]] })");
+    assert_eq!(twice.as_deref(), Ok(r#"{"l":[{"n":1},{"n":1}],"m":{"n":1},"k":[[1],[2]]}"#));
+    let many = |n: i32| read(&format!("var l = []; for (var i = 0; i < {n}; i++) l.push(0); ({{ l: l }})"));
+    // The object and its list are two of them.
+    assert_eq!(many(49_998).map(|text| text.len()), Ok(5 + 1 + 2 * 49_998 + 1));
+    assert!(many(49_999).expect_err("one more").contains("The value holds more than 50k parts."));
+    assert!(many(50_000).expect_err("by its parts").contains("more than 50k parts"));
+    assert!(many(50_001).expect_err("by its length").contains("An array of 50001 at l."));
+    let round = read("var a = {}; a.b = [a]; a").expect_err("it never ends");
+    assert!(round.contains("A cycle at b[0]: the value refers back to itself."), "{round}");
+    let kinds = [("new Proxy({}, {})", "Proxy"), ("Promise.resolve(1)", "Promise"), ("Symbol('x')", "Symbol")];
+    for (made, kind) in kinds {
+        let why = read(&format!("({{ a: [1, {made}] }})")).expect_err("no data");
+        assert!(why.contains(&format!("{kind} at a[1]")), "{why}");
+    }
 }
