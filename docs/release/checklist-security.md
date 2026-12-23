@@ -30,9 +30,23 @@ repository's releases.
 | A new app id and key | No. People move by a backup | Cleanest, and the most work for them |
 | Leave it | Yes | Only for a private app |
 
-Do it **before** the public release: until a tablet has the new key, the old one still works on it. The new key belongs in
-a protected GitHub environment with an offline copy, never in the repository. The release workflow's check of the
-certificate changes with it. Try it on an emulator first.
+**In this order**, agreed with the session for installers on 23 December 2026:
+
+1. Make the new key. It goes in a protected GitHub environment, with a copy kept offline, never in the repository.
+2. **Rotate in a Kotlin release of its own**, tried on the emulator, before the public release and well before 2.0.0. From then
+   on every APK, one that goes back to the Kotlin app included, needs the new key and its proof. The two places that check the
+   certificate (`release.yml` and the installers' trial) change with it.
+3. **Register the package name with Google, with both keys**, before the public release.
+
+**Why register.** By [Google's pages](https://developer.android.com/developer-verification), read on that day, apps from the
+taking-part stores in Brazil, Indonesia, Singapore and Thailand must come from a verified developer since 30 September 2026,
+and the rest of the world follows in 2027. An app from a website is not touched yet; later its user must first allow such
+apps, with a day's wait. The lead has a note for kai on
+when. A full account is
+25 USD, once. The free one covers 20 or 50 devices (Google's pages disagree) and is not enough.
+
+**What stays open.** Android 8 goes on taking the old key. No page we could read says whether a rotated key is accepted for a
+registered name; several keys for one name are.
 
 ## 2. What leaves the computer
 
@@ -74,7 +88,7 @@ This was written by a program, **not a lawyer**. Rows marked § are for one.
 
 | | What | State | Recommended |
 | --- | --- | --- | --- |
-| K1 | The old Google project | Not tested | kai deletes the project if nothing uses it, or checks its rules and turns anonymous sign-in off |
+| K1 | The old Google project | kai says the old tool "is not used at all" | kai deletes the project. The lead has the steps |
 | K2 § | **Card pictures, names and texts belong to Konami and others.** The app fetches them, and the repository holds real ones in `docs/`, `legacy/` and the card back | No permission and no published rule for apps like this was found | The largest risk. Ask a lawyer before a public word. Take real card art out of the repository, `legacy/` first. Stay free, keep "not affiliated", have an address for complaints |
 | K3 | YGOPRODeck | [Its guide](https://ygoprodeck.com/api-guide/) says to keep pictures and not link to them, or be blocked. The app keeps them and stays under the rate reported elsewhere, 20 a second. The tournament lists come from a page that is not in the guide | Write to them before the release: how many people, how much, and may the lists be read |
 | K4 | 2 GB of pictures for everyone | On by default | Off until asked |
@@ -87,4 +101,7 @@ This was written by a program, **not a lawyer**. Rows marked § are for one.
 | K11 § | **Notices.** The Rust app showed none for 208 packages, Skia and three fonts | Written: [THIRD-PARTY.txt](../../rust/packaging/THIRD-PARTY.txt), by `cargo xtask notices` | Put it in every installer and open it from Settings › Licences; run `--check` in CI |
 | K12 § | The Kotlin installers carry notices for FFmpeg, and none seen for the rest | Read | The same list for Kotlin, if it is released to the public first |
 | K13 | A private address for security and privacy, and a `SECURITY.md` people can find | None | Turn on GitHub's private reports |
+| K15 | The signing key and the package's name | Above | Rotate, then register, both before the public release |
+| K16 | Guides saved as HTML or PDF | They carry the person's own highlights and notes, by design | Ask each time, and leave them out unless wanted. kai decides |
+| K17 | Android's own backup in the Kotlin app | On. Decks and conversations go to the person's Google account; keys go too, and cannot be opened elsewhere | Off, as in the Rust app: a restore from it leaves a keys file nothing can read, and the app's own backup and sync do the same work openly |
 | K14 § | A privacy page for the EU and UK: who is responsible, and on what ground | [Changes needed](privacy.md#what-the-public-page-must-change) | Have the final page read once by a lawyer |

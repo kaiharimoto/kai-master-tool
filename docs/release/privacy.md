@@ -35,6 +35,7 @@ The Rust preview has none of these yet but the duel on one network and the tourn
 | Talking to the app | Desktop: nothing, once Hugging Face has given the speech model. Android: the phone's own speech service, which may send the sound to its maker | The sound, on Android |
 | Studying a course | The course's own site, in a browser on the person's computer, under their login. DuelingBook for a replay linked there | What a visitor sends |
 | Sync | The folder, WebDAV server or Google Drive the person chose | Decks, webs, Prep, settings, Ai's notes and conversations, own pictures. **Not encrypted by the app**: whoever can open that place can read them |
+| A guide saved as HTML or PDF | Wherever the person puts it | The guide, **with their own highlights and notes in it** |
 | A duel on one network | The other player's device | The moves and what that seat may see. Not encrypted |
 | The Lounge | Friends' browsers, through Cloudflare when a tunnel is set up | What each seat may see. The host's computer keeps friends' nicknames, decks and duels |
 | Your site | The person's own GitHub repository | The guide they publish |
@@ -66,7 +67,7 @@ The page is good and mostly true. These sentences are not, or say too little:
 1. "Uninstalling the app … removes them": not on a computer.
 2. Keys are "never put in a backup": true of the app's own, not of Android's.
 3. Yugipedia is named only for Ai. It is asked at a start.
-4. Not named: the 2 GB of pictures, the Lounge and Cloudflare, duels on one network, the phone's speech service,
+4. Not named: a saved guide holding the person's notes, the 2 GB of pictures, the Lounge and Cloudflare, duels on one network, the phone's speech service,
    YGOResources, YouTube, DuelingBook, course sites, Your site, the remote and Claude at your desk.
 5. "The assistant is off until you set it up … Children: the app collects nothing": add the providers' own age limits.
 6. It should say that synced copies and backups are not encrypted.
