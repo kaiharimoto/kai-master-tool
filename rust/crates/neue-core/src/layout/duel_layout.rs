@@ -40,6 +40,8 @@ pub const PHASE_SPACING: f32 = 4.0;
 pub const PHASES_FULL: f32 = 7.2 * PHASE_MIN + 6.0 * PHASE_SPACING;
 /// `HAND_SCALE`: a hand's card against the field's.
 pub const HAND_SCALE: f32 = 1.25;
+/// The most a whole hand's card is against the field's, where there is height left over for it. Not Kotlin's.
+const HAND_MOST: f32 = 1.55;
 /// `HAND_CUT`: the share of a hand's card past the window's edge.
 pub const HAND_CUT: f32 = 0.2;
 
@@ -279,7 +281,7 @@ pub struct Asked {
     pub bottom: i32,
     pub want_rails: bool,
     /// Not Kotlin's: with no hand across the table, the near hand stands whole over the window's edge, and the cards are
-    /// solved for that.
+    /// solved for that; what height is left over makes it larger, to be read.
     pub whole_hand: bool,
 }
 
@@ -439,7 +441,9 @@ pub fn solve(asked: &Asked) -> DuelLayout {
 
     // What height is left over: with a hand at each edge it goes either side of the field; with the near hand alone it
     // goes above the table, which stands on the bottom edge.
-    let slack = at_least(height - asked.tall(c, far_scale, far_hand), 0.0);
+    let left_over = at_least(height - asked.tall(c, far_scale, far_hand), 0.0);
+    let larger = if asked.whole_hand && !far_hand { min(left_over / ch, HAND_MOST - HAND_SCALE) } else { 0.0 };
+    let slack = left_over - larger * ch;
     let mut y = if two_sided && far_hand { 0.0 } else { margin + slack };
     let mut spots = Vec::with_capacity(32);
     let (near, far) = (bottom, 1 - bottom);
@@ -490,7 +494,7 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     let field_bottom = y;
     // The near hand: bigger cards at the window's bottom edge, a fifth of each below it. What shows is a card's height, the
     // band the height was solved with.
-    let hc = c * HAND_SCALE;
+    let hc = c * (HAND_SCALE + larger);
     let hch = hc * CARD_RATIO;
     let hand_top = max(field_bottom + g, height - hch * (1.0 - asked.cut(far_hand)));
     spots.push((DuelSpot::Hand(near), Slot { left: grid_left, top: hand_top, width: grid_w, height: hch }));

@@ -96,8 +96,16 @@ window, where Enter is a key. The walk on the emulator now does this step, and h
 rows of controls and beside a list of keys no phone has. Now there is one row of controls, no list of keys, the hand whole, larger
 cards, and the deck's name after "Duel" at the top, where a long one has room. No stranger has seen it yet.
 
+**An eleventh stranger, upright** (asked by the first-deck session, abb18c67): the test hand's five jobs in 12 actions with no wrong
+screen: a hand 2, a card's words 2, three more hands and one back 5, a monster down and the turn ended 3. What unsettled them is
+mended since: numbers in the free zones after a card was put down (they are keys, and are not shown on a phone now), and names in the
+hand too small to read with empty room above (the hand takes some of that room).
+
 ### Left
 
+- At a table for one, nothing says whose turn it is after Next turn; it draws, and says "Turn 2". Before a second hand is drawn nothing
+  says that the first can be gone back to.
+- A card's menu covers most of the hand.
 - Prep opens where it was left, so Practice and The day can be out of sight above.
 - On the day, the rounds stand under the whole packing list.
 - After a game is logged, the same table stands twice and pushes "Log a game" down.
@@ -114,7 +122,8 @@ For the reviewer: these are choices, not faults of the port.
   would jump. A tap where nothing is to press puts the keyboard away.
 - **A date or a figure on Prep is written again from nothing** when it is pressed (Date, Players, a share, Everyone else, Decklist due,
   minutes). What stood there is read in quiet until the first key, and stays if nothing is typed. The first Backspace takes it out.
-- **The hand on a phone** stands whole, unless the other player's hand is drawn across from it. At a desk a fifth is under the foot, as in Kotlin.
+- **The hand on a phone** stands whole, unless the other player's hand is drawn across from it, and is
+  larger where there is height left over. The zones show no numbers after a card is placed. At a desk a fifth is under the foot, as in Kotlin.
 - **A table for one** says the deck's name where Kotlin says "Player 1"; on a phone, in the bar after "Duel".
 - **A phone lying down** has the duel's controls and the command line in one row, and no list of keys.
 - **Reading a card on a phone** puts its verbs away. Its keys' list is not shown there.

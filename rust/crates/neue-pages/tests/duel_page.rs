@@ -7,11 +7,12 @@ use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{Draw, DuelAction, OpeningRoll};
 use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_core::duel::verbs::DuelVerb;
 use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, solve};
 use neue_core::layout::form_factor::FormFactor;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
-use neue_pages::pages::duel::duels::{Drawer, Duels};
+use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
 use neue_pages::shell::PageId;
 
 const NOT_YET: &str = "not in this version yet";
@@ -760,6 +761,8 @@ fn a_phones_hand_stands_whole_over_the_windows_edge() {
         if now.get(DuelSpot::Hand(1)).is_none() {
             assert!(hand(&now).bottom() <= height + 0.01, "{} of {height}", hand(&now).bottom());
             assert!(now.card >= was.card * 0.93, "{} for {}", now.card, was.card);
+            // Upright there is height to spare, and the hand is the larger for it.
+            assert!(height < width || now.hand_card > was.hand_card * 1.2, "{} for {}", now.hand_card, was.hand_card);
         }
         assert!(now.field.top >= 0.0 && now.field.bottom() <= hand(&now).top);
     }
@@ -801,4 +804,19 @@ fn what_is_said_in_the_log_is_typed_over_a_phones_keyboard() {
     t.window.hands.app.ime = 0;
     t.tap("duel:drawer:close");
     assert!((t.duel().layout.borrow().as_ref().expect("a table").card - card).abs() < 0.01, "the table as it was");
+}
+
+#[test]
+fn a_phones_zones_have_no_numbers_after_a_card_is_placed() {
+    for (form, size, density, numbered) in
+        [(Form::Desk, (1920, 1080), 1.0, true), (Form::Phone { tall: true }, (1080, 2400), 2.625, false)]
+    {
+        let mut t = Table::bare(form, size, density);
+        t.click("duel:test");
+        t.pass(50);
+        let uid = t.hand(0)[0];
+        t.duels(|d, app| d.verb(app, uid, DuelVerb::Set, Aim::default()));
+        t.pass(5);
+        assert_eq!(t.window.says("2") || t.window.says("Shift 2"), numbered, "{:?}", t.window.said());
+    }
 }

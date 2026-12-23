@@ -166,7 +166,7 @@ pub(super) fn draw(v: &View<'_>, out: &mut Layers<'_>) {
     let frames = frames.map(|(_, b)| [b.left * px, b.top * px, b.width * px, b.height * px]).collect();
     out.put(0.0, (0.0, 0.0), size(Node::space().with(Modifier::Draw(marks::outlines(kit, frames)))));
     pile_labels(v, out);
-    if let Some(p) = v.duels.placed.filter(|p| v.duels.now() < p.until) {
+    if let Some(p) = v.duels.placed.filter(|p| !v.app.builder.form.phone() && v.duels.now() < p.until) {
         zone_numbers(v, out, &p);
     }
     cards(v, out);
@@ -253,7 +253,7 @@ fn pile_labels(v: &View<'_>, out: &mut Layers<'_>) {
     }
 }
 
-/// `ZoneNumbers`: for a moment after a card is placed, the number each free zone answers to.
+/// `ZoneNumbers`: for a moment after a card is placed, the number each free zone answers to: a key's, so none on a phone.
 fn zone_numbers(v: &View<'_>, out: &mut Layers<'_>, placed: &super::duels::Placed) {
     let free = |kind: ZoneKind| v.state().free_zones(placed.seat, kind).unwrap_or_default();
     let mut zones = free(placed.kind);
