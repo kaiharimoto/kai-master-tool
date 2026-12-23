@@ -589,6 +589,7 @@ fn tally(input: &Value) -> Value {
         match t(0) {
             "due" => rows(x.due(number(&s[1]))),
             "all" => rows(x.all()),
+            "count" => json!(x.all().len()),
             "crowd" => {
                 for i in 0..number(&s[2]) {
                     x.add(number(&s[1]), "here", &format!("a{i}"), "w");
@@ -860,7 +861,8 @@ pub fn operator_decisions(input: &Value) -> Value {
             let added = SettingChange { at: 4, path: "c".to_string(), before: None, after: "3".to_string() };
             json!([
                 decision_log::write_changes(&read, &[added], 30 * DAY + 4),
-                decision_log::write_changes(&read, &[], 100 * DAY)
+                decision_log::write_changes(&read, &[], 100 * DAY),
+                decision_log::write_changes(&read, &[], 10)
             ])
         }
         "changed" => {

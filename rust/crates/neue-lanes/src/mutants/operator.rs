@@ -117,9 +117,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-reach",
         file: LOCK,
-        from: "        || named(&tool_tiers::conversation())\n",
+        from: "!named(ai_tools::read_only())\n        || named(&tool_tiers::conversation())\n        || ",
         to: "",
-        what: "a tool that keeps state taken for a read",
+        what: "a talk with the person taken for a read",
     },
     Mutant {
         lane: "operator-reach",
@@ -202,8 +202,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "operator-lock",
         file: LOCK,
         from: "drive || raw.starts_with(['/', '~'])",
-        to: "raw.starts_with(['/', '~'])",
-        what: "a path on a drive covering a crew",
+        to: "drive || raw.starts_with('~')",
+        what: "a path from the root covering a crew",
     },
     Mutant {
         lane: "operator-lock",
@@ -670,9 +670,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-door",
         file: DOOR,
-        from: "!t.is_empty() && bearer(k.authorization, t)",
-        to: "bearer(k.authorization, t)",
-        what: "no token at all let in with an empty one",
+        from: "bearer(k.authorization, t)",
+        to: "k.authorization == Some(format!(\"Bearer {t}\").as_str())",
+        what: "the word before a token known in one spelling alone",
     },
     Mutant {
         lane: "operator-door",
@@ -1556,8 +1556,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "operator-sight",
         file: SIGHT,
         from: "here && self.under.is_some()",
-        to: "here",
-        what: "a part asked for with nothing asked",
+        to: "false",
+        what: "nothing said of what stands under the part asked for",
     },
     Mutant {
         lane: "operator-sight",
