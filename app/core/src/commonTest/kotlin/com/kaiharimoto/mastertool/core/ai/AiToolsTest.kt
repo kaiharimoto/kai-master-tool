@@ -292,7 +292,7 @@ class AiToolsTest {
         // The host is the one a client connects to, however the address is written.
         listOf(
             "http://localhost@example.com/v1", "http://localhost:1@example.com/v1", "http://example.com?.local", "http://example.com#.lan", "http://example.com\\.local/v1",
-            "http://10.1.1.1.example.com/v1", "http://10.0.0.1.5.example/v1", "http://010.0.0.1/v1", "http://10.0.0.256/v1", "http://[10.0.0.1]/v1", "http://example.com%2f.local/v1",
+            "http://10.1.1.1.example.com/v1", "http://10.0.0.1.5.example/v1", "http://010.0.0.1/v1", "http://10.0.0.256/v1", "http://[10.0.0.1]/v1", "http://[::1]x.example.com/v1", "http://[::1", "http://example.com%2f.local/v1",
         ).forEach { assertFalse(Providers.plainHttpAllowed(it), it) }
         assertTrue(Providers.isThisDevice("http://127.0.0.1:11434/v1") && Providers.isThisDevice("http://[::1]/v1"))
         listOf("http://127.example.com/v1", "http://localhost@example.com/v1").forEach { assertFalse(Providers.isThisDevice(it), it) }

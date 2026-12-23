@@ -387,7 +387,11 @@ impl Duels {
                     self.net.say(&Wire::Refused(Refused { seq: intent.seq, reason }));
                 }
             }
-            Wire::TakeBack(asked) if asked.ask => self.net.asked = Some(1),
+            Wire::TakeBack(asked) if asked.ask => {
+                if self.game.as_ref().is_some_and(|g| self.is_theirs(g)) {
+                    self.net.asked = Some(1);
+                }
+            }
             // Honoured only as the answer to the host's own ask.
             Wire::TakeBack(answer) if answer.yes => {
                 if std::mem::take(&mut self.net.host_asked) {

@@ -21,7 +21,7 @@ class RestoresTest {
 
     /** Every field of Ai's another than it is by default. */
     private val from = settings(
-        """{"scale":1.25,"foil":"backed","ai":{"enabled":false,"name":"Backed","connections":[{"id":"b","provider":"q","baseUrl":"https://example.org","program":"/x"}],
+        """{"scale":1.25,"foil":"backed","renderer":"software","restGiveBack":false,"ai":{"enabled":false,"name":"Backed","connections":[{"id":"b","provider":"q","baseUrl":"https://example.org","program":"/x"}],
             "active":"b","effort":"high","alwaysAllow":true,"panelOpen":true,"panelWidth":500.0,"introSeen":true,"voiceModel":"small","uses":4,"takeover":"seen",
             "courseBrowser":"/y","sleepConnection":"b","routeConnections":{"scout":"b"},"heavySwarm":true,"swarmKeepAwake":true,"swarmLoginStart":true,
             "tiers":{"write":"allow","outward":"allow","destructive":"allow"}},
@@ -38,6 +38,8 @@ class RestoresTest {
         assertFalse(back.ai.enabled)
         assertNotEquals(from.lab, here.lab)
         assertEquals(here.lab, back.lab)
+        assertNotEquals(from.renderer, here.renderer)
+        assertEquals(here.renderer to here.restGiveBack, back.renderer to back.restGiveBack)
         val (was, now, theirs) = listOf(here.ai, back.ai, from.ai).map(::fields)
         // Sync's own list of this device's, so a field added there is kept by a restore too.
         for (field in SyncedPrefs.AI_DEVICE + Restores.GUARDS) {
