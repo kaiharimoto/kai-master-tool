@@ -287,7 +287,7 @@ fn a_name_being_written_is_not_the_next_deck_s() {
 #[test]
 fn a_phone_lying_down_names_its_pages() {
     let window = Window::over(Form::Phone { tall: false }, (780, 390), 1.0, PageId::Builder);
-    for name in ["Builder", "Decks", "Siding", "Format", "Prep", "Shootout"] {
+    for name in ["Builder", "Decks", "Siding", "Format", "Prep", "Duel"] {
         assert!(window.says(name), "{name}: {:?}", window.said());
     }
 }
@@ -314,4 +314,35 @@ fn the_list_of_a_deck_nobody_knows_is_pasted_as_words() {
     window.click("action:name");
     ctrl(&mut window, "v");
     assert_eq!(window.asked(), [Ask::PasteWords]);
+}
+
+/// Duel stands among a phone's tabs where Shootout stood (kai, 23 December 2026), and Shootout is in More with what it is
+/// for. A page only More has lights no tab.
+#[test]
+fn duel_is_a_phone_s_tab_and_shootout_is_in_more() {
+    let lit = |window: &Window| -> Vec<String> {
+        let tabs = window.hands.page.presses().into_iter().filter(|(press, _)| press.name.starts_with("shell:go:"));
+        tabs.filter(|(press, _)| press.caption.is_none()).map(|(press, _)| press.name.clone()).collect()
+    };
+    for (tall, size) in [(true, (390, 780)), (false, (780, 390))] {
+        let mut phone = Window::over(Form::Phone { tall }, size, 1.0, PageId::Builder);
+        assert_eq!(lit(&phone), ["shell:go:builder"]);
+        assert!(!phone.has("shell:go:shootout"));
+        let presses = phone.hands.page.presses();
+        let (duel, _) = presses.iter().find(|(press, _)| press.name == "shell:go:duel").expect("its tab");
+        assert_eq!(duel.label.as_deref(), Some("Duel"), "what a screen reader says");
+        phone.tap("shell:go:duel");
+        assert_eq!(phone.hands.shell.page(), PageId::Duel);
+        assert_eq!(lit(&phone), ["shell:go:duel"]);
+        assert!(phone.has("duel:test"), "the practice hand, one touch from the deck");
+        phone.tap("action:more");
+        let more = phone.menu();
+        for page in [PageId::Shootout, PageId::Duel] {
+            let row = format!("{} | {}", page.title(), page.does());
+            assert!(more.contains(&row), "{row:?} is not in {more:#?}");
+        }
+        phone.go(PageId::Shootout);
+        assert_eq!(phone.hands.shell.page(), PageId::Shootout);
+        assert!(lit(&phone).is_empty(), "{:?}", lit(&phone));
+    }
 }

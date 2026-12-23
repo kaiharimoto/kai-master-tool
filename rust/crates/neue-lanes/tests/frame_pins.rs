@@ -66,6 +66,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Tip(\"Everything else: import, export, save, search, rotate, updates\") {",
             "Action(\"More\", { neue.menu = MenuSpec(moreAt, menu(moreAt)) }, opens = true)",
             "moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f)",
+            // Kotlin's order. Ours has Duel in Shootout's place, on purpose (kai, 23 December 2026; `neue-pages`' `rail::TABS`).
             "private val TABS = listOf(Page.BUILDER, Page.DECKS, Page.SIDING, Page.FORMAT, Page.PREP, Page.SHOOTOUT, Page.SETTINGS)",
             "Tab(page, neue.page == page, Modifier.fillMaxWidth().height(48.dp), compact = true) { neue.go(page) }",
             "Tab(page, neue.page == page, Modifier.weight(words + NuGrid.gutter.value).fillMaxHeight()) { neue.go(page) }",

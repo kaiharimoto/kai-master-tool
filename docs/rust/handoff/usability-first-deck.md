@@ -4,7 +4,7 @@ The first hour: first launch, and importing or building a deck. Brief: `docs/har
 
 **Done.** First use written before reading (`docs/usability/first-impressions.md`). Findings, counts, the redesign and its rounds
 (`docs/usability/first-deck.md`). The redesign is built in `neue-pages` and held by `tests/first_deck.rs` and `tests/start.rs`.
-Fifteen strangers have finished. **The desktop and the
+Seventeen strangers have finished. **The desktop and the
 phone, upright and lying down, have held up**: strangers 5, 8 and 14 got through every job without help. The guide is `docs/help/first-deck.md`, for the
 desktop. The ninth tried pair B's `Decks…`: 2 clicks to another deck.
 
@@ -15,11 +15,16 @@ desktop. The ninth tried pair B's `Decks…`: 2 clicks to another deck.
   own buttons: touching one takes the keys from the field. The soft keyboard's paste does it, without the app's Java.
 - When `Decks…` is merged, the guide's "Find it again" says so.
 
-**Checks.** neue-pages and neue-host were being run whole when this was written. **These fail on purpose, do not mend them**:
-`tests/frame.rs`, two tests, shots `phone-menu` (New deck, Import and Export come first, and what each page is for) and `rail` and
-`rail-dark` (the index says what each page is for) and `phone-lying` (its tabs have names), and `tests/settings_shots.rs`, one test, shots
-`start…` (the setup's words, and where Next stands). neue-android: clippy for x86_64 is clean, before the last three commits, which do not
-touch it. The lead's run built the APK; none was built here: Gradle could not find `rustls-platform-verifier`'s Java part. The two new Java methods compile against
+**Duel in the phone's tabs** (kai, 23 December 2026; `shell/rail.rs`, `TABS`), and Shootout lying down mended (B105; `pages/shootout/trial.rs`,
+`beside`). Both are apart from Kotlin on purpose. The practice session changes `trial.rs` and `hands.rs` too: its taller answers are for the
+row a phone upright has, and lying down there is no such row.
+
+**Checks.** neue-pages and neue-host were run whole at 126924a5: 43 suites pass and 5 fail.
+**These fail on purpose, do not mend them**: `tests/frame.rs`, two tests, shots `phone-menu` (New deck, Import and Export come first, and
+what each page is for), `rail` and `rail-dark` (the index says what each page is for) and `phone-lying`; `tests/settings_shots.rs`, shots
+`start…` (the setup's words, and where Next stands) and `display-lying`; `tests/decks_shots.rs`, `decks-lying`; `tests/duel_shots.rs`,
+`lying`; `tests/webs_shots.rs`, `format-`, `siding-`, `plan-`, `drills-` and `trial-lying`. Every page's shot of a phone lying down differs in the tabs at its side, which now have names, and in no other word.
+neue-android: clippy for x86_64 is clean. The lead's run built the APK; none was built here: Gradle could not find `rustls-platform-verifier`'s Java part. The two new Java methods compile against
 Android 36 by themselves. Not run: Kotlin, parity.
 
 **How to run it here.** `Xvfb`, `openbox`, `xdotool`, `libxkbcommon-x11-0`; make `~/.local/share` first (bug 4).
