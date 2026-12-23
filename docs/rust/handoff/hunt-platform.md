@@ -1,7 +1,7 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
 - **Done**: read `neue-store`, `neue-profile`, `neue-host`, `neue-net`, `neue-app`, `neue-android` and its Java. Rows B500 to
-  B530 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
+  B533 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
   `neue-store/src/backup.rs`, `neue-pages/src/faces.rs`, `neue-net`), but for what is Android's alone.
 - **Tried in the window** (Xvfb, a folder of its own): a second start leaves and says why; the companion's match is kept; a
   folder that cannot be written says so; 25 photos worn by cards.
@@ -16,7 +16,9 @@
   ways up; random hands with turning, Back and odd words, the log and Prep on the disk compared as they went.
 - **Settings, Decks, Format and Siding on a finger's screens**: every control measured, scrolled to, on phones of 360 and 411 dp, one lying
   down, and a tablet both ways up, with ordinary letters and Android's largest (twice as big). Settings' every topic and Decks hold;
-  Format (B81, B528) and Siding (B525, B529, B530) do not. Their dialogs are still to be done.
+  Format (B81, B528) and Siding (B525, B529 to B531) do not. Everything on the four pages was then pressed at every size and what opened was
+  measured: no dialog loses a control, but the menus and the tabs lose words with the largest letters (B532, B533). Not opened: a siding
+  plan's own menus, and dialogs that need a kept deck on Decks.
 - **In both apps on this branch**: B523 (a commit of its own), B156's comment, and B525 to B527 in one commit, since they share files.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
