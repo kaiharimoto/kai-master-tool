@@ -319,6 +319,20 @@ pub fn remote_feed(input: &Value) -> Value {
         "large" => large(input),
         "swarm" => swarm(input),
         "swarm-large" => swarm_large(input),
+        "wide" => {
+            let t = format!(
+                r#"{{"crews":[{{"conversation":"c","title":"T","tasks":[]}}],"profiles":[{{"name":"{}","minutes":30}}]}}"#,
+                "n".repeat(size(input, "name"))
+            );
+            json!(held(&remote_feed::encode(&from_text(&t)).expect("written")))
+        }
+        "wide-swarm" => {
+            let t = format!(
+                r#"{{"at":1,"drafts":[{{"campaign":"c1","draft":"u1","title":"t","outcome":"held"}}],"orders":["{}"]}}"#,
+                "n".repeat(size(input, "name"))
+            );
+            json!(held(&swarm_feed::encode(&from_text(&t)).expect("written")))
+        }
         "pages" => {
             let row: Row = from_text(text(input, "row"));
             let rows: Vec<Row> = (0..int(input, "rows")).map(|n| Row { n, ..row.clone() }).collect();
@@ -443,13 +457,20 @@ pub fn remote_door(input: &Value) -> Value {
             hex(&c.secret),
             c.desk_fingerprint
         ]))),
-        "qr" => json!(remote_pairing::qr("192.168.0.9", 4711, &bytes(3)(16), &"A1".repeat(32))),
+        "qr" => {
+            let print = "A1".repeat(32);
+            json!([
+                remote_pairing::qr("192.168.0.9", 4711, &bytes(3)(16), &print),
+                hex(&remote_pairing::proof(&bytes(3)(16), &print)),
+            ])
+        }
         "request" => {
             json!(remote_pairing::request(text(input, "text")).map(|r| remote_pairing::encode(&r).expect("written")))
         }
-        "open" => {
-            json!(remote_pairing::open(5, |_| vec![0; size(input, "bytes")]).map_or(-1, |w| w.until))
-        }
+        "open" => match remote_pairing::open(5, |_| bytes(3)(size(input, "bytes"))) {
+            Ok(w) => json!([hex(&w.secret), w.opened_at, w.until]),
+            Err(why) => json!(["no", why]),
+        },
         "plan" => {
             let (api, lock, bio) = (int(input, "api"), field(input, "lock").as_bool(), field(input, "bio").as_bool());
             let (plan, why) = approval_key_plan::read(api, || lock, || bio);
@@ -476,7 +497,7 @@ fn lockouts(input: &Value) -> Value {
         match word(&s[0]).as_str() {
             "wrong" => {
                 let x = locked.failed(&who, now);
-                json!([x.failures, x.until, locked.size()])
+                json!([x.failures, x.until, locked.size(), x.waiting(x.until), x.waiting(x.until - 1)])
             }
             "right" => {
                 locked.passed(&who);

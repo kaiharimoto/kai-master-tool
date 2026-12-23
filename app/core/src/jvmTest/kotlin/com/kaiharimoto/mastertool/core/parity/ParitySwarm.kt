@@ -34,6 +34,8 @@ import com.kaiharimoto.mastertool.core.ai.swarm.UnitView
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperVerdict
 import com.kaiharimoto.mastertool.core.ai.swarm.measure.GateEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.measure.GateLedger
@@ -98,7 +100,7 @@ internal object ParitySwarm {
         """{"id":"c1","name":"  A made-up study  ","deck":"d1","web":"w1","made":1764720000000,"desk":"desk-1","profile":{"name":"study","tiers":{"write":"allow","outward":"allow","destructive":"allow"},"resume":true,"scope":["deck:d1"]},"failover":{"worker":[{"connection":"a","model":"m","effort":"high"},{"connection":"b","family":"f"}],"keeper":[]},"ordersSet":true,"warnAt":12.5,"quiet":{"from":23,"to":7},"effects":{"perDay":5,"total":9,"dollars":2.25},"lanes":{"perConnection":9,"cpu":0},"keepBacklog":0,"spotCheck":51,"bar":0.4,"cycleHours":49,"state":"stopped","later":{"x":[1]}}""",
         """{"id":"c1","deck":"d1","warnAt":-1.0,"lanes":{"perConnection":0,"cpu":5},"keepBacklog":1001,"spotCheck":-1,"bar":1.0,"cycleHours":0,"state":"asleep"}""",
         """{"id":"c1","deck":"d1","warnAt":100001,"bar":0.99,"state":"paused","quiet":null}""", """{"id":"c1","deck":"d1","warnAt":0,"name":"${"n".repeat(85)}"}""",
-        """{"id":"c1"}""", """{"id":"c1","deck":"d1","lanes":{"cpu":"2"}}""", "[]", "", "{",
+        """{"id":"c1"}""", """{"id":"c1","deck":"d1","warnAt":0.01,"lanes":{"perConnection":9,"cpu":0}}""", """{"id":"c1","deck":"d1","lanes":{"cpu":"2"}}""", "[]", "", "{",
     )
 
     private val oldLogs = listOf(
@@ -133,6 +135,24 @@ internal object ParitySwarm {
 {"n":22,"at":1030,"kind":"resumed"}
 {"n":23,"at":1031,"kind":"paused"}
 {"n":24,"at":1032,"kind":"unit-ended","unit":"u2"}""",
+    )
+
+    /** A unit begun and queued again before the end, a pause with one at work, and marks out of their order. */
+    private val oddLogs = listOf(
+        """{"n":1,"at":1,"kind":"unit-queued","unit":"u1"}
+{"n":2,"at":2,"kind":"unit-began","unit":"u1","connection":"a","crew":"swarm-1"}
+{"n":3,"at":3,"kind":"unit-ended","unit":"u1","why":"done"}
+{"n":4,"at":4,"kind":"unit-queued","unit":"u2"}
+{"n":5,"at":5,"kind":"unit-began","unit":"u2","connection":"a","crew":"swarm-2"}
+{"n":6,"at":6,"kind":"requeued","unit":"u2"}
+{"n":7,"at":7,"kind":"stopped"}""",
+        """{"n":1,"at":1,"kind":"unit-queued","unit":"u1"}
+{"n":2,"at":2,"kind":"unit-began","unit":"u1","connection":"a","crew":"swarm-1"}
+{"n":3,"at":3,"kind":"paused"}""",
+        """{"n":3,"at":5000,"kind":"steer","target":"lines","part":"WRONG"}
+{"n":1,"at":4000,"kind":"steer","target":"lines","part":"DEEPER"}
+{"n":4,"at":5000,"kind":"steer","target":"plan","part":"WRONG"}""",
+        """{"n":1,"at":1000,"kind":"steer","target":"line-1","part":"WRONG"}""",
     )
 
     private val steers = listOf(Steer.PRIORITY, Steer.DEEPER, Steer.QUESTION, Steer.WRONG, Steer.ENOUGH, Steer.LIFT, "LATER")
@@ -183,7 +203,7 @@ internal object ParitySwarm {
     }
 
     private val failures = listOf(
-        "", "It broke.", "${CrewFailure.KEY}no", "${CrewFailure.BUSY}429", "HTTP 429", "http/1.1 503 Service", "HTTP/2 401", "status 403", "Status code: 529", "status=400", "status 4040", "429 Too Many Requests", " 404 Not found", "404 cards", "404 ", "It answered 500 times.",
+        "", "It broke.", "It broke.\n404 Not Found", "http/ 503", "HTTP503 no", "429Too many", "429  Too Many", "${CrewFailure.KEY}no", "${CrewFailure.BUSY}429", "HTTP 429", "http/1.1 503 Service", "HTTP/2 401", "status 403", "Status code: 529", "status=400", "status 4040", "429 Too Many Requests", " 404 Not found", "404 cards", "404 ", "It answered 500 times.",
         "Anthropic answered 529: overloaded", "OpenAI answered 400", "The provider answered 404.", "the provider ANSWERED 429", "The Provider answered 4290", "Somebody answered 401", "The unit could not start: no crew", " The unit could not start", "a http 404 b status 429", "HTTP  400x", "HTTP 600", "x\n429 Too Many", "statuscode 401",
         "\u017ftatus 429", "status\u00a0429",
     )
@@ -208,7 +228,7 @@ internal object ParitySwarm {
         val whole = List(40) { madeLog(r) }
         // The same log cut short anywhere, its last line torn, is the campaign up to there.
         val cut = (oldLogs.takeLast(1) + whole.take(8)).flatMap { l -> List(4) { l.take(r.between(1, l.length)) } }
-        for (t in (oldLogs + whole + cut + ParityStir.drawn("swarm logs", ::madeLog) + ParityStir.drawn("swarm logs shaken") { s -> madeLog(s).lines().map { l -> if (s.below(4) == 0) ParityStir.document(s, l, 1) else l }.joinToString("\n") }).distinct()) c.ask("log", { put("text", t) }, logged(t))
+        for (t in (oldLogs + oddLogs + whole + cut + ParityStir.drawn("swarm logs", ::madeLog) + ParityStir.drawn("swarm logs shaken") { s -> madeLog(s).lines().map { l -> if (s.below(4) == 0) ParityStir.document(s, l, 1) else l }.joinToString("\n") }).distinct()) c.ask("log", { put("text", t) }, logged(t))
         for (s in Campaign.STATES + "later") for (made in listOf("", " ", "desk-1", "desk-2")) for (lock in listOf(true, false)) c.ask("launch", { put("state", s); put("made", made); put("lock", lock) }, JsonPrimitive(CampaignDecisions.atLaunch(s, made, "desk-1", lock).name))
         val patience = Failover.PATIENCE_MS
         for (f in failures + ParityStir.texts("swarm failures", failures, listOf("HTTP ", "status", " 429 ", "401", "answered ", "Too ", "The provider", "529"))) for ((own, since) in listOf(false to null, false to 0L, true to 0L)) for (now in if (since == 0L) listOf(patience, patience - 1) else listOf(patience)) {
@@ -216,7 +236,7 @@ internal object ParitySwarm {
             c.ask("failure", { put("text", f); put("own", own); put("since", element(since)); put("now", now) }, list(e.status, e.waitedMs, e.ownBudget, e.keyRefused, e.busy, e.limited, CampaignDecisions.outage(e)?.name, CampaignDecisions.retryLater(e), CampaignDecisions.pauses(f), CampaignDecisions.outage(e.copy(spent = true))?.name, CampaignDecisions.why(f), CampaignDecisions.status(f)))
         }
         for (w in listOf(null, " two\r\nlines ", "w".repeat(301))) c.ask("why", { put("words", opt(w)) }, JsonPrimitive(CampaignDecisions.why(w)))
-        for (n in listOf(-1, 0, 1, 2, 3, 6, 7, 11, 12, 13, 14, 40)) for (tick in listOf(5_000L, 30_000L, 7_200_000L)) c.ask("backoff", { put("n", n); put("tick", tick) }, list(CampaignDecisions.backoffMs(n, tick), CheckBackoff.waitMs(n), CheckBackoff.due(n, tick, tick + CheckBackoff.waitMs(n)), CheckBackoff.due(n, tick, tick + CheckBackoff.waitMs(n) - 1)))
+        for (n in listOf(-1, 0, 1, 2, 3, 6, 7, 11, 12, 13, 14, 40)) for (tick in listOf(1L, 5_000L, 30_000L, 7_200_000L)) c.ask("backoff", { put("n", n); put("tick", tick) }, list(CampaignDecisions.backoffMs(n, tick), CheckBackoff.waitMs(n), CheckBackoff.due(n, tick, tick + CheckBackoff.waitMs(n)), CheckBackoff.due(n, tick, tick + CheckBackoff.waitMs(n) - 1)))
         for (s in Campaign.STATES) for (on in listOf(true, false)) for (ai in listOf(true, false)) c.ask("step", { put("state", s); put("on", on); put("ai", ai) }, list(CampaignDecisions.mayStep(s, on, ai), CampaignDecisions.ends(s, on, ai)))
         for ((a, b) in listOf(23 to 7, 7 to 23, 5 to 5, 0 to 24, 24 to 0)) c.ask("quiet", { put("from", a); put("to", b) }, element((-1..24).map { QuietHours(a, b).quiet(it) }))
         for (person in listOf(true, false)) for (key in listOf(true, false)) for (spent in listOf(true, false)) for (w in listOf(patience, patience - 1)) c.ask("out", { put("flags", element(listOf(person, key, spent))); put("waited", w) }, Failover.out(w, spent, key, person).let { list(it?.name, it?.words) })
@@ -232,7 +252,7 @@ internal object ParitySwarm {
         chosen(emptyList(), emptySet(), false, emptySet()); chosen(order.drop(3), emptySet(), false, emptySet())
 
         val read = drafts.map { DraftCodec.read(it)!! }
-        for (k in 0..4) for (required in listOf("", "  Check it.\n")) c.ask("handover", { put("drafts", strs(drafts.take(k))); put("brief", " Study it. "); put("required", required); put("from", "a"); put("why", Failover.Out.KEY.words) }, JsonPrimitive(Handover.brief(" Study it. ", read.take(k), required, "a", Failover.Out.KEY.words)))
+        for (k in 0..4) for (required in listOf("", " \n", "  Check it.\n")) c.ask("handover", { put("drafts", strs(drafts.take(k))); put("brief", " Study it. "); put("required", required); put("from", "a"); put("why", Failover.Out.KEY.words) }, JsonPrimitive(Handover.brief(" Study it. ", read.take(k), required, "a", Failover.Out.KEY.words)))
         for (k in 0..4) c.ask("backlog", { put("drafts", strs(drafts.take(k))) }, Backlog.waiting(read.take(k)).let { n -> list(n, Backlog.words(n, "a"), Backlog.writingAllowed(n, Campaign("c", deck = "d", keepBacklog = 2)), Backlog.writingAllowed(n, Campaign("c", deck = "d", keepBacklog = 1))) })
 
         val drawn = listOf(StartOrders.Row("a"), StartOrders.Row("b", on = false, model = "m"), StartOrders.Row("c", model = "  x  "))
@@ -241,6 +261,10 @@ internal object ParitySwarm {
         for (at in listOf(-1, 0, 1, 2, 3)) for (by in listOf(-2, -1, 0, 1, 5)) c.ask("move", { put("rows", rows(drawn)); put("at", at); put("by", by) }, rows(StartOrders.move(drawn, at, by)))
         for (o in listOf(listOf("a"), listOf("a", "d"), listOf("a", "b"), listOf("b", "c"), listOf("gone", "e"), emptyList(), listOf("e", "a")).map { ids -> ids.map { RouteStep(it) } } + listOf(listOf(RouteStep("e", model = "claude-haiku-4-5"), RouteStep("a")), listOf(RouteStep("a", model = "deepseek-chat"), RouteStep("a"))))
             c.ask("one-maker", { put("order", steps(o)); put("connections", strs(connections)) }, JsonPrimitive(StartOrders.oneMaker(o, conns)))
+
+        // A step with no model of its own is of its connection's.
+        val own = listOf("""{"id":"f","provider":"compatible","model":"claude-haiku-4-5"}""", connections[0])
+        for (model in listOf("", " ", "gpt-5")) listOf(RouteStep("f", model = model), RouteStep("a")).let { o -> c.ask("one-maker", { put("order", steps(o)); put("connections", strs(own)) }, JsonPrimitive(StartOrders.oneMaker(o, own.map(::connection)))) }
 
         val cards = listOf(EffectsPlan.Card(900000003, "Paper Lantern", 2), EffectsPlan.Card(900000001, "Ember Fox", 2), EffectsPlan.Card(900000002, "Tide Bell", 5), EffectsPlan.Card(900000004, "Unasked", 9))
         val asked = setOf(900000001, 900000002, 900000003)
@@ -255,6 +279,12 @@ internal object ParitySwarm {
         for ((w, t) in listOf(" It loses to the bell.\n" to "lines", "x" to "t".repeat(90))) c.ask("correction", { put("words", w); put("target", t) }, Steer.correction(w, t, 7, "2026-12-05").let { d -> list(d.kind?.word, d.title, d.body, d.sources?.map { listOf(it.ref, it.note) }, d.confidence?.word, d.cards == null && d.steps == null && d.why == null) })
         for (m in steers) c.ask("gain", { put("mark", m) }, double(Steer.gain(m)))
         c.ask("constants", {}, element(everyKind + Campaign.START_WORDS + StartOrders.ONE_MAKER + CampaignDecisions.COULD_NOT_START + Failover.Out.entries.map { it.words }))
+        // What each is begun with, every field of it.
+        val full = Json { encodeDefaults = true }
+        c.ask("fresh", {}, strs(listOf(
+            full.encodeToString(Campaign.serializer(), Campaign("c1", deck = "d1")), full.encodeToString(RouteStep.serializer(), RouteStep("a", model = "m")),
+            full.encodeToString(Draft.serializer(), Draft("u1", resource = "playbook:d1")), full.encodeToString(JournalEntry.serializer(), JournalEntry(1, 5, "c1", "u1", outcome = JournalOutcome.KEPT)),
+        )))
         c.ask("values", {}, list(Campaign.DEFAULT_WARN, CampaignDecisions.MAX_BACKOFF_MS, CampaignDecisions.WHY_CHARS, CheckBackoff.BASE_MS, CheckBackoff.MOST_MS, Failover.PATIENCE_MS, SwarmPaths.ROOT, SwarmPaths.BACKED_UP.sorted(), listOf(UnitView.QUEUED, UnitView.RUNNING, UnitView.ENDED, UnitView.CANCELLED), listOf(Campaign.RUNNING, Campaign.PAUSED, Campaign.STOPPED), listOf(Steer.PRIORITY, Steer.DEEPER, Steer.QUESTION, Steer.WRONG, Steer.ENOUGH, Steer.LIFT)))
         return ParityLane("swarm-campaign", "com.kaiharimoto.mastertool.core.ai.swarm.Campaign, CampaignLog, CampaignFold, CampaignDecisions, Failover, Handover, Backlog, WarnLine, SwarmRestore, StartOrders, Steer, EffectsPlan, CheckBackoff, SwarmPaths, SwarmRecheck", c.all)
     }
@@ -344,14 +374,25 @@ internal object ParitySwarm {
         val r = SplitMix(66)
         fun derived(s: SplitMix) { val i = madeInputs(s); c.ask("derive", { put("of", put(i)) }, JsonArray(Parts.derive(i).map(::part))) }
         fun changed(s: SplitMix) { val (a, b) = madeInputs(s) to madeInputs(s); c.ask("changes", { put("before", put(a)); put("after", put(b)) }, strs(Parts.changes(Parts.derive(a), Parts.derive(b)))) }
+        fun rate(readings: List<Reading>, prev: Rating?, guess: Pair<Double, String>?) = c.ask("rating", { put("readings", strs(readings.map(::readingText))); put("prev", opt(prev?.let(::ratingText))); put("guess", element(guess)) }, list(ratingText(Competency.combine("lines", readings, 60, guess)), ratingText(Competency.next(prev, "lines", readings, 60, guess))))
         fun rated(s: SplitMix) {
             val readings = madeReadings(s)
             val prev = if (s.below(4) == 0) null else madeRating(s, "lines").copy(at = s.below(50).toLong())
             val guess = if (s.below(2) == 0) s.below(130) / 100.0 - 0.1 to "a guess" else null
-            c.ask("rating", { put("readings", strs(readings.map(::readingText))); put("prev", opt(prev?.let(::ratingText))); put("guess", element(guess)) }, list(ratingText(Competency.combine("lines", readings, 60, guess)), ratingText(Competency.next(prev, "lines", readings, 60, guess))))
+            rate(readings, prev, guess)
         }
         repeat(25) { derived(r) }; repeat(30) { changed(r) }; repeat(80) { rated(r) }
         derived(r); c.ask("derive", { put("of", put(Parts.Inputs("d1"))) }, JsonArray(Parts.derive(Parts.Inputs("d1")).map(::part)))
+        // A reading past both ends, and one whose middle is where it was with nothing new read.
+        rate(listOf(Reading(Reading.COVERAGE, 1.5, -0.2, 1.7, 1, "a series", 5)), null, null)
+        for (x in listOf(1.5, -1.0)) rate(listOf(Reading(Reading.CHECKED, x, x, x, 1, "a series", 5)), null, null)
+        rate(listOf(Reading(Reading.CHECKED, 0.5, 0.4, 0.6, 9, "a series", 5)), Rating("lines", 0.1, 0.5, 0.9, Rating.MEASURED, at = 9), null)
+        Parts.Inputs("d1", starters = listOf(Parts.Starter("s", "Starter", 0.01)), decisions = mapOf("k" to 0.01), rulingsShare = 0.01).let { i -> c.ask("derive", { put("of", put(i)) }, JsonArray(Parts.derive(i).map(::part))) }
+        Parts.derive(Parts.Inputs("d1", listOf(Parts.WebDeck("w", "Deck", 0.25)))).let { ps ->
+            val start = Allocation.Inputs(ps, emptyMap(), emptyList(), runnable = unitKinds.toSet())
+            val known = ps.associate { it.id to Rating(it.id, 1.0, 1.0, 1.0, Rating.MEASURED) }
+            c.ask("fresh", {}, list(JsonArray(ps.map(::part)), choices(Allocation.choose(start, 3)), choices(Allocation.choose(start.copy(ratings = known), 3))))
+        }
         for (d in listOf(0.0, 0.019, 0.02, 0.021)) Parts.Inputs("d1", listOf(Parts.WebDeck("w", "Deck", 0.25))).let { a -> val b = a.copy(web = listOf(Parts.WebDeck("w", "Deck", 0.25 + d))); c.ask("changes", { put("before", put(a)); put("after", put(b)) }, strs(Parts.changes(Parts.derive(a), Parts.derive(b)))) }
         for (kind in listOf(Rating.MEASURED, Rating.ESTIMATE)) for (k in 0..7) {
             val (a, b, t) = listOf(k and 1 != 0, k and 2 != 0, k and 4 != 0)
@@ -368,6 +409,7 @@ internal object ParitySwarm {
 
         val at = TeachBack.Position("q1", "mapper", 7, " Which card? \n", listOf("Paper Lantern", "Ember Fox"), setOf(2))
         val sets = listOf(
+            listOf(at, at.copy(id = "q2", prompt = "held-out")), listOf(at, at.copy(id = "q2", right = emptySet())),
             emptyList(), listOf(at), listOf(at, at.copy(id = "q2", source = "goldfish", right = setOf(1, 2))), listOf(at, at.copy(source = "exam")), listOf(at.copy(prompt = "held-out")), listOf(at.copy(choices = listOf("a", "a held-out one"))), listOf(at.copy(right = emptySet())), listOf(at.copy(right = setOf(3))), listOf(at.copy(right = setOf(0, 1))),
         )
         val answers = listOf(emptyList(), listOf("""{"position":" q1 ","choice":2}""", """{"position":"q1","choice":1}""", """{"position":"q2","choice":"1"}"""), listOf("""{"position":"q1"}""", """{"choice":2}""", """{"position":"q1","choice":-2}""", """{"position":"q2","choice":3}"""))
@@ -376,7 +418,7 @@ internal object ParitySwarm {
             val read = TeachBack.reading("lines", right, asked, "s1", 5)
             c.ask("teach", { put("positions", element(ps.map { listOf(it.id, it.source, it.seed, it.prompt, it.choices, it.right) })); put("answers", strs(a)) }, list(TeachBack.refusal(ps) { "held-out" in it }, held(TeachBack.brief(listOf(" One. ", "Two"), ps)), right, asked, readingText(read), TeachBack.passed(read), TeachBack.passed(read, 0.2)))
         }
-        for ((k, n) in listOf(0 to 0, 9 to 10, 10 to 10, 4 to 4, 3 to 3, 5 to 5)) c.ask("sat", { put("right", k); put("asked", n) }, TeachBack.reading("p", k, n, "s", 1).let { list(it.low, it.high, TeachBack.passed(it)) })
+        for ((k, n) in listOf(0 to 0, 9 to 10, 10 to 10, 4 to 4, 3 to 3, 5 to 5)) c.ask("sat", { put("right", k); put("asked", n) }, TeachBack.reading("p", k, n, "s", 1).let { list(it.low, it.high, TeachBack.passed(it), TeachBack.passed(it, 0.0), TeachBack.passed(it, it.low)) })
         val first = TeachBack.seed("lines", 1, emptySet())
         for ((p, s, used) in listOf(Triple("lines", 1L, emptySet()), Triple("lines", 1L, setOf(first)), Triple("lines", 1L, setOf(first, TeachBack.seed("lines", 1, setOf(first)))), Triple("", -1L, emptySet()), Triple("\u2192", 2L, setOf(first)))) c.ask("seed", { put("part", p); put("sitting", s); put("used", element(used.toList())) }, JsonPrimitive(TeachBack.seed(p, s, used)))
         ParityStir.made("swarm rates") { i, s -> when (i % 5) { 0 -> derived(s); 1 -> changed(s); 2 -> rated(s); 3 -> c.board(s, i % 2 == 0); else -> Unit }; c.choose(s); listOf(Unit) }
@@ -398,6 +440,8 @@ internal object ParitySwarm {
 {"n":6,"at":3,"kind":"verdict","key":"k5","question":"q2","week":"v","pass":true}
 {"n":7,"at":10,"kind":"verdict","key":"k6","question":"q1","week":"v","pass":false,"p":0.001}
 {"n":8,"at":11,"kind":"verdict","key":"k1","question":"q3","week":"w","pass":true}""",
+        """{"n":1,"at":1,"kind":"declared","key":"k","print":"x"}
+{"n":2,"at":2,"kind":"declared","key":"k","print":"p","book":"b"}""",
         "", "{torn\n{}\n{\"n\":3,\"at\":1,\"kind\":\"later\",\"key\":\"k\"}",
     )
 
@@ -435,9 +479,9 @@ internal object ParitySwarm {
         }
         fun apart(xs: List<Draft>) = c.ask("apart", { put("drafts", strs(xs.map(DraftCodec::write))) }, JsonPrimitive(ThreeWay.apart(xs)))
         val (one, two, five) = Triple(read[0].copy(unit = "u1"), read[1].copy(unit = "u2"), read[4])
-        for (xs in listOf(emptyList(), listOf(one), listOf(one, two), listOf(one, two.copy(unit = "u1")), listOf(one, five), listOf(two, five), listOf(two, five.copy(read = listOf("d-2"))), listOf(five.copy(read = listOf("d-5")), two))) apart(xs)
+        for (xs in listOf(listOf(one.copy(ops = one.ops.take(1)), five.copy(read = listOf("p:other"))), emptyList(), listOf(one), listOf(one, two), listOf(one, two.copy(unit = "u1")), listOf(one, five), listOf(two, five), listOf(two, five.copy(read = listOf("d-2"))), listOf(five.copy(read = listOf("d-5")), two))) apart(xs)
         for (last in listOf(null, 0L, 1L)) for (on in listOf(true, false)) c.ask("due", { put("last", element(last)); put("on", on) }, JsonPrimitive(SealedExam.due(last, SealedExam.WEEK_MS, on)))
-        for (p in listOf(null, "codex", "anthropic")) for (n in listOf(0, 2)) c.ask("sit", { put("provider", opt(p)); put("writers", n) }, opt(SealedExam.refusal(p, n)))
+        for (p in listOf(null, "codex", "anthropic")) for (n in listOf(0, 1, 2)) c.ask("sit", { put("provider", opt(p)); put("writers", n) }, opt(SealedExam.refusal(p, n)))
         fun flags(s: String) = s.map { it == '1' }
         for ((a, b) in listOf("" to "", "1" to "0", "1100" to "1100", "11111000" to "00000111", "1111111111" to "0000000001", "101" to "0101", "0000000000000" to "1111111111110", "1100110011" to "0011001100")) {
             val (x, y) = SealedExam.Sitting(1, flags(a)) to SealedExam.Sitting(2, flags(b))

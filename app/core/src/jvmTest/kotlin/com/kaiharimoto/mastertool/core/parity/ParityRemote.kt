@@ -65,16 +65,20 @@ internal object ParityRemote {
         RemoteMessage.SwarmRoute("c1", "nightly / cheap", "p"), RemoteMessage.SwarmRoute("c1", "o".repeat(61), "p"), RemoteMessage.SwarmRoute("c1", " ", "p"), RemoteMessage.SwarmRoute("c1", "o".repeat(60)),
         RemoteMessage.SwarmClass("c1", "own-play", "pause", "p"), RemoteMessage.SwarmClass("c1", "own-play", "resume", "p"), RemoteMessage.SwarmClass("c1", "own-play", "stop", "p"), RemoteMessage.SwarmClass("c1", "c".repeat(70), "pause"),
         RemoteMessage.SwarmStart("c1", print = "p"), RemoteMessage.SwarmStart("c1", "pause", "p"), RemoteMessage.SwarmStart("c1", "stop"), RemoteMessage.SwarmStart("c1", "", "p"), RemoteMessage.SwarmStart("c1", "\u00dfx", "p", Approval("n", 5, "s")),
+    ).map(RemoteMessages::encode) + listOf(
+        RemoteMessage.Start("study", "Look.", 1, deck = "d1", deckName = " "), RemoteMessage.Start("study", "Look.", 30, deckName = "n".repeat(81)), RemoteMessage.Review("chat-1", "1", true, print = "p"), RemoteMessage.Review("chat-1", "1", true, print = " "), RemoteMessage.Review("chat-1", "1", true, print = "p/q"),
+        RemoteMessage.SwarmReverse("c1", 1, "keep", print = "p"), RemoteMessage.SwarmReverseBatch("c1", listOf(3, 0), "keep", print = "p"), RemoteMessage.SwarmReverseBatch("c1", listOf(3, 1), "keep", "w".repeat(600), "p"), RemoteMessage.SwarmReverseBatch("c1", listOf(3), "keep", "w".repeat(601), "p"),
     ).map(RemoteMessages::encode)
 
     private val odd = listOf(
+        """{"type":""}""", """{"type":"stop","conversation":"${"c".repeat(7_967)}"}""", """{"type":"stop","conversation":"${"c".repeat(7_968)}"}""",
         "", "{}", "[]", "{torn", """{"type":"later-kind","x":1}""", """{"type":"answer"}""", """{"conversation":"c","question":"q","reply":"no","type":"answer"}""", """{"type":"stop","conversation":"c","type":"stop"}""", """{"type":"Stop","conversation":"c"}""", """{"type" : "swarm-start","campaign":"c1","print":"p","new":[1]}""",
         """{"type":"start","profile":"study","brief":"x","minutes":"30"}""", """{"type":"swarm-reverse","campaign":"c1","n":3,"to":"undo","why":"no","print":"p"}""", """{"type":"stop","conversation":"${"c".repeat(8_000)}"}""", """{"type":7,"conversation":"c"}""",
     )
 
     private fun ParityAiCourse.Cases.message(t: String) {
         val m = RemoteMessages.decode(t)
-        val asked = listOf("", " Allow it? ", "Allow it", "a".repeat(1_700))
+        val asked = listOf("", " ", " Allow it? ", "Allow it", "a".repeat(1_700))
         ask("message", { put("text", t); put("asked", strs(asked)) }, list(m?.let(RemoteMessages::encode), RemoteMessages.unreadable(t), m?.let { listOf(RemoteMessages.words(it), asked.map { a -> RemoteMessages.words(m, "Ada", a) }, RemoteMessages.approves(it), RemoteMessages.ambiguity(it), RemoteMessages.shape(it, setOf("study", "look/only"))) }))
     }
 
@@ -142,7 +146,7 @@ internal object ParityRemote {
         for (t in listOf<String?>(null) + kept + ParityStir.documents("remote devices", kept)) c.ask("devices", { put("text", opt(t)) }, JsonPrimitive(RemoteDevices.write(RemoteDevices.read(t))))
         val ten = (0..9).map { device("Phone $it", "a$it") }
         for (xs in listOf(emptyList(), ten.take(2), ten.take(9), ten)) for (d in listOf(device(" New \n", "ff"), device("  ", "a1"), device("n".repeat(41), "A1"))) c.ask("pin", { put("list", devices(xs)); put("one", devices(listOf(d))) }, list(RemoteDevices.pin(xs, d)?.let(RemoteDevices::write), RemoteDevices.write(RemoteDevices.revoke(xs, d.fingerprint)), RemoteDevices.of(xs, d.fingerprint)?.name))
-        for (d in listOf(null, ten[0])) for (ok in listOf(true, false)) for (why in listOf("", "no pin")) c.ask("log-line", { put("name", opt(d?.name)); put("ok", ok); put("why", why) }, JsonPrimitive(RemoteDevices.logLine(d, ok, why)))
+        for (d in listOf(null, ten[0])) for (ok in listOf(true, false)) for (why in listOf("", " ", "no pin")) c.ask("log-line", { put("name", opt(d?.name)); put("ok", ok); put("why", why) }, JsonPrimitive(RemoteDevices.logLine(d, ok, why)))
         c.ask("words", {}, strs(listOf(RemoteMessages.UNKNOWN_KIND, RemoteDevices.PATH, Nonces.connection("ph", 7)) + RemoteMessages.REPLIES + RemoteMessages.SCHEDULE_OPS + RemoteMessages.SWARM_TO + RemoteMessages.STEER_MARKS + RemoteMessages.CLASS_OPS + RemoteMessages.CAMPAIGN_OPS))
         c.ask("values", {}, list(listOf(RemoteMessages.ASSUME, RemoteMessages.INSIDE_ONLY), listOf(RemoteMessages.SWARM_BATCH, RemoteMessages.MOST, RemoteDevices.MOST, Nonces.MOST), listOf(Nonces.TTL_MS, RemoteApproval.SKEW_MS)))
         return ParityLane("remote-messages", "com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage, RemoteMessages, RemoteApproval, Nonces, RemoteDevices", c.all)
@@ -167,7 +171,8 @@ internal object ParityRemote {
         val stop = messages[6]
         val files = listOf(RemoteMail.write(letter("ab", 3, 5, stop)), """{"phone":"ab","seq":3,"at":5,"message":"m","signature":"s","v":2,"new":1}""", """{"phone":"ab"}""", "", "[]", """{"phone":"ab","seq":3,"at":5,"message":"${"m".repeat(16_000)}","signature":"s"}""")
         for (t in listOf<String?>(null) + files + ParityStir.documents("remote letters", files.take(3))) c.ask("letter", { put("text", opt(t)) }, opt(RemoteMail.read(t)?.let(RemoteMail::write)))
-        val sealed = listOf("""{"payload":"p","cert":"c","sig":"s"}""", """{"v":2,"payload":" ","cert":"c","sig":"s","x":1}""", """{"payload":"","cert":"c","sig":"s"}""", """{"payload":"p","cert":" ","sig":"s"}""", """{"payload":"p","cert":"c","sig":""}""", """{"crews":[]}""", "")
+        for (n in listOf(15_942, 15_943)) """{"phone":"ab","seq":3,"at":5,"message":"${"m".repeat(n)}","signature":"s"}""".let { t -> c.ask("letter", { put("text", t) }, opt(RemoteMail.read(t)?.let(RemoteMail::write))) }
+        val sealed = listOf("""{"payload":"p","cert":"c","sig":" "}""", """{"payload":"p","cert":"c","sig":"s"}""", """{"v":2,"payload":" ","cert":"c","sig":"s","x":1}""", """{"payload":"","cert":"c","sig":"s"}""", """{"payload":"p","cert":" ","sig":"s"}""", """{"payload":"p","cert":"c","sig":""}""", """{"crews":[]}""", "")
         for (t in listOf<String?>(null) + sealed + ParityStir.documents("remote seals", sealed)) c.ask("sealed", { put("text", opt(t)) }, opt(RemoteMail.readSealed(t)?.let(RemoteMail::writeSealed)))
         c.ask("bytes", {}, strs(listOf(RemoteMail.sealedBytes("mail/desk/feed.json", "p\u00e9"), RemoteMail.signed("ab", -3, 5, "m\nn")).map { it.decodeToString() } + RemoteMail.FEED + RemoteMail.SEEN + RemoteMail.SEQ + "${RemoteMail.LETTER_BYTES}"))
         val replies = """[{"seq":1,"at":2,"done":true,"said":"Stopped."},{"seq":2,"at":3,"done":false,"said":"No.","x":1}]"""
@@ -180,7 +185,7 @@ internal object ParityRemote {
         val day = 86_400_000L
         val now = 10 * day
         val some = listOf(
-            letter("ab", 5, now, stop), letter("ab", 4, now, messages[7]), letter("ab", 4, now, stop), letter("ab", 6, now, stop, "forged"), letter("ab", 7, now, "{}"), letter("ab", 8, now - 3 * day, stop), letter("ab", 9, now - 3 * day - 1, stop), letter("ab", 10, now + 120_000, stop), letter("ab", 11, now + 120_001, stop), letter("ab", 12, now, stop, v = 2),
+            letter("ab", 1, now, stop).copy(signature = ""),             letter("ab", 5, now, stop), letter("ab", 4, now, messages[7]), letter("ab", 4, now, stop), letter("ab", 6, now, stop, "forged"), letter("ab", 7, now, "{}"), letter("ab", 8, now - 3 * day, stop), letter("ab", 9, now - 3 * day - 1, stop), letter("ab", 10, now + 120_000, stop), letter("ab", 11, now + 120_001, stop), letter("ab", 12, now, stop, v = 2),
             letter("ab", 13, now, messages[5]), letter("ab", 13, now, stop), letter("ab", 14, now, messages[8]), letter("cd", 1, now, stop, "bo"), letter("cd", 2, now, stop), letter("ef", 1, now, stop), letter("gone", 1, now, stop), letter("AB", 1, now, stop), letter("ab", 15, now, stop).copy(signature = "*"), letter("ab", 16, now, stop).copy(message = messages[7]),
         )
         c.mail(some, paired, emptyMap(), now); c.mail(some.reversed(), paired, mapOf("cd" to 1, "ab" to 4), now); c.mail(emptyList(), paired, mapOf("ab" to 4), now); c.mail(some, emptyList(), emptyMap(), now)
@@ -226,11 +231,17 @@ internal object ParityRemote {
         val c = ParityAiCourse.Cases()
         fun fed(t: String) { val f = RemoteFeed.decode(t); c.ask("feed", { put("text", t) }, list(f?.let(RemoteFeed::encode), f?.let { small.encodeToString(RemoteFeed.serializer(), it.clipped(1)) }, RemoteNotices.going(f))) }
         for (t in feeds + ParityStir.documents("remote feeds", feeds)) fed(t)
+        fed(small.encodeToString(RemoteFeed.serializer(), RemoteFeed(listOf(RemoteFeed.Crew("chat-1", "T", (1..32).map { RemoteFeed.Task("t$it", "scout", "done") })))))
         for (k in 0..3) fed(small.encodeToString(RemoteFeed.serializer(), feedOf(k)))
         // Too much to send whole, so fewer of each: and past any cutting, none.
         for ((n, long) in listOf(30 to 9_000, 30 to 200_000)) RemoteFeed(crews = List(n) { RemoteFeed.Crew("chat-$it", "T", listOf(RemoteFeed.Task("t1", "scout", "done"))).copy(limit = "l".repeat(long)) }).let { f -> c.ask("large", { put("crews", n); put("limit", long) }, JsonPrimitive(held(RemoteFeed.encode(f)))) }
+        // As long as may be sent to the character, one past it, and too long however few of the rest are sent.
+        fun wide(n: Int) = RemoteFeed(listOf(RemoteFeed.Crew("c", "T", emptyList())), profiles = listOf(RemoteFeed.Profile("n".repeat(n), 30)))
+        fun wideSwarm(n: Int) = SwarmFeed(1, drafts = listOf(SwarmFeed.DraftStatus("c1", "u1", "t", "held")), orders = listOf("n".repeat(n)))
+        val (most, mostSwarm) = RemoteFeed.BYTES_MOST - RemoteFeed.encode(wide(0)).length to SwarmFeed.BYTES_MOST - SwarmFeed.encode(wideSwarm(0)).length
+        for (more in listOf(0, 1, 500)) { c.ask("wide", { put("name", most + more) }, JsonPrimitive(held(RemoteFeed.encode(wide(most + more))))); c.ask("wide-swarm", { put("name", mostSwarm + more) }, JsonPrimitive(held(SwarmFeed.encode(wideSwarm(mostSwarm + more))))) }
         fun shown(t: String) { val f = SwarmFeed.decode(t); c.ask("swarm", { put("text", t) }, list(f?.let(SwarmFeed::encode), f?.campaigns?.map(SwarmFeed::print), f?.classes?.map(SwarmFeed::print), f?.journal?.map(SwarmFeed::print), f?.journal?.let(SwarmFeed::batchPrint))) }
-        val swarms = listOf(SwarmFeed.encode(swarm), "{}", """{"campaigns":[{"id":"c1"}]}""", "", """{"classes":[{"cls":"a","words":"w","paused":false}],"journal":[{"campaign":"c","n":1,"title":"t","outcome":"o","by":"b"}]}""")
+        val swarms = listOf("""{"classes":[{"cls":"a","words":"w","paused":true,"campaign":" "}]}""", SwarmFeed.encode(swarm), "{}", """{"campaigns":[{"id":"c1"}]}""", "", """{"classes":[{"cls":"a","words":"w","paused":false}],"journal":[{"campaign":"c","n":1,"title":"t","outcome":"o","by":"b"}]}""")
         for (t in swarms + ParityStir.documents("swarm feeds", swarms)) shown(t)
         val row = swarm.journal[0]
         for ((rows, drafts, long) in listOf(Triple(70, 10, 10), Triple(3, 210, 10), Triple(61, 250, 3_000), Triple(60, 1, 200_000), Triple(9, 30, 9_000))) {
@@ -244,8 +255,8 @@ internal object ParityRemote {
 
         val ran = RemoteFeed.Crew("chat-1", "t".repeat(90), listOf(RemoteFeed.Task("t1", "scout", "done", report = "First."), RemoteFeed.Task("t2", "scout", "done", report = "r".repeat(210)), RemoteFeed.Task("t3", "scout", "done", report = " ")))
         val asks = RemoteFeed.Question("chat-1", "q1", "w".repeat(41), "t".repeat(161), "d")
-        val states = listOf(null, RemoteFeed(), RemoteFeed(listOf(ran)), RemoteFeed(listOf(ran.copy(over = true))), RemoteFeed(listOf(ran.copy(over = true, tasks = emptyList(), limit = "Its budget is spent.")), listOf(asks, asks.copy(id = "q2", who = " "))), RemoteFeed(listOf(ran.copy(over = true, tasks = emptyList()), ran.copy(conversation = "chat-2")), listOf(asks)))
-        for (a in states) for (b in states.drop(1)) c.ask("notices", { put("before", opt(a?.let(RemoteFeed::encode))); put("after", RemoteFeed.encode(b!!)) }, list(RemoteNotices.between(a?.let(RemoteFeed::encode)?.let(RemoteFeed::decode), RemoteFeed.decode(RemoteFeed.encode(b!!))!!).map { listOf(it.key, it.title, it.line) }, RemoteNotices.going(a)))
+        val states = listOf(RemoteFeed(listOf(ran.copy(over = true, tasks = emptyList(), limit = " "))), null, RemoteFeed(), RemoteFeed(listOf(ran)), RemoteFeed(listOf(ran.copy(over = true))), RemoteFeed(listOf(ran.copy(over = true, tasks = emptyList(), limit = "Its budget is spent.")), listOf(asks, asks.copy(id = "q2", who = " "))), RemoteFeed(listOf(ran.copy(over = true, tasks = emptyList()), ran.copy(conversation = "chat-2")), listOf(asks)))
+        for (a in states) for (b in states.filterNotNull()) c.ask("notices", { put("before", opt(a?.let(RemoteFeed::encode))); put("after", RemoteFeed.encode(b!!)) }, list(RemoteNotices.between(a?.let(RemoteFeed::encode)?.let(RemoteFeed::decode), RemoteFeed.decode(RemoteFeed.encode(b!!))!!).map { listOf(it.key, it.title, it.line) }, RemoteNotices.going(a)))
         c.ask("values", {}, list(listOf(RemoteFeed.MOST, RemoteFeed.ITEM_MOST, RemoteFeed.BYTES_MOST), listOf(SwarmFeed.MOST_ROWS, SwarmFeed.MOST_DRAFTS, SwarmFeed.BYTES_MOST, SwarmFeed.REASON_CHARS, SwarmFeed.PAGE, SwarmFeed.PAGES)))
         return ParityLane("remote-feed", "com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed, RemoteNotices, and core.ai.swarm.SwarmFeed", c.all)
     }
@@ -281,6 +292,8 @@ internal object ParityRemote {
         val c = ParityAiCourse.Cases()
         val r = SplitMix(72)
         c.throttle(emptyList(), List(5) { "a" to 0L } + ("a" to -1L) + ("a" to 1L) + List(9) { "b$it" to 2L } + ("b0" to 60_002L))
+        // The door's own limits: ten a minute from one address, thirty in all.
+        c.throttle(emptyList(), List(11) { listOf("a" to 0L, "a" to -1L) }.flatten()); c.throttle(emptyList(), List(32) { listOf("x$it" to 0L, "x$it" to -1L) }.flatten())
         c.throttle(listOf(2, 5, 99, 99), listOf("a" to 0L, "a" to 1L, "a" to 2L, "b" to 3L, "b" to 4L, "c" to 5L, "d" to 6L, "a" to 60_000L, "a" to 60_001L, "a" to 60_002L))
         c.throttle(listOf(9, 9, 2, 1), listOf("a" to -1L, "a" to 0L, "a" to 1L, "b" to 1L, "c" to 1L, "a" to -1L, "z" to -1L, "c" to 2L, "d" to 3L))
         fun throttled(s: SplitMix) { var now = 0L; c.throttle(if (s.below(2) == 0) emptyList() else List(4) { s.between(1, 6) }, List(s.between(5, 40)) { now += s.below(9_000); s.pick(listOf("a", "a", "b", "c")) to if (s.below(3) == 0) -1L else now }) }
@@ -294,17 +307,17 @@ internal object ParityRemote {
         val print = "a1".repeat(32)
         val end = 1_000L + RemotePairing.WINDOW_MS
         c.window(listOf(listOf("look", 1_000L), listOf("look", end - 1), listOf("look", end - 999), listOf("look", end - 1_000), listOf("look", end), listOf("try", end, print, true), listOf("try", 2_000L, print.uppercase(), true), listOf("look", 2_000L), listOf("try", 2_000L, print, true)))
-        c.window(listOf(listOf("try", 2_000L, "short", true), listOf("try", 2_000L, "g".repeat(64), true), listOf("try", 2_000L, "B".repeat(64), true), listOf("short", 2_000L), listOf("look", 2_000L), listOf("try", 2_000L, print, false), listOf("look", 2_000L), listOf("try", 2_000L, print, true)))
+        c.window(listOf(listOf("try", 2_000L, "short", true), listOf("try", 2_000L, "g".repeat(64), true), listOf("try", 2_000L, "a".repeat(63) + "g", false), listOf("try", 2_000L, "B".repeat(64), true), listOf("short", 2_000L), listOf("look", 2_000L), listOf("try", 2_000L, print, false), listOf("look", 2_000L), listOf("try", 2_000L, print, true)))
         c.window(List(4) { listOf("fail", 2_000L) } + listOf(listOf("look", 2_000L), listOf("fail", 2_000L), listOf("look", 2_000L), listOf("try", 2_000L, print, true)))
         c.ask("no-window", {}, (RemotePairing.attempt(null, 5, print, byteArrayOf()) as RemotePairing.Outcome.Refused).let { list(it.why, it.closed) })
         val code = RemotePairing.qr("192.168.0.9", 4711, bytes(3)(16), print.uppercase())
         val secret = ParityJson.hex(bytes(3)(16))
-        val codes = listOf(code, " $code\n", "NMTR1::1:$secret:$print", "NMTR1:a:65535:${secret.uppercase()}:${print.uppercase()}", "NMTR1:a:65536:$secret:$print", "NMTR1:a:0:$secret:$print", "NMTR1:a:x:$secret:$print", "NMTR1:a:1:${secret.drop(2)}:$print", "NMTR1:a:1:${secret.drop(1)}:$print", "NMTR1:a:1:${"z".repeat(32)}:$print", "NMTR1:a:1:$secret:${print.drop(1)}", "NMTR1:a:1:$secret:$print:x", "NMTR1:a:1:$secret", "nmtr1:a:1:$secret:$print", "", "NMTR1:NMTR1:a:1")
+        val codes = listOf(code, " $code\n", "NMTR1::1:$secret:$print", "NMTR1:a:65535:${secret.uppercase()}:${print.uppercase()}", "NMTR1:a:65536:$secret:$print", "NMTR1:a:0:$secret:$print", "NMTR1:a:x:$secret:$print", "NMTR1:a:1:${secret.drop(2)}:$print", "NMTR1:a:1:${secret.drop(1)}:$print", "NMTR1:a:1:${"z".repeat(32)}:$print", "NMTR1:a:1:g${secret.drop(1)}:$print", "NMTR1:a:1:${secret.dropLast(1)}g:$print", "NMTR1:a:1:$secret:${print.drop(1)}", "NMTR1:a:1:$secret:$print:x", "NMTR1:a:1:$secret", "nmtr1:a:1:$secret:$print", "", "NMTR1:NMTR1:a:1")
         for (t in codes + ParityStir.texts("remote codes", codes, listOf("NMTR1:", ":", "1", "a1", "0"))) c.ask("code", { put("text", t) }, element(RemotePairing.read(t)?.let { listOf(it.address, it.port, ParityJson.hex(it.secret), it.deskFingerprint) }))
-        c.ask("qr", {}, JsonPrimitive(code))
-        val requests = listOf(RemotePairing.encode(RemotePairing.Request("Ada's phone", "cHJvb2Y=", "a2V5")), """{"name":"","proof":"p","approvalKey":"k","x":1}""", """{"name":"n","proof":" ","approvalKey":"k"}""", """{"name":"n","proof":"p","approvalKey":""}""", """{"proof":"p","approvalKey":"k"}""", """{"name":"${"n".repeat(2_000)}","proof":"p","approvalKey":"k"}""", "", "{}")
+        c.ask("qr", {}, list(code, ParityJson.hex(RemotePairing.proof(bytes(3)(16), print.uppercase()))))
+        val requests = listOf(RemotePairing.encode(RemotePairing.Request("Ada's phone", "cHJvb2Y=", "a2V5")), """{"name":"","proof":"p","approvalKey":"k","x":1}""", """{"name":"n","proof":" ","approvalKey":"k"}""", """{"name":"n","proof":"p","approvalKey":""}""", """{"name":"n","proof":"p","approvalKey":" "}""", """{"name":"${"n".repeat(1_959)}","proof":"p","approvalKey":"k"}""", """{"name":"${"n".repeat(1_960)}","proof":"p","approvalKey":"k"}""", """{"proof":"p","approvalKey":"k"}""", """{"name":"${"n".repeat(2_000)}","proof":"p","approvalKey":"k"}""", "", "{}")
         for (t in requests + ParityStir.documents("remote requests", requests)) c.ask("request", { put("text", t) }, opt(RemotePairing.request(t)?.let(RemotePairing::encode)))
-        for (n in listOf(15, 16, 17)) c.ask("open", { put("bytes", n) }, JsonPrimitive(runCatching { RemotePairing.open(5) { ByteArray(n) }.until }.getOrDefault(-1)))
+        for (n in listOf(15, 16, 17)) c.ask("open", { put("bytes", n) }, runCatching { RemotePairing.open(5) { bytes(3)(n) } }.fold({ list(ParityJson.hex(it.secret), it.openedAt, it.until) }, { list("no", it.message) }))
 
         for (api in listOf(26, 27, 28, 29, 30, 35)) for (lock in listOf(null, true, false)) for (bio in listOf(null, true, false)) c.ask("plan", { put("api", api); put("lock", element(lock)); put("bio", element(bio)) }, ApprovalKeyPlan.read(api, { lock ?: error("cannot say") }, { bio ?: error("cannot say") }).let { list(it.plan.name, it.why, ApprovalKeyPlan.of(api, lock ?: false, bio ?: false).name) })
         c.ask("values", {}, list(listOf(ApprovalKeyPlan.NO_LOCK, ApprovalKeyPlan.INVALIDATED, ApprovalKeyPlan.UNREADABLE), ApprovalKeyPlan.VALIDITY_SECONDS, DoorThrottle.MINUTE, DoorThrottle.PATH, RemotePairing.WINDOW_MS, listOf(RemotePairing.SECRET_BYTES, RemotePairing.MOST), RemotePairing.MOST_FAILURES))
@@ -315,7 +328,7 @@ internal object ParityRemote {
 
     private fun ParityAiCourse.Cases.locked(limits: List<Long>, steps: List<Triple<String, String, Long>>) {
         val l = if (limits.isEmpty()) Lockouts() else Lockouts(limits[0].toInt(), limits[1], limits[2], limits[3].toInt())
-        ask("lockouts", { put("limits", element(limits)); put("steps", element(steps.map { listOf(it.first, it.second, it.third) })) }, element(steps.map { (op, who, now) -> when (op) { "wrong" -> l.failed(who, now).let { listOf(it.failures, it.until, l.size) }; "right" -> { l.passed(who); listOf(l.size) }; else -> listOf(l.waitMs(who, now)) } }))
+        ask("lockouts", { put("limits", element(limits)); put("steps", element(steps.map { listOf(it.first, it.second, it.third) })) }, element(steps.map { (op, who, now) -> when (op) { "wrong" -> l.failed(who, now).let { listOf(it.failures, it.until, l.size, it.waiting(it.until), it.waiting(it.until - 1)) }; "right" -> { l.passed(who); listOf(l.size) }; else -> listOf(l.waitMs(who, now)) } }))
     }
 
     private fun lounge(): ParityLane {
@@ -330,12 +343,14 @@ internal object ParityRemote {
         )
         for (t in texts) for (p in listOf("made-up-code", "Made-up-code", "")) c.ask("verify", { put("code", p); put("stored", t) }, JsonPrimitive(LoungeAuth.verify(p, t)))
         // The salts above that are read an odd way, held by what they come to.
-        for (s in listOf("+1-1", "\uff26\uff26", "\u0661\u0662")) for (p in listOf("a", "b")) c.ask("verify", { put("code", "a"); put("stored", "pbkdf2-sha256$1$$s$" + ParityJson.hex(LoungeAuth.pbkdf2(p.encodeToByteArray(), oddBytes(s), 1, 20))) }, JsonPrimitive(p == "a"))
+        c.ask("verify", { put("code", "a"); put("stored", "pbkdf2-sha256$1$0g$" + ParityJson.hex(LoungeAuth.pbkdf2("a".encodeToByteArray(), byteArrayOf(16), 1, 20))) }, JsonPrimitive(false))
+        for (s in listOf("+1-1", "\uff26\uff26", "\uff41\uff46", "\u0661\u0662")) for (p in listOf("a", "b")) c.ask("verify", { put("code", "a"); put("stored", "pbkdf2-sha256$1$$s$" + ParityJson.hex(LoungeAuth.pbkdf2(p.encodeToByteArray(), oddBytes(s), 1, 20))) }, JsonPrimitive(p == "a"))
         for ((k, m) in listOf("" to "", "0b".repeat(20) to "4869205468657265", "aa".repeat(131) to "00", "aa".repeat(64) to "ff".repeat(100))) c.ask("hmac", { put("key", k); put("message", m) }, JsonPrimitive(ParityJson.hex(LoungeAuth.hmacSha256(ParityJson.unhex(k), ParityJson.unhex(m)))))
         for (n in listOf(0, 1, 32, 33, 70)) c.ask("pbkdf2", { put("length", n) }, JsonPrimitive(ParityJson.hex(LoungeAuth.pbkdf2("password".encodeToByteArray(), "salt".encodeToByteArray(), 2, n))))
 
         c.locked(emptyList(), (1..20).map { Triple("wrong", "a", 0L) } + Triple("look", "a", 5L) + Triple("look", "b", 5L) + Triple("right", "a", 5L) + Triple("wrong", "a", 5L))
         c.locked(listOf(0, 10, 45, 2), listOf(Triple("wrong", "a", 0L), Triple("wrong", "a", 1L), Triple("wrong", "a", 2L), Triple("wrong", "a", 3L), Triple("wrong", "b", 4L), Triple("wrong", "c", 5L), Triple("look", "a", 6L), Triple("look", "b", 6L), Triple("look", "c", 6L), Triple("wrong", "d", 200L), Triple("look", "a", 200L)))
+        c.locked(listOf(0, 1, 1_000_000, 9), (1..16).map { Triple("wrong", "a", 0L) })
         fun tried(s: SplitMix) { var now = 0L; c.locked(listOf(s.below(3).toLong(), s.between(1, 40).toLong(), s.between(20, 300).toLong(), s.between(2, 5).toLong()), List(s.between(5, 40)) { now += 1 + s.below(30); Triple(s.pick(listOf("wrong", "wrong", "wrong", "right", "look")), s.pick(listOf("a", "b", "c", "d", "e", "f", "g")), now) }) }
         val r = SplitMix(73)
         repeat(40) { tried(r) }

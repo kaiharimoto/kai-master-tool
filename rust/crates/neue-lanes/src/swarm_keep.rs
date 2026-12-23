@@ -299,7 +299,7 @@ fn journaled(all: &[JournalEntry], log: &str, whole: bool) -> Value {
         calibration: &first,
         spend: &failover::warn_read(&v, "day 0", 150.0),
         providers: &if whole { vec!["m on a: answering".to_string()] } else { Vec::new() },
-        sleep_suggestion: if whole { "A sleep would help." } else { "" },
+        sleep_suggestion: if whole { "A sleep would help." } else { " " },
     });
     let sourced = progress_chapter::every_number_has_a_source(&progress);
     let drafts = once(all.iter().map(|e| e.draft.as_str())).into_iter().map(|d| {

@@ -13,6 +13,7 @@ use neue_core::ai::swarm::effects_plan::{self, Written};
 use neue_core::ai::swarm::failover::{self, Choice as Chosen, Conn, Out};
 use neue_core::ai::swarm::gap_board::{self, GapBoard};
 use neue_core::ai::swarm::keep::draft::{self, Draft};
+use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::keep::keeper_verdict;
 use neue_core::ai::swarm::measure::gate_ledger::{self, Found, GateEntry, Question};
 use neue_core::ai::swarm::measure::sealed_exam::{self, Sitting};
@@ -398,6 +399,16 @@ pub fn swarm_campaign(input: &Value) -> Value {
             ])
         }
         "gain" => double(steer::gain(text(input, "mark"))),
+        "fresh" => {
+            let full = Config { encode_defaults: true, ..Config::DEFAULT };
+            let kept = JournalEntry::new(1, 5, "c1", "u1", JournalOutcome::Kept);
+            json!([
+                kotlinx::encode(&Campaign::new("c1", "d1"), &full).expect("written"),
+                kotlinx::encode(&RouteStep::new("a", "m"), &full).expect("written"),
+                kotlinx::encode(&Draft::new("u1", "playbook:d1"), &full).expect("written"),
+                kotlinx::encode(&kept, &full).expect("written"),
+            ])
+        }
         "constants" => campaign_constants(),
         "values" => swarm_campaign_values(),
         op => unasked(op),
@@ -611,6 +622,34 @@ pub fn swarm_rate(input: &Value) -> Value {
             let next = competency::next(prev.as_ref(), "lines", &readings, 60, guess);
             json!([plain(&competency::combine("lines", &readings, 60, guess)), plain(&next)])
         }
+        "fresh" => {
+            let web = vec![WebDeck { id: "w".to_string(), name: "Deck".to_string(), share: 0.25, mine: false }];
+            let ps = parts::derive(&parts::Inputs { web, ..parts::Inputs::new("d1") });
+            let runnable = [
+                "teach-back",
+                "check",
+                "series",
+                "chapter",
+                "study-line",
+                "study-decision",
+                "opponent-read",
+                "matchup-study",
+            ];
+            let start = |known: HashMap<String, Rating>| {
+                Inputs::new(ps.clone(), known, Vec::new(), runnable.map(str::to_string).to_vec())
+            };
+            let whole = |p: &Part| {
+                let r = competency::combine(&p.id, &[], 0, None);
+                let r = Rating { low: 1.0, point: 1.0, high: 1.0, kind: competency::MEASURED.to_string(), ..r };
+                (p.id.clone(), r)
+            };
+            let known = ps.iter().map(whole).collect();
+            json!([
+                ps.iter().map(part).collect::<Vec<_>>(),
+                choices(&allocation::choose(&start(HashMap::new()), 3)),
+                choices(&allocation::choose(&start(known), 3)),
+            ])
+        }
         "ready" => {
             let r = Rating { kind: text(input, "kind").to_string(), ..competency::combine("p", &[], 0, None) };
             let has: Vec<bool> = list(input, "has").iter().map(|b| *b == json!(true)).collect();
@@ -634,7 +673,8 @@ pub fn swarm_rate(input: &Value) -> Value {
         "sat" => {
             let size = |key: &str| usize::try_from(int(input, key)).expect("a size");
             let r = teach_back::reading("p", size("right"), size("asked"), "s", 1);
-            json!([double(r.low), double(r.high), teach_back::passed(&r, teach_back::PASS)])
+            let passed = [teach_back::PASS, 0.0, r.low].map(|bar| teach_back::passed(&r, bar));
+            json!([double(r.low), double(r.high), passed[0], passed[1], passed[2]])
         }
         "seed" => {
             let used: Vec<i64> = list(input, "used").iter().map(whole).collect();
