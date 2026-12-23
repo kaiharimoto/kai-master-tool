@@ -1223,8 +1223,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-providers",
         file: PROVIDERS,
-        from: r#"b"@\%""#,
-        to: r#"b"\%""#,
+        from: r#"b"@\\%""#,
+        to: r#"b"\\%""#,
         what: "a name before the host let through",
     },
     Mutant {
@@ -1265,22 +1265,22 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-providers",
         file: PROVIDERS,
-        from: "    let host = before(before(rest, '/'), ':');",
-        to: "    let host = before(rest, '/');",
+        from: "    Some(before(authority, ':'))",
+        to: "    Some(authority)",
         what: "the port kept in the host",
     },
     Mutant {
         lane: "ai-providers",
         file: PROVIDERS,
-        from: "kotlin::split(host, '.').filter_map(kotlin::to_int_or_null).collect();",
-        to: "kotlin::split(host, '.').filter_map(|p| p.parse::<i32>().ok()).collect();",
-        what: "an address's numbers read in ASCII digits alone, where toIntOrNull reads any script's",
+        from: "(plain && (part.len() == 1 || !part.starts_with('0'))).then(|| part.parse::<u8>().ok()).flatten()",
+        to: "(!part.is_ascii() || plain && (part.len() == 1 || !part.starts_with('0'))).then(|| kotlin::to_int_or_null(part).and_then(|n| u8::try_from(n).ok())).flatten()",
+        what: "an address's numbers read in any script's digits",
     },
     Mutant {
         lane: "ai-providers",
         file: PROVIDERS,
-        from: "    let host = if hostport.starts_with('[') {",
-        to: "    let host = if false {",
+        from: "authority.strip_prefix('[') {",
+        to: "authority.strip_prefix('\\0') {",
         what: "a bracketed address's host cut at its first colon",
     },
     Mutant {
