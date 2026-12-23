@@ -9,6 +9,7 @@ use neue_host::system::{Answer, Opens, Pasted, Saves, System, is_page};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
+use neue_pages::desk::Input;
 use neue_pages::menus::{Ask, From};
 use neue_pages::shell::PageId;
 use neue_pages::webs::Webs;
@@ -19,6 +20,7 @@ use neue_profile::DataRoot;
 struct Asked {
     said: Vec<String>,
     clipboard: Option<Result<Option<Pasted>, String>>,
+    words: Option<Result<Option<String>, String>>,
     refuses: bool,
     shown: usize,
 }
@@ -42,6 +44,9 @@ impl System for Toy {
     }
     fn paste(&mut self) -> Result<Option<Pasted>, String> {
         self.0.borrow_mut().clipboard.take().unwrap_or(Ok(None))
+    }
+    fn words(&mut self) -> Result<Option<String>, String> {
+        self.0.borrow_mut().words.take().unwrap_or(Ok(None))
     }
     fn browse(&mut self, url: &str) -> Result<(), String> {
         let mut asked = self.0.borrow_mut();
@@ -116,6 +121,26 @@ fn import_opens_a_deck_file_once_and_the_file_is_the_builders_deck() {
     host.answered(Answer::Opened(Opens::Deck, "gone.ydk".into(), Err("it is not a file".into())));
     assert!(says(&mut host, "gone.ydk could not be read: it is not a file"));
     assert_eq!(host.app.builder.name, "Reed Boat");
+}
+
+#[test]
+fn words_are_pasted_into_the_field_that_has_the_keys_and_nowhere_else() {
+    let (mut host, asked) = scene();
+    let paste = |host: &mut Host, words: Result<Option<String>, String>| {
+        asked.borrow_mut().words = Some(words);
+        host.dispatch(Input::Key("v", true, false, false));
+        host.answer_asks();
+    };
+    paste(&mut host, Ok(Some("lantern".into())));
+    assert!(asked.borrow().words.is_some(), "no field has the keys, and nothing is looked at");
+    host.app.builder.search_focused = true;
+    paste(&mut host, Ok(Some("reed\tboat\r\nlantern\r\n".into())));
+    assert_eq!(host.app.builder.query, "reed boat lantern");
+    paste(&mut host, Ok(None));
+    paste(&mut host, Ok(Some("\n".into())));
+    assert_eq!(host.app.builder.query, "reed boat lantern");
+    paste(&mut host, Err("it is held".into()));
+    assert!(says(&mut host, "The clipboard could not be read: it is held"));
 }
 
 #[test]

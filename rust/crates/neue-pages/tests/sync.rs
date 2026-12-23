@@ -11,11 +11,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::builder::Form;
+use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
-use neue_pages::shell::App;
+use neue_pages::shell::{App, PageId};
 use neue_pages::sync::{self, Drive, Ways};
 use neue_store::folder_place::FolderPlace;
 use neue_store::secrets::Secrets;
@@ -540,4 +542,186 @@ fn by_itself_turned_off_it_goes_only_when_asked() {
     assert_eq!(phone.names(), ["Lantern Parade"]);
     sync::turn_off(desk.app());
     assert_eq!((desk.status(), sync::wait(desk.app())), ("Off.".into(), None));
+}
+
+// ---- its settings ----------------------------------------------------------------------------------------------------
+
+const URL: &str = "settings:sync:url";
+const USER: &str = "settings:sync:user";
+const PASSWORD: &str = "settings:sync:word";
+const CONNECT: &str = "settings:sync:connect";
+
+impl Device {
+    /// Settings turned to Device sync.
+    fn settings(&mut self) {
+        self.window.go(PageId::Settings);
+        self.topic(3, SettingsTopic::Sync);
+    }
+
+    fn topic(&mut self, family: usize, topic: SettingsTopic) {
+        self.window.click(&format!("settings:family:{family}"));
+        let place = SettingsTopic::ENTRIES.iter().position(|t| *t == topic).expect("a topic");
+        self.window.click(&format!("settings:topic:{place}"));
+    }
+
+    /// The place `at` among the choices pressed.
+    fn place(&mut self, at: usize) {
+        self.window.click(&format!("settings:sync:place:{at}"));
+    }
+
+    fn write(&mut self, field: &str, words: &str) {
+        self.window.click(field);
+        self.window.typed(words);
+    }
+
+    /// What the threads end with, seen.
+    fn seen(&mut self) {
+        self.rest();
+        self.window.settled();
+    }
+}
+
+#[test]
+fn a_folder_is_chosen_from_its_settings_and_let_go_of() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.settings();
+    assert!(!desk.window.has("settings:sync:now"), "nothing more is asked while it is off");
+    desk.place(1);
+    assert_eq!(desk.app().settings().sync.service, sync::OFF, "looking at a place is not choosing it");
+    assert_eq!(desk.window.why_not("settings:sync:now").as_deref(), Some("Choose where to sync first"));
+    assert!(desk.window.says("Off."));
+    desk.window.click("settings:sync:folder");
+    assert_eq!(std::mem::take(&mut desk.app().asked), [Ask::ChooseFolder]);
+    let path = folder.path().to_str().expect("its name").to_string();
+    sync::folder_chosen(desk.app(), &path);
+    desk.seen();
+    assert!(desk.window.says(&format!("~{path}")) && desk.window.says("Change"), "{:?}", desk.window.said());
+    assert!(desk.window.said().iter().any(|said| said.starts_with("Synced at 22:55")));
+    // Its name, which the others are told at the next sync.
+    desk.write("settings:sync:name", &format!(" Reed {}", "x".repeat(60)));
+    assert!(desk.window.has("settings:sync:rename"));
+    desk.window.key("enter");
+    let name = desk.app().settings().sync.device_name.clone();
+    assert_eq!(name, format!("Reed {}", "x".repeat(34)), "forty letters, and no spaces round them");
+    assert!(!desk.window.has("settings:sync:rename"));
+    // By itself, off and on.
+    desk.window.click("settings:sync:auto:off");
+    assert!(!desk.app().settings().sync.auto);
+    desk.window.click("settings:sync:auto:on");
+    assert!(desk.app().settings().sync.auto);
+    desk.window.click("settings:sync:now");
+    assert!(sync::running(desk.app()));
+    desk.seen();
+    desk.place(0);
+    assert!(desk.app().settings().sync.service == sync::OFF && !desk.window.has("settings:sync:now"));
+}
+
+#[test]
+fn a_server_is_signed_in_to_from_its_settings_and_its_password_is_never_shown() {
+    let made = Made::default();
+    let mut desk = Device::new("Desk", &made);
+    desk.settings();
+    desk.place(2);
+    assert_eq!(desk.window.why_not(CONNECT).as_deref(), Some("Fill in the address, user name and password"));
+    // A preset fills the address in, and Tab goes on from field to field and back.
+    desk.window.click("settings:sync:preset:3");
+    assert!(desk.window.says("https://webdav.pcloud.com/"));
+    desk.window.click(URL);
+    for _ in 0..30 {
+        desk.window.key("backspace");
+    }
+    desk.window.typed("https://dav.example/files/");
+    desk.window.key("tab");
+    desk.window.typed("rowan");
+    desk.window.key("tab");
+    desk.window.typed(WORD);
+    let dots = "\u{2022}".repeat(WORD.len());
+    let shown = |desk: &Device| {
+        let all = desk.window.hands.page.readings();
+        assert!(all.iter().all(|r| !r.value.contains(WORD)), "the password is read out");
+        all.iter().any(|r| r.value == dots)
+    };
+    assert!(shown(&desk));
+    desk.window.hands.dispatch(Input::Key("tab", false, true, false));
+    desk.window.typed("an");
+    assert!(desk.window.says("rowanan"));
+    desk.window.key("backspace");
+    desk.window.key("backspace");
+    // Refused, it says why, and what was typed stays to be mended.
+    made.0.lock().expect("kept").refuses = true;
+    desk.window.click(CONNECT);
+    assert_eq!(desk.window.why_not(CONNECT).as_deref(), Some("Connecting"));
+    desk.seen();
+    assert!(desk.window.said().iter().any(|said| said.starts_with("The server refused the sign-in.")));
+    assert!(shown(&desk) && desk.app().settings().sync.service == sync::OFF);
+    made.0.lock().expect("kept").refuses = false;
+    desk.window.click(CONNECT);
+    desk.seen();
+    assert!(desk.window.says("Connected as rowan.") && desk.window.says("Password kept"), "{:?}", desk.window.said());
+    assert!(!shown(&desk), "and is no longer the page's to hold");
+    // What was being typed goes with its topic.
+    desk.write(PASSWORD, "half of one");
+    desk.topic(3, SettingsTopic::Backups);
+    desk.topic(3, SettingsTopic::Sync);
+    assert!(desk.window.says("Password kept"));
+    desk.write(USER, "x");
+    desk.place(1);
+    desk.place(2);
+    assert!(desk.window.says("rowan"), "and with its place");
+}
+
+#[test]
+fn google_drive_says_that_it_comes_and_is_signed_in_to_where_it_is_here() {
+    let made = Made::default();
+    let mut desk = Device::new("Desk", &made);
+    desk.settings();
+    assert_eq!(desk.window.why_not("settings:sync:place:3").as_deref(), Some("Not in this version yet"));
+    desk.app().update_settings(|settings| settings.sync.service = "gdrive".into());
+    desk.window.settled();
+    assert!(desk.window.says("It comes with the finished app. A folder or WebDAV syncs now."));
+    assert!(!desk.window.has("settings:sync:in"));
+    desk.app().update_settings(|settings| settings.sync.service = "off".into());
+
+    desk.reached(true);
+    desk.window.settled();
+    desk.place(3);
+    desk.window.click("settings:sync:in");
+    assert_eq!(desk.window.why_not("settings:sync:in").as_deref(), Some("Signing in"));
+    assert_eq!(desk.window.why_not("settings:sync:finish").as_deref(), Some("Paste the address first"));
+    let said = "That address has no sign-in in it. It starts with http://localhost:53682/?state=";
+    desk.write("settings:sync:address", "http://localhost:53682/");
+    desk.window.click("settings:sync:finish");
+    assert!(desk.window.says(said));
+    desk.write("settings:sync:address", &format!("?state={}&code=c", "r".repeat(24)));
+    assert!(!desk.window.says(said));
+    // The browser's page is asked for by the thread, which may still be on its way there.
+    let until = Instant::now() + Duration::from_secs(20);
+    while sync::signing_in(desk.app()) && Instant::now() < until {
+        desk.window.key("enter");
+        sync::follow(desk.app());
+    }
+    desk.seen();
+    assert!(desk.window.says("Signed in as rowan@example.com"), "{:?}", desk.window.said());
+    desk.window.click("settings:sync:out");
+    assert!(desk.window.says("Off."));
+}
+
+#[test]
+fn a_finger_turns_it_on_and_off_by_its_whole_row() {
+    let mut phone = Device::new("Phone", &Made::default());
+    phone.window = {
+        let mut window = Window::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
+        window.hands.app.device = "Phone".into();
+        window
+    };
+    phone.reached(false);
+    phone.window.go(PageId::Settings);
+    phone.window.click("settings:topics");
+    phone.topic(3, SettingsTopic::Sync);
+    phone.place(1);
+    phone.window.tap("settings:sync:auto:");
+    assert!(!phone.app().settings().sync.auto);
+    phone.window.tap("settings:sync:auto:");
+    assert!(phone.app().settings().sync.auto);
 }

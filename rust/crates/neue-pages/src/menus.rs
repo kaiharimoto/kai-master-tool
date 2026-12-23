@@ -53,6 +53,8 @@ pub enum Ask {
     ChoosePicture,
     /// The picture on the clipboard (`pastedPicture`), handed back the same.
     PastePicture,
+    /// The words on the clipboard, typed into the field that has the keys.
+    PasteWords,
     /// The deck's picture kept where the person says (`DeckShots.export`).
     KeepPicture {
         /// Its name.

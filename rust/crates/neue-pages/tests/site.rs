@@ -1,0 +1,460 @@
+//! The person's guide on their own site (`site.rs`, Settings › Your site): what goes up, what stays, and that nothing does but by
+//! a press, over a made-up GitHub that does wrong what it is told to. No address is reached from here.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use common::window::Window;
+use neue_core::json::{self, Element};
+use neue_core::settings::settings_catalog::SettingsTopic;
+use neue_core::site::site_publish;
+use neue_core::site::{git_blob, site_head};
+use neue_core::sync::http::{Answer, Http, Request, Unreached};
+use neue_core::ydk::deck_exports::base64;
+use neue_pages::builder::Form;
+use neue_pages::menus::Ask;
+use neue_pages::shell::{App, PageId};
+use neue_pages::site::{self, Reach};
+use neue_pages::{guide_page, library};
+use neue_store::secrets::Secrets;
+
+const TOKEN: &str = "a-made-up-token";
+const HOST: &str = "https://api.github.com/repos/rowan/reeds/contents/";
+
+/// The repository, and what it does wrong.
+#[derive(Default)]
+struct Kept {
+    /// As `base64` holds each.
+    files: BTreeMap<String, (String, String)>,
+    asked: Vec<String>,
+    /// What each write was called.
+    said: Vec<String>,
+    down: bool,
+    /// The status every request that ends so is answered with.
+    wrong: Option<(&'static str, i32)>,
+    /// Whether it says nothing until it is let go of.
+    held: bool,
+}
+
+#[derive(Clone, Default)]
+struct GitHub(Arc<Mutex<Kept>>);
+
+impl GitHub {
+    fn put(&self, name: &str, holds: &[u8]) {
+        self.0.lock().expect("kept").files.insert(name.into(), (git_blob::sha(holds), base64(holds)));
+    }
+    fn names(&self) -> Vec<String> {
+        self.0.lock().expect("kept").files.keys().cloned().collect()
+    }
+    fn writes(&self) -> usize {
+        self.0.lock().expect("kept").asked.iter().filter(|asked| asked.starts_with("PUT")).count()
+    }
+    /// The page that is up.
+    fn page(&self) -> String {
+        let kept = self.0.lock().expect("kept");
+        let body = format!(r#"{{"content":"{}"}}"#, kept.files["index.html"].1);
+        site_publish::text_in(&body).expect("words")
+    }
+}
+
+impl Http for GitHub {
+    fn send(&self, request: &Request) -> Result<Answer, Unreached> {
+        let until = Instant::now() + Duration::from_secs(20);
+        while self.0.lock().expect("kept").held && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let mut kept = self.0.lock().expect("kept");
+        let path = request.url.strip_prefix(HOST).unwrap_or_else(|| panic!("{} is no file of theirs", request.url));
+        kept.asked.push(format!("{} {path}", request.method));
+        assert!(request.headers.contains(&("Authorization", format!("Bearer {TOKEN}"))));
+        if kept.down {
+            return Err(Unreached);
+        }
+        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes() });
+        if let Some((end, status)) = kept.wrong
+            && format!("{} {path}", request.method).ends_with(end)
+        {
+            return say(status, r#"{"message":"a made-up refusal"}"#.into());
+        }
+        if request.method == "GET" {
+            let name = path.strip_suffix("?ref=main").expect("the branch");
+            return match kept.files.get(name) {
+                Some((sha, content)) => say(200, format!(r#"{{"sha":"{sha}","content":"{content}"}}"#)),
+                None => say(404, "{}".into()),
+            };
+        }
+        assert_eq!(request.method, "PUT");
+        let body = json::parse_strict(std::str::from_utf8(&request.body).expect("words")).expect("JSON");
+        let body = body.as_object().expect("an object");
+        let word = |key: &str| match body.get(key) {
+            Some(Element::Primitive { content, .. }) => Some(content.clone()),
+            _ => None,
+        };
+        assert_eq!(word("branch").as_deref(), Some("main"));
+        let there = kept.files.get(path).map(|(sha, _)| sha.clone());
+        if there != word("sha") {
+            return say(409, "{}".into());
+        }
+        kept.said.push(word("message").expect("its words"));
+        let content = word("content").expect("a file");
+        let text = site_publish::text_in(&format!(r#"{{"content":"{content}"}}"#));
+        let sha = text.map_or_else(|| "a picture's".to_string(), |text| git_blob::sha(text.as_bytes()));
+        kept.files.insert(path.to_string(), (sha, content));
+        say(201, "{}".into())
+    }
+}
+
+impl Reach for GitHub {
+    fn github(&self) -> Box<dyn Http + Send> {
+        Box::new(self.clone())
+    }
+    fn picture(&self, url: &str) -> Option<Vec<u8>> {
+        std::fs::read(format!("{}/../../../fixtures/ui/builder/{url}", env!("CARGO_MANIFEST_DIR"))).ok()
+    }
+}
+
+struct Desk {
+    window: Window,
+    github: GitHub,
+}
+
+/// A made-up guide: `more` is put in its first chapter.
+fn guide(title: &str, at: i64, more: &str) -> String {
+    format!(
+        r#"{{"title":"{title}","updatedAt":{at},"writingStyle":"a private style","chapters":[
+        {{"id":"c1","title":"The first turn","sections":[{{"id":"c1/a","title":"Opening","blocks":[
+            {{"type":"text","id":"c1/0","text":"Keep [[Made-up Lantern]] and pass. {more}"}}]}}]}},
+        {{"id":"swarm-1","title":"What the swarm found","sections":[{{"id":"swarm-1/a","title":"Found","blocks":[
+            {{"type":"text","id":"s/0","text":"A line of the swarm's own."}}]}}]}}]}}"#
+    )
+}
+
+impl Desk {
+    fn new() -> Self {
+        let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+        window.hands.app.zone = |_| 0;
+        window.keep("d1", "Reed Boats", &[0, 0, 1], None);
+        window.keep("d2", "Other", &[2], None);
+        let github = GitHub::default();
+        github.put("CNAME", b"reeds.example\n");
+        let mut desk = Desk { window, github };
+        desk.app().folder.clone().expect("a folder").create_dir("ai/guides").expect("made");
+        desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 5, ""));
+        desk.write("ai/guides/d1.notes.json", r#"{"marks":[{"id":"m","block":"c1/0","note":"my own secret note"}]}"#);
+        let secrets = Secrets::new(desk.app().folder.clone().expect("a folder"), None);
+        let reach = desk.github.clone();
+        site::reached_by(desk.app(), Arc::new(reach), secrets);
+        desk
+    }
+
+    /// The same with a repository and a token, typed.
+    fn ready() -> Self {
+        let mut desk = Desk::new();
+        desk.settings();
+        desk.window.click("settings:site:repo");
+        desk.window.typed("https://github.com/rowan/reeds.git");
+        desk.window.click("settings:site:token");
+        assert!(desk.window.says("rowan/reeds"), "what was pasted is said as it was understood");
+        desk.window.typed(TOKEN);
+        desk.window.click("settings:site:save");
+        desk
+    }
+
+    fn app(&mut self) -> &mut App {
+        &mut self.window.hands.app
+    }
+
+    fn write(&mut self, path: &str, text: &str) {
+        self.app().folder.as_ref().expect("a folder").write(path, text.as_bytes()).expect("written");
+    }
+
+    fn settings(&mut self) {
+        self.window.go(PageId::Settings);
+        self.window.click("settings:family:4");
+        let place = SettingsTopic::ENTRIES.iter().position(|t| *t == SettingsTopic::Site).expect("a topic");
+        self.window.click(&format!("settings:topic:{place}"));
+    }
+
+    /// The window looks until nothing is under way.
+    fn rest(&mut self) {
+        let until = Instant::now() + Duration::from_mins(1);
+        loop {
+            site::follow(self.app());
+            self.window.settled();
+            let reading = self.window.has("site:publish")
+                && self.window.why_not("site:publish").as_deref() == Some("Reading the repository");
+            if !site::busy(self.app()) && !reading {
+                return;
+            }
+            assert!(Instant::now() < until, "it never ends");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// The reader's Publish pressed, and the repository read.
+    fn asks(&mut self, deck: &str) {
+        site::ask(self.app(), deck);
+        self.window.settled();
+        self.rest();
+    }
+
+    fn publish(&mut self, deck: &str) {
+        self.asks(deck);
+        self.window.click("site:publish");
+        self.rest();
+    }
+
+    fn holds(&self, words: &str) -> bool {
+        self.window.said().iter().any(|said| said.contains(words))
+    }
+
+    fn state(&mut self) -> site_publish::SiteState {
+        let kept = self.app().folder.as_ref().expect("a folder").read("site/site.json").expect("kept");
+        site_publish::read(Some(std::str::from_utf8(&kept).expect("words")))
+    }
+}
+
+#[test]
+fn a_guide_goes_up_by_the_persons_yes_with_nothing_of_theirs_alone_in_it() {
+    let mut desk = Desk::ready();
+    assert!(desk.window.says("Nothing of yours is up at github.com/rowan/reeds."), "{:?}", desk.window.said());
+    desk.asks("d1");
+    assert!(
+        desk.window.says("\u{201c}Rowing upstream\u{201d} goes up at github.com/rowan/reeds."),
+        "{:?}",
+        desk.window.said()
+    );
+    assert_eq!(desk.github.writes(), 0, "asking writes nothing");
+    desk.window.click("site:cancel");
+    desk.rest();
+    assert_eq!(desk.github.writes(), 0);
+    desk.publish("d1");
+    let words =
+        "Published \u{201c}Rowing upstream\u{201d} at https://reeds.example. It shows there in a minute or two.";
+    assert!(desk.holds(words), "{:?}", desk.window.said());
+
+    let mut files: Vec<String> = site_publish::files().iter().map(|name| (*name).to_string()).collect();
+    files.push("CNAME".into());
+    files.sort();
+    assert_eq!(desk.github.names(), files);
+    assert_eq!(desk.github.0.lock().expect("kept").said[0], site_publish::message("Rowing upstream"));
+    let page = desk.github.page();
+    assert!(page.starts_with("<!") && page.contains(site_head::MARK) && page.contains("The first turn"));
+    assert!(page.contains("https://reeds.example/mark-512.png"), "a previewer is told the picture's whole address");
+    assert!(page.contains("data:image/jpeg;base64,"), "the card's picture is inside it");
+    for private in ["secret note", "swarm", "private style", TOKEN] {
+        assert!(!page.contains(private), "{private}");
+    }
+    // What is known of it is this device's alone, and the token is in the secret store and nowhere else.
+    let state = desk.state();
+    assert_eq!((&*state.deck, &*state.title, &*state.address), ("d1", "Rowing upstream", "https://reeds.example"));
+    assert_eq!((state.book_at, state.written.0.len()), (5, 6));
+    let root = desk.app().folder.clone().expect("a folder");
+    let holds = |file: &String| root.read(file).is_ok_and(|b| String::from_utf8_lossy(&b).contains(TOKEN));
+    let mut with: Vec<String> = Vec::new();
+    for folder in ["site", "secrets", "ai", "prefs"] {
+        with.extend(root.files(folder).unwrap_or_default().into_iter().filter(holds));
+    }
+    assert_eq!(with, ["secrets/credentials.json"]);
+
+    // The same again is not written again; another is, in its place.
+    let writes = desk.github.writes();
+    desk.asks("d1");
+    assert!(desk.holds("over the copy there now.") && !desk.holds("was not written by this app"));
+    desk.window.click("site:publish");
+    desk.rest();
+    assert!(desk.holds("Already up to date at https://reeds.example."));
+    assert_eq!(desk.github.writes(), writes);
+    desk.write("ai/guides/d2.book.json", &guide("Another", 7, ""));
+    desk.asks("d2");
+    assert!(desk.holds("in place of \u{201c}Rowing upstream\u{201d}."));
+    desk.window.click("site:publish");
+    desk.rest();
+    assert_eq!((desk.github.writes(), desk.state().deck.as_str()), (writes + 1, "d2"), "the icons are there already");
+}
+
+#[test]
+fn nothing_goes_up_changes_or_comes_down_by_itself() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    let asked = desk.github.0.lock().expect("kept").asked.len();
+    desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 9, "More."));
+    for page in [PageId::Builder, PageId::Decks, PageId::Settings] {
+        desk.window.go(page);
+        desk.window.hands.wait(600_000);
+        site::follow(desk.app());
+    }
+    let secrets = Secrets::new(desk.app().folder.clone().expect("a folder"), None);
+    let reach = desk.github.clone();
+    site::reached_by(desk.app(), Arc::new(reach), secrets);
+    desk.settings();
+    desk.rest();
+    assert!(desk.window.says("The guide has changed since it went up. Update puts it up as it is now."));
+    assert_eq!(desk.github.0.lock().expect("kept").asked.len(), asked, "GitHub was asked");
+    desk.window.click("settings:site:update");
+    assert_eq!(desk.window.why_not("settings:site:down").as_deref(), Some("Publishing\u{2026}"));
+    desk.rest();
+    assert!(desk.github.page().contains("More.") && !desk.holds("has changed since"));
+    desk.window.click("settings:site:open");
+    assert_eq!(std::mem::take(&mut desk.app().asked), [Ask::Browse("https://reeds.example".into())]);
+    desk.window.click("settings:site:down");
+    desk.rest();
+    assert!(desk.window.says("Nothing of yours is up at https://reeds.example."), "{:?}", desk.window.said());
+    let page = desk.github.page();
+    assert!(!page.contains("Rowing upstream") && page.contains(site_head::MARK));
+    assert!(!desk.window.has("settings:site:down"));
+}
+
+#[test]
+fn what_the_app_did_not_write_is_named_before_it_is_written_over() {
+    let mut desk = Desk::ready();
+    desk.github.put("index.html", b"<p>theirs</p>");
+    desk.github.put("favicon.ico", b"their own");
+    desk.asks("d1");
+    assert!(desk.holds("index.html and favicon.ico are in the repository and were not written by this app"));
+    desk.window.click("site:publish");
+    desk.rest();
+    desk.asks("d1");
+    assert!(!desk.holds("not written by this app"));
+    desk.window.key("escape");
+    desk.window.settled();
+    desk.app().close_dialog();
+    // Somebody writes over it: it is theirs again.
+    desk.github.put("index.html", b"<p>theirs again</p>");
+    desk.asks("d1");
+    assert!(desk.holds("index.html is in the repository and was not written by this app"));
+}
+
+#[test]
+fn what_goes_wrong_is_said_and_made_good_by_the_next() {
+    let mut desk = Desk::ready();
+    let wrong = |desk: &mut Desk, wrong| desk.github.0.lock().expect("kept").wrong = wrong;
+    // Half of it goes up: the page and an icon, and then no more.
+    wrong(&mut desk, Some(("PUT favicon.ico", 409)));
+    desk.publish("d1");
+    assert!(desk.holds("The branch moved while the page was written: press it again."), "{:?}", desk.window.said());
+    assert_eq!(desk.state().deck, "", "it is not said to be up");
+    wrong(&mut desk, None);
+    desk.asks("d1");
+    assert!(!desk.holds("not written by this app"), "what went up is known for the app's");
+    desk.window.click("site:publish");
+    desk.rest();
+    assert_eq!(desk.state().deck, "d1");
+    // Refused, and out of reach.
+    desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 9, "More."));
+    wrong(&mut desk, Some(("index.html?ref=main", 401)));
+    desk.publish("d1");
+    let said = desk.window.said().join("\n");
+    assert!(!said.contains(TOKEN) && desk.state().book_at == 5, "{said}");
+    wrong(&mut desk, None);
+    desk.github.0.lock().expect("kept").down = true;
+    desk.publish("d1");
+    assert!(desk.holds("The site could not be reached: GitHub did not answer."));
+    desk.github.0.lock().expect("kept").down = false;
+    desk.publish("d1");
+    assert_eq!(desk.state().book_at, 9);
+}
+
+#[test]
+fn a_deck_deleted_takes_its_guide_down() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    library::delete(desk.app(), "d2").expect("deleted");
+    assert!(!site::busy(desk.app()), "another deck's is left");
+    library::delete(desk.app(), "d1").expect("deleted");
+    desk.rest();
+    assert!(!desk.github.page().contains("Rowing upstream") && desk.state().deck.is_empty());
+
+    // Deleted as it goes up, it comes down once it is.
+    let mut desk = Desk::ready();
+    desk.asks("d1");
+    desk.github.0.lock().expect("kept").held = true;
+    desk.window.click("site:publish");
+    assert!(site::busy(desk.app()));
+    library::delete(desk.app(), "d1").expect("deleted");
+    desk.github.0.lock().expect("kept").held = false;
+    desk.rest();
+    assert_eq!(desk.github.0.lock().expect("kept").said.last().map(String::as_str), Some(site_publish::TAKE_DOWN));
+    assert!(!desk.github.page().contains("Rowing upstream") && desk.state().deck.is_empty());
+
+    // With no token to take it down with, it says that it is there.
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    desk.settings();
+    desk.window.click("settings:site:remove");
+    library::delete(desk.app(), "d1").expect("deleted");
+    desk.rest();
+    assert!(desk.holds("\u{201c}Rowing upstream\u{201d} is still up at https://reeds.example"));
+    assert!(desk.github.page().contains("Rowing upstream"));
+}
+
+#[test]
+fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
+    let mut desk = Desk::new();
+    desk.asks("d1");
+    assert_eq!(desk.window.why_not("site:publish").as_deref(), Some("Type the repository as owner/name."));
+    desk.window.click("site:cancel");
+    desk.settings();
+    assert!(desk.window.says("Not set up."));
+    assert_eq!(desk.window.why_not("settings:site:save").as_deref(), Some("Type a token first"));
+    desk.window.click("settings:site:make");
+    assert_eq!(std::mem::take(&mut desk.app().asked), [Ask::Browse(site_publish::TOKEN_PAGE.into())]);
+    desk.window.click("settings:site:repo");
+    desk.window.typed("reeds");
+    assert!(desk.holds("The repository is owner/name"));
+    for _ in 0..5 {
+        desk.window.key("backspace");
+    }
+    desk.window.typed("rowan/reeds");
+    desk.window.key("tab");
+    desk.window.typed("/x");
+    assert!(desk.holds("That is not a branch name.") || desk.window.says("main/x"));
+    desk.window.key("backspace");
+    desk.window.key("backspace");
+    desk.window.key("tab");
+    desk.window.typed(TOKEN);
+    let dots = "\u{2022}".repeat(TOKEN.len());
+    assert!(desk.window.says(&dots) && desk.window.hands.page.readings().iter().all(|r| !r.value.contains(TOKEN)));
+    desk.window.key("enter");
+    assert!(desk.window.says("Saved \u{b7} type to change") && desk.window.has("settings:site:remove"));
+    // A deck with no guide has nothing to put up.
+    desk.asks("d2");
+    assert_eq!(desk.window.why_not("site:publish").as_deref(), Some("This deck has no guide yet"));
+    desk.window.click("site:cancel");
+    // Another repository is another site: what was up on the last is no longer this one's to say.
+    desk.publish("d1");
+    desk.settings();
+    desk.window.click("settings:site:repo");
+    desk.window.typed("-two");
+    desk.window.key("enter");
+    assert!(desk.window.says("Nothing of yours is up at github.com/rowan/reeds-two."), "{:?}", desk.window.said());
+}
+
+#[test]
+fn a_repository_named_as_a_guide_goes_up_is_not_given_the_last_ones_files() {
+    let mut desk = Desk::ready();
+    desk.asks("d1");
+    desk.github.0.lock().expect("kept").held = true;
+    desk.window.click("site:publish");
+    desk.settings();
+    desk.window.click("settings:site:repo");
+    desk.window.typed("-two");
+    desk.window.key("enter");
+    desk.github.0.lock().expect("kept").held = false;
+    desk.rest();
+    let state = desk.state();
+    assert_eq!((&*state.repo, &*state.deck, state.written.0.len()), ("rowan/reeds-two", "", 0));
+}
+
+#[test]
+fn a_guide_with_a_home_page_of_its_own_is_not_put_up_without_it() {
+    let mut desk = Desk::ready();
+    let text = guide("Rowing upstream", 5, "").replacen('{', r#"{"home":{"enabled":true,"artwork":"none"},"#, 1);
+    desk.write("ai/guides/d1.book.json", &text);
+    desk.publish("d1");
+    assert!(desk.holds(guide_page::OWN_HOME), "{:?}", desk.window.said());
+    assert_eq!(desk.github.writes(), 0);
+}

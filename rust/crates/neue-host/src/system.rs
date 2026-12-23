@@ -6,6 +6,7 @@
 //! asked for between two events ([`Host::answer_asks`]) and what it ended with arrives as an event of its own
 //! ([`Host::answered`]).
 
+use neue_pages::desk::Input;
 use neue_pages::menus::{Ask, From};
 use neue_pages::{backups, imports, installers, sync, webs};
 use neue_profile::DataRoot;
@@ -129,6 +130,9 @@ pub trait System {
     /// The picture on the clipboard, none when there is none, or why it could not be looked at.
     fn paste(&mut self) -> Result<Option<Pasted>, String>;
 
+    /// The words on the clipboard, none when there are none, or why it could not be looked at.
+    fn words(&mut self) -> Result<Option<String>, String>;
+
     /// The address `url` opened in the system's browser, or why it could not be.
     fn browse(&mut self, url: &str) -> Result<(), String>;
 
@@ -176,6 +180,7 @@ impl Host {
                 }
                 Ask::Copy { .. } => self.app.missing("Copying a deck"),
                 Ask::PastePicture => self.app.missing("Pasting a picture"),
+                Ask::PasteWords => self.app.missing("Pasting"),
                 Ask::DataFolder => self.app.missing("Opening the data folder"),
                 Ask::Browse(url) => self.app.note(url),
                 Ask::OpenInstaller(_) => self.app.missing("Opening an installer"),
@@ -251,11 +256,28 @@ impl Host {
                 Ok(None) => self.app.note("There is no picture on the clipboard."),
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
+            Ask::PasteWords => self.pasted(system.words()),
             // A finger's: a desk offers none of them.
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
                 self.app.missing("Reading a deck's code");
             }
             Ask::Companion | Ask::Rotate => {}
+        }
+    }
+
+    /// The clipboard's words typed into the field that has the keys. Its lines are the field's to join or keep; what else is no
+    /// letter is a space, and what ends it nothing.
+    fn pasted(&mut self, words: Result<Option<String>, String>) {
+        match words {
+            Ok(words) => {
+                let words = words.unwrap_or_default().replace("\r\n", "\n");
+                let words = words.trim_end_matches(char::is_control);
+                let plain = words.replace(|c: char| c.is_control() && c != '\n', " ");
+                if !plain.is_empty() {
+                    self.dispatch(Input::Typed(&plain));
+                }
+            }
+            Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
         }
     }
 
