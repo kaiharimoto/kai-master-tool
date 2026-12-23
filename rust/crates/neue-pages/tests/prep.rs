@@ -742,6 +742,7 @@ fn the_bricks_logged_are_read_against_the_deck_s_first_question() {
     window.settled();
     let set = window.set();
     assert!(set.iter().any(|s| s.starts_with("tm 12 of 12 games bricked (100%)")), "{set:#?}");
+    says(&window, "The deck won 0% of 12.");
 }
 
 #[test]

@@ -257,7 +257,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "guide-home", at_least: 32, answer: guide::guide_home },
     LaneRunner { name: "guide-ink", at_least: 22, answer: guide_ink::guide_ink },
     LaneRunner { name: "guide-names", at_least: 12, answer: guide_names::guide_names },
-    LaneRunner { name: "guide-reading", at_least: 16, answer: guide_export::guide_reading },
+    LaneRunner { name: "guide-reading", at_least: 18, answer: guide_export::guide_reading },
     LaneRunner { name: "guide-review", at_least: 81, answer: guide_review::guide_review },
     LaneRunner { name: "guide-style", at_least: 60, answer: guide_style::guide_style },
     LaneRunner { name: "guide-suggestions", at_least: 54, answer: guide_suggestions::guide_suggestions },
