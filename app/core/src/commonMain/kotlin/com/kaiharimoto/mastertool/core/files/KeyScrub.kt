@@ -33,6 +33,11 @@ object KeyScrub {
     private val PASSWORD = Regex("""((?:secret|password|passcode)\s*[:=]\s*)([^\s"'\\]+)""", RegexOption.IGNORE_CASE)
     private val KEY = Regex("""((?:key|token|authorization)\s*[:=]\s*[<\[(]?)([^\s"'\\&,;<>)\]\}]{6,})""", RegexOption.IGNORE_CASE)
 
+    /** A bare value after a quoted name, a JSON number most likely: to the comma or the bracket that ends it. */
+    private val BARE_PASSWORD = Regex("""((?:secret|password|passcode)\\?["']\s*[:=]\s*)([^\s"'\\,\]\}]+)""", RegexOption.IGNORE_CASE)
+    private val BARE_KEY = Regex("""((?:key|token|authorization)\\?["']\s*[:=]\s*)([^\s"'\\,\]\}]{6,})""", RegexOption.IGNORE_CASE)
+    private val SAYS_NOTHING = setOf("null", "true", "false")
+
     /** A member of the keys file itself, whose names are `connection:…`, `sync:…` and the like. */
     private val KEPT = Regex("""(\\?"[a-z]+:[\w.:-]+\\?"\s*:\s*\\?")([^"\\\n]+)""")
 
@@ -48,7 +53,9 @@ object KeyScrub {
         for (value in listOf(KEPT, ESCAPED_VALUE, QUOTED_VALUE, SINGLE_QUOTED)) out = value.replace(out) { it.groupValues[1] + PLACE }
         out = HEADER.replace(out) { "${it.groupValues[1]} $PLACE" }
         // What was left out once stays as it was said: the diagnostics file goes over every line again.
-        for (value in listOf(PASSWORD, KEY)) out = value.replace(out) { if (it.groupValues[2].startsWith("<left")) it.value else it.groupValues[1] + PLACE }
+        for (value in listOf(BARE_PASSWORD, BARE_KEY, PASSWORD, KEY)) out = value.replace(out) {
+            if (it.groupValues[2].startsWith("<left") || it.groupValues[2] in SAYS_NOTHING) it.value else it.groupValues[1] + PLACE
+        }
         out = SHAPES.replace(out) { PLACE }
         // `https://host:8443/@name` has a port and a path, not a password.
         out = LOGIN.replace(out) { if (PORT.containsMatchIn(it.groupValues[2])) it.value else "${it.groupValues[1]}$PLACE@" }
