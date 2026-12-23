@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.present.paint
 
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.unit.Density
 import com.kaiharimoto.mastertool.core.present.Element
 import com.kaiharimoto.mastertool.core.present.Geometry
 import com.kaiharimoto.mastertool.core.present.ProfileReview
@@ -25,13 +24,13 @@ internal object SlideTypeCheck {
         }
     }
 
-    fun measure(measurer: TextMeasurer, ctx: SlideContext, show: CompiledShow, i: Int, density: Density = Density(1f)): List<Measure> {
+    fun measure(measurer: TextMeasurer, ctx: SlideContext, show: CompiledShow, i: Int): List<Measure> {
         val stage = show.stage(i)
         return show.slides[i].elements.filter { it.type == Element.TEXT && it.plainText.isNotBlank() }.map { e ->
             val box = Geometry.box(e, stage)
             val w = (box.w - 2 * e.padding).roundToInt().coerceIn(1, MAX_MEASURE)
             val h = (box.h - 2 * e.padding).roundToInt().coerceIn(0, MAX_MEASURE)
-            val (ratio, result) = fitOf(measurer, { fit -> styledText(ctx, e.paras, e.role, 1f, fit, density) },
+            val (ratio, result) = fitOf(measurer, { fit -> styledText(ctx, e.paras, e.role, 1f, fit, paperDensity) },
                 w, h, e.fit == Element.FIT_SHRINK)
             val look = roleLook(e.role, ctx.theme)
             val smallest = e.paras.flatMap { it.runs }.minOfOrNull { it.style.size ?: look.size } ?: look.size

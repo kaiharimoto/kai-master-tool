@@ -100,10 +100,12 @@ import com.kaiharimoto.neue.kit.reportsTextFocus
 import com.kaiharimoto.neue.platform.droppedPicture
 import com.kaiharimoto.neue.platform.mayBePicture
 import com.kaiharimoto.neue.present.paint.SlideContext
+import com.kaiharimoto.neue.present.paint.SlidePaper
 import com.kaiharimoto.neue.present.paint.SlideView
 import com.kaiharimoto.neue.present.paint.editingStyle
 import com.kaiharimoto.neue.present.paint.editingText
 import com.kaiharimoto.neue.present.paint.fitOf
+import com.kaiharimoto.neue.present.paint.paperDensity
 import com.kaiharimoto.neue.present.paint.roleLook
 import com.kaiharimoto.neue.present.paint.styledText
 import com.kaiharimoto.neue.theme.Nu
@@ -722,14 +724,15 @@ private fun TextEditLayer(h: NeueHolders, slide: Slide, e: Element, ctx: SlideCo
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val box = Geometry.box(e, stage)
-    val pad = (if (e.type == Element.SHAPE) maxOf(e.padding, 24f) else e.padding) * s
+    val inset = if (e.type == Element.SHAPE) maxOf(e.padding, 24f) else e.padding
+    val pad = inset * s
     val plain = remember(e.paras) { RichText.flatten(e.paras).first }
     var field by remember(e.id) { mutableStateOf(TextFieldValue(plain, TextRange(0, plain.length))) }
     if (field.text != plain) field = field.copy(text = plain, selection = TextRange(field.selection.start.coerceAtMost(plain.length), field.selection.end.coerceAtMost(plain.length)))
-    val w = (box.w * s - pad * 2).roundToInt()
-    val hh = (box.h * s - pad * 2).roundToInt()
-    val fit = remember(e.paras, e.role, w, hh, s) {
-        fitOf(measurer, { f -> styledText(ctx, e.paras, e.role, s, f, density) }, w, hh, e.fit == Element.FIT_SHRINK).first
+    val w = (box.w - inset * 2).roundToInt()
+    val hh = (box.h - inset * 2).roundToInt()
+    val fit = remember(e.paras, e.role, w, hh, e.fit, ctx.theme) {
+        fitOf(measurer, { f -> styledText(ctx, e.paras, e.role, 1f, f, paperDensity) }, w, hh, e.fit == Element.FIT_SHRINK).first
     }
     val look = roleLook(e.role, ctx.theme)
     val focus = remember { FocusRequester() }
@@ -739,9 +742,9 @@ private fun TextEditLayer(h: NeueHolders, slide: Slide, e: Element, ctx: SlideCo
         Para.ALIGN_RIGHT -> TextAlign.End
         else -> TextAlign.Start
     }
-    val transformation = remember(e.paras, fit, s, ctx) {
+    val transformation = remember(e.paras, fit, ctx, e.role) {
         VisualTransformation { text ->
-            val styled = editingText(ctx, RichText.edit(e.paras, text.text), e.role, s, fit, density)
+            val styled = editingText(ctx, RichText.edit(e.paras, text.text), e.role, 1f, fit, paperDensity)
             TransformedText(if (styled.length == text.length) styled else androidx.compose.ui.text.AnnotatedString(text.text), OffsetMapping.Identity)
         }
     }
@@ -751,22 +754,24 @@ private fun TextEditLayer(h: NeueHolders, slide: Slide, e: Element, ctx: SlideCo
             .size(with(density) { (box.w * s - pad * 2).toDp() }, with(density) { (box.h * s - pad * 2).toDp() })
             .graphicsLayer { rotationZ = e.rotation; transformOrigin = TransformOrigin.Center },
     ) {
-        BasicTextField(
-            value = field,
-            onValueChange = { v ->
-                val before = field.text
-                field = v
-                present.textSelection = v.selection
-                if (v.text != before) {
-                    val p = present.open ?: return@BasicTextField
-                    val next = PresentEdits.updateElements(p, slide.id, setOf(e.id)) { el -> el.copy(paras = RichText.edit(el.paras, v.text)) }
-                    present.commit(next, "Type", coalesce = "type-${e.id}")
-                }
-            },
-            modifier = Modifier.fillMaxSize().focusRequester(focus).reportsTextFocus(),
-            textStyle = editingStyle(ctx, look, with(density) { (look.size * s * fit).toSp() }, align),
-            cursorBrush = SolidColor(ctx.color("@accent", "#000000")),
-            visualTransformation = transformation,
-        )
+        SlidePaper(w.toFloat(), hh.toFloat(), s, input = true) {
+            BasicTextField(
+                value = field,
+                onValueChange = { v ->
+                    val before = field.text
+                    field = v
+                    present.textSelection = v.selection
+                    if (v.text != before) {
+                        val p = present.open ?: return@BasicTextField
+                        val next = PresentEdits.updateElements(p, slide.id, setOf(e.id)) { el -> el.copy(paras = RichText.edit(el.paras, v.text)) }
+                        present.commit(next, "Type", coalesce = "type-${e.id}")
+                    }
+                },
+                modifier = Modifier.fillMaxSize().focusRequester(focus).reportsTextFocus(),
+                textStyle = editingStyle(ctx, look, with(paperDensity) { (look.size * fit).toSp() }, align),
+                cursorBrush = SolidColor(ctx.color("@accent", "#000000")),
+                visualTransformation = transformation,
+            )
+        }
     }
 }

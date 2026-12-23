@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.platform.LocalDensity
 import com.kaiharimoto.mastertool.core.present.play.CompiledShow
 import com.kaiharimoto.neue.present.paint.SlideTypeCheck
 import kotlinx.coroutines.yield
@@ -49,7 +48,6 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
     val service = remember(h) { ProfileService(h) }
     val ctx = rememberSlideContext(h, p)
     val measurer = rememberTextMeasurer(cacheSize = 32)
-    val density = LocalDensity.current
     var findings by remember(p) { mutableStateOf<List<ProfileReview.Finding>?>(null) }
     var live by remember(p) { mutableStateOf<ProfileInputs?>(null) }
     var missing by remember(p) { mutableStateOf(emptySet<String>()) }
@@ -82,7 +80,7 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
             for (i in p.slides.indices) {
                 if (p.slides[i].hidden) continue
                 if (i % 4 == 0) yield()
-                actual.addAll(SlideTypeCheck.findings(SlideTypeCheck.measure(measurer, ctx, show, i, density), i))
+                actual.addAll(SlideTypeCheck.findings(SlideTypeCheck.measure(measurer, ctx, show, i), i))
             }
             findings = (other + actual).sortedBy { it.slide ?: -1 }
         } catch (interrupt: CancellationException) {

@@ -12,6 +12,8 @@ Save the playing list first. In **Player’s guide → More → Make a deck prof
 6. Use **Check → Outline** to find a slide by title, words, section, source credit or private cue. **Check → Review** covers missing art, slide text, coverage, changed numbers, camera collisions, linked chapters and the copy on other devices. It cannot establish that a ruling, matchup judgment or strategy is right.
 7. Open **Ways to present → Rehearse timings** for an optional timed rehearsal. End the show to keep recorded slide timings. The speaker still controls every click.
 
+The editor, thumbnails, console, audience window and exports use the same 1920 × 1080 layout. Changing the window size scales text and charts with the slide. The surrounding controls follow the system display settings.
+
 ### Explain the counts
 
 In **Check → Card choices**, look through every visible card slide or choose **Unanswered**. The same card can have separate jobs in Main and Side. Pick **Add reason**, answer the question in the player’s words and give a short example in the private notes. Preview the actual slide, then **Save and next**. One save is one step of Undo. A custom text box stays in the editor if it is locked, removed or has mixed formatting.
@@ -148,4 +150,4 @@ Keep private fixtures, recordings and rendered slides outside version control. F
 
 The first command proves that the travel copy opens without a card library. The others accept local fixtures with `deck.json` (DeckSnapshot), `cards.json` (Card list), optional `guide.json` (GuideBook) and `prints/<passcode>.jpg`. The studio task uses a separate test home and its fixture directory is optional. Check measured type, the review output, intermediate and final PNGs, the printable PDF, locally opened HTML and the private notes separately. Proof files can contain private material.
 
-A profile ZIP has up to 512 entries and 96 MiB of unpacked material, including up to 8 MiB of JSON. A picture is at most 16 MiB, 8192 pixels per side and 24 megapixels. Keep raw originals outside the exchange. The importer checks paths, files, dimensions and media references before installing the presentation.
+A profile ZIP can carry up to 512 pictures and 96 MiB of unpacked material, including up to 8 MiB of JSON. A picture is at most 16 MiB, 8192 pixels per side and 24 megapixels. Keep raw originals outside the exchange. The importer checks paths, files, dimensions and media references before installing the presentation.

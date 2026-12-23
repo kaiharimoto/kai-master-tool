@@ -13,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.present.Presentation
@@ -52,9 +51,8 @@ internal fun CardReasonEditor(
     val ctx = rememberSlideContext(h, preview)
     val show = remember(preview) { CompiledShow(preview) }
     val measurer = rememberTextMeasurer(cacheSize = 24)
-    val density = LocalDensity.current
-    val warnings = remember(show, density, ctx) {
-        SlideTypeCheck.findings(SlideTypeCheck.measure(measurer, ctx, show, 0, density), 0)
+    val warnings = remember(show, ctx) {
+        SlideTypeCheck.findings(SlideTypeCheck.measure(measurer, ctx, show, 0), 0)
             .map { it.message } + listOfNotNull(show.cues[0].warning)
     }
     val changed = original.slide != slide
