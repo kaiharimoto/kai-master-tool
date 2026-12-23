@@ -137,8 +137,26 @@ fn talk(p: Presentation) -> Presentation {
     }
 }
 
-/// Every value of it, by where it stands.
-fn flat(p: &Presentation) -> BTreeMap<String, String> {
+/// The names dice gave what is on its slides, in their order.
+fn named(p: &Presentation) -> Vec<String> {
+    let mut out = Vec::new();
+    for slide in &p.slides {
+        out.push(slide.id.clone());
+        for e in &slide.elements {
+            out.push(e.id.clone());
+            out.extend(e.group.clone());
+            out.extend(e.animations.iter().map(|a| a.id.clone()));
+        }
+    }
+    out
+}
+
+fn text(p: &Presentation) -> String {
+    present_codec::encode(p).expect("its text")
+}
+
+/// Every value of a presentation's `text`, by where it stands.
+fn flat(text: &str) -> BTreeMap<String, String> {
     fn into(at: &str, of: &json::Element, out: &mut BTreeMap<String, String>) {
         match of {
             json::Element::Object(all) => {
@@ -161,22 +179,21 @@ fn flat(p: &Presentation) -> BTreeMap<String, String> {
         }
     }
     let mut out = BTreeMap::new();
-    into("", &json::parse(&present_codec::encode(p).expect("its text")).expect("a tree"), &mut out);
+    into("", &json::parse(text).expect("a tree"), &mut out);
     out.retain(|at, _| at != ".updatedAt");
     out
 }
 /// What became of `before`, in words.
 fn changes(before: &Presentation, after: &Presentation) -> String {
-    let (was, is) = (flat(before), flat(after));
-    // The names of what is new are dice's.
-    let ids: Vec<String> = is
-        .iter()
-        .filter(|(at, id)| {
-            at.rsplit_once('.').is_some_and(|(_, end)| end == "id") && !was.values().any(|own| own == *id)
-        })
-        .map(|(_, id)| id.trim_matches('"').to_string())
-        .collect();
-    let plain = |said: &str| ids.iter().fold(said.to_string(), |said, id| said.replace(id.as_str(), "new"));
+    let own = named(before);
+    let mut after = (text(after), named(after));
+    after.1.retain(|id| !own.contains(id));
+    after.1.dedup();
+    // The names of what is new are dice's: called by their order instead.
+    for (i, id) in after.1.iter().enumerate() {
+        after.0 = after.0.replace(&format!("\"{id}\""), &format!("\"new {}\"", i + 1));
+    }
+    let (was, is) = (flat(&text(before)), flat(&after.0));
     let mut out = String::new();
     for at in was.keys().chain(is.keys().filter(|at| !was.contains_key(*at))) {
         let (from, to) = (was.get(at), is.get(at));
@@ -185,8 +202,8 @@ fn changes(before: &Presentation, after: &Presentation) -> String {
         let whole = |of: &BTreeMap<String, String>| parent.is_some_and(|parent| of.contains_key(parent));
         let gone = to.is_none() && whole(&was) && !whole(&is);
         if from != to && !gone {
-            let end = |v: Option<&String>| v.map_or("nothing".to_string(), |v| plain(v));
-            let _ = write!(out, "; {} {} > {}", plain(at).trim_start_matches(".slides/"), end(from), end(to));
+            let end = |v: Option<&String>| v.cloned().unwrap_or_else(|| "nothing".into());
+            let _ = write!(out, "; {} {} > {}", at.trim_start_matches(".slides/"), end(from), end(to));
         }
     }
     out.trim_start_matches("; ").to_string()
