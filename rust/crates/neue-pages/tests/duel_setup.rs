@@ -212,3 +212,38 @@ fn the_places_and_the_code() {
     t.click("duel:setup:cancel");
     assert!(!t.window.hands.app.dialog_open());
 }
+
+/// The keys are in the field last pressed and in no other place.
+#[test]
+fn a_press_elsewhere_takes_the_keys_from_a_name() {
+    let mut t = app();
+    t.click("duel:bar:new");
+    for elsewhere in ["duel:setup:mine", "duel:setup:where:0"] {
+        t.click("duel:setup:me");
+        t.click(elsewhere);
+        if t.window.hands.app.menu.is_some() {
+            t.key("escape");
+        }
+        t.window.typed("zz");
+        assert!(!t.window.mentions("zz"), "{elsewhere}: {:?}", t.window.said());
+    }
+    // A deck kept from the last time is the one that opens.
+    let mut t = stocked();
+    t.window.hands.app.update_settings(|s| {
+        s.duel.deck_id = Some("other".into());
+        s.duel.opponent_deck_id = Some("own".into());
+    });
+    t.click("duel:bar:new");
+    for (menu, kept) in [("mine", "Tin Harbour"), ("theirs", "Paper Comet (the builder)")] {
+        t.click(&format!("duel:setup:{menu}"));
+        assert_eq!(t.window.chosen(), [kept]);
+        t.key("escape");
+    }
+    t.key("escape");
+    t.duels(|_, _| ());
+    t.window.hands.app.go(neue_pages::shell::PageId::Duel, Some("test".into()));
+    t.window.settled();
+    if t.duel().game.is_some() {
+        assert_eq!(seats(&t)[1].name, "Player 2");
+    }
+}

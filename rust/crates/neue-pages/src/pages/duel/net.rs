@@ -356,7 +356,7 @@ impl Duels {
     fn host_hears(&mut self, app: &App, wire: &Wire) {
         match wire {
             Wire::Hello(hello) => self.greet(app, hello),
-            // Kotlin does what a stranger asks before any code: here a code comes first.
+            // The code comes before anything else.
             _ if !self.net.greeted => {
                 let reason = "The code is not this table's.".to_string();
                 self.net.hang_up(Some(&Wire::Rejected(Rejected { reason })));

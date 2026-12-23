@@ -597,7 +597,7 @@ fn reason(heard: &[Wire]) -> &str {
     }
 }
 
-/// Nobody is shown a table, nor moves a card of it, before the code: Kotlin does both.
+/// Nobody is shown a table, nor moves a card of it, before the code.
 #[test]
 fn a_stranger_without_the_code_sees_nothing_and_moves_nothing() {
     let mut host = app();

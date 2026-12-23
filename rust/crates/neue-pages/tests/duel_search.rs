@@ -298,6 +298,8 @@ fn it_throws_its_own_dice_and_goes_first_when_it_wins() {
         played_out(&mut t, 2);
         let thrown = made(&t, 0).into_iter().find(|(seat, by)| *seat == Some(1) && by.by == Provenance::AI);
         assert_eq!(thrown.expect("its throw").1.engine, None, "the dice are no search's");
+        let ours = made(&t, 0).into_iter().filter(|(seat, by)| *seat == Some(0) && by.by == Provenance::AI).count();
+        assert_eq!(ours, 0, "nor is a move of the person's Ai's");
     }
     assert!(firsts.contains(&0) && firsts.contains(&1), "both ways are tried: {firsts:?}");
 }
@@ -356,6 +358,7 @@ fn a_choice_of_the_persons_is_never_made_for_them() {
 #[test]
 fn it_puts_back_what_it_borrowed() {
     let mut t = seated(7);
+    slowly(&mut t);
     end(&mut t);
     t.duels(|d, _| d.insert_after = Some(3));
     until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
@@ -377,8 +380,8 @@ fn it_plays_the_first_seat_too_and_with_every_card_open() {
         s.duel.ai_seat = 0;
         s.duel.ai_knowledge = "full".into();
     });
-    t.duels(|_, _| ());
     let from = t.entries();
+    t.duels(|_, _| ());
     until(&mut t, "its turn's end", |t| t.state().turn == 2 && idle(t));
     let moves = made(&t, from);
     let its: Vec<_> = moves.iter().filter(|(_, by)| by.by == Provenance::AI).collect();
@@ -396,8 +399,8 @@ fn what_it_knows_is_what_it_plays_by() {
         let mut t = bench::desk(seed);
         settled(&mut t, true);
         t.window.hands.app.update_settings(|s| s.duel.ai_knowledge = knows.into());
-        end(&mut t);
         let from = t.entries();
+        end(&mut t);
         until(&mut t, "a rest", |t| idle(t) && t.entries() > from);
         let game = t.duel().game.as_ref().expect("a duel");
         game.entries[from..].iter().map(|e| e.action.clone()).collect::<Vec<_>>()
@@ -412,9 +415,9 @@ fn it_waits_between_its_moves() {
     let took = |pace: i32| {
         let mut t = seated(7);
         t.window.hands.app.update_settings(|s| s.duel.ai_pace = pace);
-        end(&mut t);
         let from = t.entries();
         let begun = std::time::Instant::now();
+        end(&mut t);
         until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
         let game = t.duel().game.as_ref().expect("a duel");
         let groups: std::collections::BTreeSet<i32> =
@@ -513,4 +516,22 @@ fn the_dialog_says_what_is_chosen_and_what_it_means() {
         assert!(!t.window.says(gone), "{gone}");
     }
     assert!(t.window.says("Knows") && t.window.says("Strength") && t.window.says("Pace"));
+}
+
+/// Kept words nobody knows read as Kotlin reads them: the last of what it may know, and Strong.
+#[test]
+fn a_setting_of_another_version_is_said_as_kotlin_says_it() {
+    let mut t = bench::desk(7);
+    settled(&mut t, false);
+    t.window.hands.app.update_settings(|s| {
+        s.duel.ai_knowledge = "odd".into();
+        s.duel.ai_strength = "odd".into();
+    });
+    t.click("duel:bar:table");
+    t.choose("Ai and combos\u{2026}");
+    assert!(
+        t.window.mentions("not for a fair duel.") && t.window.mentions("it plays its best."),
+        "{:?}",
+        t.window.said()
+    );
 }

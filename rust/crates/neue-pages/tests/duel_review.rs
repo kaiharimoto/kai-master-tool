@@ -11,7 +11,7 @@ use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::coach::decisions;
 use neue_core::duel::coach::review::{self, ReviewBook};
-use neue_core::duel::state::ZoneKind;
+use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
 
@@ -111,6 +111,8 @@ fn the_search_in_use_is_the_newest_that_passed() {
         std::fs::write(dir.join(format!("value-{n}.json")), text).expect("written");
     }
     std::fs::write(dir.join("value-9.json"), "torn").expect("written");
+    let note = format!(r#"{{"n": 7, "parent": 0, "source": "tuned", "verdict": {}}}"#, verdict(true));
+    std::fs::write(dir.join("note-7.json"), note).expect("a file that is no version's");
     t.click("duel:replay:review");
     until(&mut t, "the review", |t| !t.duel().reviewing());
     assert_eq!(on_disk(&t).version, "search-v3");
@@ -522,4 +524,79 @@ fn a_lesson_says_whose_deck_it_was_against() {
     t.click("duel:lessons:all");
     let words = std::fs::read_to_string(playbook(&t, "md")).expect("in words beside it");
     assert!(words.starts_with("# Playbook \u{b7} Tin Harbour\n"), "{words}");
+}
+
+/// Another replay on the table has its own review, its own lessons and no part in the one under way.
+#[test]
+fn each_replay_has_a_review_of_its_own() {
+    let mut t = desk(&of_ais());
+    let fresh = |t: &Table| !t.everything().iter().any(|w| w.contains("edited since"));
+    assert!(t.window.says("Teach Ai 2") && fresh(&t));
+    let replays = data(&t).join("duel").join("replays");
+    std::fs::copy(replays.join(format!("r{MOMENT}.json")), replays.join("two.json")).expect("copied");
+    let book = format!(
+        r#"{{"replay": "two", "version": "search-v0", "at": {MOMENT}, "played": {MOMENT}, "decisions": [{}]}}"#,
+        one(6, 1, "ai", "BLUNDER", r#", "knows": "self""#)
+    );
+    std::fs::write(book_file(&t).with_file_name("two.json"), book).expect("written");
+    t.duels(|d, _| d.reviews = neue_pages::pages::duel::reviews::Reviews::default());
+    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), None)));
+    assert!(t.window.says("Teach Ai 2"));
+    t.duels(|d, _| assert!(d.open_replay("two", None)));
+    assert!(t.window.says("Teach Ai 1"), "{:?}", t.window.said());
+    // One never reviewed is not said to be edited since.
+    std::fs::copy(replays.join("two.json"), replays.join("three.json")).expect("copied");
+    t.duels(|d, _| assert!(d.open_replay("three", None)));
+    assert!(t.window.says("Review") && fresh(&t));
+    t.click("duel:replay:review");
+    t.duels(|d, _| assert!(d.open_replay("two", None)));
+    if t.duel().reviewing() {
+        assert!(!t.window.says("Reviewing"), "the review under way is the other's");
+    }
+    // Lessons of a replay edited since are lessons of other steps.
+    let t = reviewed(Form::Desk, (1920, 1080), 1.0, &of_ais(), 99);
+    assert!(!t.window.mentions("Teach"), "{:?}", t.window.said());
+}
+
+/// A lesson names the cards of the two decks it speaks of, so the playbook finds it by them.
+#[test]
+fn a_lesson_knows_the_cards_it_names() {
+    let probe = desk("");
+    let name = probe.name(probe.pile(1, PileKind::Deck)[0]);
+    let book = of_ais().replace("the Tall One", &name);
+    let mut t = desk(&book);
+    t.click("duel:replay:teach");
+    t.click("duel:lessons:all");
+    let text = std::fs::read_to_string(playbook(&t, "json")).expect("the playbook");
+    let book = neue_core::ai::playbook::playbook::read(Some(&text), "b").expect("a playbook");
+    assert!(book.entries.iter().any(|e| e.cards.contains(&name)), "{name}: {:?}", book.entries);
+}
+
+/// The field as last read is what a review guesses the other hand from, and it says so.
+#[test]
+fn a_review_guesses_from_the_field_that_was_read() {
+    use neue_core::duel::effects::fx_ref;
+    use neue_core::search::card_index::CardIndex;
+    let mut t = short(8);
+    let trap = neue_core::duel::search::ladder::bench::decks()[1].main[0];
+    let mut cards = fx_ref::cards();
+    let card = cards.iter_mut().find(|c| c.id.0 == trap).expect("a card of the deck");
+    card.description =
+        format!("(Quick Effect): You can discard this card; negate the activation. {}", card.description);
+    t.window.hands.app.builder.cards = CardIndex::build(cards);
+    field_read(&mut t);
+    t.click("duel:replay:review");
+    until(&mut t, "the review", |t| !t.duel().reviewing());
+    let book = on_disk(&t);
+    assert_eq!((book.prior.as_str(), book.prior_print.is_empty()), ("interaction", false), "{:?}", book.prior_day);
+    assert_eq!(book.prior_day.as_deref(), Some("2027-01-15"));
+}
+
+/// What cannot be weighed for its players is not: a duel of two people still going.
+#[test]
+fn a_duel_of_two_people_is_not_reviewed_while_it_goes_on() {
+    let mut t = short(8);
+    t.duels(|d, _| d.net.role = Some(neue_pages::pages::duel::net::Role::Host));
+    t.click("duel:replay:review");
+    assert!(!t.duel().reviewing() && !t.note().is_empty(), "{}", t.note());
 }

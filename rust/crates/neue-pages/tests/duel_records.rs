@@ -326,3 +326,45 @@ fn the_tallies_stand_in_their_columns() {
     t.click("duel:bar:replays");
     assert!(t.window.says("Ai vs Ai") && !t.window.says("Against"), "{:?}", t.window.said());
 }
+
+/// The app opened again on a duel that had ended: its result is the one written then.
+#[test]
+fn a_result_keeps_the_day_it_ended() {
+    let mut t = Table::desk();
+    concede(&mut t, 1);
+    let was = std::fs::read_to_string(folder(&t).join("made-up.json")).expect("a result");
+    let kept = t.window.hands.app.folder.clone();
+    let mut hands = common::hands::Hands::new(Form::Desk, 1920, 1080, 1.0);
+    hands.app.folder = kept;
+    t.window.hands = hands;
+    t.window.go(PageId::Duel);
+    t.window.settled();
+    assert_eq!(t.duel().game.as_ref().expect("the duel, back").header.id, "made-up");
+    assert_eq!(std::fs::read_to_string(folder(&t).join("made-up.json")).expect("a result"), was);
+}
+
+/// With the search across the table, the person's side of a finished duel is the near one.
+#[test]
+fn the_persons_side_is_the_one_ai_does_not_play() {
+    let mut t = known();
+    t.window.hands.app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.duel.ai_player = "search".into();
+        s.duel.ai_plays = true;
+        s.duel.ai_seat = 1;
+    });
+    concede(&mut t, 1);
+    let game = games(&mut t).remove(0);
+    assert_eq!((game.deck_id.as_deref(), game.opponent.as_str(), game.result.as_str()), (Some("a"), "b", "W"));
+}
+
+/// A game the other side had a hand in is counted with a word that it was.
+#[test]
+fn a_tally_says_where_a_seat_was_moved_by_the_other_side() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let mut helped = against_ai(1, "Robin", Some(1));
+    helped.ai.as_mut().expect("Ai's part").helped = 2;
+    put(&t, &helped);
+    t.click("duel:bar:replays");
+    t.window.is_set(&[("tq", "A seat was moved by the other side at times.")]);
+}
