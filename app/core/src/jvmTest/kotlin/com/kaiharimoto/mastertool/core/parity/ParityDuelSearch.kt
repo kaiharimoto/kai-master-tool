@@ -57,6 +57,7 @@ import com.kaiharimoto.mastertool.core.duel.search.Root
 import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
 import com.kaiharimoto.mastertool.core.duel.search.SearchVersion
 import com.kaiharimoto.mastertool.core.duel.search.SearchVersions
+import com.kaiharimoto.mastertool.core.duel.search.SearchWords
 import com.kaiharimoto.mastertool.core.duel.search.Seen
 import com.kaiharimoto.mastertool.core.duel.search.TurnLine
 import com.kaiharimoto.mastertool.core.duel.search.TurnOption
@@ -111,7 +112,7 @@ import kotlin.math.abs
  * written whose value lies within twice that tolerance of the line it is judged against.
  */
 internal object ParityDuelSearch {
-    fun lanes(): List<ParityLane> = listOf(moves(), value(), battle(), turn(), worlds(), versions(), ladder(), ratings()).map { l ->
+    fun lanes(): List<ParityLane> = listOf(moves(), value(), battle(), turn(), worlds(), versions(), words(), ladder(), ratings()).map { l ->
         ParityLane(l.name, l.kotlin, l.cases.map { c -> ParityCase(c.name, c.input, packed(c.expect), c.note) })
     }
 
@@ -923,7 +924,7 @@ internal object ParityDuelSearch {
 
     private fun versions(): ParityLane = ParityLane(
         "search-versions",
-        "core/duel/search/SearchVersion.kt (SearchVersions, ValueTuning), SearchPlayer.kt (Strength, names)",
+        "core/duel/search/SearchVersion.kt (SearchVersions, ValueTuning), SearchPlayer.kt (Strength, names), TurnValue.kt (ValueWeights as written)",
         buildList {
             add(ParityCase(
                 "built in", buildJsonObject { put("op", "built") },
@@ -937,6 +938,14 @@ internal object ParityDuelSearch {
                     put("canonical", versionEl(SearchVersions.canonicalTies(SearchVersions.V1, 4, 5L)))
                 },
             ))
+            for ((name, text) in files()) {
+                add(ParityCase(
+                    "a file: $name", buildJsonObject { put("op", "file"); put("text", text) },
+                    SearchVersions.decode(text).let { v ->
+                        buildJsonObject { put("version", v?.let { JsonPrimitive(versionEl(it)) } ?: JsonNull); put("written", v?.let { JsonPrimitive(SearchVersions.encode(it)) } ?: JsonNull) }
+                    },
+                ))
+            }
             // Every step from v0, v1 and a version of odd weights, the rounding's edges among them.
             val odd = SearchVersion(3, ValueWeights(interruptions = 0.0015, negates = 2.0005, bodies = 1.0 / 3.0, set = 0.333, hand = 4.0E-4, handTraps = 1.0E9, damage = 0.6665, taken = 2.5, theirBodies = 1.0e-7, theirInterruptions = 19.999), hold = 0.0499, parent = 0, source = SearchVersions.TUNED)
             for ((i, from) in listOf(SearchVersions.V0, SearchVersions.V1, odd, odd.copy(hold = 0.9493)).withIndex()) {
@@ -966,6 +975,72 @@ internal object ParityDuelSearch {
                     },
                 ))
             }
+        },
+    )
+
+    /** A version's file as it may be found: whole, an older one's, one with more in it, and some that are none. */
+    private fun files(): List<Pair<String, String>> {
+        val gate = GateRecord(31, 17, 0, 0.029, 0.05, true, bench = "a1b2c3", at = 77L)
+        val whole = SearchVersion(
+            4, ValueWeights(version = 2, interruptions = 4.5, damage = 0.667, theirInterruptions = 1.0E-5), 0.35, true, 0, SearchVersions.TUNED,
+            "damage up", "a \"quoted\" note \u00e9", gate, 1_700_000_000_123L, SearchVersions.CANONICAL,
+        )
+        val text = SearchVersions.encode(whole)
+        return listOf(
+            "whole" to text,
+            "built in" to SearchVersions.encode(SearchVersions.V1),
+            "its number alone" to "{\"n\": 9}",
+            "no number" to "{\"hold\": 0.5}",
+            "more in it" to "{\"n\": 3, \"later\": {\"a\": [1, null]}, \"weights\": {\"bodies\": 2, \"odd\": true}, \"verdict\": null}",
+            "a gate with nothing of its bench" to "{\"n\": 5, \"verdict\": {\"wins\": 1, \"losses\": 2, \"ties\": 3, \"p\": 0.5, \"bar\": 0.05, \"pass\": false}}",
+            "a gate cut short" to "{\"n\": 5, \"verdict\": {\"wins\": 1}}",
+            "a gate that does not say whether it passed" to "{\"n\": 5, \"verdict\": {\"wins\": 1, \"losses\": 2, \"ties\": 3, \"p\": 0.5, \"bar\": 0.05}}",
+            "a null source" to "{\"n\": 5, \"source\": null}",
+            "a quoted number" to "{\"n\": \"6\", \"hold\": \"0.25\", \"chance\": \"true\"}",
+            "a number past an Int" to "{\"n\": 3000000000}",
+            "a fraction" to "{\"n\": 1.5}",
+            "torn" to text.dropLast(9),
+            "a list" to "[1]",
+            "nothing" to "",
+        )
+    }
+
+    // ---- search-words -------------------------------------------------------------------------------------------
+
+    /** Every way a table's moves may be: the engine's own for either seat, the End Phase with Sets, attacks, and a card no table has. */
+    private fun waysOn(l: Laid): List<Root> {
+        val t = l.t.current()
+        val s = t.state
+        val moves = (0..1).flatMap { FxEngine.moves(t, it) }.distinct().take(30).map { Root.Move(it) }
+        val hands = s.seats.map { it.hand }
+        val field = s.onField()
+        val fixed = listOf(
+            Root.Move(FxMove.Pass), Root.Move(FxMove.Resolve), Root.Move(FxMove.Phase(DuelPhase.MAIN2)), Root.Move(FxMove.Phase(DuelPhase.END)),
+            Root.End(emptyList()), Root.Battle, Root.LetGo, Root.Attack(9_999, null), Root.Move(FxMove.Procedure(field.firstOrNull() ?: 9_999, 0)),
+        )
+        val sets = hands.filter { it.isNotEmpty() }.flatMap { listOf(Root.End(it.take(1)), Root.End(it.take(3)), Root.Move(FxMove.NormalSummon(it.last(), true)), Root.Move(FxMove.NormalSummon(it.last()))) }
+        val attacks = field.take(4).flatMap { a -> listOf(Root.Attack(a, null), Root.Attack(a, field.last())) }
+        val odd = (field.take(2) + hands.flatMap { it.take(1) }).map { Root.Move(FxMove.Activate(it, "no such effect")) } +
+            s.seats.map { Root.Move(FxMove.Activate(it.deck.firstOrNull() ?: 9_999, "e1")) }
+        return moves + fixed + sets + attacks + odd
+    }
+
+    private fun words(): ParityLane = ParityLane(
+        "search-words",
+        "core/duel/search/SearchVersion.kt (SearchWords.root)",
+        tables.map { l ->
+            val ways = waysOn(l)
+            val s = l.t.current().state
+            ParityCase(
+                l.name,
+                buildJsonObject { put("record", l.input().getValue("record")); put("ways", buildJsonArray { ways.forEach { add(rootEl(it)) } }) },
+                buildJsonObject {
+                    for (seat in 0..1) {
+                        put("seat $seat", strs(ways.map { SearchWords.root(it, s, seat, kit.catalog, kit, l.game.header.seed) }))
+                        put("seat $seat, no kit", strs(ways.map { SearchWords.root(it, s, seat, kit.catalog) }))
+                    }
+                },
+            )
         },
     )
 

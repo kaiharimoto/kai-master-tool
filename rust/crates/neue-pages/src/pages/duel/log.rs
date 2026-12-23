@@ -127,7 +127,7 @@ pub(super) enum Line {
 
 /// `logLines`: the log as it is read from the bottom seat.
 pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
-    let Some(game) = &v.duels.game else { return Vec::new() };
+    let Some(game) = v.duels.shown() else { return Vec::new() };
     let reads = v.log.borrow_mut().reads(v.app, v.duels, game, viewer);
     let opening = format!("Turn {}", game.header.start.as_ref().map_or(1, |s| s.turn));
     let mut out = Vec::new();
@@ -160,7 +160,7 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
 pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32)) -> Node {
     let kit = v.kit;
     let (x, y) = (kit.px(12.0), kit.px(8.0));
-    let played = v.duels.game.as_ref().map_or(0, |g| g.played().len() - g.floor.min(g.played().len()));
+    let played = v.duels.shown().map_or(0, |g| g.played().len() - g.floor.min(g.played().len()));
     let head = Node::row(
         kit.px(6.0),
         Bias::CENTER,

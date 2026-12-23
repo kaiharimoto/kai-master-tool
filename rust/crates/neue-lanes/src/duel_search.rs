@@ -1,5 +1,5 @@
 //! The duel's search's lanes (R4.3): `search-moves`, `search-value`, `search-battle`, `search-turn`, `search-worlds`,
-//! `search-versions`, `search-ladder` and `search-ratings`, in the shapes `ParityDuelSearch.kt` wrote Kotlin's answers.
+//! `search-versions`, `search-words`, `search-ladder` and `search-ratings`, in the shapes `ParityDuelSearch.kt` wrote Kotlin's answers.
 //!
 //! A table is handed over as a duel file and read back through the bench's kit, as the exporter reads it. The
 //! ladder's games are replayed cue by cue: each of the port's players is cued through a door that answers from
@@ -35,6 +35,7 @@ use neue_core::duel::search::play_around;
 use neue_core::duel::search::regret::{self, Weighed};
 use neue_core::duel::search::search_player::{self, SearchPlayer, Strength};
 use neue_core::duel::search::search_version::{self, GateRecord, SearchVersion};
+use neue_core::duel::search::search_words;
 use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::search::seen::{self, Seen};
 use neue_core::duel::search::turn_line;
@@ -959,6 +960,10 @@ fn search_versions_whole(input: &Value) -> Value {
             steps.extend(["hold", "damage", "nothing up", ""].iter().map(|s| (*s).to_string()));
             json!({ "steps": steps.iter().map(|s| version_el(&search_version::apply(&from, s, 11, 3))).collect::<Vec<_>>() })
         }
+        "file" => {
+            let v = search_version::decode(text(input, "text"));
+            json!({ "version": v.as_ref().map(version_el), "written": v.as_ref().map(search_version::encode) })
+        }
         _ => {
             let files: Vec<SearchVersion> = list(input, "files").iter().map(version_of).collect();
             let all = search_version::all(&files);
@@ -978,6 +983,25 @@ fn search_versions_whole(input: &Value) -> Value {
             })
         }
     }
+}
+
+// ---- search-words -------------------------------------------------------------------------------------------------
+
+/// `search-words`, packed as the exporter packs it.
+pub fn search_words(input: &Value) -> Value {
+    let kit = kit();
+    let g = game_of(text(input, "record"));
+    let s = table_of(&g, &kit).current().state;
+    let ways: Vec<Root> = list(input, "ways").iter().map(root_of).collect();
+    let mut out = serde_json::Map::new();
+    for seat in 0..2 {
+        let said = |kit: Option<&GoldfishKit>, catalog: &GoldfishKit, secret: i64| -> Value {
+            ways.iter().map(|w| search_words::root(w, &s, seat, &catalog.catalog, kit, secret)).collect()
+        };
+        out.insert(format!("seat {seat}"), said(Some(&kit), &kit, g.header.seed));
+        out.insert(format!("seat {seat}, no kit"), said(None, &kit, 0));
+    }
+    packed(Value::Object(out))
 }
 
 // ---- search-ladder ------------------------------------------------------------------------------------------------

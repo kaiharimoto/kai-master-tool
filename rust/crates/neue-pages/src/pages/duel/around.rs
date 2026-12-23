@@ -71,6 +71,10 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     }
     let at = (kit.px(l.field.left), kit.px(rails::BAND_TOP));
     let across = kit.px(l.phases.right() - l.field.left);
+    // A replay neither asks nor ends.
+    if v.duels.replay.is_some() {
+        return out;
+    }
     out.extend(rails::proposal(kit, v.state(), across).map(|node| (at, node)));
     if let Some(end) = duel_results::ending(v.state()) {
         out.push((at, rails::over_bar(kit, v.state(), end, across)));
@@ -140,7 +144,7 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
-    let Some(o) = s.opening.as_ref().filter(|o| o.first.is_none()) else { return };
+    let Some(o) = s.opening.as_ref().filter(|o| o.first.is_none() && v.duels.replay.is_none()) else { return };
     let Some(chain) = l.get(DuelSpot::Chain) else { return };
     let wide = PANEL_W.min(l.width - 16.0);
     let left = (chain.center_x() - wide / 2.0).clamp(8.0, (l.width - wide - 8.0).max(8.0));

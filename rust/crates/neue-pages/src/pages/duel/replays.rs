@@ -1,0 +1,471 @@
+//! Replays (`DuelReplays.kt`): the library in `duel/replays/`, the replay open on the table and its edits, and a what-if
+//! branched from one. While one is open the table shows it where it stands, a move made goes into it there, and the duel in
+//! play waits behind it.
+//!
+//! A replay is written the moment it is edited, but one opened only to watch (a solved line) not before the person keeps it.
+//! A file this version cannot read is left as it is, and the library says how many there are.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use neue_core::companion::cards::saved_at;
+use neue_core::duel::Thrown;
+use neue_core::duel::action::DuelAction;
+use neue_core::duel::folds::DuelFolds;
+use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelRecord};
+use neue_core::duel::replay::replays::{self, Mark, ReplayUnit};
+use neue_core::duel::rules::{self, DuelRandom};
+use neue_core::kotlin;
+
+use super::duels::Duels;
+use super::store::{Kept, Store};
+use crate::shell::App;
+
+/// Where they are kept, and what each file's name ends with.
+const FOLDER: &str = "replays";
+const ENDS: &str = ".json";
+/// A step of playback at 1×, in milliseconds.
+const STEP_MS: f32 = 700.0;
+/// The speeds it plays at.
+pub const SPEEDS: [f32; 4] = [0.5, 1.0, 2.0, 4.0];
+/// How far past its place in the log a move put into a replay is stamped from: its dice are its own (`insert`).
+const STAMPS: i32 = 7_919;
+/// A replay with no name.
+pub const UNTITLED: &str = "Untitled duel";
+
+/// `ReplayInfo`: a saved replay as the library lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplayInfo {
+    /// Its file's name without its end.
+    pub id: String,
+    /// What it is called.
+    pub name: String,
+    /// When it was kept, in milliseconds.
+    pub saved: i64,
+    /// How many of its entries are somebody's.
+    pub entries: usize,
+
+    /// The decks that met, or who sat.
+    pub decks: String,
+    /// It was played on from another replay.
+    pub parent: Option<String>,
+}
+
+/// `Replay`: a replay open on the table, where it stands, and whether it is playing.
+pub struct Replay {
+    /// Its id in the library.
+    pub id: String,
+    /// The duel as it was kept.
+    pub record: Rc<DuelRecord>,
+    /// How many entries are played.
+    pub at: usize,
+    /// Forwards, 1, backwards, -1, or still, 0.
+    pub playing: i32,
+    /// How many times as fast.
+    pub speed: f32,
+    /// It is in the library.
+    pub kept: bool,
+    /// Its turns, phases and notes.
+    pub marks: Vec<Mark>,
+    /// The entries that no longer fit the table after an edit.
+    pub refused: Vec<i32>,
+    /// The table where it stands.
+    table: DuelGame,
+    /// The next step of its playing, on the wall's clock.
+    due: Option<i64>,
+    folds: DuelFolds<()>,
+}
+
+/// Where a replay's own moves begin.
+fn floor(entries: &[DuelEntry]) -> usize {
+    entries.iter().position(|e| e.seat.is_some()).unwrap_or(entries.len())
+}
+
+fn table(record: &DuelRecord, folds: &DuelFolds<()>, at: usize) -> Result<DuelGame, Thrown> {
+    Ok(DuelGame {
+        header: record.header.clone(),
+        entries: record.entries.clone(),
+        cursor: at,
+        state: folds.state_at(at)?,
+        floor: floor(&record.entries).min(at),
+    })
+}
+
+impl Replay {
+    fn of(id: String, record: DuelRecord, at: Option<usize>, kept: bool) -> Result<Self, Thrown> {
+        let mut folds = DuelFolds::new(&record.header, None);
+        folds.sync(&record.entries)?;
+        let at = at.unwrap_or_else(|| floor(&record.entries)).min(record.entries.len());
+        Ok(Replay {
+            id,
+            at,
+            playing: 0,
+            speed: 1.0,
+            kept,
+            marks: replays::marks(&record.entries),
+            refused: replays::refused(&record)?,
+            table: table(&record, &folds, at)?,
+            due: None,
+            folds,
+            record: Rc::new(record),
+        })
+    }
+
+    /// The table as it stood after so many entries.
+    pub fn game(&self) -> &DuelGame {
+        &self.table
+    }
+
+    /// What it is called.
+    pub fn name(&self) -> &str {
+        if kotlin::is_blank(&self.record.name) { UNTITLED } else { &self.record.name }
+    }
+
+    fn stand(&mut self, at: usize) -> Result<(), Thrown> {
+        let at = at.min(self.record.entries.len());
+        if at != self.at {
+            self.table = table(&self.record, &self.folds, at)?;
+            self.at = at;
+        }
+        Ok(())
+    }
+
+    fn become_of(&mut self, record: DuelRecord, at: usize) -> Result<(), Thrown> {
+        self.folds.sync(&record.entries)?;
+        let at = at.min(record.entries.len());
+        self.table = table(&record, &self.folds, at)?;
+        self.marks = replays::marks(&record.entries);
+        self.refused = replays::refused(&record)?;
+        self.record = Rc::new(record);
+        self.at = at;
+        Ok(())
+    }
+
+    /// A step of playback from now.
+    fn wait(&mut self, now: i64) {
+        self.due = (self.playing != 0).then(|| now + (STEP_MS / self.speed) as i64);
+    }
+}
+
+/// The library as it was last read.
+#[derive(Default)]
+pub struct Library {
+    /// The replays, newest first.
+    pub replays: Vec<ReplayInfo>,
+    /// How many files are there that this version cannot read.
+    pub unread: usize,
+    /// What was read of a file as long and as old as this.
+    known: HashMap<String, ((u64, i64), Option<ReplayInfo>)>,
+}
+
+impl Library {
+    /// `loadReplays()`: names and sizes, newest first. A file read once is not read again until it changes.
+    fn read(&mut self, store: &Store) {
+        let files = store.list(FOLDER, ENDS);
+        self.known.retain(|name, _| files.iter().any(|f| f.name == *name));
+        self.unread = 0;
+        let mut found = Vec::new();
+        for file in files {
+            let stamp = (file.length, file.modified);
+            let known = self.known.get(&file.name).filter(|(was, _)| *was == stamp).map(|(_, info)| info.clone());
+            let info = known.unwrap_or_else(|| {
+                let id = file.name.strip_suffix(ENDS).unwrap_or(&file.name).to_string();
+                let read = store.read(&format!("{FOLDER}/{}", file.name), DuelCodec::decode);
+                let info = if let Kept::Read(record) = read { Some(info(id, &record, file.modified)) } else { None };
+                self.known.insert(file.name.clone(), (stamp, info.clone()));
+                info
+            });
+            match info {
+                Some(info) => found.push(info),
+                None => self.unread += 1,
+            }
+        }
+        found.sort_by_key(|r| std::cmp::Reverse(r.saved));
+        self.replays = found;
+    }
+}
+
+fn info(id: String, r: &DuelRecord, modified: i64) -> ReplayInfo {
+    let joined = |words: Vec<&str>| words.join(" v ");
+    let seats = &r.header.seats;
+    let named = joined(seats.iter().map(|s| s.deck_name.as_str()).filter(|n| !kotlin::is_blank(n)).collect());
+    ReplayInfo {
+        id,
+        name: if kotlin::is_blank(&r.name) { UNTITLED.to_string() } else { r.name.clone() },
+        saved: if r.saved > 0 { r.saved } else { modified },
+        entries: r.entries.iter().filter(|e| e.seat.is_some()).count(),
+        decks: if kotlin::is_blank(&named) { joined(seats.iter().map(|s| s.name.as_str()).collect()) } else { named },
+        parent: r.parent.clone(),
+    }
+}
+
+/// A moment as a replay's default name has it (`duelStamp`): `7 Oct, 14:05`, in the person's own zone.
+pub(super) fn stamp(app: &App, at: i64) -> String {
+    let whole = saved_at(at, (app.zone)(at));
+    let (day, time) = whole.split_once(" \u{b7} ").unwrap_or((&whole, ""));
+    let day = day.rsplit_once(' ').map_or(day, |(day, _)| day);
+    format!("{day}, {time}")
+}
+
+/// The same with its year, as the library's rows say it.
+pub(super) fn dated(app: &App, at: i64) -> String {
+    saved_at(at, (app.zone)(at)).replacen(" \u{b7} ", ", ", 1)
+}
+
+impl Duels {
+    /// The library read again.
+    pub fn load_replays(&mut self) {
+        self.library.read(&self.store);
+    }
+
+    /// `saveReplay(name)`: the duel in play kept as a replay.
+    pub fn save_replay(&mut self, app: &App, name: &str) -> bool {
+        let Some(g) = &self.game else { return false };
+        let now = self.now();
+        let name = if kotlin::is_blank(name) { format!("Duel of {}", stamp(app, now)) } else { name.to_string() };
+        let origin = self.origin.as_ref();
+        let record = g.record(&name, origin.map(|(id, _)| id.as_str()), origin.map(|(_, at)| *at), now);
+        let kept = self.write_replay(&format!("r{now}"), &record);
+        self.load_replays();
+        kept
+    }
+
+    /// `openReplay(id, at)`: a kept replay on the table, where its own moves begin or at a step. Whether it could be read.
+    pub fn open_replay(&mut self, id: &str, at: Option<usize>) -> bool {
+        self.attacking = None;
+        let read = self.store.read(&format!("{FOLDER}/{id}{ENDS}"), DuelCodec::decode);
+        let opened = match read {
+            Kept::Read(record) => Replay::of(id.to_string(), record, at, true).ok(),
+            Kept::None | Kept::Unread => None,
+        };
+        let Some(replay) = opened else {
+            self.problem = Some("That replay could not be read".into());
+            return false;
+        };
+        self.on_the_table(replay);
+        true
+    }
+
+    /// `openGame(name, game)`: a game opened to watch and not written: it stands at the deal, its line ahead of it, and is
+    /// put in the library when the person keeps it.
+    pub fn open_game(&mut self, name: &str, game: &DuelGame) -> bool {
+        self.attacking = None;
+        let now = self.now();
+        match Replay::of(format!("g{now}"), game.record(name, None, None, now), None, false) {
+            Ok(replay) => self.on_the_table(replay),
+            Err(thrown) => {
+                self.problem = Some(thrown.what.into());
+                return false;
+            }
+        }
+        true
+    }
+
+    fn on_the_table(&mut self, replay: Replay) {
+        self.load_reviews();
+        self.replay = Some(replay);
+        self.turned();
+        self.clear_selection();
+        self.strip = None;
+        self.placed = None;
+    }
+
+    /// `keepOpen()`: the replay on the table put in the library as it stands.
+    pub fn keep_open(&mut self) {
+        let now = self.now();
+        let Some(r) = self.replay.as_mut().filter(|r| !r.kept) else { return };
+        r.kept = true;
+        let (id, record) = (r.id.clone(), DuelRecord { saved: now, ..(*r.record).clone() });
+        self.write_replay(&id, &record);
+        self.load_replays();
+    }
+
+    /// `deleteReplay(id)`: out of the library, and off the table when it is the one open.
+    pub fn delete_replay(&mut self, id: &str) {
+        if let Err(why) = self.store.remove(&format!("{FOLDER}/{id}{ENDS}")) {
+            self.unsaid.push(format!("That replay could not be deleted: {why}"));
+        } else if self.replay.as_ref().is_some_and(|r| r.id == id) {
+            self.close_replay();
+        }
+        self.load_replays();
+    }
+
+    /// `closeReplay()`: the duel in play comes back.
+    pub fn close_replay(&mut self) {
+        if self.replay.take().is_some() {
+            self.turned();
+        }
+    }
+
+    /// `seek(at)`: the replay moved within its log.
+    pub fn seek(&mut self, at: usize) {
+        self.stand(|_| at);
+    }
+
+    /// `step(unit, dir)`: a gesture, a phase or a turn on, or back. It stops playing.
+    pub fn step(&mut self, unit: ReplayUnit, on: bool) {
+        self.stand(|r| Self::stop(r, unit, on));
+        if let Some(r) = &mut self.replay {
+            (r.playing, r.due) = (0, None);
+        }
+    }
+
+    fn stop(r: &Replay, unit: ReplayUnit, on: bool) -> usize {
+        let e = &r.record.entries;
+        if on { replays::next(e, r.at, unit) } else { replays::previous(e, r.at, unit) }
+    }
+
+    fn stand(&mut self, to: impl FnOnce(&Replay) -> usize) {
+        let Some(r) = &mut self.replay else { return };
+        let was = r.at;
+        if let Err(thrown) = r.stand(to(r)) {
+            self.problem = Some(thrown.what.into());
+        } else if r.at != was {
+            self.turned();
+        }
+    }
+
+    /// `play(direction)`: it plays, a step at a time, or stops.
+    pub fn play(&mut self, direction: i32) {
+        let now = self.now();
+        if let Some(r) = &mut self.replay {
+            r.playing = if r.playing == direction { 0 } else { direction };
+            r.wait(now);
+        }
+    }
+
+    /// `speed(s)`.
+    pub fn speed(&mut self, speed: f32) {
+        let now = self.now();
+        if let Some(r) = &mut self.replay {
+            r.speed = speed;
+            r.wait(now);
+        }
+    }
+
+    /// The page opened on a replay left playing: its next step is a whole one from now.
+    pub(super) fn plays_on(&mut self) {
+        let now = self.now();
+        if let Some(r) = &mut self.replay {
+            r.wait(now);
+        }
+    }
+
+    /// When the replay's next step is, on the wall's clock.
+    pub(super) fn replay_due(&self) -> Option<i64> {
+        self.replay.as_ref()?.due
+    }
+
+    /// `tick()`: the step that is due. Whether anything changed.
+    pub(super) fn replay_tick(&mut self, now: i64) -> bool {
+        let Some(r) = self.replay.as_ref().filter(|r| r.due.is_some_and(|due| due <= now)) else { return false };
+        let (was, on) = (r.at, r.playing > 0);
+        self.stand(|r| Self::stop(r, ReplayUnit::Group, on));
+        if let Some(r) = &mut self.replay {
+            // At the end it is playing toward, it stops.
+            if r.at == was {
+                r.playing = 0;
+            }
+            r.wait(now);
+        }
+        true
+    }
+
+    /// `edit(record, at)`: the replay is another now, written at once when it is in the library.
+    fn edit(&mut self, record: DuelRecord, at: usize) -> bool {
+        let Some(r) = &mut self.replay else { return false };
+        if let Err(thrown) = r.become_of(record, at) {
+            self.problem = Some(thrown.what.into());
+            return false;
+        }
+        (r.playing, r.due) = (0, None);
+        let (kept, id, record) = (r.kept, r.id.clone(), r.record.clone());
+        self.turned();
+        if kept {
+            self.write_replay(&id, &record);
+        }
+        true
+    }
+
+    /// `insert(actions, seat)`: a move made with a replay open goes into it where it stands.
+    pub(super) fn insert(&mut self, app: &App, actions: &[DuelAction], seat: Option<i32>) -> bool {
+        let Some(r) = &self.replay else { return false };
+        let at = i32::try_from(r.at).unwrap_or(i32::MAX);
+        let stamped: Vec<DuelAction> = (at..)
+            .zip(actions)
+            .map(|(k, a)| {
+                DuelRandom::stamp(a, &mut DuelRandom::for_entry(r.record.header.seed, k.wrapping_add(STAMPS)))
+            })
+            .collect();
+        let put = || -> Result<Result<DuelRecord, String>, Thrown> {
+            if let Err(why) = rules::apply_all(&r.table.state, &stamped, seat)? {
+                return Ok(Err(why));
+            }
+            replays::insert(&r.record, at, &stamped, seat, self.now(), Some(&self.provenance(app))).map(Ok)
+        };
+        match put() {
+            Ok(Ok(record)) => {
+                let to = r.at + stamped.len();
+                self.edit(record, to)
+            }
+            Ok(Err(why)) => {
+                self.problem = Some(why);
+                false
+            }
+            Err(thrown) => {
+                self.problem = Some(thrown.what.into());
+                false
+            }
+        }
+    }
+
+    /// `deleteStep()`: the step just played, taken out.
+    pub fn delete_step(&mut self) {
+        let Some(r) = self.replay.as_ref().filter(|r| r.at > 0) else { return };
+        let start = replays::previous(&r.record.entries, r.at, ReplayUnit::Group);
+        self.edited(replays::delete_group(&r.record, r.at - 1), start);
+    }
+
+    /// `note(text)`: words written at this moment.
+    pub fn annotate(&mut self, text: &str) {
+        let Some(r) = self.replay.as_ref().filter(|_| !kotlin::is_blank(text)) else { return };
+        let at = i32::try_from(r.at).unwrap_or(i32::MAX);
+        self.edited(replays::annotate(&r.record, at, kotlin::trim(text), Some(self.bottom)), r.at + 1);
+    }
+
+    fn edited(&mut self, record: Result<DuelRecord, Thrown>, at: usize) {
+        match record {
+            Ok(record) => {
+                self.edit(record, at);
+            }
+            Err(thrown) => self.problem = Some(thrown.what.into()),
+        }
+    }
+
+    /// `branch()`: "what if": the duel as it stood here is the duel in play, to play on from.
+    pub fn branch(&mut self) {
+        let Some(r) = &self.replay else { return };
+        let (id, at) = (r.id.clone(), i32::try_from(r.at).unwrap_or(i32::MAX));
+        match replays::branch(&r.record, at) {
+            Ok(game) => {
+                self.attacking = None;
+                self.origin = Some((id, at));
+                self.replay = None;
+                self.changed(game);
+                self.clear_selection();
+                self.warn_unkept();
+                self.save();
+            }
+            Err(thrown) => self.problem = Some(thrown.what.into()),
+        }
+    }
+
+    fn write_replay(&mut self, id: &str, record: &DuelRecord) -> bool {
+        let text = DuelCodec::encode(record).map_err(|_| "its log does not write".to_string());
+        let written = text.and_then(|text| self.store.write(&format!("{FOLDER}/{id}{ENDS}"), &text));
+        if let Err(why) = &written {
+            self.unsaid.push(format!("The replay could not be kept: {why}"));
+        }
+        written.is_ok()
+    }
+}

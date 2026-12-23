@@ -59,13 +59,24 @@ pub(super) enum Asked {
 
 /// Whether an action is one of the duel's own.
 pub(super) fn answers(action: DeskAction) -> bool {
-    desk_shortcuts::ALL.iter().any(|row| row.action == action && row.scope == DeskScope::Duel)
+    desk_shortcuts::ALL
+        .iter()
+        .any(|row| row.action == action && matches!(row.scope, DeskScope::Duel | DeskScope::Replay))
 }
 
 /// `runDuel`: one of the duel's keys, on the table.
 pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked {
     if action == DeskAction::DuelNew {
         return Asked::Setup;
+    }
+    // From the replay's step too.
+    if action == DeskAction::DuelSolve {
+        super::solve::open(app, duels);
+        return Asked::Nothing;
+    }
+    if duels.replay.is_some() {
+        super::replay_bar::run(duels, action);
+        return Asked::Nothing;
     }
     let Some(s) = duels.state().cloned() else { return Asked::Nothing };
     if duels.ordering.is_some() && ordering(app, duels, action) {
@@ -134,7 +145,6 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
         }
         DeskAction::DuelStow => duels.later = Some(super::DICE),
         DeskAction::DuelShortcut => duels.later = Some(super::SHORTCUTS),
-        DeskAction::DuelSolve => duels.later = Some(super::SOLVING),
         DeskAction::DuelVoice => duels.later = Some(super::SPEAKING),
         _ => {}
     }
@@ -185,6 +195,8 @@ pub(super) fn dismiss(duels: &mut Duels) -> bool {
         d.show_verbs(false);
     } else if !d.selection.is_empty() || d.selecting {
         d.clear_selection();
+    } else if d.replay.is_some() {
+        d.close_replay();
     } else if d.focus().is_some() {
         d.clear_focus();
     } else {
@@ -208,6 +220,7 @@ pub(super) fn dismisses(d: &Duels) -> bool {
         || d.picked.is_some()
         || !d.selection.is_empty()
         || d.selecting
+        || d.replay.is_some()
         || d.focus().is_some()
 }
 

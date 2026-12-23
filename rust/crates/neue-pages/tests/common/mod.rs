@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod bench;
 pub mod compare;
 pub mod decks;
 pub mod demo;

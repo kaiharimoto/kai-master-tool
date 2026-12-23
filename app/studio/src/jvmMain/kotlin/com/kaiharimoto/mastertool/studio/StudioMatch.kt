@@ -102,9 +102,11 @@ internal suspend fun studioMatch(h: NeueHolders, how: String, clock: FrameClock)
 /**
  * Replays opened on a tally of finished duels (`--duel-records=demo`, the design review, finding 11): Ai against kai at two
  * settings and against a guest over the network, and Ai vs Ai by models and decks — records written as the app writes them
- * and read back through its own reader.
+ * and read back through its own reader. [madeUp] names nobody and no real deck or model, for the pictures the Rust rewrite keeps.
  */
-internal suspend fun studioRecords(h: NeueHolders, clock: FrameClock) {
+internal suspend fun studioRecords(h: NeueHolders, clock: FrameClock, madeUp: Boolean = false) {
+    val me = if (madeUp) "Robin" else "kai"
+    val (lab, k9, branded) = if (madeUp) listOf("Paper Comet", "Tin Harbour", "Glass Orchard") else listOf("lab", "K9 Vanquish Soul", "Branded")
     h.neue.page = Page.DUEL
     clock.run(20)
     val folder = File((h.duel.store as FileDuelStore).dir, DuelResultCodec.FOLDER).apply { mkdirs() }
@@ -118,19 +120,19 @@ internal suspend fun studioRecords(h: NeueHolders, clock: FrameClock) {
             DuelResult(
                 id = "studio-d$n", duel = "studio-d$n", ended = 1_760_000_000_000L + n,
                 seats = listOf(
-                    ResultSeat(person, "lab", "lab", if (net) Provenance.GUEST else Provenance.PERSON),
-                    ResultSeat("Ai", "k9", "K9 Vanquish Soul", Provenance.AI),
+                    ResultSeat(person, "lab", lab, if (net) Provenance.GUEST else Provenance.PERSON),
+                    ResultSeat("Ai", "k9", k9, Provenance.AI),
                 ),
                 first = first, firstBy = DuelResult.ROLL, winner = winner, turns = 7,
                 ai = AiPlay(seat = 1, knows = knows, peeks = peeks, moves = 30), net = net, eyes = if (net) null else eyes,
             ),
         )
     // Against kai, each seeing only their own hand: Ai won 3 of 5, 1 drawn.
-    table("kai", 1, 1); table("kai", 1, 0); table("kai", 0, 0); table("kai", null, 1); table("kai", 1, 0)
+    table(me, 1, 1); table(me, 1, 0); table(me, 0, 0); table(me, null, 1); table(me, 1, 0)
     // Against kai with Ai on auto knowledge, kai seeing both hands.
-    table("kai", 1, 1, knows = DuelBrief.AUTO, peeks = 2, eyes = DuelPrefs.KNOW_ALL); table("kai", 0, 0, knows = DuelBrief.AUTO, peeks = 1, eyes = DuelPrefs.KNOW_ALL)
+    table(me, 1, 1, knows = DuelBrief.AUTO, peeks = 2, eyes = DuelPrefs.KNOW_ALL); table(me, 0, 0, knows = DuelBrief.AUTO, peeks = 1, eyes = DuelPrefs.KNOW_ALL)
     // A guest over the network.
-    table("Rin", 0, 1, net = true)
+    table(if (madeUp) "Sam" else "Rin", 0, 1, net = true)
     fun match(winner: Int?, first: Int, a: Pair<String, String>, b: Pair<String, String>) = keep(
         DuelResult(
             id = "studio-m$n", duel = "studio-m$n", ended = 1_760_000_000_000L + n,
@@ -142,10 +144,10 @@ internal suspend fun studioRecords(h: NeueHolders, clock: FrameClock) {
             how = if (winner == null) DuelResult.LIMIT else DuelResult.LP,
         ),
     )
-    val opusLab = "claude-opus-5-5" to "lab"
-    val gptK9 = "gpt-5" to "K9 Vanquish Soul"
+    val opusLab = (if (madeUp) "model-one" else "claude-opus-5-5") to lab
+    val gptK9 = (if (madeUp) "model-two" else "gpt-5") to k9
     match(0, 0, opusLab, gptK9); match(1, 1, gptK9, opusLab); match(1, 1, opusLab, gptK9); match(null, 0, opusLab, gptK9); match(0, 0, opusLab, gptK9)
-    match(1, 1, opusLab, "claude-opus-5-5" to "Branded")
+    match(1, 1, opusLab, opusLab.first to branded)
     h.duel.reloadResults()
     h.duel.libraryOpen = true
     clock.run(60)

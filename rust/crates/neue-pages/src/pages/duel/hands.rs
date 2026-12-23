@@ -101,6 +101,14 @@ struct Slide {
     moved: bool,
 }
 
+/// A replay's timeline under a hand: whose, where it came down in the window's pixels, and whether it is a drag yet.
+#[derive(Debug, Clone, Copy)]
+struct Scrub {
+    who: Who,
+    from: (f32, f32),
+    moved: bool,
+}
+
 /// The hands on the table.
 #[derive(Default)]
 pub(super) struct Hands {
@@ -111,6 +119,7 @@ pub(super) struct Hands {
     pub finger_last: bool,
     down: Option<Down>,
     slide: Option<Slide>,
+    scrub: Option<Scrub>,
     last_click: Option<(Hit, i64, bool)>,
     /// Where the pointer was last, dp.
     pointer: Option<(f32, f32)>,
@@ -119,7 +128,7 @@ pub(super) struct Hands {
 impl Hands {
     /// Whether a press is under way.
     pub fn busy(&self) -> bool {
-        self.down.is_some() || self.slide.is_some()
+        self.down.is_some() || self.slide.is_some() || self.scrub.is_some()
     }
 
     /// When a press held still is a hold.
@@ -163,6 +172,25 @@ impl Hands {
     /// A card of the ordering strip is pressed.
     pub fn slide_from(&mut self, who: Who, card: usize, x: f32) {
         self.slide = Some(Slide { who, card, from: x, by: 0.0, moved: false });
+    }
+
+    /// A replay's timeline is pressed: it goes there as the press comes up, or all along a drag.
+    pub fn scrub_from(&mut self, who: Who, at: (f32, f32)) {
+        if !self.busy() {
+            self.scrub = Some(Scrub { who, from: at, moved: false });
+        }
+    }
+
+    /// The hand that pressed the timeline moves: whether it is dragging along it.
+    pub fn scrubs(&mut self, who: Who, at: (f32, f32), density: f32) -> bool {
+        let Some(scrub) = self.scrub.as_mut().filter(|s| s.who == who) else { return false };
+        scrub.moved |= (at.0 - scrub.from.0).hypot(at.1 - scrub.from.1) > SLOP_DP * density;
+        scrub.moved
+    }
+
+    /// The hand that pressed the timeline comes up. Whether it was one.
+    pub fn scrubbed(&mut self, who: Who) -> bool {
+        self.scrub.take_if(|s| s.who == who).is_some()
     }
 
     /// Something comes down on the table: whether it did anything yet.
@@ -390,6 +418,7 @@ impl Hands {
     pub fn cut_off(&mut self, duels: &mut Duels) {
         self.down = None;
         self.slide = None;
+        self.scrub = None;
         self.boxed = None;
         if self.carry.take().is_some() {
             duels.carrying = false;
