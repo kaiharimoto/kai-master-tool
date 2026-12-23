@@ -62,6 +62,13 @@ say "Today's released app: $(code)"
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 tap 'Update( .*)?' "1-update"
 tap 'Download' "2-download"
+# Android may ask which app opens an APK, and today's app offers itself beside the installer.
+sleep 5; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+if adb shell cat /sdcard/ui.xml | grep -q 'android:id/resolver_list'; then
+  say "   Android asks which app is to open it: $(adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+" resource-id="android:id/text1"' | sed -E 's/text="([^"]+)".*/\1/' | paste -sd, -)"
+  tap 'Package installer' "3a-package-installer"
+  tap 'android:id/button_once' "3b-just-once"
+fi
 tap 'android:id/button1' "3-androids-own-install"
 for _ in $(seq 1 30); do [ "$(code)" = versionCode=119902 ] && break; sleep 3; done
 [ "$(code)" = versionCode=119902 ] || fail "the update did not go in: $(code)"

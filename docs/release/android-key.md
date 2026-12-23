@@ -123,6 +123,7 @@ This run signs nothing and releases nothing. If it fails, its message says which
 
 - The first release with the new key carries that change and nothing else. Approve it as in step 7.
 - When it is out, update Neue on your tablet or phone from inside the app, as always. Your decks are there.
+  If Android asks what to open the file with, choose **Package installer**, then **Just once**.
 - Once the copies of step 4 are safe, you may delete the folder `neue-android-key` from the computer. Keep the sticks.
 
 ## What stays as it was
@@ -134,10 +135,10 @@ This run signs nothing and releases nothing. If it fails, its message says which
 
 ## What the rehearsal showed
 
-Run on 23 December 2026 on emulators (`android-key-rehearsal.yml`, run 51421526117), with a key made in the run and thrown
+Run on 23 December 2026 on emulators (`android-key-rehearsal.yml`, run 51426376825), with a key made in the run and thrown
 away. Each device began with the app signed as today, and a deck in it.
 
-| | Android 8.0 | Android 9, 10, 13 and 15 |
+| | Android 8.0 | Android 9 to 16, each one |
 |---|---|---|
 | The update that brings the new key | Taken, the deck is there | Taken, the deck is there |
 | The key the device shows after it | The old one | The new one |
@@ -152,5 +153,5 @@ more thing, the app's own permission (`tools/android/sign-rotated.sh` says which
 release that has to go back to an earlier app is that app built again with a higher number, and signed with both keys as every
 release is from then on.
 
-**Not tried:** Android 11, 12, 14 and 16; a real tablet or phone; and the update pressed inside the app, since the emulators
-were handed each file directly. The app's updater hands its file to the same installer of Android's, and looks at no key itself.
+**Not tried:** Android 8.1; a real tablet or phone. The emulators were handed each file directly; the update pressed inside
+the app has a walk of its own (`tools/android/rehearse-update.sh`), whose result is told apart.
