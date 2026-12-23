@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
-use neue_core::json::{self, Element, Object};
 use neue_core::deck::deck_groups_codec;
+use neue_core::json::{self, Element, Object};
 use neue_core::model::card::Format;
 use neue_core::stored::generated::TestGame;
 use neue_core::world::apps::app_manifest::AppManifest;
@@ -346,7 +346,11 @@ fn a_script_reads_the_games_the_field_and_the_combos_the_person_keeps() {
     let mut w = made("Kept");
     w.keep("d2", "Second Deck", &[0, 0, 1], None);
     w.keep("d3", "Third Deck", &[1, 1], None);
-    put(&w, "duel/combos/d2.json", r#"{"combos":[{"id":"c1","name":"Lantern line","needs":["Lantern"],"steps":["ns lantern"]}]}"#);
+    put(
+        &w,
+        "duel/combos/d2.json",
+        r#"{"combos":[{"id":"c1","name":"Lantern line","needs":["Lantern"],"steps":["ns lantern"]}]}"#,
+    );
     let app = &mut w.hands.app;
     app.builder.deck_id = Some("d2".to_string());
     app.builder.format = Format::Ocg;
@@ -355,11 +359,9 @@ fn a_script_reads_the_games_the_field_and_the_combos_the_person_keeps() {
         (format!(r#"{{"color":0,"id":"{id}","name":"{name}","order":{order}}}"#), format!(r#""{card}":"{id}""#))
     };
     let of = |i: usize| app.builder.cards.cards()[i].id.0;
-    let (g, h, i) = (group("g", "Starters", 0, of(0)), group("h", "Bricks", 1, of(1)), group("i", "Starters", 2, of(2)));
-    let text = format!(
-        r#"{{"groups":{{"cards":{{{},{},{}}},"defs":[{},{},{}]}}}}"#,
-        g.1, h.1, i.1, g.0, h.0, i.0
-    );
+    let (g, h, i) =
+        (group("g", "Starters", 0, of(0)), group("h", "Bricks", 1, of(1)), group("i", "Starters", 2, of(2)));
+    let text = format!(r#"{{"groups":{{"cards":{{{},{},{}}},"defs":[{},{},{}]}}}}"#, g.1, h.1, i.1, g.0, h.0, i.0);
     let Ok(Element::Object(extended)) = json::parse(&text) else { panic!("{text}") };
     app.builder.groups = deck_groups_codec::read(Some(&extended));
     let game = |id: &str, deck: &str, round: Option<i32>, won: bool| TestGame {
@@ -629,7 +631,8 @@ fn a_desk_that_cannot_be_read_is_left_as_it_is_and_said() {
     let mut w = again(&w);
     world(&mut w, |x, app| {
         x.open_world(app, "w1");
-        assert!(x.unsaid.iter().any(|s| s.contains("world/w1/desk.json")), "{:?}", x.unsaid);
+        let said = "The desk in world/w1/desk.json cannot be read by this version: it is left as it is, and this one is not kept.";
+        assert!(x.unsaid.iter().any(|s| s == said), "{:?}", x.unsaid);
         x.desk.open(&BuiltInApp::Files.app());
         x.desk.flush();
     });

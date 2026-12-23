@@ -625,11 +625,35 @@ fn ai_goes_to_its_icon_then_rests_and_the_ring_breathes_only_while_somebody_is_t
     assert_ne!(world(&mut w, |x, _| x.desk.avatar.pose.at), from);
     w.hands.wait(3_000);
     assert!(world(&mut w, |x, _| x.desk.avatar.wakes().is_none()), "it is where it was going, and asks for no more");
+    assert!(w.has("world:title:editor"), "it got to the icon, and the window opened");
     // It waits on the person.
     world(&mut w, |x, app| x.waiting(app));
     w.hands.wait(3_000);
     let waits = !w.hands.page.targets("world:ring").is_empty();
     assert!(!waits, "a question is Ai's to have asked, and there is no Ai here to ask one");
+}
+
+thread_local! {
+    static CLOCK: std::cell::Cell<i64> = const { std::cell::Cell::new(5_000_000) };
+}
+
+#[test]
+fn a_window_waits_for_an_avatar_that_never_comes_seven_tenths_of_a_second() {
+    let mut w = desk();
+    world(&mut w, |x, app| {
+        x.clock = || CLOCK.get();
+        x.desk.clock = x.clock;
+        // Kept where it is, so that only the time is left to open it.
+        x.desk.avatar.frozen = true;
+        x.arrive(app, BuiltInApp::Editor, &AiDoes::Write("a.js".into()));
+    });
+    CLOCK.set(5_000_699);
+    w.settled();
+    assert!(!w.has("world:title:editor"));
+    CLOCK.set(5_000_700);
+    w.hands.wait(20);
+    w.settled();
+    assert!(w.has("world:title:editor"));
 }
 
 #[test]

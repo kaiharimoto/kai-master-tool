@@ -1132,7 +1132,7 @@
    "show|b4|ai",
    "ran|a.js|true||9000|1|ai",
    "end",
-   "ran|a.js|true||9000|0|ai",
+   "ran|after.js|true||9000|0|ai",
    "ran|c.js|false|no|5|0|you"
   ],
   "lines": [
@@ -1216,12 +1216,12 @@
    "  notices [runfinished Run finished / a.js · 9.0 s · 1 page / a run x1] [aiisin Ai is in the Browser /  / browser x1] [aiisin Ai is in the Browser /  / browser x1 read] [newpages 3 new pages /  / world://boards/b3 x3 read] [aiisin Ai is in the Browser /  / browser x1 read] [aiisin Ai is in the Terminal /  / terminal x1 read] [aiisin Ai is in the Editor /  / editor x1] toast Ai is in the Editor unread 3",
    "  forward false broken false turn false launcher false walked -",
    "  avatar Waking at - doing - said Ran a.js",
-   "ran|a.js|true||9000|0|ai",
+   "ran|after.js|true||9000|0|ai",
    "  front browser ai - working false turn 1 pages false apps [] last - closed []",
    "  windows files[128.000,24.000 328.120x419.120 by you turn 0 touched] terminal[192.000,88.000 605.760x256.880 by ai turn 1 touched] browser[224.000,94.640 807.680x581.360 by ai turn 1 touched]",
    "  tabs t1 of t1=world://boards/b1 by ai turn 1 grouped false t4=world://boards/b4 by ai turn 1 marked grouped false t2=world://boards/b2 by ai turn 1 marked grouped true t3=world://boards/b3 by ai turn 1 marked grouped true",
    "  cells [terminal, browser] apps []",
-   "  notices [runfinished Run finished / a.js · 9.0 s / a run x1] [runfinished Run finished / a.js · 9.0 s · 1 page / a run x1] [aiisin Ai is in the Browser /  / browser x1] [aiisin Ai is in the Browser /  / browser x1 read] [newpages 3 new pages /  / world://boards/b3 x3 read] [aiisin Ai is in the Browser /  / browser x1 read] [aiisin Ai is in the Terminal /  / terminal x1 read] [aiisin Ai is in the Editor /  / editor x1] toast Ai is in the Editor unread 4",
+   "  notices [runfinished Run finished / after.js · 9.0 s / a run x1] [runfinished Run finished / a.js · 9.0 s · 1 page / a run x1] [aiisin Ai is in the Browser /  / browser x1] [aiisin Ai is in the Browser /  / browser x1 read] [newpages 3 new pages /  / world://boards/b3 x3 read] [aiisin Ai is in the Browser /  / browser x1 read] [aiisin Ai is in the Terminal /  / terminal x1 read] [aiisin Ai is in the Editor /  / editor x1] toast Ai is in the Editor unread 4",
    "  forward false broken false turn false launcher false walked -",
    "  avatar Waking at - doing - said Ran a.js",
    "ran|c.js|false|no|5|0|you",
@@ -1229,7 +1229,7 @@
    "  windows files[128.000,24.000 328.120x419.120 by you turn 0 touched] terminal[192.000,88.000 605.760x256.880 by ai turn 1 touched] browser[224.000,94.640 807.680x581.360 by ai turn 1 touched]",
    "  tabs t1 of t1=world://boards/b1 by ai turn 1 grouped false t4=world://boards/b4 by ai turn 1 marked grouped false t2=world://boards/b2 by ai turn 1 marked grouped true t3=world://boards/b3 by ai turn 1 marked grouped true",
    "  cells [terminal, browser] apps []",
-   "  notices [runfailed Run failed / c.js: no / a run x1] [runfinished Run finished / a.js · 9.0 s / a run x1] [runfinished Run finished / a.js · 9.0 s · 1 page / a run x1] [aiisin Ai is in the Browser /  / browser x1] [aiisin Ai is in the Browser /  / browser x1 read] [newpages 3 new pages /  / world://boards/b3 x3 read] [aiisin Ai is in the Browser /  / browser x1 read] [aiisin Ai is in the Terminal /  / terminal x1 read] [aiisin Ai is in the Editor /  / editor x1] toast Ai is in the Editor unread 5",
+   "  notices [runfailed Run failed / c.js: no / a run x1] [runfinished Run finished / after.js · 9.0 s / a run x1] [runfinished Run finished / a.js · 9.0 s · 1 page / a run x1] [aiisin Ai is in the Browser /  / browser x1] [aiisin Ai is in the Browser /  / browser x1 read] [newpages 3 new pages /  / world://boards/b3 x3 read] [aiisin Ai is in the Browser /  / browser x1 read] [aiisin Ai is in the Terminal /  / terminal x1 read] [aiisin Ai is in the Editor /  / editor x1] toast Ai is in the Editor unread 5",
    "  forward false broken false turn false launcher false walked -",
    "  avatar Waking at - doing - said Ran a.js"
   ]

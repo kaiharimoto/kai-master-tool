@@ -674,6 +674,10 @@ fn another_world_s_desk_begins_with_nothing_of_this_one_s() {
         x.desk.notify(Some(world_notices::waiting()));
         (x.desk.launcher_open, x.desk.tray_open, x.desk.selected_icon) = (true, true, Some("files".into()));
         x.desk.history = TerminalHistory::new(&["ls".to_string()]);
+        x.desk.avatar.shown = true;
+        CLOCK.set(clock() + 600_000);
+        x.arrive(app, BuiltInApp::Library, &AiDoes::Write("a.js".into()));
+        assert!(!x.desk.desk.is_open("library"));
         x.create(app, "Lakes", None, YOU);
         assert!(!x.desk.launcher_open && !x.desk.tray_open);
         assert!(x.desk.selected_icon.is_none() && x.desk.switching.is_none());
@@ -734,6 +738,51 @@ fn a_window_waits_for_ai_to_get_to_its_icon_and_no_longer_than_that() {
         app.update_settings(|s| s.world.avatar = false);
         write(x, app, BuiltInApp::Browser);
         assert!(x.desk.desk.is_open("browser"), "with its avatar off there is nothing to wait for");
+    });
+}
+
+#[test]
+fn a_cell_goes_to_the_pinned_as_soon_as_it_is_one() {
+    let mut w = clocked();
+    on(&mut w, |x, _| {
+        x.desk.open(&app_of("editor"));
+        x.desk.open(&app_of("files"));
+        x.desk.open(&app_of("library"));
+        assert_eq!(x.desk.opening, ["editor", "library"]);
+        x.desk.pin(&["editor".to_string()]);
+        assert_eq!(x.desk.opening, ["library", "files"]);
+        x.desk.pin(&["editor".to_string()]);
+        assert_eq!(x.desk.opening, ["library", "files"]);
+    });
+}
+
+#[test]
+fn ai_s_avatar_is_told_of_what_its_desk_is() {
+    let mut w = clocked();
+    let walked = |x: &mut Worlds, from: i64| {
+        (0..400).for_each(|i| {
+            x.desk.avatar.tick(from + i * 16, clock());
+        });
+        (x.desk.avatar.status().to_string(), x.desk.avatar.doing.as_ref().map(|d| d.text()))
+    };
+    on(&mut w, |x, app| {
+        app.update_settings(|s| s.world.follow = false);
+        x.desk.avatar.shown = true;
+        let shown = Shown {
+            id: Some("b1".into()),
+            title: "One page".into(),
+            kind: BoardKind::Stat,
+            payload: r#"{"value":"1","label":"x"}"#.into(),
+            note: String::new(),
+        };
+        x.pin(app, &[shown], None, AI, true);
+        let (status, doing) = walked(x, 0);
+        assert!(doing.as_deref().is_some_and(|d| d.contains("One page")), "{status} {doing:?}");
+        x.waiting(app);
+        assert_eq!(walked(x, 10_000).0, "Waiting on you");
+        x.leave();
+        assert_eq!(walked(x, 20_000), ("Asleep".to_string(), None));
+        assert!(x.desk.avatar.asleep() && x.desk.avatar.wakes().is_none());
     });
 }
 

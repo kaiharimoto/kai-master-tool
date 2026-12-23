@@ -314,7 +314,7 @@ class WorldDeskFixtureTest {
     private val odds = """{"name":"Odds","kind":"js","by":"ai","version":2,"created":5,"size":{"w":420,"h":300}}"""
     private val desks = linkedMapOf(
         "ai opens, runs and goes" to listOf("idle", "ai|editor|write|a.js", "ai|terminal|run|a.js", "ran|a.js|true||4200|2|ai", "ran|b.js|false|TypeError: no|10|0|ai", "ran|mine.js|false|no|5|0|you", "show|b1,b2|ai", "ask", "end", "end", "ask", "show|b2,b3|you", "open|browser", "show|b4|you"),
-        "the person is at work" to listOf("open|files", "ai|editor|write|a.js", "ai|terminal|run|a.js", "focus|terminal", "show|b1|ai", "show|b2,b3|ai", "open|browser", "show|b4|ai", "ran|a.js|true||9000|1|ai", "end", "ran|a.js|true||9000|0|ai", "ran|c.js|false|no|5|0|you"),
+        "the person is at work" to listOf("open|files", "ai|editor|write|a.js", "ai|terminal|run|a.js", "focus|terminal", "show|b1|ai", "show|b2,b3|ai", "open|browser", "show|b4|ai", "ran|a.js|true||9000|1|ai", "end", "ran|after.js|true||9000|0|ai", "ran|c.js|false|no|5|0|you"),
         "follow off" to listOf("follow|false", "idle", "ai|editor|write|a.js", "ai|terminal|run|a.js", "show|b1|ai", "end"),
         "closed and not brought back" to listOf("idle", "ai|editor|write|a.js", "close|editor", "idle", "ai|editor|write|b.js", "show|b1|ai", "read", "end", "idle", "ai|editor|write|c.js"),
         "walked" to listOf(
