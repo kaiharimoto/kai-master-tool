@@ -42,6 +42,13 @@ pub(crate) struct Lean {
 }
 
 impl Lean {
+    /// Everything at rest, at once.
+    pub fn lie_flat(&self) {
+        (self.bump.take(), self.lag.take());
+        self.held.set(false);
+        self.risen.take();
+    }
+
     /// The lean of a card laid out in `bounds`.
     fn over(&self, bounds: Rect) -> LeanPose {
         let (x, y, presence) = self.bump.get();

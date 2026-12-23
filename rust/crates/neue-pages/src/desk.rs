@@ -270,6 +270,14 @@ impl Desk {
         Desk::default()
     }
 
+    /// The page is turned: nothing of it is under the pointer any more, and what leaned lies flat.
+    pub(crate) fn leave(&mut self, state: &mut BuilderState) {
+        (self.pointer, self.finger, self.press) = (None, None, None);
+        (self.caption, state.hovered, state.pointed) = (None, None, None);
+        self.motion = Motion::default();
+        state.lean.lie_flat();
+    }
+
     /// Where the pointer is, if it is over the window.
     pub fn pointer(&self) -> Option<(f32, f32)> {
         self.pointer

@@ -162,3 +162,16 @@ fn where_materials_motion_is_off_the_cards_lie_still_too() {
     hands.dispatch(Input::Moved(x + 20.0, y));
     assert!(run(&mut hands).0 > 5);
 }
+
+#[test]
+fn a_page_turned_by_a_key_leaves_nothing_under_the_pointer() {
+    let mut hands = desk();
+    let (x, y) = hands.middle("card:main:13");
+    hands.dispatch(Input::Moved(x + 30.0, y));
+    run(&mut hands);
+    assert!(hands.app.desk.caption.is_some() && hands.app.builder.hovered.is_some());
+    hands.dispatch(Input::Key("2", true, false, false));
+    assert!(hands.app.desk.caption.is_none() && hands.app.builder.hovered.is_none());
+    hands.dispatch(Input::Key("1", true, false, false));
+    assert_eq!(run(&mut hands).0, 0, "and it comes back flat");
+}

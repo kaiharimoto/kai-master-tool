@@ -141,6 +141,7 @@ impl Shell {
         let (from, to) = (self.at(self.on), self.at(page));
         if from != to {
             self.pages[from].close(app);
+            app.desk.leave(&mut app.builder);
         }
         self.on = page;
         if from != to || about.is_some() {
