@@ -13,6 +13,8 @@ pub mod crews;
 mod decks;
 mod edits;
 mod files;
+mod guide;
+mod memory;
 mod policy;
 mod settings;
 mod webs;
@@ -139,6 +141,20 @@ pub struct Study {
     pub unit: Option<String>,
     /// What its numbers are proved against.
     pub turns: Vec<ChatTurn>,
+    /// `guideRoom`: how long the guide was when the study began, what the study may add to it, and what that is called; none
+    /// when the step writes no guide.
+    pub room: Option<Room>,
+    /// `filled`: what the person is told when the study used all its room, for whoever runs it.
+    pub filled: Arc<Mutex<Option<String>>>,
+}
+
+/// A run's room in the guide: how long it was, what may be added, and the name of the run's intensity.
+pub type Room = (i32, i32, String);
+
+impl Study {
+    fn fill(&self, words: String) {
+        *self.filled.lock().unwrap_or_else(PoisonError::into_inner) = Some(words);
+    }
 }
 
 /// Claude at the person's desk (`OperatorRun`).
@@ -186,6 +202,25 @@ pub struct Talk {
     pub compact: Option<Option<String>>,
     /// `renamedTo`: a new name the conversation has not been told of yet.
     pub renamed: Option<String>,
+    /// `guideStart`: a Fine Tuning run's room in the guide.
+    pub guide_start: Option<Room>,
+    /// `guideFilled`: what the person is told at the run's end when it used all of it.
+    pub guide_filled: Option<String>,
+    /// `lastReport`: the report the session filed, for its PDF.
+    pub report: Option<neue_core::ai::report::session_report::SessionReport>,
+    /// `served`: the connection that answered last, by its id, and the model its provider said it was.
+    pub served: Option<(String, String)>,
+    /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
+    /// (`swarmWritesOnDesk`).
+    pub desk_writes: Vec<String>,
+}
+
+impl Talk {
+    /// `guideRoom()`: a Fine Tuning run's room in the guide; none in any other conversation.
+    fn room(&self) -> Option<Room> {
+        let tunes = |s: &AiSession| neue_core::ai::chat::DECK_MODES.contains(&s.mode.as_str());
+        self.guide_start.clone().filter(|_| self.session.as_ref().is_some_and(tunes))
+    }
 }
 
 /// A group's call: the app, the conversation and who asks.
@@ -221,6 +256,12 @@ impl Desk<'_> {
         if let Some(study) = &caller.study {
             return &study.turns;
         }
+        self.ran()
+    }
+
+    /// [`Desk::proof`], whatever a study is about: the turns of whoever writes the guide book.
+    pub fn ran(&self) -> &[ChatTurn] {
+        let caller = self.caller;
         if let Some(agent) = &caller.agent {
             return &agent.turns;
         }
@@ -397,6 +438,8 @@ impl Held for Host {
             Box::new(edits::Edits),
             Box::new(settings::Settings),
             Box::new(webs::WebTools),
+            Box::new(memory::Memory),
+            Box::new(guide::Guide),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();
@@ -434,18 +477,9 @@ impl Host {
         self.calls.clone()
     }
 
-    /// `AiState.tools`: the tools there are here: a phone or tablet has no crews, and a word to Claude is offered only while
-    /// Claude at the desk is on.
+    /// The tools there are here ([`offered`]).
     pub fn tools(&self, app: &App) -> Vec<&'static neue_core::ai::tool_spec::ToolSpec> {
-        let crew = neue_core::ai::crew_tools::names();
-        let schedule = neue_core::ai::schedule_tools::names();
-        let claude = neue_core::ai::claude_tools::names();
-        let listens = self.talk.desk && app.settings().operator.on;
-        ai_tools::offered(PHASE)
-            .into_iter()
-            .filter(|t| self.talk.desk || !(crew.contains(&t.name) || schedule.contains(&t.name)))
-            .filter(|t| listens || !claude.contains(&t.name))
-            .collect()
+        offered(app, &self.talk)
     }
 
     /// What the person is asked now, and by what it is answered.
@@ -604,6 +638,20 @@ impl Host {
             )
         })
     }
+}
+
+/// `AiState.tools`: the tools there are here: a phone or tablet has no crews, and a word to Claude is offered only while Claude at
+/// the desk is on.
+fn offered(app: &App, talk: &Talk) -> Vec<&'static neue_core::ai::tool_spec::ToolSpec> {
+    let crew = neue_core::ai::crew_tools::names();
+    let schedule = neue_core::ai::schedule_tools::names();
+    let claude = neue_core::ai::claude_tools::names();
+    let listens = talk.desk && app.settings().operator.on;
+    ai_tools::offered(PHASE)
+        .into_iter()
+        .filter(|t| talk.desk || !(crew.contains(&t.name) || schedule.contains(&t.name)))
+        .filter(|t| listens || !claude.contains(&t.name))
+        .collect()
 }
 
 /// What is waited for, asked after once: what is ready already is not waited for.

@@ -5,6 +5,7 @@ mod common;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::Poll;
 use std::time::Duration;
 
 use common::window::Window;
@@ -12,23 +13,22 @@ use neue_core::ai::agent_loop::ToolRunner;
 use neue_core::ai::ai_tools;
 use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::chat::{ToolResult, ToolUse};
+use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::tool_tiers;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::stored::generated::AiConnection;
 use neue_pages::shell::{App, PageId};
-use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner};
+use neue_pages::tools::crews::{Agent, Before, Crews, NoCrews, Read, Waits, Wrote};
+use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, Study};
 
 /// Tools whose group is not here yet, each to go from this list with the slice that brings it.
 const NOT_YET: &[&str] = &[
     "analyze_deck",
     "run_instrument",
-    "memory",
-    "memory_read",
-    "skill_view",
-    "skill_manage",
-    "session_search",
     "ygopro_tournament_decks",
     "ygopro_deck",
     "ygopro_player",
@@ -55,13 +55,7 @@ const NOT_YET: &[&str] = &[
     "drill",
     "predict",
     "express",
-    "session_report",
-    "resolve_cards",
     "watch_video",
-    "context_status",
-    "compact",
-    "recall",
-    "reader_guide",
     "present_state",
     "present_edit",
     "present_view",
@@ -313,6 +307,125 @@ fn a_call_is_judged_by_every_tier_it_needs() {
     assert!(host(&mut w, |h, _| h.asking().is_none()), "refused, never asked");
     let deleted = waiting.now().expect("answered");
     assert!(deleted.is_error && deleted.content.starts_with("Deleting is turned off"), "{}", deleted.content);
+}
+
+/// An agent that claimed one deck's guide.
+struct OneClaim;
+
+impl Crews for OneClaim {
+    fn profile_of(&self, _: &str) -> Option<RunProfile> {
+        None
+    }
+    fn before_root_tool(&mut self, of: &str) -> Waits<Option<String>> {
+        NoCrews.before_root_tool(of)
+    }
+    fn claims_of(&self, _: &Agent) -> Vec<Claim> {
+        vec![Claim { resource: "guide:deck-open".into(), write: true }]
+    }
+    /// The person says yes, and has opened another deck by then.
+    fn ask(&mut self, _: &Agent, _: &str, _: &str, _: &str) -> Waits<Option<String>> {
+        Box::new(|app| {
+            app.builder.deck_id = Some("deck-far".into());
+            Poll::Ready(None)
+        })
+    }
+    fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Before {
+        Vec::new()
+    }
+    fn read(&mut self, _: &str, _: &str, _: &Read) {}
+    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before) {}
+}
+
+/// What a file of Ai's says.
+fn kept(w: &Window, path: &str) -> Option<String> {
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    root.read(&format!("ai/{path}")).ok().map(|b| String::from_utf8(b).expect("text"))
+}
+
+/// An agent writes where its claim was judged, whatever is open; and only a number of its own is a proof there.
+#[test]
+fn an_agent_writes_the_guide_it_claimed() {
+    let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+    w.hands.app.builder.deck_id = Some("deck-open".into());
+    let turn = |text: &str| stored::<neue_core::ai::chat::ChatTurn>(text);
+    let said = |words: &str| turn(&format!(r#"{{"role":"USER","parts":[{{"type":"text","text":"{words}"}}]}}"#));
+    host(&mut w, |h, _| {
+        h.crews = Box::new(OneClaim);
+        let mut s = neue_core::ai::chat::AiSession::new("conv");
+        s.turns = vec![said("I see it in 34% of hands.")];
+        h.talk.session = Some(s);
+    });
+    let by = |turns: Vec<neue_core::ai::chat::ChatTurn>| {
+        let role = agent_role::named(Some("worker")).expect("a role");
+        let (crew, task, mode) = ("conv".into(), "t1".into(), "chat".into());
+        let agent = Agent { crew, task, role, mode, connection: None, turns };
+        move || Caller { agent: Some(agent), ..Caller::default() }
+    };
+    prefs(&mut w, |ai| ai.tiers = stored(r#"{"write":"ask"}"#));
+    let mut asks = |turns, text: &str| {
+        w.hands.app.builder.deck_id = Some("deck-open".into());
+        let input = format!(r#"{{"action":"add","scope":"guide","text":"{text}"}}"#);
+        let waiting = host(&mut w, |h, _| h.calls()).ask(tool("memory", &input), by(turns));
+        w.settled();
+        waiting.now().expect("answered")
+    };
+    let plain = asks(Vec::new(), "Lines: hold on.");
+    assert!(!plain.is_error, "{}", plain.content);
+    let theirs = asks(Vec::new(), "Lines: 34% of hands.");
+    assert!(theirs.is_error, "the panel's number is no agent's proof: {}", theirs.content);
+    let own = asks(vec![said("It is 34% of hands.")], "Lines: 34% of hands.");
+    assert!(!own.is_error, "{}", own.content);
+    assert!(
+        kept(&w, "guides/deck-open.md").is_some_and(|t| t.starts_with("# How this deck plays") && t.contains("34%"))
+    );
+    assert_eq!(kept(&w, "guides/deck-far.md"), None);
+}
+
+/// What a run leaves for its end: that it used its room in the guide, the report it filed, what the summary must keep; and a book
+/// the desk writes now is read here and not written.
+#[test]
+fn a_run_says_what_it_leaves() {
+    let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+    w.hands.app.builder.deck_id = Some("deck-open".into());
+    host(&mut w, |h, _| {
+        let mut s = neue_core::ai::chat::AiSession::new("conv");
+        (s.mode, s.deck_id) = ("tune".into(), Some("deck-open".into()));
+        h.talk.session = Some(s);
+        h.talk.guide_start = Some((0, 5, "Quick".into()));
+        h.talk.desk_writes = vec!["deck-open".into()];
+    });
+    let long = answered(&mut w, "memory", r#"{"action":"add","scope":"guide","text":"Lines: hold on."}"#);
+    assert!(long.is_error && long.content.contains("at Quick"), "{}", long.content);
+    let filed = answered(
+        &mut w,
+        "session_report",
+        r#"{"summary":"Held.","understanding":61,"playing":2,"mirror":3,"why":"So."}"#,
+    );
+    assert!(!filed.is_error, "{}", filed.content);
+    answered(&mut w, "compact", r#"{"focus":"the siding"}"#);
+    let book = answered(&mut w, "reader_guide", r#"{"action":"set_front","big_idea":"Hold."}"#);
+    assert!(book.is_error && book.content.starts_with("Heavy Swarm is studying"), "{}", book.content);
+    host(&mut w, |h, _| {
+        assert!(h.talk.guide_filled.as_deref().is_some_and(|t| t.starts_with("This run used all of its room")));
+        assert_eq!(h.talk.report.as_ref().map(|r| r.understanding), Some(61));
+        assert_eq!(h.talk.compact, Some(Some("the siding".into())));
+        // Any other conversation has no such room.
+        h.talk.session.as_mut().expect("one").mode = "chat".into();
+        h.talk.desk_writes.clear();
+    });
+    let short = answered(&mut w, "memory", r#"{"action":"add","scope":"guide","text":"Lines: hold on."}"#);
+    assert!(!short.is_error, "{}", short.content);
+    // A study's words go to the study, not to the conversation on the panel.
+    host(&mut w, |h, _| h.talk.guide_filled = None);
+    let study = Study { deck: "deck-far".into(), room: Some((0, 3, "Study".into())), ..Study::default() };
+    let filled = study.filled.clone();
+    let calls = host(&mut w, |h, _| h.calls());
+    let one = tool("memory", r#"{"action":"add","scope":"guide","text":"Lines: hold on."}"#);
+    let waiting = calls.ask(one, move || Caller { study: Some(study), ..Caller::default() });
+    w.settled();
+    assert!(waiting.now().expect("answered").is_error);
+    assert!(filled.lock().expect("whole").as_deref().is_some_and(|t| t.contains("at Study")));
+    assert!(host(&mut w, |h, _| h.talk.guide_filled.is_none()));
 }
 
 /// A phone or a tablet is offered no crews, and a word to Claude only while Claude at the desk is on.

@@ -24,6 +24,7 @@ pub mod replay_stats;
 pub mod study_chunks;
 pub mod study_queue;
 pub mod transcript;
+pub mod wrote;
 
 use crate::ai::{text_of, units};
 use crate::kotlin;

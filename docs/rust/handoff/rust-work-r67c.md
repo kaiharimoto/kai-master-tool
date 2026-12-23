@@ -8,8 +8,8 @@
   owes a page or an action. A group answers `Reply::Done`, `Threw`, `Asks` (with what goes on once the person has said) or
   `Waits` (asked again at each tick: long work goes through `work.rs`, whose waker ticks the window).
 - **For the panel** (R7.8b): put the conversation in `Host::talk` (`session`, `run_connection`, `own_loop`), show
-  `Host::asking()`, answer with `Host::say`; `talk.working`, `tool`, `found`, `activity`, `compact` and `renamed` are what the
-  tools tell it. So `Told::Asks` is made by whoever joins the run to the panel, from `Host::asking()`: `neue-ai`'s `Talk` has none.
+  `Host::asking()`, answer with `Host::say`; `talk.working`, `tool`, `found`, `activity`, `compact`, `renamed`,
+  `guide_filled` and `report` are what the tools tell it; `guide_start`, `served` and `desk_writes` are what it tells them. So `Told::Asks` is made by whoever joins the run to the panel, from `Host::asking()`: `neue-ai`'s `Talk` has none.
 - **To add a group**: a file with `impl Group`, one line in `Host::make`, its names out of `NOT_YET` (`tests/tools_law.rs`), its
   Kotlin files in `neue-lanes/tests/tools_pins.rs`, and its scenes: a `…ToolScenes.kt` beside `DeckToolScenes.kt`, a test in
   `ToolsFixtureTest.kt`, `held("…")` in `tests/tools.rs`. What needs the network is given by `Host::join`.
@@ -22,10 +22,10 @@
 | Group | State |
 | --- | --- |
 | The policy | done |
-| Decks, cards, the app, proposals (`AiDeckTools`) | done, but `run_instrument` (with the World), `context_status` and `compact` (with memory) |
+| Decks, cards, the app, proposals (`AiDeckTools`) | done, but `run_instrument` (with the World) |
 | Webs and siding (`AiWebs`) | done |
-| Memory, skills, sessions, recall, the guide (`AiMemoryTools`) | next |
-| The harness, the web, rulings, banlists, the meta (`AiHarness`, `AiBanlist`, `AiMeta`) | |
+| Memory, skills, sessions, recall, the guide (`AiMemoryTools`), `context_status`, `compact` | done |
+| The harness, the web, rulings, banlists, the meta (`AiHarness`, `AiBanlist`, `AiMeta`) | next |
 | Prep, predictions, Shootout, the Mapper | |
 | Effects, the goldfish, training | |
 | The duel | |
@@ -47,4 +47,4 @@ a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
 **CI must watch** `app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/**`, `app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/**`
 and `fixtures/tools/**` for the Rust jobs.
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (275 calls) and `tools_law` (10); clippy on `neue-pages`.
+**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (602 calls) and `tools_law` (12); clippy on `neue-pages`.

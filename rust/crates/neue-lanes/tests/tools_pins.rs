@@ -22,6 +22,22 @@ const PINS: &[(&str, &str, &str)] = &[
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
+    (
+        "tools::memory, tools::guide",
+        "AiMemoryTools.kt",
+        "d2a353ae47761878d5eeff0f724f17e407a0609c3e7b9e210eef7d66e6ad38a9",
+    ),
+    ("tools::files", "AiFiles.kt", "bc2052ec638fb2a5a8f986088540d6367ae34084f35cfd4614610b72908f8d03"),
+    (
+        "tools::memory (what is in reach)",
+        "AiMemoryRoom.kt",
+        "5341a54fc51da7d7d546fb9acea5a8f24cb104098ee74da8dc87edf1f50599d7",
+    ),
+    (
+        "tools::memory (how full it is)",
+        "AiContext.kt",
+        "59d38bef980259f7d60dbda902353c924726af5c6d18ed688fe4bd539edd5ebb",
+    ),
     ("tools::Desk::proof", "ProofTurns.kt", "d98868f7644d380e8ac493935cc4f512489033123970dbf78b93b0a084473a6d"),
     (
         "tools::edits (steps_refused) and tools::Law",

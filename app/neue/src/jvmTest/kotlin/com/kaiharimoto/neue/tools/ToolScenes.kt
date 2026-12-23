@@ -71,7 +71,7 @@ class Kept(val id: String, val name: String, val deck: Deck, val extended: JsonO
 sealed interface By {
     data object Panel : By
     class Agent(val role: String, val crew: String = "conv-crew", val mode: String = AiSession.MODE_CHAT, val connection: AiConnection? = null) : By
-    class Study(val deck: String, val crew: Agent? = null) : By
+    class Study(val deck: String, val crew: Agent? = null, val room: Triple<Int, Int, String>? = null) : By
     class Operator(val own: Boolean = true) : By
 }
 
@@ -96,6 +96,10 @@ class Scene(
     val banlists: List<BanlistDoc> = emptyList(),
     /** The profile the conversation's crew runs under. */
     val profile: RunProfile? = null,
+    /** A Fine Tuning run's room in the guide: how long it was, what may be added, and what that is called. */
+    val guideStart: Triple<Int, Int, String>? = null,
+    /** The connection that answered last, by its id, and the model it said it was. */
+    val served: Pair<String, String>? = null,
     val calls: List<Call>,
 )
 
@@ -172,10 +176,13 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 h.neue.go(scene.page)
                 h.ai.session = scene.session
                 h.ai.runConnection = scene.runConnection
+                h.ai.guideStart = scene.guideStart
+                scene.served?.let { (on, model) -> served(h, Triple(on, "", model)) }
             }
             scene.profile?.let { profile(h, scene.session!!.id, it) }
             settle { h.builder.deckId == scene.open && h.webs.library == scene.webs && h.prep.doc == scene.prep }
-            var before = state(h)
+            // At rest before the first call: the deck's groups come a moment after the deck.
+            var before = settled(h, emptyMap())
             val calls = scene.calls.map { call ->
                 val asked = ArrayList<JsonElement>()
                 val result = answered(h, call, asked)
@@ -216,7 +223,7 @@ private suspend fun answered(h: NeueHolders, call: Call, asked: MutableList<Json
     val context = when (val by = call.by) {
         By.Panel -> EmptyCoroutineContext
         is By.Agent -> run(h, by)
-        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
+        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }, by.room) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
         is By.Operator -> OperatorRun("here", if (by.own) id else "another")
     }
     val running = async(context) { h.ai.host.run(Part.ToolUse(id, call.tool, call.input)) }
@@ -257,6 +264,10 @@ private fun profile(h: NeueHolders, conversation: String, profile: RunProfile) {
     val held = h.ai.crews.javaClass.getDeclaredField("profiles").apply { isAccessible = true }.get(h.ai.crews) as MutableMap<String, RunProfile>
     held[conversation] = profile
 }
+
+/** Which model answered: said by a run's own events, so put where they put it. */
+private fun served(h: NeueHolders, by: Triple<String, String, String>) =
+    h.ai.javaClass.methods.first { it.name.startsWith("setServed") }.invoke(h.ai, by)
 
 private suspend fun settle(done: () -> Boolean) = withTimeout(10_000) { while (!withContext(Dispatchers.Main) { done() }) delay(10) }
 
@@ -348,6 +359,8 @@ private fun given(s: Scene): JsonObject = buildJsonObject {
     if (s.files.isNotEmpty()) put("files", JsonObject(s.files.mapValues { JsonPrimitive(it.value) }))
     if (s.banlists.isNotEmpty()) put("banlists", JsonArray(s.banlists.map { JsonPrimitive(json.encodeToString(BanlistDoc.serializer(), it)) }))
     s.profile?.let { put("profile", RunProfile.encode(it)) }
+    s.guideStart?.let { put("guideStart", element(it.toList())) }
+    s.served?.let { put("served", element(it.toList())) }
 }
 
 private fun by(by: By): JsonObject = buildJsonObject {
@@ -357,7 +370,7 @@ private fun by(by: By): JsonObject = buildJsonObject {
             put("agent", by.role); put("crew", by.crew); put("mode", by.mode)
             by.connection?.let { put("connection", json.encodeToString(AiConnection.serializer(), it)) }
         }
-        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) } }
+        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) }; by.room?.let { put("room", element(it.toList())) } }
         is By.Operator -> put("operator", by.own)
     }
 }

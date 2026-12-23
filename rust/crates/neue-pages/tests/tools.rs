@@ -273,6 +273,7 @@ fn window(all: &CardIndex, given: &Value) -> Window {
     app.builder.history = neue_pages::edits::History::default();
     app.builder.dirty = false;
     app.builder.groups_on = false;
+    app.version = "0.0.0-dev".into();
     app.builder.query.clear();
     app.builder.selection = None;
     app.builder.hovered = None;
@@ -309,6 +310,8 @@ fn window(all: &CardIndex, given: &Value) -> Window {
     });
     let session = given["session"].as_str().map(|s| kotlinx::decode::<AiSession>(s, &SESSION_JSON).expect("one"));
     let connection = given["connection"].as_str().map(stored::<AiConnection>);
+    let served = given["served"].as_array().map(|s| (s[0].as_str().unwrap().into(), s[1].as_str().unwrap().into()));
+    let room = given["guideStart"].as_array().map(|r| room(r));
     let profile = given["profile"].as_str().map(|p| run_profile::decode(Some(p)));
     app.with(|host: &mut Host, _| {
         if let Some(profile) = profile {
@@ -317,6 +320,8 @@ fn window(all: &CardIndex, given: &Value) -> Window {
         }
         host.talk.session = session;
         host.talk.run_connection = connection;
+        host.talk.guide_start = room;
+        host.talk.served = served;
     });
     w.go(page_of(text(given, "page")));
     w
@@ -337,9 +342,17 @@ fn agent(of: &Value) -> Agent {
     }
 }
 
+/// A run's room in the guide.
+fn room(r: &[Value]) -> (i32, i32, String) {
+    let n = |at: usize| i32::try_from(r[at].as_i64().expect("a number")).expect("a number");
+    (n(0), n(1), r[2].as_str().expect("a name").to_string())
+}
+
 fn caller(by: &Value) -> Caller {
     if by["study"].is_string() {
-        let study = Study { course: "course-1".into(), deck: text(by, "study").into(), ..Study::default() };
+        let room = by["room"].as_array().map(|r| room(r));
+        let (course, deck_name) = ("course-1".into(), "The study's deck".into());
+        let study = Study { course, deck: text(by, "study").into(), deck_name, room, ..Study::default() };
         return Caller {
             study: Some(study),
             agent: by["crew"].is_object().then(|| agent(&by["crew"])),
@@ -537,4 +550,10 @@ fn the_decks_the_cards_and_the_app_answer_as_kotlins_do() {
 #[test]
 fn the_webs_and_siding_answer_as_kotlins_do() {
     held("webs");
+}
+
+/// Memory, skills, past conversations, the report, the guide book and how full the conversation is.
+#[test]
+fn memory_and_the_guide() {
+    held("memory");
 }
