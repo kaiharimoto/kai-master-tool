@@ -509,5 +509,9 @@ pub fn duel_past(input: &Value) -> Value {
     let by: Option<Provenance> = Some(field(input, "by")).filter(|v| !v.is_null()).map(read);
     let list = field(input, "put").as_array().expect("moves");
     let at = field(input, "at").as_array().expect("places");
-    at.iter().map(number).flat_map(|k| list.iter().map(move |a| (k, a))).map(|(k, a)| put_in(&r, k, by.as_ref(), a)).collect()
+    at.iter()
+        .map(number)
+        .flat_map(|k| list.iter().map(move |a| (k, a)))
+        .map(|(k, a)| put_in(&r, k, by.as_ref(), a))
+        .collect()
 }

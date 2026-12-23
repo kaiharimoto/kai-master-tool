@@ -24,6 +24,8 @@ const LEAST_ART: f32 = 150.0;
 pub(super) const BAND_TOP: f32 = 4.0;
 
 /// What is pressed beside the table.
+/// `NeueTable.afterDuel`.
+const AFTER: &str = "New duel starts another; Undo takes it back.";
 pub(super) const KEYS: &str = "duel:keys";
 pub(super) const DETACH: &str = "duel:detach:";
 pub(super) const FORGET: &str = "duel:ruling:";
@@ -181,6 +183,11 @@ pub(super) fn key_rows() -> Vec<(String, &'static str)> {
     std::iter::once(arrows).chain(rows.into_iter().filter_map(|(a, does)| Some((key(a)?, does)))).collect()
 }
 
+/// `Keys`: a key's name, where there are keys to press.
+pub(super) fn keys(kit: &Kit, words: &str) -> Option<Node> {
+    (!kit.touch).then(|| kit.keys(words))
+}
+
 /// `KeyCheat`: the keys that matter most, two to a row, and the word that folds them away.
 fn key_cheat(kit: &Kit, shown: bool) -> Node {
     let (word, caption) = if shown { ("Hide", "Hide the keys") } else { ("Show", "Show the keys") };
@@ -197,8 +204,9 @@ fn key_cheat(kit: &Kit, shown: bool) -> Node {
     if shown {
         let gap = kit.px(8.0);
         let one = |(chord, does): &(String, &'static str)| {
-            let key = kit.keys(chord).outside(vec![Modifier::WidthIn(kit.px(44.0), INFINITY)]);
-            Node::row(gap, Bias::CENTER, vec![key, line_of(kit, does, false, false, 1)]).weighted(1.0, true)
+            let key = keys(kit, chord).map(|key| key.outside(vec![Modifier::WidthIn(kit.px(44.0), INFINITY)]));
+            let words = line_of(kit, does, false, false, 1);
+            Node::row(gap, Bias::CENTER, key.into_iter().chain([words]).collect()).weighted(1.0, true)
         };
         let rows = key_rows();
         let lines = rows.chunks(2).map(|pair| {
@@ -241,12 +249,12 @@ pub(super) fn proposal(kit: &Kit, s: &DuelState, width: i32) -> Option<Node> {
     ]))
 }
 
-/// `DuelOverBar`: who won, and how.
+/// `DuelOverBar`: who won, and how, and what comes after.
 pub(super) fn over_bar(kit: &Kit, s: &DuelState, end: (Option<i32>, &str), width: i32) -> Node {
     let (x, y) = (kit.px(12.0), kit.px(8.0));
-    let words = kit.words(&over_words(s, end), true, false).weighted(1.0, true);
-    Node::row(kit.px(12.0), Bias::CENTER, vec![words]).outside(vec![
-        Modifier::Width(width),
+    let words = vec![kit.words(&over_words(s, end), true, false), kit.words(AFTER, false, true)];
+    Node::row(kit.px(12.0), Bias::CENTER, words).outside(vec![
+        Modifier::WidthIn(0, width),
         over(kit),
         Modifier::Padding(x, y, x, y),
     ])

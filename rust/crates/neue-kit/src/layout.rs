@@ -197,6 +197,8 @@ pub enum Modifier {
     Says(String),
     /// `semantics { contentDescription = … }`: read as these words, and what is inside as well.
     Describes(String),
+    /// A `Text` with a padding or a press of its own: its words are read over the whole of this box.
+    WordsOver,
     /// A text field's value, read as its `EditableText`.
     Editable(String),
     /// `graphicsLayer(scaleX = s, scaleY = s)`: what is inside drawn this many times its size about the box's centre,
@@ -750,6 +752,17 @@ impl Placed {
         out
     }
 
+    /// Read as the words inside it, over the whole of it.
+    fn read_over(&mut self) {
+        fn words(p: &Placed) -> Option<&String> {
+            p.text.as_ref().or_else(|| p.children.iter().find_map(words))
+        }
+        if let Some(words) = words(self).cloned() {
+            self.reads.push((Property::Text, words));
+            self.silent = true;
+        }
+    }
+
     fn read_within(&self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<Reading>) {
         let drawn = self.layered(drawn);
         let own = drawn.rect(self.bounds);
@@ -960,6 +973,7 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         Modifier::Describes(words) => {
             wrapped(node, rest, constraints, |p| p.reads.push((Property::ContentDescription, words.clone())))
         }
+        Modifier::WordsOver => wrapped(node, rest, constraints, Placed::read_over),
         Modifier::Editable(value) => {
             wrapped(node, rest, constraints, |p| p.reads.push((Property::EditableText, value.clone())))
         }

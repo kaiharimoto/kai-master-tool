@@ -8,16 +8,21 @@ use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::duel_focus::{self, FocusSlot, Shape};
+use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
 use neue_pages::shell::App;
 
-use super::decks::{DAY, Shot};
+use super::decks::{DAY, Shot, settle};
 use super::frame::Framed;
 
-/// When a shot is looked at: past the few seconds a ping stands, and while the one at the end of the moves still does.
+/// When the moves are made; a shot is looked at then, while the ping among them still stands, or [`later`], once it has gone:
+/// as quick as the studio was.
 fn moves() -> i64 {
     DAY
 }
+
+/// How long the cards are given to come to rest, in milliseconds.
+const GLIDES: i64 = 1_600;
 
 fn later() -> i64 {
     DAY + 60_000
@@ -136,20 +141,33 @@ impl Shot {
             s.duel.facing = self.flag("duel-facing");
             s.duel.coordinates = self.flag("duel-coords");
         });
+        let waits = self.reads("Wait");
         framed.app.with(|d: &mut Duels, app| {
             d.clock = moves;
             d.start(app, &header(app, mode == "solo"));
+        });
+        // The log follows a duel it has been drawn with; where the studio's window was slower than its moves, and in a drawer,
+        // it is drawn with all of them there already, from the first.
+        if !self.reads("Main 1 Phase") {
+            settle(framed);
+        }
+        framed.app.with(|d: &mut Duels, app| {
             if self.flag("duel-play") {
                 play(app, d);
             }
             self.on_table(app, d);
             self.picked(app, d);
             self.by_keys(app, d);
-            if self.name != "phone-log" {
+            if !waits {
                 d.clock = later;
             }
             d.moments();
         });
+        // Every card glides to its place, and is there by the time the window is looked at.
+        settle(framed);
+        for frame in 1..=GLIDES / 16 {
+            framed.dispatch_at(Input::Tick, 1_000 + frame * 16);
+        }
         if self.flag("duel-setup") {
             framed.run(DeskAction::DuelNew);
         }

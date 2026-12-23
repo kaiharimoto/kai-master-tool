@@ -207,7 +207,7 @@ fn row(v: &View<'_>, line: &Line) -> Node {
             let row = spaced(kit.words(&said, picked, *struck || (!mine && !picked)), 2.0, 2.0);
             let Some(i) = entry else { return row };
             let press = Press::new(format!("{LINE}{i}")).caption(if picked { "Unpick" } else { "Pick" });
-            row.outside(vec![Modifier::FillMaxWidth, Modifier::Press(press)])
+            row.outside(vec![Modifier::FillMaxWidth, Modifier::Press(press), Modifier::WordsOver])
         }
     }
 }
@@ -287,11 +287,11 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
 pub(super) fn follow(app: &mut App, drawn: &Drawn<'_>, ended: &mut Option<i32>) -> bool {
     let Some((at, most)) = drawn.placed.scroll(LIST) else {
         *ended = None;
+        app.scrolls.remove(LIST);
         return false;
     };
     let line = (24.0 * drawn.density) as i32;
-    let grew = ended.is_none_or(|was| was < most);
-    let seen = ended.is_none_or(|was| at >= was - FOLLOWS * line);
+    let (grew, seen) = ended.map_or((false, false), |was| (was < most, at >= was - FOLLOWS * line));
     *ended = Some(most);
     if grew && seen && at < most {
         app.scrolls.insert(LIST.into(), most as f32);

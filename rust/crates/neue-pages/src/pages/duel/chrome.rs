@@ -23,6 +23,7 @@ use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
 use super::duels::Duels;
+use super::rails::keys;
 use super::scene::seen_box;
 use super::table::{Layers, View};
 use crate::parts;
@@ -366,8 +367,8 @@ pub(super) fn chain_well(v: &View<'_>, out: &mut Layers<'_>) {
         said.push(kit.nu_text(&words, role, kit.colors.ink, Some(lines), TextAlign::Left));
     }
     if !s.chain.is_empty() && s.chain.len() <= 2 && slot.height >= CHAIN_ROOMY {
-        said.extend(key_of(DeskAction::DuelResolve).map(|k| kit.keys(&format!("{k} resolves"))));
-        said.extend(key_of(DeskAction::DuelResolveAll).map(|k| kit.keys(&format!("{k} all"))));
+        said.extend(key_of(DeskAction::DuelResolve).and_then(|k| keys(kit, &format!("{k} resolves"))));
+        said.extend(key_of(DeskAction::DuelResolveAll).and_then(|k| keys(kit, &format!("{k} all"))));
     }
     let pad = kit.px(4.0);
     out.put(
@@ -516,8 +517,8 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     rows.push(chip(kit, format!("{VERB}{point}"), "Point at it", Some("Alt click"), cursor == Some(point), true));
     if cursor.is_some() {
         let pad = kit.px(8.0);
-        let keys = kit.keys("\u{2191} \u{2193} choose \u{b7} Enter \u{b7} Esc");
-        rows.push(keys.outside(vec![Modifier::Padding(pad, 0, pad, 0)]));
+        let does = keys(kit, "\u{2191} \u{2193} choose \u{b7} Enter \u{b7} Esc");
+        rows.extend(does.map(|does| does.outside(vec![Modifier::Padding(pad, 0, pad, 0)])));
     }
     let px = kit.density;
     let down = kit.px(4.0);

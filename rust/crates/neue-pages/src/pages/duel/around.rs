@@ -126,7 +126,7 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         Modifier::Height(height),
     ]);
     let veil = Node::space().outside(vec![
-        Modifier::Press(Press::labelled(VEIL, "")),
+        Modifier::Press(Press::new(VEIL)),
         Modifier::Width(width),
         Modifier::Height(height),
         Modifier::Ground(Ground::Veil(kit.colors.veil)),

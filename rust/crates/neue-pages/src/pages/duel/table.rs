@@ -389,7 +389,8 @@ fn plate_on(kit: &Kit, stats: &Stats, at: Drawn, rotation: f32, (w, h): (i32, i3
     let (bw, bh) = (kit.px(box_w), kit.px(box_h));
     let inner = Node::stack((Bias::CENTER, align), vec![plate.outside(vec![room])])
         .outside(vec![Modifier::Width(bw), Modifier::Height(bh)]);
-    let middle = |outer: i32, inner: i32| (outer - inner).div_euclid(2);
+    // Compose rounds half of the room left up, and what is too big for its box is cut short of its middle.
+    let middle = |outer: i32, inner: i32| if outer < inner { (outer - inner) / 2 } else { (outer - inner + 1) / 2 };
     let mut chain = vec![Modifier::Width(w), Modifier::Height(h)];
     if at.turned != 0.0 {
         chain.push(Modifier::Turned(Turned::by(-at.turned)));

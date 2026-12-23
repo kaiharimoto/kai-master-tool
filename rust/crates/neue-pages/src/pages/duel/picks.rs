@@ -17,6 +17,7 @@ use skia_safe::textlayout::TextAlign;
 use super::chrome::{band, chip, key_of, over, verb_key, verb_words};
 use super::duels::Duels;
 use super::marks;
+use super::rails::keys;
 use super::scene::seen_box;
 use super::table::{Layers, View};
 use crate::faces::{self, Shown};
@@ -115,7 +116,7 @@ pub(super) fn bar(v: &View<'_>, out: &mut Layers<'_>) {
     does.push(chip(kit, CLEAR.into(), "Clear", Some("Esc"), false, false));
     let mut rows = vec![Node::flow(0, Along::Start, 0, cards), Node::flow(0, Along::Start, 0, does)];
     if cursor.is_some() {
-        rows.push(kit.keys(KEYS).outside(vec![inset]));
+        rows.extend(keys(kit, KEYS).map(|does| does.outside(vec![inset])));
     }
     let down = kit.px(4.0);
     let bar = Node::column(0, Bias::START, rows).outside(vec![
@@ -359,9 +360,7 @@ pub(super) fn chain_menu(v: &View<'_>, out: &mut Layers<'_>) {
     for (k, item) in items.iter().enumerate() {
         rows.push(chip(kit, format!("{LINK}{k}"), item.label(), item.key().as_deref(), k == cursor, true));
     }
-    if !kit.touch {
-        rows.push(kit.keys(KEYS).outside(vec![inset]));
-    }
+    rows.extend(keys(kit, KEYS).map(|does| does.outside(vec![inset])));
     let down = kit.px(4.0);
     let menu = Node::column(0, Bias::START, rows).outside(vec![
         Modifier::Width(kit.px(220.0)),

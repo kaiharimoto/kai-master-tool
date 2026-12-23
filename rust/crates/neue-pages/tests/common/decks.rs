@@ -100,6 +100,12 @@ impl Shot {
         self.arg(name) == Some(value)
     }
 
+    /// Whether the studio's picture says `words` anywhere.
+    pub fn reads(&self, words: &str) -> bool {
+        let file = folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
+        super::semantics_at(&file).iter().any(|r| r.1 == words)
+    }
+
     fn number(&self, name: &str, or: f32) -> f32 {
         self.arg(name).map_or(or, |v| v.parse().expect("a number"))
     }
@@ -476,7 +482,7 @@ fn repo(file: &str) -> String {
 }
 
 /// The window laid out until nothing of it asks to be laid out again, as its first frames settle it.
-fn settle(framed: &mut Framed) {
+pub fn settle(framed: &mut Framed) {
     for _ in 0..3 {
         let placed = framed.lay_out();
         let drawn = Drawn { placed: &placed, size: framed.size, density: framed.density };
