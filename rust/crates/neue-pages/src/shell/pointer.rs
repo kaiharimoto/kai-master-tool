@@ -36,7 +36,7 @@ pub const SWIPE: &str = "swipe:";
 #[derive(Default)]
 pub(super) struct Hands {
     /// Where the pointer is, while it is over the window.
-    pointer: Option<(f32, f32)>,
+    pub(super) pointer: Option<(f32, f32)>,
     /// What the pointer is told of the chrome it is over.
     caption: Option<Caption>,
     /// The press on the window's chrome, until it comes up.

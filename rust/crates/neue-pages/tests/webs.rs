@@ -83,7 +83,7 @@ fn the_page_lists_the_web_s_decks_with_whose_they_are_and_their_shares() {
 
 /// Whether a caret is drawn in sight of the box called `name`.
 fn caret_in_sight(window: &Window, name: &str) -> bool {
-    let caret = window.hands.page.caret_in().expect("a caret");
+    let caret = window.hands.page.caret_in().into_iter().next().expect("a caret");
     let at = window.hands.app.scrolled(name);
     assert_eq!(caret.name, name);
     caret.top >= at && caret.foot <= at + caret.room

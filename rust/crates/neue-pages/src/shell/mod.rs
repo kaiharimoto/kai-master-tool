@@ -148,6 +148,9 @@ impl Shell {
         if from != to || about.is_some() {
             self.pages[to].open(app, about);
         }
+        if from != to && page == PageId::Builder {
+            app.desk.point(self.hands.pointer);
+        }
     }
 
     /// What the field that has the keys says: the palette's, the newest dialog's, or the page's. None while none has them:
@@ -354,18 +357,23 @@ impl Shell {
     /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,
     /// so the wheel may look elsewhere. Whether it scrolled.
     fn follow_caret(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let now = drawn.placed.caret_in();
+        let boxes = drawn.placed.caret_in();
+        let now = boxes.first().cloned();
         if now == self.caret {
             return false;
         }
-        self.caret.clone_from(&now);
-        let Some(caret) = now else { return false };
-        let at = app.scrolled(&caret.name);
-        let to = caret.follows(at);
-        if to != at {
-            app.scrolls.insert(caret.name, to as f32);
+        self.caret = now;
+        // Each box outside brings into sight what the ones inside it have moved.
+        let (mut moved, mut followed) = (0, false);
+        for CaretIn { name, top, foot, room } in boxes {
+            let at = app.scrolled(&name);
+            let to = CaretIn { name: String::new(), top: top - moved, foot: foot - moved, room }.follows(at);
+            if to != at {
+                app.scrolls.insert(name, to as f32);
+                (moved, followed) = (moved + to - at, true);
+            }
         }
-        to != at
+        followed
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was

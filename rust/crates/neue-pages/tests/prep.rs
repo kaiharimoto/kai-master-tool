@@ -1616,3 +1616,23 @@ fn the_versions_are_offered_once_there_is_more_than_the_list_as_it_is() {
     window.settled();
     assert!(window.has("prep:version:*") && window.has("prep:version:v2:earlier"));
 }
+
+/// Every box that scrolls round a field shows its caret (`BringIntoView`), the page as well as the note.
+#[test]
+fn the_page_follows_a_note_that_grows_past_its_foot() {
+    let mut window = ready(Window::over(Form::Desk, (1280, 760), 1.0, PageId::Builder), Tab::Plan);
+    window.hands.app.scrolls.insert("scroll:prep".into(), 160.0);
+    window.settled();
+    window.click("prep:in:notes");
+    for line in ["one", "two", "three", "four", "five", "six", "seven", "eight"] {
+        window.typed(line);
+        window.key("enter");
+        window.hands.lay_out();
+        let boxes = window.hands.page.caret_in();
+        assert_eq!(boxes.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(), ["scroll:prep:in:notes", "scroll:prep"]);
+        for held in boxes {
+            let at = window.hands.app.scrolled(&held.name);
+            assert!(held.top >= at && held.foot <= at + held.room, "{line}: {held:?} at {at}");
+        }
+    }
+}

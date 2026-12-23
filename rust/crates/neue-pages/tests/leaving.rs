@@ -6,7 +6,7 @@ mod common;
 use common::window::Window;
 use neue_core::model::deck::Deck;
 use neue_pages::builder::Form;
-use neue_pages::desk::{Button, Input};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::shell::PageId;
 
 /// The builder with the scene's deck, and the middle of the first and the sixth card of its Main Deck.
@@ -52,4 +52,24 @@ fn a_card_in_the_air_is_put_back_when_the_page_is_left() {
     window.hands.wait(2_000);
     assert_eq!(deck(&window), before);
     assert!(window.hands.app.builder.carry.is_none() && window.hands.app.desk.viewing.is_none());
+}
+
+#[test]
+fn the_wheel_turns_what_is_under_a_pointer_that_never_moved() {
+    let (mut window, first, _) = builder();
+    window.point(first);
+    for page in ["4", "1"] {
+        window.hands.dispatch(Input::Key(page, true, false, false));
+        window.settled();
+    }
+    let was = window.hands.app.builder.prefs.deck_zoom;
+    let down = Wheel { notches: 2.0, shift: false, system: WheelSystem::Linux, lines: 3.0 };
+    window.hands.dispatch(Input::Wheel(down));
+    assert!(window.hands.app.builder.prefs.deck_zoom < was, "the deck is smaller");
+    // Where it went meanwhile is where it is.
+    window.hands.dispatch(Input::Key("4", true, false, false));
+    window.point((5.0, 1000.0));
+    window.hands.dispatch(Input::Key("1", true, false, false));
+    window.settled();
+    assert_eq!(window.hands.app.builder.hovered, None);
 }

@@ -811,25 +811,31 @@ impl Placed {
         self.children.iter().find_map(|child| child.scroll(name))
     }
 
-    /// The caret on the page and the box named `scroll:…` round it that scrolls down, if it is in one: where a field being
-    /// written stands in what it holds.
-    pub fn caret_in(&self) -> Option<CaretIn> {
-        self.caret_within(None, None)
+    /// The caret on the page in every box named `scroll:…` round it that scrolls down, the innermost first: where a field
+    /// being written stands in what each holds.
+    pub fn caret_in(&self) -> Vec<CaretIn> {
+        self.caret_within(None).map(|(_, boxes)| boxes).unwrap_or_default()
     }
 
-    fn caret_within(&self, name: Option<&str>, within: Option<(&str, Rect, i32)>) -> Option<CaretIn> {
+    /// The caret's top and foot on the page, and where it stands in the boxes inside this one and in this one.
+    fn caret_within(&self, name: Option<&str>) -> Option<((i32, i32), Vec<CaretIn>)> {
         let name = self.name.as_deref().filter(|n| n.starts_with("scroll:")).or(name);
-        let within = match (name, self.scrolled) {
-            (Some(name), Some((at, _))) => Some((name, self.bounds, at)),
-            _ => within,
-        };
-        if let (Some(([_, top, _, height], _)), Some((_, _, from)), Some((name, room, at))) =
-            (self.caret, &self.paragraph, within)
+        let own = self.caret.zip(self.paragraph.as_ref()).map(|(([_, top, _, height], _), (_, _, from))| {
+            let top = (from + top) as i32;
+            ((top, top + height.ceil() as i32), Vec::new())
+        });
+        // A box's name is for the scroll it is round, not for one further in.
+        let inner = if self.scrolled.is_some() { None } else { name };
+        let (caret, mut boxes) = own.or_else(|| self.children.iter().find_map(|child| child.caret_within(inner)))?;
+        if let (Some(name), Some((at, most))) = (name, self.scrolled)
+            // One that scrolls sideways holds nothing taller than itself.
+            && most == self.children.first().map_or(0, |held| (held.bounds.height - self.bounds.height).max(0))
         {
-            let top = (from + top) as i32 - room.y + at;
-            return Some(CaretIn { name: name.to_string(), top, foot: top + height.ceil() as i32, room: room.height });
+            let down = at - self.bounds.y;
+            let (name, room) = (name.to_string(), self.bounds.height);
+            boxes.push(CaretIn { name, top: caret.0 + down, foot: caret.1 + down, room });
         }
-        self.children.iter().find_map(|child| child.caret_within(name, within))
+        Some((caret, boxes))
     }
 
     /// Where in the words of the box named `name` a finger at `x`, `y` puts the caret, as a byte offset: in its last
