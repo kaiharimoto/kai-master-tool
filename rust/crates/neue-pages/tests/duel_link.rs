@@ -816,3 +816,77 @@ fn a_guests_verbs_ask_for_its_own_seat() {
     let [DuelAction::Move(put)] = &asked.actions()[..] else { panic!("{asked:?}") };
     assert_eq!((put.uid, put.to), (mine, zone(1, ZoneKind::Monster, 0)));
 }
+
+/// What is told is drawn, and a tick with nothing new draws nothing.
+#[test]
+fn what_is_heard_is_drawn() {
+    let (mut t, _) = seated(duel_wire::OFF);
+    t.still();
+    let tick = |t: &mut Table| t.window.hands.dispatch(Input::Tick).redraw;
+    let _ = tick(&mut t);
+    assert!(!tick(&mut t));
+    let text = duel_wire::encode(&intent(1, lp(1, -100))).expect("a message");
+    FAR.with_borrow_mut(|far| far.hears.as_mut().expect("a link")(Ok(text)));
+    assert!(tick(&mut t));
+}
+
+/// The turn's tally beside a guest's log is of the table it was last sent.
+#[test]
+fn a_guests_tally_goes_with_the_table() {
+    let (mut t, mut host) = sits();
+    let tally = |t: &Table| t.duel().tally(&t.window.hands.app, Some(1)).map(|tally| format!("{tally:?}"));
+    let was = tally(&t);
+    let had = host.game.cursor;
+    host.acts(0, DuelAction::EndTurn);
+    say(&mut t, &host.sends(had, None));
+    assert_ne!(tally(&t), was);
+}
+
+/// Respond and Pass are the guest's own seat's answers.
+#[test]
+fn a_guest_answers_for_its_own_seat() {
+    let (mut t, mut host) = sits();
+    let answer = |t: &mut Table, press: &str| {
+        t.click(press);
+        let all = said();
+        let [Some(Wire::Intent(i))] = &all[..] else { panic!("{all:?}") };
+        i.actions()
+    };
+    host.game.state = {
+        let mut s = (*host.game.state).clone();
+        s.window =
+            Some(neue_core::duel::state::ResponseWindow { opener: 0, responder: 1, entry: 0, what: String::new() });
+        s.into()
+    };
+    let _ = said();
+    for (press, respond) in [("duel:net:respond", true), ("duel:net:pass", false)] {
+        say(&mut t, &host.sends(0, None));
+        assert_eq!(answer(&mut t, press), [DuelAction::Answer(action::Answer { seat: 1, respond })]);
+    }
+}
+
+/// The table's row is there while something waits, and on a phone the code is in it until somebody sits down.
+#[test]
+fn the_row_says_what_there_is_to_say() {
+    let (mut t, _) = seated(duel_wire::OFF);
+    assert!(!t.window.says("Online"), "nothing waits");
+    say(&mut t, &Wire::TakeBack(TakeBack { ask: true, yes: false }));
+    assert!(t.window.says("Online"));
+    let mut t = Table::phone();
+    t.duels(|d, _| {
+        d.net.role = Some(Role::Host);
+        d.net.code = Some(code());
+    });
+    assert!(t.window.says(&code()), "{:?}", t.window.said());
+    t.duels(|d, _| d.net.peer = Some("Sam".into()));
+    assert!(!t.window.says(&code()));
+    t.duels(|d, _| (d.net.role, d.net.peer) = (Some(Role::Guest), None));
+    assert!(!t.window.says(&code()), "a code is the host's to show");
+    // What is said of joining is not said of hosting.
+    let mut t = app();
+    joins(&mut t);
+    t.click("duel:setup:where:1");
+    assert!(!t.window.says("Joining\u{2026}") && t.window.has("duel:setup:open"));
+    t.click("duel:setup:where:2");
+    assert!(t.window.says("Joining\u{2026}"));
+}

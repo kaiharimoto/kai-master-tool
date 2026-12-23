@@ -615,3 +615,97 @@ fn may_wait(s: &DuelState, seat: i32) -> bool {
         (None, None) => !s.chain.is_empty() || s.active == seat,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use neue_core::board::board_card::CardPosition;
+    use neue_core::duel::action::{self, DuelAction};
+    use neue_core::duel::effects::fx_engine::{Cards, Decision};
+    use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+    use neue_core::duel::search::ladder::bench;
+    use neue_core::duel::search::seat_door::{CueKind, FirstChoice};
+    use neue_core::duel::state::DuelState;
+
+    use super::{Asker, Door, Told, Unmade, brief};
+    use crate::shell::Waker;
+    use crate::work::{Came, Work};
+
+    fn dealt() -> DuelGame {
+        let seat = |i: usize| {
+            let deck = &bench::decks()[i];
+            SeatSetup { main: deck.main.clone(), extra: deck.extra.clone(), ..SeatSetup::default() }
+        };
+        let header = DuelHeader { id: "bench".into(), seed: 7, seats: vec![seat(0), seat(1)], ..DuelHeader::default() };
+        DuelGame::start(&header, 0).expect("a duel")
+    }
+
+    /// What a chooser is told of the cards it may take: its own hand's, never a hand or a Set card across the table, and its
+    /// own Deck's only where the effect looks there.
+    #[test]
+    fn a_chooser_is_told_only_what_its_seat_has_seen() {
+        let game = dealt();
+        let s: &DuelState = &game.state;
+        let of = |seat: i32| s.seat(seat).expect("a seat");
+        let (mine, theirs, deck) = (of(1).hand[0], of(0).hand[0], of(1).deck[0]);
+        let code = |uid: i32| Some(s.card(uid).expect("a card").code);
+        let told = |hidden: bool| {
+            let cards = Cards { hidden, ..Cards::new("one of them", vec![mine, theirs, deck, -1], 1, 1) };
+            let mut choose = FirstChoice;
+            let ask = Asker { s, seat: 1, choose: &mut choose, given: &[], k: 0, question: None };
+            ask.codes(&Decision::Cards(cards))
+        };
+        assert_eq!(told(false), [code(mine), None, None, None]);
+        assert_eq!(told(true), [code(mine), None, code(deck), None]);
+    }
+
+    /// A typed line that does not read, or does to a card across the table what nobody does unseen, sends no move at all.
+    #[test]
+    fn a_line_a_player_would_not_play_is_never_sent() {
+        let mut game = dealt();
+        let set = game.state.seat(0).expect("a seat").hand[0];
+        let to = action::Place::zone(0, neue_core::duel::state::ZoneKind::Monster, 1);
+        let down = Some(CardPosition::FaceDownDef);
+        let put = action::Move { uid: set, to, pos: down, how: Some("set".into()), over: false };
+        let acted = game.act(&[DuelAction::Move(put)], Some(0), 0, false, None, &[]).expect("a table");
+        assert!(acted.problem.is_none());
+        game = acted.game;
+        let record = super::written(&game);
+        let work = Work::begin("a door", Waker::default(), move |asked, tell| {
+            let (_answers, heard) = channel();
+            let mut door = Door {
+                game: super::read(&record).expect("a duel"),
+                seat: 1,
+                kind: CueKind::Play,
+                kit: bench::kit(),
+                knows: brief::SELF,
+                pace: std::time::Duration::ZERO,
+                over: false,
+                asked,
+                tell,
+                answers: &heard,
+            };
+            let mut why = Vec::new();
+            for line in ["no such words", "flip om2"] {
+                match door.play_out(&[line.to_string()]) {
+                    Err(Unmade::No(words)) => why.push(words),
+                    Err(Unmade::Moved) => why.push("moved".into()),
+                    Ok(()) => why.push("played".into()),
+                }
+            }
+            assert!(why.iter().all(|w| w.starts_with("Nothing was played. ")), "{why:?}");
+            assert!(why[1].contains("Only its controller turns that card face-up"), "{why:?}");
+        });
+        let work = work.expect("begun");
+        loop {
+            match work.next() {
+                Some(Came::Over) => return,
+                Some(Came::Found(Told::Moves { .. })) => panic!("a move was sent"),
+                Some(Came::Died(why)) => panic!("{why}"),
+                Some(Came::Found(_)) => {}
+                None => std::thread::yield_now(),
+            }
+        }
+    }
+}

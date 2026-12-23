@@ -893,3 +893,77 @@ fn each_step_is_a_tick_of_its_kind() {
     assert_eq!(tall(&t, &drawn, last, 40), 0, "quiet, not ink");
     assert!(tall(&t, &drawn, last, 200) > 0);
 }
+
+/// The replay's turns and its notes on the timeline: a turn a line from top to foot, a note a small square at the top.
+#[test]
+fn turns_and_notes_stand_on_the_timeline() {
+    let mut t = desk();
+    t.duels(|d, _| d.seek(9));
+    t.duels(|d, _| d.annotate("said"));
+    t.duels(|d, _| d.seek(0));
+    let n = steps(&t);
+    let [left, top, right, foot] = t.window.hands.page.whole(TIMELINE).expect("a timeline");
+    let step = (right - left) / n as f32;
+    let (drawn, width) = (t.window.picture(), t.window.hands.size.0);
+    let dark = |x: f32, y: f32| drawn[((y.round() as i32 * width + x.round() as i32) * 4) as usize] < 200;
+    let marks = replay(&t).marks.clone();
+    let of = |kind: &str| -> Vec<f32> {
+        marks.iter().filter(|m| m.kind == kind).map(|m| left + m.at as f32 * step).collect()
+    };
+    assert!(!of(replays::Mark::TURN).is_empty() && of(replays::Mark::NOTE).len() == 1);
+    for x in of(replays::Mark::TURN).into_iter().filter(|x| *x > left + 4.0) {
+        assert!(dark(x, top + 3.0) && dark(x, f32::midpoint(top, foot)) && !dark(x + 2.4, top + 3.0), "a turn at {x}");
+    }
+    for x in of(replays::Mark::NOTE) {
+        assert!([-2.0, 0.0, 2.0].iter().all(|by| dark(x + by, top + 3.0)), "a note at {x}");
+        assert!(!dark(x + 4.5, top + 3.0) && !dark(x - 1.5, top + 7.5));
+    }
+}
+
+/// On a phone the bar has Keep where the replay is not kept, and a note being written has the row to itself.
+#[test]
+fn a_phones_bar_keeps_and_writes() {
+    let mut t = watching(Table::phone(), "On the phone");
+    assert!(!t.window.has("duel:replay:keep") && t.window.has("duel:replay:cut"));
+    t.tap("duel:replay:note");
+    assert!(!t.window.has("duel:replay:cut"), "the field has the row");
+    let field = t.window.hands.page.whole("duel:replay:note:field").expect("the note's field");
+    assert!(field[2] - field[0] > 1_000.0, "{field:?}");
+    let game = t.duel().game.clone().expect("a duel");
+    t.duels(|d, _| assert!(d.open_game("A line", &game)));
+    assert!(t.window.has("duel:replay:keep"));
+}
+
+/// The library says what each review found, one stopped part way and one of an edited replay among them.
+#[test]
+fn the_library_says_how_each_review_stands() {
+    let mut t = Table::desk();
+    play(&mut t);
+    let text = {
+        t.duels(|d, app| assert!(d.save_replay(app, "Kept")));
+        std::fs::read_to_string(folder(&t).join("replays").join(format!("r{MOMENT}.json"))).expect("a replay")
+    };
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    for dir in ["replays", "coach"] {
+        std::fs::create_dir_all(folder(&t).join(dir)).expect("a folder");
+    }
+    for (id, more) in [("a", r#""complete": true"#), ("b", r#""complete": false"#), ("c", r#""steps": 99"#)] {
+        std::fs::write(folder(&t).join("replays").join(format!("{id}.json")), &text).expect("written");
+        let book = format!(r#"{{"replay": "{id}", "version": "search-v0", {more}, "decisions": []}}"#);
+        std::fs::write(folder(&t).join("coach").join(format!("{id}.json")), book).expect("written");
+    }
+    t.click("duel:bar:replays");
+    let said: Vec<String> = t.window.said().into_iter().filter(|w| w.starts_with("Reviewed: ")).collect();
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert_eq!(said.iter().filter(|w| w.ends_with(" (stopped part way)")).count(), 1);
+    assert_eq!(said.iter().filter(|w| w.ends_with(" (edited since: review it again)")).count(), 1);
+}
+
+/// Two people's duel still going is kept by nobody, and says why.
+#[test]
+fn a_duel_of_two_people_says_why_it_is_not_kept() {
+    let mut t = Table::desk();
+    t.duels(|d, _| d.net.role = Some(neue_pages::pages::duel::net::Role::Host));
+    assert!(!t.duels(|d, app| d.save_replay(app, "Mine")));
+    assert!(!t.note().is_empty() && files(&t).is_empty(), "{}", t.note());
+}

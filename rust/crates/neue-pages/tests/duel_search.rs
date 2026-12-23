@@ -287,6 +287,8 @@ fn it_throws_its_own_dice_and_goes_first_when_it_wins() {
         played_out(&mut t, 2);
         let thrown = made(&t, 0).into_iter().find(|(seat, by)| *seat == Some(1) && by.by == Provenance::AI);
         assert_eq!(thrown.expect("its throw").1.engine, None, "the dice are no search's");
+        let ours = made(&t, 0).into_iter().filter(|(seat, by)| *seat == Some(0) && by.by == Provenance::AI).count();
+        assert_eq!(ours, 0, "nor is a move of the person's Ai's");
     }
     assert!(firsts.contains(&0) && firsts.contains(&1), "both ways are tried: {firsts:?}");
 }
@@ -502,4 +504,22 @@ fn the_dialog_says_what_is_chosen_and_what_it_means() {
         assert!(!t.window.says(gone), "{gone}");
     }
     assert!(t.window.says("Knows") && t.window.says("Strength") && t.window.says("Pace"));
+}
+
+/// Kept words nobody knows read as Kotlin reads them: the last of what it may know, and Strong.
+#[test]
+fn a_setting_of_another_version_is_said_as_kotlin_says_it() {
+    let mut t = bench::desk(7);
+    settled(&mut t, false);
+    t.window.hands.app.update_settings(|s| {
+        s.duel.ai_knowledge = "odd".into();
+        s.duel.ai_strength = "odd".into();
+    });
+    t.click("duel:bar:table");
+    t.choose("Ai and combos\u{2026}");
+    assert!(
+        t.window.mentions("not for a fair duel.") && t.window.mentions("it plays its best."),
+        "{:?}",
+        t.window.said()
+    );
 }
