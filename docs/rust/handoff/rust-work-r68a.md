@@ -12,7 +12,7 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
   were read one by one: they change nothing, or only the words of an error the lanes hold as "it throws". Format, clippy,
   `coverage`, `stale`, `deps`, the kit's law test and `ulp.sh` pass.
 - **Checks not run**: clippy for Android passes on `neue-core`, and could not be run on `neue-net` for want of the NDK. The
-  whole `xtask parity` passed on every lane before the last cases were added, and its negative controls were not finished.
+  whole `xtask parity` passed on the merged tree (348 lanes, 58,882 cases), but its negative controls were not waited for.
 - **Decided**:
   - Kotlin's lock and flow in the inbox are the owner's in Rust; `look` says whether a waiting reader has anything.
   - `delivered.json` is written by key, not in Java's hash order, which no reader looks at.
