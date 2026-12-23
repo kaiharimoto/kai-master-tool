@@ -1,7 +1,7 @@
 //! The preview's one way out (`docs/rust/R3.md`, "The card pool"): GET requests to YGOPRODeck for the card pool and
 //! its pictures, as the Kotlin app makes them (`YgoProDeckApi`), and for the tournament lists somebody asked for
 //! (`YgoProDeckDecks`), to Yugipedia for the Forbidden & Limited lists (`BanlistCenter`), to GitHub for the preview's own
-//! releases ([`releases`]), and nothing else. On Android the system's trust is
+//! releases ([`releases`]), to Hugging Face for the speech model somebody asked for ([`speech`]), and nothing else. On Android the system's trust is
 //! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
@@ -9,6 +9,7 @@
 //! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
 
 pub mod releases;
+pub mod speech;
 pub mod table;
 
 use std::io::Read;
@@ -70,20 +71,23 @@ pub fn allowed(url: &str) -> bool {
 /// answer (tens of megabytes), and no redirect away from what [`allowed`] judged.
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| {
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::Rustls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-            .build();
-        Agent::config_builder()
-            .tls_config(tls)
-            .max_redirects(0)
-            .timeout_global(Some(Duration::from_mins(5)))
-            .user_agent(USER_AGENT)
-            .build()
-            .into()
-    })
+    AGENT.get_or_init(|| agent_for(Duration::from_mins(5)))
+}
+
+/// An agent whose requests take `longest` at the most.
+fn agent_for(longest: Duration) -> Agent {
+    let tls = TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        .build();
+    Agent::config_builder()
+        .tls_config(tls)
+        .max_redirects(0)
+        .timeout_global(Some(longest))
+        .user_agent(USER_AGENT)
+        .build()
+        .into()
 }
 
 /// The most an answer may be: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.

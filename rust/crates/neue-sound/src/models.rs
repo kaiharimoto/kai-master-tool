@@ -1,0 +1,193 @@
+//! The desk's speech models (`Voice.jvm.kt`): files under `<data>/voice`, each downloaded once from whisper.cpp's own
+//! repository and checked by its SHA-256. They are named and laid out as Kotlin's, so one Kotlin downloaded is read as it is.
+
+use std::fs::{self, File};
+use std::io::Write as _;
+use std::path::PathBuf;
+
+use neue_core::ai::voice::voice_model::VoiceModel;
+use neue_profile::DataRoot;
+use sha2::{Digest, Sha256};
+
+/// How a file is fetched: the pieces of what an address holds, handed over as they come until one is answered with false. The
+/// app's one network client does it (`neue_net::speech_model`).
+pub type Fetch = fn(&str, &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Unfetched>;
+
+/// Why a file was not fetched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unfetched {
+    /// The server answered with an error's status.
+    Status(u16),
+    /// The request failed on its way, and why.
+    Failed(String),
+}
+
+/// The folder they are in, inside the data folder.
+const FOLDER: &str = "voice";
+
+/// Where the models are.
+#[derive(Debug, Clone)]
+pub struct Models {
+    data: DataRoot,
+    fetch: Fetch,
+}
+
+impl Models {
+    /// The models in a data folder.
+    pub fn new(data: DataRoot, fetch: Fetch) -> Self {
+        Models { data, fetch }
+    }
+
+    /// `fileOf(model)`, opened at once and not kept.
+    ///
+    /// # Errors
+    ///
+    /// When its place is not one the app may use.
+    pub fn file(&self, model: VoiceModel) -> Result<PathBuf, String> {
+        self.path(&format!("{FOLDER}/{}", model.file()))
+    }
+
+    fn path(&self, relative: &str) -> Result<PathBuf, String> {
+        self.data.file_path(relative).map_err(|why| why.to_string())
+    }
+
+    /// `needsModel(model)`: whether it is not there, or not whole.
+    pub fn needs(&self, model: VoiceModel) -> bool {
+        let there = self.file(model).ok().and_then(|path| fs::metadata(path).ok());
+        !there.is_some_and(|file| file.is_file() && file.len() == model.bytes())
+    }
+
+    /// `download(model, progress)`: into a file beside its place, and put there only once it is the file it should be.
+    ///
+    /// # Errors
+    ///
+    /// Why it is not there now, in words.
+    pub fn download(&self, model: VoiceModel, goes_on: &mut dyn FnMut(u64) -> bool) -> Result<(), String> {
+        self.download_as(&model.file(), &model.url(), model.sha256(), goes_on)
+    }
+
+    fn download_as(
+        &self,
+        name: &str,
+        url: &str,
+        sha256: &str,
+        goes_on: &mut dyn FnMut(u64) -> bool,
+    ) -> Result<(), String> {
+        self.data.create_dir(FOLDER).map_err(|why| why.to_string())?;
+        let part = self.path(&format!("{FOLDER}/{name}.part"))?;
+        let mut out = File::create(&part).map_err(|why| why.to_string())?;
+        let mut digest = Sha256::new();
+        let mut done = 0;
+        let mut ended = None;
+        let fetched = (self.fetch)(url, &mut |piece| {
+            if let Err(why) = out.write_all(piece) {
+                ended = Some(why.to_string());
+                return false;
+            }
+            digest.update(piece);
+            done += piece.len() as u64;
+            let goes_on = goes_on(done);
+            if !goes_on {
+                ended = Some("Stopped.".to_string());
+            }
+            goes_on
+        });
+        if let Some(why) = ended {
+            return Err(why);
+        }
+        fetched.map_err(|why| match why {
+            Unfetched::Status(code) => format!("The download was refused ({code})."),
+            Unfetched::Failed(why) => why,
+        })?;
+        // On the disk before it is given its name: a file of the right length is taken for a whole one.
+        out.sync_all().map_err(|why| why.to_string())?;
+        drop(out);
+        let came = digest.finalize().iter().fold(String::new(), |hex, byte| hex + &format!("{byte:02x}"));
+        if came != sha256 {
+            let _ = fs::remove_file(&part);
+            return Err("The download came out damaged; try again.".to_string());
+        }
+        let target = self.path(&format!("{FOLDER}/{name}"))?;
+        if target.exists() {
+            let _ = fs::remove_file(&target);
+        }
+        fs::rename(&part, &target).map_err(|_| "The model could not be put in place.".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::sync::sha256;
+
+    const WORDS: &[u8] = b"a made-up model of a few words";
+
+    #[allow(clippy::unnecessary_wraps)] // A [`Fetch`].
+    fn whole(_: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Unfetched> {
+        for some in WORDS.chunks(7) {
+            if !piece(some) {
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::unnecessary_wraps)] // A [`Fetch`].
+    fn half(_: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Unfetched> {
+        piece(&WORDS[..9]);
+        Ok(())
+    }
+
+    fn broken(_: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Unfetched> {
+        piece(&WORDS[..9]);
+        Err(Unfetched::Failed("the line went dead".into()))
+    }
+
+    fn refused(_: &str, _: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Unfetched> {
+        Err(Unfetched::Status(503))
+    }
+
+    fn fetched(fetch: Fetch, stop_at: u64) -> (Result<(), String>, Vec<u64>, Option<Vec<u8>>, bool) {
+        let data = DataRoot::scratch().expect("a folder");
+        let models = Models::new(data.root().clone(), fetch);
+        let mut told = Vec::new();
+        let sha = sha256::hex_text(std::str::from_utf8(WORDS).expect("words"));
+        let done = models.download_as("made-up.bin", "https://example.org/made-up.bin", &sha, &mut |bytes| {
+            told.push(bytes);
+            bytes < stop_at
+        });
+        let kept = |name: &str| data.root().read(name).ok();
+        (done, told, kept("voice/made-up.bin"), kept("voice/made-up.bin.part").is_some())
+    }
+
+    #[test]
+    fn a_model_is_put_in_its_place_once_it_is_whole() {
+        assert_eq!(fetched(whole, 99), (Ok(()), vec![7, 14, 21, 28, 30], Some(WORDS.to_vec()), false));
+    }
+
+    #[test]
+    fn a_model_that_came_wrong_is_never_put_there() {
+        let damaged = Err("The download came out damaged; try again.".to_string());
+        assert_eq!(fetched(half, 99), (damaged, vec![9], None, false));
+        assert_eq!(fetched(broken, 99), (Err("the line went dead".into()), vec![9], None, true));
+        assert_eq!(fetched(refused, 99), (Err("The download was refused (503).".into()), vec![], None, true));
+        assert_eq!(fetched(whole, 14), (Err("Stopped.".into()), vec![7, 14], None, true));
+    }
+
+    #[test]
+    fn a_model_already_there_is_known_by_its_name_and_its_length() {
+        let data = DataRoot::scratch().expect("a folder");
+        let models = Models::new(data.root().clone(), refused);
+        for model in VoiceModel::ALL {
+            assert!(models.needs(model));
+            data.root().create_dir("voice").expect("a folder");
+            // As long as the real one, with nothing in it.
+            let place = data.root().file_path(&format!("voice/ggml-{}.bin", model.id())).expect("a place");
+            let kept = File::create(place).expect("a file");
+            kept.set_len(model.bytes() - 1).expect("a length");
+            assert!(models.needs(model), "one cut short");
+            kept.set_len(model.bytes()).expect("a length");
+            assert!(!models.needs(model));
+        }
+    }
+}

@@ -81,6 +81,7 @@ pub mod scene;
 pub mod shell;
 pub mod shootout;
 pub mod shot;
+pub mod sound;
 pub mod start;
 pub mod tournaments;
 pub mod updates;

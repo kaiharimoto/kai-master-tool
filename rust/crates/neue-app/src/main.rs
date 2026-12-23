@@ -32,6 +32,11 @@ use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, offline, start, updates};
+use neue_sound::aloud::Aloud;
+use neue_sound::desk::DeskVoice;
+use neue_sound::devices::{SystemMicrophones, SystemSpeaker};
+use neue_sound::models::Unfetched;
+use neue_sound::whisper::Whisper;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
@@ -248,6 +253,7 @@ impl App {
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         self.host.keep_settings();
+        neue_pages::sound::closing(&mut self.host.app);
     }
 
     /// One of the window's events.
@@ -457,6 +463,7 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    sounding(app);
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
@@ -470,6 +477,20 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     backups::opened(app);
     start::offer(app, false);
     updates::check(app, false);
+}
+
+/// This computer's microphone, speech and speaker, for the pages: nothing is opened until somebody listens or plays.
+fn sounding(app: &mut neue_pages::shell::App) {
+    let Some(data) = app.folder.clone() else { return };
+    let fetch = |url: &str, piece: &mut dyn FnMut(&[u8]) -> bool| {
+        neue_net::speech::model(url, piece).map_err(|why| match why {
+            neue_net::NetError::Status(code) => Unfetched::Status(code),
+            other => Unfetched::Failed(other.to_string()),
+        })
+    };
+    let microphones = Box::new(SystemMicrophones);
+    let voice = DeskVoice::new(data, fetch, microphones, Arc::new(Whisper::default()), Aloud::here());
+    neue_pages::sound::sound_over(app, Arc::new(voice), Arc::new(SystemSpeaker));
 }
 
 /// The window's events, heard by the crash report while it stands and by the app from then on.
