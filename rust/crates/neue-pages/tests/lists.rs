@@ -645,7 +645,75 @@ fn a_line_pressed_stays_where_it_was_pressed_when_the_one_open_above_it_folds() 
         let before = top(&w, pressed);
         w.click(&line(pressed));
         let moved = before - top(&w, pressed);
-        assert!(scrolled > 0 && moved.abs() < 1.5, "{device:?} {open}, {pressed}: {moved} of {scrolled}");
+        // What is not scrolled cannot be given back: then the list is at its top, and the line as near as it can be.
+        let still = moved.abs() < 1.5 || (moved > 0.0 && w.hands.page.scroll(BOX).is_some_and(|(by, _)| by == 0));
+        assert!(scrolled > 0 && still, "{device:?} {open}, {pressed}: {moved} of {scrolled}");
         assert!(w.has(&line(pressed)));
+    }
+}
+
+/// The critic's three, on the smallest phone there is to hold: at Split the filters opened a box of 2 dp; at Pool what a line
+/// offered was under the edge; and a line was half a finger tall.
+#[test]
+fn a_phone_s_filters_have_the_pool_and_show_what_a_line_pressed_offers() {
+    const BOX: &str = "scroll:pool-filters";
+    let tall = Form::Phone { tall: true };
+    let phones =
+        [(tall, (1080, 1920), 3.0), (tall, (1080, 2400), 2.625), (Form::Phone { tall: false }, (1920, 1080), 3.0)];
+    for device in phones {
+        let mut w = over(device);
+        let upright = device.0 == tall;
+        assert_eq!(w.hands.app.builder.prefs.dock, PoolStop::Half);
+        w.tap("pool:filters");
+        assert_eq!(w.hands.app.builder.prefs.dock == PoolStop::Full, upright);
+        let high = {
+            let r = w.hands.rect(BOX);
+            (r[3] - r[1]) / device.2
+        };
+        assert!(high > if upright { 260.0 } else { 100.0 }, "{device:?}: {high}");
+        let line = |name: &str| name.starts_with("pool:filter:row:");
+        let mut met = Vec::new();
+        // Down the whole of it a line at a time, and every line that is met whole is pressed.
+        for step in 0..14 {
+            let by = step as f32 * 48.0 * device.2;
+            w.hands.app.scrolls.insert(BOX.into(), by);
+            w.hands.lay_out();
+            let whole = |r: &[f32; 4]| r[3] - r[1] >= 48.0 * device.2 - 1.0;
+            let shown: Vec<String> = w
+                .hands
+                .page
+                .presses()
+                .into_iter()
+                .filter(|(p, r)| line(&p.name) && whole(r))
+                .map(|(p, _)| p.name.clone())
+                .collect();
+            for name in shown.into_iter().filter(|name| !met.contains(name)).collect::<Vec<_>>() {
+                w.hands.app.scrolls.insert(BOX.into(), by);
+                w.hands.lay_out();
+                w.tap(&name);
+                let within = w.hands.rect(BOX);
+                let offered = w.hands.page.presses().into_iter().any(|(p, r)| {
+                    let own = ["row:", "card:", "main", "extra", "more", "clear"];
+                    let part = p.name.strip_prefix("pool:filter:");
+                    part.is_some_and(|part| !own.iter().any(|own| part.starts_with(own)))
+                        && r[3] <= within[3] + 1.0
+                        && r[3] - r[1] >= 40.0 * device.2
+                });
+                assert!(offered && w.has(&name), "{device:?}: {name}");
+                w.tap(&name);
+                met.push(name);
+            }
+        }
+        assert_eq!(met.len(), 9, "{device:?}: {met:?}");
+        // Turned away from, they are not beside the deck; and at Pool again they are.
+        if upright {
+            w.hands.app.builder.prefs.dock = PoolStop::Half;
+            w.settled();
+            assert!(!w.has("pool:filter:card:0"));
+            w.tap("pool:filters");
+            assert!(w.has("pool:filter:card:0"));
+            w.tap("pool:filters");
+            assert!(!w.has("pool:filter:card:0") && w.hands.app.builder.prefs.dock == PoolStop::Full);
+        }
     }
 }

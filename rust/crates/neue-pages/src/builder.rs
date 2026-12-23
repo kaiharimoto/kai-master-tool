@@ -486,6 +486,20 @@ impl BuilderState {
         }
     }
 
+    /// Whether the pool's filters are out. Beside an upright phone's deck there is no room for them: they are at Pool.
+    pub fn filters_shown(&self) -> bool {
+        let beside = self.form == (Form::Phone { tall: true }) && self.prefs.dock != PoolStop::Full;
+        self.prefs.filters_open && !beside
+    }
+
+    /// Them in or out, and an upright phone's dock at Pool for them.
+    pub(crate) fn turn_filters(&mut self) {
+        self.prefs.filters_open = !self.filters_shown();
+        if self.prefs.filters_open && self.form == (Form::Phone { tall: true }) {
+            self.prefs.dock = PoolStop::Full;
+        }
+    }
+
     /// The pool replaced by `cards`, a pool brought up to date: it is searched again.
     pub fn renew_pool(&mut self, cards: impl Into<Arc<CardIndex>>) {
         self.cards = cards.into();
@@ -1232,7 +1246,7 @@ fn pool(
     // The grid has what the header and the filters leave: its rows are composed against that height.
     let mut header_height = measure(&header, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
     let mut parts = vec![header];
-    if state.prefs.filters_open {
+    if state.filters_shown() {
         if frame.form == Form::Tablet {
             // The search pop-out, with every filter and the card read large.
             let opens = ActionStyle { opens: true, ..ActionStyle::default() };
@@ -1244,6 +1258,8 @@ fn pool(
             parts.push(advanced);
         }
         let rules = state.rules();
+        // A finger's lines are a finger tall.
+        let kit = &kit.clone().for_touch(state.form.touch());
         let panel = Panel {
             kit,
             index: &state.cards,
@@ -1254,13 +1270,16 @@ fn pool(
             prefix: FILTER,
         };
         let pad = px(16.0);
-        // On a phone at most a share of what is under the header, so a line of results stays.
-        let most = if phone {
-            px(FILTERS_MOST).min(((height - header_height) as f32 * PHONE_FILTER_SHARE) as i32)
-        } else {
-            px(FILTERS_MOST)
+        // A phone's have the pool while they are out: a share of it showed two lines of nine. How many cards are left is said
+        // over them.
+        let left = height - header_height;
+        let most = match frame.form {
+            Form::Phone { .. } => left,
+            // Twice as tall a line, and a pool that is taller than the desk's for it.
+            Form::Tablet => px(FILTERS_MOST).max((left as f32 * TABLET_FILTER_SHARE) as i32),
+            Form::Desk => px(FILTERS_MOST),
         };
-        let filters = panel.index().with(Modifier::Padding(pad, pad, pad, pad)).outside(vec![
+        let filters = panel.index().with(Modifier::Padding(pad, if phone { 0 } else { pad }, pad, pad)).outside(vec![
             Modifier::Named(FILTERS_SCROLL.into()),
             Modifier::FillMaxWidth,
             Modifier::HeightIn(0, most.max(0)),
@@ -1287,9 +1306,11 @@ fn pool(
     Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize).with(Modifier::Padding(gutter, 0, 0, 0))
 }
 
-/// The most of the pool's height its filters take (`FILTERS_MOST`: 380, and here what the longest list opened needs), and the most of a phone's (`PHONE_FILTER_SHARE`).
+/// The most of the pool's height its filters take (`FILTERS_MOST`: 380, and here what the longest list opened needs).
 const FILTERS_MOST: f32 = 392.0;
-const PHONE_FILTER_SHARE: f32 = 0.45;
+/// And at least this share of a tablet's pool.
+const TABLET_FILTER_SHARE: f32 = 0.7;
+
 /// How far down the boxes that scroll on the builder's page are, in whole pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Scrolled {
@@ -1394,7 +1415,11 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
     } else {
         Some(count)
     };
-    let mut lines = vec![search_line(kit, state, &placeholder, room), flow(px((grid.unit * 2) as f32), room, lists)];
+    let mut lines = vec![search_line(kit, state, &placeholder, room)];
+    // While a phone's filters are out they have the room of its lists and switches: lying down there would be none for them.
+    if !(phone && state.filters_shown()) {
+        lines.push(flow(px((grid.unit * 2) as f32), room, lists));
+    }
     lines.extend(under);
     Node::column(px(grid.unit as f32), Bias::START, lines).with(Modifier::Padding(
         px(across),
@@ -1410,7 +1435,7 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
     let px = |dp: f32| kit.px(dp);
     let gap = px(8.0);
     let facets = state.filter.active_facet_count();
-    let open = state.prefs.filters_open;
+    let open = state.filters_shown();
     let filters = ActionStyle { opens: true, toggled: Some(open || facets > 0), ..ActionStyle::default() };
     let filters_words = if facets > 0 { format!("Filters {facets}") } else { "Filters".to_string() };
     let filters_does = if open { "Fold the filters" } else { "Every filter, under the search" };

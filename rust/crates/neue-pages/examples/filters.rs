@@ -40,14 +40,20 @@ fn main() {
     let out = std::env::args().nth(1).expect("filters: the folder to write into");
     let out = Path::new(&out);
     fs::create_dir_all(out).expect("the folder");
-    for (name, form, (width, height), density) in
-        [("desk", Form::Desk, (1440, 900), 1.0), ("phone", Form::Phone { tall: true }, (1080, 2400), 2.625)]
-    {
+    let tall = Form::Phone { tall: true };
+    for (name, form, (width, height), density) in [
+        ("desk", Form::Desk, (1440, 900), 1.0),
+        ("tablet", Form::Tablet, (2560, 1600), 2.0),
+        ("phone", tall, (1080, 2400), 2.625),
+        ("small", tall, (1080, 1920), 3.0),
+        ("lying", Form::Phone { tall: false }, (1920, 1080), 3.0),
+    ] {
         let mut hands = Hands::new(form, width, height, density);
-        hands.app.update_settings(|s| s.filters_open = true);
-        hands.lay_out();
+        write(&mut hands, &out.join(format!("{name}-before.png")));
+        press(&mut hands, "pool:filters");
         write(&mut hands, &out.join(format!("{name}.png")));
         press(&mut hands, "pool:filter:row:Level or rank");
+        write(&mut hands, &out.join(format!("{name}-open.png")));
         press(&mut hands, "pool:filter:level:4");
         write(&mut hands, &out.join(format!("{name}-level.png")));
         press(&mut hands, "pool:filter:row:Type");

@@ -214,6 +214,9 @@ impl Facet {
 /// What a level says while it finds ranks as well.
 const RANKS: &str = "Ranks too. \u{201c}Main deck\u{201d} leaves them out.";
 
+/// The room between an open line and what it offers, in dp.
+pub(crate) const ABOVE: f32 = 2.0;
+
 /// What the index's open facet offers, after the prefix: its box, to know how tall it is.
 pub(crate) const UNDER: &str = "under";
 
@@ -431,8 +434,11 @@ impl Panel<'_> {
 
     fn field(&self, name: &str, width: f32, placeholder: &str, says: &str) -> Node {
         let (said, caret) = parts::written(self.filling.writing.as_ref(), name, says);
-        self.kit.dense_typed(said, placeholder, caret).outside(vec![
+        let field = self.kit.dense_typed(said, placeholder, caret).with(Modifier::FillMaxWidth);
+        // A finger's is a finger tall, its words in the middle of it.
+        Node::stack((Bias::START, Bias::CENTER), vec![field]).outside(vec![
             Modifier::Width(self.kit.px(width)),
+            Modifier::HeightIn(if self.kit.touch { self.kit.line() } else { 0 }, INFINITY),
             Modifier::Press(Press::field(format!("{}{name}", self.prefix))),
         ])
     }
@@ -449,7 +455,8 @@ impl Panel<'_> {
 
     /// The link arrows as they stand round a Link card, every one chosen required.
     fn arrows(&self) -> Node {
-        let (size, gap) = (self.kit.px(26.0), self.kit.px(2.0));
+        let size = if self.kit.touch { self.kit.line() } else { self.kit.px(26.0) };
+        let gap = self.kit.px(2.0);
         let square = |at: usize| {
             let on = self.filter.link_arrows.iter().any(|arrow| arrow == LINK_ARROWS[at]);
             let press = Press::labelled(format!("{}arrow:{at}", self.prefix), LINK_ARROWS[at]).caption(if on {
@@ -645,7 +652,7 @@ impl Panel<'_> {
             let open = self.filling.open == Some(facet);
             lines.push(self.line(facet, open));
             if open {
-                let mut offered = vec![under(facet, 2.0, 8.0)];
+                let mut offered = vec![under(facet, ABOVE, 8.0)];
                 if self.ranks_too(facet) {
                     offered.push(kit.label(RANKS, true).with(Modifier::Padding(0, 0, 0, kit.px(8.0))));
                 }

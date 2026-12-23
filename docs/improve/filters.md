@@ -61,11 +61,18 @@ what is on is read at a glance. With none open the index is 328 px tall where th
 | Stranger | Level or rank 4 let a Rank 4 monster in, and nothing said so | 8 above |
 | Stranger | "Fewer filters" could mean fewer limits | "Show fewer" |
 | Stranger | The caption "Fold" lay over the figures | An open line has no caption |
+| Critic, second round, on a phone of 360 × 640 dp | At Split the filters opened a box 2 dp tall, and lying down none | Upright they take the dock to Pool, and are not drawn beside the deck. On a phone they have the pool while they are out, and its lists and switches wait |
+| Critic, second round | A line pressed at the edge opened what it offers under it | The box scrolls until the line and the first row of what it offers are both in it |
+| Critic, second round | A line was 24 dp tall for a finger | 48, and so are the values, the fields and the link arrows, on a tablet too |
+
+![On the smallest phone: at Split, the filters pressed, a line opened; and lying down](pictures/filters-phone.png)
+
+Lying down the box holds two lines and scrolls, since the search and its words have the rest. No card is seen while a phone's filters are out:
+how many are left is said over them, and  pressed again shows them.
 
 Left: nothing says that the list goes on under the box; "Legal and new" is an odd pair, though "Legal" was found by it at once; and it does
 not say which list or day it goes by, which the rules' own place does.
 
 ## What it does not do
 
-- On a phone with the deck and the pool side by side the box is still about two lines tall. That is the split view's to mend, next.
 - It does not take a filter typed as words ("level 4 dragon") in the search.

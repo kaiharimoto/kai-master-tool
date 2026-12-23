@@ -279,8 +279,8 @@ impl Page for Builder {
                 return Outcome::done();
             }
             DeskAction::ToggleFilters => {
-                let prefs = &mut app.builder.prefs;
-                (prefs.filters_open, prefs.pool_visible) = (!prefs.filters_open, true);
+                app.builder.turn_filters();
+                app.builder.prefs.pool_visible = true;
                 return Outcome::done();
             }
             DeskAction::AdvancedSearch => {
@@ -330,7 +330,7 @@ const STUDIO: &str = "Search";
 fn pool(app: &mut App, name: &str) -> bool {
     let prefs = &mut app.builder.prefs;
     match name {
-        builder::FILTERS => prefs.filters_open = !prefs.filters_open,
+        builder::FILTERS => app.builder.turn_filters(),
         builder::ADVANCED => studio::open(app, None),
         builder::HIDE => prefs.pool_visible = false,
         builder::TEXT => prefs.search_effects = !prefs.search_effects,
@@ -589,15 +589,25 @@ fn phone_bar(kit: &Kit, app: &App, room: f32) -> Node {
     Node::row(kit.px(grid.phone_gutter as f32), Bias::CENTER, items)
 }
 
-/// The filters scrolled so that a line pressed stays under what pressed it, when what was open above it folds: as far as
-/// there is anything scrolled.
+/// The filters scrolled so that a line pressed stays under what pressed it, when what was open above it folds, as far as
+/// there is anything scrolled; and so that the first row of what it offers is in the box with it.
 fn stay(app: &mut App, drawn: &Drawn<'_>, part: &str) {
-    let Some((open, goes)) = app.builder.filling.folds(&app.builder.filter, part) else { return };
     let at = |part: &str| drawn.placed.whole(&format!("{FILTER}{part}"));
-    let (Some(open), Some(offered), Some(pressed)) = (at(&open), at(filters::UNDER), at(part)) else { return };
-    if open[1] < pressed[1] {
+    let within = drawn.placed.targets(FILTERS_SCROLL).into_iter().next();
+    let (Some((_, within)), Some(pressed)) = (within, at(part).filter(|_| part.starts_with("row:"))) else { return };
+    let filling = &app.builder.filling;
+    let folded = filling.folds(&app.builder.filter, part).and_then(|(open, goes)| {
+        let (open, offered) = (at(&open)?, at(filters::UNDER)?);
         let from = if goes { open[1] } else { offered[1] };
-        let by = drawn.placed.scroll(FILTERS_SCROLL).map_or(0, |(by, _)| by);
-        app.scrolls.insert(FILTERS_SCROLL.to_string(), (by as f32 - (offered[3] - from)).max(0.0));
+        (open[1] < pressed[1]).then_some(offered[3] - from)
+    });
+    let was = drawn.placed.scroll(FILTERS_SCROLL).map_or(0.0, |(by, _)| by as f32);
+    // Where the line is down what the box holds, once the one above it has folded.
+    let line = pressed[1] - within[1] + was - folded.unwrap_or(0.0);
+    let both = (pressed[3] - pressed[1]) * 2.0 + filters::ABOVE * drawn.density;
+    let least = line + both - (within[3] - within[1]);
+    let by = (was - folded.unwrap_or(0.0)).max(least).min(line).max(0.0);
+    if by.to_bits() != was.to_bits() {
+        app.scrolls.insert(FILTERS_SCROLL.to_string(), by);
     }
 }
