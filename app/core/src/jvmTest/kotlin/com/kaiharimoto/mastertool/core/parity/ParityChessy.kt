@@ -93,7 +93,7 @@ internal object ParityChessy {
         for (run in 1..36) add(rigRun(run))
         fun steps(n: Int, x: String, y: String, lively: Boolean = true, body: String = "0.0") = List(n) { listOf("step", "16.0", x, y, "false", "true", "1.0", "0.0", "0.0", "4.0", "1.0", body, "0.0", "$lively") }
         // a look held still for long, a small step of it across, then up, and a blink with nothing else going on
-        add(rigRun("a look moved a little", 77, false, 1f, false, steps(700, "0.0", "0.0") + steps(90, "0.07", "0.0") + steps(90, "0.07", "0.07") + steps(200, "0.07", "0.07", false)))
+        add(rigRun("a look moved a little", 77, false, 1f, false, steps(700, "0.0", "0.0") + steps(90, "0.07", "0.0") + steps(90, "0.07", "0.07") + steps(200, "0.07", "0.07") + steps(90, "0.07", "0.018") + steps(200, "0.07", "0.07", false)))
         // her body's place not known for a while, and a twitch of neither side
         add(rigRun("her body lost and found", 78, false, 1f, false, steps(20, "-", "-") + steps(10, "-", "-", body = "12.0") + steps(5, "-", "-", body = "NaN") + steps(20, "-", "-", body = "3.0") + listOf(listOf("twitch", "0")) + steps(20, "-", "-")))
     }
@@ -168,7 +168,7 @@ internal object ParityChessy {
         "Here is the list:\n\n| Card | Copies |\n| --- | --- |\n| A | 3 |\n\nThat is all of it.\n```kotlin\nval x = 1\n```\nAnd then we go on \u2014 slowly \u2013 to the end\u2026 \n",
         "See https://a.example/page and www.b.example now; or `this code` and `more of it here` done.\n",
         "\u306b\u3083\u3042\u3001\u3053\u3093\u306b\u3061\u306f\u3002 Nya! It's a cat\u2019s 12 lives: 1, 2, 345.\n",
-        "Use `this` once, then speak on. And ``that`` too, and speak on again.\n", "``` a ` b\nmore ` of it ` | here\n```\nand now spoken again.\nmid ``` line | bars and more\n| ` a row\nthen words\n", "x ``` y ``` z\n```\nin | it\n```\nout of it ", "a:/b wwwide www b:c\uff01 so\uff1f then ", "word", " ", "", "a b c d e f g h i j k l m n o p q r s t u v w x y z ", "\u00a0odd\u2003spaces\u001f here\u0085there \r\nnext ",
+        "Use `this` once, then speak on. And ``that`` too, and speak on again.\n", "``` a ` b\nmore ` of it ` | here\n```\nand now spoken again.\nmid ``` line | bars and more\n| ` a row\nthen words\n", "x ``` y ``` z\n```\nin | it\n```\nout of it ", "``two`` ticks begin this\nand it goes on\n", "a:/b wwwide www b:c\uff01 so\uff1f then ", "word", " ", "", "a b c d e f g h i j k l m n o p q r s t u v w x y z ", "\u00a0odd\u2003spaces\u001f here\u0085there \r\nnext ",
     )
     private val speechWords = listOf("```", "`", "\n", "|", " ", ". ", "\u3002", "\u306b\u3083", "://", "www.", "12", "uninterrupted", "'", "\u2014", "\n\n")
 

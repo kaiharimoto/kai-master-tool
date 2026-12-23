@@ -287,7 +287,7 @@ internal object ParityFace {
         add(playRun("taps let go", listOf(listOf("tap", "0.0", "false"), listOf("tap", "0.1", "false"), listOf("tap", "0.2", "true")) + taps("0.3", "0.4", "0.5", "0.6") + listOf(listOf("double", "0.7")) + taps("0.8", "0.9", "1.0", "1.1", "1.2")))
         // enough turns at just far enough, again just as soon as it may, and the way it went counted from nothing after an answer
         fun strokes(dx: String, vararg at: String) = at.mapIndexed { i, t -> listOf("stroke", if (i % 2 == 0) dx else "-$dx", t, "false") }
-        add(playRun("just far enough", strokes("15.0", "0.0", "0.0", "0.0", "0.0") + strokes("20.0", "0.5", "0.75", "1.0", "1.2", "1.8", "2.4") + strokes("5.0", "2.5", "2.6", "2.7", "2.8", "2.9", "3.0", "3.1", "3.2")))
+        add(playRun("just far enough", strokes("15.0", "0.0", "0.0", "0.0", "0.0") + strokes("20.0", "0.5", "0.75", "1.0", "1.2", "1.8", "2.4") + strokes("5.0", "2.5", "2.6", "2.7", "2.8", "2.9", "3.0", "3.1", "3.2", "3.5", "3.7", "3.9", "4.1")))
         add(playRun("a stroke at the gap's edge", strokes("40.0", "0.0", "0.1", "0.2", "0.8", "0.9", "1.0")))
         add(playRun("stroked on and on", List(60) { listOf("stroke", if (it % 2 == 0) "25.0" else "-25.0", "${it / 4.0}", "false") }))
     }

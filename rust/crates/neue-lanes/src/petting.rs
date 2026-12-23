@@ -734,7 +734,7 @@ fn counted(m: &Map<String, i32>) -> String {
     format!("{{{}}}", m.0.iter().map(|(k, n)| format!("{k}={n}")).collect::<Vec<_>>().join(", "))
 }
 
-const PARTS: [&str; 10] = [
+const PARTS: [&str; 11] = [
     "Chessy Cat",
     "Dormouse",
     "White Rabbit",
@@ -745,6 +745,7 @@ const PARTS: [&str; 10] = [
     "Underground",
     "<C>",
     "nothing",
+    "Chessy Cap",
 ];
 
 fn kept(text: &str) -> Value {
@@ -810,6 +811,7 @@ pub fn chessy_gifts(input: &Value) -> Value {
             ];
             json!({
                 "UNOWNED": dec(gift_catalog::UNOWNED),
+                "none of nothing": flo(Progress { have: 0, of: 0, per_kind: Vec::new(), received: 0 }.share()),
                 "TIER_WEIGHT": gift_catalog::TIER_WEIGHT.map(dec),
                 "TIER_NAME": gift_catalog::TIER_NAME,
                 "kinds": GiftKind::ENTRIES.map(kind),

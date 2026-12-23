@@ -113,13 +113,13 @@ internal object ParityPetting {
         add(amieRun("played with, then left", 60, listOf(listOf("greet", "0.0"), listOf("played", "20.0", "0.1"), listOf("idle", "26.0"), listOf("played", "26.0", "0.1"), listOf("played", "26.8", "0.1"), listOf("played", "27.5", "0.1"))))
         fun strokes(vararg w: String) = w.map { it.split(" ").let { (x, y, t) -> listOf("stroke", "HEAD", x, y, t) } }
         // just far enough and just soon enough, across as much as down, a hand that stops, and the way it went counted from nothing after an answer
-        add(amieRun("strokes to the edge", 61, strokes("20.0 0.0 0.0", "-20.0 0.0 0.0", "30.0 0.0 0.0", "10.0 0.0 0.1", "-10.0 0.0 0.2", "10.0 0.0 0.3", "-10.0 0.0 0.4", "10.0 0.0 0.9", "-40.0 0.0 1.5", "30.0 0.0 1.6", "-30.0 0.0 1.7", "30.0 0.0 1.8")))
+        add(amieRun("strokes to the edge", 61, strokes("20.0 0.0 0.0", "-20.0 0.0 0.0", "30.0 0.0 0.0", "10.0 0.0 0.1", "-10.0 0.0 0.2", "10.0 0.0 0.3", "-10.0 0.0 0.4", "10.0 0.0 0.9", "-40.0 0.0 1.5", "30.0 0.0 1.6", "-30.0 0.0 1.7", "30.0 0.0 1.8") + List(9) { listOf("stroke", "HEAD", if (it % 2 == 0) "5.0" else "-5.0", "0.0", "${3.0 + it * .5}") }))
         add(amieRun("strokes across and down", 62, strokes("40.0 -40.0 5.0", "40.0 40.0 5.1", "-40.0 40.0 5.2", "-40.0 -40.0 5.3") + strokes("40.0 0.0 9.0", "0.0 0.0 9.1", "40.0 0.0 9.2", "0.0 0.0 9.3", "40.0 0.0 9.4", "-40.0 0.0 9.5", "0.0 0.0 9.6", "-40.0 0.0 9.7", "40.0 0.0 9.8")))
         add(amieRun("a stroke at the gap's edge", 63, strokes("40.0 0.0 0.0", "-40.0 0.0 0.6", "40.0 0.0 1.2", "-40.0 0.0 1.8")))
         for (by in listOf("0.42", "0.41999996", "0.42000002")) add(amieRun("fond of it at $by", 64, listOf(listOf("played", "1.0", by)) + strokes("40.0 0.0 3.0", "-40.0 0.0 3.1", "40.0 0.0 3.2")))
         // after her nap a toy waits its turn; a card shown in the middle of catnip; and each wait to its last moment
-        add(amieRun("waits to the last", 65, listOf(listOf("nip", "0.0"), listOf("admired", gift[0], "true", "5.0"), listOf("idle", "10.5"), listOf("toy", "YARN", "NEAR", "11.0"), listOf("toy", "YARN", "NEAR", "12.9"), listOf("toy", "MOUSE", "MISSED", "15.3"),
-            listOf("admired", gift[1], "false", "20.0"), listOf("admired", gift[1], "false", "30.0"), listOf("snuggled", "36.4"), listOf("snuggled", "42.9"), listOf("snuggled", "49.4"), listOf("rested", "0.005"), listOf("rested", "0.0"), listOf("idle", "58.4"))))
+        add(amieRun("waits to the last", 65, listOf(listOf("nip", "0.0"), listOf("admired", gift[0], "false", "5.0"), listOf("idle", "10.5"), listOf("toy", "YARN", "NEAR", "11.0"), listOf("toy", "YARN", "NEAR", "12.9"), listOf("toy", "MOUSE", "MISSED", "15.3"),
+            listOf("admired", gift[1], "false", "20.0"), listOf("admired", gift[1], "false", "30.0"), listOf("snuggled", "36.4"), listOf("snuggled", "42.9"), listOf("snuggled", "49.4"), listOf("rested", "0.005"), listOf("rested", "0.0"), listOf("idle", "58.4"), listOf("stored", "56.0"), listOf("idle", "80.5"), listOf("toy", "YARN", "NEAR", "81.0"), listOf("toy", "YARN", "NEAR", "90.0"), listOf("hold", "HEAD", "100.0"), listOf("stored", "106.5"), listOf("stored", "113.1"))))
         add(amieRun("a gift again", 66, List(12) { listOf("played", "${it * 1.0}", "0.1") } + listOf(listOf("make", "20.0")) + List(12) { listOf("played", "${30.0 + it}", "0.1") } + listOf(listOf("due", "109.5"), listOf("due", "110.0"), listOf("due", "110.5"))))
         add(amieRun("fond and sulking", 6, List(20) { listOf("played", "${it * 1.0}", "0.1") } + listOf(listOf("due", "20.0")) + List(5) { listOf("tap", "HEAD", "${20.0 + it * .25}") } +
             List(4) { listOf("played", "${22.0 + it}", "0.1") } + listOf(listOf("due", "26.0"), listOf("hold", "HEAD", "27.0"), listOf("due", "27.0"))))
@@ -309,29 +309,36 @@ internal object ParityPetting {
             // the mouse taken from her, gone still, or catnip come over her, as she stalks and leaps
             for (k in 1..11) {
                 val before = listOf(listOf("take", "mouse", "760.0", "700.0"), listOf("drop", "0.0", "0.0"), listOf("wind", if (k % 4 == 3) "0.5" else "4.5")) + still(k * 9)
-                add("a mouse, then ${k * 9}" to before + (if (k % 2 == 0) listOf(listOf("take", "mouse", "500.0", "380.0")) else listOf(listOf("silly", "0.5"))) + still(70) + listOf(listOf("silly", "0.0"), listOf("drop", "0.0", "0.0")) + still(60))
+                add("a mouse, then ${k * 9}" to before + (if (k % 2 == 0) listOf(listOf("take", "mouse", if (k % 4 == 0) "500.0" else "560.0", if (k % 4 == 0) "380.0" else "775.0")) else listOf(listOf("silly", "0.5"))) + still(70) + listOf(listOf("silly", "0.0"), listOf("drop", "0.0", "0.0")) + still(60))
             }
             // the ball under her, beside her, just out of reach, and taken up or let fall over her as she goes for it
             for (x in listOf("500.0", "501.5", "498.5", "560.0", "640.0", "690.0")) add("a ball at $x" to listOf(listOf("take", "yarn", x, "756.0"), listOf("drop", "0.0", "0.0")) + still(70))
             for (k in 1..10) for (high in listOf("756.0", "480.0")) add("a ball up to $high at ${k * 3}" to listOf(listOf("take", "yarn", "590.0", "756.0"), listOf("drop", "0.0", "0.0")) + still(k * 3) + listOf(listOf("take", "yarn", "${520 + k * 14}.0", high)) + (if (k % 3 == 0) emptyList() else listOf(listOf("drop", "0.0", "0.0"))) + still(40))
+            for (k in listOf(14, 16, 17, 18)) for (x in listOf("620.0", "655.0", "690.0", "720.0")) for (y in listOf("756.0", "560.0")) add("a ball at $x and $y as she bites, $k" to listOf(listOf("take", "yarn", "590.0", "756.0"), listOf("drop", "0.0", "0.0")) + still(k) + listOf(listOf("take", "yarn", x, y), listOf("drop", "0.0", "0.0")) + still(14))
+            for (k in listOf(48, 52, 56, 60, 64, 68, 72, 76, 80, 84)) add("the mouse held down as she lands, $k" to listOf(listOf("take", "mouse", "760.0", "700.0"), listOf("drop", "0.0", "0.0"), listOf("wind", "4.5")) + still(k) + listOf(listOf("take", "mouse", "640.0", "775.0")) + still(50))
             // the feather at her mouth for long, on either side, and hung at every height
             for (x in listOf("411.0", "589.0", "440.0")) add("a feather at her mouth from $x" to listOf(listOf("take", "feather", x, "627.0")) + still(560))
             for (y in 300..660 step 40) add("a feather held at $y" to listOf(listOf("take", "feather", "430.0", "$y.0")) + still(100))
             // a ball that stops, and one that still rolls slowly when the mouse has come to rest
             add("a ball that stops" to listOf(listOf("take", "yarn", "955.0", "756.0"), listOf("drop", "-5.0", "0.0")) + still(50))
-            add("a slow ball and a mouse" to listOf(listOf("take", "yarn", "950.0", "756.0"), listOf("drop", "-55.0", "0.0"), listOf("take", "mouse", "100.0", "770.0"), listOf("drop", "0.0", "0.0")) + still(150))
+            add("a slow ball and a mouse" to listOf(listOf("snuggle", "500.0", "300.0"), listOf("take", "yarn", "950.0", "756.0"), listOf("drop", "-55.0", "0.0"), listOf("take", "mouse", "100.0", "770.0"), listOf("drop", "0.0", "0.0")) + still(150))
             // the whole bag poured, and no time passing at all with something in the hand
             add("a bag poured out" to listOf(listOf("take", "catnip", "420.0", "300.0"), listOf("step", "0.0"), listOf("hand", "430.0", "300.0"), listOf("step", "0.0")) + still(200) + listOf(listOf("drop", "0.0", "0.0")) + still(60))
             add("flakes by the wall" to listOf(listOf("pinch", "990.0", "40"), listOf("pinch", "20.0", "20")) + still(150))
             // gifts nobody holds as they come, one caught again as it flies, the box touched, and hands all round one
             add("gifts thrown" to listOf(0, 1, 2, 3, 4).flatMap { listOf(listOf("throw", gift[it])) + still(25) } + still(60))
-            add("a gift caught again" to listOf(listOf("out", gift[1]), listOf("hand", "300.0", "300.0"), listOf("step", "0.0"), listOf("hand", "340.0", "300.0")) + still(3) + listOf(listOf("drop", "600.0", "-300.0")) + still(4) + (0..6).map { listOf("press", "${330 + it * 12}.0", "${270 + it * 8}.0") } + listOf(listOf("hand", "500.0", "300.0")) + still(12))
+            add("a gift caught again" to listOf(listOf("out", gift[1]), listOf("hand", "300.0", "300.0"), listOf("step", "0.0"), listOf("hand", "340.0", "300.0")) + still(3) + listOf(listOf("step", "0.0")) + listOf(listOf("drop", "600.0", "-300.0")) + still(4) + (0..6).map { listOf("press", "${330 + it * 12}.0", "${270 + it * 8}.0") } + listOf(listOf("hand", "500.0", "300.0")) + still(12))
             add("a box touched" to listOf(listOf("make", "500.0")) + still(100) + listOf(listOf("press", "500.0", "740.0"), listOf("press", "500.0", "300.0"), listOf("open", gift[0])) + still(90))
             add("hands round a gift" to listOf(listOf("out", gift[1]), listOf("hand", "500.0", "400.0"), listOf("drop", "0.0", "0.0")) + listOf(0 to 0, 90 to 0, -90 to 0, 0 to 90, 0 to -90, 200 to 0, 200 to 200, 0 to 200, 0 to -200).map { (x, y) -> listOf("press", "${500 + x}.0", "${400 + y}.0") } + still(5))
         }.mapIndexed { i, (name, todo) -> visit(name, rooms[0], 100 + i, "1.0", chest + todo) }
         // in a wide room, the feather swept off as she comes for it
-        val swept = visit("a feather swept off", rooms[2], 14, "1.0", listOf(listOf("take", "feather", "1500.0", "1000.0")) + still(40) + listOf(listOf("hand", "2350.0", "900.0")) + still(120))
-        return small + swept + listOf(visit("a hand as she rolls", rooms[0], 11, "1.0", rolled), visit("a fourth gift", rooms[0], 12, "1.0", held), visit("one gift before another", rooms[0], 13, "1.0", over))
+        val swept = visit("a feather swept off", rooms[2], 14, "1.0", listOf(listOf("take", "feather", "1500.0", "1000.0")) + still(25) + listOf(listOf("hand", "2390.0", "900.0")) + still(120))
+        // a denser room: what is so many of its units, and not so many pixels
+        val dense = listOf(
+            "silly in a dense room" to chest + listOf(listOf("silly", "3.0")) + still(260), "a ball that stops in a dense room" to listOf(listOf("take", "yarn", "2330.0", "1234.0"), listOf("drop", "-4.0", "0.0")) + still(30),
+            "a ball under her in a dense room" to listOf(listOf("take", "yarn", "1177.5", "1234.0"), listOf("drop", "0.0", "0.0")) + still(60), "a slow ball in a dense room" to listOf(listOf("snuggle", "1175.0", "300.0"), listOf("take", "yarn", "2200.0", "1234.0"), listOf("drop", "-75.0", "0.0"), listOf("take", "mouse", "100.0", "1260.0"), listOf("drop", "0.0", "0.0")) + still(100),
+        ).mapIndexed { i, (name, todo) -> visit(name, rooms[2], 40 + i, "1.0", todo) }
+        return small + dense + swept + listOf(visit("a hand as she rolls", rooms[0], 11, "1.0", rolled), visit("a fourth gift", rooms[0], 12, "1.0", held), visit("one gift before another", rooms[0], 13, "1.0", over))
     }
 
     /** A visit of ten seconds and more: a spell with each toy, a hand that moves as one does, frames as they come. */
@@ -452,7 +459,7 @@ internal object ParityPetting {
 
     private fun gifts(): List<ParityCase> = buildList {
         add(case("its numbers", "constants", expect = GiftCatalog.run {
-            said("UNOWNED" to UNOWNED, "TIER_WEIGHT" to words(TIER_WEIGHT), "TIER_NAME" to words(TIER_NAME), "kinds" to words(GiftKind.entries.map { "$it|${it.title}|${KIND_WEIGHT[it]}|${GiftMeshes.size(it)}" }), "all" to words(GiftCatalog().all.map(::item)), "byId" to words((gift + "").map { GiftCatalog().byId(it)?.id }))
+            said("UNOWNED" to UNOWNED, "none of nothing" to GiftCollection.Progress(0, 0, emptyMap(), 0).share, "TIER_WEIGHT" to words(TIER_WEIGHT), "TIER_NAME" to words(TIER_NAME), "kinds" to words(GiftKind.entries.map { "$it|${it.title}|${KIND_WEIGHT[it]}|${GiftMeshes.size(it)}" }), "all" to words(GiftCatalog().all.map(::item)), "byId" to words((gift + "").map { GiftCatalog().byId(it)?.id }))
         }))
         // cards by archetype, by name, twice, with a kind that says its race already; a part of a name is asked by its place in the port's own list
         val pool = listOf(
@@ -461,7 +468,7 @@ internal object ParityPetting {
         )
         fun poolOf(xs: List<List<String>>) = xs.map { (id, name, arch, race, type) -> card(id.toInt(), name, arch.takeIf { it != "-" }, race.takeIf { it != "-" }, type) }
         add(case("cards from a pool", "cards", "pool" to steps(pool), expect = said("cards" to words(GiftCatalog.cards(poolOf(pool)).map(::item)), "all" to words(GiftCatalog(GiftCatalog.cards(poolOf(pool))).all.map { it.id }))))
-        val parts = listOf("Chessy Cat", "Dormouse", "White Rabbit", "March Hare", "White Binder", "Red Ransom", "Hearts Crypter", "Underground", "<C>", "nothing")
+        val parts = listOf("Chessy Cat", "Dormouse", "White Rabbit", "March Hare", "White Binder", "Red Ransom", "Hearts Crypter", "Underground", "<C>", "nothing", "Chessy Cap")
         val asked = parts.indices.flatMap { p -> (0..3).map { listOf("$p", "$it") } }
         add(case("what she says of a card", "line", "asked" to steps(asked), expect = words(asked.map { (p, k) -> held(GiftCatalog.cardLine("A pale ${parts[p.toInt()]} of tests", k.toInt())) + " " + GiftCatalog.cardItem(1, "A pale ${parts[p.toInt()]}", "Spell", null, k.toInt()).weight })))
         for (run in 1..6) {
