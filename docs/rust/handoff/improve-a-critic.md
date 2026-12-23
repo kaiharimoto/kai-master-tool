@@ -182,5 +182,8 @@ again), 31 planted, 17 got through, five of them asked for as tests. **Anthropic
 
 **48** on `8e496fb2d`: round one sent. A lost last answer followed by a newer page is taken for a stranger's; a yes is held by name and not by hash.
 
+**Since then, held up**: R6.7b's first session at `eb24e17c1` (the conversation, Anthropic's wire, the web reading it owed); B81 and B531 on hunt/platform; the 720 dp of B525 and B621
+after its whole `:neue` run; 48 on `4f94dce32`. The lead knows. **Open**: B624's two Kotlin mends and two Rust tests, the log's mend, two tests of the command-line apps.
+
 **Next, in the lead's order**: what comes back on the above, then R6.7c on `rust-work/r67c` when it reports; 5 of pair A when it is merged with `hunt/ai`; R6.7b's owed web items.
 The disk here fills: delete `rust/target/debug/incremental` of the worktrees, and build with `CARGO_INCREMENTAL=0`.
