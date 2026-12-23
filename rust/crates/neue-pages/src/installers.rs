@@ -3,7 +3,7 @@
 //! everything it holds are as they were.
 
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use neue_core::update::download::{self, Fault, Next, Seen, Wanted};
@@ -84,13 +84,16 @@ pub fn take(
         if from == 0 {
             have = Seen::default();
         }
-        let mut file = File::options().create(true).append(true).open(&part).map_err(disk)?;
+        // Not opened to append: Windows lets such a file grow, and refuses to have its end set.
+        let mut file = File::options().create(true).write(true).truncate(false).open(&part).map_err(disk)?;
         file.set_len(from).map_err(disk)?;
+        file.seek(SeekFrom::End(0)).map_err(disk)?;
         on_bytes(from);
         let fetched = fetch(&wanted.url, from, &mut |at, piece| {
             if at == 0 && have.length() > 0 {
                 // The server sends the whole of it again.
                 file.set_len(0).map_err(disk)?;
+                file.rewind().map_err(disk)?;
                 have = Seen::default();
             }
             if have.length() + piece.len() as u64 > wanted.size {
