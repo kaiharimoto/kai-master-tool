@@ -299,7 +299,7 @@ internal object ParityDuelText {
         fun <X> pick(list: List<X>) = list[r.below(list.size)]
         fun card(): String = pick(listOf("", "", "o")) + pick(listOf("h", "m", "s", "e", "gy", "ban", "ex", "dk")) + (1 + r.below(6))
         fun place(): String = pick(listOf("m1", "m3", "s2", "e1", "e2", "fz", "gy", "hand", "ban", "deck", "bottom", "ex", "om2", "os4", "ofz"))
-        return pick(listOf("s", "a", "e", "ss", "g", "b", "h", "x", "f", "p", "t", "o", "u", "d", "?", "read", "move", "target", "attach", "to")).let { v -> pick(listOf("$v ${card()}", "$v ${card()} ${place()}", "${card()} to ${place()}", "$v ${card()} ${card()}", "$v ${card()}; $v ${card()}", "mill 1; $v ${card()}")) }
+        return pick(listOf("s", "a", "e", "ss", "g", "b", "h", "x", "f", "p", "t", "o", "u", "d", "?", "read", "move", "target", "attach", "to")).let { v -> pick(listOf("$v ${card()}", "$v ${card()} ${place()}", "${card()} to ${place()}", "$v ${card()} ${card()}", "$v ${card()}; $v ${card()}", "mill 1; $v ${card()}", "${pick(listOf("mill 2", "excavate 1", "look 2", "draw", "dk1 to gy"))}; $v ${pick(listOf(card(), "ash", "battle", "light", "m", "bloom to hand"))}")) }
     }
 
     private fun stirredAsk(op: String, ask: (ParityTables.Table, Int, String, DuelState) -> JsonElement): List<ParityCase> =
