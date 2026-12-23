@@ -20,7 +20,8 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **Joined** with `usability/first-deck` at 7c5776dd (Duel in the phone's tabs) and the lead's branch at 32886761.
 - **One opponent has held up** (pair B's `improve/one-opponent`, 6d637c5d): a ninth stranger on the desktop, a tenth on a phone from an
   empty library, eight of eight. Its guide is `docs/help/siding.md`; it describes that branch, so it goes in with it. A newcomer
-  has followed it and could do it; its sentences are mended, and three faults of the page are with pair B. Its pictures are drawn by a copy of that branch's `examples/one_opponent.rs`, all cards made up.
+  has followed it and could do it; its sentences are mended, and the three faults of the page they met are mended at pair B's
+  898b77b2, which the guide now describes. Its pictures are drawn by a copy of that branch's `examples/one_opponent.rs`, all cards made up.
 - **Meant to differ from Kotlin:** the last section of `docs/usability/phone.md`.
 - **The soft keyboard** (Android), read in the code and mended; **no emulator or phone has shown it yet** (`walk.sh` step 8b does):
   - A page's own field was taken for the Builder's search, so the keyboard's Enter did nothing on Prep, Siding, Format, Shootout, Settings

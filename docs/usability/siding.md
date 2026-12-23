@@ -41,7 +41,8 @@ called the drill "the best part of the program". It is the best of the preparing
 ## A newcomer with the guide
 
 One player followed [the guide](../help/siding.md) with nothing else, on pair B's newest: all four steps on the first try, and each claim
-tried. **It can be done with the guide alone.** The guide's sentences are mended. Three faults of the page went to pair B:
+tried. **It can be done with the guide alone.** The guide's sentences are mended. Three faults of the page went to pair B,
+who mended them at 898b77b2 with tests; no stranger has met the mends, and I have not tried them by hand:
 
 - After another deck was chosen beside "Siding as", opening one's own deck from Decks still showed the other on Siding. Someone could
   plan for the wrong deck and not notice.
