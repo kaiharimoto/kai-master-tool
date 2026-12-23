@@ -1,0 +1,542 @@
+//! What the hands do to Ai's panel: a press on something of its own, a key and words while one of its fields has them, the
+//! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
+
+use neue_core::ai::chat::Role;
+use neue_core::ai::proposals::proposals::DECLINED;
+use neue_core::ai::queued::Queued;
+use neue_core::model::card::CardId;
+
+use super::answer::CARD;
+use super::context::Context;
+use super::directory::{self, Scope, Shown};
+use super::panel;
+use super::quick::Quick;
+use super::rows::Entry;
+use super::run::{Answer, Asked};
+use super::state::{AiState, Place, Writing};
+use super::talk;
+use crate::shell::{App, Drawn, Field};
+
+/// What everything of the panel's to press begins with.
+pub const OWN: &str = "ai:";
+/// The badge in the window's bar, which opens the panel and puts it away.
+pub const BADGE: &str = "ai:badge";
+/// How far one press of the panel's edge may take it is the settings' own to hold (`AiPrefs.sanitised`).
+pub const EDGE: &str = panel::EDGE;
+
+/// Whether Ai is wanted at all: off, nothing of it is left on any page.
+pub fn enabled(app: &App) -> bool {
+    app.settings().ai.enabled
+}
+
+/// Whether the panel is open: with a connection, since without one there is nothing to say it to.
+pub fn open(app: &App) -> bool {
+    let ai = &app.settings().ai;
+    ai.enabled && ai.panel_open && ai.connection().is_some()
+}
+
+/// The panel opened or put away (`setOpen`).
+pub fn set_open(app: &mut App, wanted: bool) {
+    if !enabled(app) {
+        return;
+    }
+    if wanted && app.settings().ai.connection().is_none() {
+        app.missing("Setting up a connection to Ai");
+        return;
+    }
+    app.update_settings(|s| s.ai.panel_open = wanted);
+    app.with(|ai: &mut AiState, _| {
+        ai.groups_shown = false;
+        ai.writing = wanted.then_some(Writing::Box);
+        ai.come_back();
+    });
+}
+
+/// Whether Back and Esc have something of the panel's to go back from: what is behind More, and on a phone the panel.
+pub fn goes_back(app: &App) -> bool {
+    open(app) && (app.builder.form.phone() || app.held::<AiState>().is_some_and(|ai| ai.history_open))
+}
+
+/// Goes back from it. Whether there was anything.
+pub fn back(app: &mut App) -> bool {
+    if !goes_back(app) {
+        return false;
+    }
+    let gone = app.with(|ai: &mut AiState, _| {
+        let there = ai.history_open || ai.groups_shown;
+        if ai.history_open {
+            ai.back();
+        }
+        ai.groups_shown = false;
+        there
+    });
+    if !gone {
+        set_open(app, false);
+    }
+    true
+}
+
+/// A conversation begun afresh, in the panel.
+pub fn new_chat(app: &mut App) {
+    set_open(app, true);
+    if open(app) {
+        app.with(|ai: &mut AiState, _| ai.new_chat());
+    }
+}
+
+/// What fills the model's window, opened.
+pub fn open_context(app: &mut App) {
+    app.open_dialog(Context::default());
+}
+
+/// Ai's tools and the conversations kept, in the panel (`openDirectory`).
+pub fn open_more(app: &mut App) {
+    app.with(|ai: &mut AiState, app| {
+        ai.groups_shown = false;
+        ai.directory = directory::Directory::default();
+        ai.history_open = true;
+        app.scrolls.remove(directory::LIST);
+        // A finger's keyboard stays down until the search is pressed.
+        ai.writing = (!app.builder.form.touch()).then_some(Writing::Find);
+        look(ai, app);
+    });
+}
+
+/// Ai's quick settings, opened.
+pub fn open_settings(app: &mut App) {
+    let settings = Quick::new(app);
+    app.open_dialog(settings);
+}
+
+/// `Ctrl I`, the badge and the palette's row (`toggle`).
+pub fn toggle(app: &mut App) {
+    let open = open(app);
+    set_open(app, !open);
+}
+
+/// What the panel's field that has the keys says; none while none of them has.
+pub fn field(app: &App) -> Option<&str> {
+    if !open(app) {
+        return None;
+    }
+    let ai = app.held::<AiState>()?;
+    Some(ai.field()?.text())
+}
+
+impl AiState {
+    pub(super) fn field(&self) -> Option<&Field> {
+        Some(match self.writing? {
+            Writing::Box => &self.draft,
+            Writing::Name => &self.naming,
+            Writing::Find => &self.directory.find,
+            Writing::Own => &self.asks.as_ref()?.own,
+        })
+    }
+
+    fn field_mut(&mut self) -> Option<&mut Field> {
+        Some(match self.writing? {
+            Writing::Box => &mut self.draft,
+            Writing::Name => &mut self.naming,
+            Writing::Find => &mut self.directory.find,
+            Writing::Own => &mut self.asks.as_mut()?.own,
+        })
+    }
+}
+
+/// The panel's edge dragged `dp` to the left, which widens it (`PanelEdge`).
+pub fn widen(app: &mut App, dp: f32) {
+    if dp != 0.0 {
+        app.update_settings(|s| s.ai.panel_width += dp * s.scale);
+    }
+}
+
+/// What the pointer is on, for what of the panel's says so by its words. Whether any of it is drawn otherwise.
+pub fn pointed(app: &mut App, name: Option<&str>) -> bool {
+    let Some(was) = app.held::<AiState>().map(|ai| ai.over.as_deref()) else { return false };
+    let now = name.filter(|name| name.starts_with(OWN));
+    if was == now {
+        return false;
+    }
+    let (told, now) = (loud(was) || loud(now), now.map(str::to_string));
+    app.with(|ai: &mut AiState, _| ai.over = now);
+    told
+}
+
+/// Whether what is called `name` is drawn louder under the pointer.
+fn loud(name: Option<&str>) -> bool {
+    name.is_some_and(|name| name == panel::MODEL || name == panel::CONTEXT || name.starts_with(talk::CHIP))
+}
+
+/// After the window is laid out: a reader who let go at the conversation's end is followed on from it.
+pub fn settle(app: &mut App) {
+    if app.held::<AiState>().is_some() {
+        app.with(|ai: &mut AiState, _| ai.settled());
+    }
+}
+
+/// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
+pub fn hear(app: &mut App) -> bool {
+    app.held::<AiState>().is_some() && AiState::hear(app)
+}
+
+/// The keys let go of the panel's field, the name kept if it was being written.
+pub fn lets_go(app: &mut App) -> bool {
+    if app.held::<AiState>().is_none() {
+        return false;
+    }
+    let writing = app.with(|ai: &mut AiState, _| ai.writing.take().map(|of| (of, ai.naming.text().to_string())));
+    if let Some((Writing::Name, name)) = &writing {
+        rename(app, name);
+    }
+    writing.is_some()
+}
+
+fn rename(app: &mut App, name: &str) {
+    let name = neue_core::kotlin::trim(name).to_string();
+    if !name.is_empty() {
+        app.update_settings(|s| s.ai.name = name);
+    }
+}
+
+/// Words typed in the panel's field. Whether they were.
+pub fn typed(app: &mut App, words: &str) -> bool {
+    if field(app).is_none() {
+        return false;
+    }
+    let took = app.with(|ai: &mut AiState, _| ai.field_mut().is_some_and(|field| field.typed(words)));
+    if took {
+        written(app);
+    }
+    took
+}
+
+/// The whole of the panel's field as an input method holds it.
+pub fn said(app: &mut App, words: &str) -> bool {
+    let took = app.with(|ai: &mut AiState, _| {
+        let Some(field) = ai.field_mut().filter(|field| field.text() != words) else { return false };
+        *field = Field::new(words);
+        true
+    });
+    if took {
+        written(app);
+    }
+    took
+}
+
+/// After a field of the panel's changed: the conversations are looked through again as their search does.
+fn written(app: &mut App) {
+    app.with(|ai: &mut AiState, app| {
+        if ai.writing == Some(Writing::Find) {
+            ai.directory.at = None;
+            look(ai, app);
+        }
+    });
+}
+
+fn look(ai: &mut AiState, app: &App) {
+    let on = ai.session().cloned();
+    ai.directory.look(app, on.as_ref());
+}
+
+/// A key pressed while a field of the panel's has the keys. Whether it was the field's.
+pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> bool {
+    if ctrl || alt {
+        return false;
+    }
+    let Some(writing) = app.with(|ai: &mut AiState, _| ai.writing) else { return false };
+    match (writing, key) {
+        (Writing::Box, "enter") if shift => {
+            app.with(|ai: &mut AiState, _| ai.draft.broken());
+        }
+        (Writing::Box, "enter") => AiState::submit(app),
+        (Writing::Box, "escape") if app.held::<AiState>().is_some_and(AiState::running) => {
+            app.with(|ai: &mut AiState, _| ai.stop());
+        }
+        (Writing::Own, "enter") => answer(app),
+        (Writing::Name, "escape") => {
+            app.with(|ai: &mut AiState, _| ai.writing = None);
+        }
+        (Writing::Find, "enter") => {
+            let at = app.with(|ai: &mut AiState, _| ai.directory.at.unwrap_or(0));
+            choose_row(app, at);
+        }
+        (Writing::Find, "down" | "up") => {
+            app.with(|ai: &mut AiState, app| {
+                let last = ai.directory.rows(app, ai).len().saturating_sub(1);
+                let at = ai.directory.at;
+                let to = if key == "down" { at.map_or(0, |at| (at + 1).min(last)) } else { at.unwrap_or(0).max(1) - 1 };
+                ai.directory.at = Some(to);
+            });
+        }
+        (Writing::Name, "enter") | (_, "escape") => {
+            lets_go(app);
+        }
+        (_, key) => {
+            let took = app.with(|ai: &mut AiState, _| {
+                let field = ai.field_mut()?;
+                let was = field.text().to_string();
+                Some((field.key(key), field.text() != was))
+            });
+            if let Some((_, true)) = took {
+                written(app);
+            }
+            return took.is_some_and(|(took, _)| took);
+        }
+    }
+    true
+}
+
+/// What was chosen and typed in answer to a question, given (`Answer`).
+fn answer(app: &mut App) {
+    app.with(|ai: &mut AiState, _| {
+        let Some(ask) = &ai.asks else { return };
+        let own = neue_core::kotlin::trim(ask.own.text());
+        let all: Vec<&str> = ask.picked.iter().map(String::as_str).chain([own]).filter(|w| !w.is_empty()).collect();
+        if !all.is_empty() {
+            let said = all.join("; ");
+            ai.answer(Answer::Said(said));
+        }
+    });
+}
+
+fn choose_option(app: &mut App, at: usize) {
+    app.with(|ai: &mut AiState, _| {
+        let Some(ask) = &mut ai.asks else { return };
+        let Asked::Question { options, multiple, .. } = &ask.what else { return };
+        let Some(option) = options.get(at).cloned() else { return };
+        if !*multiple {
+            ai.answer(Answer::Said(option));
+        } else if let Some(chosen) = ask.picked.iter().position(|of| *of == option) {
+            ask.picked.remove(chosen);
+        } else {
+            ask.picked.push(option);
+        }
+    });
+}
+
+/// A press on something of the panel's, by its name.
+pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
+    // A press anywhere else keeps the name that was being written.
+    if name != panel::NAME && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Name)) {
+        lets_go(app);
+    }
+    let number = |lead: &str| name.strip_prefix(lead).and_then(|at| at.parse::<usize>().ok());
+    if let Some(at) = number(talk::OPTION) {
+        choose_option(app, at);
+    } else if let Some(at) = number(talk::IDEA) {
+        let idea = talk::ideas(app).get(at).copied().unwrap_or_default();
+        app.with(|ai: &mut AiState, _| {
+            ai.draft = Field::new(idea);
+            ai.writing = Some(Writing::Box);
+        });
+    } else if let Some(at) = number(talk::OPENS) {
+        app.with(|ai: &mut AiState, _| {
+            if !ai.opened.remove(&at) {
+                ai.opened.insert(at);
+            }
+        });
+    } else if let Some(at) = name.strip_prefix(talk::THOUGHT) {
+        fold(app, at);
+    } else if let Some(id) = name.strip_prefix(CARD).or_else(|| name.strip_prefix(talk::CHIP)) {
+        if let Some(id) = id.parse().ok().map(CardId).filter(|id| app.builder.cards.by_id(*id).is_some()) {
+            app.desk.viewing = Some(id);
+        }
+    } else if let Some(id) = number(panel::EDIT) {
+        app.with(|ai: &mut AiState, _| ai.edit_queued(id as u64));
+    } else if let Some(id) = number(panel::REMOVE) {
+        app.with(|ai: &mut AiState, _| ai.queue.off(id as u64));
+    } else if let Some(at) = number(directory::SCOPE) {
+        app.with(|ai: &mut AiState, _| {
+            ai.directory.scope = [Scope::All, Scope::Tools, Scope::Conversations][at.min(2)];
+            ai.directory.at = None;
+        });
+    } else if let Some(at) = number(directory::ROW) {
+        app.with(|ai: &mut AiState, _| ai.directory.at = Some(at));
+        choose_row(app, at);
+    } else if let Some(at) = number(talk::DECLINE) {
+        decline(app, at);
+    } else if name.starts_with(talk::APPLY) {
+        app.missing("Applying a change Ai proposes");
+    } else {
+        press(app, drawn, name);
+    }
+}
+
+/// A thought opened or folded, and left so by how it begins.
+fn fold(app: &mut App, at: &str) {
+    app.with(|ai: &mut AiState, app| {
+        let live = at == "live";
+        let text = match at.parse::<usize>().ok().and_then(|at| ai.rows().get(at)) {
+            Some(Entry::Thought(text)) => text.clone(),
+            _ if live => ai.live.reasoning.clone(),
+            _ => return,
+        };
+        let open = talk::unfolded(ai, app, &text, live);
+        ai.thoughts.insert(talk::thought_key(&text), !open);
+    });
+}
+
+fn decline(app: &mut App, at: usize) {
+    app.with(|ai: &mut AiState, _| ai.decided(at, DECLINED));
+}
+
+fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
+    match name {
+        BADGE => toggle(app),
+        panel::BOX => write_in(app, Writing::Box),
+        talk::OWN => write_in(app, Writing::Own),
+        directory::FIND => write_in(app, Writing::Find),
+        panel::NAME => {
+            let name = app.settings().ai.name.clone();
+            app.with(|ai: &mut AiState, _| {
+                if ai.writing != Some(Writing::Name) {
+                    ai.naming = Field::new(name);
+                    ai.writing = Some(Writing::Name);
+                }
+            });
+        }
+        panel::SEND | panel::QUEUE => AiState::submit(app),
+        panel::MODEL => open_settings(app),
+        panel::CONTEXT => open_context(app),
+        panel::STOP => app.with(|ai: &mut AiState, _| ai.stop()),
+        talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
+        talk::NO => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(false))),
+        talk::ANSWER => answer(app),
+        panel::CHAT | panel::GROUPS => {
+            app.with(|ai: &mut AiState, _| {
+                ai.groups_shown = name == panel::GROUPS;
+                ai.come_back();
+                ai.writing = None;
+            });
+        }
+        panel::MORE => open_more(app),
+        directory::BACK => app.with(|ai: &mut AiState, _| ai.back()),
+        directory::CLEAR => {
+            app.with(|ai: &mut AiState, _| ai.directory.find = Field::default());
+            app.with(|ai: &mut AiState, app| look(ai, app));
+        }
+        directory::DELETE => app.with(|ai: &mut AiState, _| ai.directory.confirming = true),
+        directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
+        directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
+        directory::REALLY => app.with(delete),
+        _ => {
+            if let Some(what) = elsewhere(name) {
+                app.missing(what);
+            }
+        }
+    }
+}
+
+fn delete(ai: &mut AiState, app: &mut App) {
+    let Some((id, _)) = ai.directory.preview.take() else { return };
+    ai.directory.confirming = false;
+    if app.folder.as_ref().is_some_and(|root| !directory::delete(root, &id)) {
+        app.note("The conversation could not be deleted.");
+        return;
+    }
+    if ai.session().is_some_and(|s| s.id == id) {
+        ai.show(None);
+    }
+    look(ai, app);
+}
+
+/// What of the panel's is another part's, and not here yet.
+fn elsewhere(name: &str) -> Option<&'static str> {
+    Some(match name {
+        panel::CREW => "A swarm",
+        panel::SEMINAR => "Recording a seminar",
+        panel::FINISH | panel::TEACH => "Fine Tuning",
+        panel::READ => "Reading a guide as it is written",
+        panel::ABOUT => "Learn About You",
+        panel::PICTURE | panel::PHOTO => "Showing Ai a picture",
+        panel::SPEAK => "Speaking to Ai",
+        panel::TALK => "Talk mode",
+        talk::DEMO => "Ai's show of what it can do",
+        talk::FIX => "Setting up a connection",
+        _ => return None,
+    })
+}
+
+fn write_in(app: &mut App, field: Writing) {
+    app.with(|ai: &mut AiState, _| ai.writing = Some(field));
+}
+
+/// A row of what is behind More chosen: a tool of the panel's, or a conversation read before it is opened.
+fn choose_row(app: &mut App, at: usize) {
+    let row = app.with(|ai: &mut AiState, app| {
+        let rows = ai.directory.rows(app, ai);
+        rows.into_iter().nth(at)
+    });
+    match row {
+        Some(Shown::Conversation(s)) => app.with(|ai: &mut AiState, app| {
+            let on = ai.session().cloned();
+            ai.directory.read(app, on.as_ref(), &s.id);
+            ai.writing = None;
+            app.scrolls.remove(directory::READING);
+        }),
+        Some(Shown::Tool(tool)) if !tool.off => match tool.name.as_str() {
+            "New conversation" => app.with(|ai: &mut AiState, _| ai.new_chat()),
+            "Close" => {
+                app.with(|ai: &mut AiState, _| ai.history_open = false);
+                set_open(app, false);
+            }
+            "Model settings" => open_settings(app),
+            "Context" => open_context(app),
+            _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
+        },
+        _ => {}
+    }
+}
+
+impl AiState {
+    /// Back from what is behind More: from a conversation to the rows, and from them to the conversation on screen.
+    pub(super) fn back(&mut self) {
+        if self.directory.preview.take().is_none() {
+            self.come_back();
+            self.history_open = false;
+            self.writing = Some(Writing::Box);
+        }
+    }
+
+    /// The conversation being read put on screen, to be carried on.
+    fn open_previewed(&mut self) {
+        if self.running() {
+            return;
+        }
+        let Some((_, Some(session))) = self.directory.preview.take() else { return };
+        self.problem = None;
+        self.show(Some(*session));
+        self.come_back();
+        self.history_open = false;
+    }
+
+    /// The panel's conversation moved by `pixels` with a hand on it (`ChatFollow`): it is left where it is let go.
+    pub fn scrolled(&mut self, pixels: f32) -> bool {
+        let Some(Place::Row(row, into)) = self.place.get() else { return false };
+        let by = pixels.round() as i32;
+        if by == 0 || (by > 0 && self.at_end.get()) {
+            return false;
+        }
+        self.scrolled_by_hand(false);
+        self.place.set(Some(Place::Row(row, into + by)));
+        true
+    }
+
+    /// After it is drawn: a reader let go of at its end is followed on from there.
+    pub fn settled(&mut self) {
+        if self.at_end.get() {
+            self.scrolled_by_hand(true);
+        }
+    }
+
+    /// Something for the box said to the run as the person's, for a test of the queue.
+    pub fn waiting(&self) -> Vec<Queued> {
+        self.queue.waiting().into_iter().map(|m| Queued { text: m.text }).collect()
+    }
+}
+
+/// Whether any turn of the conversation on screen is an answer's.
+pub fn answered(app: &App) -> bool {
+    let session = app.held::<AiState>().and_then(AiState::session);
+    session.is_some_and(|s| s.turns.iter().any(|turn| turn.role == Role::Assistant))
+}

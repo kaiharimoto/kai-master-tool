@@ -7,6 +7,7 @@ use neue_core::input::cursor_target::CursorTarget;
 use neue_core::input::desk_touch;
 use neue_core::input::two_finger;
 use neue_core::layout::edge_reveal::{self, Bars, Revealed, Strips};
+use neue_kit::layout::Placed;
 use neue_kit::tokens::tokens;
 
 use super::app::App;
@@ -17,6 +18,7 @@ use super::{
     After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette,
     turn,
 };
+use crate::ai::{self, AiState, hands};
 use crate::builder::IMMERSIVE_TOP;
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
@@ -52,6 +54,8 @@ pub(super) struct Hands {
     lead: Option<Lead>,
     /// The part of a dialog that is held ([`super::GRIP`]), by its name, until every hand has let go.
     grip: Option<String>,
+    /// Ai's panel held by its edge: how far across the hand was last.
+    edge: Option<f32>,
     /// What was last chosen, for a window's log.
     chose: Option<String>,
     /// Pixels a dp, as the window was last drawn.
@@ -125,11 +129,17 @@ impl Shell {
             outcome.with(self.grip(app, drawn, |to| Grip::Moved(0, to(at))));
             return outcome;
         }
+        if let Some(from) = self.hands.edge {
+            self.hands.edge = Some(at.0);
+            hands::widen(app, (from - at.0) / drawn.density);
+            return Outcome::done();
+        }
         if self.hands.down.is_some() {
             outcome.handled = true;
             return outcome;
         }
         outcome.redraw |= self.point(app, drawn);
+        outcome.redraw |= hands::pointed(app, drawn.placed.pressed(at.0, at.1).map(|(press, _)| press.name.as_str()));
         let over = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         if let Some(row) = over.and_then(|press| press.name.strip_prefix(palette::ROW)?.parse::<usize>().ok())
             && let Some(open) = &mut app.palette
@@ -252,6 +262,8 @@ impl Shell {
         } else if button == Button::Primary && press.name.starts_with(GRIP) {
             self.hands.grip = Some(press.name.clone());
             outcome.with(self.grip(app, drawn, |to| Grip::Down(0, to(at))));
+        } else if button == Button::Primary && press.name == hands::EDGE {
+            self.hands.edge = Some(at.0);
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
         }
@@ -284,6 +296,9 @@ impl Shell {
         self.hands.pointer = Some(at);
         if std::mem::take(&mut self.hands.page) {
             return self.shown_mut().input(app, drawn, Input::Released(at.0, at.1, button), time);
+        }
+        if button == Button::Primary && self.hands.edge.take().is_some() {
+            return Outcome::taken();
         }
         if button == Button::Primary && self.hands.grip.is_some() {
             let outcome = self.grip(app, drawn, |_| Grip::Up(0));
@@ -362,6 +377,16 @@ impl Shell {
         let at = (finger.x, finger.y);
         let slop = SLOP_DP * drawn.density;
         let mut outcome = Outcome::default();
+        if let Some(from) = self.hands.edge {
+            self.hands.edge = (finger.phase == FingerPhase::Moved).then_some(at.0);
+            hands::widen(app, (from - at.0) / drawn.density);
+            return Outcome::done();
+        }
+        let grips = |placed: &Placed| placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.name == hands::EDGE);
+        if finger.phase == FingerPhase::Down && self.hands.on.is_empty() && grips(drawn.placed) {
+            self.hands.edge = Some(at.0);
+            return Outcome::taken();
+        }
         if let Some(outcome) = self.gripping(app, drawn, finger) {
             return outcome;
         }
@@ -667,7 +692,17 @@ impl Shell {
             name if app.dialog_open() && !clear_of_veil(drawn, name) => {
                 app.with_dialog(|dialog, app| (dialog.chose_at(app, drawn, name), ()));
             }
-            name => return self.shown_mut().chose(app, drawn, name),
+            name if name.starts_with(hands::OWN) => {
+                self.shown_mut().unwind(app, Unwind::Focus);
+                hands::chose(app, drawn, name);
+            }
+            name if app.desk.viewing.is_some() && self.on != PageId::Builder => {
+                viewer::chose(app, drawn, name);
+            }
+            name => {
+                hands::lets_go(app);
+                return self.shown_mut().chose(app, drawn, name);
+            }
         }
         Outcome::done()
     }
@@ -724,6 +759,9 @@ fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
 
 /// The box called `list` scrolled `pixels` down, held to its ends. Whether it moved.
 fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) -> bool {
+    if list == ai::SCROLL {
+        return app.with(|ai: &mut AiState, _| ai.scrolled(pixels));
+    }
     let Some((_, most)) = drawn.placed.scroll(list) else { return false };
     if !pixels.is_finite() || pixels == 0.0 {
         return false;

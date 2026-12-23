@@ -282,3 +282,51 @@ fn a_card_going_out_is_fainter_and_an_empty_zone_stands_where_a_card_would() {
     assert!(left[3] <= monster[1] && monster[3] <= field[1] && field[0] < monster[0]);
     assert_eq!(presses(&placed).len(), 3);
 }
+
+/// The words the studio reads in the panel of the picture `name`, from the first of an answer's blocks to the last, and
+/// where each stands from the answer's own corner.
+fn studios(name: &str, (left, top): (f32, f32), last: &str) -> Vec<(String, [i64; 4])> {
+    let file = common::folder().join(format!("../ai/{name}.semantics.jsonl"));
+    let whole = |v: f64| (v * 10.0).round() as i64;
+    let mut out = Vec::new();
+    for line in std::fs::read_to_string(file).expect("the studio's words").lines() {
+        let node: serde_json::Value = serde_json::from_str(line).expect("a node");
+        let at: Vec<f64> =
+            node["bounds"].as_array().expect("bounds").iter().filter_map(serde_json::Value::as_f64).collect();
+        let Some(words) = node["props"]["Text"].as_str() else { continue };
+        if at[0] < f64::from(left) || at[1] < f64::from(top) || at[3] <= at[1] {
+            continue;
+        }
+        let words = words.trim_start_matches('[').trim_end_matches(']').to_string();
+        let done = words == last;
+        let from = [f64::from(left), f64::from(top), f64::from(left), f64::from(top)];
+        out.push((words, [0, 1, 2, 3].map(|i| whole(at[i] - from[i]))));
+        if done {
+            return out;
+        }
+    }
+    panic!("{name}: nothing says {last:?}");
+}
+
+#[test]
+fn every_word_stands_where_the_studio_has_it() {
+    // The panel's answers begin here in a window of the studio's size, and are this wide.
+    let (corner, width) = ((1_448.0, 212.0), 432);
+    let desk = Desk::new();
+    for (name, last) in [
+        ("words", "The last words stand after the code."),
+        ("tables", "The last is too wide, so it reads a row at a time."),
+    ] {
+        let talk = std::fs::read_to_string(common::folder().join(format!("../ai/{name}.talk.json"))).expect("the talk");
+        let talk: serde_json::Value = serde_json::from_str(&talk).expect("json");
+        let text = talk["session"]["turns"][1]["parts"][0]["text"].as_str().expect("an answer");
+        let ours: Vec<(String, [i64; 4])> = desk
+            .drawn(text, width)
+            .readings()
+            .into_iter()
+            .filter(|r| r.property == neue_kit::layout::Property::Text)
+            .map(|r| (r.value, r.exact.map(|v| (f64::from(v) * 10.0).round() as i64)))
+            .collect();
+        assert_eq!(ours, studios(name, corner, last), "{name}");
+    }
+}

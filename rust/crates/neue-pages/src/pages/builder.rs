@@ -8,6 +8,7 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
+use crate::ai;
 use crate::builder::{
     self, ARRANGE, Arrangement, CARD_SCROLL, EXTRA, FILTER, FILTERS_SCROLL, FOIL, GROUPS, GROUPS_SCROLL, SIDE, Scrolled,
 };
@@ -66,7 +67,8 @@ impl Page for Builder {
             card: app.scrolled(CARD_SCROLL),
             groups: app.scrolled(GROUPS_SCROLL),
         });
-        builder::body(&plain(kit), &app.builder, &app.faces, (room.width, room.height))
+        let docked = |size| ai::panel::draw(kit, app, size, ai::panel::Place::Column);
+        builder::body(&plain(kit), &app.builder, &app.faces, (room.width, room.height), &docked)
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
@@ -103,7 +105,9 @@ impl Page for Builder {
 
     fn over(&self, kit: &Kit, app: &App, window: (i32, i32)) -> Vec<Node> {
         let carried = builder::carried(&plain(kit), &app.builder, &app.faces);
-        carried.into_iter().chain(viewer::draw(kit, app, window)).collect()
+        // Under a phone's Ai it is the window's to draw, over that.
+        let viewer = (!(app.builder.form.phone() && ai::hands::open(app))).then(|| viewer::draw(kit, app, window));
+        carried.into_iter().chain(viewer.flatten()).collect()
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {

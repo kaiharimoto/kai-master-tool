@@ -482,7 +482,7 @@ impl App {
 
     /// Whether anything stands over the page that takes the keys from it (`NeueState.overlayOpen`).
     pub fn covered(&self) -> bool {
-        self.overlaid() || self.desk.viewing.is_some()
+        self.overlaid() || self.desk.viewing.is_some() || self.under_ai()
     }
 
     /// Closes what is on top (`NeueState.dismissTop`): a menu, the card opened large, the palette, then the newest dialog.
@@ -492,6 +492,12 @@ impl App {
             || self.desk.viewing.take().is_some()
             || self.palette.take().is_some()
             || self.close_dialog()
+            || crate::ai::hands::back(self)
+    }
+
+    /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).
+    pub(super) fn under_ai(&self) -> bool {
+        self.builder.form.phone() && crate::ai::hands::open(self)
     }
 
     /// The page asked for since this was last asked.

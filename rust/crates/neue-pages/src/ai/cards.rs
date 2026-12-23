@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use neue_core::ai::card_words::{self, Resolved};
+use neue_core::ai::proposals::proposals::ProposalOp;
 use neue_core::ai::text::chat_markdown::{CardGroup, CardLine, ChatBoard, Slot as Zone, Step};
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
@@ -64,11 +65,11 @@ fn count(group: &CardGroup) -> i32 {
 
 /// How a card of an answer is drawn beside its art.
 #[derive(Clone, Copy, Default)]
-struct How {
+struct How<'m> {
     /// Fainter: it is going out.
     dimmed: bool,
     /// What stands in its corner: `−` or `+`.
-    mark: Option<&'static str>,
+    mark: Option<&'m str>,
     /// Set face-down.
     set: bool,
 }
@@ -82,7 +83,7 @@ impl Sheet<'_> {
     }
 
     /// `ChatCard`: one card, `width` pixels across; a name the pool does not know is that name in its place, quiet.
-    fn card(&self, name: &str, width: f32, how: How) -> Node {
+    fn card(&self, name: &str, width: f32, how: How<'_>) -> Node {
         let kit = self.kit;
         let (wide, tall) = (whole(width), whole(width / CARD_RATIO));
         let boxed = |content: Vec<Node>| {
@@ -117,7 +118,7 @@ impl Sheet<'_> {
     }
 
     /// `Copies`: every copy as its art, wrapping.
-    fn copies(&self, lines: &[CardLine], width: f32, how: How) -> Node {
+    fn copies(&self, lines: &[CardLine], width: f32, how: How<'_>) -> Node {
         let every = lines.iter().flat_map(|line| (0..line.count).map(|_| self.card(&line.name, width, how)));
         let gap = self.kit.px(4.0);
         Node::flow(gap, Along::Start, gap, every.collect())
@@ -134,6 +135,29 @@ impl Sheet<'_> {
             parts.push(self.copies(&group.lines, width, How::default()));
         }
         Node::column(self.kit.px(8.0), Bias::START, parts).with(Modifier::FillMaxWidth)
+    }
+
+    /// The cards a question is about, as their art.
+    pub(super) fn about(&self, cards: &[CardId], room: i32) -> Node {
+        let line = |id: &CardId| Some(CardLine { count: 1, name: self.pool.by_id(*id)?.name.clone() });
+        self.cards(&[CardGroup { label: String::new(), lines: cards.iter().filter_map(line).collect() }], room)
+    }
+
+    /// A proposal's cards: each of `sides` that has any, under what it is called, one of each card and how many.
+    pub(super) fn sides(&self, sides: &[(&str, Vec<&ProposalOp>)], room: i32) -> Node {
+        let kit = self.kit;
+        let width = self.card_width(room, if self.phone { 5 } else { 6 }, (40.0, 64.0));
+        let gap = kit.px(4.0);
+        let mut parts = Vec::new();
+        for (label, ops) in sides.iter().filter(|(_, ops)| !ops.is_empty()) {
+            parts.push(kit.label(label, false));
+            let cards = ops.iter().map(|op| {
+                let copies = op.count.filter(|count| *count > 1).map(|count| format!("\u{d7}{count}"));
+                self.card(&op.card, width, How { mark: copies.as_deref(), ..How::default() })
+            });
+            parts.push(Node::flow(gap, Along::Start, gap, cards.collect()));
+        }
+        Node::column(kit.px(8.0), Bias::START, parts).with(Modifier::FillMaxWidth)
     }
 
     /// `DeckBlock`: a decklist, section by section, ten across as one is read.

@@ -13,6 +13,7 @@ use super::app::App;
 use super::page::{Bar, Claim, Page, PageId, Room};
 use super::palette::keys;
 use super::{FULL, MORE, PLACE, UPDATE, WORK};
+use crate::ai::hands;
 
 /// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
 const NARROW: f32 = 1500.0;
@@ -92,7 +93,9 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         after.push(kit.action(&words, UPDATES).pressing(press));
     }
     gap(&mut after);
-    // Ai's badge stands here once it is brought over (R7.8).
+    if hands::enabled(app) && !matches!(page.id(), PageId::Duel | PageId::World) {
+        after.push(badge(kit, app, BADGE));
+    }
     if switches {
         // The arrow points out of the window, and back into it once it fills the screen.
         let (words, turn) = if app.immersive() { ("Leave full screen", -1.0) } else { ("Full screen", 1.0) };
@@ -115,6 +118,34 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Height(px(grid.bar)))
         .with(Modifier::Padding(px(margin), 0, px(margin), 0))
+}
+
+/// Ai's place in the bar (`AiBadge`), this many dp square: its face there is drawn by another (R7.8e).
+const BADGE: f32 = 32.0;
+const BADGE_PHONE: f32 = 40.0;
+
+fn badge(kit: &Kit, app: &App, size: f32) -> Node {
+    let (name, open) = (&app.settings().ai.name, hands::open(app));
+    let tip = if open {
+        format!("Close {name}")
+    } else if app.settings().ai.connection().is_none() {
+        format!("Set up {name}: connect it to a model")
+    } else {
+        format!("{name}: your assistant. Right-click or hold to look into what it knows")
+    };
+    let press = Press::new(hands::BADGE)
+        .caption(if open { "Close" } else { "Open" })
+        .tip(&tip, keys(DeskAction::AiPanel).as_deref());
+    // As much smaller than its box as leaves two all round, and no larger than the bar's own face.
+    let inside = kit.px((size - 4.0).min(36.0));
+    let face = Node::space()
+        .with(Modifier::Width(inside))
+        .with(Modifier::Height(inside))
+        .with(Modifier::Describes(format!("{name}, idle")));
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![face])
+        .with(Modifier::Width(kit.px(size)))
+        .with(Modifier::Height(kit.px(size)))
+        .pressing(press)
 }
 
 /// How the newer version is offered: the one action in medium, and it asks first.
@@ -150,7 +181,9 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
             Press::new(UPDATE).tip("A newer build is ready: read what changed and install it", None).caption("Update");
         after.push(kit.action("Update", UPDATES).pressing(press));
     }
-    // Ai's badge stands here once it is brought over (R7.8).
+    if hands::enabled(app) {
+        after.push(badge(kit, app, BADGE_PHONE));
+    }
     let tip = "Everything else: import, export, save, search, rotate, updates";
     after.push(
         kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() })

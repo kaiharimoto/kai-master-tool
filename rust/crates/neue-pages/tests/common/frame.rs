@@ -127,7 +127,7 @@ impl Shot {
 
     /// The window in the shot's state.
     pub fn framed(&self) -> Framed {
-        let mut app = super::scene();
+        let mut app = super::studio_scene();
         let (width, height) = self.size;
         app.builder.form = Form::of(width as f32 / self.density, height as f32 / self.density, self.touch);
         let mut framed = Framed { app, shell: Shell::new(), size: self.size, density: self.density };

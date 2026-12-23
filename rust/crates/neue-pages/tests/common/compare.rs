@@ -6,7 +6,7 @@ use neue_specimen::page;
 use neue_specimen::picture::Picture;
 
 use super::decks::{Part, Shot, folder_of};
-use super::{Read, covering, frame, milli, ours, pixels, semantics_at};
+use super::{Read, covering, frame, milli, ours, pixels, semantics_at, semantics_in_order};
 
 /// The most a point of a page may differ by under a drawer's veil, which leaves an eighth of it to be seen: past that, what
 /// differs is the drawer's own.
@@ -51,7 +51,10 @@ pub fn window(shot: &Shot) -> Vec<String> {
     }
     let asides = shot.aside();
     let edge = milli([size.0, size.1, size.0, size.1]);
-    let shows = |r: &Read| r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1);
+    let shows = |r: &Read| {
+        let placed = shot.page != "ai" || !UNPLACED[..1].contains(&r.1.as_str());
+        r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1) && placed
+    };
     let within = |(property, words, b): Read| (property, words, [0, 1, 2, 3].map(|i| b[i].clamp(0, edge[i])));
     let read = |all: Vec<Read>| -> BTreeSet<Read> { all.into_iter().map(within).filter(shows).collect() };
     let semantics = semantics_at(&folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name)));
@@ -90,6 +93,52 @@ pub fn window(shot: &Shot) -> Vec<String> {
         wrong.extend(past(&theirs, &drawn, [0, 0, size.0, size.1], true).map(|why| format!("{}: {why}", shot.name)));
     }
     let words = theirs_read.iter().filter(|r| r.0 == "Text" && r.2 != [0; 4]);
+    wrong.extend(
+        words.filter_map(|r| past(&theirs, &drawn, covering(r.2), false)).map(|w| format!("{}: {w}", shot.name)),
+    );
+    wrong
+}
+
+/// The hints of Ai's box, which Kotlin composes and does not place where they have no room: its tree has them all the same.
+const UNPLACED: [&str; 3] = [
+    "Enter queues it \u{b7} Esc stops",
+    "Tap Send to send \u{b7} Enter for a new line",
+    "Ai is answering \u{b7} Queue to add",
+];
+
+/// The same of Ai's panel alone, for a window whose page is not the studio's yet: a phone's is under the panel's own paper,
+/// and a tablet's beside it (R7.11). The panel's words are those from its head on, which both trees end with.
+pub fn panel(shot: &Shot) -> Vec<String> {
+    let Some(theirs) = shot.studio(&shot.name) else { return Vec::new() };
+    let scene = shot.scene();
+    let size = scene.framed.size;
+    let drawn = scene.drawn();
+    if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+        let png = drawn.encode().expect("a PNG");
+        std::fs::write(std::path::Path::new(&out).join(format!("{}.png", shot.name)), png).expect("written");
+    }
+    let asides = shot.aside();
+    let edge = milli([size.0, size.1, size.0, size.1]);
+    let own = |all: Vec<Read>| -> BTreeSet<Read> {
+        let from = all.iter().position(|r| r.0 == "ContentDescription" && r.1 == "Ai").expect("the panel's head");
+        let within = |(what, words, b): Read| (what, words, [0, 1, 2, 3].map(|i| b[i].clamp(0, edge[i])));
+        let shows = |r: &Read| r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1);
+        let judged = |r: &Read| !asides.iter().any(|a| holds(milli(*a), r.2));
+        all.into_iter().skip(from).map(within).filter(shows).filter(judged).collect()
+    };
+    let file = folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name));
+    let (kotlin, rust) = (own(semantics_in_order(&file)), own(ours(&scene.framed.lay_out())));
+    let said = |who: &str, r: &Read| format!("{}: {who} {} {:?} at {}", shot.name, r.0, r.1, pixels(r.2));
+    let unplaced = |r: &&Read| !UNPLACED.contains(&r.1.as_str());
+    let mut wrong: Vec<String> = kotlin.difference(&rust).filter(unplaced).map(|r| said("the studio has", r)).collect();
+    wrong.extend(rust.difference(&kotlin).map(|r| said("we have", r)));
+    let head = kotlin.iter().map(|r| r.2[0]).min().unwrap_or(0) / 1_000;
+    let area = [if shot.arg("form").is_some() { 0 } else { head as i32 }, 0, size.0, size.1];
+    // The window's bar stands over a tablet's page and over the panel beside it.
+    let area = if area[0] > 0 { [area[0], 48 * size.0 / 1_280, area[2], area[3]] } else { area };
+    let drawn = with_aside(&theirs, &drawn, &asides);
+    wrong.extend(past(&theirs, &drawn, area, true).map(|why| format!("{}: {why}", shot.name)));
+    let words = kotlin.iter().filter(|r| r.0 == "Text").filter(unplaced);
     wrong.extend(
         words.filter_map(|r| past(&theirs, &drawn, covering(r.2), false)).map(|w| format!("{}: {w}", shot.name)),
     );

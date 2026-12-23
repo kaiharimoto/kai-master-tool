@@ -234,6 +234,7 @@ impl Shot {
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
             _ if self.page == "duel" => self.resting_dice(),
+            _ if self.page == "ai" => self.faces(),
             _ => Vec::new(),
         }
     }
@@ -259,7 +260,8 @@ impl Shot {
     /// Whether what is set aside says other words each time the picture is made, or other words here than there, so only that
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
-        self.name.starts_with("drills")
+        self.page == "ai"
+            || self.name.starts_with("drills")
             || ["event-unplayed", "cards", "navigation", "display-material", "start-art", "exam"]
                 .contains(&self.name.as_str())
     }
@@ -272,6 +274,20 @@ impl Shot {
             "start-lying" => Some("phone-lying"),
             _ => None,
         }
+    }
+
+    /// Where Ai's face and the marks beside its name stand, which are another's to draw (R7.8e).
+    fn faces(&self) -> Vec<[i32; 4]> {
+        let file = folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
+        let faces = super::semantics_at(&file)
+            .into_iter()
+            .filter(|r| r.0 == "ContentDescription" && (r.1 == "Ai" || r.1.starts_with("Ai, ")));
+        let faces = faces.map(|r| super::covering(r.2));
+        // And beside the one at the box the face in type, on the line that says what it is doing.
+        let typed = super::semantics_at(&file).into_iter();
+        let typed = typed.filter(|r| r.0 == "Text" && (r.1.starts_with('(') || r.1.starts_with('\u{ff08}')));
+        let width = self.number("width", 1920.0) as i32;
+        faces.chain(typed.map(|r| super::covering(r.2)).map(|at| [at[0], at[1], width, at[3]])).collect()
     }
 
     /// Whether what it opens covers the whole page.
@@ -292,7 +308,9 @@ impl Shot {
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let size = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
         let density = self.number("density", 1.0);
-        let mut app = super::scene();
+        // At a duel the seat the app plays is Ai's, and it is there whatever is said of it elsewhere: a
+        // phone's bar has its face.
+        let mut app = if self.page == "duel" && self.arg("form").is_none() { super::scene() } else { super::studio_scene() };
         app.builder.form = Form::of(size.0 as f32 / density, size.1 as f32 / density, self.says("touch", "true"));
         app.version = "studio".to_string();
         app.library = Some(neue_store::open(&root).expect("the database"));
@@ -325,6 +343,7 @@ impl Shot {
                 framed.app.builder.say("Saved \"deck\".");
             }
         }
+        super::ai::talk(self, &mut framed.app);
         webs::start(&mut framed.app);
         self.field(&mut framed.app);
         self.prepared(&mut framed.app);

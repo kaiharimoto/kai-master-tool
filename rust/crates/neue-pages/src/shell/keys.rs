@@ -15,6 +15,7 @@ use super::page::{Drawn, PageId};
 use super::palette::{self, Palette};
 use super::rail::turned_by;
 use super::{Shell, not_here};
+use crate::ai::hands;
 use crate::desk::{Input, Outcome};
 
 impl Shell {
@@ -25,6 +26,10 @@ impl Shell {
         };
         // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        // A field of Ai's panel has the keys before the page does, and nothing over the page has them.
+        if !app.overlaid() && app.desk.viewing.is_none() && hands::key(app, key, (ctrl, alt, shift)) {
+            return Outcome::done();
+        }
         if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
             // The key's own repeats are nothing but where a row says they are.
             if matches!(input, Input::Again(..)) && !row.repeatable {
@@ -74,12 +79,12 @@ impl Shell {
         self.run(app, drawn, action)
     }
 
-    /// What is on screen, as the shortcut table reads it (`deskContext`). Ai has no keys until it is brought over (R7.8).
+    /// What is on screen, as the shortcut table reads it (`deskContext`).
     fn context(&self, app: &App) -> DeskContext {
         let mut context = DeskContext {
             text_input_focused: self.field(app).is_some(),
             on_builder: self.on == PageId::Builder,
-            ai: false,
+            ai: hands::enabled(app),
             ..DeskContext::default()
         };
         self.shown().scope(app, &mut context);
@@ -127,6 +132,9 @@ impl Shell {
         if let Some(took) = app.with_dialog(|dialog, app| (After::Stays, dialog.typed(app, words))) {
             return if took { Outcome::done() } else { Outcome::default() };
         }
+        if hands::typed(app, words) {
+            return Outcome::done();
+        }
         self.shown_mut().input(app, drawn, Input::Typed(words), time)
     }
 
@@ -142,6 +150,9 @@ impl Shell {
         }
         if let Some(took) = app.with_dialog(|dialog, app| (After::Stays, dialog.said(app, words))) {
             return if took { Outcome::done() } else { Outcome::default() };
+        }
+        if hands::field(app).is_some() {
+            return if hands::said(app, words) { Outcome::done() } else { Outcome::default() };
         }
         self.shown_mut().input(app, drawn, Input::Query(words), time)
     }
@@ -179,7 +190,11 @@ impl Shell {
                 }
             }
             DeskAction::Dismiss => {
-                let mut flags = BackFlags { top: app.covered(), immersive: app.immersive(), ..BackFlags::default() };
+                let mut flags = BackFlags {
+                    top: app.covered() || hands::goes_back(app),
+                    immersive: app.immersive(),
+                    ..BackFlags::default()
+                };
                 self.shown().unwinds(app, &mut flags);
                 if let Some(what) = back_chain::esc(&flags) {
                     self.unwind(app, what);
@@ -190,6 +205,7 @@ impl Shell {
             DeskAction::ZoomReset => app.update_settings(|s| s.scale = 1.0),
             DeskAction::ToggleTheme => app.toggle_theme(),
             DeskAction::Immersive => self.immerse(app),
+            DeskAction::AiPanel => hands::toggle(app),
             _ => return self.asked(app, drawn, action),
         }
         Outcome::done()
@@ -227,7 +243,7 @@ impl Shell {
     /// What Back puts away next, if anything.
     fn next_back(&self, app: &App) -> Option<Unwind> {
         let mut flags = BackFlags {
-            top: app.covered(),
+            top: app.covered() || hands::goes_back(app),
             immersive: app.immersive(),
             off_builder: self.on != PageId::Builder,
             ..BackFlags::default()

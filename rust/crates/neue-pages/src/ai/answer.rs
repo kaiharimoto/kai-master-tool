@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use neue_core::ai::text::chat_chart::{Chart, Series};
-use neue_core::ai::text::chat_markdown::{Align, Block, Inline};
+use neue_core::ai::text::chat_markdown::{self, Align, Block, Inline};
 use neue_core::ai::text::table_fit::{self, TableLayout};
 use neue_core::kotlin;
 use neue_core::model::card::Card;
@@ -93,6 +93,12 @@ impl Sheet<'_> {
         self.inline(inlines, Role::Text, false, TextAlign::Left)
     }
 
+    /// Words with their marks and nothing in them to press: a question's, or a point it heard (`styled` with no link).
+    pub(super) fn marked(&self, words: &str, medium: bool) -> Node {
+        let (text, spans) = said(&chat_markdown::inline(words), |_| None);
+        self.kit.runs(&text, spans, if medium { Role::TextMedium } else { Role::Text }, false, TextAlign::Left)
+    }
+
     /// The blocks of an answer, `width` pixels wide.
     pub fn blocks(&self, blocks: &[Block], width: i32) -> Node {
         let drawn = blocks.iter().map(|block| self.block(block, width)).collect();
@@ -121,7 +127,8 @@ impl Sheet<'_> {
             // Code is content: its own face, set apart by space.
             Block::Code(text, _) => {
                 let apart = kit.px((grid.unit * 2) as f32);
-                kit.code(text).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, apart, 0, apart)])
+                Node::stack((Bias::START, Bias::START), vec![kit.code(text)])
+                    .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, apart, 0, apart)])
             }
             Block::Quote(inlines) => {
                 self.text(inlines).outside(vec![Modifier::Padding(kit.px(grid.gutter as f32), 0, 0, 0)])
