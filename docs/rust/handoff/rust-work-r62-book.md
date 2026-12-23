@@ -38,7 +38,9 @@ misplay finder and its lessons, a duel on two devices, and the app's own search 
   seat the eyes do not see. A file that does not read is left and said, never written over. A replay open stands before the
   guest's table. One review a replay, dated by the zone of the device.
 - **Mended after the first reading**: a move the search thought out was made on another table with a log as long. The table
-  is now told by `Duels::turn()`, for the move and for what is not cued again.
+  is now told by `Duels::turn()`, for the move and for what is not cued again. Kotlin compares the cursor alone
+  (`SearchSeat.kt:94`, `:112`). The turn moves with a replay too, so a search that made no move thinks once more after one
+  was looked at.
 - **Left for later**: a choice of the person's inside a search's move (the Shortcut window), the deck Ai named as the other
   seat's (`duel_opponent`), its own deck's checked lines at the table (W.5d), Ai itself there (R7.8), series (R7.5), and a
   script whose source changed since it was compiled (R7.6).

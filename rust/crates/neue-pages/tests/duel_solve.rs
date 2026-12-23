@@ -300,10 +300,11 @@ fn a_search_wakes_the_window_when_it_has_something_to_say() {
     t.window.hands.app.waker.bind(move || {
         count.fetch_add(1, Ordering::Relaxed);
     });
+    t.window.hands.app.waker.take();
     t.key("alt s");
     let begun = std::time::Instant::now();
-    // No tick is given until the waker asks for one.
-    let mut seen = woken.load(Ordering::Relaxed);
+    // No tick is given until the waker asks for one, which it may have done before the key's own work was over.
+    let mut seen = 0;
     while t.duel().solver.running() {
         assert!(begun.elapsed().as_secs() < 120, "the window was never woken for the end");
         let now = woken.load(Ordering::Relaxed);
