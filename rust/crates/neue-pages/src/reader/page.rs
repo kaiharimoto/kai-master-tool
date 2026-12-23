@@ -656,7 +656,7 @@ impl Reader {
     ) -> Option<R> {
         self.flowing(app, &list.shape, |flows| {
             let cards = |name: &str| self.card(app, name);
-            let opens = |tag: &str| self.topic(app, tag).is_some();
+            let opens = |tag: &str| self.topic(app, tag).map(|topic| topic.name);
             let look = Look { kit, faces: &app.faces, cards: &cards, names: self.names.as_ref(), opens: &opens };
             with(&Page { kit, app, reader: self, list, flows, look, bare, sheet })
         })

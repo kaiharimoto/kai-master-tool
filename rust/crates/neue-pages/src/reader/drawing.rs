@@ -223,8 +223,8 @@ pub struct Look<'a> {
     pub cards: &'a dyn Fn(&str) -> Option<Card>,
     /// The names its words are matched against, where they can be touched.
     pub names: Option<&'a GuideNames>,
-    /// Whether a tag is of a card or an archetype that opens.
-    pub opens: &'a dyn Fn(&str) -> bool,
+    /// The name of the card or archetype a tag opens, where it opens one.
+    pub opens: &'a dyn Fn(&str) -> Option<String>,
 }
 
 /// A play's cards on their way: where each was, and how far they have come.
@@ -341,13 +341,16 @@ impl Pictures {
             let (row, tag) = tag;
             let (at_tag, (w, h)) = tile_bounds(kit, tag.at, zoom);
             let kind = tag.tag.split(':').next();
+            let topic = (look.opens)(&tag.tag);
             let caption = match kind {
                 Some("card") => "Open",
-                _ if (look.opens)(&tag.tag) => "Open",
+                _ if topic.is_some() => "Open",
                 Some("check") => "Tick",
                 _ => "Show",
             };
-            let press = Press::new(format!("{TAG}{row}|{}", tag.tag)).caption(caption);
+            let name = format!("{TAG}{row}|{}", tag.tag);
+            // What opens says its name to a screen reader; a step or a tick is told by what is drawn.
+            let press = topic.map_or_else(|| Press::new(&name), |topic| Press::labelled(&name, topic)).caption(caption);
             at.push(at_tag);
             children.push(Node::space().outside(vec![Modifier::Press(press), Modifier::Width(w), Modifier::Height(h)]));
         }
