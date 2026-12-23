@@ -5,7 +5,9 @@
 
 use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
+use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_history;
+use neue_core::deck::group_sets::GroupSets;
 use neue_core::deck::deck_lens::Lens;
 use neue_core::deck::deck_validator;
 use neue_core::json::Object;
@@ -289,6 +291,55 @@ impl BuilderState {
         let snapshot = self.stored_groups();
         self.push_undo(self.deck.clone(), None, Some(snapshot));
         self.groups.groups.fitted = order;
+    }
+
+    /// `updateSets`: the sets and the groups in use changed together, as one step of undo. A set put in use brings the groups
+    /// out. Whether anything changed.
+    fn update_sets(&mut self, (sets, groups): (GroupSets, DeckGroups)) -> bool {
+        if (&sets, &groups) == (&self.groups.sets, &self.groups.groups) {
+            return false;
+        }
+        let snapshot = self.stored_groups();
+        self.push_undo(self.deck.clone(), None, Some(snapshot));
+        if sets.current().id != self.groups.sets.current().id {
+            self.groups_on = true;
+        }
+        self.groups.sets = sets;
+        self.groups.groups = groups;
+        true
+    }
+
+    /// `useGroupSet`: the set `id` in use, the groups as they stand kept in the one being left.
+    pub fn use_group_set(&mut self, id: &str) {
+        let sets = &self.groups.sets;
+        let Some(name) = sets.by_id(id).map(|set| set.name.clone()) else { return };
+        if id == sets.current().id {
+            self.groups_on = true;
+            return;
+        }
+        self.update_sets(sets.switch_to(id, &self.groups.groups));
+        self.say(format!("{name}."));
+    }
+
+    /// `addGroupSet`: a new set in use, empty or a copy of the groups as they stand.
+    pub fn add_group_set(&mut self, copy: bool) {
+        self.update_sets(self.groups.sets.add(&self.groups.groups, copy, None));
+        let what = if copy { "a copy to change" } else { "no groups yet" };
+        self.say(format!("{}: {what}.", self.groups.sets.current().name));
+    }
+
+    /// `renameGroupSet`: the set `id` called `name`.
+    pub fn rename_group_set(&mut self, id: &str, name: &str) {
+        self.update_sets((self.groups.sets.rename(id, name), self.groups.groups.clone()));
+    }
+
+    /// `deleteGroupSet`: the set `id` gone, never the last; the note's Undo brings it back.
+    pub fn delete_group_set(&mut self, id: &str) {
+        let sets = &self.groups.sets;
+        let Some(name) = sets.by_id(id).map(|set| set.name.clone()) else { return };
+        if self.update_sets(sets.remove(id, &self.groups.groups)) {
+            self.say_undo(format!("Deleted {name}."));
+        }
     }
 
     /// `canDrop`: whether a card carried from `from` (the pool when `None`) may be let go in `to`.

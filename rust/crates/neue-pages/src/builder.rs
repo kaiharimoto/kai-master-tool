@@ -14,6 +14,7 @@ use neue_core::ai::meta::strategy_ratios::StrategyRatios;
 use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::deck::deck_validator::{DeckIssue, IssueSeverity};
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::Object;
 use neue_core::layout::deck_box;
 use neue_core::layout::deck_fit::{SectionFit, SectionFitRequest};
@@ -34,6 +35,7 @@ use neue_core::stored::generated::NeuePreferences;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use crate::carry::Carry;
@@ -44,7 +46,8 @@ use crate::markers::{self, Outlines};
 use crate::own_art::Artwork;
 use crate::phone::{self, PhoneCardSize, PoolStop};
 use crate::rules::Checks;
-use crate::{inspector, panel};
+use crate::shell::keys;
+use crate::{inspector, panel, sets};
 
 /// How the groups stand when they are out (`GroupArrangement`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +63,15 @@ pub enum Arrangement {
 impl Arrangement {
     /// Every arrangement, in the switch's order.
     pub const ALL: [Arrangement; 3] = [Arrangement::AsIs, Arrangement::Fitted, Arrangement::Separate];
+
+    /// What it is called where it is pressed.
+    pub fn key(self) -> &'static str {
+        match self {
+            Arrangement::AsIs => "as-is",
+            Arrangement::Fitted => "fitted",
+            Arrangement::Separate => "separate",
+        }
+    }
 
     /// Its words on the switch (`arrangementWords`).
     pub fn words(self) -> &'static str {
@@ -1432,16 +1444,23 @@ fn standing(fraction: f32, room: i32, tall: i32) -> i32 {
     }
 }
 
+/// The deck's own words to press: its groups out or in, the foil, the Extra and the Side Deck, and how the groups stand.
+pub const GROUPS: &str = "deck:groups";
+/// The foil on every face.
+pub const FOIL: &str = "deck:foil";
+/// The Extra Deck.
+pub const EXTRA: &str = "deck:extra";
+/// The Side Deck.
+pub const SIDE: &str = "deck:side";
+/// How the groups stand; each of the three is this and its words, `deck:arrange:as-is`.
+pub const ARRANGE: &str = "deck:arrange";
+
 /// The deck's row (`LensRow`): Groups and its set, Foil, Extra and Side, the counts in the room left, and the
 /// arrangement.
 fn lens_row(kit: &Kit, state: &BuilderState, width: i32, inset: i32) -> Node {
     let px = |dp: f32| kit.px(dp);
     let deck = &state.deck;
-    let set = state.groups.sets.current().name.clone();
     let on = state.groups_on;
-    let set_style = ActionStyle { opens: true, toggled: if on { None } else { Some(false) }, ..ActionStyle::default() };
-    let chosen = if on { Arrangement::ALL.iter().position(|a| *a == state.prefs.arrangement) } else { None };
-    let words: Vec<&str> = Arrangement::ALL.iter().map(|a| a.words()).collect();
     // A narrow deck gives up the set's long name first, then the long words, and never a word (`narrow`, `tight`).
     let row = (width - 2 * inset) as f32 / kit.density;
     let (narrow, tight) = (row < 860.0, row < 720.0);
@@ -1453,19 +1472,44 @@ fn lens_row(kit: &Kit, state: &BuilderState, width: i32, inset: i32) -> Node {
     } else {
         180.0
     };
+    let toggle = |name: &str, shown: bool, words: &str, tip: &str, key: Option<&str>| {
+        let press = Press::new(name).caption(if shown { "Turn off" } else { "Turn on" }).tip(tip, key);
+        kit.toggle(shown, words, true).pressing(press)
+    };
+    let groups = if on {
+        "Hide the groups: the plain deck"
+    } else {
+        "Your groups: the deck in pieces, and each group to edit beside it"
+    };
+    let foil = if state.prefs.foil {
+        "Foil off: plain card faces"
+    } else {
+        "Foil on: the holographic border on every card"
+    };
+    let (extra, side) = (state.prefs.extra_visible, state.prefs.side_visible);
+    let shows = |shown: bool, what: &str| format!("{} the {what} deck", if shown { "Hide" } else { "Show" });
+    let (extra_words, side_words) = if tight { ("Ex", "Si") } else { ("Extra", "Side") };
     let before = vec![
-        kit.toggle(on, "Groups", true),
-        Node::stack((Bias::START, Bias::START), vec![kit.action(&set, set_style)])
-            .with(Modifier::WidthIn(0, px(set_width + 16.0))),
-        kit.toggle(state.prefs.foil, "Foil", true),
-        kit.toggle(state.prefs.extra_visible, if tight { "Ex" } else { "Extra" }, true),
-        kit.toggle(state.prefs.side_visible, if tight { "Si" } else { "Side" }, true),
+        toggle(GROUPS, on, "Groups", groups, keys(DeskAction::ToggleKeys).as_deref()),
+        sets::button(kit, state, set_width),
+        toggle(FOIL, state.prefs.foil, "Foil", foil, None),
+        toggle(EXTRA, extra, extra_words, &shows(extra, "extra"), None),
+        toggle(SIDE, side, side_words, &shows(side, "side"), None),
     ];
     // On a row too tight for the three words, one button and the three in its menu (`ArrangementMenu`).
     let after = if tight {
-        vec![kit.action(state.prefs.arrangement.words(), ActionStyle { opens: true, ..ActionStyle::default() })]
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        vec![kit.action(state.prefs.arrangement.words(), opens).pressing(Press::new(ARRANGE).caption("Arrange"))]
     } else {
-        vec![kit.choice_row(chosen.unwrap_or(usize::MAX), &words)]
+        // Off, every one is quiet: none is in force until the groups are.
+        let tip = "As is keeps your order; Fitted fits the groups together as blocks; Separate gives each group its own rows";
+        let options = Arrangement::ALL.into_iter().map(|a| {
+            let chosen = on && a == state.prefs.arrangement;
+            let press = Press::new(format!("{ARRANGE}:{}", a.key()));
+            kit.chosen_word(a.words(), chosen, chosen)
+                .pressing(press.tip(tip, keys(DeskAction::GroupArrangement).as_deref()))
+        });
+        vec![Node::row(0, Bias::CENTER, options.collect())]
     };
     // The counts have the room the rest of the row leaves (`CountLine`'s weight).
     let taken: i32 =

@@ -9,16 +9,17 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use crate::art_crop::ArtCrop;
-use crate::builder::{self, Arrangement};
+use crate::builder::{self, ARRANGE, Arrangement, EXTRA, FOIL, GROUPS, SIDE};
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
 use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::rules;
+use crate::sets::{self, SETS};
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
-use crate::{library, own_art, shot};
+use crate::{library, own_art, panel, shot, slides};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 pub(super) struct Builder;
@@ -84,9 +85,7 @@ impl Page for Builder {
             app.run(DeskAction::ToggleKeys);
         })
         .hint("The deck in pieces");
-        let sets = Row::new("sets", "Sets of groups\u{2026}", |app: &mut App| {
-            app.missing("\u{201c}Sets of groups\u{201d}");
-        })
+        let sets = Row::new("sets", "Sets of groups\u{2026}", move |app: &mut App| app.menu = Some(sets::menu(app, at)))
         .hint(state.groups.sets.current().name.clone());
         let then = vec![groups, sets, menus::history(app, at), menus::played(app, at), menus::legality(app)];
         More { first: vec![undo, redo], apart: false, then, last: web_steps(app) }
@@ -99,6 +98,26 @@ impl Page for Builder {
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         match name {
             STANDING => app.run(DeskAction::Issues),
+            SETS => app.menu = Some(sets::menu(app, drawn.below(SETS))),
+            GROUPS => app.run(DeskAction::ToggleKeys),
+            FOIL => app.builder.prefs.foil = !app.builder.prefs.foil,
+            EXTRA => app.builder.prefs.extra_visible = !app.builder.prefs.extra_visible,
+            SIDE => app.builder.prefs.side_visible = !app.builder.prefs.side_visible,
+            ARRANGE => {
+                let now = app.builder.prefs.arrangement;
+                let rows = Arrangement::ALL.into_iter().map(|a| {
+                    Row::new(a.key(), a.words(), move |app: &mut App| arrange(app, a)).chosen(a == now)
+                });
+                app.menu = Some(Menu::new("arrange", drawn.below(ARRANGE), rows.collect()));
+            }
+            name if name.starts_with(ARRANGE) => {
+                let chosen = Arrangement::ALL.into_iter().find(|a| name[ARRANGE.len()..].ends_with(&a.key()));
+                chosen.into_iter().for_each(|a| arrange(app, a));
+            }
+            panel::MORE => {
+                let at = drawn.placed.press_at(panel::MORE).unwrap_or_default();
+                app.menu = Some(slides::menu(app, (at[0], at[3])));
+            }
             GUIDE => app.missing("The player\u{2019}s guide"),
             UNDO => app.run(DeskAction::Undo),
             REDO => app.run(DeskAction::Redo),
@@ -226,6 +245,12 @@ impl Page for Builder {
         }
         outcome
     }
+}
+
+/// How the groups stand chosen: with them put away it brings them out (`arrange`).
+fn arrange(app: &mut App, how: Arrangement) {
+    app.builder.prefs.arrangement = how;
+    app.builder.groups_on = true;
 }
 
 /// The kit the page itself is drawn with: a mouse's lines, at one size of words, as it was proved (`docs/rust/R3.md`). What

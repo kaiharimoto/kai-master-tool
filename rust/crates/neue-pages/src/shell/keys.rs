@@ -53,7 +53,10 @@ impl Shell {
             if paste && dialog.field().is_none() { dialog.pastes(app) } else { dialog.key(app, key) }
         };
         if app.menu.is_none()
-            && let Some(took) = app.with_dialog(|dialog, app| (After::Stays, keyed(dialog, app)))
+            && let Some(took) = app.with_dialog(|dialog, app| {
+                let took = keyed(dialog, app);
+                (if dialog.over() { After::Closes } else { After::Stays }, took)
+            })
         {
             return if took { Outcome::done() } else { Outcome::default() };
         }

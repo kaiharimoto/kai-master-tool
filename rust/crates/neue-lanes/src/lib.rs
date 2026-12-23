@@ -22,6 +22,7 @@ use serde_json::Value;
 mod ai;
 mod ai_outside;
 mod ai_tools;
+mod builder_pieces;
 mod coach;
 mod course;
 mod crash;
@@ -167,6 +168,11 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
     LaneRunner { name: "backup-paths", at_least: 127, answer: stored::backup_paths },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
+    LaneRunner { name: "card-lists", at_least: 6, answer: builder_pieces::card_lists },
+    LaneRunner { name: "desk-lean", at_least: 16, answer: builder_pieces::desk_lean },
+    LaneRunner { name: "group-sets", at_least: 45, answer: builder_pieces::group_sets },
+    LaneRunner { name: "group-stats", at_least: 24, answer: builder_pieces::group_stats },
+    LaneRunner { name: "text-first", at_least: 4, answer: builder_pieces::text_first },
     LaneRunner { name: "card-art", at_least: 7, answer: library::card_art },
     LaneRunner { name: "card-filter", at_least: 146, answer: search::card_filter },
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },

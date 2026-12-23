@@ -15,6 +15,7 @@
 mod ai;
 mod ai_outside;
 mod ai_tools;
+mod builder_pieces;
 mod coach;
 mod course;
 mod crash;
@@ -88,6 +89,7 @@ mod world_study;
 /// `mutants/`, so work on two areas at once adds to two files.
 pub const SETS: &[&[Mutant]] = &[
     MUTANTS,
+    builder_pieces::MUTANTS,
     input::MUTANTS,
     layout::MUTANTS,
     library::MUTANTS,

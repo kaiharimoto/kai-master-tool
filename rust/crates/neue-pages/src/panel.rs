@@ -6,12 +6,16 @@
 use neue_core::model::deck::DeckSection;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::builder::{BuilderState, Selection};
 use crate::groups::{DEFAULT_HAND, at_least_one, count_in, group_of, pct_bare};
 use crate::markers;
+
+/// Groups' own menu in the side column: Share of the deck and the palettes.
+pub const MORE: &str = "groups:more";
 
 /// `FIGURE`: a figure's column under `1st` and `2nd`, wide enough for `>99`.
 const FIGURE: f32 = 32.0;
@@ -121,7 +125,9 @@ pub fn groups(kit: &Kit, state: &BuilderState, hide: bool) -> Node {
         children.push(Node::column(0, Bias::START, rows).with(Modifier::FillMaxWidth));
     }
     // New group…, and the column's More… at the line's end: Share of the deck and the palettes.
-    let more = kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() });
+    let more = kit
+        .action("More", ActionStyle { opens: true, ..ActionStyle::default() })
+        .pressing(Press::new(MORE).caption("Share of the deck, the palettes"));
     children.push(
         Node::row(
             0,

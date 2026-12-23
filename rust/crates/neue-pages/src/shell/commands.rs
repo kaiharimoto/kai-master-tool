@@ -19,12 +19,11 @@ use super::rail::turns;
 use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
-use crate::{offline, rules, updates};
+use crate::{offline, rules, sets, updates};
 
-/// What Legality, a deck's sets of groups and Genesys are also called (`LEGALITY_WORDS`, `SET_WORDS`, `GENESYS_WORDS`).
+/// What Legality and Genesys are also called (`LEGALITY_WORDS`, `GENESYS_WORDS`).
 const LEGALITY: &[&str] =
     &["issues", "banlist", "ban list", "F&L", "forbidden", "limited", "format", "legal", "check against"];
-const SETS: &[&str] = &["groups", "set", "sets", "grouping", "breakdown", "view"];
 const GENESYS: &[&str] = &["genesys", "points", "format", "legal"];
 const GUIDE: &[&str] =
     &["player's guide", "player\u{2019}s guide", "reader's guide", "reader\u{2019}s guide", "handbook"];
@@ -146,10 +145,8 @@ fn rest(app: &App) -> Vec<Command> {
         ),
         missing("Cards", "New list of cards"),
         act("Deck", "New group", DeskAction::NewGroup),
-        missing("Deck", "New set of groups").also(SETS),
-        missing("Deck", "Copy this set of groups").also(SETS),
-        missing("Deck", "Rename this set of groups").also(SETS),
     ];
+    rows.extend(sets::commands(app));
     let now = rules::played(app);
     rows.extend(PlayChoice::ENTRIES.into_iter().filter(|choice| *choice != now).map(|choice| {
         let words: &'static [&'static str] = match choice {

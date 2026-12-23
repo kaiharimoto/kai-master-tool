@@ -14,6 +14,12 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R7.13, the builder's last pieces.
+    ("deck/group_stats.rs", "group_stats"),
+    ("layout/text_first.rs", "text_first"),
+    ("motion/desk_lean.rs", "desk_lean"),
+    ("motion/desk_lean.rs", "LeanField"),
+    ("settings/card_lists.rs", "card_lists"),
     // R6.7a, the rest of the harness's logic.
     ("ai/advisor/mod.rs", "advisor"),
     ("ai/latest_writes.rs", "LatestWrites"),
