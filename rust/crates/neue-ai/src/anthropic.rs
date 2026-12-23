@@ -31,7 +31,7 @@ pub struct AnthropicBackend {
     key: String,
     base: Option<String>,
     stop: Stop,
-    now: Box<dyn Fn() -> i64>,
+    now: Box<dyn Fn() -> i64 + Send>,
 }
 
 impl std::fmt::Debug for AnthropicBackend {
@@ -50,7 +50,7 @@ impl AnthropicBackend {
     /// One that asks with `key`, at `base` when a connection says one; `now` is the clock its turns are dated by, `stop`
     /// ends what is under way.
     #[must_use]
-    pub fn new(key: &str, base: Option<&str>, stop: Stop, now: Box<dyn Fn() -> i64>) -> Self {
+    pub fn new(key: &str, base: Option<&str>, stop: Stop, now: Box<dyn Fn() -> i64 + Send>) -> Self {
         Self { key: key.to_string(), base: base.map(str::to_string), stop, now }
     }
 

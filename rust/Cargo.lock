@@ -1141,6 +1141,7 @@ version = "0.0.0"
 dependencies = [
  "neue-core",
  "neue-net",
+ "neue-profile",
  "rustix 1.1.6",
  "tempfile",
  "win32job",

@@ -21,7 +21,7 @@ const WORDS: usize = 4 * 1024 * 1024;
 pub struct OpenAiBackend {
     endpoint: OpenAiEndpoint,
     stop: Stop,
-    now: Box<dyn Fn() -> i64>,
+    now: Box<dyn Fn() -> i64 + Send>,
 }
 
 impl std::fmt::Debug for OpenAiBackend {
@@ -35,7 +35,7 @@ impl std::fmt::Debug for OpenAiBackend {
 impl OpenAiBackend {
     /// One at `endpoint`; `now` is the clock its turns are dated by, `stop` ends what is under way.
     #[must_use]
-    pub fn new(endpoint: OpenAiEndpoint, stop: Stop, now: Box<dyn Fn() -> i64>) -> Self {
+    pub fn new(endpoint: OpenAiEndpoint, stop: Stop, now: Box<dyn Fn() -> i64 + Send>) -> Self {
         Self { endpoint, stop, now }
     }
 

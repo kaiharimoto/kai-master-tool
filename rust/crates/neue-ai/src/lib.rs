@@ -8,4 +8,7 @@ pub mod private_folders;
 pub mod program;
 pub mod programs;
 pub mod secrets;
+pub mod talk;
+pub mod talks;
+pub mod traces;
 pub mod web;

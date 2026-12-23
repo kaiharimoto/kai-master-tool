@@ -56,7 +56,7 @@ pub struct CliBackend {
     tools: Tools,
     programs: Arc<Programs>,
     stop: Stop,
-    now: Box<dyn Fn() -> i64>,
+    now: Box<dyn Fn() -> i64 + Send>,
 }
 
 impl std::fmt::Debug for CliBackend {
@@ -96,7 +96,7 @@ impl CliBackend {
         tools: Tools,
         programs: Arc<Programs>,
         stop: Stop,
-        now: Box<dyn Fn() -> i64>,
+        now: Box<dyn Fn() -> i64 + Send>,
     ) -> Self {
         Self {
             app,
