@@ -362,3 +362,14 @@ tasks.matching { it.name == "jvmTest" }.configureEach {
     outputs.upToDateWhen { uiTokensWrite.get().isEmpty() }
     outputs.doNotCacheIf("the UI tokens are being written") { uiTokensWrite.get().isNotEmpty() }
 }
+
+// A local, offline check of an exported file using the same renderer as Present. No app library or sign-in.
+tasks.register<JavaExec>("proofPresent") {
+    group = "verification"
+    description = "Render an editable travel copy or profile with explicit local fixtures. See docs/PRESENT-PROFILES.md."
+    dependsOn("jvmTestClasses")
+    classpath(tasks.named<Test>("jvmTest").map { it.classpath })
+    mainClass.set("com.kaiharimoto.neue.present.ProfileProof")
+    maxHeapSize = "2048m"
+    systemProperty("java.awt.headless", "true")
+}

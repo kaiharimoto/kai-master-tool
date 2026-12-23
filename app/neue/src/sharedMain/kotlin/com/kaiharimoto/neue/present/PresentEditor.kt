@@ -195,6 +195,7 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
         BarTool("Module", 3, opens = true, tip = "Slides made from the app's data: siding, matchups, odds…") { at ->
             neue.menu = MenuSpec(at, Modules.all.map { t -> MenuEntry(Modules.name(t)) { present.addingModule = t } })
         },
+        BarTool("Check", 1, opens = true, tip = "Review the outline, guide sources, artwork, camera and sync") { present.reviewing = true },
         BarTool("Style", 2, opens = true, tip = "The look of every slide") { at -> neue.menu = MenuSpec(at, styleMenu(h, p)) },
     ) + if (neue.prefs.ai.enabled) {
         listOf(BarTool("Build with ${h.ai.name}", 4, tip = "${h.ai.name} fills these slides in from the deck, and checks each one") { present.briefing = true })
@@ -293,9 +294,13 @@ private fun ExportButton(h: NeueHolders, p: Presentation, below: Float) {
                     // The menu's words under the action's; the window keeps it inside its edge.
                     Offset(exportAt.x - with(density) { MENU_WORDS.toPx() }, exportAt.y + below),
                     listOf(
+                        MenuEntry("Travel copy", hint = "Editable with pictures and notes") { ProfileService(h).travel(p) },
+                        MenuEntry("Offline slideshow", hint = "Browser · with reveals") { present.exporting = ExportJob(ExportJob.HTML, shown) },
                         MenuEntry("PDF of every slide", hint = "${shown.size} pages") { present.exporting = ExportJob(ExportJob.PDF, shown) },
                         MenuEntry("This slide as a picture", hint = "1920 × 1080") { present.exporting = ExportJob(ExportJob.PNG, listOf(present.slideIndex)) },
                         MenuEntry("Every slide as pictures", hint = "a zip") { present.exporting = ExportJob(ExportJob.PNG, shown) },
+                        MenuEntry("Assistant outline", hint = "Fresh from the saved deck and guide", enabled = p.deck?.deckId != null,
+                            reason = "This needs a saved deck", separatorBefore = true) { ProfileService(h).outline(p) },
                         MenuEntry("YouTube thumbnail of this slide", hint = "1280 × 720", separatorBefore = true) { present.exporting = ExportJob(ExportJob.THUMBNAIL, listOf(present.slideIndex)) },
                     ),
                 )
@@ -364,7 +369,7 @@ private fun recordEntries(h: NeueHolders): List<MenuEntry> {
     )
 }
 
-/** Style…: the looks, Master UI first (kai, 1.0.72), then Restyle with Ai and its undo — one door to the look. */
+/** Style…: the looks, Neue first, then Restyle with Ai and its undo — one door to the look. */
 private fun styleMenu(h: NeueHolders, p: Presentation): List<MenuEntry> {
     val present = h.present
     return Themes.all.map { t ->
@@ -372,7 +377,7 @@ private fun styleMenu(h: NeueHolders, p: Presentation): List<MenuEntry> {
             t.name,
             hint = when {
                 t.id == p.theme -> "In use"
-                t.id == Themes.MASTER -> "Default"
+                t.id == Themes.NEUE -> "Default"
                 else -> null
             },
         ) { present.applyTheme(t.id) }

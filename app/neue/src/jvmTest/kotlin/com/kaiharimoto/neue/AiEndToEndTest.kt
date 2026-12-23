@@ -502,6 +502,17 @@ class AiEndToEndTest {
             val view = h.tool("present_view", "slide" to "1")
             assertFalse(view.isError, view.content)
             assertTrue(view.content.startsWith("Slide 1 of"), view.content)
+            val sources = h.tool("present_state", "mode" to "sources", "deck_id" to deckId)
+            assertTrue("listStamp" in sources.content && "14558127" in sources.content, sources.content)
+            val checked = h.tool("present_state", "mode" to "check")
+            assertTrue("prints attached" in checked.content, checked.content)
+            val page = h.tool("present_state", "start" to 1, "count" to 1)
+            assertTrue("Continue with start=2" in page.content, page.content)
+            val rejected = h.tool("present_edit", "ops" to listOf(input("action" to "create",
+                "profile_plan" to input("deckId" to deckId, "listStamp" to "stale", "name" to "Do not import",
+                    "pages" to listOf(input("layout" to "row", "title" to "Test", "cards" to listOf(14558127)))))))
+            assertTrue("changed" in rejected.content, rejected.content)
+            assertEquals(p.id, h.present.open?.id)
         } finally {
             h.present.open?.let { h.present.delete(it) }
         }

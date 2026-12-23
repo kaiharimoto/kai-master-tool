@@ -21,7 +21,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.present.GuideProfile
+import com.kaiharimoto.mastertool.core.present.ProfileInputs
+import com.kaiharimoto.neue.kit.Working
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +97,17 @@ fun PresentPage(h: NeueHolders) {
     val open = present.open
     if (open == null) PresentLibrary(h) else PresentEditor(h, open)
     if (present.creating) NewPresentationDialog(h)
+    if (present.reviewing && open != null) ProfileCheckDialog(h, open)
+    present.progress?.let { message ->
+        NuDialog("Present", { present.transfer?.cancel() }, footer = {
+            Action("Cancel", { present.transfer?.cancel() })
+        }) { Working(message) }
+    }
+    present.transferError?.let { problem ->
+        NuDialog("Check the profile", { present.transferError = null }, footer = {
+            Action("Close", { present.transferError = null }, primary = true)
+        }) { Words(problem) }
+    }
     present.confirmDelete?.let { p ->
         NuDialog(
             "Delete ${p.name}?",
@@ -113,9 +129,12 @@ private fun PresentLibrary(h: NeueHolders) {
     if (all.isEmpty()) {
         EmptyState(
             "No presentations yet.",
-            "Make a deck profile: the whole deck dimmed with what you talk about lit, a slide per card or group, or the deck built up as you go — with room for your webcam, your notes, and any slide you like.",
+            "Start with your saved groups, card counts and guide. Or import an assistant outline (.json or .zip) or an editable travel copy (.neuepresent).",
         ) {
-            Action("New deck profile", { present.creating = true }, Modifier.flushStart(), primary = true, opens = true)
+            Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+                Action("New deck profile", { present.creating = true }, primary = true, opens = true)
+                Action("Import", { ProfileService(h).importFile() }, opens = true)
+            }
         }
         return
     }
@@ -123,8 +142,9 @@ private fun PresentLibrary(h: NeueHolders) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Title("Presentations")
-                Words("${all.size} · deck profiles and anything else you present")
+                Words(if (all.size == 1) "1 presentation" else "${all.size} presentations", quiet = true)
             }
+            Action("Import", { ProfileService(h).importFile() }, opens = true)
             Action("New deck profile", { present.creating = true }, primary = true, opens = true)
         }
         LazyVerticalGrid(
@@ -160,7 +180,7 @@ private fun LibraryTile(h: NeueHolders, p: Presentation) {
         Words(
             listOfNotNull(
                 p.deck?.name?.takeIf { it.isNotBlank() },
-                Presentation.styleName(p.style),
+                if (p.profile != null) "Guide profile" else Presentation.styleName(p.style),
                 "${p.slides.size} slides",
                 if (p.webcam.enabled) "camera" else null,
                 SimpleDateFormat("d MMM").format(Date(p.updatedAt)),
@@ -178,6 +198,7 @@ private fun LibraryTile(h: NeueHolders, p: Presentation) {
                     h.neue.menu = MenuSpec(
                         androidx.compose.ui.geometry.Offset(moreAt.x, moreAt.y + 4f),
                         listOf(
+                            MenuEntry("Export travel copy") { ProfileService(h).travel(p) },
                             MenuEntry("Duplicate") { present.duplicate(p) },
                             MenuEntry("Delete", danger = true, separatorBefore = true) { present.confirmDelete = p },
                         ),
@@ -198,7 +219,7 @@ private fun NewPresentationDialog(h: NeueHolders) {
     val present = h.present
     val neue = h.neue
     val prefs = neue.prefs.present
-    val scope = rememberCoroutineScope()
+    val service = remember(h) { ProfileService(h) }
     var stored by remember { mutableStateOf<List<StoredDeck>>(emptyList()) }
     LaunchedEffect(Unit) { stored = h.deps.deckRepository.all().sortedBy { it.entry.name.lowercase() } }
     // The builder's open deck too, saved or not (R8): Ai's create could use it, the dialog could not.
@@ -209,7 +230,20 @@ private fun NewPresentationDialog(h: NeueHolders) {
     var deck by remember { mutableStateOf<DeckChoice?>(null) }
     LaunchedEffect(decks.size) { if (deck == null) deck = decks.firstOrNull { it.stored == null } ?: decks.firstOrNull { it.stored?.entry?.id == builder.deckId } ?: decks.firstOrNull() }
     var style by remember { mutableStateOf(prefs.style) }
-    // Master UI unless the person has picked another theme themselves (kai, 1.0.72).
+    var profile by remember { mutableStateOf(prefs.guideProfile) }
+    var individual by remember { mutableStateOf(prefs.cardDetails) }
+    val deckId = deck?.stored?.entry?.id ?: builder.deckId.takeIf { deck?.stored == null }
+    var book by remember(deckId) { mutableStateOf<GuideBook?>(null) }
+    var reading by remember(deckId) { mutableStateOf(deckId != null) }
+    LaunchedEffect(deckId, h.ai.bookVersion) {
+        reading = true
+        book = service.book(deckId)
+        reading = false
+    }
+    var tour by remember(deckId) { mutableStateOf(false) }
+    var selected by remember(book) { mutableStateOf(book?.chapters?.map { it.id }?.toSet().orEmpty()) }
+    var choosing by remember(deckId) { mutableStateOf(false) }
+    // Keep explicit choices while new work starts in Neue.
     val appDark = neue.prefs.theme == NeueTheme.INK
     var theme by remember { mutableStateOf(prefs.startTheme(appDark)) }
     var themeChosen by remember { mutableStateOf(prefs.themeChosen) }
@@ -237,12 +271,29 @@ private fun NewPresentationDialog(h: NeueHolders) {
         // Until the camera is live, the zone shows the slide through it rather than a blank panel (I4).
         val webcam = WebcamZone(enabled = camera, preset = preset, fill = WebcamZone.FILL_NONE)
         val title = name.ifBlank { snapshot?.name?.let { "$it deck profile" } ?: "Untitled presentation" }
+        val choices = PresentPrefs(style, theme, camera, preset, creator, themeChosen = themeChosen,
+            guideProfile = profile, cardDetails = individual)
+        if (snapshot != null && profile) {
+            val ids = if (tour) book?.chapters.orEmpty().map { it.id }.filter { it in selected } else emptyList()
+            val id = present.newId()
+            service.task("Building the profile") {
+                val data = service.sources(snapshot, book)
+                val draft = withContext(Dispatchers.Default) {
+                    val plan = GuideProfile.outline(data, title, creator, theme, if (camera) preset else ProfileInputs.OFF, individual, ids)
+                    data.compile(plan, id, now)
+                }
+                val ready = service.attach(draft) { present.progress = it }
+                neue.update { it.copy(present = choices.copy(open = id)) }
+                service.openNew(ready, withAi)
+            }
+            return
+        }
         val p = if (snapshot == null) {
             Presentation(present.newId(), title, now, now, style, null, theme, webcam = webcam, creator = creator, slides = listOf(SlideLayouts.slide(SlideLayouts.TITLE)))
         } else {
             PresentEdits.newProfile(present.newId(), title, snapshot, style, theme, webcam, creator, now)
         }
-        neue.update { it.copy(present = PresentPrefs(style, theme, camera, preset, creator, p.id, themeChosen = themeChosen)) }
+        neue.update { it.copy(present = choices.copy(open = p.id)) }
         present.creating = false
         present.create(p)
         if (withAi) present.briefing = true
@@ -252,44 +303,76 @@ private fun NewPresentationDialog(h: NeueHolders) {
         "New deck profile",
         { present.creating = false },
         width = 720.dp,
-        description = "Pick the deck and how to tell it. Every slide it makes is yours to change.",
+        description = "The deck stays as saved. Every slide is editable.",
         footer = {
             Action("Blank presentation", { create(blank = true) })
-            if (neue.prefs.ai.enabled) Action("Build with ${h.ai.name}", { create(blank = false, withAi = true) }, enabled = deck != null, reason = "Build a deck first")
-            Action("Make the profile", { create(blank = false) }, primary = true, enabled = deck != null, reason = "Build a deck first")
+            if (neue.prefs.ai.enabled) Action("Build with ${h.ai.name}", { create(blank = false, withAi = true) }, enabled = deck != null && (!profile || !reading), reason = if (reading) "Reading the guide" else "Build a deck first")
+            Action("Make the profile", { create(blank = false) }, primary = true, enabled = deck != null && (!profile || !reading), reason = if (reading) "Reading the guide" else "Build a deck first")
         },
     ) {
         // One form (§6.13): the deck, its name, how it is told, its look, the webcam and your name, a line apart.
         Form {
             Labelled("Deck") {
-                if (decks.isEmpty()) Words("No decks yet: build one on the builder, or start a blank presentation.", quiet = true)
+                if (decks.isEmpty()) Words("Save a deck or start a blank presentation.", quiet = true)
                 else Choice.menu(deck, decks, { it?.name ?: "None" }, { deck = it }, name = "Deck")
-                Words("Kept inside the profile as it is now.", quiet = true)
             }
-            Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Its name, if not this", placeholder = deck?.let { "${it.stored?.entry?.name ?: builder.deckName.ifBlank { "Untitled deck" }} deck profile" } ?: "Deck profile")
-            Labelled("How the deck is told") {
-                Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
-                    Presentation.STYLES.forEach { st ->
-                        StyleChoice(st, st == style, { style = st }, Modifier.weight(1f))
+            Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Presentation title", placeholder = deck?.let { "${it.stored?.entry?.name ?: builder.deckName.ifBlank { "Untitled deck" }} deck profile" } ?: "Deck profile")
+            Labelled("Structure") {
+                Choice.menu(profile, listOf(true, false), { if (it) "Guide profile" else "Animated deck" },
+                    { profile = it }, name = "Structure")
+                if (profile) {
+                    Words("An overview of each pile, then your groups. Card counts come from this list. Guide notes stay with their sources.", quiet = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Words("One slide per card in each pile", Modifier.weight(1f))
+                        Toggle(individual, { individual = it }, name = "Individual card slides")
+                    }
+                    val chapters = book?.chapters.orEmpty()
+                    if (chapters.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Words("Add a guide tour", Modifier.weight(1f))
+                            if (tour) Action("${selected.size} of ${chapters.size} chapters", { choosing = !choosing })
+                            Toggle(tour, { tour = it }, name = "Add a guide tour")
+                        }
+                        if (tour && choosing) {
+                            Row {
+                                Action("All", { selected = chapters.map { it.id }.toSet() })
+                                Action("None", { selected = emptySet() })
+                                Action("Done", { choosing = false })
+                            }
+                            chapters.forEachIndexed { i, chapter ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Words("${i + 1}    ${chapter.title}", Modifier.weight(1f))
+                                    Toggle(chapter.id in selected, {
+                                        selected = if (it) selected + chapter.id else selected - chapter.id
+                                    }, name = chapter.title)
+                                }
+                            }
+                        }
+                    } else Words(if (reading) "Checking the guide…" else "No guide found. The profile will use just the deck.", quiet = true)
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+                        Presentation.STYLES.forEach { st ->
+                            StyleChoice(st, st == style, { style = st }, Modifier.weight(1f))
+                        }
                     }
                 }
             }
             Labelled("Look") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Themes.all.forEach { t ->
-                        val master = t.id == Themes.MASTER || t.id == Themes.MASTER_DARK
+                        val followsApp = t.id == (if (appDark) Themes.NEUE_INK else Themes.NEUE)
                         ThemeSwatch(
                             t, t.id == theme, {
                                 theme = t.id
                                 // Picking the default back is not a choice: the next profile follows the app again.
-                                themeChosen = !master
+                                themeChosen = !followsApp
                             },
                             Modifier.width(96.dp),
-                            caption = if (master) "Default" else null,
+                            caption = if (followsApp) "Default" else null,
                         )
                     }
                 }
-                Words("Master UI unless you choose another.", quiet = true)
+                Words("Neue uses the same Instrument Sans as the player’s guide.", quiet = true)
             }
             Labelled("Webcam") {
                 Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
@@ -300,7 +383,7 @@ private fun NewPresentationDialog(h: NeueHolders) {
             }
             Column {
                 Field(creator, { creator = it }, Modifier.fillMaxWidth(), label = "Your name", placeholder = "Channel or handle")
-                Words("For the title slide; the Theme tab changes it later.", quiet = true)
+                Words("The Theme tab lets you change this later.", quiet = true)
             }
         }
     }

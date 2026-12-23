@@ -119,8 +119,12 @@ class RulesTextTest {
         assertTrue("webcam" in DeckSkills.SLIDE_DESIGN && "Never put anything under it" in DeckSkills.SLIDE_DESIGN)
         // Numbers on slides come from the app, as in the guide.
         assertTrue("never type a percentage yourself" in DeckSkills.DECK_PROFILE)
-        // 1.0.72: Master UI is the default look; restyling changes the look and never the content.
-        assertTrue("Master UI" in DeckSkills.DECK_PROFILE && "Master UI" in DeckSkills.SLIDE_DESIGN)
+        // New work follows the player's guide. Restyling an existing presentation still leaves the content alone.
+        for (instructions in listOf(DeckSkills.DECK_PROFILE, DeckSkills.SLIDE_DESIGN)) {
+            assertTrue("Neue" in instructions && "Instrument Sans" in instructions)
+        }
+        assertTrue("listStamp" in DeckSkills.DECK_PROFILE && "guide_profile" in DeckSkills.DECK_PROFILE)
+        assertTrue("Never infer why" in DeckSkills.DECK_PROFILE)
         assertTrue("never the words, the cards" in DeckSkills.RESTYLE && "`present_view`" in DeckSkills.RESTYLE)
     }
 

@@ -100,6 +100,8 @@ import com.kaiharimoto.neue.res.slide_playfair_bold
 import com.kaiharimoto.neue.res.slide_playfair_regular
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.table.res.Res as TableRes
+import com.kaiharimoto.table.res.guide_instrumentsans_medium
+import com.kaiharimoto.table.res.guide_instrumentsans_regular
 import com.kaiharimoto.table.res.inter_bold
 import com.kaiharimoto.table.res.inter_medium
 import com.kaiharimoto.table.res.inter_regular
@@ -128,15 +130,20 @@ class SlideFontSet(private val families: Map<String, FontFamily>) {
 
 @Composable
 fun rememberSlideFonts(): SlideFontSet {
+    val instrument = FontFamily(
+        Font(TableRes.font.guide_instrumentsans_regular, FontWeight.Normal),
+        Font(TableRes.font.guide_instrumentsans_medium, FontWeight.Medium),
+    )
     val inter = FontFamily(Font(TableRes.font.inter_regular, FontWeight.Normal), Font(TableRes.font.inter_medium, FontWeight.Medium), Font(TableRes.font.inter_bold, FontWeight.Bold))
     val mono = FontFamily(Font(TableRes.font.jetbrainsmono_regular, FontWeight.Normal), Font(TableRes.font.jetbrainsmono_medium, FontWeight.Medium))
     val bebas = FontFamily(Font(Res.font.slide_bebas_regular, FontWeight.Normal))
     val oswald = FontFamily(Font(Res.font.slide_oswald_regular, FontWeight.Normal), Font(Res.font.slide_oswald_medium, FontWeight.Medium), Font(Res.font.slide_oswald_bold, FontWeight.Bold))
     val playfair = FontFamily(Font(Res.font.slide_playfair_regular, FontWeight.Normal), Font(Res.font.slide_playfair_bold, FontWeight.Bold))
     val marker = FontFamily(Font(Res.font.slide_marker_regular, FontWeight.Normal))
-    return remember(inter, mono, bebas, oswald, playfair, marker) {
+    return remember(instrument, inter, mono, bebas, oswald, playfair, marker) {
         SlideFontSet(
             mapOf(
+                SlideFonts.INSTRUMENT to instrument,
                 SlideFonts.INTER to inter, SlideFonts.MONO to mono, SlideFonts.BEBAS to bebas,
                 SlideFonts.OSWALD to oswald, SlideFonts.PLAYFAIR to playfair, SlideFonts.MARKER to marker,
             ),
@@ -366,7 +373,18 @@ private fun Placeholder(ctx: SlideContext, s: Float, words: String) {
 /** A role's look from the theme: face, size in canvas units, weight, colour token. */
 internal data class RoleLook(val font: String, val size: Float, val weight: Int, val color: String, val caps: Boolean = false, val tracking: Float = 0f)
 
-internal fun roleLook(role: String, theme: Theme): RoleLook = when (role) {
+internal fun roleLook(role: String, theme: Theme): RoleLook = when {
+    theme.headingFont == SlideFonts.INSTRUMENT && role == Element.ROLE_TITLE ->
+        RoleLook(theme.headingFont, 80f, 500, "@text", tracking = -0.042f)
+    theme.bodyFont == SlideFonts.INSTRUMENT && role != Element.ROLE_TITLE -> when (role) {
+        Element.ROLE_SUBTITLE -> RoleLook(theme.bodyFont, 46f, 400, "@muted", tracking = -0.023f)
+        Element.ROLE_CAPTION -> RoleLook(theme.bodyFont, 30f, 400, "@muted", tracking = -0.012f)
+        else -> RoleLook(theme.bodyFont, 40f, 400, "@text", tracking = -0.018f)
+    }
+    else -> classicRoleLook(role, theme)
+}
+
+private fun classicRoleLook(role: String, theme: Theme): RoleLook = when (role) {
     Element.ROLE_TITLE -> RoleLook(theme.headingFont, 84f, if (theme.headingFont == SlideFonts.BEBAS) 400 else 700, "@text", theme.capsTitles, if (theme.capsTitles) 0.02f else -0.01f)
     Element.ROLE_SUBTITLE -> RoleLook(theme.bodyFont, 44f, 500, "@muted")
     Element.ROLE_CAPTION -> RoleLook(theme.bodyFont, 28f, 400, "@muted")
@@ -656,6 +674,17 @@ private fun ImageBlock(ctx: SlideContext, e: Element, s: Float, editing: Boolean
 
 // ---- cards ----------------------------------------------------------------------------
 
+/** A portable profile owns its exact printed faces, including when the second device has no index yet. */
+@Composable
+private fun CardPrint(ctx: SlideContext, id: Int) {
+    val pin = ctx.presentation.cardMedia[id]?.let { ctx.bitmap(it) }
+    if (pin != null) {
+        Canvas(Modifier.fillMaxSize()) { drawCover(pin, Offset.Zero, size, emptyList(), contain = true) }
+    } else {
+        ctx.cards(id)?.let { NeueCard(it, Modifier.fillMaxSize(), format = ctx.format, copies = 0, foil = ctx.foil) }
+    }
+}
+
 @Composable
 private fun CardsBlock(ctx: SlideContext, e: Element, box: CanvasBox, s: Float, single: Boolean) {
     val ids = if (single) e.cards.take(1) else e.cards
@@ -704,10 +733,9 @@ private fun CardsBlock(ctx: SlideContext, e: Element, box: CanvasBox, s: Float, 
     }
     Box(Modifier.fillMaxSize()) {
         ids.forEachIndexed { i, id ->
-            val card = ctx.cards(id) ?: return@forEachIndexed
             val (b, tilt) = places[i]
             Box(Modifier.onCanvas(s) { b }.graphicsLayer { rotationZ = tilt }) {
-                NeueCard(card, Modifier.fillMaxSize(), format = ctx.format, foil = ctx.foil)
+                CardPrint(ctx, id)
             }
         }
         if (labels) {
@@ -798,7 +826,6 @@ internal fun DeckLayer(ctx: SlideContext, frame: () -> StageFrame?, keys: List<S
     }
     keys.forEach { key ->
         val id = DeckStage.idOf(key) ?: return@forEach
-        val card = ctx.cards(id) ?: return@forEach
         Box(
             Modifier
                 .layout { m, cons ->
@@ -822,7 +849,7 @@ internal fun DeckLayer(ctx: SlideContext, frame: () -> StageFrame?, keys: List<S
                     scaleY = grow
                 },
         ) {
-            NeueCard(card, Modifier.fillMaxSize(), format = ctx.format, copies = 0, foil = ctx.foil)
+            CardPrint(ctx, id)
         }
     }
     // Over the cards: copies badges, the groups' names and the note.
@@ -831,7 +858,7 @@ internal fun DeckLayer(ctx: SlideContext, frame: () -> StageFrame?, keys: List<S
         for (c in f.cards) {
             if (c.badge <= 1 || c.alpha <= 0.05f) continue
             val b = c.box
-            val t = measurer.measure("×${c.badge}", TextStyle(color = Color.White, fontSize = with(density) { (max(28f, b.w * 0.09f) * s).toSp() }, fontWeight = FontWeight.Bold, fontFamily = ctx.fonts.of(SlideFonts.INTER)))
+            val t = measurer.measure("×${c.badge}", TextStyle(color = Color.White, fontSize = with(density) { (max(28f, b.w * 0.09f) * s).toSp() }, fontWeight = FontWeight.Bold, fontFamily = ctx.fonts.of(ctx.theme.bodyFont)))
             val pad = 12f * s
             val bw = t.size.width + pad * 2
             val bh = t.size.height + pad
@@ -1170,7 +1197,7 @@ private fun CameraFrame(ctx: SlideContext, z: WebcamZone, modifier: Modifier, s:
                 z.fill == WebcamZone.FILL_THEME -> {
                     drawPath(path, ctx.color("@surface", "#222222"))
                     if (editing) {
-                        val t = measurer.measure("Camera", TextStyle(color = ctx.color("@muted", "#888888"), fontSize = with(density) { (30f * s).toSp() }, fontFamily = ctx.fonts.of(SlideFonts.INTER)))
+                        val t = measurer.measure("Camera", TextStyle(color = ctx.color("@muted", "#888888"), fontSize = with(density) { (30f * s).toSp() }, fontFamily = ctx.fonts.of(ctx.theme.bodyFont)))
                         drawText(t, topLeft = Offset((size.width - t.size.width) / 2f, (size.height - t.size.height) / 2f))
                     }
                 }

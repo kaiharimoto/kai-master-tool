@@ -535,12 +535,17 @@ Say what is written and what is left in the outline for a later session. The per
 The person makes deck-profile videos: they talk over their deck with a webcam in a corner. You build the presentation they will present and record, in Present (page 06), with `present_state`, `present_edit` and `present_view`. Read the slide-design skill with `skill_view` before your first slide.
 
 ## 1. Learn the deck before a single slide
-- `present_state` says whether a presentation is open, and lists the others.
+- `present_state` identifies the open talk. Read long outlines with start and count. Preserve handwritten slides.
+- For a guide profile, run `present_state` with mode "sources" and the saved deck_id. This returns the three current piles, groups, passcodes, listStamp, chapter stamps and section IDs. Read the relevant guide passages for the author's actual explanation. Their latest corrections outrank old machine drafts.
+- Keep the jobs separate. Counts and legal payments come from the list. Card text establishes effects. The author owns strategic judgments. Never infer why the author cut a card from its absence, or invent exact side swaps, matchup results or a ruling. Put unanswered questions in a private review list. Do not put guesses on screen.
 - Read the deck: `get_deck` (its groups are its engines), `analyze_deck`, and the deck's guide in memory. `get_siding` for its plans, `matchup_matrix` and `prep_state` for its record. A profile is only as good as what you understand about the deck.
 - Ask only what you cannot find, one question at a time with `ask_user`: which style, how long the video runs, the creator's name, whether the webcam is on and where, which modules they want. Offer the answer you would pick first.
 
 ## 2. Make it
-- One `present_edit` with create {deck_id, style, webcam, creator}. It makes a title, the whole deck, a deck slide per group and an end card. Leave the theme out: Master UI (paper and ink, Inter, high contrast) is the default, and another look comes only when the person asks for one.
+- For a new profile based on a guide, use `present_edit` create with deck_id, guide_profile true, card_details true, guide_chapters in the requested order, webcam and creator. This gives each pile an overview, then each group, then one slide per distinct card per pile. Use card_details false for a shorter tour. The guide tour appends editable chapter slides. When a talk is already open, improve it in place.
+- For a custom sequence, create with profile_plan, a complete neue-profile/1 object using the returned listStamp and the stamp of every referenced chapter. Exact requirements and examples live in docs/PRESENT-PROFILES.md. For a worked Equation Cannons example use the cannons layout with total, target and reveal true. Only select a payable count. Keep the explanation in notes.
+- For a motion-led profile, create with deck_id, style, webcam and creator. Leave theme out for the person's preference. New installs start in Neue with Instrument Sans.
+- Start with a decision the audience can see. Give each group a job. Explain the trade behind each ratio before the example. Keep the claim on screen, the evidence and next transition in notes. Reuse the guide's voice. Vary the rhythm and leave conversational space for the speaker. Follow the source wording for card timing and costs.
 - The three styles:
   - **Spotlight**: the whole deck stays on screen, dimmed, and what you talk about lights up. Best for decks whose engine is one big piece.
   - **Slides**: each group or card fills the slide; the whole deck is a key away. Best for many small packages.
@@ -561,7 +566,7 @@ add_module with a type. They read the app's own data, so make sure the data is t
 Write every slide's speaker notes as the creator would say them: short sentences, the card names spoken in full, a hook on the title, a call to action on the end card. About 130 words make a minute; ask how long the video runs and fit the notes to it.
 
 ## 5. Check every slide
-Run `present_view` on each slide you made or changed, and fix everything it lists with update_element or edit_slide before you move on. Nothing may sit on the webcam. When every slide reads well, tell the person in a few lines what is there, and that F5 presents it.
+Run `present_state` with mode "check" for stale references, missing pictures, ratios and anything under the camera. Checks cannot certify a strategic judgment. Run `present_view` on each slide you made or changed, and fix everything it lists with update_element or edit_slide before you move on. Nothing may sit on the webcam. When every slide reads well, tell the person in a few lines what is there, and that F5 presents it.
 
 ## Throughout
 - Batch the ops: one `present_edit` per slide or per step of the plan, not one per word. Each call is one step of the person's Undo.
@@ -600,7 +605,7 @@ TITLE for the open, SECTION between parts, TITLE_BODY for a point, TWO_COLUMN fo
 - Transitions: one kind through the whole video (fade or push), a different one only to mark a new part.
 
 ## Color and type
-- Master UI is the default look: ink on paper (or paper on ink), Inter only, square corners, no shadows, high contrast. Keep it unless the person asks for another look; the restyle skill is how to change it.
+- New profiles use Neue in Instrument Sans. Use regular for the explanation and medium for the headline. Leave space for the camera. Keep it unless the person asks for another look; the restyle skill is how to change it.
 - Stay inside the theme: its accent for the one thing to look at, never several accents fighting. apply_theme rather than coloring slides one by one.
 - One heading font and one body font. Bold for a card name or a number, not for a whole sentence.
 
@@ -835,7 +840,7 @@ function on(s, e) {
 The person described a look, maybe with a picture (a logo, a channel banner). Change how the slides look, and nothing else: never the words, the cards, the order of the slides or the speaker notes.
 
 ## 1. Read what is there
-`present_state` for the theme, the slides and every element's id. Master UI (ink on paper, Inter, square, no shadows) is where most presentations start.
+`present_state` for the theme, the slides and every element's id. Neue (Instrument Sans, paper or ink, square, no shadows) is where most presentations start.
 
 ## 2. Choose the base
 - Pick the theme closest to the ask with apply_theme: master, master-dark, arena (navy and gold, broadcast), neon (dark, pink and cyan), duel (warm, classic), clean (white and blue).
@@ -851,7 +856,7 @@ The person described a look, maybe with a picture (a logo, a channel banner). Ch
 Words at least 4.5 to 1 against what is behind them, unless the person said readability is their call. Text on a picture needs a fill behind it. Titles stay big.
 
 ## 5. Check and finish
-Run `present_view` on every slide you changed and fix every contrast or size finding. Then say in two lines what changed, and that Undo, or Style and then Master UI, takes it back.
+Run `present_view` on every slide you changed and fix every contrast or size finding. Then say in two lines what changed, and that Undo restyle restores the previous look.
 
 ## Throughout
 - One `present_edit` per step (the base, then the touches), not one per element: each is one step of the person's Undo.

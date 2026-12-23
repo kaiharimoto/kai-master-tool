@@ -849,7 +849,7 @@ private fun DeckProps(h: NeueHolders, p: Presentation, slide: Slide, ctx: SlideC
 @Composable
 private fun ThemeProps(h: NeueHolders, p: Presentation, ctx: SlideContext) {
     val present = h.present
-    PropPart("Theme", hint = "Master UI is the default") {
+    PropPart("Theme", hint = "Neue uses Instrument Sans") {
         // The looks are the slides' own colours, shown to the person: swatches drawn by `paint/` (content).
         FlowRow(horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2), verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
             Themes.all.forEach { t -> ThemeSwatch(t, t.id == p.theme, { present.applyTheme(t.id) }, Modifier.width(84.dp)) }

@@ -24,6 +24,13 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.present.ModuleData
+import com.kaiharimoto.neue.present.ProfileService
+import com.kaiharimoto.mastertool.core.present.GuideProfile
+import com.kaiharimoto.mastertool.core.present.ProfileInputs
+import com.kaiharimoto.mastertool.core.present.ProfilePlan
+import com.kaiharimoto.mastertool.core.present.ProfileReview
+import com.kaiharimoto.mastertool.core.present.pictureCards
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -46,7 +53,7 @@ internal class AiPresent(private val h: NeueHolders) {
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
     suspend fun run(name: String, i: JsonObject): MetaAnswer? = when (name) {
-        "present_state" -> presentState(ToolArgs.string(i, "presentation_id"))
+        "present_state" -> presentState(i)
         "present_edit" -> edit(ToolArgs.objects(i, "ops"))
         "present_view" -> view(ToolArgs.element(i, "slide"))
         else -> null
@@ -61,7 +68,30 @@ internal class AiPresent(private val h: NeueHolders) {
 
     private val ctx get() = PresentWriter.Context(::cardId, System.currentTimeMillis())
 
-    private suspend fun presentState(id: String?): MetaAnswer {
+    private suspend fun presentState(input: JsonObject): MetaAnswer {
+        val id = ToolArgs.string(input, "presentation_id")
+        val mode = ToolArgs.string(input, "mode") ?: "outline"
+        val service = ProfileService(h)
+        if (mode == "sources") {
+            val deckId = ToolArgs.string(input, "deck_id") ?: state.deckId ?: return fail("Choose a saved deck_id.")
+            val data = service.saved(deckId) ?: return fail("No saved deck $deckId.")
+            return ok(buildString {
+                appendLine("Use this deckId and listStamp for neue-profile/1. Read the guide before writing any claims.")
+                appendLine("deckId $deckId    listStamp ${data.listStamp}")
+                for (zone in ProfileInputs.ZONES) {
+                    appendLine(ProfileInputs.zoneName(zone) + " ($zone)")
+                    val cards = data.deck.section(zone)
+                    for (key in cards.distinct()) {
+                        val group = if (zone == DeckSnapshot.SECTION_MAIN) data.deck.groupOf(key)?.let { data.deck.group(it)?.name } else null
+                        appendLine("  $key   ${cards.count { it == key }} × ${cardName(key) ?: "missing print"}   ${group.orEmpty()}".trimEnd())
+                    }
+                }
+                for ((key, chapter) in data.chapters) {
+                    appendLine("$key    ${data.stamps[key]}    ${chapter.title}")
+                    for (s in chapter.sections) appendLine("    ${s.id}    ${s.title}")
+                }
+            }, "Read profile sources")
+        }
         present.ensureLoaded()
         val p = if (id != null) present.library.firstOrNull { it.id == id } ?: return fail("No presentation $id.") else present.open
         if (p == null) {
@@ -73,16 +103,33 @@ internal class AiPresent(private val h: NeueHolders) {
                 "Listed ${all.size} presentations",
             )
         }
+        if (mode == "check") {
+            val live = service.live(p)
+            val missing = service.missing(p)
+            val checks = ProfileReview.check(p, live) { it !in missing }
+            return ok(buildString {
+                appendLine("${p.slides.count { !it.hidden }} visible. ${p.cardMedia.size}/${p.pictureCards().size} prints attached.")
+                if (live == null) appendLine("Saved list unavailable. Snapshot checks only.")
+                if (checks.isEmpty()) appendLine("No automatic issues found. Verify strategic claims separately.")
+                checks.forEach { appendLine((it.slide?.let { i -> "Slide ${i + 1}. " } ?: "") + it.message) }
+            }, "Checked ${p.name}")
+        }
         if (present.open?.id != p.id) {
             present.openIt(p)
             h.neue.go(Page.PRESENT)
         }
-        return ok(PresentReport.outline(p, ::cardName).trim(), "Read “${p.name}”")
+        val start = ToolArgs.int(input, "start") ?: 1
+        val count = ToolArgs.int(input, "count") ?: p.slides.size
+        if (start < 1 || start > p.slides.size.coerceAtLeast(1) || count < 0) return fail("Choose a slide in this presentation.")
+        return ok(PresentReport.outline(p, ::cardName, start, count).trim(), "Read “${p.name}”")
     }
 
     /** The ops in order: [PresentWriter]'s in runs, the app's own between them; the whole batch one Undo. */
     private suspend fun edit(ops: List<JsonObject>): MetaAnswer {
         if (ops.isEmpty()) return fail("Give ops.")
+        if (present.transfer != null || present.exporting != null || present.playing != null) {
+            return fail("Wait until the running presentation, import or export finishes before editing.")
+        }
         present.ensureLoaded()
         val lines = ArrayList<String>()
         var p: Presentation? = present.open
@@ -210,6 +257,23 @@ internal class AiPresent(private val h: NeueHolders) {
         val now = System.currentTimeMillis()
         val prefs = h.neue.prefs
         val deckId = ToolArgs.string(op, "deck_id")
+        val service = ProfileService(h)
+        if ("profile_plan" in op) {
+            try {
+                val plan = ProfilePlan.read(op.getValue("profile_plan").toString())
+                require(deckId == null || deckId == plan.deckId) { "The requested deck and the profile deck differ." }
+                require(plan.listStamp.isNotBlank()) { "Get the listStamp from present_state in sources mode." }
+                val source = requireNotNull(service.saved(plan.deckId)) { "No saved deck ${plan.deckId}." }
+                require(plan.pages.all { page -> page.chapters.all { it in plan.chapters } }) {
+                    "Include stamps for every cited chapter from present_state in sources mode."
+                }
+                return service.attach(source.compile(plan, present.newId(), now))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                throw ModuleProblem("Profile unchanged. " + (error.message ?: "Check the profile plan."))
+            }
+        }
         val snapshot: DeckSnapshot? = if (deckId != null) {
             val stored = h.deps.deckRepository.byId(deckId) ?: return null
             snap(stored.entry.deck, DeckGroupsCodec.read(stored.extended).groups, stored.entry.name, stored.entry.id, now)
@@ -225,7 +289,19 @@ internal class AiPresent(private val h: NeueHolders) {
         val preset = webcam.preset
         val creator = ToolArgs.string(op, "creator") ?: prefs.present.creator
         val name = ToolArgs.string(op, "name") ?: snapshot?.name?.let { "$it deck profile" } ?: "Untitled presentation"
-        val p = if (snapshot == null) {
+        val p = if (ToolArgs.bool(op, "guide_profile") == true) {
+            if (snapshot == null) throw ModuleProblem("Choose a saved deck or load one in the builder.")
+            val source = service.sources(snapshot)
+            try {
+                val plan = GuideProfile.outline(source, name, creator, theme, if (enabled) preset else ProfileInputs.OFF,
+                    individual = ToolArgs.bool(op, "card_details") ?: true, chapterIds = ToolArgs.strings(op, "guide_chapters"))
+                service.attach(source.compile(plan, present.newId(), now))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                throw ModuleProblem("Profile unchanged. " + (error.message ?: "Check the list and guide chapters."))
+            }
+        } else if (snapshot == null) {
             Presentation(present.newId(), name, now, now, style, null, theme, webcam = webcam, creator = creator, slides = listOf(SlideLayouts.slide(SlideLayouts.TITLE)))
         } else {
             PresentEdits.newProfile(present.newId(), name, snapshot, style, theme, webcam, creator, now)

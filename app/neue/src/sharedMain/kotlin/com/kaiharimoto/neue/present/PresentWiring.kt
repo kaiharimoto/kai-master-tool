@@ -88,6 +88,9 @@ internal fun dismissPresent(h: NeueHolders, esc: Boolean): Boolean {
         return true
     }
     if (h.neue.page != Page.PRESENT || h.neue.hasTop || h.overlays.isOpen) return false
+    if (present.transferError != null) { present.transferError = null; return true }
+    if (present.transfer != null) { present.transfer?.cancel(); return true }
+    if (present.reviewing) { present.reviewing = false; return true }
     if (present.takes.confirmDelete != null) { present.takes.confirmDelete = null; return true }
     if (present.takes.settingUp) { present.takes.settingUp = false; return true }
     if (present.takes.showing) { present.takes.showing = false; present.takes.renaming = null; return true }
@@ -142,7 +145,7 @@ internal fun PresentOverlay(h: NeueHolders) {
  */
 internal fun wantArt(h: NeueHolders, p: com.kaiharimoto.mastertool.core.present.Presentation) {
     val ids = (p.deck?.distinct.orEmpty() + p.slides.flatMap { s -> s.elements.flatMap { it.cards } }).distinct()
-    h.art.want(ids.mapNotNull { h.builder.index.byId(com.kaiharimoto.mastertool.core.model.CardId(it)) })
+    h.art.want(ids.filterNot { it in p.cardMedia }.mapNotNull { h.builder.index.byId(com.kaiharimoto.mastertool.core.model.CardId(it)) })
 }
 
 /** Whether the slides are shown elsewhere and this window is the presenter's console. */
