@@ -1,0 +1,276 @@
+//! What stands beside the table (`DuelRails.kt`, `DuelPlayArea.kt`): the card read, this turn's counts and locks, the keys,
+//! and over the table's top edge what it waits on or that the duel has ended.
+
+use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::state::{CardInst, DuelState};
+use neue_core::duel::text::words;
+use neue_core::duel::verbs::DuelVerb;
+use neue_core::input::desk_shortcuts::{self, DeskAction, DeskScope};
+use neue_core::layout::duel_layout::CARD_RATIO;
+use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use skia_safe::textlayout::TextAlign;
+
+use super::chrome::{action, chip, glyph, over, over_words};
+use super::duels::{Aim, Duels};
+use super::marks;
+use super::table::{View, line_of};
+use crate::faces::{self, Shown};
+use crate::shell::App;
+
+/// The inspector's least art, dp: big enough to know the card, small enough that its text needs no scrolling.
+const LEAST_ART: f32 = 150.0;
+/// The bands over the table's top edge stand this far down.
+pub(super) const BAND_TOP: f32 = 4.0;
+
+/// What is pressed beside the table.
+pub(super) const KEYS: &str = "duel:keys";
+pub(super) const DETACH: &str = "duel:detach:";
+pub(super) const FORGET: &str = "duel:ruling:";
+pub(super) const LIFT: &str = "duel:lock:";
+pub(super) const GO_ON: &str = "duel:ask:yes";
+pub(super) const NOT_YET: &str = "duel:ask:no";
+/// The box the card's words scroll in.
+const READ: &str = "scroll:duel:card";
+
+/// `DuelInspector`: the card read, and the keys pinned under it. `tall` is the rail's height, none in a drawer, which has no
+/// height to share.
+pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
+    let kit = v.kit;
+    let (pad, gap) = (kit.px(12.0), kit.px(8.0));
+    let read = v.duels.reading(v.app).and_then(|u| v.state().card(u));
+    let keys = key_cheat(kit, v.app.settings().duel.keys_shown);
+    let keys_high = measure(&keys, Constraints::up_to(width, INFINITY)).bounds.height;
+    let room = tall.map(|t| t - keys_high - 2 * pad);
+    let inside = match read {
+        Some(inst) => card(v, inst, width - 2 * pad, room),
+        None => vec![
+            kit.label("The card", false),
+            kit.words(
+                "Point at a card to read it here. Click it for what it can do; right-click does the default action; drag \
+                 puts it anywhere.",
+                false,
+                true,
+            ),
+        ],
+    };
+    let body = Node::column(gap, Bias::START, inside)
+        .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(pad, pad, pad, pad)]);
+    let body = if tall.is_some() {
+        body.outside(vec![
+            Modifier::Named(READ.into()),
+            Modifier::FillMaxWidth,
+            Modifier::VerticalScrolled(0, v.app.scrolled(READ)),
+        ])
+        .weighted(1.0, true)
+    } else {
+        body
+    };
+    Node::column(0, Bias::START, vec![body, keys]).outside(vec![Modifier::Width(width)])
+}
+
+/// `InspectedCard`: the art and the words under it. The words are measured first and the art takes what height they leave.
+fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Node> {
+    let kit = v.kit;
+    let gap = kit.px(8.0);
+    let words = Node::column(gap, Bias::START, words_of(v, inst)).outside(vec![Modifier::Width(width)]);
+    let words_high = measure(&words, Constraints::up_to(width, INFINITY)).bounds.height;
+    let least = kit.px(LEAST_ART).min(width);
+    #[allow(clippy::cast_possible_truncation)] // Kotlin cuts the pixels off.
+    let art_w = room.map_or(least, |room| {
+        let spare = (room - words_high - gap) as f32;
+        ((spare / CARD_RATIO) as i32).clamp(least, width)
+    });
+    let art_h = kotlin_round(art_w as f32 * CARD_RATIO);
+    let sees = v.sees(inst.uid);
+    let sized = vec![Modifier::Width(art_w), Modifier::Height(art_h)];
+    let art = match v.card(inst).filter(|_| sees) {
+        Some(card) => faces::face(kit, &v.app.faces, faces::Slot::Table(-1), card, art_w, art_h, Shown::default()),
+        None if sees => marks::token_face(kit, &v.name(inst), inst.token, art_w as f32 / kit.density).outside(sized),
+        None => Node::space().with(Modifier::Draw(crate::card_back::back(1.0))).outside(sized),
+    };
+    let art = Node::stack((Bias::CENTER, Bias::START), vec![art]).outside(vec![Modifier::Width(width)]);
+    vec![art, words]
+}
+
+/// `InspectedWords`: its name, its text, the rulings agreed about it and what is under it.
+fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
+    let (kit, s) = (v.kit, v.state());
+    let sees = v.sees(inst.uid);
+    let title = if sees { v.name(inst) } else { "A face-down card".into() };
+    let mut out = vec![kit.nu_text(&title, Role::Title, kit.colors.ink, Some(2), TextAlign::Left)];
+    if sees && inst.token && (inst.atk.is_some() || inst.def.is_some()) {
+        let number = |n: Option<i32>| n.map_or_else(|| "?".to_string(), |n| n.to_string());
+        out.push(kit.words(&format!("ATK {} / DEF {}", number(inst.atk), number(inst.def)), true, false));
+    }
+    if let Some(card) = v.card(inst).filter(|_| sees) {
+        out.push(kit.words(&card.description, false, false));
+    }
+    if sees && inst.code != 0 {
+        for r in v.duels.rulings.for_code(inst.code) {
+            let said = Node::column(0, Bias::START, vec![kit.label("Ruling", false), kit.words(&r.text, false, false)]);
+            let forget = glyph(kit, &format!("{FORGET}{}", r.id), "\u{d7}", "Forget the ruling", None);
+            out.push(Node::row(0, Bias::START, vec![said.weighted(1.0, true), forget]));
+        }
+    }
+    if !inst.under.is_empty() {
+        out.push(kit.label(&format!("Materials \u{b7} {}", inst.under.len()), false));
+        for m in &inst.under {
+            let name = s.card(*m).map(|c| v.name(c)).unwrap_or_default();
+            let row = vec![
+                line_of(kit, &name, false, false, 2).weighted(1.0, true),
+                chip(kit, format!("{DETACH}{m}"), "Detach", None, false, false),
+            ];
+            out.push(Node::row(kit.px(8.0), Bias::CENTER, row));
+        }
+    }
+    if v.duels.attaching == Some(inst.uid) {
+        out.push(kit.words("Now click the monster it goes under. Esc to stop.", false, true));
+    }
+    out
+}
+
+/// `TurnTally`: this turn's counts and the locks written down, each with a way to lift it; nothing where there is nothing.
+pub(super) fn turn_tally(v: &View<'_>, viewer: Option<i32>) -> Vec<Node> {
+    let (kit, s) = (v.kit, v.state());
+    let Some(tally) = v.duels.tally(v.app, viewer) else { return Vec::new() };
+    let mut lines = tally.words(s);
+    lines.truncate(lines.len().saturating_sub(tally.locks.len()));
+    if lines.is_empty() && s.locks.is_empty() {
+        return Vec::new();
+    }
+    let mut inside = vec![kit.label("This turn", false)];
+    inside.extend(lines.iter().map(|line| line_of(kit, line, false, false, 2)));
+    for lock in s.locks.iter() {
+        let words = format!("Locked: {}, {}", lock.text, words::until_words(&lock.until));
+        let lift = glyph(kit, &format!("{LIFT}{}", lock.id), "\u{d7}", "Lift the lock", None);
+        let row = vec![line_of(kit, &words, false, false, 3).weighted(1.0, true), lift];
+        inside.push(Node::row(0, Bias::START, row));
+    }
+    let (x, y) = (kit.px(12.0), kit.px(6.0));
+    let counts =
+        Node::column(0, Bias::START, inside).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
+    vec![counts, Node::space().with(Modifier::Height(kit.px(12.0)))]
+}
+
+/// The keys the inspector's foot lists, and what each does there, the arrows first.
+pub(super) fn key_rows() -> Vec<(String, &'static str)> {
+    let rows = [
+        (DeskAction::DuelDefault, "Default"),
+        (DeskAction::DuelSummon, "Summon"),
+        (DeskAction::DuelSet, "Set"),
+        (DeskAction::DuelActivate, "Activate"),
+        (DeskAction::DuelGrave, "To GY"),
+        (DeskAction::DuelBanish, "Banish"),
+        (DeskAction::DuelHand, "To hand"),
+        (DeskAction::DuelDraw, "Draw"),
+        (DeskAction::DuelNextPhase, "Next phase"),
+        (DeskAction::DuelEndTurn, "End turn"),
+        (DeskAction::DuelCommand, "Command"),
+        (DeskAction::Undo, "Undo"),
+        (DeskAction::DuelFocusAct, "Act on the focus"),
+        (DeskAction::DuelPick, "Pick up"),
+        (DeskAction::DuelCoordinates, "Coordinates"),
+    ];
+    let key = |a: DeskAction| {
+        let row =
+            desk_shortcuts::ALL.iter().find(|r| r.action == a && (r.scope == DeskScope::Duel || a == DeskAction::Undo));
+        row.map(|r| desk_shortcuts::kbd(&r.chord, cfg!(target_os = "macos")))
+    };
+    let arrows = ("\u{2190} \u{2191} \u{2192} \u{2193}".to_string(), "Walk the table");
+    std::iter::once(arrows).chain(rows.into_iter().filter_map(|(a, does)| Some((key(a)?, does)))).collect()
+}
+
+/// `KeyCheat`: the keys that matter most, two to a row, and the word that folds them away.
+fn key_cheat(kit: &Kit, shown: bool) -> Node {
+    let (word, caption) = if shown { ("Hide", "Hide the keys") } else { ("Show", "Show the keys") };
+    let head = Node::row(
+        0,
+        Bias::CENTER,
+        vec![
+            kit.label("Keys", false).weighted(1.0, true),
+            action(kit, KEYS, word, ActionStyle::default(), Some(caption)),
+        ],
+    )
+    .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0)]);
+    let mut inside = vec![Node::space().with(Modifier::Height(kit.px(12.0))), head];
+    if shown {
+        let gap = kit.px(8.0);
+        let one = |(chord, does): &(String, &'static str)| {
+            let key = kit.keys(chord).outside(vec![Modifier::WidthIn(kit.px(44.0), INFINITY)]);
+            Node::row(gap, Bias::CENTER, vec![key, line_of(kit, does, false, false, 1)]).weighted(1.0, true)
+        };
+        let rows = key_rows();
+        let lines = rows.chunks(2).map(|pair| {
+            let mut row: Vec<Node> = pair.iter().map(one).collect();
+            if pair.len() == 1 {
+                row.push(Node::space().weighted(1.0, true));
+            }
+            Node::row(gap, Bias::START, row)
+        });
+        let pad = kit.px(12.0);
+        inside.push(Node::column(0, Bias::START, lines.collect()).outside(vec![Modifier::Padding(
+            pad,
+            0,
+            pad,
+            kit.px(10.0),
+        )]));
+    }
+    Node::column(0, Bias::START, inside).outside(vec![Modifier::FillMaxWidth])
+}
+
+/// `ProposalBar`: the other seat asks to move on, for the turn player to answer.
+pub(super) fn proposal(kit: &Kit, s: &DuelState, width: i32) -> Option<Node> {
+    let p = s.proposal.as_ref()?;
+    let what = if p.end {
+        "end the turn".to_string()
+    } else {
+        format!("go to the {} Phase", p.phase.map_or("null", |phase| phase.label()))
+    };
+    let words = format!("{} asks to {what}", words::seat_name(s, p.seat));
+    let row = vec![
+        line_of(kit, &words, true, false, 1).weighted(1.0, true),
+        action(kit, GO_ON, "Go on", ActionStyle::default(), None),
+        action(kit, NOT_YET, "Not yet", ActionStyle::default(), None),
+    ];
+    Some(Node::row(0, Bias::CENTER, row).outside(vec![
+        Modifier::Width(width),
+        Modifier::HeightIn(kit.px(40.0), INFINITY),
+        over(kit),
+        Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0),
+    ]))
+}
+
+/// `DuelOverBar`: who won, and how.
+pub(super) fn over_bar(kit: &Kit, s: &DuelState, end: (Option<i32>, &str), width: i32) -> Node {
+    let (x, y) = (kit.px(12.0), kit.px(8.0));
+    let words = kit.words(&over_words(s, end), true, false).weighted(1.0, true);
+    Node::row(kit.px(12.0), Bias::CENTER, vec![words]).outside(vec![
+        Modifier::Width(width),
+        over(kit),
+        Modifier::Padding(x, y, x, y),
+    ])
+}
+
+/// What is pressed beside the table is done; whether it was one of these.
+pub(super) fn chose(app: &mut App, duels: &mut Duels, name: &str) -> bool {
+    if let Some(uid) = name.strip_prefix(DETACH).and_then(|n| n.parse().ok()) {
+        duels.verb(app, uid, DuelVerb::Detach, Aim::default());
+    } else if let Some(id) = name.strip_prefix(FORGET) {
+        duels.forget_ruling(id);
+    } else if let Some(id) = name.strip_prefix(LIFT).and_then(|n| n.parse().ok()) {
+        duels.do_one(app, DuelAction::Unlock(action::Unlock { id }));
+    } else {
+        match name {
+            KEYS => app.update_settings(|s| s.duel.keys_shown = !s.duel.keys_shown),
+            GO_ON => {
+                duels.answer_proposal(app, true);
+            }
+            NOT_YET => {
+                duels.answer_proposal(app, false);
+            }
+            _ => return false,
+        }
+    }
+    true
+}

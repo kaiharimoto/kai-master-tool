@@ -64,11 +64,15 @@ impl Duels {
                 Ran::Refused(p.text)
             }
             Parsed::Actions(moves) => {
-                if self.act(app, &moves.actions, Some(bottom)) { Ran::Moved } else { self.refused() }
+                if self.act(app, &moves.actions, Some(bottom)) {
+                    Ran::Moved
+                } else {
+                    self.refused()
+                }
             }
             Parsed::Many { parts, lines } => self.many(app, &parts, &lines),
             Parsed::Shortcut { .. } => {
-                self.later = Some("Shortcut");
+                self.later = Some(super::SHORTCUTS);
                 Ran::Chrome
             }
             Parsed::Ruling { code, card, text } => {

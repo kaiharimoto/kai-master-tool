@@ -10,7 +10,7 @@ use crate::shell::App;
 impl Duels {
     /// Nothing selected, select mode off, no ordering open.
     pub fn clear_selection(&mut self) {
-        self.selection.clear();
+        self.selection = Vec::new();
         self.selecting = false;
         self.ordering = None;
         self.sel_cursor = None;
@@ -101,8 +101,7 @@ impl Duels {
         if ok {
             self.clear_selection();
             if let Some((_, why)) = plan.skipped.first() {
-                self.problem =
-                    Some(format!("{} of {} stayed where they were: {why}", plan.skipped.len(), uids.len()));
+                self.problem = Some(format!("{} of {} stayed where they were: {why}", plan.skipped.len(), uids.len()));
             }
         }
         ok

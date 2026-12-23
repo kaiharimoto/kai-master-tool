@@ -247,6 +247,7 @@ impl Shot {
             Some("siding") => Some(PageId::Siding),
             Some("prep") => Some(PageId::Prep),
             Some("settings") => Some(PageId::Settings),
+            Some("duel") => Some(PageId::Duel),
             _ => None,
         };
         if let Some(page) = page {
@@ -268,6 +269,7 @@ impl Shot {
         if self.says("drawer", "issues") {
             framed.run(DeskAction::Issues);
         }
+        self.duelled(&mut framed);
         self.set(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
@@ -302,12 +304,14 @@ impl Shot {
         let (width, height) = (framed.size.0 as f32, framed.size.1 as f32);
         let mut last = None;
         for step in self.arg("mouse")?.split(';') {
-            let (x, y) = step.strip_prefix("left@").and_then(|at| at.split_once(',')).expect("left@x,y");
+            let (button, at) = step.split_once('@').expect("left@x,y or right@x,y");
+            let button = if button == "right" { Button::Secondary } else { Button::Primary };
+            let (x, y) = at.split_once(',').expect("a place");
             let at = |part: &str| part.parse::<f32>().expect("a part");
             let (x, y) = (at(x) * width, at(y) * height);
             framed.dispatch(Input::Moved(x, y));
-            framed.dispatch(Input::Pressed(x, y, Button::Primary, false));
-            framed.dispatch(Input::Released(x, y, Button::Primary));
+            framed.dispatch(Input::Pressed(x, y, button, false));
+            framed.dispatch(Input::Released(x, y, button));
             settle(framed);
             last = Some((x, y));
         }

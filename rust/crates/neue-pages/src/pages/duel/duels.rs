@@ -15,7 +15,8 @@ use std::rc::Rc;
 
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::Thrown;
-use neue_core::duel::action::{self, DuelAction, Place, Zone};
+use neue_core::duel::action::{self, DuelAction, Ping, Place, Zone};
+use neue_core::duel::battle::DuelBattle;
 use neue_core::duel::house_rulings::{self, HouseRuling, HouseRulingBook};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::provenance::Provenance;
@@ -25,7 +26,9 @@ use neue_core::duel::seats::KNOW_SEAT;
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::tally::{DuelTally, Tally};
 use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With};
+use neue_core::kotlin;
 use neue_core::layout::duel_focus::{Eyes, FocusSlot};
+use neue_core::layout::duel_frames;
 use neue_core::layout::duel_layout::DuelLayout;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
@@ -58,6 +61,10 @@ impl DuelCatalog for Pool<'_> {
         info
     }
 }
+
+/// How long a ping stands, and how far back one is looked for.
+const PING_MS: i64 = 3_000;
+const PINGS: usize = 12;
 
 /// `Placed`: a card just put in a zone by a key or a click: for a moment a number moves it to another zone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,6 +111,9 @@ pub struct Aim {
     /// An attack made directly.
     pub direct: bool,
 }
+
+/// The turn's tally, with the turn of the log and the eyes it was read for.
+type Tallied = (u64, Option<i32>, Rc<Tally>);
 
 /// The duel's holder.
 #[allow(clippy::struct_excessive_bools)] // Kotlin's own flags, each read alone.
@@ -186,7 +196,7 @@ pub struct Duels {
     pub layout: RefCell<Option<Rc<DuelLayout>>>,
     /// Changed with everything the log or the table is: what is worked out from them is kept against it.
     turn: Cell<u64>,
-    tally: RefCell<Option<(u64, Option<i32>, Rc<Tally>)>>,
+    tally: RefCell<Option<Tallied>>,
     known: RefCell<(usize, Known)>,
     /// Where a what-if branched from: carried from the file to the file.
     origin: Option<(String, i32)>,
@@ -195,6 +205,10 @@ pub struct Duels {
     unread: Vec<&'static str>,
     /// What of that is still to be said.
     pub unsaid: Vec<String>,
+    /// The wall's clock, in milliseconds.
+    pub clock: fn() -> i64,
+    /// How many pings stood on the table when its moments were last looked at.
+    pinged: usize,
 }
 
 impl Held for Duels {
@@ -271,7 +285,14 @@ impl Duels {
             store,
             unread: Vec::new(),
             unsaid: Vec::new(),
+            clock: now,
+            pinged: 0,
         }
+    }
+
+    /// The time on the wall.
+    pub fn now(&self) -> i64 {
+        (self.clock)()
     }
 
     fn leave(&mut self, file: &'static str, what: &str) {
@@ -324,7 +345,7 @@ impl Duels {
 
     /// `Duels.start(header)`: a new duel.
     pub fn start(&mut self, app: &App, header: &DuelHeader) {
-        let game = match DuelGame::start(header, now()) {
+        let game = match DuelGame::start(header, self.now()) {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
         };
@@ -340,7 +361,7 @@ impl Duels {
         self.placed = None;
         self.problem = None;
         self.inspected = None;
-        self.log_pick.clear();
+        self.log_pick = Vec::new();
         self.insert_after = None;
         if self.unread.contains(&CURRENT) {
             self.unsaid.push(format!(
@@ -385,7 +406,7 @@ impl Duels {
         }
         let last = g.cursor.checked_sub(1).and_then(|k| g.entries.get(k)).map(|e| e.group);
         let join = self.auto_acting && self.auto_group.is_some() && last == self.auto_group;
-        let acted = match g.act(actions, seat, now(), join, Some(&self.provenance(app)), &[]) {
+        let acted = match g.act(actions, seat, self.now(), join, Some(&self.provenance(app)), &[]) {
             Ok(acted) => acted,
             Err(thrown) => {
                 self.refuse(thrown.what);
@@ -399,8 +420,7 @@ impl Duels {
         self.changed(acted.game);
         self.problem = None;
         if self.auto_acting && self.auto_group.is_none() {
-            self.auto_group =
-                self.game.as_ref().and_then(|g| g.entries.get(g.cursor.checked_sub(1)?)).map(|e| e.group);
+            self.auto_group = self.game.as_ref().and_then(|g| g.entries.get(g.cursor.checked_sub(1)?)).map(|e| e.group);
         }
         // An attack armed and never made ends with its phase.
         if actions.iter().any(|a| matches!(a, DuelAction::Phase(_) | DuelAction::EndTurn)) {
@@ -466,7 +486,7 @@ impl Duels {
             return Ok(Err(Some(why)));
         }
         let record = DuelRecord { entries: g.played().to_vec(), ..g.record("", None, None, 0) };
-        let inserted = replays::insert(&record, k, &stamped, seat, now(), Some(&self.provenance(app)))?;
+        let inserted = replays::insert(&record, k, &stamped, seat, self.now(), Some(&self.provenance(app)))?;
         DuelGame::of(&inserted).map(Ok)
     }
 
@@ -478,7 +498,7 @@ impl Duels {
         self.attacking = None;
         let actor = aim.seat.unwrap_or_else(|| self.seat_for(uid));
         if verb == DuelVerb::Shortcut {
-            self.later = Some("Shortcut");
+            self.later = Some(super::SHORTCUTS);
             return false;
         }
         let before = g.state.clone();
@@ -522,7 +542,7 @@ impl Duels {
         let was_zoned = matches!(before.place_of(uid), Some(Place::Zone(_)));
         self.placed = match self.state().and_then(|s| s.place_of(uid)) {
             Some(Place::Zone(z)) if aim.zone.is_none() && !was_zoned && z.kind != ZoneKind::Field => {
-                Some(Placed { uid, kind: monster(z.kind), seat: z.seat, until: now() + PLACED_MS })
+                Some(Placed { uid, kind: monster(z.kind), seat: z.seat, until: self.now() + PLACED_MS })
             }
             _ => None,
         };
@@ -593,12 +613,12 @@ impl Duels {
     /// `replace(kind, index)`: a number just after a card was placed: the same placement, in the zone meant instead, undone
     /// and done again, so the log keeps one entry.
     pub fn replace(&mut self, kind: ZoneKind, index: i32) -> bool {
-        let Some(p) = self.placed.filter(|p| now() < p.until) else { return false };
+        let Some(p) = self.placed.filter(|p| self.now() < p.until) else { return false };
         let Some(g) = &self.game else { return false };
         let Some(last) = g.cursor.checked_sub(1).and_then(|k| g.entries.get(k)) else { return false };
-        let group: Vec<&DuelAction> =
-            g.entries.iter().filter(|e| e.group == last.group).map(|e| &e.action).collect();
-        let places = |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == p.uid && matches!(m.to, Place::Zone(_)));
+        let group: Vec<&DuelAction> = g.entries.iter().filter(|e| e.group == last.group).map(|e| &e.action).collect();
+        let places =
+            |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == p.uid && matches!(m.to, Place::Zone(_)));
         // Only the placement itself.
         if last.by.as_ref().is_some_and(Provenance::by_ai) || !group.iter().any(|a| places(a)) {
             return false;
@@ -611,7 +631,7 @@ impl Duels {
                 other => other.clone(),
             })
             .collect();
-        let again = g.undo().and_then(|undone| undone.act(&moved, last.seat, now(), false, last.by.as_ref(), &[]));
+        let again = g.undo().and_then(|undone| undone.act(&moved, last.seat, self.now(), false, last.by.as_ref(), &[]));
         let acted = match again {
             Ok(acted) => acted,
             Err(thrown) => {
@@ -624,20 +644,20 @@ impl Duels {
             return false;
         }
         self.changed(acted.game);
-        self.placed = Some(Placed { kind: monster(kind), until: now() + PLACED_MS, ..p });
+        self.placed = Some(Placed { kind: monster(kind), until: self.now() + PLACED_MS, ..p });
         self.save();
         true
     }
 
     /// `say(text)`: a word across the table.
     pub fn say(&mut self, app: &App, text: &str) {
-        let text = text.trim();
+        let text = kotlin::trim(text);
         if text.is_empty() {
             return;
         }
         let chat = action::Chat { seat: self.bottom, text: text.to_string() };
         if self.do_one(app, DuelAction::Chat(chat)) {
-            self.chat.clear();
+            self.chat = String::new();
         }
     }
 
@@ -653,7 +673,7 @@ impl Duels {
         };
         // Talk moved to before the move taken back: lines picked by number would now be other lines.
         if next.entries != g.entries {
-            self.log_pick.clear();
+            self.log_pick = Vec::new();
             self.insert_after = None;
         }
         self.changed(next);
@@ -703,13 +723,13 @@ impl Duels {
         let Some((seat, kind)) = self.strip.take() else { return };
         self.pile_shut();
         if kind == PileKind::Deck {
-            self.offer_shuffle = Some((seat, now() + SHUFFLE_OFFER_MS));
+            self.offer_shuffle = Some((seat, self.now() + SHUFFLE_OFFER_MS));
         }
     }
 
-    /// What a moment that has passed leaves: whether anything drawn went, and how long until the next does.
-    pub fn moments(&mut self) -> (bool, Option<i64>) {
-        let now = now();
+    /// What a moment that has passed leaves. Whether anything drawn went.
+    pub fn moments(&mut self) -> bool {
+        let now = self.now();
         let mut went = false;
         if self.offer_shuffle.is_some_and(|(_, until)| until <= now) {
             self.offer_shuffle = None;
@@ -719,8 +739,53 @@ impl Duels {
             self.placed = None;
             went = true;
         }
+        let pings = self.pings().len();
+        went |= pings < self.pinged;
+        self.pinged = pings;
+        went
+    }
+
+    /// When something that stands only for a moment goes next, on the wall's clock.
+    pub fn next_moment(&self) -> Option<i64> {
         let next = [self.offer_shuffle.map(|(_, until)| until), self.placed.map(|p| p.until)];
-        (went, next.into_iter().flatten().min().map(|until| until - now))
+        next.into_iter().flatten().chain(self.pings().into_iter().map(|(_, until)| until)).min()
+    }
+
+    /// A deck shuffled.
+    pub fn shuffle(&mut self, app: &App, seat: i32) {
+        self.act(app, &[DuelAction::Shuffle(action::Shuffle { seat, pile: PileKind::Deck, salt: 0 })], Some(seat));
+    }
+
+    /// What an attack declared does, by the numbers on the cards, once its player applies it.
+    pub fn apply_battle(&mut self, app: &App) {
+        let Some(game) = &self.game else { return };
+        let Some(outcome) = DuelBattle::pending(game, &self.pool(app)) else { return };
+        let actions = DuelBattle::actions(&game.state, &outcome);
+        self.act(app, &actions, Some(self.bottom));
+    }
+
+    /// The rows of a long open pile turned by so many, from the first in view.
+    pub fn turn_rows(&mut self, by: i32) {
+        let grid = self.strip.and_then(|(seat, kind)| {
+            let n = self.state()?.seat(seat).ok()?.pile(kind).len();
+            Some(duel_frames::strip_grid(n, self.layout.borrow().as_ref()?))
+        });
+        if let Some(grid) = grid {
+            let last = (grid.rows - grid.visible_rows).max(0);
+            self.strip_row = (self.strip_row.clamp(0, last) + by).clamp(0, last);
+        }
+    }
+
+    /// The pings still on the table, each with when it goes: of the last dozen moves, those not three seconds old.
+    pub fn pings(&self) -> Vec<(Ping, i64)> {
+        let Some(g) = &self.game else { return Vec::new() };
+        let (played, now) = (g.played(), self.now());
+        let last = played.len().saturating_sub(PINGS);
+        let pinged = played[last..].iter().filter_map(|e| match &e.action {
+            DuelAction::Ping(p) if now - e.at < PING_MS => Some((p.clone(), e.at + PING_MS)),
+            _ => None,
+        });
+        pinged.collect()
     }
 
     /// The duel in play written to its file. One this version could not read is never written over.
@@ -739,7 +804,7 @@ impl Duels {
 
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.
     pub fn keep_ruling(&mut self, code: Option<i32>, card: Option<String>, text: &str) -> HouseRuling {
-        let at = now();
+        let at = self.now();
         let ruling = HouseRuling { id: format!("r{at}"), text: text.to_string(), code, card, at };
         self.rulings = self.rulings.add(ruling.clone());
         self.write_rulings();
