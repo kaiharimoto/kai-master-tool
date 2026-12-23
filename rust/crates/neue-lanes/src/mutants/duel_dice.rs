@@ -27,7 +27,7 @@ pub const MUTANTS: &[Mutant] = &[
         "duel-dice",
         MATH,
         "x: w * o.x + x * o.w + y * o.z - z * o.y,",
-        "x: x * o.w + w * o.x + y * o.z - z * o.y,",
+        "x: w * o.x + (x * o.w + y * o.z - z * o.y),",
         "a sum taken in another order, which is another number in the last place",
     ),
     wrong(
@@ -128,8 +128,8 @@ pub const MUTANTS: &[Mutant] = &[
         "duel-dice-stage",
         STAGE,
         "turned: layout.two_sided && seat != layout.bottom,",
-        "turned: seat != layout.bottom,",
-        "a solo table's other seat turned round",
+        "turned: layout.two_sided && seat == 1,",
+        "the second seat turned round, whoever sits at the bottom",
     ),
     wrong(
         "duel-dice-stage",
@@ -148,16 +148,16 @@ pub const MUTANTS: &[Mutant] = &[
     wrong(
         "duel-dice-stage",
         STAGE,
-        "filter(|right| *right <= ed.left)",
-        "filter(|_| true)",
-        "a rail past the Extra Deck counted as before it",
+        "layout.inspector.map(|i| i.right()).filter(|right| *right <= ed.left).unwrap_or(0.0);",
+        "0.0_f32;",
+        "the die's home laid over the inspector",
     ),
     wrong(
         "duel-dice-stage",
         STAGE,
-        "layout.log.filter(|l| l.left >= start)",
-        "layout.log",
-        "a log at the left counted as past the Extra Deck",
+        "layout.log.filter(|l| l.left >= start).map_or(layout.width, |l| l.left);",
+        "layout.width;",
+        "the far seat's die laid over the log",
     ),
     wrong(
         "duel-dice-stage",
