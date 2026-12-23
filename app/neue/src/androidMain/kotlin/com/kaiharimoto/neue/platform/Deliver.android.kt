@@ -11,7 +11,7 @@ actual suspend fun deliverFile(name: String, mime: String, bytes: ByteArray): St
     val uri = withContext(Dispatchers.IO) {
         runCatching {
             // The provider's shared folder: the one path it hands out.
-            val file = File(File(context.cacheDir, "shared").apply { mkdirs() }, name).apply { writeBytes(bytes) }
+            val file = sharedFile(File(context.cacheDir, "shared"), name).apply { writeBytes(bytes) }
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         }.getOrNull()
     } ?: return "$name could not be written"
