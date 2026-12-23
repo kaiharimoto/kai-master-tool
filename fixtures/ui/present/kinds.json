@@ -1181,6 +1181,212 @@
     "title": "The deck"
    },
    "camera": "HIDDEN"
+  },
+  {
+   "id": "odd",
+   "elements": [
+    {
+     "id": "tallchevron",
+     "type": "SHAPE",
+     "x": 40,
+     "y": 40,
+     "w": 110,
+     "h": 460,
+     "shape": "CHEVRON",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     }
+    },
+    {
+     "id": "flatchevron",
+     "type": "SHAPE",
+     "x": 200,
+     "y": 40,
+     "w": 700,
+     "h": 90,
+     "shape": "CHEVRON",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     }
+    },
+    {
+     "id": "tallarrow",
+     "type": "SHAPE",
+     "x": 200,
+     "y": 170,
+     "w": 120,
+     "h": 330,
+     "shape": "ARROW",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     }
+    },
+    {
+     "id": "flatarrow",
+     "type": "SHAPE",
+     "x": 360,
+     "y": 170,
+     "w": 540,
+     "h": 70,
+     "shape": "ARROW",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     }
+    },
+    {
+     "id": "tallcallout",
+     "type": "SHAPE",
+     "x": 360,
+     "y": 280,
+     "w": 140,
+     "h": 220,
+     "shape": "CALLOUT",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     },
+     "stroke": {
+      "color": "@line",
+      "width": 8,
+      "dash": "DASHED"
+     }
+    },
+    {
+     "id": "pill",
+     "type": "SHAPE",
+     "x": 540,
+     "y": 280,
+     "w": 360,
+     "h": 90,
+     "shape": "ROUNDED",
+     "corner": 200,
+     "fill": {
+      "color": "@accent"
+     }
+    },
+    {
+     "id": "turned",
+     "type": "SHAPE",
+     "x": 560,
+     "y": 390,
+     "w": 240,
+     "h": 110,
+     "shape": "STAR",
+     "corner": 36,
+     "fill": {
+      "color": "@accent"
+     },
+     "rotation": 33,
+     "opacity": 0.5,
+     "shadow": {
+      "blur": 30,
+      "dy": 12
+     }
+    },
+    {
+     "id": "crowded",
+     "type": "TABLE",
+     "x": 960,
+     "y": 40,
+     "w": 900,
+     "h": 200,
+     "table": [
+      [
+       "Made-up A1",
+       "Made-up B1",
+       "Made-up C1",
+       "Made-up D1",
+       "Made-up E1",
+       "Made-up F1",
+       "Made-up G1",
+       "Made-up H1",
+       "Made-up I1"
+      ],
+      [
+       "Made-up A2",
+       "Made-up B2",
+       "Made-up C2",
+       "Made-up D2",
+       "Made-up E2",
+       "Made-up F2",
+       "Made-up G2",
+       "Made-up H2",
+       "Made-up I2"
+      ],
+      [
+       "Made-up A3",
+       "Made-up B3",
+       "Made-up C3",
+       "Made-up D3",
+       "Made-up E3",
+       "Made-up F3",
+       "Made-up G3",
+       "Made-up H3",
+       "Made-up I3"
+      ]
+     ]
+    },
+    {
+     "id": "undimmed",
+     "type": "DECK",
+     "x": 960,
+     "y": 290,
+     "w": 900,
+     "h": 420
+    },
+    {
+     "id": "side",
+     "type": "DECK",
+     "x": 960,
+     "y": 740,
+     "w": 900,
+     "h": 300,
+     "focus": {
+      "all": true,
+      "sections": [
+       "S"
+      ]
+     }
+    },
+    {
+     "id": "none",
+     "type": "CARDS",
+     "x": 40,
+     "y": 560,
+     "w": 420,
+     "h": 200
+    },
+    {
+     "id": "wide",
+     "type": "CARD",
+     "x": 500,
+     "y": 560,
+     "w": 400,
+     "h": 160,
+     "cards": [
+      2
+     ]
+    },
+    {
+     "id": "pair",
+     "type": "CARDS",
+     "x": 40,
+     "y": 800,
+     "w": 860,
+     "h": 240,
+     "cards": [
+      3,
+      4
+     ],
+     "cardLayout": "FAN",
+     "cardLabels": true
+    }
+   ],
+   "camera": "HIDDEN"
   }
  ],
  "cardMedia": {

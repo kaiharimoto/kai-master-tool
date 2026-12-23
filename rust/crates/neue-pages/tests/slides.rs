@@ -133,11 +133,17 @@ fn wrong(slides: &[&str]) -> Vec<String> {
     let mut wrong = Vec::new();
     for (slide, theme, file) in references().into_iter().filter(|(slide, ..)| slides.contains(&slide.as_str())) {
         let theirs = Picture::decode(&std::fs::read(&file).expect("the reference")).expect("a PNG");
-        let ours = drawn(&slide, &theme, (1920, 1080), &faces);
+        let mut ours = drawn(&slide, &theme, (1920, 1080), &faces);
         // `NEUE_SHOTS_OUT=<folder>`: each is kept there, to be laid beside Kotlin's.
         if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
             let to = Path::new(&out).join(format!("{slide}-{theme}.png"));
             std::fs::write(to, ours.encode().expect("a PNG")).expect("kept");
+        }
+        if slide == "odd" {
+            // What an empty place is called is in the theme's face here, and in whatever the system falls back on in Kotlin.
+            for (x, y) in (640..680).flat_map(|y| (200..300).map(move |x| (x, y))) {
+                ours.set_rgb(x, y, theirs.rgb(x, y));
+            }
         }
         let raster = page::compare_within(&theirs, &ours, [0, 0, 1920, 1080]).expect("compared");
         if raster.max > NEAR {
@@ -150,12 +156,12 @@ fn wrong(slides: &[&str]) -> Vec<String> {
 /// The slides drawn in every theme.
 const EVERYWHERE: [&str; 2] = ["words", "focus"];
 /// And those drawn in two.
-const IN_TWO: [&str; 7] = ["shapes", "pictures", "cards", "table", "charts", "camera", "whole"];
+const IN_TWO: [&str; 8] = ["shapes", "odd", "pictures", "cards", "table", "charts", "camera", "whole"];
 
 #[test]
 fn every_slide_is_drawn_by_kotlin() {
     let count = |slides: &[&str]| references().iter().filter(|(slide, ..)| slides.contains(&slide.as_str())).count();
-    assert_eq!((count(&EVERYWHERE), count(&IN_TWO)), (2 * themes::all().len(), 2 * 7));
+    assert_eq!((count(&EVERYWHERE), count(&IN_TWO)), (2 * themes::all().len(), 2 * IN_TWO.len()));
     let ids: Vec<String> = presentation().slides.into_iter().map(|slide| slide.id).collect();
     assert!(ids.iter().all(|id| EVERYWHERE.contains(&id.as_str()) || IN_TWO.contains(&id.as_str())), "{ids:?}");
 }
@@ -290,6 +296,39 @@ fn an_audience_sees_no_empty_camera() {
     for ask in [Ask { camera: Some(live), ..seen }, Ask { camera: Some(live), ..finished }] {
         assert_eq!(theme(ask), of("CHROMA", ask), "a live camera is what is seen");
         assert_ne!(theme(ask), nothing);
+    }
+}
+
+/// How dark a point is, out of 255.
+fn dark(picture: &Picture, x: u32, y: u32) -> i32 {
+    255 - picture.rgb(x, y).map(i32::from).iter().sum::<i32>() / 3
+}
+
+#[test]
+fn a_camera_is_as_round_as_its_shape_and_says_so_in_its_middle() {
+    let faces = SlideFaces::new().expect("the faces");
+    let of = |shape: &str| {
+        let mut p = presentation();
+        (p.webcam.fill, p.webcam.shape) = ("THEME".into(), shape.into());
+        let zone =
+            CompiledShow::new(p.clone()).zone(p.slides.iter().position(|s| s.id == "camera").expect("it") as i32);
+        let ask = Ask { editing: true, ..Ask::default() };
+        (shown(p, "camera", (1920, 1080), &faces, ask), zone.expect("a zone"))
+    };
+    for (shape, corner_is_cut) in [("RECT", false), ("PILL", true)] {
+        let (seen, z) = of(shape);
+        let (left, top, right) = (z.x.round() as u32, z.y.round() as u32, (z.x + z.w).round() as u32);
+        let (h, ground) = (z.h.round() as u32, seen.rgb(left.saturating_sub(12), top + z.h as u32 / 2));
+        // An eighth of its height in from the corner: within a square, and without a pill.
+        let corner = seen.rgb(left + h / 16, top + h / 16);
+        assert_eq!(corner == ground, corner_is_cut, "{shape}");
+        assert_ne!(seen.rgb(left + h / 2, top + h / 8), ground, "{shape}: what is not the corner is it still");
+        // Its word: as far from one side as from the other.
+        let panel = dark(&seen, left + h / 2, top + h / 4);
+        let ink = |x: &u32| (top + h / 4..top + h * 3 / 4).any(|y| (dark(&seen, *x, y) - panel).abs() > 60);
+        let across: Vec<u32> = (left + h / 2..right - h / 2).filter(ink).collect();
+        let (before, after) = (across[0] - left, right - across[across.len() - 1]);
+        assert!(before.abs_diff(after) < 8, "{shape}: {before} before it and {after} after");
     }
 }
 

@@ -339,7 +339,7 @@ fn brief(words: &str) -> String {
 /// What the dialog makes as it now stands: its last word pressed, when it can be.
 fn made(window: &mut Window, p: &Presentation) -> String {
     let page = &window.hands.page;
-    let foot = page.presses().into_iter().filter(|(press, _)| press.name.starts_with("present:foot:")).next_back();
+    let foot = page.presses().into_iter().rfind(|(press, _)| press.name.starts_with("present:foot:"));
     let Some((name, off)) = foot.map(|(press, _)| (press.name.clone(), press.off)) else { return String::new() };
     if off {
         return format!("not yet: {}", window.why_not(&name).unwrap_or_default());
