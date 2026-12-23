@@ -273,9 +273,12 @@ impl std::fmt::Debug for Layered {
     }
 }
 
+/// Chooses one of the boxes it is given, by its place.
+pub type Chooses = Rc<dyn Fn(&[Rect]) -> Option<usize>>;
+
 /// Which of the boxes it is given is drawn over the others, and how many at the end stay over it.
 #[derive(Clone)]
-pub struct Over(pub Rc<dyn Fn(&[Rect]) -> Option<usize>>, pub usize);
+pub struct Over(pub Chooses, pub usize);
 
 impl PartialEq for Over {
     fn eq(&self, other: &Self) -> bool {
@@ -1048,16 +1051,7 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         Modifier::HeightIn(min, max) => sized(node, rest, constraints, None, Some((*min, *max))),
         Modifier::AspectRatio(ratio) => in_ratio(node, rest, constraints, *ratio),
         Modifier::FillMaxWidth | Modifier::FillMaxHeight | Modifier::FillMaxSize => {
-            let mut c = constraints;
-            if *first != Modifier::FillMaxHeight && c.max_width != INFINITY {
-                c.min_width = c.max_width;
-            }
-            if *first != Modifier::FillMaxWidth && c.max_height != INFINITY {
-                c.min_height = c.max_height;
-            }
-            let inner = chain(node, rest, c);
-            let (w, h) = (inner.bounds.width, inner.bounds.height);
-            Placed::around(inner, w, h)
+            filled(node, first, rest, constraints)
         }
         Modifier::Named(name) => wrapped(node, rest, constraints, |p| p.name = Some(name.clone())),
         Modifier::Ground(ground) => wrapped(node, rest, constraints, |p| p.ground = Some(*ground)),
@@ -1136,6 +1130,20 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             Placed::around(inner, width, height)
         }
     }
+}
+
+/// What is inside as wide, as tall or as big as it may be, by which `fill` it is.
+fn filled(node: &Node, fill: &Modifier, rest: &[Modifier], constraints: Constraints) -> Placed {
+    let mut c = constraints;
+    if *fill != Modifier::FillMaxHeight && c.max_width != INFINITY {
+        c.min_width = c.max_width;
+    }
+    if *fill != Modifier::FillMaxWidth && c.max_height != INFINITY {
+        c.min_height = c.max_height;
+    }
+    let inner = chain(node, rest, c);
+    let (w, h) = (inner.bounds.width, inner.bounds.height);
+    Placed::around(inner, w, h)
 }
 
 /// A box the size of what is inside it, with `then` setting what it adds.

@@ -1,15 +1,25 @@
 # R7.13: the builder's search pop-out, card lists, sets of groups and the deck that leans
 
-Brief: `docs/harness/briefs/r713.md`. Branch `rust-work/r713`.
+Brief: `docs/harness/briefs/r713.md`. Branch `rust-work/r713`. All seven pieces are in; what is left is the reviewer's.
 
-- **Done**: 1 sets of groups (`sets.rs`, `core/deck/group_sets.rs`), 2 the groups in numbers (`slides.rs`,
-  `core/deck/group_stats.rs`). The deck's row can be pressed: Groups, Foil, Extra, Side and how the groups stand.
-- **In hand**: the five lanes `group-sets`, `group-stats`, `card-lists`, `text-first`, `desk-lean` are written
-  (`ParityBuilder.kt`, `builder_pieces.rs`, its wrong ports). Kotlin has not written their fixtures yet, so
-  `neue-lanes` fails until it has.
-- **Next**: 3 lists of cards, 4 the search pop-out, 5 the card read large, 6 the lean, 7 the phone's preview.
-- **Pictures**: Kotlin's studio can be built in a cloud session (Google's servers answer). Maven Central says 429 often:
-  run Gradle again until it is through.
+- **Where it is**: `neue-pages/src/` `sets` (sets of groups), `slides` (groups in numbers), `lists` and `filters` (the pool's
+  lists and facets), `finder` (searches off the frame's thread), `studio` (the pop-out), `viewer` and `card_menu` (a card
+  read large), `questions`, `lean` (the deck under the pointer), `phone_preview` (the second window's side of the page).
+  `neue-host` holds the two windows over one state. `neue-core`: `deck/group_sets`, `deck/group_stats`,
+  `settings/card_lists`, `layout/text_first`, `motion/desk_lean`, and what `hand/hand_goal` lacked.
+- **Held by**: seven lanes (`group-sets`, `group-stats`, `group-cards`, `hand-goals`, `card-lists`, `text-first`,
+  `desk-lean`); `neue-lanes/tests/builder_pins.rs`; 31 studio pictures in `fixtures/ui/building/`; `neue-pages/tests/`
+  `sets`, `slides`, `lists`, `studio`, `viewer`, `lean`, `card_menus`, `builder_words`, and `deck_ways`, which holds
+  `BuilderDragTest`, `CarryCancelTest`, `DeckAspectTest`, `HoverFrameTest` and `PoolSearchTargetTest`; `neue-host`'s
+  `preview`. `BuilderChatGroupsTest` needs Ai's panel in both its tests: nothing of it is here.
 - **Decided**:
   - Kotlin can rename a list only in code nothing calls (`NeueState.renameList`), so the page offers no rename.
-  - A dialog may stand at a point (`Stands::At`), turn by itself (`Dialog::ambient`, `lives`) and end on Enter (`over`).
+  - "One more copy, on the same hands" (the Mapper), "Full screen" (R7.11) and a group drawn up or edited say they are not
+    here yet.
+  - The lean is still where the Material look has its motion off, which is the brief's word; Kotlin has no such switch.
+  - A tablet's pool head is drawn at a finger's lines, as `PoolSearchTargetTest` asks. The rest of a tablet's builder is
+    still drawn at a mouse's (`pages/builder.rs`, `plain`): no slice has it.
+  - The preview takes the whole monitor as its room, since `winit` says nothing of a taskbar.
+- **Kotlin's own faults, followed**: beside the last copy of a card that a question names, the question's row vanishes
+  (`GoalCount.steps` throws for the cut); a question written now says nothing of the first edit after it; `LeanPose`'s
+  comment has the tilt's sign the wrong way round; a list's tip offers a rename that nothing does.

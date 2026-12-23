@@ -169,7 +169,7 @@ fn an_edit_on_the_phone_is_saved_by_the_app_and_the_settings_kept_once() {
 fn closing_it_leaves_nothing_held() {
     let mut desk = opened();
     let host = &mut desk.host;
-    let deck = host.app.builder.deck.clone();
+    let before = host.app.builder.deck.clone();
     let lines = |host: &Host| host.app.dialog_open();
     host.in_preview(|phone| {
         let placed = &phone.lay_out().expect("a page").placed;
@@ -186,7 +186,7 @@ fn closing_it_leaves_nothing_held() {
     assert_eq!(host.follow_preview(), None);
     assert_eq!(host.follow_preview(), None);
     assert!(host.app.builder.carry.is_none() && !lines(host) && !host.app.previewing());
-    assert_eq!((&host.app.builder.deck, host.app.builder.form), (&deck, Form::Desk));
+    assert_eq!((&host.app.builder.deck, host.app.builder.form), (&before, Form::Desk));
     assert!(host.lay_out().is_some());
     host.tick();
     host.app.preview = Some(Viewport::default());

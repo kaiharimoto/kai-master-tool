@@ -300,7 +300,7 @@ fn a_question_s_condition_is_written_a_group_at_a_time_and_cancel_keeps_nothing(
     w.click(&format!("goal:ask:{}:1", names.len()));
     w.click("goal:cancel");
     assert!(w.hands.app.top_dialog().is_none());
-    assert_eq!(w.hands.app.builder.groups.goals, [goal.clone()], "cancelled, it is as it was");
+    assert_eq!(w.hands.app.builder.groups.goals, std::slice::from_ref(&goal), "cancelled, it is as it was");
     w.click(&id);
     w.click(&format!("goal:ask:{}:1", names.len()));
     w.click("goal:save");

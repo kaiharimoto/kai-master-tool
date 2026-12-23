@@ -5,6 +5,8 @@
 use std::fs;
 use std::path::PathBuf;
 
+use neue_core::kotlin as rules;
+
 /// The Kotlin files the words are looked for in.
 const KOTLIN: &[&str] = &[
     "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder",
@@ -66,7 +68,7 @@ fn plain(text: &str) -> String {
             rest = &rest[5..];
         } else if rest.starts_with('\n') {
             // A line carried on over the next: Kotlin's are not broken.
-            rest = rest.trim_start();
+            rest = rules::trim_start(rest);
         } else {
             out.extend(rest.chars().next().filter(|c| *c == '"' || *c == '\\' || *c == '$'));
             rest = rest.get(1..).unwrap_or("");
@@ -78,7 +80,7 @@ fn plain(text: &str) -> String {
 /// The string literals of a Rust file but for its tests and comments.
 fn literals(source: &str) -> Vec<String> {
     let code = source.split("#[cfg(test)]").next().unwrap_or(source);
-    let code: String = code.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+    let code: String = code.lines().filter(|l| !rules::trim_start(l).starts_with("//")).collect::<Vec<_>>().join("\n");
     let mut out = Vec::new();
     let mut open: Option<String> = None;
     let mut chars = code.chars().peekable();
@@ -107,7 +109,10 @@ fn between(literal: &str) -> Vec<String> {
     // An escape's own braces are no value's.
     for c in plain(literal).chars() {
         match c {
-            '{' => (inside, _) = (true, parts.push(String::new())),
+            '{' => {
+                inside = true;
+                parts.push(String::new());
+            }
             '}' => inside = false,
             c if !inside => parts.last_mut().expect("a part").push(c),
             _ => {}
@@ -145,7 +150,7 @@ fn every_word_the_builder_s_tools_say_is_kotlin_s() {
         let source = fs::read_to_string(&file).expect("its source");
         for literal in literals(&source) {
             for part in between(&literal) {
-                let words = part.trim();
+                let words = rules::trim(&part);
                 // A name of a control's, or a value of the pool's, is no words.
                 let said = words.contains(' ') || words.starts_with(char::is_uppercase);
                 if !said || words.chars().filter(|c| c.is_alphabetic()).count() < 2 || OURS.contains(&words) {

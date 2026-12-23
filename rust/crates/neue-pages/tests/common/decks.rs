@@ -653,13 +653,10 @@ impl Shot {
             }
         }
         framed.dispatch(Input::Tick);
-        match self.arg("studio") {
+        if let Some(which) = self.arg("studio") {
             // The studio's caret is between two blinks: ours has none without the keys.
-            Some(which) => {
-                let list = framed.app.settings().pool_list.clone().filter(|_| which == "list");
-                lists::fill(&mut framed.app, list, false);
-            }
-            None => {}
+            let list = framed.app.settings().pool_list.clone().filter(|_| which == "list");
+            lists::fill(&mut framed.app, list, false);
         }
         if self.says("goal", "true") {
             questions::write(&mut framed.app, None);

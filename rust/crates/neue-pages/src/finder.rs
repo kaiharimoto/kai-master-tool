@@ -194,7 +194,7 @@ mod tests {
     fn wait(finder: &mut Finder) {
         let begun = Instant::now();
         while !finder.hear() {
-            assert!(begun.elapsed() < Duration::from_secs(60), "nothing was found");
+            assert!(begun.elapsed() < Duration::from_mins(1), "nothing was found");
             std::thread::yield_now();
         }
     }

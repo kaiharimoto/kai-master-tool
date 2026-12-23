@@ -357,14 +357,14 @@ fn what_a_card_is_filed_under_is_asked_of_the_pool_and_its_group_is_chosen_besid
     let names: Vec<String> = std::iter::once("No group".to_string()).chain(groups).collect();
     assert_eq!(w.menu(), names);
     let current = w.hands.app.builder.groups.groups.group_of(card.id).map(str::to_string);
-    let named = |w: &Window, id: Option<&str>| {
+    let group = |w: &Window, id: Option<&str>| {
         id.and_then(|id| w.hands.app.builder.groups.groups.by_id(id)).map_or("No group".into(), |g| g.name.clone())
     };
-    assert_eq!(w.chosen(), [named(&w, current.as_deref())]);
+    assert_eq!(w.chosen(), [group(&w, current.as_deref())]);
     let does = w.hands.app.menu.as_ref().and_then(|menu| menu.rows[2].does.clone()).expect("a group's row");
     does(&mut w.hands.app);
     let now = w.hands.app.builder.groups.groups.group_of(card.id).map(str::to_string);
-    assert_eq!(named(&w, now.as_deref()), names[2]);
+    assert_eq!(group(&w, now.as_deref()), names[2]);
 }
 
 #[test]

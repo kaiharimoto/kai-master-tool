@@ -2023,7 +2023,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("model/card.rs", "from_api", "card_dto::decode reads the attribute and both bans through it"),
     ("deck/group_sets.rs", "FIRST_ID", "GroupSets' default, which read answers for a deck with no sets, is made of it"),
     ("deck/group_sets.rs", "FIRST_NAME", "is_plain decides by it"),
-    ("hand/goal_count.rs", "UNGROUPED", "a condition's word for the cards in no group is read by it, and suggested with it"),
+    (
+        "hand/goal_count.rs",
+        "UNGROUPED",
+        "a condition's word for the cards in no group is read by it, and suggested with it",
+    ),
     ("hand/hand_goal.rs", "UNGROUPED", "pruned keeps an ask of it, and goal_count reads it"),
     ("hand/hand_goal.rs", "DEFAULT_HAND", "deck_groups_codec::read gives it to a goal with no hand"),
     ("json.rs", "string", "deck_groups_codec::write writes every string through it"),

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use neue_core::motion::desk_lean::{self, HOVER_LIFT, LeanField};
 use neue_core::motion::lean_pose::LeanPose;
-use neue_kit::layout::{Layered, Modifier, Node, Rect, View, turned};
+use neue_kit::layout::{Chooses, Layered, Modifier, Node, Rect, View, turned};
 
 use crate::faces::SELECT_RAISE;
 
@@ -44,7 +44,8 @@ pub(crate) struct Lean {
 impl Lean {
     /// Everything at rest, at once.
     pub fn lie_flat(&self) {
-        (self.bump.take(), self.lag.take());
+        self.bump.take();
+        self.lag.take();
         self.held.set(false);
         self.risen.take();
     }
@@ -114,7 +115,7 @@ pub(crate) fn carried(face: Node, lean: &Rc<Lean>) -> Node {
 }
 
 /// Which of `cells`, each laid out in its rectangle, the bump is over, as the page is painted.
-pub(crate) fn under_the_bump(lean: &Rc<Lean>) -> Rc<dyn Fn(&[Rect]) -> Option<usize>> {
+pub(crate) fn under_the_bump(lean: &Rc<Lean>) -> Chooses {
     let lean = Rc::clone(lean);
     Rc::new(move |cells: &[Rect]| {
         let (x, y) = lean.point()?;
@@ -161,6 +162,9 @@ fn fast_out_slow_in(x: f32) -> f32 {
     curve(0.0, 1.0, f32::midpoint(low, high))
 }
 
+/// Where something is on the page, if it is anywhere.
+type Point = Option<(f32, f32)>;
+
 /// What moves it.
 #[derive(Debug, Default)]
 pub(crate) struct Motion {
@@ -179,7 +183,7 @@ impl Motion {
     pub fn follow(
         &mut self,
         lean: &Lean,
-        (hover, carry, pressed): (Option<(f32, f32)>, Option<(f32, f32)>, Option<(String, i64)>),
+        (hover, carry, pressed): (Point, Point, Option<(String, i64)>),
         still: bool,
         time: i64,
     ) {
@@ -337,7 +341,7 @@ mod tests {
         risen(&mut motion, 560);
         assert!((lean.pressed("other").lift / (HOVER_LIFT * PRESS_LIFT) - 0.25).abs() < 1e-5);
         motion.follow(&lean, (None, None, None), false, 560);
-        assert_eq!(risen(&mut motion, 700), 0.0);
+        assert!(risen(&mut motion, 700).abs() < f32::EPSILON);
     }
 
     #[test]
@@ -345,14 +349,14 @@ mod tests {
         assert!(layer(&LeanPose::REST, CARD, 0.0).is_none());
         let grown = |raise: f32| {
             let drawn = layer(&LeanPose { lift: 0.1, ..LeanPose::REST }, CARD, raise).expect("a turn");
-            let (a, b) = (drawn.map_xy(100.0, 173.0), drawn.map_xy(200.0, 173.0));
+            let (a, b) = (drawn.map_point((100.0, 173.0)), drawn.map_point((200.0, 173.0)));
             assert!((a.x + b.x - 300.0).abs() < 1e-2, "about its middle");
             (b.x - a.x) / 100.0
         };
         assert!((grown(0.0) - 1.1).abs() < 1e-4);
         assert!((grown(0.25) - 1.35 / 1.25).abs() < 1e-4, "one raised already is drawn that much larger, not twice");
         let moved = layer(&LeanPose { dx: 0.5, dy: 0.1, ..LeanPose::REST }, CARD, 0.0).expect("a turn");
-        let at = moved.map_xy(150.0, 173.0);
+        let at = moved.map_point((150.0, 173.0));
         assert!((at.x - 200.0).abs() < 1e-2 && (at.y - 183.0).abs() < 1e-2, "{at:?}");
     }
 

@@ -65,7 +65,8 @@ fn what_leans_is_pressed_where_it_is_laid_out() {
     hands.dispatch(Input::Moved(x + 30.0, y));
     run(&mut hands);
     hands.lay_out();
-    assert_eq!(hands.rect("card:main:13"), before);
+    let apart = hands.rect("card:main:13").into_iter().zip(before).map(|(a, b)| (a - b).abs());
+    assert!(apart.fold(0.0, f32::max) < f32::EPSILON);
 }
 
 #[test]

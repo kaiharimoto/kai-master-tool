@@ -50,7 +50,7 @@ impl Viewport {
     /// stands, at the screen's right.
     pub fn stands(self, at: (f32, f32), room: (f32, f32)) -> (f32, (u32, u32), (f32, f32)) {
         let (width, height) = (f32::from(self.width), f32::from(self.height));
-        let scale = ((room.0 - 32.0) / width).min((room.1 - 64.0) / height).min(1.0).max(0.25);
+        let scale = ((room.0 - 32.0) / width).min((room.1 - 64.0) / height).clamp(0.25, 1.0);
         let size = ((width * scale).round(), (height * scale).round());
         let left = at.0 + room.0 - size.0 - 20.0;
         (scale, (size.0 as u32, size.1 as u32), (left.max(at.0), at.1 + 8.0))
@@ -113,6 +113,6 @@ mod tests {
         let (scale, size, at) = view.stands((1_920.0, 25.0), (1_280.0, 687.0));
         assert!((scale - 623.0 / 780.0).abs() < 1e-6);
         assert_eq!((size, at), ((312, 623), (2_868.0, 33.0)));
-        assert_eq!(view.stands((0.0, 0.0), (100.0, 100.0)).0, 0.25, "never too small to see");
+        assert!((view.stands((0.0, 0.0), (100.0, 100.0)).0 - 0.25).abs() < f32::EPSILON, "never too small to see");
     }
 }

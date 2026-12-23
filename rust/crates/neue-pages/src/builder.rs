@@ -1374,7 +1374,7 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
     } else {
         "Add to the side deck with right-click and Enter. Shift adds to the main"
     };
-    let side = if touch && to_side { "To side" } else { "Side" };
+    let named = if touch && to_side { "To side" } else { "Side" };
     // The header's room: the pool less its own padding either side.
     let room = width - px(across) - px(end);
     // A deck card held over the pool leaves the deck if it is let go.
@@ -1385,7 +1385,7 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
         Node::row(
             px((grid.unit * 2) as f32),
             Bias::CENTER,
-            vec![switch(TEXT, effects, "Text", text), switch(TO_SIDE, to_side, side, aside)],
+            vec![switch(TEXT, effects, "Text", text), switch(TO_SIDE, to_side, named, aside)],
         ),
     ];
     let under = if tablet {
