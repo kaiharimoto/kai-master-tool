@@ -11,6 +11,7 @@ use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
 use super::{PLAIN, Sheet, foes, game, played, practice, stands};
+use crate::library::fixed;
 use crate::prep::Prep as Kept;
 use crate::shell::App;
 use crate::webs::Webs;
@@ -178,14 +179,9 @@ fn log(sheet: &Sheet<'_>) -> Node {
     sheet.column(10.0, lines)
 }
 
-/// `"%.3f".format(x)` of a score from 0 to 1: the number as it is written, cut after three places, a half and more up.
+/// `"%.3f".format(x)`.
 fn three(x: f64) -> String {
-    let written = x.to_string();
-    let (whole, places) = written.split_once('.').unwrap_or((&written, ""));
-    let digits: Vec<i64> = places.bytes().map(|b| i64::from(b - b'0')).chain([0; 4]).collect();
-    let thousandths = whole.parse::<i64>().unwrap_or(0) * 1_000 + digits[0] * 100 + digits[1] * 10 + digits[2];
-    let thousandths = thousandths + i64::from(digits[3] >= 5);
-    format!("{}.{:03}", thousandths / 1_000, thousandths % 1_000)
+    fixed(x, 3)
 }
 
 fn scores(sheet: &Sheet<'_>, s: &Score) -> Node {
