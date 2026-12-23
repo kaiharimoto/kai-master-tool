@@ -155,15 +155,20 @@ impl Duel {
         }
     }
 
+    /// The table in `room`, or `none` where there is none; on a phone what a networked table waits on has a row of its own over
+    /// it.
+    pub(crate) fn area(&self, kit: &Kit, app: &App, room: Room, none: impl FnOnce() -> Node) -> Node {
+        let duels = app.held::<Duels>();
+        let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| online::bar(kit, d, None));
+        let used = net.as_ref().map_or(0, |net| measure(net, Constraints::up_to(room.width, INFINITY)).bounds.height);
+        let size = (room.width, (room.height - used).max(0));
+        let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));
+        let rows = net.into_iter().chain([table.unwrap_or_else(none)]).collect();
+        Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
+    }
+
     /// `DuelPlayArea`: the table and what stands round it, `size` pixels, its corner at `at`.
-    pub(crate) fn play_area(
-        &self,
-        kit: &Kit,
-        app: &App,
-        duels: &Duels,
-        at: (i32, i32),
-        size: (i32, i32),
-    ) -> Option<Node> {
+    fn play_area(&self, kit: &Kit, app: &App, duels: &Duels, at: (i32, i32), size: (i32, i32)) -> Option<Node> {
         let d = kit.density;
         let dp = (size.0 as f32 / d, size.1 as f32 / d);
         let scene = Scene::of(app, duels, dp, at, d, self.riffle(app, duels))?;
@@ -607,15 +612,8 @@ impl Page for Duel {
             let both = [bar::PHONE_ROWS.0, bar::PHONE_ROWS.1];
             used = both.iter().take(rows.len()).map(|h| kit.px(*h)).sum();
         }
-        // On a phone the networked table has a row of its own.
-        let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| online::bar(kit, d, None));
-        if let Some(net) = net {
-            used += measure(&net, Constraints::up_to(room.width, INFINITY)).bounds.height;
-            rows.push(net);
-        }
-        let size = (room.width, (room.height - used).max(0));
-        let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));
-        rows.push(table.unwrap_or_else(|| around::empty(kit)));
+        let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
+        rows.push(self.area(kit, app, left, || around::empty(kit)).weighted(1.0, true));
         Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
     }
 

@@ -4,9 +4,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 
-use neue_core::duel::lounge::lounge_wire::{self, DeckSave, Hi, LoungeWire, Table as TableWire};
+use neue_core::duel::lounge::lounge_wire::{self, Create, DeckSave, Enter, Hi, LoungeWire, Table as TableWire};
 use neue_core::duel::net::duel_wire::{Update, Wire};
-use neue_pages::lounge::center::{Ended, House, Line, Opened, Ways};
+use neue_pages::lounge::center::{self, Center, Ended, House, Line, Opened, PASSCODE, Ways};
+use neue_pages::lounge::client::Client;
+use neue_pages::shell::App;
+use neue_store::secrets::Secrets;
 
 #[derive(Default)]
 pub struct Seen {
@@ -16,6 +19,8 @@ pub struct Seen {
     pub wants: usize,
     pub releases: usize,
     pub knocks: usize,
+    /// The computer the studio drew its pictures on, which has no `cloudflared`.
+    pub studio: bool,
 }
 
 /// A door nobody but this test comes to.
@@ -61,10 +66,10 @@ impl Ways for Door {
         self.0.lock().unwrap().releases += 1;
     }
     fn installed(&self) -> bool {
-        true
+        !self.0.lock().unwrap().studio
     }
     fn lan(&self) -> Option<String> {
-        Some("192.168.0.7".into())
+        Some(if self.0.lock().unwrap().studio { "192.0.2.2" } else { "192.168.0.7" }.into())
     }
     fn knock(&self) -> fn(&str) -> Result<(u16, String), String> {
         self.0.lock().unwrap().knocks += 1;
@@ -72,6 +77,27 @@ impl Ways for Door {
     }
     fn chance(&self) -> fn() -> u64 {
         chance
+    }
+}
+
+/// The studio's app (`--lounge`): with ways to a door, the Lounge's dialog open, and with `open` the Lounge, a room in it.
+pub fn studio(app: &mut App, how: Option<&str>) {
+    let secrets = Secrets::new(app.folder.clone().expect("a folder"), None);
+    if how == Some("open") {
+        secrets.put(PASSCODE, "a hash").expect("kept");
+        app.update_settings(|s| {
+            s.lounge.address = "https://duel.labrynth.info".into();
+            s.lounge.tunnel = false;
+        });
+    }
+    let seen = Seen { studio: true, ..Seen::default() };
+    center::opened_by(app, Box::new(Door(Arc::new(Mutex::new(seen)))), secrets);
+    if how == Some("open") {
+        app.with(|center: &mut Center, app| center.open(app));
+        app.with(|client: &mut Client, _| {
+            client.ask(LoungeWire::Create(Create { name: "Locals".into() }));
+            client.ask(LoungeWire::Enter(Enter { room: None }));
+        });
     }
 }
 

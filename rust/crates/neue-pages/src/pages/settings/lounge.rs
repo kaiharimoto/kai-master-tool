@@ -222,12 +222,13 @@ fn hidden(text: &str) -> String {
 
 impl Sheet<'_> {
     /// On and Off, each called `name` and its place.
-    fn ways(&self, name: &str, on: bool) -> Node {
+    fn ways(&self, name: &str, called: &str, on: bool) -> Node {
         let one = |(i, word): (usize, &str)| {
             let chosen = (i == 0) == on;
             self.kit.chosen_word(word, chosen, chosen).pressing(Press::new(format!("{name}{i}")))
         };
-        Node::row(0, Bias::CENTER, ["On", "Off"].into_iter().enumerate().map(one).collect())
+        let ways = Node::row(0, Bias::CENTER, ["On", "Off"].into_iter().enumerate().map(one).collect());
+        ways.outside(vec![Modifier::Describes(called.into())])
     }
 
     /// A field between two widths, in dp; a secret's words are never drawn.
@@ -270,7 +271,7 @@ impl Sheet<'_> {
             None if open => quiet(&format!("Open on this computer at http://localhost:{}", prefs.port)),
             None => quiet("Closed"),
         };
-        let ways = self.beside(vec![self.ways(OPEN, open), state]);
+        let ways = self.beside(vec![self.ways(OPEN, "The Lounge", open), state]);
         self.row(
             "The Lounge",
             "Friends duel at your tables from a browser: rooms to sit or watch in, their decks kept here, the table drawn as \
@@ -347,7 +348,7 @@ impl Sheet<'_> {
         let empty = if kept { "Kept \u{b7} paste to replace" } else { "Tunnel token" };
         let none = kotlin::is_blank(&fields.token).then_some("Paste a token first");
         let mut parts = vec![
-            self.ways(TUNNEL, prefs.tunnel),
+            self.ways(TUNNEL, "Cloudflare tunnel", prefs.tunnel),
             self.dense(TOKEN, &fields.token, empty, (160.0, 240.0), true),
             self.does(KEEP, "Save", none),
         ];
@@ -367,7 +368,7 @@ impl Sheet<'_> {
         let prefs = &self.app.settings().lounge;
         let at = center.and_then(Center::lan);
         let at = at.map_or("this computer's address".to_string(), |ip| format!("http://{ip}:{}", prefs.port));
-        let ways = self.ways(LAN, prefs.lan);
+        let ways = self.ways(LAN, "Local network", prefs.lan);
         let help = format!(
             "Friends in the same house come in at {at} without the tunnel. Off, the door answers this computer alone and the \
              tunnel. Takes effect when the Lounge next opens."

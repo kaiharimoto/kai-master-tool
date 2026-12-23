@@ -656,10 +656,7 @@ impl Page for GuestPage {
                     Screen::Lobby => scrolled(kit, app, "scroll:lobby", guest.lobby.body(kit, app, client, true)),
                     Screen::Decks => guest.decks.body(kit, app, client, left),
                     Screen::Table => {
-                        let duels = app.held::<Duels>().filter(|d| d.shown().is_some());
-                        let (at, size) = ((left.left, left.top), (left.width, left.height));
-                        let table = duels.and_then(|duels| self.duel.play_area(kit, app, duels, at, size));
-                        table.unwrap_or_else(|| middle(kit.working("Waiting for the table", None)))
+                        self.duel.area(kit, app, left, || middle(kit.working("Waiting for the table", None)))
                     }
                 };
                 rows.push(shown.weighted(1.0, true));

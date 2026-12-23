@@ -374,3 +374,27 @@ fn a_flood_from_the_door_holds_no_frame_and_is_answered_in_its_turn() {
     assert_eq!(client(&t).said.last().unwrap().text, "line 599");
     assert!(client(&t).said.len() <= 200 && !ash.told().1);
 }
+
+#[test]
+fn the_door_hands_out_the_cards_the_app_has_now_and_the_window_knows_its_decks() {
+    let (mut t, door) = opened();
+    let was = door.house().cards();
+    let fewer = t.window.hands.app.builder.cards.cards()[..3].to_vec();
+    let ids: Vec<i32> = fewer.iter().map(|card| card.id.0).collect();
+    let dropped = t.window.hands.app.builder.cards.cards()[5].id.0;
+    assert!(door.house().knows(dropped));
+    t.window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(fewer));
+    tick(&mut t);
+    let now = door.house().cards();
+    assert!(now.0 != was.0 && now.1.len() < was.1.len());
+    assert!(door.house().knows(ids[0]) && !door.house().knows(dropped));
+    // A deck brought once is there when the Lounge is opened again.
+    t.click("loungedesk:bring");
+    assert_eq!(client(&t).decks.len(), 1);
+    t.click("loungedesk:close");
+    t.click("duel:bar:new");
+    t.click("duel:setup:where:3");
+    t.click("loungedesk:open");
+    tick(&mut t);
+    assert_eq!(client(&t).decks.len(), 1, "{:?}", t.window.said());
+}

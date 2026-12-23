@@ -14,7 +14,7 @@ use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::client::Client;
@@ -147,11 +147,15 @@ fn does(kit: &Kit, name: impl Into<String>, words: &str, style: ActionStyle, off
     kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
 }
 
-/// A line of the lobby: what it is of, and its presses at its end.
-fn row(kit: &Kit, parts: Vec<Node>) -> Node {
-    let pad = kit.px(6.0);
-    Node::row(kit.px(12.0), Bias::CENTER, parts)
-        .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, pad, 0, pad)])
+/// A line of a list, `pad` dp over it and under: what it is of, and its presses at its end.
+fn row(kit: &Kit, pad: f32, parts: Vec<Node>) -> Node {
+    let pad = kit.px(pad);
+    line(kit, 12.0, parts).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, pad, 0, pad)])
+}
+
+/// A line by itself, `gap` dp between its parts.
+fn line(kit: &Kit, gap: f32, parts: Vec<Node>) -> Node {
+    Node::row(kit.px(gap), Bias::CENTER, parts).with(Modifier::FillMaxWidth)
 }
 
 fn section(parts: Vec<Node>) -> Node {
@@ -204,10 +208,10 @@ impl Lobby {
         ];
         let goes = ActionStyle { goes: true, ..plain() };
         head.extend(decks.then(|| does(kit, DECKS, "Your decks", goes, None)));
-        let mut parts = vec![row(kit, head)];
+        let mut parts = vec![line(kit, 12.0, head)];
         if let Some(why) = &client.problem {
             let words = kit.words(why, true, false).weighted(1.0, true);
-            parts.push(row(kit, vec![words, does(kit, PUT_AWAY, "OK", plain(), None)]));
+            parts.push(line(kit, 0.0, vec![words, does(kit, PUT_AWAY, "OK", plain(), None)]));
         }
         let me = client.member();
         match (client.room(), me) {
@@ -242,12 +246,12 @@ impl Lobby {
             let said = Node::column(0, Bias::START, vec![Node::flow(gap, Along::Start, 0, named), line]);
             let words = if r.seats.iter().any(Seat::empty) { "Go in" } else { "Watch" };
             let goes = ActionStyle { goes: true, ..plain() };
-            parts.push(row(kit, vec![said.weighted(1.0, true), does(kit, format!("{GO}{i}"), words, goes, None)]));
+            parts.push(row(kit, 6.0, vec![said.weighted(1.0, true), does(kit, format!("{GO}{i}"), words, goes, None)]));
         }
         if me.is_some() {
             let none = kotlin::is_blank(&self.name);
             let make = does(kit, MAKE, "Make a room", primary(), none.then_some("Name the room first"));
-            parts.push(row(kit, vec![self.field(kit, NAME, &self.name, "A room's name", 280.0), make]));
+            parts.push(line(kit, 8.0, vec![self.field(kit, NAME, &self.name, "A room's name", 280.0), make]));
         }
         section(parts)
     }
@@ -272,14 +276,14 @@ impl Lobby {
             let words = if mine.is_some() { "To the table" } else { "Watch the duel" };
             head.push(does(kit, TABLE, words, ActionStyle { goes: true, ..primary() }, None));
         }
-        let mut parts = vec![row(kit, head), match_row(kit, client, room, me)];
+        let mut parts = vec![line(kit, 12.0, head), match_row(kit, client, room, me)];
         let ai = if me.host {
             "Ai at a room's table is not in this version yet. The app you have now has it."
         } else {
             "Ai is not in this room. kai can let it in."
         };
         let ai = quiet(kit, ai).weighted(1.0, true);
-        parts.push(row(kit, vec![wide(kit, kit.label("Ai", true)), ai]));
+        parts.push(line(kit, 12.0, vec![wide(kit, kit.label("Ai", true)), ai]));
         for (i, seat) in room.seats.iter().enumerate() {
             parts.push(seat_row(kit, lounge, room, (i, seat), mine));
         }
@@ -321,8 +325,9 @@ impl Lobby {
         let counted = if out == 0 { "No changes".to_string() } else { format!("{out} out \u{b7} {out} in") };
         let undo = (sides.deck() == Sides::of(siding).deck()).then_some("Nothing is sided yet");
         let mut parts = vec![
-            row(
+            line(
                 kit,
+                12.0,
                 vec![
                     kit.label(&format!("Side for game {}", siding.game), false),
                     kit.label(&counted, true),
@@ -358,12 +363,12 @@ impl Lobby {
         }
         if siding.choose {
             let ways = choice(kit, FIRST, &["Go first".into(), "Go second".into()], usize::from(!sides.first));
-            parts.push(row(kit, vec![kit.words("You lost the last game: you choose", false, false), ways]));
+            parts.push(line(kit, 12.0, vec![kit.words("You lost the last game: you choose", false, false), ways]));
         }
         let words = format!("Ready for game {}", siding.game);
         let mut last = vec![does(kit, SIDED, &words, primary(), problem.as_deref())];
         last.extend(problem.as_deref().map(|why| kit.words(why, true, false).weighted(1.0, false)));
-        parts.push(row(kit, last));
+        parts.push(line(kit, 12.0, last));
         Node::column(kit.px(12.0), Bias::START, parts).with(Modifier::FillMaxWidth)
     }
 
@@ -381,7 +386,7 @@ impl Lobby {
         }
         let none = kotlin::is_blank(&self.line).then_some("Nothing to say yet");
         let field = self.field(kit, LINE, &self.line, "Say something", 420.0);
-        parts.push(row(kit, vec![field, does(kit, SAY, "Say", plain(), none)]));
+        parts.push(line(kit, 8.0, vec![field, does(kit, SAY, "Say", plain(), none)]));
         section(parts)
     }
 }
@@ -436,7 +441,7 @@ fn seat_row(kit: &Kit, lounge: &Lounge, room: &Room, (i, seat): (usize, &Seat), 
         Some(_) if seat.empty() && !room.playing => Some(does(kit, name, "Move here", plain(), None)),
         _ => None,
     });
-    row(kit, parts)
+    row(kit, 6.0, parts)
 }
 
 fn swap_row(kit: &Kit, lounge: &Lounge, room: &Room, me: &Member, mine: Option<usize>) -> Option<Node> {
@@ -450,7 +455,7 @@ fn swap_row(kit: &Kit, lounge: &Lounge, room: &Room, me: &Member, mine: Option<u
     mine?;
     let words = kit.words(&format!("{} ask to swap seats", nick(asker, "They")), true, false).weighted(1.0, true);
     let no = does(kit, SWAP_NO, "No", plain(), None);
-    Some(row(kit, vec![words, no, does(kit, SWAP_YES, "Swap", primary(), None)]))
+    Some(line(kit, 0.0, vec![words, no, does(kit, SWAP_YES, "Swap", primary(), None)]))
 }
 
 fn siding_words(lounge: &Lounge, room: &Room) -> String {
@@ -478,17 +483,17 @@ fn ready_rows(kit: &Kit, client: &Client, seat: &Seat, legal_only: bool) -> Node
         let chosen = seat.deck.as_ref() == Some(&d.id);
         let mut said = vec![kit.words(&d.name, chosen, false)];
         said.extend(d.issues.first().map(|issue| quiet(kit, issue)));
-        let mut line = vec![Node::column(0, Bias::START, said).weighted(1.0, true)];
-        line.extend(legal_mark(kit, d, &client.rules));
-        line.push(kit.label(&format!("{} \u{b7} {} \u{b7} {}", d.main, d.extra, d.side), true));
+        let mut one = vec![Node::column(0, Bias::START, said).weighted(1.0, true)];
+        one.extend(legal_mark(kit, d, &client.rules));
+        one.push(kit.label(&format!("{} \u{b7} {} \u{b7} {}", d.main, d.extra, d.side), true));
         let off = if d.main == 0 {
             Some("An empty Main Deck")
         } else {
             (!d.legal && legal_only).then_some("This room takes only legal decks")
         };
         let words = if chosen { "Ready" } else { "Use" };
-        line.push(does(kit, format!("{READY}{i}"), words, ActionStyle { primary: chosen, ..plain() }, off));
-        parts.push(row(kit, line));
+        one.push(does(kit, format!("{READY}{i}"), words, ActionStyle { primary: chosen, ..plain() }, off));
+        parts.push(row(kit, 4.0, one));
     }
     section(parts)
 }
@@ -496,14 +501,15 @@ fn ready_rows(kit: &Kit, client: &Client, seat: &Seat, legal_only: bool) -> Node
 /// `HostRoom`: the host's settings for a room.
 fn hosts(kit: &Kit, client: &Client, room: &Room) -> Node {
     let rules = if client.rules.is_empty() { "your builder's rules" } else { &client.rules };
-    let switch = |words: &str, name: &str, on: bool| {
+    let switch = |words: &str, called: &str, name: &str, on: bool| {
         let ways = choice(kit, name, &["On".into(), "Off".into()], usize::from(!on));
-        row(kit, vec![kit.words(words, false, false).weighted(1.0, true), ways])
+        let ways = ways.outside(vec![Modifier::Describes(called.into())]);
+        line(kit, 12.0, vec![kit.words(words, false, false).weighted(1.0, true), ways])
     };
     section(vec![
         kit.label("Your settings for this room", false),
-        switch("Watchers see only what is face-up", PUBLIC, room.public_only),
-        switch(&format!("Only decks legal in {rules}"), LEGAL, room.legal_only),
+        switch("Watchers see only what is face-up", "Watchers see only what is face-up", PUBLIC, room.public_only),
+        switch(&format!("Only decks legal in {rules}"), "Only legal decks", LEGAL, room.legal_only),
         does(kit, CLOSE, "Close the room", plain(), None).outside(vec![kit.flush_start()]),
     ])
 }
@@ -521,8 +527,7 @@ fn people(kit: &Kit, lounge: &Lounge, me: Option<&Member>) -> Node {
         if me.is_some_and(|me| me.host) && !m.host {
             line.push(does(kit, format!("{KICK}{i}"), "Send away", plain(), None));
         }
-        let line = Node::row(kit.px(8.0), Bias::CENTER, line);
-        parts.push(line.outside(vec![Modifier::FillMaxWidth, Modifier::HeightIn(kit.line(), INFINITY)]));
+        parts.push(Node::row(kit.px(8.0), Bias::CENTER, line).with(Modifier::FillMaxWidth));
     }
     section(parts)
 }

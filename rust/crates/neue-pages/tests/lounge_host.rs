@@ -740,3 +740,12 @@ fn ai_is_said_to_be_off_wherever_it_is_asked_for() {
     l.say(9, &LoungeWire::RoomSet(RoomSet { ai: Some(true), ..set(&l.room()) }));
     assert_eq!(l.refusal(ASH, &ask), "Ai is off on kai's computer");
 }
+
+#[test]
+fn a_table_nobody_moved_at_is_kept_by_nobody() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.say(ASH, &LoungeWire::End);
+    assert!(l.host.kept.is_empty() && l.host.results.is_empty());
+}

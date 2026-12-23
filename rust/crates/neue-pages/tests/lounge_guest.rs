@@ -12,7 +12,7 @@ use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
 use neue_core::duel::action::{DuelAction, GoFirst, OpeningRoll};
-use neue_core::duel::lounge::lounge_wire::{self, Create, Enter, LoungeWire, Ready, Sit};
+use neue_core::duel::lounge::lounge_wire::{self, Create, Enter, LoungeWire, Ready, RoomSet, Sit};
 use neue_core::duel::net::duel_wire::Wire;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -221,8 +221,17 @@ fn deck(b: &Browser) -> String {
     format!("#main\n{}\n#extra\n!side\n", main.join("\n"))
 }
 
-/// The two of them at one room's table, Ash through the wire alone; the roll thrown and won.
+/// The two of them at one room's table, Ash through the wire alone and ready; their duel is on.
 fn dealt(shape: (Form, (i32, i32), f32)) -> (Table, Door, Browser, Friend) {
+    let (mut t, door, mut b, ash) = seated(shape, 1);
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table, "a duel that begins is gone to: {:?}", b.said());
+    (t, door, b, ash)
+}
+
+/// The same before the friend is ready, in a match of `games`.
+fn seated(shape: (Form, (i32, i32), f32), games: i32) -> (Table, Door, Browser, Friend) {
     let (mut t, door) = opened();
     let mut b = come_in(&mut t, &door, shape);
     let ash = Friend::at(&door, 1, "Ash");
@@ -230,7 +239,9 @@ fn dealt(shape: (Form, (i32, i32), f32)) -> (Table, Door, Browser, Friend) {
     ash.says(&LoungeWire::Create(Create { name: "Locals".into() }));
     b.runs(&mut t);
     let room = b.client().lounge.rooms[0].id.clone();
-    ash.says(&LoungeWire::Enter(Enter { room: Some(room) }));
+    ash.says(&LoungeWire::Enter(Enter { room: Some(room.clone()) }));
+    let set = RoomSet { room, ai: None, public_only: None, best_of: Some(games), legal_only: None, ai_strength: None };
+    ash.says(&LoungeWire::RoomSet(set));
     ash.says(&LoungeWire::Sit(Sit { seat: 0 }));
     ash.deck(&monsters(&b).into_iter().cycle().take(40).collect::<Vec<_>>());
     b.runs(&mut t);
@@ -244,9 +255,6 @@ fn dealt(shape: (Form, (i32, i32), f32)) -> (Table, Door, Browser, Friend) {
     b.click("lounge:sit:1");
     b.runs(&mut t);
     assert!(b.says("Mine"), "{:?}", b.said());
-    b.click("lounge:ready:0");
-    b.runs(&mut t);
-    assert_eq!(b.screen(), Screen::Table, "a duel that begins is gone to: {:?}", b.said());
     (t, door, b, ash)
 }
 
@@ -293,6 +301,12 @@ fn a_friend_comes_in_makes_a_deck_and_duels_from_the_page() {
     b.hands.dispatch(Input::Key("k", true, false, false));
     b.hands.dispatch(Input::Key("1", true, false, false));
     assert!(!b.hands.app.dialog_open() && b.screen() == Screen::Table);
+    assert!(b.says("8000"), "the table itself is drawn");
+    // Pressing anything else is a no to the question.
+    b.click("guest:concede");
+    b.click("guest:screen:0");
+    b.click("guest:screen:2");
+    assert!(!b.says("Concede the duel?"), "{:?}", b.said());
     // Conceding is asked about first; the duel over, the page is back in the lobby.
     b.click("guest:concede");
     assert!(b.says("Concede the duel?"));
@@ -301,6 +315,9 @@ fn a_friend_comes_in_makes_a_deck_and_duels_from_the_page() {
     b.click("guest:concede");
     b.runs(&mut t);
     assert!(!b.has("guest:concede"), "{:?}", b.said());
+    ash.says(&LoungeWire::End);
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Lobby, "the room's table is put away");
 }
 
 #[test]
@@ -384,6 +401,10 @@ fn a_deck_is_built_checked_and_kept() {
     assert!(b.has("decks:card:2:0") && !b.has("decks:card:0:2"), "a right-click puts one to the side");
     b.click("decks:card:2:0");
     assert!(!b.has("decks:card:2:0"));
+    b.click("decks:to:1");
+    b.click("decks:take:0");
+    assert!(b.has("decks:card:2:0") && !b.has("decks:card:0:2"), "added where it says");
+    b.click("decks:card:2:0");
     // It is checked once it stands still, by the host's rules.
     let sent = |b: &Browser| b.asked.iter().filter(|a| matches!(a, Asks::Send(s) if s.contains("check"))).count();
     b.runs(&mut t);
@@ -448,10 +469,72 @@ fn a_phone_has_the_table_and_its_log() {
     let (mut t, _door, mut b, ash) = dealt(shape);
     roll(&mut t, &mut b, &ash);
     assert!(b.has("guest:log") && b.has("guest:concede") && b.has("guest:screen:0"), "{:?}", b.said());
+    // What the other player asks has a row of its own, and is answered there.
+    let drawn = |b: &Browser| b.duels().state().unwrap().seats[0].hand.len();
+    let was = drawn(&b);
+    intent(&ash, DuelAction::Draw(neue_core::duel::action::Draw { seat: 0, n: 1 }));
+    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: true, yes: false });
+    ash.says(&LoungeWire::Table(lounge_wire::Table { wire: ask }));
+    b.runs(&mut t);
+    assert!(drawn(&b) == was + 1 && b.says("asks to take back their last move"), "{:?}", b.said());
+    b.click("duel:net:allow");
+    b.runs(&mut t);
+    assert_eq!(drawn(&b), was);
     b.click("guest:log");
     assert!(b.duels().drawer.is_some());
     b.click("guest:screen:0");
     assert_eq!(b.screen(), Screen::Lobby);
     b.click("guest:screen:2");
     assert!(b.duels().shown().is_some());
+}
+
+#[test]
+fn a_take_back_is_the_others_to_answer_and_what_waits_is_said_once() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.hands.app.update_settings(|s| s.duel.windows = "full".into());
+    for _ in 0..3 {
+        b.hands.dispatch(Input::Tick);
+        b.runs(&mut t);
+    }
+    let told =
+        b.asked.iter().filter(|a| matches!(a, Asks::Send(text) if text.contains("indows") && text.contains("full")));
+    assert_eq!(told.count(), 1, "the room is told once");
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.runs(&mut t);
+    let drawn = b.duels().state().unwrap().seats[1].hand.len();
+    b.hands.dispatch(Input::Key("z", true, false, false));
+    b.runs(&mut t);
+    assert!(!b.says("asks to take back"), "the one who asked is not asked: {:?}", b.said());
+    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: false, yes: true });
+    ash.says(&LoungeWire::Table(lounge_wire::Table { wire: yes }));
+    b.runs(&mut t);
+    assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), drawn - 1);
+}
+
+#[test]
+fn a_match_is_sided_from_the_lobby_and_the_next_game_begins() {
+    let (mut t, _door, mut b, ash) = seated(DESK, 3);
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    roll(&mut t, &mut b, &ash);
+    b.click("guest:concede");
+    b.click("guest:concede");
+    b.runs(&mut t);
+    // The host's own clock lets the end stand a while.
+    let begun = std::time::Instant::now();
+    while !b.says("Side for game 2") {
+        assert!(begun.elapsed().as_secs() < 40, "{:?}", b.said());
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        b.runs(&mut t);
+    }
+    assert_eq!(b.screen(), Screen::Lobby);
+    assert!(b.says("You lost the last game: you choose"), "{:?}", b.said());
+    b.click("lounge:side:done");
+    b.runs(&mut t);
+    assert!(
+        !b.says("Side for game 2") && b.says("Ready for game 2"),
+        "sided, there is nothing left to side: {:?}",
+        b.said()
+    );
 }

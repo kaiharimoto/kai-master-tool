@@ -31,6 +31,8 @@ const DECK: &str = "loungedesk:deck";
 const BRING: &str = "loungedesk:bring";
 /// How wide the lobby stands, in dp.
 const WIDE: f32 = 760.0;
+/// How tall the lobby in it stands, in dp.
+const LOBBY: f32 = 480.0;
 /// `RESULTS_SHOWN`: the pairings the dialog names, the most played first.
 const PAIRINGS: usize = 5;
 
@@ -44,10 +46,12 @@ struct Desk {
     results: Vec<String>,
     /// Whether the table's duel was on when this was last looked at: only one that begins puts the dialog away.
     playing: Cell<bool>,
+    /// Whether the Lounge is open, which is as wide as the lobby in it.
+    open: Cell<bool>,
 }
 
 /// `LoungeDialog`, opened once.
-pub(crate) fn open(app: &mut App) {
+pub fn open(app: &mut App) {
     if !center::available(app) {
         return app.missing(TITLE);
     }
@@ -70,6 +74,7 @@ pub(crate) fn open(app: &mut App) {
         brought: None,
         results: results.iter().take(PAIRINGS).map(pairing).collect(),
         playing: Cell::new(plays(app)),
+        open: Cell::new(center::is_open(app)),
     };
     app.open_dialog(desk);
 }
@@ -84,6 +89,7 @@ pub(crate) fn follow(app: &mut App) -> bool {
     let playing = plays(app);
     let desk = app.top_dialog().and_then(|dialog| (dialog as &dyn Any).downcast_ref::<Desk>());
     let Some(desk) = desk else { return false };
+    desk.open.set(center::is_open(app));
     let begins = playing && !desk.playing.replace(playing);
     desk.playing.set(playing);
     if begins {
@@ -164,7 +170,8 @@ impl Dialog for Desk {
     }
 
     fn width(&self) -> f32 {
-        WIDE
+        let grid = neue_kit::tokens::tokens().grid;
+        if self.open.get() { WIDE } else { (5 * grid.module + 4 * grid.gutter) as f32 }
     }
 
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
@@ -174,11 +181,10 @@ impl Dialog for Desk {
         parts.extend(center.problem.as_deref().map(|why| kit.words(why, true, false)));
         let Some(client) = app.held::<Client>().filter(|_| center.is_open()) else {
             if !center.has_passcode {
-                let words =
-                    "A passcode, the address and Cloudflare's tunnel are set in Settings \u{203a} Lounge hosting.";
-                parts.push(kit.words(words, false, true));
+                let words = "A passcode, the address and Cloudflare's tunnel are set in Settings \u{203a} The Lounge.";
                 let goes = ActionStyle { goes: true, ..ActionStyle::default() };
-                parts.push(act(kit, SETTINGS, "Settings", goes).outside(vec![kit.flush_start()]));
+                let goes = act(kit, SETTINGS, "Settings", goes).outside(vec![kit.flush_start()]);
+                parts.push(Node::column(0, Bias::START, vec![kit.words(words, false, true), goes]));
             }
             return Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth));
         };
@@ -188,14 +194,19 @@ impl Dialog for Desk {
             let words = self.results.join(" \u{b7} ");
             parts.push(labelled(kit, "Results here", vec![kit.words(&words, false, false)]));
         }
-        parts.push(self.lobby.body(kit, app, client, false));
+        // The lobby scrolls in a room of its own, so the dialog stands still whoever comes and goes.
+        let lobby = super::guest::scrolled(kit, app, "scroll:lobby:desk", self.lobby.body(kit, app, client, false));
+        parts.push(lobby.outside(vec![Modifier::FillMaxWidth, Modifier::Height(kit.px(LOBBY))]));
         Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth))
     }
 
     fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let primary = ActionStyle { primary: true, ..ActionStyle::default() };
         if center::is_open(app) {
-            return vec![act(kit, SHUT, "Close the Lounge", ActionStyle::default()), act(kit, DONE, "Done", primary)];
+            let (shut, done) =
+                (act(kit, SHUT, "Close the Lounge", ActionStyle::default()), act(kit, DONE, "Done", primary));
+            let row = vec![shut, Node::space().weighted(1.0, true), done];
+            return vec![Node::row(0, Bias::CENTER, row).with(Modifier::FillMaxWidth)];
         }
         let off = !app.held::<Center>().is_some_and(|center| center.has_passcode);
         let open = kit.action("Open the Lounge", ActionStyle { disabled: off, ..primary });
@@ -216,7 +227,10 @@ impl Dialog for Desk {
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         match name {
             DONE => return After::Closes,
-            OPEN => app.with(|center: &mut Center, app| center.open(app)),
+            OPEN => {
+                app.with(|center: &mut Center, app| center.open(app));
+                self.open.set(center::is_open(app));
+            }
             SHUT => {
                 app.with(|center: &mut Center, app| center.close(app));
                 return After::Closes;

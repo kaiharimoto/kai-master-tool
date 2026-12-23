@@ -176,6 +176,8 @@ impl Shot {
             }
             "solve" if self.page == "duel" => dialog(&[[656, 364, 1264, 764]], -24),
             "solve-phone" if self.page == "duel" => dialog(&[[0, 611, 1080, 1790]], -1),
+            "lounge" if self.page == "duel" => dialog(&[[656, 460, 1264, 670]], -24),
+            "lounge-open" | "lounge-open-dark" if self.page == "duel" => dialog(&[[560, 200, 1360, 930]], -24),
             "library" if self.page == "duel" => dialog(&[[656, 282, 1264, 860]], -24),
             "library-phone" if self.page == "duel" => dialog(&[[0, 290, 1080, 2090]], -1),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
@@ -320,6 +322,9 @@ impl Shot {
         if self.says("shootout", "demo") {
             self.judged(&mut framed.app);
         }
+        if self.name.starts_with("lounge") {
+            super::lounge::studio(&mut framed.app, self.arg("lounge"));
+        }
         if let Some(page) = page {
             framed.app.go(page, None);
         }
@@ -343,6 +348,13 @@ impl Shot {
             framed.run(DeskAction::Issues);
         }
         self.duelled(&mut framed);
+        if self.arg("lounge").is_some() {
+            // The deck the studio brings one of is the scene's own.
+            library::save_builder(&mut framed.app).expect("the deck is saved");
+            framed.app.builder.toast = None;
+            neue_pages::lounge::open_desk(&mut framed.app);
+            framed.dispatch(Input::Tick);
+        }
         self.set(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
