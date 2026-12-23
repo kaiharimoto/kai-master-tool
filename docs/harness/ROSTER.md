@@ -8,6 +8,7 @@
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
 | Reviewer A | The pages and the duel: R7.3, R7.5, R7.7, R7.9 to R7.11, R7.13 | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C | What A hands over: R7.3e's later commits, the pages hunter's batch. It did writing a guide and Ai for usability first, on `usability/guide-ai` | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
 | Reviewer B | Ai, the operator, the World, sound, the app's health: R6, R7.6, R7.8, R7.12, R7.14 | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
 | Builder | R7.9a the guide's reader; it ends with that | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
 | Builder | R6.7a (merged), then R6.7b Ai's clients and tools running | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
@@ -29,7 +30,6 @@
 | critic-b | Pair B, the critic, and the usability sessions' builds | `improve/b-critic` | starts when R7.9a's builder has finished |
 | Usability | The first hour and the first deck | `usability/first-deck` | session_01Sk61mSjwY55yAL4YcbucGw |
 | Usability | Practising, and an event | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Usability | Writing a guide, and Ai | `usability/guide-ai` | session_01Sk61mSxeGEhJNqNpnKyYnP |
 | Release | Security and privacy, and the Kotlin app's next patch | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
 | Release | Installs, updates, moving data, slower devices, crash reports | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
