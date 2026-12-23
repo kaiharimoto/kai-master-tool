@@ -57,7 +57,7 @@ impl OpenAiBackend {
         let head = match live.got() {
             Got::Head(head) => head,
             Got::Failed(why) => return Err(why),
-            Got::Line(_) | Got::End | Got::Stopped => return Err(stopped()),
+            Got::Line(_) | Got::Bytes(_) | Got::End | Got::Stopped => return Err(stopped()),
         };
         let said = live.rest(WORDS).map_err(|end| if let Got::Failed(why) = end { why } else { stopped() })?;
         if !(200..300).contains(&head.status) {
@@ -170,7 +170,7 @@ impl OpenAiBackend {
                 },
                 Got::End => return Some(self.whole(&mut stream)),
                 Got::Failed(why) => return Some(self.failed(&why)),
-                Got::Stopped => return None,
+                Got::Bytes(_) | Got::Stopped => return None,
             }
         }
     }

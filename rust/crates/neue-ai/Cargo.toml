@@ -12,6 +12,8 @@ repository.workspace = true
 neue-core = { workspace = true }
 neue-net = { workspace = true }
 neue-profile = { workspace = true }
+# A page Ai reads says which charset its letters are in, and an old one is rarely UTF-8.
+encoding_rs = "0.8"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true }
