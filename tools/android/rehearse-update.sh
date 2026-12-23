@@ -31,6 +31,7 @@ for n in root.iter("node"):
         a = list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
         if a[2] > a[0] and a[3] > a[1]: print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
 ' "$1")"
+    adb shell cat /sdcard/ui.xml | grep -q 'crashed last time it ran' && fail "the app crashed: $(adb shell cat /sdcard/ui.xml | grep -oE 'java[a-zA-Z.]*(Error|Exception)[^&]{0,160}' | head -1)"
     if [ -n "$at" ]; then shot "$2"; say "   pressed: $2"; adb shell input tap $at; return 0; fi
     sleep 3
   done
@@ -38,7 +39,16 @@ for n in root.iter("node"):
 }
 
 adb root > /dev/null; adb wait-for-device; sleep 3
+# An app's memory is what Android was told as it started, and 16 MB when it was told nothing. An emulator says it late now and
+# then, and the app dies of it: "growth limit 16777216", twice on Android 10 in run 51439904126, 1.5.7 as well as this branch's
+# build. No device sold has so little, so it is said here, Android is started again, and what it was told is written down.
+WAS="$(adb shell getprop dalvik.vm.heapsize | tr -d '\r')/$(adb shell getprop dalvik.vm.heapgrowthlimit | tr -d '\r')"
+adb shell "setprop dalvik.vm.heapsize 512m; setprop dalvik.vm.heapgrowthlimit 256m; setprop sys.boot_completed 0; stop; start"
+for _ in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell pm path android > /dev/null 2>&1 && break; sleep 3; done
+[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { echo "Android did not start again"; exit 1; }
+sleep 15; adb shell input keyevent 82 > /dev/null; adb shell settings put global hide_error_dialogs 1
 say "Android $(adb shell getprop ro.build.version.release | tr -d '\r'), by the app's own updater, from: $FROM"
+say "   an app's memory: $(adb shell getprop dalvik.vm.heapgrowthlimit | tr -d '\r') of $(adb shell getprop dalvik.vm.heapsize | tr -d '\r'), was: $WAS"
 
 # A certificate for GitHub's names, made here and trusted by this emulator alone.
 W="$(mktemp -d)"
@@ -112,7 +122,7 @@ if [ -z "$(adb shell pidof $APP | tr -d '\r')" ]; then
   #   21:13:03.562 ActivityManager: Force stopping com.kaiharimoto.mastertool appid=10146 user=0: pkg removed
   #   21:13:03.562 ActivityManager: Killing 7367:com.kaiharimoto.mastertool/u0a146 (adj 0): stop com.kaiharimoto.mastertool
   # Only where the system says so itself is the app opened again, as a person would. Closed for any other reason, it fails.
-  adb logcat -d -b crash | grep -q "$APP" && fail "it crashes"
+  adb logcat -d -b crash | grep -q "$APP" && fail "it crashes: $(adb logcat -d -b crash | grep -E 'Error|Exception' | head -1)"
   WHY="$(adb logcat -d | tr -d '\r' | grep -E "Force stopping $APP .*(pkg removed|installPackageLI|replace)" | tail -1)"
   [ -n "$WHY" ] || fail "it is not open, and Android does not say why"
   say "   closed once by Android as the install ended, opened again: $WHY"; sleep 30
