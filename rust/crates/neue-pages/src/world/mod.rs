@@ -9,6 +9,7 @@
 mod apps;
 pub mod desk;
 mod files;
+mod known;
 mod mount;
 mod opening;
 mod runs;
@@ -34,10 +35,12 @@ use neue_script::store::AppStore;
 pub use apps::{AppHost, Apps};
 pub use desk::WorldDesk;
 use files::{Kept, WorldFiles};
+pub(crate) use known::day;
+pub use known::{Library, Opened};
 pub use mount::WorldMount;
 pub use opening::opens_as_page;
 pub use runs::{RunOutcome, Running};
-use snapshot::{Mounted, SharedPool};
+use snapshot::{Mounted, Reaches, SharedPool};
 
 use crate::library::{self, base36};
 use crate::shell::{App, Held};
@@ -121,6 +124,8 @@ pub struct Worlds {
     pub taken_over: bool,
     /// The terminal.
     pub terminal: Vec<TermLine>,
+    /// How many of its first lines were let go of.
+    pub forgotten: u64,
     /// What happened in the world open.
     pub activity: Vec<WorldEvent>,
     /// The file picked out in Files.
@@ -143,6 +148,8 @@ pub struct Worlds {
     pub outcome: Option<Result<RunOutcome, String>>,
     /// What Ai's last write came to, once it was typed.
     pub typed: Option<Result<String, String>>,
+    /// The Library: everything Ai knows.
+    pub library: Library,
     disk: WorldFiles,
     running: Option<Running>,
     typing: Option<Typing>,
@@ -224,6 +231,7 @@ impl Worlds {
             edited: false,
             taken_over: false,
             terminal: Vec::new(),
+            forgotten: 0,
             activity: Vec::new(),
             picked: None,
             selected_board: None,
@@ -235,6 +243,7 @@ impl Worlds {
             unsaid: Vec::new(),
             outcome: None,
             typed: None,
+            library: Library::new(app.folder.clone()),
             disk: WorldFiles::new(app.folder.clone()),
             running: None,
             typing: None,
@@ -260,6 +269,7 @@ impl Worlds {
             app.update_settings(|s| s.world.open = open);
         }
         self.follow_apps(app);
+        self.follow_library(app);
     }
 
     // ---- Loading, making and opening ----
@@ -673,9 +683,11 @@ impl Worlds {
         if self.mount_of(&from).is_some() || self.mount_of(&dest).is_some() {
             return Err("The app's own files keep their names.".to_string());
         }
-        let text = self.peek(&from).ok_or_else(|| format!("There is no {from}."))?;
-        self.disk.write_file(&w.id, &dest, &text)?;
-        self.disk.remove(&WorldFiles::file(&w.id, &from))?;
+        let (here, there) = (WorldFiles::file(&w.id, &from), WorldFiles::file(&w.id, &dest));
+        if self.disk.size(&here).is_none() {
+            return Err(format!("There is no {from}."));
+        }
+        self.disk.renamed(&here, &there)?;
         self.refresh(app);
         if self.editor_path.as_deref() == Some(from.as_str()) {
             let kept = self.edited.then(|| self.editor_text.clone());
@@ -786,6 +798,7 @@ impl Worlds {
         self.terminal.push(TermLine::new(kind, text));
         let over = self.terminal.len().saturating_sub(MAX_TERMINAL);
         self.terminal.drain(..over);
+        self.forgotten += over as u64;
     }
 
     fn touch(&mut self, app: &App, w: World) {
@@ -868,6 +881,7 @@ impl Worlds {
         }
         let files = self.open.as_ref().map(|w| WorldFiles::files_folder(&w.id));
         let mounts = self.mounted(app);
-        snapshot::take(app, &mut self.pool, files, mounts)
+        let known = self.library.ready.then(|| std::sync::Arc::clone(&self.library.catalog));
+        snapshot::take(app, &mut self.pool, Reaches { files, mounts, known })
     }
 }

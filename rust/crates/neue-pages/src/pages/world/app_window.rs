@@ -7,7 +7,6 @@
 
 use std::cell::Cell;
 
-use neue_core::ai::text::chat_markdown::{self, Block, Inline};
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_filter::CardFilter;
@@ -28,7 +27,7 @@ use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::library::fixed;
 use crate::parts;
-use crate::shell::{App, not_here};
+use crate::shell::App;
 use crate::world::AppHost;
 
 /// `PAGE`: how many rows of a table are in sight at once.
@@ -667,7 +666,7 @@ impl Screen<'_> {
 
     /// `AppMarkdown`: the chat's markdown, and the `world://` addresses in it under the words.
     fn markdown(&self, text: &str, at: usize) -> Node {
-        let mut said: Vec<Node> = chat_markdown::parse(text, false).iter().map(|block| self.block(block)).collect();
+        let mut said = self.view.markdown(text);
         let links = links(text);
         if !links.is_empty() {
             let goes = ActionStyle { goes: true, ..ActionStyle::default() };
@@ -679,41 +678,6 @@ impl Screen<'_> {
             said.push(row.outside(vec![self.view.kit.flush_start()]));
         }
         Node::column(self.px(8.0), Bias::START, said)
-    }
-
-    /// A block of the chat's markdown: its words. Its cards, charts and tables are drawn with an answer of Ai's (R7.8b).
-    fn block(&self, block: &Block) -> Node {
-        let said = |inlines: &Vec<Inline>| -> String {
-            inlines
-                .iter()
-                .map(|i| match i {
-                    Inline::Text(t) | Inline::Bold(t) | Inline::Italic(t) | Inline::Code(t) | Inline::Card(t) => {
-                        t.as_str()
-                    }
-                })
-                .collect()
-        };
-        let list = |items: Vec<(String, String)>| {
-            let row = |(mark, words): (String, String)| {
-                Node::row(self.px(8.0), Bias::START, vec![self.words(&mark, true), self.words(&words, false)])
-            };
-            Node::column(self.px(4.0), Bias::START, items.into_iter().map(row).collect())
-        };
-        let grid = &tokens().grid;
-        match block {
-            Block::Heading(_, words) => self.view.kit.words(&said(words), true, false),
-            Block::Paragraph(words) => self.words(&said(words), false),
-            Block::Quote(words) => {
-                self.words(&said(words), false).with(Modifier::Padding(self.px(grid.gutter as f32), 0, 0, 0))
-            }
-            Block::Bullets(items) => list(items.iter().map(|i| ("\u{2013}".to_string(), said(i))).collect()),
-            Block::Numbered(items, start) => {
-                list(items.iter().zip(*start..).map(|(i, n)| (format!("{n:02}"), said(i))).collect())
-            }
-            Block::Code(text, _) => self.words(text, false),
-            Block::Rule => Node::space().with(Modifier::Height(self.px(grid.line as f32 / 2.0))),
-            _ => self.words(&not_here("A table, a chart or cards in an app's words"), true),
-        }
     }
 }
 

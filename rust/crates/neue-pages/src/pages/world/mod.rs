@@ -17,12 +17,15 @@ mod files;
 mod hands;
 mod icons;
 mod launcher;
+mod lazy;
+mod library;
 mod marks;
 mod phone;
 mod taskbar;
 mod terminal;
 mod view;
 mod windows;
+mod words;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -50,6 +53,7 @@ pub use desktop::{cell_under, default_cells};
 pub use editor::{language_of, summary as editor_summary};
 pub use files::{TreeRow, rows as files_rows, tree};
 pub use launcher::{Found, Opens, delete as ask_delete, found, new_file as ask_new_file, rename as ask_rename};
+pub use library::size_words;
 pub use phone::on_screen;
 pub use taskbar::{cells as taskbar_cells, clock_words, run_words};
 pub use terminal::summary as terminal_summary;
@@ -178,6 +182,12 @@ pub(super) struct World {
     held: app_hands::Held,
     /// The pictures of the world's boards.
     pictures: boards::Pictures,
+    /// How tall the rows of the long lists are.
+    lazy: lazy::Lazy,
+    /// The document of the Library's whose contents stand over it, by its path.
+    contents: Option<String>,
+    /// The row of the document open that is to be brought to its top.
+    goes_to: Option<usize>,
     /// The Terminal's last line within its words' box, in pixels: how wide it is, its top and its bottom.
     line: Cell<(f32, f32, f32)>,
 }
@@ -206,6 +216,9 @@ impl Default for World {
             caret: Cell::new(0),
             held: app_hands::Held::default(),
             pictures: boards::Pictures::default(),
+            lazy: lazy::Lazy::default(),
+            contents: None,
+            goes_to: None,
             line: Cell::new((0.0, 0.0, 0.0)),
         }
     }
@@ -449,6 +462,8 @@ impl World {
         let fields = [SEARCH, PLATE_ASK, ASK_FIELD, PROMPT];
         let writing = if name == CODE {
             Some(Writing::new(name, &w.editor_text, true))
+        } else if name == library::SEARCH {
+            Some(Writing::new(name, &w.library.query, false))
         } else if app_hands::is_field(name) {
             self.begin_made(app, w, name)
         } else {
@@ -507,6 +522,11 @@ impl World {
                 let text = writing.field.text().to_string();
                 w.person_edited(text);
             }
+            Wrote::Changed if name == library::SEARCH => {
+                let query = writing.field.text().to_string();
+                w.library.search(app, &query);
+            }
+            Wrote::Done if name == library::SEARCH => {}
             Wrote::Changed if app_hands::is_field(&name) => self.wrote_made(app, w, &name),
             Wrote::Done if app_hands::is_field(&name) => self.done_made(app, w, &name),
             Wrote::Changed => self.keep_draft(),
@@ -760,6 +780,7 @@ fn lists_of(app: &str) -> &'static [&'static str] {
         Some(BuiltInApp::Files) => &[files::SCROLL],
         Some(BuiltInApp::Editor) => &[editor::SCROLL, editor::ACROSS, editor::LARGE],
         Some(BuiltInApp::Terminal) => &[terminal::SCROLL],
+        Some(BuiltInApp::Library) => &[library::SHELVES, library::PAGE, library::HITS, library::PARTS],
         _ => &[],
     }
 }
@@ -1004,6 +1025,7 @@ impl Page for World {
                 changed |= self.follow_made(app, w);
             }
             self.measured(app, w, drawn);
+            changed |= self.settles_library(app, w);
             changed | self.scrolls(app, w, drawn)
         })
     }
@@ -1127,6 +1149,9 @@ impl World {
         }
         if name.starts_with(app_hands::MADE) {
             return self.pressed_made(app, w, drawn, name);
+        }
+        if name.starts_with(library::LIBRARY) {
+            return self.pressed_library(app, w, drawn, name);
         }
         let of = |prefix: &str| name.strip_prefix(prefix);
         let now = w.now();

@@ -2,21 +2,28 @@
 //! files, a run's lines, and the desktop's own scenes on it.
 
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_core::ai::report::session_report;
+use neue_core::duel::ai::combos::{self as book, Combo, ComboBook};
+use neue_core::json::Element;
 use neue_core::kotlin::random::Random;
-use neue_core::world::desk::app_ref::BuiltInApp;
+use neue_core::world::apps::app_manifest::AppManifest;
+use neue_core::world::apps::ui_node::{CHANGE, PRESS};
+use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::desk::avatar_status;
 use neue_core::world::desk::avatar_target::{Anchor, stand};
 use neue_core::world::desk::desk_model::{DeskOp, Edge};
-use neue_core::world::desk::geometry::DeskPoint;
+use neue_core::world::desk::geometry::{DeskPoint, DeskSize};
 use neue_core::world::desk::world_notices;
 use neue_core::world::world::{AI, Board, SCOPE_DECK, World, YOU, slot};
 use neue_core::world::world_show;
 use neue_pages::desk::Input;
 use neue_pages::shell::{App, PageId};
-use neue_pages::world::{LineKind, TermLine, Worlds};
+use neue_pages::world::{AppHost, LineKind, TermLine, Worlds};
+use neue_profile::DataRoot;
+use neue_script::store::AppStore;
 
 use super::decks::{Shot, settle};
 use super::frame::Framed;
@@ -372,6 +379,155 @@ impl Shot {
         self.stands_over(framed);
     }
 
+    /// `studioWorldApps`: one of the desktop's own programs, or an app of Ai's, in a window as large as the desktop.
+    pub(super) fn in_the_app(&self, framed: &mut Framed) {
+        let Some(which) = self.arg("world-app") else { return };
+        framed.app.go(PageId::World, None);
+        settle(framed);
+        let file = |name: &str| super::folder().join("../../..").join(name);
+        let source = std::fs::read_to_string(file(STUDIO)).expect("the studio's apps");
+        let foes = ["Pond", "Marsh", "Kiln"];
+        framed.app.with(|w: &mut Worlds, app| {
+            let index = &app.builder.cards;
+            let mut names: Vec<String> = Vec::new();
+            for card in app.builder.deck.main.iter().filter_map(|id| index.by_id(*id)) {
+                if !names.contains(&card.name) {
+                    names.push(card.name.clone());
+                }
+            }
+            let root = app.folder.clone().expect("a folder");
+            let deck = app.builder.deck_id.clone().expect("a deck");
+            combos(&root, &deck, &names);
+            knows(&root, &deck, &app.builder.name.clone(), self.arg("world-library-files").is_some());
+            let world = format!("world/{}", w.open.as_ref().expect("a world").id);
+            let store = AppStore::new(&root, &world);
+            let at = moments();
+            let make = |slug: &str, of: [&str; 4], size: (f64, f64), code: &str| {
+                let [name, kind, glyph, monogram] = of.map(str::to_string);
+                let (glyph, monogram) = (Some(glyph), Some(monogram));
+                let about = match slug {
+                    "hand-odds" => "The odds of seeing a card in the opening hand",
+                    "combo-lines" => "The deck's saved combos, a step at a time",
+                    "matchups" => "Games against the field, with how sure each rate is",
+                    _ => "One of each",
+                };
+                let size = DeskSize { w: size.0, h: size.1 };
+                let m = AppManifest {
+                    name,
+                    kind,
+                    glyph,
+                    monogram,
+                    description: about.into(),
+                    size,
+                    ..AppManifest::new(slug)
+                };
+                store.make(&m, code, at).expect("made");
+            };
+            let tracker = kotlin_text(&source, "MATCHUP_TRACKER");
+            let (from, to) = (tracker.find("covers: {").expect("covers"), tracker.find("} };").expect("their end") + 1);
+            let covers: Vec<String> = foes
+                .iter()
+                .zip(&names)
+                .map(|(foe, name)| format!("'{foe}': '{}'", name.replace('\'', "\\'")))
+                .collect();
+            let tracker = format!("{}covers: {{ {} }}{}", &tracker[..from], covers.join(", "), &tracker[to..]);
+            let tracker = ["Snake-Eye", "Tenpai", "Yubel"].iter().zip(foes).fold(tracker, |t, (a, b)| t.replace(a, b));
+            let own = |name: &str| kotlin_text(&source, name);
+            make("hand-odds", ["Hand odds", "calculator", "odds", "HO"], (520.0, 620.0), &own("HAND_ODDS"));
+            make("combo-lines", ["Combo lines", "explorer", "line", "CL"], (640.0, 640.0), &own("COMBO_LINES"));
+            make("matchups", ["Matchup tracker", "tracker", "versus", "MT"], (720.0, 640.0), &tracker);
+            if let Some(code) = self.arg("world-app-code") {
+                let code =
+                    std::fs::read_to_string(code.replace("<repo>/", &file("").to_string_lossy())).expect("the app");
+                make(which, ["Every widget", "other", "gear", "EW"], (720.0, 640.0), &code);
+            }
+            w.reload(app);
+            let study = neue_core::json::parse(r#"{"trials":5000}"#).expect("json");
+            w.tool(app, "openings", study.as_object().expect("an object"), YOU).expect("it begins");
+        });
+        let end = Instant::now() + Duration::from_secs(60);
+        while framed.app.held::<Worlds>().is_some_and(|w| w.running().is_some()) {
+            assert!(Instant::now() < end, "the study never ended");
+            std::thread::sleep(Duration::from_millis(2));
+            framed.dispatch(Input::Tick);
+        }
+        settle(framed);
+        let app = BuiltInApp::of(which).map_or_else(|| AppRef::Made(which.into()), BuiltInApp::app);
+        framed.app.with(|w: &mut Worlds, _| {
+            w.desk.open(&app);
+            if self.arg("world-app-window") != Some("normal") {
+                let at = w.now();
+                w.desk.apply(&DeskOp::ToggleMaximise { app: app.key(), at });
+            }
+        });
+        settle(framed);
+        if let AppRef::Made(slug) = &app {
+            self.used(framed, slug, &foes);
+        }
+        if which == "library" {
+            self.read(framed);
+        }
+    }
+
+    /// The Library on what the shot asks it for.
+    fn read(&self, framed: &mut Framed) {
+        until(framed, "the catalogue", |w| w.library.ready);
+        let asks = self.arg("world-library").unwrap_or_default();
+        framed.app.with(|w: &mut Worlds, app| {
+            if let Some(words) = asks.strip_prefix("search:") {
+                w.library.search(app, words);
+            } else if asks != "shelves" {
+                let kind = asks.strip_prefix("kind:");
+                let shelved = w.library.shelved();
+                let doc = shelved.iter().find(|d| kind.is_none_or(|kind| d.kind.name() == kind));
+                w.library.open(app, doc.expect("a document"), None);
+            }
+        });
+        if asks.starts_with("search:") {
+            until(framed, "the search", |w| !w.library.seeks());
+        } else if asks != "shelves" {
+            until(framed, "the document", |w| w.library.opened.is_some());
+        }
+        settle(framed);
+    }
+
+    /// An app of Ai's with its first screen up, and a few presses as the person's.
+    fn used(&self, framed: &mut Framed, slug: &str, foes: &[&str]) {
+        waits(framed, slug, |h| h.tree.is_some() && h.idle());
+        let (deck, card) = (framed.app.builder.deck_id.clone().expect("a deck"), framed.app.builder.deck.main[0].0);
+        let word = |w: &str| Element::string(w);
+        let mut send = |id: &str, kind: &str, value: Element| {
+            framed.app.with(|w: &mut Worlds, app| w.send_app(app, slug, (id, kind, value), YOU));
+            waits(framed, slug, AppHost::idle);
+        };
+        match slug {
+            "hand-odds" => {
+                send("deck", CHANGE, word(&deck));
+                send("card", CHANGE, Element::literal(card.to_string()));
+                send("hand", CHANGE, Element::literal("6"));
+            }
+            "combo-lines" => send("deck", CHANGE, word(&deck)),
+            "matchups" => {
+                for (i, result) in ["won", "won", "lost", "won", "lost", "won", "lost", "won"].into_iter().enumerate() {
+                    send("result", CHANGE, word(result));
+                    send("opp", CHANGE, word(foes[i % 3]));
+                    send("log", PRESS, Element::literal("true"));
+                }
+            }
+            _ => {}
+        }
+        if self.arg("world-app-fail") == Some("true") {
+            send("nope-not-a-widget", PRESS, Element::literal("true"));
+        }
+        // How long the studio took to draw it decides whether the notice of the study's pages is up still.
+        let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
+        let up = |file| super::semantics_at(file).iter().any(|r| r.1.ends_with("new pages"));
+        if self.studio(&self.name).is_some() && !up(&file) {
+            framed.app.with(|w: &mut Worlds, _| w.desk.notices = w.desk.notices.dismiss());
+        }
+        settle(framed);
+    }
+
     /// What stands over the scene (`--world-over`).
     fn stands_over(&self, framed: &mut Framed) {
         framed.app.with(|w: &mut Worlds, app| match self.arg("world-over") {
@@ -521,6 +677,121 @@ impl Shot {
             [left - 3, top - 3, right + 3, bottom + 3]
         })
     }
+}
+
+/// Heard until `ok` of the worlds.
+fn until(framed: &mut Framed, what: &str, ok: impl Fn(&Worlds) -> bool) {
+    let end = Instant::now() + Duration::from_secs(30);
+    while !framed.app.held::<Worlds>().is_some_and(&ok) {
+        assert!(Instant::now() < end, "waited for {what}");
+        std::thread::sleep(Duration::from_millis(1));
+        framed.dispatch(Input::Tick);
+    }
+}
+
+/// `MADE_UP_DAY`: 1 December 2026, noon.
+const MADE_UP_DAY: u64 = 1_796_126_400_000;
+
+/// `seedLibrary`: what Ai knows about the builder's deck and itself.
+fn knows(root: &DataRoot, deck: &str, name: &str, files: bool) {
+    let put = |path: &str, text: &str| {
+        let path = format!("ai/{path}");
+        if let Some((folder, _)) = path.rsplit_once('/') {
+            root.create_dir(folder).expect("a folder");
+        }
+        root.write(&path, text.as_bytes()).expect("written");
+        let file = std::fs::File::options().write(true).open(root.file_path(&path).expect("inside")).expect("there");
+        file.set_modified(UNIX_EPOCH + Duration::from_millis(MADE_UP_DAY)).expect("dated");
+    };
+    let mut guide = format!(
+        "# How {name} plays\n\nThe deck wins by ending turn one on two interruptions, and by keeping one card that starts the \
+         engine through a hand trap.\n\n## Openings\n\nA hand with one starter goes first comfortably. The deck opens a starter \
+         in **63 %** of hands (100,000 seeded hands, openings instrument).\n\n- Lead with the starter that searches; hold the \
+         one that summons for after Reed Warden.\n- Two starters is a hand to extend, not to over-commit with.\n\n## Going \
+         second\n\nBreak the board before you build one. Count their interruptions before the first Normal Summon.\n\n"
+    );
+    for i in 0..40 {
+        guide += &format!(
+            "### Note {}\n\nA line from Fine Tuning: when the opponent holds the Kiln Star, stop at four summons and pass with \
+             the backup set. Seen in practice game {}.\n\n",
+            i + 1,
+            i + 3
+        );
+    }
+    put(&format!("guides/{deck}.md"), &guide);
+    let notes = "# Notes\n\n- Side out the second copy of the slow starter against Marsh.\n- the player prefers going first in \
+                 the mirror.\n";
+    put(&format!("decks/{deck}.md"), notes);
+    let lessons = "# Lessons\n\n- Seed every simulation and print the seed.\n- Check a simulation against the exact odds \
+                   before believing it.\n";
+    put("MEMORY.md", lessons);
+    put("USER.md", "# About the player\n\nPlays at locals weekly; likes to see the numbers behind a choice.\n");
+    let at = MADE_UP_DAY - 86_400_000;
+    let report = format!(
+        r#"[{{"deckId":"{deck}","deckName":"{name}","at":{at},"mode":"fine-tuning","intensity":"deep","summary":"Taught the main line and its backups.","learned":["The hub card carries every line"],"insights":["Going second wants a board breaker"],"understanding":72,"playing":58,"mirror":40,"why":"Knows the lines; has not played the mirror yet.","startedAt":{}}}]"#,
+        at - 1_800_000
+    );
+    let report = session_report::write(&session_report::read(Some(&report))).expect("written");
+    put(&format!("reports/{deck}.json"), &report);
+    if files {
+        for (file, path) in
+            [("evidence", format!("evidence/{deck}.json")), ("book", format!("guides/{deck}.book.json"))]
+        {
+            let from = super::decks::folder_of("world").join(format!("{file}.json"));
+            put(&path, &std::fs::read_to_string(from).expect("the fixture"));
+        }
+    }
+}
+
+/// Heard until `ok` of the app's live window.
+fn waits(framed: &mut Framed, slug: &str, ok: impl Fn(&AppHost) -> bool) {
+    let end = Instant::now() + Duration::from_secs(30);
+    while !framed.app.held::<Worlds>().and_then(|w| w.apps.live(slug)).is_some_and(&ok) {
+        assert!(Instant::now() < end, "{slug} never answered");
+        std::thread::sleep(Duration::from_millis(2));
+        framed.dispatch(Input::Tick);
+    }
+}
+
+/// Where the studio's own apps are written.
+const STUDIO: &str = "app/studio/src/jvmMain/kotlin/com/kaiharimoto/mastertool/studio/WorldAppsStudio.kt";
+
+/// The text Kotlin keeps in `name`, between its three quotes.
+fn kotlin_text(source: &str, name: &str) -> String {
+    let from = source.split_once(&format!("val {name} = \"\"\"\n")).expect("there").1;
+    from.split_once("\"\"\"").expect("its end").0.to_string()
+}
+
+/// `seedLibrary`'s two combos of the builder's deck.
+fn combos(root: &DataRoot, deck: &str, names: &[String]) {
+    let [a, b, c] = [&names[0], &names[1], &names[2]];
+    let combo = |id: &str, name: String, needs: &str, steps: Vec<String>| Combo {
+        id: id.to_string(),
+        name,
+        deck_id: Some(deck.to_string()),
+        needs: vec![needs.to_string()],
+        steps,
+        notes: String::new(),
+        created: 0,
+    };
+    let steps = vec![
+        format!("Normal Summon {a}"),
+        format!("{a} searches {b}"),
+        format!("Special Summon {b}"),
+        "Link into the boss".into(),
+        format!("Set {c}"),
+    ];
+    let alone = vec![format!("Activate {b}"), format!("Add {c}"), "Set two".into()];
+    let book = ComboBook {
+        combos: vec![
+            combo("c1", format!("{a} into the end board"), a, steps),
+            combo("c2", format!("{b} alone"), b, alone),
+        ],
+        version: 1,
+    };
+    let path = format!("duel/{}", book::path(deck));
+    root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+    root.write(&path, book.encode().as_bytes()).expect("kept");
 }
 
 /// `picture`: what a script had saved, the studio's without the words it says on it.

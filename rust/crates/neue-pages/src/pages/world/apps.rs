@@ -1,7 +1,7 @@
 //! What runs inside a window (`DeskApps.kt`): the desktop draws the frame and asks here what goes in it, what tools its bar
 //! carries, what the bar says after its name, and the phone's line about it. **The one seam between the desktop and the
-//! programs**: Files, the Editor and the Terminal are the desktop's own, and an app Ai made is `app_window`'s; the Browser, the
-//! Library, Thoughts, the Instruments and Effects say they are not here until they are brought over.
+//! programs**: Files, the Editor and the Terminal are the desktop's own, and an app Ai made is `app_window`'s; the Browser,
+//! Thoughts, the Instruments and Effects say they are not here until they are brought over.
 
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_kit::layout::{Bias, Modifier, Node};
@@ -17,6 +17,7 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Files) => self.files(size),
             AppRef::BuiltIn(BuiltInApp::Editor) => self.editor(size),
             AppRef::BuiltIn(BuiltInApp::Terminal) => self.terminal(size),
+            AppRef::BuiltIn(BuiltInApp::Library) => self.library(size),
             AppRef::Made(slug) => self.app_window(slug, size),
             AppRef::BuiltIn(_) => {
                 let name = self.worlds.desk.title(&app.key());
@@ -47,6 +48,7 @@ impl View<'_> {
                 Some(last.text.split_once(' ').map_or(last.text.as_str(), |(_, rest)| rest).to_string())
             }),
             AppRef::BuiltIn(BuiltInApp::Files) => worlds.open.as_ref().map(|w| w.title.clone()),
+            AppRef::BuiltIn(BuiltInApp::Library) => worlds.library.opened.as_ref().map(|o| o.doc.title.clone()),
             AppRef::BuiltIn(BuiltInApp::Effects) => {
                 Some(self.app.builder.name.clone()).filter(|name| !neue_core::kotlin::is_blank(name))
             }
@@ -63,7 +65,9 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Terminal) => super::terminal::summary(worlds),
             AppRef::BuiltIn(BuiltInApp::Files) => format!("{} files", worlds.files.len()),
             AppRef::BuiltIn(BuiltInApp::Browser) => format!("{} tabs", worlds.desk.desk.tabs.tabs.len()),
-            AppRef::BuiltIn(BuiltInApp::Library) => "Everything Ai knows".into(),
+            AppRef::BuiltIn(BuiltInApp::Library) => {
+                worlds.library.opened.as_ref().map_or_else(|| "Everything Ai knows".into(), |o| o.doc.title.clone())
+            }
             AppRef::BuiltIn(BuiltInApp::Instruments) => "Engineered studies, as forms".into(),
             AppRef::BuiltIn(BuiltInApp::Thoughts | BuiltInApp::Effects) => not_here(&worlds.desk.title(&app.key())),
             AppRef::Made(slug) => {

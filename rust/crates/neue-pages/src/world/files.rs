@@ -3,6 +3,7 @@
 
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
+use neue_core::sync::sha256;
 use neue_core::world::world::{World, WorldEvent};
 use neue_core::world::world_codec;
 use neue_core::world::world_limits::MAX_FILE;
@@ -76,14 +77,14 @@ impl WorldFiles {
             return Kept::None;
         }
         // Its folder is its name: a file that says another would be kept in that one's place.
-        let read = world_codec::decode(self.text(&at).as_deref()).map(|w| World { id: id.to_string(), ..w });
+        let read = world_codec::decode(self.whole_text(&at).as_deref()).map(|w| World { id: id.to_string(), ..w });
         read.map_or(Kept::Unread, Kept::Read)
     }
 
     /// `save(w)`. A file this version read only a part of is kept beside it before it is written over.
     pub fn save(&self, w: &World) -> Result<(), String> {
         let at = format!("{}/world.json", Self::folder(&w.id));
-        if let Some(there) = self.text(&at) {
+        if let Some(there) = self.whole_text(&at) {
             self.keep_aside(&there, &at, |root| {
                 let boards = match root.get("boards") {
                     Some(Element::Array(items)) => items.len(),
@@ -106,8 +107,15 @@ impl WorldFiles {
             return Ok(());
         }
         let aside = at.strip_suffix(".json").map_or_else(|| format!("{at}.{ASIDE}"), |a| format!("{a}.{ASIDE}.json"));
-        // The first is the one worth keeping: what is written after it is this version's own.
-        if self.size(&aside).is_some() { Ok(()) } else { self.write(&aside, there) }
+        // Each that differs is kept, the later ones by their hash: a newer version may write one again after every sync.
+        match self.whole_text(&aside) {
+            Some(first) if first == there => return Ok(()),
+            None => return self.write(&aside, there),
+            Some(_) => {}
+        }
+        let hash = &sha256::hex_text(there)[..16];
+        let own = aside.replacen(ASIDE, &format!("{ASIDE}-{hash}"), 1);
+        if self.size(&own).is_some() { Ok(()) } else { self.write(&own, there) }
     }
 
     /// The world's own files, in order: none whose name begins with a dot, and none half written.
@@ -117,9 +125,14 @@ impl WorldFiles {
         all.iter().filter_map(|f| f.strip_prefix(&folder)?.strip_prefix('/')).map(str::to_string).collect()
     }
 
+    /// The text of the file at `at`, all of it: a world's own, its log and its desktop's.
+    pub fn whole_text(&self, at: &str) -> Option<String> {
+        Some(kotlin::decode_to_string(&self.root.as_ref()?.read(at).ok()?))
+    }
+
     /// The text of the file at `at`, as much of it as a world holds.
     pub fn text(&self, at: &str) -> Option<String> {
-        let mut text = kotlin::decode_to_string(&self.root.as_ref()?.read(at).ok()?);
+        let mut text = self.whole_text(at)?;
         if text.len() > MAX_FILE
             && let Some((end, _)) = text.char_indices().nth(MAX_FILE)
         {
@@ -147,6 +160,17 @@ impl WorldFiles {
         self.write(&Self::file(id, path), text)
     }
 
+    /// The file at `from` as the file at `to`, byte for byte: it may be a picture.
+    pub fn renamed(&self, from: &str, to: &str) -> Result<(), String> {
+        let Some(root) = &self.root else { return Ok(()) };
+        let bytes = root.read(from).map_err(|e| e.to_string())?;
+        if let Some((folder, _)) = to.rsplit_once('/') {
+            root.create_dir(folder).map_err(|e| e.to_string())?;
+        }
+        root.write(to, &bytes).map_err(|e| e.to_string())?;
+        self.remove(from)
+    }
+
     /// The file at `at` taken away.
     pub fn remove(&self, at: &str) -> Result<(), String> {
         self.root.as_ref().map_or(Ok(()), |root| root.remove_file(at).map_err(|e| e.to_string()))
@@ -158,7 +182,7 @@ impl WorldFiles {
 
     /// What happened in a world, as far as it reads.
     pub fn log(&self, id: &str) -> Vec<WorldEvent> {
-        world_codec::events(self.text(&Self::log_file(id)).as_deref())
+        world_codec::events(self.whole_text(&Self::log_file(id)).as_deref())
     }
 
     /// One thing more that happened.

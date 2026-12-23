@@ -384,6 +384,7 @@ impl Shot {
         }
         self.duelled(&mut framed);
         self.on_the_desk(&mut framed);
+        self.in_the_app(&mut framed);
         self.set(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
