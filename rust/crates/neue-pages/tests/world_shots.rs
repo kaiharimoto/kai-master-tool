@@ -79,6 +79,46 @@ fn board_placed(i: usize, (look, form): (Look, Form), size: (i32, i32), density:
     })
 }
 
+/// What a board of `kind` whose text is `payload` says, `change` made to the app first.
+fn says(kind: &str, payload: &str, change: impl FnOnce(&mut neue_pages::shell::App)) -> Vec<String> {
+    let mut app = common::scene();
+    worlds::seed(&mut app, false);
+    change(&mut app);
+    let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 1.0);
+    let pictures = Pictures::default();
+    let mut board = neue_core::world::world::Board::new("odd");
+    (board.kind, board.payload) = (kind.into(), payload.into());
+    app.with(|w: &mut Worlds, app| {
+        let node = Paints { kit: &kit, app, worlds: w, pictures: &pictures }.body(&board, (600, 400));
+        let placed = measure(&node, Constraints::fixed(600, 400));
+        placed.readings().into_iter().filter(|r| !r.value.is_empty()).map(|r| r.value).collect()
+    })
+}
+
+#[test]
+fn a_board_that_is_not_drawn_says_why() {
+    let as_it_is = |_: &mut neue_pages::shell::App| {};
+    let not = "COULD NOT DRAW THIS BOARD";
+    assert_eq!(says("chart", "{", as_it_is), [not, "It is no JSON of a board's."]);
+    assert_eq!(says("chart", "{}", as_it_is), [not, "a chart needs labels"]);
+    let newer = ["Made by a newer version of the app: update to see this board."];
+    assert_eq!(says("hologram", "{}", as_it_is), newer);
+    let words = says("markdown", "# Words", as_it_is);
+    assert!(words.len() == 1 && words[0].contains("A board of words, cards or a line of play"), "{words:?}");
+    // A stat of blanks is its number alone.
+    assert_eq!(says("stat", r#"{"value":"12","label":" ","detail":" "}"#, as_it_is), ["12"]);
+    // A table's heads are capitals, but for Ai's name while there is an Ai.
+    let table = r#"{"columns":["Ai wins","Lamp"],"rows":[]}"#;
+    assert_eq!(says("table", table, as_it_is)[..2], ["AI WINS", "LAMP"]);
+    let named = |name: &'static str| {
+        move |app: &mut neue_pages::shell::App| {
+            app.update_settings(|s| (s.ai.enabled, s.ai.name) = (true, name.into()));
+        }
+    };
+    assert_eq!(says("table", table, named(" "))[..2], ["Ai WINS", "LAMP"]);
+    assert_eq!(says("table", table, named("Lamp"))[..2], ["Ai WINS", "Lamp"]);
+}
+
 /// Where the studio's Browser has the board of its page `name` of `size`, `density` pixels a dp: as wide as the page, under
 /// the line that says when it was pinned, to the window's foot.
 fn board_box(name: &str, size: (i32, i32), (phone, density): (bool, f32)) -> [i32; 4] {

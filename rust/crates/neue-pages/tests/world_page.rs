@@ -10,8 +10,9 @@ use common::worlds;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::avatar_pilot::AiDoes;
+use neue_core::world::desk::avatar_status;
 use neue_core::world::desk::desk_model::{DeskOp, WindowMode};
-use neue_core::world::desk::geometry::DeskRect;
+use neue_core::world::desk::geometry::{DeskPoint, DeskRect};
 use neue_core::world::desk::world_address::WorldAddress;
 use neue_core::world::desk::world_notices::{self, WorldNotices};
 use neue_core::world::world::{AI, YOU};
@@ -1290,4 +1291,74 @@ fn while_ai_types_its_last_line_is_kept_in_sight() {
     w.settled();
     let (at, most) = w.hands.page.scroll("scroll:world:code").expect("its lines");
     assert!(most > 0 && most - at <= 60, "{at} of {most}");
+}
+
+/// Ai stood still over the bare desktop at `at`, running a file.
+fn stood(w: &mut Window, at: DeskPoint) {
+    world(w, |x, _| {
+        let runs = avatar_status::of(&AiDoes::Run("a.js".into()));
+        x.desk.avatar.freeze(at, at, 1.0, ("Running a.js", Some("terminal")), runs);
+    });
+}
+
+#[test]
+fn what_stands_beside_ai_is_its_sign_alone_once_the_person_is_at_work() {
+    let mut w = desk();
+    open(&mut w, &[]);
+    world(&mut w, |x, app| {
+        app.update_settings(|s| s.world.recede = true);
+        x.desk.recede_broken = false;
+    });
+    stood(&mut w, DeskPoint::new(700.0, 400.0));
+    let face = w.at("world:avatar");
+    let page = w.hands.page.targets("world:page")[0].1;
+    assert_eq!((face.0 - page[0], face.1 - page[1]), (700.0, 400.0));
+    assert!(w.says("Running") && w.says("a.js"));
+    let words = w.hands.page.readings().into_iter().find(|r| r.value == "Running").expect("its words").exact;
+    assert!(words[0] > page[0] + 714.0, "on its right");
+    let one_by_one = [(false, true, true), (true, false, true), (true, true, false)];
+    for (recede, at_work, all) in one_by_one {
+        world(&mut w, |x, app| {
+            app.update_settings(|s| s.world.recede = recede);
+            x.desk.recede_broken = at_work;
+        });
+        assert_eq!(w.says("Running"), all, "{recede} {at_work}");
+        assert!(w.has("world:avatar"));
+    }
+    w.hands.app.update_settings(|s| s.world.avatar = false);
+    w.settled();
+    assert!(!w.has("world:avatar") && !w.says("Running"));
+}
+
+#[test]
+fn the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out() {
+    let mut w = desk();
+    stood(&mut w, DeskPoint::new(700.0, 400.0));
+    assert!(w.hands.page.targets("world:ring").is_empty());
+    // Nobody is there: it stands breathed in.
+    world(&mut w, |x, _| {
+        let now = x.now();
+        x.desk.avatar.ran("a.py", Err("Python is off on this computer"), now);
+    });
+    let ring = w.hands.page.targets("world:ring")[0].1;
+    let (cx, cy) = ((ring[0] + ring[2]) / 2.0, (ring[1] + ring[3]) / 2.0);
+    assert_eq!((ring[2] - ring[0], ring[3] - ring[1]), (52.0, 52.0));
+    assert_eq!((cx, cy), w.at("world:avatar"));
+    let (cx, cy) = (cx as i32, cy as i32);
+    let edge =
+        |w: &Window| (0..26).filter(|by| w.darkest_of([cx - by - 1, cy, cx - by, cy + 1]) < 128).collect::<Vec<i32>>();
+    assert_eq!(edge(&w), [17, 18], "four past it on each side");
+    w.hands.app.ambient.input(w.hands.clock);
+    w.hands.dispatch(Input::Tick);
+    let mut most = 0;
+    for _ in 0..100 {
+        w.hands.wait(50);
+        most = most.max(edge(&w).into_iter().max().unwrap_or(0));
+    }
+    assert_eq!(most, 23, "and ten as it breathes out: a dp and a half of line, paler, round the 24th");
+    // The plate stands clear of it.
+    let plate = w.hands.page.readings().into_iter().find(|r| r.value == "Needs").map(|r| r.exact[0]);
+    assert!(plate.is_none_or(|left| left > cx as f32 + 24.0));
+    w.hands.app.update_settings(|s| s.world.avatar = false);
+    assert_eq!(w.hands.shell.wakes(&w.hands.app, w.hands.clock).filter(|at| *at < w.hands.clock + 100), None);
 }
