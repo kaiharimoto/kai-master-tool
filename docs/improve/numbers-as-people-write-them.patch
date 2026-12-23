@@ -1,0 +1,385 @@
+diff --git a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Evidence.kt b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Evidence.kt
+index fdc0e78f..89b7b71d 100644
+--- a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Evidence.kt
++++ b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Evidence.kt
+@@ -313,11 +313,37 @@ object Evidence {
+                     missing.joinToString { "“${it.written}”" } + ". Compute it first (hand_odds, calculate, or an instrument with " +
+                     "world_tool) and write it then; or write the entry without the number; or, if it is your judgment, say so " +
+                     "in the entry with “(estimate)”. A number read in a guide, a page or a video is written as its author's: " +
+-                    "“(per <author>)”.",
++                    "“(per <author>)”." + hints(missing, ours),
+             )
+         }
+     }
+ 
++    /** How many claims of one entry are given a hint, and how much of a tool's line one quotes. */
++    private const val HINTS = 3
++    private const val HINT_LINE = 160
++
++    /**
++     * What each of the [missing] claims may stand for, in the tool's own line (2026-12, IMPROVEMENTS 5: a computed number
++     * written "3 in 4" was refused, and Ai left the number out). The line is quoted whole, never its number alone, so that a
++     * number near by chance is seen to be about something else. A hint never proves the claim: Ai writes the number it is
++     * given, and that is judged.
++     */
++    private fun hints(missing: List<Numbers.Claimed>, ours: List<Source>): String =
++        missing.distinctBy { it.written }.mapNotNull { c -> hint(c, ours) }.take(HINTS).joinToString("")
++
++    private fun hint(c: Numbers.Claimed, ours: List<Source>): String? {
++        fun said(fits: (Double) -> Boolean): String? = ours.firstNotNullOfOrNull { s ->
++            val line = s.content.lines().firstOrNull { l -> Numbers.values(l).any(fits) } ?: return@firstNotNullOfOrNull null
++            (if (s.tool == PERSON) "the person said" else "${s.tool} answered") + " “${line.trim().take(HINT_LINE)}”"
++        }
++        said { Numbers.near(c, it) }?.let {
++            return " “${c.written}” is near this: $it. If that is the number you mean, write it as it stands there."
++        }
++        return said { Numbers.rest(c, it) }?.let {
++            " “${c.written}” is what this leaves of 100%: $it. If that is the number you mean, write the one that stands there."
++        }
++    }
++
+     /** The statuses of a record a check computed, weakest first: what a number read back from it may carry. */
+     private val COMPUTED = listOf(Proven.Status.CONTRADICTED, Proven.Status.STALE, Proven.Status.CHECKED)
+ 
+diff --git a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Numbers.kt b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Numbers.kt
+index 9d410c90..3e55fbd3 100644
+--- a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Numbers.kt
++++ b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Numbers.kt
+@@ -89,6 +89,16 @@ object Numbers {
+         return sources.any { abs(it - claim.value) <= half }
+     }
+ 
++    /**
++     * Whether [value] is near enough to [claim] to be the number it stands for: "3 in 4" of 74.2%, "1 in 13" of 7.5%.
++     * Within a point, and within a twentieth of itself. Only ever a hint in a refusal: a number near by chance proves nothing.
++     */
++    fun near(claim: Claimed, value: Double): Boolean =
++        value > 0.0 && value < 1.0 && abs(value - claim.value) <= minOf(0.01, value / 20) + 1e-9
++
++    /** Whether [claim] is what [value] leaves of 100%: "25.8%" of 74.2%. Only ever a hint, as [near] is. */
++    fun rest(claim: Claimed, value: Double): Boolean = value > 0.0 && value < 1.0 && found(claim, listOf(1 - value))
++
+     /** The claims in [text] no source computed: what a check found missing. [bare] are read [values]' loose way. */
+     fun unsourced(text: String, sources: List<String>, bare: List<String> = emptyList()): List<Claimed> {
+         val claims = claimed(text)
+diff --git a/app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/EvidenceTest.kt b/app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/EvidenceTest.kt
+index e79d416c..b38135cb 100644
+--- a/app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/EvidenceTest.kt
++++ b/app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/EvidenceTest.kt
+@@ -37,6 +37,20 @@ class EvidenceTest {
+         assertTrue(!Numbers.found(Numbers.claimed("74.5%")[0], source))
+     }
+ 
++    private fun refusal(entry: String, vararg sources: Evidence.Source): String =
++        assertIs<Evidence.Verdict.Refused>(Evidence.judge(entry, sources.toList(), "deckA", 1), entry).message
++
++    @Test
++    fun aComputedNumberWrittenAnotherWayIsRefusedWithTheLineItMayStandFor() {
++        val odds = Evidence.Source("hand_odds", "{}", "“Made-up”, 40 cards:\ngoing first (5 cards): 74.2%\ngoing second (6 cards): 80.8%")
++        assertTrue(refusal("You open it 3 in 4 games.", odds).endsWith(" “3 in 4” is near this: hand_odds answered “going first (5 cards): 74.2%”. If that is the number you mean, write it as it stands there."))
++        assertTrue(refusal("You miss it 19.2% of the time.", odds).endsWith(" “19.2%” is what this leaves of 100%: hand_odds answered “going second (6 cards): 80.8%”. If that is the number you mean, write the one that stands there."))
++        assertTrue("near this" !in refusal("You open it 2 in 3 games.", odds), "nothing is near it")
++        // What someone else wrote is no hint, and the hint taken is a number that passes.
++        assertTrue("near this" !in refusal("You open it 3 in 4 games.", Evidence.Source("web_fetch", "{}", "74.2%")))
++        assertIs<Evidence.Verdict.Proved>(Evidence.judge("You open it 74.2% of the time.", listOf(odds), "deckA", 1))
++    }
++
+     private val turns = listOf(
+         ChatTurn.user("How often do I open a starter?"),
+         ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("c1", "hand_odds", JsonObject(mapOf("cards" to JsonPrimitive("Aluber")))))),
+diff --git a/app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityAiEvidence.kt b/app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityAiEvidence.kt
+index d973da3e..a1482765 100644
+--- a/app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityAiEvidence.kt
++++ b/app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityAiEvidence.kt
+@@ -226,8 +226,14 @@ internal object ParityAiEvidence {
+             "It gets there 50% (estimate)", "It goes off 96%", "Printed 96.0%", "Printed 96.0% (per a World script)", "Code says 30%",
+             "Code says 31%", "Advisor 74.2%? no", "Unknown 1% and 74.2%", "Opens 74.2% and 61% (per them)", "0.5 is half",
+             "Opens 74.2% \u2014 my estimate", "Bricks 9% and 12%", "Opens 74.2% and their 61%", "Opens 74.2%, 61% and 96.0%",
++            // A computed number written another way is refused, with the line it may stand for.
++            "Opens it 3 in 4 games", "Opens 75% of the time", "Opens 72% of the time", "Misses 25.8% of the time", "Misses 26% and 25.8%", "No brick 88%",
++            "Bricks 1 in 8", "Bricks 12.6%", "Bricks 12.7%", "It is 4 in 5", "It is 81%", "Not 20%",
++            "75%, 12.5%, 80.5% and 19.9%", "75% and 75%", "Bricks 100%", "Bricks 0%", "It gets there 46% of the time",
++            "Some 34%", "Some 0.3", "Some 97% and 62%",
+         )
+-        val pools = listOf("all" to all, "ours" to listOf(odds, calc, person), "outside" to listOf(web, memory, guide, script, consult, agent, code, codeBare), "none" to emptyList())
++        val wide = src("hand_odds", "{}", "  \t" + "w".repeat(155) + " 41.5% and more words after it  \r\nnever: 0% always: 100% then 0.4%")
++        val pools = listOf("all" to all, "wide" to listOf(wide, odds), "ours" to listOf(odds, calc, person), "outside" to listOf(web, memory, guide, script, consult, agent, code, codeBare), "none" to emptyList())
+         for ((poolName, pool) in pools) {
+             for ((admitName, admit) in listOf("none" to { _: Evidence.Source -> false }, "all" to { _: Evidence.Source -> true })) {
+                 if (poolName != "all" && admitName == "all") continue
+@@ -246,6 +252,7 @@ internal object ParityAiEvidence {
+         }
+         cases += ParityCase("judge inputs", buildJsonObject { put("op", "judgeInputs") }, buildJsonObject {
+             put("all", buildJsonArray { all.forEach { add(srcJson(it)) } })
++            put("wide", srcJson(wide))
+             put("records", buildJsonArray { records.forEach { add(proven(it)) } })
+         })
+     }
+diff --git a/rust/crates/neue-core/src/ai/evidence/evidence.rs b/rust/crates/neue-core/src/ai/evidence/evidence.rs
+index 20715824..de40db35 100644
+--- a/rust/crates/neue-core/src/ai/evidence/evidence.rs
++++ b/rust/crates/neue-core/src/ai/evidence/evidence.rs
+@@ -12,7 +12,7 @@ use std::sync::LazyLock;
+ use crate::ai::chat::{ChatTurn, Role};
+ use crate::ai::report::book::{book_style, reader_guide_tool, suggestions_tool};
+ use crate::ai::tool_spec;
+-use crate::ai::{crew_tools, seminar_tools, take};
++use crate::ai::{crew_tools, distinct_by, seminar_tools, take};
+ use crate::json::{self, Element};
+ use crate::kotlin::{self, regex::Regex};
+ 
+@@ -454,12 +454,45 @@ pub fn judge(
+         ))
+     } else {
+         Verdict::Refused(format!(
+-            "Not written: the guide keeps only numbers a check computed, and nothing in this conversation computed {}. Compute it first (hand_odds, calculate, or an instrument with world_tool) and write it then; or write the entry without the number; or, if it is your judgment, say so in the entry with \u{201c}(estimate)\u{201d}. A number read in a guide, a page or a video is written as its author's: \u{201c}(per <author>)\u{201d}.",
+-            written()
++            "Not written: the guide keeps only numbers a check computed, and nothing in this conversation computed {}. Compute it first (hand_odds, calculate, or an instrument with world_tool) and write it then; or write the entry without the number; or, if it is your judgment, say so in the entry with \u{201c}(estimate)\u{201d}. A number read in a guide, a page or a video is written as its author's: \u{201c}(per <author>)\u{201d}.{}",
++            written(),
++            hints(&missing, &ours)
+         ))
+     }
+ }
+ 
++/// `Evidence.HINTS` and `HINT_LINE`: how many claims of one entry are given a hint, and how much of a tool's line one quotes.
++const HINTS: usize = 3;
++const HINT_LINE: usize = 160;
++
++/// `Evidence.hints(missing, ours)`: what each of the `missing` claims may stand for, in the tool's own line. A hint never
++/// proves the claim: Ai writes the number it is given, and that is judged.
++fn hints(missing: &[Claimed], ours: &[&Source]) -> String {
++    let each = distinct_by(missing, |c| c.written.clone());
++    each.into_iter().filter_map(|c| hint(c, ours)).take(HINTS).collect()
++}
++
++fn hint(c: &Claimed, ours: &[&Source]) -> Option<String> {
++    let said = |fits: fn(&Claimed, f64) -> bool| {
++        ours.iter().find_map(|s| {
++            let lines = kotlin::lines(&s.content);
++            let line = lines.into_iter().find(|l| numbers::values(l, false).iter().any(|v| fits(c, *v)))?;
++            let who = if s.tool == PERSON { "the person said".to_string() } else { format!("{} answered", s.tool) };
++            Some(format!("{who} \u{201c}{}\u{201d}", take(kotlin::trim(line), HINT_LINE)))
++        })
++    };
++    let written = &c.written;
++    if let Some(s) = said(numbers::near) {
++        return Some(format!(
++            " \u{201c}{written}\u{201d} is near this: {s}. If that is the number you mean, write it as it stands there."
++        ));
++    }
++    let s = said(numbers::rest)?;
++    Some(format!(
++        " \u{201c}{written}\u{201d} is what this leaves of 100%: {s}. If that is the number you mean, write the one that stands there."
++    ))
++}
++
+ /// The tools of `proofs` that `keep` says, each once.
+ fn distinct_tools(proofs: &[Proof], keep: impl Fn(&str) -> bool) -> Vec<&str> {
+     let mut out: Vec<&str> = Vec::new();
+diff --git a/rust/crates/neue-core/src/ai/evidence/numbers.rs b/rust/crates/neue-core/src/ai/evidence/numbers.rs
+index df5d112f..039111fd 100644
+--- a/rust/crates/neue-core/src/ai/evidence/numbers.rs
++++ b/rust/crates/neue-core/src/ai/evidence/numbers.rs
+@@ -139,6 +139,17 @@ pub fn found(claim: &Claimed, sources: &[f64]) -> bool {
+     sources.iter().any(|s| (s - claim.value).abs() <= half)
+ }
+ 
++/// `Numbers.near(claim, value)`: whether `value` is near enough to be the number `claim` stands for, "3 in 4" of 74.2%.
++/// Only ever a hint in a refusal: a number near by chance proves nothing.
++pub(crate) fn near(claim: &Claimed, value: f64) -> bool {
++    value > 0.0 && value < 1.0 && (value - claim.value).abs() <= f64::min(0.01, value / 20.0) + 1e-9
++}
++
++/// `Numbers.rest(claim, value)`: whether `claim` is what `value` leaves of 100%, "25.8%" of 74.2%. Only ever a hint.
++pub(crate) fn rest(claim: &Claimed, value: f64) -> bool {
++    value > 0.0 && value < 1.0 && found(claim, &[1.0 - value])
++}
++
+ /// `Numbers.unsourced(text, sources, bare)`: the claims in `text` no source computed.
+ #[must_use]
+ pub fn unsourced(text: &str, sources: &[String], bare: &[String]) -> Vec<Claimed> {
+diff --git a/rust/crates/neue-core/tests/evidence_hints.rs b/rust/crates/neue-core/tests/evidence_hints.rs
+new file mode 100644
+index 00000000..e45d3e05
+--- /dev/null
++++ b/rust/crates/neue-core/tests/evidence_hints.rs
+@@ -0,0 +1,89 @@
++//! What a refused number is told (`docs/improve/numbers-as-people-write-them.md`): the tool's own line it may stand for,
++//! and never a proof.
++
++use neue_core::ai::evidence::evidence::{Source, Verdict, judge};
++use neue_core::kotlin::random::Random;
++
++fn judged(entry: &str, sources: &[Source]) -> Verdict {
++    judge(entry, sources, "a print", 1, &[], &|_| false)
++}
++
++fn refused(entry: &str, sources: &[Source]) -> String {
++    match judged(entry, sources) {
++        Verdict::Refused(why) => why,
++        other => panic!("{entry}: {other:?}"),
++    }
++}
++
++fn odds(answer: &str) -> Source {
++    Source::new("hand_odds", "{}", answer)
++}
++
++#[test]
++fn the_ways_a_person_writes_a_computed_number_are_told_what_to_write() {
++    let made_up = [odds("going first (5 cards): 74.2%\ngoing second (6 cards): 80.8%\none Kettle: 7.5%")];
++    for (written, line) in [
++        ("3 in 4", "going first (5 cards): 74.2%"),
++        ("4 in 5", "going second (6 cards): 80.8%"),
++        ("1 in 13", "one Kettle: 7.5%"),
++        ("74.18%", "going first (5 cards): 74.2%"),
++        ("75%", "going first (5 cards): 74.2%"),
++        ("25.8%", "going first (5 cards): 74.2%"),
++    ] {
++        let why = refused(&format!("A Lamp, {written} of the time."), &made_up);
++        assert!(
++            why.contains(&format!("\u{201c}{written}\u{201d}"))
++                && why.contains(&format!("hand_odds answered \u{201c}{line}\u{201d}")),
++            "{why}"
++        );
++    }
++    for far in ["2 in 3", "1 in 12", "77.5%", "6.6%"] {
++        let why = refused(&format!("A Lamp, {far} of the time."), &made_up);
++        assert!(!why.contains("hand_odds answered"), "{why}");
++    }
++}
++
++#[test]
++fn the_newest_line_is_the_hint_and_nobody_else_s_words_are() {
++    let two = [odds("newer: 74.4%"), odds("older: 74.2%")];
++    assert!(refused("It is 3 in 4 games.", &two).contains("newer: 74.4%"));
++    for outside in ["web_fetch", "memory_read", "consult", "world_run"] {
++        let why = refused("It is 3 in 4 games.", &[Source::new(outside, "{}", "theirs: 74.2%")]);
++        assert!(!why.contains("theirs"), "{outside}: {why}");
++    }
++}
++
++#[test]
++fn a_hint_lets_no_claim_through_that_was_refused_before() {
++    let mut random = Random::new(20_261_223);
++    let (mut proved, mut hinted) = (0, 0);
++    for turn in 0..4_000 {
++        // One answer of two numbers, or an evening's twenty.
++        let computed: Vec<i32> =
++            (0..if turn % 2 == 0 { 2 } else { 20 }).map(|_| random.next_int_until(1_000)).collect();
++        let lines: Vec<String> = computed.iter().map(|v| format!("chance: {}.{}%", v / 10, v % 10)).collect();
++        let sources = [odds(&lines.join("\n"))];
++        let b = 2 + random.next_int_until(19);
++        let a = 1 + random.next_int_until(b);
++        let tenths = random.next_int_until(1_000);
++        let (written, value, half) = match turn % 3 {
++            0 => (format!("{a} in {b}"), f64::from(a) / f64::from(b), 0.0005),
++            1 => (format!("{}.{}%", tenths / 10, tenths % 10), f64::from(tenths) / 1_000.0, 0.0005),
++            _ => (format!("{}%", tenths / 10), f64::from(tenths / 10) / 100.0, 0.005),
++        };
++        // What the check has always asked: a computed number, at the precision written.
++        let before = computed.iter().any(|v| (f64::from(*v) / 1_000.0 - value).abs() <= half + 1e-9);
++        match judged(&format!("It happens {written} of the time."), &sources) {
++            Verdict::Proved(_) => {
++                assert!(before, "{written} was let through by {computed:?}");
++                proved += 1;
++            }
++            Verdict::Refused(why) => {
++                assert!(!before, "{written} is in {computed:?}: {why}");
++                hinted += i32::from(why.contains("hand_odds answered"));
++            }
++            Verdict::Words => panic!("{written} was not read as a number"),
++        }
++    }
++    assert!(proved > 100 && hinted > 100, "{proved} proved, {hinted} hinted");
++}
+diff --git a/rust/crates/neue-lanes/src/ai_tools.rs b/rust/crates/neue-lanes/src/ai_tools.rs
+index 0f0f1b05..6675ae77 100644
+--- a/rust/crates/neue-lanes/src/ai_tools.rs
++++ b/rust/crates/neue-lanes/src/ai_tools.rs
+@@ -495,6 +495,8 @@ fn with(p: Proof, f: impl FnOnce(&mut Proof)) -> Proof {
+ 
+ /// The made-up sources `judge`'s cases draw their pools from, as the exporter wrote them.
+ fn judge_sources() -> Vec<(&'static str, Source)> {
++    let long = "w".repeat(155);
++    let wide = format!("  \t{long} 41.5% and more words after it  \r\nnever: 0% always: 100% then 0.4%");
+     vec![
+         ("odds", Source::new("hand_odds", "{\"deck\":\"open\"}", "head\nStarters >= 1: 74.2%\nBricks: 12.0%\ntail")),
+         ("calc", Source::new("calculate", "{\"expression\":\"1/3\"}", "0.3333")),
+@@ -509,6 +511,7 @@ fn judge_sources() -> Vec<(&'static str, Source)> {
+         ("code", Source::new("code_run", "{}", "code odds@1 #1a2b3c4d5e6f\nanswer 30%")),
+         ("codeBare", Source::new("code_run", "{}", "answer 31%")),
+         ("person", Source::new("the person", "", "I think it is 80%")),
++        ("wide", Source::new("hand_odds", "{}", &wide)),
+     ]
+ }
+ 
+@@ -518,6 +521,7 @@ fn judge_pool(name: &str) -> Vec<Source> {
+             "odds", "calc", "web", "memory", "guide", "gold", "mapper", "script", "consult", "agent", "code",
+             "codeBare", "person",
+         ],
++        "wide" => &["wide", "odds"],
+         "ours" => &["odds", "calc", "person"],
+         "outside" => &["web", "memory", "guide", "script", "consult", "agent", "code", "codeBare"],
+         "none" => &[],
+@@ -683,6 +687,7 @@ pub fn ai_evidence(input: &Value) -> Value {
+         }
+         "judgeInputs" => json!({
+             "all": judge_pool("all").iter().map(source_json).collect::<Vec<_>>(),
++            "wide": source_json(&judge_pool("wide")[0]),
+             "records": provens_json(&judge_records()),
+         }),
+         "ledgerRead" => {
+diff --git a/rust/crates/neue-lanes/src/mutants/ai_tools.rs b/rust/crates/neue-lanes/src/mutants/ai_tools.rs
+index 8b063374..2bd6a6e0 100644
+--- a/rust/crates/neue-lanes/src/mutants/ai_tools.rs
++++ b/rust/crates/neue-lanes/src/mutants/ai_tools.rs
+@@ -448,6 +448,48 @@ pub const MUTANTS: &[Mutant] = &[
+         to: "Regex::new(r\"(\\d{1,3}(?:\\.\\d+)?)\\s?%\", false)",
+         what: "a percentage read inside a word, with no look behind",
+     },
++    Mutant {
++        lane: "ai-evidence",
++        file: NUMBERS,
++        from: "f64::min(0.01, value / 20.0)",
++        to: "0.01",
++        what: "a small chance hinted at from a point away",
++    },
++    Mutant {
++        lane: "ai-evidence",
++        file: NUMBERS,
++        from: "value > 0.0 && value < 1.0 && found(claim",
++        to: "value > 0.0 && found(claim",
++        what: "nothing left of a certainty given as a hint",
++    },
++    Mutant {
++        lane: "ai-evidence",
++        file: EVIDENCE,
++        from: "hints(&missing, &ours)",
++        to: "hints(&missing, &pool)",
++        what: "a hint read off someone else's page",
++    },
++    Mutant {
++        lane: "ai-evidence",
++        file: EVIDENCE,
++        from: "distinct_by(missing, |c| c.written.clone())",
++        to: "distinct_by(missing.iter().enumerate(), |c| c.0).into_iter().map(|c| c.1).collect::<Vec<_>>()",
++        what: "one number written twice given its hint twice",
++    },
++    Mutant {
++        lane: "ai-evidence",
++        file: EVIDENCE,
++        from: "take(kotlin::trim(line), HINT_LINE)",
++        to: "take(line, HINT_LINE)",
++        what: "a hint's line quoted with the space round it",
++    },
++    Mutant {
++        lane: "ai-evidence",
++        file: EVIDENCE,
++        from: ".take(HINTS).collect()",
++        to: ".collect()",
++        what: "a hint for every number of an entry",
++    },
+     Mutant {
+         lane: "ai-evidence",
+         file: NUMBERS,

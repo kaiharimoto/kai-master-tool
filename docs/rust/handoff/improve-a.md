@@ -25,12 +25,18 @@ page in `docs/improve/`, and not a branch of its own. The lead can cut a branch 
 - 24, [a crash that repeats](../../improve/a-crash-that-repeats.md), with 27's table. No lane moves. Its table and its line for Claude wait
   for R6.8.
 
+- 29, [readers of the crash journal](../../improve/readers-of-the-crash-journal.md): a test alone.
+
 `coverage.rs` has a list, `OWN`, of files that are Rust's own: their own tests must name all they offer, as lanes do for the rest.
 
 **Checks.** On `0ecc17c`, every parity lane: one case of `world-hands` differs and nothing else. Still to finish on the last tree: `goal-count`'s wrong
 ports and the workspace tests. The disk of a session fills: build with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`.
 
-**Put off:** 14 and 8 ([a design](../../improve/chapters-read-back.md)). Code would see only that pages were opened, and nothing
-measures whether the chapters get better. 13 waits until the fact-check is ported.
+**Waiting:** 5, [a refused number is told what to write](../../improve/numbers-as-people-write-them.md): built, kept as a patch, on top of `hunt/ai`'s B403 and
+B404 when they come. Leave `Numbers.kt`, `Evidence.kt` and their ports alone until then. 17 waits for the store of a book's earlier chapters.
+13 waits until the fact-check is ported. 8 may follow as a list code makes; 14's [design](../../improve/chapters-read-back.md) is put off.
 
-**Next:** 5, [numbers as people write them](../../improve/numbers-as-people-write-them.md): designed, not built. It waits for the lead's word on B403.
+**In hand:** 21 with 4, a seminar that heard nothing. The lead's word: the warning while recording is built in Kotlin first, a commit that touches Kotlin
+alone; the rest in Rust. No stretch is ever dropped without saying so and keeping its sound.
+
+**Kotlin builds here** need the lead's `tools/rewrite/maven.sh` first. The parity run took 16 minutes.
