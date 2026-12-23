@@ -23,7 +23,11 @@
     `secrets.rs`, from `release-prep/installs`: this crate has none of its own.
   - Open from the review of R6.7a, three mistakes no case asks: `combos::reach` left out of `puzzle_table::step`; who
     `puzzle_table::greedy` attacks with, and in what order; the words of the optimization's own bounds.
-  - Next: the streaming requests in `neue-net` (the brief's second piece).
+  - Done: requests that stream, `neue-net/src/live.rs`. An answer comes a line at a time from a thread of its own; a stop
+    ends it at once in every state and shuts its connection; no redirect is followed; every address a name leads to is
+    judged, and the one asked is one that was judged; nothing said of a failure holds a key. Plain http goes to this device
+    and its network alone, by the address and not only by the name, which Kotlin does not ask.
+  - Next: `OpenAiChat` over it, then Anthropic's wire and the exporter of `AnthropicBackend.params`.
   - Found in Kotlin: a redirect that names no query keeps the last address's, so what was asked of one host is sent to the
     next (`UrlGuard.get`, Ktor's `takeFrom`); a redirect to `?page=2` alone is read as a path. Both ported as they are.
 
