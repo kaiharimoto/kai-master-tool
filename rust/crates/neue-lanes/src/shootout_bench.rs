@@ -47,6 +47,7 @@ use neue_core::shootout::versus::versus_results::{self, VersusPartner, VersusRes
 use neue_core::shootout::versus::versus_run::{FOCUS, VersusRun};
 use neue_core::shootout::versus::versus_words;
 use neue_core::siding::deck_siding::SidePlan;
+use neue_core::siding::side_chooser;
 use serde_json::{Value, json};
 
 use crate::prep::{
@@ -74,7 +75,7 @@ fn each<T>(xs: impl IntoIterator<Item = T>, to: impl FnMut(T) -> Value) -> Value
     Value::Array(xs.into_iter().map(to).collect())
 }
 
-fn size(input: &Value, key: &str) -> usize {
+pub(crate) fn size(input: &Value, key: &str) -> usize {
     usize::try_from(int(input, key)).unwrap_or_else(|_| panic!("{key:?} is under 0: {input}"))
 }
 
@@ -823,6 +824,10 @@ fn numbers(r: &ShootoutResults) -> Value {
         "pairs": each(&r.pairs, |p| json!([p.a, p.b, p.stratum.name(), est(&p.estimate), p.trials])),
         "winRates": each(&r.win_rates, |(s, e)| placed(*s, e)),
         "checks": each(&r.checks, check),
+        "worth": side_chooser::from_shootout(r, "them")
+            .iter()
+            .map(|w| json!([w.card, w.opponent, near(w.points), near(w.low), near(w.high), w.source, w.n, w.first]))
+            .collect::<Vec<_>>(),
         "counts": each(&r.counts, |(s, n)| json!([s.name(), n.to_string()])),
         "tallies": [r.kept, r.fitted, r.older_plans],
         "settled": r.settled.to_text(),

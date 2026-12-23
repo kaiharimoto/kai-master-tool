@@ -25,9 +25,11 @@ mod duel_talk;
 mod duel_verbs;
 mod duel_words;
 mod effects;
+mod effects_library;
 mod exam;
 mod field;
 mod frame;
+mod goldfish;
 mod guide;
 mod guide_layout;
 mod input;
@@ -50,6 +52,7 @@ mod mapper;
 mod phone;
 mod pool;
 mod prep;
+mod prep_kept;
 mod present;
 mod present_made;
 mod remote;
@@ -75,6 +78,8 @@ pub const SETS: &[&[Mutant]] = &[
     deck::MUTANTS,
     duel::MUTANTS,
     shootout::MUTANTS,
+    effects_library::MUTANTS,
+    goldfish::MUTANTS,
     shootout_bench::MUTANTS,
     shootout_teach::MUTANTS,
     field::MUTANTS,
@@ -117,6 +122,7 @@ pub const SETS: &[&[Mutant]] = &[
     swarm::MUTANTS,
     swarm_keep::MUTANTS,
     remote::MUTANTS,
+    prep_kept::MUTANTS,
 ];
 
 /// Every wrong port, set after set.
@@ -850,6 +856,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-json",
         file: JSON,
+        from: "                    if self.stream {\n",
+        to: "                    if self.stream || self.at > 0 {\n",
+        what: "an array ended at its first bracket",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
         from: "            Some(entry) => entry.1 = value,",
         to: concat!(
             "            Some(_) => {\n",
@@ -1502,6 +1515,27 @@ pub const MUTANTS: &[Mutant] = &[
         from: "let shortest = format!(\"{:e}\", value.abs());\n    let closest = format!(\"{:.*e}\", shortest_length(&shortest) - 1, value.abs());\n    let scientific = if closest.parse::<f32>()",
         to: "let shortest = format!(\"{:e}\", f64::from(value.abs()));\n    let closest = format!(\"{:.*e}\", shortest_length(&shortest) - 1, value.abs());\n    let scientific = if closest.parse::<f32>()",
         what: "a float written with its widened double's digits",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: "crates/neue-core/src/kotlinx.rs",
+        from: "for (key, value) in commas(object(element)?)?.entries() {",
+        to: "for (key, value) in object(element)?.entries() {",
+        what: "a map that misses a comma read as a class is",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: "crates/neue-core/src/kotlinx.rs",
+        from: "for (key, value) in commas(source)?.entries() {",
+        to: "for (key, value) in source.entries() {",
+        what: "a class named last, read from a tree that misses a comma",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: "crates/neue-core/src/json.rs",
+        from: "Some(c) if self.stream && !matches!(c, ']' | ':') => object.loose = true,",
+        to: "Some(_) if false => object.loose = true,",
+        what: "a class refused for a comma it misses",
     },
     Mutant {
         lane: "kotlinx-typed",

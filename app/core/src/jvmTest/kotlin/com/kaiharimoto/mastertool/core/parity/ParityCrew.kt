@@ -231,7 +231,7 @@ internal object ParityCrew {
         val c = ParityAiCourse.Cases()
         val logs = ParityCrewEngine.logs.map { it.joinToString("\n") }
         val r = SplitMix(41)
-        val cut = ParityCrewEngine.logs.flatMap { l -> List(3) { l.take(r.between(1, l.size)).joinToString("\n") } }
+        val cut = ParityCrewEngine.logs.flatMap { l -> List(4) { l.take(r.between(1, l.size)).joinToString("\n") } }
         val shaken = ParityStir.drawn("crew logs") { s ->
             val l = s.pick(logs + oldLogs + oddLogs.drop(4)).lines().toMutableList()
             repeat(s.between(1, 3)) {

@@ -10,3 +10,4 @@ pub mod field_legality;
 pub mod field_profile;
 pub mod field_shares;
 pub mod field_store;
+pub mod strategy_ratios;

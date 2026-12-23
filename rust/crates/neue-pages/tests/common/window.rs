@@ -3,12 +3,13 @@
 use neue_core::json;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
-use neue_core::stored::generated::DeckWeb;
+use neue_core::stored::generated::{DeckWeb, PrepDoc};
 use neue_kit::kit::Role;
 use neue_kit::layout::{Constraints, INFINITY, Property, measure};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
+use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 use neue_pages::webs::{self, Webs};
 use neue_profile::DataRoot;
@@ -186,6 +187,11 @@ impl Window {
     /// A deck as the library keeps it.
     pub fn deck(&self, id: &str) -> StoredDeck {
         self.kept().into_iter().find(|d| d.entry.id == id).unwrap_or_else(|| panic!("no deck {id}"))
+    }
+
+    /// Prep's document made `doc`, as the app keeps it.
+    pub fn prepare(&mut self, doc: PrepDoc) {
+        self.hands.app.with(|prep: &mut Prep, app| prep.commit(app, doc, false));
     }
 
     /// Puts a deck of the scene's cards, by their places in its pool, in the library.

@@ -17,6 +17,7 @@ use neue_pages::faces::whole;
 use neue_pages::library;
 use neue_pages::menus;
 use neue_pages::pages;
+use neue_pages::prep::Prep;
 use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::versions::Versions;
@@ -25,6 +26,7 @@ use neue_profile::DataRoot;
 use neue_specimen::picture::Picture;
 use tempfile::TempDir;
 
+use super::demo::{self, bare};
 use super::frame::Framed;
 
 /// The day the pictures are said to be of; the studio's say the day they are shot.
@@ -123,10 +125,10 @@ impl Shot {
             // do: each is judged where it is.
             "opponent" => moved([616, 304, 1304, 878], -52),
             "opponent-phone" => moved([0, 505, 1080, 1900], -309),
-            // The same, down to the last line of the suggestion: what Shootout knows and playing it out come with R7.4c, and a
-            // line stands for them until then.
-            "choose" | "choose-dark" => moved([576, 292, 1344, 716], -32),
-            "choose-phone" => moved([0, 309, 1080, 1673], -17),
+            // The same, down to the last line of the suggestion: playing it out is not here yet, and a line stands for it until
+            // then.
+            "choose" | "choose-dark" => moved([576, 292, 1344, 716], -22),
+            "choose-phone" => moved([0, 309, 1080, 1673], 9),
             _ => None,
         }
     }
@@ -140,8 +142,19 @@ impl Shot {
             // Four cards the builder drew just before, whose pictures came out of Coil's cache in whichever decode of theirs
             // was finished last.
             "format" | "format-dark" | "format-on-builder" => vec![[554, 250, 640, 312], [972, 250, 1060, 312]],
+            // The drill's three minutes, which run for two or three seconds while the studio's picture is made.
+            "drills" | "drills-dark" => vec![[1840, 132, 1904, 176]],
+            "drills-phone" => vec![[920, 950, 1050, 1044]],
+            "drills-lying" => vec![[2240, 855, 2370, 949]],
+            // "Practise next" names a deck no game was logged against by its id, which is another at each start (B89).
+            "event-unplayed" => vec![[512, 350, 1900, 378]],
             _ => Vec::new(),
         }
+    }
+
+    /// Whether what is set aside says other words each time the picture is made, so only that something is said there is held.
+    pub fn aside_varies(&self) -> bool {
+        self.name.starts_with("drills") || self.name == "event-unplayed"
     }
 
     /// The window in the shot's state.
@@ -182,6 +195,7 @@ impl Shot {
         }
         webs::start(&mut framed.app);
         self.field(&mut framed.app);
+        self.prepared(&mut framed.app);
         framed.app.update_settings(|s| {
             s.genesys = self.says("genesys", "true");
             s.legal_as_of = self.arg("legal-as-of").unwrap_or_default().to_string();
@@ -190,6 +204,7 @@ impl Shot {
             Some("decks") => Some(PageId::Decks),
             Some("format") => Some(PageId::Format),
             Some("siding") => Some(PageId::Siding),
+            Some("prep") => Some(PageId::Prep),
             _ => None,
         };
         if let Some(page) = page {
@@ -241,6 +256,25 @@ impl Shot {
                 webs.side(app, &id, against.as_deref());
             }
         });
+    }
+
+    /// An event, its practice and the field last read, as the studio makes them up.
+    fn prepared(&self, app: &mut App) {
+        if self.says("prep-demo", "true") {
+            demo::prep(app);
+        }
+        if let Some(name) = self.arg("prep-tab") {
+            app.with(|prep: &mut Prep, _| prep.tab = demo::tab(name));
+        }
+        if self.says("ledger-demo", "true") {
+            demo::ledger(app);
+        }
+        if self.says("field-demo", "true") {
+            demo::lists(app);
+        }
+        if self.says("event", "true") {
+            app.with(|webs: &mut Webs, _| webs.view = View::Event);
+        }
     }
 
     /// What stands over the page, or how the deck stands on it.
@@ -298,11 +332,6 @@ impl Shot {
     }
 }
 
-/// A game with nothing said of it.
-fn bare() -> TestGame {
-    kotlinx::constant(r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#)
-}
-
 /// The studio's practice for `--side-choose=demo`: against each deck of the field sixteen games with their opening hands, one
 /// Side Deck card in the first eight, nearly always won, one Main Deck card in the middle eight, mostly lost.
 fn practice(app: &mut App) {
@@ -346,7 +375,7 @@ fn practice(app: &mut App) {
             });
         }
     }
-    neue_store::prefs::save_prep(app.library.as_ref().expect("the library"), &doc).expect("the practice is kept");
+    app.with(|prep: &mut Prep, app| prep.commit(app, doc, false));
     app.with(|webs: &mut Webs, app| webs.side(app, &mine, None));
 }
 

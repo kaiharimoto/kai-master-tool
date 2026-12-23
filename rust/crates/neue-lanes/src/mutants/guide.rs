@@ -62,14 +62,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-book",
         file: BOOK,
-        from: "        let Element::Array(items) = kotlinx::as_tree(element) else { return Ok(Self::default()) };",
-        to: "        let Element::Array(items) = kotlinx::as_tree(element) else { return Err(Failure::new(\"no list\")) };",
+        from: "        let Element::Array(items) = kotlinx::as_tree(element)? else { return Ok(Self::default()) };",
+        to: "        let Element::Array(items) = kotlinx::as_tree(element)? else { return Err(Failure::new(\"no list\")) };",
         what: "blocks that are no list losing the whole book",
     },
     Mutant {
         lane: "guide-book",
         file: BOOK,
-        from: "        let Element::Array(items) = kotlinx::as_tree(element) else {",
+        from: "        let Element::Array(items) = kotlinx::as_tree(element)? else {",
         to: "        let Element::Array(items) = element.clone() else {",
         what: "a block's key given twice written twice",
     },

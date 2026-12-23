@@ -264,6 +264,8 @@ enum Step {
     Read(Reader),
     Look(Call),
     TimedOut(Call),
+    /// The clock of the ticker or of a watch, which is set as its own coroutine begins.
+    Set(Timer),
     Tell(Effect),
 }
 
@@ -432,7 +434,7 @@ impl CrewEngine {
         }
         if !engine.over && engine.budgeted() {
             engine.ticking = true;
-            engine.after(now, crew_budget::TICK_MS, Timer::Tick);
+            engine.steps.push_back(Step::Set(Timer::Tick));
         }
         Ok(engine)
     }
@@ -937,7 +939,8 @@ impl CrewEngine {
         if !run.resumed {
             self.append(CrewEntry::new(now, task, crew_log::STARTED));
         }
-        self.after(now, self.bounds.stall_ms / 4, Timer::Watch(task.to_string()));
+        // The watch is a coroutine of its own: its first pause begins once the work has first paused.
+        self.steps.push_back(Step::Set(Timer::Watch(task.to_string())));
         self.inline.push_front(Effect::Begin(Box::new(work)));
     }
 
@@ -1164,6 +1167,13 @@ impl CrewEngine {
     }
 
     // ---- the budget -----------------------------------------------------------------------------
+
+    /// Whether `task` has been told to stop. From that moment what it waited for never comes back to it, even what is due
+    /// at the same one: only the stop does ([`Effect::Stop`]). One that cannot be stopped where it waits still gets it.
+    #[must_use]
+    pub fn is_stopped(&self, task: &str) -> bool {
+        self.runs.get(task).is_some_and(|run| run.cancelled)
+    }
 
     fn new_call(&mut self) -> Call {
         self.made += 1;
@@ -1401,8 +1411,8 @@ impl CrewEngine {
     // ---- the queue ------------------------------------------------------------------------------
 
     fn after(&mut self, now: i64, ms: i64, timer: Timer) {
-        self.set += 1;
-        self.timers.push((now.saturating_add(ms.max(0)), self.set, timer));
+        let place = self.place();
+        self.timers.push((now.saturating_add(ms.max(0)), place, timer));
     }
 
     /// When the engine next has something to do by itself.
@@ -1440,11 +1450,24 @@ impl CrewEngine {
 
     /// The part of [`Self::pump`] that waits for nothing: what the last call led to by itself, and what is due by the
     /// clock. Kotlin does all that is due at one moment before anything a resumed coroutine does; a host with timers of
-    /// its own keeps that order by taking this before and after each of them that is due, and [`Self::pump`] once
-    /// they are done.
+    /// its own keeps that order by taking [`Self::at_once_before`] each of them that is due, this after the last, and
+    /// [`Self::pump`] once they are done.
     pub fn at_once(&mut self, now: i64) -> Option<Effect> {
-        let mut due: Vec<(i64, u64, Timer)> = self.timers.iter().filter(|(at, _, _)| *at <= now).cloned().collect();
-        self.timers.retain(|(at, _, _)| *at > now);
+        self.at_once_before(now, u64::MAX)
+    }
+
+    /// The place, among the engine's own timers, of one its host sets now: of two due at one moment, Kotlin's clock goes
+    /// by the one set first.
+    pub fn place(&mut self) -> u64 {
+        self.set += 1;
+        self.set
+    }
+
+    /// [`Self::at_once`], of the engine's timers only those set before `place`.
+    pub fn at_once_before(&mut self, now: i64, place: u64) -> Option<Effect> {
+        let is_due = |(at, set, _): &(i64, u64, Timer)| *at <= now && *set < place;
+        let mut due: Vec<(i64, u64, Timer)> = self.timers.iter().filter(|t| is_due(t)).cloned().collect();
+        self.timers.retain(|t| !is_due(t));
         due.sort_by_key(|(at, set, _)| (*at, *set));
         self.fired.extend(due.into_iter().map(|(_, _, timer)| timer));
         loop {
@@ -1539,6 +1562,18 @@ impl CrewEngine {
                     self.woken(call, now);
                 }
             }
+            Step::Set(timer) => {
+                let (ms, on) = match &timer {
+                    Timer::Watch(task) => {
+                        let working = self.runs.get(task).is_some_and(|r| r.stage == Stage::Working);
+                        (self.bounds.stall_ms / 4, working)
+                    }
+                    _ => (crew_budget::TICK_MS, self.ticking),
+                };
+                if on && !self.timers.iter().any(|(_, _, t)| *t == timer) {
+                    self.after(now, ms, timer);
+                }
+            }
             Step::Tell(_) => {}
         }
     }
@@ -1571,11 +1606,12 @@ impl CrewEngine {
     }
 
     /// `watchdog(task)`: ends a task that has written nothing to the log for [`CrewBounds::stall_ms`]; a crew parked on the
-    /// person's answer waits, and is not stalled.
+    /// person's answer waits, and is not stalled. The watch ends with its task's cancel, however long the task takes to go.
     fn watch(&mut self, task: &str, now: i64) {
         let stall = self.bounds.stall_ms;
         let parked = self.parked;
-        let Some(run) = self.runs.get_mut(task).filter(|r| r.stage == Stage::Working) else { return };
+        let watched = |r: &&mut Run| r.stage == Stage::Working && !r.cancelled;
+        let Some(run) = self.runs.get_mut(task).filter(watched) else { return };
         if parked {
             run.last_active = now;
         } else if run.busy <= 0 && now.wrapping_sub(run.last_active) >= stall {

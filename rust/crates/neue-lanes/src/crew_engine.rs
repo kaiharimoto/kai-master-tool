@@ -174,7 +174,6 @@ struct Host<'a> {
     now: Arc<Mutex<i64>>,
     actors: BTreeMap<String, Actor>,
     due: Vec<(i64, u64, Due)>,
-    set: u64,
     answers: VecDeque<Value>,
     /// Calls of the root's that nobody but the script's own stop waits for.
     loose: Vec<Call>,
@@ -194,8 +193,8 @@ impl Host<'_> {
     }
 
     fn after(&mut self, ms: i64, what: Due) {
-        self.set += 1;
-        self.due.push((self.at() + ms, self.set, what));
+        let place = self.engine.place();
+        self.due.push((self.at() + ms, place, what));
     }
 
     fn start(&mut self, who: &str, a: &Value) {
@@ -470,9 +469,9 @@ impl Host<'_> {
         }
     }
 
-    /// What is due by the engine's clock, and what the last call led to, done before anything else due now.
-    fn at_once(&mut self) {
-        while let Some(effect) = self.engine.at_once(self.at()) {
+    /// What the last call led to, and what is due by the engine's clock and was set before `place`.
+    fn at_once(&mut self, place: u64) {
+        while let Some(effect) = self.engine.at_once_before(self.at(), place) {
             self.told(effect);
         }
     }
@@ -546,7 +545,10 @@ impl Host<'_> {
                 self.engine.give_up(call, now);
             }
             Due::Actor(who) => {
-                let Some(actor) = self.actors.get_mut(&who) else { return };
+                let stopped = self.engine.is_stopped(&who);
+                let Some(actor) = self.actors.get_mut(&who).filter(|a| !stopped || a.waits == Waits::Deaf) else {
+                    return;
+                };
                 if let Waits::Tool(breaks) = std::mem::replace(&mut actor.waits, Waits::Nothing) {
                     let now = self.at();
                     self.engine.tool_done(&who, now);
@@ -555,6 +557,12 @@ impl Host<'_> {
                 self.play(&who);
             }
         }
+    }
+
+    /// The place of the first thing of the host's own due by `at`, now first in its list.
+    fn first_due(&mut self, at: i64) -> Option<u64> {
+        self.due.sort_by_key(|(due, place, _)| (*due, *place));
+        self.due.first().filter(|(due, _, _)| *due <= at).map(|(_, place, _)| *place)
     }
 
     fn run(&mut self, until: i64) {
@@ -566,13 +574,16 @@ impl Host<'_> {
                 break;
             };
             *held(&self.now) = next;
-            self.at_once();
-            self.due.sort_by_key(|(at, set, _)| (*at, *set));
-            while self.due.first().is_some_and(|(at, _, _)| *at <= next) {
-                let (_, _, due) = self.due.remove(0);
-                self.fire(due);
-                self.at_once();
+            while let Some(place) = self.first_due(next) {
+                self.at_once(place);
+                // What the engine had to do first may have ended whoever this was for.
+                if self.first_due(next) == Some(place) {
+                    let (_, _, due) = self.due.remove(0);
+                    self.fire(due);
+                    self.at_once(0);
+                }
             }
+            self.at_once(u64::MAX);
             self.settle();
         }
         *held(&self.now) = until;
@@ -635,7 +646,6 @@ pub fn crew_engine(input: &Value) -> Value {
         now,
         actors: BTreeMap::new(),
         due: Vec::new(),
-        set: 0,
         answers: input["answers"].as_array().cloned().unwrap_or_default().into(),
         loose: Vec::new(),
     };

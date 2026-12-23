@@ -227,6 +227,9 @@ internal object ParityCrewEngine {
         "cancelled in its lane" to """{"until":30001,"lanes":{"plan":1},"works":{"a":[["sleep",1000],["return","ok"]]},"root":[["spawn",{"work":"a","lane":"plan"}],["spawn",{"work":"a","lane":"plan"}],["spawn",{"work":"a","lane":"plan"}],["sleep",10],["cancel",["t2"]],["sleep",990],["cancel",["t3"]],["sleep",50],["spawn",{"work":"a","lane":"plan"}],["sleep",1]]}""",
         "refused" to """{"until":9001,"bounds":{"tasks":3,"lifetime":5,"depth":2},"works":{"hang":[["hang"]],"quick":[["return","q"]],"lead":[["spawn",{"work":"quick","role":"scout"}],["spawn",{"work":"deep","role":"lead"}],["spawn",{"work":"quick","role":"keeper"}],["spawn",{"work":"quick","by":"scout"}],["spawn",{"work":"quick","by":"keeper","role":"scout"}],["hang"]],"deep":[["spawn",{"work":"quick"}],["hang"]]},"root":[["spawn",{"work":"quick","role":"nobody"}],["spawn",{"work":"quick","brief":"  "}],["spawn",{"work":"quick","parent":"t7"}],["spawn",{"work":"quick","claims":["write playbook:a"]}],["spawn",{"work":"lead","role":"lead","brief":"  Lead them.  ","steps":99}],["sleep",5],["spawn",{"work":"hang","steps":-4}],["sleep",5],["spawn",{"work":"hang"}],["cancel",["t3"]],["sleep",5],["spawn",{"work":"quick"}],["spawn",{"work":"quick"}],["cancel",["t1"]],["sleep",5],["spawn",{"work":"quick"}]]}""",
         "stalled" to """{"until":400001,"bounds":{"stall":60000},"works":{"hang":[["hang"]],"tool":[["tool",300000],["return","Watched."]],"talks":[["sleep",50000],["called","x"],["sleep",50000],["progress","Still here."],["sleep",50000],["part","two"],["sleep",50000],["draft","Words."],["sleep",70000],["return","late"]],"deaf":[["deaf",80000],["return","Heard nothing."]]},"root":[["spawn",{"work":"hang"}],["spawn",{"work":"tool"}],["spawn",{"work":"talks"}],["spawn",{"work":"deaf"}]]}""",
+        "two clocks at one moment go by the one set first" to """{"until":90001,"bounds":{"stall":40000},"works":{"once":[["sleep",40000],["return","Just in time."]],"steps":[["sleep",10000],["sleep",10000],["sleep",10000],["sleep",10000],["return","Step by step."]],"late":[["sleep",35000],["sleep",5000],["return","Too late."]]},"root":[["spawn",{"work":"once"}],["spawn",{"work":"steps"}],["spawn",{"work":"late"}]]}""",
+        "cancelled, and too slow to go to be called stalled" to """{"until":90001,"bounds":{"stall":40000},"works":{"deaf":[["deaf",70000],["sleep",1000],["return","Late."]]},"root":[["spawn",{"work":"deaf"}],["sleep",35000],["cancel",["t1"]]]}""",
+        "starts a task as the budget is first read" to """{"until":90001,"budget":["plan",0,20,"0",0,30],"plan":[[0,30],[15000,51]],"works":{"a":[["return","x"]]},"root":[["busy"],["sleep",15000],["spawn",{"work":"a"}],["spawn",{"work":"a"}],["sleep",15000],["spawn",{"work":"a"}]]}""",
         "stalled a minute and a half" to """{"until":200001,"bounds":{"stall":90000},"works":{"hang":[["hang"]]},"root":[["spawn",{"work":"hang"}]]}""",
         "what a task tells" to """{"until":90001,"works":{"a":[["progress","One."],["progress","Too soon."],["sleep",20000],["progress","${"p".repeat(230)}"],["part","${"q".repeat(130)}"],["full"],["called","x"],["called","x"],["called","x"],["called","y"],["called","x"],["called","x"],["called","x"],["draft"," "],["limited"],["unread"],["inbox"],["send","root"," Look here. "],["send","t1","me"],["send","t9","who"],["send","root"," "],["asks","${"May I? ".repeat(80)}"],["sleep",5000],["tool",70,"It broke."],["tool",30],["return","Done."]]},"root":[["spawn",{"work":"a"}],["send","root","t1","Only the made-up lists."],["send","root","root","x"],["sleep",20005],["send","root","t1","And quickly."],["sleep",3000],["answered","t1",true],["unresumable","t1","It is torn."],["answered","t1",false],["sleep",9000],["inbox","root"]]}""",
         "a minutes budget asked and gone on with" to """{"until":130001,"budget":["clock",1,0,"0",0,null],"answers":[[7000,"yes"]],"profile":"{\"name\":\"study\",\"budget\":{\"kind\":\"clock\",\"minutes\":1}}","works":{"dig":[["tool",20000],["tool",20000],["tool",5000],["tool",5000],["tool",20000],["draft","So far."],["tool",9000],["return","Report."]]},"root":[["busy"],["busy"],["spawn",{"work":"dig"}],["used"],["wait",["t1"],true,600000],["used"],["tool"],["done","its work is done"],["used"],["busy"],["tool"],["done",null]]}""",
@@ -355,6 +358,30 @@ internal object ParityCrewEngine {
         }
     }
 
+    /** [ms] on a beat: five seconds or a multiple of them, where the engine's own clocks fall due too. */
+    private fun beat(ms: Long): Long = if (ms == 0L) 0 else ((ms + 2_500) / 5_000).coerceAtLeast(1) * 5_000
+
+    /** Which of a step's words are times kept on the beat: not a wait's, since two that end at once end in no promised order. */
+    private val times = mapOf("sleep" to setOf(1), "deaf" to setOf(1), "tool" to setOf(1))
+
+    private fun onBeat(steps: JsonElement): JsonArray = JsonArray(steps.jsonArray.map { it.jsonArray }.map { st ->
+        val at = times[st.word(0)].orEmpty()
+        JsonArray(st.mapIndexed { i, x -> if (i in at) JsonPrimitive(beat(x.jsonPrimitive.long)) else x })
+    })
+
+    /**
+     * Drawn scripts that keep to the engine's beat, so what falls due at one moment is told apart by what was set first. They
+     * have no budget, and stop nobody in the middle of a wait: whether a question asked in that same millisecond comes before
+     * or after what else is due in it is nobody's promise.
+     */
+    private fun beaten(seeds: IntRange): List<Pair<String, JsonObject>> = drawn(seeds).map { (n, s) ->
+        "on the beat: $n" to JsonObject((s - "budget") + mapOf(
+            "works" to JsonObject(s.getValue("works").jsonObject.mapValues { onBeat(it.value) }),
+            "root" to onBeat(JsonArray(s.getValue("root").jsonArray.filterNot { it.jsonArray.word(0).endsWith("-stopped") })),
+            "answers" to JsonArray(s.getValue("answers").jsonArray.map { a -> arr(beat(a.jsonArray.ms(0)), a.jsonArray[1]) }),
+        ))
+    }
+
     /** A crew whose app closed [at] so many entries in, and what is done with it once it is opened again. */
     private class Closed(val name: String, val first: String, val at: Int, val then: String)
 
@@ -378,7 +405,7 @@ internal object ParityCrewEngine {
     fun lanes(): List<ParityLane> = listOf(
         ParityLane(
             "crew-engine", "com.kaiharimoto.mastertool.core.ai.crew.CrewEngine, ClaimBoard, CrewBudget",
-            (written.map { (n, s) -> n to scripted(s) } + reopened() + drawn(0..119) + ParityStir.many?.let(::drawn).orEmpty()).distinctBy { it.first }.map { (n, s) -> ParityCase(n, s, play(s)) },
+            (written.map { (n, s) -> n to scripted(s) } + reopened() + drawn(0..119) + ParityStir.many?.let(::drawn).orEmpty() + ParityStir.many?.let(::beaten).orEmpty()).distinctBy { it.first }.map { (n, s) -> ParityCase(n, s, play(s)) },
         ),
     )
 }

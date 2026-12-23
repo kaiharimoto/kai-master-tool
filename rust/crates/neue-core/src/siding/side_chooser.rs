@@ -2,8 +2,6 @@
 //! against each opponent, from the games logged and from Shootout's judged hands. A card nothing rates is never chosen, and
 //! an opponent nothing rates is said.
 //!
-//! Left out: `SideWorth.fromShootout`, which reads Shootout's results, a later slice's.
-//!
 //! Parity lane: `side-chooser`.
 
 use crate::kotlin;
@@ -12,6 +10,7 @@ use crate::model::deck::Deck;
 use crate::prep::matchup_ledger;
 use crate::prep::prep_model::{DRAW, WIN};
 use crate::prep::test_stats::Rate;
+use crate::shootout::bench::shootout_results::ShootoutResults;
 use crate::stored::generated::TestGame;
 
 use super::deck_siding::{SidePlan, counted, legal_after};
@@ -48,6 +47,29 @@ pub struct SideWorth {
     pub n: i32,
     /// The turn it was read on; none for both.
     pub first: Option<bool>,
+}
+
+/// `SideWorth.fromShootout(results, opponent)`: a card's worth a copy in the sided hands, and in game one's, where some hand
+/// has shown it.
+#[must_use]
+pub fn from_shootout(results: &ShootoutResults, opponent: &str) -> Vec<SideWorth> {
+    let mut out = Vec::new();
+    for r in &results.cards {
+        for (s, cell) in r.cells.iter().filter(|(s, cell)| !s.alone() && cell.trials > 0) {
+            let (low, high) = cell.estimate.range95();
+            out.push(SideWorth {
+                card: r.card,
+                opponent: opponent.to_string(),
+                points: cell.estimate.value,
+                low,
+                high,
+                source: if s.sided() { SHOOTOUT } else { SHOOTOUT_G1 }.to_string(),
+                n: size(cell.trials),
+                first: Some(s.going_first()),
+            });
+        }
+    }
+    out
 }
 
 fn size(n: usize) -> i32 {

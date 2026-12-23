@@ -1,20 +1,23 @@
-//! `core/duel/effects/goldfish/EndBoard.kt`: the end board read off a table. Only what a turn's value reads is here,
-//! a seat's field and its Set cards (`BoardCheck.field`, `BoardCheck.set`) and its interruptions (`Interruptions`),
-//! and a target as it is stored ([`EndBoard`], its conditions [`BoardCond`]), which Ai's `target` packages answer.
-//! Judging a target on a table is the goldfish's, a later slice.
+//! `core/duel/effects/goldfish/EndBoard.kt`: a target as it is stored ([`EndBoard`], its conditions [`BoardCond`]), and
+//! `BoardCheck`, what judges one on a table and says it in words; the end board read off a table, a seat's field, its
+//! Set cards and its interruptions (`Interruptions`).
 //!
-//! Parity lanes: `search-value` (the board), `ai-code` (a target as stored).
+//! Parity lanes: `goldfish-board`, `search-value` (the board), `ai-code` (a target as stored).
 
 use crate::duel::state::DuelState;
 use crate::duel::word::Word;
 use crate::json::{Element, Object};
+use crate::kotlin;
 use crate::kotlinx::{Config, Failure, Typed};
 use crate::kotlinx_class;
 
 use super::super::card_script::{
-    Area, CardType, Dest, Effect, Event, Filter, Kind, Op, Opt, Pick, Rel, Step, Where, kept, lenient, written,
+    Area, CardFrame, CardType, Dest, Effect, Event, Filter, Kind, Op, Opt, Pick, Rel, Step, Where, kept, lenient,
+    written,
 };
+use super::super::fx_filters::{self, FxScope};
 use super::super::fx_state::FxTable;
+use super::target_draft::NeedKind;
 
 kotlinx_class! {
     /// `EndBoard`: a target, every condition of `all` holding on the end board.
@@ -92,7 +95,7 @@ pub enum BoardCond {
 impl Typed for BoardCond {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
         use board_cond as b;
-        Ok(lenient(
+        lenient(
             element,
             config,
             |kind, rest, config| match kind {
@@ -107,7 +110,7 @@ impl Typed for BoardCond {
                 other => Err(Failure::new(format!("{other:?} is no condition"))),
             },
             Self::Unknown,
-        ))
+        )
     }
 
     fn write(&self, config: &Config) -> Result<Element, Failure> {
@@ -125,6 +128,120 @@ impl Typed for BoardCond {
 
     fn same(&self, other: &Self) -> bool {
         self == other
+    }
+}
+
+/// `BoardCheck.meets(t, seat, target)`: every condition holds.
+#[must_use]
+pub fn meets(t: &FxTable, seat: i32, target: &EndBoard) -> bool {
+    target.all.iter().all(|c| holds(t, seat, c))
+}
+
+/// `BoardCheck.met(t, seat, target)`: how many of the target's conditions hold.
+#[must_use]
+pub fn met(t: &FxTable, seat: i32, target: &EndBoard) -> usize {
+    target.all.iter().filter(|c| holds(t, seat, c)).count()
+}
+
+/// `BoardCheck.holds(t, seat, c)`.
+///
+/// # Panics
+///
+/// A seat the table does not have, where Kotlin throws.
+#[must_use]
+pub fn holds(t: &FxTable, seat: i32, c: &BoardCond) -> bool {
+    let s = &t.state;
+    let side = s.seat(seat).expect("a seat of the table");
+    let matched = |uids: &[i32], m: &board_cond::Matched, seen: &dyn Fn(i32) -> bool| {
+        let scope = FxScope::new(t, seat, None);
+        at_least(uids.iter().filter(|u| seen(**u) && fx_filters::matches(&m.where_, **u, &scope)).count(), m.n)
+    };
+    match c {
+        BoardCond::Controls(m) => matched(&field(t, seat), m, &|u| s.card(u).is_some_and(|c| c.face_up())),
+        BoardCond::SetCards(c) => at_least(set(t, seat).len(), c.n),
+        BoardCond::Holds(m) => matched(&side.hand, m, &|_| true),
+        BoardCond::InGy(m) => matched(&side.gy, m, &|_| true),
+        BoardCond::Banished(m) => matched(&side.banished, m, &|_| true),
+        BoardCond::Interruptions(c) => at_least(groups(t, seat).len(), c.n),
+        BoardCond::AnyOf(a) => a.any.iter().any(|c| holds(t, seat, c)),
+        BoardCond::Unknown(_) => false,
+    }
+}
+
+fn at_least(held: usize, n: i32) -> bool {
+    i32::try_from(held).is_ok_and(|h| h >= n)
+}
+
+/// `BoardCheck.filters(c)`: each filter a condition judges cards by, in order.
+#[must_use]
+pub fn filters(c: &BoardCond) -> Vec<&Filter> {
+    match c {
+        BoardCond::Controls(m) | BoardCond::Holds(m) | BoardCond::InGy(m) | BoardCond::Banished(m) => vec![&m.where_],
+        BoardCond::AnyOf(a) => a.any.iter().flat_map(filters).collect(),
+        BoardCond::SetCards(_) | BoardCond::Interruptions(_) | BoardCond::Unknown(_) => Vec::new(),
+    }
+}
+
+/// `BoardCheck.unread(target)`: it holds a condition a newer build wrote.
+#[must_use]
+pub fn unread(target: &EndBoard) -> bool {
+    fn unread_cond(c: &BoardCond) -> bool {
+        match c {
+            BoardCond::Unknown(_) => true,
+            BoardCond::AnyOf(a) => a.any.iter().any(unread_cond),
+            _ => false,
+        }
+    }
+    target.all.iter().any(unread_cond)
+}
+
+/// `BoardCheck.words(c, name)`: a condition said.
+#[must_use]
+pub fn cond_words(c: &BoardCond, name: &dyn Fn(i32) -> String) -> String {
+    let s = |n: i32| if n == 1 { "" } else { "s" };
+    match c {
+        BoardCond::Controls(m) => format!("{} face-up {} on your field", m.n, filter_words(&m.where_, name)),
+        BoardCond::SetCards(c) => format!("{} set Spell{}/Trap{}", c.n, s(c.n), s(c.n)),
+        BoardCond::Holds(m) => format!("{} {} in your hand", m.n, filter_words(&m.where_, name)),
+        BoardCond::InGy(m) => format!("{} {} in your GY", m.n, filter_words(&m.where_, name)),
+        BoardCond::Banished(m) => format!("{} {} banished", m.n, filter_words(&m.where_, name)),
+        BoardCond::Interruptions(c) => format!("{} interruption{}", c.n, s(c.n)),
+        BoardCond::AnyOf(a) => {
+            format!("({})", a.any.iter().map(|c| cond_words(c, name)).collect::<Vec<_>>().join(" or "))
+        }
+        BoardCond::Unknown(_) => "a condition a newer build wrote".to_string(),
+    }
+}
+
+/// `BoardCheck.words(target, name)`: every condition said, "any board" of none.
+#[must_use]
+pub fn words(target: &EndBoard, name: &dyn Fn(i32) -> String) -> String {
+    let all = target.all.iter().map(|c| cond_words(c, name)).collect::<Vec<_>>().join(" and ");
+    if all.is_empty() { "any board".to_string() } else { all }
+}
+
+fn filter_words(f: &Filter, name: &dyn Fn(i32) -> String) -> String {
+    if NeedKind::of(f) == Some(NeedKind::ExtraMonster) {
+        return "Extra Deck monster(s)".to_string();
+    }
+    let each = |all: &[Filter], by: &str| all.iter().map(|x| filter_words(x, name)).collect::<Vec<_>>().join(by);
+    match f {
+        Filter::Any => "card(s)".to_string(),
+        Filter::Frame(f) => {
+            let lower = kotlin::lowercase(f.frame.serial_name());
+            let word = lower[..1].to_uppercase() + &lower[1..];
+            let monster = matches!(
+                f.frame,
+                CardFrame::Fusion | CardFrame::Synchro | CardFrame::Xyz | CardFrame::Link | CardFrame::Ritual
+            );
+            format!("{word} {}", if monster { "Monster(s)" } else { "card(s)" })
+        }
+        Filter::Name(n) => name(n.card),
+        Filter::NameHas(w) => format!("\"{}\" card(s)", w.word),
+        Filter::Kind(k) => kotlin::lowercase(k.type_.serial_name()) + "(s)",
+        Filter::All(a) => each(&a.all, " "),
+        Filter::AnyOf(a) => each(&a.any, " or "),
+        _ => "card(s) of a kind".to_string(),
     }
 }
 

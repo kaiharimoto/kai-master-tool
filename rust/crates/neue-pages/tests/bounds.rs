@@ -16,19 +16,13 @@ type NotYet = (&'static str, &'static str, &'static str, [i32; 4], Option<[i32; 
 /// What the studio's page says and the Rust page does not yet, by shot, property, words and bounds, and where the Rust
 /// page says it instead, if it does. An entry drawn now fails until it is taken off.
 ///
-/// "New question" is set in Text, whose intrinsic width Skia here measures as exactly 88 pixels, and Compose's Skia a
-/// hair over: its box is a pixel wider in the studio (89), so the words are where Compose's are and their box is not.
-/// "Nothing here.", exactly 122 here, is 122 there too: the two builds differ in this one line's advances, not in how a
-/// width is rounded. The references are Linux's text, so the list is held exactly on Linux; on another system an entry
-/// may be said in either place.
-const NOT_YET_DRAWN: &[NotYet] = &[
-    ("groups-as-is", "Text", "New question", [1560, 134, 1649, 154], Some([1560, 134, 1648, 154])),
-    ("groups-fitted", "Text", "New question", [1560, 134, 1649, 154], Some([1560, 134, 1648, 154])),
-    ("groups-separate", "Text", "New question", [1560, 134, 1649, 154], Some([1560, 134, 1648, 154])),
-];
+/// None now: "New question", listed here, was a sliver over 88 pixels that `SkParagraph` says as 88 (`neue_kit::text::asked`).
+/// The references are Linux's text, so the list is held exactly on Linux; on another system an entry may be said in either
+/// place.
+const NOT_YET_DRAWN: &[NotYet] = &[];
 
 /// The most entries [`NOT_YET_DRAWN`] may hold: lowered as the list shrinks, never raised.
-const NOT_YET_MOST: usize = 3;
+const NOT_YET_MOST: usize = 0;
 
 fn read(property: &str, value: &str, bounds: [i32; 4]) -> Read {
     (property.to_string(), value.to_string(), common::milli(bounds))
@@ -103,7 +97,7 @@ fn differences(theirs: &BTreeSet<Read>, ours: &[Read], waiting: &Waiting) -> Vec
 
 #[test]
 fn every_card_and_word_stands_where_the_studio_put_it() {
-    let within = NOT_YET_DRAWN.len() <= NOT_YET_MOST;
+    let within = NOT_YET_DRAWN.len() == NOT_YET_MOST;
     assert!(within, "the list of what is not drawn yet grew: {}", NOT_YET_DRAWN.len());
     let mut report = Vec::new();
     for shot in Shot::ALL {

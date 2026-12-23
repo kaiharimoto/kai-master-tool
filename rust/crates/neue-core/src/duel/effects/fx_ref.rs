@@ -106,7 +106,7 @@ pub(crate) const GROUNDS: i32 = 900_000_051;
 pub(crate) const VEIL: i32 = 900_000_052;
 
 #[allow(clippy::too_many_arguments)]
-fn monster(
+pub(super) fn monster(
     id: i32,
     name: &str,
     frame: &str,
@@ -140,7 +140,7 @@ fn monster(
 }
 
 #[allow(clippy::too_many_arguments)] // `FxRef.monster`'s own, a monster with no arrows.
-fn plain(
+pub(super) fn plain(
     id: i32,
     name: &str,
     frame: &str,
@@ -154,7 +154,7 @@ fn plain(
     monster(id, name, frame, type_name, Some(level), attr, race, atk, Some(def), None, &[], None, &[])
 }
 
-fn spell(id: i32, name: &str, sub: &str) -> Card {
+pub(super) fn spell(id: i32, name: &str, sub: &str) -> Card {
     Card {
         id: CardId(id),
         name: name.to_string(),
@@ -296,7 +296,7 @@ pub fn cards() -> Vec<Card> {
 
 // ---- the vocabulary, written short ------------------------------------------------------------------------------
 
-fn you(a: Area) -> Spot {
+pub(super) fn you(a: Area) -> Spot {
     Spot::new(Rel::You, a)
 }
 
@@ -308,43 +308,43 @@ fn example() -> Filter {
     Filter::NameHas(filter::NameHas { word: "Example".to_string() })
 }
 
-fn monster_kind() -> Filter {
+pub(super) fn monster_kind() -> Filter {
     Filter::Kind(filter::Kind { type_: CardType::Monster, sub: None })
 }
 
-fn all(f: Vec<Filter>) -> Filter {
+pub(super) fn all(f: Vec<Filter>) -> Filter {
     Filter::All(filter::All { all: f })
 }
 
-fn level(min: Option<i32>, max: Option<i32>) -> Filter {
+pub(super) fn level(min: Option<i32>, max: Option<i32>) -> Filter {
     Filter::Level(filter::Spanned { span: Span { min, max } })
 }
 
-fn frame(f: CardFrame) -> Filter {
+pub(super) fn frame(f: CardFrame) -> Filter {
     Filter::Frame(filter::Frame { frame: f })
 }
 
-fn steps(ops: Vec<Op>) -> Vec<Step> {
+pub(super) fn steps(ops: Vec<Op>) -> Vec<Step> {
     ops.into_iter().map(|o| Step::new(o, Join::And)).collect()
 }
 
-fn from(places: &[Where]) -> crate::kotlinx::Set<Where> {
+pub(super) fn from(places: &[Where]) -> crate::kotlinx::Set<Where> {
     crate::kotlinx::Set(places.to_vec())
 }
 
-fn spell_or_hand() -> crate::kotlinx::Set<Where> {
+pub(super) fn spell_or_hand() -> crate::kotlinx::Set<Where> {
     from(&[Where::Hand, Where::SpellZone])
 }
 
-fn pick_from(spots: Vec<Spot>, where_: Filter) -> Pick {
+pub(super) fn pick_from(spots: Vec<Spot>, where_: Filter) -> Pick {
     Pick { from: spots, where_, ..Pick::default() }
 }
 
-fn picked(pick: Pick) -> op::Picked {
+pub(super) fn picked(pick: Pick) -> op::Picked {
     op::Picked { pick }
 }
 
-fn effect(id: &str, label: &str, kind: Kind) -> Effect {
+pub(super) fn effect(id: &str, label: &str, kind: Kind) -> Effect {
     Effect { label: label.into(), ..Effect::of(id, kind) }
 }
 
@@ -363,11 +363,11 @@ fn script(card: i32, name: &str) -> CardScript {
     }
 }
 
-fn with(card: i32, name: &str, summon: Option<SummonRule>, effects: Vec<Effect>) -> CardScript {
+pub(super) fn with(card: i32, name: &str, summon: Option<SummonRule>, effects: Vec<Effect>) -> CardScript {
     CardScript { summon, effects, ..script(card, name) }
 }
 
-fn rule(procs: Vec<Proc>) -> SummonRule {
+pub(super) fn rule(procs: Vec<Proc>) -> SummonRule {
     SummonRule { normal: false, procs, ..SummonRule::default() }
 }
 
@@ -375,15 +375,15 @@ fn lp(rel: Rel, n: i32) -> Op {
     Op::Lp(op::Lp { rel, delta: Num::Const(n) })
 }
 
-fn draw() -> Op {
+pub(super) fn draw() -> Op {
     Op::Draw(op::Draw { n: 1, rel: Rel::You })
 }
 
-fn trigger(on: On) -> Trigger {
+pub(super) fn trigger(on: On) -> Trigger {
     Trigger { on, self_: true, about: None, timing: Timing::If, optional: true }
 }
 
-fn on(event: Event) -> On {
+pub(super) fn on(event: Event) -> On {
     On { event, from: None, cause: None, summon: Vec::new() }
 }
 

@@ -8,6 +8,9 @@ use std::collections::HashMap;
 use neue_core::deck::deck_versions::{self, DeckVersion};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
+use neue_core::prep::matchup_ledger::{self, ByVersion};
+use neue_core::prep::test_stats::Rate;
+use neue_core::stored::generated::TestGame;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -15,13 +18,18 @@ use skia_safe::textlayout::TextAlign;
 
 use crate::builder::BuilderState;
 use crate::library;
+use crate::prep::{self, Prep};
 use crate::shell::{After, App, Dialog, PageId};
+use crate::webs::Webs;
 
 /// What putting a version back is called: `versions:back:<print>`.
 const BACK: &str = "versions:back:";
 const CLOSE: &str = "versions:close";
 /// How many changes a version says before it says how many more there are.
 const MOST: usize = 5;
+
+const APART: &str = "Each version's games are its own, against whatever opponents came up: a difference says most when \
+                     both were played against the same field.";
 
 /// The dialog, on what it read as it opened.
 pub struct Versions {
@@ -32,13 +40,24 @@ pub struct Versions {
     now: Option<String>,
     /// The deck it was duplicated from, and what is said of that.
     from: Option<String>,
+    /// What games are counted, in words, and those of each version, by its print.
+    counted: String,
+    games: Vec<ByVersion>,
 }
 
 impl Versions {
     /// The versions of the deck called `id`, whose name is `name`; the deck as it stands is given one first when it has
     /// none.
     pub fn open(app: &App, id: &str, name: &str) -> Self {
-        let mut read = Versions { id: id.into(), name: name.into(), kept: Vec::new(), now: None, from: None };
+        let mut read = Versions {
+            id: id.into(),
+            name: name.into(),
+            kept: Vec::new(),
+            now: None,
+            from: None,
+            counted: String::new(),
+            games: Vec::new(),
+        };
         let (Some(root), Some(db)) = (&app.folder, &app.library) else { return read };
         let cards = &app.builder.cards;
         let find = |id: CardId| cards.by_id(id);
@@ -53,9 +72,15 @@ impl Versions {
             let names: HashMap<String, String> = library::names(app);
             let whose = names.get(deck).map_or("a deck no longer kept", String::as_str);
             let which = deck_versions::name_of(Some(print), &library::versions(root, deck));
-            // Kotlin goes on to say that its games at that list count here too, which waits with the games.
-            format!("Duplicated from \u{201c}{whose}\u{201d} at its {which}.")
+            format!("Duplicated from \u{201c}{whose}\u{201d} at its {which}: its games at that list count here too.")
         });
+        if let (Some(prep), Some(webs)) = (app.held::<Prep>(), app.held::<Webs>()) {
+            // As the files are now, the version just kept among them.
+            let ledger = prep.read_ledger(app, Some(id), webs.library().web_of(Some(id)));
+            read.counted = prep::ledger_words(&ledger, &prep.doc().sources);
+            let practice: Vec<TestGame> = ledger.games.iter().filter(|g| g.round.is_none()).cloned().collect();
+            read.games = matchup_ledger::by_version(&practice);
+        }
         read
     }
 
@@ -73,6 +98,20 @@ impl Versions {
             Node::row(kit.px(10.0), Bias::CENTER, head).with(Modifier::FillMaxWidth),
             kit.words(&self.changed(state, version), false, false),
         ];
+        let played = |print: Option<&str>| self.games.iter().find(|g| g.print.as_deref() == print);
+        let games = played(Some(&version.print));
+        said.push(match games {
+            Some(g) => kit.words(&format!("Games: {}", matchup_ledger::rate_words(g.all)), false, false),
+            None => kit.words("No games at this version.", false, true),
+        });
+        let numbered = deck_versions::numbered(&self.kept);
+        let before = numbered.into_iter().find(|(_, v)| Some(&v.print) == version.parent.as_ref());
+        let before = before.and_then(|(n, v)| Some((n, played(Some(&v.print))?)));
+        let apart = before.zip(games).and_then(|((n, a), b)| Some((n, matchup_ledger::difference(a.all, b.all)?)));
+        if let Some((n, d)) = apart {
+            let words = matchup_ledger::difference_words(d);
+            said.push(kit.words(&format!("Against v{n}: {words}."), false, false));
+        }
         if !current {
             let style = ActionStyle::default();
             let back = kit.action("Put it back on the builder", style);
@@ -102,7 +141,9 @@ impl Dialog for Versions {
     }
 
     fn describes(&self, _: &App) -> Option<String> {
-        Some("A version is kept each time a save changes the Main or Extra Deck by card.".to_string())
+        let words = "A version is kept each time a save changes the Main or Extra Deck by card. The games at each are the \
+                     people's, as Prep counts them.";
+        Some(words.to_string())
     }
 
     fn width(&self) -> f32 {
@@ -110,9 +151,18 @@ impl Dialog for Versions {
     }
 
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
-        let mut said: Vec<Node> = self.from.iter().map(|from| kit.words(from, false, false)).collect();
+        let mut said = vec![kit.words(&self.counted, false, false)];
+        said.extend(self.from.iter().map(|from| kit.words(from, false, false)));
         let numbered = deck_versions::numbered(&self.kept);
         said.extend(numbered.into_iter().rev().map(|(n, v)| self.one(kit, &app.builder, n, v)));
+        let unknown = |g: &&ByVersion| !self.kept.iter().any(|v| Some(&v.print) == g.print.as_ref());
+        let mut unknown = self.games.iter().filter(unknown).peekable();
+        if unknown.peek().is_some() {
+            let all = unknown.fold(Rate::NONE, |sum, g| sum.plus(g.all));
+            let (what, words) = (deck_versions::UNKNOWN, matchup_ledger::rate_words(all));
+            said.push(kit.words(&format!("Games from before versions were kept ({what}): {words}."), false, true));
+        }
+        said.push(kit.words(APART, false, true));
         Some(
             Node::column(kit.px(neue_kit::tokens::tokens().grid.line as f32), Bias::START, said)
                 .with(Modifier::FillMaxWidth),

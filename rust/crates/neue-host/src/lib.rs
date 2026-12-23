@@ -42,6 +42,7 @@ use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
+use neue_pages::prep;
 use neue_pages::shell::{App, Drawn, Shell};
 use skia_safe::{Canvas, Image};
 
@@ -592,7 +593,9 @@ impl Host {
         let state = &self.app.builder;
         let classic = (state.format, state.prefs.search_effects);
         let changed = (self.app.take_unsaved(), std::mem::replace(&mut self.classic, classic) != classic);
-        if changed != (false, false) && self.app.library.is_some() {
+        // What Prep was typed waits with them, a moment from the last key.
+        let typed = prep::typed(&mut self.app);
+        if (changed != (false, false) || typed) && self.app.library.is_some() {
             self.keep_at = Some(Instant::now() + KEEP_SETTINGS);
             self.owed = (self.owed.0 | changed.0, self.owed.1 | changed.1);
         }
@@ -622,11 +625,15 @@ impl Host {
         self.companion.is_some() || self.shell.may_go_back(&self.app)
     }
 
-    /// The settings that changed kept now: a moment after they changed, and as the window closes, as Kotlin's writes them.
+    /// The settings that changed kept now, and what was typed on Prep: a moment after they changed, and as the window closes,
+    /// as Kotlin's writes them.
     /// A settings document this
     /// build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
         self.keep_at = None;
+        if prep::keep(&mut self.app) {
+            self.invalidate();
+        }
         let (settings, classic) = std::mem::take(&mut self.owed);
         let Some(library) = &self.app.library else { return };
         if classic && let Err(why) = neue_store::prefs::save_classic_choices(library, self.classic.0, self.classic.1) {

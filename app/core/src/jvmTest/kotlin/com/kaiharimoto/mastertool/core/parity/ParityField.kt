@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.parity
 
 import com.kaiharimoto.mastertool.core.ai.meta.CardCopies
+import com.kaiharimoto.mastertool.core.ai.meta.CardRatio
 import com.kaiharimoto.mastertool.core.ai.meta.FieldArchive
 import com.kaiharimoto.mastertool.core.ai.meta.FieldBuilder
 import com.kaiharimoto.mastertool.core.ai.meta.FieldLegality
@@ -8,10 +9,12 @@ import com.kaiharimoto.mastertool.core.ai.meta.FieldProfiles
 import com.kaiharimoto.mastertool.core.ai.meta.FieldShares
 import com.kaiharimoto.mastertool.core.ai.meta.FieldSnapshot
 import com.kaiharimoto.mastertool.core.ai.meta.Opens
+import com.kaiharimoto.mastertool.core.ai.meta.StrategyRatios
 import com.kaiharimoto.mastertool.core.model.BanStatus
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.remote.DeckFormat
 import com.kaiharimoto.mastertool.core.remote.TournamentDeck
@@ -33,6 +36,7 @@ import kotlinx.serialization.json.put
  *
  * field-lists: a page of lists read, and a list's date, age and weight.
  * field-strategies: lists grouped into strategies, those no longer legal left out, and what the field interrupts with and sides.
+ * strategy-ratios: a strategy's lists card by card with a list beside them, the list most agree on, and the strategy a deck is most like.
  * field-store: the field as it is kept on a device, and the name a day's is kept under.
  *
  * Cards, events and lists are made up. A double is its raw bits in hexadecimal.
@@ -41,6 +45,7 @@ internal object ParityField {
     fun lanes(): List<ParityLane> = listOf(
         ParityLane("field-lists", "com.kaiharimoto.mastertool.core.remote.TournamentDecks", lists()),
         ParityLane("field-store", "com.kaiharimoto.mastertool.core.ai.meta: FieldSnapshot, StoredList, FieldArchive (day, whole, name)", store()),
+        ParityLane("strategy-ratios", "com.kaiharimoto.mastertool.core.ai.meta.StrategyRatios", ratios()),
         ParityLane("field-strategies", "com.kaiharimoto.mastertool.core.ai.meta: FieldBuilder, FieldShares.weigher, FieldLegality.check, FieldProfiles", strategies()),
     )
 
@@ -53,7 +58,7 @@ internal object ParityField {
     private fun said(d: TournamentDeck): JsonArray = strings(listOf("${d.number}", d.name, d.event, d.placement, d.players?.toString(), d.pilot, d.format.name, "${d.daysAgo}", "${d.tier}", cards(d.deck.main), cards(d.deck.extra), cards(d.deck.side), d.url, d.date, d.day))
 
     /** The lanes read from other people's words, for [ParityStir]. */
-    fun stirred(): List<ParityLane> = lanes().filter { it.name != "field-strategies" }
+    fun stirred(): List<ParityLane> = lanes().filter { it.name != "field-strategies" && it.name != "strategy-ratios" }
 
     // -- lists -----------------------------------------------------------------------------------------------------
 
@@ -179,6 +184,44 @@ internal object ParityField {
             }))
         }
         add(ParityCase("the pool", ask("pool") {}, strings(POOL.map { "${it.id.value}~${it.name}~${it.type}~${it.frameType}~${it.description}~${it.tcgBanStatus}~${it.ocgBanStatus}~${cards(it.alternateIds)}" })))
+    }
+
+    // -- a deck against its strategy -------------------------------------------------------------------------------
+
+    private fun ratios(): List<ParityCase> = buildList {
+        val index = CardIndex.build(POOL)
+        fun list(number: Int, main: List<Int>, extra: List<Int> = emptyList(), side: List<Int> = emptyList(), placement: String = "Top 8", players: Int? = 64) =
+            TournamentDeck(number, "Deck $number", "Cup $number", placement, players, null, DeckFormat.TCG, 5, 2, Deck(main.map(::CardId), extra.map(::CardId), side.map(::CardId)), "", null, null)
+        fun of(main: List<Int>, extra: List<Int> = emptyList(), side: List<Int> = emptyList()) = Deck(main.map(::CardId), extra.map(::CardId), side.map(::CardId))
+        val whole = (1..20).flatMap { listOf(it, it, it) }
+        val sets = listOf(
+            Triple("none", emptyList(), of(listOf(1, 1, 2))), Triple("one list", listOf(list(1, listOf(1, 1, 1, 2, 9), listOf(41), listOf(51, 51))), of(listOf(1, 1001, 3), listOf(42), listOf(51))),
+            Triple("two counts as common", listOf(list(1, listOf(1, 1, 1, 2)), list(2, listOf(1, 1, 2, 2))), of(listOf(1, 2, 2, 2))), Triple("a printing of its own", listOf(list(1, listOf(1, 1001, 2)), list(2, listOf(1001, 1002, 1002))), of(listOf(1001, 1, 1, 2))),
+            Triple("half the lists", listOf(list(1, listOf(1, 2, 2)), list(2, listOf(1, 3))), of(listOf(2, 4))), Triple("a tenth of the lists", (1..10).map { list(it, listOf(1, 1) + if (it == 4) listOf(7) else emptyList()) }, of(listOf(7, 1), emptyList(), listOf(8))),
+            Triple("results weigh", listOf(list(1, listOf(1, 1, 5), placement = "Winner", players = 900), list(2, listOf(1, 6)), list(3, listOf(1, 6), placement = "Top 64", players = 8)), of(listOf(1, 5, 6))),
+            Triple("a whole Main Deck", listOf(list(1, whole, (41..50) + (41..45), (51..55).flatMap { listOf(it, it, it) }), list(2, whole.take(45), (41..48).toList(), whole.take(12))), of(whole.take(40))),
+            Triple("more than one of a section's cards elsewhere", List(3) { list(it, listOf(1, 1, 2, 2, 2, 3), emptyList(), listOf(1, 1, 2, 3, 3, 3)) }, of(listOf(1, 1, 1), emptyList(), listOf(2))),
+            Triple("a card past a section's most", listOf(list(1, listOf(1), emptyList(), (1..14).toList() + listOf(20, 20, 20)), list(2, listOf(1), emptyList(), (1..14).toList())), of(listOf(1))),
+            Triple("a field", field(40, 11), field(1, 3)[0].deck), Triple("another field", field(60, 101), field(1, 17)[0].deck),
+        )
+        fun json(d: Deck?): JsonElement = d?.let { strings(listOf(cards(it.main), cards(it.extra), cards(it.side))) } ?: JsonNull
+        for ((what, lists, yours) in sets) for (mine in listOf(yours, null)) for (known in listOf(true, false)) for (none in if (known && mine != null) listOf(false, true) else listOf(false)) {
+            val resolve: (CardId) -> Card? = if (known) index::byId else FieldBuilder.AS_PRINTED
+            val r = StrategyRatios.of("Made-up", lists, mine, resolve) { if (none) -1.0 else it.weight }
+            fun said(rows: List<CardRatio>) = strings(rows.map { "${it.section.name} ${it.card.value}" })
+            add(ParityCase("$what${if (mine == null) ", no list beside" else ""}${if (known) "" else ", as printed"}${if (none) ", no weight" else ""}", ask("ratios") { put("decks", buildJsonArray { lists.forEach { add(json(it)) } }); put("yours", json(mine)); put("known", known); put("none", none) }, buildJsonObject {
+                put("rows", strings(r.rows.map { "${it.section.name} ${it.card.value} ${bits(it.share)} ${bits(it.mean)} ${it.mode} ${it.yours} ${StrategyRatios.line(it, r.lists)}" })); put("missing", said(r.missing)); put("counts", said(r.counts)); put("techs", said(r.techs))
+                put("consensus", json(r.consensus())); put("row", r.of(CardId(1), DeckSection.SIDE)?.let { JsonPrimitive("${it.mode} ${it.yours}") } ?: JsonNull)
+            }))
+        }
+        for ((what, decks) in listOf("nothing" to emptyList(), "a field" to field(40, 11), "a big field" to field(150, 23), "one strategy" to List(3) { list(it, listOf(1, 2, 3)) })) for (known in listOf(true, false)) {
+            val resolve: (CardId) -> Card? = if (known) index::byId else FieldBuilder.AS_PRINTED
+            val clusters = FieldBuilder.build(decks, 12, resolve)
+            val asked = listOf(of(emptyList()), of(listOf(1, 2, 3)), of(listOf(99))) + field(6, 71).map { it.deck }
+            add(ParityCase("most like, $what${if (known) "" else ", as printed"}", ask("closest") { put("decks", buildJsonArray { decks.forEach { add(json(it)) } }); put("asked", buildJsonArray { asked.forEach { add(json(it)) } }); put("known", known) }, buildJsonArray {
+                asked.forEach { d -> add(StrategyRatios.closest(clusters, d, resolve)?.let { (c, x) -> JsonPrimitive("${clusters.indexOf(c)} ${bits(x)}") } ?: JsonNull) }
+            }))
+        }
     }
 
     // -- the store -------------------------------------------------------------------------------------------------

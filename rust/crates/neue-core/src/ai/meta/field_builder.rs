@@ -44,7 +44,7 @@ fn count(n: usize) -> f64 {
 }
 
 /// The most of `of` over `all`, the first of those alike (`maxByOrNull`).
-fn first_most<T: Copy>(all: impl Iterator<Item = T>, of: impl Fn(T) -> f64) -> Option<T> {
+pub(super) fn first_most<T: Copy>(all: impl Iterator<Item = T>, of: impl Fn(T) -> f64) -> Option<T> {
     let mut best: Option<(T, f64)> = None;
     for one in all {
         let value = of(one);
@@ -163,7 +163,7 @@ fn counted(sets: impl Iterator<Item = Vec<CardId>>) -> JavaHashMap<i32, i32> {
 }
 
 /// `FieldBuilder.weights`: each card's weight; rare cards tell strategies apart, common ones do not.
-fn weights(decks: &[TournamentDeck], cards: Cards) -> JavaHashMap<i32, f64> {
+pub(super) fn weights(decks: &[TournamentDeck], cards: Cards) -> JavaHashMap<i32, f64> {
     let n = count(decks.len());
     let mut out: JavaHashMap<i32, f64> = JavaHashMap::new();
     for (card, k) in counted(decks.iter().map(|d| cards_of(d, cards))).iter() {
@@ -180,7 +180,7 @@ fn staples(decks: &[TournamentDeck], cards: Cards) -> Vec<i32> {
 }
 
 /// `FieldBuilder.cardsOf`: a list's distinct Main and Extra Deck cards, by card.
-fn cards_of(deck: &TournamentDeck, cards: Cards) -> Vec<CardId> {
+pub(super) fn cards_of(deck: &TournamentDeck, cards: Cards) -> Vec<CardId> {
     let both: Vec<CardId> = deck.deck.main.iter().chain(&deck.deck.extra).copied().collect();
     card_identity::distinct(&both, cards)
 }

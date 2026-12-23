@@ -5,17 +5,18 @@
 //! ([`board_query`]); the library as a grid of elites ([`elite_archive`]); the starter table ([`starter_table`]) and the
 //! exact odds of opening a starter ([`starter_odds`]); the stress tests ([`stress`]); and the words borrowed for them
 //! ([`mapper_words`]); comparing two versions of a deck ([`compare`]); puzzles ([`puzzle`]); what the page shows
-//! ([`mapper_view`]), what Ai is told ([`mapper_report`]) and a board taught as a line ([`mapper_lines`]). The trainer
-//! ([`train`]) holds only the interval the run's shares borrow.
+//! ([`mapper_view`]), what Ai is told ([`mapper_report`]) and a board taught as a line ([`mapper_lines`]); and a written
+//! line followed card by card ([`line_follow`]). The trainer ([`train`]) holds only the interval the run's shares borrow.
 //!
 //! Parity lanes: `search-moves`, `search-value`, `mapper-run`, `mapper-library`, `mapper-stress`, `mapper-compare`,
-//! `mapper-puzzle`, `mapper-view`.
+//! `mapper-puzzle`, `mapper-view`, `line-follow`.
 
 pub mod board_library;
 pub mod board_query;
 pub mod board_read;
 pub mod compare;
 pub mod elite_archive;
+pub mod line_follow;
 pub mod map_deal;
 pub mod map_line;
 pub mod map_moves;
