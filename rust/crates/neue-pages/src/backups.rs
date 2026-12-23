@@ -466,6 +466,11 @@ pub fn at_once(app: &mut App, clock: fn() -> i64) {
     app.with(|backups: &mut Backups, _| (backups.at_once, backups.clock) = (true, clock));
 }
 
+/// For a test: `clock` is the time to them, and a thread that asks for it waits for as long as `clock` does.
+pub fn timed(app: &mut App, clock: fn() -> i64) {
+    app.with(|backups: &mut Backups, _| backups.clock = clock);
+}
+
 /// The backups to restore from (`BackupsSection`'s dialog).
 struct Restoring;
 
