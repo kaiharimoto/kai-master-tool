@@ -69,6 +69,11 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
     if action == DeskAction::DuelNew {
         return Asked::Setup;
     }
+    // From the replay's step too.
+    if action == DeskAction::DuelSolve {
+        super::solve::open(app, duels);
+        return Asked::Nothing;
+    }
     if duels.replay.is_some() {
         super::replay_bar::run(duels, action);
         return Asked::Nothing;
@@ -140,7 +145,6 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
         }
         DeskAction::DuelStow => duels.later = Some(super::DICE),
         DeskAction::DuelShortcut => duels.later = Some(super::SHORTCUTS),
-        DeskAction::DuelSolve => duels.later = Some(super::SOLVING),
         DeskAction::DuelVoice => duels.later = Some(super::SPEAKING),
         _ => {}
     }

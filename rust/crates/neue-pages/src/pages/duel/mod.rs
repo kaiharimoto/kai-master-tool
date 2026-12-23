@@ -3,7 +3,7 @@
 //! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
 //!
 //! Not here yet, and said so where a press would open one: the command line's box, spoken commands, combos, dice and coins
-//! and the Shortcut window (R7.3d); the review, solving a turn and two devices (R7.3e); Ai at the table (R7.8).
+//! and the Shortcut window (R7.3d); the review and two devices (R7.3e); Ai at the table (R7.8).
 
 use std::cell::RefCell;
 
@@ -44,6 +44,7 @@ mod replay_bar;
 pub mod replays;
 mod scene;
 mod setup;
+pub mod solve;
 pub mod store;
 mod table;
 mod wiring;
@@ -59,7 +60,6 @@ const SPOTLIGHT: &str = "The command line";
 const COMBOS: &str = "Combos";
 const DICE: &str = "Dice and coins on the table";
 const SHORTCUTS: &str = "The Shortcut window";
-const SOLVING: &str = "Solving a turn";
 const SPEAKING: &str = "Speaking a command";
 
 /// The table's own box, in which every press on it is the arbiter's.
@@ -480,10 +480,11 @@ impl Duel {
     }
 
     /// What is pressed in the replay's bar is done. Whether it was any of it.
-    fn on_replay(&mut self, duels: &mut Duels, name: &str) -> bool {
+    fn on_replay(&mut self, app: &mut App, duels: &mut Duels, name: &str) -> bool {
         match replay_bar::chose(duels, name) {
             None => return false,
             Some(replay_bar::Asked::Nothing) => {}
+            Some(replay_bar::Asked::Solve) => solve::open(app, duels),
             Some(replay_bar::Asked::Note) => self.noting = Some(String::new()),
             Some(replay_bar::Asked::Write) => {
                 let words = self.noting.clone().unwrap_or_default();
@@ -556,7 +557,12 @@ impl Page for Duel {
         let mut rows = Vec::new();
         let mut used = 0;
         if let Some(replay) = duels.and_then(|d| d.replay.as_ref()) {
-            let bar = replay_bar::bar(kit, replay, app.builder.form.phone(), self.noted());
+            let around = replay_bar::Around {
+                phone: app.builder.form.phone(),
+                noting: self.noted(),
+                unsolved: duels.and_then(|d| d.solve_refusal(app)),
+            };
+            let bar = replay_bar::bar(kit, replay, &around);
             used = measure(&bar, Constraints::up_to(room.width, INFINITY)).bounds.height;
             rows.push(bar);
         } else if app.builder.form.phone() {
@@ -600,7 +606,9 @@ impl Page for Duel {
                 }
                 return true;
             }
-            page.on_replay(duels, name) || Self::on_bar(app, duels, drawn, name) || page.on_chrome(app, duels, name)
+            page.on_replay(app, duels, name)
+                || Self::on_bar(app, duels, drawn, name)
+                || page.on_chrome(app, duels, name)
         });
         if known { Outcome::done() } else { Outcome::default() }
     }
@@ -759,6 +767,7 @@ impl Page for Duel {
         self.on_table(app, |page, _, duels| {
             page.hands.cut_off(duels);
             Hands::leave(duels);
+            duels.close_solver();
         });
         app.desk.caption = None;
         self.glides.get_mut().forget();

@@ -816,6 +816,55 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "TallyHead(listOf(\"Ai vs Ai\"))",
         ],
     ),
+    (
+        "neue_pages::pages::duel::solve (the turn's solver)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/SolveTurn.kt",
+        &[
+            "private val scope = Background.scope(\"Solve this turn\", Dispatchers.Main)",
+            "val g = game ?: return \"No duel is on the table.\"",
+            "if (d.role != null) return \"A table with another player is theirs and yours: nothing is solved there.\"",
+            "if (d.spectating) return \"An Ai vs Ai match is on the table.\"",
+            "if (!g.state.solo && d.aiEngaged && h.neue.prefs.duel.aiSeat == seat && d.replay == null) {",
+            "return \"It is ${h.ai.name}'s turn, and its hand is its own.\"",
+            "if (problem != null || g == null) return",
+            "if (s == null) problem = TurnSolve.refusal(g, seat)",
+            "}.onFailure { problem = \"The search failed: ${it.message ?: it::class.simpleName}\" }",
+            "val s = solved ?: return",
+            "h.duel.openGame(\"Solved: turn ${s.fork.state.turn}\", s.game)",
+            "fun name(code: Int): String = h.builder.index.byId(CardId(code))?.name ?: \"#$code\"",
+            "\"Solve this turn\",",
+            "description = \"The best whole turn the written effects allow, as the turn player sees the table.\",",
+            "if (solver.running) Action(\"Stop\", { solver.stop() })",
+            "else Action(\"Search again\", { solver.start() }, enabled = solver.refusal() == null, reason = solver.refusal())",
+            "Action(\"Close\", { solver.close() })",
+            "if (s != null && s.result.steps.isNotEmpty()) Action(\"Play it as a replay\", { solver.play() }, primary = true)",
+            "problem != null -> Words(problem)",
+            "solver.running || s == null -> Words(\"Searching every line the written effects allow…\")",
+            "fun uidName(u: Int): String = cards[u]?.code?.let(solver::name) ?: \"a card\"",
+            "Labelled(\"It comes to\") { Words(r.parts?.let(TurnValue::words) ?: \"nothing to measure\") }",
+            "Labelled(\"The line\") {",
+            "Words(\"Nothing is worth doing: end the turn as it stands.\")",
+            "Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {",
+            "Label((i + 1).toString().padStart(2, '0'), Modifier.width(20.dp), quiet = true)",
+            "s.problem?.let { Words(\"It could not be played out to the end: $it\") }",
+            "(if (r.complete) \"Every line searched\" else \"The search was cut short: the best line found\") +",
+            "\" · ${r.moves} moves · ${r.positions} tables\",",
+        ],
+    ),
+    (
+        "neue_pages::effects (the library of written effects, read)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/Effects.kt",
+        &[
+            "val cards = names.mapNotNull { FxPaths.sourceOf(it) ?: FxPaths.compiledOf(it) ?: FxPaths.reviewOf(it) }.toSet()",
+            "var compiled: FxRead? = compiledFile.takeIf { it.isFile }?.let { f -> runCatching { FxCodec.read(f.readText()) }.getOrElse { FxRead.Bad(\"Unreadable: ${it.message}\") } }",
+            "if (source != null && (FxShelf.needsCompile(sourceHash, compiled) || (force && compiled !is FxRead.Newer))) {",
+        ],
+    ),
+    (
+        "neue_pages::effects (what a search trusts)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/GoldfishPane.kt",
+        &["return GoldfishKit(effects.trust()) { code -> index.byId(CardId(code)) }"],
+    ),
 ];
 
 fn repository() -> PathBuf {
@@ -837,5 +886,5 @@ fn the_kotlin_lines_the_duels_table_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 628, "pinned lines were lost: {held}");
+    assert!(held >= 660, "pinned lines were lost: {held}");
 }

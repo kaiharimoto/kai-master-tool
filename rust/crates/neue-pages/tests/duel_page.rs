@@ -386,7 +386,12 @@ fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
         let before = (t.window.hands.app.settings().duel.clone(), t.bottom(), t.state().conceded, t.duel().drawer);
         t.choose(&entry.label);
         let after = (t.window.hands.app.settings().duel.clone(), t.bottom(), t.state().conceded, t.duel().drawer);
-        assert!(before != after || t.note().contains(NOT_YET), "{:?} did nothing and said nothing", entry.label);
+        let opened = t.window.hands.app.top_dialog().is_some();
+        assert!(
+            before != after || opened || t.note().contains(NOT_YET),
+            "{:?} did nothing and said nothing",
+            entry.label
+        );
         assert!(t.window.hands.app.menu.is_none(), "{:?} leaves the menu open", entry.label);
     }
 }

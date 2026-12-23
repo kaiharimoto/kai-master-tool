@@ -37,5 +37,8 @@
   {"name": "tablet-verbs", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-select=near", "--touch=true", "--width=2560", "--height=1600", "--density=2.0"]},
   {"name": "records", "args": ["--page=duel", "--duel=two", "--duel-records=demo"]},
   {"name": "records-dark", "args": ["--page=duel", "--duel=two", "--duel-records=demo", "--theme=ink"]},
-  {"name": "records-phone", "args": ["--page=duel", "--duel=two", "--duel-records=demo", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+  {"name": "records-phone", "args": ["--page=duel", "--duel=two", "--duel-records=demo", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "solve", "args": ["--page=duel", "--duel=two", "--duel-solve=dialog"]},
+  {"name": "solve-replay", "args": ["--page=duel", "--duel=two", "--duel-solve=replay", "--theme=ink"]},
+  {"name": "solve-phone", "args": ["--page=duel", "--duel=two", "--duel-solve=dialog", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
 ]

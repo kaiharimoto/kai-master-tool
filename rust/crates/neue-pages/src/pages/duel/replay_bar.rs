@@ -36,6 +36,14 @@ const SIDE: f32 = 12.0;
 /// What is written at this moment, and the field when it has the keys; none while nothing is.
 pub(super) type Noting<'a> = Option<(&'a str, Option<&'a Writing>)>;
 
+/// What stands round the replay itself, which its bar is drawn from.
+pub(super) struct Around<'a> {
+    pub phone: bool,
+    pub noting: Noting<'a>,
+    /// Why its turn cannot be solved from here.
+    pub unsolved: Option<String>,
+}
+
 fn press(name: &str) -> Press {
     Press::new(format!("{BAR}{name}"))
 }
@@ -66,15 +74,23 @@ fn steps(kit: &Kit, r: &Replay, phone: bool) -> Vec<Node> {
     row
 }
 
-fn edits(kit: &Kit, r: &Replay, phone: bool) -> Vec<Node> {
+fn edits(kit: &Kit, r: &Replay, around: &Around<'_>) -> Vec<Node> {
     let none = r.at == 0;
     let cut = press("cut")
         .tip("Take out the step just played", key_of(DeskAction::ReplayDelete).as_deref())
         .unless(none, Some("At the start: nothing played to cut"));
-    let from = if phone { "From here" } else { "Play from here" };
+    let from = if around.phone { "From here" } else { "Play from here" };
+    let unsolved = around.unsolved.as_deref();
+    let solve = press("solve")
+        .tip(
+            "Solve from here: the best turn the written effects allow, for the seat whose turn it is",
+            key_of(DeskAction::DuelSolve).as_deref(),
+        )
+        .unless(unsolved.is_some(), unsolved);
     vec![
         kit.action("Cut step", ActionStyle { disabled: none, ..ActionStyle::default() }).pressing(cut),
         plain(kit, "branch", from, "What if: play on from here as a duel of its own", Some(DeskAction::ReplayBranch)),
+        kit.action("Solve", ActionStyle { disabled: unsolved.is_some(), ..ActionStyle::default() }).pressing(solve),
     ]
 }
 
@@ -97,7 +113,8 @@ fn close(kit: &Kit) -> Node {
 }
 
 /// `ReplayBar`.
-pub(super) fn bar(kit: &Kit, r: &Replay, phone: bool, noting: Noting<'_>) -> Node {
+pub(super) fn bar(kit: &Kit, r: &Replay, around: &Around<'_>) -> Node {
+    let (phone, noting) = (around.phone, around.noting);
     let side = kit.px(SIDE);
     let line = |height: f32, gap: f32, row: Vec<Node>| {
         Node::row(kit.px(gap), Bias::CENTER, row).outside(vec![
@@ -123,7 +140,7 @@ pub(super) fn bar(kit: &Kit, r: &Replay, phone: bool, noting: Noting<'_>) -> Nod
         if noting.is_some() {
             third = third.into_iter().map(|field| field.with(Modifier::FillMaxWidth).weighted(1.0, true)).collect();
         } else {
-            third.extend(edits(kit, r, true));
+            third.extend(edits(kit, r, around));
         }
         rows.push(line(PHONE_ROW, 6.0, third));
     } else {
@@ -140,7 +157,7 @@ pub(super) fn bar(kit: &Kit, r: &Replay, phone: bool, noting: Noting<'_>) -> Nod
         let field = note(kit, noting);
         let wide = Modifier::Width(kit.px(220.0));
         row.push(if noting.is_some() { field.outside(vec![wide]) } else { field });
-        row.extend(edits(kit, r, false));
+        row.extend(edits(kit, r, around));
         row.extend(keep(kit, r));
         row.push(close(kit));
         rows.push(line(ROW, 6.0, row));
@@ -154,7 +171,6 @@ pub(super) fn bar(kit: &Kit, r: &Replay, phone: bool, noting: Noting<'_>) -> Nod
         Modifier::Height(kit.px(TIMELINE_H)),
         Modifier::Padding(side, 0, side, 0),
         Modifier::Named(TIMELINE.into()),
-        Modifier::Says(GO_HERE.into()),
         Modifier::Draw(drawn),
         Modifier::FillMaxSize,
     ]));
@@ -176,6 +192,8 @@ pub(super) enum Asked {
     Note,
     /// The keys in the note's field.
     Write,
+    /// The turn solved from here.
+    Solve,
 }
 
 /// What is pressed in the bar is done; none where it was not the bar's.
@@ -189,6 +207,7 @@ pub(super) fn chose(duels: &mut Duels, name: &str) -> Option<Asked> {
     }
     match name.strip_prefix(BAR)? {
         "note" => return Some(Asked::Note),
+        "solve" => return Some(Asked::Solve),
         "turn-back" => duels.step(ReplayUnit::Turn, false),
         "back" => duels.step(ReplayUnit::Group, false),
         "backwards" => duels.play(-1),

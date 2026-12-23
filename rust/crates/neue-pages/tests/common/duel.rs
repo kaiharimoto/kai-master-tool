@@ -174,6 +174,9 @@ impl Shot {
         if self.flag("duel-setup") {
             framed.run(DeskAction::DuelNew);
         }
+        if let Some(how) = self.arg("duel-solve") {
+            solved(framed, how == "replay");
+        }
         if self.arg("duel-records").is_some() {
             framed.app.go(PageId::Duel, Some("replays".into()));
             framed.dispatch(Input::Tick);
@@ -366,4 +369,26 @@ fn tallied(framed: &mut Framed) {
     met(None, 0, one, two);
     met(Some(0), 0, one, two);
     met(Some(1), 1, one, ("model-one", "Glass Orchard"));
+}
+
+/// `studioSolve`: the second seat's first turn solved, and its line opened and stood at its end.
+fn solved(framed: &mut Framed, replay: bool) {
+    framed.app.with(|d: &mut Duels, app| {
+        d.act(app, &[DuelAction::EndTurn], Some(0));
+        d.act(app, &[DuelAction::Phase(action::Phase { phase: DuelPhase::Main1 })], Some(1));
+        d.bottom = 1;
+    });
+    framed.run(DeskAction::DuelSolve);
+    while framed.app.held::<Duels>().is_some_and(|d| d.solver.running()) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        framed.dispatch(Input::Tick);
+    }
+    if replay {
+        framed.press("duel:solve:play");
+        framed.app.with(|d: &mut Duels, _| d.seek(usize::MAX));
+    }
+    settle(framed);
+    for frame in 1..=GLIDES / 16 {
+        framed.dispatch_at(Input::Tick, 5_000 + frame * 16);
+    }
 }

@@ -7,7 +7,7 @@
 //!
 //! Its parts are beside it, as Kotlin's are: [`super::focus`] (the arrows), [`super::picking`] (several cards),
 //! [`super::opening`] (how a turn opens), [`super::line`] (a typed line), [`super::replays`] (duels kept and watched again),
-//! [`super::records`] (how the finished ones ended). What is not here yet: the Shortcut window, the
+//! [`super::records`] (how the finished ones ended), [`super::solve`] (the best turn from here). What is not here yet: the Shortcut window, the
 //! Spotlight, the dice drawn, combos (R7.3d), Ai at the table (R7.8).
 
 use std::cell::{Cell, RefCell};
@@ -37,6 +37,7 @@ use neue_core::search::card_index::CardIndex;
 
 use super::records::Records;
 use super::replays::{Library, Replay};
+use super::solve::Solver;
 use super::store::{CURRENT, Kept, Store};
 use crate::library::now;
 use crate::shell::{App, Held};
@@ -130,6 +131,8 @@ pub struct Duels {
     pub library: Library,
     /// The finished duels' results.
     pub records: Records,
+    /// The turn being solved, and what came of it.
+    pub solver: Solver,
     /// The seat drawn at the bottom of the table: the one acting, at one screen for two.
     pub bottom: i32,
     /// The cards selected, in the order they were picked.
@@ -254,6 +257,7 @@ impl Duels {
             replay: None,
             library: Library::default(),
             records: Records::default(),
+            solver: Solver::default(),
             bottom: 0,
             selection: Vec::new(),
             hovered: None,
@@ -783,7 +787,7 @@ impl Duels {
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;
-        went | self.replay_tick(now)
+        went | self.replay_tick(now) | self.hear_the_solver()
     }
 
     /// When something that stands only for a moment goes next, on the wall's clock.

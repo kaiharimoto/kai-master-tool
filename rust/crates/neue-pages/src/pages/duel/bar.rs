@@ -219,7 +219,10 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         rows.push(open.hint("Keep this duel, or watch one again"));
     }
     rows.push(missing("combos", "Combos\u{2026}", super::COMBOS));
-    rows.push(hinted(missing("solve", "Solve this turn\u{2026}", "Solving a turn"), DeskAction::DuelSolve));
+    let solve = Row::new("solve", "Solve this turn\u{2026}", |app: &mut App| {
+        app.with(|duels: &mut Duels, app| super::solve::open(app, duels));
+    });
+    rows.push(hinted(solve, DeskAction::DuelSolve));
     rows.push(missing("puzzle", "Save as puzzle\u{2026}", "Saving a puzzle").hint("Solve it on the Mapper"));
     if !app.builder.form.touch() {
         rows.push(missing("lounge", "The Lounge\u{2026}", "The Lounge").apart(true));

@@ -157,6 +157,8 @@ impl Shot {
             // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
             // line is not judged.
             "records" | "records-dark" => dialog(&[[656, 242, 1264, 452], [656, 480, 1264, 886]], -24),
+            "solve" => dialog(&[[656, 364, 1264, 764]], -24),
+            "solve-phone" => dialog(&[[0, 611, 1080, 1790]], -1),
             "records-phone" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
             // down as the window goes without the tabs.
