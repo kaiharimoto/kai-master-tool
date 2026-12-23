@@ -315,6 +315,17 @@ fn typing_finds_decks_by_name_and_by_a_card_in_them_and_esc_gives_the_keys_back(
 }
 
 #[test]
+fn a_finger_on_nothing_lets_go_of_the_field_too() {
+    let mut shelf = Shelf::phone();
+    shelf.click("decks:find");
+    shelf.typed("MARSH");
+    assert_eq!(shelf.hands.shell.field(&shelf.hands.app), Some("MARSH"));
+    shelf.hands.tap((360.0, 1300.0));
+    assert_eq!(shelf.hands.shell.field(&shelf.hands.app), None, "and the tabs are back");
+    assert_eq!((shelf.hands.shell.page(), shelf.names()), (PageId::Decks, vec!["Marsh Choir".to_string()]));
+}
+
+#[test]
 fn a_press_elsewhere_lets_go_of_the_field_and_what_was_found_stays() {
     let mut shelf = Shelf::desk();
     shelf.click("decks:find");

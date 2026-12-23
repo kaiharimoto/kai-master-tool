@@ -104,6 +104,7 @@ impl Scene {
             form: form_of(app.builder.form),
             bottom: duels.bottom,
             want_rails: prefs.log_shown,
+            whole_hand: app.builder.form.phone(),
         }));
         let viewers = duels.viewers(app);
         let seen = Seen {

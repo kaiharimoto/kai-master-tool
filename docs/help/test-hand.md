@@ -2,7 +2,7 @@
 
 Draw opening hands from your deck, as many as you like, and play one out on the table.
 
-For the desktop. It describes the version of Neue that comes with the Rust rewrite.
+For the desktop, and [on a phone](#on-a-phone). It describes the version of Neue that comes with the Rust rewrite.
 
 1. **Open your deck in the Builder.** Press **01 Builder** in the corner to see every page.
 
@@ -21,6 +21,12 @@ For the desktop. It describes the version of Neue that comes with the Rust rewri
    your last move.
 
    ![A card in the hand, raised, with its menu over it](pictures/card-menu.png)
+
+## On a phone
+
+1. **Press More…, then Test hand**, from any page.
+2. **Press New hand for another.** **Previous hand** and **Next hand** stand under it from the second hand on.
+3. **Tap a card to see what it can do.** **Read it** shows its words. You can also hold a card and drag it to its place.
 
 ## Good to know
 

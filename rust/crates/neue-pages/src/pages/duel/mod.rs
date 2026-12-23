@@ -103,6 +103,9 @@ pub(super) struct Duel {
     dealt: Option<(String, i64)>,
     /// The table the focus was last made good on: its log's turn and its shape.
     made_good: Option<(u64, (f32, f32, bool))>,
+    /// The card last read, and the one whose verbs were last out.
+    read_last: Option<i32>,
+    verbs_last: Option<i32>,
     /// It is the page on show.
     on: bool,
 }
@@ -438,6 +441,8 @@ impl Duel {
             let menu =
                 duels.inspected.and_then(|uid| chrome::verb_menu(app, duels, uid, scene::plays_both(app, duels)));
             if what == "read" {
+                // The verbs go: they would show through the words, and be what a finger on them slides.
+                duels.show_verbs(false);
                 duels.drawer = Some(Drawer::Card);
             } else if let Some((menu, at)) = menu.zip(what.parse().ok()) {
                 wiring::run_verb_item(app, duels, &menu, at);
@@ -592,8 +597,7 @@ impl Page for Duel {
             rows.push(bar);
         } else if app.builder.form.phone() {
             rows = bar::phone_rows(kit, app, duels);
-            let both = [bar::PHONE_ROWS.0, bar::PHONE_ROWS.1];
-            used = both.iter().take(rows.len()).map(|h| kit.px(*h)).sum();
+            used = bar::PHONE_ROWS.iter().take(rows.len()).map(|h| kit.px(*h)).sum();
         }
         // On a phone the networked table has a row of its own.
         let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| online::bar(kit, d, None));
@@ -702,6 +706,19 @@ impl Page for Duel {
         if !self.on || app.held::<Duels>().is_none() {
             return false;
         }
+        // Another card's words and verbs are read from their top, and so are the verbs each time they come out.
+        let duels = app.held::<Duels>();
+        let read = duels.and_then(|d| d.inspected);
+        let verbs = duels.filter(|d| d.verbs_shown()).and(read);
+        let mut top = false;
+        if read != self.read_last {
+            self.read_last = read;
+            top |= app.scrolls.remove(rails::READ).is_some();
+        }
+        if verbs != self.verbs_last {
+            self.verbs_last = verbs;
+            top |= app.scrolls.remove(chrome::VERBS).is_some();
+        }
         let dealt = self.dealt.clone();
         let mut changed = log::follow(app, drawn, &mut self.ended);
         changed |= self.on_table(app, |page, app, duels| {
@@ -725,7 +742,7 @@ impl Page for Duel {
         });
         // A duel begun from a dialog or a note: its cards were laid out on their way from the last one's places, and where
         // they were has just been forgotten, so nothing else would ask for them to be drawn where they are.
-        changed |= dealt != self.dealt;
+        changed |= top || dealt != self.dealt;
         changed | self.point(app, drawn)
     }
 

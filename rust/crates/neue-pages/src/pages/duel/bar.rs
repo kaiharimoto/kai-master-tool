@@ -30,7 +30,7 @@ pub(super) const LOG: &str = "duel:bar:log";
 pub(super) const FULL: &str = "duel:bar:full";
 
 /// A phone's two rows, dp: the actions, and the command line under them.
-pub(super) const PHONE_ROWS: (f32, f32) = (48.0, 44.0);
+pub(super) const PHONE_ROWS: [f32; 3] = [48.0, 44.0, 44.0];
 
 fn action(kit: &Kit, words: &str, style: ActionStyle, press: Press) -> Node {
     kit.action(words, style).pressing(press)
@@ -59,18 +59,8 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
     if alone {
         let tip = Press::new(HAND).tip("Shuffle the deck again and draw five", None);
         row.push(action(kit, "New hand", ActionStyle::default(), tip));
-        // Only once there is a second one; then both, each in its place, so that two presses in one place do one thing. A
-        // phone has them under Table.
-        let (before, after) = duels.map(Duels::other_hands).unwrap_or_default();
-        if (before || after) && !phone {
-            for (name, words, there, why) in
-                [(HAND_BEFORE, "Previous hand", before, FIRST_HAND), (HAND_AFTER, "Next hand", after, LAST_HAND)]
-            {
-                let style = ActionStyle { disabled: !there, ..ActionStyle::default() };
-                row.push(action(kit, words, style, Press::new(name).unless(!there, Some(why))));
-            }
-        }
-        row.extend(duels.and_then(Duels::which_hand).filter(|_| !phone).map(|which| kit.label(&which, true)));
+        // A phone has a row for the others.
+        row.extend(duels.filter(|_| !phone).map(|d| hands(kit, d)).unwrap_or_default());
     }
     if !(alone && phone) {
         row.push(action(kit, new, opens(), tip));
@@ -127,6 +117,22 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
     }
     row.extend((!phone).then(|| full_screen(kit, app)));
     row
+}
+
+/// The hands before and after the one on the table, and which it is. Only once there is a second one; then both, each in its
+/// place, so that two presses in one place do one thing.
+fn hands(kit: &Kit, duels: &Duels) -> Vec<Node> {
+    let Some(which) = duels.which_hand() else { return Vec::new() };
+    let (before, after) = duels.other_hands();
+    let turn = |name: &str, words: &str, there: bool, why: &'static str| {
+        let style = ActionStyle { disabled: !there, ..ActionStyle::default() };
+        action(kit, words, style, Press::new(name).unless(!there, Some(why)))
+    };
+    vec![
+        turn(HAND_BEFORE, "Previous hand", before, FIRST_HAND),
+        turn(HAND_AFTER, "Next hand", after, LAST_HAND),
+        kit.label(&which, true),
+    ]
 }
 
 fn full_screen(kit: &Kit, app: &App) -> Node {
@@ -186,9 +192,12 @@ pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Nod
             Modifier::Padding(side, 0, side, 0),
         ])
     };
-    let mut rows = vec![line(PHONE_ROWS.0, items(kit, app, duels, (true, true)))];
+    let mut rows = vec![line(PHONE_ROWS[0], items(kit, app, duels, (true, true)))];
     if duels.is_some_and(|d| d.shown().is_some()) {
-        rows.push(line(PHONE_ROWS.1, vec![command(kit, true).weighted(1.0, true), speak(kit, 36.0)]));
+        rows.push(line(PHONE_ROWS[1], vec![command(kit, true).weighted(1.0, true), speak(kit, 36.0)]));
+        let solo = duels.filter(|d| d.replay.is_none() && d.state().is_some_and(|s| s.solo));
+        let hands = solo.map(|d| hands(kit, d)).unwrap_or_default();
+        rows.extend((!hands.is_empty()).then(|| line(PHONE_ROWS[2], hands)));
     }
     rows
 }
@@ -208,7 +217,8 @@ fn missing(key: &str, label: &str, what: &'static str) -> Row {
 pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)) -> Menu {
     let prefs = &app.settings().duel;
     let phone = app.builder.form.phone();
-    let hinted = |row: Row, a: DeskAction| match key_of(a) {
+    // A phone has no keys to hint at.
+    let hinted = |row: Row, a: DeskAction| match key_of(a).filter(|_| !phone) {
         Some(key) => row.hint(key),
         None => row,
     };
@@ -218,16 +228,6 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     let online = duels.networked();
     let mut rows = Vec::new();
     if phone && s.solo {
-        let turn = |key: &str, words: &str, back: bool| {
-            Row::new(key, words, move |app: &mut App| {
-                app.with(|duels: &mut Duels, _| duels.turn_to_hand(back));
-            })
-        };
-        let (before, after) = duels.other_hands();
-        if before || after {
-            rows.push(turn("before", "Previous hand", true).unless(!before, FIRST_HAND));
-            rows.push(turn("after", "Next hand", false).unless(!after, LAST_HAND));
-        }
         rows.push(Row::new("new", "New duel\u{2026}", super::setup::open));
     }
     if !s.solo && !online {

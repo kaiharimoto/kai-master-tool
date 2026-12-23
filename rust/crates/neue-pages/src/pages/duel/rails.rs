@@ -33,24 +33,30 @@ pub(super) const LIFT: &str = "duel:lock:";
 pub(super) const GO_ON: &str = "duel:ask:yes";
 pub(super) const NOT_YET: &str = "duel:ask:no";
 /// The box the card's words scroll in.
-const READ: &str = "scroll:duel:card";
+pub(super) const READ: &str = "scroll:duel:card";
 
-/// `DuelInspector`: the card read, and the keys pinned under it. `tall` is the rail's height, none in a drawer, which has no
-/// height to share.
-pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
+/// `DuelInspector`: the card read, and the keys pinned under it. `tall` is the height it stands in: the words scroll in what
+/// the keys leave of it, in a drawer too.
+pub(super) fn inspector(v: &View<'_>, width: i32, tall: i32) -> Node {
     let kit = v.kit;
     let (pad, gap) = (kit.px(12.0), kit.px(8.0));
     let read = v.duels.reading(v.app).and_then(|u| v.state().card(u));
-    let keys = key_cheat(kit, v.app.settings().duel.keys_shown);
+    // A finger's drawer has the card alone: there are no keys, and what they took is the words' room.
+    let keys =
+        if kit.touch && v.layout().drawers { Node::space() } else { key_cheat(kit, v.app.settings().duel.keys_shown) };
     let keys_high = measure(&keys, Constraints::up_to(width, INFINITY)).bounds.height;
-    let room = tall.map(|t| t - keys_high - 2 * pad);
+    let room = tall - keys_high - 2 * pad;
     let inside = match read {
         Some(inst) => card(v, inst, width - 2 * pad, room),
         None => vec![
             kit.label("The card", false),
             kit.words(
-                "Point at a card to read it here. Click it for what it can do; right-click does the default action; drag \
-                 puts it anywhere.",
+                if kit.touch {
+                    "Tap a card for what it can do, and \"Read it\" to read it here. Hold it and drag to put it anywhere."
+                } else {
+                    "Point at a card to read it here. Click it for what it can do; right-click does the default action; \
+                     drag puts it anywhere."
+                },
                 false,
                 true,
             ),
@@ -58,31 +64,25 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     };
     let body = Node::column(gap, Bias::START, inside)
         .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(pad, pad, pad, pad)]);
-    let body = if tall.is_some() {
-        body.outside(vec![
+    let body = body
+        .outside(vec![
             Modifier::Named(READ.into()),
             Modifier::FillMaxWidth,
             Modifier::VerticalScrolled(0, v.app.scrolled(READ)),
         ])
-        .weighted(1.0, true)
-    } else {
-        body
-    };
-    Node::column(0, Bias::START, vec![body, keys]).outside(vec![Modifier::Width(width)])
+        .weighted(1.0, true);
+    Node::column(0, Bias::START, vec![body, keys]).outside(vec![Modifier::Width(width), Modifier::Height(tall)])
 }
 
 /// `InspectedCard`: the art and the words under it. The words are measured first and the art takes what height they leave.
-fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Node> {
+fn card(v: &View<'_>, inst: &CardInst, width: i32, room: i32) -> Vec<Node> {
     let kit = v.kit;
     let gap = kit.px(8.0);
     let words = Node::column(gap, Bias::START, words_of(v, inst)).outside(vec![Modifier::Width(width)]);
     let words_high = measure(&words, Constraints::up_to(width, INFINITY)).bounds.height;
     let least = kit.px(LEAST_ART).min(width);
     #[allow(clippy::cast_possible_truncation)] // Kotlin cuts the pixels off.
-    let art_w = room.map_or(least, |room| {
-        let spare = (room - words_high - gap) as f32;
-        ((spare / CARD_RATIO) as i32).clamp(least, width)
-    });
+    let art_w = (((room - words_high - gap) as f32 / CARD_RATIO) as i32).clamp(least, width);
     let art_h = kotlin_round(art_w as f32 * CARD_RATIO);
     let sees = v.sees(inst.uid);
     let sized = vec![Modifier::Width(art_w), Modifier::Height(art_h)];

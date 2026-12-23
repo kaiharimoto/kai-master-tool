@@ -7,7 +7,8 @@ use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{Draw, DuelAction, OpeningRoll};
 use neue_core::duel::state::{PileKind, ZoneKind};
-use neue_core::layout::duel_layout::DuelSpot;
+use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, solve};
+use neue_core::layout::form_factor::FormFactor;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::{Drawer, Duels};
@@ -175,7 +176,7 @@ fn a_duel_begun_from_a_dialog_is_drawn_again_where_its_cards_are() {
 }
 
 #[test]
-fn a_phone_has_the_other_hands_and_new_duel_under_table() {
+fn a_phone_has_the_other_hands_on_the_page_and_new_duel_under_table() {
     let mut t = Table::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
     assert!(t.window.mentions("double-tap it") && !t.window.mentions("right-click"));
     t.click("duel:test");
@@ -183,10 +184,11 @@ fn a_phone_has_the_other_hands_and_new_duel_under_table() {
     t.pass(50);
     t.click("duel:bar:hand");
     assert!(!t.window.has("duel:bar:new"));
+    assert!(t.window.says("Hand 2 of 2") && t.window.why_not("duel:bar:hand:after").is_some());
     t.click("duel:bar:table");
-    let rows = t.window.menu();
-    assert_eq!(rows[..3], ["Previous hand", "[Next hand]", "New duel\u{2026}"]);
-    t.choose("Previous hand");
+    assert_eq!(t.window.menu()[0], "New duel\u{2026}");
+    t.key("escape");
+    t.tap("duel:bar:hand:before");
     assert_eq!(t.hand(0), first);
 }
 
@@ -620,6 +622,32 @@ fn a_phones_log_and_card_are_drawers_that_shut() {
 }
 
 #[test]
+fn a_cards_words_are_read_to_their_end_on_a_phone_and_nothing_behind_them_moves() {
+    // A short phone, so that the words are more than it is tall.
+    let mut t = Table::new(Form::Phone { tall: true }, (1080, 1300), 2.625);
+    let uid = t.held(0, true, 0);
+    let (read, verbs) = ("scroll:duel:card", "scroll:duel:verbs");
+    t.tap_at(t.card(uid));
+    let (_, most) = t.window.hands.page.scroll(verbs).expect("its verbs");
+    assert!(most > 0, "more verbs than the table is tall");
+    t.window.hands.app.scrolls.insert(verbs.into(), 40.0);
+    t.tap("duel:verb:read");
+    assert!(t.window.hands.page.scroll(verbs).is_none(), "the verbs are put away");
+    let (at, most) = t.window.hands.page.scroll(read).expect("the words scroll");
+    assert!(at == 0 && most > 0);
+    t.window.hands.drag((700.0, 1000.0), (700.0, 200.0), 12);
+    t.still();
+    assert_eq!(t.window.hands.page.scroll(read), Some((most, most)), "to their end");
+    t.tap("duel:drawer:close");
+    t.tap_at(t.card(uid));
+    t.tap_at(t.card(uid));
+    if t.window.hands.page.scroll(verbs).is_none() {
+        t.tap_at(t.card(uid));
+    }
+    assert_eq!(t.window.hands.page.scroll(verbs).expect("its verbs").0, 0, "and they begin at the first");
+}
+
+#[test]
 fn on_every_screen_the_chrome_is_inside_the_window() {
     for (form, size, density) in [
         (Form::Desk, (1920, 1080), 1.0),
@@ -705,4 +733,32 @@ fn a_cards_glide_ends_where_the_layout_has_it() {
     assert!((from.0 - to.0).hypot(from.1 - to.1) > 100.0, "and it had some way to go");
     let (narrowest, widest) = ratios.iter().fold((f32::MAX, 0.0_f32), |(a, b), r| (a.min(*r), b.max(*r)));
     assert!(widest - narrowest < 0.03, "never squashed on the way: {narrowest} to {widest}");
+}
+
+#[test]
+fn a_test_hand_says_which_deck_it_is() {
+    for (form, size, density) in [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let mut t = Table::bare(form, size, density);
+        t.click("duel:test");
+        let name = t.window.hands.app.builder.name.clone();
+        assert!(t.window.says(&name) && !t.window.says("Player 1"), "{name}: {:?}", t.window.said());
+    }
+}
+
+#[test]
+fn a_phones_hand_stands_whole_in_the_height_left_over_and_no_card_is_smaller_for_it() {
+    for (width, height, two_sided) in [(390.0, 600.0, false), (390.0, 640.0, true), (820.0, 330.0, false)] {
+        let ask = |whole_hand| {
+            let form = FormFactor::Phone;
+            solve(&Asked { width, height, two_sided, form, bottom: 0, want_rails: false, whole_hand })
+        };
+        let (was, now) = (ask(false), ask(true));
+        let foot = |l: &DuelLayout| l.get(DuelSpot::Hand(0)).expect("a hand").bottom();
+        assert!(was.card.to_bits() == now.card.to_bits() && foot(&was) > height && foot(&now) <= foot(&was));
+        if height > width && !two_sided {
+            assert!(foot(&now) <= height + 0.01, "{} of {height}", foot(&now));
+        }
+        // The field goes up with it, and stays in the window.
+        assert!(now.field.top >= 0.0 && now.field.bottom() <= now.get(DuelSpot::Hand(0)).expect("a hand").top);
+    }
 }

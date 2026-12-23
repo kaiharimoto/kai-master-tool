@@ -23,7 +23,6 @@ use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
 use crate::desk::{Input, Outcome};
-use crate::fingers::FingerPhase;
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::{self, Prep as Kept, Tab};
 use crate::shell::{App, Bar, Claim, Drawn, Page, PageId, Room};
@@ -124,14 +123,6 @@ impl Page for Prep {
             Input::Moved(x, y) => return self.drill.hover(drawn.placed.hit(super::board::CARD, x, y)),
             Input::Left => return self.drill.hover(None),
             Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
-            // A finger put down where nothing is to press lets the field go, and the keyboard with it.
-            Input::Finger(f) if f.phase == FingerPhase::Down && self.writing.is_some() => {
-                let on = |r: &[f32; 4]| f.x >= r[0] && f.y >= r[1] && f.x < r[2] && f.y < r[3];
-                if !drawn.placed.presses().iter().any(|(_, r)| on(r)) {
-                    self.writing = None;
-                    return Outcome::done();
-                }
-            }
             _ => {}
         }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
