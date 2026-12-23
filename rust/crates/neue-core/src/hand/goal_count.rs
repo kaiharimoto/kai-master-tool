@@ -3,8 +3,10 @@
 //!
 //! Parity lane: `goal-count`.
 
+use crate::ai::distinct;
 use crate::deck::deck_groups::DeckGroups;
 use crate::hand::hand_goal::{Ask, HandGoal};
+use crate::hand::name_list::{self, LongName};
 use crate::kotlin;
 use crate::model::card::CardId;
 use crate::world::goals;
@@ -178,7 +180,7 @@ fn named(text: &str, over: Over) -> Result<Vec<CardId>, String> {
     let Over { main, groups, name, .. } = over;
     let t = kotlin::trim(text);
     if let Some(list) = inside(t, "any") {
-        return each_of(list, over);
+        return name_list::read(list, &long_names(over), |w| named(w.trim_matches('"'), over));
     }
     if let Some(target) = inside(t, "reach") {
         let find = over.searchers.ok_or("reach(\u{2026}) needs the cards' text, which is not read here.")?;
@@ -208,85 +210,16 @@ fn named(text: &str, over: Over) -> Result<Vec<CardId>, String> {
 /// The cards of the passcode `t`, by whichever artwork the deck holds; none when it is no passcode of the Main Deck.
 fn by_passcode(t: &str, over: Over) -> Option<Vec<CardId>> {
     let code = t.bytes().all(|b| b.is_ascii_digit()).then(|| t.parse().ok())?.map(CardId)?;
+    if !over.main.contains(&code) {
+        return None;
+    }
     let own = (over.name)(code);
-    let same = |c: CardId| c == code || own.as_ref().is_some_and(|n| (over.name)(c).as_ref() == Some(n));
-    let cards = picked(over.main, same);
-    (!cards.is_empty()).then_some(cards)
+    Some(picked(over.main, |c| c == code || own.is_some() && (over.name)(c) == own))
 }
 
-/// The names between the commas of `any(…)`. A name may hold commas of its own, so the pieces are joined into the
-/// deck's names, the longest first, in a way that uses every piece; a name in quotes is never joined to its neighbours.
-///
-/// # Errors
-///
-/// No way of reading the list uses every piece: the first piece that names nothing, in [`named`]'s words.
-fn each_of(list: &str, over: Over) -> Result<Vec<CardId>, String> {
-    let pieces: Vec<&str> =
-        kotlin::split(list, ',').map(kotlin::trim).filter(|p| !p.trim_matches('"').is_empty()).collect();
-    let long = names_with_commas(over);
-    // Each way on from a piece: how many pieces it takes, and its cards. The longest first.
-    let ways: Vec<Vec<(usize, Vec<CardId>)>> = (0..pieces.len())
-        .map(|i| {
-            let joined =
-                long.iter().filter(|n| written(&pieces[i..], &n.parts)).map(|n| (n.parts.len(), n.cards.clone()));
-            joined.chain(named(pieces[i].trim_matches('"'), over).ok().map(|cards| (1, cards))).collect()
-        })
-        .collect();
-    // From the last piece back: whether what is left from here can be read to its end.
-    let mut reads = vec![false; pieces.len() + 1];
-    reads[pieces.len()] = true;
-    for i in (0..pieces.len()).rev() {
-        reads[i] = ways[i].iter().any(|(n, _)| reads[i + n]);
-    }
-    let whole = reads[0];
-    let mut all = Vec::new();
-    let mut i = 0;
-    while i < pieces.len() {
-        match ways[i].iter().find(|(n, _)| !whole || reads[i + n]) {
-            Some((n, cards)) => {
-                all.extend(cards);
-                i += n;
-            }
-            None => return named(pieces[i].trim_matches('"'), over),
-        }
-    }
-    Ok(all)
-}
-
-/// A name of the deck with a comma in it: what is between its commas, and its cards.
-struct LongName {
-    parts: Vec<String>,
-    cards: Vec<CardId>,
-}
-
-/// The groups' and the Main Deck's names that hold a comma, the one with the most first.
-fn names_with_commas(over: Over) -> Vec<LongName> {
-    let groups = over.groups.groups.iter().map(|g| g.name.clone());
-    let mut names: Vec<String> = Vec::new();
-    for name in groups.chain(over.main.iter().filter_map(|c| (over.name)(*c))) {
-        if name.contains(',') && !names.contains(&name) {
-            names.push(name);
-        }
-    }
-    let read = |name: String| {
-        let cards = named(&name, over).ok()?;
-        Some(LongName { parts: kotlin::split(&name, ',').map(|p| kotlin::trim(p).to_string()).collect(), cards })
-    };
-    let mut long: Vec<LongName> = names.into_iter().filter_map(read).collect();
-    long.sort_by_key(|n| std::cmp::Reverse(n.parts.len()));
-    long
-}
-
-/// Whether `pieces` begin with a name's parts, the whole of it in quotes or none of it.
-fn written(pieces: &[&str], parts: &[String]) -> bool {
-    let Some(pieces) = pieces.get(..parts.len()) else { return false };
-    let last = parts.len() - 1;
-    let same = |quoted: bool| {
-        pieces.iter().zip(parts).enumerate().all(|(i, (piece, part))| {
-            let open = if quoted && i == 0 { piece.strip_prefix('"') } else { Some(*piece) };
-            let bare = open.and_then(|p| if quoted && i == last { p.strip_suffix('"') } else { Some(p) });
-            bare.is_some_and(|p| kotlin::equals_ignore_case(kotlin::trim(p), part))
-        })
-    };
-    same(false) || same(true)
+/// The groups and the Main Deck's cards whose names a list would cut at their commas.
+fn long_names(over: Over) -> Vec<LongName<CardId>> {
+    let mut names: Vec<String> = over.groups.groups.iter().map(|g| g.name.clone()).collect();
+    names.extend(over.main.iter().filter_map(|c| (over.name)(*c)));
+    distinct(names).iter().filter_map(|n| LongName::of(n, || named(n, over).unwrap_or_default())).collect()
 }

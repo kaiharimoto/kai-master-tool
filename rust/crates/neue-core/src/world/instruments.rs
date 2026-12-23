@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 
 use crate::ai::{distinct, distinct_by, double_to_int, double_to_long, first_max, first_min, take, units};
 use crate::duel::text::name_score;
+use crate::hand::name_list::{self, LongName};
 use crate::json::{Element, Object};
 use crate::kotlin;
 use crate::kotlin::regex::Regex;
@@ -211,6 +212,11 @@ pub(crate) fn any_of(word: &str) -> Option<String> {
     ANY.find(word).map(|m| m.group(1).to_string())
 }
 
+/// A piece of a list as [`split_list`] leaves it, with no quotes.
+pub(crate) fn unquoted(piece: &str) -> String {
+    kotlin::trim(&piece.replace('"', "")).to_string()
+}
+
 impl<'h> DeckRead<'h> {
     fn new(
         entry: DeckEntry,
@@ -267,8 +273,7 @@ impl<'h> DeckRead<'h> {
         static REACH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^reach\s*\((.*)\)$", true));
         let w = kotlin::trim(word);
         let each = |inner: &str| -> Result<Vec<String>, String> {
-            let all = split_list(inner).iter().map(|x| self.members(x)).collect::<Result<Vec<_>, _>>()?;
-            Ok(distinct(all.into_iter().flatten()))
+            Ok(distinct(name_list::read(inner, &self.long_names(), |x| self.members(&unquoted(x)))?))
         };
         if let Some(inner) = any_of(w) {
             return each(&inner);
@@ -284,11 +289,21 @@ impl<'h> DeckRead<'h> {
         if let Some(name) = self.canonical(w) {
             return Ok(vec![name]);
         }
+        // Where commas want quotes too, comparison signs are not the only thing that does.
+        let only = if self.long_names().is_empty() { "a name only when it" } else { "a name that" };
         Err(format!(
-            "\u{201c}{w}\u{201d} is neither a group ({}) nor a card{}. Quote a name only when it holds a comparison sign; any(a, b)>=1 is one of several",
+            "\u{201c}{w}\u{201d} is neither a group ({}) nor a card{}. Quote {only} holds a comparison sign; any(a, b)>=1 is one of several",
             group_names(&self.groups, "this deck has none"),
             meant(self.suggest(w))
         ))
+    }
+
+    /// The deck's groups and cards whose names a list would cut at their commas.
+    fn long_names(&self) -> Vec<LongName<String>> {
+        let groups = self.groups.iter().filter_map(|(g, members)| LongName::of(g, || members.0.clone()));
+        let apart = |n: &&String| group_named(&self.groups, n).is_none();
+        let cards = self.all_names.iter().filter(apart).filter_map(|n| LongName::of(n, || vec![n.clone()]));
+        groups.chain(cards).collect()
     }
 
     /// `searchersOf(targets)`: the deck's cards whose text searches one of them from the Deck.

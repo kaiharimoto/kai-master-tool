@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 use crate::ai::text::chat_chart::Type;
 use crate::ai::{distinct, distinct_by, double_to_int, first_max, take};
 use crate::deck::deck_validator::copy_limit;
+use crate::hand::name_list::{self, LongName};
 use crate::json::{Element, Object};
 use crate::kotlin;
 use crate::kotlin::random::Random;
@@ -20,7 +21,7 @@ use super::goals::{self, Goal, NO_MAX};
 use super::hand_math::{Bound, HandCounter, MAX_SETS, RoleOdds, TooBig, hall, meets};
 use super::instruments::{
     Answer, DeckRead, any_of, cards_text, conditions_of, counted, deck_for, group_named, group_names, int, long, meant,
-    pct, points, split_list,
+    pct, points, unquoted,
 };
 use super::study::{Drawn, Study, Tabled, nums, obj, owned, pc, real, said, slug, strs, whole};
 use super::world::BoardKind;
@@ -748,17 +749,20 @@ fn asked(args: &Object) -> Result<Asked, String> {
 /// A goal's odds over the roles, going first and second.
 fn role_odds(names: &[String], g: &Goal) -> Result<[RoleOdds; 2], String> {
     let words = g.words();
-    let role = |p: &String| {
+    let role = |p: &str| {
         names
             .iter()
             .position(|n| kotlin::equals_ignore_case(n, kotlin::trim(p)))
             .ok_or_else(|| format!("\u{201c}{p}\u{201d} is not a role \u{2014} the roles are {}", names.join(", ")))
     };
+    let long: Vec<LongName<usize>> =
+        names.iter().enumerate().filter_map(|(i, n)| LongName::of(n, || vec![i])).collect();
     let sets = words
         .iter()
         .map(|w| {
-            let parts = any_of(kotlin::trim(w)).map_or_else(|| vec![(*w).to_string()], |i| split_list(&i));
-            parts.iter().map(role).collect::<Result<Vec<_>, _>>().map(distinct)
+            let one = |p: &str| role(&unquoted(p)).map(|i| vec![i]);
+            any_of(kotlin::trim(w))
+                .map_or_else(|| role(w).map(|i| vec![i]), |list| name_list::read(&list, &long, one).map(distinct))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let low: Vec<String> = words.iter().map(|w| kotlin::lowercase(w)).collect();

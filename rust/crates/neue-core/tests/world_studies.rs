@@ -742,3 +742,52 @@ fn a_fork_is_a_table_of_its_own_and_says_where_it_came_from() {
     let e = api(&none).call("duelNew", &args(r#"{"fork":true}"#));
     assert!(matches!(&e, Err(Unanswered::Said(why)) if why.contains("no duel in play")), "{e:?}");
 }
+
+// ---- Names that hold commas (`docs/improve/names-with-commas.md`), which Kotlin's instruments read only in quotes. ----
+
+fn with_commas() -> Desk {
+    let monster = |n, name| card(n, name, "Effect Monster", "effect", "");
+    Desk {
+        cards: vec![
+            monster(1, "Lamp, Keeper of Tin"),
+            monster(2, "Kettle"),
+            monster(3, "Fern"),
+            monster(4, "Moss"),
+            monster(5, "Fern, Moss"),
+            monster(6, "Filler"),
+        ],
+        decks: vec![entry("d1", "Commas", copies(&[(1, 2), (2, 3), (3, 1), (4, 1), (5, 3), (6, 30)]), Vec::new())],
+        groups: groups(&[("Bricks, mostly", &[2])]),
+        games: Vec::new(),
+        live: None,
+    }
+}
+
+fn one_condition(condition: &str) -> String {
+    format!(r#"{{"conditions":["{}"],"trials":0}}"#, condition.replace('"', "\\\""))
+}
+
+#[test]
+fn the_instruments_read_a_name_with_a_comma_in_a_list() {
+    let asked = |condition: &str| exact_first(&run("openings", &one_condition(condition), &with_commas()), 0);
+    close(asked("any(Lamp, Keeper of Tin, Kettle)>=1"), at_least_one(40, 5), 1e-12);
+    close(asked("any(\"Lamp, Keeper of Tin\", Kettle)>=1"), at_least_one(40, 5), 1e-12);
+    close(asked("any(Bricks, mostly, Lamp, Keeper of Tin)>=1"), at_least_one(40, 5), 1e-12);
+    close(asked("any(\"Fern\", \"Moss\")>=1"), at_least_one(40, 2), 1e-12);
+    close(asked("any(\"Fern, Moss\")>=1"), at_least_one(40, 3), 1e-12);
+    let why = |condition: &str| refused("openings", &one_condition(condition), &with_commas());
+    assert_eq!(why("any(Fern, Moss)>=1"), "\u{201c}Fern, Moss\u{201d} can be read two ways. Put each name in quotes.");
+    let lost = why("any(Lamp, Keeper of Tin, Zebra)>=1");
+    assert!(lost.starts_with("\u{201c}Zebra\u{201d} is neither"), "{lost}");
+    assert!(lost.ends_with("Put a name that holds a comma in quotes.") && !lost.contains("only"), "{lost}");
+}
+
+#[test]
+fn a_role_with_a_comma_is_one_role() {
+    let ask = |goal: &str| {
+        let goal = goal.replace('"', "\\\"");
+        let ask = format!(r#"{{"roles":{{"Lamps, lit":[3,6],"Bells":[3,6]}},"size":40,"goal":"{goal}"}}"#);
+        run("optimize", &ask, &with_commas()).lines
+    };
+    assert_eq!(ask("any(Lamps, lit, Bells)>=1")[1..], ask("any(\"Lamps, lit\", Bells)>=1")[1..]);
+}

@@ -1,24 +1,32 @@
 # A card whose name holds a comma can be asked about (entry 19)
 
-**Now.** `any(…)` in a hand's condition is cut at every comma. A deck with a card named "Lamp, Keeper of Tin" (a made-up
-name) refuses `any(Lamp, Keeper of Tin, Bell)>=1`, quoted or not: "“Lamp” is neither a group … nor a card". Alone,
-`Lamp, Keeper of Tin>=1` works. A passcode is never read. So the question is worked out outside the app, unchecked.
+All names here are made up.
 
-**What will happen.** `any(…)` in `hand::goal_count` is read against the deck:
-- The pieces between commas are joined into the names the deck really has, the longest first, so that every piece is
-  used. If no reading uses them all, it is refused as now, and the refusal names the piece that failed.
-- Quotes keep a name whole and apart from its neighbours: `any("A", "B, C")` is never read as `A, B` and `C`.
-  A quoted text the deck does not have is still cut at its commas, as now.
-- A word of digits that is no name is a passcode, and counts the card's every artwork in the Main Deck.
+**Before.** `any(…)` in a hand's condition was cut at every comma, quoted or not.
+- With a card named "Lamp, Keeper of Tin", `any(Lamp, Keeper of Tin, Bell)>=1` was refused: "“Keeper of Tin” is neither a group … nor a card".
+- Worse, a wrong number with no warning: a deck of 40 with three each of "Fern, Moss", "Fern" and "Moss" answered 57.7% for `any("Fern, Moss")>=1`.
+  The answer is 33.8% (the critic's probe, `probe_hand_odds.rs` on `improve/a-critic`).
+- The World's instruments kept a quoted name whole, but refused the same name without quotes.
 
-**Touches.** `rust/crates/neue-core/src/hand/goal_count.rs`: Shootout's, Siding's and Prep's questions, and `hand_odds` when
-its answer is ported (R6.7c). Whether the World's instruments, which read lists by a splitter of their own, follow is the
-next commit's question.
+**After.** One reader, `hand/name_list.rs`, for the questions kept with a deck, the instruments and `optimize`'s roles:
+- **In quotes is one name**, never cut. One the deck does not have is refused.
+- **Without quotes**, the pieces between commas are joined into the names the deck has, so that every piece is used.
+- **Two such readings that count different cards are refused**: "“Fern, Moss” can be read two ways. Put each name in quotes."
+- A refusal of a list says to put a name with a comma in quotes, if the deck has such a name and the piece had none.
+- A list may stand in a list, and quotes and brackets inside a name are the name's.
+- A word of digits that is no name is a passcode, and counts every artwork of its card. In a deck's questions only: the
+  instruments' conditions still take names alone.
 
-**Proof.** Tests that fail without it: the name first, last, alone, twice, quoted; two readings where only
-one uses every piece; a name that is also the start of a longer one; a passcode and its other artwork; and counts equal to
-the same question asked through a group. Every existing case of the lane `goal-count` must answer as before.
+**What kai sees.** Siding and Prep count a deck's questions the same way. One that was refused for its comma now shows its
+number, and one that can be read two ways shows none, where it showed a number that might be wrong.
 
-**Lanes that move.** None of the present cases of `goal-count`. A case with a comma or a passcode would differ from Kotlin on purpose.
+**How long it takes.** The reader walks the pieces once forward and once back. 200 pieces with 2^100 readings are answered at once.
 
-**What it does not do.** Suggest a name for a misspelt one, or read `any` inside `any`.
+**Proof.** `neue-core/tests/hand_names.rs` (12 tests) and two in `world_studies.rs`. Every expected count is worked out by another formula.
+
+**Lanes that move.** None: every written case answers as before. A new case with a comma, a list in a list or a passcode
+would differ from Kotlin on purpose, in `goal-count` and in the lanes of the World's instruments. One wrong port of `goal-count`
+("quotes inside any() kept") moved to the line as it now reads.
+
+**What it does not do.** Read curly quotes, suggest a name for a misspelt one, or join a name of the card pool that the deck
+does not hold: the instruments take those in quotes.

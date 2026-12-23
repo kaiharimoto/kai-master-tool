@@ -595,8 +595,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goal-count",
         file: COUNT,
-        from: ".trim_matches('\"')).filter(|w| !w.is_empty())",
-        to: ").filter(|w| !w.is_empty())",
+        from: "named(w.trim_matches('\"'), over)",
+        to: "named(&format!(\"\\\"{w}\\\"\"), over)",
         what: "quotes inside any() kept",
     },
     Mutant {
