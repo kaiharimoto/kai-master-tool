@@ -179,6 +179,8 @@ These need odd input, or are only words.
 | B98 | A guide that says a card has thousands of millions of copies runs the app out of memory when its book is laid out without the deck beside it: the facts deal every copy. No build writes such a number. | `ai/report/book/GuideFacts.kt:101`; `ai/report/book/BookFlow.kt:1711` | Open in Kotlin. Rust deals them only where the guide asks for a figure |
 | B100 | A stored Lounge passcode whose hash part is empty lets every passcode in, and a hash written with signs or with another script's digits is read as if it were right. The app never writes one so: the file would have to be damaged or changed on this computer. | `duel/lounge/LoungeAuth.kt:22-33`, `:65-70` | Open in both |
 | B101 | Moving a row in an empty list of who decides stops with an error. No button can ask for it today. | `ai/swarm/StartOrders.kt:27` | Open in Kotlin. Rust gives the list back as it is |
+| B154 | The Shortcut window asks what the seat that chooses may see, whoever is at the screen, so at a table two people share it can name the other's hidden cards; and a card's name typed there finds it among face-down ones. | `app/table/…/neue/duel/ShortcutWindow.kt:165-170`; `app/table/…/neue/duel/DuelShortcuts.kt` (`typedAnswer`) | Open in Kotlin. Rust names what the eyes at the screen see (R7.3d, not merged yet) |
+| B155 | In Test scores, an answer that counts a card in the thousands of millions stops the scoring of a decklist with an error. | `ai/eval/Eval.kt:134` | Open in Kotlin. Rust passes the line over |
 
 ## In tests, CI and tools
 
@@ -211,3 +213,4 @@ These need odd input, or are only words.
 | CI could not run one share of the wrong ports: it read a style sheet as Rust. It was fixed on 22 December and undone by the next merge, a few minutes later. | `xtask/src/mutants.rs` | R7.2b, with a test |
 | On Windows the Rust preview had no clipboard, so nothing could be copied or pasted there (B87). | `neue-app/src/system.rs` | R7.2b, once kai allowed BSL-1.0 |
 | The Android preview did not build in CI on `3e78b3dd`: a lint only its own job runs. The lead's gate now runs it before a merge. | `neue-android/src/asks.rs` | 22 December |
+| A deck profile's slides told a deck with more than one copy of a card in the order it was played in, not in its groups' order. | `present/EditorialSlides.kt`, `present/GuideProfile.kt` | Pull request 25, taken into the rewrite on 23 December |
