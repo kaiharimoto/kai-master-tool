@@ -1029,6 +1029,12 @@ fn the_ring_breathes_while_ai_waits_on_the_person_and_somebody_is_there() {
     world(&mut w, |x, app| {
         x.run(app, None, Some("print(1)"), Some("py"), 5, AI).expect_err("it is off");
     });
+    // What it says is said for a while by the wall's clock, which stands still from here.
+    world(&mut w, |x, _| {
+        CLOCK.set(x.now());
+        x.clock = || CLOCK.get();
+        x.desk.clock = x.clock;
+    });
     w.settled();
     assert!(!w.hands.page.targets("world:ring").is_empty(), "it waits for Python to be allowed");
     // A frame of it is all that is drawn, several a second, and none once nobody has touched anything for a while.
@@ -1672,4 +1678,69 @@ fn a_phone_s_back_puts_away_one_thing_at_a_time_and_its_dock_is_swiped_both_ways
     world(&mut w, |x, _| x.desk.phone_switcher = true);
     act(&mut w, DeskAction::WorldLauncher);
     assert_eq!(over(&mut w), (true, false));
+}
+
+#[test]
+fn what_is_carried_moves_alone_and_goes_back_or_lands_where_it_is_let_go() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Editor]);
+    std::thread::sleep(Duration::from_millis(2));
+    open(&mut w, &[BuiltInApp::Files]);
+    let places = |w: &Window| (w.at("world:title:files"), w.at("world:title:editor"), w.at("world:icon:library"));
+    let was = places(&w);
+    hold(&mut w, was.0, (was.0.0 + 90.0, was.0.1 + 40.0));
+    let now = places(&w);
+    let by = (now.0.0 - was.0.0, now.0.1 - was.0.1);
+    assert_eq!((by, now.1, now.2), ((90.0, 40.0), was.1, was.2));
+    w.hands.dispatch(Input::Released(was.0.0 + 90.0, was.0.1 + 40.0, Button::Primary));
+    assert_eq!(places(&w).0, now.0, "it lands where it was seen");
+    w.hands.clock += 1_000;
+    // An icon too, and then nothing is left of the last carry.
+    let icon = was.2;
+    hold(&mut w, icon, (icon.0 + 300.0, icon.1 - 90.0));
+    let now = places(&w);
+    assert_eq!((now.2.0 - icon.0, now.2.1 - icon.1, now.1), (300.0, -90.0, was.1));
+    w.hands.dispatch(Input::Released(icon.0 + 300.0, icon.1 - 90.0, Button::Primary));
+    w.hands.clock += 1_000;
+    let bar = w.at("world:title:files");
+    hold(&mut w, bar, (bar.0 + 90.0, bar.1));
+    assert_eq!(w.at("world:title:files").0 - bar.0, 90.0);
+}
+
+#[test]
+fn the_mouse_does_not_move_what_a_finger_has() {
+    let mut w = over(Form::Tablet, (2560, 1600), 2.0);
+    open(&mut w, &[BuiltInApp::Files]);
+    let bar = w.at("world:title:files");
+    w.hands.finger(0, FingerPhase::Down, bar);
+    w.hands.finger(0, FingerPhase::Moved, (bar.0 + 200.0, bar.1 + 100.0));
+    let carried = w.at("world:title:files");
+    assert!(carried.0 > bar.0 + 100.0);
+    w.hands.dispatch(Input::Moved(300.0, 900.0));
+    assert_eq!(w.at("world:title:files"), carried);
+    w.hands.finger(0, FingerPhase::Moved, (bar.0 + 220.0, bar.1 + 100.0));
+    assert_eq!(w.at("world:title:files").0 - carried.0, 20.0, "it is still in the first hand");
+    w.hands.finger(0, FingerPhase::Up, (bar.0 + 220.0, bar.1 + 100.0));
+}
+
+#[test]
+fn a_row_follows_the_finger_that_swipes_it_and_no_other_does() {
+    let mut w = phone();
+    for app in [BuiltInApp::Files, BuiltInApp::Editor] {
+        std::thread::sleep(Duration::from_millis(2));
+        open(&mut w, &[app]);
+    }
+    w.tap("world:dock:switch");
+    let right = |w: &Window, name: &str| {
+        w.hands.page.readings().into_iter().find(|r| r.value == name).expect("its row").exact[2]
+    };
+    let (editor, files) = (right(&w, "Editor"), right(&w, "Files"));
+    let at = w.at("world:row:editor");
+    w.hands.finger(0, FingerPhase::Down, at);
+    for by in [40.0, 80.0, 120.0] {
+        w.hands.finger(0, FingerPhase::Moved, (at.0 - by, at.1));
+    }
+    assert!(right(&w, "Editor") < editor - 60.0 && (right(&w, "Files") - files).abs() < 0.01);
+    w.hands.finger(0, FingerPhase::Up, (at.0 - 120.0, at.1));
+    assert!((right(&w, "Editor") - editor).abs() < 0.01, "not far enough: it goes back");
 }
