@@ -300,6 +300,8 @@ fn it_throws_its_own_dice_and_goes_first_when_it_wins() {
         played_out(&mut t, 2);
         let thrown = made(&t, 0).into_iter().find(|(seat, by)| *seat == Some(1) && by.by == Provenance::AI);
         assert_eq!(thrown.expect("its throw").1.engine, None, "the dice are no search's");
+        let ours = made(&t, 0).into_iter().filter(|(seat, by)| *seat == Some(0) && by.by == Provenance::AI).count();
+        assert_eq!(ours, 0, "nor is a move of the person's Ai's");
     }
     assert!(firsts.contains(&0) && firsts.contains(&1), "both ways are tried: {firsts:?}");
 }
@@ -490,4 +492,191 @@ fn it_waits_for_a_shortcut_of_the_persons_to_be_done() {
         t.key("escape");
     }
     until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+}
+
+/// What it leaves of the person's: whose the next move is, and where that move is to go in the log.
+#[test]
+fn it_puts_back_what_it_borrowed() {
+    let mut t = seated(7);
+    slowly(&mut t);
+    end(&mut t);
+    t.duels(|d, _| d.insert_after = Some(3));
+    until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+    assert_eq!(t.duel().insert_after, Some(3), "the person's place in the log is the person's");
+    t.duels(|d, _| d.insert_after = None);
+    let from = t.entries();
+    t.played("lp -100");
+    let (_, by) = made(&t, from).remove(0);
+    assert_eq!((by.by.as_str(), by.engine.as_deref()), (Provenance::PERSON, None));
+    assert_eq!(by.ai_seat, Some(1), "with Ai's seat still held");
+}
+
+/// The seat it takes is the one it is given, and with Everything known it says so of every move.
+#[test]
+fn it_plays_the_first_seat_too_and_with_every_card_open() {
+    let mut t = bench::desk(7);
+    settled(&mut t, true);
+    t.window.hands.app.update_settings(|s| {
+        s.duel.ai_seat = 0;
+        s.duel.ai_knowledge = "full".into();
+    });
+    let from = t.entries();
+    t.duels(|_, _| ());
+    until(&mut t, "its turn's end", |t| t.state().turn == 2 && idle(t));
+    let moves = made(&t, from);
+    let its: Vec<_> = moves.iter().filter(|(_, by)| by.by == Provenance::AI).collect();
+    assert!(its.len() > 1, "{moves:?}");
+    assert!(its.iter().all(|(seat, by)| *seat == Some(0)
+        && by.ai_seat == Some(0)
+        && by.ai_knows.as_deref() == Some("full")
+        && by.engine.as_deref() == Some("search-v0")));
+}
+
+/// What it may know changes what it does, on one deal or another.
+#[test]
+fn what_it_knows_is_what_it_plays_by() {
+    let played = |seed: i64, knows: &str| {
+        let mut t = bench::desk(seed);
+        settled(&mut t, true);
+        t.window.hands.app.update_settings(|s| s.duel.ai_knowledge = knows.into());
+        let from = t.entries();
+        end(&mut t);
+        until(&mut t, "a rest", |t| idle(t) && t.entries() > from);
+        let game = t.duel().game.as_ref().expect("a duel");
+        game.entries[from..].iter().map(|e| e.action.clone()).collect::<Vec<_>>()
+    };
+    let differs = (1..9).filter(|seed| played(*seed, "self") != played(*seed, "full")).count();
+    assert!(differs > 0, "with every card open it finds what it could not see");
+}
+
+/// Its moves are made at the pace the person chose, so each can be seen.
+#[test]
+fn it_waits_between_its_moves() {
+    let took = |pace: i32| {
+        let mut t = seated(7);
+        t.window.hands.app.update_settings(|s| s.duel.ai_pace = pace);
+        let from = t.entries();
+        let begun = std::time::Instant::now();
+        end(&mut t);
+        until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+        let game = t.duel().game.as_ref().expect("a duel");
+        let groups: std::collections::BTreeSet<i32> =
+            game.entries[from..].iter().filter(|e| e.fx.is_some()).map(|e| e.group).collect();
+        (begun.elapsed().as_millis(), u128::try_from(groups.len()).expect("a few"))
+    };
+    // The quicker of two: a machine busy during one of them says nothing of the search's own time.
+    let quick = took(0).0.min(took(0).0);
+    let (slow, moves) = took(400);
+    assert!(moves > 0 && slow >= quick / 2 + moves * 400, "{moves} moves in {slow} ms, {quick} at once");
+}
+
+/// A duel that is over waits on nobody.
+#[test]
+fn it_makes_nothing_of_a_duel_that_has_ended() {
+    let mut t = bench::desk(7);
+    settled(&mut t, false);
+    end(&mut t);
+    t.played("concede");
+    settled(&mut t, true);
+    let was = t.log();
+    t.duels(|_, _| ());
+    assert!(idle(&t));
+    t.pass(1_000);
+    assert_eq!(t.log(), was);
+}
+
+/// The dialog as it is set: what is chosen in medium, the rest quiet, and what each choice means under it.
+#[test]
+fn the_dialog_says_what_is_chosen_and_what_it_means() {
+    let mut t = bench::desk(7);
+    settled(&mut t, false);
+    t.window.hands.app.update_settings(|s| s.duel.ai_strength = "strong".into());
+    t.click("duel:bar:table");
+    t.choose("Ai and combos\u{2026}");
+    assert!(t.window.mentions("Strong: 25,000 engine moves over 16 guesses at your hand"), "{:?}", t.window.said());
+    let names = common::table::NAMES;
+    t.window.is_set(&[
+        ("tm", names[1]),
+        ("tq", names[0]),
+        ("tm", "Search"),
+        ("tq", "Ai"),
+        ("tm", "Play this turn, Search"),
+    ]);
+    let each = [
+        (
+            "knows",
+            ["Its seat's eyes", "Auto", "Everything"],
+            ["the honest opponent.", "with its reason.", "not for a fair duel."],
+        ),
+        ("strength", ["Fast", "Strong", "Max"], ["for casual play.", "it plays its best.", "costs the most."]),
+    ];
+    for (name, words, means) in each {
+        for i in 0..3 {
+            t.click(&format!("duel:ai:{name}:{i}"));
+            for k in 0..3 {
+                t.window.is_set(&[(if k == i { "tm" } else { "tq" }, words[k])]);
+                assert_eq!(t.window.said().iter().any(|w| w.ends_with(means[k])), k == i, "{name} {i} {k}");
+            }
+        }
+    }
+    for (i, (ms, words)) in [(0, "At once"), (250, "Quick"), (450, "Watchable"), (900, "Slow")].into_iter().enumerate()
+    {
+        t.click(&format!("duel:ai:pace:{i}"));
+        assert_eq!(t.window.hands.app.settings().duel.ai_pace, ms);
+        t.window.is_set(&[("tm", words)]);
+    }
+    for (name, field) in
+        [("duel:ai:itself:", "Takes its seat's turns by itself"), ("duel:combo:draw:", "Draw for each turn's player")]
+    {
+        let captions = |t: &Table| {
+            let presses = t.window.hands.page.presses();
+            ["on", "off"].map(|way| {
+                let (press, _) = presses.iter().find(|(p, _)| p.name == format!("{name}{way}")).expect("there");
+                assert_eq!(press.label.as_deref(), Some(field));
+                press.caption.clone()
+            })
+        };
+        for _ in 0..2 {
+            let duel = &t.window.hands.app.settings().duel;
+            let on = if name.starts_with("duel:ai:") { duel.ai_plays } else { duel.auto_draw };
+            let words = if on { [None, Some("Turn off")] } else { [Some("Turn on"), None] };
+            assert_eq!(captions(&t).each_ref().map(Option::as_deref), words, "{field}");
+            t.click(&format!("{name}{}", if on { "off" } else { "on" }));
+        }
+    }
+    t.click("duel:combo:draw:off");
+    assert!(t.window.mentions("Each turn starts in the Draw Phase with nothing drawn"), "{:?}", t.window.said());
+    t.click("duel:combo:draw:on");
+    assert!(t.window.mentions("pauses the draw until Ai has answered."));
+    t.click("duel:ai:player:0");
+    t.window.is_set(&[("tm", "Play this turn, Ai")]);
+    // One player's table has no other seat to give away.
+    t.key("escape");
+    let mut header = t.duel().game.as_ref().expect("a duel").header.clone();
+    (header.id, header.solo) = ("alone".into(), true);
+    t.duels(|d, app| d.start(app, &header));
+    t.click("duel:bar:table");
+    t.choose("Ai and combos\u{2026}");
+    for gone in ["Plays", "Player", "Takes its seat's turns by itself"] {
+        assert!(!t.window.says(gone), "{gone}");
+    }
+    assert!(t.window.says("Knows") && t.window.says("Strength") && t.window.says("Pace"));
+}
+
+/// Kept words nobody knows read as Kotlin reads them: the last of what it may know, and Strong.
+#[test]
+fn a_setting_of_another_version_is_said_as_kotlin_says_it() {
+    let mut t = bench::desk(7);
+    settled(&mut t, false);
+    t.window.hands.app.update_settings(|s| {
+        s.duel.ai_knowledge = "odd".into();
+        s.duel.ai_strength = "odd".into();
+    });
+    t.click("duel:bar:table");
+    t.choose("Ai and combos\u{2026}");
+    assert!(
+        t.window.mentions("not for a fair duel.") && t.window.mentions("it plays its best."),
+        "{:?}",
+        t.window.said()
+    );
 }

@@ -190,6 +190,16 @@ impl Shot {
             "solve-phone" if self.page == "duel" => dialog(&[[0, 611, 1080, 1790]], -1),
             "library" if self.page == "duel" => dialog(&[[656, 282, 1264, 860]], -24),
             "library-phone" if self.page == "duel" => dialog(&[[0, 290, 1080, 2090]], -1),
+            // As [`setup`]: New duel at a table of two devices.
+            "host" if self.page == "duel" => dialog(&[[644, 248, 1276, 880]], -24),
+            "join" if self.page == "duel" => dialog(&[[644, 300, 1276, 830]], -24),
+            "host-phone" if self.page == "duel" => dialog(&[[0, 240, 1080, 2130]], 0),
+            "join-phone" if self.page == "duel" => dialog(&[[0, 270, 1080, 2110]], -1),
+            // It stands from its page's bar down to the tabs, where ours has the window's height; and the combos under it are
+            // R7.3d's.
+            "at-table" | "at-table-dark" if self.page == "duel" => dialog(&[[636, 100, 1284, 1000]], -24),
+            "at-table-phone" if self.page == "duel" => dialog(&[[0, 200, 1080, 2200]], -148),
+            "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // With Ai on, its badge in the bar moves what stands beside it (R7.8).
             "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {

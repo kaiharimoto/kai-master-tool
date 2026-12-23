@@ -93,5 +93,15 @@
   {"name": "guest-dark", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=guest", "--theme=ink"]},
   {"name": "guest-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=guest", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "search", "args": ["--page=duel", "--duel=two", "--duel-search=true"]},
-  {"name": "search-phone", "args": ["--page=duel", "--duel=two", "--duel-search=true", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+  {"name": "search-phone", "args": ["--page=duel", "--duel=two", "--duel-search=true", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "host", "args": ["--page=duel", "--duel=two", "--duel-net=host"]},
+  {"name": "host-phone", "args": ["--page=duel", "--duel=two", "--duel-net=host", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "join", "args": ["--page=duel", "--duel=two", "--duel-net=join"]},
+  {"name": "join-phone", "args": ["--page=duel", "--duel=two", "--duel-net=join", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "waits", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=waits"]},
+  {"name": "asked-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=asked", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "at-table", "args": ["--page=duel", "--duel=two", "--duel-ai=search"]},
+  {"name": "at-table-phone", "args": ["--page=duel", "--duel=two", "--duel-ai=search", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "lessons", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-replay=true", "--duel-review=teach", "--mouse=left@0.909,0.067"]},
+  {"name": "at-table-dark", "args": ["--page=duel", "--duel=two", "--duel-ai=search", "--theme=ink"]}
 ]

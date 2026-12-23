@@ -12,7 +12,7 @@ use neue_core::duel::dice::throw::DiceThrow;
 use neue_core::duel::dice::toss::Toss;
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::net::{duel_host, duel_mirror};
-use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
+use neue_core::duel::state::{DuelState, PileKind, ResponseWindow, ZoneKind};
 use neue_core::duel::text::notation;
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::{self, DuelVerb};
@@ -239,8 +239,8 @@ impl Shot {
                 play(app, d);
             }
             self.picked(app, d);
-            if self.arg("duel-net").is_some() {
-                guested(app, d);
+            if let Some(how) = self.arg("duel-net") {
+                networked(app, d, how);
             }
         });
         // Drawn before what else is asked for is done, as the studio draws it: the log follows a line or two more, and not all.
@@ -264,7 +264,7 @@ impl Shot {
         }
         self.rolled(framed);
         self.tossed(framed);
-        if self.flag("duel-setup") {
+        if self.flag("duel-setup") || matches!(self.arg("duel-net"), Some("host" | "join")) {
             framed.run(DeskAction::DuelNew);
         }
         if self.arg("open") == Some("duel-ai") {
@@ -272,6 +272,9 @@ impl Shot {
             settle(framed);
             framed.press("duel:combos");
             framed.app.with(|d: &mut Duels, _| d.drawer = None);
+        }
+        if let Some(player) = self.arg("duel-ai") {
+            at_the_table(framed, player);
         }
         if self.arg("duel-replay").is_some() {
             replayed(framed, self.arg("duel-review"));
@@ -538,6 +541,48 @@ fn show_verbs(d: &mut Duels, uid: i32) {
     d.show_verbs(true);
 }
 
+/// `studioNet`: a table of two devices with no network under it.
+fn networked(app: &App, d: &mut Duels, how: &str) {
+    if how == "guest" {
+        return guested(app, d);
+    }
+    d.net.role = Some(if how == "join" { Role::Guest } else { Role::Host });
+    match how {
+        "host" => {
+            d.net.code = Some("K7Q2-M9XA-3FBCP".into());
+            d.net.status = Some("Waiting for someone to join".into());
+        }
+        "join" => d.net.status = Some("Joining\u{2026}".into()),
+        _ => {
+            d.net.peer = Some("Robin".into());
+            d.net.status = Some("Playing Robin over the network".into());
+            let mut game = d.game.clone().expect("a duel");
+            let mut state = (*game.state).clone();
+            let entry = i32::try_from(game.cursor).expect("a few") - 1;
+            state.window = Some(ResponseWindow { opener: 0, responder: 1, entry, what: String::new() });
+            state.proposal = None;
+            game.state = state.into();
+            d.game = Some(game);
+            d.net.asked = (how == "asked").then_some(1);
+        }
+    }
+}
+
+/// `studioAiDialog`: "Ai and combos" with Ai on, its seat played by `player`.
+fn at_the_table(framed: &mut Framed, player: &str) {
+    framed.app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.duel.ai_player = player.into();
+    });
+    framed.press("duel:bar:table");
+    settle(framed);
+    let menu = framed.app.menu.as_ref().expect("the table's menu");
+    let row = menu.rows.iter().find(|row| row.entry.label == "Ai and combos\u{2026}").expect("its row");
+    let name = format!("menu:{}:{}", menu.name, row.key);
+    framed.press(&name);
+    settle(framed);
+}
+
 /// `studioGuest`: the duel as the guest's seat is sent it, its own view and nothing else.
 pub fn guested(app: &App, d: &mut Duels) {
     let g = d.game.clone().expect("a duel");
@@ -664,8 +709,15 @@ fn replayed(framed: &mut Framed, review: Option<&str>) {
     for folder in ["duel/replays", "duel/coach"] {
         root.create_dir(folder).expect("a folder");
     }
-    let game = framed.app.held::<Duels>().and_then(|d| d.game.clone()).expect("a duel");
+    let mut game = framed.app.held::<Duels>().and_then(|d| d.game.clone()).expect("a duel");
     let at = game.cursor / 2;
+    let taught = review == Some("teach");
+    if taught {
+        framed.app.update_settings(|s| s.ai.enabled = true);
+        for seat in &mut game.header.seats {
+            (seat.deck_id, seat.deck_name) = (Some("far".into()), "Tin Harbour".into());
+        }
+    }
     // The first of the two in the studio's picture, so the later by a millisecond: two of one moment stand in the order the
     // disk lists them, which is each machine's own.
     let text = DuelCodec::encode(&game.record("Studio duel", None, None, shot() + 1)).expect("a record");
@@ -678,7 +730,7 @@ fn replayed(framed: &mut Framed, review: Option<&str>) {
         root.write(&format!("duel/coach/{name}.json"), text.as_bytes()).expect("written");
     };
     if review.is_some() {
-        keep("studio", 1_790_000_000_000, &made_up(&game, at));
+        keep("studio", 1_790_000_000_000, &made_up(&game, at, taught));
     }
     let library = review == Some("library");
     if library {
@@ -710,8 +762,9 @@ fn replayed(framed: &mut Framed, review: Option<&str>) {
     }
 }
 
-/// Every decision of `game` judged, one in two of them marked, and the last before `at` a blunder.
-fn made_up(game: &DuelGame, at: usize) -> Vec<String> {
+/// Every decision of `game` judged, one in two of them marked, and the last before `at` a blunder; those of the far seat Ai's
+/// where they are to be `taught`.
+fn made_up(game: &DuelGame, at: usize, taught: bool) -> Vec<String> {
     let marks = [("BLUNDER", 38.6), ("", 1.4), ("MISTAKE", 11.2), ("", 1.4), ("INACCURACY", 6.0), ("", 1.4)];
     let decided = decisions::of(game);
     let last = decided.iter().rposition(|d| d.at < at);
@@ -723,8 +776,10 @@ fn made_up(game: &DuelGame, at: usize) -> Vec<String> {
             let line = r#"["Battle Phase", "Example Knight attacks directly", "End Phase"]"#;
             format!(r#""best": "Battle Phase", "line": {line}, "mark": "{mark}""#)
         };
+        let by = if taught && d.seat == 1 { "ai" } else { "person" };
+        let known = if taught { r#""knows": "self", "turn": 1, "phase": "Main 1", "# } else { "" };
         format!(
-            r#"{{"at": {}, "seat": {}, "by": "person", "played": "End the turn", "drop": {drop}, "worlds": 8, {better}}}"#,
+            r#"{{"at": {}, "seat": {}, "by": "{by}", {known}"played": "End the turn", "drop": {drop}, "worlds": 8, {better}}}"#,
             d.at, d.seat
         )
     });
