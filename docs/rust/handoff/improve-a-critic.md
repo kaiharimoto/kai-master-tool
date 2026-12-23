@@ -86,9 +86,19 @@ unchecked. Which of these met the run of 4 December is not known: its log is on 
 
 **Checks run on my own branch**: the probe and the oracle only.
 
-**R6.8a is mine to review** when session_01Sk61mUDvJu6kHiLFcmrAEa reports: beside Kotlin, mistakes planted, its lanes run. Above all the
-target lock, the envelope stamped by code, header fields of one line, keys that never leave, and the 30-day law. Faults go to its
-builder; the commit that passed goes to reviewer B, who merges, and to the lead. Not begun. For the design of 5, read `hunt/ai`'s newest row on how an estimate in a chapter loses its mark (`059f1e69e`).
+**R6.8a, the operator's logic, read on `115e434e5`** (`rust-work/r68a`, no further). Every file read beside Kotlin but the text of the
+tools' specs. No difference that matters. Here: its 15 lanes, 7,064 cases, none differing; Kotlin wrote the 15 files again, byte for
+byte the same; `coverage`, `stale`, `deps` and `fmt` pass. Of 24 mistakes planted by hand 22 are caught. The two that pass every
+lane are asked of its builder (session_01Sk61mUDvJu6kHiLFcmrAEa) as cases: a stored message whose taint or model holds a line break,
+read by `operator_inbox::words`. Running: 250 random inputs of each kind (70000 to 70249) over every lane, then clippy.
+**Then**: run those two mistakes on its new commit, and hand the hash and the record for `docs/rust/R6.md` to reviewer B and the lead.
+For the bug list, Kotlin's: `SightTree.line` replaces only `\n` in a control's name, so `\r` or U+2028 breaks a line of `desk_tree`.
+Not run: its 239 wrong ports, the whole gate, Android.
+
+**21, round 1, on `01184272`** (Kotlin, the warning while recording): right in design. `tools/improve/seminar_voice.py` is the detector
+written again with sounds of my own: no voice was ever called silent. Hiss that swells slowly, and a microphone that raises its own
+gain over hiss, pass for a voice. Counting a run only once it has ended, and at most 3 s long, mends both: all 13 kinds that have a
+right answer come out right. The clock has to start when the microphone opens. Nobody has compiled the two files of `:neue`.
 
 **Waiting, by the lead's word**: 5, until B403 and B404 are mended in both languages, and then as the refusal that quotes the nearest
 computed line; 17, as above. The builder has 5 built so already, in both languages, not pushed: "percent" comes out into its own
