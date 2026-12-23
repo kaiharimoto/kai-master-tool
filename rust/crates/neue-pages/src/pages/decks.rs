@@ -223,8 +223,8 @@ fn under(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<String> {
 // ---- what is done to a deck ------------------------------------------------------------------------------------------
 
 fn new_deck(app: &mut App) {
-    library::keep_before_another(app);
-    app.builder.new_deck();
+    // Kept or not, what stands on the builder is there to be seen, and the note says which.
+    library::begin_new(app);
     app.go(PageId::Builder, None);
 }
 
