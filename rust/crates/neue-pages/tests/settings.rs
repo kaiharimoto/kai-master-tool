@@ -649,6 +649,8 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
     put("ai/sessions/s1.json", "planted-words");
     put("secrets/key", "planted-key");
     window.keep("d9", "planted-deck", &[0], None);
+    // A clock on the wall that always says 22:55 on the 21st.
+    window.hands.app.zone = |now| 1_797_893_759_000 - now;
     window.hands.app.memory = Some(std::sync::Arc::new(|| "process resident 9 MB".to_string()));
     window.hands.app.update_settings(|settings| {
         let one = |id: &str, model: &str| {
@@ -671,13 +673,15 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
     while diagnostics::working(&window.hands.app).is_some() {
         assert!(std::time::Instant::now() < until, "it never came");
         std::thread::sleep(std::time::Duration::from_millis(2));
-        diagnostics::follow(&mut window.hands.app);
+        let asked = window.hands.app.asked.len();
+        let came = diagnostics::follow(&mut window.hands.app);
+        let over = diagnostics::working(&window.hands.app).is_none();
+        assert_eq!(came, over || window.hands.app.asked.len() > asked, "the window is drawn again for what came");
     }
     assert!(!diagnostics::follow(&mut window.hands.app), "nothing more comes of it");
     let asked = window.asked();
     let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
-    let stamp = name.strip_prefix("neue-diagnostics-").and_then(|name| name.strip_suffix(".zip")).expect("its name");
-    assert_eq!((stamp.len(), stamp.matches('-').count()), ("2026-12-21-1005".len(), 3), "{name}");
+    assert_eq!(name, "neue-diagnostics-2026-12-21-2255.zip");
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
     let mut texts = Vec::new();
     for at in 0..zip.len() {
@@ -691,7 +695,7 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
     let about: Vec<&str> = texts[0].1.lines().collect();
     assert!(about[0].starts_with("Neue (Rust preview) 0.4.0"), "{about:?}");
     assert_eq!(about[1], "Memory: process resident 9 MB");
-    assert!(about[2].starts_with("Written: 20") && about[2].len() == "Written: 2026-12-21 10:05".len(), "{about:?}");
+    assert_eq!(about[2], "Written: 2026-12-21 22:55");
     assert_eq!(about[3], "Ai: openai \u{b7} its default model");
     assert_eq!(about[4], "Connection 1: openai \u{b7} model-a");
     assert_eq!(about[5], "Connection 2: openai \u{b7} its default model (in use)");
@@ -701,6 +705,17 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
     assert!(texts[1].1.contains("the art library \u{b7} <data>/art/1.jpg"), "{texts:?}");
     let all: String = texts.iter().map(|(_, text)| text.as_str()).collect();
     assert!(!all.contains("planted") && !all.contains(&folder.describe()), "{all}");
+}
+
+/// A made-up scene keeps nothing, and says so rather than doing nothing.
+#[test]
+fn a_window_with_no_folder_has_nothing_to_send() {
+    let mut window = desk();
+    window.hands.app.folder = None;
+    diagnostics::save(&mut window.hands.app);
+    assert!(diagnostics::working(&window.hands.app).is_none());
+    let said = window.hands.app.notes.said().map(neue_pages::shell::Note::words);
+    assert_eq!(said, Some("This window keeps nothing, so there is nothing to send"));
 }
 
 // ---- The search -------------------------------------------------------------------------------------------------------
