@@ -383,6 +383,54 @@ expect "$m" NeueFrame 'surface 1 frame [0-9]+ drawn: .*picture read back right' 
 sleep 2
 shot 10-reopened
 
+# 8b. A field low on a page, over the soft keyboard (docs/usability/phone.md): Prep opened from a phone's tabs or a tablet's
+# index, an event begun, and the field for a deck expected pressed where it stands low. As the keyboard comes up, by itself
+# and a moment later, the page ends where it begins and the field is brought into sight. A deck typed and ended by Enter is put
+# down, and its share is asked for next; Back puts the keyboard away.
+if layout | tr ' ' '\n' | grep -q '^shell:go:prep='; then
+  tap_name shell:go:prep
+  sleep 2
+  tap_name prep:new
+  sleep 2
+  x=$(centre prep:in:name | cut -d' ' -f1)
+  for _ in 1 2 3 4 5 6; do
+    if [ "$(tall prep:in:foe)" -ge 60 ]; then break; fi
+    adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 2)" 600
+    sleep 1
+  done
+  m=$(mark)
+  tap_name prep:in:foe
+  expect "$m" NeueIme 'keyboard asked for: Page' 10 "a page's own field takes the keys"
+  over=0
+  for _ in $(seq 1 15); do
+    over=$(layout | sed -n 's/.*; keyboard \([0-9]*\); .*/\1/p')
+    [ "${over:-0}" -gt 0 ] && break
+    sleep 1
+  done
+  sleep 1
+  foot=$(layout | tr ' ' '\n' | grep '^prep:in:foe=' | head -1 | sed 's/^[^=]*=//' | cut -d, -f4)
+  edge=$(($(page_at 1 1) - ${over:-0}))
+  if [ "${over:-0}" -gt 0 ] && [ -n "$foot" ] && [ "$(tall prep:in:foe)" -ge 60 ] && [ "$foot" -le "$edge" ]; then
+    pass "the field ends at $foot, over the keyboard's edge at $edge"
+  else
+    fail "the field ends at ${foot:-nowhere}, the keyboard (${over:-0} px) begins at $edge"
+  fi
+  shot 10b-field-over-keyboard
+  adb shell input text herons
+  sleep 1
+  adb shell input keyevent KEYCODE_ENTER
+  sleep 2
+  if layout | tr ' ' '\n' | grep -q '^prep:in:share:'; then pass "Enter put the deck down, and its share stands"; else fail "no share after Enter on the deck"; fi
+  shot 10c-deck-expected
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  if [ -n "$(centre field:search)" ]; then pass "Back put the keyboard away, then led to the builder"; else fail "not on the builder after Back twice"; fi
+else
+  fail "no way to Prep on the page (layout: $(layout | tr ' ' '\n' | grep '^shell:' | tr '\n' ' '))"
+fi
+
 # 9. The network: one request to the pool's host through rustls and Android's own certificate verifier, said with its
 # status; the pool, seeded and so up to date, asked of nobody. An emulator with no network fails here, never passes.
 n=$(count NeueNet)

@@ -95,6 +95,14 @@ impl Page for Prep {
         *self = Prep::default();
     }
 
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.field.text())
     }
@@ -124,6 +132,15 @@ impl Page for Prep {
             Input::Left => return self.drill.hover(None),
             Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
             _ => {}
+        }
+        // What stood there is taken out by the key that would have taken its last letter.
+        if let (Input::Key("backspace" | "delete", ..), Some(writing)) = (&input, &self.writing)
+            && writing.field.text().is_empty()
+            && afresh(&writing.name)
+        {
+            let name = writing.name.clone();
+            self.wrote(app, &name, "");
+            return Outcome::done();
         }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
         match writing.takes(&input) {
@@ -160,10 +177,9 @@ impl Page for Prep {
         let of = |prefix: &str| name.strip_prefix(prefix);
         if name.starts_with(FIELD) {
             let kept = self.kept(app, name).unwrap_or_default();
-            // The name an event is given for want of one is written over, never written after.
-            // So is a share: its figures are few, and one typed after another is a hundred of the room.
-            let over = (name == plan::NAME && kept == prep::NEW_EVENT) || plan::is_share(name);
-            let kept = if over { String::new() } else { kept };
+            // The name an event is given for want of one is written over, never written after, and so are a date and a figure.
+            let named = name == plan::NAME && kept == prep::NEW_EVENT;
+            let kept = if named || afresh(name) { String::new() } else { kept };
             self.writing = Some(Writing::new(name, &kept, name == plan::NOTES));
         } else if plan::adds(name) {
             self.expect(app);
@@ -193,6 +209,12 @@ const PLAIN: ActionStyle = ActionStyle { primary: false, toggled: None, opens: f
 const PRIMARY: ActionStyle = ActionStyle { primary: true, ..PLAIN };
 const OPENS: ActionStyle = ActionStyle { opens: true, ..PLAIN };
 const GOES: ActionStyle = ActionStyle { goes: true, ..PLAIN };
+
+/// Whether the field called `name` holds a date or a figure, which is written again from nothing when it is pressed: nothing
+/// in a field can be selected here, and what was typed after "20" made a hundred of it.
+fn afresh(name: &str) -> bool {
+    plan::afresh(name) || practice::MINUTES == name
+}
 
 fn untitled(name: &str) -> &str {
     if kotlin::is_blank(name) { "Untitled event" } else { name }
@@ -380,7 +402,8 @@ impl<'a> Sheet<'a> {
     fn field(&self, name: &str, placeholder: &str) -> Node {
         let kept = self.page.kept(self.app, name).unwrap_or_default();
         let (said, caret) = parts::written(self.page.writing.as_ref(), name, &kept);
-        let field = self.kit.field_typed(said, None, placeholder, caret, None);
+        let stood = if caret.is_some() && afresh(name) && !kept.is_empty() { &kept } else { placeholder };
+        let field = self.kit.field_typed(said, None, stood, caret, None);
         field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))]).named(name)
     }
 
@@ -388,7 +411,8 @@ impl<'a> Sheet<'a> {
     fn dense(&self, name: &str, placeholder: &str) -> Node {
         let kept = self.page.kept(self.app, name).unwrap_or_default();
         let (said, caret) = parts::written(self.page.writing.as_ref(), name, &kept);
-        let field = self.kit.dense_typed(said, placeholder, caret);
+        let stood = if caret.is_some() && afresh(name) && !kept.is_empty() { &kept } else { placeholder };
+        let field = self.kit.dense_typed(said, stood, caret);
         field.outside(vec![Modifier::Width(self.px(96.0)), Modifier::Press(Press::field(name))]).named(name)
     }
 

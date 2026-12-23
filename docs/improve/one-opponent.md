@@ -81,7 +81,7 @@ With no event and no web a deck keeps its opponents as it does today, and nothin
 | Critic, second round | Of two opponents by one name, the press put in the other | The one pressed goes in |
 | Second stranger | An opponent's tile opened an empty deck on the builder, and Siding then sided that empty deck, with an empty "Siding as" menu | Its tile opens its name and cards. Siding sides the deck taken to the event, against it. The person's own decks are always in that menu, and a menu with nothing in it never opens |
 | Second stranger | The event and Matchups asked which deck was theirs, when the event already said | They are read from the deck taken to the event |
-| Second stranger | A share on a tile did nothing; on Prep, 30 typed over 20 made 100 | It is pressed where it is read, and one typed is written over the old |
+| Second stranger | A share on a tile did nothing; on Prep, 30 typed over 20 made 100 | It is pressed where it is read, and one typed on Prep is written over the old, which `usability/practice` mended for every figure there |
 | Second stranger | Every card to pick was captioned "Add" | "Add" and its name |
 
 Seven mistakes were planted in the second stranger's round. Three got through and have a test now.

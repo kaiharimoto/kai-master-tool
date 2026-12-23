@@ -584,8 +584,13 @@ impl Shell {
                 app.builder.let_go_of_search();
                 outcome.with(self.choose(app, drawn, &down.name));
             }
-        } else if self.hands.tap.downs.len() == 1 && self.hands.tap.travel <= slop && self.field_put_away(app) {
-            // A tap where nothing is to press lets the field go, and a phone's keyboard with it.
+        } else if self.hands.tap.downs.len() == 1
+            && self.hands.tap.travel <= slop
+            && self.on != PageId::Builder
+            && self.let_go_of_field(app)
+        {
+            // A tap where nothing is to press lets the field go, and a phone's keyboard with it. The Builder's search is
+            // its own hands', on the field and off it.
             outcome = Outcome::done();
         }
         if !self.hands.on.is_empty() {
@@ -609,12 +614,12 @@ impl Shell {
         outcome
     }
 
-    /// The page's field let go, where one has the keys and nothing stands over the page. Whether one was. The
-    /// Builder's search is its own hands', on the field and off it.
-    fn field_put_away(&mut self, app: &mut App) -> bool {
+    /// The page's field let go, where one has the keys and nothing stands over the page: Esc's work, for a
+    /// finger and for a soft keyboard put away. Whether one was.
+    pub fn let_go_of_field(&mut self, app: &mut App) -> bool {
         let mut flags = BackFlags::default();
         self.shown().unwinds(app, &mut flags);
-        let away = flags.focus && !app.covered() && self.on != PageId::Builder;
+        let away = (flags.focus || self.shown().typing().is_some()) && !app.covered();
         if away {
             self.shown_mut().unwind(app, Unwind::Focus);
         }
@@ -710,7 +715,7 @@ fn menu_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<String> {
 }
 
 /// Whether `list` runs across the page.
-fn flat(list: &str) -> bool {
+pub(super) fn flat(list: &str) -> bool {
     ACROSS.iter().any(|across| list.starts_with(across))
 }
 

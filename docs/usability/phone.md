@@ -79,13 +79,19 @@ nothing of where things are.
 | "8-0 or better", of eight rounds | "8-0" |
 | "50%", with nothing said of what | "50% to win a match" |
 | Table… showed computer keys | Not on a phone |
+| The page did not move for a field low on the screen. The test draws no keyboard; read in the code, nothing did but the Companion | On Prep, Format, Siding, Shootout and Settings the page ends at the keyboard and the field comes into sight. Dialogs and the palette stand clear of it too |
 
 Only Test hand's row, and the rounds and odds where they are now, were there for the second stranger. No stranger has seen the
 rest yet; the next one on a phone meets them.
 
+**A stranger with a mouse for a finger could not have found this:** on a real phone the keyboard's own Enter did nothing in a page's
+field, so no deck could be put in an event's field. Found by reading the code, and mended. The runs above were on the desktop's
+window, where Enter is a key. The walk on the emulator now does this step; until it has passed, the phone has held up for how it is
+laid out and worded, not for typing.
+
 ### Left
 
-- The page does not move up for a field low on the screen. The test draws no keyboard, so this needs a real phone.
+- On the Duel page a field at the foot of the log is still under the keyboard.
 - Prep opens where it was left, so Practice and The day can be out of sight above.
 - On the day, the rounds stand under the whole packing list.
 - After a game is logged, the same table stands twice and pushes "Log a game" down.
