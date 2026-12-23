@@ -349,7 +349,7 @@ impl<'a> View<'a> {
         let veil = Node::space().outside(vec![
             Modifier::Width(width),
             Modifier::Height(height - bar),
-            Modifier::Press(Press::labelled(DRAWER, "Close")),
+            Modifier::Press(Press::new(DRAWER)),
             Modifier::Ground(Ground::Veil(self.kit.colors.veil)),
         ]);
         let (outline, strip) = (self.outline(self.px(24.0), 0, false), strip(self.reader, self.kit, wide));
@@ -359,7 +359,7 @@ impl<'a> View<'a> {
         });
         // It stands over the strip, so it carries the strip itself, while the guide is marked up.
         let mut column: Vec<Node> = strip.filter(|_| self.reader.suggesting).into_iter().collect();
-        column.extend([contents.weighted(1.0, true), sync_status(self.kit)]);
+        column.push(contents.weighted(1.0, true));
         let contents = Node::column(0, Bias::START, column).outside(vec![
             Modifier::Width(wide),
             Modifier::Height(height - bar),
