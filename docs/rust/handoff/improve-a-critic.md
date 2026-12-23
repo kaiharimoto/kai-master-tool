@@ -162,7 +162,14 @@ few words changed, and none of 4 said wholly anew. Nothing shows it to a person 
 
 **`improve/filters` has held up on `6815884d`**, its third round: on a phone the filters have the pool, 48 dp a line. A wish: a way back to the cards that says so.
 
-**`improve/your-decks`, round 1 on `cce8cf58`**: right in design. Asked: New deck with Auto save off, or when the save fails, and then another deck, loses the edit with nothing
-asked and nothing to undo. No second round once that is mended with a test.
+**`improve/your-decks`**: mended on `82301133`, by its builder's word and tests; not run here.
 
-**Next**: R6.7b's web reading when mended (a page over 8 MB, one not in UTF-8); 5 when built; the two cases of R6.8a; whatever the lead sends to be read.
+**`hunt/platform` `e660a8ef4` (B525 to B527), for the lead**: right, but the board's limit of 600 dp leaves *Extra Deck* lying on the cards on tablets 940 to 1,040 dp wide; 720 clears
+it. Asked of its session (session_01Sk61mS49shPiyP6E96VUZB) in both apps, with a test over the widths. Then the lead has my yes.
+
+**R6.8a**: the two cases are in, `f48436b1b`; the lane agrees here and the port is unchanged. Done.
+
+**Next, in the lead's order**: `bb3d015d3` on `rust-work/r64b-studying` (starting the command-line apps, the first piece of `rust-work/r67b-apps`,
+session_01Sk61mTFxaL2GEg4cRXqETm): what starts a program, what a stop leaves alive, where a token can be read, what an Origin or a Host lets past. Then Anthropic's wire,
+`8422e761c`: the block tables, Jackson's reading of a text cut short. Then R6.7b's two owed things, 48 and 5 of pair A.
+The disk here fills: delete `rust/target/debug/incremental` of the worktrees, and build with `CARGO_INCREMENTAL=0`.
