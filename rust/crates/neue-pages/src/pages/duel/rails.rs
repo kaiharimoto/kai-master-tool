@@ -91,7 +91,8 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
         None if sees => marks::token_face(kit, &v.name(inst), inst.token, art_w as f32 / kit.density).outside(sized),
         None => Node::space().with(Modifier::Draw(crate::card_back::back(1.0))).outside(sized),
     };
-    let art = Node::stack((Bias::CENTER, Bias::START), vec![art]).outside(vec![Modifier::Width(width)]);
+    let art = Node::place(vec![((width - art_w) / 2, 0)], vec![art])
+        .outside(vec![Modifier::Width(width), Modifier::Height(art_h)]);
     vec![art, words]
 }
 

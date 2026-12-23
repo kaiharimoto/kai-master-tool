@@ -146,6 +146,11 @@ impl Shot {
             // then.
             "choose" | "choose-dark" => moved([576, 292, 1344, 716], -22),
             "choose-phone" => moved([0, 309, 1080, 1673], 9),
+            // The studio closes a menu before it reads the window: this is its picture as the press leaves it
+            // (`menu-mouse0.png`), without the dice.
+            "menu" => Some(vec![still([0, 0, 1360, 780])]),
+            // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
+            "setup" => moved([624, 368, 1296, 762], -24),
             // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
             // down as the window goes without the tabs.
             "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),
@@ -173,6 +178,21 @@ impl Shot {
             "navigation" => vec![[1416, 140, 1896, 164]],
             "display-material" => vec![[984, 236, 1256, 276]],
             "start-art" => vec![[866, 236, 1370, 260]],
+            _ if self.page == "duel" => self.resting_dice(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Where the dice and the coin lie beside each field, waiting to be thrown: they are not here yet (R7.3d).
+    fn resting_dice(&self) -> Vec<[i32; 4]> {
+        match (self.name.as_str(), self.number("width", 1920.0) as i32) {
+            ("alone" | "one", _) => vec![[402, 880, 582, 969]],
+            (_, 1920) => vec![[1368, 190, 1434, 333], [508, 796, 572, 930]],
+            (_, 1280) => vec![[850, 100, 953, 160], [390, 693, 487, 743]],
+            (_, 1000) => vec![[829, 93, 922, 149], [418, 624, 505, 669]],
+            (_, 1080) => vec![[774, 773, 932, 872], [11, 1779, 169, 1864]],
+            (_, 720) => vec![[502, 514, 607, 581], [7, 1168, 112, 1225]],
+            (_, 2560) => vec![[1711, 200, 1899, 318], [791, 1390, 979, 1483]],
             _ => Vec::new(),
         }
     }

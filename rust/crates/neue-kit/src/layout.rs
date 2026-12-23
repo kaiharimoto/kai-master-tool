@@ -1162,8 +1162,20 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
         (crate::text::asked(&paragraph) as i32).clamp(constraints.min_width, constraints.max_width.max(0))
     };
     paragraph.layout(width as f32);
+    let mut tall = words.tall(&paragraph);
+    // Words that may be cut end in an ellipsis on the last line there is height for, as they do on the last they may have.
+    if words.max_lines.is_some_and(|most| most > 1) && tall > constraints.max_height {
+        let mut below = 0.0;
+        let lines = paragraph.get_line_metrics().iter().map(|line| line.height as f32).collect::<Vec<_>>();
+        let fits = lines.iter().take_while(|line| {
+            below += **line;
+            below <= constraints.max_height as f32
+        });
+        paragraph = Words { max_lines: Some(fits.count().max(1)), ..words.clone() }.paragraph();
+        paragraph.layout(width as f32);
+        tall = words.tall(&paragraph);
+    }
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
-    let tall = words.tall(&paragraph);
     let size_h = constraints.constrain_height(tall);
     Placed {
         caret: crate::text::caret(words, &paragraph),

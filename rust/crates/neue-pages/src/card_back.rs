@@ -15,17 +15,16 @@ use crate::faces::skia_rect;
 const ART: &[u8] = include_bytes!("../../../../app/table/src/commonMain/composeResources/drawable/card_back.png");
 
 thread_local! {
-    /// The picture, decoded once and with its smaller copies made, on the thread that draws.
+    /// The picture, decoded once, on the thread that draws.
     static BACK: OnceCell<Option<Image>> = const { OnceCell::new() };
 }
 
 fn art() -> Option<Image> {
     BACK.with(|kept| {
-        let read = || {
-            let image = Image::from_encoded(Data::new_copy(ART))?;
-            Some(image.with_default_mipmaps().unwrap_or(image))
-        };
-        kept.get_or_init(read).clone()
+        kept.get_or_init(|| {
+            Image::from_encoded(Data::new_copy(ART)).and_then(|image| image.make_raster_image(None, None))
+        })
+        .clone()
     })
 }
 
@@ -37,8 +36,9 @@ pub(crate) fn back(opacity: f32) -> Painter {
         let mut paint = Paint::default();
         paint.set_anti_alias(true);
         paint.set_alpha_f(opacity);
-        // `FilterQuality.Medium`: a seven to one minification of speckle is the worst there is for four texels.
-        let sampling = SamplingOptions::new(FilterMode::Linear, MipmapMode::Nearest);
+        // Kotlin asks for `FilterQuality.Medium`, and is drawn four texels to a point all the same: its picture has no smaller
+        // copies to be drawn from.
+        let sampling = SamplingOptions::new(FilterMode::Linear, MipmapMode::None);
         canvas.draw_image_rect_with_sampling_options(art, None, skia_rect(bounds), sampling, &paint);
     }))
 }

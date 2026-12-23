@@ -327,7 +327,14 @@ fn card(v: &View<'_>, f: &CardFrame, inst: &CardInst, at: Drawn, about: (f32, f3
         (CardLook::Back, _) => on.push(((0, 0), back(1.0))),
         (_, Some(card)) => {
             let shown = Shown { selected, ..Shown::default() };
-            on.push(((0, 0), faces::face(kit, &v.app.faces, faces::Slot::Table(f.uid), card, w, h, shown)));
+            let mut face = faces::face(kit, &v.app.faces, faces::Slot::Table(f.uid), card, w, h, shown);
+            // A card of the table is one box, read where it is drawn: only the builder's has another round it.
+            if let Some(round) =
+                face.modifiers.iter().position(|m| matches!(m, Modifier::Describes(_))).filter(|_| selected)
+            {
+                face.modifiers.remove(round);
+            }
+            on.push(((0, 0), face));
         }
         (_, None) => {
             let face = marks::token_face(kit, &v.name(inst), inst.token, at.w);
