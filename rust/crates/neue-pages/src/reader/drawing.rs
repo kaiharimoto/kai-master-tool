@@ -518,12 +518,18 @@ fn set(fonts: &Fonts, raster: Raster, words: &Words, scale: f32, colour: Color) 
     in_a_picture(fonts, (file, words.size * scale, words.tracking * scale), colour, raster, &words.text)
 }
 
+/// How far down its words stand (`firstBaseline`): a line is as tall as whole pixels, and Compose reads where its words
+/// stand from its foot, which is not quite what the font asks above them.
+fn baseline(paragraph: &Paragraph) -> f32 {
+    paragraph.get_line_metrics_at(0).map_or_else(|| paragraph.alphabetic_baseline(), |line| line.baseline as f32)
+}
+
 /// Where units `range` of `words` stand, in points, by the same shaping as they are painted with.
 fn stands(kit: &Kit, words: &Words, scale: f32, range: std::ops::Range<usize>) -> Option<Points> {
     let paragraph = set(&kit.fonts, kit.raster, words, scale, kit.colors.ink);
     let boxes = paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
     let (first, last) = (boxes.first()?.rect, boxes.last()?.rect);
-    let up = paragraph.alphabetic_baseline();
+    let up = baseline(&paragraph);
     Some([
         words.x + first.left.min(last.left) / scale,
         words.baseline + (first.top - up) / scale,
@@ -600,7 +606,7 @@ fn paint_mark(kit: &Kit, canvas: &Canvas, mark: &Mark, set_once: &OnceCell<Parag
                 set_once.get_or_init(|| set(&kit.fonts, kit.raster, words, s, gray(kit, words.gray, alpha)));
             // This Skia puts half a letter's tracking before it, and Compose's puts it all after (`Words::nudge`).
             let x = words.x * s - words.tracking * s / 2.0;
-            paragraph.paint(canvas, (x, words.baseline * s - paragraph.alphabetic_baseline()));
+            paragraph.paint(canvas, (x, words.baseline * s - baseline(paragraph)));
         }
         Op::FillRgb { area, rgb } => {
             paint.set_color(band(*rgb, alpha));
