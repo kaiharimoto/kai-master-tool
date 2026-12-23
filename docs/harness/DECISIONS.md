@@ -538,3 +538,8 @@ decisions are at the top of each section, each with its date (UTC).
 - **What a seat may not see is held as a law, not only case by case** (2026-12-23, R6.6b). Every duel the lanes keep is
   dealt again with the unseen cards changed about, and the seat must be told the same words. Kotlin leaks in three places.
   They stay in both until the rewrite is done, are named in the test, and are on the bug list.
+- **A word is judged quiet or ink against itself, drawn on the same system** (2026-12-23). The pages' tests called a word
+  quiet when its darkest point was lighter than a fixed 60. Windows draws a thin dash softer than that, so three tests failed
+  there alone on `0989c644c`. The app was right.
+- **The controls change one copy of an answer in place** (2026-12-23). They held a copy for every value of it at once, up to
+  seven gigabytes, and the system ended the gate for it. The same 1,330,515 changes now need 75 megabytes.
