@@ -133,7 +133,7 @@ pub fn run(limits: Limits, script: Script<'_>, host: &Host, ears: &Ears) -> Ran 
     let data = script.data;
     let begun = thread::Builder::new().name("world-js".to_string()).stack_size(STACK).spawn(move || {
         let says = Arc::clone(&hears);
-        let door = Door::new(host, world_api::Limits::default(), &[], move |line| says.say(line));
+        let door = Door::new(host, world_api::Limits::default(), &[], &watched, move |line| says.say(line));
         let sources = [(name.as_str(), code.as_str())];
         let came = shut_in(&watched, &sources, |ctx| {
             open(ctx, &door, move |words| hears.say(words))?;

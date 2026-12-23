@@ -2239,6 +2239,23 @@ fn the_terminal_s_lines_after_a_clear_are_as_tall_as_they_are() {
     assert_eq!(end(50, true), end(0, true));
 }
 
+/// The terminal keeps two thousand lines: as the first go, each of the rest keeps its own height.
+#[test]
+fn the_terminal_s_lines_keep_their_height_as_the_first_ones_go() {
+    let tall = |i: usize| if i % 7 == 0 { "many words ".repeat(60) } else { format!("{i}") };
+    let end = |at_once: bool| {
+        let mut w = desk();
+        open(&mut w, &[BuiltInApp::Terminal]);
+        world(&mut w, |x, _| x.clear_terminal());
+        for part in 0..if at_once { 1 } else { 3 } {
+            let many = if at_once { 0..2_400 } else { part * 800..(part + 1) * 800 };
+            world(&mut w, |x, _| many.for_each(|i| x.line(LineKind::Out, tall(i))));
+        }
+        w.hands.page.scroll("scroll:world:terminal").expect("its lines").1
+    };
+    assert_eq!(end(false), end(true));
+}
+
 /// A row swiped to the right stays, and a finger drags no icon from its place.
 #[test]
 fn a_finger_closes_by_the_left_alone_and_moves_no_icon() {

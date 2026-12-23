@@ -131,6 +131,24 @@ fn output_is_kept_to_the_last_letter_there_is_room_for() {
     assert_eq!((over.out.as_str(), over.cut), ("", true));
 }
 
+/// The engine looks at the clock once in ten thousand steps: a script whose every step is a long call ends at the next one.
+#[test]
+fn a_script_that_only_asks_ends_at_its_next_call() {
+    let host = slow(20);
+    let (ears, _) = ears(true);
+    let code = "for (;;) { try { ygo.read('slow.md'); } catch (e) {} }";
+    let r = run(Limits::default(), Script { code, name: "test.js", data: false }, &host, &ears);
+    assert_eq!(r.err, "Stopped.");
+    assert!(over(&host), "it went on by itself");
+}
+
+#[test]
+fn where_an_error_says_it_stands_is_no_longer_than_its_words() {
+    let code = "var s = 'x'; while (s.length < 3000000) s += s; var e = new Error('q'); e.stack = '    at ' + s + ':1:1'; throw e";
+    let err = bound(code, Limits::default()).err;
+    assert!(err.starts_with("Error: q (xxx") && err.len() < 10_000, "{} letters", err.len());
+}
+
 // ---- An app's calls ----
 
 fn app(slug: &str, on: &str) -> AppCode {

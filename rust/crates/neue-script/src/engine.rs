@@ -90,7 +90,7 @@ impl Budget {
     }
 
     /// Whether to go on, `steps` in: what is said the first time it is no is what the run says.
-    fn over(&self, steps: u64) -> bool {
+    pub(crate) fn over(&self, steps: u64) -> bool {
         let Some(words) = self.check(steps) else { return false };
         self.why.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(words);
         true
@@ -249,6 +249,11 @@ fn describe(thrown: &Value<'_>, sources: &Sources<'_>) -> Fault {
     }
     if let Some(hint) = shown.and_then(|row| old::hint(row, &words)) {
         words.push_str(&format!("\n{hint}"));
+    }
+    // Where it says it stands is the script's to write as well, as long as it likes.
+    if let Some((end, _)) = words.char_indices().nth(2 * SAID) {
+        words.truncate(end);
+        words.push('\u{2026}');
     }
     Fault { words, line, stopped: false }
 }
