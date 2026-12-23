@@ -132,7 +132,7 @@ impl Table {
         let catalog = case["catalog"].as_object().expect("a catalogue");
         let mut cards = table.window.hands.app.builder.cards.cards().to_vec();
         cards.extend(catalog.iter().map(|(code, says)| card_of(code.parse().expect("a passcode"), says)));
-        table.window.hands.app.builder.cards = CardIndex::build(cards);
+        table.window.hands.app.builder.cards = CardIndex::build(cards).into();
         let text = format!(r#"{{"header":{}}}"#, case["header"].as_str().expect("a header"));
         let header = DuelCodec::decode(&text).expect("a duel").header;
         // Each line of a case is one move, and nothing is drawn but by a line.

@@ -263,6 +263,7 @@ fn a_large_pool_is_searched_once_the_typing_stops_or_something_acts_on_what_was_
         ..Card::default()
     };
     host.app.builder.renew_pool(CardIndex::build((0..3_000).map(card).collect()));
+    host.app.builder.away = Some(host.app.waker.clone());
     host.app.builder.search_focused = true;
     let matched = |host: &Host| host.app.builder.results().1;
     host.lay_out();
@@ -271,9 +272,12 @@ fn a_large_pool_is_searched_once_the_typing_stops_or_something_acts_on_what_was_
     host.dispatch(Input::Query("even"));
     host.lay_out();
     assert_eq!(matched(&host), 3_000, "what was found before stands while it is typed");
-    let next = host.tick().expect("it is to be searched");
-    std::thread::sleep(next.saturating_duration_since(std::time::Instant::now()) + Duration::from_millis(2));
-    host.tick();
+    let begun = std::time::Instant::now();
+    while matched(&host) == 3_000 {
+        assert!(begun.elapsed() < Duration::from_mins(1), "it is never searched");
+        std::thread::sleep(Duration::from_millis(5));
+        host.tick();
+    }
     assert_eq!(matched(&host), 1_500);
     host.dispatch(Input::Query("even lantern 2998"));
     // A press meanwhile is on the card that is drawn.

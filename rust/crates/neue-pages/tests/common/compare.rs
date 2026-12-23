@@ -66,6 +66,14 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
         kotlin.retain(|r| !theirs.contains(r));
         rust.retain(|r| !ours.contains(r));
     }
+    if shot.says_over_all() {
+        // Behind the pop-out's own paper stands the page, whose words are read with it. The studio's search says it has the
+        // keys to the pool too, whose first card is raised there, where nobody sees it.
+        let ours: BTreeSet<Read> = read(ours(&shot.without("studio").scene().framed.lay_out()));
+        let raised = |r: &Read| r.2.iter().any(|edge| edge % 1_000 != 0);
+        kotlin.retain(|r| !ours.contains(r) && !raised(r));
+        rust.retain(|r| !ours.contains(r));
+    }
     let said = |who: &str, r: &Read| format!("{}: {who} {} {:?} at {}", shot.name, r.0, r.1, pixels(r.2));
     crosses_agree(&mut kotlin, &mut rust);
     // Words set aside are the same ones, wherever among them each stands.

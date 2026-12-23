@@ -8,6 +8,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use neue_core::duel::effects::fx_codec::FxRead;
@@ -38,7 +39,7 @@ pub struct Effects {
     waiting: Vec<i32>,
     found: Vec<(i32, FxEntry)>,
     entries: Vec<(i32, FxEntry)>,
-    cards: CardIndex,
+    cards: Arc<CardIndex>,
     written: Option<Rc<Shortcuts>>,
     /// Changed with the library and its marks.
     revision: u64,

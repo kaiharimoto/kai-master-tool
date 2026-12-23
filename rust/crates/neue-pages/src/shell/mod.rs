@@ -34,6 +34,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 pub use ambient::Ambient;
+pub(crate) use app::Own;
 pub(crate) use app::not_here;
 pub use app::{App, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
@@ -50,6 +51,9 @@ use crate::builder::Form;
 use crate::desk::{Input, Outcome};
 use crate::pages;
 use pointer::Hands;
+
+/// How often a page is settled before it is drawn, at most: what one moves, the pointer and the caret may stand by next.
+pub const SETTLES: usize = 3;
 
 /// The window's own things to press: a veil, which closes what is over it; where you are, in the bar; Full screen; a newer
 /// version; what is being fetched; the help; the index pinned or let go; the palette; and the other theme.
@@ -157,6 +161,7 @@ impl Shell {
         let (from, to) = (self.at(self.on), self.at(page));
         if from != to {
             self.pages[from].close(app);
+            app.desk.leave(&mut app.builder);
         }
         self.on = page;
         if from != to || about.is_some() {
@@ -301,8 +306,9 @@ impl Shell {
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
         }
-        for (at, dialog) in standing(Stands::Middle) {
-            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
+        let over_page = |stands: Stands| matches!(stands, Stands::Middle | Stands::Own | Stands::At(..));
+        for (at, dialog) in app.dialogs().enumerate().filter(|(_, dialog)| over_page(dialog.stands())) {
+            layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
         }
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
@@ -322,8 +328,8 @@ impl Shell {
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
         // A key that acts on what was found acts on what the search says now. A press does not: it is on a card that is
-        // drawn, found by the search before, and one still waiting changes nothing under it.
-        let searched = acts(input) && app.builder.searches_at.take().is_some();
+        // drawn, found by the search before, and one still looked for changes nothing under it.
+        let searched = self.on == PageId::Builder && acts(input) && app.builder.catch_up();
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
         let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
@@ -346,14 +352,21 @@ impl Shell {
             }
             Input::Tick => {
                 let mut outcome = self.held_still(app, drawn, time);
+                outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.tick(app, time))) == Some(true);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::reader::exports::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
         };
         self.follow(app, drawn, &mut outcome);
         outcome.redraw |= notes::tick(app, time) | searched;
+        // What a dialog turns by itself holds still under the pointer.
+        let pointer = self.pointer().filter(|_| !app.builder.form.touch());
+        let on = pointer.and_then(|(x, y)| drawn.placed.pressed(x, y));
+        let rested = on.is_some_and(|(press, _)| press.name != VEIL);
+        outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.lives(app, rested, time))) == Some(true);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -389,7 +402,8 @@ impl Shell {
         let dressed = crate::own_art::dress(app);
         // The whole field first, then the line its caret is on where it is taller than what the page shows.
         let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
-        self.shown_mut().settle(app, drawn) || caption || dressed || moved
+        let over = app.settle_dialogs(drawn);
+        self.shown_mut().settle(app, drawn) || caption || dressed || moved || over
     }
 
     /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,
@@ -441,8 +455,14 @@ impl Shell {
     pub fn wakes(&self, app: &App, time: i64) -> Option<i64> {
         let page = self.shown();
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
+        let dialog = app.top_dialog().and_then(|dialog| dialog.ambient(app));
+        let dialog = dialog.filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
+        let over = app.top_dialog().and_then(Dialog::wakes);
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, dialog, menu, over]
+            .into_iter()
+            .flatten()
+            .min()
     }
 }
 

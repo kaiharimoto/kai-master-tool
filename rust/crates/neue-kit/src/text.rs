@@ -157,6 +157,8 @@ pub struct Words {
     pub caret: Option<(usize, Color)>,
     /// The part that is chosen, as byte offsets, and the colour behind it.
     pub chosen: Option<((usize, usize), Color)>,
+    /// Whether a line stands through them (`TextDecoration.LineThrough`).
+    pub struck: bool,
     /// Whether they are a one-line field's own, which stands a little taller while it is empty ([`Words::tall`]).
     pub field: bool,
 }
@@ -313,6 +315,13 @@ impl Words {
                 builder.pop();
                 builder.add_text(&self.text[end..]);
             }
+            None if self.struck => {
+                let mut struck = self.style();
+                struck.set_decoration_type(TextDecoration::LINE_THROUGH);
+                struck.set_decoration_color(self.colour);
+                builder.push_style(&struck);
+                builder.add_text(&self.text);
+            }
             None => {
                 builder.add_text(&self.text);
             }
@@ -405,6 +414,7 @@ mod tests {
                 align: TextAlign::Left,
                 max_lines: None,
                 composing: None,
+                struck: false,
                 caret: Some((at, Color::BLACK)),
                 chosen: None,
                 field: true,
@@ -439,6 +449,7 @@ mod tests {
             align: TextAlign::Left,
             max_lines: None,
             composing: None,
+            struck: false,
             caret: None,
             chosen: None,
             field: false,
@@ -480,6 +491,7 @@ mod tests {
                 align: TextAlign::Left,
                 max_lines: None,
                 composing: None,
+                struck: false,
                 caret: None,
                 chosen: None,
                 field,
@@ -530,6 +542,7 @@ mod tests {
                 align: TextAlign::Left,
                 max_lines: None,
                 composing: None,
+                struck: false,
                 caret: None,
                 chosen: None,
                 field: false,

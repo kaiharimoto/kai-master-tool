@@ -746,7 +746,7 @@ fn folder(t: &Table) -> std::path::PathBuf {
 
 /// A window over a folder that holds the samples' effects as the app keeps them.
 fn with_a_library(t: &mut Table) {
-    t.window.hands.app.builder.cards = CardIndex::build(fx_samples::cards());
+    t.window.hands.app.builder.cards = CardIndex::build(fx_samples::cards()).into();
     std::fs::create_dir_all(folder(t)).expect("a folder");
     for script in fx_samples::scripts() {
         std::fs::write(folder(t).join(format!("{}.json", script.card)), FxCodec::encode(&script)).expect("written");
@@ -761,7 +761,7 @@ fn from_the_folder(ready: impl FnOnce(&Table)) -> Table {
     let folder = t.window.hands.app.folder.clone();
     let mut hands = Hands::new(Form::Desk, 1920, 1080, 1.0);
     hands.app.folder = folder;
-    hands.app.builder.cards = CardIndex::build(fx_samples::cards());
+    hands.app.builder.cards = CardIndex::build(fx_samples::cards()).into();
     t.window.hands = hands;
     t.window.go(PageId::Duel);
     t.window.hands.app.with(|d: &mut Duels, _| d.changed(fx_samples::game(true, 7)));
@@ -799,7 +799,7 @@ fn effects_read_again_for_another_pool_are_the_tables_at_once() {
     assert!(t.duel().shortcuts().is_none() && t.duel().options(uid::HERALD).is_empty());
     // The pool come in while the page is away: what is written is read against it, and the table, which has not moved, has it.
     let back = |t: &mut Table| {
-        t.window.hands.app.builder.cards = CardIndex::build(fx_samples::cards());
+        t.window.hands.app.builder.cards = CardIndex::build(fx_samples::cards()).into();
         t.window.go(PageId::Decks);
         t.window.go(PageId::Duel);
         t.window.hands.wait(600);

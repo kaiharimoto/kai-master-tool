@@ -488,7 +488,7 @@ fn unnamed(t: &Table, when: &str) {
 fn across((form, size, density): (Form, (i32, i32), f32), at_once: bool) -> Table {
     let mut t = Table::bare(form, size, density);
     // The cards' own faces are there to be drawn, as in the app.
-    t.window.hands.app.builder.cards = CardIndex::build(fx_samples::cards());
+    t.window.hands.app.builder.cards = CardIndex::build(fx_samples::cards()).into();
     t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
     t.duels(|d, app| {
         shortcut::dealt(app, d, false);

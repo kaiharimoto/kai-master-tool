@@ -103,6 +103,20 @@ pub enum Ask {
     },
     /// A backup, from the system's picker (`importFile(".nmtbackup")`): handed back to [`crate::backups::restore`].
     ChooseBackup,
+    /// Artwork for a guide's home, from the system's picker: a picture, a page or a pack of them, handed back to
+    /// [`crate::reader::shelf::Books::picked`].
+    ChooseArt,
+    /// A review's findings, a JSON file, handed back the same way.
+    ChooseFindings,
+    /// A guide's page, whole, opened in the system's browser (`presentGuideHome`).
+    OpenGuide {
+        /// The page.
+        html: String,
+        /// Its artwork's tuner, a page beside it.
+        finish: Option<String>,
+        /// Whether the tuner is the one opened.
+        tuner: bool,
+    },
     /// The app's own folder shown in the system's file manager (`Platform.openFolder`): a desk's alone.
     DataFolder,
     /// An address opened in the system's browser (`Platform.browse`).

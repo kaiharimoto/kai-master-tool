@@ -9,7 +9,7 @@ use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{Form, Frame};
 use neue_pages::desk::{Input, Outcome};
 use neue_pages::fingers::{Finger, FingerPhase};
-use neue_pages::shell::{App, Drawn, Shell};
+use neue_pages::shell::{App, Drawn, SETTLES, Shell};
 
 /// The builder in a window, with a clock kept by hand and touched by fingers.
 pub struct Hands {
@@ -40,12 +40,14 @@ impl Hands {
     pub fn lay_out(&mut self) {
         let (width, height) = self.size;
         self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
-        let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
-        let scrolls = self.app.scrolls.clone();
-        if self.shell.settle(&mut self.app, &drawn) {
+        for _ in 0..SETTLES {
+            let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
+            let scrolls = self.app.scrolls.clone();
+            if !self.shell.settle(&mut self.app, &drawn) {
+                assert_eq!(self.app.scrolls, scrolls, "a page scrolled is drawn again");
+                break;
+            }
             self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
-        } else {
-            assert_eq!(self.app.scrolls, scrolls, "a page scrolled is drawn again");
         }
         self.caption_stands_by_what_is_there();
     }

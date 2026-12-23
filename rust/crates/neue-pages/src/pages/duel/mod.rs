@@ -33,7 +33,7 @@ pub mod dice;
 pub mod duels;
 pub mod effects;
 mod focus;
-mod glide;
+pub(crate) mod glide;
 mod hands;
 mod lessons;
 mod library;
