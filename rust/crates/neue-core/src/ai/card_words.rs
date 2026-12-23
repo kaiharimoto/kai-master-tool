@@ -53,7 +53,7 @@ static TRAILING: LazyLock<Regex> = LazyLock::new(|| Regex::new("^(.+?)\\s+[xX\u{
 static COUNTED: LazyLock<Regex> = LazyLock::new(|| Regex::new("\\(\\d+\\)", false));
 
 /// `String.removeSurrounding(prefix, suffix)`: both taken off only when both are there and do not overlap.
-fn remove_surrounding<'a>(text: &'a str, prefix: &str, suffix: &str) -> &'a str {
+pub(crate) fn remove_surrounding<'a>(text: &'a str, prefix: &str, suffix: &str) -> &'a str {
     if text.len() >= prefix.len() + suffix.len() && text.starts_with(prefix) && text.ends_with(suffix) {
         &text[prefix.len()..text.len() - suffix.len()]
     } else {

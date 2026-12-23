@@ -71,6 +71,14 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/shot.rs", &["no boxes or lines", "no fills but the grounds"]),
     // The crop box over a person's picture (`CropMarks.kt`, content): its veil, its edge and its handles.
     ("../neue-pages/src/crop_marks.rs", &["no boxes or lines"]),
+    // A guide's pictures (`DrawingView.kt`, content): their marks in greys between the look's ink and paper, a thumbnail's
+    // bands and a visual's palette.
+    ("../neue-pages/src/reader/drawing.rs", &["no boxes or lines", "no colour but the tokens", "two weights"]),
+    // The guide's own type (`ReaderLayout.kt`): what its pictures measure their words by.
+    ("../neue-pages/src/reader/layout.rs", &["two weights"]),
+    // Shootout's charts (`ShootoutCharts.kt`, content): the rule at zero, an estimate's ranges and squares, and the agreement
+    // bar, in the two inks words have.
+    ("../neue-pages/src/pages/shootout/charts.rs", &["no boxes or lines"]),
     // The decklist handed in at an event (`DecklistPdf.kt`, content): a document in Inter and JetBrains Mono, its own two
     // families, which are embedded in it and never drawn with here.
     ("../neue-pages/src/decklist_pdf.rs", &["one family"]),
@@ -82,6 +90,8 @@ const NAMED: &[(&str, &[&str])] = &[
     // The dice and the coins of the duel's table (`OpeningDice.kt`, `TableChance.kt`, content): each a small solid in paper,
     // its edges, pips and rings in ink.
     ("../neue-pages/src/pages/duel/dice.rs", &["no boxes or lines"]),
+    // A replay's timeline and the misplays by month (`ReplayCharts.kt`, content): ticks, marks and bars in ink and quiet.
+    ("../neue-pages/src/pages/duel/charts.rs", &["no boxes or lines"]),
     // The triangle cursor (`NeueCursor.kt`'s `CursorLayer`, NEUE-UI §8): the pointer's triangle, paper edged in ink, drawn
     // where the platform cannot show it as its own pointer.
     ("../neue-pages/src/cursor.rs", &["no boxes or lines"]),

@@ -1,0 +1,282 @@
+//! Teaching Ai on Shootout, as far as it needs no model (`ShootoutTeachViews.kt`): the four steps with where each stands, the
+//! line over a hand, a note on the hand just answered, and the calibration set's exam. A press that would ask Ai something
+//! says it is not here yet.
+
+use neue_core::shootout::bench::shootout_words as words;
+use neue_core::shootout::model::trial::Stratum;
+use neue_core::shootout::store::shootout_log::{COMPARE, StoredTrial};
+use neue_core::shootout::teach::hand_kinds::HandKind;
+use neue_core::shootout::teach::teach_steps::{StepState, TeachAction, TeachStep};
+use neue_core::{kotlin, prep};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+
+use super::hands::How;
+use super::setup::READ;
+use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, TRUST, trust};
+use crate::shell::App;
+use crate::shootout::{NoteOn, Shootouts, View, judge_problem};
+
+/// The note on the hand just answered.
+pub(super) const NOTE: &str = "shootout:in:note";
+/// A step, by its number.
+const STEP: &str = "shootout:step:";
+const INTERVIEW: &str = "shootout:interview";
+const RUBRIC: &str = "shootout:rubric";
+const NOTE_ON: &str = "shootout:note:on";
+const CANCEL: &str = "shootout:note:cancel";
+const KEEP: &str = "shootout:note:keep";
+const BACK: &str = "shootout:exam:back";
+const APPRENTICE: &str = "shootout:exam:apprentice";
+
+/// The interview that writes the rubric is Ai's.
+pub(super) fn interview(app: &mut App) {
+    app.missing("The interview with Ai");
+}
+
+/// A step moved on; the last is the trust panel's.
+pub(super) fn act(s: &mut Shootouts, app: &mut App, action: TeachAction) {
+    if action == TeachAction::Trust { trust::open(s, app) } else { s.act(app, action) }
+}
+
+pub(super) fn chose(app: &mut App, name: &str) -> bool {
+    app.with(|s: &mut Shootouts, app| {
+        if let Some(number) = name.strip_prefix(STEP) {
+            let steps = s.teach.progress.as_ref().map(|p| p.steps.as_slice()).unwrap_or_default();
+            let action = steps.iter().find(|step| step.number.to_string() == number).map(|step| step.action);
+            if let Some(action) = action {
+                // The fourth step's own is always the trust panel, where judging alone is switched on.
+                act(s, app, if number == "4" { TeachAction::Trust } else { action });
+            }
+            return true;
+        }
+        match name {
+            INTERVIEW => interview(app),
+            RUBRIC => app.open_dialog(trust::Rubric::default()),
+            NOTE_ON => s.note_on_last(),
+            CANCEL => s.teach.note = None,
+            KEEP => s.send_note(),
+            BACK => s.view = View::Setup,
+            APPRENTICE => s.act(app, TeachAction::Apprentice),
+            _ => return false,
+        }
+        true
+    })
+}
+
+/// A step's own word, short enough to stand beside it on a phone.
+fn short(step: &TeachStep) -> &'static str {
+    match (step.number, step.action, step.state) {
+        (4, ..) => "Trust",
+        (_, TeachAction::Exam, _) => "Exam",
+        (_, TeachAction::Calibration, StepState::Done) => "New set",
+        (.., StepState::NotStarted) => "Begin",
+        (.., StepState::InProgress) => "Continue",
+        _ => "Again",
+    }
+}
+
+/// A kind of hand as a line begins with it: "Going first with a starter, interaction from them".
+pub(super) fn sentence(kind: HandKind) -> String {
+    let words = kind.words();
+    format!("Going {}", words.strip_prefix("going ").unwrap_or(&words))
+}
+
+/// The same by its key; the key where it is none.
+pub(super) fn sentence_of(key: &str) -> String {
+    HandKind::parse(Some(key)).map_or_else(|| key.to_string(), sentence)
+}
+
+/// A kept hand in the order it was shown: the turn's draw, when it is one of the hand, last and marked.
+fn shown(hand: &[i32], draw: Option<i32>) -> Vec<(i32, bool)> {
+    let mut cards: Vec<(i32, bool)> = hand.iter().map(|id| (*id, false)).collect();
+    if let Some(at) = draw.and_then(|draw| hand.iter().position(|id| *id == draw)) {
+        let (id, _) = cards.remove(at);
+        cards.push((id, true));
+    }
+    cards
+}
+
+impl Sheet<'_> {
+    /// `TeachSetup`: the four steps, in order, and what of the rubric there is.
+    pub fn teach_steps(&self) -> Node {
+        let (kit, s) = (self.kit, self.s);
+        let ai = kit.label(self.name, false);
+        let about = format!(
+            "Four steps, in order. {} learns from your answers and is measured against them; you stay the judge.",
+            self.name
+        );
+        let mut page = vec![self.row(8.0, vec![kit.label("Teach", false), ai]), self.words(&about)];
+        page.push(match &s.teach.progress {
+            None => kit.working(&format!("Reading what {} has learned", self.name), None),
+            Some(progress) => {
+                let next = progress.next().map(|step| step.number);
+                let steps = progress.steps.iter().map(|step| self.step(step, next == Some(step.number)));
+                self.column(0.0, steps.collect()).with(Modifier::FillMaxWidth)
+            }
+        });
+        page.extend(judge_problem(self.app).map(|why| self.medium(&why, None)));
+        let tell = format!("Tell {} how you judge (interview)", self.name);
+        let more = vec![self.act(&tell, GOES, INTERVIEW), self.act("The rubric", OPENS, RUBRIC)];
+        page.push(self.flush(self.flow_middle((16.0, 8.0), more)));
+        self.held(READ, 10.0, page)
+    }
+
+    /// `StepRow`: its numeral, its name and where it stands, the counts under them. The next one's action is the page's.
+    fn step(&self, step: &TeachStep, next: bool) -> Node {
+        let kit = self.kit;
+        let name = if next { self.medium(&step.name, Some(1)) } else { self.lines(&step.name, false, 1) };
+        let status =
+            if next { kit.label("Next", false) } else { kit.label(&step.status, step.state == StepState::NotStarted) };
+        let said = self.column(
+            2.0,
+            vec![self.row(8.0, vec![name.weighted(1.0, false), status]), self.lines(&step.words, false, 2)],
+        );
+        let mut row = vec![kit.label(&format!("{:02}", step.number), !next), said.weighted(1.0, true)];
+        if !next {
+            row.push(self.act_unless(short(step), PLAIN, &format!("{STEP}{}", step.number), self.s.thinking, None));
+        }
+        let down = self.px(10.0);
+        self.row(if self.phone { 12.0 } else { 16.0 }, row)
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, down, 0, down)])
+    }
+
+    /// `TeachBanner`: that a set is judged blind, and the way to a note on the last hand.
+    pub fn teach_banner(&self) -> Option<Node> {
+        let teach = &self.s.teach;
+        let blind = teach.place().is_some();
+        if !self.ai || !blind && teach.last_answered.is_none() {
+            return None;
+        }
+        let said = if blind { "Calibration set · judged blind" } else { "" };
+        let mut row = vec![self.lines(said, true, 2).weighted(1.0, true)];
+        if teach.last_answered.is_some() && teach.note.is_none() {
+            row.push(self.act("Note on the last hand", OPENS, NOTE_ON));
+        }
+        Some(self.row(12.0, row).with(Modifier::FillMaxWidth))
+    }
+
+    /// `AskCard`, a note of the person's own: the hand it is on stands in it, since the next is already on the page.
+    pub fn note_card(&self) -> Option<Node> {
+        let note: &NoteOn = self.s.teach.note.as_ref()?;
+        let mut page = vec![self.kit.label("A note on the hand you just answered", false)];
+        page.extend(note.shown.as_ref().map(|t| self.asked_hand(t)));
+        let blank = kotlin::is_blank(&note.draft);
+        let row = vec![
+            self.field(NOTE, "What decided it").weighted(1.0, true),
+            self.act("Cancel", PLAIN, CANCEL),
+            self.act_unless("Keep", PRIMARY, KEEP, blank, Some("Write a line first")),
+        ];
+        page.push(self.row(8.0, row).with(Modifier::FillMaxWidth));
+        page.push(self.quiet(&format!(
+            "It goes with that hand into the examples {} is shown; notes that keep coming back are offered for the rubric.",
+            self.name
+        )));
+        let down = self.px(12.0);
+        Some(self.column(8.0, page).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, down, 0, down)]))
+    }
+
+    /// `AskedHand`: a kept hand as small card art, its situation over it.
+    fn asked_hand(&self, t: &StoredTrial) -> Node {
+        let mut strips: Vec<(&str, Vec<(i32, bool)>)> = Vec::new();
+        strips.extend(t.opponent.as_ref().map(|hand| ("Their hand", shown(hand, t.their_turn_draw))));
+        if t.kind == COMPARE {
+            strips.push(("This hand", shown(&t.left, None)));
+            strips.push(("Or this hand", shown(&t.right, None)));
+        } else {
+            strips.push(("Your hand", shown(&t.hand, t.turn_draw)));
+        }
+        let (width, gap, apart) = if self.phone { (26.0, 3.0, 12.0) } else { (44.0, 4.0, 24.0) };
+        let strips = strips.into_iter().enumerate().map(|(which, (words, cards))| {
+            let cards = cards
+                .into_iter()
+                .enumerate()
+                .map(|(i, (id, draw))| self.hand_card(id, width, draw.then_some("Draw"), How::read(6 + which), i));
+            self.column(4.0, vec![self.kit.label(words, false), Node::row(self.px(gap), Bias::START, cards.collect())])
+        });
+        let strips = self.flow((apart, 8.0), strips.collect());
+        let of = Stratum::ENTRIES.into_iter().find(|of| of.name() == t.stratum);
+        let mut page: Vec<Node> = of.map(|of| self.words(words::situation(of))).into_iter().collect();
+        page.push(strips);
+        self.column(6.0, page)
+    }
+
+    /// `ExamView`: what Ai's exam on a calibration set came to.
+    pub fn exam(&self) -> Node {
+        let (kit, s) = (self.kit, self.s);
+        let about = format!(
+            "{} answers the calibration set you just judged, each hand blind: shown only the hands you had answered before \
+             it, your rubric and the model as it stood before the set. Agreement is counted within one step of your \
+             answer.",
+            self.name
+        );
+        let head = self.row(8.0, vec![kit.label(self.name, false), self.title("The first exam", 1)]);
+        let mut page = vec![self.held(READ, 8.0, vec![head, self.words(&about)])];
+        match &s.teach.exam {
+            None => page.push(self.words("No calibration set to answer.")),
+            Some(exam) => {
+                if let Some(problem) = &exam.problem {
+                    page.push(self.medium(problem, None));
+                } else {
+                    if exam.of == 0 {
+                        page.push(self.medium("No hand was judged.", None));
+                    } else {
+                        let share = prep::pct(exam.agreed as f64 / exam.of as f64);
+                        page.push(self.title(&format!("{} of {} · {share}", exam.agreed, exam.of), 1));
+                        page.push(self.words("hands agreed with you, within one step"));
+                    }
+                    let wide = self.px(if self.phone { 220.0 } else { 360.0 });
+                    let kinds = exam.by_kind.iter().map(|(kind, agreed, n)| {
+                        let said = self.words(&sentence_of(kind)).outside(vec![Modifier::WidthIn(wide, INFINITY)]);
+                        let row = vec![said, self.lines(&format!("{agreed} of {n}"), false, 1)];
+                        Node::row(self.px(16.0), Bias::START, row)
+                    });
+                    page.push(self.column(4.0, kinds.collect()));
+                    page.push(self.quiet(
+                        "One exam is a first reading, not a verdict: a kind opens only once enough hands agree that the \
+                         bottom of its range clears your bar. Apprentice sessions add to it without asking anything of \
+                         you.",
+                    ));
+                }
+            }
+        }
+        let does = vec![
+            self.act("Back", PLAIN, BACK),
+            self.act("Trust panel", OPENS, TRUST),
+            self.act_unless("Begin an apprentice session", PRIMARY, APPRENTICE, s.thinking, None),
+        ];
+        page.push(self.flush(self.row(12.0, does)));
+        self.scrolls(16.0, page)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kept_hand_stands_as_it_was_shown_the_turn_s_draw_last() {
+        assert_eq!(shown(&[1, 2, 1], Some(1)), [(2, false), (1, false), (1, true)], "one copy of it");
+        assert_eq!(shown(&[1, 2], Some(3)), [(1, false), (2, false)]);
+        assert_eq!(shown(&[1, 2], None), [(1, false), (2, false)]);
+    }
+
+    #[test]
+    fn a_step_s_word_is_what_a_press_does_now() {
+        let step = |number, action, state| TeachStep {
+            number,
+            name: String::new(),
+            state,
+            status: String::new(),
+            words: String::new(),
+            action,
+            label: String::new(),
+        };
+        let said = |n, a, s| short(&step(n, a, s));
+        assert_eq!(said(1, TeachAction::Calibration, StepState::NotStarted), "Begin");
+        assert_eq!(said(1, TeachAction::Calibration, StepState::InProgress), "Continue");
+        assert_eq!(said(1, TeachAction::Calibration, StepState::Done), "New set");
+        assert_eq!(said(1, TeachAction::Exam, StepState::InProgress), "Exam");
+        assert_eq!(said(2, TeachAction::Apprentice, StepState::Done), "Again");
+        assert_eq!(said(4, TeachAction::Trust, StepState::NotStarted), "Trust");
+    }
+}

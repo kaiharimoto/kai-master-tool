@@ -68,5 +68,20 @@
   {"name": "shortcut-dark", "args": ["--page=duel", "--duel=two", "--duel-shortcut=pick2", "--theme=ink"]},
   {"name": "shortcut-phone-pick2", "args": ["--page=duel", "--duel=two", "--duel-shortcut=pick2", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "shortcut-phone-place", "args": ["--page=duel", "--duel=two", "--duel-shortcut=place", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
-  {"name": "shortcut-phone-target", "args": ["--page=duel", "--duel=two", "--duel-shortcut=target", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+  {"name": "shortcut-phone-target", "args": ["--page=duel", "--duel=two", "--duel-shortcut=target", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "records", "args": ["--page=duel", "--duel=two", "--duel-records=demo"]},
+  {"name": "records-dark", "args": ["--page=duel", "--duel=two", "--duel-records=demo", "--theme=ink"]},
+  {"name": "records-phone", "args": ["--page=duel", "--duel=two", "--duel-records=demo", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "solve", "args": ["--page=duel", "--duel=two", "--duel-solve=dialog"]},
+  {"name": "solve-replay", "args": ["--page=duel", "--duel=two", "--duel-solve=replay", "--theme=ink"]},
+  {"name": "solve-phone", "args": ["--page=duel", "--duel=two", "--duel-solve=dialog", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "replay", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-replay=true"]},
+  {"name": "replay-review", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-replay=true", "--duel-review=bar", "--theme=ink"]},
+  {"name": "replay-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-replay=true", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "replay-review-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-replay=true", "--duel-review=bar", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "library", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-replay=true", "--duel-review=library"]},
+  {"name": "library-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-replay=true", "--duel-review=library", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "guest", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=guest"]},
+  {"name": "guest-dark", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=guest", "--theme=ink"]},
+  {"name": "guest-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=guest", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
 ]

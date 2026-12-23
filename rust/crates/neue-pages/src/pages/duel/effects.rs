@@ -2,6 +2,7 @@
 //! folder, each card's compiled script checked against its printed text, and the marks of those the person has played by hand
 //! (`effects/played.json`). Writing them, and compiling a source, are the Effects app's (R7.5): a script whose source has
 //! changed since it was compiled is not used, and that is said. A file this version cannot read is left as it is, and said.
+//! How one is read is [`crate::effects`]', which reads them all for a search.
 //!
 //! They are read a few at a time between frames ([`Effects::read_on`]), so a library of two thousand holds nothing up.
 
@@ -9,10 +10,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use neue_core::duel::effects::fx_check;
-use neue_core::duel::effects::fx_codec::{FxCodec, FxRead};
+use neue_core::duel::effects::fx_codec::FxRead;
 use neue_core::duel::effects::fx_facts::FxFacts;
-use neue_core::duel::effects::fx_library::{self, FOLDER, FxEntry, FxReview, PLAYED};
+use neue_core::duel::effects::fx_library::{self, FOLDER, FxEntry, PLAYED};
 use neue_core::duel::effects::fx_trust::{FxPlayed, FxPlayedUse, FxTrust};
 use neue_core::duel::shortcuts::Shortcuts;
 use neue_core::kotlinx;
@@ -20,6 +20,7 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
+use crate::effects;
 use crate::shell::App;
 
 /// How long is read for between two frames.
@@ -31,6 +32,8 @@ pub struct Effects {
     root: Option<DataRoot>,
     /// The pool the scripts were read against, by where it lies.
     against: Option<usize>,
+    /// The files there are.
+    names: Vec<String>,
     /// The cards whose files are still to be read, the next one last.
     waiting: Vec<i32>,
     found: Vec<(i32, FxEntry)>,
@@ -90,7 +93,8 @@ impl Effects {
         self.against = Some(at);
         self.cards = pool.clone();
         self.found = Vec::new();
-        self.waiting = self.listed();
+        self.names = self.root.as_ref().and_then(|root| root.list(FOLDER).ok()).unwrap_or_default();
+        self.waiting = effects::listed(&self.names);
         self.waiting.reverse();
         if self.marks.is_none() {
             self.read_marks();
@@ -100,25 +104,15 @@ impl Effects {
         }
     }
 
-    /// The cards the folder has anything for, as many as a library holds.
-    fn listed(&self) -> Vec<i32> {
-        use neue_core::backup::paths::{compiled_of, review_of, source_of};
-        let names = self.root.as_ref().and_then(|root| root.list(FOLDER).ok()).unwrap_or_default();
-        let card = |name: &String| source_of(name).or_else(|| compiled_of(name)).or_else(|| review_of(name));
-        let mut cards: Vec<i32> = names.iter().filter_map(card).collect();
-        cards.sort_unstable();
-        cards.dedup();
-        fx_library::capped(&cards).0
-    }
-
     /// Some more of the files. Whether that was the last of them, and the table has them now.
     pub fn read_on(&mut self) -> bool {
         if self.waiting.is_empty() {
             return false;
         }
+        let Some(root) = &self.root else { return false };
         let began = Instant::now();
         while let Some(card) = self.waiting.pop() {
-            let entry = self.entry(card);
+            let entry = effects::entry(root, &self.names, card, &self.cards, &|code| canonical(&self.cards, code));
             self.found.push((card, entry));
             if began.elapsed() >= A_WHILE {
                 break;
@@ -138,35 +132,6 @@ impl Effects {
         }
         let bytes = root.read(&file).map_err(|why| why.to_string());
         Some(bytes.and_then(|bytes| String::from_utf8(bytes).map_err(|why| why.to_string())))
-    }
-
-    /// `readOne(card)`: a card's files, its script checked.
-    fn entry(&self, card: i32) -> FxEntry {
-        let source = self.text(&fx_library::js(card)).and_then(Result::ok);
-        let source_hash = source.as_deref().map(FxCodec::short);
-        let compiled = self.text(&fx_library::json(card)).map(|read| match read {
-            Ok(text) => FxCodec::read(&text),
-            Err(why) => FxRead::Bad(format!("Unreadable: {why}")),
-        });
-        // Nothing here compiles a source, so a script that is not its source's is not one to play by.
-        let stale = fx_library::needs_compile(source_hash.as_deref(), compiled.as_ref());
-        let compile_error = stale.then(|| "This version does not compile a script.".to_string());
-        let review = self.text(&fx_library::review(card)).and_then(Result::ok);
-        let mut entry = FxEntry {
-            source_hash,
-            compiled,
-            compile_error,
-            review: FxReview::decode(review.as_deref()),
-            ..FxEntry::new(card)
-        };
-        if let Some(script) = entry.script() {
-            let bytes = FxCodec::encode(script).len();
-            let canonical = |code: i32| canonical(&self.cards, code);
-            let name_of = |code: i32| self.cards.by_id(CardId(code)).map(|c| c.name.clone());
-            let printed = self.cards.by_id(CardId(card));
-            entry.report = Some(fx_check::full(script, printed, &canonical, Some(card), Some(bytes), &name_of));
-        }
-        entry
     }
 
     /// `publish(…)`: what was read is the table's.

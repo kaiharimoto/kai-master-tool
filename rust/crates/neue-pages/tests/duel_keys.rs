@@ -340,8 +340,12 @@ fn does_it(action: DeskAction) -> bool {
             press(&mut t, action);
             t.duel().choosing().is_some_and(|c| c.which)
         }
+        DeskAction::DuelSolve => {
+            press(&mut t, action);
+            t.window.says("Solve this turn")
+        }
         // What is not here yet says so.
-        DeskAction::DuelVoice | DeskAction::DuelSolve => {
+        DeskAction::DuelVoice => {
             press(&mut t, action);
             t.note().contains(NOT_YET)
         }
@@ -374,6 +378,8 @@ fn the_keys_panel_says_only_what_its_keys_do() {
     let said = t.window.said();
     let at = said.iter().position(|w| w == "Walk the table").expect("the panel's first line");
     let panel: Vec<&str> = said[at + 1..].iter().map(String::as_str).take(30).collect();
+    // A Mac writes a chord in its own glyphs.
+    let on = |elsewhere: &'static str, mac: &'static str| if cfg!(target_os = "macos") { mac } else { elsewhere };
     for (key, does) in [
         ("Space", "Default"),
         ("S", "Summon"),
@@ -384,11 +390,11 @@ fn the_keys_panel_says_only_what_its_keys_do() {
         ("H", "To hand"),
         ("D", "Draw"),
         ("N", "Next phase"),
-        ("Shift N", "End turn"),
+        (on("Shift N", "\u{21e7}N"), "End turn"),
         ("/", "Command"),
-        ("Ctrl Z", "Undo"),
-        ("Enter", "Act on the focus"),
-        ("Shift Enter", "Pick up"),
+        (on("Ctrl Z", "\u{2318}Z"), "Undo"),
+        (on("Enter", "\u{21a9}"), "Act on the focus"),
+        (on("Shift Enter", "\u{21e7}\u{21a9}"), "Pick up"),
         ("I", "Coordinates"),
     ] {
         assert!(panel.windows(2).any(|p| p == [key, does]), "{key} {does} in {panel:?}");

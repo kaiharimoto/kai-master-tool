@@ -20,6 +20,7 @@ use neue_pages::menus;
 use neue_pages::pages;
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, Drawn, PageId, Shell};
+use neue_pages::shootout::Shootouts;
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::start;
 use neue_pages::versions::Versions;
@@ -30,6 +31,7 @@ use tempfile::TempDir;
 
 use super::demo::{self, bare};
 use super::frame::Framed;
+use super::shootout as made_up;
 
 /// The day the pictures are said to be of; the studio's say the day they are shot.
 pub const DAY: i64 = 1_797_300_000_000;
@@ -125,6 +127,9 @@ impl Shot {
     pub fn parts(&self) -> Option<Vec<Part>> {
         let still = |at: [i32; 4]| Part { at, moved: (0, 0), over: false };
         let over = |at: [i32; 4]| Some(vec![Part { at, moved: (0, 0), over: true }]);
+        let dialog = |parts: &[[i32; 4]], down: i32| {
+            Some(parts.iter().map(|at| Part { at: *at, moved: (0, down), over: false }).collect())
+        };
         let moved = |at: [i32; 4], down: i32| Some(vec![Part { at, moved: (0, down), over: false }]);
         match self.name.as_str() {
             // Behind a dialog on a phone stands the phone's builder, which is not the studio's yet (R7.11), and the dialogs are
@@ -154,7 +159,20 @@ impl Shot {
             // (`menu-mouse0.png`), without the dice.
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
-            "setup" => moved([624, 368, 1296, 762], -24),
+            "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
+            // With Ai on, its badge in the bar moves what stands beside it (R7.8).
+            "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
+                Some(vec![still([0, 48, 1920, 1080])])
+            }
+            "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
+            // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
+            // line is not judged.
+            "records" | "records-dark" => dialog(&[[656, 242, 1264, 452], [656, 480, 1264, 886]], -24),
+            "solve" => dialog(&[[656, 364, 1264, 764]], -24),
+            "solve-phone" => dialog(&[[0, 611, 1080, 1790]], -1),
+            "library" => dialog(&[[656, 282, 1264, 860]], -24),
+            "library-phone" => dialog(&[[0, 290, 1080, 2090]], -1),
+            "records-phone" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
             // down as the window goes without the tabs.
             "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),
@@ -182,6 +200,8 @@ impl Shot {
             "navigation" => vec![[1416, 140, 1896, 164]],
             "display-material" => vec![[984, 236, 1256, 276]],
             "start-art" => vec![[866, 236, 1370, 260]],
+            // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
+            "exam" => vec![[32, 72, 204, 100]],
             _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
         }
@@ -202,7 +222,8 @@ impl Shot {
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
         self.name.starts_with("drills")
-            || ["event-unplayed", "cards", "navigation", "display-material", "start-art"].contains(&self.name.as_str())
+            || ["event-unplayed", "cards", "navigation", "display-material", "start-art", "exam"]
+                .contains(&self.name.as_str())
     }
 
     /// The studio's shot of what stands behind this one, whose words are read with it and are not judged here: a phone's
@@ -273,10 +294,14 @@ impl Shot {
             Some("format") => Some(PageId::Format),
             Some("siding") => Some(PageId::Siding),
             Some("prep") => Some(PageId::Prep),
+            Some("shootout") => Some(PageId::Shootout),
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
             _ => None,
         };
+        if self.says("shootout", "demo") {
+            self.judged(&mut framed.app);
+        }
         if let Some(page) = page {
             framed.app.go(page, None);
         }
@@ -285,6 +310,9 @@ impl Shot {
             framed.app.builder.say_undo("Imported 70 cards.");
         }
         framed.dispatch(Input::Tick);
+        if self.says("shootout", "demo") {
+            self.over_hands(&mut framed);
+        }
         if let Some(name) = self.arg("opponent") {
             pages::new_opponent(&mut framed.app, name);
         }
@@ -392,6 +420,82 @@ impl Shot {
         }
         if self.says("event", "true") {
             app.with(|webs: &mut Webs, _| webs.view = View::Event);
+        }
+    }
+
+    /// Shootout's hands, answered as the studio's judge answers them, and the view asked for.
+    fn judged(&self, app: &mut App) {
+        // The studio draws every picture with Ai turned off, but where a shot asks for it.
+        app.update_settings(|s| s.ai.enabled = self.says("ai-off", "false"));
+        if app.builder.deck_id.is_none() {
+            library::save_builder(app).expect("the deck is saved");
+            app.builder.toast = None;
+        }
+        let own = app.builder.deck_id.clone();
+        let (deck, against) = if let Some(path) = self.arg("shootout-web") {
+            let text = fs::read_to_string(repo(path)).expect("the web");
+            let web = app.with(|webs: &mut Webs, app| {
+                webs.open(app, &text).expect("kept").expect("a web");
+                webs.selected().expect("the web").clone()
+            });
+            let at = self.arg("shootout-against").map_or(1, |n| n.parse::<usize>().expect("a place"));
+            let mine = web.entries.iter().find(|e| e.mine).expect("the person's deck").deck_id.clone();
+            (mine, Some(web.entries[at].deck_id.clone()))
+        } else {
+            (own.expect("a saved deck"), None)
+        };
+        if self.says("shootout-priors", "demo") {
+            made_up::priors(app, &deck, against.as_deref());
+        }
+        let show = match self.arg("shootout-view") {
+            Some("results") => neue_pages::shootout::View::Results,
+            Some("setup") => neue_pages::shootout::View::Setup,
+            _ => neue_pages::shootout::View::Trial,
+        };
+        let ask = made_up::Ask {
+            answers: self.arg("shootout-answers").map_or(60, |n| n.parse().expect("a number")),
+            show,
+            teach: self.arg("shootout-teach").map(String::from),
+            why: self.arg("shootout-why").map(String::from),
+        };
+        made_up::demo(app, &deck, against.as_deref(), &ask);
+    }
+
+    /// What of Shootout stands over its page, or is done on it once it is there.
+    fn over_hands(&self, framed: &mut Framed) {
+        let app = &mut framed.app;
+        app.with(|s: &mut Shootouts, app| {
+            if let Some((mine, theirs)) = self.arg("shootout-draws").and_then(|n| n.split_once(',')) {
+                let many = |n: &str| n.parse::<usize>().expect("a number");
+                (0..many(mine)).for_each(|_| s.draw(false));
+                (0..many(theirs)).for_each(|_| s.draw(true));
+            }
+            if self.arg("shootout-versus").is_some() {
+                s.open_versus(app);
+                let first = s.deck_cards()[0].0;
+                s.compare_card(first);
+                s.versus.substitute = s.side_cards().first().copied();
+            }
+        });
+        if self.says("shootout-behind", "all") {
+            pages::list_hands(app, neue_core::shootout::bench::shootout_results::Behind::All);
+        }
+        if self.says("shootout-versus", "choose") {
+            pages::choose_substitute(app);
+        }
+        if self.says("shootout-writeup", "true") {
+            pages::offer_write_up(app);
+        }
+        if self.says("shootout-teach", "trust") {
+            // The studio opens the panel itself, whether Ai is on or off.
+            let on = framed.app.settings().ai.enabled;
+            framed.app.update_settings(|s| s.ai.enabled = true);
+            framed.run(DeskAction::ShootoutTrust);
+            framed.app.update_settings(|s| s.ai.enabled = on);
+        }
+        framed.app.with(|s: &mut Shootouts, app| s.settle(app));
+        if let Some(down) = self.arg("shootout-scroll") {
+            framed.app.scrolls.insert("scroll:shootout".to_string(), down.parse().expect("pixels"));
         }
     }
 

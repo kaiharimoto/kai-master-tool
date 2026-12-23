@@ -21,10 +21,12 @@
 //! Each borrows the least of the rest of `core/ai` it needs, said where it is: a fact-check's stored shape ([`check`]),
 //! the names a picture's words are matched to ([`vision`]), and the constants the catalogue names.
 
+pub mod advisor;
 pub mod agent_loop;
 pub mod ai_modes;
 pub mod ai_settings;
 pub mod ai_tools;
+pub mod avatar;
 pub mod blind_work;
 pub mod brain;
 pub mod brain_tools;
@@ -46,6 +48,7 @@ pub mod exam;
 pub mod feedback;
 pub mod fx_tools;
 pub mod lab;
+pub mod latest_writes;
 pub mod learn_tools;
 pub mod mapper_tools;
 pub mod memory;
@@ -73,7 +76,9 @@ pub mod tool_tiers;
 pub mod trace;
 pub mod train_tools;
 pub mod tune_intensity;
+pub mod usage;
 pub mod usage_tools;
+pub mod video;
 pub mod vision;
 pub mod voice;
 pub mod web;

@@ -16,6 +16,7 @@ const SEEN: &str = "crates/neue-core/src/duel/search/seen.rs";
 const WORLDS: &str = "crates/neue-core/src/duel/search/worlds.rs";
 const REGRET: &str = "crates/neue-core/src/duel/search/regret.rs";
 const SEARCH_VERSION: &str = "crates/neue-core/src/duel/search/search_version.rs";
+const SEARCH_WORDS: &str = "crates/neue-core/src/duel/search/search_words.rs";
 const SEARCH_PLAYER: &str = "crates/neue-core/src/duel/search/search_player.rs";
 const GREEDY_PLAYER: &str = "crates/neue-core/src/duel/search/ladder/greedy_player.rs";
 const CARRY: &str = "crates/neue-core/src/duel/search/carry.rs";
@@ -451,6 +452,56 @@ pub const MUTANTS: &[Mutant] = &[
         from: "    rest.sort_by_key(|v| v.n);\n",
         to: "",
         what: "the versions' files in the order given, not by number",
+    },
+    Mutant {
+        lane: "search-versions",
+        file: SEARCH_VERSION,
+        from: "encode_defaults: true, ..Config::DEFAULT",
+        to: "..Config::DEFAULT",
+        what: "a version's file without what is at its default",
+    },
+    Mutant {
+        lane: "search-versions",
+        file: SEARCH_VERSION,
+        from: "        \"pass\" => pub pass: bool,",
+        to: "        \"pass\" => pub pass: bool = false,",
+        what: "a verdict cut short read as one that did not pass",
+    },
+    Mutant {
+        lane: "search-versions",
+        file: TURN_VALUE,
+        from: "        \"theirBodies\" => pub their_bodies: f64 = 1.5,",
+        to: "        \"theirBodies\" => pub their_bodies: f64 = 1.0,",
+        what: "their monsters a point each in a version that does not say",
+    },
+    // ---- search-words: a way on, as the seat it is for may read it ------------------------------------------------
+    Mutant {
+        lane: "search-words",
+        file: SEARCH_WORDS,
+        from: "Some(c) if c.token || DuelSight::sees(s, uid, Some(seat)) =>",
+        to: "Some(c) if c.token || DuelSight::sees(s, uid, None) =>",
+        what: "a card named whoever reads it",
+    },
+    Mutant {
+        lane: "search-words",
+        file: SEARCH_WORDS,
+        from: "script.effects.iter().find(|e| e.id == *effect)",
+        to: "script.effects.first().filter(|_| !effect.is_empty())",
+        what: "the first effect's words for any of them",
+    },
+    Mutant {
+        lane: "search-words",
+        file: SEARCH_WORDS,
+        from: "notation::coord_of(s, uid, seat, secret)",
+        to: "notation::coord_of(s, uid, seat, 0)",
+        what: "a hidden hand's places read without the duel's secret",
+    },
+    Mutant {
+        lane: "search-words",
+        file: SEARCH_WORDS,
+        from: "if *set { \"Set \" } else { \"Normal Summon \" }",
+        to: "if *set { \"Normal Summon \" } else { \"Normal Summon \" }",
+        what: "a monster Set said to be summoned",
     },
     // ---- search-ladder: the players' games, move for move, and how a game ends -------------------------------------
     Mutant {

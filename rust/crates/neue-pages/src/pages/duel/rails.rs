@@ -259,19 +259,25 @@ fn key_cheat(kit: &Kit, shown: bool) -> Node {
 }
 
 /// `ProposalBar`: the other seat asks to move on, for the turn player to answer.
-pub(super) fn proposal(kit: &Kit, s: &DuelState, width: i32) -> Option<Node> {
+pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> Option<Node> {
     let p = s.proposal.as_ref()?;
     let what = if p.end {
         "end the turn".to_string()
     } else {
         format!("go to the {} Phase", p.phase.map_or("null", |phase| phase.label()))
     };
-    let words = format!("{} asks to {what}", words::seat_name(s, p.seat));
-    let row = vec![
-        line_of(kit, &words, true, false, 1).weighted(1.0, true),
-        action(kit, GO_ON, "Go on", ActionStyle::default(), None),
-        action(kit, NOT_YET, "Not yet", ActionStyle::default(), None),
-    ];
+    // On one screen it answers for the turn player; over the network only the turn player's own does.
+    let answers = !duels.networked() || duels.my_seat() == s.active;
+    let words = if answers {
+        format!("{} asks to {what}", words::seat_name(s, p.seat))
+    } else {
+        format!("Waiting for {} to answer: {what}", words::seat_name(s, s.active))
+    };
+    let mut row = vec![line_of(kit, &words, answers, false, 1).weighted(1.0, true)];
+    if answers {
+        row.push(action(kit, GO_ON, "Go on", ActionStyle::default(), None));
+        row.push(action(kit, NOT_YET, "Not yet", ActionStyle::default(), None));
+    }
     Some(Node::row(0, Bias::CENTER, row).outside(vec![
         Modifier::Width(width),
         Modifier::HeightIn(kit.px(40.0), INFINITY),
@@ -281,9 +287,10 @@ pub(super) fn proposal(kit: &Kit, s: &DuelState, width: i32) -> Option<Node> {
 }
 
 /// `DuelOverBar`: who won, and how, and what comes after.
-pub(super) fn over_bar(kit: &Kit, s: &DuelState, end: (Option<i32>, &str), width: i32) -> Node {
+pub(super) fn over_bar(kit: &Kit, networked: bool, s: &DuelState, end: (Option<i32>, &str), width: i32) -> Node {
     let (x, y) = (kit.px(12.0), kit.px(8.0));
-    let words = vec![kit.words(&over_words(s, end), true, false), kit.words(AFTER, false, true)];
+    let mut words = vec![kit.words(&over_words(s, end), true, false)];
+    words.extend((!networked).then(|| kit.words(AFTER, false, true)));
     Node::row(kit.px(12.0), Bias::CENTER, words).outside(vec![
         Modifier::WidthIn(0, width),
         over(kit),

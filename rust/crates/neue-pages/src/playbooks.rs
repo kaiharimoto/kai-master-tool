@@ -1,0 +1,80 @@
+//! A deck's playbook as the person adds to it (`ai/AiLearn.kt`'s `keep`, `refs` and `words`): `<data>/ai/playbooks/<deck>.json`,
+//! with the same in words beside it. One this version cannot read is left as it is, and that is said.
+
+use neue_core::ai::playbook::playbook::{self, Kind, Playbook};
+use neue_core::ai::playbook::playbook_edits::{self, Draft};
+use neue_core::ai::playbook::playbook_search;
+use neue_core::kotlin;
+
+use crate::library::now;
+use crate::shell::App;
+
+/// `AiLearn.UNREADABLE`, as the person reads it.
+const UNREADABLE: &str = "The playbook file could not be read: it is left as it is, never written over.";
+
+/// The folder Ai's files are in.
+const FOLDER: &str = "ai";
+
+fn file(deck: &str) -> String {
+    format!("{FOLDER}/{}", playbook::path(deck))
+}
+
+/// `AiLearn.book(deck)`: an empty one where there is none yet; none where it cannot be read.
+fn book(app: &App, deck: &str) -> Option<Playbook> {
+    let Some(root) = &app.folder else { return playbook::read(None, deck) };
+    let name = file(deck);
+    if !root.file_path(&name).is_ok_and(|path| path.exists()) {
+        return playbook::read(None, deck);
+    }
+    let text = String::from_utf8(root.read(&name).ok()?).ok()?;
+    playbook::read(Some(&text), deck)
+}
+
+/// `refs(deck)`: where what it holds was learned, by which a lesson already kept is known.
+pub(crate) fn refs(app: &App, deck: &str) -> Vec<String> {
+    let entries = book(app, deck).map(|book| book.entries).unwrap_or_default();
+    entries.into_iter().flat_map(|e| e.sources).map(|s| s.ref_).collect()
+}
+
+/// `words(book)`: the playbook to be read, a heading a kind.
+fn words(book: &Playbook, name: &str) -> String {
+    let mut out = format!("# Playbook \u{b7} {name}\n");
+    for kind in [Kind::Line, Kind::Decision, Kind::Card, Kind::Matchup, Kind::Principle, Kind::Ruling] {
+        let mut of = book.entries.iter().filter(|e| e.kind == kind).peekable();
+        if of.peek().is_none() {
+            continue;
+        }
+        let word = kind.word();
+        out.push_str(&format!("\n## {}{}s\n", kotlin::uppercase(&word[..1]), &word[1..]));
+        for entry in of {
+            out.push_str(&format!("\n{}\n", playbook_search::render(entry, false)));
+        }
+    }
+    out
+}
+
+/// `keep(deck, drafts)`: put in the deck's playbook by the person's click, each checked as any entry is; the answer in words.
+pub(crate) fn keep(app: &App, deck: &str, drafts: &[Draft]) -> String {
+    let Some(book) = book(app, deck) else { return UNREADABLE.to_string() };
+    let out = playbook_edits::add(&book, drafts, now(), true);
+    if out.changed.is_empty() {
+        return out.message();
+    }
+    // A deck that is not on the builder is named by its course alone, and courses are not here yet (R7.8).
+    let builder = &app.builder;
+    let own = Some(&builder.name).filter(|n| builder.deck_id.as_deref() == Some(deck) && !kotlin::is_blank(n));
+    let name = own.map_or("this deck", String::as_str);
+    let written = app.folder.as_ref().map_or(Ok(()), |root| {
+        let text = playbook::write(&out.book).map_err(|why| why.what)?;
+        let file = file(deck);
+        let folder = file.rsplit_once('/').map_or(FOLDER, |(folder, _)| folder);
+        root.create_dir(folder).map_err(|why| why.to_string())?;
+        root.write(&file, text.as_bytes()).map_err(|why| why.to_string())?;
+        let beside = format!("{}.md", file.trim_end_matches(".json"));
+        root.write(&beside, words(&out.book, name).as_bytes()).map_err(|why| why.to_string())
+    });
+    match written {
+        Ok(()) => out.message(),
+        Err(why) => format!("The playbook could not be written: {why}"),
+    }
+}

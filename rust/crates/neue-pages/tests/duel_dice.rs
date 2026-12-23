@@ -13,12 +13,14 @@ use neue_core::duel::dice::sim::{ACROSS, reach_for};
 use neue_core::duel::dice::stage::DiceStage;
 use neue_core::duel::dice::throw::{DiceThrow, HELD};
 use neue_core::duel::dice::toss::Toss;
+use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::duel::state::Chance;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::dice::{die_home, resting};
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::shell::App;
 
 /// A duel whose first turn is rolled for.
 fn rolled_for(form: Form, size: (i32, i32), density: f32) -> Table {
@@ -513,4 +515,104 @@ fn what_was_thrown_before_the_page_opened_lies_still() {
     t.key("ctrl shift z");
     t.key("ctrl shift z");
     assert_eq!(where_it_lies(&t, 0, false), at);
+}
+
+// ---- over a replay
+
+/// Something done to the duel, and the window drawn once after it: what is thrown is in the air.
+fn now(t: &mut Table, does: impl FnOnce(&mut Duels, &App)) {
+    t.window.hands.app.with(|d: &mut Duels, app| does(d, app));
+    t.window.settled();
+}
+
+/// When the window next asks to be woken once the cards have slid to their places, which takes far less than a throw.
+fn asks_soon(t: &mut Table) -> Option<i64> {
+    t.window.hands.wait(700);
+    t.window.hands.lay_out();
+    asks(t)
+}
+
+/// The table's duel as it stands, kept, and its replay's id.
+fn kept(t: &mut Table) -> String {
+    t.duels(|d, app| {
+        assert!(d.save_replay(app, "The dice"));
+        format!("r{}", d.now())
+    })
+}
+
+#[test]
+fn what_lies_in_a_replay_or_under_it_lies_still_and_a_step_onto_a_throw_plays_it() {
+    let mut t = Table::desk();
+    t.still();
+    let throws = |t: &mut Table| {
+        let die = DuelAction::Dice(Box::new(Dice { seat: 0, value: 1, toss: None }));
+        now(t, |d, app| assert!(d.act(app, &[die], Some(0))));
+        assert_eq!(asks(t), Some(i64::MIN), "thrown now");
+        t.still();
+        t.still();
+        lying(t, 0, false)
+    };
+    let in_the_air = |t: &mut Table| {
+        let said = t.window.mentions("rolls a die\u{2026}");
+        assert!(said || asks_soon(t).is_none(), "nothing is thrown, and nothing asks for a frame");
+        said
+    };
+    let first = throws(&mut t);
+    let id = kept(&mut t);
+    let second = throws(&mut t);
+    assert_ne!(first, second);
+    let far = Some(usize::MAX);
+    now(&mut t, |d, _| assert!(d.open_replay(&id, far)));
+    assert_eq!(lying(&t, 0, false), first);
+    assert!(!in_the_air(&mut t), "it lay there when the replay was opened");
+    // The die is a record: no hand and no key throws it.
+    assert!([0, 1].iter().all(|seat| !t.duel().may_roll(*seat, true)));
+    let steps = |t: &Table| t.duel().replay.as_ref().expect("a replay").record.entries.len();
+    let was = steps(&t);
+    for at in [where_it_lies(&t, 0, false), at_home(&t, 0, true), at_home(&t, 1, false)] {
+        t.window.point(at);
+        assert!(!t.caption().contains("oll") && !t.caption().contains("lip"), "{:?}", t.caption());
+        click(&mut t, at);
+        drag(&mut t, at, &[(12.0, -12.0); 6]);
+        t.still();
+    }
+    t.key("shift r");
+    assert!(!in_the_air(&mut t));
+    assert_eq!(steps(&t), was);
+    // Stepped back off the throw and on to it again, it is thrown.
+    now(&mut t, |d, _| d.step(ReplayUnit::Group, false));
+    assert!(lying(&t, 0, false).is_none() && !in_the_air(&mut t));
+    now(&mut t, |d, _| d.step(ReplayUnit::Group, true));
+    assert!(lying(&t, 0, false).is_some() && in_the_air(&mut t));
+    t.still();
+    t.still();
+    assert!(!in_the_air(&mut t));
+    // The duel in play comes back as it was left: its own die, still.
+    now(&mut t, |d, _| d.close_replay());
+    assert_eq!(lying(&t, 0, false), second);
+    assert!(!in_the_air(&mut t), "it was not thrown a moment ago");
+    throws(&mut t);
+}
+
+#[test]
+fn a_replay_of_the_opening_roll_shows_no_dice_and_asks_for_no_frames() {
+    let mut t = desk();
+    t.key("shift r");
+    t.still();
+    let id = kept(&mut t);
+    now(&mut t, |d, _| assert!(d.open_replay(&id, Some(usize::MAX))));
+    for on in [false, true] {
+        now(&mut t, |d, _| d.step(ReplayUnit::Group, on));
+        assert_eq!(asks_soon(&mut t), None);
+        assert!(
+            !t.window.mentions("throws the dice\u{2026}") && !t.window.says("Opening roll"),
+            "{:?}",
+            t.window.said()
+        );
+    }
+    assert!(t.window.mentions("rolls "), "the log has the numbers: {:?}", t.window.said());
+    // Back at the table, the roll goes on where it was left.
+    now(&mut t, |d, _| d.close_replay());
+    assert_eq!(asks_soon(&mut t), None);
+    assert!(t.window.says("Opening roll") && t.window.says("To throw"));
 }

@@ -18,7 +18,7 @@ use neue_core::duel::effects::card_script::{DeclareKind, FxTag};
 use neue_core::duel::effects::fx_engine::{Cards, Decision};
 use neue_core::duel::effects::fx_trust::{self, FxPlayedUse};
 use neue_core::duel::shortcut_asking::{ShortcutAsking, ShortcutStep};
-use neue_core::duel::shortcuts::{NONE_AT_TABLE, ShortcutOption, ShortcutResult, Shortcuts};
+use neue_core::duel::shortcuts::{NO_SHORTCUTS, NONE_AT_TABLE, ShortcutOption, ShortcutResult, Shortcuts};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::text::shortcut_line::{ShortcutAnswers, position_of};
 use neue_core::duel::text::{notation, shortcut_window};
@@ -42,6 +42,8 @@ const FOUND: usize = 12;
 /// Said where a card cannot be used by Shortcut because nobody at the table's screen sees it: a word on whether anything is
 /// written for it would name it.
 const UNSEEN: &str = "Shortcut is for a card you can see";
+const OVER_A_REPLAY: &str = "A replay is open: close it to use a Shortcut";
+const BY_HAND: &str = "Insert here takes moves made by hand: make it by hand, or let Insert here go";
 
 /// A row of a declaration: a name on the table, by its place in the list, or any card of the pool, by its passcode.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,14 +241,20 @@ fn zone_at(among: &[Zone], z: Zone) -> Option<usize> {
 impl Duels {
     // ---- the table's Shortcuts ----------------------------------------------------------------------------------------------
 
-    /// `shortcuts()`: the written effects at the duel in play, the engine's state folded from its log once a turn of it.
+    /// `shortcuts()`: the written effects at the duel in play, the engine's state folded from its log once a turn of it. None
+    /// over a replay; at a networked table they are listed, and refused in words.
     pub fn shortcuts(&self) -> Option<Rc<Shortcuts>> {
         let (turn, of) = (self.turn(), self.effects.revision());
         let mut memo = self.choice.memo.borrow_mut();
         if let Some((_, _, now)) = memo.as_ref().filter(|(t, r, _)| (*t, *r) == (turn, of)) {
             return now.clone();
         }
-        let now = self.effects.written().zip(self.game.as_ref()).map(|(base, game)| Rc::new(base.at(game)));
+        let game = self.shown().filter(|_| self.replay.is_none());
+        let now = self
+            .effects
+            .written()
+            .zip(game)
+            .map(|(base, game)| Rc::new(Shortcuts { networked: self.networked(), ..base.at(game) }));
         *memo = Some((turn, of, now.clone()));
         now
     }
@@ -314,14 +322,8 @@ impl Duels {
 
     /// `start(asking)`: a Shortcut asked for, by a key, a menu or a line with its answers.
     pub fn ask(&mut self, app: &App, asking: ShortcutAsking) -> bool {
-        let why = if self.insert_after.is_some() {
-            Some("Insert here takes moves made by hand: make it by hand, or let Insert here go")
-        } else if self.shortcuts().is_none() {
-            Some(NONE_AT_TABLE)
-        } else {
-            None
-        };
-        if let Some(why) = why {
+        let none = || self.shortcuts().is_none().then_some(NONE_AT_TABLE);
+        if let Some(why) = self.by_hand_only().or_else(none) {
             self.problem = Some(why.to_string());
             return false;
         }
@@ -377,6 +379,17 @@ impl Duels {
     pub fn close_choice(&mut self) {
         self.choice.open = None;
         self.choice.settles = None;
+    }
+
+    /// Why a Shortcut's moves are not made here: they are made on this device's own table, as it stands now.
+    pub(super) fn by_hand_only(&self) -> Option<&'static str> {
+        if self.replay.is_some() {
+            Some(OVER_A_REPLAY)
+        } else if self.networked() {
+            Some(NO_SHORTCUTS)
+        } else {
+            self.insert_after.is_some().then_some(BY_HAND)
+        }
     }
 
     /// `commit(result, seat)`: the whole use made: one group, every entry tagged with the effect that made it.
@@ -806,7 +819,8 @@ impl Duels {
 
     /// `key(action)`: one of the window's keys while it is open. False when it means nothing to the question.
     pub fn choice_key(&mut self, app: &App, action: DeskAction) -> bool {
-        let (Some(c), Some(s)) = (&mut self.choice.open, self.game.as_ref().map(|g| g.state.clone())) else {
+        let Some(s) = self.state().cloned() else { return false };
+        let Some(c) = &mut self.choice.open else {
             return false;
         };
         match action {

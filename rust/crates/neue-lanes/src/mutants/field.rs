@@ -267,8 +267,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "field-strategies",
         file: SHARES,
-        from: "f64::from(d.days_ago.max(0))",
-        to: "f64::from(d.days_ago)",
+        from: "f64::from(age(d).max(0))",
+        to: "f64::from(age(d))",
         what: "a list from tomorrow worth more",
     },
     Mutant {
@@ -330,15 +330,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "field-store",
         file: STORE,
-        from: ".take(10)",
-        to: ".take(16)",
+        from: "take(day, 10)",
+        to: "take(day, 16)",
         what: "a day with its hour in a file's name",
     },
     Mutant {
         lane: "field-store",
         file: STORE,
-        from: "kotlin::uppercase(&self.format)",
-        to: "self.format",
+        from: "d{days}.json\", kotlin::uppercase(format))",
+        to: "d{days}.json\", format)",
         what: "a game's name as it was written",
     },
     Mutant {

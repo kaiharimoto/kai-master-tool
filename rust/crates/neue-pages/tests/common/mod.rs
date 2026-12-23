@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod bench;
 pub mod compare;
 pub mod decks;
 pub mod demo;
@@ -10,6 +11,7 @@ pub mod duel;
 pub mod frame;
 pub mod gestures;
 pub mod hands;
+pub mod shootout;
 pub mod shortcut;
 pub mod table;
 pub mod window;

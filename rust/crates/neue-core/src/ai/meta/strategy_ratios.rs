@@ -64,6 +64,18 @@ fn counted(ids: &[CardId], cards: Cards) -> Vec<(CardId, usize)> {
     out
 }
 
+/// Each word and how often it stands, in the order they first do: `groupingBy { it }.eachCount()`.
+pub(crate) fn counted_words<'a>(words: &[&'a str]) -> Vec<(&'a str, usize)> {
+    let mut out: Vec<(&str, usize)> = Vec::new();
+    for w in words {
+        match out.iter_mut().find(|(had, _)| had == w) {
+            Some((_, n)) => *n += 1,
+            None => out.push((w, 1)),
+        }
+    }
+    out
+}
+
 fn copies_in(counts: &[(CardId, usize)], card: CardId) -> Option<usize> {
     counts.iter().find(|(c, _)| *c == card).map(|(_, n)| *n)
 }

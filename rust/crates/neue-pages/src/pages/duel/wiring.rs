@@ -62,7 +62,7 @@ pub(super) enum Asked {
 
 /// Whether an action is one of the duel's own, or of the Shortcut window's over it.
 pub(super) fn answers(action: DeskAction) -> bool {
-    window_key(action) || in_scope(action, DeskScope::Duel)
+    window_key(action) || in_scope(action, DeskScope::Duel) || in_scope(action, DeskScope::Replay)
 }
 
 fn in_scope(action: DeskAction, scope: DeskScope) -> bool {
@@ -78,6 +78,15 @@ fn window_key(action: DeskAction) -> bool {
 pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked {
     if action == DeskAction::DuelNew {
         return Asked::Setup;
+    }
+    // From the replay's step too.
+    if action == DeskAction::DuelSolve {
+        super::solve::open(app, duels);
+        return Asked::Nothing;
+    }
+    if duels.replay.is_some() {
+        super::replay_bar::run(duels, action);
+        return Asked::Nothing;
     }
     let Some(s) = duels.state().cloned() else { return Asked::Nothing };
     // The Shortcut window has its own keys while it asks.
@@ -166,7 +175,6 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
         DeskAction::DuelStow => {
             duels.stow_chance(app, duels.bottom, None);
         }
-        DeskAction::DuelSolve => duels.later = Some(super::SOLVING),
         DeskAction::DuelVoice => duels.later = Some(super::SPEAKING),
         _ => {}
     }
@@ -185,7 +193,7 @@ fn verb_key(app: &App, duels: &mut Duels, verb: DuelVerb) {
     let open = duels.strip.is_some_and(
         |(seat, kind)| matches!(s.place_of(uid), Some(Place::Pile(p)) if p.seat == seat && p.kind == kind),
     );
-    let mine = s.solo || duels.seat_for(uid) == duels.bottom || (open && plays_both(app));
+    let mine = s.solo || duels.seat_for(uid) == duels.bottom || (open && plays_both(app, duels));
     if verb == DuelVerb::Target || (verb == DuelVerb::Default && !mine) {
         let seat = Some(duels.bottom);
         duels.verb(app, uid, DuelVerb::Target, Aim { seat, ..Aim::default() });
@@ -230,6 +238,8 @@ pub(super) fn dismiss(app: &App, duels: &mut Duels) -> bool {
         d.show_verbs(false);
     } else if !d.selection.is_empty() || d.selecting {
         d.clear_selection();
+    } else if d.replay.is_some() {
+        d.close_replay();
     } else if d.focus().is_some() {
         d.clear_focus();
     } else {
@@ -256,6 +266,7 @@ pub(super) fn dismisses(d: &Duels) -> bool {
         || d.picked.is_some()
         || !d.selection.is_empty()
         || d.selecting
+        || d.replay.is_some()
         || d.focus().is_some()
 }
 
@@ -307,7 +318,7 @@ fn focus(app: &mut App, d: &mut Duels, action: DeskAction) -> Option<Asked> {
 
 /// The verbs the menu beside the card read lists.
 fn menu(app: &App, d: &Duels) -> Option<VerbMenu> {
-    verb_menu(app, d, d.inspected?, plays_both(app))
+    verb_menu(app, d, d.inspected?, plays_both(app, d))
 }
 
 /// `spotAt`: where a card put down at a slot of the grid lands, as a drop there would.
@@ -412,7 +423,8 @@ fn put_down(app: &mut App, d: &mut Duels, card: i32, focus: FocusSlot) {
         return;
     }
     let spot = Some(spot_of(d, focus, card));
-    let intent = drop::intent(&s, card, spot, &d.pool(app), Held::default()).unwrap_or_default();
+    let held = Held { actor: d.drag_actor(), ..Held::default() };
+    let intent = drop::intent(&s, card, spot, &d.pool(app), held).unwrap_or_default();
     if intent.none() {
         app.note("Nothing to do with it there");
     } else if d.act(app, &intent.actions, Some(d.seat_for(card))) {

@@ -291,8 +291,8 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
     Ok(copy)
 }
 
-/// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version. Shootout's trials, the
-/// goldfish's runs, the Mapper's library, the combos and what Ai learned go too in Kotlin; each joins here with its page.
+/// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
+/// Shootout's hands. The goldfish's runs, the Mapper's library, the combos and what Ai learned go too in Kotlin; each joins here with its page.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let by_id = |id: &str| decks::by_id(library, id).ok().flatten();
@@ -307,6 +307,7 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let print = source.map(|s| neue_core::ai::evidence::ledger::fingerprint(&s.entry.deck, cards));
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     record(root, &saved, cards);
+    crate::shootout::carry(app, from, to);
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).
@@ -358,14 +359,27 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything kept for a deck deleted with it: its versions. What Ai learned about it goes through one list in Kotlin
-/// (`DeckLearning`, R6.4a), with Shootout's trials, the goldfish's, the Mapper's and its guide on the site; that list is
+/// Everything kept for a deck deleted with it: its versions and its Shootout's hands. What Ai learned about it goes through
+/// one list in Kotlin (`DeckLearning`, R6.4a), with the goldfish's, the Mapper's and its guide on the site; that list is
 /// called from here once it is brought over.
-fn forget(app: &App, id: &str) {
+fn forget(app: &mut App, id: &str) {
+    crate::shootout::forget(app, id);
     let Some(root) = &app.folder else { return };
     for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
+    }
+}
+
+/// A number as `Long.toString(36)` writes one that is not negative.
+pub(crate) fn base36(mut n: u64) -> String {
+    let mut out = Vec::new();
+    loop {
+        out.push(char::from_digit((n % 36) as u32, 36).unwrap_or('0'));
+        n /= 36;
+        if n == 0 {
+            return out.iter().rev().collect();
+        }
     }
 }
 
@@ -473,6 +487,32 @@ pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// Java's `"%.<places>f"`: the number as it is written, cut after so many places, a half and more going up. Rust's own
+/// `{:.1}` rounds the number it is in binary, a half to the even one.
+pub fn fixed(x: f64, places: usize) -> String {
+    let written = x.abs().to_string();
+    let (whole, part) = written.split_once('.').unwrap_or((&written, ""));
+    let kept = part.bytes().chain(std::iter::repeat(b'0')).take(places);
+    let mut digits: Vec<u8> = whole.bytes().chain(kept).collect();
+    if part.as_bytes().get(places).is_some_and(|next| *next >= b'5') {
+        let nines = digits.iter().rev().take_while(|d| **d == b'9').count();
+        let at = digits.len() - nines;
+        digits[at..].fill(b'0');
+        match at.checked_sub(1) {
+            Some(last) => digits[last] += 1,
+            None => digits.insert(0, b'1'),
+        }
+    }
+    let point = digits.len() - places;
+    let mut said = String::from(if x.is_sign_negative() { "-" } else { "" });
+    said.extend(digits[..point].iter().map(|d| char::from(*d)));
+    if places > 0 {
+        said.push('.');
+        said.extend(digits[point..].iter().map(|d| char::from(*d)));
+    }
+    said
+}
+
 /// The calendar day `days` after 1 January 1970, in the proleptic Gregorian calendar.
 pub fn civil(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
@@ -493,21 +533,43 @@ pub fn day(ms: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// How long ago (`ago`): `just now`, `5m ago`, `3h ago`, `2d ago`, then the day, which is Kotlin's in the system's own time
-/// zone and here in UTC.
-pub fn ago(at: i64, now: i64) -> String {
+/// How long ago (`ago`): `just now`, `5m ago`, `3h ago`, `2d ago`, then the day where the
+/// device is; `zone` says how far that is ahead of UTC at a moment.
+pub fn ago(at: i64, now: i64, zone: fn(i64) -> i64) -> String {
     match (now - at) / 1000 {
         s if s < 60 => "just now".to_string(),
         s if s < 3600 => format!("{}m ago", s / 60),
         s if s < 86_400 => format!("{}h ago", s / 3600),
         s if s < 86_400 * 14 => format!("{}d ago", s / 86_400),
-        _ => day(at),
+        _ => day(at.saturating_add(zone(at))),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every answer here is `String.format`'s, on Java 21.
+    #[test]
+    fn a_number_is_cut_to_its_places_as_java_cuts_it() {
+        for (x, said) in [
+            (6.25, ["6", "6.3", "6.25", "6.250"]),
+            (0.05, ["0", "0.1", "0.05", "0.050"]),
+            (0.25, ["0", "0.3", "0.25", "0.250"]),
+            (1.005, ["1", "1.0", "1.01", "1.005"]),
+            (2.675, ["3", "2.7", "2.68", "2.675"]),
+            (12.35, ["12", "12.4", "12.35", "12.350"]),
+            (0.95, ["1", "1.0", "0.95", "0.950"]),
+            (0.125, ["0", "0.1", "0.13", "0.125"]),
+            (99.95, ["100", "100.0", "99.95", "99.950"]),
+            (3.0, ["3", "3.0", "3.00", "3.000"]),
+            (1e16, ["10000000000000000", "10000000000000000.0", "10000000000000000.00", "10000000000000000.000"]),
+            (0.349_999_999, ["0", "0.3", "0.35", "0.350"]),
+        ] {
+            assert_eq!([0, 1, 2, 3].map(|places| fixed(x, places)), said, "{x}");
+        }
+        assert_eq!([-0.04, -0.05].map(|x| fixed(x, 1)), ["-0.0", "-0.1"]);
+    }
 
     #[test]
     fn a_day_count_is_its_calendar_day() {
@@ -531,10 +593,15 @@ mod tests {
     #[test]
     fn how_long_ago_turns_at_the_minute_the_hour_the_day_and_the_fortnight() {
         let now = 1_800_000_000_000;
-        let said = |seconds: i64| ago(now - seconds * 1000, now);
+        let said = |seconds: i64| ago(now - seconds * 1000, now, |_| 0);
         assert_eq!([said(-5), said(0), said(59)], ["just now"; 3]);
         assert_eq!([said(60), said(3599), said(3600)], ["1m ago", "59m ago", "1h ago"]);
         assert_eq!([said(86_399), said(86_400), said(86_400 * 14 - 1)], ["23h ago", "1d ago", "13d ago"]);
         assert_eq!(said(86_400 * 14), "2027-01-01");
+        // The day is the device's at that moment: past midnight ahead of UTC, the day before behind it.
+        let late = 1_797_975_000_000; // 21:30 on the 22nd.
+        assert_eq!(ago(late, now * 2, |_| 3 * 3_600_000), "2026-12-23");
+        assert_eq!(ago(late, now * 2, |_| -22 * 3_600_000), "2026-12-21");
+        assert_eq!(ago(late, late + 1000, |_| 3 * 3_600_000), "just now");
     }
 }

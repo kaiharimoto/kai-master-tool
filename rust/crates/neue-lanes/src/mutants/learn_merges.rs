@@ -11,27 +11,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "} else if within(\"ai/evidence/\", \".json\") {",
-        to: "} else if within(\"ai/evidence/\", \"\") {",
-        what: "an evidence ledger's page for reading merged as a ledger",
-    },
-    Mutant {
-        lane: "sync-merges",
-        file: MERGES,
-        from: "} else if within(\"ai/brain/\", \"/items.json\") {",
-        to: "} else if within(\"ai/brain/\", \"items.json\") {",
-        what: "a file that only ends like the marks merged as marks",
-    },
-    Mutant {
-        lane: "sync-merges",
-        file: MERGES,
-        from: "} else if within(\"ai/playbooks/\", \".json\") {",
-        to: "} else if path.ends_with(\".json\") && path.contains(\"playbooks/\") {",
-        what: "a playbook outside its folder merged as one",
-    },
-    Mutant {
-        lane: "sync-merges",
-        file: MERGES,
         from: "mine.contains(x) && theirs.contains(x)",
         to: "mine.contains(x) || theirs.contains(x)",
         what: "what one side took away brought back",

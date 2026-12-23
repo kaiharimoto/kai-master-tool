@@ -40,6 +40,7 @@ pub use menu::{Deed, MENU, Menu, Row};
 pub use notes::{Note, Notes};
 pub use page::{Bar, Claim, Drawn, Items, More, Page, PageId, Room};
 pub use palette::{Command, keys};
+pub(crate) use pointer::SWIPE;
 pub use waker::Waker;
 
 use crate::builder::Form;
@@ -241,12 +242,12 @@ impl Shell {
         let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
         let standing =
             |stands: Stands| app.dialogs.iter().enumerate().filter(move |(_, dialog)| dialog.stands() == stands);
-        // A drawer is the page's own: the bar and the index stand clear of its veil.
-        for (at, dialog) in standing(Stands::Right) {
+        // These are the page's own: the bar and the index stand clear of their veil.
+        for (at, dialog) in standing(Stands::Right).chain(standing(Stands::Page)) {
             let size = (room.width, room.height);
-            let drawer = dialog::draw(kit, app, dialog.as_ref(), at, size)
+            let own = dialog::draw(kit, app, dialog.as_ref(), at, size)
                 .outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)]);
-            layers.push(over_all((room.left, room.top), drawer));
+            layers.push(over_all((room.left, room.top), own));
         }
         if let Some(bar) = over {
             let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
@@ -302,6 +303,8 @@ impl Shell {
             }
             Input::Tick => {
                 let mut outcome = self.held_still(app, drawn, time);
+                // The other player moves whatever page is on show.
+                outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
@@ -399,6 +402,7 @@ mod tests {
                 PageId::Format,
                 PageId::Siding,
                 PageId::Prep,
+                PageId::Shootout,
                 PageId::Duel,
                 PageId::Settings,
             ]

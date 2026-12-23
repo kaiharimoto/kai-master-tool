@@ -1157,7 +1157,7 @@ fn flow(
 
 /// `BasicText`: laid out at the words' intrinsic width rounded up and held within the constraints, or at the fixed
 /// width they give; its size the paragraph's, rounded up and held within them, and cut there where there is no room for all
-/// of it.
+/// of it. Words that end in an ellipsis end at the last whole line there is room for.
 fn text(words: &Words, constraints: Constraints) -> Placed {
     let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);

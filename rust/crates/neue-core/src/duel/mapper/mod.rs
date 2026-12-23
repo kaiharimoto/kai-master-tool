@@ -6,10 +6,11 @@
 //! exact odds of opening a starter ([`starter_odds`]); the stress tests ([`stress`]); and the words borrowed for them
 //! ([`mapper_words`]); comparing two versions of a deck ([`compare`]); puzzles ([`puzzle`]); what the page shows
 //! ([`mapper_view`]), what Ai is told ([`mapper_report`]) and a board taught as a line ([`mapper_lines`]); and a written
-//! line followed card by card ([`line_follow`]). The trainer ([`train`]) holds only the interval the run's shares borrow.
+//! line followed card by card ([`line_follow`]). A deck's files ([`mapper_files`]), and a network trained to order its moves
+//! ([`train`]) on the records its maps write ([`training_export`]).
 //!
 //! Parity lanes: `search-moves`, `search-value`, `mapper-run`, `mapper-library`, `mapper-stress`, `mapper-compare`,
-//! `mapper-puzzle`, `mapper-view`, `line-follow`.
+//! `mapper-puzzle`, `mapper-view`, `line-follow`, `mapper-files`, `train-gate`, `train-words`, `train-prior`, `train-loop`.
 
 pub mod board_library;
 pub mod board_query;
@@ -24,6 +25,7 @@ pub mod map_search;
 pub mod map_work;
 #[allow(clippy::module_inception)]
 pub mod mapper;
+pub mod mapper_files;
 pub mod mapper_lines;
 pub mod mapper_report;
 pub mod mapper_view;
@@ -33,3 +35,4 @@ pub mod starter_odds;
 pub mod starter_table;
 pub mod stress;
 pub mod train;
+pub mod training_export;

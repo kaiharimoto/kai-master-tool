@@ -554,8 +554,7 @@ fn cell(v: &View<'_>, c: &Choosing, q: &Cards, indices: &[usize], phone: bool) -
     let pad = kit.px(6.0);
     if picked.is_some() {
         // Its line is over what is on the card.
-        let round = vec![faces::lined(kit), Modifier::Width(w + 2 * pad), Modifier::Height(h + 2 * pad)];
-        on.push(((-pad, -pad), Node::space().outside(round)));
+        on.push(((0, 0), Node::space().outside(vec![faces::lined(kit), Modifier::Width(w), Modifier::Height(h)])));
     }
     let (at, marks) = on.into_iter().unzip();
     let mut chain = vec![Modifier::Padding(pad, pad, pad, pad)];

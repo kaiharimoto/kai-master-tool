@@ -154,7 +154,10 @@ fn in_the_air(v: &View<'_>, game: &DuelGame) -> Vec<(usize, String)> {
 
 /// `logLines`: the log as it is read from the bottom seat.
 pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
-    let Some(game) = &v.duels.game else { return Vec::new() };
+    if guests(v.duels) {
+        return sent(v.duels);
+    }
+    let Some(game) = v.duels.shown() else { return Vec::new() };
     let reads = v.log.borrow_mut().reads(v.app, v.duels, game, viewer);
     let opening = format!("Turn {}", game.header.start.as_ref().map_or(1, |s| s.turn));
     let in_air = in_the_air(v, game);
@@ -189,11 +192,37 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
     out
 }
 
+/// Whether the log is the lines the host sent: a guest has none of its own.
+fn guests(duels: &Duels) -> bool {
+    duels.net.guest() && duels.replay.is_none()
+}
+
+/// `remoteLog`: the lines the host sent, a head at each new turn.
+fn sent(duels: &Duels) -> Vec<Line> {
+    let mut out = Vec::new();
+    let mut turn = 0;
+    for l in &duels.net.lines {
+        if l.turn != turn {
+            turn = l.turn;
+            out.push(Line::Turn(format!("Turn {turn}")));
+        }
+        out.push(if l.chat {
+            Line::Said(l.text.clone())
+        } else {
+            let mine = l.seat == Some(duels.my_seat());
+            Line::Done { text: l.text.clone(), mine, struck: false, entry: None }
+        });
+    }
+    out
+}
+
 /// `DuelLogRail`: the log `size` pixels big.
 pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32)) -> Node {
     let kit = v.kit;
     let (x, y) = (kit.px(12.0), kit.px(8.0));
-    let played = v.duels.game.as_ref().map_or(0, |g| g.played().len() - g.floor.min(g.played().len()));
+    let guests = guests(v.duels);
+    let played = v.duels.shown().map_or(0, |g| g.played().len() - g.floor.min(g.played().len()));
+    let played = if guests { v.duels.net.lines.len() } else { played };
     let head = Node::row(
         kit.px(6.0),
         Bias::CENTER,
@@ -216,11 +245,13 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     ]);
     inside.push(list.weighted(1.0, true));
     inside.push(Node::space().with(Modifier::Height(y)));
-    if !v.duels.log_pick.is_empty() {
+    if !v.duels.log_pick.is_empty() && !guests {
         inside.push(pick_bar(v));
     }
     let (said, caret) = written(v.writing, SAY, &v.duels.chat);
-    let field = kit.dense_typed(said, "Say something \u{b7} Enter", caret);
+    let online = "Say something \u{b7} / for a command \u{b7} Enter";
+    let empty = if v.duels.networked() { online } else { "Say something \u{b7} Enter" };
+    let field = kit.dense_typed(said, empty, caret);
     let field = field.pressing(Press::field(SAY)).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(y, y, y, y)]);
     inside.push(field);
     Node::column(0, Bias::START, inside).outside(vec![Modifier::Width(width), Modifier::Height(height)])

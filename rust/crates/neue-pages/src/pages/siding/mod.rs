@@ -119,6 +119,7 @@ impl Page for Siding {
             webs.reread(app);
             webs.begin(app);
         });
+        side_out(app);
     }
 
     fn close(&mut self, app: &mut App) {
@@ -418,6 +419,25 @@ fn change_plan(app: &mut App, turn: Turn, edit: impl FnOnce(SidePlan) -> SidePla
 /// What `does` makes of the plan of the turn it is on, for the copy of the board called `name`.
 fn moved(app: &App, name: &str, does: fn(&Deck, &SidePlan, &str) -> Option<SidePlan>) -> Option<(Turn, SidePlan)> {
     read(app, |m| Some((m.turn, does(m.deck, &m.plan(m.turn), name)?)))
+}
+
+/// Shootout's "Side it out": the turn the card was called in, one copy of it marked out there.
+fn side_out(app: &mut App) {
+    let asked = app.with(|webs: &mut Webs, _| {
+        let asked = webs.siding_out.take()?;
+        webs.editor.turn = asked.0;
+        Some(asked)
+    });
+    let Some((turn, card)) = asked else { return };
+    let more = read(app, |m| {
+        let plan = m.plan(turn);
+        let held = m.deck.main.iter().filter(|id| **id == card).count();
+        let out = plan.out.iter().filter(|id| **id == card).count();
+        (out < held).then(|| plan.plus_out(card, None))
+    });
+    if let Some(plan) = more {
+        keep_plan(app, (turn, plan));
+    }
 }
 
 fn keep_plan(app: &mut App, (turn, plan): (Turn, SidePlan)) {
@@ -832,6 +852,31 @@ impl<'a> Sheet<'a> {
     }
 
     /// The deck as the board sides it.
+    /// Shootout's worth of each card for the turn after siding, else in game 1, when its page has this matchup's results
+    /// (`copyNote`). What Ai's playbook calls dead against them joins it with Ai.
+    fn known(&self) -> std::collections::HashMap<CardId, String> {
+        use neue_core::shootout::bench::shootout_words::points;
+        use neue_core::shootout::model::trial::Stratum;
+        let model = &self.model;
+        let r = self.app.held::<crate::shootout::Shootouts>().zip(model.opponent());
+        let r = r.and_then(|(s, them)| s.results_of(&model.me.entry.id, &them.entry.id));
+        let Some(r) = r else { return std::collections::HashMap::new() };
+        let turns = if model.turn == Turn::First {
+            [Stratum::SidedFirst, Stratum::G1First]
+        } else {
+            [Stratum::SidedSecond, Stratum::G1Second]
+        };
+        let cards = &self.app.builder.cards;
+        let held = [&model.deck.main, &model.deck.extra, &model.deck.side].into_iter().flatten();
+        let worth = held.filter_map(|id| {
+            let canonical = card_identity::canonical(*id, |id| cards.by_id(id));
+            let row = r.cards.iter().find(|c| c.card == canonical.0)?;
+            let (_, cell) = turns.iter().find_map(|of| row.cells.iter().find(|(s, _)| s == of))?;
+            (cell.trials > 0).then(|| (*id, points(cell.estimate.value)))
+        });
+        worth.collect()
+    }
+
     fn sided(&self) -> board::Siding<'a> {
         let model = &self.model;
         board::Siding {
@@ -842,6 +887,7 @@ impl<'a> Sheet<'a> {
             turn: model.turn,
             groups: model.groups(),
             hovered: self.page.hovered.as_deref(),
+            known: self.known(),
         }
     }
 }

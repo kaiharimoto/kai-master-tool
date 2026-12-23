@@ -1,43 +1,85 @@
 //! `core/duel/search/SearchVersion.kt`: a version of the app's own search, what it values a turn's end by, the chance
 //! it gives the other seat of keeping a live answer, and the version it was made from. v0 and v1 are built in; a
-//! tuned or proposed version is a file. Only what a version is and how the ladder picks one is here, with the tuning's
-//! steps (`ValueTuning`); a version's file, Ai's proposals (`ValueProposal`) and the ways in words (`SearchWords`) are
-//! Ai's, R6.
+//! tuned or proposed version is a file. What a version is, its file and how the ladder picks one are here, with the
+//! tuning's steps (`ValueTuning`); a way in words is [`super::search_words`]'s, and Ai's proposals (`ValueProposal`) are
+//! Ai's, R7.8.
 //!
 //! Parity lane: `search-versions`.
+
+use crate::kotlinx::{self, Config};
+use crate::kotlinx_class;
 
 use super::turn_value::ValueWeights;
 use super::worlds::HOLD_BACK;
 
-/// `GateRecord`: what the gate decided for a version against its parent.
-#[derive(Debug, Clone, PartialEq)]
-#[allow(missing_docs)]
-pub struct GateRecord {
-    pub wins: i32,
-    pub losses: i32,
-    pub ties: i32,
-    pub p: f64,
-    pub bar: f64,
-    pub pass: bool,
-    pub bench: String,
-    pub at: i64,
+kotlinx_class! {
+    /// `GateRecord`: what the gate decided for a version against its parent.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct GateRecord {
+        /// `wins`.
+        "wins" => pub wins: i32,
+        /// `losses`.
+        "losses" => pub losses: i32,
+        /// `ties`.
+        "ties" => pub ties: i32,
+        /// `p`.
+        "p" => pub p: f64,
+        /// `bar`.
+        "bar" => pub bar: f64,
+        /// `pass`.
+        "pass" => pub pass: bool,
+        /// `bench`.
+        "bench" => pub bench: String = String::new(),
+        /// `at`.
+        "at" => pub at: i64 = 0,
+    }
 }
 
-/// `SearchVersion`.
-#[derive(Debug, Clone, PartialEq)]
-#[allow(missing_docs)]
-pub struct SearchVersion {
-    pub n: i32,
-    pub weights: ValueWeights,
-    pub hold: f64,
-    pub chance: bool,
-    pub parent: Option<i32>,
-    pub source: String,
-    pub step: Option<String>,
-    pub note: String,
-    pub verdict: Option<GateRecord>,
-    pub at: i64,
-    pub ties: String,
+kotlinx_class! {
+    /// `SearchVersion`.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct SearchVersion {
+        /// `n`.
+        "n" => pub n: i32,
+        /// `weights`.
+        "weights" => pub weights: ValueWeights = ValueWeights::default(),
+        /// `hold`.
+        "hold" => pub hold: f64 = HOLD_BACK,
+        /// `chance`.
+        "chance" => pub chance: bool = false,
+        /// `parent`.
+        "parent" => pub parent: Option<i32> = None,
+        /// `source`.
+        "source" => pub source: String = BUILT_IN.to_string(),
+        /// `step`.
+        "step" => pub step: Option<String> = None,
+        /// `note`.
+        "note" => pub note: String = String::new(),
+        /// `verdict`.
+        "verdict" => pub verdict: Option<GateRecord> = None,
+        /// `at`.
+        "at" => pub at: i64 = 0,
+        /// `ties`: how equal regrets are told apart.
+        "ties" => pub ties: String = String::new(),
+    }
+}
+
+/// `SearchVersions.json`.
+const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
+
+/// `SearchVersions.FOLDER`: under the duel's own folder.
+pub const FOLDER: &str = "search";
+
+/// `SearchVersions.encode(v)`.
+#[must_use]
+pub fn encode(v: &SearchVersion) -> String {
+    kotlinx::encode(v, &JSON).unwrap_or_default()
+}
+
+/// `SearchVersions.decode(text)`: a file that does not read is no version.
+#[must_use]
+pub fn decode(text: &str) -> Option<SearchVersion> {
+    kotlinx::decode(text, &JSON).ok()
 }
 
 impl SearchVersion {

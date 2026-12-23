@@ -129,8 +129,10 @@ pub(super) struct Dice {
 
 impl Dice {
     /// The table as it is now: what is new in it was thrown a moment ago; what was there when it was first drawn lies still.
-    pub fn see(&mut self, s: &DuelState) {
-        let roll = s.opening.as_ref().filter(|o| !o.decided());
+    /// Over a replay an opening roll shows no dice, its own or the table's.
+    pub fn see(&mut self, s: &DuelState, replayed: bool) {
+        let rolled = s.opening.as_ref().filter(|o| !o.decided());
+        let roll = rolled.filter(|_| !replayed);
         let first = self.opening.is_none();
         self.opening = roll.map(|o| {
             let mut was = self.opening.take().unwrap_or_default();
@@ -145,7 +147,7 @@ impl Dice {
             })
         });
         let first = self.lying.is_none();
-        self.lying = roll.is_none().then(|| {
+        self.lying = rolled.is_none().then(|| {
             let was = self.lying.take().unwrap_or_default();
             let fly = |c: &Chance| {
                 was.iter().find(|f| f.of == *c).cloned().unwrap_or_else(|| Flight {
@@ -364,7 +366,11 @@ pub(super) fn draw(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, l) = (v.kit, v.layout());
     let (dice, stage) = (v.dice.borrow(), &v.scene.stage);
     let roll = v.state().opening.as_ref().filter(|o| !o.decided());
-    let mut shots = if roll.is_some() { opening_shots(v, &dice, stage) } else { chance_shots(v, &dice, stage) };
+    let mut shots = match roll {
+        None => chance_shots(v, &dice, stage),
+        Some(_) if v.duels.replay.is_none() => opening_shots(v, &dice, stage),
+        Some(_) => Vec::new(),
+    };
     // Back to front: the farthest from the eye first.
     let eye = stage.eye();
     let away = |shot: &Shot| stage.to_table(shot.seat, shot.pose.p).minus(eye).length();
@@ -933,16 +939,16 @@ mod tests {
     #[test]
     fn a_throw_sets_off_with_its_first_frame_and_asks_for_frames_until_it_lands() {
         let mut dice = Dice::default();
-        dice.see(&rolled([None, None]));
+        dice.see(&rolled([None, None]), false);
         dice.step(900);
         assert!(!dice.moving(), "dice at rest ask for nothing");
         let s = rolled([Some(thrown(20.0)), None]);
-        dice.see(&s);
+        dice.see(&s, false);
         assert!(dice.moving() && dice.rolling(0) && !dice.rolling(1));
         let flight = |dice: &Dice| dice.thrown(0).expect("a throw").elapsed(dice.now);
         dice.step(1_000);
         assert!(flight(&dice).abs() < 1e-9, "the frame it is first seen in");
-        dice.see(&s);
+        dice.see(&s, false);
         dice.step(1_250);
         assert!((flight(&dice) - 0.25).abs() < 1e-9);
         let long = dice.thrown(0).expect("a throw").run.duration();
@@ -956,17 +962,17 @@ mod tests {
     fn what_lay_there_when_the_table_was_first_drawn_lies_still_and_is_not_thrown_again() {
         let mut dice = Dice::default();
         let s = out(3);
-        dice.see(&s);
+        dice.see(&s, false);
         dice.step(10);
         assert!(!dice.moving() && !dice.tossed(0, false));
         // The next throw plays, and one no longer there is forgotten.
-        dice.see(&out(5));
+        dice.see(&out(5), false);
         dice.step(20);
         assert!(dice.tossed(0, false) && !dice.tossed(0, true) && !dice.tossed(1, false));
-        dice.see(&DuelState::default());
+        dice.see(&DuelState::default(), false);
         assert!(!dice.moving());
         dice.forget();
-        dice.see(&s);
+        dice.see(&s, false);
         assert!(!dice.moving());
     }
 

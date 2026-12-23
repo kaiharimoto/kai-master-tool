@@ -9,6 +9,8 @@ use neue_core::kotlin;
 use neue_core::model::card::{Attribute, Card, CardCategory};
 use neue_core::model::card_identity;
 use neue_core::model::deck::DeckSection;
+use neue_core::shootout::model::ratings::Estimate;
+use neue_core::shootout::model::trial::Stratum;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
@@ -264,8 +266,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     if let Some(archetype) = &card.archetype {
         tags.push(kit.tag(archetype, false, None));
     }
-    // `CardWorth`: Cards like this, and for a Main Deck card its column of Shootout's numbers (none here) and the 41st
-    // card's paired run, offered while the Main Deck holds one or two copies of it.
+    // `CardWorth`: Cards like this, and for a Main Deck card its column of Shootout's numbers and the 41st card's paired run, offered while the Main Deck holds one or two copies of it.
     let mut worth = vec![copies(kit, state, card)];
     worth.extend(of_the_field(state, card).map(|line| kit.words(&line, false, false)));
     worth.push(kit.action("Cards like this", ActionStyle::default()));
@@ -276,7 +277,8 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         let held = state.deck.main.iter().filter(|id| card_identity::canonical(**id, lookup) == canonical).count();
         let more =
             (1..=2).contains(&held).then(|| kit.action("One more copy, on the same hands", ActionStyle::default()));
-        worth.push(Node::column(kit.px(6.0), Bias::START, more.into_iter().collect()));
+        let judged = state.judged.as_ref().map(|judged| judged_worth(kit, judged, canonical.0)).unwrap_or_default();
+        worth.push(Node::column(kit.px(6.0), Bias::START, judged.into_iter().chain(more).collect()));
     }
     let in_deck = Node::column(kit.px(16.0), Bias::START, worth);
     let art = art_switch(kit, art, state.form.touch());
@@ -295,6 +297,42 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         )
         .outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
     ]
+}
+
+/// Shootout's number per copy in each situation the person's hands have rated, with one more copy's; nothing for a card they
+/// hold none of.
+fn judged_worth(kit: &Kit, judged: &crate::shootout::Judged, card: i32) -> Vec<Node> {
+    use neue_core::shootout::bench::shootout_words as words;
+    let r = &judged.results;
+    let Some(row) = r.cards.iter().find(|c| c.card == card) else { return Vec::new() };
+    let wide = |node: Node, dp: f32| node.outside(vec![Modifier::Width(kit.px(dp))]);
+    let against = judged.opponent.as_ref().map(|name| format!(" against {name}")).unwrap_or_default();
+    let head = vec![
+        kit.label(&format!("Shootout{against}"), false).weighted(1.0, true),
+        wide(kit.label("Per copy", true), 96.0),
+        wide(kit.label("1 more", true), 56.0),
+    ];
+    let mut out = vec![Node::row(0, Bias::CENTER, head)];
+    let of = |rows: &[(Stratum, Estimate)], s| rows.iter().find(|(own, _)| *own == s).map(|(_, e)| *e);
+    for stratum in &r.strata {
+        let Some((_, cell)) = row.cells.iter().find(|(s, _)| s == stratum) else { continue };
+        let mut line = vec![lines(kit, words::stratum(*stratum), Role::Text, false, 1).weighted(1.0, true)];
+        if cell.trials == 0 {
+            line.push(wide(lines(kit, "unrated", Role::Text, true, 1), 152.0));
+        } else {
+            let half = words::points(cell.estimate.half_width95());
+            let half = half.strip_prefix('+').unwrap_or(&half);
+            let worth = format!("{} ±{half}", words::points(cell.estimate.value));
+            let more = of(&row.next, *stratum).map(|e| words::points(e.value)).unwrap_or_default();
+            line.push(wide(lines(kit, &worth, Role::Text, false, 1), 96.0));
+            line.push(wide(lines(kit, &more, Role::Text, false, 1), 56.0));
+        }
+        out.push(Node::row(0, Bias::CENTER, line));
+    }
+    let what = "Points of win chance from your Shootout answers, with the 95 % range; 1 more is a further copy in another \
+                card's place.";
+    out.push(kit.words(what, false, true));
+    out
 }
 
 /// How the lists of the field last read that are like the deck play a card (`CardWorth`); none for a deck like none of them.

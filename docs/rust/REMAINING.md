@@ -66,11 +66,11 @@ First the logic of the pages, which needs no window and which Ai's tools answer 
 | | Slice | Kotlin | Needs |
 | --- | --- | --- | --- |
 | ☑ | R7.3a The duel's words: typed commands, notation, completion, preview, questions, help and speech | `core/duel/text`, `voice` | |
-| ☐ | R7.3b The duel's records, replays, two players and the Lounge's rooms | `core/duel/record`, `replay`, `net`, `lounge` | R7.3a |
+| ☑ | [R7.3b](R7.md#r73b-replays-two-players-and-the-lounges-rooms) The duel's records, replays, two players and the Lounge's rooms | `core/duel/record`, `replay`, `net`, `lounge` | R7.3a |
 | ☑ | R7.4a Prep and Shootout: the event, drills, the ledger; the bench, the picker, teaching and versus | `core/prep`, `core/shootout` | |
-| ☐ | R7.6a World: its boards, desk, maths and instruments | `core/world` | R6.6a, R7.4a |
+| ☑ | [R7.6a](R7.md#r76a-the-worlds-logic) World: its boards, desk, maths and instruments | `core/world` | R6.6a, R7.4a |
 | ☐ | R7.8a Ai's face and Chessy: the rigs, the moods, petting, the toys, the gifts, the takeover and every sound made in code | `core/ai/avatar`, `chessy`, `core/audio` | R6.1b |
-| ☐ | R7.10a Sync, Your site and the Mapper's training | `core/sync`, `core/site`, `core/duel/mapper/train` | R6.4a, R6.6a |
+| ☑ | [R7.10a](R7.md#r710a-sync-your-site-and-the-mappers-training) Sync, Your site and the Mapper's training | `core/sync`, `core/site`, `core/duel/mapper/train` | R6.4a, R6.6a |
 | ☑ | R7.7a Present: presentations, their stage, edits, modules and takes | `core/present` | |
 | ☐ | R7.7c Pull request 24, deck profiles built from the guide: its Kotlin taken into the reference, its logic ported. Its pages go with R7.7 | `core/present`, `core/sync` | R7.7a, R7.10a |
 
@@ -86,9 +86,10 @@ Then the pages.
 | ☐ | R7.3d The Shortcut window, the Spotlight, dice and coins, spoken commands and combos | `:table`, `neue/duel` | R7.3c |
 | ☐ | R7.3e Replays, records, review, solving a turn, the ladder, series, and a duel on two devices | `:table`, `neue/duel` | R7.3b, R7.3c |
 | ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |
-| ☐ | R7.4c Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
+| ☑ | [R7.4c](R7.md#r74c-shootouts-page) Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
 | ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3c, R7.10a |
-| ☐ | R7.6 World: its desktop, scripts and instruments | `neue/world` | R7.1a, R7.6a |
+| ☐ | R7.6b World: its scripts, its desktop, Files, Editor, Terminal and the boards | `neue/world`, `JsRuntime` | R7.1a, R7.6a |
+| ☐ | R7.6c World: Browser, Library, Thoughts, Instruments and the apps Ai makes | `neue/world` | R7.6b |
 | ☐ | R7.7 Present and recording | `neue/present` | R7.1a, R7.7a |
 | ☐ | R7.8 Ai's panel, Fine Tuning, courses, seminars and crews on screen, Ai's face and Chessy | `neue/ai` | R6.7, R7.1a, R7.8a |
 | ☐ | R7.9a The guide's reader: notes, editing by hand, suggestions, the Review Center and exports | `neue/ai/reader` | R6.3, R7.1a |

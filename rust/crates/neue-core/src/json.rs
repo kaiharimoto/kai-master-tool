@@ -82,9 +82,15 @@ impl Element {
     /// spaces round it allowed; none for anything else, null included.
     #[must_use]
     pub fn int_or_null(&self) -> Option<i32> {
+        self.long_or_null().and_then(|n| i32::try_from(n).ok())
+    }
+
+    /// `(element as? JsonPrimitive)?.longOrNull`, as [`Element::int_or_null`] reads an `Int`.
+    #[must_use]
+    pub fn long_or_null(&self) -> Option<i64> {
         let Self::Primitive { content, .. } = self else { return None };
         let inner = content.trim_matches([' ', '\n', '\r', '\t']);
-        decode_int(&Self::literal(inner)).ok()
+        decode_long(&Self::literal(inner)).ok()
     }
 
     /// The object, when this is one.
@@ -105,6 +111,8 @@ pub struct Object {
     /// Two of its entries stood without a comma between them, which kotlinx's typed reader lets by in a class and
     /// nowhere else.
     loose: bool,
+    /// One of its keys was the word `null`, not quoted, which kotlinx's tree takes and its typed reader refuses.
+    null_key: bool,
 }
 
 impl PartialEq for Object {
@@ -140,6 +148,12 @@ impl Object {
     #[must_use]
     pub(crate) fn is_loose(&self) -> bool {
         self.loose
+    }
+
+    /// Whether a key was the word `null`, not quoted (see [`parse_stream`]).
+    #[must_use]
+    pub(crate) fn has_null_key(&self) -> bool {
+        self.null_key
     }
 
     /// The keys, in their order.
@@ -386,6 +400,7 @@ impl Reader<'_> {
             self.expect(':', "expected ':' after a key")?;
             let value = self.value()?;
             if self.stream {
+                object.null_key |= !quoted && key == "null";
                 object.entries.push((key, value));
             } else {
                 object.put(key, value);

@@ -87,3 +87,9 @@ pub fn stand_at(app: &mut App, d: &mut Duels, shot: &str) {
     }
     assert!(d.choosing().is_some(), "{shot}: {:?} {:?}", d.problem, d.unsaid);
 }
+
+/// What a card of the samples is called.
+pub fn name_of(code: i32) -> String {
+    let cards = fx_samples::cards();
+    cards.iter().find(|c| c.id.0 == code).map(|c| c.name.clone()).expect("a card of the samples")
+}

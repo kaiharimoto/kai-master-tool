@@ -53,12 +53,21 @@ pub(crate) fn bucket<K: JavaHash>(key: K, capacity: usize) -> usize {
 
 /// A `HashMap<String, V>`'s entries in the order Java gives them back, from the order its keys first came, none taken out since.
 /// It panics on no keys, however many share a bucket, whose own order past eight it does not copy.
-pub(crate) fn in_java_order<V>(mut entries: Vec<(String, V)>) -> Vec<(String, V)> {
+pub(crate) fn in_java_order<V>(entries: Vec<(String, V)>) -> Vec<(String, V)> {
+    by_bucket(entries, |key, capacity| bucket(key.as_str(), capacity))
+}
+
+/// [`in_java_order`] of a `HashMap<Int, V>`.
+pub(crate) fn ints_in_java_order<V>(entries: Vec<(i32, V)>) -> Vec<(i32, V)> {
+    by_bucket(entries, |key, capacity| bucket(*key, capacity))
+}
+
+fn by_bucket<K, V>(mut entries: Vec<(K, V)>, at: impl Fn(&K, usize) -> usize) -> Vec<(K, V)> {
     let mut capacity = 16;
     while entries.len() > capacity / 4 * 3 {
         capacity *= 2;
     }
-    entries.sort_by_key(|(key, _)| bucket(key.as_str(), capacity));
+    entries.sort_by_key(|(key, _)| at(key, capacity));
     entries
 }
 

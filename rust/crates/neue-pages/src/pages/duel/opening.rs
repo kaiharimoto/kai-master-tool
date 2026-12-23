@@ -12,7 +12,8 @@ use crate::shell::App;
 impl Duels {
     /// The turn just begun opens by itself (`beginTurn`, `resumeTurn`): its draw, one step of undo.
     pub(super) fn begin_turn(&mut self, app: &App) {
-        if !app.settings().duel.auto_draw {
+        // Over the network each player opens their own.
+        if !app.settings().duel.auto_draw || self.networked() {
             return;
         }
         let Some(turn) = self.state().map(|s| s.turn) else { return };
@@ -33,9 +34,17 @@ impl Duels {
         }
     }
 
-    /// `mayRoll(seat, playsBoth)`: whether the person throws a seat's dice, or chooses for it.
+    /// `mayRoll(seat, playsBoth)`: whether the person throws a seat's dice, or chooses for it: never a replay's; at a
+    /// networked table their own seat's; else the seat they sit at, or either where they play both. No match of Ai's is
+    /// watched and Ai throws for no seat yet.
     pub fn may_roll(&self, seat: i32, plays_both: bool) -> bool {
-        seat == self.bottom || plays_both
+        if self.replay.is_some() {
+            false
+        } else if self.networked() {
+            seat == self.my_seat()
+        } else {
+            seat == self.bottom || plays_both
+        }
     }
 
     /// `throwDice(seat, toss)`: a seat's two dice, thrown by a hand, or with none behind the throw (a key, a line).

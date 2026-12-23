@@ -18,6 +18,7 @@ pub mod playbook_order;
 pub mod regret;
 pub mod search_player;
 pub mod search_version;
+pub mod search_words;
 pub mod seat_door;
 pub mod seen;
 pub mod turn_line;

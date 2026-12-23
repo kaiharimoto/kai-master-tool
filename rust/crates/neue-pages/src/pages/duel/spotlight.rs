@@ -144,9 +144,9 @@ impl Duels {
     }
 
     /// `openSpotlight(text, mode)`: the box opened on `text`, the letter that opened it or a line. Open already, it keeps its
-    /// line where only its mode changes. Nothing opens with no duel.
+    /// line where only its mode changes. Nothing opens over a replay, or with no duel.
     pub fn open_spotlight(&mut self, text: &str, mode: Mode) {
-        if self.game.is_none() {
+        if self.shown().is_none() || self.replay.is_some() {
             return;
         }
         let was = self.spot.open.take().filter(|_| text.is_empty());
@@ -175,7 +175,7 @@ impl Duels {
     /// `spotView`: the box's reading of its line on this table, with what the battle of an attack just declared comes to.
     pub fn spot_view(&self, app: &App) -> Option<Rc<spotlight::View>> {
         let st = self.spot.open.as_ref()?;
-        let g = self.game.as_ref()?;
+        let g = self.shown()?;
         let cards = app.builder.cards.cards().as_ptr() as usize;
         let newest = self.line_history().last().cloned();
         let of: Of = (st.text.clone(), st.cursor, self.turn(), self.bottom, newest, cards);
@@ -223,7 +223,7 @@ impl Duels {
         {
             return Some(marks.clone());
         }
-        let g = self.game.as_ref()?;
+        let g = self.shown()?;
         let pool = self.pool(app);
         let eyes = Eyes { seat: self.bottom, catalog: &pool, secret: g.header.seed };
         let marks =
@@ -334,7 +334,7 @@ impl Duels {
     /// `spotEnter(keep)`: the chosen row made, or taken where it is no move yet. `keep` leaves the box open for the next.
     pub fn spot_enter(&mut self, app: &App, keep: bool) {
         let Some(st) = self.spot.open.clone() else { return };
-        let Some(cursor) = self.game.as_ref().map(|g| i32::try_from(g.cursor).unwrap_or(i32::MAX)) else { return };
+        let Some(cursor) = self.shown().map(|g| i32::try_from(g.cursor).unwrap_or(i32::MAX)) else { return };
         if st.mode == Mode::Listening {
             return;
         }
