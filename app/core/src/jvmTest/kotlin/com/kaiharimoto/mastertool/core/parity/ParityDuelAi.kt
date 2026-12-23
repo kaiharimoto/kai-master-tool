@@ -583,6 +583,7 @@ internal object ParityDuelAi {
                 listOf("chat Mirror Fens; chat Dusk Mage"), listOf("g om1"), listOf("t om2"), listOf("flip os1"), listOf("reveal oh1"), listOf("ss os1"), listOf("oh1 to hand"), listOf("draw", "g h1", "t oh2"), listOf("nonsense"), listOf("flip om1", "g om1"), listOf("flip om1", "flip om1", "t om1"), listOf("e h1", "flip om1", "g om1"), listOf("end", "say it is your turn, Battle Fennel"),
                 // A card drawn is in sight only once it is drawn.
                 listOf("draw", "g h2"), listOf("draw", "g h4"), listOf("draw", "g h5"), listOf("draw", "g h6"), listOf("draw", "g h8"),
+                *(1..8).map { listOf("om1 to hand", "t oh$it") }.toTypedArray(),
             )
             for (t in listOf(T.main, T.leak, T.leakBattle, T.crowd, T.solo, T.chain)) add(W.atTable("a run cleared of what it may not say: ${t.name}", t, (0..1).map { seat ->
                 ParityDuelText.Ask("run", seat, runs.map { T.strings(it) }) { s, l ->

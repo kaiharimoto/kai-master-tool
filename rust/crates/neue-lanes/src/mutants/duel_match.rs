@@ -512,9 +512,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-table",
         file: TABLE,
-        from: "DuelAction::Concede(c) if c.seat != seat => return Some(\"Only a player concedes for themselves.\"),",
-        to: "",
-        what: "the other player conceded for",
+        from: "actions == [DuelAction::EndTurn] && s.phase != DuelPhase::End;",
+        to: "actions == [DuelAction::EndTurn];",
+        what: "the End Phase asked about again",
     },
     Mutant {
         lane: "match-table",

@@ -163,8 +163,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "match-series",
         file: COMPARE,
         from: "kit.known(kit.canonical(c.0))",
-        to: "kit.known(c.0)",
-        what: "an alternate artwork a blank",
+        to: "c.0 > 0",
+        what: "every card written",
     },
     Mutant {
         lane: "match-series",

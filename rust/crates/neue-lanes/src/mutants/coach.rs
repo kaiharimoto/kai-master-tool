@@ -47,8 +47,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "misplay-review",
         file: DEC,
         from: "!DuelGame::is_talk(&e.action) && !e.action.social()",
-        to: "!e.action.social()",
-        what: "talk a decision",
+        to: "!DuelGame::is_talk(&e.action)",
+        what: "an ask and a lock a decision",
     },
     Mutant {
         lane: "misplay-review",
@@ -172,16 +172,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "misplay-review",
         file: WIN,
-        from: "value >= WIN / 2.0",
-        to: "value >= WIN / 2.0 && value < WIN",
-        what: "a won game a chance",
+        from: "        1.0\n    } else if value",
+        to: "        0.5\n    } else if value",
+        what: "a won game a coin",
     },
     Mutant {
         lane: "misplay-review",
         file: WIN,
-        from: "value <= LOSS / 2.0",
-        to: "value < LOSS / 2.0",
-        what: "half a lost game not certain",
+        from: "        0.0\n    } else {\n        1.0",
+        to: "        0.5\n    } else {\n        1.0",
+        what: "a lost game a coin",
     },
     Mutant {
         lane: "misplay-review",

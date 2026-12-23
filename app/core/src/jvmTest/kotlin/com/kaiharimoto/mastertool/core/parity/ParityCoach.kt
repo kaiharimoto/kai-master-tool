@@ -237,6 +237,9 @@ internal object ParityCoach {
             add(decisions("a duel laid by its player", laid.copy(floor = laid.cursor - 1)))
             val joined = hand.act(listOf(DuelAction.Lp(1, delta = -10)), 1, join = true, by = person).game.act(listOf(DuelAction.Note("a word of the other's", 1)), 1, by = person).game.act(listOf(DuelAction.Chat(1, "only talk")), 1, by = person).game
             add(decisions("both seats' moves in one group", joined))
+            val deal = g.then(0, DuelAction.Move(knight, Place.Pile(0, PileKind.GY))).then(0, DuelAction.Move(pawn, Place.Pile(0, PileKind.GY)))
+            add(decisions("a floor above a player's own moves", deal.copy(floor = deal.cursor - 1)))
+            add(decisions("asks and locks", g.then(0, DuelAction.Lock(0, "a word")).then(1, DuelAction.Propose(1, DuelPhase.BATTLE)).then(0, DuelAction.Phase(DuelPhase.BATTLE), DuelAction.Lock(0, "a word"))))
             // A tag of the engine's own on a hand's decision, one part at a time.
             val s = g.state
             val parts = listOf(FxTag.ACTIVATE, FxTag.COST, FxTag.PROC, FxTag.RESOLVE, "rule", "skip", "none")
@@ -247,6 +250,7 @@ internal object ParityCoach {
             } })))
 
             add(judged("a turn ended with the win on the table", lethal().then(0, DuelAction.EndTurn), { it }))
+            add(judged("two ways in one gesture", lethal().then(0, DuelAction.Phase(DuelPhase.BATTLE), DuelAction.Phase(DuelPhase.END)), { it }))
             add(judged("the win taken", lethal().then(0, DuelAction.Phase(DuelPhase.BATTLE), by = Provenance(Provenance.AI, aiSeat = 0, aiKnows = "self")), { it }))
             add(judged("the other seat out of its moments", lethal().then(1, DuelAction.Lp(1, delta = -1)), { it }))
             add(judged("a move that is no way of the search's", lethal().then(0, DuelAction.Lp(1, delta = -1)), { it }))
