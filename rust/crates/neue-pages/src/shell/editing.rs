@@ -154,6 +154,12 @@ impl Shell {
                 app.asked.push(Ask::PasteWords);
                 Outcome::done()
             }),
+            "z" | "y" if ctrl && !(name == "y" && (mac || shift)) => {
+                if self.edits(app, &mut |_| ()) {
+                    *key = (if name == "z" && !shift { "undo" } else { "redo" }, false, false, false);
+                }
+                None
+            }
             "backspace" | "delete" if words => {
                 if self.edits(app, &mut |field| field.mark_rest(name)) {
                     *key = (name, false, false, false);

@@ -131,7 +131,7 @@ impl Writing {
     /// Its words cut to `text`, what of them is kept as they are typed; the caret after them when that cut any.
     pub fn kept(&mut self, text: String) {
         if self.field.text() != text {
-            self.field = Field::new(text);
+            self.field.cut_to(text);
         }
     }
 
