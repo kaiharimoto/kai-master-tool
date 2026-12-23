@@ -84,6 +84,11 @@ nothing of where things are.
 Only Test hand's row, and the rounds and odds where they are now, were there for the second stranger. No stranger has seen the
 rest yet; the next one on a phone meets them.
 
+**A stranger with a mouse for a finger could not have found this:** on a real phone the keyboard's own Enter did nothing in a page's
+field, so no deck could be put in an event's field. Found by reading the code, and mended. The runs above were on the desktop's
+window, where Enter is a key. The walk on the emulator now does this step; until it has passed, the phone has held up for how it is
+laid out and worded, not for typing.
+
 ### Left
 
 - On the Duel page a field at the foot of the log is still under the keyboard.

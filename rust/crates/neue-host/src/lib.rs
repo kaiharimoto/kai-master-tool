@@ -303,6 +303,7 @@ impl Host {
         if self.app.ime != ime {
             self.app.ime = ime;
             self.invalidate();
+            self.settle_page();
         }
         if let Some(open) = &mut self.companion
             && open.ime != ime
@@ -477,6 +478,17 @@ impl Host {
         measure(&page, Constraints::fixed(width, height))
     }
 
+    /// The page laid out again, and what follows from where things came to stand: the card under a pointer that did not move,
+    /// the field over the soft keyboard.
+    fn settle_page(&mut self) {
+        if self.lay_out().is_some()
+            && let Some(laid) = &self.laid
+            && self.shell.settle(&mut self.app, &laid.drawn())
+        {
+            self.invalidate();
+        }
+    }
+
     /// The page as last laid out, if it is.
     pub fn laid(&self) -> Option<&Laid> {
         self.laid.as_ref()
@@ -581,13 +593,7 @@ impl Host {
             self.invalidate();
         } else if outcome.redraw {
             self.invalidate();
-            // The card under a pointer that did not move, once the page is laid out again.
-            if self.lay_out().is_some()
-                && let Some(laid) = &self.laid
-                && self.shell.settle(&mut self.app, &laid.drawn())
-            {
-                self.invalidate();
-            }
+            self.settle_page();
         }
         self.edited(outcome);
         self.follow();

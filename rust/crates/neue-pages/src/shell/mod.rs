@@ -160,6 +160,11 @@ impl Shell {
         }
     }
 
+    /// Whether the page's field that has the keys may be several lines, where Enter begins another.
+    pub fn many_lines(&self) -> bool {
+        self.shown().many_lines()
+    }
+
     /// Whether the index is out over the page: never where it stands beside it, nor over a phone's tabs.
     fn index_out(&self, app: &App) -> bool {
         let folds = app.immersive() || !app.builder.form.phone();

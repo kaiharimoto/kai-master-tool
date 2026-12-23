@@ -268,6 +268,11 @@ pub trait Page {
         None
     }
 
+    /// Whether its field that has the keys may be several lines.
+    fn many_lines(&self) -> bool {
+        false
+    }
+
     /// The scope its keys are read in (`deskContext`).
     fn scope(&self, _app: &App, _context: &mut DeskContext) {}
 

@@ -753,6 +753,10 @@ impl Page for Duel {
         moving.into_iter().chain(moment).chain(self.hands.due()).min()
     }
 
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.field.text())
     }

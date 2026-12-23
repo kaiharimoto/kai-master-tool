@@ -117,6 +117,11 @@ pub(crate) enum Wrote {
 }
 
 impl Writing {
+    /// Whether it may be several lines.
+    pub fn many_lines(&self) -> bool {
+        self.lines
+    }
+
     /// The keys put in the field called `name`, which says `text`, the caret after it.
     pub fn new(name: &str, text: &str, lines: bool) -> Self {
         Writing { name: name.to_string(), field: Field::new(text), lines }

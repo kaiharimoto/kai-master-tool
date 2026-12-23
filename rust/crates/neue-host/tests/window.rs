@@ -11,6 +11,7 @@ use neue_kit::fonts::Fonts;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 
@@ -209,4 +210,35 @@ fn the_builder_opens_on_the_last_deck_that_has_cards() {
     }
     let app = builder::own(Ok(&root)).app;
     assert_eq!((app.builder.deck_id.as_deref(), app.builder.name.as_str()), (Some("mine"), "Made-up Lanterns"));
+}
+
+/// The keyboard comes up a moment after the field takes the keys, with no input of its own.
+#[test]
+fn a_field_low_on_a_phone_is_brought_over_the_keyboard_as_it_comes_up() {
+    use neue_pages::prep::Prep;
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.form = Form::Phone { tall: true };
+    host.set_window(1080, 2400, 2.625);
+    host.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    host.app.go(PageId::Prep, None);
+    host.dispatch(Input::Tick);
+    let field = "prep:in:foe";
+    let whole = |host: &mut Host| host.lay_out().expect("a page").placed.whole(field).expect("the field");
+    let top = whole(&mut host)[1];
+    host.app.scrolls.insert("scroll:prep".into(), (top - 1_900.0).max(0.0));
+    host.invalidate();
+    let [left, top, right, foot] = whole(&mut host);
+    assert!(foot > 1_500.0 && foot < 2_250.0, "low on the page: {top} to {foot}");
+    let (x, y) = (f32::midpoint(left, right), f32::midpoint(top, foot));
+    for phase in [FingerPhase::Down, FingerPhase::Up] {
+        let time = i64::from(phase == FingerPhase::Up) * 40;
+        host.dispatch(Input::Finger(Finger { id: 0, phase, x, y, time }));
+    }
+    assert!(host.shell.field(&host.app).is_some());
+    host.set_ime(900);
+    let [_, top, _, foot] = whole(&mut host);
+    assert!(top > 0.0 && foot <= 1_500.0, "over it: {top} to {foot}");
+    // Put away by its own key, the field lets go and the page has its height again.
+    assert!(host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_none());
 }

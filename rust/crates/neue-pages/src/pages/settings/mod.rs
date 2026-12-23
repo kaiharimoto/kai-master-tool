@@ -326,6 +326,10 @@ impl Page for Settings {
         self.writing.as_ref().map(|w| w.name.as_str())
     }
 
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|writing| writing.field.text())
     }
@@ -335,8 +339,10 @@ impl Page for Settings {
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
-        if what == Unwind::SettingsNavigation {
-            self.back(app);
+        match what {
+            Unwind::SettingsNavigation => self.back(app),
+            Unwind::Focus => self.writing = None,
+            _ => {}
         }
     }
 
