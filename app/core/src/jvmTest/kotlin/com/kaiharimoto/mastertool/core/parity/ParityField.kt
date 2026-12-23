@@ -39,7 +39,9 @@ import kotlinx.serialization.json.put
  * strategy-ratios: a strategy's lists card by card with a list beside them, the list most agree on, and the strategy a deck is most like.
  * field-store: the field as it is kept on a device, and the name a day's is kept under.
  *
- * Cards, events and lists are made up. A double is its raw bits in hexadecimal.
+ * Cards, events and lists are made up. A double is its raw bits in hexadecimal. One a logarithm or a power had a part in (a
+ * list's weight, and every share, mean, chance and likeness weighed by it) is written `near`, for the last digit is each
+ * system's own; the runner declares the tolerance. What is decided from one, and the words that round it, are exact.
  */
 internal object ParityField {
     fun lanes(): List<ParityLane> = listOf(
@@ -52,6 +54,7 @@ internal object ParityField {
     private fun ask(op: String, put: JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject { put("op", op); put() }
     private fun strings(list: List<String?>): JsonArray = buildJsonArray { list.forEach { add(it?.let(::JsonPrimitive) ?: JsonNull) } }
     private fun bits(x: Double): String = "%016x".format(x.toRawBits())
+    private fun near(x: Double): JsonObject = buildJsonObject { put("near", bits(x)) }
     private fun cards(ids: List<CardId>): String = ids.joinToString(" ") { "${it.value}" }
 
     /** Every field of a list, in their order. */
@@ -98,7 +101,7 @@ internal object ParityField {
         val places = listOf("Winner", "1st", "1st Place", "first", "First Place", "21st", "winners", "Runner-Up", "Runner up", "runners", "2nd", "22nd", "Finalist", "Top 4", "Top 48", "3rd", "4th", "13th", "Top 8", "Top 80", "Top 16", "Top 32", "Top 64", "", "TOP 8", "semi_top 4", "(top 4)", "Top  8", "3rd/4th", "Top 16 \u00e91st")
         add(ParityCase("what a placement says", ask("places") { put("said", strings(places)) }, strings(places.map { bits(TournamentDecks.placementWeight(it)) })))
         val sizes = listOf(null, -5, 0, 1, 4, 5, 16, 32, 33, 64, 65, 100, 128, 500, 1000, 1781, 1782, 1783, 5000, 2147483647)
-        add(ParityCase("what a size says", ask("sizes") { put("said", strings(sizes.map { it?.toString() })) }, strings(sizes.map { bits(TournamentDecks.sizeWeight(it)) })))
+        add(ParityCase("what a size says", ask("sizes") { put("said", strings(sizes.map { it?.toString() })) }, JsonArray(sizes.map { near(TournamentDecks.sizeWeight(it)) })))
     }
 
     // -- strategies ------------------------------------------------------------------------------------------------
@@ -137,8 +140,8 @@ internal object ParityField {
     }
 
     internal fun json(d: TournamentDeck): JsonArray = said(d)
-    private fun copies(c: List<CardCopies>): JsonArray = strings(c.map { "${it.card.value} ${bits(it.share)} ${bits(it.mean)}" })
-    private fun opens(o: Opens): String = listOf(o.one5, o.two5, o.one6, o.two6).joinToString(" ", transform = ::bits)
+    private fun copies(c: List<CardCopies>): JsonArray = JsonArray(c.map { JsonArray(listOf(JsonPrimitive("${it.card.value}"), near(it.share), near(it.mean))) })
+    private fun opens(o: Opens): JsonArray = JsonArray(listOf(o.one5, o.two5, o.one6, o.two6).map(::near))
 
     private fun strategies(): List<ParityCase> = buildList {
         val index = CardIndex.build(POOL)
@@ -172,9 +175,9 @@ internal object ParityField {
                     val clusters = FieldBuilder.build(decks, top, cards, weigh)
                     val profile = FieldProfiles.of(clusters, cards, weigh)
                     add(ParityCase("$what, ${if (budget) "by event" else "by result"}${if (known) "" else ", as printed"}", put("build") { put("budget", budget); put("known", known); put("top", top) }, buildJsonObject {
-                        put("weights", strings(decks.map { bits(weigh(it)) }))
+                        put("weights", JsonArray(decks.map { near(weigh(it)) }))
                         put("clusters", buildJsonArray { clusters.forEach { c -> add(strings(listOf(c.name, "${c.share}", c.decks.joinToString(" ") { "${it.number}" }, "${c.representative.number}", cards(c.core)))) } })
-                        put("profiles", buildJsonArray { profile.strategies.forEach { s -> add(buildJsonArray { add(strings(listOf(s.name, "${s.share}", "${s.lists}", opens(s.opens)))); add(copies(s.handTraps)); add(copies(s.negates)); add(copies(s.side)) }) } })
+                        put("profiles", buildJsonArray { profile.strategies.forEach { s -> add(buildJsonArray { add(strings(listOf(s.name, "${s.share}", "${s.lists}"))); add(opens(s.opens)); add(copies(s.handTraps)); add(copies(s.negates)); add(copies(s.side)) }) } })
                         put("field", opens(profile.field)); put("interaction", copies(profile.interaction())); put("sided", copies(profile.sided()))
                     }))
                 }
@@ -210,7 +213,7 @@ internal object ParityField {
             val r = StrategyRatios.of("Made-up", lists, mine, resolve) { if (none) -1.0 else it.weight }
             fun said(rows: List<CardRatio>) = strings(rows.map { "${it.section.name} ${it.card.value}" })
             add(ParityCase("$what${if (mine == null) ", no list beside" else ""}${if (known) "" else ", as printed"}${if (none) ", no weight" else ""}", ask("ratios") { put("decks", buildJsonArray { lists.forEach { add(json(it)) } }); put("yours", json(mine)); put("known", known); put("none", none) }, buildJsonObject {
-                put("rows", strings(r.rows.map { "${it.section.name} ${it.card.value} ${bits(it.share)} ${bits(it.mean)} ${it.mode} ${it.yours} ${StrategyRatios.line(it, r.lists)}" })); put("missing", said(r.missing)); put("counts", said(r.counts)); put("techs", said(r.techs))
+                put("rows", JsonArray(r.rows.map { JsonArray(listOf(JsonPrimitive("${it.section.name} ${it.card.value} ${it.mode} ${it.yours} ${StrategyRatios.line(it, r.lists)}"), near(it.share), near(it.mean))) })); put("missing", said(r.missing)); put("counts", said(r.counts)); put("techs", said(r.techs))
                 put("consensus", json(r.consensus())); put("row", r.of(CardId(1), DeckSection.SIDE)?.let { JsonPrimitive("${it.mode} ${it.yours}") } ?: JsonNull)
             }))
         }
@@ -219,7 +222,7 @@ internal object ParityField {
             val clusters = FieldBuilder.build(decks, 12, resolve)
             val asked = listOf(of(emptyList()), of(listOf(1, 2, 3)), of(listOf(99))) + field(6, 71).map { it.deck }
             add(ParityCase("most like, $what${if (known) "" else ", as printed"}", ask("closest") { put("decks", buildJsonArray { decks.forEach { add(json(it)) } }); put("asked", buildJsonArray { asked.forEach { add(json(it)) } }); put("known", known) }, buildJsonArray {
-                asked.forEach { d -> add(StrategyRatios.closest(clusters, d, resolve)?.let { (c, x) -> JsonPrimitive("${clusters.indexOf(c)} ${bits(x)}") } ?: JsonNull) }
+                asked.forEach { d -> add(StrategyRatios.closest(clusters, d, resolve)?.let { (c, x) -> JsonArray(listOf(JsonPrimitive(clusters.indexOf(c)), near(x))) } ?: JsonNull) }
             }))
         }
     }

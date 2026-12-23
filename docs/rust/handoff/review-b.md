@@ -15,4 +15,9 @@
      `title_of`). Small. To be mended here with a case.
   2. `SearchResults.duckDuckGo`, `blocked` and `resolve` are not ported; `search_results.rs` says they are the web tools'
      slice. R6.7b's brief does not name them: its builder is to be told.
+- **In hand, the lead's first job**: ten lanes hold the last digit of a maths function (`tools/rewrite/ulp.sh` shows them). Each
+  such number is to be held `near`, relative 1e-9 and absolute 1e-12. Edited, not compiled, and **the fixtures not written
+  again, so the lanes fail as they stand**: `field-lists`, `strategy-ratios`, `field-strategies`, `harness-lab`, `author-exam`.
+  Left: `ai-predict`, `world-layout`, `shootout-sim`, `shootout-teach`; `ai-trials` comes with R6.7a. Then every wrong port
+  of those lanes, and the ulp step of `gate.sh` made to fail the gate.
 - **Next**: run the mistakes, mend 1, and take the first slice reported.
