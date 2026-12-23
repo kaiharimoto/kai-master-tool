@@ -25,6 +25,9 @@ const KEPT: usize = 96;
 const SHOWS: usize = 24;
 const STILLS: usize = 6;
 
+/// What every slide drawn is called, wherever it stands.
+pub const DRAWN: &str = "present:drawn";
+
 /// Where a slide stands, which tells its cards' boxes from another's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
@@ -273,7 +276,9 @@ fn framed(picture: Option<Picture>, size: (i32, i32)) -> Node {
             canvas.restore();
         }
     }));
-    Node::space().outside(vec![Modifier::Width(size.0), Modifier::Height(size.1), Modifier::Clip, Modifier::Draw(draw)])
+    Node::space()
+        .outside(vec![Modifier::Width(size.0), Modifier::Height(size.1), Modifier::Clip, Modifier::Draw(draw)])
+        .named(DRAWN)
 }
 
 /// What an audience sees of `playing` at `time`, `size` pixels wide and high.

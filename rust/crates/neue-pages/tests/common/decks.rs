@@ -179,6 +179,22 @@ impl Shot {
             "library" if self.page == "duel" => dialog(&[[656, 282, 1264, 860]], -24),
             "library-phone" if self.page == "duel" => dialog(&[[0, 290, 1080, 2090]], -1),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
+            // Present's own dialogs stand in its page's column as well.
+            "new" => dialog(&[[592, 236, 1328, 892]], -24),
+            // Taller than the page has room for, so theirs shows less of its form: what both show, and what stands under it.
+            "add-combo" => {
+                let foot = Part { at: [1090, 1026, 1364, 1062], moved: (0, -10), over: false };
+                Some(vec![Part { at: [556, 62, 1364, 992], moved: (0, -38), over: false }, foot])
+            }
+            "new-lying" => {
+                let form = Part { at: [310, 200, 2240, 820], moved: (-74, -148), over: false };
+                Some(vec![form, Part { at: [1520, 910, 2240, 1000], moved: (-74, 0), over: false }])
+            }
+            "add-odds-dark" => dialog(&[[556, 300, 1364, 800]], -24),
+            // The studio reads the page behind the presenter's view as well, and its clocks run on while it is drawn: the first
+            // shows eight seconds.
+            "console" | "console-pen" => Some(vec![still([0, 0, 1750, 1080]), still([1750, 56, 1920, 1080])]),
+            "console-narrow" => Some(vec![still([0, 0, 1110, 720]), still([1110, 56, 1280, 720])]),
             // With Ai on, its badge in the bar moves what stands beside it (R7.8).
             "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
                 Some(vec![still([0, 48, 1920, 1080])])
@@ -213,6 +229,16 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
+            // What is said of the camera where a take can be recorded, which it cannot be here yet.
+            "editor" | "editor-dark" if self.page == "present" => vec![[1600, 464, 1904, 564]],
+            "editor-material" => vec![[960, 464, 1264, 564]],
+            "theme" => vec![[1600, 1022, 1904, 1080]],
+            "zoomed" => vec![[1600, 464, 1904, 564]],
+            "picked" => vec![[1600, 424, 1904, 524]],
+            "camera" => vec![[1600, 324, 1904, 424]],
+            // Its day is the one it was shot on.
+            "library" if self.page == "present" => vec![[24, 364, 199, 384]],
+            "editor-tablet" if self.page == "present" => vec![[1920, 1240, 2532, 1530]],
             _ if self.page == "duel" => self.resting_dice(),
             _ => Vec::new(),
         }
@@ -240,6 +266,7 @@ impl Shot {
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
         self.name.starts_with("drills")
+            || self.page == "present"
             || ["event-unplayed", "cards", "navigation", "display-material", "start-art", "exam"]
                 .contains(&self.name.as_str())
     }
@@ -315,6 +342,7 @@ impl Shot {
             Some("shootout") => Some(PageId::Shootout),
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
+            Some("present") => Some(PageId::Present),
             _ => None,
         };
         if self.says("shootout", "demo") {
@@ -342,6 +370,7 @@ impl Shot {
         if self.says("drawer", "issues") {
             framed.run(DeskAction::Issues);
         }
+        super::present::put(self, &mut framed);
         self.duelled(&mut framed);
         self.set(&mut framed);
         self.offered(&mut framed);

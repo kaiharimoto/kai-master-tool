@@ -37,15 +37,14 @@ impl Of<'_> {
         });
         form.alone(vec![flat]);
         let colours = themes::TOKENS.iter().map(|token| {
-            let colour =
-                form.colour(themes::token_name(token), Some(self.theme.color(token)), false, move |app, value| {
-                    on_all(app, "Theme colour", None, |mut p| {
-                        let colors = &mut p.theme_override.get_or_insert_with(ThemeOverride::new).colors.0;
-                        colors.retain(|(of, _)| of != token);
-                        colors.extend(value.map(|value| (token.to_string(), value.to_string())));
-                        p
-                    });
+            let colour = form.colour(Some(self.theme.color(token)), false, move |app, value| {
+                on_all(app, "Theme colour", None, |mut p| {
+                    let colors = &mut p.theme_override.get_or_insert_with(ThemeOverride::new).colors.0;
+                    colors.retain(|(of, _)| of != token);
+                    colors.extend(value.map(|value| (token.to_string(), value.to_string())));
+                    p
                 });
+            });
             Hold::Named(themes::token_name(token).to_string(), 92.0, std::boxed::Box::new(colour))
         });
         let colours: Vec<Hold> = colours.collect();
@@ -159,7 +158,7 @@ impl Of<'_> {
         }
         form.part("Webcam", Some("the slides make room for it"), holds);
         let own = zone.clone();
-        let border = form.colour("Colour", zone.border.as_deref(), true, move |app, value| {
+        let border = form.colour(zone.border.as_deref(), true, move |app, value| {
             put(app, WebcamZone { border: value.map(str::to_string), ..own.clone() });
         });
         let own = zone.clone();

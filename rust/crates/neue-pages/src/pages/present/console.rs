@@ -12,6 +12,7 @@ use neue_kit::text::Words;
 use neue_kit::tokens::{TypeRole, tokens};
 use skia_safe::textlayout::TextAlign;
 
+use super::form::amount;
 use super::show::{clock, cue, on, scroll, stop, titled, unsaid};
 use crate::desk::{Button, Input};
 use crate::fingers::{FingerPhase, SLOP_DP};
@@ -30,6 +31,8 @@ const CHAPTER: &str = "present:show:chapter";
 const JUMP: &str = "present:show:jump";
 const LESS: &str = "present:show:less";
 const MORE: &str = "present:show:more";
+
+const RECORD: &str = "present:show:record";
 
 /// The notes' size, in sp, and how it steps.
 const SIZES: (f32, f32, f32) = (16.0, 48.0, 2.0);
@@ -73,19 +76,27 @@ pub(super) fn draw(
     let round = px(24.0);
     let room = (width - 2 * round, height - 2 * round);
     let head = head(kit, app, (present, playing));
-    let headed = measure(&head, Constraints::up_to(room.0, INFINITY)).bounds.height;
-    let tall = (room.1 - headed - px(16.0)).max(0);
+    let record = record(kit);
+    let high = |node: &Node| measure(node, Constraints::up_to(room.0, INFINITY)).bounds.height + px(16.0);
+    let tall = (room.1 - high(&head) - high(&record)).max(0);
     let left = kotlin_round((room.0 - round) as f32 * 1.6 / 2.6);
     let right = room.0 - round - left;
     let cards = Cards::new(kit, app, present, Place::Console, &playing.of);
     let halves = vec![at_hand(&cards, playing, (left, tall)), ahead(&cards, (present, playing), (right, tall))];
     let halves = Node::row(round, Bias::START, halves);
-    Node::column(px(16.0), Bias::START, vec![head, halves]).outside(vec![
+    Node::column(px(16.0), Bias::START, vec![head, record, halves]).outside(vec![
         Modifier::Width(width),
         Modifier::Height(height),
         Modifier::Ground(Ground::Paper(kit.colors.paper)),
         Modifier::Padding(round, round, round, round),
     ])
+}
+
+/// `RecordBar` before a take: a take is recorded from here, never from what the audience sees.
+fn record(kit: &Kit) -> Node {
+    let press = Press::new(RECORD).caption("Record a take from here: your camera, your voice and every click");
+    let word = kit.action("Record", ActionStyle { primary: true, ..ActionStyle::default() }).pressing(press);
+    word.outside(vec![Modifier::Padding(kit.px(8.0), kit.px(4.0), kit.px(8.0), kit.px(4.0))])
 }
 
 /// Where the show is, and its clocks.
@@ -261,16 +272,11 @@ fn read_from_afar(kit: &Kit, said: &str, size: f32, quiet: bool) -> Node {
 /// How large they are, and smaller or larger.
 fn size_of(kit: &Kit, size: f32) -> Node {
     let step = |glyph: &str, end: bool, name: &str, words: &str| {
-        let press = Press::labelled(name, format!("Text size, {words}")).caption(words).unless(end, None);
+        let press = Press::labelled(name, format!("{words} Text size")).caption(words).unless(end, None);
         kit.glyph(glyph, end, false).pressing(press)
     };
-    let shown = kit.words_line(&format!("{}", size as i32), false, TextAlign::Center);
-    let row = vec![
-        step("\u{2212}", size <= SIZES.0, LESS, "Less"),
-        shown.with(Modifier::WidthIn(kit.px(40.0), INFINITY)),
-        step("+", size >= SIZES.1, MORE, "More"),
-    ];
-    Node::row(0, Bias::CENTER, row)
+    let steps = [step("\u{2212}", size <= SIZES.0, LESS, "Less"), step("+", size >= SIZES.1, MORE, "More")];
+    amount(kit, "Text size", &(size as i32).to_string(), steps)
 }
 
 /// The menu of the slides `at`, each going to its own.
@@ -295,6 +301,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         "pen" => on(app, |playing, _| playing.toggle_pen()),
         "clear" => on(app, |playing, _| playing.ink.clear()),
         "end" => stop(app),
+        "record" => app.missing("Recording a take"),
         "less" | "more" => {
             let by = if does == "less" { -SIZES.2 } else { SIZES.2 };
             app.with(|present: &mut Presentations, _| {

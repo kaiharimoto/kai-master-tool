@@ -304,7 +304,7 @@ impl Of<'_> {
         }
         if let Some(stroke) = e.stroke.clone().or_else(|| line.then(|| of(6.0))) {
             let s = stroke.clone();
-            holds.push(form.colour("Colour", Some(&stroke.color), false, move |app, colour| {
+            holds.push(form.colour(Some(&stroke.color), false, move |app, colour| {
                 put(app, None, Some(&Stroke { color: colour.unwrap_or("@line").into(), ..s.clone() }));
             }));
             let s = stroke.clone();
@@ -387,10 +387,10 @@ impl Of<'_> {
         marks.push(form.word("Capitals", move |app| runs(app, ("Text", None), |r| r.caps = !caps)).bar(caps));
         holds.push(Hold::Flow(marks));
         let colour = first.color.as_deref().unwrap_or(look.color);
-        holds.push(form.colour("Text colour", Some(colour), false, |app, v| {
+        holds.push(form.colour(Some(colour), false, |app, v| {
             runs(app, ("Text", None), |r| r.color = v.map(str::to_string));
         }));
-        holds.push(form.colour("Highlight", first.highlight.as_deref(), true, |app, v| {
+        holds.push(form.colour(first.highlight.as_deref(), true, |app, v| {
             runs(app, ("Text", None), |r| r.highlight = v.map(str::to_string));
         }));
         form.part("Words", None, holds);
@@ -446,7 +446,7 @@ impl Of<'_> {
         if e.kind == Element::TEXT {
             let fill = e.fill.as_ref().map(|fill| fill.color.clone());
             let holds = vec![
-                form.colour("Box colour", fill.as_deref(), true, |app, v| {
+                form.colour(fill.as_deref(), true, |app, v| {
                     on_elements(app, "Box", None, |e| Element { fill: v.map(Fill::solid), ..e });
                 }),
                 form.step(

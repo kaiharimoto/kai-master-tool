@@ -631,7 +631,8 @@ impl Sheet<'_> {
             Bias::START,
             vec![
                 self.header().outside(vec![Modifier::Width(size.0), Modifier::Height(head)]),
-                self.slide(within).outside(vec![Modifier::Padding(round, 0, round, round)]),
+                // A slide drawn close runs on to the pane's own edges.
+                self.slide(within).outside(vec![Modifier::Clip, Modifier::Padding(round, 0, round, round)]),
             ],
         )
     }
@@ -724,7 +725,7 @@ impl Sheet<'_> {
         let slide = Node::place(vec![(round(corner.0), round(corner.1))], vec![slide]).outside(fill());
         let over = Node::space().outside([fill(), vec![Modifier::Draw(draw)]].concat());
         Node::stack((Bias::START, Bias::START), vec![slide, over])
-            .outside([fill(), vec![Modifier::Clip, Modifier::Named(CANVAS.into())]].concat())
+            .outside([fill(), vec![Modifier::Named(CANVAS.into())]].concat())
     }
 
     fn marks(&self, on: &Seen) -> Marks {

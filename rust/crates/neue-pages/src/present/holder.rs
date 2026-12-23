@@ -593,8 +593,11 @@ impl Presentations {
             while let Some(came) = work.next() {
                 match came {
                     Came::Found(done) => {
-                        changed = true;
+                        // A write that went well changes nothing of what is seen.
+                        let problem = self.save_problem.is_some();
+                        let quiet = matches!(done, Done::Wrote(_, Ok(())));
                         said.extend(self.did(done));
+                        changed |= !quiet || problem != self.save_problem.is_some();
                     }
                     Came::Died(why) => {
                         self.job = None;

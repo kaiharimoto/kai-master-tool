@@ -63,7 +63,7 @@ pub(super) fn draw(
     let current = present.slide().map(|slide| slide.id.clone()).unwrap_or_default();
     let picked = present.picked_slides();
     let from = app.scrolled(LIST);
-    let wide = width - kit.px(2.0 * ROUND);
+    let wide = width - 2 * kit.px(ROUND);
     let row_high = stand::high(wide - kit.px(NUMBER) - kit.px(AFTER));
     let mut top = kit.px(ROUND);
     let mut rows = Vec::new();
@@ -109,8 +109,7 @@ fn row(
 ) -> Node {
     let slide = &p.slides[i];
     let on = current || nth.is_some();
-    let number = kit
-        .label(&format!("{:02}", i + 1), !on)
+    let number = Node::stack((Bias::START, Bias::START), vec![kit.label(&format!("{:02}", i + 1), !on)])
         .outside(vec![Modifier::Width(kit.px(NUMBER)), Modifier::Height(high)])
         .named(format!("{GRIP}{}", slide.id));
     let size = (wide - kit.px(NUMBER) - kit.px(AFTER), high);
@@ -251,15 +250,17 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
     true
 }
 
-/// The row of slide `id` brought into view when it is not whole in it: another way of turning to one never touches the list.
-pub(super) fn follow(app: &mut App, drawn: &Drawn<'_>, id: &str) -> bool {
+/// The row of slide `id` brought into view when it is not whole in it, or when the list `begins`: another way of turning to one
+/// never touches the list.
+pub(super) fn follow(app: &mut App, drawn: &Drawn<'_>, id: &str, begins: bool) -> bool {
     let of = || {
         let (row, list) = (drawn.placed.whole(&format!("{ROW}{id}"))?, drawn.placed.whole(LIST)?);
         let (at, most) = drawn.placed.scroll(LIST)?;
         let whole = row[1] >= list[1] && row[3] <= list[3];
-        // The one before it at the top.
-        let to = at as f32 + row[1] - list[1] - (row[3] - row[1]) - 2.0 * GAP * drawn.density;
-        (!whole).then(|| to.clamp(0.0, most.max(0) as f32))
+        // It at the top of a list that begins, and the one before it there otherwise.
+        let before = if begins { 0.0 } else { row[3] - row[1] + GAP * drawn.density };
+        let to = at as f32 + row[1] - list[1] - ROUND * drawn.density - before;
+        (begins || !whole).then(|| to.clamp(0.0, most.max(0) as f32))
     };
     let Some(to) = of() else { return false };
     app.scrolls.insert(LIST.to_string(), to);

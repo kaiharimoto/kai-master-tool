@@ -40,7 +40,7 @@ fn opened(window: &Window) -> Arc<Presentation> {
 
 /// Ticked until `done`, as a window is woken by its threads.
 fn until(window: &mut Window, what: &str, done: impl Fn(&Window) -> bool) {
-    let end = Instant::now() + Duration::from_secs(60);
+    let end = Instant::now() + Duration::from_mins(1);
     while !done(window) {
         assert!(Instant::now() < end, "never {what}: {:?}", window.said());
         window.hands.app.follow_rules();
@@ -121,6 +121,11 @@ fn profiled(prints: bool) -> Window {
     window
 }
 
+/// What comes after a file's last dot.
+fn kind(name: &str) -> &str {
+    name.rsplit_once('.').map_or("", |(_, kind)| kind)
+}
+
 fn export(window: &mut Window, row: &str) -> (String, Vec<u8>) {
     window.asked();
     window.click("present:bar:export");
@@ -144,10 +149,10 @@ fn a_pdf_and_a_slideshow_are_written_a_slide_at_a_time() {
     says(&window, "The audience copy leaves out notes and the camera feed.");
     until(&mut window, "written", |window| !window.hands.app.asked.is_empty());
     let Some(Ask::KeepDocument { name, bytes }) = window.asked().pop() else { panic!("a document") };
-    assert!(name.ends_with(".pdf") && !window.hands.app.dialog_open(), "{name}");
+    assert!(kind(&name) == "pdf" && !window.hands.app.dialog_open(), "{name}");
     assert_eq!(String::from_utf8_lossy(&bytes).matches("/Type /Page ").count(), shown);
     let (name, bytes) = export(&mut window, "offline");
-    assert!(name.ends_with(".html") && String::from_utf8(bytes).expect("text").contains("\"frames\":[["));
+    assert!(kind(&name) == "html" && String::from_utf8(bytes).expect("text").contains("\"frames\":[["));
     let (name, bytes) = export(&mut window, "thumbnail");
     assert!(name.ends_with(" thumbnail.png") && bytes.starts_with(b"\x89PNG"));
 }
@@ -168,7 +173,7 @@ fn a_travel_copy_opens_as_a_talk_of_its_own() {
     let mut window = profiled(true);
     let before = opened(&window);
     let (name, bytes) = export(&mut window, "travel");
-    assert!(name.ends_with(".neuepresent"), "{name}");
+    assert!(kind(&name) == "neuepresent", "{name}");
     window.click("present:bar:back");
     window.click("present:import");
     assert_eq!(window.asked(), [Ask::ChooseTalk]);

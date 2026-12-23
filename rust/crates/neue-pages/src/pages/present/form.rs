@@ -143,7 +143,6 @@ pub(super) enum Hold {
         act: usize,
     },
     Colour {
-        label: &'static str,
         value: Option<String>,
         act: usize,
     },
@@ -220,6 +219,13 @@ impl Word {
     }
 }
 
+/// `Amount` as two steps: less, what it is now over at least 40 dp, and more, read together as `name`.
+pub(super) fn amount(kit: &Kit, name: &str, shown: &str, [less, more]: [Node; 2]) -> Node {
+    let value = Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.words_line(shown, false, TextAlign::Center)]);
+    let value = value.outside(vec![Modifier::WidthIn(kit.px(40.0), INFINITY)]);
+    Node::row(0, Bias::CENTER, vec![less, value, more]).outside(vec![Modifier::Describes(name.to_string())])
+}
+
 /// The place a name says, whichever of the two it is of.
 fn placed(name: &str) -> Option<usize> {
     let at = name.strip_prefix(PROP).or_else(|| name.strip_prefix(ASKED))?;
@@ -246,6 +252,11 @@ impl Form {
     /// Something of its own, with no name over it.
     pub(super) fn alone(&mut self, holds: Vec<Hold>) {
         self.parts.push(Part { name: None, hint: None, holds });
+    }
+
+    /// Each of `holds` on its own, a line from the next.
+    pub(super) fn apart(&mut self, holds: impl IntoIterator<Item = Hold>) {
+        holds.into_iter().for_each(|hold| self.alone(vec![hold]));
     }
 
     pub(super) fn word(&mut self, label: &str, deed: impl Fn(&mut App) + 'static) -> Word {
@@ -355,14 +366,13 @@ impl Form {
 
     pub(super) fn colour(
         &mut self,
-        label: &'static str,
         value: Option<&str>,
         none: bool,
         dye: impl Fn(&mut App, Option<&str>) + 'static,
     ) -> Hold {
         let value = value.map(str::to_string);
         let act = self.act(Act::Dye { value: value.clone(), none, dye: Rc::new(dye) });
-        Hold::Colour { label, value, act }
+        Hold::Colour { value, act }
     }
 
     pub(super) fn themes(&mut self, chosen: &str, put: impl Fn(&mut App, &str) + 'static) -> Hold {
@@ -596,25 +606,19 @@ impl Sheet<'_> {
             }
             Hold::Step { name, shown, ends, acts } => {
                 let step = |glyph: &str, end: bool, act: usize, label: &str| {
-                    let press = Press::labelled(self.name_of(act), format!("{name}, {label}")).caption(label);
+                    let press = Press::labelled(self.name_of(act), format!("{label} {name}")).caption(label);
                     kit.glyph(glyph, end, false).pressing(press.unless(end, None))
                 };
-                let value =
-                    kit.words_line(shown, false, TextAlign::Center).with(Modifier::WidthIn(kit.px(40.0), INFINITY));
+                let steps = [step("\u{2212}", ends.0, acts.0, "Less"), step("+", ends.1, acts.1, "More")];
                 Node::row(
                     0,
                     Bias::CENTER,
-                    vec![
-                        kit.label(name, false).weighted(1.0, true),
-                        step("\u{2212}", ends.0, acts.0, "Less"),
-                        value,
-                        step("+", ends.1, acts.1, "More"),
-                    ],
+                    vec![kit.label(name, false).weighted(1.0, true), amount(kit, name, shown, steps)],
                 )
                 .with(Modifier::Width(width))
                 .with(Modifier::HeightIn(kit.px(tokens().grid.line as f32), INFINITY))
             }
-            Hold::Colour { label, value, act } => self.colour(label, value.as_deref(), *act, width),
+            Hold::Colour { value, act } => self.colour(value.as_deref(), *act, width),
             Hold::Field { .. } | Hold::Number { .. } => self.typed(hold, width),
             Hold::Themes(_) | Hold::Styles(_) | Hold::Cards(_) | Hold::Gallery(_) => self.pictures(hold, width),
             Hold::Line { .. } => self.line(hold, width),
@@ -781,7 +785,7 @@ impl Sheet<'_> {
     }
 
     /// `ColorField`: a colour and what it is called; a press opens the ways to another.
-    fn colour(&self, label: &str, value: Option<&str>, act: usize, width: i32) -> Node {
+    fn colour(&self, value: Option<&str>, act: usize, width: i32) -> Node {
         let kit = self.kit;
         let colour = value.and_then(|value| shapes::read(value, self.theme));
         let side = kit.px(18.0);
@@ -798,7 +802,7 @@ impl Sheet<'_> {
             .with(Modifier::Padding(round, 0, round, 0))
             .outside(vec![
                 Modifier::Draw(looks::field(kit, false)),
-                Modifier::Press(Press::labelled(self.name_of(act), label)),
+                Modifier::Press(Press::labelled(self.name_of(act), "Colour")),
             ])
     }
 }

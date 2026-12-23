@@ -56,6 +56,11 @@ pub fn window(shot: &Shot) -> Vec<String> {
     let read = |all: Vec<Read>| -> BTreeSet<Read> { all.into_iter().map(within).filter(shows).collect() };
     let semantics = semantics_at(&folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name)));
     let (mut kotlin, mut rust) = (read(semantics.into_iter().collect()), read(ours(&scene.framed.lay_out())));
+    // What is on a slide is one picture here, and is held by its pixels.
+    let slides = scene.framed.lay_out().targets(neue_pages::present::stand::DRAWN);
+    let off = |r: &Read| !slides.iter().any(|(_, at)| holds(at.map(|v| (v * 1_000.0) as i64), r.2));
+    kotlin.retain(off);
+    rust.retain(off);
     if let Some(name) = shot.behind() {
         let theirs = read(semantics_at(&frame::folder().join(format!("{name}.semantics.jsonl"))).into_iter().collect());
         let ours = read(ours(&shot.without("start").scene().framed.lay_out()));

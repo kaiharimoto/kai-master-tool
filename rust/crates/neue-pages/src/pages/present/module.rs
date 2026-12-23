@@ -189,12 +189,12 @@ impl Module {
     }
 
     fn siding(&self, kept: &Kept<Self>, form: &mut Form) {
-        let mut holds = Vec::new();
         if self.p.deck.as_ref().is_none_or(|deck| deck.deck_id.is_none()) {
-            holds.push(quiet("This presentation's deck was never saved, so it has no siding plans."));
+            form.apart([quiet("This presentation's deck was never saved, so it has no siding plans.")]);
         } else if self.matchups.is_empty() {
-            holds.push(quiet("No siding plans yet. Side the deck on 03 Siding, then add this module."));
+            form.apart([quiet("No siding plans yet. Side the deck on 03 Siding, then add this module.")]);
         }
+        let mut holds = Vec::new();
         for m in &self.matchups {
             let (name, on) = (m.name.clone(), !self.without.contains(&m.name));
             let turn = kept.does(move |module: &mut Self| {
@@ -209,8 +209,12 @@ impl Module {
             let line = quiet(&format!("going first {first} out, going second {second} out"));
             holds.push(Hold::Along(vec![(Hold::Flow(vec![word]), Wide::Own), (line, Wide::Rest)]));
         }
-        holds.push(quiet("One slide per matchup: what comes out and goes in, going first and going second, with why."));
-        form.alone(holds);
+        if !holds.is_empty() {
+            form.alone(holds);
+        }
+        form.apart([quiet(
+            "One slide per matchup: what comes out and goes in, going first and going second, with why.",
+        )]);
     }
 
     fn shoutouts(&self, kept: &Kept<Self>, form: &mut Form) {
@@ -246,7 +250,7 @@ impl Module {
                 (handle, Wide::Rest),
                 (Hold::Flow(vec![gone]), Wide::Own),
             ];
-            form.alone(vec![Hold::Along(row), line]);
+            form.apart([Hold::Along(row), line]);
         }
         let full = (self.input.shoutouts.len() >= THANKED).then_some("Six fit on a slide");
         let add = form.word("Add someone to thank", kept.does(|m: &mut Self| m.input.shoutouts.push(Shoutout::new())));
@@ -274,7 +278,7 @@ impl Module {
         let line = "Click a card once for Strong (S), again for Weak (W), a third time to leave it out. Take off, beside a \
                     card below, takes it off.";
         let cards = self.deck(app, form, mark, turn);
-        form.alone(vec![quiet(line), cards]);
+        form.apart([quiet(line), cards]);
         self.picks((kept, app, form), "Strong", false, |input| &mut input.strong);
         self.picks((kept, app, form), "Weak", false, |input| &mut input.weak);
     }
@@ -296,7 +300,7 @@ impl Module {
             "Click the cards to explain; click again to take one off."
         };
         let cards = self.deck(app, form, mark, turn);
-        form.alone(vec![quiet(line), cards]);
+        form.apart([quiet(line), cards]);
         self.picks((kept, app, form), if combo { "Steps" } else { "Why each" }, combo, |input| &mut input.picks);
     }
 
@@ -367,7 +371,7 @@ impl Asks for Module {
                     let line = format!("{}: {} cards \u{b7} {opens}% to open one going first", group.name, group.count);
                     Hold::Say(line, Voice::Plain)
                 }));
-                form.alone(lines);
+                form.apart(lines);
             }
             modules::GET_THE_DECK => {
                 let line = "A QR code of the whole deck as a ydke:// code, which Neue Master Tool\u{2019}s Import and the \

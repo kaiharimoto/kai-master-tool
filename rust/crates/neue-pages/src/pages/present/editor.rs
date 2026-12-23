@@ -44,7 +44,7 @@ pub(super) struct Editor {
     /// The words written on the slide.
     words: Option<Words>,
     /// The slide the list last followed.
-    followed: Option<String>,
+    followed: Option<(String, String)>,
     /// Where the pointer is, for the wheel.
     pointer: Option<(f32, f32)>,
 }
@@ -189,13 +189,16 @@ impl Editor {
         let turned = app.with(|present: &mut Presentations, _| {
             present.view = (r[2] - r[0], r[3] - r[1]);
             self.follow(present);
-            present.slide().map(|slide| slide.id.clone())
+            Some((present.open()?.id.clone(), present.slide()?.id.clone()))
         });
         if self.carry.is_some() || self.followed == turned {
             return false;
         }
-        self.followed.clone_from(&turned);
-        turned.is_some_and(|id| sorter::follow(app, drawn, &id))
+        let was = std::mem::replace(&mut self.followed, turned.clone());
+        let Some((p, id)) = turned else { return false };
+        // A list just opened begins at the slide before the one in view, whether or not it would show both.
+        let begins = was.is_none_or(|(of, _)| of != p);
+        sorter::follow(app, drawn, &id, begins)
     }
 
     pub(super) fn wakes(&self) -> Option<i64> {

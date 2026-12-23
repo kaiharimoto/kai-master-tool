@@ -124,7 +124,7 @@ impl Of<'_> {
         let put = Rc::new(put);
         if fill.kind == Fill::SOLID {
             let fill = fill.clone();
-            holds.push(form.colour("Colour", Some(&fill.color.clone()), false, move |app, value| {
+            holds.push(form.colour(Some(&fill.color.clone()), false, move |app, value| {
                 put(app, None, Fill { color: value.unwrap_or(own[0]).into(), ..fill.clone() });
             }));
             return;
@@ -132,8 +132,7 @@ impl Of<'_> {
         let stops = stops(fill, own);
         for (i, stop) in stops.iter().enumerate() {
             let (put, fill, stops) = (Rc::clone(&put), fill.clone(), stops.clone());
-            let label = ["Stop 1", "Stop 2", "Stop 3", "Stop 4"].get(i).copied().unwrap_or("Stop");
-            holds.push(form.colour(label, Some(stop), false, move |app, value| {
+            holds.push(form.colour(Some(stop), false, move |app, value| {
                 let mut stops = stops.clone();
                 stops[i] = value.unwrap_or(own[0]).to_string();
                 put(app, None, Fill { stops, ..fill.clone() });
