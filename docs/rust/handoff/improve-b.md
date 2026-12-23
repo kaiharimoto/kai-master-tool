@@ -14,6 +14,11 @@ merged before the rewrite is complete.
 | [The phone's split view](../../improve/phone-split.md) | `improve/phone-split` `0ed58b28` | `rust-work/r710a-sync` | held up at 0ed58b28 | one |
 | [A title that says it opens](../../improve/title-opens.md), for kai to take or leave | `improve/title-opens` `a7c64ef4` | your decks, one commit | no | no |
 
+**A mend, not a redesign (B624, for 1.3.4).** With Auto save off a changed deck was lost by way of New deck. Kotlin: `improve/keep-before`, two
+commits on `review/b`. Rust: `improve/keep-before-rust`, one commit on `hunt/pages`, since the two lines clash. One function in each language puts every
+other deck on the builder (`DeckBuilderState.replace`, `unsaved::replace`). `improve/your-decks` has an older form of it, which gives way to this one
+when it is joined.
+
 **What moves.** No branch moves a parity lane. Each moves compared pictures, named in its page: those tests stay red on it on purpose.
 
 **Ranking of what is left**, by what each would save against its size. New from the critic: a phone lying down, at 360 dp tall, shows no card of
