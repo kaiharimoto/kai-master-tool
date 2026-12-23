@@ -1,0 +1,222 @@
+//! The memory guard on the desk (`perf/MemoryGuardRunner.kt`, `docs/PERFORMANCE.md` §1; what it decides is
+//! [`neue_core::perf::memory_guard`]'s). Once a minute it is told the memory the system counts, and:
+//! - over the warning, writes it down once, in the log and the crash journal, and lets go of what Skia keeps to draw faster;
+//! - over the restart line, starts the app again if nobody has used it for ten minutes and nothing runs that a restart would
+//!   cut short ([`blockers`]), else says so with a button, at most hourly;
+//! - past the ceiling (or over the restart line with the computer nearly out of what it can give), starts it again even in
+//!   use, after a copy of a deck with unsaved changes;
+//! - and once a run writes "rising" when the memory has grown steadily for ten minutes.
+//!
+//! At most two of its restarts in six hours; past that it only says so. Nothing here asks for a frame. On Android there is
+//! none: the system ends an app for memory itself.
+//!
+//! Where it is not Kotlin's: there is no collector's heap to tell apart from the rest, so all of the process counts as what
+//! may rise; and Material's ground is still here, so there is no motion of its to hold.
+
+use std::sync::Arc;
+
+use neue_core::crash::CrashEntry;
+use neue_core::crash::crash_entry::{self, crash_fingerprint};
+use neue_core::kotlin;
+use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
+use neue_pages::library::{civil, fixed};
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::shell::{App, Note};
+use neue_pages::{backups, deck_files};
+use neue_profile::DataRoot;
+
+use crate::Host;
+use crate::crash;
+use crate::health::Memory;
+use crate::log::{self, Log};
+
+/// What it says to the run after one it ended (`MARKER`).
+const MARKER: &str = "operator/guard-restart.txt";
+/// Where a deck with unsaved changes is copied.
+const RECOVERED: &str = "recovered";
+const RESTARTED: &str = "memory-guard: restarted";
+/// The most of its words in the journal, in UTF-16 units.
+const HEADLINE: usize = 500;
+
+/// What it keeps from one minute to the next.
+pub struct Guard {
+    log: Log,
+    version: String,
+    system: String,
+    memory: memory_guard::Memory,
+    rise: MemoryRise,
+    /// Whether it said that the memory rises.
+    rose: bool,
+}
+
+impl Guard {
+    /// Begun for a run whose log is `log`, knowing the restarts it made in the last hours, which its count survives.
+    pub fn new(log: Log, version: &str, system: &str) -> Self {
+        let id = crash_fingerprint::of(RESTARTED).id;
+        let since = log::now() - memory_guard::LOOP_WINDOW_MS;
+        let mine = |e: &CrashEntry| e.kind == crash_entry::GUARD && e.id == id && e.at >= since;
+        let mut restarts: Vec<i64> = crash::entries(&log.root()).iter().filter(|e| mine(e)).map(|e| e.at).collect();
+        restarts.sort_unstable();
+        let memory = memory_guard::Memory { restarts, ..memory_guard::Memory::default() };
+        Self { log, version: version.into(), system: system.into(), memory, rise: MemoryRise::default(), rose: false }
+    }
+
+    /// Its words in the log and in the crash journal, where they are no crash.
+    fn journal(&self, key: &str, words: &str, page: &str, running: Vec<String>) {
+        self.log.event(words);
+        let print = crash_fingerprint::of(key);
+        let headline: Vec<u16> = words.encode_utf16().take(HEADLINE).collect();
+        crash::write(
+            &self.log.root(),
+            &CrashEntry {
+                kind: crash_entry::GUARD.to_string(),
+                at: log::now(),
+                version: self.version.clone(),
+                system: self.system.clone(),
+                session: self.log.session.clone(),
+                headline: String::from_utf16_lossy(&headline),
+                fingerprint: print.key,
+                id: print.id,
+                page: page.to_string(),
+                running,
+                log: self.log.last_lines(),
+                ..CrashEntry::default()
+            },
+        );
+    }
+}
+
+/// What the app is doing that starting it again would cut short, in words (`restartBlockers`): of Kotlin's list, what is here.
+pub fn blockers(app: &App) -> Vec<String> {
+    let mut out = Vec::new();
+    if app.held::<Duels>().is_some_and(Duels::networked) {
+        out.push("a duel over the network");
+    }
+    if backups::working(app).is_some() {
+        out.push("a backup");
+    }
+    if app.builder.dirty && !app.builder.prefs.auto_save {
+        out.push("unsaved changes to the deck");
+    }
+    out.into_iter().map(str::to_string).collect()
+}
+
+fn mb(n: u64) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
+/// `yyyyMMdd-HHmmss` and `HH:mm` of `ms` where the clock is `ahead` of UTC.
+fn stamps(ms: i64, ahead: i64) -> (String, String) {
+    let here = ms.saturating_add(ahead);
+    let (year, month, day) = civil(here.div_euclid(86_400_000));
+    let s = here.rem_euclid(86_400_000) / 1_000;
+    let (hour, minute) = (s / 3_600, s % 3_600 / 60);
+    (format!("{year:04}{month:02}{day:02}-{hour:02}{minute:02}{:02}", s % 60), format!("{hour:02}:{minute:02}"))
+}
+
+impl Host {
+    /// A minute gone by with `read` the memory now: what the guard makes of it. Whether the app is to end and start again
+    /// now; everything it would have kept is kept already.
+    pub fn guard(&mut self, guard: &mut Guard, read: &Memory) -> bool {
+        let (Some(process), Some(physical)) = (read.process().map(mb), read.total.map(mb)) else { return false };
+        let commit = read.commit;
+        let limits = memory_guard::limits(physical, commit.map(|(limit, _)| mb(limit)));
+        let left = commit.and_then(|(_, left)| left).map(mb);
+        let page = self.shell.page().title();
+        let running = blockers(&self.app);
+        if guard.rise.add(process, 0) && !std::mem::replace(&mut guard.rose, true) {
+            let words = format!(
+                "The app's memory rose {} MB a minute for {} minutes: now {process} MB",
+                guard.rise.per_minute(),
+                MemoryRise::MINUTES
+            );
+            guard.journal("memory-guard: rising", &words, page, running.clone());
+        }
+        let now = log::now();
+        let idle = self.app.ambient.since(self.now()) >= memory_guard::IDLE_MS;
+        let scene = Scene { idle, busy: !running.is_empty() };
+        let act = memory_guard::decide(process, limits, scene, &guard.memory, now, left);
+        guard.memory = memory_guard::after(&guard.memory, act, now);
+        let said = format!("{} GB", fixed(process as f64 / 1_024.0, 1));
+        if act != Act::None {
+            // What Skia keeps so that the next frame is quicker: it is made again as it is drawn.
+            skia_safe::graphics::purge_all_caches();
+        }
+        match act {
+            Act::None => false,
+            Act::Warn => {
+                let (warn, restart) = (limits.warn_mb, limits.restart_mb);
+                let words = format!("The app's memory is {said} (warning at {warn} MB, restart at {restart} MB)");
+                guard.journal("memory-guard: high", &words, page, running);
+                false
+            }
+            Act::Note => {
+                let why = if running.is_empty() { "in use".to_string() } else { running.join(", ") };
+                guard.log.event(&format!("memory-guard: {said}, over {} MB; not restarted: {why}", limits.restart_mb));
+                let words = format!(
+                    "Neue's memory has grown to {said}. Restart it when convenient: it opens again on the deck you saved last, \
+                     in the same place on the screen. The page you are on is not kept."
+                );
+                self.app.notes.say(Note::new(words).with("Restart", |app| app.start_again = true).lasting(60_000));
+                self.invalidate();
+                false
+            }
+            Act::Restart => {
+                self.before_starting_again(guard, &said, memory_guard::past_ceiling(process, limits, left));
+                true
+            }
+        }
+    }
+
+    /// The person chose the note's Restart: as the guard's own, with a copy of a deck that has unsaved changes.
+    pub fn start_again(&mut self, guard: &mut Guard, read: &Memory) -> bool {
+        if !std::mem::take(&mut self.app.start_again) {
+            return false;
+        }
+        let said = format!("{} GB", fixed(read.process().map_or(0, mb) as f64 / 1_024.0, 1));
+        self.before_starting_again(guard, &said, true);
+        true
+    }
+
+    /// Everything kept, a copy of unsaved work where `recover`, and what happened written down for the next run and the journal.
+    fn before_starting_again(&mut self, guard: &mut Guard, grown: &str, recover: bool) {
+        let root = guard.log.root();
+        let now = log::now();
+        let (stamp, minute) = stamps(now, (self.app.zone)(now));
+        let copy = (recover && self.app.builder.dirty).then(|| recovered(&self.app, &root, &stamp)).flatten();
+        self.keep_settings();
+        let kept = |name: &String| format!(" Your unsaved deck was kept as {name} in the recovered folder.");
+        let words = format!(
+            "Neue restarted itself at {minute} because its memory had grown to {grown}, and opened again on the deck you saved \
+             last. It is written in the crash journal.{}",
+            copy.as_ref().map(kept).unwrap_or_default()
+        );
+        let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
+        // Kotlin's names the deck and its whole path here; the log and the journal are sent, and hold none of the person's words.
+        let kept = if copy.is_some() { ", unsaved deck kept in the recovered folder" } else { "" };
+        let running = blockers(&self.app);
+        guard.journal(RESTARTED, &format!("Restarted at {grown}{kept}"), self.shell.page().title(), running);
+    }
+
+    /// What a guard's restart left for this run, said once (`restartedNote`).
+    pub fn restarted(&mut self, root: &DataRoot) {
+        let Ok(bytes) = root.read(MARKER) else { return };
+        let _ = root.remove_file(MARKER);
+        self.app.notes.say(Note::new(String::from_utf8_lossy(&bytes).into_owned()).lasting(20_000));
+        self.invalidate();
+    }
+}
+
+/// The builder's deck as a `.ydkx` in the recovered folder (`recoveryCopy`), and its name. One whose name the folder will not
+/// take is called "deck".
+fn recovered(app: &App, root: &Arc<DataRoot>, stamp: &str) -> Option<String> {
+    let text = deck_files::whole(app)?;
+    root.create_dir(RECOVERED).ok()?;
+    let plain = |c: &char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '.' | '-');
+    let own: String = app.builder.name.chars().filter(plain).collect();
+    let own = if kotlin::is_blank(&own) { "deck".to_string() } else { own };
+    [own.as_str(), "deck"]
+        .into_iter()
+        .map(|name| format!("{name} {stamp}.ydkx"))
+        .find(|name| root.write(&format!("{RECOVERED}/{name}"), text.as_bytes()).is_ok())
+}

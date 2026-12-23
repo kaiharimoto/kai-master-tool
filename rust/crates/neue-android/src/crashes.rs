@@ -69,7 +69,7 @@ pub fn opened(root: &Arc<DataRoot>) {
         let log =
             Log::started(Arc::clone(root), &format!("{system} \u{b7} memory {}", Memory::read_proc().words(HERE)));
         let health = Health::new(log, &version, Memory::read_proc);
-        health.watch();
+        health.watch(|_| {});
         health
     });
 }
@@ -116,7 +116,7 @@ pub fn panicked(info: &PanicHookInfo<'_>) {
         return;
     }
     let Some(root) = ROOT.get() else { return };
-    let message = info.payload_as_str().unwrap_or("a panic with no words");
+    let message = &panics::said(info);
     let place = info.location().map(|l| (l.file(), l.line()));
     let trace = panics::trace(message, place);
     let (version, system) = about();

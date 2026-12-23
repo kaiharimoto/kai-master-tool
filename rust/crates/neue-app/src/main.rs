@@ -26,6 +26,8 @@ use std::time::Instant;
 use neue_host::Host;
 use neue_host::builder;
 use neue_host::fullscreen::FullScreen;
+use neue_host::guard::Guard;
+use neue_host::health::Memory;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
@@ -69,6 +71,8 @@ enum AppEvent {
     /// An action chosen from the Mac's menu bar.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac has the bar.
     Chosen(neue_core::input::desk_shortcuts::DeskAction),
+    /// A minute went by, and this is the memory now.
+    Minute(Memory),
     /// The system asked the app to stop.
     #[cfg_attr(not(unix), allow(dead_code))] // Windows asks no program without a console.
     Stopped,
@@ -93,6 +97,10 @@ struct App {
     full: FullScreen,
     /// Whether the system says nothing of the window is seen: covered whole, or the screen locked or asleep.
     covered: bool,
+    /// The memory guard; none for a scene.
+    guard: Option<Guard>,
+    /// Whether the app is to end now and start again.
+    again: bool,
     /// When where the window stands is next kept, once it has stood still a moment.
     stands_at: Option<Instant>,
 }
@@ -365,6 +373,13 @@ impl App {
         let next = if !waits && self.measure() { self.host.tick() } else { None };
         // Between two events, never inside a frame: a dialog runs the system's own loop.
         self.host.answer_asks();
+        if let Some(guard) = &mut self.guard {
+            self.again |= self.host.start_again(guard, &memory::read());
+        }
+        if self.again {
+            event_loop.exit();
+            return;
+        }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
         self.ask_frame();
@@ -380,6 +395,13 @@ impl App {
         let event = match event {
             // Heard before the app is asked ([`Preview::user_event`]).
             AppEvent::Woken | AppEvent::Stopped => return,
+            AppEvent::Minute(memory) => {
+                if let Some(guard) = &mut self.guard {
+                    self.again |= self.host.guard(guard, &memory);
+                }
+                self.ask_frame();
+                return;
+            }
             AppEvent::Chosen(action) => {
                 self.dispatch(Input::Chosen(action));
                 return;
@@ -461,6 +483,10 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     if own {
         reaching_out(&mut host.app, proxy);
     }
+    let guard = own.then(crashes::guard).flatten();
+    if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
+        host.restarted(&folder);
+    }
     Ok(App {
         fonts,
         shown: None,
@@ -471,6 +497,8 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         trace: std::env::var_os("NEUE_PREVIEW_TRACE").is_some(),
         full: FullScreen::default(),
         covered: false,
+        guard,
+        again: false,
         stands_at: None,
     })
 }
@@ -633,6 +661,11 @@ fn main() -> std::process::ExitCode {
     };
     #[cfg(unix)]
     stops_when_asked(event_loop.create_proxy());
+    let minutes = event_loop.create_proxy();
+    crashes::watch(move |memory| {
+        // The window may have closed; then there is no one to tell.
+        let _ = minutes.send_event(AppEvent::Minute(memory));
+    });
     let report = before.closes.map(|trace| Report::new(trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
@@ -647,11 +680,25 @@ fn main() -> std::process::ExitCode {
     };
     match event_loop.run_app(&mut preview) {
         Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
-        Ok(()) => std::process::ExitCode::SUCCESS,
+        Ok(()) => {
+            if preview.app.is_some_and(|app| app.again) {
+                starts_again();
+            }
+            std::process::ExitCode::SUCCESS
+        }
         Err(why) => {
             eprintln!("{TITLE}: {why}");
             std::process::ExitCode::FAILURE
         }
+    }
+}
+
+/// The app started once more, as this one was, now that this one has kept everything and said it closed (`DeskLaunch.restart`).
+fn starts_again() {
+    let started =
+        std::env::current_exe().and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
+    if let Err(why) = started {
+        crashes::event(&format!("memory-guard: the restart failed: {why}"));
     }
 }
 

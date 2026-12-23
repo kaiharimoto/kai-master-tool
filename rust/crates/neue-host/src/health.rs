@@ -236,14 +236,14 @@ impl Health {
         })
     }
 
-    /// A line a minute from now on, on a thread of its own that wakes nothing else and ends with the process.
-    pub fn watch(self: &Arc<Self>) {
+    /// A line a minute from now on, on a thread of its own that ends with the process; `told` is handed the memory read for it.
+    pub fn watch(self: &Arc<Self>, told: impl Fn(Memory) + Send + 'static) {
         let health = Arc::clone(self);
         // Where it cannot be started there are no minutes in the log; everything else goes on.
         let _ = thread::Builder::new().name("the diagnostic log".into()).spawn(move || {
             loop {
                 thread::sleep(EVERY);
-                health.minute();
+                told(health.minute());
             }
         });
     }
@@ -271,7 +271,11 @@ impl Health {
 
     /// The memory now, and the frames of the last minute once one was drawn (`DiagnosticSystem.memory`).
     pub fn now(&self) -> String {
-        let mut said = (self.memory)().words(HERE);
+        self.said((self.memory)())
+    }
+
+    fn said(&self, memory: Memory) -> String {
+        let mut said = memory.words(HERE);
         if let Some(by) = *held(&self.draws) {
             let frames = held(&self.frames).last_minute(self.began.elapsed().as_secs());
             said.push_str(&format!(" \u{b7} {frames} frames in the last minute, {by}"));
@@ -279,14 +283,16 @@ impl Health {
         said
     }
 
-    /// The minute's line.
-    pub fn minute(&self) {
-        let mut line = format!("memory {}", self.now());
+    /// The minute's line, and the memory read for it.
+    pub fn minute(&self) -> Memory {
+        let memory = (self.memory)();
+        let mut line = format!("memory {}", self.said(memory));
         for (what, doing) in &*held(&self.doing) {
             line.push_str(&format!(" \u{b7} {what}: {doing}"));
         }
         self.log.event(&line);
         held(&self.hours).minute(log::now());
+        memory
     }
 
     /// The app closed as a program should.

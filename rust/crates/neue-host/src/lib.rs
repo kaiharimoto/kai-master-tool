@@ -27,6 +27,7 @@ pub mod crash;
 pub mod crash_screen;
 pub mod frames;
 pub mod fullscreen;
+pub mod guard;
 pub mod health;
 pub mod kept;
 pub mod log;

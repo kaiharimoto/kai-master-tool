@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, ThreadId};
 
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
-use neue_host::health::{HERE, Health};
+use neue_host::guard::Guard;
+use neue_host::health::{HERE, Health, Memory};
 use neue_host::log::Log;
 use neue_host::panics;
 use neue_profile::DataRoot;
@@ -49,7 +50,6 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     let about = format!("{system} \u{b7} process {} \u{b7} memory {}", std::process::id(), memory::read().words(HERE));
     let log = Log::started(Arc::clone(&root), &about);
     let health = Health::new(log.clone(), version, memory::read);
-    health.watch();
     // The loop is read before the journal gains this launch's own entry for a run that never closed.
     let closes = crash::loop_trace(&root, log.previous.as_ref());
     let trace = crash::previous(&root);
@@ -91,6 +91,18 @@ pub fn health() -> String {
     KEEPER.get().map_or_else(|| memory::read().words(HERE), |keeper| keeper.health.now())
 }
 
+/// A line a minute from now on, `told` handed the memory read for each.
+pub fn watch(told: impl Fn(Memory) + Send + 'static) {
+    if let Some(keeper) = KEEPER.get() {
+        keeper.health.watch(told);
+    }
+}
+
+/// The memory guard of this run; none for a scene's, which writes nothing anywhere.
+pub fn guard() -> Option<Guard> {
+    KEEPER.get().map(|keeper| Guard::new(keeper.log.clone(), &keeper.version, &keeper.system))
+}
+
 /// The app closed as a program should.
 pub fn closed() {
     if let Some(keeper) = KEEPER.get() {
@@ -125,7 +137,7 @@ fn panicked(info: &PanicHookInfo<'_>) {
     if thread == SCENE_THREAD {
         return;
     }
-    let message = info.payload_as_str().unwrap_or("a panic with no words");
+    let message = &panics::said(info);
     let place = info.location().map(|l| (l.file(), l.line()));
     if current.id() != keeper.main {
         let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));

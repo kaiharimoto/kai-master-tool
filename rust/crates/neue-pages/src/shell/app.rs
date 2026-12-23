@@ -114,6 +114,8 @@ pub struct App {
     pub asked: Vec<Ask>,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
+    /// The person asked for the app to end and start again.
+    pub start_again: bool,
     /// The frame meter, while it is shown.
     pub meter: Option<FrameMeter>,
     /// The memory of the app and of the computer in words, where a window reads it.
@@ -167,6 +169,7 @@ impl App {
             scrolls: HashMap::new(),
             asked: Vec::new(),
             ambient: Ambient::default(),
+            start_again: false,
             meter: None,
             memory: None,
             waker: Waker::default(),

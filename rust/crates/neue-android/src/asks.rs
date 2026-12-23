@@ -176,7 +176,9 @@ impl Asks {
                         Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
                             "Saving a backup elsewhere"
                         }
-                        Ask::KeepDocument { name, .. } if name.starts_with("neue-diagnostics-") => "Saving the diagnostics file",
+                        Ask::KeepDocument { name, .. } if name.starts_with("neue-diagnostics-") => {
+                            "Saving the diagnostics file"
+                        }
                         Ask::KeepDocument { .. } => "Saving the decklist",
                         Ask::ChooseBackup => "Choosing a backup's file",
                         _ => "Choosing a picture",

@@ -1,0 +1,193 @@
+//! The memory guard as the window runs it (`MemoryGuardRunner.kt`): told a made-up memory a minute at a time, what it writes
+//! down, what it says to the person, when the app ends and starts again, and what the next run finds. What it decides is held to
+//! Kotlin by `operator-updates`.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use neue_core::crash::CrashEntry;
+use neue_core::model::deck::DeckSection;
+use neue_host::guard::{Guard, blockers};
+use neue_host::health::Memory;
+use neue_host::log::Log;
+use neue_host::{Host, builder, crash, seed};
+use neue_kit::fonts::Fonts;
+use neue_pages::shell::PageId;
+use neue_profile::DataRoot;
+
+const MINUTE: i64 = 60_000;
+
+struct Desk {
+    _dir: tempfile::TempDir,
+    root: Arc<DataRoot>,
+    host: Host,
+    guard: Guard,
+}
+
+fn desk() -> Desk {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = Arc::new(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+    let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
+    let (host, guard) = run(&root);
+    Desk { _dir: dir, root, host, guard }
+}
+
+/// A run of the app on `root`.
+fn run(root: &Arc<DataRoot>) -> (Host, Guard) {
+    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+    host.set_window(1600, 900, 1.0);
+    let log = Log::started(Arc::clone(root), "Neue (Rust preview) 1.2.3");
+    (host, Guard::new(log, "1.2.3", "Neue (Rust preview) 1.2.3 \u{b7} here"))
+}
+
+/// A process of so many MB on a computer of 16 GB: warned at 4,096 MB, started again from 8,192 and past 16,384 at once.
+fn memory(process: u64) -> Memory {
+    Memory { own: Some(process), resident: Some(1), free: Some(8_000), total: Some(16_384), commit: None }
+}
+
+impl Desk {
+    fn minute(&mut self, process: u64) -> bool {
+        self.host.guard(&mut self.guard, &memory(process))
+    }
+
+    /// Nobody touched it for so many minutes.
+    fn left_for(&mut self, minutes: i64) {
+        let now = self.host.now();
+        self.host.app.ambient.input(now - minutes * MINUTE);
+    }
+
+    fn journal(&self) -> Vec<CrashEntry> {
+        let mut all = crash::entries(&self.root);
+        all.sort_by(|a, b| a.headline.cmp(&b.headline));
+        all
+    }
+
+    fn log(&self) -> String {
+        String::from_utf8(self.root.read("logs/neue.log").expect("a log")).expect("words")
+    }
+
+    /// What the window says in its corner.
+    fn note(&self) -> Option<&str> {
+        self.host.app.notes.said().map(neue_pages::shell::Note::words)
+    }
+}
+
+#[test]
+fn past_the_warning_it_is_written_down_once_and_nobody_is_told() {
+    let mut desk = desk();
+    assert!(!desk.minute(4_095) && desk.journal().is_empty(), "nothing below it");
+    for _ in 0..3 {
+        assert!(!desk.minute(4_096));
+    }
+    let journal = desk.journal();
+    assert_eq!(journal.len(), 1);
+    let said = "The app's memory is 4.0 GB (warning at 4096 MB, restart at 8192 MB)";
+    assert_eq!((journal[0].kind.as_str(), journal[0].headline.as_str()), ("guard", said));
+    assert_eq!((journal[0].page.as_str(), journal[0].version.as_str()), ("Builder", "1.2.3"));
+    assert!(!journal[0].session.is_empty() && journal[0].log.last().is_some_and(|line| line.ends_with(said)));
+    assert!(crash::crashes(&desk.root).is_empty(), "the guard's word is no crash");
+    assert_eq!(desk.note(), None);
+    // A system that says nothing of itself is left alone.
+    assert!(!desk.host.guard(&mut desk.guard, &Memory { total: Some(16_384), ..Memory::default() }));
+    assert!(!desk.host.guard(&mut desk.guard, &Memory { own: Some(90_000), ..Memory::default() }));
+}
+
+#[test]
+fn over_the_line_and_in_use_the_person_is_told_with_a_button() {
+    let mut desk = desk();
+    assert!(!desk.minute(9_000));
+    let said = desk.note().expect("told").to_string();
+    assert!(said.starts_with("Neue's memory has grown to 8.8 GB. Restart it when convenient: "), "{said}");
+    assert!(desk.log().contains("memory-guard: 8.8 GB, over 8192 MB; not restarted: in use"), "{}", desk.log());
+    assert!(!desk.host.start_again(&mut desk.guard, &memory(9_000)), "not until it is asked for");
+    // The deck was changed and is not saved: its copy is kept, whole, under a plain name.
+    desk.host.app.builder.name = "Lantern: Parade / \u{2116} 2".into();
+    let first = desk.host.app.builder.deck.section(DeckSection::Main)[0];
+    desk.host.app.builder.deck.main.push(first);
+    desk.host.app.builder.dirty = true;
+    let cards = desk.host.app.builder.deck.main.len();
+    desk.host.lay_out().expect("a page");
+    let button = desk.host.laid().expect("a page").placed.press_at("shell:note").expect("its button");
+    let (x, y) = (button[0].midpoint(button[2]), button[1].midpoint(button[3]));
+    desk.host.dispatch(neue_pages::desk::Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
+    desk.host.dispatch(neue_pages::desk::Input::Released(x, y, neue_pages::desk::Button::Primary));
+    assert!(desk.host.start_again(&mut desk.guard, &memory(9_000)));
+    assert!(!desk.host.start_again(&mut desk.guard, &memory(9_000)), "once");
+    let kept = desk.root.files("recovered").expect("the folder");
+    let [copy] = &kept[..] else { panic!("{kept:?}") };
+    assert!(copy.starts_with("recovered/Lantern Parade   2 20"), "{copy}");
+    let text = String::from_utf8(desk.root.read(copy).expect("the copy")).expect("words");
+    let read = neue_core::ydk::ydk_codec::parse(&text).document;
+    assert_eq!(read.deck.main.len(), cards);
+    let last = desk.journal().into_iter().find(|e| e.headline.starts_with("Restarted")).expect("in the journal");
+    assert_eq!(last.headline, "Restarted at 8.8 GB, unsaved deck kept in the recovered folder");
+    let log = String::from_utf8(desk.root.read("logs/neue.log").expect("the log")).expect("words");
+    assert!(!log.contains("Lantern"), "a deck's name is the person's word: {log}");
+    // The next run says so once.
+    let (mut host, _) = run(&desk.root);
+    host.restarted(&desk.root);
+    let said = host.app.notes.said().expect("told").words().to_string();
+    assert!(
+        said.contains(" because its memory had grown to 8.8 GB, and opened again on the deck you saved last."),
+        "{said}"
+    );
+    assert!(said.contains("Your unsaved deck was kept as Lantern Parade   2 20"), "{said}");
+    let (mut host, _) = run(&desk.root);
+    host.restarted(&desk.root);
+    assert!(host.app.notes.said().is_none());
+}
+
+#[test]
+fn left_alone_it_starts_again_unless_something_runs_and_never_in_a_loop() {
+    let mut desk = desk();
+    desk.host.app.builder.prefs.auto_save = false;
+    desk.host.app.builder.dirty = true;
+    assert_eq!(blockers(&desk.host.app), ["unsaved changes to the deck"]);
+    desk.left_for(10);
+    assert!(!desk.minute(9_000), "a deck would be lost");
+    assert!(desk.log().contains("not restarted: unsaved changes to the deck"));
+    desk.host.app.builder.dirty = false;
+    desk.left_for(9);
+    assert!(!desk.minute(9_000), "somebody was here nine minutes ago");
+    desk.left_for(10);
+    assert!(desk.minute(9_000));
+    assert_eq!(desk.root.files("recovered").expect("no folder"), [""; 0], "nothing to recover");
+    // Its count is the journal's, so it survives the restarts it made: two in six hours, and then it only says so.
+    for again in [true, false] {
+        let (host, guard) = run(&desk.root);
+        (desk.host, desk.guard) = (host, guard);
+        desk.left_for(10);
+        assert_eq!(desk.minute(9_000), again);
+    }
+    assert!(desk.note().is_some(), "told instead");
+}
+
+#[test]
+fn past_the_ceiling_it_starts_again_in_use_and_nearly_out_of_memory_to_give_is_as_good() {
+    let mut desk = desk();
+    desk.host.app.go(PageId::Prep, None);
+    desk.host.app.builder.name = "/".into();
+    desk.host.app.builder.dirty = true;
+    let short = |left| Memory { commit: Some((60_000, left)), ..memory(17_000) };
+    let limits = neue_core::perf::memory_guard::limits(16_384, Some(60_000));
+    assert!(limits.restart_mb < 17_000 && limits.ceiling_mb > 17_000, "{limits:?}");
+    assert!(!desk.host.guard(&mut desk.guard, &short(None)), "what is left is not known");
+    assert!(!desk.host.guard(&mut desk.guard, &short(Some(3_072))));
+    assert!(desk.host.guard(&mut desk.guard, &short(Some(3_071))));
+    let kept = desk.root.files("recovered").expect("the folder");
+    assert!(kept.len() == 1 && kept[0].starts_with("recovered/deck 20"), "{kept:?}");
+    let mut desk = self::desk();
+    assert!(desk.minute(60_000), "past the ceiling");
+}
+
+#[test]
+fn a_steady_rise_is_written_down_once_a_run() {
+    let mut desk = desk();
+    for minute in 0..=20 {
+        assert!(!desk.minute(500 + 40 * minute));
+    }
+    let journal = desk.journal();
+    assert_eq!(journal.len(), 1, "{journal:?}");
+    assert_eq!(journal[0].headline, "The app's memory rose 40 MB a minute for 10 minutes: now 900 MB");
+}

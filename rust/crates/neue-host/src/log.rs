@@ -5,8 +5,8 @@
 //! Plain text, the app's own words, never a deck, a key or anything a page said: it is written to be sent.
 //!
 //! Where it is not Kotlin's: a stamp is UTC's, as the crash journal's is ([`crate::crash`]); and this computer's folders are
-//! taken out of a line as it is written, where Kotlin takes them out only of the file that is sent. What is written every
-//! minute is [`crate::health`]'s.
+//! taken out of a line as it is written, where Kotlin takes them out only of the file that is sent. So is whatever stands in
+//! quotes ([`unquoted`]). What is written every minute is [`crate::health`]'s.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -25,6 +25,33 @@ const BEFORE: &str = "logs/neue.1.log";
 const LIMIT: u64 = 2 * 1024 * 1024;
 /// The most of one line, in UTF-16 units (`event`).
 const LINE: usize = 600;
+
+/// `words` with nothing left between double quotes. Rust says what went wrong with the very text it went wrong on, a deck's
+/// name or a message, and always in quotes: an error's `Debug`, an `expect`, both sides of an `assert_eq`. A quote that is
+/// never closed takes the rest with it.
+pub fn unquoted(words: &str) -> String {
+    let mut out = String::with_capacity(words.len());
+    let mut chars = words.chars();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c != '"' {
+            continue;
+        }
+        let mut held = false;
+        loop {
+            match chars.next() {
+                // What a backslash stands before is still inside, a quote too.
+                Some('\\') => _ = chars.next(),
+                Some('"') => break,
+                Some(_) => {}
+                None => return out + "\u{2026}",
+            }
+            held = true;
+        }
+        out.push_str(if held { "\u{2026}\"" } else { "\"" });
+    }
+    out
+}
 
 /// Now, in epoch milliseconds.
 pub(crate) fn now() -> i64 {
@@ -99,7 +126,7 @@ impl Log {
 
     /// One thing that happened, now, on one line. Never fails and never panics: a crash's handler says its own here.
     pub fn event(&self, words: &str) {
-        let line: Vec<u16> = self.scrub.scrub(words).replace('\n', " ").encode_utf16().take(LINE).collect();
+        let line: Vec<u16> = self.scrub.scrub(&unquoted(words)).replace('\n', " ").encode_utf16().take(LINE).collect();
         self.write(now(), &String::from_utf16_lossy(&line));
     }
 
@@ -212,6 +239,33 @@ mod tests {
             last.ends_with("  the art library: <data>/art/1.jpg: no space \u{b7} https://site.example/\u{2026}"),
             "{last}"
         );
+    }
+
+    /// Everything here is what this build's own standard library says of a text it could not take.
+    #[test]
+    fn what_rust_quotes_of_a_text_is_not_in_a_line() {
+        for (said, kept) in [
+            (r#"the deck: "a private word""#, "the deck: \"\u{2026}\""),
+            (
+                "assertion `left == right` failed\n  left: \"a private word\"\n right: \"\"",
+                "assertion `left == right` failed   left: \"\u{2026}\"  right: \"\"",
+            ),
+            (
+                r#"Custom { kind: Other, error: "a \"private\" word \\" } at 3"#,
+                "Custom { kind: Other, error: \"\u{2026}\" } at 3",
+            ),
+            (r#"Err: "a private word, cut sho"#, "Err: \"\u{2026}"),
+            (r#"Err: "a private word \"#, "Err: \"\u{2026}"),
+            ("called `Option::unwrap()` on a `None` value", "called `Option::unwrap()` on a `None` value"),
+        ] {
+            let (_dir, root) = root();
+            let log = Log::started(root, "one");
+            log.event(said);
+            let last = log.last_lines().pop().expect("a line");
+            assert_eq!(&last[21..], kept, "{said}");
+        }
+        assert_eq!(unquoted(""), "");
+        assert_eq!(unquoted(r#"""#), "\"\u{2026}");
     }
 
     #[test]
