@@ -25,6 +25,7 @@ mod duel_match;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
+mod duel_table;
 mod duel_talk;
 mod duel_verbs;
 mod duel_words;
@@ -108,6 +109,7 @@ pub const SETS: &[&[Mutant]] = &[
     guide_layout::MUTANTS,
     phone::MUTANTS,
     duel_words::MUTANTS,
+    duel_table::MUTANTS,
     duel_talk::MUTANTS,
     duel_verbs::MUTANTS,
     duel_shortcuts::MUTANTS,
