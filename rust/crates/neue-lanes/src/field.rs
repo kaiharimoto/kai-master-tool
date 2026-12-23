@@ -35,7 +35,7 @@ fn cards(ids: &[CardId]) -> String {
     ids.iter().map(|id| id.0.to_string()).collect::<Vec<_>>().join(" ")
 }
 
-fn ids(words: &str) -> Vec<CardId> {
+pub(crate) fn ids(words: &str) -> Vec<CardId> {
     words.split(' ').filter(|w| !w.is_empty()).map(|w| CardId(w.parse().expect("a card"))).collect()
 }
 
@@ -82,7 +82,12 @@ fn deck(v: &Value) -> TournamentDeck {
 }
 
 fn decks(input: &Value) -> Vec<TournamentDeck> {
-    list(input, "decks").iter().map(deck).collect()
+    decks_at(input, "decks")
+}
+
+/// The lists under `key`.
+pub(crate) fn decks_at(input: &Value, key: &str) -> Vec<TournamentDeck> {
+    list(input, key).iter().map(deck).collect()
 }
 
 /// `field-lists`: `TournamentDecks`.
@@ -108,7 +113,7 @@ pub fn field_lists(input: &Value) -> Value {
 // -- strategies ---------------------------------------------------------------------------------------------------
 
 /// The made-up pool of `ParityField.POOL`.
-fn pool() -> Vec<Card> {
+pub(crate) fn pool() -> Vec<Card> {
     let one = |n: i32| {
         let text = match n % 9 {
             0 => "(Quick Effect): You can discard this card; negate that effect.",

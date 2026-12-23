@@ -576,3 +576,7 @@ decisions are at the top of each section, each with its date (UTC).
   array that grows without end, and says where an error is. Its licences are on the list already. `boa_engine`, all Rust,
   was the other candidate and has no bound on memory. What the two engines do differently is to be listed, for kai has
   worlds saved. Windows and the Macs are still to be tried.
+- **Google's mirror of Maven Central** (2026-12-23, kai): every session may use it, with the same versions and each file's sum
+  checked, and no other mirror. `tools/rewrite/maven.sh` does it on a session's machine. The build files, CI and releases do
+  not change. The sums are those of the files this machine had from Maven Central: 1,092 of them, and a build of the core
+  from an empty cache then asks the network for nothing.

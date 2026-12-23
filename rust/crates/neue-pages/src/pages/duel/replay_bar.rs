@@ -15,6 +15,7 @@ use super::duels::Duels;
 use super::replays::{Replay, SPEEDS};
 use super::reviews::{ReviewView, mark_of};
 use super::table::line_of;
+use crate::library::fixed;
 use crate::parts::{Writing, written};
 
 /// The timeline's own box, in which every press is the arbiter's.
@@ -131,7 +132,7 @@ fn reviewing(kit: &Kit, review: &ReviewView, ai: &str) -> Vec<Node> {
 /// A drop in points, whole where it is.
 pub(super) fn points(x: f64) -> String {
     let whole = x.trunc();
-    if (x - whole).abs() < f64::EPSILON { format!("{whole:.0}") } else { format!("{x:.1}") }
+    if (x - whole).abs() < f64::EPSILON { format!("{whole:.0}") } else { fixed(x, 1) }
 }
 
 /// `Judgement`: the decision just played, its mark and what it gave up, what was better, and the line. To eyes that do not see

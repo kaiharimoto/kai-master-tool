@@ -20,6 +20,7 @@ use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, read_mani
 use serde_json::Value;
 
 mod ai;
+mod ai_outside;
 mod ai_tools;
 mod coach;
 mod course;
@@ -44,6 +45,7 @@ mod effects;
 mod effects_library;
 mod exam;
 mod field;
+mod field_words;
 mod frame;
 mod goldfish;
 mod guide;
@@ -200,6 +202,13 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-combos", at_least: 39, answer: |i| effects::packed(duel_ai::duel_combos(i)) },
     LaneRunner { name: "duel-host", at_least: 53, answer: |i| effects::packed(duel_net::duel_host(i)) },
     LaneRunner { name: "duel-moves", at_least: 40, answer: |i| effects::packed(duel_ai::duel_menu(i)) },
+    LaneRunner { name: "web-guard", at_least: 16, answer: |i| effects::packed(ai_outside::web_guard(i)) },
+    LaneRunner { name: "ai-spend", at_least: 28, answer: |i| effects::packed(ai_outside::ai_spend(i)) },
+    LaneRunner { name: "ai-pictures", at_least: 9, answer: |i| effects::packed(ai_outside::ai_pictures(i)) },
+    LaneRunner { name: "ai-video", at_least: 7, answer: |i| effects::packed(ai_outside::ai_video(i)) },
+    LaneRunner { name: "ai-advisor", at_least: 69, answer: |i| effects::packed(ai_outside::ai_advisor(i)) },
+    LaneRunner { name: "ai-writes", at_least: 24, answer: |i| effects::packed(ai_outside::ai_writes(i)) },
+    LaneRunner { name: "field-words", at_least: 80, answer: |i| effects::packed(field_words::field_words(i)) },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },
     LaneRunner { name: "world-desk", at_least: 99, answer: |i| effects::packed(world_desk::world_desk(i)) },
     LaneRunner { name: "world-focus", at_least: 4, answer: |i| effects::packed(world_desk::world_focus(i)) },
@@ -426,7 +435,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },
     LaneRunner { name: "sync-cloud", at_least: 173, answer: sync_cloud::sync_cloud },
     LaneRunner { name: "sync-engine", at_least: 205, answer: sync_engine::sync_engine },
-    LaneRunner { name: "sync-files", at_least: 136, answer: sync::sync_files },
+    LaneRunner { name: "sync-files", at_least: 144, answer: sync::sync_files },
     LaneRunner { name: "sync-guide-merge", at_least: 347, answer: sync::sync_guide_merge },
     LaneRunner { name: "sync-items", at_least: 80, answer: sync::sync_items },
     LaneRunner { name: "sync-json-merge", at_least: 36, answer: sync::sync_json_merge },
@@ -439,7 +448,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "touch-metrics", at_least: 3, answer: cursor::touch_metrics },
     LaneRunner { name: "train-gate", at_least: 46, answer: train::train_gate },
     LaneRunner { name: "train-loop", at_least: 68, answer: train::train_loop },
-    LaneRunner { name: "train-prior", at_least: 33, answer: train::train_prior },
+    LaneRunner { name: "train-prior", at_least: 36, answer: train::train_prior },
     LaneRunner { name: "train-words", at_least: 79, answer: train::train_words },
     LaneRunner { name: "triangle-cursor", at_least: 146, answer: cursor::triangle_cursor },
     LaneRunner { name: "two-finger", at_least: 147, answer: cursor::two_finger },

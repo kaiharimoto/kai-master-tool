@@ -540,7 +540,7 @@ impl<'a> BookFlow<'a> {
                 i += 1;
                 continue;
             }
-            let side = Item { block: item.block, ..Item::one(margin.callout(b)).gap(Gap::None).id(item.id.as_str()) };
+            let side = Item { block: item.block, ..Item::alone(margin.callout(b)).id(item.id.as_str()) };
             let takes = |k: Option<usize>| {
                 k.and_then(|k| out.get(k)).is_some_and(|n| {
                     !n.wide

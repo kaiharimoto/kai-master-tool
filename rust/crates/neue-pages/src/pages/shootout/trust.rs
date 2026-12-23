@@ -18,6 +18,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, Shootout, charts, results, teach};
+use crate::library::fixed;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Menu, Row, Stands};
 use crate::shootout::Shootouts;
@@ -309,10 +310,10 @@ impl Sheet<'_> {
         let mut data =
             vec![self.words(&said::share_words(r, name)), self.words(&format!("{name}: {}.", said::lean(r.ai_lean)))];
         data.extend(r.seen_lean.map(|lean| {
-            let weight = (r.seen_weight.unwrap_or(0.0) * 10.0 + 0.5).floor() / 10.0;
+            let weight = fixed(r.seen_weight.unwrap_or(0.0), 1);
             let lean = said::lean(lean);
             self.words(&format!(
-                "Your answers after seeing {name}'s: {lean}. One of them is worth {weight:.1} of a blind one."
+                "Your answers after seeing {name}'s: {lean}. One of them is worth {weight} of a blind one."
             ))
         }));
         let seen = &r.state.seen;

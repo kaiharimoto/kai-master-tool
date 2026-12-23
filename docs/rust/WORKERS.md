@@ -4,14 +4,21 @@ For a worker who ports one slice of [what is left](REMAINING.md). The brief name
 start from; this page is the rest. The lead is another session, reviews the work, runs every check again, Kotlin's parity
 included, and is the only one who merges.
 
+Several kinds of session work at once until 28 December 2026: [the fleet](../harness/FLEET.md) says who does what. This page's
+rules on code, tests and commits are for all of them.
+
 ## Where you work
 
 - Work on the branch the brief names, `rust-work/<slice>`, and push to that branch only. Never push to `main`, to the
   lead's branch or to any other, and never open a pull request.
-- That name starts no CI, on purpose. Push whenever a lane is whole, so a lost machine loses nothing.
+- That name starts no CI, on purpose. Push whenever a lane is whole, and work in hand every half hour, with your handoff
+  note: a session may stop at any moment ([the fleet](../harness/FLEET.md)).
 - Make the machine ready first: JDK 21, `rustup` (the toolchain comes from `rust/rust-toolchain.toml`), and on Debian or
   Ubuntu `libfontconfig-dev`, `libfreetype-dev` and `clang`. Kotlin's `:core` needs no Android SDK:
   `cd app && ./gradlew -Pmastertool.android=false :core:jvmTest`.
+  Before the first Gradle run, `tools/rewrite/maven.sh`: Maven Central refuses a machine that asks for much (429).
+  For a page's reference pictures, `tools/rewrite/studio-setup.sh` once, then `tools/rust/page_shots.py <page> --out <folder>`:
+  draw your own, and look at each before it is committed. If the machine cannot, ask the lead, with your branch and the list.
 
 ## Read first, in this order
 
@@ -62,12 +69,15 @@ included, and is the only one who merges.
   `Platform`, `dataDir`, `ProcessBuilder`, `Runtime`, `HttpClient`, `URL(`, `URI(`, `Socket`, `Clock`,
   `currentTimeMillis`, `nanoTime`, `Random(`, or the whole words `Path` and `Paths`.
 - **Values through `exp`, `ln`, `pow`, `sin` and the like** are held to a tolerance set before the lane is first run, never
-  widened after ([R4](R4.md)). What is decided from one is still exact.
+  widened after ([R4](R4.md)). What is decided from one is still exact. The last digit is each system's own: a logarithm
+  held as text passed here and failed on CI's newer Linux. `tools/rewrite/ulp.sh <lane>` finds such a lane in seconds.
 - **Rust code.** clippy all and pedantic with `-D warnings`; no `as` in neue-core; no `unsafe`.
 - **CI runs your tests on Windows and on two Macs too.** A key's words differ on a Mac (`⇧N`, `⌘Z`, `↩`), and a path's
   separator on Windows: a test that names either says both.
+- **A number cut to its decimals.** Kotlin's `"%.1f".format(x)` takes a half up on the number as it is written; Rust's
+  `{x:.1}` does not (6.25 is `6.3` there and `6.2` here). Pages say `library::fixed(x, 1)`.
 - **Files read by a test** may end their lines Windows' way there: only `rust/` and `fixtures/` keep their bytes.
-- **Do not edit** `docs/`, `CLAUDE.md` or `.github/`. If a Kotlin file outside `:core` must be pinned, add a pin as
+- **Do not edit** `docs/`, `CLAUDE.md` or `.github/`, but for your own [handoff note](handoff/README.md). If a Kotlin file outside `:core` must be pinned, add a pin as
   `rust/crates/neue-lanes/tests/ai_pins.rs` does, and tell the lead which paths CI must watch.
 - **Commits.** British spelling; the subject is one plain sentence. Name no model anywhere you push. End each message with
   the two attribution lines your session gives you.
