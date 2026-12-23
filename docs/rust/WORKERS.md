@@ -64,6 +64,8 @@ included, and is the only one who merges.
 - **Values through `exp`, `ln`, `pow`, `sin` and the like** are held to a tolerance set before the lane is first run, never
   widened after ([R4](R4.md)). What is decided from one is still exact.
 - **Rust code.** clippy all and pedantic with `-D warnings`; no `as` in neue-core; no `unsafe`.
+- **CI runs your tests on Windows and on two Macs too.** A key's words differ on a Mac (`⇧N`, `⌘Z`, `↩`), and a path's
+  separator on Windows: a test that names either says both.
 - **Files read by a test** may end their lines Windows' way there: only `rust/` and `fixtures/` keep their bytes.
 - **Do not edit** `docs/`, `CLAUDE.md` or `.github/`. If a Kotlin file outside `:core` must be pinned, add a pin as
   `rust/crates/neue-lanes/tests/ai_pins.rs` does, and tell the lead which paths CI must watch.

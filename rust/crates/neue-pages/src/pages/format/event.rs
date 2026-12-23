@@ -2,10 +2,11 @@
 //! what the field last read interrupts with; and a row for each deck: how far the person beats it, how much of its siding is
 //! written, what it costs them and which way the roll goes. The numbers are Prep's own reading ([`crate::prep`]).
 //!
-//! Shootout's rates stand beside Prep's once its page has read them, which is not here yet.
+//! Shootout's rates stand beside Prep's once its page has read them.
 
 use neue_core::prep::event_odds::Reading;
 use neue_core::prep::pct;
+use neue_core::shootout::model::trial::Stratum;
 use neue_core::siding::deck_siding::Turn;
 use neue_core::stored::generated::{DeckWeb, PrepEvent, WebEntry};
 use neue_kit::kit::{ActionStyle, Role};
@@ -21,6 +22,7 @@ use crate::field::{Field, Read};
 use crate::pages::prep::{call_words, cut_words, next_words};
 use crate::parts;
 use crate::prep::{ALL_VERSIONS, Line, Prep};
+use crate::shootout::Shootouts;
 use crate::webs;
 
 /// Reads the event as one of the person's decks, by its id; opens the plan against a deck, by its; and asks for the lists.
@@ -92,8 +94,19 @@ pub(super) fn view(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], widt
         let Some(deck) = sheet.webs.deck(&line.deck) else { continue };
         let matchup = siding.against(Some(&deck.entry.id), Some(&deck.entry.name));
         let plans = matchup.map_or(0, |m| Turn::ENTRIES.iter().filter(|t| m.plan(**t).sided()).count());
-        let one =
-            Against { deck, line, plans, source: source_word(web.entry(&line.deck)), call: call_words(&r, &line.deck) };
+        let rates = app.held::<Shootouts>().and_then(|s| s.rates(&me.entry.id, &line.deck));
+        let judged = rates.and_then(|rates| {
+            let of = |s| rates.iter().find(|(own, _)| *own == s).map(|(_, e)| e.value.round_ties_even() as i32);
+            Some((of(Stratum::G1First)?, of(Stratum::G1Second)?))
+        });
+        let one = Against {
+            deck,
+            line,
+            plans,
+            source: source_word(web.entry(&line.deck)),
+            call: call_words(&r, &line.deck),
+            judged,
+        };
         lines.push(if narrow { one.stacked(sheet) } else { one.across(sheet) });
     }
     lines.push(Node::space().with(Modifier::Height(kit.px(4.0))));
@@ -250,6 +263,8 @@ struct Against<'a> {
     plans: usize,
     source: Option<&'static str>,
     call: Option<String>,
+    /// Its game 1 win rates on Shootout, first and second, once its page has read both.
+    judged: Option<(i32, i32)>,
 }
 
 impl Against<'_> {
@@ -275,7 +290,12 @@ impl Against<'_> {
         let words = format!("{} ({}\u{2013}{}) \u{b7} {} games", pct(l.win), pct(l.low), pct(l.high), l.games);
         // A line and a square stood here once (`RangeLine`); the figures say it, and its room is kept.
         let room = Node::space().with(Modifier::FillMaxWidth).with(Modifier::Height(kit.px(10.0)));
-        Node::column(kit.px(2.0), Bias::START, vec![room, kit.words_line(&words, l.games < FEW, TextAlign::Left)])
+        let mut said = vec![room, kit.words_line(&words, l.games < FEW, TextAlign::Left)];
+        said.extend(self.judged.map(|(first, second)| {
+            let words = format!("Shootout, Game 1: {first}% first \u{b7} {second}% second");
+            kit.words_line(&words, true, TextAlign::Left)
+        }));
+        Node::column(kit.px(2.0), Bias::START, said)
     }
 
     fn siding(&self, sheet: &Sheet<'_>, words: &str) -> Node {

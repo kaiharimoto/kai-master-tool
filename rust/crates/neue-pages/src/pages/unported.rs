@@ -38,10 +38,6 @@ fn rows(page: PageId, touch: bool) -> Vec<Command> {
         Command::new(page.title(), label, move |app: &mut App| app.missing(&format!("\u{201c}{label}\u{201d}")))
     };
     match page {
-        PageId::Shootout => vec![
-            act("Begin a session, or carry on", DeskAction::ShootoutStart),
-            act("The results, or back to the trials", DeskAction::ShootoutResults),
-        ],
         PageId::Mapper => {
             let mut rows = vec![
                 act("Deal hands and map them", DeskAction::MapperRun).also(&["end boards", "combos"]),

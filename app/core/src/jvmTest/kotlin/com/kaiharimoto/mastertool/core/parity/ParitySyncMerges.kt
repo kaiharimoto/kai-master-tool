@@ -65,7 +65,7 @@ internal object ParitySyncMerges {
     private fun rules(a: Asking) {
         val paths = listOf(
             "ai/predictions.json", "ai/playbooks/deck-1.json", "ai/playbooks/deck-1.md", "ai/evidence/deck-1.json", "ai/feedback.jsonl", "ai/brain/deck-1/items.json", "ai/brain/deck-1/archive.json", "ai/brain/deck-1/sleeps/3.json",
-            "ai/brain/items.json", "ai/brain/deck-1/myitems.json", "ai/proposals/deck-1.json", "ai/predictions.json.bak", "predictions.json", "ai/ai/predictions.json", "playbooks/deck-1.json", "decks/deck-1.json", "ai/evidence/deck-1.md", "prefs/neue.ui", "",
+            "ai/brain/items.json", "ai/brain/deck-1/myitems.json", "ai/proposals/deck-1.json", "ai/predictions.json.bak", "predictions.json", "ai/ai/predictions.json", "playbooks/deck-1.json", "evidence/deck-1.json", "decks/deck-1.json", "ai/evidence/deck-1.md", "prefs/neue.ui", "",
         )
         a.ask("which rule a path takes", "rule", "of" to paths) { paths.map { p -> Sync.rule(p).takeIf { it in held }?.name } }
     }

@@ -114,7 +114,8 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/MistakeDrills.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/Prep.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/PrepPage.kt'
-      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/Shootouts.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiShootout.kt'
       # The lines rust/crates/neue-lanes/tests/duel_pins.rs holds the duel's table to (R7.3c); the rest of them are the table's.
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelPage.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/FileDuelStore.kt'
@@ -222,7 +223,8 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/MistakeDrills.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/Prep.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/PrepPage.kt'
-      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/Shootouts.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiShootout.kt'
       # The lines rust/crates/neue-lanes/tests/duel_pins.rs holds the duel's table to (R7.3c); the rest of them are the table's.
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelPage.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/FileDuelStore.kt'

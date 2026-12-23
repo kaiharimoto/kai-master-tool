@@ -1105,6 +1105,10 @@ fn the_builders_deck_is_taken_as_a_picture_in_the_shape_the_settings_say() {
     assert_eq!(name, "Lantern   Parade  2 2026-09-21.png");
     assert_eq!((size.0, missing), (3200, 0));
     let six = size.1;
+    // The day is the device's own.
+    shelf.hands.app.zone = |_| 86_399_999;
+    shelf.click("action:picture");
+    assert_eq!(taken(&mut shelf).0, "Lantern   Parade  2 2026-09-22.png");
     // A row more of cards is as much taller as a card is; ten stand in a row.
     shelf.hands.app.builder.deck.main = ids(&shelf.hands, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     shelf.key("nothing");
@@ -1458,4 +1462,16 @@ fn a_phones_tags_are_one_line_a_finger_runs_along_and_a_tap_still_keeps_to_one()
     assert!(shelf.hands.app.held::<Library>().expect("the library").tag.is_none(), "a run is not a tap");
     shelf.hands.tap(shelf.at(&last));
     assert!(shelf.hands.app.held::<Library>().expect("the library").tag.is_some());
+}
+
+#[test]
+fn a_deck_changed_long_ago_is_dated_where_the_device_is() {
+    let mut shelf = Shelf::desk();
+    let says = |shelf: &Shelf, words: &str| shelf.hands.page.readings().iter().any(|r| r.value.contains(words));
+    // 14:13 by UTC.
+    assert!(says(&shelf, "2026-08-22"));
+    shelf.hands.app.zone = |_| 10 * HOUR;
+    shelf.hands.lay_out();
+    assert!(says(&shelf, "2026-08-23") && !says(&shelf, "2026-08-22"));
+    assert!(says(&shelf, "5m ago"), "how long ago is no day");
 }

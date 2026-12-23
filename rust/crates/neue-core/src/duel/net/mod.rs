@@ -1,6 +1,10 @@
-//! `core/duel/net`, borrowed as far as a table on this computer needs it (R6.6b): a move made at a table that asks the
-//! other seat, and the log's lines as a seat saw them ([`duel_host`]); the settings of what it is asked about
-//! ([`duel_wire`]). The two players' wire itself is the network's slice.
+//! `core/duel/net`: a duel between two people's apps, all but the sockets. The host decides ([`duel_host`]) and sends the
+//! guest messages ([`duel_wire`]) it draws a table from ([`duel_mirror`]); a code finds and lets in ([`pair_code`],
+//! [`hello_gate`]); and the duel stays two people's until it ends ([`net_replay`]).
 
 pub mod duel_host;
+pub mod duel_mirror;
 pub mod duel_wire;
+pub mod hello_gate;
+pub mod net_replay;
+pub mod pair_code;

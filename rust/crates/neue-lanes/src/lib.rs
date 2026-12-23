@@ -33,6 +33,7 @@ mod deck;
 mod duel;
 mod duel_ai;
 mod duel_match;
+mod duel_net;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
@@ -76,6 +77,7 @@ mod learn_rules;
 mod learn_skills;
 mod learn_sleep;
 mod library;
+mod lounge;
 mod mapper;
 pub mod mutants;
 mod pdf;
@@ -97,11 +99,16 @@ mod shootout;
 mod shootout_bench;
 mod shootout_teach;
 mod siding;
+mod site;
 mod store;
 mod stored;
 mod swarm;
 mod swarm_keep;
+mod sync;
+mod sync_cloud;
+mod sync_engine;
 mod takes;
+mod train;
 mod typed;
 mod world_avatar;
 mod world_desk;
@@ -195,6 +202,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-codec", at_least: 2860, answer: duel::duel_codec },
     LaneRunner { name: "duel-brief", at_least: 94, answer: |i| effects::packed(duel_ai::duel_brief(i)) },
     LaneRunner { name: "duel-combos", at_least: 39, answer: |i| effects::packed(duel_ai::duel_combos(i)) },
+    LaneRunner { name: "duel-host", at_least: 53, answer: |i| effects::packed(duel_net::duel_host(i)) },
     LaneRunner { name: "duel-moves", at_least: 40, answer: |i| effects::packed(duel_ai::duel_menu(i)) },
     LaneRunner { name: "web-guard", at_least: 16, answer: |i| effects::packed(ai_outside::web_guard(i)) },
     LaneRunner { name: "ai-spend", at_least: 28, answer: |i| effects::packed(ai_outside::ai_spend(i)) },
@@ -240,9 +248,15 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "world-api", at_least: 116, answer: |i| effects::packed(world_study::world_api(i)) },
     LaneRunner { name: "world-table", at_least: 13, answer: |i| effects::packed(world_study::world_api(i)) },
     LaneRunner { name: "duel-records", at_least: 58, answer: |i| effects::packed(duel_match::duel_records(i)) },
+    LaneRunner { name: "duel-replays", at_least: 87, answer: |i| effects::packed(duel_net::duel_replays(i)) },
     LaneRunner { name: "duel-secrets", at_least: 14, answer: |i| effects::packed(duel_ai::duel_secrets(i)) },
     LaneRunner { name: "duel-table", at_least: 20, answer: |i| effects::packed(duel_ai::duel_table(i)) },
     LaneRunner { name: "duel-triggers", at_least: 20, answer: |i| effects::packed(duel_ai::duel_triggers(i)) },
+    LaneRunner { name: "duel-wire", at_least: 97, answer: |i| effects::packed(duel_net::duel_wire(i)) },
+    LaneRunner { name: "lounge-gate", at_least: 16, answer: |i| effects::packed(lounge::lounge_gate(i)) },
+    LaneRunner { name: "lounge-rules", at_least: 39, answer: |i| effects::packed(lounge::lounge_rules(i)) },
+    LaneRunner { name: "lounge-table", at_least: 105, answer: |i| effects::packed(lounge::lounge_table(i)) },
+    LaneRunner { name: "lounge-wire", at_least: 125, answer: |i| effects::packed(lounge::lounge_wire(i)) },
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
     LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
     LaneRunner { name: "duel-drop", at_least: 12, answer: |i| effects::packed(duel_table::duel_drop(i)) },
@@ -294,6 +308,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "fx-state", at_least: 12, answer: effects::fx_state },
     LaneRunner { name: "goal-count", at_least: 15, answer: siding::goal_count },
     LaneRunner { name: "mapper-compare", at_least: 69, answer: mapper::mapper_compare },
+    LaneRunner { name: "mapper-files", at_least: 22, answer: train::mapper_files },
     LaneRunner { name: "mapper-library", at_least: 42, answer: mapper::mapper_library },
     LaneRunner { name: "mapper-puzzle", at_least: 20, answer: mapper::mapper_puzzle },
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
@@ -422,16 +437,28 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
     LaneRunner { name: "siding-board", at_least: 27, answer: siding::siding_board },
     LaneRunner { name: "siding-edits", at_least: 16, answer: siding::siding_edits },
+    LaneRunner { name: "site-publish", at_least: 125, answer: site::site_publish },
     LaneRunner { name: "start-steps", at_least: 260, answer: settings::start_steps },
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },
+    LaneRunner { name: "sync-cloud", at_least: 173, answer: sync_cloud::sync_cloud },
+    LaneRunner { name: "sync-engine", at_least: 205, answer: sync_engine::sync_engine },
+    LaneRunner { name: "sync-files", at_least: 136, answer: sync::sync_files },
+    LaneRunner { name: "sync-guide-merge", at_least: 347, answer: sync::sync_guide_merge },
+    LaneRunner { name: "sync-items", at_least: 80, answer: sync::sync_items },
+    LaneRunner { name: "sync-json-merge", at_least: 36, answer: sync::sync_json_merge },
     LaneRunner { name: "sync-merges", at_least: 133, answer: learn_merges::sync_merges },
+    LaneRunner { name: "sync-plan", at_least: 132, answer: sync::sync_plan },
     LaneRunner { name: "take-log", at_least: 111, answer: takes::take_log },
     LaneRunner { name: "take-media", at_least: 57, answer: takes::take_media },
     LaneRunner { name: "tap-burst", at_least: 50, answer: cursor::tap_burst },
     LaneRunner { name: "text-matching", at_least: 194, answer: runners::text_matching },
     LaneRunner { name: "touch-metrics", at_least: 3, answer: cursor::touch_metrics },
+    LaneRunner { name: "train-gate", at_least: 46, answer: train::train_gate },
+    LaneRunner { name: "train-loop", at_least: 68, answer: train::train_loop },
+    LaneRunner { name: "train-prior", at_least: 33, answer: train::train_prior },
+    LaneRunner { name: "train-words", at_least: 79, answer: train::train_words },
     LaneRunner { name: "triangle-cursor", at_least: 146, answer: cursor::triangle_cursor },
     LaneRunner { name: "two-finger", at_least: 147, answer: cursor::two_finger },
     LaneRunner { name: "webs", at_least: 53, answer: runners::webs },

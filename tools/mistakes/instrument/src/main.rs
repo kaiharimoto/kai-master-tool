@@ -344,7 +344,7 @@ impl VisitMut for V {
             Expr::Match(m) => {
                 let scrut = (*m.expr).clone();
                 self.visit_expr_mut(&mut m.expr);
-                let catchall = m.arms.last().is_some_and(|a| a.guard.is_none() && (matches!(&a.pat, Pat::Wild(_)) || matches!(&a.pat, Pat::Ident(i) if i.ident.to_string().chars().next().unwrap().is_lowercase())));
+                let catchall = m.arms.last().is_some_and(|a| a.guard.is_none() && (matches!(&a.pat, Pat::Wild(_)) || matches!(&a.pat, Pat::Ident(i) if i.subpat.is_none() && i.ident.to_string().chars().next().unwrap().is_lowercase())));
                 let n = m.arms.len();
                 for (k, arm) in m.arms.iter_mut().enumerate() {
                     if let Some((_, g)) = &mut arm.guard {

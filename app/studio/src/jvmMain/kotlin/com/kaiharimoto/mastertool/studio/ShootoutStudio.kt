@@ -6,9 +6,11 @@ import com.kaiharimoto.mastertool.core.siding.DeckSiding
 import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.mastertool.core.siding.SidePlan
 import com.kaiharimoto.mastertool.core.siding.SidingCodec
+import com.kaiharimoto.mastertool.core.shootout.bench.Behind
 import com.kaiharimoto.mastertool.core.shootout.store.PairPick
 import com.kaiharimoto.mastertool.core.shootout.store.RoleLean
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPriors
+import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.ydk.YdkDocument
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
@@ -33,6 +35,10 @@ import kotlinx.coroutines.runBlocking
  *   situations are dealt and the results compare the plans.
  * - `--shootout-why=marks|ask|fatigue|reasons` (stage 4, S4.1): reasons on the demo's answers, and the hand marked, the
  *   surprise question or the fatigue line on the trial; with `--shootout-view=results`, the reasons counted.
+ * - For the pictures the Rust rewrite keeps, which name no real card: `--shootout-web=PATH` opens a web of made-up decks and
+ *   judges its starred deck against its N-th, `--shootout-against=N` (1); `--shootout-names=made-up` says the demo's own words
+ *   in made-up ones; `--shootout-behind=all` lists every hand over the page; `--shootout-versus=setup|choose` is card against
+ *   card, two cards chosen, or its chooser.
  */
 internal suspend fun studioShootout(h: NeueHolders, map: Map<String, String>, clock: FrameClock) {
     h.webs.load()
@@ -91,6 +97,15 @@ internal suspend fun studioShootout(h: NeueHolders, map: Map<String, String>, cl
             clock.run(30)
         }
     }
+    map["shootout-web"]?.let { path ->
+        var opened: DeckWeb? = null
+        h.webs.open(java.io.File(path).readText()) { opened = it }
+        clock.run(40)
+        val entries = opened?.entries ?: error("the web did not open")
+        me = entries.first { it.mine }.deckId
+        opponent = entries.getOrNull(map["shootout-against"]?.toIntOrNull() ?: 1)?.deckId ?: error("no such deck in the web")
+    }
+    val madeUp = map["shootout-names"] == "made-up"
     val view = when (map["shootout-view"]) {
         "results" -> Shootouts.View.RESULTS
         "setup" -> Shootouts.View.SETUP
@@ -115,11 +130,20 @@ internal suspend fun studioShootout(h: NeueHolders, map: Map<String, String>, cl
                 leans = roles.mapIndexed { i, r -> RoleLean(r, steps[i % steps.size], whys[i % whys.size], on = i != 3) },
                 pairs = listOf(PairPick(cards[0], cards[1], "one searches the other"), PairPick(cards[2], cards[4], "both want the same once-a-turn summon", on = false)),
                 model = "studio", at = 1_760_000_000_000L,
-                summary = "Sets up Labrynth's trap engine off one starter, and wins by turning their plays into its traps' targets.",
+                summary = if (madeUp) "Sets up one engine off one starter, and wins the turn after." else "Sets up Labrynth's trap engine off one starter, and wins by turning their plays into its traps' targets.",
             ),
         )
     }
     h.shootout.demo(me, opponent, map["shootout-answers"]?.toIntOrNull() ?: 60, view)
+    if (madeUp) h.shootout.whyNote("They had a trap for my only starter")
+    if (map["shootout-behind"] == "all") h.shootout.behind = Behind.All
+    map["shootout-versus"]?.let { what ->
+        val versus = h.shootout.versus
+        versus.open()
+        versus.chooseCard(versus.deckCards().first())
+        versus.sideCards().firstOrNull()?.let(versus::chooseSubstitute)
+        versus.choosing = what == "choose"
+    }
     // The write-up into the guide (S4.3): --shootout-writeup=true opens it over the results.
     if (map["shootout-writeup"] == "true") h.shootout.deckReading.offerWriteUp()
     // What helps Ai judge (S4.4): --shootout-ablation=demo keeps a run as one would be, and opens Test scores.

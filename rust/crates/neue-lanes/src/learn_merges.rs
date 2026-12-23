@@ -1,26 +1,30 @@
 //! `sync-merges`, in the shapes `ParitySyncMerges.kt` wrote Kotlin's answers.
 
-use neue_core::sync::sync_merges::{self, LearningRule};
+use neue_core::sync::sync::{self, ConflictRule};
+use neue_core::sync::sync_merges;
 use serde_json::{Value, json};
 
 use crate::learn::{asked, maybe, text, texts};
 
-fn rule_name(r: LearningRule) -> &'static str {
-    match r {
-        LearningRule::Predictions => "PREDICTIONS",
-        LearningRule::Playbook => "PLAYBOOK",
-        LearningRule::Ledger => "LEDGER",
-        LearningRule::Feedback => "FEEDBACK",
-        LearningRule::BrainMarks => "BRAIN_MARKS",
-        LearningRule::BrainArchive => "BRAIN_ARCHIVE",
-    }
+/// The rules this lane's merges are of; none for another's, as the exporter asks it.
+fn rule_name(path: &str) -> Option<&'static str> {
+    let rule = sync::rule(path);
+    let held = [
+        ConflictRule::Predictions,
+        ConflictRule::Playbook,
+        ConflictRule::Ledger,
+        ConflictRule::Feedback,
+        ConflictRule::BrainMarks,
+        ConflictRule::BrainArchive,
+    ];
+    held.contains(&rule).then(|| crate::sync::rule_name(rule))
 }
 
 /// `sync-merges`.
 pub fn sync_merges(input: &Value) -> Value {
     asked(input, |input| {
         if text(input, "op") == "rule" {
-            return json!(texts(input, "of").iter().map(|p| sync_merges::rule(p).map(rule_name)).collect::<Vec<_>>());
+            return json!(texts(input, "of").iter().map(|p| rule_name(p)).collect::<Vec<_>>());
         }
         let (base, mine, theirs) = (maybe(input, "base"), text(input, "mine"), text(input, "theirs"));
         json!(match text(input, "op") {

@@ -9,10 +9,12 @@ pub mod duel;
 mod format;
 mod prep;
 mod settings;
+mod shootout;
 mod siding;
 mod unported;
 
 use crate::shell::{Page, PageId};
+pub use shootout::{choose_substitute, list_hands, offer_write_up};
 pub use siding::{choose_side, new_opponent};
 use unported::Unported;
 
@@ -35,7 +37,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::new(Unported(PageId::World)),
         //
-        Box::new(Unported(PageId::Shootout)),
+        Box::<shootout::Shootout>::default(),
         //
         Box::new(Unported(PageId::Mapper)),
         //

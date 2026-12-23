@@ -4,6 +4,7 @@
 //! Names are compared case for case, as Kotlin compares them: `x.JSON` is not `x.json` to the app.
 #![allow(clippy::case_sensitive_file_extension_comparisons)]
 
+use crate::ai::memory::ai_memory;
 use crate::ai::swarm::swarm_paths;
 
 /// `InboundPath.DEVICE_FOLDERS`: the data folder's folders that are a device's own, never taken from outside.
@@ -24,6 +25,15 @@ pub const DEVICE_FOLDERS: &[&str] = &[
 
 /// The longest path taken, in UTF-16 units.
 const LONGEST: usize = 1024;
+
+/// `InboundPath.guideDeck`: the deck whose guide `path` is, or one of the two files beside it; none for a nested or a
+/// temporary one.
+#[must_use]
+pub fn guide_deck(path: &str) -> Option<&str> {
+    let (id, rest) = path.strip_prefix("ai/guides/")?.split_once('.')?;
+    let held = matches!(rest, "book.json" | "notes.json" | "suggestions.json");
+    (held && !id.is_empty() && id == ai_memory::safe_id(id)).then_some(id)
+}
 
 /// `InboundPath.aiPrivate`: what in Ai's folder (`rel` below it) is this device's alone.
 #[must_use]

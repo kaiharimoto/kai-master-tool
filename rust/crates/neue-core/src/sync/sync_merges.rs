@@ -1,61 +1,26 @@
 //! `core/sync/SyncMerges.kt`: how two devices' copies of what Ai learned become one, entry by entry, so learning on one
 //! never erases another's: a deck's playbook and evidence ledger, Ai's predictions, the person's feedback, and sleep's
-//! marks and archive; and a guide's Editor Suggestions. Each takes the files as text and answers the file to write, or
-//! none when a side cannot be read, which is never merged into. Memory's files, the reports, the schedules and the
-//! guide's book and notes come with their own slices.
+//! marks and archive; a memory file, a deck's session reports and Ai's schedules; and a guide's Editor Suggestions. Each
+//! takes the files as text and answers the file to write, or none when a side cannot be read, which is never merged into.
+//! Which file takes which is [`super::sync::rule`]'s; a guide's book and marks are [`super::guide_merge`]'s.
 //!
-//! Parity lanes: `sync-merges`, and `guide-suggestions` for [`suggestions`].
+//! Parity lanes: `sync-merges`, `sync-files`, and `guide-suggestions` for [`suggestions`].
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::ai::brain::sleep::sleep::{self, Archived, BrainMarks};
+use crate::ai::crew::schedules::{self, Schedule};
 use crate::ai::distinct_by;
 use crate::ai::evidence::ledger::{self, Proven};
 use crate::ai::feedback;
+use crate::ai::memory::ai_memory::{self, MemoryDoc};
 use crate::ai::playbook::playbook::{self, Play, Playbook};
 use crate::ai::predict::predictions::{self, Prediction};
 use crate::ai::report::book::book_suggestions;
+use crate::ai::report::session_report;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map, Set};
-
-/// The rules of `ConflictRule` that this slice's files merge by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LearningRule {
-    /// `PREDICTIONS`.
-    Predictions,
-    /// `PLAYBOOK`.
-    Playbook,
-    /// `LEDGER`.
-    Ledger,
-    /// `FEEDBACK`.
-    Feedback,
-    /// `BRAIN_MARKS`.
-    BrainMarks,
-    /// `BRAIN_ARCHIVE`.
-    BrainArchive,
-}
-
-/// `Sync.rule(path)`, where it is one of [`LearningRule`]'s; none for a path another slice's rule takes.
-#[must_use]
-pub fn rule(path: &str) -> Option<LearningRule> {
-    let within = |dir: &str, end: &str| path.starts_with(dir) && path.ends_with(end);
-    if path.strip_prefix("ai/") == Some(predictions::PATH) {
-        Some(LearningRule::Predictions)
-    } else if within("ai/playbooks/", ".json") {
-        Some(LearningRule::Playbook)
-    } else if within("ai/evidence/", ".json") {
-        Some(LearningRule::Ledger)
-    } else if path.strip_prefix("ai/") == Some(feedback::FILE) {
-        Some(LearningRule::Feedback)
-    } else if within("ai/brain/", "/items.json") {
-        Some(LearningRule::BrainMarks)
-    } else if within("ai/brain/", "/archive.json") {
-        Some(LearningRule::BrainArchive)
-    } else {
-        None
-    }
-}
 
 /// A set three ways, biased to keep: what both sides still hold of `base`, and what either added since.
 fn three_way<T: PartialEq + Clone>(base: &[T], mine: &[T], theirs: &[T]) -> Vec<T> {
@@ -251,7 +216,77 @@ fn proven(text: &str) -> Option<Vec<Proven>> {
 ///
 /// A number kept as it was that kotlinx cannot write.
 pub fn suggestions(base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<Option<Vec<u8>>, Failure> {
-    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    let text = |b: &[u8]| kotlin::decode_to_string(b);
     let merged = book_suggestions::merge(base.map(text).as_deref(), &text(mine), &text(theirs))?;
     Ok(merged.map(String::into_bytes))
+}
+
+/// `entries(base, mine, theirs, mineNewer)`: a memory file. This side's entries in their order, then the other's new ones; an
+/// entry either took out since `base` is gone. What stands above the entries is the newer side's.
+#[must_use]
+pub fn entries(base: Option<&str>, mine: &str, theirs: &str, mine_newer: bool) -> String {
+    let b = base.map(ai_memory::parse).unwrap_or_default();
+    let (m, t) = (ai_memory::parse(mine), ai_memory::parse(theirs));
+    let set = |of: &'_ MemoryDoc| of.entries.iter().cloned().collect::<HashSet<String>>();
+    let (base_set, mine_set, theirs_set) = (set(&b), set(&m), set(&t));
+    let kept = m.entries.iter().filter(|e| !base_set.contains(*e) || theirs_set.contains(*e));
+    let mut entries: Vec<String> = kept.cloned().collect();
+    let mut seen: HashSet<&String> = HashSet::new();
+    for e in t.entries.iter().filter(|e| !mine_set.contains(*e) && !base_set.contains(*e)) {
+        if seen.insert(e) {
+            entries.push(e.clone());
+        }
+    }
+    MemoryDoc { preamble: if mine_newer { m.preamble } else { t.preamble }, entries }.render()
+}
+
+/// `reports(mine, theirs)`: a deck's session reports: every filing on either side, once each, oldest first.
+///
+/// # Errors
+///
+/// A report's number that is not finite, which kotlinx refuses to write.
+pub fn reports(mine: &str, theirs: &str) -> Result<String, Failure> {
+    let all = session_report::read(Some(mine)).into_iter().chain(session_report::read(Some(theirs)));
+    session_report::write(&distinct_by(all, |r| (r.at, r.started_at)))
+}
+
+/// `schedules(base, mine, theirs)`: Ai's standing schedules, by id. One either side took out is gone. Within one the later run
+/// gives its time and conversation, a pause changed on either side stands, and anything else goes to the larger encoding.
+///
+/// # Errors
+///
+/// A budget of dollars that is no number, which kotlinx refuses to write.
+pub fn schedules(base: Option<&str>, mine: &str, theirs: &str) -> Result<Option<String>, Failure> {
+    let read = |text: &str| kotlinx::decode::<Vec<Schedule>>(text, &SCHEDULES).ok();
+    let (Some(m), Some(t)) = (read(mine), read(theirs)) else { return Ok(None) };
+    let b = base.and_then(read).unwrap_or_default();
+    // The last of an id stands, as it does in a table by id.
+    let of = |list: &'_ [Schedule], id: &str| list.iter().rev().find(|s| s.id == id).cloned();
+    let gone = |id: &str| of(&b, id).is_some() && (of(&m, id).is_none() || of(&t, id).is_none());
+    let mut out: Vec<Schedule> = Vec::new();
+    for x in m.iter().filter(|x| !gone(&x.id)) {
+        out.push(match of(&t, &x.id) {
+            Some(y) if y != *x => one_schedule(of(&b, &x.id).as_ref(), x, &y)?,
+            _ => x.clone(),
+        });
+    }
+    out.extend(t.iter().filter(|x| of(&m, &x.id).is_none() && !gone(&x.id)).cloned());
+    schedules::write(&out).map(Some)
+}
+
+const SCHEDULES: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
+
+fn one_schedule(base: Option<&Schedule>, a: &Schedule, b: &Schedule) -> Result<Schedule, Failure> {
+    let written = |s: &Schedule| {
+        let never_run = Schedule { last_run: 0, last_conversation: String::new(), paused: false, ..s.clone() };
+        kotlinx::encode(&never_run, &SCHEDULES)
+    };
+    let body = if kotlin::compare(&written(a)?, &written(b)?) == Ordering::Less { b } else { a };
+    let ran = if a.last_run >= b.last_run { a } else { b };
+    let paused = match base {
+        None => a.paused || b.paused,
+        Some(base) if a.paused != base.paused => a.paused,
+        Some(_) => b.paused,
+    };
+    Ok(Schedule { last_run: ran.last_run, last_conversation: ran.last_conversation.clone(), paused, ..body.clone() })
 }

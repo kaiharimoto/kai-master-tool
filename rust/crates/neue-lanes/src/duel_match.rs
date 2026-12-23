@@ -63,7 +63,7 @@ fn game_of(record: &str) -> DuelGame {
 }
 
 /// `ParityDuelMatch.stateOf`: a record, and the window none keeps.
-fn game(v: &Value) -> DuelGame {
+pub(crate) fn game(v: &Value) -> DuelGame {
     let g = game_of(text(v, "record"));
     let Some(w) = v.get("window").and_then(Value::as_array) else { return g };
     let at = |i: usize| i32::try_from(w[i].as_i64().expect("a number")).expect("an Int");
@@ -107,7 +107,7 @@ pub fn match_law(input: &Value) -> Value {
 
 // ---- match-referee --------------------------------------------------------------------------------------------------
 
-fn rules(v: &Value) -> MatchRules {
+pub(crate) fn rules(v: &Value) -> MatchRules {
     let d = MatchRules::default();
     MatchRules {
         turn_cap: small(v, "turnCap").unwrap_or(d.turn_cap),

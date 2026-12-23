@@ -24,6 +24,7 @@ mod deck;
 mod duel;
 mod duel_ai;
 mod duel_match;
+mod duel_net;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
@@ -56,6 +57,7 @@ mod learn_rules;
 mod learn_skills;
 mod learn_sleep;
 mod library;
+mod lounge;
 mod mapper;
 mod phone;
 mod pool;
@@ -71,9 +73,14 @@ mod shootout;
 mod shootout_bench;
 mod shootout_teach;
 mod siding;
+mod site;
 mod swarm;
 mod swarm_keep;
+mod sync;
+mod sync_cloud;
+mod sync_engine;
 mod takes;
+mod train;
 mod world_avatar;
 mod world_desk;
 mod world_pages;
@@ -101,8 +108,10 @@ pub const SETS: &[&[Mutant]] = &[
     duel_ai::MUTANTS,
     coach::MUTANTS,
     duel_match::MUTANTS,
+    duel_net::MUTANTS,
     duel_series::MUTANTS,
     duel_search::MUTANTS,
+    lounge::MUTANTS,
     mapper::MUTANTS,
     ai::MUTANTS,
     ai_tools::MUTANTS,
@@ -149,6 +158,11 @@ pub const SETS: &[&[Mutant]] = &[
     world_study::MUTANTS,
     world_avatar::MUTANTS,
     settings::MUTANTS,
+    sync::MUTANTS,
+    sync_engine::MUTANTS,
+    sync_cloud::MUTANTS,
+    site::MUTANTS,
+    train::MUTANTS,
 ];
 
 /// Every wrong port, set after set.
@@ -1558,6 +1572,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "kotlinx-typed",
+        file: "crates/neue-core/src/kotlinx.rs",
+        from: "if object.has_null_key() {",
+        to: "if false {",
+        what: "a key that is the word null read as text",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
         file: "crates/neue-core/src/json.rs",
         from: "Some(c) if self.stream && !matches!(c, ']' | ':') => object.loose = true,",
         to: "Some(_) if false => object.loose = true,",
@@ -2398,8 +2419,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sha256",
         file: SHA256,
-        from: "    let digest = Sha256::digest(bytes);",
-        to: "    let digest = Sha256::digest(&bytes[..bytes.len().min(1 << 20)]);",
+        from: "    Sha256::digest(bytes).into()",
+        to: "    Sha256::digest(&bytes[..bytes.len().min(1 << 20)]).into()",
         what: "only the first mebibyte hashed",
     },
     Mutant {

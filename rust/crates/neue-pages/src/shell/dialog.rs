@@ -4,6 +4,7 @@
 
 use std::any::Any;
 
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
@@ -30,6 +31,8 @@ pub enum Stands {
     /// In the middle, on paper (`NuDialog`).
     #[default]
     Middle,
+    /// The same, in the middle of its page and not of the window: the bar and the index stand clear of its veil.
+    Page,
     /// Down the window's right side, on the veil itself (`NuDrawer`).
     Right,
     /// Over the whole window, bars and all, under any that stands in its middle (`StartScreen`).
@@ -103,6 +106,11 @@ pub trait Dialog: Any {
         self.chose(app, name)
     }
 
+    /// The one action whose key still works while it is the newest: the one that opened it, which closes it again.
+    fn keeps(&self) -> Option<DeskAction> {
+        None
+    }
+
     /// Closed by Esc, by Back, by a press on the veil or by a page turned to, and not by anything on it.
     fn put_away(&mut self, _app: &mut App) {}
 
@@ -150,7 +158,7 @@ pub(super) fn scroll(at: usize) -> String {
 /// `dialog` over a window `width` × `height` pixels: the veil, and it on that.
 pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width, height): (i32, i32)) -> Node {
     let (over, across) = match dialog.stands() {
-        Stands::Middle => (middle(kit, app, dialog, &scroll(at), (width, height)), Bias::CENTER),
+        Stands::Middle | Stands::Page => (middle(kit, app, dialog, &scroll(at), (width, height)), Bias::CENTER),
         Stands::Right => (right(kit, app, dialog, &scroll(at), width), Bias::END),
         Stands::Whole => {
             // Nothing under it hears a press, and there is no veil to press.
