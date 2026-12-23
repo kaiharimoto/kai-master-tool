@@ -42,17 +42,6 @@ pub struct Steps {
     pub more: Odds,
 }
 
-/// What the answer to a question that looks at the Deck leaves out ([`looks`]).
-pub const LOOKS_AT: &str =
-    "This counts the Deck as it was shuffled: a search, or a shuffle, before the look changes it.";
-
-/// Whether a goal's condition looks at the Deck after the hand, with `next(…)`: then its answer says [`LOOKS_AT`].
-#[must_use]
-pub fn looks(goal: &HandGoal) -> bool {
-    let read = goals::parse(&goal.condition);
-    read.is_ok_and(|g| g.any.iter().flatten().any(|c| next(&c.word).is_some()))
-}
-
 /// The cards of a deck that search one of these, for `reach(…)`.
 pub type Searchers<'a> = &'a dyn Fn(&[CardId]) -> Vec<CardId>;
 
@@ -208,7 +197,7 @@ fn inside<'a>(text: &'a str, word: &str) -> Option<&'a str> {
 }
 
 /// The place and the word of `next(3, …)` or `next(3 after 1, …)`; none for any other word.
-fn next(text: &str) -> Option<(Place, &str)> {
+pub(crate) fn next(text: &str) -> Option<(Place, &str)> {
     let (head, word) = inside(kotlin::trim(text), "next")?.split_once(',')?;
     let head = kotlin::lowercase(head);
     let mut said = head.split_ascii_whitespace();
@@ -226,7 +215,7 @@ fn next(text: &str) -> Option<(Place, &str)> {
 }
 
 fn named(text: &str, over: Over) -> Result<Vec<CardId>, String> {
-    let Over { main, groups, name, .. } = over;
+    let Over { main, groups, .. } = over;
     let t = kotlin::trim(text);
     if let Some(list) = inside(t, "any") {
         return name_list::read(list, &long_names(over), |w| named(w.trim_matches('"'), over));
@@ -241,11 +230,7 @@ fn named(text: &str, over: Over) -> Result<Vec<CardId>, String> {
     if kotlin::equals_ignore_case(t, UNGROUPED) {
         return Ok(picked(main, |c| groups.group_of(c).is_none()));
     }
-    if let Some(g) = groups.groups.iter().find(|g| kotlin::equals_ignore_case(&g.name, t)) {
-        return Ok(picked(main, |c| groups.group_of(c) == Some(&g.id)));
-    }
-    let cards = picked(main, |c| name(c).is_some_and(|n| kotlin::equals_ignore_case(&n, t)));
-    if !cards.is_empty() {
+    if let Some(cards) = by_name(t, over) {
         return Ok(cards);
     }
     if let Some(cards) = by_passcode(t, over) {
@@ -261,6 +246,16 @@ fn named(text: &str, over: Over) -> Result<Vec<CardId>, String> {
     Err(format!("\u{201c}{t}\u{201d} is neither a group ({}) nor a card in the Main Deck.", known.join(", ")))
 }
 
+/// The cards of the group or the card named just `t`, whatever else that name could be read as.
+fn by_name(t: &str, over: Over) -> Option<Vec<CardId>> {
+    let Over { main, groups, name, .. } = over;
+    if let Some(g) = groups.groups.iter().find(|g| kotlin::equals_ignore_case(&g.name, t)) {
+        return Some(picked(main, |c| groups.group_of(c) == Some(&g.id)));
+    }
+    let cards = picked(main, |c| name(c).is_some_and(|n| kotlin::equals_ignore_case(&n, t)));
+    (!cards.is_empty()).then_some(cards)
+}
+
 /// The cards of the passcode `t`, by whichever artwork the deck holds; none when it is no passcode of the Main Deck.
 fn by_passcode(t: &str, over: Over) -> Option<Vec<CardId>> {
     let code = t.bytes().all(|b| b.is_ascii_digit()).then(|| t.parse().ok())?.map(CardId)?;
@@ -271,9 +266,10 @@ fn by_passcode(t: &str, over: Over) -> Option<Vec<CardId>> {
     Some(picked(over.main, |c| c == code || own.is_some() && (over.name)(c) == own))
 }
 
-/// The groups and the Main Deck's cards whose names a list would cut at their commas.
+/// The groups and the Main Deck's cards whose names a list would cut at their commas. By name alone, never as a condition
+/// reads a word: a name may look like a list itself.
 fn long_names(over: Over) -> Vec<LongName<CardId>> {
     let mut names: Vec<String> = over.groups.groups.iter().map(|g| g.name.clone()).collect();
     names.extend(over.main.iter().filter_map(|c| (over.name)(*c)));
-    distinct(names).iter().filter_map(|n| LongName::of(n, || named(n, over).unwrap_or_default())).collect()
+    distinct(names).iter().filter_map(|n| LongName::of(n, || by_name(n, over).unwrap_or_default())).collect()
 }

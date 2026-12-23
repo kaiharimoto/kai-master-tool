@@ -63,6 +63,7 @@ fn the_third_end_within_a_day_is_told_and_no_sooner() {
     assert!(!is_due(&two, &[], T + 10 * HOUR));
     let three = [one(T), one(T + 10 * HOUR), one(T + 20 * HOUR)];
     assert!(is_due(&three, &[], T + 20 * HOUR));
+    assert_eq!((three.len(), crash_pattern::WITHIN), (crash_pattern::RUNS, DAY));
     let slow = [one(T), one(T + 12 * HOUR), one(T + 25 * HOUR)];
     assert!(!is_due(&slow, &[], T + 25 * HOUR));
     // Three once, long over.
@@ -98,6 +99,7 @@ fn one_launch_with_two_entries_is_one_run_by_the_one_that_says_more() {
     let mut backwards = two;
     backwards.reverse();
     assert_eq!(read(&backwards), all, "whichever is read first");
+    assert_eq!(all[0].newest().entry.kind, "native");
 }
 
 #[test]

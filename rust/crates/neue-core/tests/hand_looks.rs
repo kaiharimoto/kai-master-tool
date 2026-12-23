@@ -4,6 +4,7 @@
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::hand::goal_count::{self, Odds, Over};
 use neue_core::hand::hand_goal::HandGoal;
+use neue_core::hand::look;
 use neue_core::model::card::CardId;
 
 const NAMES: &[&str] = &["Rest", "Trap", "Dig", "Pull", "Kiln, the Second"];
@@ -161,9 +162,10 @@ fn a_look_that_does_not_read_says_how_to_write_one() {
 
 #[test]
 fn only_a_question_that_looks_says_what_a_look_leaves_out() {
-    assert!(goal_count::looks(&goal("Trap>=1 | Dig>=1 & next(3, Trap)>=1")));
-    assert!(!goal_count::looks(&goal("Trap>=1 & any(Dig, Pull)>=1")));
-    assert!(!goal_count::looks(&goal("")));
+    assert!(look::looks(&goal("Trap>=1 | Dig>=1 & next(3, Trap)>=1")));
+    assert!(!look::looks(&goal("Trap>=1 & any(Dig, Pull)>=1")));
+    assert!(!look::looks(&goal("")));
+    assert!(look::LOOKS_AT.contains("as it was shuffled"));
 }
 
 #[test]

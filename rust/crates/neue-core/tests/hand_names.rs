@@ -161,3 +161,62 @@ fn a_passcode_counts_every_artwork_of_its_card() {
 fn an_empty_place_in_a_list_is_passed_over() {
     counts("any(, Lamp, Keeper of Tin,, \"\", Kettle,)>=1", 18);
 }
+
+/// The odds of a condition, or its refusal, on a deck of forty with three of each of `cards` and a group named `group`.
+fn small(condition: &str, cards: &[&str], group: &str) -> Result<f64, String> {
+    let id = |i: usize| CardId(1 + i32::try_from(i).expect("a few cards"));
+    let mut main: Vec<CardId> = (0..cards.len()).flat_map(|i| [id(i); 3]).collect();
+    // The rest have no name anyone knows.
+    main.extend((main.len()..40).map(|i| id(500 + i)));
+    let name = |c: CardId| usize::try_from(c.0 - 1).ok().and_then(|i| cards.get(i)).map(|n| (*n).to_string());
+    let group = DeckGroup { id: "g".into(), name: group.into(), color: 0, order: 0 };
+    let groups = DeckGroups { groups: vec![group], ..DeckGroups::default() };
+    let goal =
+        HandGoal { id: "q".into(), name: String::new(), hand_size: 5, asks: Vec::new(), condition: condition.into() };
+    goal_count::odds(&goal, Over { main: &main, groups: &groups, name: &name, searchers: None }).map(|o| o.first)
+}
+
+#[test]
+fn a_name_that_looks_like_a_list_never_reads_itself() {
+    // A shared deck may bring any name. Read as a list, this one asked for itself without end, which nothing can catch.
+    let plain = small("any(Lamp, Kettle)>=1", &["Lamp", "Kettle"], "Plain");
+    assert!(plain.is_ok());
+    assert_eq!(small("any(Lamp, Kettle)>=1", &["Lamp", "Kettle"], "any(x), (y)"), plain);
+    assert_eq!(small("any(Lamp, Kettle)>=1", &["Lamp", "Kettle", "any(x), (y)", "reach(x), (y)"], "Plain"), plain);
+}
+
+#[test]
+fn lists_inside_lists_are_read_so_deep_and_no_deeper() {
+    let nested = |n: usize| small(&format!("{}Lamp{}>=1", "any(".repeat(n), ")".repeat(n)), &["Lamp", "A, B"], "g");
+    assert_eq!(nested(60), nested(1));
+    assert_eq!(nested(100_000), Err("too many brackets inside each other".to_string()));
+}
+
+#[test]
+fn a_member_that_only_one_way_through_the_list_holds_is_two_readings_too() {
+    // The critic's: “Salt, Fern” is in one reading and not in the other, after the ways have parted.
+    let why = small(
+        "any(Salt, Salt, Fern, \"Salt\", \"Salt, Salt, Fern\")>=1",
+        &["Salt", "Salt, Fern", "Salt, Salt, Fern"],
+        "g",
+    );
+    assert!(why.is_err_and(|e| e.ends_with("can be read two ways. Put each name in quotes.")));
+}
+
+#[test]
+fn quotes_are_not_advised_where_no_name_needs_them() {
+    let why = small("any(Lamp, Ketle)>=1", &["Lamp", "Kettle"], "g").expect_err("no such card");
+    assert!(why.ends_with("nor a card in the Main Deck."), "{why}");
+}
+
+#[test]
+fn a_passcode_with_no_known_name_is_that_card_alone() {
+    // The thirty-seven others here have no name either.
+    let unnamed = small("540>=1", &["Lamp"], "g").expect("a passcode of the deck");
+    assert!((unnamed - 5.0 / 40.0).abs() < 1e-12, "{unnamed}");
+}
+
+#[test]
+fn a_bracket_closes_the_one_opened_last() {
+    counts("any(any(Lamp, Bell (Old, Worn)), Kettle)>=1", 21);
+}

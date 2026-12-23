@@ -13,7 +13,7 @@
 
 pub mod goal_count;
 pub mod hand_goal;
-pub(crate) mod look;
+pub mod look;
 pub(crate) mod name_list;
 
 use std::collections::BTreeMap;

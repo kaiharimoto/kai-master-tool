@@ -20,14 +20,23 @@ All names here are made up.
 **What kai sees.** Siding and Prep count a deck's questions the same way. One that was refused for its comma now shows its
 number, and one that can be read two ways shows none, where it showed a number that might be wrong.
 
+**A name is looked up as a name.** A shared deck can bring a group called `any(x), (y)`. The first build read that name as a list,
+which asked for itself without end and closed the app. The critic found it. Lists more than 64 brackets deep are refused, since each
+is read inside the one round it.
+
 **How long it takes.** The reader walks the pieces once forward and once back. 200 pieces with 2^100 readings are answered at once.
 
-**Proof.** `neue-core/tests/hand_names.rs` (12 tests) and two in `world_studies.rs`. Every expected count is worked out by another formula.
+**Proof.** `neue-core/tests/hand_names.rs` (18 tests), two in `world_studies.rs`, and `hand_names_oracle.rs`, the critic's: 10,000 made-up
+lists, each held to every way it could be read, tried one by one.
 
 **Lanes that move.** One case of `world-hands`: a refused `any(x, x, …)` on a deck that has a name with a comma now ends with
 the words about quotes. Every other written case answers as before. A new case with a comma, a list in a list or a passcode
 would differ from Kotlin on purpose, in `goal-count` and in the lanes of the World's instruments. One wrong port of `goal-count`
 ("quotes inside any() kept") moved to the line as it now reads.
 
-**What it does not do.** Read curly quotes, suggest a name for a misspelt one, or join a name of the card pool that the deck
+**What reads otherwise than before.** Quoted text the deck does not have is refused, where it was cut at its commas. Brackets keep
+what is in them together, so `any(Bell (Cracked, Moss))` is refused with cards "Bell (Cracked" and "Moss)", where it named both:
+quotes round each still do. Neither is in a written case.
+
+**What it does not do.** Read a comma inside quotes that are inside quotes, read curly quotes, suggest a name for a misspelt one, or join a name of the card pool that the deck
 does not hold: the instruments take those in quotes.

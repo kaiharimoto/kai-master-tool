@@ -10,6 +10,9 @@ use crate::kotlin;
 /// What a refusal adds where quotes would have helped.
 pub(crate) const ADVICE: &str = "Put a name that holds a comma in quotes.";
 
+/// The most brackets inside each other that are read: each list in a list is read inside the one round it.
+const DEEPEST: usize = 64;
+
 /// What stands between two commas of a list.
 #[derive(Debug, PartialEq, Eq)]
 struct Piece<'a> {
@@ -43,6 +46,9 @@ pub(crate) fn read<T: Clone + PartialEq>(
     long: &[LongName<T>],
     one: impl Fn(&str) -> Result<Vec<T>, String>,
 ) -> Result<Vec<T>, String> {
+    if depth(list) > DEEPEST {
+        return Err("too many brackets inside each other".to_string());
+    }
     let pieces = pieces(list);
     let end = pieces.len();
     let cut: Vec<(Vec<Piece>, &Vec<T>)> = long.iter().map(|n| (self::pieces(&n.name), &n.members)).collect();
@@ -72,28 +78,16 @@ pub(crate) fn read<T: Clone + PartialEq>(
     }
     let (ways, to_end) = (&ways, &to_end);
     let open = |i: usize| ways[i].iter().filter(move |(n, _)| to_end[i + n]);
-    let mut choices = (0..end).filter(|i| from_start[*i] && open(*i).count() > 1).flat_map(open);
-    // Two readings differ where a member is in one of them and not in the other.
-    let differs = |m: &T| {
-        let without = backwards(ways, |members| !members.contains(m))[0];
-        without && {
-            let mut with = vec![false; end + 1];
-            for i in (0..end).rev() {
-                with[i] = open(i).any(|(n, members)| with[i + n] || members.contains(m));
-            }
-            with[0]
-        }
-    };
+    // Every name here stands in a full reading. A member two readings differ by is one that some full reading is without.
     let mut asked: Vec<&T> = Vec::new();
-    let two_ways = choices.any(|(_, members)| {
-        members.iter().any(|m| {
-            let new = !asked.contains(&m);
-            if new {
+    for (_, members) in (0..end).filter(|i| from_start[*i]).flat_map(open) {
+        members.iter().for_each(|m| {
+            if !asked.contains(&m) {
                 asked.push(m);
             }
-            new && differs(m)
-        })
-    });
+        });
+    }
+    let two_ways = asked.iter().any(|m| backwards(ways, |members| !members.contains(m))[0]);
     if two_ways {
         let list = kotlin::trim(list);
         return Err(format!("\u{201c}{list}\u{201d} can be read two ways. Put each name in quotes."));
@@ -105,6 +99,20 @@ pub(crate) fn read<T: Clone + PartialEq>(
         i += n;
     }
     Ok(all)
+}
+
+/// The most brackets open at once.
+fn depth(list: &str) -> usize {
+    let (mut open, mut most) = (0_usize, 0);
+    for c in list.bytes() {
+        match c {
+            b'(' => open += 1,
+            b')' => open = open.saturating_sub(1),
+            _ => {}
+        }
+        most = open.max(most);
+    }
+    most
 }
 
 /// From each piece, whether the rest can be read to its end by names whose members `keep` takes.

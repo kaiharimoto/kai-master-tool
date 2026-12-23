@@ -8,6 +8,20 @@
 use std::collections::BTreeMap;
 
 use crate::hand;
+use crate::hand::goal_count;
+use crate::hand::hand_goal::HandGoal;
+use crate::world::goals;
+
+/// What the answer to a question that looks at the Deck leaves out ([`looks`]).
+pub const LOOKS_AT: &str =
+    "This counts the Deck as it was shuffled: a search, or a shuffle, before the look changes it.";
+
+/// Whether a goal's condition looks at the Deck after the hand, with `next(…)`: then its answer says [`LOOKS_AT`].
+#[must_use]
+pub fn looks(goal: &HandGoal) -> bool {
+    let read = goals::parse(&goal.condition);
+    read.is_ok_and(|g| g.any.iter().flatten().any(|c| goal_count::next(&c.word).is_some()))
+}
 
 /// Where a clause counts: in the opening hand, or in some of the cards after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

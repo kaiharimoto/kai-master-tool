@@ -18,7 +18,7 @@ top of the Deck into stretches that do not overlap, and each kind of card is dea
 - A question with no `next(…)` takes the present path, untouched, to the last bit.
 
 **What the answer must say.** It counts the Deck as it was shuffled: a search, or a shuffle, before the look changes what lies
-there. `goal_count` hands that sentence out for any question that looks.
+there. `hand::look` has that sentence and says which questions look. No page shows it yet.
 
 **Touches.** `hand/look.rs`, new; `hand/goal_count.rs`. Siding shows such a question's number. Prep's "no starter" line reads the
 deck's first question, whatever it asks, as today.
