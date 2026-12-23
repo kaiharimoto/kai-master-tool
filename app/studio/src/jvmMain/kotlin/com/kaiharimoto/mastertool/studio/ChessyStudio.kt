@@ -42,6 +42,7 @@ fun chessyShot(map: Map<String, String>, out: File, name: String) {
     if (map["chessy"] == "moods") return chessyMoods(map, out, name)
     if (map["chessy"] == "reel") return chessyReel(map, out, name)
     if (map["chessy"] == "eyes") return chessyEyes(map, out, name)
+    if (map["chessy"] == "marks") return aiMarks(map, out, name)
     val assets = runBlocking { ChessyAssets.load() } ?: error("Chessy's pack did not load")
     // a pose: a rig stepped toward an aim for a while, then a mouth, a blink or a swing set by hand
     fun pose(ax: Float, ay: Float, mouth: ChessyMouth = ChessyMouth.OWN, blink: Boolean = false, swing: Float = 0f): ChessyFrame {
@@ -88,6 +89,33 @@ fun chessyShot(map: Map<String, String>, out: File, name: String) {
             val png = scene.render(nanos).encodeToData(EncodedImageFormat.PNG) ?: error("no encode")
             File(out, "$name.png").writeBytes(png.bytes)
             println("[neue-studio] chessy: ${faces.size} faces × ${poses.size} poses → ${File(out, "$name.png")}")
+        } finally {
+            scene.close()
+        }
+    }
+}
+
+/**
+ * `tools/shoot.sh --chessy=marks` (the Rust rewrite, R7.8e): Ai's still mark in each of its twenty faces, five to a row, each
+ * `--cell` dp with 8 dp round it, on white. A live face starts from a seed of the moment; the mark is the same every time.
+ */
+private fun aiMarks(map: Map<String, String>, out: File, name: String) {
+    val cell = (map["cell"] ?: "120").toInt()
+    val density = (map["density"] ?: "2").toFloat()
+    val side = { n: Int -> (n * (cell + 16) * density).toInt() }
+    runBlocking(Dispatchers.Swing) {
+        val scene = ImageComposeScene(side(5), side(4), Density(density), coroutineContext = coroutineContext) {
+            Column(Modifier.fillMaxSize().background(Color.White)) {
+                for (row in Expression.entries.chunked(5)) Row {
+                    for (e in row) Box(Modifier.padding(8.dp)) { com.kaiharimoto.neue.ai.avatar.AiMark(cell.dp, expression = e) }
+                }
+            }
+        }
+        try {
+            scene.render(0L)
+            val png = scene.render(16_666_667L).encodeToData(EncodedImageFormat.PNG) ?: error("no encode")
+            File(out, "$name.png").writeBytes(png.bytes)
+            println("[neue-studio] Ai's marks → ${File(out, "$name.png")}")
         } finally {
             scene.close()
         }

@@ -61,6 +61,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/faces.rs", &["no boxes or lines"]),
     // A card's foil and its lean (`Holo.kt`, content): the border and the art frame shaded, colour that is the card's own.
     ("../neue-pages/src/foil.rs", &["no boxes or lines"]),
+    // Ai's face (`AiAvatar.kt`, content on kai's word): the reference's own five colours, its net, its eyes and its marks.
+    ("../neue-pages/src/ai_face.rs", &["no boxes or lines", "no colour but the tokens"]),
     // The deck's own markers (`GroupMarkers.kt`, `Pieces.kt`, content on kai's word): the groups' palettes and the
     // lettering on a tab, black or white; the outlines round a group's pieces, its name tab and its square.
     ("../neue-pages/src/markers.rs", &["no boxes or lines", "no colour but the tokens"]),
