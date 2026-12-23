@@ -266,6 +266,8 @@ internal object ParityOperator {
         // A long message said again is known by the words it was sent with, and an id is never given twice.
         c.run(listOf(Move("app", t, "question", "w".repeat(700), listOf("crew:c1"), "app"), Move("app", t + 1, "question", "w".repeat(700), listOf("crew:c1"), "app"), Move("app", t + 2, "question", "w".repeat(600), listOf("crew:c1"), "app"), Move("app", t + 3, "question", "w".repeat(700), listOf("crew:c1"), "app")))
         c.run(listOf(Move("ai", t, ai("ai_done"), asks()), Move("restart", t + 1, "inbox"), Move("app", t + 2, "crash", "x", emptyList<String>(), "app"), Move("kept", t + 3)))
+        // Said, something else said, and said again: only the last of a kind is compared.
+        c.run(listOf("one", "two", "one", "one").mapIndexed { i, w -> Move("app", t + i, "notice", w, listOf("crew:c1"), "app") })
         // The same words about something else, or from someone else, are another message.
         c.run(listOf("crew:c1" to "app", "crew:c2" to "app", "crew:c1" to "app", "crew:c1" to "supervisor", "crew:c1" to "supervisor").mapIndexed { i, (about, from) -> Move("app", t + i, "notice", "same", listOf(about), from) })
         // One message past the hour's most is said as one.
@@ -358,6 +360,12 @@ internal object ParityOperator {
             val ms = OperatorInbox.decodeAi(every)
             val d = OperatorDeliveries.decode(f, ms)
             c.ask("delivered", { put("text", f); put("messages", every) }, d?.let { list(it.entries.sortedBy { e -> e.key }.map { e -> e.key to e.value }, obj(OperatorDeliveries.encode(it)).size) } ?: JsonNull)
+        }
+        // An older file knows a message by its id alone, and an inbox begun again gives one id twice.
+        val twice = """[{"id":8,"at":5,"kind":"ai_done","words":"x","from":"ai:c1/root"},{"id":8,"at":9,"kind":"ai_done","words":"y","from":"ai:c1/root"}]"""
+        for (at8 in listOf(4, 5, 8, 9, 10)) {
+            val f = "{\"8\":$at8}"
+            c.ask("delivered", { put("text", f); put("messages", twice) }, OperatorDeliveries.decode(f, OperatorInbox.decodeAi(twice))?.let { list(it.entries.sortedBy { e -> e.key }.map { e -> e.key to e.value }, obj(OperatorDeliveries.encode(it)).size) } ?: JsonNull)
         }
         (OperatorLock.Reach.entries.map { it.name } + "").forEachIndexed { i, name -> if (name.isNotEmpty()) c.ask("reach", { put("at", i) }, JsonPrimitive(name)) }
         for (tool in listOf("desk_update", "desk_restart", "desk_action", "desk_ai_tool", "desk_set_prefs", "desk_note", "desk_lab", "desk_crew", "desk_ai_say", "desk_status")) for (op in listOf(null, "start", "stop", "keep", "answer", "resume", "open", "undo", "hold", "results", "make")) {
