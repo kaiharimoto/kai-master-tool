@@ -113,6 +113,7 @@ internal object ParityBuilder {
         one("the last in use deleted, the one before in use", three, "s3", "draw/z", "gone/s3", "gone/s2", "gone/s1")
         one("another deleted, the groups as they stand", three, "s2", "draw/z", "gone/s1", "gone/s3", "stash")
         one("an active set that is not there reads as the first", three, "lost", "stash", "use/s1", "gone/s1", "use/s3")
+        one("an active set that is not there, the first chosen", three, "lost", "draw/z", "use/s1", "use/s2")
         one("an active set that is not there, another deleted", three, "lost", "gone/s3", "use/s2")
         one("an active set that is not there, the first deleted", three, "lost", "gone/s1")
         one("moved", three, "s2", "to/s1/2", "to/s1/-4", "to/s2/99", "to/s9/0", "to/s3/1", "to/s3/1")

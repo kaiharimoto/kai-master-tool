@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"e9f3799cb75631498b4cbe6525fd00bbf49c438d","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"e90d5ad1b6946d11f59726339d280364335ae901","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -146,7 +146,7 @@
 "group-bands":{"file":"group-bands.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GroupBands.layout (and BandSolves), BandLayout (memory, setOrder, pieces), BandMemory, GroupArrangement, GroupRows.layout","cases":71,"sha256":"d1a0d7fe9f7375d6922b7f17110ad7cf8b8c78bf10de2e6ad2b48f7e8498e28c"},
 "group-cards":{"file":"group-cards.json","kotlin":"com.kaiharimoto.mastertool.core.deck.DeckGroups.assignCard","cases":15,"sha256":"5bbebf7274e0aa6e1106a8555735c68fe7dd1ea2432f5bd4813a7a1e6990fff4"},
 "group-pieces":{"file":"group-pieces.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GroupPieces.of, StragglerSlide.columns, PieceLayout (col, row, rowCount, at, spanX, spanY, pieces, outerSides, labelEdge, EMPTY)","cases":40,"sha256":"d3430d785a981df508d3422353cbb62f536012a617d9cb21438d1118aa70e5b3"},
-"group-sets":{"file":"group-sets.json","kotlin":"com.kaiharimoto.mastertool.core.deck.GroupSets","cases":46,"sha256":"8c7ea8fc8d2485fe6ea43b281c2f8f8e5545cd0c7bce2f4cf56ca2c3c39c1859"},
+"group-sets":{"file":"group-sets.json","kotlin":"com.kaiharimoto.mastertool.core.deck.GroupSets","cases":47,"sha256":"4048c0ed4b453bfe257b66cba08f016174024c94c20234437acaf65712cc8c16"},
 "group-stats":{"file":"group-stats.json","kotlin":"com.kaiharimoto.mastertool.core.deck.GroupStats","cases":24,"sha256":"b00642292011f0a3aad7bdc0296ee6a3759e0ee2403f680ca9ddb4144344d608"},
 "guide-book":{"file":"guide-book.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideBook, Block, BlockList, GuideLink; core.ai.report.ReaderGuide","cases":119,"sha256":"a916f92dc43ba6c0afc9b7913783031f68cea58acb8c61efb90392dbb068ee90"},
 "guide-drawings":{"file":"guide-drawings.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookCharts, BookMath, BookVisuals","cases":69,"sha256":"adc7dab911c7f53dc311ded7696866d3a8d1c06e49064aeb93571505396d6d0f"},
