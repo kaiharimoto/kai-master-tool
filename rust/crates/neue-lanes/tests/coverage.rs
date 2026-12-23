@@ -3009,12 +3009,13 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let runners =
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
-    // releases the preview asks after, and the backups its window makes and restores.
+    // releases the preview asks after, the backups its window makes and restores, and the library it opens on.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
+        ("neue-host/src", "builder.rs"),
     ]
     .iter()
     .map(|(folder, file)| {
