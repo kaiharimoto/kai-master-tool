@@ -8,6 +8,9 @@ pub const HELD: &str = "[your key]";
 /// The shortest secret looked for: a shorter one stands in ordinary words too, and nobody's key is so short.
 const SHORTEST: usize = 4;
 
+/// The most slashes before one letter: a text quoted four times over.
+const DEEPEST: usize = 16;
+
 /// Whether a header of this name carries a secret.
 #[must_use]
 pub fn is_secret(header: &str) -> bool {
@@ -56,8 +59,9 @@ fn one(text: &str, wanted: char) -> Option<usize> {
     if let Some(after) = text.strip_prefix('%') {
         return (code(after.get(..2)) == Some(u32::from(wanted))).then_some(3);
     }
-    // A text quoted inside a text has its escapes escaped again.
-    let slashes = text.bytes().take_while(|b| *b == b'\\').count();
+    // A text quoted inside a text has its escapes escaped again. Only so many are looked at: a body that is nothing but
+    // slashes is not counted through again at each of them.
+    let slashes = text.bytes().take(DEEPEST + 1).take_while(|b| *b == b'\\').count();
     let after = &text[slashes..];
     if slashes == 0 {
         None
@@ -93,6 +97,17 @@ mod tests {
         {
             assert_eq!(held_back(other, [key]), other);
         }
+    }
+
+    /// Whatever a server sends back is looked through in one go, however it is made up: what is slow here is not stopped.
+    #[test]
+    fn a_body_made_to_be_slow_is_not() {
+        let began = std::time::Instant::now();
+        for body in ["\\", "\\u0", "%2", "made-up", "\\u006d"] {
+            let body = body.repeat(2_000_000 / body.len());
+            assert_eq!(held_back(&body, ["made-up/key+1"]).len(), body.len());
+        }
+        assert!(began.elapsed() < std::time::Duration::from_secs(20), "{:?}", began.elapsed());
     }
 
     #[test]

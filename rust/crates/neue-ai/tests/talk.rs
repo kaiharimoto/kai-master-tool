@@ -580,9 +580,7 @@ fn a_request_never_carries_an_earlier_turn_changed() {
             }
             before = now;
             within.push(before.clone());
-            within.push(before.clone());
         }
-        assert!(within.len() == 2 && within[1].starts_with(&within[0]), "in one run too, summarised or not");
         assert!(within.len() == 2 && within[1].starts_with(&within[0]), "in one run too, summarised or not");
         if next.summarized > session.summarized {
             summaries += 1;
