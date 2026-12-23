@@ -14,6 +14,17 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R7.3c, the duel's table as it stands on the screen.
+    ("duel/drop.rs", "drop"),
+    ("duel/drop.rs", "DeckPart"),
+    ("duel/replay/past.rs", "past"),
+    ("duel/replay/replays.rs", "replays"),
+    ("layout/duel_focus.rs", "duel_focus"),
+    ("layout/duel_focus.rs", "Eyes"),
+    ("layout/duel_focus.rs", "Shape"),
+    ("layout/duel_frames.rs", "duel_frames"),
+    ("layout/duel_frames.rs", "CardFrame"),
+    ("layout/duel_layout.rs", "duel_layout"),
     // R6.6b, what Ai reads and may do at a duel.
     ("duel/matches/match_law.rs", "match_law"),
     ("duel/matches/match_referee.rs", "match_referee"),
@@ -1103,6 +1114,7 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("duel/house_rulings.rs", "read", "HouseRulingBook::decode is it, an empty book where there is none"),
     (
         "world/world_stats.rs",
         "wilson_of",
@@ -2214,7 +2226,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/text/spotlight.rs", "seen", "spotlight::sentence names a card through it"),
     ("duel/verbs.rs", "no", "verbs::actions refuses with it"),
     ("duel/verbs.rs", "plain", "selection::actions makes each card's verb through it"),
-    ("layout/slot.rs", "center_x", "shortcut_window::beside stands over a hand's card by it"),
+    ("layout/slot.rs", "inflated", "duel_layout::spot_at finds the zone a drop between two is nearest by it"),
     ("ai/playbook/line_check.rs", "note", "check keeps it as the check's note and words says it, both asked"),
     ("ai/proposals/proposals.rs", "SERIES", "KINDS holds it, and the runner writes KINDS"),
     ("ai/proposals/proposals.rs", "GOLDFISH", "KINDS holds it, and the runner writes KINDS"),

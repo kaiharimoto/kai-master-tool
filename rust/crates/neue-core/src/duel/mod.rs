@@ -17,6 +17,7 @@ pub mod battle;
 pub mod card_map;
 pub mod coach;
 pub mod dice;
+pub mod drop;
 pub mod effects;
 pub mod folds;
 pub mod fork;

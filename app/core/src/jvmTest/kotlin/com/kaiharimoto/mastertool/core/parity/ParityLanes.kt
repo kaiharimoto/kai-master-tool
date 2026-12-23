@@ -161,6 +161,7 @@ internal object ParityLanes {
         { ParityField.lanes() },
         { ParityPrepKept.lanes() },
         { ParitySettings.lanes() },
+        { ParityTables.light(ParityDuelTable.lanes()) },
     ).flatMap { it() }
 
     // ---------------------------------------------------------------------------------------------------------

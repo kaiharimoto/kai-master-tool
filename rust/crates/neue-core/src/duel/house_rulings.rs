@@ -87,6 +87,12 @@ impl HouseRulingBook {
     /// `HouseRulingCodec.decode(text)`: an empty book where the text is none.
     #[must_use]
     pub fn decode(text: &str) -> Self {
-        kotlinx::decode(text, &JSON).unwrap_or_default()
+        Self::read(text).unwrap_or_default()
+    }
+
+    /// The same, none where the text is no book: a file that cannot be read is told from an empty one, and left alone.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        kotlinx::decode(text, &JSON).ok()
     }
 }
