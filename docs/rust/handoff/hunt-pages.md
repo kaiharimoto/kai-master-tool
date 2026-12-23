@@ -7,10 +7,11 @@
   field on a phone, over the keyboard and ended by its Enter. A tap on the paper does not let a field go here, as it does there.
 - **Reviewed**: `hunt/platform` passes at `81439ff54`; `hunt/pages` passed its hunter's reading at `778846094`.
 - **B309** is mended here on the merge with `hunt/platform` (`5681a7239`): a page or a dialog says which field it is writing in
-  (`edits`), and the window does the rest. **Next**: B315. The
+  (`edits`), and the window does the rest. B315 is mended: the builder's page is drawn
+  with the kit it is handed. On `rust-work/r713`, `pool_header`'s own `for_touch` can go when the two meet. The
   menus of choices are the second improvement pair's; in Rust a menu is never wider than 320 dp, so only Kotlin's opens so wide.
 - **Two worktrees must not share a `target` folder**: cargo gives their crates one name, and one is linked with the other's.
-- **Listed and open**: B301, B302, B310 to B313 and B317 in both apps; B315 in Rust alone. B305 and B306 are mended on `rust-work/r713`.
+- **Listed and open**: B301, B302, B310 to B313 and B317 in both apps, and what is left of B309 (its row says). B305 and B306 are mended on `rust-work/r713`.
 - **Looked at**: about 4,100 random runs of 80 to 150 steps over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
   window sizes, with odd deck names. Nothing stopped the app. In the last 2,400 of them, after every step, the open deck, the webs and their decks were
   the same as the library's, and undoing everything and redoing it gave the same deck. Every page's words and controls were
@@ -21,7 +22,9 @@
   contrast by eye) found nothing new that matters.
 - **Not looked at**: Present past its first line, which is not ported yet; what backups and the picture dialogs write; Android on
   a device; the Mac and Windows. The random runs and the scripted camera were tests of this session's own and are not kept.
-- **Checks run on this commit**: every test of `neue-kit`, `neue-host` and `neue-pages`; clippy on those and `neue-app`;
+- **The emulator walk**: run 51436515523 was red in step 8b alone (B319's second mend and B321 answer it), and on the phone in
+  frames the emulator moves by itself. It has not been run since.
+- **Checks run at `778846094`**: every test of `neue-kit`, `neue-host` and `neue-pages`; clippy on those and `neue-app`;
   `cargo fmt --check`. Not run: the whole gate, the lanes, clippy for Android (one word changed in `neue-android/src/shell.rs`).
 - **To run the app here**: `apt-get install libxkbcommon-x11-0 xdotool wmctrl openbox`, Xvfb, `NEUE_RS_DATA_DIR` in the
   temporary folder, seeded with `neue_host::seed::seed`.

@@ -60,7 +60,7 @@ impl Page for Builder {
     }
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
-        builder::body(&plain(kit), &app.builder, &app.faces, (room.width, room.height))
+        builder::body(kit, &app.builder, &app.faces, (room.width, room.height))
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
@@ -97,7 +97,7 @@ impl Page for Builder {
     }
 
     fn over(&self, kit: &Kit, app: &App, _window: (i32, i32)) -> Vec<Node> {
-        builder::carried(&plain(kit), &app.builder, &app.faces).into_iter().collect()
+        builder::carried(kit, &app.builder, &app.faces).into_iter().collect()
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
@@ -230,12 +230,6 @@ impl Page for Builder {
         }
         outcome
     }
-}
-
-/// The kit the page itself is drawn with: a mouse's lines, at one size of words, as it was proved (`docs/rust/R3.md`). What
-/// a finger's page is, and a tablet's larger words, come with the builder's own slice (R7.2).
-fn plain(kit: &Kit) -> Kit {
-    kit.clone().for_touch(false).with_text(1.0)
 }
 
 /// An action called `name`, and what a pointer hears of it.
