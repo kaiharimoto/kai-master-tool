@@ -275,7 +275,11 @@ fn what_is_this_devices_own_never_leaves_it() {
         settings.sync.webdav_user = planted.into();
         settings.lounge.address = planted.into();
     });
+    // What a person says to Ai is theirs on every device, whatever is in it.
+    pair.desk.write("ai/sessions/two.json", r#"{"mode":"chat","x":"ai-vs-ai"}"#);
+    pair.desk.write("ai/guides/a.md", r#"{"mode":"ai-vs-ai"}"#);
     pair.settle();
+    assert!(["ai/sessions/two.json", "ai/guides/a.md"].iter().all(|at| pair.phone.read(at).is_some()));
     let everything = pair.everything();
     assert!(!everything.windows(planted.len()).any(|part| part == planted.as_bytes()), "it left the device");
 }
@@ -600,6 +604,24 @@ fn an_app_brought_up_to_date_reads_what_it_could_not() {
     pair.desk.version = "2".into();
     pair.settle();
     assert_eq!((pair.desk.decks(), pair.phone.decks()), (vec!["Moss".to_string()], vec!["Moss".to_string()]));
+    // It is read now; what came is kept as it came, for whatever this version leaves out of it.
+    assert!(pair.desk.read("sync/shelf.json").expect("a shelf").contains(r#""unread":false"#));
+    // One whose deck was changed here since is put in its place, and the person's own kept beside it.
+    let mut other = Pair::new();
+    other.settle();
+    other.desk.root.create_dir("sync/shelf").expect("a shelf");
+    other.desk.write(&format!("sync/shelf/{hash}"), deck);
+    other
+        .desk
+        .write("sync/shelf.json", &format!(r#"{{"decks/a.json":{{"hash":"{hash}","at":5,"unread":true,"by":"1"}}}}"#));
+    other.desk.deck("a", "Mine", &[3]);
+    other.desk.version = "2".into();
+    other.settle();
+    for device in [&other.desk, &other.phone] {
+        let decks = device.decks();
+        assert!(decks.len() == 2 && decks.iter().any(|d| d == "Moss"), "{decks:?}");
+        assert!(decks.iter().any(|d| d.starts_with("Mine")), "{decks:?}");
+    }
     // A shelf that does not read is not taken for an empty one.
     pair.desk.write("sync/shelf.json", "{");
     assert!(pair.desk.sync(&pair.place()).expect_err("stopped").to_string().contains("sync/shelf.json"));

@@ -98,7 +98,7 @@ impl Documents for &Provider {
     fn write(&self, id: &str, bytes: &[u8]) -> Result<(), String> {
         let ends = self.goes_on();
         let mut all = self.all.borrow_mut();
-        let fails = self.fails.get() && !all[id].1.ends_with(".tmp");
+        let fails = self.fails.get() && !all[id].1.starts_with('.');
         let ends = if fails { Err("no room".into()) } else { ends };
         // One that ends as it writes leaves half.
         let held = &mut all.get_mut(id).ok_or("no such file")?.2;
