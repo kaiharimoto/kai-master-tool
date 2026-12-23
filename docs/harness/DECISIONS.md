@@ -645,5 +645,5 @@ decisions are at the top of each section, each with its date (UTC).
   conversation is read again at every step, and that is most of what the fleet uses.
 - **Three of the reader's seventy-one pictures stay out of the repository.** Kotlin's refusal of a lookup names a printed card
   in the app's own words, and no picture here may hold one. The page's test says so where it passes them by.
-- **The second patch takes no guard on addresses.** Its critic found it short of what it set out to do, so it waits whole for the
-  patch after, with the Rust half beside it, and is not shipped in part.
+- **One change leaves the second patch for the one after it.** Its last reading came after the patch had been put together, and it
+  ships with its Rust half beside it.
