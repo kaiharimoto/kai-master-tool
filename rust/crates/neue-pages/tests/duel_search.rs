@@ -16,6 +16,7 @@ use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::search::deciders;
 use neue_core::duel::state::ZoneKind;
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
 
 /// The ladder's cards dealt, the search at the far seat, quick and at once.
@@ -44,6 +45,13 @@ fn slowly(t: &mut Table) {
 
 fn end(t: &mut Table) {
     t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
+}
+
+/// The same, looked at after every tick until it is seen at its turn. [`Table::duels`] lets the cards come to rest first, two
+/// seconds of ticks, and a slow machine may see the whole turn made in them.
+fn end_and_look(t: &mut Table) {
+    t.window.hands.app.with(|d: &mut Duels, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
+    until(t, "its thinking", |t| t.duel().search.thinking);
 }
 
 /// Its turn played out, the person passing on each of its links.
@@ -176,8 +184,7 @@ fn a_link_of_its_own_waits_for_the_persons_pass_and_is_then_resolved() {
 fn a_word_said_while_it_thinks_does_not_stop_its_move() {
     let mut t = seated(7);
     slowly(&mut t);
-    end(&mut t);
-    until(&mut t, "its thinking", |t| t.duel().search.thinking);
+    end_and_look(&mut t);
     for n in 0..3 {
         t.duels(|d, app| d.say(app, &format!("Word {n}")));
     }
@@ -190,8 +197,7 @@ fn a_word_said_while_it_thinks_does_not_stop_its_move() {
 fn it_stops_when_the_page_is_left_and_goes_on_when_it_is_back() {
     let mut t = seated(7);
     slowly(&mut t);
-    end(&mut t);
-    until(&mut t, "its thinking", |t| t.duel().search.thinking);
+    end_and_look(&mut t);
     t.window.go(PageId::Decks);
     assert!(idle(&t));
     let was = t.log();
@@ -206,8 +212,7 @@ fn it_stops_when_the_page_is_left_and_goes_on_when_it_is_back() {
 fn turned_off_or_another_table_shown_it_makes_nothing_more() {
     let mut t = seated(7);
     slowly(&mut t);
-    end(&mut t);
-    until(&mut t, "its thinking", |t| t.duel().search.thinking);
+    end_and_look(&mut t);
     t.window.hands.app.update_settings(|s| s.duel.ai_player = "model".into());
     t.duels(|_, _| ());
     assert!(idle(&t));
@@ -234,8 +239,8 @@ fn its_seat_is_its_own() {
     assert_eq!(t.bottom(), 0);
     assert!(t.note().contains("sitting there would show you its hand"), "{}", t.note());
     assert!(!t.duel().may_roll(&t.window.hands.app, 1, true));
-    t.window.hands.app.update_settings(|s| s.duel.ai_pace = 900);
-    end(&mut t);
+    slowly(&mut t);
+    end_and_look(&mut t);
     let app = &t.window.hands.app;
     assert_eq!(t.duel().solve_refusal(app).as_deref(), Some("It is Ai's turn, and its hand is its own."));
 }
