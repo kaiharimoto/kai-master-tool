@@ -153,8 +153,8 @@ internal fun SidingBoard(
     val tabHeight = with(LocalDensity.current) { maxOf(15.dp, tabStyle.lineHeight.toDp()) }
     if (fit) {
         BoxWithConstraints(modifier.fillMaxSize()) {
-            // An upright tablet's heading has no room for the switches, which wrapped out of its one line: they stand over the board.
-            val narrow = maxWidth < 600.dp
+            // A tablet's heading has no room for the switches, which wrapped out of its one line: they stand over the board.
+            val narrow = maxWidth < 720.dp
             Column(Modifier.fillMaxSize()) {
                 if (narrow) controls()
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
