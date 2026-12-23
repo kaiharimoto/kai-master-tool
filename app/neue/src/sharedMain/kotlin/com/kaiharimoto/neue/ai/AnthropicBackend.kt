@@ -194,8 +194,11 @@ class AnthropicBackend(
     internal fun failed(t: Throwable, model: String): BackendEvent.Failed = when (t) {
         is UnauthorizedException -> BackendEvent.Failed("Anthropic did not accept the key: ${t.message}", auth = true)
         is PermissionDeniedException -> BackendEvent.Failed("The key cannot use $model: ${t.message}", auth = true)
-        is RateLimitException -> BackendEvent.Failed("Anthropic is rate-limiting this key; try again in a moment.", retryable = true)
-        is AnthropicServiceException -> BackendEvent.Failed("Anthropic answered ${t.statusCode()}: ${t.message}", retryable = t.statusCode() >= 500)
+        is RateLimitException -> BackendEvent.Failed(RATE_LIMITED, retryable = true)
+        is AnthropicServiceException -> when (val status = AnthropicModels.status(t.statusCode(), t.errorType().map { it.asString() }.orElse(null))) {
+            429 -> BackendEvent.Failed(RATE_LIMITED, retryable = true)
+            else -> BackendEvent.Failed("Anthropic answered $status: ${t.message.orEmpty().replaceFirst("${t.statusCode()}: ", "$status: ")}", retryable = status >= 500)
+        }
         else -> if (Unreachable.isNetwork(t)) BackendEvent.Failed(Unreachable.say("https://api.anthropic.com", t.message ?: t::class.simpleName, t::class.simpleName), retryable = true)
         else BackendEvent.Failed(Unreachable.unreadable("Anthropic", t))
     }
@@ -320,5 +323,6 @@ class AnthropicBackend(
 
     companion object {
         const val PROVIDER = "anthropic"
+        private const val RATE_LIMITED = "Anthropic is rate-limiting this key; try again in a moment."
     }
 }

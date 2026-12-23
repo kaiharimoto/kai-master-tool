@@ -95,4 +95,21 @@ class AnthropicTakeoverTest {
         assertEquals("", asked.last().first)
         assertTrue("fallbacks" !in asked.last().second)
     }
+
+    /** An error in the middle of an answer comes under the 200 it began with. */
+    @Test
+    fun anErrorInTheMiddleIsReadByItsKind() {
+        fun failure(type: String, words: String, advisor: String?): BackendEvent.Failed {
+            answer = begun() + event("error", ""","error":{"type":"$type","message":"$words"}""")
+            return assertIs<BackendEvent.Failed>(said(request(advisor, ChatTurn.user("Hi"))).last())
+        }
+        for (advisor in listOf(null, "claude-opus-5-5")) {
+            val busy = failure("overloaded_error", "Overloaded", advisor)
+            assertTrue(busy.retryable && busy.message.startsWith("Anthropic answered 529: ") && "Overloaded" in busy.message && "200" !in busy.message, busy.message)
+            assertTrue(failure("api_error", "Broken", advisor).retryable)
+            val rate = failure("rate_limit_error", "Slow down", advisor)
+            assertTrue(rate.retryable && rate.message.startsWith("Anthropic is rate-limiting"), rate.message)
+            assertTrue(!failure("invalid_request_error", "No", advisor).retryable)
+        }
+    }
 }
