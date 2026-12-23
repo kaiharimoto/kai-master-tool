@@ -746,21 +746,43 @@ fn a_test_hand_says_which_deck_it_is() {
 }
 
 #[test]
-fn a_phones_hand_stands_whole_in_the_height_left_over_and_no_card_is_smaller_for_it() {
-    for (width, height, two_sided) in [(390.0, 600.0, false), (390.0, 640.0, true), (820.0, 330.0, false)] {
+fn a_phones_hand_stands_whole_over_the_windows_edge() {
+    for (width, height, two_sided) in
+        [(390.0, 600.0, false), (390.0, 640.0, true), (700.0, 280.0, false), (700.0, 280.0, true)]
+    {
         let ask = |whole_hand| {
             let form = FormFactor::Phone;
-            solve(&Asked { width, height, two_sided, form, bottom: 0, want_rails: false, whole_hand })
+            solve(&Asked { width, height, two_sided, form, bottom: 0, want_rails: true, whole_hand })
         };
         let (was, now) = (ask(false), ask(true));
-        let foot = |l: &DuelLayout| l.get(DuelSpot::Hand(0)).expect("a hand").bottom();
-        assert!(was.card.to_bits() == now.card.to_bits() && foot(&was) > height && foot(&now) <= foot(&was));
-        if height > width && !two_sided {
-            assert!(foot(&now) <= height + 0.01, "{} of {height}", foot(&now));
+        let hand = |l: &DuelLayout| l.get(DuelSpot::Hand(0)).expect("a hand");
+        assert!(hand(&was).bottom() > height, "Kotlin's fifth");
+        if now.get(DuelSpot::Hand(1)).is_none() {
+            assert!(hand(&now).bottom() <= height + 0.01, "{} of {height}", hand(&now).bottom());
+            assert!(now.card >= was.card * 0.93, "{} for {}", now.card, was.card);
         }
-        // The field goes up with it, and stays in the window.
-        assert!(now.field.top >= 0.0 && now.field.bottom() <= now.get(DuelSpot::Hand(0)).expect("a hand").top);
+        assert!(now.field.top >= 0.0 && now.field.bottom() <= hand(&now).top);
     }
+}
+
+#[test]
+fn a_phone_lying_down_gives_its_height_to_the_cards() {
+    let mut t = Table::bare(Form::Phone { tall: false }, (2048, 1024), 2.625);
+    t.click("duel:test");
+    t.pass(50);
+    t.click("duel:bar:hand");
+    t.pass(50);
+    // One row, with the other hands on it, and no list of keys.
+    let row = |name: &str| t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
+    let first = row("duel:bar:hand");
+    for name in ["duel:bar:hand:before", "duel:bar:table", "duel:bar:log", "duel:bar:command"] {
+        assert!((row(name)[1] - first[1]).abs() < 60.0 && row(name)[2] <= 2_048.0, "{name}");
+    }
+    assert!(!t.window.says("Keys"));
+    let foot =
+        t.duel().layout.borrow().as_ref().map(|l| (l.get(DuelSpot::Hand(0)).expect("a hand").bottom(), l.height));
+    let (foot, height) = foot.expect("a table");
+    assert!(foot <= height + 0.01, "{foot} of {height}");
 }
 
 #[test]

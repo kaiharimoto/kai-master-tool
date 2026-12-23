@@ -278,14 +278,19 @@ pub struct Asked {
     pub form: FormFactor,
     pub bottom: i32,
     pub want_rails: bool,
-    /// Not Kotlin's: the near hand is lifted whole into view as far as there is height left over. Never the cards smaller for
-    /// it.
+    /// Not Kotlin's: with no hand across the table, the near hand stands whole over the window's edge, and the cards are
+    /// solved for that.
     pub whole_hand: bool,
 }
 
 impl Asked {
     fn margin(&self) -> f32 {
         if self.form == FormFactor::Phone { 8.0 } else { 12.0 }
+    }
+
+    /// The share of the near hand's card past the window's edge.
+    fn cut(&self, far_hand: bool) -> f32 {
+        if self.whole_hand && !far_hand { 0.0 } else { HAND_CUT }
     }
 
     /// The height a card of `c` asks for, with a far side at `scale`, with or without its hand. No margin where a hand runs
@@ -301,6 +306,10 @@ impl Asked {
             }
         } else {
             t += g + ch;
+        }
+        // What shows of a hand cut by Kotlin's fifth is a card's height, counted above.
+        if self.cut(far_hand) < HAND_CUT {
+            t += (HAND_CUT - self.cut(far_hand)) * HAND_SCALE * ch;
         }
         t
     }
@@ -431,8 +440,7 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     // What height is left over: with a hand at each edge it goes either side of the field; with the near hand alone it
     // goes above the table, which stands on the bottom edge.
     let slack = at_least(height - asked.tall(c, far_scale, far_hand), 0.0);
-    let lift = if asked.whole_hand && !far_hand { min(slack, HAND_CUT * HAND_SCALE * ch) } else { 0.0 };
-    let mut y = if two_sided && far_hand { 0.0 } else { margin + slack - lift };
+    let mut y = if two_sided && far_hand { 0.0 } else { margin + slack };
     let mut spots = Vec::with_capacity(32);
     let (near, far) = (bottom, 1 - bottom);
     let field_top;
@@ -484,7 +492,7 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     // band the height was solved with.
     let hc = c * HAND_SCALE;
     let hch = hc * CARD_RATIO;
-    let hand_top = max(field_bottom + g, height - lift - hch * (1.0 - HAND_CUT));
+    let hand_top = max(field_bottom + g, height - hch * (1.0 - asked.cut(far_hand)));
     spots.push((DuelSpot::Hand(near), Slot { left: grid_left, top: hand_top, width: grid_w, height: hch }));
 
     // The score column: their score at the top, the turn, the phases, your score at the bottom.

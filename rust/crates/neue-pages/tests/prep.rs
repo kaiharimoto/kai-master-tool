@@ -1898,3 +1898,14 @@ fn a_date_and_a_figure_are_written_again_and_not_after_what_stood_there() {
     window.key("backspace");
     assert_eq!(event(&window).attendance, 0);
 }
+
+#[test]
+fn a_tablets_keyboard_over_more_than_half_the_page_is_cleared_too() {
+    let mut window = ready(Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder), Tab::Plan);
+    let keyboard = 880;
+    window.tap("prep:in:foe");
+    window.hands.app.ime = keyboard;
+    window.settled();
+    let [_, top, _, foot] = window.hands.page.whole("prep:in:foe").expect("the field");
+    assert!(top > 0.0 && foot <= (1600 - keyboard) as f32, "{top} to {foot}");
+}

@@ -51,6 +51,8 @@ use pointer::Hands;
 /// The window's own things to press: a veil, which closes what is over it; where you are, in the bar; Full screen; a newer
 /// version; what is being fetched; the help; the index pinned or let go; the palette; and the other theme.
 const VEIL: &str = "shell:veil";
+/// What a soft keyboard always leaves of a page, in dp: two lines of it. A tablet's lying down covers more than half.
+const LEAST: f32 = 96.0;
 const PLACE: &str = "shell:place";
 const FULL: &str = "shell:full";
 const UPDATE: &str = "shell:update";
@@ -226,7 +228,7 @@ impl Shell {
         };
         // A page being typed in stands clear of the soft keyboard; one that has no field of its own to show, as the builder,
         // keeps its height, or every card of the deck would jump.
-        let ime = if page.typing().is_some() { app.ime.clamp(0, (height - top) / 2) } else { 0 };
+        let ime = if page.typing().is_some() { app.ime.clamp(0, (height - top - kit.px(LEAST)).max(0)) } else { 0 };
         let below = below.max(ime);
         let room = Room { left: beside, top, width: width - beside, height: height - top - below };
         let index = |tall: i32| match form {
@@ -276,7 +278,7 @@ impl Shell {
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
         layers.extend(page.over(kit, app, (width, height)));
-        let clear = height - app.ime.clamp(0, height / 2);
+        let clear = height - app.ime.clamp(0, (height - kit.px(LEAST)).max(0));
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
         }

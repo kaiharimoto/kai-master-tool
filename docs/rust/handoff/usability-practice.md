@@ -14,8 +14,8 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **The phone has held up:** an eighth stranger did seven of seven goals on the Rust build with no help. The seventh could not type,
   by a fault of my own set-up. For a phone's window take `NEUE_PREVIEW_PHONE=390x800` from `usability/first-deck` (4967c571), with
   `WINIT_X11_SCALE_FACTOR=2`; without a window manager give the window the focus (`xdotool windowfocus`), or no key arrives.
-- **B189** (a test hand does not say which deck it is, and its foot is cut): mended here. The deck's name stands where "Player 1" did.
-  On a phone the hand stands whole in the height that is left over (`Asked.whole_hand`, not Kotlin's). At a desk a fifth of the hand
+- **B189** (a test hand does not say which deck it is, and its foot is cut): mended here. The deck's name stands where "Player 1" did, on a phone after "Duel" in the bar.
+  On a phone the hand stands whole, upright and lying down (`Asked.whole_hand`, not Kotlin's). At a desk a fifth of the hand
   stays under the window's foot, on purpose and the same in Kotlin (`DuelLayout.kt`, `HAND_CUT`); Kotlin says "Player 1" too.
 - **Joined** with `usability/first-deck` at 7c5776dd (Duel in the phone's tabs) and the lead's branch at 32886761.
 - **One opponent has held up** (pair B's `improve/one-opponent`, 6d637c5d): a ninth stranger on the desktop, a tenth on a phone from an
@@ -33,8 +33,9 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   - Checked: neue-android's clippy for x86_64 with the NDK r27d, clean. No APK was built.
 - **At the next join:** the pages' hunter mended the fields over the keyboard as well (`hunt/pages` 5681a7239: `log::rail`'s `covered`,
   `Page::typing`, `App::ime`). Take that way and drop the one here, but keep `walk.sh` step 8b and the tests.
-- **The walk** on e8afdcca: run 51438204458, started by the lead; not read yet.
-- **Next:** the walk on the emulator (the lead starts it), with step 8b; the guides' phone parts with
+- **The walk** on e8afdcca (run 51438204458): the phone passed all 163 checks, 8b among them. The tablet failed 8b alone: its keyboard
+  is more than half the page, and the room given up was capped at half. Mended (`LEAST` in `shell/mod.rs`); the walk wants one more run.
+- **Next:** the walk once more, for the tablet (the lead starts it); the guides' phone parts with
   a picture each; the next phone stranger, who meets the mends listed in `phone.md`.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
   Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.

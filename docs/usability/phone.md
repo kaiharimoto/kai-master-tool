@@ -84,10 +84,17 @@ nothing of where things are.
 Only Test hand's row, and the rounds and odds where they are now, were there for the second stranger. No stranger has seen the
 rest yet; the next one on a phone meets them.
 
+**Seen on the emulator** (run 51438204458, e8afdcca): a phone's own keyboard comes up for a page's field, the field stands over it, and
+its Enter puts the deck in the field. On the tablet the keyboard covers more than half the page and the field stood under it; mended
+since, and to be walked again.
+
 **A stranger with a mouse for a finger could not have found this:** on a real phone the keyboard's own Enter did nothing in a page's
 field, so no deck could be put in an event's field. Found by reading the code, and mended. The runs above were on the desktop's
-window, where Enter is a key. The walk on the emulator now does this step; until it has passed, the phone has held up for how it is
-laid out and worded, not for typing.
+window, where Enter is a key. The walk on the emulator now does this step, and has passed on the phone.
+
+**Lying down** (found by the first-deck session, whose strangers named it): the test hand was cut by the foot of the screen, under two
+rows of controls and beside a list of keys no phone has. Now there is one row of controls, no list of keys, the hand whole, larger
+cards, and the deck's name after "Duel" at the top, where a long one has room. No stranger has seen it yet.
 
 ### Left
 
@@ -107,7 +114,8 @@ For the reviewer: these are choices, not faults of the port.
   would jump. A tap where nothing is to press puts the keyboard away.
 - **A date or a figure on Prep is written again from nothing** when it is pressed (Date, Players, a share, Everyone else, Decklist due,
   minutes). What stood there is read in quiet until the first key, and stays if nothing is typed. The first Backspace takes it out.
-- **The hand at a table for one** stands whole on a phone where there is height left over. At a desk a fifth is under the foot, as in Kotlin.
-- **A table for one** says the deck's name where Kotlin says "Player 1".
+- **The hand on a phone** stands whole, unless the other player's hand is drawn across from it. At a desk a fifth is under the foot, as in Kotlin.
+- **A table for one** says the deck's name where Kotlin says "Player 1"; on a phone, in the bar after "Duel".
+- **A phone lying down** has the duel's controls and the command line in one row, and no list of keys.
 - **Reading a card on a phone** puts its verbs away. Its keys' list is not shown there.
 - **Wording:** "8-0 makes Top 8" where nothing is better; "to win a match" beside the odds; "odds said" beside a round.

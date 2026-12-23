@@ -4,14 +4,16 @@
 use neue_core::duel::state::DuelState;
 use neue_core::duel::text::words;
 use neue_core::input::desk_shortcuts::DeskAction;
-use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
+use skia_safe::textlayout::TextAlign;
 
 use super::chrome::{can_concede, key_of};
 use super::duels::{Drawer, Duels};
-use crate::shell::{App, Menu, Row};
+use crate::builder::Form;
+use crate::shell::{App, Menu, PageId, Row};
 
 pub(super) const NEW: &str = "duel:bar:new";
 pub(super) const HAND: &str = "duel:bar:hand";
@@ -182,6 +184,14 @@ fn speak(kit: &Kit, least: f32) -> Node {
     )
 }
 
+/// Where one is, and which deck is on the table for one.
+pub(super) fn phone_title(kit: &Kit, deck: &str) -> Node {
+    let mut place: Vec<Node> = PageId::Duel.numeral().map(|n| kit.label(n, true)).into_iter().collect();
+    place.push(kit.nu_text(PageId::Duel.title(), Role::Title, kit.colors.ink, Some(1), TextAlign::Left));
+    place.push(kit.words_line(deck, true, TextAlign::Left).weighted(1.0, false));
+    Node::row(kit.px((tokens().grid.unit * 2) as f32), Bias::CENTER, place)
+}
+
 /// `PhoneDuelBar`: a phone's own rows under the window's bar, `width` pixels wide.
 pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Node> {
     let side = kit.px(12.0);
@@ -192,7 +202,21 @@ pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Nod
             Modifier::Padding(side, 0, side, 0),
         ])
     };
-    let mut rows = vec![line(PHONE_ROWS[0], items(kit, app, duels, (true, true)))];
+    let mut first = items(kit, app, duels, (true, true));
+    let playing = duels.filter(|d| d.replay.is_none() && d.shown().is_some());
+    if let Some(duels) = playing.filter(|_| app.builder.form == Form::Phone { tall: false }) {
+        // Lying down the height is the cards': one row holds it all, with what is typed in the room that is left before the
+        // log's word, which was last with a space before it.
+        let log = first.pop();
+        first.pop();
+        if duels.state().is_some_and(|s| s.solo) {
+            first.extend(hands(kit, duels).into_iter().take(2));
+        }
+        first.extend([command(kit, true).weighted(1.0, true), speak(kit, 36.0)]);
+        first.extend(log);
+        return vec![line(PHONE_ROWS[0], first)];
+    }
+    let mut rows = vec![line(PHONE_ROWS[0], first)];
     if duels.is_some_and(|d| d.shown().is_some()) {
         rows.push(line(PHONE_ROWS[1], vec![command(kit, true).weighted(1.0, true), speak(kit, 36.0)]));
         let solo = duels.filter(|d| d.replay.is_none() && d.state().is_some_and(|s| s.solo));

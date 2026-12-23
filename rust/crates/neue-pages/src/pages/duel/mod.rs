@@ -617,6 +617,12 @@ impl Page for Duel {
         Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
     }
 
+    /// Which deck is on a table for one, after where one is.
+    fn phone_bar(&self, kit: &Kit, app: &App, _room: f32) -> Option<Node> {
+        let duels = app.held::<Duels>().filter(|d| d.replay.is_none() && d.state().is_some_and(|s| s.solo))?;
+        Some(bar::phone_title(kit, &duels.deck_dealt()?))
+    }
+
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
         let narrow = ((room.left + room.width) as f32) / kit.density < NARROW;
         let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), narrow));

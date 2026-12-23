@@ -41,9 +41,9 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: i32) -> Node {
     let kit = v.kit;
     let (pad, gap) = (kit.px(12.0), kit.px(8.0));
     let read = v.duels.reading(v.app).and_then(|u| v.state().card(u));
-    // A finger's drawer has the card alone: there are no keys, and what they took is the words' room.
-    let keys =
-        if kit.touch && v.layout().drawers { Node::space() } else { key_cheat(kit, v.app.settings().duel.keys_shown) };
+    // A phone, and a finger's drawer, have the card alone: there are no keys, and what they took is the words' room.
+    let keyless = v.app.builder.form.phone() || (kit.touch && v.layout().drawers);
+    let keys = if keyless { Node::space() } else { key_cheat(kit, v.app.settings().duel.keys_shown) };
     let keys_high = measure(&keys, Constraints::up_to(width, INFINITY)).bounds.height;
     let room = tall - keys_high - 2 * pad;
     let inside = match read {

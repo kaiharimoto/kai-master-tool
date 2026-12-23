@@ -167,6 +167,8 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
         // A table for one has no players to tell apart: what is asked there is which deck this is.
         let deck = s.solo.then(|| v.duels.deck_dealt()).flatten();
         let name = deck.unwrap_or_else(|| words::seat_name(s, seat));
+        // A phone says it in its bar, where there is room for all of it.
+        let name = if s.solo && v.app.builder.form.phone() { String::new() } else { name };
         let head = unbounded(kit.nu_text(&name, Role::Label, tone, Some(lines), TextAlign::Left));
         let points = unbounded(kit.title(&st.lp.to_string(), false));
         let foot = mark.map(|m| unbounded(kit.label(&m, true)));
