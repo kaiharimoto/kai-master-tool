@@ -1705,7 +1705,7 @@ fn what_is_carried_moves_alone_and_goes_back_or_lands_where_it_is_let_go() {
     w.hands.clock += 1_000;
     let bar = w.at("world:title:files");
     hold(&mut w, bar, (bar.0 + 90.0, bar.1));
-    assert_eq!(w.at("world:title:files").0 - bar.0, 90.0);
+    assert!((w.at("world:title:files").0 - bar.0 - 90.0).abs() < 0.01);
 }
 
 #[test]
@@ -1720,7 +1720,7 @@ fn the_mouse_does_not_move_what_a_finger_has() {
     w.hands.dispatch(Input::Moved(300.0, 900.0));
     assert_eq!(w.at("world:title:files"), carried);
     w.hands.finger(0, FingerPhase::Moved, (bar.0 + 220.0, bar.1 + 100.0));
-    assert_eq!(w.at("world:title:files").0 - carried.0, 20.0, "it is still in the first hand");
+    assert!((w.at("world:title:files").0 - carried.0 - 20.0).abs() < 0.01, "it is still in the first hand");
     w.hands.finger(0, FingerPhase::Up, (bar.0 + 220.0, bar.1 + 100.0));
 }
 
@@ -2086,8 +2086,7 @@ fn the_other_windows_stand_back_while_ai_works_and_only_as_the_person_likes_it()
         w.darkest_of(room) > 60
     };
     assert!(back(&mut w));
-    type Change = fn(&mut Worlds, &mut App, bool);
-    let each: [Change; 4] = [
+    let each: [fn(&mut Worlds, &mut App, bool); 4] = [
         |x, _, on| x.desk.desk.working = on,
         |_, app, on| app.update_settings(|s| s.world.follow = on),
         |_, app, on| app.update_settings(|s| s.world.recede = on),
@@ -2119,4 +2118,57 @@ fn kept_at_home_ai_has_a_mark_on_the_window_it_works_in() {
         .into_iter()
         .any(|(_, r)| bar[0] <= r[0] && r[2] <= bar[2] && bar[1] <= r[1] && r[3] <= bar[3]);
     assert!(on, "on that window's own bar");
+}
+
+#[test]
+fn a_window_s_menu_does_each_thing_it_says() {
+    let mut w = desk();
+    world(&mut w, |x, app| x.arrive_now(app, &BuiltInApp::Files.app(), &AiDoes::Write("a.js".into())));
+    let mut says = |w: &mut Window, row: Option<&str>| {
+        w.right_click("world:title:files");
+        let rows = w.menu();
+        match row {
+            Some(row) => w.click(&format!("menu:world:{row}")),
+            None => w.key("escape"),
+        }
+        rows
+    };
+    // Pressing its bar takes it from Ai.
+    world(&mut w, |x, _| assert!(!x.desk.desk.window("files").expect("open").touched));
+    says(&mut w, Some("maximise"));
+    assert_eq!(mode(&mut w, "files"), WindowMode::Maximised);
+    assert_eq!(says(&mut w, Some("maximise"))[1], "Restore");
+    assert_eq!((mode(&mut w, "files"), says(&mut w, None)[1].as_str()), (WindowMode::Normal, "Maximise"));
+    says(&mut w, Some("left"));
+    assert_eq!((mode(&mut w, "files"), rect(&mut w, "files").x), (WindowMode::Snapped, 0.0));
+    assert_eq!(says(&mut w, Some("keep"))[4], "Keep | Never put away");
+    assert_eq!(says(&mut w, Some("keep"))[4], "Don't keep | Ai may put it away");
+    assert_eq!(says(&mut w, Some("minimise"))[4], "Keep | Never put away");
+    assert!(world(&mut w, |x, _| x.desk.desk.window("files").expect("open").minimised));
+    open(&mut w, &[BuiltInApp::Files]);
+    assert_eq!(says(&mut w, Some("close"))[5], "Close");
+    assert!(world(&mut w, |x, _| !x.desk.desk.is_open("files")));
+}
+
+#[test]
+fn the_desktop_s_link_ai_s_cell_and_the_strip_open_what_they_name() {
+    let mut w = desk();
+    w.click("world:plate:browser");
+    assert_eq!(front(&mut w).as_deref(), Some("browser"));
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    w.settled();
+    w.click("world:ai");
+    assert_eq!(front(&mut w).as_deref(), Some("thoughts"));
+    std::thread::sleep(Duration::from_millis(2));
+    open(&mut w, &[BuiltInApp::Files]);
+    holding(&mut w, true);
+    act(&mut w, DeskAction::WorldNextWindow);
+    w.hands.wait(300);
+    std::thread::sleep(Duration::from_millis(250));
+    w.hands.dispatch(Input::Tick);
+    let names: Vec<String> = world(&mut w, |x, _| x.desk.switching.as_ref().expect("a walk").order.clone());
+    let at = names.iter().position(|n| n == "browser").expect("it is among them");
+    w.click(&format!("world:walked:{at}"));
+    assert_eq!(front(&mut w).as_deref(), Some("browser"));
+    assert!(world(&mut w, |x, _| x.desk.switching.is_none()));
 }

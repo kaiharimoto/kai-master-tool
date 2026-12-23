@@ -46,11 +46,18 @@ error, and look-behind and named groups are read.
 - The caret after the last letter of a one-line field was moved a pixel in `neue-kit`, for every page, to where Compose has it.
 - `WorldScriptsFixtureTest` writes `fixtures/world/scripts.json` with `NEUE_PARITY_WRITE=1`.
 
+- Small mistakes were planted over every file of the slice (`tools/mistakes`' instrumenter, over `neue-pages/src/world`,
+  `neue-pages/src/pages/world` and `neue-script/src`), then counted twice. The second count caught 4,169 of 5,484 in the pages
+  and 554 of 762 in the scripts. The tests written after it are not in those numbers. What is left is mostly a default that is
+  written over at once, a pixel of padding, a word of a tip, a frame more or fewer, or a line only Windows runs.
+
 ## For the lead
 
 - **CI must learn `LIBCLANG_PATH`** in `.github/workflows/rust-android.yml`, the step "Lint the Android code as Android builds
   it": `export LIBCLANG_PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/musl/lib"`. The APK's own build sets it
   itself (`apk/build.gradle.kts`).
+- `world-layout`, an older lane, differs at "a web 4" under `tools/rewrite/ulp.sh`: its places part by up to 0.02. The lane
+  is right on this machine and may not be on another's maths.
 
 ## Kotlin's faults found, kept as they are but where it says so
 
