@@ -10,13 +10,15 @@ pub struct Field {
     text: String,
     /// Where the caret stands, as a byte offset into the text, always between two of its letters.
     caret: usize,
+    /// Whether all of it is marked (Ctrl A), so that what is typed next stands in its place.
+    marked: bool,
 }
 
 impl Field {
     /// A field that says `text`, its caret after it.
     pub fn new(text: impl Into<String>) -> Self {
         let text = text.into();
-        Field { caret: text.len(), text }
+        Field { caret: text.len(), text, marked: false }
     }
 
     /// What it says.
@@ -34,6 +36,7 @@ impl Field {
         if words.is_empty() || words.chars().any(char::is_control) {
             return false;
         }
+        self.unmark(true);
         self.text.insert_str(self.caret, words);
         self.caret += words.len();
         true
@@ -45,8 +48,34 @@ impl Field {
         self.caret += 1;
     }
 
+    /// All of it marked (Ctrl A).
+    pub fn mark(&mut self) {
+        self.marked = !self.text.is_empty();
+    }
+
+    /// The part that is marked, for its underline.
+    pub fn marking(&self) -> Option<(usize, usize)> {
+        self.marked.then_some((0, self.text.len()))
+    }
+
+    /// The mark let go, and what was marked taken away when `away`. Whether anything was.
+    fn unmark(&mut self, away: bool) -> bool {
+        let taken = std::mem::take(&mut self.marked) && away;
+        if taken {
+            self.text.clear();
+            self.caret = 0;
+        }
+        taken
+    }
+
     /// One of the editing keys. Whether it was one of them.
     pub fn key(&mut self, key: &str) -> bool {
+        if !matches!(key, "backspace" | "delete" | "left" | "right" | "home" | "end") {
+            return false;
+        }
+        if self.unmark(matches!(key, "backspace" | "delete")) {
+            return true;
+        }
         let before = self.text[..self.caret].char_indices().next_back().map(|(at, _)| at);
         let after = self.text[self.caret..].chars().next().map(|c| self.caret + c.len_utf8());
         match key {
@@ -64,8 +93,7 @@ impl Field {
             "left" => self.caret = before.unwrap_or(0),
             "right" => self.caret = after.unwrap_or(self.text.len()),
             "home" => self.caret = 0,
-            "end" => self.caret = self.text.len(),
-            _ => return false,
+            _ => self.caret = self.text.len(),
         }
         true
     }
@@ -76,7 +104,7 @@ impl Field {
         if self.text.is_empty() {
             line.push(kit.words_line(placeholder, true, skia_safe::textlayout::TextAlign::Left));
         }
-        line.push(kit.typed(&self.text, Some(self.caret), None).outside(vec![
+        line.push(kit.typed(&self.text, Some(self.caret), self.marking()).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Editable(self.text.clone()),
             Modifier::Silent,
@@ -101,6 +129,15 @@ mod tests {
         assert!(field.key("left") && field.key("left") && field.typed("x"));
         assert_eq!(field.text(), "arxds");
         assert!(!field.key("enter"), "not an editing key");
+        // All of it marked is typed over, or taken away; an arrow lets go of the mark.
+        field.mark();
+        assert!(field.marking() == Some((0, 5)) && field.typed("new") && field.marking().is_none());
+        assert_eq!((field.text(), field.caret()), ("new", 3));
+        field.mark();
+        assert!(field.key("left") && field.key("backspace"));
+        assert_eq!(field.text(), "nw");
+        field.mark();
+        assert!(field.key("delete") && field.text().is_empty());
         // At its ends the keys do nothing more, and are still the field's.
         let mut empty = Field::default();
         assert!(["backspace", "delete", "left", "right"].iter().all(|key| empty.key(key)));

@@ -103,6 +103,15 @@ impl BuilderState {
         self.dirty = true;
     }
 
+    /// The deck called `name`. It is a change to be saved, though not one Undo takes back: Kotlin's `rename` marks nothing,
+    /// so a name alone was never kept (`docs/usability/first-deck.md`).
+    pub fn rename(&mut self, name: &str) {
+        if self.name != name {
+            self.name = name.to_string();
+            self.dirty = true;
+        }
+    }
+
     /// `showToast`: `words` in a passing note.
     pub fn say(&mut self, words: impl Into<String>) {
         self.told += 1;

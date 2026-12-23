@@ -58,7 +58,7 @@ impl Dialog for Help {
 
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
         let form = app.builder.form;
-        let touch = form.touch();
+        let (touch, narrow) = (form.touch(), form == Form::Phone { tall: true });
         let mut tables = Vec::new();
         if touch {
             tables.push(card_gestures(kit, form));
@@ -78,14 +78,14 @@ impl Dialog for Help {
             }};
         }
         let (targets, lines) = table!(present_input, PresentTarget);
-        tables.push(gestures(kit, "Present: making and showing slides", &targets, &lines, true));
+        tables.push(gestures(kit, narrow, "Present: making and showing slides", &targets, &lines, true));
         let (targets, lines) = table!(duel_input, DuelTarget);
-        tables.push(gestures(kit, "Duel: the table", &targets, &lines, true));
+        tables.push(gestures(kit, narrow, "Duel: the table", &targets, &lines, true));
         let (targets, lines) = table!(shootout_input, ShootoutTarget);
-        tables.push(gestures(kit, "Shootout: judging hands", &targets, &lines, false));
+        tables.push(gestures(kit, narrow, "Shootout: judging hands", &targets, &lines, false));
         let (targets, lines) = table!(mapper_input, MapperTarget);
-        tables.push(gestures(kit, "Gameplay Mapper: the board library", &targets, &lines, false));
-        tables.push(command_mode(kit));
+        tables.push(gestures(kit, narrow, "Gameplay Mapper: the board library", &targets, &lines, false));
+        tables.push(command_mode(kit, narrow));
         if !touch {
             tables.push(card_gestures(kit, form));
             tables.push(kit.words(
@@ -126,8 +126,13 @@ fn two_lines(kit: &Kit, words: &str) -> Node {
     kit.nu_text(words, Role::Text, kit.colors.ink, Some(2), TextAlign::Left)
 }
 
-/// Columns side by side, sharing the width.
-fn beside(kit: &Kit, columns: Vec<Vec<Node>>, between: f32) -> Node {
+/// Columns side by side, sharing the width; on a phone (`narrow`) one under another, where a share of the width held a
+/// letter or two of what a gesture does.
+fn beside(kit: &Kit, narrow: bool, columns: Vec<Vec<Node>>, between: f32) -> Node {
+    if narrow {
+        let columns = columns.into_iter().map(|column| Node::column(kit.px(between), Bias::START, column));
+        return Node::column(kit.px(APART), Bias::START, columns.collect()).with(Modifier::FillMaxWidth);
+    }
     let columns = columns
         .into_iter()
         .map(|column| Node::column(kit.px(between), Bias::START, column).weighted(1.0, true))
@@ -137,6 +142,7 @@ fn beside(kit: &Kit, columns: Vec<Vec<Node>>, between: f32) -> Node {
 
 /// The keyboard, from its own table: every scope, two columns of them (`KeyTable`).
 fn shortcuts(kit: &Kit) -> Node {
+    let narrow = false;
     let scopes = DeskScope::ENTRIES;
     let columns = scopes
         .chunks(scopes.len().div_ceil(2))
@@ -162,12 +168,12 @@ fn shortcuts(kit: &Kit) -> Node {
                 .collect()
         })
         .collect();
-    beside(kit, columns, 24.0)
+    beside(kit, narrow, columns, 24.0)
 }
 
 /// A page's gestures, from its own table: three things it can be done to a column (`DuelGestureTable` and its three
 /// likes). `every` heads a thing with nothing to do to it too, as Kotlin's two older tables do.
-fn gestures(kit: &Kit, title: &str, targets: &[(&str, &str)], lines: &[Line], every: bool) -> Node {
+fn gestures(kit: &Kit, narrow: bool, title: &str, targets: &[(&str, &str)], lines: &[Line], every: bool) -> Node {
     let columns = targets
         .chunks(3)
         .map(|targets| {
@@ -182,12 +188,13 @@ fn gestures(kit: &Kit, title: &str, targets: &[(&str, &str)], lines: &[Line], ev
             column
         })
         .collect();
-    Node::column(0, Bias::START, vec![heading(kit, title, 0.0, 8.0), beside(kit, columns, 0.0)])
+    Node::column(0, Bias::START, vec![heading(kit, title, 0.0, 8.0), beside(kit, narrow, columns, 0.0)])
 }
 
 /// A card's two places side by side, from the finger's table or the mouse's (`GestureTable`), and on a touch screen the
 /// window's own.
 fn card_gestures(kit: &Kit, form: Form) -> Node {
+    let narrow = form == Form::Phone { tall: true };
     let column = |title: &str, rows: Vec<(&str, &str)>| -> Vec<Node> {
         std::iter::once(heading(kit, title, 0.0, 8.0))
             .chain(rows.into_iter().map(|(words, does)| line(kit, words, does)))
@@ -212,11 +219,11 @@ fn card_gestures(kit: &Kit, form: Form) -> Node {
         let rows = desk_touch::WINDOW.iter().map(|w| (w.description, w.gesture.label())).collect();
         columns.push(column("Anywhere", rows));
     }
-    beside(kit, columns, 0.0)
+    beside(kit, narrow, columns, 0.0)
 }
 
 /// Command mode: the duel played by typing and by voice (`CommandModeTable`).
-fn command_mode(kit: &Kit) -> Node {
+fn command_mode(kit: &Kit, narrow: bool) -> Node {
     let rows = |title: &str, rows: &[Said], coordinates: bool| -> Vec<Node> {
         let inset = kit.px(5.0);
         std::iter::once(heading(kit, title, 12.0, 4.0))
@@ -250,7 +257,7 @@ fn command_mode(kit: &Kit) -> Node {
         vec![
             heading(kit, "Duel: command mode", 0.0, 8.0),
             kit.words(said, false, true),
-            beside(kit, vec![first, second], 0.0),
+            beside(kit, narrow, vec![first, second], 0.0),
         ],
     )
 }

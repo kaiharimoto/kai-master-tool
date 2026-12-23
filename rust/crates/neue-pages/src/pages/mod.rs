@@ -21,7 +21,7 @@ use unported::Unported;
 /// Every page, in the index's order.
 pub fn all() -> Vec<Box<dyn Page>> {
     vec![
-        Box::new(builder::Builder),
+        Box::new(builder::Builder::default()),
         //
         Box::new(decks::Decks),
         //

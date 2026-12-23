@@ -48,6 +48,7 @@ pub mod covers;
 pub mod crop_marks;
 pub mod cursor;
 pub mod deck_files;
+pub mod deck_list;
 mod decklist_pdf;
 pub mod decode;
 pub mod desk;

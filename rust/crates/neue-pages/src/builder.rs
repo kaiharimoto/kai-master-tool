@@ -34,6 +34,7 @@ use neue_core::stored::generated::NeuePreferences;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use crate::carry::Carry;
@@ -305,6 +306,8 @@ pub struct BuilderState {
     pub pointed: Option<String>,
     /// The pool's search field has the keyboard.
     pub search_focused: bool,
+    /// Whether all of the search is marked (Ctrl A), so that what is typed next stands in its place.
+    pub search_marked: bool,
     /// The keyboard's place in the pool's results (`NeueState.poolCursor`).
     pub pool_cursor: usize,
     /// How far down the pool's results are scrolled (`rememberLazyGridState`).
@@ -370,6 +373,7 @@ impl BuilderState {
             hovered: None,
             pointed: None,
             search_focused: false,
+            search_marked: false,
             pool_cursor: 0,
             pool_scroll: PoolScroll::default(),
             carry: None,
@@ -390,11 +394,19 @@ impl BuilderState {
         self.frame.borrow().clone()
     }
 
+    /// Another search: what was marked of the last is not, and the keyboard's cursor is back on the first result.
+    pub fn search_for(&mut self, query: String) {
+        self.query = query;
+        self.search_marked = false;
+        self.pool_cursor = 0;
+    }
+
     /// The search lets go of the keys (`clearFocus`), and an upright phone's dock comes down from the whole screen, never
     /// below Split (`PoolDock.afterTyping`).
     pub fn let_go_of_search(&mut self) {
         if self.search_focused {
             self.search_focused = false;
+            self.search_marked = false;
             self.composing = None;
             self.prefs.dock = phone::after_typing(self.prefs.dock);
         }
@@ -463,6 +475,12 @@ impl BuilderState {
         (stops, issues.len() - stops)
     }
 
+    /// How many cards the Main Deck still needs, while that is all that is wrong with the deck.
+    pub fn short_by(&self) -> Option<usize> {
+        let least = DeckSection::Main.min_size();
+        (self.failing().0 == 1 && self.deck.main.len() < least).then(|| least - self.deck.main.len())
+    }
+
     /// The deck's Genesys points, while Genesys is played.
     pub fn points(&self) -> Option<i32> {
         self.rules().points(&self.deck, |id: CardId| self.cards.by_id(id)).map(|result| result.points)
@@ -472,6 +490,9 @@ impl BuilderState {
     /// (`Standing`, compact).
     pub fn standing(&self) -> (String, Option<String>) {
         let (rules, points) = (self.rules(), self.points());
+        if let Some(short) = self.short_by() {
+            return (format!("Needs {short} more"), rules.tag(points).map(|tag| format!("\u{b7} {tag}")));
+        }
         let words = match self.failing() {
             (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
             (1, _) => "1 issue".to_string(),
@@ -1140,7 +1161,8 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
                         Bias::CENTER,
                         vec![
                             kit.toggle(state.prefs.search_effects, "Text", true),
-                            kit.toggle(state.prefs.pool_to_side, "Side", true),
+                            kit.toggle(state.prefs.pool_to_side, "Side", true)
+                                .pressing(Press::new(TO_SIDE).caption("Add to the Side Deck")),
                         ],
                     ),
                 ],
@@ -1157,12 +1179,18 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
     let px = |dp: f32| kit.px(dp);
     let gap = px(8.0);
     let quiet_toggle = ActionStyle { opens: true, toggled: Some(false), ..ActionStyle::default() };
+    let desk = !state.form.touch();
     let words = || {
         flow(
             gap,
             width,
             vec![
-                kit.keys("/"),
+                // The key that comes here; once here and typing, the way to begin again.
+                if (!desk || state.search_focused) && !state.query.is_empty() {
+                    kit.action("Clear", ActionStyle::default()).pressing(Press::new(CLEAR))
+                } else {
+                    kit.keys("/")
+                },
                 kit.action("Filters", quiet_toggle),
                 kit.action("Advanced", ActionStyle { opens: true, ..ActionStyle::default() }),
                 kit.action("Hide", ActionStyle::default()),
@@ -1170,7 +1198,15 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
         )
     };
     // Named so a finger's tap gives it the keys; an input method's composing span is drawn underlined.
-    let field = kit.field_composing(&state.query, placeholder, state.composing).named(SEARCH);
+    let field = if desk {
+        let caret = state.search_focused.then_some(state.query.len());
+        let marked = state.search_marked.then_some((0, state.query.len()));
+        kit.field_typed(&state.query, None, placeholder, caret, marked).pressing(Press::field(SEARCH)).named(SEARCH)
+    } else {
+        // With the keys it shows its caret: the deck and the tabs give way as it takes them, and nothing else says why.
+        let caret = state.search_focused.then_some(state.query.len());
+        kit.field_typed(&state.query, None, placeholder, caret, state.composing).named(SEARCH)
+    };
     // The words are measured first, as `SearchLine` measures them before it gives the field its room.
     let words_width = measure(&words(), Constraints::up_to(width, INFINITY)).bounds.width;
     let room = width - words_width - gap;
@@ -1576,10 +1612,42 @@ fn section_pane(
             grid = grid.with(Modifier::Draw(painter));
         }
     }
+    if ids.is_empty() {
+        let (name, how) = empty_words(state, section.section);
+        let words = vec![kit.label(name, false), kit.words(how, false, true)];
+        // A phone's extra and side decks are a small card tall: one line.
+        let words = if state.form.phone() && section.section != DeckSection::Main {
+            Node::row(kit.px(8.0), Bias::CENTER, words)
+        } else {
+            Node::column(kit.px(4.0), Bias::CENTER, words)
+        };
+        grid = Node::stack((Bias::CENTER, Bias::CENTER), vec![grid, words]);
+    }
     Node::stack((Bias::CENTER, Bias::START), vec![grid])
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Padding(0, kit.px(pad_top(section.section)), 0, kit.px(air())))
         .named(format!("{PANE}{word}"))
+}
+
+/// An empty section's name, and how a card gets there. Kotlin's (`emptySection`) names none of the three, and says the same
+/// words of two (`docs/usability/first-deck.md`). With cards in it a section is known on sight, and says nothing.
+fn empty_words(state: &BuilderState, section: DeckSection) -> (&'static str, &'static str) {
+    let touch = state.form.touch();
+    let to_side = state.prefs.pool_to_side;
+    let quick = if touch {
+        "Double-tap a card to add it, or drag it here"
+    } else {
+        "Double-click a card to add it, or drag it here"
+    };
+    let other = "Drag a card here";
+    match section {
+        DeckSection::Main => ("Main Deck", if to_side { other } else { quick }),
+        DeckSection::Extra if touch => ("Extra Deck", "Its monsters come here by themselves"),
+        DeckSection::Extra => ("Extra Deck", "Fusion, Synchro, Xyz and Link monsters come here by themselves"),
+        DeckSection::Side if to_side => ("Side Deck", quick),
+        DeckSection::Side if touch => ("Side Deck", "Turn on Side, then double-tap a card"),
+        DeckSection::Side => ("Side Deck", "Shift and right-click a card, or drag it here"),
+    }
 }
 
 /// What a pointer can be over on the page, by the names its boxes are given: a card, by `card:pool:<row>` or
@@ -1588,6 +1656,12 @@ pub const TARGET: &str = "card:";
 
 /// The pool's search field (`field:search`): a finger's tap gives it the keys.
 pub const SEARCH: &str = "field:search";
+
+/// The pool's switch that sends its quick add to the Side Deck.
+pub const TO_SIDE: &str = "pool:to-side";
+
+/// The word that empties the search.
+pub const CLEAR: &str = "search:clear";
 
 /// An upright phone's dock's stops (`dock:PEEK`, `dock:HALF`, `dock:FULL`): a finger's tap moves the dock there.
 pub const DOCK: &str = "dock:";

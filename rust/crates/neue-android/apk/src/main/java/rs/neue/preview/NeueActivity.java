@@ -1,6 +1,8 @@
 package rs.neue.preview;
 
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -85,6 +87,9 @@ public final class NeueActivity extends GameActivity {
     static final int TILT = 9;
     static final int SCREEN = 10;
     static final int BROWSE = 11;
+    static final int COPY = 12;
+    static final int PASTE_DECK = 13;
+    static final int PASTE_WORDS = 14;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -426,6 +431,13 @@ public final class NeueActivity extends GameActivity {
                     case BROWSE:
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(first)));
                         break;
+                    case COPY:
+                        copy(first, second);
+                        break;
+                    case PASTE_DECK:
+                    case PASTE_WORDS:
+                        Rust.answered(what, DONE, "", copied());
+                        break;
                     default:
                         Log.w(ASK, "no ask " + what);
                 }
@@ -488,6 +500,21 @@ public final class NeueActivity extends GameActivity {
         } catch (Exception e) {
             Rust.answered(CREATE_DOCUMENT, FAILED, "", e.toString());
         }
+    }
+
+    /** Words put on the clipboard ({@code Platform.copy}); {@code said} is the app's note of it. */
+    private void copy(String text, String said) {
+        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        clipboard.setPrimaryClip(ClipData.newPlainText("Neue", text));
+        Rust.answered(COPY, DONE, said, text.length() + " characters");
+    }
+
+    /** The words on the clipboard, read only when a person asks for them; none when it holds none. */
+    private String copied() {
+        ClipData held = getSystemService(ClipboardManager.class).getPrimaryClip();
+        if (held == null || held.getItemCount() == 0) return "";
+        CharSequence words = held.getItemAt(0).coerceToText(this);
+        return words == null ? "" : words.toString();
     }
 
     /** Words to the share sheet ({@code Platform.shareText}). */

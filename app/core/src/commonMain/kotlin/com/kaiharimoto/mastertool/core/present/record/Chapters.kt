@@ -18,9 +18,18 @@ object Chapters {
     /** The chapters of a take over [p], or empty when YouTube would not take them. */
     fun of(p: Presentation, events: List<TakeEvent>, durationMs: Long): List<Chapter> {
         val marks = events.filter { it.kind == TakeEvent.MARK && it.text.isNotBlank() }.map { it.at to it.text.trim() }
+        // An authored profile already has chapters. Honour them when entering halfway,
+        // and avoid making the next card into a chapter after a manual marker.
+        val sections = if (p.profile == null) emptyList() else p.slides.indices.filter {
+            !p.slides[it].hidden && !p.slides[it].section.isNullOrBlank()
+        }
+        var lastSection: Int? = null
         val starts = TakeTimeline.slides(events).mapNotNull { (at, i) ->
             val s = p.slides.getOrNull(i) ?: return@mapNotNull null
-            val title = (s.section ?: s.title).trim().ifBlank { null }
+            val section = sections.lastOrNull { it <= i }
+            if (section != null && lastSection == section) return@mapNotNull null
+            lastSection = section
+            val title = (section?.let { p.slides[it].section } ?: s.section ?: s.title).trim().ifBlank { null }
                 ?: if (s.layout == SlideLayouts.END_CARD) "Outro" else null
             title?.let { at to it }
         }

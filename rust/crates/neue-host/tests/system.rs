@@ -19,6 +19,7 @@ use neue_profile::DataRoot;
 struct Asked {
     said: Vec<String>,
     clipboard: Option<Result<Option<Pasted>, String>>,
+    words: Option<Result<Option<String>, String>>,
     refuses: bool,
     shown: usize,
 }
@@ -36,6 +37,9 @@ impl System for Toy {
         let mut asked = self.0.borrow_mut();
         asked.said.push(format!("copy {words}"));
         if asked.refuses { Err("it is held".into()) } else { Ok(()) }
+    }
+    fn words(&mut self) -> Result<Option<String>, String> {
+        self.0.borrow_mut().words.take().unwrap_or(Ok(None))
     }
     fn paste(&mut self) -> Result<Option<Pasted>, String> {
         self.0.borrow_mut().clipboard.take().unwrap_or(Ok(None))
@@ -140,6 +144,24 @@ fn words_are_copied_and_said_to_be_only_once_they_are() {
     asked.borrow_mut().refuses = true;
     ask(&mut host, Ask::Copy { text: "b".into(), said: "Decklist copied as text".into() });
     assert!(says(&mut host, "That could not be copied: it is held") && !says(&mut host, "Decklist copied"));
+}
+
+#[test]
+fn a_deck_copied_elsewhere_is_the_builders_and_anything_else_is_said_to_be_none() {
+    let (mut host, asked) = scene();
+    let cards = host.app.builder.deck.total_cards();
+    for (held, said) in [
+        (None, "What you copied is not a deck."),
+        (Some(Ok(Some("see you on friday".to_string()))), "What you copied is not a deck."),
+        (Some(Err("it is held".to_string())), "The clipboard could not be read: it is held"),
+    ] {
+        asked.borrow_mut().words = held;
+        ask(&mut host, Ask::PasteDeck);
+        assert!(says(&mut host, said) && host.app.builder.deck.total_cards() == cards, "{said}");
+    }
+    asked.borrow_mut().words = Some(Ok(Some("#main\n900000001\n".into())));
+    ask(&mut host, Ask::PasteDeck);
+    assert!(says(&mut host, "Imported 1 cards.") && host.app.builder.deck.total_cards() == 1);
 }
 
 #[test]

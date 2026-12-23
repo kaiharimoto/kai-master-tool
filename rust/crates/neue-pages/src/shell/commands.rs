@@ -209,15 +209,18 @@ fn orientation(state: &BuilderState) -> ScreenOrientation {
 pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     let state = &app.builder;
     let own = page.more(app, at);
-    let go = |key: &str, label: &str, hint: &str, page: PageId| {
-        Row::new(key, label, move |app: &mut App| app.go(page, None)).hint(hint)
+    let go = |key: &str, label: &str, page: PageId| {
+        Row::new(key, label, move |app: &mut App| app.go(page, None)).hint(page.does())
     };
     let act = |key: &str, label: &str, action: DeskAction| Row::new(key, label, move |app: &mut App| app.run(action));
     let now = orientation(state);
     let mut rows = own.first;
-    rows.push(act("search", "Search cards and commands", DeskAction::Palette).hint("Search").apart(own.apart));
+    // What a deck begins and ends with, before the pages and the tools (`docs/usability/first-deck.md`).
+    rows.push(act("new", "New deck", DeskAction::NewDeck).apart(true));
+    rows.extend(menus::files(app, at));
+    rows.push(act("search", "Search cards and commands", DeskAction::Palette).hint("Search").apart(true));
     if page.id() != PageId::Duel {
-        // What a phone is most taken out for, and the Duel page is no tab of its own.
+        // What a phone is most taken out for, from any page.
         let deal = |app: &mut App| app.go(PageId::Duel, Some(crate::pages::duel::ASK_TEST.into()));
         rows.push(Row::new("hand", "Test hand", deal).hint("Draw five from this deck"));
     }
@@ -226,17 +229,15 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
             .hint("Life points, timer and cards"),
     );
     rows.push(act("studio", "Advanced search", DeskAction::AdvancedSearch));
-    rows.push(go("present", "Present", "Deck profiles as slides", PageId::Present));
-    rows.push(go("duel", "Duel", "The duel simulator", PageId::Duel));
-    rows.push(go("world", "Ai World", "Ai's own computer, watched", PageId::World));
-    rows.push(go("shootout", "Shootout", "Hands judged, cards rated", PageId::Shootout));
-    rows.push(go("mapper", "Gameplay Mapper", "The end boards a deck can make", PageId::Mapper));
+    rows.push(go("present", "Present", PageId::Present));
+    rows.push(go("duel", "Duel", PageId::Duel));
+    rows.push(go("world", "Ai World", PageId::World));
+    rows.push(go("shootout", "Shootout", PageId::Shootout));
+    rows.push(go("mapper", "Gameplay Mapper", PageId::Mapper));
     rows.extend(own.then);
     rows.push(menus::save(app));
     rows.push(menus::auto_save(app));
-    rows.push(act("new", "New deck", DeskAction::NewDeck));
     rows.extend(own.last);
-    rows.extend(menus::files(app, at));
     rows.push(
         Row::new("rotate", format!("Rotate: {}", now.next().label()), |app: &mut App| app.asked.push(Ask::Rotate))
             .hint(format!("Now {}", now.label()))

@@ -28,11 +28,14 @@ use neue_host::fullscreen::FullScreen;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::builder::Form;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
+use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, offline, start, updates};
 use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
@@ -85,10 +88,38 @@ struct App {
     modifiers: ModifiersState,
     /// Whether every input is said on the terminal.
     trace: bool,
+    /// The app as a phone has it, in a window this large in dp, the mouse its one finger (`NEUE_PREVIEW_PHONE=390x844`): for
+    /// walking the phone's pages where there is no phone.
+    phone: Option<Phone>,
     /// What the window was told of immersive mode.
     full: FullScreen,
     /// When where the window stands is next kept, once it has stood still a moment.
     stands_at: Option<Instant>,
+}
+
+/// A phone in a window: how large it opens, whether the finger is down, and where it is.
+struct Phone {
+    size: (u32, u32),
+    down: bool,
+    at: (f32, f32),
+    began: Instant,
+}
+
+impl Phone {
+    /// The phone `NEUE_PREVIEW_PHONE` asks for, as `390x844`.
+    fn asked() -> Option<Self> {
+        let asked = std::env::var("NEUE_PREVIEW_PHONE").ok()?;
+        let (width, height) = asked.split_once('x')?;
+        let size = (width.parse().ok()?, height.parse().ok()?);
+        Some(Phone { size, down: false, at: (0.0, 0.0), began: Instant::now() })
+    }
+
+    /// What the finger does by a move of the mouse, or by its first button.
+    fn finger(&mut self, phase: FingerPhase) -> Input<'static> {
+        self.down = matches!(phase, FingerPhase::Down | FingerPhase::Moved);
+        let time = i64::try_from(self.began.elapsed().as_millis()).unwrap_or(i64::MAX);
+        Input::Finger(Finger { id: 0, phase, x: self.at.0, y: self.at.1, time })
+    }
 }
 
 /// How large `shown`'s window is, in pixels.
@@ -102,6 +133,14 @@ impl App {
     fn measure(&mut self) -> bool {
         let Some(shown) = &self.shown else { return false };
         let size = shown.window.inner_size();
+        if self.phone.is_some() {
+            let scale = shown.window.scale_factor() as f32;
+            let form = Form::of(size.width as f32 / scale, size.height as f32 / scale, true);
+            if form != self.host.app.builder.form {
+                self.host.app.builder.form = form;
+                self.host.invalidate();
+            }
+        }
         self.host.set_window(size.width, size.height, shown.window.scale_factor() as f32);
         true
     }
@@ -233,7 +272,10 @@ impl App {
             return;
         }
         let window = Window::default_attributes().with_title(TITLE);
-        let window = place::placed(window, self.host.app.settings().window.as_ref());
+        let window = match &self.phone {
+            Some(phone) => window.with_inner_size(LogicalSize::new(phone.size.0, phone.size.1)),
+            None => place::placed(window, self.host.app.settings().window.as_ref()),
+        };
         self.shown = Shown::open(event_loop, window);
         if self.shown.is_none() {
             event_loop.exit();
@@ -242,11 +284,11 @@ impl App {
         self.wear_triangle(event_loop);
     }
 
-    /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
-    /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar, and not the
-    /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
-    /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
+    /// The app is closing, by its window, the menu's Quit or the system: it writes its settings, and the deck when Auto save
+    /// still owes it. Kotlin's desktop (`Main.kt:428-434`, `NeueEffects.kt:178-186`) loses a change made within Auto save's
+    /// second and a half of the close, a deck's new name among them (`docs/usability/first-deck.md`).
     fn closing(&mut self) {
+        neue_pages::library::keep_before_another(&mut self.host.app);
         self.host.keep_settings();
     }
 
@@ -267,6 +309,26 @@ impl App {
                 self.modifiers = m;
                 let ctrl = m.control_key() || m.super_key();
                 self.dispatch(Input::Holding(Holding { ctrl, shift: m.shift_key(), alt: m.alt_key() }));
+            }
+            WindowEvent::CursorMoved { position, .. } if self.phone.is_some() => {
+                if let Some(phone) = &mut self.phone {
+                    phone.at = (position.x as f32, position.y as f32);
+                    if phone.down {
+                        let moved = phone.finger(FingerPhase::Moved);
+                        self.dispatch(moved);
+                    }
+                }
+            }
+            // A phone has no wheel and no second button.
+            WindowEvent::MouseWheel { .. } | WindowEvent::CursorLeft { .. } if self.phone.is_some() => {}
+            WindowEvent::MouseInput { state, button, .. } if self.phone.is_some() => {
+                if let (Some(phone), MouseButton::Left) = (&mut self.phone, button) {
+                    let input = phone.finger(match state {
+                        ElementState::Pressed => FingerPhase::Down,
+                        ElementState::Released => FingerPhase::Up,
+                    });
+                    self.dispatch(input);
+                }
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.dispatch(Input::Moved(position.x as f32, position.y as f32));
@@ -421,6 +483,9 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         let _ = answers.send_event(AppEvent::Answered(answer));
     })));
     host.app.version = VERSION.to_string();
+    let phone = Phone::asked();
+    // The words and the steps a phone has.
+    host.app.android = phone.is_some();
     host.app.zone = zone::ahead;
     host.app.device = system::device_name();
     let waking = std::sync::Mutex::new(proxy.clone());
@@ -442,6 +507,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         host,
         modifiers: ModifiersState::empty(),
         trace: std::env::var_os("NEUE_PREVIEW_TRACE").is_some(),
+        phone,
         full: FullScreen::default(),
         stands_at: None,
     })

@@ -130,6 +130,14 @@ impl System for Desk {
         self.clipboard()?.set_text(words).map_err(|why| why.to_string())
     }
 
+    fn words(&mut self) -> Result<Option<String>, String> {
+        match self.clipboard()?.get_text() {
+            Ok(words) => Ok(Some(words)),
+            Err(arboard::Error::ContentNotAvailable) => Ok(None),
+            Err(why) => Err(why.to_string()),
+        }
+    }
+
     fn paste(&mut self) -> Result<Option<Pasted>, String> {
         use arboard::Error::ContentNotAvailable;
         let clipboard = self.clipboard()?;

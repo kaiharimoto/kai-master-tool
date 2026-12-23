@@ -121,6 +121,9 @@ pub trait System {
     /// Words put on the clipboard, or why they could not be.
     fn copy(&mut self, words: &str) -> Result<(), String>;
 
+    /// The words on the clipboard, none when there are none, or why it could not be looked at.
+    fn words(&mut self) -> Result<Option<String>, String>;
+
     /// The picture on the clipboard, none when there is none, or why it could not be looked at.
     fn paste(&mut self) -> Result<Option<Pasted>, String>;
 
@@ -167,6 +170,8 @@ impl Host {
                 }
                 Ask::Copy { .. } => self.app.missing("Copying a deck"),
                 Ask::PastePicture => self.app.missing("Pasting a picture"),
+                Ask::PasteDeck => self.app.missing("Pasting a deck"),
+                Ask::PasteWords => self.app.missing("Pasting words"),
                 Ask::DataFolder => self.app.missing("Opening the data folder"),
                 Ask::Browse(url) => self.app.note(url),
                 _ => self.app.missing("Reading a deck's code"),
@@ -215,6 +220,22 @@ impl Host {
                 Ok(()) if said.is_empty() => {}
                 Ok(()) => self.app.note(said),
                 Err(why) => self.app.note(format!("That could not be copied: {why}")),
+            },
+            Ask::PasteWords => match system.words() {
+                Ok(words) => {
+                    let words = words.unwrap_or_default();
+                    if let Some(line) = words.lines().map(neue_core::kotlin::trim).find(|line| !line.is_empty()) {
+                        self.dispatch(neue_pages::desk::Input::Typed(line));
+                    }
+                }
+                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
+            },
+            Ask::PasteDeck => match system.words() {
+                Ok(words) => {
+                    imports::pasted(&mut self.app, &words.unwrap_or_default());
+                    self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+                }
+                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
             Ask::PastePicture => match system.paste() {
                 Ok(Some(pasted)) => match pasted.file() {

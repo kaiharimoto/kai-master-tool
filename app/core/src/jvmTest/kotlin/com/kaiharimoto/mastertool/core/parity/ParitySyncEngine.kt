@@ -151,7 +151,7 @@ internal object ParitySyncEngine {
             )
         }
 
-        private fun report(r: SyncReport) = listOf(r.sent, r.received, r.merged, r.conflicts, r.copies, r.at, r.devices, r.recoveries, r.guidePeers.map { listOf(it.key, it.value) }, r.nothing)
+        private fun report(r: SyncReport) = listOf(r.sent, r.received, r.merged, r.conflicts, r.copies, r.at, r.devices, r.recoveries, r.guidePeers.map { listOf(it.key, it.value) }, r.presentationPeers.map { listOf(it.key, it.value.toList()) }, r.peerNames.map { listOf(it.key, it.value) }, r.nothing)
     }
 
     /** What the person calls each device; the last has no name. */
@@ -187,6 +187,14 @@ internal object ParitySyncEngine {
         val prefs = "{\"foil\":\"holo\",\"theme\":\"PAPER\"}"
         fun ask(name: String, vararg steps: List<Step>) = script(a, name, steps.toList().flatten())
         ask("two devices meet, an edit and a deletion travel", shared("decks/a.json" to deck, "ai/MEMORY.md" to memory), listOf(put("phone", "ai/MEMORY.md", "$memory- More\n"), sync("phone"), sync("desk"), sync("desk"), sync("phone"), del("desk", "decks/a.json"), sync("desk"), sync("phone")), rounds("desk", "phone"))
+        val talk = "present/p1.json" to "{\"id\":\"p1\"}"; val picture = "present/media/a.png" to "hex:89504e47"; val print = "present/media/b.png" to "hex:89504e48"
+        ask("a presentation with its pictures on three devices", shared(talk, picture, print), listOf(sync("tab"), sync("desk")), listOf(put("phone", talk.first, "{\"id\":\"p1\",\"name\":\"Changed\"}"), sync("phone"), sync("desk"), sync("tab"), sync("desk")))
+        ask("a presentation one of whose pictures another device lost", shared(talk, picture, print), listOf(sync("tab"), del("phone", picture.first), sync("phone"), sync("tab"), put("tab", picture.first, picture.second), sync("tab"), sync("phone"), sync("desk"), del("desk", talk.first), sync("desk"), sync("phone")))
+        ask("a presentation beside what is none", shared(talk, "presents/p.json" to "{}", "decks/present/p.json" to "{}"), listOf(sync("desk")))
+        ask("two listings by one device, and one with no name", shared(talk), listOf(
+            plant("devices/copy.json", text(Manifest("phone", "Phone, again", 3, mapOf(talk.first to Version(sha("else"), 1, "phone"))))), plant("blobs/${sha("else")}", "else"), sync("desk"),
+            plant("devices/copy.json", text(Manifest("phone", "", 3, mapOf(talk.first to Version(sha(talk.second), 1, "phone"))))), sync("desk"),
+        ))
         ask("a deck renamed here, edited there under its old name", shared("decks/a.json" to deck), listOf(put("desk", "decks/b.json", deck), del("desk", "decks/a.json"), put("phone", "decks/a.json", "{\"name\":\"Fox, there\"}"), sync("desk"), sync("phone")), rounds("desk", "phone"))
         ask("a file renamed to one name here and to another there", shared("webs/w.json" to "{}"), listOf(put("desk", "webs/x.json", "{}"), del("desk", "webs/w.json"), put("phone", "webs/y.json", "{}"), del("phone", "webs/w.json"), sync("desk"), sync("phone")), rounds("desk", "phone"))
         ask("one deck changed on both", shared("decks/a.json" to deck), listOf(put("desk", "decks/a.json", "{\"name\":\"Fox, here\"}"), put("phone", "decks/a.json", "{\"name\":\"Fox, there\"}"), sync("desk"), sync("phone")), rounds("desk", "phone"))
@@ -288,7 +296,7 @@ internal object ParitySyncEngine {
 
     // ---- Scripts nobody wrote ------------------------------------------------------------------------------------------
 
-    private val files = listOf("decks/a.json", "decks/b.json", "prefs/neue.json", "webs/w.json", "ai/MEMORY.md", "ai/decks/a.md", BOOK, BOOK, NOTES, NOTES, NOTED, "ai/reports/a.json", "ai/schedules.json", "ai/playbooks/a.json", "ai/evidence/a.json", "ai/brain/a/items.json", "world/x.json")
+    private val files = listOf("decks/a.json", "decks/b.json", "prefs/neue.json", "webs/w.json", "ai/MEMORY.md", "ai/decks/a.md", BOOK, BOOK, NOTES, NOTES, NOTED, "ai/reports/a.json", "ai/schedules.json", "ai/playbooks/a.json", "ai/evidence/a.json", "ai/brain/a/items.json", "world/x.json", "present/p1.json", "present/media/a.png")
 
     /** What an edit leaves. A guide that does not read ends every later sync of its device, so few edits leave one. */
     private fun content(r: SplitMix, path: String, was: String?): String {

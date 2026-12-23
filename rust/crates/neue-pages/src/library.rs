@@ -263,6 +263,31 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
+/// The builder's deck kept before another takes its place, while Auto save is on and still owes it: an edit made in the
+/// second and a half before *New deck* was lost.
+pub fn keep_before_another(app: &mut App) {
+    let state = &app.builder;
+    let owed = state.prefs.auto_save && state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0);
+    if owed
+        && app.library.is_some()
+        && let Err(why) = save_builder(app)
+    {
+        app.note(format!("The deck was not saved: {why}"));
+    }
+}
+
+/// A new deck begun on the builder, the one before it kept, and said where.
+pub fn begin_another(app: &mut App) {
+    keep_before_another(app);
+    let state = &mut app.builder;
+    let kept = (state.deck_id.is_some() && !state.dirty).then(|| named(&state.name).to_string());
+    state.new_deck();
+    if let Some(name) = kept {
+        state.say_undo(format!("Started a new deck. \u{201c}{name}\u{201d} is kept in Decks."));
+    }
+    app.go(crate::shell::PageId::Builder, None);
+}
+
 /// The deck called `id` duplicated (`duplicate`): a copy after its name, with its payload, its notes, its covers and its
 /// version. Its new id.
 ///

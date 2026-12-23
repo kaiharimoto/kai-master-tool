@@ -245,7 +245,12 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     }
     if !s.solo && !online {
         let swap = Row::new("swap", "Sit at the other seat", |app: &mut App| {
-            app.with(|duels: &mut Duels, _| duels.swap());
+            app.with(|duels: &mut Duels, app| {
+                duels.swap(app);
+                if let Some(why) = duels.problem.take() {
+                    app.note(why);
+                }
+            });
         });
         rows.push(hinted(swap, DeskAction::DuelSwap));
     }
@@ -279,7 +284,12 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         });
         rows.push(open.hint("Keep this duel, or watch one again"));
     }
-    rows.push(missing("combos", "Combos\u{2026}", super::COMBOS));
+    rows.push(if app.settings().ai.enabled {
+        let label = format!("{} and combos\u{2026}", super::library::ai_name(app));
+        Row::new("combos", label, super::seat_dialog::open)
+    } else {
+        missing("combos", "Combos\u{2026}", super::COMBOS)
+    });
     let solve = Row::new("solve", "Solve this turn\u{2026}", |app: &mut App| {
         app.with(|duels: &mut Duels, app| super::solve::open(app, duels));
     });

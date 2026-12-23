@@ -45,13 +45,18 @@ pub(super) fn empty(kit: &Kit) -> Node {
         action(kit, NEW, "Set up a duel", opens, None),
         action(kit, TEST, "Test hand", first, None),
     ];
-    // A finger has no right-click: a double-tap is its own.
-    let press = if kit.touch { "double-tap" } else { "right-click" };
-    let line = format!(
-        "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Every card moves by \
-         hand \u{2014} drag it, {press} it, or type what you would say."
-    );
-    parts::empty(kit, "No duel yet.", &line, Some(Node::row(0, Bias::CENTER, row).with(kit.flush_start())))
+    parts::empty(
+        kit,
+        "No duel yet.",
+        if kit.touch {
+            "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Tap a card for \
+             what it can do, or hold it and drag it."
+        } else {
+            "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Every card moves \
+             by hand \u{2014} drag it, right-click it, or type what you would say."
+        },
+        Some(Node::row(0, Bias::CENTER, row).with(kit.flush_start())),
+    )
 }
 
 /// Everything round the table, over it, in the order it stands: each with its corner in pixels of the table's own room.
@@ -160,7 +165,7 @@ pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
     } else {
         (chain.center_y() - PANEL_H / 2.0).max(4.0)
     };
-    let may = |seat: i32| v.duels.may_roll(seat, v.scene.both);
+    let may = |seat: i32| v.duels.may_roll(v.app, seat, v.scene.both);
     let head = if o.round > 1 { format!("Opening roll \u{b7} round {}", o.round) } else { "Opening roll".to_string() };
     let mut rows = vec![kit.label(&head, true)];
     let sum = |seat: i32| usize::try_from(seat).ok().and_then(|i| o.dice.get(i)).map_or(0, |d| d.iter().sum::<i32>());

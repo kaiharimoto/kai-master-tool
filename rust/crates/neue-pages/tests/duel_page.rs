@@ -178,7 +178,7 @@ fn a_duel_begun_from_a_dialog_is_drawn_again_where_its_cards_are() {
 #[test]
 fn a_phone_has_the_other_hands_on_the_page_and_new_duel_under_table() {
     let mut t = Table::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
-    assert!(t.window.mentions("double-tap it") && !t.window.mentions("right-click"));
+    assert!(t.window.mentions("Tap a card for what it can do") && !t.window.mentions("right-click"));
     t.click("duel:test");
     let first = t.hand(0);
     t.pass(50);

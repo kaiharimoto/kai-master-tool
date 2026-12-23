@@ -43,6 +43,12 @@ pub mod what {
     pub const SCREEN: i32 = 10;
     /// A page in the browser.
     pub const BROWSE: i32 = 11;
+    /// Words put on the clipboard.
+    pub const COPY: i32 = 12;
+    /// The words on the clipboard, for a deck.
+    pub const PASTE_DECK: i32 = 13;
+    /// The words on the clipboard, for the field that has the keys.
+    pub const PASTE_WORDS: i32 = 14;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -160,11 +166,9 @@ impl Asks {
                 Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &name, &text),
-                // The clipboard is Java's, and nothing there is asked for it yet.
-                Ask::Copy { .. } => {
-                    host.app.missing("Copying a deck");
-                    host.invalidate();
-                }
+                Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
+                Ask::PasteDeck => ask(app, what::PASTE_DECK, "", ""),
+                Ask::PasteWords => ask(app, what::PASTE_WORDS, "", ""),
                 // A picture's bytes have no way through Java yet: words alone do.
                 Ask::ChoosePicture
                 | Ask::PastePicture
@@ -230,6 +234,26 @@ impl Asks {
                     ),
                 );
                 host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+            }
+            // What was copied is a person's: how much of it there is goes in the log, and never a word.
+            Answer::Ended { ask: what::COPY, outcome: outcome::DONE, name: said, text } => {
+                say(ASK, &format!("copied: {text}"));
+                if !said.is_empty() {
+                    host.app.note(said);
+                }
+                host.invalidate();
+            }
+            Answer::Ended { ask: what::PASTE_DECK, outcome: outcome::DONE, text, .. } => {
+                imports::pasted(&mut host.app, &text);
+                say(ASK, &format!("pasted: {} characters {}", text.chars().count(), counts(host)));
+                host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+                host.invalidate();
+            }
+            Answer::Ended { ask: what::PASTE_WORDS, outcome: outcome::DONE, text, .. } => {
+                say(ASK, &format!("pasted: {} characters in the field", text.chars().count()));
+                if let Some(line) = text.lines().map(neue_core::kotlin::trim).find(|line| !line.is_empty()) {
+                    host.dispatch(neue_pages::desk::Input::Typed(line));
+                }
             }
             Answer::Codes { ask: from, texts } => {
                 say(ASK, &format!("codes: {} read from the {}", texts.len(), source(from)));
