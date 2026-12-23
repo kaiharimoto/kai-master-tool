@@ -174,7 +174,23 @@ opening. Neither had help.
 now. Still true: both guessed their way to the practice hand (Prep first, then Duel); a tip stood
 over the last reason on Legality; and turning Side on while searching sends the page back to Split.
 
-Not walked by a stranger: the phone lying down, scanning a code, and anything on a real phone or an emulator.
+**Lying down.** A fourteenth stranger had the same seven jobs with the phone on its side, and got through all of them in about 48 actions,
+without help. Three things slowed them, and are mended: the tabs down the side were bare numerals and now have their pages' names; a deck's
+name left half written stood over the next deck; and the note about a pasted deck covered "Start building".
+
+A fifteenth had three short jobs after that, with two decks kept already:
+
+| Job | Actions | What happened |
+| --- | ---: | --- |
+| Open the other deck | 2 | Decks, by its name in the tabs. Only the top edge of the second deck showed; they saw it and touched it |
+| An opening hand | 6 | Prep first, a wrong turn. Then More, a swipe up, and "Play, or draw a practice hand" settled it |
+| A new deck with a card in it | 3 | No wrong turn |
+
+The names in the tabs were read and used, and no name was carried from one deck to another. The hand is still the weak place: lying down,
+Duel is below the part of More that shows, so its words are found only after a guess. Then the five cards are cut off at the foot, and a touch
+opens the moves where this stranger wanted a larger card.
+
+Not walked by a stranger: scanning a code, and anything on a real phone or an emulator.
 
 **`Decks…`** ([pair B's](https://github.com/kaiharimoto/kai-master-tool/blob/improve/your-decks/docs/improve/your-decks.md), on `improve/your-decks`): a ninth stranger, told to open their other deck, did it in 2 clicks,
 the first of them on `Decks…`, and later started a new deck from it. It mends row 6 and the hunt for New deck.
@@ -231,7 +247,10 @@ index and More, and the builder's and Decks' pages. The Rust search takes a clic
   They have never run on a device or an emulator.
 - **A card dragged on a phone** is held over the finger, so it lands in the deck above the one pointed at. Saying where it would land
   while it is carried would mend it.
-- **A practice hand** is under More, Duel, Test hand. The practice session has this.
+- **A practice hand** is under More, Duel, Test hand. The practice session has this. I recommend Duel among the phone's tabs, where
+  Shootout is now: the fifteenth stranger looked for a hand among the tabs first, and could not tell from its name what Shootout
+  was for. Which pages are tabs is kai's to decide.
+- **Decks on a phone lying down** shows one deck and the edge of the next.
 - **The phone's split view** shows half a row of cards.
 - **What is being fetched** ("Card art 2%") should give up its room before Import does.
 
