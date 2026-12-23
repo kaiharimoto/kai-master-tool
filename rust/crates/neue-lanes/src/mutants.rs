@@ -2392,8 +2392,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sha256",
         file: SHA256,
-        from: "    let digest = Sha256::digest(bytes);",
-        to: "    let digest = Sha256::digest(&bytes[..bytes.len().min(1 << 20)]);",
+        from: "    Sha256::digest(bytes).into()",
+        to: "    Sha256::digest(&bytes[..bytes.len().min(1 << 20)]).into()",
         what: "only the first mebibyte hashed",
     },
     Mutant {

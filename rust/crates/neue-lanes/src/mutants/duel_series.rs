@@ -520,8 +520,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-series",
         file: GATE,
-        from: "0.05 / (n * (n + 1.0))",
-        to: "0.05 / (n * n)",
+        from: "ALPHA / (n * (n + 1.0))",
+        to: "ALPHA / (n * n)",
         what: "a spread that spends more than it has",
     },
     Mutant {

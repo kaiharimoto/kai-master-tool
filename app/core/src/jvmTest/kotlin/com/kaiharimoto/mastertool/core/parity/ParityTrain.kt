@@ -427,7 +427,7 @@ internal object ParityTrain {
     private fun loop() = lane("train-loop", "train.TrainLoop, TrainState, TrainLadder, GateSet.build and GateRun over a folder, a trainer and a network made up") { a ->
         val round = listOf<Any?>("round")
         // Closed between the ladder's write and the state's, once the network has passed: it stands at the gate again, and is judged against itself.
-        script("a network that passed as the app closed", a, listOf(listOf("easy"), listOf("killed", 12), listOf("gate")), SIZES.copy(hands = 10, budget = 700))
+        script("a network that passed as the app closed", a, listOf(listOf("easy"), listOf("killed", 12), listOf("gate")))
         script("a round from nothing, and another", a, listOf(round, round, round))
         // The held-out hands take the longest to find, so the scripts that are not about finding them begin with them found.
         val found = mapOf(TrainLoop.GATE to runBlocking { GateSet.build(DECKS.getValue("scouts"), kit(), SIZES.gateHands, SIZES.gateBudget, SIZES.exhaustive, 1) }!!.encode())
@@ -453,9 +453,9 @@ internal object ParityTrain {
         script("a trainer paused, out of minutes, failed, silent", a, listOf(listOf("trainer", listOf(stopped)), round, listOf("trainer", listOf(stopped.replace("true", "false"))), round, listOf("trainer", listOf("{\"event\":\"error\",\"message\":\"no records\"}")), round, listOf("trainer", listOf("a warning")), round, listOf("trainer", DONE), round), start = found)
         script("an export that fails, and one of another run", a, listOf(listOf("export", "Traceback"), round, listOf("export", EXPORTED.replace("HASH", "0123456789abcdef")), round, listOf("export", EXPORTED.replace("HEADS", "negates")), round, listOf("export", EXPORTED), round), start = found)
         script("a network that does not load", a, listOf(listOf("load", "no runtime here", 0.5), round, listOf("load", "silent", 0.5), listOf("gate"), listOf("load", "other", 0.5), listOf("gate"), listOf("load", "ok", 0.5), listOf("gate")), start = found)
-        script("a network that passes, is used, and is judged against", a, listOf(listOf("easy"), listOf("load", "ok", 0.5), round, listOf("load", "ok", 0.25), round, listOf("load", "gone", 0.5), round), SIZES.copy(hands = 10, budget = 700))
-        script("one that does not pass for its values", a, listOf(listOf("easy"), listOf("load", "ok", 3.0), round, round), SIZES.copy(hands = 10, budget = 700))
-        script("a network in use measured again on a new set", a, listOf(round, listOf("use", 1), listOf("deck", "printed"), round, listOf("load", "other", 0.5), round), SIZES.copy(hands = 10, budget = 700))
+        script("a network that passes, is used, and is judged against", a, listOf(listOf("easy"), listOf("load", "ok", 0.5), round, listOf("load", "ok", 0.25), round, round, listOf("load", "gone", 0.5), round))
+        script("one that does not pass for its values", a, listOf(listOf("easy"), listOf("load", "ok", 3.0), round), SIZES.copy(budget = 400))
+        script("a network in use measured again on a new set", a, listOf(round, listOf("use", 1), listOf("deck", "printed"), round, round, listOf("load", "other", 0.5), round))
         val used = listOf(round, listOf("use", 1))
         script("a network in use that is refused, the new one not", a, used + listOf(listOf("load", "old other", 0.5), round, round, listOf("load", "old gone", 0.5), round), start = found)
         script("a network in use whose measure is short of a hand", a, used + listOf(listOf("short", "recall"), round, round), start = found)

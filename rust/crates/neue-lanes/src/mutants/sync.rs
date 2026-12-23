@@ -3,6 +3,7 @@
 
 use super::Mutant;
 
+const MERGES: &str = "crates/neue-core/src/sync/sync_merges.rs";
 const PLAN: &str = "crates/neue-core/src/sync/sync_plan.rs";
 const HISTORY: &str = "crates/neue-core/src/sync/guide_history.rs";
 const JSON: &str = "crates/neue-core/src/sync/json_merge.rs";
@@ -192,6 +193,28 @@ pub const MUTANTS: &[Mutant] = &[
         from: "} else if within(\"ai/playbooks/\", \".json\") {",
         to: "} else if path.ends_with(\".json\") && path.contains(\"playbooks/\") {",
         what: "a playbook outside its folder merged as one",
+    },
+    // ---- sync-files ----------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "sync-files",
+        file: MERGES,
+        from: "(of(&m, id).is_none() || of(&t, id).is_none())",
+        to: "of(&m, id).is_none()",
+        what: "a schedule taken out on the other device brought back",
+    },
+    Mutant {
+        lane: "sync-files",
+        file: MERGES,
+        from: "|r| (r.at, r.started_at)",
+        to: "|r| r.at",
+        what: "two reports filed at one moment taken for one",
+    },
+    Mutant {
+        lane: "sync-files",
+        file: MERGES,
+        from: "preamble: if mine_newer { m.preamble } else { t.preamble }",
+        to: "preamble: if mine_newer { t.preamble } else { m.preamble }",
+        what: "the older device's words over the memory kept",
     },
     // ---- sync-items ----------------------------------------------------------------------------------------------------
     Mutant {
