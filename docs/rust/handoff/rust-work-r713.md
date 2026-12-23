@@ -26,6 +26,7 @@ Brief: `docs/harness/briefs/r713.md`. Branch `rust-work/r713`. All seven pieces 
 - **Small mistakes planted**: over the slice's `neue-core` files, 353 of 386 caught by the lanes, and the 33 left change no
   answer that can be reached. Over 25 files of `neue-pages`, a random 600 of 2,938: 424 caught. Of the 176 left, 24 are
   words `builder_words` holds and 6 are the second window's, which `neue-host`'s `preview` holds; the rest were read one by
-  one, and are spacing, equal in effect, or caught only by a picture the count did not try against each.
+  one: spacing, a second reading of one thing, or equal in effect, and those that changed an answer or a press have a
+  test since. The other 2,338 were tried once before those tests, and what they showed is in them.
 - **Found by it**: a click on the pool's search did not give it the keys; a carried card stayed in the air when its page was
   turned; a tablet's pool head was a mouse's; keys reached the deck under a card opened large.

@@ -418,6 +418,7 @@ mod tests {
         assert_eq!(moved(0.5, None), None);
         assert_eq!(moved(0.512, Some(0.5)).as_deref(), Some("+1.2"));
         assert_eq!(moved(0.496, Some(0.5)).as_deref(), Some("\u{2212}0.4"));
+        assert_eq!(moved(0.51247, Some(0.5)).as_deref(), Some("+1.2"), "a half up, and no less than a half");
         assert_eq!(moved(0.6, Some(0.5)).as_deref(), Some("+10.0"));
         assert_eq!((moved(0.5, Some(0.5)), moved(0.5004, Some(0.5))), (None, None));
     }

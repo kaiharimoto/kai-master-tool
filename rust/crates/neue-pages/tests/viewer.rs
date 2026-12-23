@@ -194,6 +194,8 @@ fn a_question_is_written_counted_and_kept_with_the_deck() {
     let mut w = over(DESK);
     w.click("deck:groups");
     let steps = w.hands.app.builder.history.undo.len();
+    let what = "Ask what an opening hand must hold";
+    assert!(w.mentions(what), "with none, what one is for");
     w.click(questions::NEW);
     assert!(w.says("A new question") && w.says("Ask something to see what it comes out at."));
     assert_eq!(w.why_not("goal:save").as_deref(), Some("Ask something of a group, or write a condition"));
@@ -209,6 +211,7 @@ fn a_question_is_written_counted_and_kept_with_the_deck() {
     let goals = &w.hands.app.builder.groups.goals;
     assert_eq!((goals.len(), goals[0].name.as_str(), goals[0].asks.len()), (1, "Opens", 1));
     assert_eq!(w.hands.app.builder.history.undo.len(), steps + 1);
+    assert!(!w.mentions(what));
     let line = w.said().into_iter().find(|said| said.starts_with("Opens ")).expect("on the deck's row");
     assert!(line.contains(" \u{b7} "), "{line}");
     let id = format!("question:{}", goals[0].id);

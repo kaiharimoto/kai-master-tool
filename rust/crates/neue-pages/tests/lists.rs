@@ -503,7 +503,7 @@ fn the_count_says_how_many_were_found_by_their_text_and_the_words_beside_the_sea
     assert!(w.says("2 \u{b7} 1 by text"), "{:?}", w.said());
     w.click("pool:text");
     w.settled();
-    assert!(w.says("1") && !w.mentions("by text"));
+    assert!(w.hands.app.builder.results().0.len() == 1 && !w.mentions("by text"));
     let caption = |w: &Window, name: &str| {
         let found = w.hands.page.presses().into_iter().find(|(press, _)| press.name == name).expect("a press");
         (
