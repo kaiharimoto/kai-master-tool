@@ -340,7 +340,7 @@ pub(super) fn export(present: &Presentations, p: &Presentation, at: (f32, f32)) 
 }
 
 /// Ways to present.
-pub(super) fn ways(present: &Presentations, at: (f32, f32)) -> Menu {
+pub(super) fn ways(app: &App, present: &Presentations, at: (f32, f32)) -> Menu {
     let here = present.slide_index();
     let from = |key: &str, words: &str, start: Start| Row::new(key, words, move |app| super::present(app, start));
     let start = Start::default();
@@ -348,10 +348,10 @@ pub(super) fn ways(present: &Presentations, at: (f32, f32)) -> Menu {
         keyed(from("start", "From the start", start), DeskAction::PresentStart),
         keyed(from("here", "From this slide", Start { at: here, ..start }), DeskAction::PresentFromHere),
         from("rehearse", "Rehearse timings", Start { rehearse: true, ..start })
-            .hint("Keeps each slide\u{2019}s time")
+            .hint("Keeps each slide's time")
             .apart(true),
     ];
-    rows.extend(super::output_rows(present));
+    rows.extend(super::show::ways(app, present));
     let not_yet = |key: &str, words: &str, what: &'static str| Row::new(key, words, |app: &mut App| app.missing(what));
     rows.extend([
         keyed(not_yet("record", "Record a take", "Recording a take"), DeskAction::PresentRecord).apart(true),

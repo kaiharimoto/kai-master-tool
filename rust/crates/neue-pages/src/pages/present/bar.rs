@@ -268,7 +268,9 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     match name {
         BACK => app.with(|present: &mut Presentations, _| present.close()),
         EXPORT => app.menu = of(app, menus::export),
-        WAYS => app.menu = of(app, |present, _, at| menus::ways(present, at)),
+        WAYS => {
+            app.menu = app.held::<Presentations>().map(|present| menus::ways(app, present, under(drawn, name, true)));
+        }
         PRESENT => {
             let at = app.held::<Presentations>().map_or(0, Presentations::slide_index);
             super::present(app, Start { at, ..Start::default() });

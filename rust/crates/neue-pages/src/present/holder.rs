@@ -25,6 +25,7 @@ use super::files::{Files, Read, media_name, valid_media};
 use super::paint::faces::SlideFaces;
 use super::pictures::{SHELF, SlidePictures};
 use super::service::Made;
+use super::show::Playing;
 use super::stand::Stands;
 use crate::library::now;
 use crate::shell::{App, Held, Waker};
@@ -138,6 +139,14 @@ pub struct Presentations {
     pub just_duplicated: bool,
     /// The slide whose section is being named in the sorter.
     pub naming_section: Option<String>,
+    /// The show, while there is one.
+    pub playing: Option<Playing>,
+    /// The slides on the other screen, where there is one, and the presenter's view here.
+    pub audience: bool,
+    /// The slides in a window of their own for every show, for a program that records one (`PresentOutput.slidesWindow`).
+    pub slides_window: bool,
+    /// How large the presenter reads the notes, in sp.
+    pub notes_size: f32,
     /// As it looked before a restyle.
     pub restyle_before: Option<Arc<Presentation>>,
     /// What the job under way is called.
@@ -196,6 +205,10 @@ impl Presentations {
             keep_shape: false,
             just_duplicated: false,
             naming_section: None,
+            playing: None,
+            audience: false,
+            slides_window: false,
+            notes_size: 26.0,
             restyle_before: None,
             job: None,
             made: None,

@@ -98,6 +98,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/present/paint/cards.rs", &["no boxes or lines", "no colour but the tokens"]),
     ("../neue-pages/src/present/paint/figures.rs", &["no boxes or lines", "no colour but the tokens"]),
     ("../neue-pages/src/present/paint/camera.rs", &["no boxes or lines", "no colour but the tokens"]),
+    // The ground a show stands on, and a screen blanked black or white.
+    ("../neue-pages/src/present/paint/show.rs", &["no boxes or lines", "no colour but the tokens"]),
     ("../neue-pages/src/present/paint/mod.rs", &["no boxes or lines", "no colour but the tokens"]),
     ("../neue-pages/src/present/paint/words.rs", &["no boxes or lines", "one family", "two weights", "three sizes"]),
     // The decklist handed in at an event (`DecklistPdf.kt`, content): a document in Inter and JetBrains Mono, its own two

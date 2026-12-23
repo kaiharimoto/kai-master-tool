@@ -8,6 +8,7 @@ mod bar;
 mod canvas;
 mod cards;
 mod colour;
+mod console;
 mod editor;
 mod export;
 mod form;
@@ -19,6 +20,7 @@ mod picture;
 mod profile_slide;
 mod props;
 mod review;
+mod show;
 mod sorter;
 mod words;
 
@@ -38,7 +40,7 @@ use crate::parts::{Writing, Wrote};
 use crate::present::actions;
 use crate::present::holder::Presentations;
 use crate::present::service::Made;
-use crate::shell::{App, Drawn, Held, Page, PageId, Room, Row};
+use crate::shell::{App, Beside, Drawn, Held, Page, PageId, Pointer, Room};
 use editor::Editor;
 
 /// How a show is begun.
@@ -62,6 +64,10 @@ pub(super) struct Present {
     editor: Editor,
     /// Whether it is the page on show.
     shown: bool,
+    /// The hands on the slides of a show, and on the presenter's copy of them.
+    hands: show::Hands,
+    hand: console::Hand,
+    ticks: show::Ticks,
 }
 
 /// What a picture is asked of the system's picker for.
@@ -128,14 +134,9 @@ fn take(app: &mut App, _name: &str, bytes: &[u8]) -> bool {
     true
 }
 
-/// Ways to present that go to a window or a program of their own.
-fn output_rows(_present: &Presentations) -> Vec<Row> {
-    Vec::new()
-}
-
 /// Shows the presentation open.
-fn present(app: &mut App, _start: Start) {
-    app.missing("Showing a presentation");
+fn present(app: &mut App, start: Start) {
+    show::start(app, start);
 }
 
 /// An outline or a travel copy, from the system's picker.
@@ -253,8 +254,32 @@ impl Page for Present {
         }
     }
 
-    fn over(&self, kit: &Kit, app: &App, _window: (i32, i32)) -> Vec<Node> {
-        self.editor.over(kit, app)
+    fn over(&self, kit: &Kit, app: &App, window: (i32, i32)) -> Vec<Node> {
+        if self.fills(app) { show::over(kit, app, window) } else { self.editor.over(kit, app) }
+    }
+
+    fn fills(&self, app: &App) -> bool {
+        show::playing(app).is_some()
+    }
+
+    fn pointer(&self, app: &App) -> Pointer {
+        show::pointer(app)
+    }
+
+    fn beside(&self, app: &App) -> Option<Beside> {
+        show::beside(app)
+    }
+
+    fn beside_drawn(&self, kit: &Kit, app: &App, size: (i32, i32)) -> Node {
+        show::stage(kit, app, size)
+    }
+
+    fn beside_input(&mut self, app: &mut App, input: Input<'_>, size: (i32, i32)) -> Outcome {
+        if self.hands.input(app, input, size) { Outcome::done() } else { Outcome::default() }
+    }
+
+    fn beside_closed(&mut self, app: &mut App) {
+        show::closed(app);
     }
 
     fn open(&mut self, app: &mut App, about: Option<&str>) {
@@ -269,6 +294,9 @@ impl Page for Present {
     fn close(&mut self, app: &mut App) {
         self.shown = false;
         app.taking = None;
+        if self.fills(app) {
+            show::stop(app);
+        }
         self.let_go(app);
         self.editor.put_down(app);
         app.with(|present: &mut Presentations, _| {
@@ -278,6 +306,9 @@ impl Page for Present {
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        if self.fills(app) {
+            return None;
+        }
         if let Some(writing) = &self.writing {
             return Some(writing.field.text());
         }
@@ -287,16 +318,21 @@ impl Page for Present {
 
     fn scope(&self, app: &App, context: &mut DeskContext) {
         context.on_present = editing(app);
+        context.presenting = self.fills(app);
     }
 
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
+        // A show ends before anything under it is put away.
+        flags.draft = self.fills(app);
         flags.focus = self.field(app).is_some();
         flags.selection =
             app.held::<Presentations>().is_some_and(|present| present.open().is_some() && editor::selected(present));
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
-        if what == Unwind::Focus && !self.let_go(app) {
+        if what == Unwind::Draft {
+            show::stop(app);
+        } else if what == Unwind::Focus && !self.let_go(app) {
             app.with(|present: &mut Presentations, _| {
                 present.writing = None;
                 present.seal();
@@ -317,6 +353,9 @@ impl Page for Present {
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         app.with(|present: &mut Presentations, _| present.fetch());
+        if self.fills(app) {
+            return self.let_go(app);
+        }
         // A section begun is named at once.
         let naming = app.held::<Presentations>().is_some_and(|present| present.naming_section.is_some());
         let begun = naming && self.writing.is_none() && self.write(app, sorter::NAMING);
@@ -326,11 +365,20 @@ impl Page for Present {
 
     fn wakes(&self, app: &App) -> Option<i64> {
         let saves = app.held::<Presentations>().and_then(Presentations::wakes);
-        [saves, self.editor.wakes()].into_iter().flatten().min()
+        let own = if self.fills(app) { self.ticks.wakes(app) } else { self.editor.wakes() };
+        [saves, own].into_iter().flatten().min()
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.with(|present: &mut Presentations, _| present.tick(time));
+        if self.fills(app) {
+            let changed = match input {
+                Input::Tick => self.ticks.tick(app),
+                _ if show::beside(app).is_some() => self.hand.input(app, drawn, input),
+                _ => self.hands.input(app, input, drawn.size),
+            };
+            return Outcome { redraw: changed, handled: changed, ..Outcome::default() };
+        }
         let down = matches!(input, Input::Pressed(..))
             || matches!(input, Input::Finger(finger) if finger.phase == FingerPhase::Down);
         let let_go = down && self.let_go(app);
@@ -345,6 +393,9 @@ impl Page for Present {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        if self.fills(app) {
+            return if console::chose(app, drawn, name) { Outcome::done() } else { Outcome::default() };
+        }
         self.let_go(app);
         if self.write(app, name) {
             app.with(|present: &mut Presentations, _| present.writing = None);
@@ -357,6 +408,9 @@ impl Page for Present {
     }
 
     fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        if self.fills(app) && show::run(app, action) {
+            return Outcome::done();
+        }
         // Undo is the builder's anywhere but here.
         let elsewhere = [DeskAction::Undo, DeskAction::Redo, DeskAction::RemoveSelected].contains(&action);
         if editing(app) && (self.shown || !elsewhere) && self.editor.run(app, action) {

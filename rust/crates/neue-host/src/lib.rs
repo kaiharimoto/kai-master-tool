@@ -52,7 +52,8 @@ use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
-use neue_pages::shell::{App, Drawn, Shell};
+use neue_pages::present::holder::Presentations;
+use neue_pages::shell::{App, Beside, Drawn, Pointer, Shell};
 use neue_pages::{backups, prep, updates};
 use skia_safe::{Canvas, Image};
 
@@ -272,11 +273,50 @@ impl Host {
         self.pressed.take()
     }
 
-    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): never for the companion, which
-    /// lets it sleep, in Standby most of all. What does keep it on, a presentation, deep zen and a card shown full screen, is
-    /// R7's, each added here with its page.
+    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
+    /// never for the companion, which lets it sleep, in Standby most of all. What else keeps it on, deep zen and a card shown
+    /// full screen, is R7's, each added here with its page.
     pub fn keeps_screen_on(&self) -> bool {
-        false
+        let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
+        self.companion.is_none() && shows
+    }
+
+    /// The pointer over the window.
+    pub fn pointer(&self) -> Pointer {
+        if self.companion.is_some() { Pointer::Triangle } else { self.shell.wears(&self.app) }
+    }
+
+    /// The window the page on show has beside this one, while it wants one: the slides of a presentation.
+    pub fn beside(&self) -> Option<Beside> {
+        if self.companion.is_some() { None } else { self.shell.beside(&self.app) }
+    }
+
+    /// Whether that window is to be drawn again, since this was last asked.
+    pub fn take_beside_redraw(&mut self) -> bool {
+        std::mem::take(&mut self.app.beside_changed)
+    }
+
+    /// That window painted at `size` pixels and the system's `density`.
+    pub fn paint_beside(&self, canvas: &Canvas, size: (u32, u32), density: f32) {
+        let (look, high) = self.app.look();
+        let density = density * self.app.settings().scale;
+        let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
+        self.shell.lay_out_beside(&kit, &self.app, (size.0 as i32, size.1 as i32)).paint(canvas);
+    }
+
+    /// One input on that window, `size` pixels large, or (`None`) it was closed by the person. A key there is this window's.
+    pub fn dispatch_beside(&mut self, input: Option<Input<'_>>, size: (u32, u32)) {
+        let time = self.now();
+        self.app.ambient.input(time);
+        if self.lay_out().is_none() {
+            return;
+        }
+        let Some(laid) = &self.laid else { return };
+        let given = (input, (size.0 as i32, size.1 as i32));
+        if self.shell.beside_input(&mut self.app, &laid.drawn(), given, time).redraw {
+            self.invalidate();
+        }
+        self.follow();
     }
 
     /// What became of asking the launcher to pin the shortcut.
@@ -426,6 +466,8 @@ impl Host {
     pub fn invalidate(&mut self) {
         self.laid = None;
         self.redraw = true;
+        // What changed here may stand there too.
+        self.app.beside_changed = true;
     }
 
     /// Whether something drawn changed since this was last asked: the window draws a frame when it did.
@@ -572,6 +614,8 @@ impl Host {
         let Some(laid) = &self.laid else { return Outcome::default() };
         let filled = self.app.immersive();
         let outcome = self.shell.input(&mut self.app, &laid.drawn(), input, time);
+        // A tick says itself whether the window beside this one moved: the presenter's clock is not on it.
+        let beside = !matches!(input, Input::Tick) || self.app.beside_changed;
         if outcome.redraw && self.app.immersive() != filled {
             // The window is about to have another size: the page is laid out once, at that one.
             self.invalidate();
@@ -585,6 +629,7 @@ impl Host {
                 self.invalidate();
             }
         }
+        self.app.beside_changed = beside;
         self.edited(outcome);
         self.follow();
         outcome

@@ -6,8 +6,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use neue_core::model::card::{Card, CardId};
-use neue_core::present::play::present_show::CompiledShow;
-use neue_core::present::present_model::Presentation;
+use neue_core::present::play::present_show::{CompiledShow, Cursor};
+use neue_core::present::present_model::{Presentation, Slide};
+use neue_core::present::stage::webcam_layout;
 use neue_core::present::themes;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Modifier, Node, Painter, Rect, measure};
@@ -15,12 +16,14 @@ use skia_safe::{Canvas, Image, Picture, PictureRecorder};
 
 use super::holder::Presentations;
 use super::paint::{self, Moment, Shows, View};
+use super::show::Playing;
 use crate::faces::{self, Shown, Slot};
 use crate::shell::App;
 
 /// How many pictures and compiled shows are kept, the latest asked for.
 const KEPT: usize = 96;
 const SHOWS: usize = 24;
+const STILLS: usize = 6;
 
 /// Where a slide stands, which tells its cards' boxes from another's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,6 +148,19 @@ fn alike(a: &Presentation, b: &Presentation, index: usize) -> bool {
 pub struct Stands {
     kept: RefCell<Vec<Rc<Kept>>>,
     shows: RefCell<Vec<(Arc<Presentation>, Rc<CompiledShow>)>>,
+    /// The presenter's own pictures, each by what it is of.
+    held: RefCell<Vec<(Still, Picture)>>,
+}
+
+/// A moment of a show with every build done, by what tells it from another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Still {
+    /// The slide and the step, or the whole deck round them.
+    pub at: (i32, i32),
+    /// The whole deck.
+    pub overview: bool,
+    /// How large it is drawn.
+    pub size: (i32, i32),
 }
 
 impl Stands {
@@ -163,9 +179,15 @@ impl Stands {
         show
     }
 
+    /// A show begins: the presenter's pictures are of another.
+    pub fn begin(&self) {
+        self.held.borrow_mut().clear();
+    }
+
     /// The faces changed for every card: nothing painted is right any more.
     pub fn forget(&self) {
         self.kept.borrow_mut().clear();
+        self.held.borrow_mut().clear();
     }
 }
 
@@ -183,17 +205,6 @@ fn painted(cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, i
     let slide = p.slides.get(index)?;
     let show = stands.show(p);
     let at = i32::try_from(index).ok()?;
-    let theme = themes::of_presentation(p);
-    let view = View {
-        presentation: p,
-        theme: &theme,
-        faces: cards.present.faces(),
-        raster: cards.kit.raster,
-        shows: cards,
-        editing: look.editing,
-        finished: look.finished,
-        camera: None,
-    };
     let (zone, stage) = (show.zone(at), show.stage(at));
     let deck = if look.bare { None } else { show.deck_frame(at, false) };
     let hidden: Vec<String> = look.hidden.iter().cloned().collect();
@@ -207,11 +218,10 @@ fn painted(cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, i
         ground: 1.0,
         elements: 1.0,
     };
-    let (w, h) = (size.0 as f32, size.1 as f32);
-    let mut recorder = PictureRecorder::new();
-    cards.waiting.set(false);
-    paint::slide(recorder.begin_recording(skia_safe::Rect::from_wh(w, h), false), &view, &moment, (w, h));
-    let picture = recorder.finish_recording_as_picture(None)?;
+    let picture = recorded(cards, p, size, |canvas, view| {
+        let view = View { editing: look.editing, finished: look.finished, ..*view };
+        paint::slide(canvas, &view, &moment, (size.0 as f32, size.1 as f32));
+    })?;
     if !cards.waiting.get() {
         let one =
             Kept { of: Arc::clone(p), index, size, place: cards.place, look: look.clone(), picture: picture.clone() };
@@ -227,9 +237,32 @@ fn painted(cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, i
     Some(picture)
 }
 
-/// Slide `index` of `p` as a node `size` pixels wide and high.
-pub fn node(cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, i32), look: &Look) -> Node {
-    let picture = painted(cards, p, index, size, look);
+/// What `paint` paints of `p` in `size` pixels, and in `cards` whether it waits for a picture.
+fn recorded(
+    cards: &Cards<'_>,
+    p: &Presentation,
+    size: (i32, i32),
+    paint: impl FnOnce(&Canvas, &View<'_>),
+) -> Option<Picture> {
+    let theme = themes::of_presentation(p);
+    let view = View {
+        presentation: p,
+        theme: &theme,
+        faces: cards.present.faces(),
+        raster: cards.kit.raster,
+        shows: cards,
+        editing: false,
+        finished: false,
+        camera: None,
+    };
+    let mut recorder = PictureRecorder::new();
+    cards.waiting.set(false);
+    paint(recorder.begin_recording(skia_safe::Rect::from_wh(size.0 as f32, size.1 as f32), false), &view);
+    recorder.finish_recording_as_picture(None)
+}
+
+/// `picture` as a node `size` pixels wide and high; an empty one without it.
+fn framed(picture: Option<Picture>, size: (i32, i32)) -> Node {
     let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         if let Some(picture) = &picture {
             canvas.save();
@@ -239,6 +272,68 @@ pub fn node(cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, 
         }
     }));
     Node::space().outside(vec![Modifier::Width(size.0), Modifier::Height(size.1), Modifier::Clip, Modifier::Draw(draw)])
+}
+
+/// What an audience sees of `playing` at `time`, `size` pixels wide and high.
+pub fn stage(cards: &Cards<'_>, playing: &Playing, time: i64, size: (i32, i32)) -> Node {
+    let paint = |canvas: &Canvas, view: &View<'_>| {
+        paint::show::stage(canvas, view, playing, time, (size.0 as f32, size.1 as f32));
+    };
+    framed(recorded(cards, &playing.of, size, paint), size)
+}
+
+/// The pen's strokes on a slide `size` pixels large.
+pub fn strokes(playing: &Playing, size: (i32, i32)) -> Node {
+    let (theme, ink) = (themes::of_presentation(&playing.of), playing.ink.clone());
+    let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+        canvas.save();
+        canvas.translate((bounds.x as f32, bounds.y as f32));
+        paint::camera::pen(canvas, &theme, &ink, bounds.width as f32 / Presentation::WIDTH);
+        canvas.restore();
+    }));
+    Node::space().outside(vec![Modifier::Width(size.0), Modifier::Height(size.1), Modifier::Clip, Modifier::Draw(draw)])
+}
+
+/// A moment of `playing` with its builds done, for the presenter: a slide at a step, or the whole deck.
+pub fn still(cards: &Cards<'_>, playing: &Playing, still: Still) -> Node {
+    let held = &cards.present.stands.held;
+    if let Some((_, picture)) = held.borrow().iter().find(|(of, _)| *of == still) {
+        return framed(Some(picture.clone()), still.size);
+    }
+    let (at, show) = (Cursor::new(still.at.0, still.at.1), &playing.show);
+    let whole = Slide::new("overview");
+    let slide = if still.overview { Some(&whole) } else { playing.slide_at(at.slide) };
+    let picture = slide.and_then(|slide| {
+        let (zone, frame) = (show.zone(at.slide), show.deck_frame(at.slide, still.overview));
+        let stage = if still.overview { webcam_layout::safe() } else { show.stage(at.slide) };
+        let moment = Moment {
+            slide,
+            zone: zone.as_ref(),
+            stage: &stage,
+            deck: frame.as_deref(),
+            state: &|e| show.state(at, e, i64::MAX / 4),
+            hidden: &[],
+            ground: 1.0,
+            elements: 1.0,
+        };
+        let (w, h) = still.size;
+        recorded(cards, &playing.of, still.size, |canvas, view| {
+            paint::slide(canvas, view, &moment, (w as f32, h as f32));
+        })
+    });
+    if let Some(picture) = picture.as_ref().filter(|_| !cards.waiting.get()) {
+        let mut held = held.borrow_mut();
+        if held.len() >= STILLS {
+            held.remove(0);
+        }
+        held.push((still, picture.clone()));
+    }
+    framed(picture, still.size)
+}
+
+/// Slide `index` of `p` as a node `size` pixels wide and high.
+pub fn node(cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, i32), look: &Look) -> Node {
+    framed(painted(cards, p, index, size, look), size)
 }
 
 /// How high a slide `width` pixels wide is.

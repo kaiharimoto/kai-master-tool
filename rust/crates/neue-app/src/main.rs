@@ -6,6 +6,7 @@
 //! cards it draws. When the last two runs each closed as they started, the crash report's own window is shown first, and
 //! nothing of the app is read until it is told to go on.
 
+mod beside;
 mod crashes;
 mod keys;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -33,6 +34,7 @@ use neue_kit::tokens::{Look, tokens};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
+use neue_pages::shell::{PageId, Pointer};
 use neue_pages::{backups, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
@@ -41,8 +43,9 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
-use winit::window::{Fullscreen, Window, WindowId};
+use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
+use crate::beside::Slides;
 use crate::report::{Ended, Report};
 use crate::shown::Shown;
 
@@ -62,6 +65,9 @@ const WHEEL: (WheelSystem, f32) = if cfg!(target_os = "windows") {
     (WheelSystem::Linux, 3.0)
 };
 
+/// How often the screens are counted while Present is on show (`Main.kt`'s five seconds), when something wakes the window.
+const SCREENS: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// What the window hears from its other threads.
 enum AppEvent {
     /// The card pool's.
@@ -80,8 +86,12 @@ enum AppEvent {
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
-    /// The look and the scale the triangle was last drawn in.
-    worn: Option<(Look, bool, f32)>,
+    /// A presentation's slides in a window of their own, while it has one.
+    slides: Option<Slides>,
+    /// When the screens were last counted.
+    counted: Option<Instant>,
+    /// The pointer over the window, and the look and the scale the triangle was last drawn in.
+    worn: Option<(Pointer, Look, bool, f32)>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -215,13 +225,46 @@ impl App {
         let Some(shown) = &self.shown else { return };
         let (look, high) = self.host.app.look();
         let scale = shown.window.scale_factor() as f32 * self.host.app.settings().scale;
-        if self.worn == Some((look, high, scale)) {
+        let worn = (self.host.pointer(), look, high, scale);
+        if self.worn.replace(worn) == Some(worn) {
             return;
         }
-        self.worn = Some((look, high, scale));
+        shown.window.set_cursor_visible(worn.0 != Pointer::Hidden);
+        if worn.0 != Pointer::Triangle {
+            shown.window.set_cursor(CursorIcon::Default);
+            return;
+        }
         let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), scale);
         if let Some(image) = cursor::triangle_image(&kit) {
             pointer::wear(&shown.window, event_loop, image);
+        }
+    }
+
+    /// The slides' window opened, changed or closed as the page on show asks, and drawn when something on it changed.
+    fn follow_slides(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(shown) = &self.shown else { return };
+        if self.host.shell.page() == PageId::Present && self.counted.is_none_or(|at| at.elapsed() >= SCREENS) {
+            self.counted = Some(Instant::now());
+            let screens = event_loop.available_monitors().count().max(1);
+            if std::mem::replace(&mut self.host.app.screens, screens) != screens {
+                self.host.invalidate();
+            }
+        }
+        let changed = self.host.take_beside_redraw();
+        let Some(asked) = self.host.beside() else {
+            self.slides = None;
+            return;
+        };
+        if self.slides.as_mut().is_some_and(|slides| slides.follows(asked)) {
+            if let Some(slides) = self.slides.as_ref().filter(|_| changed) {
+                slides.ask();
+            }
+            return;
+        }
+        self.slides = Slides::open(event_loop, &shown.window, asked, TITLE);
+        if self.slides.is_none() {
+            // The system gives no window: as if it had been closed.
+            self.host.dispatch_beside(None, size_of(shown));
         }
     }
 
@@ -257,8 +300,16 @@ impl App {
         neue_pages::sound::closing(&mut self.host.app);
     }
 
-    /// One of the window's events.
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+    /// One of the windows' events: the slides' own hears its pointer, and its keys are this one's.
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let keys = matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_));
+        if self.shown.as_ref().is_some_and(|shown| shown.window.id() != id) && !keys {
+            if let Some(slides) = self.slides.as_mut().filter(|slides| slides.is(id)) {
+                slides.heard(&mut self.host, &event);
+                self.ask_frame();
+            }
+            return;
+        }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Moved(_) => self.moved(),
@@ -349,6 +400,7 @@ impl App {
         self.host.answer_asks();
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        self.follow_slides(event_loop);
         self.ask_frame();
         crashes::at(self.host.shell.page().title());
         match next.into_iter().chain(self.stands_at).chain(self.full.until()).min() {
@@ -444,6 +496,8 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     Ok(App {
         fonts,
         shown: None,
+        slides: None,
+        counted: None,
         worn: None,
         source,
         host,
@@ -549,7 +603,7 @@ impl ApplicationHandler<AppEvent> for Preview {
         self.begin(event_loop);
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if let Some(report) = &mut self.report {
             let desk = self.desk.get_or_insert_with(|| system::Desk::new(|_| {}));
             match report.heard(&event, desk) {
@@ -561,7 +615,7 @@ impl ApplicationHandler<AppEvent> for Preview {
                 None => {}
             }
         } else if let Some(app) = &mut self.app {
-            app.window_event(event_loop, event);
+            app.window_event(event_loop, id, event);
         }
     }
 

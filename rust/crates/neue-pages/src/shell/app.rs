@@ -120,6 +120,12 @@ pub struct App {
     /// What takes a file for the page on show, before the builder does: set as the page is turned to, and cleared as it is
     /// turned from.
     pub(crate) taking: Option<Takes>,
+    /// The time of the input being answered, on the clock [`Page::input`](super::Page::input) is given.
+    pub time: i64,
+    /// How many screens this computer has, as the window last counted them.
+    pub screens: usize,
+    /// The window beside this one is to be drawn again, and this one need not be.
+    pub beside_changed: bool,
     /// The dialogs, the newest last.
     pub(super) dialogs: Vec<Box<dyn Dialog>>,
     /// The settings, as they are kept.
@@ -169,6 +175,9 @@ impl App {
             ambient: Ambient::default(),
             waker: Waker::default(),
             taking: None,
+            time: 0,
+            screens: 1,
+            beside_changed: false,
             dialogs: Vec::new(),
             settings,
             worn: own_art::Worn::default(),

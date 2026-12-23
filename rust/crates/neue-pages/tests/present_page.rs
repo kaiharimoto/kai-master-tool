@@ -161,11 +161,12 @@ fn element(window: &Window, id: &str) -> Element {
 
 /// Where a place on the slide is in the window.
 fn place(window: &Window, (x, y): (f32, f32)) -> (f32, f32) {
-    let r = window.hands.page.whole("present:canvas").expect("the canvas");
+    let on = window.hands.page.whole("present:canvas").expect("the canvas");
     let present = present(window);
-    let (w, h) = present.view;
-    let s = present.zoom.scale(w, h);
-    (r[0] + present.zoom.origin_x(w, h) + x * s, r[1] + present.zoom.origin_y(w, h) + y * s)
+    let (wide, high) = present.view;
+    let scale = present.zoom.scale(wide, high);
+    let corner = (on[0] + present.zoom.origin_x(wide, high), on[1] + present.zoom.origin_y(wide, high));
+    (corner.0 + x * scale, corner.1 + y * scale)
 }
 
 fn click_on(window: &mut Window, at: (f32, f32)) {
@@ -480,8 +481,8 @@ fn a_module_says_what_it_lacks_and_makes_its_slides_after_this_one() {
     let mut window = edited(Form::Desk, (1920, 1400), 1.0);
     let before = opened(&window).slides.len();
     insert(&mut window, 8, Some("modules:SIDING"));
-    let make = foot(&window, "Add to the presentation");
-    assert_eq!(window.why_not(&make).as_deref(), Some("Choose a matchup"));
+    let adds = foot(&window, "Add to the presentation");
+    assert_eq!(window.why_not(&adds).as_deref(), Some("Choose a matchup"));
     window.key("escape");
     insert(&mut window, 8, Some("modules:TECH"));
     let gallery = opened(&window).deck.as_ref().expect("a deck").distinct()[0];

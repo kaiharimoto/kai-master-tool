@@ -1,7 +1,6 @@
 //! What stands where a picture is not yet (`Placeholder`), the camera's zone (`zonePath`, `CameraFrame`), and what a presenter
 //! draws over a slide: the laser and the pen (`drawLaser`, `drawInk`).
 
-use neue_core::present::present_model::Presentation;
 use neue_core::present::stage::webcam_layout::WebcamZone;
 use neue_core::present::themes::Theme;
 use skia_safe::{Canvas, Color, PaintCap, PaintJoin, Path, PathBuilder, PathDirection, PathEffect, Rect};
@@ -108,9 +107,8 @@ pub fn pen(canvas: &Canvas, theme: &Theme, strokes: &[Vec<(f32, f32)>], s: f32) 
     }
 }
 
-/// `drawThemeBackground`: the theme's own over a whole slide, `alpha` of it.
-pub fn veil(canvas: &Canvas, theme: &Theme, s: f32, alpha: f32) {
-    let (w, h) = (Presentation::WIDTH * s, Presentation::HEIGHT * s);
+/// `drawThemeBackground`: the theme's own over a whole window, `alpha` of it.
+pub fn veil(canvas: &Canvas, theme: &Theme, (w, h): (f32, f32), alpha: f32) {
     let mut paint = shapes::background(theme, w, h);
     paint.set_alpha_f(alpha.clamp(0.0, 1.0));
     canvas.draw_rect(Rect::from_wh(w, h), &paint);

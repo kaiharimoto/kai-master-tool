@@ -13,6 +13,7 @@ pub mod figures;
 pub mod looks;
 pub mod pictures;
 pub mod shapes;
+pub mod show;
 pub mod words;
 
 use neue_core::present::picture_detail;
