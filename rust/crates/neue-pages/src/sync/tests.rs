@@ -8,7 +8,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use neue_core::deck::deck_groups_codec::StoredGroups;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::sync::sync::{BLOBS, SyncError, SyncReport, SyncStore};
 use neue_core::sync::synced_deck::SyncedDeck;
@@ -230,13 +230,20 @@ fn what_one_device_has_the_other_gets() {
         let app = &mut *pair.desk.app.borrow_mut();
         app.with(|webs: &mut Webs, app| webs.create(app, "A field"));
         app.update_settings(|settings| settings.auto_save_on = !settings.auto_save_on);
+        // The builder's two choices, which the classic app's row keeps.
+        app.builder.format = Format::Ocg;
+        app.builder.prefs.search_effects = !app.builder.prefs.search_effects;
+        app.follow_rules();
         app.settings().auto_save_on
     };
+    let effects = pair.desk.app.borrow().builder.prefs.search_effects;
     pair.settle();
     assert_eq!((pair.desk.decks(), pair.phone.decks()), (vec!["Moss".to_string(), "Reed".into()], pair.desk.decks()));
     assert_eq!(pair.phone.read("custom-art/1/own.png").as_deref(), Some("custom-art/1/own.png"));
     let phone = &mut *pair.phone.app.borrow_mut();
     assert_eq!(phone.settings().auto_save_on, auto_save);
+    assert_eq!((phone.builder.format, phone.builder.prefs.search_effects), (Format::Ocg, effects));
+    assert!(!phone.follow_rules(), "the rules are the new format's already");
     assert_eq!(phone.with(|webs: &mut Webs, _| webs.library().webs[0].name.clone()), "A field");
 }
 
@@ -558,6 +565,8 @@ fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_delete
     pair.settle();
     for (path, text) in strange {
         let hash = neue_core::sync::sha256::hex(text.as_bytes());
+        // Whole on this device, for the version that knows it.
+        assert_eq!(pair.desk.read(&format!("sync/shelf/{hash}")).as_deref(), Some(text), "{path}");
         let said = said(&pair, path);
         assert_eq!(said.len(), 3, "{path}: {said:?}");
         assert!(said.values().all(|held| held.as_deref() == Some(&hash)), "{path}: {said:?}");
@@ -586,6 +595,26 @@ fn an_older_app_sends_a_newer_ones_document_back_whole() {
     pair.settle();
     let name = pair.phone.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs[0].name.clone());
     assert_eq!(name, "Renamed");
+}
+
+#[test]
+fn what_came_from_a_newer_app_is_deleted_as_anything_else_is() {
+    let pair = Pair::new();
+    pair.settle();
+    let web = r#"{"id":"w","name":"A field","from a later year":1}"#;
+    let deck = r#"{"name":"Moss","main":[1],"from a later year":1}"#;
+    newer(&pair, &[("webs/w.json", web), ("decks/a.json", deck)]);
+    pair.settle();
+    assert_eq!(pair.phone.decks(), ["Moss"]);
+    NOW.set(NOW.get() + 5_000);
+    pair.desk.app.borrow_mut().with(|webs: &mut Webs, app| webs.forget(app, "w"));
+    pair.desk.drop_deck("a");
+    pair.settle();
+    let webs = pair.phone.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs.len());
+    assert_eq!((webs, pair.phone.decks()), (0, Vec::new()));
+    for path in ["webs/w.json", "decks/a.json"] {
+        assert!(said(&pair, path).values().any(Option::is_none), "{path}: {:?}", said(&pair, path));
+    }
 }
 
 #[test]
@@ -698,8 +727,11 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     assert_eq!(times.at("prefs/x", "h"), first);
     let item = times.file("ai/a.txt", "ai/a.txt").expect("read");
     times.save();
+    let taken = times.agree("prefs/y", "h");
+    times.save();
     let mut times = seen::SeenTimes::read(root, Rc::new(now));
     assert_eq!(times.at("prefs/x", "h"), first, "as it was kept");
+    assert_eq!(times.at("prefs/y", "h"), taken, "and what was taken from another device");
     assert!(times.at("prefs/x", "other") > first);
     let again = times.file("ai/a.txt", "ai/a.txt").expect("read");
     assert_eq!((again.hash, again.at), (item.hash.clone(), item.at));
