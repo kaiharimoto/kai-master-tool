@@ -4,8 +4,8 @@ Every Android copy of Neue so far is signed with a key that is in this repositor
 update only from the key it already knows, so anyone can sign one it would take. This page replaces that key with one only
 you have. Decks and settings stay where they are, and nobody has to uninstall anything.
 
-**Do not start before you are told that the rehearsal has passed.** It tries all of this with a throwaway key; what each
-Android did is at the end of this page.
+**Do not start before you are told to.** All of this was tried first with a throwaway key; what each Android did is at the
+end of this page.
 
 Three rules, all the way through:
 
@@ -130,3 +130,26 @@ This run signs nothing and releases nothing. If it fails, its message says which
 - A phone is safe from the old key only once it has taken a release with the new one.
 - Builds made on a computer or in a check are still signed with the old key, so they cannot be put over a release that has
   the new one without uninstalling it.
+
+## What the rehearsal showed
+
+Run on 23 December 2026 on emulators (`android-key-rehearsal.yml`, run 51421526117), with a key made in the run and thrown
+away. Each device began with the app signed as today, and a deck in it.
+
+| | Android 8.0 | Android 9, 10, 13 and 15 |
+|---|---|---|
+| The update that brings the new key | Taken, the deck is there | Taken, the deck is there |
+| The key the device shows after it | The old one | The new one |
+| A newer app signed by the old key alone | **Taken**, the deck is there | **Refused**, the app stays as it was |
+| The next update by the new key | Taken, the deck is there | Taken, the deck is there |
+| A fresh install | Works | Works |
+
+The first try failed, and is why there was one: Android 10, 13 and 15 refused the new key until the old one was allowed one
+more thing, the app's own permission (`tools/android/sign-rotated.sh` says which and why).
+
+**Going back.** Once a device on Android 9 or later has the new key, no app signed by the old key alone goes over it. A
+release that has to go back to an earlier app is that app built again with a higher number, and signed with both keys as every
+release is from then on.
+
+**Not tried:** Android 11, 12, 14 and 16; a real tablet or phone; and the update pressed inside the app, since the emulators
+were handed each file directly. The app's updater hands its file to the same installer of Android's, and looks at no key itself.
