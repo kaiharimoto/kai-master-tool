@@ -31,6 +31,9 @@ fn the_caption_of_a_card_goes_with_the_page_it_is_on() {
     window.settled();
     assert_eq!(window.hands.shell.page(), PageId::Format);
     assert_eq!(said(&window), None, "no card is here");
+    // Nor is one read beside the deck, or taken by a key, once the builder is back with the pointer elsewhere.
+    let state = &window.hands.app.builder;
+    assert!(state.hovered.is_none() && state.pointed.is_none());
 }
 
 #[test]

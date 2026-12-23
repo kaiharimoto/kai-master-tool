@@ -567,4 +567,25 @@ mod tests {
             drawn(&kit.field("ne\u{fc}", None, "Search"))
         );
     }
+
+    /// A field in a line that moves sideways: the caret stands in the boxes that scroll down, and in no other.
+    #[test]
+    fn a_caret_is_told_of_every_box_that_scrolls_down_and_of_none_that_moves_sideways() {
+        use crate::layout::{Constraints, Modifier, measure};
+        let fonts = crate::fonts::Fonts::new().expect("the fonts");
+        let kit = Kit::new(fonts, *crate::tokens::tokens().colors(crate::tokens::Look::Light, false), 1.0);
+        let space = |width, height| Node::space().with(Modifier::Width(width)).with(Modifier::Height(height));
+        let field = Node::row(0, Bias::START, vec![kit.typed("Lantern", Some(7), None), space(400, 10)])
+            .with(Modifier::HorizontalScrolled(0))
+            .outside(vec![Modifier::Named("scroll:across".into())]);
+        let page = Node::column(0, Bias::START, vec![space(10, 60), field, space(10, 200)])
+            .with(Modifier::VerticalScrolled(0, 25))
+            .outside(vec![Modifier::Named("scroll:down".into()), Modifier::Height(100)]);
+        let boxes = measure(&page, Constraints::up_to(120, 100)).caret_in();
+        assert_eq!(boxes.iter().map(|b| (b.name.as_str(), b.room)).collect::<Vec<_>>(), [("scroll:down", 100)]);
+        assert!(
+            (58..63).contains(&boxes[0].top) && boxes[0].foot > boxes[0].top,
+            "from the top of what it holds: {boxes:?}"
+        );
+    }
 }

@@ -41,8 +41,11 @@ impl Hands {
         let (width, height) = self.size;
         self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
         let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
+        let scrolls = self.app.scrolls.clone();
         if self.shell.settle(&mut self.app, &drawn) {
             self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
+        } else {
+            assert_eq!(self.app.scrolls, scrolls, "a page scrolled is drawn again");
         }
     }
 

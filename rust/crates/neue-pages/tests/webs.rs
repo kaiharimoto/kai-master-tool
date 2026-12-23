@@ -100,6 +100,11 @@ fn a_long_note_is_scrolled_to_what_is_being_written_and_the_wheel_may_look_elsew
         window.hands.dispatch(if query { Input::Query(&words) } else { Input::Typed(&words) });
         assert!(caret_in_sight(&window, SCROLL), "the end, where the caret is");
         let foot = window.hands.app.scrolled(SCROLL);
+        let (_, most) = window.hands.page.scroll("format:notes").expect("a box that scrolls");
+        assert_eq!(foot, most, "the whole of the last line");
+        // A line up is in sight still, and moves nothing.
+        window.key("up");
+        assert_eq!(window.hands.app.scrolled(SCROLL), foot);
         window.key("home");
         assert!(caret_in_sight(&window, SCROLL) && window.hands.app.scrolled(SCROLL) == 0, "and its start");
         window.key("end");
