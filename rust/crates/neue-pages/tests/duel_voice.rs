@@ -5,6 +5,7 @@ mod common;
 
 use common::ear::Ear;
 use common::table::{Table, zone};
+use neue_core::duel::action::{Answer, DuelAction};
 use neue_core::duel::state::ZoneKind;
 use neue_core::duel::text::spotlight::Mode;
 use neue_pages::builder::Form;
@@ -92,14 +93,21 @@ fn yes_makes_what_is_shown_and_no_drops_it() {
     aloud(&mut t);
     let had = t.entries();
     ear.says(&mut t, "yes");
-    assert!(t.window.says("Nothing to confirm. Say the move first."), "{:?}", t.window.said());
+    let nothing = "Nothing to confirm. Say the move first.";
+    assert!(t.window.says(nothing), "{:?}", t.window.said());
+    // After a question it asks it again: its line is in the box yet.
+    for said in ["how many cards in my hand", "yes"] {
+        ear.says(&mut t, said);
+        assert_eq!((mode(&t), line_of(&t).as_deref()), (Some(Mode::Answer), Some("my hand")));
+        assert_eq!(ear.aloud().len(), 1, "{said}");
+    }
     ear.says(&mut t, "draw a card");
     assert_eq!((mode(&t), t.entries()), (Some(Mode::Heard), had));
     assert_eq!(ear.aloud().len(), 1, "read back once");
     // M is the voice's again in a box that holds words heard, not a letter of the line's.
     ear.says(&mut t, "yes");
     assert_eq!((mode(&t), t.entries()), (None, had + 1));
-    assert_eq!(ear.told().listens, 3);
+    assert_eq!(ear.told().listens, 5);
     ear.says(&mut t, "draw a card");
     ear.says(&mut t, "cancel");
     assert_eq!((mode(&t), t.entries()), (None, had + 1));
@@ -132,6 +140,9 @@ fn what_is_read_back_is_the_move_the_answer_or_what_changed() {
     aloud(&mut t);
     t.window.hands.app.update_settings(|s| s.ai.speech_rate = 1.25);
     let (had, log) = (t.entries(), t.log());
+    ear.says(&mut t, "what is hand two");
+    assert_eq!(t.duel().inspected, Some(t.hand(0)[1]), "a card asked after is the card read");
+    ear.aloud();
     ear.says(&mut t, "how many cards in my hand");
     let answer = t.duel().spot.open.as_ref().and_then(|st| st.answer.clone()).expect("answered in the box");
     assert_eq!(ear.told().said, [(answer.clone(), 1.25)]);
@@ -159,7 +170,14 @@ fn what_is_read_back_is_the_move_the_answer_or_what_changed() {
     assert!(ear.aloud().is_empty());
     t.spot_line("?hand");
     assert_eq!(ear.aloud().len(), 1);
+    // What it was saying it says no more once it listens, or it would hear itself.
+    let (hushes, listens) = {
+        let told = ear.told();
+        (told.hushes, told.listens)
+    };
+    assert_eq!(hushes, listens);
     // A voice that only hears is asked to say nothing.
+    t.key("escape");
     ear.told().dumb = true;
     ear.says(&mut t, "how many cards in my hand");
     assert!(ear.aloud().is_empty());
@@ -185,6 +203,10 @@ fn nothing_said_puts_the_box_back_to_typing() {
     down(&mut t);
     ear.tells(&mut t, Heard::Over);
     assert_eq!((phase(&t), t.duel().voice.held), (Phase::Idle, false));
+    assert_eq!(mode(&t), Some(Mode::Listening), "for a moment yet");
+    // What it says after its end is nothing.
+    ear.tells(&mut t, Heard::Words("draw a card".into()));
+    assert_eq!((line_of(&t).as_deref(), phase(&t)), (Some(""), Phase::Idle));
     t.pass(400);
     assert_eq!(t.duel().spot.open.as_ref().map(|st| (st.mode, st.problem.clone())), Some((Mode::Typing, None)));
     up(&mut t);
@@ -373,6 +395,37 @@ fn cues_and_what_no_line_reads_are_answered_in_the_box() {
     assert!(!t.state().chain.is_empty());
     ear.says(&mut t, "no response");
     assert_eq!((t.entries(), mode(&t)), (had + 1, None));
+    let last = t.duel().game.as_ref().and_then(|g| g.entries.last()).map(|e| e.action.clone());
+    assert_eq!(last, Some(DuelAction::Answer(Answer { seat: 0, respond: false })));
+}
+
+#[test]
+fn from_the_palette_one_press_listens_and_the_next_sends() {
+    let (mut t, ear) = desk();
+    let toggle = |t: &mut Table| t.duels(|d, app| d.voice_toggle(app));
+    toggle(&mut t);
+    assert_eq!((phase(&t), ear.told().listens), (Phase::Listening, 1));
+    toggle(&mut t);
+    assert_eq!((t.duel().voice.held, ear.told().stops), (false, 1));
+    // Until it writes, another press is no new listening.
+    toggle(&mut t);
+    assert_eq!((phase(&t), ear.told().listens), (Phase::Listening, 1));
+    ear.tells(&mut t, Heard::Words("draw a card".into()));
+    toggle(&mut t);
+    assert_eq!(ear.told().listens, 2);
+    // Held in two places at once, it is one listening; let go of once it writes already, there is nothing to stop.
+    ear.tells(&mut t, Heard::Over);
+    t.duels(|d, _| d.close_spotlight());
+    down(&mut t);
+    let at = t.window.at(SPEAK);
+    t.window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    assert_eq!(ear.told().listens, 3);
+    let stops = ear.told().stops;
+    ear.tells(&mut t, Heard::Writing);
+    up(&mut t);
+    t.window.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+    assert_eq!((t.duel().voice.held, phase(&t)), (false, Phase::Writing));
+    assert_eq!(ear.told().stops, stops);
 }
 
 #[test]
