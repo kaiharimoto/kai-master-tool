@@ -366,7 +366,7 @@ impl Hands {
         (c.x, c.y) = (x, y);
         c.left |= c.from_strip && duels.strip.is_some() && !scene.on_ground(x, y);
         c.spot = scene.drop_at(duels, c.uid, c.left, x, y);
-        c.intent = drop::intent(&scene.state, c.uid, c.spot, &duels.pool(app), keys(held)).unwrap_or_default();
+        c.intent = drop::intent(&scene.state, c.uid, c.spot, &duels.pool(app), keys(duels, held)).unwrap_or_default();
     }
 
     /// What pressed comes up.
@@ -492,8 +492,8 @@ fn hold_ms(who: Who) -> i64 {
     if who == Who::Mouse { desk_mouse::HOLD_MS } else { desk_touch::hold_ms(LONG_PRESS_MS) }
 }
 
-fn keys(held: Holding) -> Held {
-    Held { alt: held.alt, shift: held.shift, ..Held::default() }
+fn keys(duels: &Duels, held: Holding) -> Held {
+    Held { alt: held.alt, shift: held.shift, actor: duels.drag_actor() }
 }
 
 fn box_of(a: (f32, f32), b: (f32, f32)) -> Slot {
@@ -593,7 +593,7 @@ fn put_down(app: &App, duels: &mut Duels, scene: &Scene, c: &Carry, held: Holdin
             _ => {
                 let mut actions = Vec::new();
                 for uid in &targets {
-                    let intent = drop::intent(&scene.state, *uid, c.spot, &duels.pool(app), keys(held));
+                    let intent = drop::intent(&scene.state, *uid, c.spot, &duels.pool(app), keys(duels, held));
                     actions.extend(intent.unwrap_or_default().actions);
                 }
                 let acted = duels.act(app, &actions, Some(duels.seat_for(c.uid)));

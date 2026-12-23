@@ -55,13 +55,13 @@ fn a_finished_duel_leaves_its_result_once_and_undo_takes_it_back() {
     t.window.go(PageId::Decks);
     t.window.go(PageId::Duel);
     assert_eq!(std::fs::read_to_string(&path).expect("there"), "kept by the test");
-    t.duels(|d, _| d.undo());
+    t.duels(|d, app| d.undo(app));
     assert!(files(&t).is_empty(), "the end taken back, the result goes");
     assert!(t.duel().records.results.is_empty());
     t.duels(|d, _| d.redo());
     assert_eq!(on_disk(&t, "made-up.json").winner, Some(0), "and comes with it again");
     // Ended otherwise, it is another result under the same id.
-    t.duels(|d, _| d.undo());
+    t.duels(|d, app| d.undo(app));
     hurt(&mut t, 0, -8000);
     let r = on_disk(&t, "made-up.json");
     assert_eq!((r.winner, r.how.as_str()), (Some(1), duel_results::LP));
@@ -173,7 +173,7 @@ fn a_duel_between_known_decks_is_a_practice_game_on_prep_once_and_undo_takes_it_
     assert_eq!((game.source.as_deref(), game.note.as_str()), (Some("self"), "From the Duel page, turn 1"));
     assert_eq!(game.opening.as_ref().map(Vec::len), Some(5));
     // Undone and conceded again, it is the same duel: logged once.
-    t.duels(|d, _| d.undo());
+    t.duels(|d, app| d.undo(app));
     concede(&mut t, 0);
     assert_eq!(games(&mut t).len(), 1);
     // The note's Undo, on another duel.

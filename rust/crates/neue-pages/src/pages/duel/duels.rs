@@ -8,7 +8,7 @@
 //! Its parts are beside it, as Kotlin's are: [`super::focus`] (the arrows), [`super::picking`] (several cards),
 //! [`super::opening`] (how a turn opens), [`super::line`] (a typed line), [`super::replays`] (duels kept and watched again),
 //! [`super::records`] (how the finished ones ended), [`super::solve`] (the best turn from here),
-//! [`super::reviews`] (what a replay's decisions gave up). What is not here yet: the Shortcut window, the
+//! [`super::reviews`] (what a replay's decisions gave up), [`super::net`] (two players over the network). What is not here yet: the Shortcut window, the
 //! Spotlight, the dice drawn, combos (R7.3d), Ai at the table (R7.8).
 
 use std::cell::{Cell, RefCell};
@@ -30,12 +30,14 @@ use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::tally::{DuelTally, Tally};
 use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With};
 use neue_core::kotlin;
+use neue_core::kotlinx;
 use neue_core::layout::duel_focus::{Eyes, FocusSlot};
 use neue_core::layout::duel_frames;
 use neue_core::layout::duel_layout::DuelLayout;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 
+use super::net::{Net, Role};
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
@@ -137,6 +139,8 @@ pub struct Duels {
     pub reviews: Reviews,
     /// The turn being solved, and what came of it.
     pub solver: Solver,
+    /// The table over the network, when it is one.
+    pub net: Net,
     /// The seat drawn at the bottom of the table: the one acting, at one screen for two.
     pub bottom: i32,
     /// The cards selected, in the order they were picked.
@@ -263,6 +267,7 @@ impl Duels {
             records: Records::default(),
             reviews: Reviews::default(),
             solver: Solver::default(),
+            net: Net::default(),
             bottom: 0,
             selection: Vec::new(),
             hovered: None,
@@ -334,9 +339,11 @@ impl Duels {
         Pool { cards, known: known.1.clone() }
     }
 
-    /// What the table shows (`shown`): the replay open on it where it stands, or the duel in play.
+    /// What the table shows (`shown`): the replay open on it where it stands, the guest's view of the host's duel, or the
+    /// duel in play.
     pub fn shown(&self) -> Option<&DuelGame> {
-        self.replay.as_ref().map(Replay::game).or(self.game.as_ref())
+        let played = if self.net.guest() { self.net.remote.as_ref() } else { self.game.as_ref() };
+        self.replay.as_ref().map(Replay::game).or(played)
     }
 
     /// The table shown.
@@ -425,8 +432,9 @@ impl Duels {
     /// `provenance()`: who is making the move and how the table is set, for the log.
     pub(super) fn provenance(&self, app: &App) -> Provenance {
         let who = if self.auto_acting { Provenance::TABLE } else { Provenance::PERSON };
-        let eyes = Some(app.settings().duel.knowledge.clone());
-        Provenance { by: who.to_string(), eyes, ..Provenance::default() }
+        let net = self.networked();
+        let eyes = (!net).then(|| app.settings().duel.knowledge.clone());
+        Provenance { by: who.to_string(), eyes, net, ..Provenance::default() }
     }
 
     /// `act(actions, seat)`: one group by `seat`. False, and the reason said, when the table refuses.
@@ -436,10 +444,16 @@ impl Duels {
         }
         // Insert here takes the person's next move only.
         if let Some(at) = self.insert_after
+            && !self.networked()
             && actions.iter().any(|a| !a.social())
         {
             self.insert_after = None;
             return self.insert_past(app, at, actions, seat);
+        }
+        match self.net.role {
+            Some(Role::Guest) => return self.ask_the_host(actions),
+            Some(Role::Host) => return self.host_acts(app, actions, seat.unwrap_or(self.bottom)),
+            None => {}
         }
         let Some(g) = &self.game else { return false };
         if actions.is_empty() {
@@ -580,8 +594,8 @@ impl Duels {
             self.clear_selection();
         }
         let was_zoned = matches!(before.place_of(uid), Some(Place::Zone(_)));
-        // The duel in play says where it went, as Kotlin has it, whatever a replay shows.
-        self.placed = match self.game.as_ref().and_then(|g| g.state.place_of(uid)) {
+        // The duel in play says where it went, as Kotlin has it, whatever a replay shows. A guest's has gone nowhere yet.
+        self.placed = match self.game.as_ref().filter(|_| !self.net.guest()).and_then(|g| g.state.place_of(uid)) {
             Some(Place::Zone(z)) if aim.zone.is_none() && !was_zoned && z.kind != ZoneKind::Field => {
                 Some(Placed { uid, kind: monster(z.kind), seat: z.seat, until: self.now() + PLACED_MS })
             }
@@ -654,7 +668,7 @@ impl Duels {
     /// `replace(kind, index)`: a number just after a card was placed: the same placement, in the zone meant instead, undone
     /// and done again, so the log keeps one entry.
     pub fn replace(&mut self, kind: ZoneKind, index: i32) -> bool {
-        if self.replay.is_some() {
+        if self.replay.is_some() || self.networked() {
             return false;
         }
         let Some(p) = self.placed.filter(|p| self.now() < p.until) else { return false };
@@ -706,9 +720,13 @@ impl Duels {
     }
 
     /// `undo()`: the last move taken back; talk stays.
-    pub fn undo(&mut self) {
+    pub fn undo(&mut self, app: &App) {
         if self.replay.is_some() {
             return self.step(ReplayUnit::Group, false);
+        }
+        // Over the network the last move is the other player's to give back.
+        if self.networked() {
+            return self.ask_to_take_back(app);
         }
         let Some(g) = &self.game else { return };
         if !g.can_undo() {
@@ -735,6 +753,9 @@ impl Duels {
         if self.replay.is_some() {
             return self.step(ReplayUnit::Group, true);
         }
+        if self.networked() {
+            return;
+        }
         let Some(g) = &self.game else { return };
         if !g.can_redo() {
             return;
@@ -750,7 +771,7 @@ impl Duels {
 
     /// `swap()`: sit at the other seat.
     pub fn swap(&mut self) {
-        if self.game.as_ref().is_none_or(|g| g.state.solo) {
+        if self.networked() || self.game.as_ref().is_none_or(|g| g.state.solo) {
             return;
         }
         self.attacking = None;
@@ -778,7 +799,7 @@ impl Duels {
     }
 
     /// What a moment that has passed leaves. Whether anything drawn went.
-    pub fn moments(&mut self) -> bool {
+    pub fn moments(&mut self, app: &App) -> bool {
         let now = self.now();
         let mut went = false;
         if self.offer_shuffle.is_some_and(|(_, until)| until <= now) {
@@ -792,13 +813,18 @@ impl Duels {
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;
+        went |= self.pass_by_itself(app);
         went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review()
     }
 
     /// When something that stands only for a moment goes next, on the wall's clock.
-    pub fn next_moment(&self) -> Option<i64> {
+    pub fn next_moment(&self, app: &App) -> Option<i64> {
         let next = [self.offer_shuffle.map(|(_, until)| until), self.placed.map(|p| p.until), self.replay_due()];
-        next.into_iter().flatten().chain(self.pings().into_iter().map(|(_, until)| until)).min()
+        next.into_iter()
+            .flatten()
+            .chain(self.passes_at(app))
+            .chain(self.pings().into_iter().map(|(_, until)| until))
+            .min()
     }
 
     /// A deck shuffled.
@@ -890,14 +916,27 @@ impl Duels {
         {
             return Some(tally.clone());
         }
-        let tally = Rc::new(DuelTally::of(g, &self.pool(app), viewer).ok()?);
+        // A guest has no log of its own: the locks it was sent, and nothing counted.
+        let tally = if self.net.guest() && self.replay.is_none() {
+            let (none, never) = (vec![0, 0], vec![kotlinx::Map::default(), kotlinx::Map::default()]);
+            let locks = g.state.locks.to_vec();
+            Tally { turn: g.state.turn, normal: none.clone(), special: none, activations: never, locks }
+        } else {
+            DuelTally::of(g, &self.pool(app), viewer).ok()?
+        };
+        let tally = Rc::new(tally);
         *self.tally.borrow_mut() = Some((turn, viewer, tally.clone()));
         Some(tally)
     }
 
-    /// `goPhase(phase, end)`: the phase moved on, or the turn ended, by the turn player.
+    /// `goPhase(phase, end)`: the phase moved on, or the turn ended, by the turn player; over the network the player whose
+    /// turn it is not asks instead.
     pub fn go_phase(&mut self, app: &App, phase: Option<DuelPhase>, end: bool) -> bool {
-        let Some(seat) = self.state().map(|s| s.active) else { return false };
+        let Some((active, solo)) = self.state().map(|s| (s.active, s.solo)) else { return false };
+        let seat = if self.networked() { self.my_seat() } else { active };
+        if !solo && seat != active {
+            return self.act(app, &[DuelAction::Propose(action::Propose { seat, phase, end })], Some(seat));
+        }
         match phase {
             _ if end => self.act(app, &[DuelAction::EndTurn], Some(seat)),
             Some(phase) => self.act(app, &[DuelAction::Phase(action::Phase { phase })], Some(seat)),
@@ -909,7 +948,7 @@ impl Duels {
     pub fn answer_proposal(&mut self, app: &App, yes: bool) -> bool {
         let Some(s) = self.state() else { return false };
         let Some(p) = s.proposal.clone() else { return false };
-        let (seat, phase) = (s.active, s.phase);
+        let (seat, phase) = (if self.networked() { self.my_seat() } else { s.active }, s.phase);
         let action = if !yes {
             DuelAction::Decline(action::Decline { seat })
         } else if p.end {
@@ -947,7 +986,10 @@ impl Duels {
 
     /// `viewers(prefs)`: whose eyes the table is drawn through: both seats', or the bottom seat's alone.
     pub fn viewers(&self, app: &App) -> Vec<i32> {
-        if self.state().is_some_and(|s| s.solo) {
+        if self.networked() {
+            // Each player sees with their own seat's eyes, whatever this screen's setting is.
+            vec![self.my_seat()]
+        } else if self.state().is_some_and(|s| s.solo) {
             vec![0]
         } else if app.settings().duel.knowledge == KNOW_SEAT {
             vec![self.bottom]

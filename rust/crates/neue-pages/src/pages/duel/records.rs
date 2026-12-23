@@ -91,6 +91,10 @@ impl Duels {
 
     /// `noteRead(g, origin)`: ended, its result is written, again only when it ended differently; no longer ended, it goes.
     fn note_result(&mut self, app: &App, game: &DuelGame, id: &str) {
+        // A guest's own duel lies under the table it sits at.
+        if self.net.guest() {
+            return;
+        }
         self.load_results();
         let find = |id: CardId| app.builder.cards.by_id(id);
         let result = duel_results::of(game, self.now(), id, self.origin.is_some(), None, Some(&find));
@@ -136,6 +140,7 @@ impl Duels {
         let s = &g.state;
         let done = self.records.logged.as_ref() == Some(&g.header.id);
         if s.solo
+            || self.networked()
             || !app.settings().duel.log_games
             || self.replay.is_some()
             || done

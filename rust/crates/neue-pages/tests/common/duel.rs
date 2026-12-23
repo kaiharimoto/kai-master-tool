@@ -5,12 +5,14 @@ use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
 use neue_core::duel::coach::decisions;
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::net::{duel_host, duel_mirror};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::duel_focus::{self, FocusSlot, Shape};
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
+use neue_pages::pages::duel::net::Role;
 use neue_pages::shell::{App, PageId};
 
 use super::decks::{DAY, Shot, settle};
@@ -162,10 +164,13 @@ impl Shot {
             self.on_table(app, d);
             self.picked(app, d);
             self.by_keys(app, d);
+            if self.arg("duel-net").is_some() {
+                guested(app, d);
+            }
             if !waits {
                 d.clock = later;
             }
-            d.moments();
+            d.moments(app);
         });
         // Every card glides to its place, and is there by the time the window is looked at.
         settle(framed);
@@ -318,6 +323,19 @@ fn show_verbs(d: &mut Duels, uid: i32) {
     d.inspected = Some(uid);
     d.selection = vec![uid];
     d.show_verbs(true);
+}
+
+/// `studioGuest`: the duel as the guest's seat is sent it, its own view and nothing else.
+pub fn guested(app: &App, d: &mut Duels) {
+    let g = d.game.clone().expect("a duel");
+    let sent = duel_host::update(&g, Some(1), 0, g.header.seed, &d.pool(app), None).expect("a view");
+    d.net.role = Some(Role::Guest);
+    d.net.remote = Some(duel_mirror::game(&sent.view, &g.header).expect("a table"));
+    d.net.lines = sent.lines;
+    d.net.remote_waiting = Some(1);
+    d.net.peer = Some("Robin".into());
+    d.net.status = Some("Playing Robin over the network".into());
+    d.bottom = 1;
 }
 
 /// `studioRecords`: finished duels against two people at several settings, and Ai against itself by its models and decks.

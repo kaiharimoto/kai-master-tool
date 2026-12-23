@@ -3,7 +3,7 @@
 //! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
 //!
 //! Not here yet, and said so where a press would open one: the command line's box, spoken commands, combos, dice and coins
-//! and the Shortcut window (R7.3d); two devices (R7.3e); Ai at the table (R7.8).
+//! and the Shortcut window (R7.3d); Ai at the table (R7.8).
 
 use std::cell::RefCell;
 
@@ -36,6 +36,8 @@ mod library;
 pub mod line;
 mod log;
 mod marks;
+pub mod net;
+mod online;
 mod opening;
 mod picking;
 mod picks;
@@ -353,7 +355,7 @@ impl Duel {
         self.glides.get_mut().step(time);
         self.on_table(app, |page, app, duels| {
             let ripe = page.scene(app, duels, drawn).is_some_and(|scene| page.hands.ripen(app, duels, &scene, time));
-            moving | ripe | duels.moments()
+            moving | ripe | duels.moments(app)
         })
     }
 
@@ -430,7 +432,8 @@ impl Duel {
             return true;
         }
         if let Some(what) = name.strip_prefix(chrome::VERB) {
-            let menu = duels.inspected.and_then(|uid| chrome::verb_menu(app, duels, uid, scene::plays_both(app)));
+            let menu =
+                duels.inspected.and_then(|uid| chrome::verb_menu(app, duels, uid, scene::plays_both(app, duels)));
             if what == "read" {
                 duels.drawer = Some(Drawer::Card);
             } else if let Some((menu, at)) = menu.zip(what.parse().ok()) {
@@ -474,7 +477,10 @@ impl Duel {
                 } else if let Some(tab) = name.strip_prefix(around::TAB) {
                     self.log_tab = tab == "1";
                 } else {
-                    return picks::chose(app, duels, name) || rails::chose(app, duels, name) || log::chose(duels, name);
+                    return online::chose(app, duels, name)
+                        || picks::chose(app, duels, name)
+                        || rails::chose(app, duels, name)
+                        || log::chose(duels, name);
                 }
             }
         }
@@ -516,7 +522,7 @@ impl Duel {
                 }
             }
             bar::SEAT => duels.swap(),
-            bar::UNDO => duels.undo(),
+            bar::UNDO => duels.undo(app),
             bar::REDO => duels.redo(),
             bar::COMMAND => app.missing(SPOTLIGHT),
             bar::SPEAK => app.missing(SPEAKING),
@@ -582,6 +588,12 @@ impl Page for Duel {
             rows = bar::phone_rows(kit, app, duels);
             let both = [bar::PHONE_ROWS.0, bar::PHONE_ROWS.1];
             used = both.iter().take(rows.len()).map(|h| kit.px(*h)).sum();
+        }
+        // On a phone the networked table has a row of its own.
+        let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| online::bar(kit, d, None));
+        if let Some(net) = net {
+            used += measure(&net, Constraints::up_to(room.width, INFINITY)).bounds.height;
+            rows.push(net);
         }
         let size = (room.width, (room.height - used).max(0));
         let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));
@@ -668,7 +680,7 @@ impl Page for Duel {
             // A letter that is no key of the duel's opens the command line on it.
             Input::Key(name, false, _, false) => {
                 let letter = name.len() == 1 && name.starts_with(|c: char| c.is_ascii_lowercase());
-                let on = letter && app.held::<Duels>().is_some_and(|d| d.replay.is_none() && d.game.is_some());
+                let on = letter && app.held::<Duels>().is_some_and(|d| d.replay.is_none() && d.shown().is_some());
                 if on {
                     app.missing(SPOTLIGHT);
                 }
@@ -709,7 +721,7 @@ impl Page for Duel {
     fn wakes(&self, app: &App) -> Option<i64> {
         let duels = app.held::<Duels>().filter(|_| self.on)?;
         let moving = self.glides.borrow().moving().then_some(i64::MIN);
-        let moment = duels.next_moment().map(|at| self.ahead.map_or(i64::MIN, |ahead| at + ahead));
+        let moment = duels.next_moment(app).map(|at| self.ahead.map_or(i64::MIN, |ahead| at + ahead));
         moving.into_iter().chain(moment).chain(self.hands.due()).min()
     }
 
@@ -741,7 +753,7 @@ impl Page for Duel {
             return Outcome::default();
         }
         match action {
-            DeskAction::Undo => self.on_table(app, |_, _, duels| duels.undo()),
+            DeskAction::Undo => self.on_table(app, |_, app, duels| duels.undo(app)),
             DeskAction::Redo => self.on_table(app, |_, _, duels| duels.redo()),
             action if wiring::answers(action) => {
                 let asked = self.on_table(app, |_, app, duels| wiring::run(app, duels, action));
@@ -782,6 +794,7 @@ impl Page for Duel {
             Hands::leave(duels);
             duels.close_solver();
             duels.stop_review();
+            duels.waits_no_more();
         });
         app.desk.caption = None;
         self.glides.get_mut().forget();

@@ -260,6 +260,10 @@ impl Duels {
             ));
             return;
         }
+        if let Some(why) = self.review_refusal(&r.record.header) {
+            self.problem = Some(why.to_string());
+            return;
+        }
         let input = Input {
             id: r.id.clone(),
             record: DuelCodec::encode(&r.record).unwrap_or_default(),

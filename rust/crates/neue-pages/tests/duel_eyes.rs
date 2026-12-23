@@ -109,7 +109,7 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
     t.duels(|d, _| (d.chain_menu, d.link_target) = (None, None));
     // Undone, put back and asked about.
     for _ in 0..3 {
-        t.duels(|d, _| d.undo());
+        t.duels(|d, app| d.undo(app));
         silent(&t, theirs, "taken back");
     }
     t.duels(|d, _| d.redo());
@@ -251,4 +251,43 @@ fn replayed(form: Form, size: (i32, i32), density: f32) {
 fn a_replay_names_no_card_its_seat_has_not_seen() {
     replayed(Form::Desk, (1920, 1080), 1.0);
     replayed(Form::Phone { tall: true }, (1080, 2400), 2.625);
+}
+
+/// A guest's table, the host's settings and the guest's own showing both hands to whoever asks: it is drawn from the view the
+/// guest's seat was sent, so nothing on it can name what the host holds.
+#[test]
+fn a_guests_table_names_nothing_the_host_has_not_shown() {
+    for (form, size, density) in [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let (mut t, theirs, hosts) = apart(form, size, density);
+        t.window.hands.app.update_settings(|s| s.duel.knowledge = "all".into());
+        let hand = t.hand(0);
+        for (uid, verb) in [(hand[0], DuelVerb::Set), (hand[1], DuelVerb::BanishDown), (hand[2], DuelVerb::DeckTop)] {
+            assert!(t.duels(|d, app| d.verb(app, uid, verb, Aim::default())));
+        }
+        t.duels(|d, app| common::duel::guested(app, d));
+        assert_eq!(t.bottom(), 1);
+        silent(&t, &hosts, "sat down");
+        assert!(t.everything().iter().any(|w| w.contains(&theirs)) || form.phone(), "its own cards it reads");
+        let s = t.state();
+        let shown: Vec<i32> = s.cards.values().map(|c| c.uid).filter(|uid| t.has_card(*uid)).collect();
+        for uid in shown {
+            if !form.touch() {
+                t.window.point(t.card(uid));
+                silent(&t, &hosts, "under the pointer");
+            }
+            t.duels(|d, _| d.inspected = Some(uid));
+            silent(&t, &hosts, "read");
+        }
+        for drawer in [Drawer::Log, Drawer::Card] {
+            t.duels(|d, _| d.drawer = Some(drawer));
+            silent(&t, &hosts, "in a drawer");
+        }
+        for kind in [PileKind::Banished, PileKind::Deck, PileKind::Extra] {
+            t.duels(|d, _| d.open_pile(0, kind));
+            silent(&t, &hosts, "a pile of theirs open");
+        }
+        t.window.hands.app.update_settings(|s| s.duel.two_sided = false);
+        t.duels(|_, _| ());
+        silent(&t, &hosts, "one side of the table");
+    }
 }
