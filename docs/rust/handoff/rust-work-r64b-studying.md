@@ -27,7 +27,10 @@
     ends it at once in every state and shuts its connection; no redirect is followed; every address a name leads to is
     judged, and the one asked is one that was judged; nothing said of a failure holds a key. Plain http goes to this device
     and its network alone, by the address and not only by the name, which Kotlin does not ask.
-  - Next: `OpenAiChat` over it, then Anthropic's wire and the exporter of `AnthropicBackend.params`.
+  - Done: `OpenAiChatBackend` over it (`neue-ai/src/open_ai.rs`), with the models read live. A server that says a key back
+    has it taken out of what is shown. A list of models that sends elsewhere is an error here, where Kotlin follows it.
+  - Next: Anthropic's wire, held by an exporter of `AnthropicBackend.params` (the brief's third piece); then the command-line
+    apps, the MCP server's own port, and the conversation.
   - Found in Kotlin: a redirect that names no query keeps the last address's, so what was asked of one host is sent to the
     next (`UrlGuard.get`, Ktor's `takeFrom`); a redirect to `?page=2` alone is read as a path. Both ported as they are.
 

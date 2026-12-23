@@ -1,4 +1,5 @@
 //! Reaching a model, and the conversation that runs on it (`docs/harness/briefs/r67b.md`): the folders that are
 //! this device's alone. The keys themselves are `neue-store`'s. The logic is `neue-core`'s; nothing here draws, and no window is needed to test it.
 
+pub mod open_ai;
 pub mod private_folders;
