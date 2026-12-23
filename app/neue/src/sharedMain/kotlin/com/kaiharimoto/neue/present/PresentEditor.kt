@@ -181,7 +181,11 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
         BarTool("Undo", 2, tip = "Undo", kbd = kbd(DeskAction.UNDO)) { present.undo() },
         BarTool("Redo", 2, tip = "Redo", kbd = kbd(DeskAction.REDO)) { present.redo() },
         BarTool("New slide", 1, opens = true, tip = "A new slide, from a layout") { at ->
-            neue.menu = MenuSpec(at, SlideLayouts.all.map { l -> MenuEntry(SlideLayouts.name(l)) { addSlide(h, l) } })
+            neue.menu = MenuSpec(at, listOf(
+                MenuEntry("Profile slide", hint = "Deck or guide") { present.composingProfile = true },
+            ) + SlideLayouts.all.mapIndexed { i, l ->
+                MenuEntry(SlideLayouts.name(l), separatorBefore = i == 0) { addSlide(h, l) }
+            })
         },
         BarTool("Text", 2) { insertText(h) },
         BarTool("Shape", 3, opens = true) { at ->
@@ -195,6 +199,7 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
         BarTool("Module", 3, opens = true, tip = "Slides made from the app's data: siding, matchups, odds…") { at ->
             neue.menu = MenuSpec(at, Modules.all.map { t -> MenuEntry(Modules.name(t)) { present.addingModule = t } })
         },
+        BarTool("Check", 1, opens = true, tip = "Review the outline, guide sources, artwork, camera and sync") { present.reviewing = true },
         BarTool("Style", 2, opens = true, tip = "The look of every slide") { at -> neue.menu = MenuSpec(at, styleMenu(h, p)) },
     ) + if (neue.prefs.ai.enabled) {
         listOf(BarTool("Build with ${h.ai.name}", 4, tip = "${h.ai.name} fills these slides in from the deck, and checks each one") { present.briefing = true })
@@ -213,7 +218,7 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
     fun widthOf(t: BarTool): Float = action(actionWords(t.label, opens = t.opens), false)
 
     BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp)) {
-        val nameWidth = if (phone || maxWidth < 1100.dp) 140f else 220f
+        val nameWidth = if (phone) 140f else (maxWidth.value * .235f).coerceIn(140f, 292f)
         val gap = 4f
         val back = if (touch) 48f else 24f
         // Back, the name and the space after it; Export, Ways to present and Present. More is ToolFold's.
@@ -241,7 +246,9 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
             horizontalArrangement = Arrangement.spacedBy(gap.dp),
         ) {
             Tip("All presentations") { Glyph("←", { present.close() }, label = "All presentations") }
-            Field(p.name, { present.rename(it) }, Modifier.width(nameWidth.dp), dense = true, placeholder = "Untitled presentation")
+            Tip(p.name.ifBlank { "Untitled presentation" }) {
+                Field(p.name, { present.rename(it) }, Modifier.width(nameWidth.dp), dense = true, placeholder = "Untitled presentation")
+            }
             Box(Modifier.width(8.dp))
             tools.forEachIndexed { i, t -> if (i in fit.shown) BarButton(h, t, below) }
             Box(Modifier.weight(1f))
@@ -286,16 +293,23 @@ private fun ExportButton(h: NeueHolders, p: Presentation, below: Float) {
     var exportAt by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     Box(Modifier.onGloballyPositioned { exportAt = it.positionInWindow() }) {
-        Tip("Export: a PDF, pictures or a thumbnail") {
+        Tip("Export slides, a travel copy, a starting outline or an offline show") {
             Action("Export", {
                 val shown = p.slides.indices.filter { !p.slides[it].hidden }
                 h.neue.menu = MenuSpec(
                     // The menu's words under the action's; the window keeps it inside its edge.
                     Offset(exportAt.x - with(density) { MENU_WORDS.toPx() }, exportAt.y + below),
                     listOf(
+                        MenuEntry("Travel copy", hint = "Editable with pictures and notes") { ProfileService(h).travel(p) },
+                        MenuEntry("Offline slideshow", hint = "Browser · with reveals") { present.exporting = ExportJob(ExportJob.HTML, shown) },
                         MenuEntry("PDF of every slide", hint = "${shown.size} pages") { present.exporting = ExportJob(ExportJob.PDF, shown) },
                         MenuEntry("This slide as a picture", hint = "1920 × 1080") { present.exporting = ExportJob(ExportJob.PNG, listOf(present.slideIndex)) },
                         MenuEntry("Every slide as pictures", hint = "a zip") { present.exporting = ExportJob(ExportJob.PNG, shown) },
+                        MenuEntry("Speaker notes", hint = "Private · text file") { ProfileService(h).cues(p) },
+                        MenuEntry("Starting outline", hint = "Editable JSON", enabled = p.deck?.deckId != null,
+                            reason = "This needs a saved deck", separatorBefore = true) { ProfileService(h).outline(p) },
+                        MenuEntry("Assistant brief", hint = "Includes guide text and list", enabled = p.deck?.deckId != null,
+                            reason = "This needs a saved deck") { ProfileService(h).outline(p, includeReference = true) },
                         MenuEntry("YouTube thumbnail of this slide", hint = "1280 × 720", separatorBefore = true) { present.exporting = ExportJob(ExportJob.THUMBNAIL, listOf(present.slideIndex)) },
                     ),
                 )
@@ -364,7 +378,7 @@ private fun recordEntries(h: NeueHolders): List<MenuEntry> {
     )
 }
 
-/** Style…: the looks, Master UI first (kai, 1.0.72), then Restyle with Ai and its undo — one door to the look. */
+/** Style…: the looks, Neue first, then Restyle with Ai and its undo — one door to the look. */
 private fun styleMenu(h: NeueHolders, p: Presentation): List<MenuEntry> {
     val present = h.present
     return Themes.all.map { t ->
@@ -372,7 +386,7 @@ private fun styleMenu(h: NeueHolders, p: Presentation): List<MenuEntry> {
             t.name,
             hint = when {
                 t.id == p.theme -> "In use"
-                t.id == Themes.MASTER -> "Default"
+                t.id == Themes.NEUE -> "Default"
                 else -> null
             },
         ) { present.applyTheme(t.id) }
@@ -525,7 +539,7 @@ private class PressMods {
 @Composable
 private fun SlideSorter(h: NeueHolders, p: Presentation, ctx: SlideContext, show: CompiledShow, modifier: Modifier) {
     val present = h.present
-    val list = rememberLazyListState()
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = present.slideIndex.coerceAtLeast(0))
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragY by remember { mutableStateOf(0f) }
     var rowHeight by remember { mutableStateOf(1f) }
@@ -533,6 +547,19 @@ private fun SlideSorter(h: NeueHolders, p: Presentation, ctx: SlideContext, show
     val density = LocalDensity.current
     val gapPx = with(density) { 8.dp.toPx() }
     val picked = present.pickedSlides.toSet()
+
+    // The outline, audit, keys and End all select a slide without touching the thumbnail rail.
+    // Keep that thumbnail in reach without fighting a person browsing other slides or dragging.
+    androidx.compose.runtime.LaunchedEffect(p.id, present.slideId) {
+        if (dragging != null) return@LaunchedEffect
+        val selected = present.slideIndex.takeIf { it in p.slides.indices } ?: return@LaunchedEffect
+        val view = list.layoutInfo
+        val item = view.visibleItemsInfo.firstOrNull { it.index == selected }
+        if (item == null || item.offset < view.viewportStartOffset || item.offset + item.size > view.viewportEndOffset) {
+            // Defer to the next layout. A first composition can still be inside measurement here.
+            list.requestScrollToItem((selected - 1).coerceAtLeast(0))
+        }
+    }
 
     /** A drag of row [s] by [by] rows: the picked slides when it is one of them, else it alone. */
     fun drop(s: Slide) {
@@ -787,15 +814,24 @@ private fun slideMenu(h: NeueHolders, p: Presentation, s: Slide): List<MenuEntry
 @Composable
 private fun NotesPane(h: NeueHolders, p: Presentation, slide: Slide, modifier: Modifier) {
     val present = h.present
+    val frames = remember(slide.elements) { com.kaiharimoto.mastertool.core.present.play.Builds.compile(slide).count }
+    val label = when {
+        LocalPhone.current -> "Speaker notes"
+        frames > 1 -> "Notes · $frames cues"
+        else -> "Speaker notes · private"
+    }
     Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(if (LocalPhone.current) "Speaker notes" else "Speaker notes · only you see them", Modifier.weight(1f), quiet = true)
+            Tip("Use --- on its own line between cues. Include one for arrival and one per click.") {
+                Label(label, quiet = true)
+            }
+            Box(Modifier.weight(1f))
             ReadyLine(h, p)
         }
         NotesField(slide.notes, { text ->
             val o = present.open ?: return@NotesField
             present.commit(PresentEdits.updateSlide(o, slide.id) { it.copy(notes = text) }, "Notes", coalesce = "notes-${slide.id}")
-        }, "What to say on this slide. Shown while you present (S) and in the presenter view, never on the slide.")
+        }, "One note for the slide, or a cue for arrival and each click. Separate cues with --- on its own line.")
     }
 }
 

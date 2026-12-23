@@ -159,7 +159,7 @@ pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
     } else {
         (chain.center_y() - PANEL_H / 2.0).max(4.0)
     };
-    let may = |seat: i32| v.duels.may_roll(seat, v.scene.both);
+    let may = |seat: i32| v.duels.may_roll(v.app, seat, v.scene.both);
     let head = if o.round > 1 { format!("Opening roll \u{b7} round {}", o.round) } else { "Opening roll".to_string() };
     let mut rows = vec![kit.label(&head, true)];
     let sum = |seat: i32| usize::try_from(seat).ok().and_then(|i| o.dice.get(i)).map_or(0, |d| d.iter().sum::<i32>());

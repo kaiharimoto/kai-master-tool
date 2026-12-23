@@ -16,6 +16,38 @@
   const search = document.getElementById('passage-search');
   const status = document.getElementById('passage-status');
   const fold = text => text.toLowerCase().replace(/[’‘]/g, "'").trim();
+  // Text nodes within an inline card name or bold phrase may be part of one word. Table
+  // cells, list items and other blocks need boundaries even in minified single-file guides.
+  function searchableText(section) {
+    const chunks = [];
+    const blocks = /^(?:address|article|aside|br|dd|div|dl|dt|figcaption|figure|h[1-6]|li|ol|p|section|summary|table|td|text|th|tr|ul)$/;
+    function visit(node) {
+      if (node.nodeType === 3) { chunks.push(node.nodeValue); return; }
+      if (node.nodeType !== 1 || /^(?:script|style|template)$/.test(node.localName)) return;
+      const split = blocks.test(node.localName);
+      if (/^(td|th)$/.test(node.localName) && node.previousElementSibling) chunks.push(' · ');
+      if (split) chunks.push(' ');
+      for (let child = node.firstChild; child; child = child.nextSibling) visit(child);
+      if (split) chunks.push(' ');
+    }
+    visit(section);
+    return chunks.join('').replace(/\s+/g, ' ').trim();
+  }
+  function excerpt(text, at, length) {
+    // Finish a short word at the boundary. For long unbroken text keep the hit and a
+    // bounded context, including both halves of any supplementary Unicode character.
+    let start = Math.max(0, at - 20), end = Math.min(text.length, at + length + 48);
+    const space = text.lastIndexOf(' ', start);
+    if (start - space < 16) start = space + 1;
+    const previous = text.lastIndexOf('. ', at);
+    if (previous >= start && previous + 2 <= at) start = previous + 2;
+    const next = text.indexOf(' ', end);
+    if (next >= 0 && next - end < 16) end = next;
+    else if (text.length - end < 16) end = text.length;
+    if (/[\uDC00-\uDFFF]/.test(text.charAt(start))) start--;
+    if (/[\uDC00-\uDFFF]/.test(text.charAt(end))) end++;
+    return (start ? '…' : '') + text.slice(start, end).trim() + (end < text.length ? '…' : '');
+  }
   let index;
   function buildIndex() {
     return Array.from(dialog.querySelectorAll('.nav-chapter'), (item, i) => {
@@ -25,7 +57,7 @@
       const summary = fold(article.querySelector('.cg-summary')?.textContent || '');
       const rows = Array.from(item.querySelectorAll('.nav-sections li'), (row, j) => {
         const section = sections[i][j].closest('.cg-section');
-        const text = Array.from(section.children, el => el.textContent).join(' ').replace(/\s+/g, ' ').trim();
+        const text = searchableText(section);
         return {row, text, folded:fold(text), label:fold(row.textContent)};
       });
       return {item, parent:fold(part) + ' ' + title, summary, rows};
@@ -46,10 +78,9 @@
         const word = remaining.find(term => !label.includes(term));
         if (!word) continue;
         const at = folded.indexOf(word);
-        const start = Math.max(0, at - 20), end = Math.min(text.length, at + word.length + 48);
         const snippet = document.createElement('span');
         snippet.className = 'passage-match';
-        snippet.textContent = (start ? '…' : '') + text.slice(start, end).trim() + (end < text.length ? '…' : '');
+        snippet.textContent = excerpt(text, at, word.length);
         row.append(snippet);
       }
       item.hidden = !show;

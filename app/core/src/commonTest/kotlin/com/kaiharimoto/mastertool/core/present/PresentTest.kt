@@ -133,9 +133,20 @@ class PresentTest {
     }
 
     @Test
-    fun masterUiIsTheDefaultFlatAndEasyToRead() {
-        // kai (1.0.72): "default to Master UI … high contrast, easy to read, Inter only".
-        val master = Themes.of(null)
+    fun neueForNewProfilesPreservesOriginalPaperFiles() {
+        assertEquals(Themes.NEUE, Themes.of(null).id)
+        assertEquals(Themes.NEUE_INK, Themes.named("Neue Ink")?.id)
+        assertEquals("Instrument Sans", SlideFonts.name(SlideFonts.INSTRUMENT))
+        for (t in listOf(Themes.of(Themes.NEUE), Themes.of(Themes.NEUE_INK))) {
+            assertEquals(SlideFonts.INSTRUMENT, t.headingFont)
+            assertEquals(SlideFonts.INSTRUMENT, t.bodyFont)
+            assertTrue(t.flat)
+            for (under in listOf("bg", "surface")) for (word in listOf("text", "muted", "accent", "accent2", "accent3", "accent4")) {
+                assertTrue(SlideColor.contrast(SlideColor.hex(t.color(word))!!, SlideColor.hex(t.color(under))!!) >= 4.5)
+            }
+        }
+        val master = Themes.of(PresentCodec.decode("""{"name":"Old","id":"old"}""")!!)
+
         assertEquals(Themes.MASTER, master.id)
         assertEquals("Master UI", master.name)
         listOf(Themes.of(Themes.MASTER), Themes.of(Themes.MASTER_DARK)).forEach { t ->

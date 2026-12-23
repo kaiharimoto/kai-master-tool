@@ -65,6 +65,23 @@ internal fun DrawScope.resizeHandles(m: SlideMarks, b: Box, rotation: Float) {
     }
 }
 
+/** The same selection outline and four paper handles on the picture's resizable corners. */
+internal fun DrawScope.pictureSelection(m: SlideMarks, x: Float, y: Float, r: Float, b: Float) {
+    val dim = m.ink.copy(alpha = .52f)
+    drawRect(dim, size = Size(size.width, y))
+    drawRect(dim, Offset(0f, b), Size(size.width, size.height - b))
+    drawRect(dim, Offset(0f, y), Size(x, b - y))
+    drawRect(dim, Offset(r, y), Size(size.width - r, b - y))
+    selectionOutline(m, Box(x, y, r - x, b - y), 0f)
+    val half = 5.dp.toPx()
+    val handle = Size(half * 2f, half * 2f)
+    for (ox in listOf(x, r)) for (oy in listOf(y, b)) {
+        val corner = Offset(ox - half, oy - half)
+        drawRect(m.paper, corner, handle)
+        drawRect(m.ink, corner, handle, style = Stroke(1.5f))
+    }
+}
+
 /** The turning handle: a stem from the top edge's middle ([top]) to the knob ([knob]), both in slide units. */
 internal fun DrawScope.turnHandle(m: SlideMarks, top: Pair<Float, Float>, knob: Pair<Float, Float>) {
     val s = m.scale

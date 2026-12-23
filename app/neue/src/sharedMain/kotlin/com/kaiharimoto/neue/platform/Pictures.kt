@@ -20,6 +20,9 @@ const val MAX_PICTURE_SIDE = 4096
 /** [bytes] as pixels, or null when they are not a picture this platform reads. */
 expect fun decodePicture(bytes: ByteArray): ImageBitmap?
 
+/** Authoring packages check the unsampled dimensions before allocating the full picture. */
+internal expect fun encodedPictureSize(bytes: ByteArray): Pair<Int, Int>?
+
 /** [image] as a PNG file's bytes, or null when it could not be written. */
 expect fun encodePng(image: ImageBitmap): ByteArray?
 
@@ -86,3 +89,6 @@ private const val MAX_FETCH = 25 * 1024 * 1024
 fun imageSource(html: String): String? =
     Regex("""<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)
         ?.replace("&amp;", "&")
+
+/** Keep room for the renderer, the live guide and transient full-size decodes. */
+internal expect fun recentSlidePixelBudget(): Long

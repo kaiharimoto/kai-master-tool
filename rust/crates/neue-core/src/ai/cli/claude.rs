@@ -1,0 +1,310 @@
+//! `ClaudeCli` and `ClaudeStream` of `core/ai/cli/Cli.kt`: Claude Code, started headless, and its `stream-json`.
+//!
+//! Parity lane: `ai-cli`.
+
+use super::{CLAUDE_PREFIX, CliLaunch, CliWeb, MCP_NAME, event, long, put, str, summarise, truth};
+use crate::ai::agent_loop::BackendEvent;
+use crate::ai::chat::{Image, StopReason, Usage};
+use crate::ai::tool_spec::content_or_null;
+use crate::json::{self, Element, Object};
+use crate::kotlin;
+
+/// `ClaudeCli.TOOL_WAIT_MS`: how long a tool call may wait: a person typing an answer to Ai's question.
+pub const TOOL_WAIT_MS: i64 = 30 * 60 * 1000;
+
+/// What one run of Claude Code is started with, besides its words.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ClaudeRun<'a> {
+    /// The program.
+    pub program: &'a str,
+    /// The file that holds the instructions.
+    pub system_file: &'a str,
+    /// The file that names the app's server.
+    pub mcp_file: &'a str,
+    /// The model, blank for its own default.
+    pub model: &'a str,
+    /// The effort, blank for its own default.
+    pub effort: &'a str,
+    /// The conversation it carries on.
+    pub resume: Option<&'a str>,
+    /// Its own web tools.
+    pub web: CliWeb,
+    /// Its turns' limit.
+    pub max_turns: Option<i32>,
+    /// Its messages come as lines, so more can be written while it works.
+    pub stream_input: bool,
+}
+
+impl ClaudeRun<'_> {
+    /// `ClaudeCli.launch(…)`: `prompt` and its pictures go in on stdin, as a long prompt on the command line breaks on
+    /// Windows.
+    #[must_use]
+    pub fn launch(&self, prompt: &str, images: &[Image]) -> CliLaunch {
+        let lines = self.stream_input || images.iter().any(|i| i.data.is_some());
+        let mut args = Vec::new();
+        put(&mut args, &[self.program, "-p", "--output-format", "stream-json", "--verbose"]);
+        put(&mut args, &["--include-partial-messages"]);
+        if lines {
+            put(&mut args, &["--input-format", "stream-json"]);
+        }
+        put(&mut args, &["--system-prompt-file", self.system_file]);
+        put(&mut args, &["--mcp-config", self.mcp_file, "--strict-mcp-config"]);
+        // Of its own tools at most web search and fetch, and only those the turn was offered; the barred are named too, so
+        // they are not even described. `--tools=` turns every tool off: an empty argument of its own is mangled on Windows.
+        let web = [("WebSearch", self.web.search), ("WebFetch", self.web.fetch)];
+        let named = |on: bool| web.iter().filter(|w| w.1 == on).map(|w| w.0).collect::<Vec<_>>();
+        let own = named(true);
+        if own.is_empty() {
+            put(&mut args, &["--tools="]);
+        } else {
+            put(&mut args, &["--tools", &own.join(",")]);
+        }
+        let allowed: Vec<&str> = std::iter::once("mcp__neue").chain(own).collect();
+        put(&mut args, &["--allowedTools", &allowed.join(",")]);
+        let barred = named(false);
+        if !barred.is_empty() {
+            put(&mut args, &["--disallowedTools", &barred.join(",")]);
+        }
+        // Nobody is at the terminal to answer a prompt: anything not allowed is refused.
+        put(&mut args, &["--permission-prompts", "none"]);
+        for (flag, said) in
+            [("--model", self.model), ("--effort", self.effort), ("--resume", self.resume.unwrap_or(""))]
+        {
+            if !kotlin::is_blank(said) {
+                put(&mut args, &[flag, said]);
+            }
+        }
+        if let Some(turns) = self.max_turns {
+            put(&mut args, &["--max-turns", &turns.to_string()]);
+        }
+        CliLaunch {
+            args,
+            stdin: if lines { user_line(prompt, images) } else { prompt.to_string() },
+            env: vec![("MCP_TOOL_TIMEOUT".to_string(), TOOL_WAIT_MS.to_string())],
+        }
+    }
+}
+
+fn object<const N: usize>(entries: [(&str, Element); N]) -> Element {
+    let mut out = Object::default();
+    for (k, v) in entries {
+        out.put(k, v);
+    }
+    Element::Object(out)
+}
+
+/// `ClaudeCli.userLine(prompt, images)`: one message as a line: the words, then each picture.
+#[must_use]
+pub fn user_line(prompt: &str, images: &[Image]) -> String {
+    let mut content = Vec::new();
+    if !kotlin::is_blank(prompt) {
+        content.push(object([("type", Element::string("text")), ("text", Element::string(prompt))]));
+    }
+    content.extend(images.iter().filter_map(|i| {
+        let source = object([
+            ("type", Element::string("base64")),
+            ("media_type", Element::string(i.mime.as_str())),
+            ("data", Element::string(i.data.as_deref()?)),
+        ]);
+        Some(object([("type", Element::string("image")), ("source", source)]))
+    }));
+    let message = object([("role", Element::string("user")), ("content", Element::Array(content))]);
+    json::to_text(&object([("type", Element::string("user")), ("message", message)])) + "\n"
+}
+
+/// `ClaudeCli.mcpConfig(url, token)`: the configuration file's contents: the app's server with its token.
+#[must_use]
+pub fn mcp_config(url: &str, token: &str) -> String {
+    format!(
+        r#"{{"mcpServers":{{"{MCP_NAME}":{{"type":"http","url":"{url}","headers":{{"Authorization":"Bearer {token}"}}}}}}}}"#
+    )
+}
+
+/// `ClaudeCli.loggedIn(statusOutput)`: logged in or not, none when the output is not what it prints.
+#[must_use]
+pub fn logged_in(output: &str) -> Option<bool> {
+    let from = output.find('{')?;
+    let Ok(Element::Object(o)) = json::parse_strict(&output[from..]) else { return None };
+    truth(o.get("loggedIn"))
+}
+
+/// `ClaudeStream.looksLikeAuth(message)`.
+#[must_use]
+pub fn looks_like_auth(message: &str) -> bool {
+    let m = kotlin::lowercase(message);
+    ["/login", "log in", "logged in", "invalid api key", "authentication", "unauthorized", "oauth"]
+        .iter()
+        .any(|w| m.contains(w))
+}
+
+/// `ClaudeStream`: Claude Code's stream, read a line at a time.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ClaudeStream {
+    /// The words as they streamed: for the eye alone.
+    streamed: String,
+    /// The words as its whole messages give them: what the answer is committed as.
+    said: String,
+    streamed_this_message: bool,
+    needs_break: bool,
+    result: Option<BackendEvent>,
+    served: String,
+    spent: Option<Usage>,
+}
+
+impl ClaudeStream {
+    /// `served`: the model it says it runs, empty when it has not.
+    #[must_use]
+    pub fn model_served(&self) -> &str {
+        &self.served
+    }
+
+    /// `finished`: how it ended, once it has.
+    #[must_use]
+    pub fn finished(&self) -> Option<&BackendEvent> {
+        self.result.as_ref()
+    }
+
+    /// Words arriving: a new message's first words start a new paragraph.
+    fn words(&mut self, more: &str, out: &mut Vec<BackendEvent>) {
+        if self.needs_break && !self.streamed.is_empty() {
+            self.streamed.push_str("\n\n");
+            out.push(BackendEvent::TextDelta("\n\n".to_string()));
+        }
+        self.needs_break = false;
+        self.streamed.push_str(more);
+        out.push(BackendEvent::TextDelta(more.to_string()));
+    }
+
+    /// `line(raw)`: what a line of its stream says; nothing for one that is no event.
+    pub fn line(&mut self, raw: &str) -> Vec<BackendEvent> {
+        let mut out = Vec::new();
+        let Some(o) = event(raw) else { return out };
+        match str(&o, "type") {
+            Some("system") if str(&o, "subtype") == Some("init") => self.begun(&o, &mut out),
+            Some("stream_event") => {
+                if let Some(event) = o.get("event").and_then(Element::as_object) {
+                    self.streaming(event, &mut out);
+                }
+            }
+            Some("assistant") => self.message(o.get("message").and_then(Element::as_object), &mut out),
+            Some("result") => self.ended(&o),
+            _ => {}
+        }
+        out
+    }
+
+    fn begun(&mut self, o: &Object, out: &mut Vec<BackendEvent>) {
+        if let Some(id) = str(o, "session_id") {
+            out.push(BackendEvent::Session(id.to_string()));
+        }
+        if let Some(model) = str(o, "model").filter(|m| !kotlin::is_blank(m)) {
+            self.served = model.to_string();
+        }
+        let Some(Element::Array(servers)) = o.get("mcp_servers") else { return };
+        let ours = servers.iter().filter_map(Element::as_object).find(|s| str(s, "name") == Some(MCP_NAME));
+        if let Some(status) = ours.map(|s| str(s, "status")).filter(|s| *s != Some("connected")) {
+            out.push(BackendEvent::Status(format!(
+                "The app's tools did not connect to Claude Code ({}). The assistant can talk but not act.",
+                status.unwrap_or("null")
+            )));
+        }
+    }
+
+    fn streaming(&mut self, event: &Object, out: &mut Vec<BackendEvent>) {
+        match str(event, "type") {
+            Some("message_start") => self.streamed_this_message = false,
+            Some("content_block_delta") => {
+                let Some(delta) = event.get("delta").and_then(Element::as_object) else { return };
+                let some = |key| str(delta, key).filter(|w| !w.is_empty());
+                match str(delta, "type") {
+                    Some("thinking_delta") => {
+                        out.extend(some("thinking").map(|t| BackendEvent::ReasoningDelta(t.to_string())));
+                    }
+                    Some("text_delta") => {
+                        if let Some(more) = some("text") {
+                            self.streamed_this_message = true;
+                            self.words(more, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn message(&mut self, message: Option<&Object>, out: &mut Vec<BackendEvent>) {
+        let model = message.and_then(|m| str(m, "model"));
+        if let Some(model) = model.filter(|m| !kotlin::is_blank(m) && *m != "<synthetic>") {
+            self.served = model.to_string();
+        }
+        if let Some(Element::Array(content)) = message.and_then(|m| m.get("content")) {
+            for block in content.iter().filter_map(Element::as_object) {
+                match str(block, "type") {
+                    Some("text") => {
+                        let Some(whole) = str(block, "text").filter(|w| !kotlin::is_blank(w)) else { continue };
+                        if !self.said.is_empty() {
+                            self.said.push_str("\n\n");
+                        }
+                        self.said.push_str(kotlin::trim(whole));
+                        // On screen whole only when it did not already stream in pieces.
+                        if !self.streamed_this_message {
+                            self.words(whole, out);
+                        }
+                    }
+                    Some("tool_use") => {
+                        let name = str(block, "name").unwrap_or("");
+                        // The app's own tools are shown by the app as it runs them.
+                        if !name.starts_with(CLAUDE_PREFIX) {
+                            let summary = summarise(block.get("input").and_then(Element::as_object));
+                            out.push(BackendEvent::ToolSeen { name: name.to_string(), summary });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // A new message may follow; its text is a paragraph of its own.
+        self.needs_break = true;
+        self.streamed_this_message = false;
+    }
+
+    /// Its end. An `is_error` or a cost that is a list or an object is passed by, where Kotlin throws and the line is lost.
+    fn ended(&mut self, o: &Object) {
+        let subtype = str(o, "subtype");
+        let failed = truth(o.get("is_error")) == Some(true) || subtype.is_some_and(|s| s.starts_with("error"));
+        let said = str(o, "result").unwrap_or("");
+        let usage = o.get("usage").and_then(Element::as_object).map(|u| {
+            let now = Usage {
+                input: long(u, "input_tokens"),
+                output: long(u, "output_tokens"),
+                cache_read: long(u, "cache_read_input_tokens"),
+                cache_write: long(u, "cache_creation_input_tokens"),
+                cost_usd: o.get("total_cost_usd").and_then(content_or_null).and_then(kotlin::to_double_or_null),
+                ..Usage::default()
+            };
+            // Tokens are each turn's own, the cost the run's so far: summed, and the latest cost.
+            match &self.spent {
+                Some(before) => Usage { cost_usd: now.cost_usd.or(before.cost_usd), ..before.plus(&now) },
+                None => now,
+            }
+        });
+        if usage.is_some() {
+            self.spent.clone_from(&usage);
+        }
+        let first = |of: [&str; 3]| of.into_iter().find(|w| !kotlin::is_blank(w)).unwrap_or(said).to_string();
+        self.result = Some(if failed {
+            let message =
+                if kotlin::is_blank(said) { subtype.unwrap_or("Claude Code stopped with an error.") } else { said };
+            BackendEvent::Failed { message: message.to_string(), auth: looks_like_auth(message), retryable: false }
+        } else {
+            BackendEvent::Finished {
+                stop: StopReason::End,
+                turn: None,
+                usage,
+                text: first([&self.said, kotlin::trim(&self.streamed), said]),
+                served: self.served.clone(),
+            }
+        });
+    }
+}

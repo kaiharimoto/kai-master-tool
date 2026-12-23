@@ -440,11 +440,12 @@ private fun NotesPanel(pl: Playing, modifier: Modifier) {
             Label(slide.title.ifBlank { "Untitled" }, Modifier.weight(1f))
             Words("%d:%02d".format(elapsed / 60, elapsed % 60), medium = true, maxLines = 1)
         }
-        Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
-            Words(
-                slide.notes.ifBlank { slide.deck?.note?.ifBlank { null } ?: "No notes on this slide." },
-                quiet = slide.notes.isBlank(),
-            )
+        val cues = pl.show.cues[pl.cursor.slide]
+        val note = cues.at(pl.cursor.step)
+        androidx.compose.runtime.key(pl.cursor.slide, if (cues.split) pl.cursor.step else null) {
+            Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                Words(note.ifBlank { "No notes on this slide." }, quiet = note.isBlank())
+            }
         }
         if (next != null) Words("Next: ${next.title.ifBlank { "slide ${pl.show.slides.indexOf(next) + 1}" }}", quiet = true)
         Words(
