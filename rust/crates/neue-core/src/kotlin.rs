@@ -16,6 +16,7 @@ use std::cmp::Ordering;
 use std::fmt;
 
 mod categories;
+pub(crate) mod floats;
 pub mod hypot;
 pub mod java_hash_map;
 pub mod random;

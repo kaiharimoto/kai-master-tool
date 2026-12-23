@@ -17,6 +17,9 @@ kotlinx_class! {
 }
 
 impl V3 {
+    /// `V3.ZERO`.
+    pub(crate) const ZERO: Self = Self { x: 0.0, y: 0.0, z: 0.0 };
+
     /// `V3.UP`.
     pub(crate) const UP: Self = Self { x: 0.0, y: 0.0, z: 1.0 };
 
@@ -36,7 +39,7 @@ impl V3 {
         Self::of(self.x * k, self.y * k, self.z * k)
     }
 
-    fn dot(self, o: Self) -> f64 {
+    pub(crate) fn dot(self, o: Self) -> f64 {
         self.x * o.x + self.y * o.y + self.z * o.z
     }
 
@@ -89,6 +92,46 @@ kotlinx_class! {
 impl Quat {
     /// `Quat.IDENTITY`.
     pub(crate) const IDENTITY: Self = Self { w: 1.0, x: 0.0, y: 0.0, z: 0.0 };
+
+    pub(crate) const fn of(w: f64, x: f64, y: f64, z: f64) -> Self {
+        Self { w, x, y, z }
+    }
+
+    /// `times`: this turn after `o`.
+    pub(crate) fn times(self, o: Self) -> Self {
+        Self::of(
+            self.w * o.w - self.x * o.x - self.y * o.y - self.z * o.z,
+            self.w * o.x + self.x * o.w + self.y * o.z - self.z * o.y,
+            self.w * o.y - self.x * o.z + self.y * o.w + self.z * o.x,
+            self.w * o.z + self.x * o.y - self.y * o.x + self.z * o.w,
+        )
+    }
+
+    /// `rotate`: `v` turned from the body's frame into the world's.
+    pub(crate) fn rotate(self, v: V3) -> V3 {
+        let q = V3::of(self.x, self.y, self.z);
+        let t = q.cross(v).times(2.0);
+        v.plus(t.times(self.w)).plus(q.cross(t))
+    }
+
+    /// `integrate`: one step of spin `omega` (world frame, radians a second) for `dt` seconds, renormalised.
+    pub(crate) fn integrate(self, omega: V3, dt: f64) -> Self {
+        let h = dt * 0.5;
+        let dq = Self::of(0.0, omega.x, omega.y, omega.z).times(self);
+        Self::of(self.w + dq.w * h, self.x + dq.x * h, self.y + dq.y * h, self.z + dq.z * h).normalized()
+    }
+
+    /// `Quat.nlerp`: `t` of the way from `a` to `b`, the short way round.
+    pub(crate) fn nlerp(a: Self, b: Self, t: f64) -> Self {
+        let s = if a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z < 0.0 { -1.0 } else { 1.0 };
+        Self::of(
+            a.w + (b.w * s - a.w) * t,
+            a.x + (b.x * s - a.x) * t,
+            a.y + (b.y * s - a.y) * t,
+            a.z + (b.z * s - a.z) * t,
+        )
+        .normalized()
+    }
 
     pub(crate) fn normalized(self) -> Self {
         let n = (self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z).sqrt();
