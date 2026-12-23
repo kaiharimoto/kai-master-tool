@@ -98,7 +98,7 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
     }
     let mut named = Vec::new();
     if !compact || !pages {
-        named.push(kit.label("Player\u{2019}s guide", true));
+        named.push(kit.label("Player's guide", true));
         let title = reader.book.as_ref().map_or(deck, |book| book.title.as_str());
         named.push(kit.nu_text(title, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left));
     }
@@ -478,7 +478,7 @@ fn rested(reader: &Reader, kit: &Kit, (width, height): (i32, i32)) -> Option<((i
 /// `Empty`: no guide yet, and what there is instead.
 fn empty(reader: &Reader, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
     let ai = reader.assistant(app);
-    let mut column = vec![kit.label("Player\u{2019}s guide", true), kit.title("No guide yet", false)];
+    let mut column = vec![kit.label("Player's guide", true), kit.title("No guide yet", false)];
     if reader.unreadable {
         column.push(kit.words(
             "The guide\u{2019}s file is there but this version cannot read it. It is left as it is.",
@@ -506,7 +506,7 @@ fn empty(reader: &Reader, kit: &Kit, app: &App, (width, height): (i32, i32)) -> 
     let off = !reader.on_builder(app);
     let style = ActionStyle { primary: true, goes: true, disabled: off, ..ActionStyle::default() };
     let press = Press::new(WRITE).unless(off, Some("Open the deck in the builder first"));
-    let write = kit.action("Write the player\u{2019}s guide", style).pressing(press);
+    let write = kit.action("Write the player's guide", style).pressing(press);
     column.push(write.outside(vec![kit.flush_start()]));
     let pad = kit.px(24.0);
     let words = Node::column(kit.px(14.0), Bias::START, column).outside(vec![Modifier::WidthIn(0, kit.px(480.0))]);

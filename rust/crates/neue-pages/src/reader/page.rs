@@ -1268,7 +1268,7 @@ fn covers(app: &App) -> HashMap<String, String> {
 
 impl Dialog for Reader {
     fn title(&self, _: &App) -> String {
-        "Player\u{2019}s guide".into()
+        "Player's guide".into()
     }
 
     fn stands(&self) -> Stands {
