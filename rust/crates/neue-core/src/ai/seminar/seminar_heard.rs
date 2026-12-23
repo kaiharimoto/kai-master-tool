@@ -7,7 +7,7 @@
 //! one lost.
 
 use super::seminar::{DONE, Seminar, SpeechSegment, Stretch};
-use super::seminar_listening::RATE;
+use super::seminar_listening::{self, RATE};
 use crate::ai::voice::hints;
 use crate::kotlin;
 
@@ -19,11 +19,14 @@ const OVER: f64 = 1.6;
 const LEAST: f64 = 0.001;
 /// Frames in a row that make a syllable: 160 ms.
 const SYLLABLE: usize = 4;
+/// The fewest frames the room can be told from a voice in: 2 s.
+const ENOUGH: usize = 50;
 /// How far a voice is taken to reach either side of its syllables, in milliseconds: Whisper's times are loose.
 const ROUND: i64 = 1_000;
 
 /// Where `samples` hold a voice, in milliseconds from their start: each time the sound stands over the room's own hum for a
-/// syllable or more. A hiss or a fan never does, and a knock is over too soon.
+/// syllable or more. A hiss or a fan seldom does, and a knock is mostly over too soon. Less than [`ENOUGH`], as a seminar's last
+/// window may be, is a voice whole if it sounds at all: its last word may be in it, and to read it costs next to nothing.
 #[must_use]
 pub fn voices(samples: &[f32]) -> Vec<Stretch> {
     let frame = RATE / 25;
@@ -31,6 +34,11 @@ pub fn voices(samples: &[f32]) -> Vec<Stretch> {
         .chunks_exact(frame)
         .map(|f| (f.iter().map(|s| f64::from(*s) * f64::from(*s)).sum::<f64>() / 640.0).sqrt())
         .collect();
+    if levels.len() < ENOUGH {
+        let sounds = seminar_listening::heard(&seminar_listening::levels(samples));
+        let whole = Stretch { from: 0, to: ms(samples.len().div_ceil(frame)) };
+        return if sounds { vec![whole] } else { Vec::new() };
+    }
     let mut sorted = levels.clone();
     sorted.sort_by(f64::total_cmp);
     let hum = sorted.get(sorted.len() / 10).copied().unwrap_or(0.0);
@@ -106,13 +114,13 @@ pub fn talking(voices: &[Stretch]) -> i64 {
     left_out(&[], &voices.iter().map(round).collect::<Vec<_>>()).iter().map(|s| s.to - s.from).sum()
 }
 
-/// What the page says of what was left out: `2 min with no voice, not written out`; none when nothing was.
+/// What the page says of what was left out: `No voice heard in 2 min, not written out`; none when nothing was.
 #[must_use]
 pub fn left_out_words(seminar: &Seminar) -> Option<String> {
     let all: i64 = seminar.unheard.iter().map(|s| s.to - s.from).sum();
     let seconds = (all + 500) / 1_000;
     let long = if seconds < 90 { format!("{} s", seconds.max(1)) } else { format!("{} min", (seconds + 30) / 60) };
-    (all > 0).then(|| format!("{long} with no voice, not written out"))
+    (all > 0).then(|| format!("No voice heard in {long}, not written out"))
 }
 
 /// What the note says when a seminar ends: how long it is, and, when someone talked for less than a tenth of it, for how long.
@@ -121,8 +129,8 @@ pub fn ended_words(length: i64, talking: i64) -> String {
     let clock = |ms: i64| format!("{}:{:02}", ms / 60_000, ms / 1_000 % 60);
     let kept = format!("Seminar kept: {}", clock(length));
     match talking {
-        0 if length > 0 => format!("{kept}, and no voice in it"),
-        some if some.saturating_mul(10) < length => format!("{kept}, and a voice in {} of it", clock(some)),
+        0 if length > 0 => format!("{kept}, no voice heard in it"),
+        some if some.saturating_mul(10) < length => format!("{kept}, a voice heard in {} of it", clock(some)),
         _ => kept,
     }
 }

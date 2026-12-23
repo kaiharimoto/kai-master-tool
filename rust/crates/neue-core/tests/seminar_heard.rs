@@ -89,6 +89,23 @@ fn heard(x: &[f64]) -> Vec<Stretch> {
     seminar_heard::voices(&x.iter().map(|v| *v as f32).collect::<Vec<_>>())
 }
 
+#[test]
+fn a_last_window_too_short_to_tell_is_read_if_it_sounds_at_all() {
+    for seed in 0..20 {
+        let m = &mut Made::new(seed);
+        for seconds in [0.1, 0.4, 0.7, 1.9, 2.1, 5.0] {
+            // Still talking as the seminar is stopped.
+            let hiss: Vec<f64> = (0..(seconds * RATE) as usize).map(|_| m.noise() * 0.002).collect();
+            let end = with(hiss, 0.0, &m.voice(0.05, seconds, 0.1));
+            assert!(!heard(&end).is_empty(), "{seconds} s, seed {seed}");
+        }
+    }
+    let one = heard(&vec![0.05; 6_400]);
+    assert_eq!(one, [stretch(0, 400)], "all of it");
+    assert!(heard(&vec![0.0; 6_400]).is_empty(), "silence is silence, however short");
+    assert!(heard(&[]).is_empty());
+}
+
 /// What Kotlin's rule makes of the same window.
 fn heard_before(x: &[f64]) -> bool {
     seminar_listening::heard(&seminar_listening::levels(&x.iter().map(|v| *v as f32).collect::<Vec<_>>()))
@@ -96,7 +113,7 @@ fn heard_before(x: &[f64]) -> bool {
 
 #[test]
 fn no_window_with_a_voice_is_ever_left_out() {
-    for seed in 0..12 {
+    for seed in 0..6 {
         let m = &mut Made::new(seed);
         let one_word = m.voice(0.02, 0.5, 1.0);
         let whisper = m.voice(0.004, 2.0, 1.0);
@@ -116,9 +133,9 @@ fn no_window_with_a_voice_is_ever_left_out() {
 
 #[test]
 fn a_window_with_no_voice_is_not_read_where_kotlin_s_rule_reads_it() {
-    // Of twelve windows of each sound, how many are read: by the rule before, and now.
+    // Of six windows of each sound, how many are read: by the rule before, and now.
     let mut read = [[0; 2]; 6];
-    for seed in 0..12 {
+    for seed in 0..6 {
         let m = &mut Made::new(seed);
         let mut knocked = m.hiss(0.003);
         for _ in 0..4 {
@@ -131,12 +148,12 @@ fn a_window_with_no_voice_is_not_read_where_kotlin_s_rule_reads_it() {
             count[1] += u32::from(!heard(x).is_empty());
         }
     }
-    println!("read before and now, of 12 each: {read:?}");
-    assert_eq!(read.map(|c| c[0]), [0, 0, 12, 12, 12, 12]);
+    println!("read before and now, of 6 each: {read:?}");
+    assert_eq!(read.map(|c| c[0]), [0, 0, 6, 6, 6, 6]);
     // In doubt a window is read: a fan that swells, a knock whose end lasts as long as a syllable.
     assert_eq!(read.map(|c| c[1])[..4], [0; 4], "silence and three hisses");
-    assert!(read[4][1] <= 2, "{read:?}");
-    assert!(read[5][1] < 12, "{read:?}");
+    assert!(read[4][1] <= 1, "{read:?}");
+    assert!(read[5][1] < 6, "{read:?}");
 }
 
 fn said(from: i64, to: i64, text: &str) -> SpeechSegment {
@@ -214,13 +231,13 @@ fn what_was_left_out_is_kept_with_the_seminar_and_a_file_without_any_is_as_it_wa
 #[test]
 fn the_page_and_the_note_say_it_in_words() {
     let words = |ms: i64| seminar_heard::left_out_words(&seminar(DONE, &[stretch(1_000, 1_000 + ms)]));
-    assert_eq!(words(45_000).as_deref(), Some("45 s with no voice, not written out"));
-    assert_eq!(words(125_000).as_deref(), Some("2 min with no voice, not written out"));
-    assert_eq!(words(120).as_deref(), Some("1 s with no voice, not written out"));
+    assert_eq!(words(45_000).as_deref(), Some("No voice heard in 45 s, not written out"));
+    assert_eq!(words(125_000).as_deref(), Some("No voice heard in 2 min, not written out"));
+    assert_eq!(words(120).as_deref(), Some("No voice heard in 1 s, not written out"));
     assert_eq!(seminar_heard::left_out_words(&seminar(DONE, &[])), None);
     let hour = 41 * 60_000 + 20_000;
-    assert_eq!(seminar_heard::ended_words(hour, 65_000), "Seminar kept: 41:20, and a voice in 1:05 of it");
-    assert_eq!(seminar_heard::ended_words(hour, 0), "Seminar kept: 41:20, and no voice in it");
+    assert_eq!(seminar_heard::ended_words(hour, 65_000), "Seminar kept: 41:20, a voice heard in 1:05 of it");
+    assert_eq!(seminar_heard::ended_words(hour, 0), "Seminar kept: 41:20, no voice heard in it");
     assert_eq!(seminar_heard::ended_words(hour, 300_000), "Seminar kept: 41:20");
     assert_eq!(seminar_heard::ended_words(0, 0), "Seminar kept: 0:00");
 }

@@ -41,8 +41,10 @@ needs an Android SDK this session does not have. They need a build before they g
 `ai/seminar/seminar_heard.rs`, Rust's own. **Never is a stretch left out without saying so and keeping its sound** (the lead's rule).
 - **A window is read when it holds one syllable of a voice**, by the same shape as above, not when one tenth of a second is loud. In doubt it is read: an invented
   sentence costs less than a lost one.
-- **What is left out is kept with the seminar** (`unheard`, from and to), and the page says "2 min with no voice, not written out". **Write it out anyway**
+- **What is left out is kept with the seminar** (`unheard`, from and to), and the page says "No voice heard in 2 min, not written out". **Write it out anyway**
   reads it whatever it holds, and takes it off the list.
+- **Less than 2 s, as the last window may be, is read whole if it sounds at all**: there is too little to tell the room from a voice, and a seminar's last word is
+  there. The critic lost 22 of 200 such windows before this.
 - **When anything was left out, the sound stays**, even with keeping sound turned off.
 - **What Whisper is known to write for nothing**, or one word over and over, goes only when no voice is within a second of it, and is told like any other stretch. Every other
   word is kept as it was written, and a seminar already kept is not touched.
@@ -57,16 +59,17 @@ needs an Android SDK this session does not have. They need a build before they g
 | Four knocks in hiss (12) | all | 7 |
 | A voice: loud, over a fan, as quiet as its hiss, one word in 28 s (12 each) | | all |
 
-**What it loses:** a voice quieter than the hiss it is in. At 0.0025 in hiss of 0.003, 25 windows of 150 were left out; at 0.003, none. That is why a stretch is always shown and its
+**What it loses:** a voice quieter than the hiss it is in. At 0.0025 in hiss of 0.003, 25 windows of 150 were left out; at 0.003, none. And a word of 120 ms alone in 28 s: 10 of the critic's 40, and none from 160 ms on. Both could only be mended by reading knocks and hiss again. That is why a stretch is always shown and its
 sound kept.
 
 ## 3. At the end. Built, in Rust
 
-When someone talked for less than a tenth of a seminar, the note says "Seminar kept: 41:20, and a voice in 1:05 of it". Talking is the time within a second of
+When someone talked for less than a tenth of a seminar, the note says "Seminar kept: 41:20, a voice heard in 1:05 of it". Talking is the time within a second of
 a voice.
 
 **The file.** `unheard` is written only when there is any, so every other seminar's file is byte for byte Kotlin's. A Kotlin build reads one that has it, and loses the
-list if it saves the seminar again; the words and the sound are not touched.
+list if it saves the seminar again. **The one way a stretch is lost for good:** with keeping sound turned off, a Kotlin build that is asked to write such a seminar out again
+deletes its sound when it is done, as it does for any other (`Seminars.listen`). It never does so unasked.
 
 **Lanes that move.** None. `SeminarVoice` is Kotlin's, so its port and its lane are owed when it goes into the second patch.
 **What waits for the recorder** (R6.7d): the microphone, Whisper, the page's line and its button. They call these functions.
