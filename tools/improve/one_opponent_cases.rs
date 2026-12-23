@@ -1,79 +1,47 @@
 
-// ---- The critic's. ----
-
-/// Keeps `siding` with the deck, as if it had been written before.
-fn hold(window: &mut Window, deck: &str, siding: &DeckSiding) {
-    window.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, deck, siding)).expect("kept");
-    window.settled();
-}
+// ---- The critic's, round 2, for the end of one_opponent.rs on a4daa99a; round 1's are tests there now. ----
 
 #[test]
-fn critic_joining_a_name_the_field_has_with_a_plan_of_its_own() {
-    for river_last in [false, true] {
-        let mut window = field();
-        let (first, web) = (window.ids()[0].clone(), window.web().id);
-        let there = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, "River Clock")).expect("a deck");
+fn critic_rename_writes() {
+    for (what, typed) in [("cards only", ""), ("a new name", " 2")] {
+        let mut window = Window::desk(PageId::Format);
+        window.keep("one", "One of mine", &[0, 0, 1], None);
+        window.keep("two", "Another of mine", &[2, 2, 3], None);
+        let web = window.web().id;
+        event(&mut window, "", Some(&web));
+        let id = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, "Kettles", None)).expect("a deck");
         window.settled();
-        let mut siding = plans(&window, &first);
-        let river = river(&window);
-        let other = Matchup { id: "m-field".into(), name: "River Clock".into(), deck_id: Some(there.clone()), first: river.second.clone(), second: river.first.clone(), covers: Vec::new(), ..river.clone() };
-        siding.matchups.push(other);
-        if river_last { siding.matchups.reverse(); }
-        hold(&mut window, &first, &siding);
-        let before = plans(&window, &first).against(Some(&there), Some("River Clock")).map(|m| m.id.clone());
-        window.click("siding:to:m:m-river");
-        let (had, has) = (window.ids().len(), window.has("siding:join"));
-        window.click("siding:join");
+        let siding = DeckSiding { matchups: vec![Matchup { note: "kept".into(), ..named("Kettles") }], ..DeckSiding::default() };
+        for d in ["one", "two"] { hold(&mut window, d, &siding); }
+        side(&mut window, "one");
+        let order = |w: &Window| w.hands.app.held::<Webs>().map(|x| x.saved().iter().map(|d| (d.entry.id.clone(), d.entry.updated_at)).collect::<Vec<_>>()).unwrap();
+        let before = order(&window);
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        window.click(&format!("siding:to:{id}"));
+        window.click("siding:edit");
+        window.click("opponent:name");
+        if !typed.is_empty() { window.typed(typed); }
+        window.click("opponent:done");
         window.settled();
-        let after = plans(&window, &first);
-        let same: Vec<_> = after.matchups.iter().filter(|m| m.deck_id.as_deref() == Some(&there)).map(|m| m.id.clone()).collect();
-        println!("SAME NAME river_last={river_last}: join offered {has}; plan before {before:?}, after {:?}; against that deck {same:?}; decks {had}->{}; still loose river {} field {}",
-            after.against(Some(&there), None).map(|m| m.id.clone()), window.ids().len(), window.has("siding:to:m:m-river"), window.has("siding:to:m:m-field"));
+        let after = order(&window);
+        let moved: Vec<_> = after.iter().filter(|a| !before.contains(a)).map(|(d, _)| if *d == id { "the opponent".into() } else { d.clone() }).collect();
+        let linked: Vec<_> = ["one", "two"].iter().map(|d| plans(&window, d).matchups[0].deck_id.is_some()).collect();
+        println!("RENAME {what}: files written {moved:?}; linked {linked:?}; newest {:?}", after.iter().max_by_key(|d| d.1).map(|d| &d.0));
     }
 }
 
 #[test]
-fn critic_a_mirror() {
-    let mut window = field();
-    let (first, mine) = (window.ids()[0].clone(), window.names()[0].clone());
-    let mut siding = plans(&window, &first);
-    for m in siding.matchups.iter_mut().filter(|m| m.id == "m-river") { m.name.clone_from(&mine); }
-    hold(&mut window, &first, &siding);
-    window.click("siding:to:m:m-river");
-    window.click("siding:join");
-    window.settled();
-    println!("MIRROR join: against my own deck {}; decks {}; still loose {}; says it is in: {}", river(&window).deck_id.as_deref() == Some(&first), window.ids().len(), window.has("siding:to:m:m-river"), window.mentions(&format!("\u{201c}{mine}\u{201d} is in")));
-    let count = window.ids().len();
-    add(&mut window, &mine);
-    println!("MIRROR new: decks {count}->{}; says vs mine {}; note {:?}", window.ids().len(), window.mentions(&format!("vs {mine}")), window.said().iter().filter(|s| s.contains("not added") || s.contains("is in")).collect::<Vec<_>>());
-}
-
-#[test]
-fn critic_joined_then_taken_out_in_format() {
+fn critic_two_made_by_the_same_name() {
     let mut window = field();
     let first = window.ids()[0].clone();
+    let mut siding = plans(&window, &first);
+    let r = river(&window);
+    siding.matchups.insert(0, Matchup { id: "m-twin".into(), note: "the twin".into(), ..r });
+    hold(&mut window, &first, &siding);
     window.click("siding:to:m:m-river");
-    let was = river(&window);
+    let decks = window.ids().len();
     window.click("siding:join");
     window.settled();
-    let (joined, web) = (window.ids().last().cloned().expect("a deck"), window.web().id);
-    window.hands.app.with(|webs: &mut Webs, app| webs.remove(app, &web, &joined)).expect("out");
-    window.settled();
-    side(&mut window, &first);
-    let now = river(&window);
-    println!("TAKEN OUT: listed {}; plans kept {}; cards kept {}", window.has("siding:to:m:m-river"), (&now.first, &now.second) == (&was.first, &was.second), now.covers == was.covers);
-}
-
-#[test]
-fn critic_two_of_the_persons_decks_and_a_past_event() {
-    let mut window = Window::desk(PageId::Format);
-    window.keep("one", "One of mine", &[0, 0, 1], None);
-    window.keep("old", "An old deck", &[2, 2, 3], None);
-    let web = window.web().id;
-    let event = format!(r#"{{"id":"e","name":"Winter Regional","date":"2020-01-04","deckId":"one","webId":"{web}"}}"#);
-    window.prepare(neue_core::kotlinx::constant(&format!(r#"{{"events":[{event}],"active":"e"}}"#)));
-    side(&mut window, "old");
-    let had = window.ids().len();
-    add(&mut window, "Made-up Lantern");
-    println!("PAST EVENT: field shown {}; new opponent of another deck joined it {}", window.mentions("The field of Winter Regional"), window.ids().len() == had + 1);
+    let of = |id: &str| plans(&window, &first).by_id(Some(id)).and_then(|m| m.deck_id.clone()).is_some();
+    println!("TWINS: decks {decks}->{}; pressed one linked {}; other linked {}; refused {}", window.ids().len(), of("m-river"), of("m-twin"), window.mentions("Remove one of the two first"));
 }

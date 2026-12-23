@@ -69,14 +69,11 @@ listed before the limit is asked, so 24 looks of one card at a group of 30 take 
 
 **Every lane**, by the builder on `0ecc17c`: 319 lanes, 48,640 cases, only the one `world-hands` case differs.
 
-**Pair B's one opponent, round 1, on `a290a492`**, for the lead. `tools/improve/one_opponent_cases.rs` is to be added to the end
-of `rust/crates/neue-pages/tests/one_opponent.rs`; it prints and asserts nothing. Nothing stored is erased by the press. Must change:
-- Put in the field, where the field's deck of that name has a plan already: both plans stay, and the one earlier in the file is used
-  from then on. Which one it is depends on their order, and nothing is said.
-- An opponent called as the person's own deck (a mirror) is linked to that deck itself: it is said to be in the field and is not
-  on the list. A new opponent by that name does nothing, with no word.
-- A field whose event is over still takes every other deck's new opponents.
-Taken out of Format again, a joined opponent is back on Siding with its plans and cards.
+**Pair B's one opponent, round 2, on `a4daa99a`**: round 1's three faults are mended and tested (17 tests pass here). Two small ones
+left, sent, with `tools/improve/one_opponent_cases.rs` (for the end of its `one_opponent.rs`; it prints and asserts nothing):
+- Two opponents made by one name: the press on one puts the other in the field, then refuses the one pressed.
+- Changing only an opponent's three cards runs the rename too, which writes to every deck with a plan against that name and
+  moves them up the Decks page.
 
 **14 and 8** (`chapters-read-back.md`): not now. A reading that code only sees happen costs tokens, is easily met without a gain
 (AUTONOMY A2), and nothing measures whether it helps. It also waits for R6.7d.
@@ -96,4 +93,4 @@ unchecked. Which of these met the run of 4 December is not known: its log is on 
 target lock, the envelope stamped by code, header fields of one line, keys that never leave, and the 30-day law. Faults go to its
 builder; the commit that passed goes to reviewer B, who merges, and to the lead. Not begun. For the design of 5, read `hunt/ai`'s newest row on how an estimate in a chapter loses its mark (`059f1e69e`).
 
-**Next**: 22's last mend, the design of 17's undo, the build of 5, and pair B's three mends; then R6.8a when it is reported.
+**Next**: 22's last mend, the design of 17's undo, the build of 5, and pair B's last two mends; then R6.8a when it is reported.
