@@ -19,4 +19,8 @@ page in `docs/improve/`, and not a branch of its own. The lead can cut a branch 
 9. **3** An orchestrator that survives a plan's limit. M. Needs a real capture of the refusal, which only kai's desk has.
 10. **48** The site published as one commit. M. Saves little beside the rest.
 
-**In hand:** 19, [the design](../../improve/names-with-commas.md). **Next:** agree the order with the critic.
+**In hand.**
+- 19, [names with commas](../../improve/names-with-commas.md): built, with the critic (`fa1092a`).
+- 22, [draws and looks](../../improve/draws-and-looks.md): built, its checks running. The critic has not read it yet.
+
+**Next:** 24 with 27's table. The critic's note, on `improve/a-critic`, has what its design must meet.

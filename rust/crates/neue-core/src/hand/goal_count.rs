@@ -6,6 +6,7 @@
 use crate::ai::distinct;
 use crate::deck::deck_groups::DeckGroups;
 use crate::hand::hand_goal::{Ask, HandGoal};
+use crate::hand::look::{self, Place};
 use crate::hand::name_list::{self, LongName};
 use crate::kotlin;
 use crate::model::card::CardId;
@@ -17,6 +18,9 @@ const UNGROUPED_ID: &str = " ungrouped";
 
 /// `GoalCount.UNGROUPED`: the word for cards in no group.
 const UNGROUPED: &str = "Ungrouped";
+
+/// How a look is written.
+const LOOK_EXAMPLE: &str = "next(3, Traps)>=1 or next(3 after 1, Traps)>=1";
 
 /// `GoalCount.Odds`: a goal's chance going first, with five cards, and going second, with six.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,6 +40,17 @@ pub struct Steps {
     pub now: Odds,
     /// `more`.
     pub more: Odds,
+}
+
+/// What the answer to a question that looks at the Deck leaves out ([`looks`]).
+pub const LOOKS_AT: &str =
+    "This counts the Deck as it was shuffled: a search, or a shuffle, before the look changes it.";
+
+/// Whether a goal's condition looks at the Deck after the hand, with `next(…)`: then its answer says [`LOOKS_AT`].
+#[must_use]
+pub fn looks(goal: &HandGoal) -> bool {
+    let read = goals::parse(&goal.condition);
+    read.is_ok_and(|g| g.any.iter().flatten().any(|c| next(&c.word).is_some()))
 }
 
 /// The cards of a deck that search one of these, for `reach(…)`.
@@ -95,6 +110,9 @@ enum Word {
     Named(String),
 }
 
+/// What a clause counts, where, and between which counts.
+type Asked = (Word, Place, (i32, i32));
+
 /// `Ask.min` and `Ask.max`; none for one that asks nothing.
 fn range(ask: Ask) -> Option<(i32, i32)> {
     const NO_CEILING: i32 = 60;
@@ -111,21 +129,26 @@ fn range(ask: Ask) -> Option<(i32, i32)> {
 struct Counted {
     counter: HandCounter,
     branches: Vec<Vec<Bound>>,
+    /// Each card's sets, and the clauses, for a goal that looks past the hand.
+    looks: Option<(Vec<u64>, Vec<Vec<look::Clause>>)>,
 }
 
 impl Counted {
     fn of(goal: &HandGoal, over: Over) -> Result<Self, String> {
-        let asks: Vec<(Word, (i32, i32))> =
-            goal.asks.iter().filter_map(|(group, ask)| Some((Word::Group(group.clone()), range(*ask)?))).collect();
-        let alternatives: Vec<Vec<(Word, (i32, i32))>> = if kotlin::is_blank(&goal.condition) {
+        let grouped = |(group, ask): &(String, Ask)| Some((Word::Group(group.clone()), Place::Hand, range(*ask)?));
+        let asks: Vec<Asked> = goal.asks.iter().filter_map(grouped).collect();
+        let alternatives: Vec<Vec<Asked>> = if kotlin::is_blank(&goal.condition) {
             vec![Vec::new()]
         } else {
             let read = goals::parse(&goal.condition)?;
-            let named = |c: goals::Clause| (Word::Named(c.word), (c.min, c.max));
+            let named = |c: goals::Clause| {
+                let (place, word) = next(&c.word).unwrap_or((Place::Hand, &c.word));
+                (Word::Named(word.to_string()), place, (c.min, c.max))
+            };
             read.any.into_iter().map(|all| all.into_iter().map(named).collect()).collect()
         };
         let mut words: Vec<&Word> = Vec::new();
-        for (w, _) in asks.iter().chain(alternatives.iter().flatten()) {
+        for (w, _, _) in asks.iter().chain(alternatives.iter().flatten()) {
             if !words.contains(&w) {
                 words.push(w);
             }
@@ -134,18 +157,26 @@ impl Counted {
         if sets.len() > MAX_SETS {
             return Err(format!("at most {MAX_SETS} groups and cards at once"));
         }
-        let bound = |(w, (min, max)): &(Word, (i32, i32))| Bound {
-            set: words.iter().position(|x| *x == w).expect("a word counted"),
-            min: *min,
-            max: *max,
-        };
+        let set = |w: &Word| words.iter().position(|x| *x == w).expect("a word counted");
+        let bound = |(w, _, (min, max)): &Asked| Bound { set: set(w), min: *min, max: *max };
+        let looks = asks.iter().chain(alternatives.iter().flatten()).any(|(_, place, _)| *place != Place::Hand);
+        let looks = looks.then(|| {
+            let sets_of = |c: &CardId| sets.iter().rev().fold(0, |all, s| all << 1 | u64::from(s.contains(c)));
+            let clause =
+                |(w, place, (min, max)): &Asked| look::Clause { place: *place, set: set(w), min: *min, max: *max };
+            let clauses = alternatives.iter().map(|alt| asks.iter().chain(alt).map(clause).collect()).collect();
+            (over.main.iter().map(sets_of).collect(), clauses)
+        });
         let branches = alternatives.iter().map(|alt| asks.iter().chain(alt).map(bound).collect()).collect();
         let said = |ids: &[CardId]| ids.iter().map(|id| id.0.to_string()).collect::<Vec<_>>();
         let counter = HandCounter::of(&said(over.main), &sets.iter().map(|s| said(s)).collect::<Vec<_>>());
-        Ok(Self { counter, branches })
+        Ok(Self { counter, branches, looks })
     }
 
     fn at(&self, hand: i32) -> Result<f64, String> {
+        if let Some((deck, clauses)) = &self.looks {
+            return look::probability(deck, clauses, hand);
+        }
         if self.branches.iter().all(Vec::is_empty) {
             return Ok(1.0);
         }
@@ -176,6 +207,24 @@ fn inside<'a>(text: &'a str, word: &str) -> Option<&'a str> {
     (!rest.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'])).then_some(rest)
 }
 
+/// The place and the word of `next(3, …)` or `next(3 after 1, …)`; none for any other word.
+fn next(text: &str) -> Option<(Place, &str)> {
+    let (head, word) = inside(kotlin::trim(text), "next")?.split_once(',')?;
+    let head = kotlin::lowercase(head);
+    let mut said = head.split_ascii_whitespace();
+    let count = |n: &str| n.bytes().all(|b| b.is_ascii_digit()).then(|| n.parse::<i32>().ok()).flatten();
+    let cards = count(said.next()?).filter(|n| *n > 0)?;
+    let after = match (said.next(), said.next(), said.next()) {
+        (None, ..) => 0,
+        (Some("after"), Some(n), None) => count(n)?,
+        _ => return None,
+    };
+    // The name after the comma may stand in quotes, as it may anywhere.
+    let word = kotlin::trim(word);
+    let bare = word.strip_prefix('"').and_then(|w| w.strip_suffix('"')).filter(|w| !w.contains('"'));
+    Some((Place::Next { cards, after }, kotlin::trim(bare.unwrap_or(word))))
+}
+
 fn named(text: &str, over: Over) -> Result<Vec<CardId>, String> {
     let Over { main, groups, name, .. } = over;
     let t = kotlin::trim(text);
@@ -201,6 +250,11 @@ fn named(text: &str, over: Over) -> Result<Vec<CardId>, String> {
     }
     if let Some(cards) = by_passcode(t, over) {
         return Ok(cards);
+    }
+    if inside(t, "next").is_some() {
+        return Err(format!(
+            "\u{201c}{t}\u{201d} is no look at the Deck: write it like {LOOK_EXAMPLE}, outside any other brackets."
+        ));
     }
     let mut known: Vec<&str> = groups.ordered().iter().map(|g| g.name.as_str()).collect();
     known.push(UNGROUPED);
