@@ -251,6 +251,35 @@ fn a_plan_says_what_it_does_to_the_deck_s_questions() {
 }
 
 #[test]
+fn a_question_that_cannot_be_counted_says_why_where_its_number_would_stand() {
+    let mut window = siding(3);
+    let first = window.ids()[0].clone();
+    neue_pages::library::step_to(&mut window.hands.app, &first);
+    let ask = |name: &str, condition: String| HandGoal {
+        id: name.to_string(),
+        name: name.to_string(),
+        hand_size: 5,
+        asks: Vec::new(),
+        condition,
+    };
+    let looks: Vec<String> = (0..24).map(|i| format!("next(1 after {i}, Ungrouped)>=1")).collect();
+    window.hands.app.builder.groups.goals =
+        vec![ask("Lost", "any(\"No, Such Card\")>=1".into()), ask("Deep", looks.join(" & "))];
+    window.go(PageId::Siding);
+    let ids = window.ids();
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
+    window.settled();
+    window.click("siding:card:main:0");
+    window.click("siding:card:side:0");
+    let said = window.said().into_iter().find(|s| s.starts_with("Lost ")).expect("the line");
+    assert!(said.starts_with("Lost cannot be counted: \u{201c}No, Such Card\u{201d} is neither a group"), "{said}");
+    assert!(
+        said.contains("Deep cannot be counted: too many looks at once to count exactly. Ask about fewer"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_plan_kept_while_its_deck_is_on_the_builder_is_in_the_builder_s_payload_too() {
     let mut window = siding(3);
     let ids = window.ids();

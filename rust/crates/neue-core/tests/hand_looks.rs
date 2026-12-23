@@ -169,12 +169,23 @@ fn only_a_question_that_looks_says_what_a_look_leaves_out() {
 }
 
 #[test]
+fn what_the_page_says_of_a_look_is_a_look_that_reads() {
+    let written: Vec<&str> = look::HOW.split(' ').collect();
+    let first = written[..2].join(" ");
+    let second = look::HOW.split("and ").nth(1).and_then(|s| s.split(" at the").next()).expect("the second one");
+    for example in [first.as_str(), second] {
+        let asked = example.replace("Traps", "Trap");
+        assert!(look::looks(&goal(&asked)) && ask(&asked, &[37, 3]).is_ok(), "{example}");
+    }
+}
+
+#[test]
 fn a_question_too_large_to_count_is_refused_and_not_waited_for() {
     let looks: Vec<String> =
         (0..12).map(|i| format!("next(1 after {i}, Trap)>=1 & next(1 after {i}, Dig)=0")).collect();
     let began = std::time::Instant::now();
     let asked = ask(&looks.join(" | "), &[10, 20, 20, 10]);
-    assert!(asked.is_err_and(|e| e == "too many looks at once to count exactly"));
+    assert!(asked.is_err_and(|e| e.starts_with("too many looks at once to count exactly. Ask about fewer")));
     assert!(began.elapsed().as_secs() < 30, "{:?}", began.elapsed());
 }
 
@@ -185,7 +196,7 @@ fn many_looks_at_one_large_group_are_refused_before_they_are_listed() {
         let looks: Vec<String> = (0..n).map(|i| format!("next(1 after {i}, Trap)>=1")).collect();
         let began = std::time::Instant::now();
         let asked = ask(&looks.join(" & "), &[30, 30]);
-        assert!(asked.is_err_and(|e| e == "too many looks at once to count exactly"), "{n}");
+        assert!(asked.is_err_and(|e| e.starts_with("too many looks at once to count exactly. Ask about fewer")), "{n}");
         assert!(began.elapsed().as_millis() < 1_000, "{n}: {:?}", began.elapsed());
     }
 }

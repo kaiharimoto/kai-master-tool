@@ -108,7 +108,7 @@ impl Pattern {
         &self.runs[from..]
     }
 
-    /// `17 times in 43 h, about every 2 h 30 m`: this stretch in words. How often is the middle gap between two starts,
+    /// `17 times in 43 h, about every 2 h 30 min`: this stretch in words. How often is the middle gap between two starts,
     /// so a night the app was closed does not count.
     #[must_use]
     pub fn often(&self) -> String {
@@ -136,9 +136,11 @@ impl Pattern {
         match self.newest().entry.kind.as_str() {
             // One fingerprint covers every such end, the PC switched off with the app open among them.
             UNCLEAN => format!(
-                "Neue has ended without closing {often}. If you did not switch the computer off, something is ending it. Claude at your desk can look: {id}."
+                "Neue has ended without closing {often}. If you did not switch the computer off, something is ending it. To have it looked at, press Report an issue in Settings and give it this number: {id}."
             ),
-            _ => format!("Neue has crashed the same way {often}. Claude at your desk can look: crash {id}."),
+            _ => format!(
+                "Neue has crashed the same way {often}. To have it looked at, press Report an issue in Settings and give it this number: {id}."
+            ),
         }
     }
 
@@ -157,17 +159,17 @@ impl Pattern {
     }
 }
 
-/// A length of time as a person says it: `40 m`, `2 h 30 m`, `43 h`, `5 days`.
+/// A length of time as a person says it: `40 min`, `2 h 30 min`, `43 h`, `5 days`.
 fn span(ms: i64) -> String {
     let minutes = (ms.max(0) + MINUTE / 2) / MINUTE;
     let hours = (minutes + 30) / 60;
     match minutes {
         0 => "under a minute".to_string(),
-        1..60 => format!("{minutes} m"),
+        1..60 => format!("{minutes} min"),
         // To ten minutes, which is as close as anyone reads "about".
         60..600 => match (minutes + 5) / 10 * 10 {
             m if m % 60 == 0 => format!("{} h", m / 60),
-            m => format!("{} h {} m", m / 60, m % 60),
+            m => format!("{} h {} min", m / 60, m % 60),
         },
         600..4_320 => format!("{hours} h"),
         _ => format!("{} days", (hours + 12) / 24),

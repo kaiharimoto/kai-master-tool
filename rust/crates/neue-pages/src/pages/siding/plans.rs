@@ -42,7 +42,7 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
     ]);
     let mut parts = vec![head];
     parts.extend(sheet.effect(turn, &plan).map(|words| {
-        let words = kit.nu_text(&words, Role::Text, kit.colors.ink, Some(2), TextAlign::Left);
+        let words = kit.nu_text(&words, Role::Text, kit.colors.ink, Some(6), TextAlign::Left);
         words.with(Modifier::Padding(0, kit.px(4.0), 0, 0))
     }));
     let (gutter, down) = (kit.px(16.0), kit.px(12.0));

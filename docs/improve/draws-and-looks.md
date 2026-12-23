@@ -20,8 +20,11 @@ top of the Deck into stretches that do not overlap, and each kind of card is dea
 - A question with no `next(…)` takes the present path, untouched, to the last bit.
 
 **What the answer must say.** It counts the Deck as it was shuffled: a search, or a shuffle, before the look changes what lies
-there. `hand::look` has that sentence and says which questions look. It belongs once where a question is written, not beside each number. No page in
-Rust writes one yet.
+there. `hand::look` has that sentence and says which questions look. Both that sentence and how a look is written (`look::HOW`)
+belong once where a question is written. **Owed:** Rust has no page that writes one yet, so whoever ports the question's dialog (`GoalDialog`) puts both under its
+condition. Until then nobody is told that `next(…)` exists.
+
+**A question that cannot be counted says why** where its number would stand: in Siding's line of what a plan does, and in Prep's of the bricks. Kotlin leaves it out.
 
 **Touches.** `hand/look.rs`, new; `hand/goal_count.rs`. Siding shows such a question's number. Prep's "no starter" line reads the
 deck's first question, whatever it asks, as today.

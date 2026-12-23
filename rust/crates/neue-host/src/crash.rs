@@ -656,7 +656,7 @@ mod tests {
         killed(&root, 100);
         let told = repeat(&root, "1.2.18").expect("three times, and no crash.txt among them");
         assert!(
-            told.words.starts_with("Neue has ended without closing 3 times in 3 h 20 m, about every 1 h 40 m"),
+            told.words.starts_with("Neue has ended without closing 3 times in 3 h 20 min, about every 1 h 40 min"),
             "{told:?}"
         );
         assert_eq!(repeat(&root, "1.2.18").as_ref(), Some(&told), "asked is not told");

@@ -18,7 +18,7 @@ All names here are made up.
   instruments' conditions still take names alone.
 
 **What kai sees.** Siding and Prep count a deck's questions the same way. One that was refused for its comma now shows its
-number, and one that can be read two ways shows none, where it showed a number that might be wrong.
+number, and one that can be read two ways says so and asks for quotes, where it showed a number that might be wrong.
 
 **A name is looked up as a name.** A shared deck can bring a group called `any(x), (y)`. The first build read that name as a list,
 which asked for itself without end and closed the app. The critic found it. Lists more than 64 brackets deep are refused, since each

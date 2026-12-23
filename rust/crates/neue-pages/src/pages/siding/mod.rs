@@ -838,15 +838,19 @@ impl<'a> Sheet<'a> {
         let extra = |id: CardId| state.cards.by_id(id).is_some_and(Card::is_extra_deck);
         let after = deck_siding::post_side(model.deck, plan, extra);
         let name = |id: CardId| state.cards.by_id(id).map(|c| c.name.clone());
-        let chance = |goal: &HandGoal, main: &[CardId]| {
+        let chance = |goal: &HandGoal, main: &[CardId]| -> Result<String, String> {
             let over = Over { main, groups: &kept.groups, name: &name, searchers: None };
-            let odds = goal_count::odds(goal, over).ok()?;
-            Some(pct_bare(if turn == Turn::First { odds.first } else { odds.second }))
+            let odds = goal_count::odds(goal, over)?;
+            Ok(pct_bare(if turn == Turn::First { odds.first } else { odds.second }))
         };
-        let said = kept.goals.iter().take(2).filter_map(|goal| {
-            let (before, now) = (chance(goal, &model.deck.main)?, chance(goal, &after.main)?);
+        // One that cannot be counted says why, where its number would stand. Kotlin leaves it out.
+        let said = kept.goals.iter().take(2).map(|goal| {
             let name = if kotlin::is_blank(&goal.name) { "A question" } else { &goal.name };
-            Some(format!("{name} {before} \u{2192} {now}"))
+            match (chance(goal, &model.deck.main), chance(goal, &after.main)) {
+                (Ok(before), Ok(now)) => format!("{name} {before} \u{2192} {now}"),
+                (Ok(before), Err(why)) => format!("{name} {before}, and once sided it cannot be counted: {why}"),
+                (Err(why), _) => format!("{name} cannot be counted: {why}"),
+            }
         });
         Some(said.collect::<Vec<_>>().join(" \u{b7} ")).filter(|words| !words.is_empty())
     }

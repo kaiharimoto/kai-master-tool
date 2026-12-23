@@ -746,6 +746,21 @@ fn the_bricks_logged_are_read_against_the_deck_s_first_question() {
 }
 
 #[test]
+fn a_first_question_that_cannot_be_counted_says_why_and_is_not_asked_for_again() {
+    let mut window = on(Tab::Practice);
+    let id = window.ids()[0].clone();
+    let extended = r#"{"groups":{"cards":{},"defs":[],"goals":[{"id":"o","name":"Opens","condition":"any(\"No, Such Card\")>=1"}]}}"#;
+    let library = window.hands.app.library.as_ref().expect("a library");
+    let mut stored = window.deck(&id);
+    stored.extended = neue_core::json::parse_strict(extended).expect("a payload").as_object().cloned();
+    neue_store::decks::put(library, &stored).expect("kept");
+    webs::reread(&mut window.hands.app);
+    window.settled();
+    never(&window, "Ask the builder a question first");
+    says(&window, "The deck's first question cannot be counted: \u{201c}No, Such Card\u{201d} is neither a group");
+}
+
+#[test]
 fn a_phone_s_answer_comes_first_and_its_form_waits_behind_a_press() {
     let mut window = phone(Tab::Practice);
     never(&window, "Bricked");

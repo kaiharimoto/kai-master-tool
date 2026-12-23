@@ -49,7 +49,7 @@ fn is_due(entries: &[CrashEntry], told: &[(String, i64)], now: i64) -> bool {
 fn seventeen_ends_in_two_days_are_said_with_how_often() {
     let all = read(&seventeen());
     let [pattern] = all.as_slice() else { panic!("one pattern: {all:?}") };
-    assert_eq!(pattern.often(), "17 times in 43 h, about every 2 h 30 m");
+    assert_eq!(pattern.often(), "17 times in 43 h, about every 2 h 30 min");
     let words = pattern.words();
     assert!(words.starts_with("Neue has ended without closing 17 times in 43 h"), "{words}");
     assert!(!words.contains("crash") && words.contains("switch the computer off"), "{words}");
@@ -120,7 +120,10 @@ fn entries_that_name_no_launch_are_each_a_run() {
     let three = [lost(T), lost(T + HOUR), lost(T + 2 * HOUR)];
     assert!(is_due(&three, &[], T + 2 * HOUR));
     let words = read(&three)[0].words();
-    assert_eq!(words, "Neue has crashed the same way 3 times. Claude at your desk can look: crash n.");
+    assert_eq!(
+        words,
+        "Neue has crashed the same way 3 times. To have it looked at, press Report an issue in Settings and give it this number: n."
+    );
 }
 
 #[test]
@@ -137,8 +140,8 @@ fn an_old_run_of_the_same_crash_is_not_in_the_count_and_is_in_the_table() {
     assert!(read[0].often().starts_with("17 times"), "{}", read[0].often());
     let table = read[0].table();
     assert_eq!(table.len(), 18);
-    assert!(table[0].starts_with(&stamp(T + 16 * 150 * MINUTE)) && table[0].contains("ran 2 h 30 m"), "{}", table[0]);
-    assert!(table[17].contains("ran 5 m"), "{}", table[17]);
+    assert!(table[0].starts_with(&stamp(T + 16 * 150 * MINUTE)) && table[0].contains("ran 2 h 30 min"), "{}", table[0]);
+    assert!(table[17].contains("ran 5 min"), "{}", table[17]);
 }
 
 #[test]

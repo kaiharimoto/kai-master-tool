@@ -140,8 +140,11 @@ pub(super) fn decided(sheet: &Sheet<'_>, read: &Ledger, games: &[TestGame], vers
     let now = current(sheet);
     let at = |print: Option<&str>| read.versions.iter().find(|v| Some(v.print.as_str()) == print);
     let played = at(Some(version)).or_else(|| at(now.as_deref()));
-    let bricks = no_starter(sheet, played).and_then(|(f, s)| test_stats::bricks(games, f, s));
+    let asked = no_starter(sheet, played);
+    let bricks = asked.clone().and_then(Result::ok).and_then(|(f, s)| test_stats::bricks(games, f, s));
     lines.push(match bricks {
+        // The question is there and cannot be counted: Kotlin asks for one as if there were none.
+        None if let Some(Err(why)) = &asked => sheet.quiet(&format!("The deck's first question cannot be counted: {why}")),
         Some(b) => kit.words(&format!("{}.", test_stats::brick_words(b)), b.too_many(), false),
         None => sheet.quiet(
             "Ask the builder a question first (Opens: a starter in hand) and the bricks logged are read against its odds.",
@@ -178,14 +181,14 @@ pub(super) fn decided(sheet: &Sheet<'_>, read: &Ledger, games: &[TestGame], vers
     Some(sheet.column(8.0, lines))
 }
 
-/// The chance, first and second, that a hand of the version played holds no starter, by the deck's first question.
-fn no_starter(sheet: &Sheet<'_>, version: Option<&DeckVersion>) -> Option<(f64, f64)> {
+/// The chance, first and second, that a hand of the version played holds no starter, by the deck's first question, or why that
+/// cannot be counted; none while nothing is asked.
+fn no_starter(sheet: &Sheet<'_>, version: Option<&DeckVersion>) -> Option<Result<(f64, f64), String>> {
     let mine = sheet.mine?;
     let stored = deck_groups_codec::read(mine.extended.as_ref());
     let goal = stored.goals.first()?;
     let deck = version.map_or_else(|| mine.entry.deck.clone(), DeckVersion::deck);
     let name = |id: CardId| sheet.app.builder.cards.by_id(id).map(|c| c.name.clone());
     let over = Over { main: &deck.main, groups: &stored.groups, name: &name, searchers: None };
-    let odds = goal_count::odds(goal, over).ok()?;
-    Some((1.0 - odds.first, 1.0 - odds.second))
+    Some(goal_count::odds(goal, over).map(|odds| (1.0 - odds.first, 1.0 - odds.second)))
 }

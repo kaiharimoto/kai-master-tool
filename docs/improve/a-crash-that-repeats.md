@@ -14,10 +14,12 @@ and nothing reads the journal but Claude, when asked.
   `crashes/told.json`: this device's, like the journal.
 
 **The words**, on the desk at opening, once the journal has this launch's own entry:
-- A crash: "Neue has crashed the same way 4 times in 9 h, about every 3 h. Claude at your desk can look: crash 1a2b3c4d5e."
-- An end the app could not catch, whose one fingerprint covers the PC being switched off too: "Neue has ended without closing 17
-  times in 43 h, about every 2 h 30 m. If you did not switch the computer off, something is ending it. Claude at your desk can
-  look: c51fbdbd8f."
+- A crash: "Neue has crashed the same way 4 times in 9 h, about every 3 h. To have it looked at, press Report an issue in Settings and give it this number:
+  1a2b3c4d5e."
+- An end the app could not catch, whose one fingerprint covers the PC being switched off too: "Neue has ended without closing 17 times in 43 h, about
+  every 2 h 30 min. If you did not switch the computer off, something is ending it." And the same way to have it looked at.
+- It said "Claude at your desk can look" before, which means nothing to someone who has no operator (pair B's builder, reading as a stranger). When Save
+  diagnostics is in Rust, that is the better thing to offer: it sends the log too.
 - **It stands until kai presses "Got it"**, and only that writes it down as told. Keep Neue running starts the app at night, and a note
   that went by itself would play to an empty room and then be silent for a day.
 - It takes the place of the last crash's own note, and comes after the crash report's window when that stands first.

@@ -16,6 +16,9 @@ use crate::world::goals;
 pub const LOOKS_AT: &str =
     "This counts the Deck as it was shuffled: a search, or a shuffle, before the look changes it.";
 
+/// How a look is written, for the place a question is: it stands there once, with [`LOOKS_AT`] after it.
+pub const HOW: &str = "next(3, Traps)>=1 looks at the top three cards of the Deck, and next(3 after 1, Traps)>=1 at the three after a draw.";
+
 /// Whether a goal's condition looks at the Deck after the hand, with `next(…)`: then its answer says [`LOOKS_AT`].
 #[must_use]
 pub fn looks(goal: &HandGoal) -> bool {
@@ -47,7 +50,7 @@ pub(crate) struct Clause {
 }
 
 /// What a question too large to count is told.
-pub(crate) const TOO_MANY: &str = "too many looks at once to count exactly";
+pub(crate) const TOO_MANY: &str = "too many looks at once to count exactly. Ask about fewer cards, or fewer looks";
 
 /// The most steps a whole question may take: a state met with a way to deal the next kind of card. One that people ask takes
 /// a few hundred. Of 3,600 questions timed in a release build, none that this lets through took more than 20 ms.
