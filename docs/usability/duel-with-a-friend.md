@@ -56,7 +56,6 @@ So the way in holds up. What comes after it does not. New from this walk:
   last move is not theirs to take back". The one who asked is told nothing. **Mended in Rust, with a test**: the word is quiet, with
   its reason, until the last move is yours. The question should also name the move.
 - After a mid-game leave the friend's table still says Online, with the other's turn running.
-- Clicking your own Deck, as one does to draw, lays it open. A click there in the Draw Phase should draw.
 - Concede stands beside Leave the table, and neither asks first.
 - The code's `C000` cannot be read aloud: nought or the letter?
 
