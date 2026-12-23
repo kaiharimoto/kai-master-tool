@@ -440,6 +440,9 @@ class LoungeHost(
                 val asker = t.takeBackFrom
                 val made = t.answerTakeBack(seat, w.yes)
                 tables[room.id] = made.table
+                // Words said since the move stand before it now: everyone is sent the log from there again.
+                val same = made.table.game.sharedWith(t.game)
+                lounge.members.filter { it.room == room.id }.forEach { m -> sentTo[m.id]?.let { sentTo[m.id] = minOf(it, same) } }
                 // The one who asked hears the no (or why it could not be done); the one answering knows already.
                 val askerMember = asker?.let { room.seats.getOrNull(it)?.member }
                 made.refused?.let { why -> askerMember?.let { sessions[it] }?.send(LoungeWire.Table(Wire.Refused(0, why))) }

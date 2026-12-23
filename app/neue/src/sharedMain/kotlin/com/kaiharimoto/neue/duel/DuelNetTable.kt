@@ -345,9 +345,16 @@ internal class DuelNet(private val d: Duels) : TableNet {
     /** [seat]'s last move undone on the host's table, when it is that seat's. */
     private fun takeBack(seat: Int) {
         val g = d.game ?: return
-        val last = g.entries.getOrNull(g.cursor - 1) ?: return
-        if (last.seat != seat || !g.canUndo) { d.problem = "The last move is not theirs to take back"; return }
-        d.game = g.undo()
+        if (g.lastMove?.seat != seat) {
+            // Whoever asked hears why, as a guest of the Lounge does.
+            val why = "The last move is not theirs to take back"
+            if (seat == 0) d.problem = why else link?.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(0, why))
+            return
+        }
+        // Words said since the move stay, before it now: the guest is sent the log from there again.
+        val next = g.undoMove()
+        d.game = next
+        sentTo = minOf(sentTo, next.sharedWith(g))
         d.save()
         sendUpdate()
     }

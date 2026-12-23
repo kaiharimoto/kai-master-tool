@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.duel
 
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
@@ -183,6 +184,46 @@ class DuelNetTableTest {
             assertEquals(setOf(1), other.viewers(all))
             assertTrue(other.shown != null, "its own side of the table stays")
             other.leave()
+        }
+    }
+
+    @Test
+    fun aTakeBackTakesTheMoveAndLeavesTheWords() = runBlocking {
+        val table = opened()
+        val other = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).duel
+        main { other.join(PairCode.encode(table)!!, SeatSetup(name = "Rival", main = List(40) { 900000002 })) }
+        until("sat down") { other.remote != null }
+        for ((seat, asker, answerer) in listOf(Triple(0, duels, other), Triple(1, other, duels))) {
+            main { asker.act(DuelAction.Lp(seat, delta = -500), seat) }
+            until("the slip") { answerer.shown!!.state.seats[seat].lp == 7500 }
+            main { asker.act(DuelAction.Chat(seat, "a slip $seat"), seat) }
+            until("the words") { other.remoteLines.any { "a slip $seat" in it.text } }
+            main { asker.undo() }
+            until("asked") { answerer.takeBackAsked == seat }
+            main { answerer.answerTakeBack(true) }
+            until("the move back") { other.shown!!.state.seats[seat].lp == 8000 && duels.shown!!.state.seats[seat].lp == 8000 }
+            main {
+                assertTrue(other.remoteLines.none { "500" in it.text }, "${other.remoteLines}")
+                assertTrue(other.remoteLines.any { "a slip $seat" in it.text }, "${other.remoteLines}")
+            }
+        }
+        main { other.leave() }
+    }
+
+    @Test
+    fun aWindowIsAnsweredOnTheTableWithAReplayOpen() = runBlocking {
+        val (_, guest) = seated()
+        guest.says(Wire.Intent(1, listOf(DuelAction.ChainAdd(1, null, note = "an effect")), force = true))
+        until("their activation") { duels.waitingFor == 0 }
+        main {
+            duels.openGame("Another", DuelGame.start(DuelHeader("d1", 3, listOf(mine, mine))))
+        }
+        until("the replay") { duels.replay != null }
+        val steps = main { duels.replay!!.record.entries.size }
+        main { duels.answerWindow(respond = false) }
+        main {
+            assertEquals(steps, duels.replay!!.record.entries.size, "nothing is put into the replay")
+            assertNull(duels.game!!.state.window)
         }
     }
 }
