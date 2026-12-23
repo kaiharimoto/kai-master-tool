@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.versions.VersionsDialog
+import java.util.UUID
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,18 +34,22 @@ class KeptBeforeAnotherTest {
     @AfterTest
     fun finish() = scope.cancel()
 
+    /** The decks' ids: a run's own, since every test of the process shares one data folder and the versions in it. */
+    private val a = "a-" + UUID.randomUUID()
+    private val b = "b-" + UUID.randomUUID()
+
     private fun cards(vararg ids: Int) = Deck(main = ids.map(::CardId))
 
-    /** Two saved decks, "a" on the builder with a change not saved. */
+    /** Two saved decks, [a] on the builder with a change not saved. */
     private fun changed(auto: Boolean): NeueHolders {
         val h = TestHolders.make(scope)
         h.neue.update(persist = false) { it.copy(autoSave = auto) }
         runBlocking {
-            h.deps.deckRepository.save("a", "First", cards(ASH, NIBIRU), null)
-            h.deps.deckRepository.save("b", "Second", cards(TRAP), null)
+            h.deps.deckRepository.save(a, "First", cards(ASH, NIBIRU), null)
+            h.deps.deckRepository.save(b, "Second", cards(TRAP), null)
         }
-        h.builder.load("a")
-        until { h.builder.deckId == "a" && !h.builder.dirty }
+        h.builder.load(a)
+        until { h.builder.deckId == a && !h.builder.dirty }
         h.builder.setCards(cards(ASH))
         return h
     }
@@ -58,22 +63,22 @@ class KeptBeforeAnotherTest {
     @Test
     fun aDeckOpenedKeepsWhatAutoSaveStillOwes() {
         val h = changed(auto = true)
-        h.builder.load("b")
-        until { h.builder.deckId == "b" }
-        assertEquals(1, main(h, "a"))
-        assertEquals(1, main(h, "b"))
+        h.builder.load(b)
+        until { h.builder.deckId == b }
+        assertEquals(1, main(h, a))
+        assertEquals(1, main(h, b))
     }
 
     @Test
     fun aNewDeckAndAnImportKeepItUnderItsOwnNameAndId() {
         val fresh = changed(auto = true)
         fresh.builder.newDeck()
-        until { main(fresh, "a") == 1 }
-        assertEquals("First", stored(fresh, "a")!!.entry.name)
+        until { main(fresh, a) == 1 }
+        assertEquals("First", stored(fresh, a)!!.entry.name)
         val import = changed(auto = true)
         import.builder.adoptDeck(cards(TRAP, TRAP), "Imported")
-        until { main(import, "a") == 1 }
-        assertEquals("First", stored(import, "a")!!.entry.name)
+        until { main(import, a) == 1 }
+        assertEquals("First", stored(import, a)!!.entry.name)
         assertEquals("Imported", import.builder.deckName)
         assertNull(import.builder.deckId)
     }
@@ -81,20 +86,20 @@ class KeptBeforeAnotherTest {
     @Test
     fun withAutoSaveOffNothingIsSavedUnasked() {
         val h = changed(auto = false)
-        h.builder.load("b")
-        until { h.builder.deckId == "b" }
-        assertEquals(2, main(h, "a"))
+        h.builder.load(b)
+        until { h.builder.deckId == b }
+        assertEquals(2, main(h, a))
     }
 
     @Test
     fun aDeletedDeckIsNotBroughtBack() {
-        for (next in listOf("b", null)) {
+        for (next in listOf(b, null)) {
             val h = changed(auto = true)
-            runBlocking { h.deps.deckRepository.delete("a") }
+            runBlocking { h.deps.deckRepository.delete(a) }
             if (next != null) h.builder.load(next, KeepFirst.NEVER) else h.builder.newDeck(KeepFirst.NEVER)
             until { h.builder.deckId == next }
             runBlocking { delay(300) }
-            assertNull(stored(h, "a"))
+            assertNull(stored(h, a))
         }
     }
 
@@ -102,14 +107,14 @@ class KeptBeforeAnotherTest {
     fun aVersionPutBackKeepsADeckNeverSavedWhateverAutoSaveSays() {
         for (auto in listOf(true, false)) runComposeUiTest {
             val h = changed(auto)
-            for ((at, deck) in listOf(cards(TRAP, TRAP), cards(TRAP)).withIndex()) h.versions.record("b", deck, "Second", 1_000L * (at + 1), h.builder.index::byId)
+            for ((at, deck) in listOf(cards(TRAP, TRAP), cards(TRAP)).withIndex()) h.versions.record(b, deck, "Second", 1_000L * (at + 1), h.builder.index::byId)
             h.builder.newDeck()
             h.builder.rename("Never saved")
             h.builder.setCards(cards(ASH, NIBIRU, TRAP))
-            setContent { NuTheme(NuLook.LIGHT) { VersionsDialog(h, "b", "Second") {} } }
+            setContent { NuTheme(NuLook.LIGHT) { VersionsDialog(h, b, "Second") {} } }
             waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText(BACK)).fetchSemanticsNodes().isNotEmpty() }
             onAllNodesWithText(BACK).onFirst().performClick()
-            waitUntil(timeoutMillis = 10_000) { h.builder.deckId == "b" }
+            waitUntil(timeoutMillis = 10_000) { h.builder.deckId == b }
             val kept = runBlocking { h.deps.deckRepository.all() }.single { it.entry.name == "Never saved" }
             assertEquals(3, kept.entry.deck.main.size, "auto save $auto")
         }
