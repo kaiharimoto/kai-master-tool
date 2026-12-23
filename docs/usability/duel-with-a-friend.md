@@ -50,7 +50,9 @@ It connected the first time. The code is short, can be read aloud, and is taken 
 
 So the way in holds up. What comes after it does not. New from this walk:
 
-- **The friend types the old code again, presses Join, and nothing happens.** The window closes as if it had worked.
+- **The friend types the old code again, presses Join, and nothing seems to happen.** It did work: they were back in their seat at the
+  game that had just ended, and nothing said so. **Mended in Rust, with a test**: a note now says that this game is over, and that
+  the host opens a new table for the next.
 - The friend is told to "Join again with the same code", but a table opened again has a new one.
 - **A take-back is asked for before it is known to be possible.** The other player is asked, says yes, and only then the app says "The
   last move is not theirs to take back". The one who asked is told nothing. **Mended in Rust, with a test**: the word is quiet, with

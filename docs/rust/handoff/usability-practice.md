@@ -11,8 +11,8 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. No
   newcomer has followed either yet. They go out with the rewrite, not before: 1.3.0 does not work this way.
 - **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
-- **Next:** a newcomer following each guide; Join that says when a code is old (small, in
-  `pages/duel/net.rs` and `online.rs`); improvement pair B's shared opponent, when it is built. A match
+- **Next:** a newcomer following each guide; improvement pair B's shared opponent (`improve/one-opponent`, a290a492) is with a sixth
+  stranger now. A match
   between two devices is agreed with the lead as a slice of its own, after the rewrite.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
   Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.
@@ -53,6 +53,7 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
     (`PracticePlan`, the name falls back to the key). In both; mended here in Rust.
 12. **Rust only: nothing in a field can be selected.** Ctrl A and a double-click do nothing, so a value is cleared only by holding
     Backspace. In Kotlin Ctrl A selects.
-13. **Joining with an old code closes New duel and says nothing** (Rust, seen by the fifth stranger; not tried in Kotlin).
+13. Taken back: joining with an old code does not fail in silence. It leads back to the game that has ended, without a word. Mended
+    here in Rust.
 14. **The caption "Edit" stays where a field was** after the page has moved, over other words: the rounds' results on Prep's day,
     and the note at a networked table. Seen by three strangers, in both.

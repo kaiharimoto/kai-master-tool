@@ -415,6 +415,18 @@ fn a_guest_whose_app_closed_comes_back_to_its_seat_by_its_token() {
     assert!(left.window.mentions("loses 500 LP"), "and the whole log: {:?}", left.window.said());
 }
 
+#[test]
+fn the_code_of_a_game_that_has_ended_says_that_it_has() {
+    let (mut host, mut guest, code) = seated();
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the seat again", |two| two[1].duel().shown().is_some());
+    assert!(!guest.note().contains("over"), "a game that goes on is only come back to");
+    host.played("concede");
+    until(&mut [&mut host, &mut guest], "the end", |two| two[1].state().conceded.is_some());
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "what the table says", |two| two[1].note().contains("this game is over"));
+}
+
 /// The app gone with not a word, and another over the same folder.
 fn starts_again(mut t: Table) -> Table {
     let folder = t.window.hands.app.folder.clone();
