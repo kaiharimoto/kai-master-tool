@@ -8,10 +8,10 @@ merged before the rewrite is complete.
 | Design | Branch | On top of | Critic | Stranger |
 | --- | --- | --- | --- | --- |
 | [Your decks from the builder's bar](../../improve/your-decks.md) | `improve/your-decks` `cce8cf58` | `usability/first-deck` | not yet | one, mended |
-| [One opponent for Siding, Format and Prep](../../improve/one-opponent.md) | `improve/one-opponent` `6d637c5d` | `usability/practice` | held up at `27d982fc` | two, mended since; asked for one on a phone |
-| [A round mended, and what the record asks](../../improve/round-mended.md) | `improve/round-mended` `84f3109a` | `usability/practice` | not yet | one, mended |
-| [The pool's filters as an index](../../improve/filters.md) | `improve/filters` `01a58224` | `rust-work/r713` | not yet | not yet |
-| [The phone's split view](../../improve/phone-split.md) | `improve/phone-split` `6adf32c5` | `rust-work/r710a-sync` | not yet | not yet, on a phone |
+| [One opponent for Siding, Format and Prep](../../improve/one-opponent.md) | `improve/one-opponent` `1834ca47` | `usability/practice` | held up, its last change made | three; the last, on a phone, reached all of eight goals |
+| [A round mended, and what the record asks](../../improve/round-mended.md) | `improve/round-mended` `0608e01b` | `usability/practice` | held up, its change of words made | one, mended |
+| [The pool's filters as an index](../../improve/filters.md) | `improve/filters` `04e162ec` | `rust-work/r713` | one round, mended | one, mended |
+| [The phone's split view](../../improve/phone-split.md) | `improve/phone-split` `0ed58b28` | `rust-work/r710a-sync` | one round, mended | one |
 | [A title that says it opens](../../improve/title-opens.md), for kai to take or leave | `improve/title-opens` `a7c64ef4` | your decks, one commit | no | no |
 
 **What moves.** No branch moves a parity lane. Each moves compared pictures, named in its page: those tests stay red on it on purpose.
@@ -28,12 +28,14 @@ merged before the rewrite is complete.
 **Left out.** The event's field: `usability/practice` built it. 16 and 89 to 102, which both apps keep alike. 56, which is kai's.
 The menus as wide as the window: in Rust every menu stops at 320 (`shell/menu.rs`).
 
-**Next.** What the critic and the strangers find, then 1 to 3.
+**Next.** The lead asks this session to read, and to start no new redesign while readers are short. Read: the address guard (holds, on the
+desktop), and pair A's four that held up. **Waiting for:** B198 and B199 in Kotlin, which nobody has pushed yet; then critic A's second look at the
+filters and the phone's split view.
 
 **Checks.** What was run for each is in its page. On the last commits: one opponent, its own tests, Siding, Format, events, Prep,
 keeping and fingers; a round mended, its own tests, Prep, events, fingers and coverage; clippy clean on both. `webs_shots` was not run
 again after the newest round of one opponent. Not run for any: Android, the whole gate, Kotlin; Shootout after the merges.
-`neue-lanes`' `stale` fails on a round mended by `usability/practice`'s own `66470b8a`, which moved a line a wrong port names.
+`neue-lanes`' `stale` fails on a round mended until it takes in `usability/practice`'s `c4073839`.
 
 **Found in both apps**, told to the lead: opening another deck within 1.5 s of a change loses it, Auto save on; and pressing the
 deck already open on the Decks page reads its saved copy over what is not saved. Both mended in `open_deck` on `improve/your-decks`.

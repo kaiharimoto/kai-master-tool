@@ -21,8 +21,8 @@ Two lines left by [the event and its field](../usability/event-field.md), from i
    Its number, its time and everything else said of it stay. The note's Undo puts it back whole.
    "Press a round to mend it." stands under the rounds until one is pressed.
 2. **In the place of the line of the cut, what the record asks of the rounds left**: "Win all 4 left for Top 8." It is worked out by the
-   same sum as "6-1 or better makes Top 8", which stands there until the first round is logged: "Win 5 of the 6 left", "Win all 3 left, and tie-breakers decide Top 8", "This record makes Top 8
-   already", "This record is short of Top 8". A draw is counted as a loss, and that is said when there is one.
+   same sum as "6-1 or better makes Top 8", which stands there until the first round is logged: "Win 5 of the 6 left", "Win all 3 left, and tie-breakers decide Top 8", "This record should make Top 8", "Play on, though this
+   record will probably miss Top 8". A draw is counted as a loss, and that is said when there is one.
 
 ## What it touches
 
@@ -44,6 +44,10 @@ Two lines left by [the event and its field](../usability/event-field.md), from i
 - With both lines on show, the cut had two answers: "6-1 or better makes Top 8, and some 5-2s on tie-breakers" over "Win all 4 left".
   After a round is logged there is the second alone. Tie-breakers are named only once they are what the record is down to.
 - "Mend this round" showed only under a pointer, and they took the round out instead. The page says it now.
+
+**Its critic** played whole events against the line, paired by score, tie-breakers as a coin (`tools/improve/cut_oracle.py` on
+`improve/a-critic`). At the smallest sizes "makes Top 4 already" was wrong up to 11% of the time and "is short of" up to 7%, which could
+send home someone who got in. The line is an estimate, so both sentences now say so, and neither tells anyone to leave.
 
 ## What it does not do
 
