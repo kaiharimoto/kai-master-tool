@@ -304,7 +304,7 @@ impl Sheet<'_> {
             rows.push(
                 Node::row(self.px(12.0), Bias::CENTER, row)
                     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, unit, 0, unit)])
-                    .pressing(Press::new(format!("{TO}{i}")).caption(&format!("Go to {words}"))),
+                    .pressing(Press::new(format!("{TO}{i}")).caption(format!("Go to {words}"))),
             );
         }
         let pad = self.px(24.0);

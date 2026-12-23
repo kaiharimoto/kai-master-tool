@@ -95,6 +95,13 @@ pub fn pasted(app: &mut App, text: &str) -> String {
         Some((parsed, None, listed.unknown))
     });
     let Some((parsed, name, unknown)) = read else {
+        // Words for the search go where the keys are.
+        let words = kotlin::lines(text).into_iter().map(kotlin::trim).find(|line| !line.is_empty());
+        if let Some(words) = words.filter(|_| app.builder.search_focused && !start::open(app)) {
+            let kept = if app.builder.search_marked { String::new() } else { app.builder.query.clone() };
+            app.builder.search_for(kept + words);
+            return format!("{} pasted in the search", words.len());
+        }
         app.note(NOTHING_PASTED);
         return NOTHING_PASTED.to_string();
     };
@@ -215,7 +222,7 @@ mod tests {
         let list = "Main Deck (4)\n3 Made-up Lantern\n1x 7 Paper Boats\nMade-up Harbour Wyrm\n\nSide Deck (2)\nMade-up Lantern x2";
         assert_eq!(pasted(&mut app, list), "Imported 7 cards.");
         assert_eq!(held(&app), [vec![1, 1, 1, 2], vec![3], vec![1, 1]]);
-        assert_eq!(pasted(&mut app, "7 Paper Boats"), "Imported 1 cards.", "a name before a count");
+        assert_eq!(pasted(&mut app, "7 Paper Boats\n2 7 Paper Boats"), "Imported 3 cards.", "a name before a count");
     }
 
     #[test]
@@ -223,7 +230,9 @@ mod tests {
         let mut app = named();
         let said = pasted(&mut app, "3 Made-up Lantern\n2 Zzyzx Qqq");
         assert_eq!(said, "Imported 3 cards. Not found: \u{201c}2 Zzyzx Qqq\u{201d}.");
-        for words in ["", "see you on friday\nbring the mat", "ydke://broken", "https://example.com/deck"] {
+        for words in
+            ["", "Made-up Lantern", "see you on friday\nbring the mat", "ydke://broken", "https://example.com/deck"]
+        {
             assert_eq!(pasted(&mut app, words), NOTHING_PASTED, "{words}");
         }
         assert_eq!(held(&app)[0], [1, 1, 1], "the deck is as it was");

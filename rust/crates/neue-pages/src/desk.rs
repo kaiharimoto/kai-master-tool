@@ -552,9 +552,15 @@ impl Desk {
         };
         let Some(action) = desk_shortcuts::resolve(&chord, &context) else {
             // A key nothing binds, in the search: a field's own editing.
-            if state.search_focused && chord.key == "backspace" && !chord.ctrl && !chord.alt {
-                let mut query = state.query.clone();
-                query.pop();
+            if state.search_focused && chord.key == "a" && chord.ctrl && !chord.alt {
+                state.search_marked = !state.query.is_empty();
+                return Outcome { redraw: true, handled: true, ..Outcome::default() };
+            }
+            if state.search_focused && matches!(chord.key, "backspace" | "delete") && !chord.ctrl && !chord.alt {
+                let mut query = if state.search_marked { String::new() } else { state.query.clone() };
+                if chord.key == "backspace" {
+                    query.pop();
+                }
                 return set_query(state, view, query);
             }
             return Outcome::default();
@@ -583,7 +589,7 @@ impl Desk {
                 };
                 match back_chain::esc(&flags) {
                     Some(Unwind::Top) => self.viewing = None,
-                    Some(Unwind::Focus) => state.search_focused = false,
+                    Some(Unwind::Focus) => state.let_go_of_search(),
                     Some(Unwind::Selection) => state.selection = None,
                     _ => {}
                 }
@@ -848,7 +854,7 @@ fn typed(state: &mut BuilderState, view: &View<'_>, words: &str) -> Outcome {
     if !state.search_focused || words.chars().any(char::is_control) {
         return Outcome::default();
     }
-    let mut query = state.query.clone();
+    let mut query = if state.search_marked { String::new() } else { state.query.clone() };
     query.push_str(words);
     set_query(state, view, query)
 }
@@ -856,8 +862,7 @@ fn typed(state: &mut BuilderState, view: &View<'_>, words: &str) -> Outcome {
 /// A new search: the keyboard's cursor back on the first result, and the results at their top unless the first is
 /// already laid out (`LaunchedEffect(cursor, state.results)`'s `scrollToItem`).
 fn set_query(state: &mut BuilderState, view: &View<'_>, query: String) -> Outcome {
-    state.query = query;
-    state.pool_cursor = 0;
+    state.search_for(query);
     if shown_results(view).is_some_and(|(first, _)| first > 0) {
         state.pool_scroll = crate::builder::PoolScroll::default();
     }

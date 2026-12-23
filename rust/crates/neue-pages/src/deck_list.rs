@@ -28,7 +28,7 @@ fn heading(line: &str) -> Option<DeckSection> {
     let plain = line.trim_start_matches(['#', '!', '*', '=', '-', ' ']);
     let plain = plain.split(['(', ':', '[']).next().unwrap_or_default().trim_end_matches(['*', '=', '-', ' ']);
     // `Monsters 20`: a count after it.
-    let plain = plain.trim_end_matches(|c: char| c.is_ascii_digit()).trim().to_lowercase();
+    let plain = kotlin::trim(plain.trim_end_matches(|c: char| c.is_ascii_digit())).to_lowercase();
     match plain.as_str() {
         "main" | "main deck" | "monster" | "monsters" | "spell" | "spells" | "trap" | "traps" => {
             Some(DeckSection::Main)
@@ -46,14 +46,14 @@ fn counted(line: &str) -> (usize, &str) {
         let rest = &line[digits..];
         let name = rest.strip_prefix(['x', 'X', '\u{d7}']).filter(|r| r.starts_with(' ')).unwrap_or(rest);
         if name.starts_with(' ') {
-            return (line[..digits].parse().unwrap_or(1), name.trim());
+            return (line[..digits].parse().unwrap_or(1), kotlin::trim(name));
         }
     }
     if let Some((name, times)) = line.rsplit_once(' ')
         && let Some(times) = times.strip_prefix(['x', 'X', '\u{d7}'])
         && let Ok(times) = times.parse()
     {
-        return (times, name.trim());
+        return (times, kotlin::trim(name));
     }
     (1, line)
 }
@@ -61,15 +61,16 @@ fn counted(line: &str) -> (usize, &str) {
 /// The deck `text` lists, or none when it is no list of cards: at least half of its lines must name one.
 pub fn read(text: &str, cards: &CardIndex) -> Option<Listed> {
     let mut listed = Listed::default();
-    let (mut section, mut named) = (DeckSection::Main, 0);
+    let (mut section, mut named, mut listing) = (DeckSection::Main, 0, false);
     let lines = kotlin::lines(text);
-    for line in lines.iter().map(|line| line.trim()).filter(|line| !line.is_empty()).take(LINES) {
+    for line in lines.iter().map(|line| kotlin::trim(line)).filter(|line| !line.is_empty()).take(LINES) {
         // A card may be called what a heading is, or begin with a number: its whole name goes first.
         let whole = cards.by_name(line);
         if whole.is_none()
             && let Some(opens) = heading(line)
         {
             section = opens;
+            listing = true;
             continue;
         }
         let (count, name) = if whole.is_some() { (1, line) } else { counted(line) };
@@ -83,6 +84,8 @@ pub fn read(text: &str, cards: &CardIndex) -> Option<Listed> {
             continue;
         };
         named += 1;
+        // A name alone is a name; a count beside it, a heading over it or another under it makes a list.
+        listing |= name != line || named > 1;
         let into = if section == DeckSection::Side { DeckSection::Side } else { card.required_section() };
         let into = match into {
             DeckSection::Main => &mut listed.deck.main,
@@ -91,5 +94,5 @@ pub fn read(text: &str, cards: &CardIndex) -> Option<Listed> {
         };
         into.extend(std::iter::repeat_n(card.id, count.min(COPIES)));
     }
-    (named > 0 && named >= listed.unknown.len()).then_some(listed)
+    (listing && named > 0 && named >= listed.unknown.len()).then_some(listed)
 }

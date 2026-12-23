@@ -98,6 +98,11 @@ impl Page for Builder {
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         match name {
+            builder::SEARCH => app.builder.search_focused = true,
+            builder::CLEAR => {
+                app.builder.search_focused = true;
+                app.builder.search_for(String::new());
+            }
             STANDING => app.run(DeskAction::Issues),
             GUIDE => app.missing("The player\u{2019}s guide"),
             UNDO => app.run(DeskAction::Undo),

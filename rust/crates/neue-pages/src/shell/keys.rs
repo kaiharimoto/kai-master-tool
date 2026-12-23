@@ -65,7 +65,10 @@ impl Shell {
             return Outcome::default();
         }
         // A deck copied elsewhere is brought in where decks are, unless the keys are a field's.
-        if paste && matches!(self.on, PageId::Builder | PageId::Decks) && self.field(app).is_none() {
+        if paste
+            && matches!(self.on, PageId::Builder | PageId::Decks)
+            && (self.field(app).is_none() || app.builder.search_focused)
+        {
             app.asked.push(Ask::PasteDeck);
             return Outcome::done();
         }

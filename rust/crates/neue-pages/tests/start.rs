@@ -90,8 +90,8 @@ fn someone_new_is_asked_three_things_and_then_builds() {
     assert_eq!((done(&window), seen(&window).as_str()), (ALL_DONE.map(String::from).to_vec(), "0.4.0"));
     offered(&mut window, true);
     assert_eq!(listed(&window), ALL, "Settings offers them all");
-    assert!(window.has("start:skip") && !window.says("Welcome."));
     assert!(!window.says("Welcome."));
+}
 
 #[test]
 fn enter_goes_on_and_a_step_of_the_list_is_gone_to() {

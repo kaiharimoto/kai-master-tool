@@ -34,6 +34,7 @@ use neue_core::stored::generated::NeuePreferences;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use crate::carry::Carry;
@@ -305,6 +306,8 @@ pub struct BuilderState {
     pub pointed: Option<String>,
     /// The pool's search field has the keyboard.
     pub search_focused: bool,
+    /// Whether all of the search is marked (Ctrl A), so that what is typed next stands in its place.
+    pub search_marked: bool,
     /// The keyboard's place in the pool's results (`NeueState.poolCursor`).
     pub pool_cursor: usize,
     /// How far down the pool's results are scrolled (`rememberLazyGridState`).
@@ -370,6 +373,7 @@ impl BuilderState {
             hovered: None,
             pointed: None,
             search_focused: false,
+            search_marked: false,
             pool_cursor: 0,
             pool_scroll: PoolScroll::default(),
             carry: None,
@@ -390,11 +394,19 @@ impl BuilderState {
         self.frame.borrow().clone()
     }
 
+    /// Another search: what was marked of the last is not, and the keyboard's cursor is back on the first result.
+    pub fn search_for(&mut self, query: String) {
+        self.query = query;
+        self.search_marked = false;
+        self.pool_cursor = 0;
+    }
+
     /// The search lets go of the keys (`clearFocus`), and an upright phone's dock comes down from the whole screen, never
     /// below Split (`PoolDock.afterTyping`).
     pub fn let_go_of_search(&mut self) {
         if self.search_focused {
             self.search_focused = false;
+            self.search_marked = false;
             self.composing = None;
             self.prefs.dock = phone::after_typing(self.prefs.dock);
         }
@@ -1166,12 +1178,18 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
     let px = |dp: f32| kit.px(dp);
     let gap = px(8.0);
     let quiet_toggle = ActionStyle { opens: true, toggled: Some(false), ..ActionStyle::default() };
+    let desk = !state.form.touch();
     let words = || {
         flow(
             gap,
             width,
             vec![
-                kit.keys("/"),
+                // The key that comes here, until there is something to take away.
+                if desk && !state.query.is_empty() {
+                    kit.action("Clear", ActionStyle::default()).pressing(Press::new(CLEAR))
+                } else {
+                    kit.keys("/")
+                },
                 kit.action("Filters", quiet_toggle),
                 kit.action("Advanced", ActionStyle { opens: true, ..ActionStyle::default() }),
                 kit.action("Hide", ActionStyle::default()),
@@ -1179,7 +1197,13 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
         )
     };
     // Named so a finger's tap gives it the keys; an input method's composing span is drawn underlined.
-    let field = kit.field_composing(&state.query, placeholder, state.composing).named(SEARCH);
+    let field = if desk {
+        let caret = state.search_focused.then_some(state.query.len());
+        let marked = state.search_marked.then_some((0, state.query.len()));
+        kit.field_typed(&state.query, None, placeholder, caret, marked).pressing(Press::field(SEARCH)).named(SEARCH)
+    } else {
+        kit.field_composing(&state.query, placeholder, state.composing).named(SEARCH)
+    };
     // The words are measured first, as `SearchLine` measures them before it gives the field its room.
     let words_width = measure(&words(), Constraints::up_to(width, INFINITY)).bounds.width;
     let room = width - words_width - gap;
@@ -1623,6 +1647,9 @@ pub const TARGET: &str = "card:";
 
 /// The pool's search field (`field:search`): a finger's tap gives it the keys.
 pub const SEARCH: &str = "field:search";
+
+/// The word that empties the search.
+pub const CLEAR: &str = "search:clear";
 
 /// An upright phone's dock's stops (`dock:PEEK`, `dock:HALF`, `dock:FULL`): a finger's tap moves the dock there.
 pub const DOCK: &str = "dock:";
