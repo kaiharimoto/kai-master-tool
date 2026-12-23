@@ -5,7 +5,7 @@ mod common;
 
 use common::hands::Hands;
 use neue_core::ai::report::book::book_notes::{self, BookNotes};
-use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
 use neue_core::ai::report::book::guide_review::{self, Against, ReviewItem};
 use neue_core::ai::report::book::review_record::{ReviewRecord, ReviewStatus};
 use neue_core::kotlinx::constant;
@@ -516,4 +516,40 @@ fn older_numbers_are_flagged_until_the_deck_changes() {
     desk.hands.app.builder.deck.main.pop();
     desk.settle();
     assert!(!flagged(&desk));
+}
+
+#[test]
+fn a_chapter_is_marked_reviewed_against_a_deck_and_never_one_of_a_campaign() {
+    let desk = Desk::wide();
+    let before = desk.raw();
+    let chapter = desk.book().chapters[0].clone();
+    let none = reviewing::mark_reviewed(&desk.hands.app, &desk.deck, &chapter, " ");
+    assert_eq!(none, Err("Could not save the review.".into()), "against no deck");
+    let own = Chapter { id: "swarm-progress".into(), ..chapter };
+    let theirs = reviewing::mark_reviewed(&desk.hands.app, &desk.deck, &own, "current");
+    assert_eq!(theirs, Err("Could not save the review.".into()));
+    assert_eq!(desk.raw(), before);
+}
+
+#[test]
+fn decisions_a_newer_version_wrote_are_said_and_kept() {
+    let mut desk = Desk::wide();
+    let path = book_notes::path(&desk.deck);
+    let newer =
+        r#"{"version":1,"marks":[],"reviews":{"a passage":{"status":["one","two"]}},"reviewScope":"Test format"}"#;
+    desk.write(&path, newer);
+    desk = desk.open();
+    desk.click(page::TOOLS);
+    desk.click("reader:reviews");
+    assert!(
+        desk.says("Some saved decisions cannot be read. Check recovered copies before continuing."),
+        "{:?}",
+        desk.said()
+    );
+    assert_eq!(shelf::read(&desk.hands.app, &path).as_deref(), Some(newer));
+    // Without them it says nothing of the kind.
+    let mut desk = Desk::wide().open();
+    desk.click(page::TOOLS);
+    desk.click("reader:reviews");
+    assert!(!desk.said().iter().any(|said| said.contains("cannot be read")));
 }
