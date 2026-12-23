@@ -323,7 +323,9 @@ impl Shell {
                 outcome.with(self.run(app, drawn, action));
             }
         }
-        if let Some((page, about)) = app.take_going() {
+        // What a page turned to puts away may ask for a page of its own.
+        for _ in 0..2 {
+            let Some((page, about)) = app.take_going() else { break };
             self.go(app, page, about.as_deref());
             outcome.redraw = true;
         }

@@ -618,6 +618,20 @@ impl Placed {
         }
     }
 
+    /// Where the first box or press called `name` is drawn, all of it: past the clips round it too, so that a list can be
+    /// scrolled to what it does not show.
+    pub fn whole(&self, name: &str) -> Option<[f32; 4]> {
+        self.whole_within(name, Drawn::AS_LAID)
+    }
+
+    fn whole_within(&self, name: &str, drawn: Drawn) -> Option<[f32; 4]> {
+        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        if self.name.as_deref() == Some(name) || self.press.as_ref().is_some_and(|press| press.name == name) {
+            return Some(drawn.rect(self.bounds));
+        }
+        self.children.iter().find_map(|child| child.whole_within(name, drawn))
+    }
+
     /// The named box starting with `prefix` that a pointer at `x`, `y` is over: the one painted last of those whose
     /// drawn bounds hold it, its left and top edges in and its right and bottom out, as Compose tests a pointer.
     pub fn hit(&self, prefix: &str, x: f32, y: f32) -> Option<String> {

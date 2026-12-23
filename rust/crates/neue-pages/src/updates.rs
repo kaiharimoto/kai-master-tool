@@ -26,7 +26,7 @@ const UNREACHED: &str = "Could not reach GitHub";
 /// The dialog's own names.
 const LATER: &str = "update:later";
 const PAGE: &str = "update:page";
-const NOTES: &str = "scroll:update:notes";
+const NOTES: &str = "scroll:dialog:update";
 /// How tall the notes stand before they scroll, in dp.
 const NOTES_TALL: f32 = 360.0;
 

@@ -361,10 +361,8 @@ fn stored(app: &App) -> String {
 /// that moved it.
 fn bring(app: &mut App, drawn: &Drawn<'_>, list: &str, name: &str) -> bool {
     let placed = drawn.placed;
-    let (Some((_, most)), Some((_, seen))) = (placed.scroll(list), placed.targets(list).into_iter().next()) else {
-        return false;
-    };
-    let Some((_, row)) = placed.targets(name).into_iter().find(|(found, _)| *found == name) else { return false };
+    let Some((_, most)) = placed.scroll(list) else { return false };
+    let (Some(seen), Some(row)) = (placed.whole(list), placed.whole(name)) else { return false };
     let was = app.scrolled(list);
     let by = match () {
         () if row[1] < seen[1] => row[1] - seen[1],

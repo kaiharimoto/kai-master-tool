@@ -26,8 +26,8 @@ use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a scrolling box the window moves is called.
 const SCROLL: &str = "scroll:";
-/// One that runs across the page and not down it.
-const ACROSS: &str = "scroll:across:";
+/// One that runs across the page and not down it, on the page and in a dialog.
+const ACROSS: [&str; 2] = ["scroll:across:", "scroll:dialog:across:"];
 
 /// What the hands are doing to the window, and where they are.
 #[derive(Default)]
@@ -69,8 +69,8 @@ struct Down {
 #[derive(Clone)]
 struct Run {
     finger: i32,
-    /// The scrolling box it is over, if it is over one.
-    list: Option<String>,
+    /// The scrolling boxes it is over, from the one on top.
+    lists: Vec<String>,
     from: (f32, f32),
     last: (f32, f32),
     running: bool,
@@ -304,13 +304,14 @@ impl Shell {
             self.hands.grip = held;
             return outcome;
         }
-        let list = self.hands.pointer.and_then(|at| list_at(app, drawn, at));
-        if let Some(list) = list {
-            let tall = drawn.placed.targets(&list).first().map_or(0.0, |(_, r)| r[3] - r[1]);
-            // With Shift a turn goes across, which a list down the page takes as nothing, and without it the other way.
-            let along = wheel.shift == list.starts_with(ACROSS);
-            let pixels = if along { wheel.pixels(tall.round() as i32, drawn.density) } else { 0.0 };
-            return Outcome { redraw: scroll(app, drawn, &list, pixels), ..Outcome::taken() };
+        let lists = self.hands.pointer.map(|at| lists_at(app, drawn, at)).unwrap_or_default();
+        if !lists.is_empty() {
+            // With Shift a turn goes across, which a list down the page takes as nothing, and without it the other way:
+            // each is the first's that goes that way.
+            let Some(list) = lists.iter().find(|list| flat(list) == wheel.shift) else { return Outcome::taken() };
+            let tall = drawn.placed.targets(list).first().map_or(0.0, |(_, r)| r[3] - r[1]);
+            let pixels = wheel.pixels(tall.round() as i32, drawn.density);
+            return Outcome { redraw: scroll(app, drawn, list, pixels), ..Outcome::taken() };
         }
         if app.overlaid() {
             return Outcome::taken();
@@ -457,11 +458,11 @@ impl Shell {
     /// The first finger down: on the window's chrome, or the page's.
     fn touch(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger, time: i64) -> Outcome {
         let at = (finger.x, finger.y);
-        let list = list_at(app, drawn, at);
-        let run = Run { finger: finger.id, list, from: at, last: at, running: false, strayed: false };
+        let lists = lists_at(app, drawn, at);
+        let run = Run { finger: finger.id, lists, from: at, last: at, running: false, strayed: false };
         let Some((press, _)) = drawn.placed.pressed(at.0, at.1) else {
             self.hands.page = true;
-            self.hands.list = run.list.is_some().then_some(run);
+            self.hands.list = (!run.lists.is_empty()).then_some(run);
             return Outcome::default();
         };
         let closed = press.name == VEIL && app.menu.take().is_some();
@@ -500,17 +501,22 @@ impl Shell {
             None => self.hands.list.as_mut(),
         };
         let Some(run) = run else { return chrome };
-        // How far along the list, and how far off it.
-        let flat = run.list.as_ref().is_some_and(|list| list.starts_with(ACROSS));
-        let (along, off) = if flat { (across.abs(), down.abs()) } else { (down.abs(), across.abs()) };
-        let first = !run.running && run.list.is_some() && along > slop && along >= off;
-        run.running |= first;
+        // The first that goes the way the finger went is its own from then on.
+        let goes = |list: &String| {
+            let (along, off) = if flat(list) { (across.abs(), down.abs()) } else { (down.abs(), across.abs()) };
+            along > slop && along >= off
+        };
+        let first = !run.running && run.lists.iter().any(goes);
+        if first {
+            run.lists = run.lists.iter().find(|list| goes(list)).cloned().into_iter().collect();
+            run.running = true;
+        }
         if !run.running {
             return chrome;
         }
-        let by = if flat { run.last.0 - finger.x } else { run.last.1 - finger.y };
+        let Some(list) = run.lists.first().cloned() else { return chrome };
+        let by = if flat(&list) { run.last.0 - finger.x } else { run.last.1 - finger.y };
         run.last = (finger.x, finger.y);
-        let list = run.list.clone().unwrap_or_default();
         if first && !chrome {
             // The page's own hands let go of it.
             let gone = Finger { phase: FingerPhase::Cancelled, ..finger };
@@ -652,17 +658,23 @@ fn menu_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<String> {
     on.take_while(|press| !press.holds()).find(|press| press.menu).map(|press| press.name.clone())
 }
 
-/// The scrolling box at `at` the window moves: of what is open over the page, its own alone.
-fn list_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<String> {
-    let list = drawn.placed.hit(SCROLL, at.0, at.1)?;
-    let over = |prefix: &str| list.starts_with(prefix);
-    let reached = match () {
-        () if app.menu.is_some() => over("scroll:menu"),
-        () if app.palette.is_some() => over(palette::LIST),
-        () if app.dialog_open() => over("scroll:dialog:"),
+/// Whether `list` runs across the page.
+fn flat(list: &str) -> bool {
+    ACROSS.iter().any(|across| list.starts_with(across))
+}
+
+/// The scrolling boxes at `at` the window moves, from the one on top: of what is open over the page, its own alone.
+fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
+    let reached = |list: &str| match () {
+        () if app.menu.is_some() => list.starts_with("scroll:menu"),
+        () if app.palette.is_some() => list.starts_with(palette::LIST),
+        () if app.dialog_open() => list.starts_with("scroll:dialog:"),
         () => true,
     };
-    reached.then_some(list)
+    let under = |r: &[f32; 4]| at.0 >= r[0] && at.1 >= r[1] && at.0 < r[2] && at.1 < r[3];
+    let lists = drawn.placed.targets(SCROLL).into_iter().rev().filter(|(_, r)| under(r)).map(|(list, _)| list);
+    // What is under the first that is not reached is not reached through it.
+    lists.take_while(|list| reached(list)).collect()
 }
 
 /// The box called `list` scrolled `pixels` down, held to its ends. Whether it moved.

@@ -8,7 +8,6 @@
 //! offered once its part arrives.
 
 use neue_core::deck::play_choice::PlayChoice;
-use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_core::start::start_steps::{self as steps, StartState, StartStep};
 use neue_core::stored::generated::{NeueTheme, StartPrefs};
@@ -28,7 +27,7 @@ use crate::shell::{After, App, Dialog, PageId, Stands};
 /// What it is told apart by among the dialogs; it is never drawn.
 const TITLE: &str = "Setup";
 /// The step's own box.
-const BODY: &str = "scroll:start";
+const BODY: &str = "scroll:dialog:start";
 /// What is pressed on it.
 const LATER: &str = "start:later";
 const BACK: &str = "start:back";
@@ -62,17 +61,23 @@ fn here(step: StartStep) -> bool {
     arrived(step).is_some()
 }
 
-/// What is set up here already (`startState`). What is not here at all is not said to be ready: someone new hears of it.
+/// What is set up here already (`startState`). A step whose part this kind of device never has is ready there, as Kotlin
+/// says it: only a desk downloads a speech model, runs Python, opens a Lounge or records a seminar. One whose part this
+/// version has not got yet is not said to be ready: someone new hears of it.
 fn state(app: &App) -> StartState {
-    let settings = app.settings();
+    let (settings, hand_held) = (app.settings(), app.android);
     StartState {
         has_decks: app.library.as_ref().is_some_and(|library| neue_store::decks::has_any(library).unwrap_or(false)),
         sync_on: settings.sync.service != "off",
         ai_enabled: settings.ai.enabled,
         ai_connected: settings.ai.connection().is_some(),
         art_settled: !settings.hd_art,
+        voice_ready: hand_held,
+        world_ready: hand_held || settings.world.python,
         rules_chosen: settings.genesys || !kotlin::is_blank(&settings.legal_as_of),
-        ..StartState::default()
+        record_ready: settings.record.chosen,
+        lounge_ready: hand_held,
+        seminar_ready: hand_held,
     }
 }
 
@@ -176,8 +181,7 @@ impl Setup {
     fn over(&self, app: &mut App) {
         seen(app);
         if self.past {
-            app.go(PageId::Builder, None);
-            app.run(DeskAction::Issues);
+            app.go(PageId::Builder, Some(legality::TITLE.to_string()));
         }
     }
 
@@ -236,7 +240,7 @@ impl Sheet<'_> {
             self.kit.chosen_word(word, on, on).pressing(press)
         };
         let row = Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect());
-        let name = format!("scroll:across:{prefix}");
+        let name = format!("scroll:dialog:across:{prefix}");
         let row = row.outside(vec![Modifier::HorizontalScrolled(self.app.scrolled(&name))]).named(name);
         self.column(6.0, vec![self.kit.label(label, false), row])
     }
