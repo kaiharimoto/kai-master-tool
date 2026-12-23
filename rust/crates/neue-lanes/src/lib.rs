@@ -184,7 +184,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-brief", at_least: 94, answer: |i| effects::packed(duel_ai::duel_brief(i)) },
     LaneRunner { name: "duel-combos", at_least: 39, answer: |i| effects::packed(duel_ai::duel_combos(i)) },
     LaneRunner { name: "duel-moves", at_least: 40, answer: |i| effects::packed(duel_ai::duel_menu(i)) },
-    LaneRunner { name: "duel-records", at_least: 56, answer: |i| effects::packed(duel_match::duel_records(i)) },
+    LaneRunner { name: "duel-records", at_least: 58, answer: |i| effects::packed(duel_match::duel_records(i)) },
     LaneRunner { name: "duel-secrets", at_least: 14, answer: |i| effects::packed(duel_ai::duel_secrets(i)) },
     LaneRunner { name: "duel-table", at_least: 20, answer: |i| effects::packed(duel_ai::duel_table(i)) },
     LaneRunner { name: "duel-triggers", at_least: 20, answer: |i| effects::packed(duel_ai::duel_triggers(i)) },
