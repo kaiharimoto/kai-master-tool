@@ -672,3 +672,11 @@ decisions are at the top of each section, each with its date (UTC).
   which has the wrong ports of one slice more. Nothing they check changes. It comes with the next batch.
 - **The tools of Ai are ported by two sessions at once** (2026-12-23), one from each end of the table in
   `docs/rust/handoff/rust-work-r67c.md`, since the policy in front of them and the shape of a group stand and are proved.
+- **The two Kotlin patches ship as one, 1.3.2 and v1.5.8** (23:50 UTC). Run 51454334722 is red, and the fault is in the
+  workflow. To save link time I had set the test builds to keep line tables alone, and a crash's fingerprint reads the crate
+  and the module out of the names in a backtrace, which such a build shortens. The test that holds the fingerprint failed on
+  Linux, as it should. The job builds with no debug information instead, where the names are whole, and that was tried here at
+  CI's own settings first. By the time a new run has ended the second patch is ready too, so kai updates every device once, and
+  no version is out that still deletes by sync what it could not read (B198, B199).
+- **Nothing the app ships has line tables**: the release profile sets no debug information, and the APK keeps the names of the
+  workspace's own functions. If one is ever added, `frames.rs` must read the linkage names.
