@@ -1966,6 +1966,7 @@ fn a_deck_s_steps_count_the_hands_of_every_matchup_once() {
     run(&mut window, DeskAction::ShootoutStart);
     for i in 0..3 {
         answered(&mut window, i);
+        wait(&mut window);
     }
     assert_eq!(kept(&window, Some(1)).trials.len(), 3, "answered");
     key(&mut window, "escape");
@@ -1975,6 +1976,7 @@ fn a_deck_s_steps_count_the_hands_of_every_matchup_once() {
     assert_eq!(s(&window).tally().hands, 3, "the other matchup's");
     run(&mut window, DeskAction::ShootoutStart);
     answered(&mut window, 0);
+    wait(&mut window);
     key(&mut window, "escape");
     window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some(ids[0].clone()), None));
     wait(&mut window);
