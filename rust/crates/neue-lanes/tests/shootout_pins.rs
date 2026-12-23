@@ -359,6 +359,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "shootout/teach, pages/shootout/teach",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutTeaching.kt",
         &[
+            "examProblem?.let { why ->",
             "if (stale) CalibrationSet.short(r.bench, rnd, { r.predict(it).sd }, strata)",
             "else CalibrationSet.pick(r.bench, CalibrationSet.SIZE, rnd, { r.predict(it).sd }, strata)",
             "s.addNote(TrialNote(a.trial, text, h.deps.now(), a.question))",
@@ -371,6 +372,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "pages/shootout/teach",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutTeachViews.kt",
         &[
+            "t.problem?.let { Words(it, medium = true) }",
             "private fun key(action: DeskAction, fallback: String) = DeskShortcuts.chordFor(action)?.let(DeskShortcuts::kbd) ?: fallback",
             "Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {",
             "Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {",
@@ -576,6 +578,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "pages/shootout/reading",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutReadingView.kt",
         &[
+            "val why = h.ai.readProblem()",
             "val bench = s.bench ?: return",
             "Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {",
             "\"Before the first hand, $ai can read the cards and say which of the deck's ${if (bench.roleNames == listOf(Bench.ALL_CARDS)) \"cards' roles\" else \"groups\"} likely help a hand, and which cards likely work together. \" +",
@@ -1140,5 +1143,5 @@ fn the_kotlin_lines_shootout_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 996, "pinned lines were lost: {held}");
+    assert!(held >= 999, "pinned lines were lost: {held}");
 }
