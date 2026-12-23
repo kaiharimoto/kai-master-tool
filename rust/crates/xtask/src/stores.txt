@@ -176,9 +176,9 @@ duel/series/*.json | Two versions of a deck played against each other | format |
   neue/duel/Series.kt : *.json @"duel"
 duel/search/value-*.json | Versions of the app's own player | opened | neue-pages/src/pages/duel/reviews.rs :: search_version::decode
   core/duel/search/SearchVersion.kt : value-*.json
-duel/ladder.json | The app's own players, rated | format | neue-core/src/duel/search/ladder/mod.rs :: ladder.json
+duel/ladder.json | The app's own players, rated | none
   core/duel/search/ladder/Ladder.kt : ladder.json
-duel/puzzles/*.json | Positions saved as puzzles | format | neue-core/src/duel/mapper/puzzle/map_puzzle.rs :: "puzzles"
+duel/puzzles/*.json | Positions saved as puzzles | none
   core/duel/mapper/puzzle/MapPuzzle.kt : */*.json
   neue/mapper/MapperPuzzles.kt : *.json @"duel"
 duel/net/seat-*.txt | The seat held at somebody's table | opened | neue-pages/src/pages/duel/net.rs :: token_path
@@ -195,8 +195,10 @@ effects/goldfish/*.json | A deck's opening hands tried, and what came of them | 
   core/duel/effects/goldfish/GoldfishResult.kt : */*.json
 fxcache/ | Tests of those effects | rebuilt
   neue/effects/Effects.kt : @FxPaths.CACHE
-effects/mapper/*/ | Boards the Mapper found, its presets and stress suites | format | neue-core/src/duel/mapper/mapper_files.rs :: pub fn presets
-  core/duel/mapper/MapperFiles.kt : *-2nd.json *.json */presets.json */suite.json
+effects/mapper/*/presets.json | The boards a person asked for, and how they weigh them | format | neue-core/src/duel/mapper/mapper_files.rs :: pub fn decode_presets
+  core/duel/mapper/MapperFiles.kt : */presets.json
+effects/mapper/*/*.json | Boards the Mapper found, its runs and its stress suites | none
+  core/duel/mapper/MapperFiles.kt : *-2nd.json *.json */suite.json
 effects/mapper/*/train/ | The Mapper's training on this computer | format | neue-core/src/duel/mapper/train/train_loop.rs :: loop.json
   core/duel/mapper/train/TrainLoop.kt : */heads.json */net-*.onnx */records-*.jsonl */vocab.json checkpoint.pt gate.json ladder.json loop.json
   neue/mapper/MapperTraining.kt : @FxPaths.FOLDER
