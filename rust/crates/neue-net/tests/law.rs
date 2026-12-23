@@ -78,7 +78,9 @@ fn a_live_request_is_judged_before_it_is_made_and_follows_nothing() {
     for word in ["ureq::get", "ureq::post", "Agent::new", "TcpStream", "println", "eprintln", "to_socket_addrs"] {
         assert!(!code.contains(word), "{word}");
     }
-    for kept in [".max_redirects(0)", ".proxy(None)", "Agent::with_parts(config, DefaultConnector::default(), judge)"] {
+    for kept in
+        [".max_redirects(0)", ".proxy(None)", "Agent::with_parts(config(ask), DefaultConnector::default(), judge)"]
+    {
         assert_eq!(code.matches(kept).count(), 1, "{kept}");
     }
 }

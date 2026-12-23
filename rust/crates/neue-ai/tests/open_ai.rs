@@ -30,6 +30,11 @@ fn server(answers: Vec<String>) -> (String, Receiver<String>) {
             let Ok(mut who) = who else { return };
             let _ = told.send(heard(&mut who));
             match answers.get(n) {
+                // One that begins so is written and then held open.
+                Some(answer) if answer.starts_with("hold:") => {
+                    let _ = who.write_all(&answer.as_bytes()[5..]);
+                    held.push(who);
+                }
                 Some(answer) => drop(who.write_all(answer.as_bytes())),
                 None => held.push(who),
             }
@@ -135,7 +140,7 @@ fn an_answer_that_fails_says_whether_another_try_is_worth_it() {
     let odd = answer("200 OK", "data: {\"usage\":{\"prompt_tokens\":[1]},\"choices\":[]}\n\n");
     let (at, _asked) = server(vec![
         answer("429 Too Many Requests", "{\"error\":\"slow down\"}"),
-        answer("503 Service Unavailable", ""),
+        answer("500 Internal Server Error", ""),
         answer("404 Not Found", "{\"message\":\"no model\"}"),
         away,
         half,
@@ -143,7 +148,7 @@ fn an_answer_that_fails_says_whether_another_try_is_worth_it() {
         answer("200 OK", &format!("data: {{\"error\":{{\"message\":\"bad {KEY}\"}}}}\n\n")),
     ]);
     assert_eq!(failure(&at), ("HTTP 429: slow down".to_string(), false, true));
-    assert_eq!(failure(&at), ("HTTP 503".to_string(), false, true));
+    assert_eq!(failure(&at), ("HTTP 500".to_string(), false, true));
     assert_eq!(failure(&at), ("HTTP 404: no model".to_string(), false, false));
     assert_eq!(failure(&at), ("HTTP 307".to_string(), false, false));
     let (said, auth, again) = failure(&at);
@@ -204,4 +209,52 @@ fn the_models_are_read_live() {
     let why = one.models().expect_err("refused");
     assert_eq!(unreachable::of(&at, &why), "HTTP 401: bad [your key]");
     assert!(!format!("{one:?}").contains(KEY));
+}
+
+/// However a server writes a key back, and whichever header it came in, it is not shown.
+#[test]
+fn a_key_said_back_is_not_shown_however_it_is_written() {
+    let bodies = [
+        r#"{"error":{"message":"bad made-up\/key+1"}}"#.to_string(),
+        r#"{"error":{"message":"bad made-up/key\u002b1"}}"#.to_string(),
+        r#"{"error":{"message":"bad other-made-up"}}"#.to_string(),
+        // One that does not read is shown as it is, cut short: not in the middle of a key.
+        format!("{}made-up\\/key+1", "x".repeat(195)),
+    ];
+    let (at, _asked) = server(bodies.iter().map(|body| answer("401 Unauthorized", body)).collect());
+    let mut endpoint = OpenAiEndpoint::new(&at);
+    endpoint.api_key = Some("made-up/key+1".to_string());
+    endpoint.headers = vec![("X-Api-Key".to_string(), "other-made-up".to_string())];
+    let mut backend = OpenAiBackend::new(endpoint, Stop::new(), Box::new(|| 7));
+    for n in 0..bodies.len() {
+        let (all, _) = events(&mut backend);
+        let Some(BackendEvent::Failed { message, .. }) = all.last() else { panic!("{all:?}") };
+        if n < 3 {
+            assert_eq!(message, "HTTP 401: bad [your key]");
+        } else {
+            assert!(message.contains("xxx") && !message.contains("made") && !message.contains("key+"), "{message}");
+        }
+    }
+}
+
+/// An address that holds a key is said without it.
+#[test]
+fn a_key_in_the_address_is_not_shown() {
+    let half = "HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\ndata: {\"choices\":[]}\n".to_string();
+    let (at, _asked) = server(vec![half]);
+    let (said, _, again) = failure(&format!("{at}?key={KEY}"));
+    assert!(said.starts_with("Could not reach http://127.0.0.1:") && said.contains("[your key]") && again, "{said}");
+}
+
+#[test]
+fn a_stop_while_an_errors_words_are_read_says_nothing() {
+    let (at, asked) = server(vec!["hold:HTTP/1.1 500 Oh\r\nContent-Length: 900\r\n\r\nsome".to_string()]);
+    let stop = Stop::new();
+    let by = stop.clone();
+    thread::spawn(move || {
+        asked.recv().expect("asked");
+        thread::sleep(Duration::from_millis(100));
+        by.stop();
+    });
+    assert_eq!(events(&mut backend(&at, &stop)), (Vec::new(), ControlFlow::Break(())));
 }

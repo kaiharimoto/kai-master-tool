@@ -105,7 +105,8 @@ pub fn secrets_file(data: &Path, name: &str) -> PathBuf {
 /// `SecretFiles.migrate(old, now)`: `old` moved to `now` when there is none there yet, byte for byte. One left beside a file
 /// already moved is deleted, and so is a half-written one, so that no key stays in Ai's folder.
 pub fn migrate(old: &Path, now: &Path) {
-    if old.is_file() && fs::symlink_metadata(now).is_err() && fs::rename(old, now).is_err() {
+    let moved = old.is_file() && fs::symlink_metadata(now).is_err();
+    if moved && fs::rename(old, now).is_err() {
         // Another file system: a copy, checked, then the original goes.
         let temp = now.with_file_name(TEMP);
         let copied = fs::read(old)
@@ -116,8 +117,10 @@ pub fn migrate(old: &Path, now: &Path) {
         }
     }
     if now.is_file() {
-        #[cfg(unix)]
-        let _ = owner_only(now);
+        // On Windows the system's tool is asked, so only of one just moved: what is made here has the folder's list already.
+        if cfg!(unix) || old.is_file() || moved {
+            let _ = owner_only(now);
+        }
         if old.is_file() {
             let _ = fs::remove_file(old);
         }

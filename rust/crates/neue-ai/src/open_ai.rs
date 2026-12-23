@@ -5,6 +5,7 @@
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::secrets;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint, OpenAiStream};
@@ -82,13 +83,15 @@ impl OpenAiBackend {
         self.endpoint.api_key.as_deref().filter(|key| !kotlin::is_blank(key))
     }
 
-    /// An error's words, the key taken out: a server may say back what it was sent.
+    /// An error's words. A server may say back what it was sent, so its keys are taken out before the words are cut short
+    /// and again once they are decoded.
     fn error(&self, head: &Head, said: &str) -> String {
-        open_ai_chat::error_message(i32::from(head.status), &self.kept_back(said))
+        self.kept_back(&open_ai_chat::error_message(i32::from(head.status), &self.kept_back(said)))
     }
 
     fn kept_back(&self, said: &str) -> String {
-        self.key().map_or_else(|| said.to_string(), |key| said.replace(key, "[your key]"))
+        let headers = self.endpoint.headers.iter().filter(|(name, _)| secrets::is_secret(name));
+        secrets::held_back(said, headers.map(|(_, value)| value.as_str()).chain(self.key()))
     }
 
     /// What a failure says to the person (`Unreachable`).

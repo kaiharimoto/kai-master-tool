@@ -252,3 +252,65 @@ fn a_page_on_this_device_is_never_asked_for_whatever_it_is_called() {
     assert_eq!(kind(&got), "IllegalStateException", "a page in the clear");
     assert!(asked.recv_timeout(Duration::from_millis(200)).is_err(), "nothing was asked");
 }
+
+#[test]
+fn an_answer_that_drips_ends_all_the_same() {
+    for begun in [false, true] {
+        let (at, _asked) = server(move |who, _| {
+            let head = if begun { STREAM } else { "HTTP/1.1 200 OK\r\nX-Slow: " };
+            let _ = who.write_all(head.as_bytes());
+            for _ in 0..60 {
+                thread::sleep(Duration::from_millis(100));
+                if who.write_all(b"x").is_err() {
+                    return;
+                }
+            }
+        });
+        let mut ask = model(&at);
+        ask.silence = Duration::from_millis(400);
+        ask.whole = Duration::from_secs(1);
+        let from = Instant::now();
+        let got = all(&mut live::ask(ask, &Stop::new()));
+        assert_eq!(kind(got.last().expect("an end")), "SocketTimeoutException");
+        assert!(from.elapsed() < Duration::from_secs(3), "{:?}", from.elapsed());
+    }
+}
+
+#[test]
+fn a_stop_ends_every_request_it_was_given_to() {
+    let (at, asked) = server(|who, _| {
+        let _ = who.write_all(STREAM.as_bytes());
+        let mut held = who.try_clone().expect("held on to");
+        thread::spawn(move || drop(held.read(&mut [0; 8])));
+    });
+    let stop = Stop::new();
+    let mut both = [live::ask(model(&at), &stop), live::ask(model(&at), &stop), live::ask(model(&at), &stop)];
+    for one in &mut both {
+        asked.recv_timeout(Duration::from_secs(2)).expect("asked");
+        assert!(matches!(one.got(), Got::Head(_)));
+    }
+    let waiting = both.map(|mut one| {
+        thread::spawn(move || {
+            let got = one.got();
+            (got, Instant::now())
+        })
+    });
+    thread::sleep(Duration::from_millis(100));
+    let from = Instant::now();
+    stop.stop();
+    for one in waiting {
+        let (got, at) = one.join().expect("ended");
+        assert_eq!(got, Got::Stopped);
+        assert!(at.duration_since(from) < Duration::from_millis(500));
+    }
+}
+
+#[test]
+fn an_address_may_stand_with_spaces_round_it() {
+    let (at, _asked) = server(|who, _| {
+        let _ = who.write_all(STREAM.as_bytes());
+    });
+    let mut ask = model(&at);
+    ask.url = format!("  {}\n", ask.url);
+    assert!(matches!(live::ask(ask, &Stop::new()).got(), Got::Head(_)));
+}

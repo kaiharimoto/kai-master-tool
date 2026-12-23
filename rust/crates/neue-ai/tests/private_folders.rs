@@ -100,3 +100,17 @@ fn a_link_left_behind_takes_nothing_with_it() {
     assert_eq!(fs::read_to_string(data.path().join("decks/one.ydk")).expect("there"), "kept");
     assert!(!data.path().join("cli-run/away").exists());
 }
+
+/// A link that leads nowhere, in the keys' new place, is not taken for an empty place: the keys stay where they were, read.
+#[cfg(unix)]
+#[test]
+fn keys_are_not_moved_through_a_link_that_leads_nowhere() {
+    let data = data();
+    let old = data.path().join("ai/credentials.json");
+    put(&old, "{\"a\":\"made-up\"}");
+    fs::create_dir_all(data.path().join("secrets")).expect("made");
+    let now = data.path().join("secrets/credentials.json");
+    std::os::unix::fs::symlink(data.path().join("nowhere"), &now).expect("a link");
+    assert_eq!(private_folders::secrets_file(data.path(), "credentials.json"), old);
+    assert!(old.is_file() && !data.path().join("nowhere").exists());
+}

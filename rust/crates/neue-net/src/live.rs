@@ -6,8 +6,10 @@
 //!   and a page's next address is judged before it is asked ([`neue_core::ai::web::url_guard::refusal`]).
 //! - **What a name leads to is judged too** ([`Place`]), every address of it, and the connection goes to one that was
 //!   judged: the name is not looked up again.
-//! - **Bounded**: how long nothing may arrive, how long a line may be, and how much there may be in all.
-//! - Nothing said of a failure holds a header, a body or an address's query: a key may stand in any of them.
+//! - **Bounded**: how long nothing may arrive and how long it may take in all, how long a line may be, and how much there may
+//!   be in all.
+//! - Nothing said of a failure holds a header, a body or an address's query: a key may stand in any of them. A page that is
+//!   refused is the one exception, since its address is Ai's own and says what was refused.
 
 use std::io::{self, Read};
 use std::net::IpAddr;
@@ -38,6 +40,8 @@ pub enum Place {
 
 /// `OpenAiChatBackend.STREAM_TIMEOUT_MS`: nothing arriving for this long is a dead connection.
 pub const SILENCE: Duration = Duration::from_mins(10);
+/// How long an answer may take in all, which Kotlin bounds as it bounds the silence: one that drips would never end.
+pub const WHOLE: Duration = Duration::from_mins(10);
 /// How long the connection itself may take.
 pub const CONNECT: Duration = Duration::from_secs(30);
 /// The longest line, in bytes: a whole answer in one event is far under it.
@@ -58,6 +62,8 @@ pub struct Ask {
     pub body: Option<String>,
     /// How long nothing may arrive.
     pub silence: Duration,
+    /// How long it may take in all.
+    pub whole: Duration,
     /// The most bytes of its answer.
     pub most: usize,
 }
@@ -66,7 +72,15 @@ impl Ask {
     /// A request for `url` with nothing sent.
     #[must_use]
     pub fn new(place: Place, url: &str) -> Self {
-        Self { url: url.to_string(), place, headers: Vec::new(), body: None, silence: SILENCE, most: MOST }
+        Self {
+            url: url.to_string(),
+            place,
+            headers: Vec::new(),
+            body: None,
+            silence: SILENCE,
+            whole: WHOLE,
+            most: MOST,
+        }
     }
 }
 
@@ -112,10 +126,10 @@ pub struct Stop(Arc<Mutex<Stopping>>);
 #[derive(Debug, Default)]
 struct Stopping {
     stopped: bool,
-    under_way: Option<UnderWay>,
+    under_way: Vec<UnderWay>,
 }
 
-/// A request under way: which it is, its connections, and who waits for it.
+/// Each request under way: which it is, its connections, and who waits for it.
 #[derive(Debug)]
 struct UnderWay {
     its: Arc<()>,
@@ -135,9 +149,9 @@ impl Stop {
         let under_way = {
             let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
             held.stopped = true;
-            held.under_way.take()
+            std::mem::take(&mut held.under_way)
         };
-        if let Some(UnderWay { agent, waiting, .. }) = under_way {
+        for UnderWay { agent, waiting, .. } in under_way {
             agent.shutdown();
             // Whoever waits is told now, though the name is still being looked up. One not told for its lines are full has
             // something to read, and finds the stop behind it.
@@ -154,7 +168,7 @@ impl Stop {
     fn begin(&self, its: &Arc<()>, agent: &Agent, waiting: &SyncSender<Got>) -> bool {
         let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if !held.stopped {
-            held.under_way = Some(UnderWay { its: its.clone(), agent: agent.clone(), waiting: waiting.clone() });
+            held.under_way.push(UnderWay { its: its.clone(), agent: agent.clone(), waiting: waiting.clone() });
         }
         !held.stopped
     }
@@ -162,10 +176,8 @@ impl Stop {
     /// The request `its` is over, or let go of: its connections are shut. Another's under way are left alone.
     fn ended(&self, its: &Arc<()>) {
         let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if held.under_way.as_ref().is_some_and(|u| Arc::ptr_eq(&u.its, its))
-            && let Some(under_way) = held.under_way.take()
-        {
-            under_way.agent.shutdown();
+        if let Some(at) = held.under_way.iter().position(|u| Arc::ptr_eq(&u.its, its)) {
+            held.under_way.swap_remove(at).agent.shutdown();
         }
     }
 }
@@ -179,6 +191,15 @@ pub struct Live {
     over: bool,
 }
 
+/// A request's thread, which lets go of it however it ends: one that broke down would else leave whoever waits waiting.
+struct Its(Arc<()>, Stop);
+
+impl Drop for Its {
+    fn drop(&mut self) {
+        self.1.ended(&self.0);
+    }
+}
+
 /// How many lines wait to be read before the network is: one who reads slowly is not sent more than it can hold.
 const WAITING: usize = 256;
 
@@ -187,12 +208,13 @@ const WAITING: usize = 256;
 pub fn ask(ask: Ask, stop: &Stop) -> Live {
     let (send, come) = sync_channel(WAITING);
     let live = Live { its: Arc::new(()), come, stop: stop.clone(), over: false };
-    let (its, mine) = (live.its.clone(), stop.clone());
+    let its = Its(live.its.clone(), stop.clone());
     let asking = thread::Builder::new().name("neue-live".into());
     let begun = asking.spawn(move || {
-        let end = asked(&ask, &its, &mine, &send);
-        mine.ended(&its);
-        let _ = send.send(if mine.stopped() { Got::Stopped } else { end });
+        let end = asked(&ask, &its, &send);
+        let end = if its.1.stopped() { Got::Stopped } else { end };
+        drop(its);
+        let _ = send.send(end);
     });
     // A thread that could not begin lets go of its end, which is read as a request that broke off.
     drop(begun);
@@ -264,12 +286,12 @@ fn refused(ask: &Ask) -> Option<String> {
 }
 
 /// The request, whole: how it ended.
-fn asked(ask: &Ask, its: &Arc<()>, stop: &Stop, send: &SyncSender<Got>) -> Got {
+fn asked(ask: &Ask, its: &Its, send: &SyncSender<Got>) -> Got {
     if let Some(why) = refused(ask) {
         return Got::Failed(fault("IllegalStateException", &why));
     }
     let agent = agent(ask);
-    if !stop.begin(its, &agent, send) {
+    if !its.1.begin(&its.0, &agent, send) {
         return Got::Stopped;
     }
     let url = kotlin::trim(&ask.url);
@@ -299,7 +321,7 @@ fn asked(ask: &Ask, its: &Arc<()>, stop: &Stop, send: &SyncSender<Got>) -> Got {
     // One byte more than there may be, so that an answer of just that many is whole.
     let most = u64::try_from(ask.most).unwrap_or(u64::MAX).saturating_add(1);
     let mut body = answer.into_body().into_with_config().limit(most).reader();
-    match lines(&mut body, ask.most, &mut |line| send.send(Got::Line(line)).is_ok()) {
+    match lines(&mut body, (LONGEST, ask.most), &mut |line| send.send(Got::Line(line)).is_ok()) {
         Ok(true) => Got::End,
         Ok(false) => Got::Stopped,
         Err(why) => {
@@ -311,7 +333,11 @@ fn asked(ask: &Ask, its: &Arc<()>, stop: &Stop, send: &SyncSender<Got>) -> Got {
 
 /// Every line of `from`, however it ends (`\n`, `\r\n` or `\r`), and what is left after the last end; whether whoever reads
 /// them stayed to the end.
-fn lines(from: &mut dyn Read, most: usize, line: &mut dyn FnMut(String) -> bool) -> io::Result<bool> {
+fn lines(
+    from: &mut dyn Read,
+    (longest, most): (usize, usize),
+    line: &mut dyn FnMut(String) -> bool,
+) -> io::Result<bool> {
     let mut chunk = [0; 16 * 1024];
     let mut held: Vec<u8> = Vec::new();
     let mut read = 0;
@@ -336,7 +362,7 @@ fn lines(from: &mut dyn Read, most: usize, line: &mut dyn FnMut(String) -> bool)
             }
             returned = end == Some(b'\r');
             held.extend_from_slice(&part[..part.len() - usize::from(end.is_some())]);
-            if held.len() > LONGEST {
+            if held.len() > longest {
                 return Err(io::Error::other("a line of the answer is longer than the app reads"));
             }
             if end.is_some() && !line(kotlin::decode_to_string(&std::mem::take(&mut held))) {
@@ -368,7 +394,17 @@ fn said(why: &ureq::Error, url: &str) -> Fault {
 
 /// The one agent of a request: its connections are its own, so that ending it ends them.
 fn agent(ask: &Ask) -> Agent {
-    let config = Agent::config_builder()
+    let judge = Judge { place: ask.place, plain: plain(&ask.url), look: DefaultResolver::default() };
+    Agent::with_parts(config(ask), DefaultConnector::default(), judge)
+}
+
+/// Whether its words go in the clear.
+fn plain(url: &str) -> bool {
+    kotlin::trim(url).get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://"))
+}
+
+fn config(ask: &Ask) -> Config {
+    Agent::config_builder()
         .tls_config(crate::trust())
         // Read here, never followed.
         .max_redirects(0)
@@ -379,19 +415,17 @@ fn agent(ask: &Ask) -> Agent {
         .timeout_connect(Some(CONNECT))
         .timeout_per_read(Some(ask.silence))
         .timeout_per_write(Some(ask.silence))
+        .timeout_global(Some(ask.whole))
         .user_agent(crate::USER_AGENT)
-        .build();
-    let plain = kotlin::trim(&ask.url).get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://"));
-    let judge = Judge { place: ask.place, plain, look: DefaultResolver::default() };
-    Agent::with_parts(config, DefaultConnector::default(), judge)
+        .build()
 }
 
 /// Looks a name up, and refuses it when any address it leads to is not of its [`Place`].
 #[derive(Debug)]
-struct Judge {
+struct Judge<L = DefaultResolver> {
     place: Place,
     plain: bool,
-    look: DefaultResolver,
+    look: L,
 }
 
 /// A name led somewhere it may not.
@@ -406,7 +440,7 @@ impl std::fmt::Display for Elsewhere {
 
 impl std::error::Error for Elsewhere {}
 
-impl Judge {
+impl<L> Judge<L> {
     fn judge(&self, at: IpAddr) -> Option<Elsewhere> {
         // Whatever is this device or its own network is what a page may not be, and where plain words may go.
         let near = url_guard::address_refused(at);
@@ -422,9 +456,13 @@ impl Judge {
     }
 }
 
-impl Resolver for Judge {
+impl<L: Resolver> Resolver for Judge<L> {
     fn resolve(&self, uri: &Uri, config: &Config, timeout: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
-        let found = self.look.resolve(uri, config, timeout)?;
+        // The system says a name it does not know in its own language: here it is that, in any.
+        let found = self.look.resolve(uri, config, timeout).map_err(|why| match why {
+            ureq::Error::Io(_) => ureq::Error::HostNotFound,
+            other => other,
+        })?;
         match found.iter().find_map(|at| self.judge(at.ip())) {
             Some(why) => Err(ureq::Error::Other(Box::new(why))),
             None => Ok(found),
@@ -436,7 +474,7 @@ impl Resolver for Judge {
 mod tests {
     use super::*;
 
-    fn read(chunks: &[&[u8]], most: usize) -> Result<Vec<String>, String> {
+    fn read(chunks: &[&[u8]], most: (usize, usize)) -> Result<Vec<String>, String> {
         struct Chunks<'a>(std::slice::Iter<'a, &'a [u8]>);
         impl Read for Chunks<'_> {
             fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
@@ -455,26 +493,153 @@ mod tests {
         Ok(out)
     }
 
+    const ALL: (usize, usize) = (LONGEST, MOST);
+
     #[test]
     fn a_line_is_a_line_however_it_ends_and_wherever_it_is_cut() {
         let whole = "one\ntwo\r\n\r\nthr\u{e9}e\rfour\n\r\nfive";
         let wanted = ["one", "two", "", "thr\u{e9}e", "four", "", "five"];
-        assert_eq!(read(&[whole.as_bytes()], MOST).expect("read"), wanted);
+        assert_eq!(read(&[whole.as_bytes()], ALL).expect("read"), wanted);
         for at in 1..whole.len() {
             let (a, b) = whole.as_bytes().split_at(at);
-            assert_eq!(read(&[a, b], MOST).expect("read"), wanted, "cut at {at}");
+            assert_eq!(read(&[a, b], ALL).expect("read"), wanted, "cut at {at}");
         }
         let each: Vec<&[u8]> = whole.as_bytes().chunks(1).collect();
-        assert_eq!(read(&each, MOST).expect("read"), wanted);
-        assert_eq!(read(&[], MOST).expect("read"), Vec::<String>::new());
-        assert_eq!(read(&[b"\n"], MOST).expect("read"), [""]);
-        assert_eq!(read(&[b"\xff\xfe\n"], MOST).expect("read"), ["\u{fffd}\u{fffd}"]);
+        assert_eq!(read(&each, ALL).expect("read"), wanted);
+        assert_eq!(read(&[], ALL).expect("read"), Vec::<String>::new());
+        assert_eq!(read(&[b"\n"], ALL).expect("read"), [""]);
+        assert_eq!(read(&[b"\xff\xfe\n"], ALL).expect("read"), ["\u{fffd}\u{fffd}"]);
+    }
+
+    /// A `\r\n` is one end, and what follows it begins anew: a blank line after one ends an event of the stream.
+    #[test]
+    fn a_blank_line_after_a_line_is_not_lost() {
+        assert_eq!(read(&[b"a\r\n\nb"], ALL).expect("read"), ["a", "", "b"]);
+        assert_eq!(read(&[b"a\r", b"\n", b"\nb"], ALL).expect("read"), ["a", "", "b"]);
+        assert_eq!(read(&[b"a\r\r\n\n"], ALL).expect("read"), ["a", "", ""]);
+        assert_eq!(read(&[b"a\rb\n\nc"], ALL).expect("read"), ["a", "b", "", "c"]);
     }
 
     #[test]
     fn an_answer_has_a_most_and_so_has_a_line() {
-        assert_eq!(read(&[b"abc\n"], 4).expect("just as many"), ["abc"]);
-        assert!(read(&[b"abc\n", b"d"], 4).is_err());
+        assert_eq!(read(&[b"abc\n"], (9, 4)).expect("just as many"), ["abc"]);
+        assert!(read(&[b"abc\n", b"d"], (9, 4)).is_err());
+        assert_eq!(read(&[b"ab", b"c\nabc\n"], (3, 99)).expect("each as long"), ["abc", "abc"]);
+        assert!(read(&[b"ab", b"cd"], (3, 99)).is_err() && read(&[b"abcd\n"], (3, 99)).is_err());
+    }
+
+    /// A name that leads where a test says it does.
+    #[derive(Debug)]
+    struct Leads(Vec<&'static str>);
+
+    impl Resolver for Leads {
+        fn resolve(&self, _: &Uri, _: &Config, _: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
+            let mut found = self.empty();
+            for at in &self.0 {
+                found.push(std::net::SocketAddr::new(at.parse().expect("an address"), 443));
+            }
+            if self.0.is_empty() { Err(ureq::Error::Io(io::Error::other("H\u{f4}te inconnu"))) } else { Ok(found) }
+        }
+    }
+
+    fn looked_up(place: Place, plain: bool, leads: &[&'static str]) -> Result<usize, Fault> {
+        use ureq::unversioned::transport::time;
+        let judge = Judge { place, plain, look: Leads(leads.to_vec()) };
+        let url = "https://example.org/x?key=made-up-key";
+        let timeout = NextTimeout {
+            after: time::Duration::NotHappening,
+            reason: ureq::Timeout::Global,
+            per_read: None,
+            per_write: None,
+        };
+        let found = judge.resolve(&url.parse().expect("an address"), &Config::default(), timeout);
+        found.map(|all| all.len()).map_err(|why| said(&why, url))
+    }
+
+    #[test]
+    fn every_address_of_a_name_is_judged() {
+        assert_eq!(looked_up(Place::Page, false, &["1.1.1.1", "2606:4700::1111"]), Ok(2));
+        for leads in [&["1.1.1.1", "127.0.0.1"], &["127.0.0.1", "1.1.1.1"], &["2606:4700::1111", "::1"]] {
+            let why = looked_up(Place::Page, false, leads).expect_err("refused");
+            assert!(why.illegal_state, "{why:?}");
+            assert!(why.message.expect("words").starts_with("That address leads to this computer"));
+        }
+        assert_eq!(looked_up(Place::Model, true, &["10.0.0.2", "fd00::2"]), Ok(2));
+        let why = looked_up(Place::Model, true, &["10.0.0.2", "1.1.1.1"]).expect_err("refused");
+        assert!(why.illegal_state && why.message.expect("words").starts_with("Plain http only"));
+        assert_eq!(looked_up(Place::Model, false, &["127.0.0.1", "1.1.1.1"]), Ok(2));
+    }
+
+    #[test]
+    fn a_name_nobody_knows_is_that_in_any_language() {
+        let why = looked_up(Place::Model, false, &[]).expect_err("unknown");
+        assert_eq!(why.kind.as_deref(), Some("UnknownHostException"));
+        assert!(
+            unreachable::of("https://example.org/v1", &why).starts_with("This device could not look up example.org")
+        );
+    }
+
+    #[test]
+    fn what_went_wrong_is_said_by_the_host_alone() {
+        let url = "https://example.org/x?key=made-up-key";
+        let certificate = || ureq::Error::Tls("not trusted");
+        let late = || ureq::Error::Timeout(ureq::Timeout::Global);
+        for (why, kind) in [
+            (ureq::Error::HostNotFound, "UnknownHostException"),
+            (certificate(), "SSLHandshakeException"),
+            (late(), "SocketTimeoutException"),
+            (ureq::Error::Io(io::ErrorKind::TimedOut.into()), "SocketTimeoutException"),
+        ] {
+            let said = said(&why, url);
+            let words = said.message.expect("words");
+            assert!(
+                said.kind.as_deref() == Some(kind) && words.contains("example.org") && !words.contains('?'),
+                "{words}"
+            );
+        }
+    }
+
+    #[test]
+    fn where_something_may_be_asked() {
+        let may = |place, url: &str| refused(&Ask::new(place, url)).is_none();
+        assert!(may(Place::Page, "https://example.org/") && !may(Place::Page, "http://example.org/"));
+        assert!(!may(Place::Page, "https://127.0.0.1/") && !may(Place::Page, "http://127.0.0.1/"));
+        assert!(may(Place::Model, "https://example.org/v1") && !may(Place::Model, "http://example.org/v1"));
+        assert!(may(Place::Model, "http://127.0.0.1:11434/v1"));
+        for url in ["http://x", "HTTP://x", " Http://x"] {
+            assert!(plain(url), "{url}");
+        }
+        assert!(!plain("https://x") && !plain("http"));
+    }
+
+    #[test]
+    fn a_request_is_bounded_in_every_part() {
+        let mut ask = Ask::new(Place::Model, "https://example.org");
+        ask.silence = Duration::from_secs(7);
+        ask.whole = Duration::from_secs(9);
+        let config = config(&ask);
+        let held = config.timeouts();
+        assert_eq!((held.connect, held.global), (Some(CONNECT), Some(ask.whole)));
+        assert_eq!((config.timeout_per_read(), config.timeout_per_write()), (Some(ask.silence), Some(ask.silence)));
+        assert!(config.proxy().is_none() && config.max_redirects() == 0);
+    }
+
+    #[test]
+    fn a_thread_that_breaks_down_lets_go_of_its_request() {
+        let stop = Stop::new();
+        let (send, come) = sync_channel(4);
+        let its = Its(Arc::new(()), stop.clone());
+        assert!(stop.begin(&its.0, &agent(&Ask::new(Place::Page, "https://example.org")), &send));
+        let broken = thread::spawn(move || {
+            let _held = (its, send);
+            // What a test plants: the harness prints it, and nothing more comes of it.
+            std::panic::resume_unwind(Box::new("broken"));
+        });
+        assert!(broken.join().is_err());
+        assert!(
+            come.recv_timeout(Duration::from_secs(1))
+                .is_err_and(|e| e == std::sync::mpsc::RecvTimeoutError::Disconnected)
+        );
     }
 
     #[test]
