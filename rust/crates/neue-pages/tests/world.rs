@@ -9,7 +9,10 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
-use neue_core::json::{Element, Object};
+use neue_core::json::{self, Element, Object};
+use neue_core::deck::deck_groups_codec;
+use neue_core::model::card::Format;
+use neue_core::stored::generated::TestGame;
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::desk_codec;
@@ -18,6 +21,7 @@ use neue_core::world::desk::world_notices::NoticeKind;
 use neue_core::world::world::{AI, BoardKind, EventKind, World, YOU};
 use neue_core::world::world_codec;
 use neue_pages::builder::Form;
+use neue_pages::prep::Prep;
 use neue_pages::shell::App;
 use neue_pages::world::{LineKind, RunOutcome, WorldMount, Worlds, Written};
 use neue_script::python;
@@ -335,6 +339,61 @@ fn a_script_reads_the_app_as_it_stands() {
     assert_eq!(said[..2], ["Unsaved Name 1 Second Deck 3", "42"]);
     assert_eq!(said[3], "true");
     assert!(said[2].contains("Starters"), "{}", said[2]);
+}
+
+#[test]
+fn a_script_reads_the_games_the_field_and_the_combos_the_person_keeps() {
+    let mut w = made("Kept");
+    w.keep("d2", "Second Deck", &[0, 0, 1], None);
+    w.keep("d3", "Third Deck", &[1, 1], None);
+    put(&w, "duel/combos/d2.json", r#"{"combos":[{"id":"c1","name":"Lantern line","needs":["Lantern"],"steps":["ns lantern"]}]}"#);
+    let app = &mut w.hands.app;
+    app.builder.deck_id = Some("d2".to_string());
+    app.builder.format = Format::Ocg;
+    app.builder.today = "2026-03-04".to_string();
+    let group = |id: &str, name: &str, order: i32, card: i32| {
+        (format!(r#"{{"color":0,"id":"{id}","name":"{name}","order":{order}}}"#), format!(r#""{card}":"{id}""#))
+    };
+    let of = |i: usize| app.builder.cards.cards()[i].id.0;
+    let (g, h, i) = (group("g", "Starters", 0, of(0)), group("h", "Bricks", 1, of(1)), group("i", "Starters", 2, of(2)));
+    let text = format!(
+        r#"{{"groups":{{"cards":{{{},{},{}}},"defs":[{},{},{}]}}}}"#,
+        g.1, h.1, i.1, g.0, h.0, i.0
+    );
+    let Ok(Element::Object(extended)) = json::parse(&text) else { panic!("{text}") };
+    app.builder.groups = deck_groups_codec::read(Some(&extended));
+    let game = |id: &str, deck: &str, round: Option<i32>, won: bool| TestGame {
+        id: id.to_string(),
+        deck_id: Some(deck.to_string()),
+        opponent: "Tide".to_string(),
+        opponent_name: "Tide".to_string(),
+        turn: "FIRST".to_string(),
+        result: if won { "W" } else { "L" }.to_string(),
+        round,
+        ..common::demo::bare()
+    };
+    app.with(|prep: &mut Prep, app| {
+        prep.log(app, game("a", "d2", None, true));
+        prep.log(app, game("b", "d2", None, false));
+        prep.log(app, game("c", "d2", Some(1), true));
+        prep.log(app, game("d", "d3", None, true));
+    });
+    let mut study = |deck: &str| {
+        let mut args = Object::default();
+        args.put("deck", Element::string(deck));
+        world(&mut w, |x, app| x.tool(app, "matchups", &args, YOU)).expect("begun");
+        over(&mut w).map(|o| o.record.out)
+    };
+    let mine = study("d2").expect("its games");
+    assert!(mine.contains("2 games against 1 opponent"), "a real round's is no practice: {mine}");
+    assert!(study("all").expect("every game").contains("3 games against"));
+    let code = "print(JSON.stringify(ygo.deck().groups)); print(ygo.combos('d2').length, ygo.combos('d3').length);\n\
+                print(ygo.deck().id, ygo.decks().length);\ntry { ygo.banlist(); } catch (e) { print(e.message); }";
+    let said = js(&mut w, code).expect("it ran").record;
+    let lines: Vec<&str> = said.out.lines().collect();
+    let groups = r#"{"Starters":["Made-up Kettle"],"Bricks":["Made-up Heron"]}"#;
+    assert_eq!(lines[..3], [groups, "1 0", "d2 2"], "{}", said.err);
+    assert!(lines[3].contains("no OCG banlists are kept yet"), "{}", lines[3]);
 }
 
 // ---- The desk ----
