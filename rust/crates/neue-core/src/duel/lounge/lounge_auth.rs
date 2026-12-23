@@ -11,7 +11,7 @@ use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
-use crate::kotlin;
+use crate::kotlin::{self, java_hash_map::bucket};
 
 /// `LoungeAuth.ITERATIONS`.
 pub const ITERATIONS: u32 = 60_000;
@@ -136,7 +136,8 @@ impl Lockout {
 /// `Lockouts`: a [`Lockout`] for each address, kept to so many of them: past it, those no longer made to wait are let go
 /// first, then those whose wait ends soonest.
 ///
-/// Of two whose waits end at the same moment Kotlin lets go whichever its hash table holds first; this, the older.
+/// Of two whose waits end at the same moment the one Java's hash table holds first goes, as in Kotlin: by its bucket, then
+/// the older. Nothing here panics on addresses chosen to share a bucket, whose order Java itself changes past eight.
 #[derive(Debug, Clone)]
 pub struct Lockouts {
     free: i32,
@@ -144,6 +145,8 @@ pub struct Lockouts {
     max_wait_ms: i64,
     cap: usize,
     by: Vec<(String, Lockout)>,
+    /// How many buckets Java's table has by now: it doubles past three quarters full and never shrinks.
+    buckets: usize,
 }
 
 impl Default for Lockouts {
@@ -156,7 +159,7 @@ impl Lockouts {
     /// `Lockouts(free, firstWaitMs, maxWaitMs, cap)`.
     #[must_use]
     pub fn new(free: i32, first_wait_ms: i64, max_wait_ms: i64, cap: usize) -> Self {
-        Self { free, first_wait_ms, max_wait_ms, cap, by: Vec::new() }
+        Self { free, first_wait_ms, max_wait_ms, cap, by: Vec::new(), buckets: 16 }
     }
 
     /// `size`.
@@ -180,6 +183,9 @@ impl Lockouts {
             Some(i) => self.by[i].1 = next,
             None => self.by.push((address.to_string(), next)),
         }
+        if self.by.len() > self.buckets / 4 * 3 {
+            self.buckets *= 2;
+        }
         if self.by.len() > self.cap {
             self.trim(now);
         }
@@ -194,9 +200,10 @@ impl Lockouts {
     fn trim(&mut self, now: i64) {
         self.by.retain(|(_, l)| l.waiting(now));
         let over = self.by.len().saturating_sub(self.cap);
-        let mut soonest: Vec<(i64, String)> = self.by.iter().map(|(a, l)| (l.until, a.clone())).collect();
-        soonest.sort_by_key(|(until, _)| *until);
+        let place = |a: &String, l: &Lockout| (l.until, bucket(a.as_str(), self.buckets), a.clone());
+        let mut soonest: Vec<(i64, usize, String)> = self.by.iter().map(|(a, l)| place(a, l)).collect();
+        soonest.sort_by_key(|(until, at, _)| (*until, *at));
         soonest.truncate(over);
-        self.by.retain(|(a, _)| !soonest.iter().any(|(_, gone)| gone == a));
+        self.by.retain(|(a, _)| !soonest.iter().any(|(_, _, gone)| gone == a));
     }
 }

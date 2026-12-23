@@ -351,6 +351,10 @@ internal object ParityRemote {
         c.locked(emptyList(), (1..20).map { Triple("wrong", "a", 0L) } + Triple("look", "a", 5L) + Triple("look", "b", 5L) + Triple("right", "a", 5L) + Triple("wrong", "a", 5L))
         c.locked(listOf(0, 10, 45, 2), listOf(Triple("wrong", "a", 0L), Triple("wrong", "a", 1L), Triple("wrong", "a", 2L), Triple("wrong", "a", 3L), Triple("wrong", "b", 4L), Triple("wrong", "c", 5L), Triple("look", "a", 6L), Triple("look", "b", 6L), Triple("look", "c", 6L), Triple("wrong", "d", 200L), Triple("look", "a", 200L)))
         c.locked(listOf(0, 1, 1_000_000, 9), (1..16).map { Triple("wrong", "a", 0L) })
+        // Waits that end at one moment: the one the hash table holds first goes, in a table of sixteen, one that has grown, and one
+        // where two share a bucket.
+        for (who in listOf(listOf("c", "b", "a"), listOf("q", "a", "b"), listOf("a", "q", "b"), (1..14).map { "x${it * 7}" }, (1..30).map { "x${31 - it}" })) for (kept in listOf(2, 12, 25)) if (kept < who.size)
+            c.locked(listOf(0L, 50L, 50L, kept.toLong()), who.map { Triple("wrong", it, 0L) } + who.map { Triple("look", it, 0L) } + Triple("wrong", who[0], 0L) + who.map { Triple("look", it, 0L) })
         fun tried(s: SplitMix) { var now = 0L; c.locked(listOf(s.below(3).toLong(), s.between(1, 40).toLong(), s.between(20, 300).toLong(), s.between(2, 5).toLong()), List(s.between(5, 40)) { now += 1 + s.below(30); Triple(s.pick(listOf("wrong", "wrong", "wrong", "right", "look")), s.pick(listOf("a", "b", "c", "d", "e", "f", "g")), now) }) }
         val r = SplitMix(73)
         repeat(40) { tried(r) }

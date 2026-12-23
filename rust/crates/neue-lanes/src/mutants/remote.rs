@@ -573,6 +573,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-auth",
         file: AUTH,
+        from: "(*until, *at)",
+        to: "*until",
+        what: "the older let go of two whose waits end together",
+    },
+    Mutant {
+        lane: "lounge-auth",
+        file: AUTH,
+        from: "self.buckets *= 2;",
+        to: "self.buckets *= 1;",
+        what: "the hash table never grown",
+    },
+    Mutant {
+        lane: "lounge-auth",
+        file: AUTH,
         from: "if self.by.len() > self.cap {",
         to: "if self.by.len() > self.cap + 1 {",
         what: "one address remembered past the cap",

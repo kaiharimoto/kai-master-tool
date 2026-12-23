@@ -300,7 +300,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "remote-mail", at_least: 91, answer: remote::remote_mail },
     LaneRunner { name: "remote-feed", at_least: 89, answer: remote::remote_feed },
     LaneRunner { name: "remote-door", at_least: 162, answer: remote::remote_door },
-    LaneRunner { name: "lounge-auth", at_least: 170, answer: remote::lounge_auth },
+    LaneRunner { name: "lounge-auth", at_least: 178, answer: remote::lounge_auth },
     LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
     LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
