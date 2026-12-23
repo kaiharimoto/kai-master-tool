@@ -260,6 +260,7 @@ internal object ParityOperator {
         c.run(listOf(Move("ai", t, ai("ai_done"), asks()), Move("ai", t + DAY, ai("ai_stuck"), asks()), Move("kept", t + 30 * DAY), Move("kept", t + 30 * DAY + 1), Move("look", t + 31 * DAY + 1, 0L, 5), Move("look", t + 31 * DAY + 1, 2L, 5), Move("kept", t + 31 * DAY + 1), Move("look", t + 31 * DAY + 2, 0L, 5), Move("app", t + 31 * DAY + 2, "crash", "z", emptyList<String>(), "app"), Move("restart", t + 31 * DAY + 3, "")))
         c.run(listOf(Move("failing", t, false, false), Move("app", t, "crash", "z", emptyList<String>(), "app"), Move("ai", t + 1, ai("ai_done"), asks()), Move("turn", t + 2, "c1", 9L, emptyList<String>()), Move("failing", t, true, false), Move("ai", t + 3, ai("ai_stuck"), asks()), Move("restart", t + 4, ""), Move("failing", t, true, true), Move("end", t + 5, "c1", 9L, "none"), Move("restart", t + 6, "channel"), Move("restart", t + 6, "inbox"), Move("restart", t + 6, "missing")))
         ParityStir.made("inbox runs", 4) { i, r -> listOf(i to script(r, 40)) }.forEach { (_, ms) -> c.run(ms) }
+        c.ask("fixed", {}, list(OperatorInbox.CREW_ENDED, OperatorInbox.TASK_ENDED, OperatorInbox.QUESTION, OperatorInbox.CRASH, OperatorInbox.UPDATE, OperatorInbox.NOTICE, OperatorInbox.AI_DONE, OperatorInbox.AI_STUCK, OperatorInbox.AI_DECISION, OperatorInbox.AI_DISAGREE, OperatorInbox.AI_FINDING, OperatorInbox.AI_REPLY, OperatorInbox.AI_TURN, OperatorInbox.TURN_WORDS, OperatorInbox.AI_TURN_END, OperatorInbox.AI_FROM, OperatorInbox.KEEP, OperatorInbox.FILE, OperatorInbox.AI_FILE, OperatorInbox.AI_KEEP, OperatorInbox.AI_MS, OperatorInbox.TAINT_KEEP, OperatorInbox.FILE_LIMIT, OperatorInbox.WORDS, OperatorInbox.SAME_MS, OperatorInbox.HOUR_MS, OperatorInbox.PER_HOUR, OperatorInbox.WAIT_TUNNEL_MS, OperatorInbox.WAIT_HERE_MS, OperatorInbox.APP_KINDS.toList(), OperatorInbox.AI_KINDS.toList(), OperatorInbox.CODE_KINDS.toList(), OperatorReader.FILE, OperatorReader.DEFAULT, OperatorReader.WAITS, OperatorTools.STATUS, OperatorTools.FILES, OperatorTools.READ, OperatorTools.LOG, OperatorTools.RUNS, OperatorTools.SCREENSHOT, OperatorTools.PREFS, OperatorTools.CRASHES, OperatorTools.GUIDE, OperatorTools.INBOX, OperatorTools.WAIT, OperatorTools.HELLO, OperatorTools.TREE, OperatorTools.DECISIONS, OperatorTools.DIGEST, OperatorTools.MEASURES, OperatorTools.FEEDBACK, OperatorTools.ACTION, OperatorTools.AI_TOOL, OperatorTools.SET_PREFS, OperatorTools.CREW, OperatorTools.NOTE, OperatorTools.UPDATE, OperatorTools.RESTART, OperatorTools.AI_SAY, OperatorTools.LAB))
         return lane("operator-inbox", "operator: OperatorInbox, InboxMessage, OperatorReader", c)
     }
 
@@ -339,6 +340,7 @@ internal object ParityOperator {
         for (cap in listOf(0, 1, 500, 5_000, 10_000, 99_999)) c.ask("hand over", { put("cap", cap) }, list(OperatorLock.handOver(big, cap).size, OperatorLock.handOver(emptyList(), cap).size, OperatorLock.handOver(big.take(1), cap).size))
         c.ask("because", {}, list(OperatorBecause().run { read((1L..90).toList()); read(listOf(5, 200, 5)); read((300L..320).toList()); listOf(take(), take()) }))
         listOf("[busy] x", "[refused_lock]", "[refused_law", "refused_law] x", "[other] x", "[] x", "", "[refused_governor] [busy]", " [busy] x", "[]busy]").forEach { s -> c.ask("code", { put("text", s) }, JsonPrimitive(OperatorCodes.of(s))) }
+        c.ask("fixed", {}, list(OperatorLock.UNREAD_MS, OperatorLock.HANDOVER_CHARS, OperatorDeliveries.FILE, OperatorBecause.MAX, OperatorCodes.LOCK, OperatorCodes.LAW, OperatorCodes.GOVERNOR, OperatorCodes.BUSY, OperatorCodes.ALL.toList()))
         return lane("operator-lock", "operator: OperatorLock, OperatorDeliveries, OperatorBecause, OperatorCodes, over the inbox and the governor", c)
     }
 
@@ -374,6 +376,7 @@ internal object ParityOperator {
         repeat(80) { thread(List(1 + r.below(9)) { r.pick(pieces) }) }
         val turns = ListSerializer(ChatTurn.serializer())
         ParityStir.documents("threads", listOf(turns.text(pieces), turns.text(pieces.drop(3).take(6)))).forEach { t -> turns.of(t)?.let(::thread) }
+        c.ask("fixed", {}, list(ChannelGovernor.PER_DAY, ChannelGovernor.PER_SOURCE_HOUR, ChannelGovernor.HOPS, ChannelGovernor.NO_CHANGE, ChannelGovernor.SPIKE, ChannelGovernor.SPIKE_FLOOR, ChannelGovernor.DAY_CEILING, ChannelGovernor.HOUR_MS, ChannelGovernor.DAY_MS, ChannelGovernor.PAUSED))
         return lane("operator-channel", "operator: ChannelGovernor, ChannelThread", c)
     }
 
@@ -430,6 +433,7 @@ internal object ParityOperator {
         requests(listOf(listOf("restore", DAY + 5, file), listOf("before", DAY + 5, "old", "desk_note"), listOf("before", DAY + 6, "r1", "desk_crew"), listOf("before", DAY + 7, "r1", "desk_crew"), listOf("before", DAY + 8, "old", "desk_note")))
         requests(listOf(listOf("many", 0L, 501), listOf("before", 0L, "n0", "t"), listOf("before", 0L, "n1", "t"), listOf("after", 0L, "n1", "t", "kept its place", false), listOf("after", 0L, "new", "t", "x", false), listOf("before", 0L, "n1", "t")))
         ParityStir.texts("requests", listOf(file), listOf("\n", "\"id\":\"r1\"", "}", "true")).forEach { f -> requests(listOf(listOf("restore", 9L, f), listOf("before", 9L, "old", "desk_note"), listOf("before", 9L, "r1", "desk_crew"))) }
+        c.ask("fixed", {}, list(OperatorLog.FOLDER, OperatorLog.FILE, OperatorLog.LIMIT, RefusalTally.MAX, OperatorRequests.FILE, OperatorRequests.KEEP_MS, OperatorRequests.MAX, OperatorRequests.TEXT_MAX, OperatorRequests.ID_MAX))
         return lane("operator-log", "operator: OperatorLog, OperatorAlive, RefusalTally, OperatorRequests", c)
     }
 
@@ -498,6 +502,7 @@ internal object ParityOperator {
         evidence(listOf(listOf("fill", 0L, "desk", 401), listOf("size", 0L, "desk"), listOf("scopes", 0L, 19), listOf("size", 0L, "desk"), listOf("scopes", 0L, 20), listOf("size", 0L, "desk"), listOf("size", 0L, "s0")))
         evidence(listOf(listOf("scopes", 0L, 20), listOf("size", 0L, "s0"), listOf("keep", 0L, "new", "a", false), listOf("size", 0L, "s0"), listOf("size", 0L, "s1"), listOf("size", 0L, "s2")))
         listOf(null, "", " ", " a ", "x".repeat(70), " ${"y".repeat(64)} z").forEach { s -> c.ask("scope", { put("scope", s) }, JsonPrimitive(OperatorEvidence.name(s))) }
+        c.ask("fixed", {}, list(OperatorEvidence.DEFAULT, OperatorEvidence.TTL_MS, OperatorEvidence.PER_SCOPE, OperatorEvidence.SCOPES))
         return lane("operator-keep", "operator.OperatorKeep; ai.operator.OperatorEvidence", c)
     }
 
@@ -564,6 +569,7 @@ internal object ParityOperator {
         val trees = nows + listOf("""{"a.b":1,"a":{"b":2,"c":{},"d":[{"e":1}]},"n":null,"t":true}""", """{"a":{"b":3},"a.b":2.0}""")
         for (a in trees) for (b in trees) c.ask("changed", { put("before", a); put("after", b) }, list(ClaudeSettings.changes(obj(a), obj(b), 9).map { list(it.path, it.before, it.after) }, DecisionLog.leaves(obj(a)), listOf("a.b", "a", "a.c", "a.d.0", "ai.effort", "", "n").map { DecisionLog.at(obj(a), it) }))
         listOf(null, "1", "1.0", "\"1\"", " 1", "1e0", "NaN", "x", "true").let { vs -> for (a in vs) for (b in vs) c.ask("same", { put("a", a); put("b", b) }, JsonPrimitive(DecisionLaw.sameValue(a, b))) }
+        c.ask("fixed", {}, list(DecisionLog.PROPOSAL, DecisionLog.SWARM, DecisionLog.CREW, DecisionLog.SETTING, DecisionLaw.WINDOW_MS, ClaudeSettings.FILE))
         return lane("operator-decisions", "operator: DecisionLog, DecisionLaw, ClaudeSettings", c)
     }
 
@@ -645,6 +651,7 @@ internal object ParityOperator {
         listOf(0L, 994, 995, 1_000, 1_049, 1_050, 1_950, 123_456, 9_999_999).forEach { t -> listOf("", ",\"costUsd\":0.0", ",\"costUsd\":0.005", ",\"costUsd\":12.344999").forEach { usd -> brief("""{"seq":1,"at":5,"from":"t1","kind":"spawned","role":"scout"}
 {"seq":2,"at":6,"from":"t1","kind":"spent","input":$t,"output":5$usd}""", true, 30_005) } }
         ParityStir.texts("brief logs", crewLogs, listOf("\"at\":", "\"kind\":\"ended\"", "\"state\":\"failed\"", "\"why\":\"x\"", "\n", "\"from\":\"t2\"")).forEach { brief(it, it.length % 2 == 0, 200_000) }
+        c.ask("fixed", {}, list(OperatorDigest.NAMED, CheckIns.HOUR_MS, CheckIns.MAX_HOURS, CheckIns.FILE, RunsBrief.PROGRESS, RunsBrief.WHY))
         return lane("operator-digest", "operator: OperatorDigest, CheckIns, RunsBrief", c)
     }
 
@@ -686,6 +693,7 @@ internal object ParityOperator {
         val spans = listOf(RunHours.Span("a", first = 10, last = 20), RunHours.Span("b", first = 10, last = 30), RunHours.Span("c", first = 25, last = 25))
         val slack = PairedMeasures.SLACK_MS
         listOf(9L, 10, 24, 25, 20 + slack, 21 + slack, 25 + slack, 26 + slack, 30 + slack, 31 + slack).forEach { t -> c.ask("version at", { put("at", t) }, opt(PairedMeasures.versionAt(spans, t)?.version)) }
+        c.ask("fixed", {}, list(PairedMeasures.MIN_LAUNCHES, PairedMeasures.MIN_RUNS, PairedMeasures.MIN_ASKED, PairedMeasures.MIN_GAMES, PairedMeasures.SLACK_MS, PairedMeasures.RELEASES, PairedMeasures.SITTINGS, RunHours.FILE, RunHours.UNKNOWN, RunHours.KEEP))
         return lane("operator-measures", "operator: PairedMeasures, RunHours", c)
     }
 }

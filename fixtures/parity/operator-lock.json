@@ -218,5 +218,6 @@
 {"name":"code 216","input":{"op":"code","text":""},"expect":""},
 {"name":"code 217","input":{"op":"code","text":"[refused_governor] [busy]"},"expect":"refused_governor"},
 {"name":"code 218","input":{"op":"code","text":" [busy] x"},"expect":""},
-{"name":"code 219","input":{"op":"code","text":"[]busy]"},"expect":""}
+{"name":"code 219","input":{"op":"code","text":"[]busy]"},"expect":""},
+{"name":"fixed 220","input":{"op":"fixed"},"expect":[7200000,10000,"delivered.json",100,"refused_lock","refused_law","refused_governor","busy",["refused_lock","refused_law","refused_governor","busy"]]}
 ]}

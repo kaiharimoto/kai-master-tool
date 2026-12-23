@@ -169,6 +169,7 @@ internal object ParityOperatorDesk {
         listOf(emptyList(), listOf(null), listOf("codex"), listOf("claude-code", "anthropic"), listOf(null, "openai", "codex"), listOf("Codex"), listOf("nothing")).forEach { ps ->
             c.ask("shell", { put("providers", list(ps)) }, opt(OperatorReach.shellRefusal(ps, "This crew")))
         }
+        c.ask("fixed", {}, list(OperatorReach.REFUSED_AI_PREFS.toList(), OperatorReach.REFUSED_SYNC_PREFS.toList(), OperatorReach.PYTHON, OperatorPatch.OWN_WORDS, OperatorPrefsView.WITHHELD))
         return lane("operator-reach", "operator: OperatorLock.reachOf, aiToolChanges, actionChanges, prefsChange, acts, LOOKS; OperatorReach; OperatorPatch; OperatorPrefsView", c)
     }
 
@@ -205,7 +206,8 @@ internal object ParityOperatorDesk {
         (hosts + ParityStir.texts("hosts", hosts.take(8), listOf("https://", "http://", "/", ".", "-", ":", "EXAMPLE"))).forEach { h ->
             c.ask("host", { put("typed", h) }, list(OperatorDoor.host(h), OperatorDoor.connectorUrl(h), OperatorProbe.url(h, "n0"), OperatorPrefs(hostname = h, port = h.length * 97).sanitised().let { list(it.hostname, it.port) }))
         }
-        c.ask("told", {}, list(OperatorDoor.localUrl(47617), OperatorDoor.addCommand(48000, "made-up"), OperatorDoor.CLAUDE_RANGE))
+        listOf(null, "", "Bearer x", "bearer  x ", "Bearer", "Bearer ", "Bearer\u00a0x", "Basic x", "Bearer X").forEach { a -> c.ask("bearer", { put("auth", a) }, list(OperatorDoor.bearer(a, "x"), OperatorDoor.bearer(a, ""))) }
+        c.ask("told", {}, list(OperatorProbe.answer("n0"), OperatorDoor.localUrl(47617), OperatorDoor.addCommand(48000, "made-up"), OperatorDoor.CLAUDE_RANGE))
         for (status in listOf(null, 200, 204, 299, 300, 301, 302, 399, 400, 401, 403, 404, 429, 500, 502, 503, 530, 1033)) for (body in listOf(null, " neue-desk:n0\n", "neue-desk:n1", "door-closed", "x")) {
             val p = OperatorProbe.read(status, body, if (status == null && body != null) body else null, "n0", if (body == "x") "not a host" else "https://Desk.Example", 47617)
             c.ask("probe", { put("status", status); put("body", body); put("error", if (status == null && body != null) body else null); put("host", if (body == "x") "not a host" else "https://Desk.Example") }, list(p.verdict.name, p.words))
@@ -236,6 +238,7 @@ internal object ParityOperatorDesk {
         fun tunnel(xs: List<String>) { var up = emptySet<Int>(); c.ask("tunnel", { put("lines", strs(xs)) }, list(xs.map { l -> TunnelHealth.next(up, l)?.also { up = it }?.sorted() })) }
         tunnel(lines); repeat(12) { val q = SplitMix(6950L + it); tunnel(List(14) { q.pick(lines) }) }
         ParityStir.texts("tunnel lines", lines, listOf("connIndex=", "connIndex=7", "Registered tunnel connection", "Unregistered tunnel connection", "Connection terminated")).chunked(10).forEach(::tunnel)
+        c.ask("fixed", {}, list(OperatorProbe.PATH, OperatorProbe.CLOSED, TunnelHealth.REGISTERED, TunnelHealth.LOST.toList()))
         return lane("operator-door", "operator: OperatorDoor, TokenLockout, OperatorProbe, TunnelHealth", c)
     }
 
@@ -283,6 +286,8 @@ internal object ParityOperatorDesk {
         for (f in folders) for (t in scrubbed) c.ask("scrub", { put("folders", ParityAiCourse.links(f)); put("text", t) }, JsonPrimitive(PathScrub(f).scrub(t)))
         ParityStir.texts("scrubbed", scrubbed, put).forEach { t -> val f = folders[t.length % folders.size]; c.ask("scrub", { put("folders", ParityAiCourse.links(f)); put("text", t) }, JsonPrimitive(PathScrub(f).scrub(t))) }
         (folders.flatten().map { it.first } + listOf("", "/", "/a", "a", "a/b", "a\\b/", "//a//", "//a//b//", " / a / ", "\\\\srv\\x\\")).forEach { p -> c.ask("forms", { put("path", p) }, strs(PathScrub.forms(p))) }
+        scrubbed.forEach { t -> c.ask("addresses", { put("text", t) }, JsonPrimitive(PathScrub.addresses(t))) }
+        c.ask("fixed", {}, list(OperatorFiles.THROUGH_THE_INBOX.toList(), OperatorFiles.REFUSED_FOLDERS.toList(), OperatorPaging.SIZE, DataTree.ROOT, DataTree.HIDDEN.toList(), PathScrub.SEGMENTS))
         return lane("operator-files", "operator.OperatorFiles, OperatorPaging; files.DataTree, PathScrub", c)
     }
 
@@ -347,7 +352,8 @@ internal object ParityOperatorDesk {
         listOf("1.2.8" to "1.2.11", "1.2.7" to "1.2.9", "1.2.11" to "1.2.8", "1.0.0" to "2.0.0", "neue" to "1.2.9", "1.2.9" to "1.2.9").forEach { (f, t) -> c.ask("schemas", { put("notes", list(by)); put("from", f); put("to", t) }, ParityJson.outcome { list(Unattended.schemaChanges(by, f, t)) }) }
         c.ask("schemas", { put("notes", list(mapOf("99999999999.1.1" to "schema 5"))); put("from", "1.0.0"); put("to", "2.0.0") }, ParityJson.outcome { list(Unattended.schemaChanges(mapOf("99999999999.1.1" to "schema 5"), "1.0.0", "2.0.0")) })
         listOf(emptyList(), listOf("a crew"), listOf("a crew", "a study")).forEach { b -> c.ask("busy", { put("busy", strs(b)) }, JsonPrimitive(Unattended.busyWords(b))) }
-        c.ask("started", {}, JsonPrimitive(Unattended.startedLine("1.2.9", 77)))
+        c.ask("started", {}, list(Unattended.startedLine("1.2.9", 77), Unattended.forcedLine(77)))
+        c.ask("fixed", {}, list(Unattended.ALIVE_SECONDS, Unattended.SERVER_SECONDS, Unattended.CRASHES_TO_ROLL_BACK, Unattended.CRASH_WINDOW_MS, Unattended.UPDATES, Unattended.LOG, Unattended.KEEP, Unattended.INSTALLING, Unattended.ALIVE, Unattended.INSTALLED, Unattended.ROLLED_BACK, Unattended.FAILED, Unattended.STARTED, Unattended.HOLD, Unattended.HOLD_MINUTES, Unattended.WAIT_CEILING, Unattended.TASK, Unattended.AGENT, Unattended.MINUTES, Unattended.QUIT, MacInstall.HOLD, MacInstall.REHOLD))
         return lane("operator-scripts", "operator.Unattended; update.MacInstall", c)
     }
 
@@ -393,6 +399,7 @@ internal object ParityOperatorDesk {
         fun made(d: Int): SightNode = SightNode(r.pick(roles), r.pick(listOf("", "", " ", "Groups", "Deck", "one\ntwo", "\u0130stanbul")), r.pick(listOf("", "", "Deck", "says more")), List(r.below(3)) { r.pick(listOf("focused", "enabled", "selected", "disabled")) }, if (r.below(2) == 0) null else ShotBox(r.below(9), 1, 2, 3), if (d == 0) emptyList() else List(r.below(4)) { made(d - 1) })
         repeat(40) { lines(made(4), r.pick(unders + listOf("deck", "\u0131stanbul", "two"))) }
         listOf(1_499, 1_500, 1_501, 1_700).forEach { n -> val ls = SightTree.lines(SightNode("panel", children = List(n) { SightNode("text", "n$it") })); c.ask("many", { put("n", n) }, list(ls.size, ls.last())) }
+        c.ask("fixed", {}, list(ShotCompare.CELL, ShotCompare.TOLERANCE, ShotCompare.REGIONS, SightTree.LINES))
         return lane("operator-sight", "operator: ShotBox, ShotDiff, ShotCompare, SightTree", c)
     }
 
@@ -476,6 +483,7 @@ internal object ParityOperatorDesk {
             c.ask("failed", { put("thrown", thrown(e)) }, JsonPrimitive(Background.words(e)))
         }
         c.ask("owned", {}, list(GitHubReleaseApi.DEFAULT_OWNER, GitHubReleaseApi.DEFAULT_REPO, GitHubReleaseApi.DEFAULT_BASE_URL))
+        c.ask("fixed", {}, list(flags.take(2).map { list(it.minFree, it.maxFree, it.periodicMs) }, MemoryGuard.COMMIT_FLOOR_MB, MemoryGuard.WARN_FLOOR_MB, MemoryGuard.RESTART_FLOOR_MB, MemoryGuard.IDLE_MS, MemoryGuard.NOTE_EVERY_MS, MemoryGuard.LOOP_MAX, MemoryGuard.LOOP_WINDOW_MS, MemoryRise.MINUTES, MemoryRise.RISE_MB_PER_MIN, MemoryRise.HEAP_FLAT_MB, RestGiveBackPlan.HOLD_MS, RestGiveBackPlan.MIN_FREE, RestGiveBackPlan.MAX_FREE, RestGiveBackPlan.PERIODIC, ClassArchive.PREFIX, ClassArchive.SUFFIX, ClassArchive.OFF_FILE, ClassArchive.OFF_PROPERTY, ClassArchive.KEEP))
         return lane("operator-updates", "update.GitHubReleaseApi, UpdateChecker; perf.MemoryGuard, MemoryRise, RestGiveBackPlan, ClassArchive; async.Background.words", c)
     }
 

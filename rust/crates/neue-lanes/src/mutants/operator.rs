@@ -1486,8 +1486,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-scripts",
         file: KOTLIN,
-        from: "trim_start(l).strip_prefix('|')",
-        to: "l.strip_prefix('|')",
+        from: "trim_start(line).strip_prefix('|')",
+        to: "line.strip_prefix('|')",
         what: "a margin with white space before it left in",
     },
     Mutant {

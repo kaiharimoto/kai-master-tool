@@ -661,5 +661,15 @@
 {"name":"forms 659","input":{"op":"forms","path":"//a//"},"expect":[]},
 {"name":"forms 660","input":{"op":"forms","path":"//a//b//"},"expect":["//a//b","\\\\a\\\\b","\\\\\\\\a\\\\\\\\b"]},
 {"name":"forms 661","input":{"op":"forms","path":" / a / "},"expect":[]},
-{"name":"forms 662","input":{"op":"forms","path":"\\\\srv\\x\\"},"expect":["\\\\srv\\x","//srv/x","\\\\\\\\srv\\\\x"]}
+{"name":"forms 662","input":{"op":"forms","path":"\\\\srv\\x\\"},"expect":["\\\\srv\\x","//srv/x","\\\\\\\\srv\\\\x"]},
+{"name":"addresses 663","input":{"op":"addresses","text":"data /srv/ada/neue/logs, home /SRV/ADA/x, \\srv\\ada\\neue, {\"p\":\"\\\\srv\\\\ada\\\\neue\\\\x\"}, /srv/ada/neue/work/a /tmp/x"},"expect":"data /srv/ada/neue/logs, home /SRV/ADA/x, \\srv\\ada\\neue, {\"p\":\"\\\\srv\\\\ada\\\\neue\\\\x\"}, /srv/ada/neue/work/a /tmp/x"},
+{"name":"addresses 664","input":{"op":"addresses","text":"C:\\People\\Ada\\Neue\\logs c:/people/ada/neue C:\\\\People\\\\Ada\\\\x C:\\x"},"expect":"C:\\People\\Ada\\Neue\\logs c:/people/ada/neue C:\\\\People\\\\Ada\\\\x C:\\x"},
+{"name":"addresses 665","input":{"op":"addresses","text":"/x/y/z x/y/z /x/yy \\x\\y a/b/a/b a/ba/b"},"expect":"/x/y/z x/y/z /x/yy \\x\\y a/b/a/b a/ba/b"},
+{"name":"addresses 666","input":{"op":"addresses","text":"/a/a/a/a /A/a"},"expect":"/a/a/a/a /A/a"},
+{"name":"addresses 667","input":{"op":"addresses","text":"see https://site.example/@ada/course?x=1 and http://a.example/ and https://b.example/x). <https://c.example/y> 'https://d.example/z' [https://e.example/q] HTTPS://f.example/x https:///x https://g.example/a/b\u00e9 https://h.example"},"expect":"see https://site.example/\u2026 and http://a.example/ and https://b.example/\u2026). <https://c.example/\u2026> 'https://d.example/\u2026' [https://e.example/\u2026] HTTPS://f.example/x https:///x https://g.example/\u2026 https://h.example"},
+{"name":"addresses 668","input":{"op":"addresses","text":""},"expect":""},
+{"name":"addresses 669","input":{"op":"addresses","text":"/i/i\u00df /\u0130/\u0131\u1e9e /k/S /\u212a/\u017f"},"expect":"/i/i\u00df /\u0130/\u0131\u1e9e /k/S /\u212a/\u017f"},
+{"name":"addresses 670","input":{"op":"addresses","text":"https://x.example/srv/ada/neue/x"},"expect":"https://x.example/\u2026"},
+{"name":"addresses 671","input":{"op":"addresses","text":"https://a.example\\x/y https://\"/x http://a>/x"},"expect":"https://a.example\\x/\u2026 https://\"/x http://a>/x"},
+{"name":"fixed 672","input":{"op":"fixed"},"expect":[["operator/inbox.jsonl","operator/.inbox.jsonl.tmp","operator/channel.json","operator/.channel.json.tmp"],["secrets","cli-run","browser"],15000,"data",["secrets","cli-run","browser"],2]}
 ]}

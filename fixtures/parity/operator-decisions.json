@@ -1363,5 +1363,6 @@
 {"name":"same 1361","input":{"op":"same","a":"true","b":"1e0"},"expect":false},
 {"name":"same 1362","input":{"op":"same","a":"true","b":"NaN"},"expect":false},
 {"name":"same 1363","input":{"op":"same","a":"true","b":"x"},"expect":false},
-{"name":"same 1364","input":{"op":"same","a":"true","b":"true"},"expect":true}
+{"name":"same 1364","input":{"op":"same","a":"true","b":"true"},"expect":true},
+{"name":"fixed 1365","input":{"op":"fixed"},"expect":["proposal","swarm","crew write","setting",2592000000,"settings.json"]}
 ]}

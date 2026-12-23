@@ -590,5 +590,6 @@
 {"name":"busy 588","input":{"op":"busy","busy":[]},"expect":"Running now: . Wait for it (wait_minutes), or pass force: true \u2014 crews resume after a restart."},
 {"name":"busy 589","input":{"op":"busy","busy":["a crew"]},"expect":"Running now: a crew. Wait for it (wait_minutes), or pass force: true \u2014 crews resume after a restart."},
 {"name":"busy 590","input":{"op":"busy","busy":["a crew","a study"]},"expect":"Running now: a crew; a study. Wait for it (wait_minutes), or pass force: true \u2014 crews resume after a restart."},
-{"name":"started 591","input":{"op":"started"},"expect":"started 1.2.9 at 77"}
+{"name":"started 591","input":{"op":"started"},"expect":["started 1.2.9 at 77","waited 60 s for the old process 77 to end: ended it by force"]},
+{"name":"fixed 592","input":{"op":"fixed"},"expect":[120,180,3,3600000,"updates","update.log",3,"installing","alive","installed","rolled back","failed","started","update",30,60,"Neue Master Tool keep running","info.kaiharimoto.neue.keeprunning",10,"quit","update","[ -e \"$QUIT\" ] || printf '%s\\n' update >\"$QUIT\""]}
 ]}

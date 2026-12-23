@@ -31,7 +31,7 @@ use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall, Opera
 use neue_core::operator::operator_requests::{Answered, OperatorRequests};
 use neue_core::operator::paired_measures::{self, MeasuredDeck, MeasuresInput};
 use neue_core::operator::run_hours::{RunHours, Span};
-use neue_core::operator::{operator_codes, runs_brief};
+use neue_core::operator::{operator_codes, operator_requests, operator_tools, run_hours, runs_brief};
 use neue_core::stored::generated::TestGame;
 use neue_parity::double_bits;
 use serde_json::{Value, json};
@@ -369,6 +369,69 @@ fn run(input: &Value) -> Value {
 /// `operator-inbox`.
 pub fn operator_inbox(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => json!([
+            operator_inbox::CREW_ENDED,
+            operator_inbox::TASK_ENDED,
+            operator_inbox::QUESTION,
+            operator_inbox::CRASH,
+            operator_inbox::UPDATE,
+            operator_inbox::NOTICE,
+            operator_inbox::AI_DONE,
+            operator_inbox::AI_STUCK,
+            operator_inbox::AI_DECISION,
+            operator_inbox::AI_DISAGREE,
+            operator_inbox::AI_FINDING,
+            operator_inbox::AI_REPLY,
+            operator_inbox::AI_TURN,
+            operator_inbox::TURN_WORDS,
+            operator_inbox::AI_TURN_END,
+            operator_inbox::AI_FROM,
+            operator_inbox::KEEP,
+            operator_inbox::FILE,
+            operator_inbox::AI_FILE,
+            operator_inbox::AI_KEEP,
+            operator_inbox::AI_MS,
+            operator_inbox::TAINT_KEEP,
+            operator_inbox::FILE_LIMIT,
+            operator_inbox::WORDS,
+            operator_inbox::SAME_MS,
+            operator_inbox::HOUR_MS,
+            operator_inbox::PER_HOUR,
+            operator_inbox::WAIT_TUNNEL_MS,
+            operator_inbox::WAIT_HERE_MS,
+            operator_inbox::APP_KINDS,
+            operator_inbox::AI_KINDS,
+            operator_inbox::CODE_KINDS,
+            operator_inbox::READERS,
+            operator_inbox::READER,
+            operator_inbox::WAITS,
+            operator_tools::STATUS,
+            operator_tools::FILES,
+            operator_tools::READ,
+            operator_tools::LOG,
+            operator_tools::RUNS,
+            operator_tools::SCREENSHOT,
+            operator_tools::PREFS,
+            operator_tools::CRASHES,
+            operator_tools::GUIDE,
+            operator_tools::INBOX,
+            operator_tools::WAIT,
+            operator_tools::HELLO,
+            operator_tools::TREE,
+            operator_tools::DECISIONS,
+            operator_tools::DIGEST,
+            operator_tools::MEASURES,
+            operator_tools::FEEDBACK,
+            operator_tools::ACTION,
+            operator_tools::AI_TOOL,
+            operator_tools::SET_PREFS,
+            operator_tools::CREW,
+            operator_tools::NOTE,
+            operator_tools::UPDATE,
+            operator_tools::RESTART,
+            operator_tools::AI_SAY,
+            operator_tools::LAB
+        ]),
         "run" => run(input),
         "message" => json!(read::<InboxMessage>(text(input, "text")).map(|m| json!([
             operator_inbox::line(&m),
@@ -413,6 +476,17 @@ fn growing() -> Vec<InboxMessage> {
 /// `operator-lock`: long runs of messages, reads, turns, refusals and restarts, and who holds after each step.
 pub fn operator_lock(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => json!([
+            operator_lock::UNREAD_MS,
+            operator_lock::HANDOVER_CHARS,
+            operator_lock::DELIVERED,
+            OperatorBecause::MAX,
+            operator_codes::LOCK,
+            operator_codes::LAW,
+            operator_codes::GOVERNOR,
+            operator_codes::BUSY,
+            operator_codes::ALL
+        ]),
         "run" => run(input),
         "refusals" => {
             let ms: Vec<InboxMessage> = read(text(input, "messages")).expect("messages");
@@ -469,6 +543,18 @@ pub fn operator_lock(input: &Value) -> Value {
 /// `operator-channel`.
 pub fn operator_channel(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => json!([
+            claude_channel::PER_DAY,
+            claude_channel::PER_SOURCE_HOUR,
+            claude_channel::HOPS,
+            claude_channel::NO_CHANGE,
+            double_bits(claude_channel::SPIKE),
+            claude_channel::SPIKE_FLOOR,
+            claude_channel::DAY_CEILING,
+            claude_channel::HOUR_MS,
+            claude_channel::DAY_MS,
+            claude_channel::PAUSED
+        ]),
         "judge" => {
             let asked = ask(&list(input, "ask")[0]);
             let kept: Vec<InboxMessage> = read(text(input, "kept")).expect("messages");
@@ -544,6 +630,17 @@ fn requests(input: &Value) -> Value {
 /// `operator-log`.
 pub fn operator_log(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => json!([
+            operator_log::FOLDER,
+            operator_log::FILE,
+            operator_log::LIMIT,
+            RefusalTally::MAX,
+            operator_requests::FILE,
+            operator_requests::KEEP_MS,
+            operator_requests::MAX,
+            operator_requests::TEXT_MAX,
+            operator_requests::ID_MAX
+        ]),
         "calls" => {
             let t = text(input, "text");
             json!([
@@ -618,6 +715,12 @@ fn evidence(input: &Value) -> Value {
 /// `operator-keep`.
 pub fn operator_keep(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => json!([
+            operator_evidence::DEFAULT,
+            operator_evidence::TTL_MS,
+            operator_evidence::PER_SCOPE,
+            operator_evidence::SCOPES
+        ]),
         "write" => {
             let w: crew_review::CrewWrite = read(text(input, "write")).expect("a write");
             let unknown: Vec<Unwatched> = words(input, "unknown").iter().filter_map(|u| Unwatched::named(u)).collect();
@@ -714,6 +817,14 @@ fn canonical(id: CardId) -> CardId {
 pub fn operator_decisions(input: &Value) -> Value {
     let said = |r: Option<Refusal>| r.map(|r| r.said());
     match text(input, "op") {
+        "fixed" => json!([
+            decision_log::PROPOSAL,
+            decision_log::SWARM,
+            decision_log::CREW,
+            decision_log::SETTING,
+            decision_log::WINDOW_MS,
+            decision_log::FILE
+        ]),
         "view" => {
             let all = decided(input);
             let lines = decision_log::lines(&all, long(input, "now"), day);
@@ -808,6 +919,14 @@ fn digest(input: &Value) -> Value {
 /// `operator-digest`.
 pub fn operator_digest(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => json!([
+            operator_digest::NAMED,
+            operator_digest::HOUR_MS,
+            operator_digest::MAX_HOURS,
+            operator_digest::FILE,
+            runs_brief::PROGRESS,
+            runs_brief::WHY
+        ]),
         "digest" => digest(input),
         "hours" => {
             let ms = long(input, "ms");
@@ -869,6 +988,18 @@ fn report(input: &Value) -> Value {
 /// `operator-measures`.
 pub fn operator_measures(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => json!([
+            paired_measures::MIN_LAUNCHES,
+            paired_measures::MIN_RUNS,
+            paired_measures::MIN_ASKED,
+            paired_measures::MIN_GAMES,
+            paired_measures::SLACK_MS,
+            paired_measures::RELEASES,
+            paired_measures::SITTINGS,
+            run_hours::FILE,
+            run_hours::UNKNOWN,
+            run_hours::KEEP
+        ]),
         "report" => report(input),
         "hours" => {
             let first = RunHours::read(maybe(input, "text"));

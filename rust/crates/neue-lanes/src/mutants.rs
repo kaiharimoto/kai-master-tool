@@ -2661,9 +2661,9 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "stored-docs",
-        file: SANITISE,
-        from: "let h = kotlin::lowercase(bare.split('/').next().unwrap_or(\"\"));",
-        to: "let h = bare.split('/').next().unwrap_or(\"\").to_string();",
+        file: "crates/neue-core/src/operator/operator_door.rs",
+        from: "let h = kotlin::lowercase(bare.split('/').next().unwrap_or_default());",
+        to: "let h = bare.split('/').next().unwrap_or_default().to_string();",
         what: "the operator's host name kept in its own case",
     },
     Mutant {

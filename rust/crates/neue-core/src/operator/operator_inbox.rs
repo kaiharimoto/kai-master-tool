@@ -303,11 +303,6 @@ impl<F: InboxFiles> OperatorInbox<F> {
         Self { files, kept: VecDeque::new(), ai: VecDeque::new(), newest: 0, hour: 0, in_hour: 0, dropped: 0 }
     }
 
-    /// What it writes to.
-    pub fn files(&self) -> &F {
-        &self.files
-    }
-
     /// `restore(lines, aiFile)`: what the files held, oldest first; ids go on after the last. Ai's lines of the inbox's own
     /// file are read beside its store, so a store that does not read leaves what they kept.
     pub fn restore(&mut self, text: &str, ai_file: Option<&str>, now: i64) {

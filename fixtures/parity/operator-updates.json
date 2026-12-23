@@ -574,5 +574,6 @@
 {"name":"failed 572","input":{"op":"failed","thrown":["Fault","x",["Fault",null,null]]},"expect":"Fault: x (Fault)"},
 {"name":"failed 573","input":{"op":"failed","thrown":["Fault","yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",["Fault","zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",null]]},"expect":"Fault: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy (F"},
 {"name":"failed 574","input":{"op":"failed","thrown":[null,"unnamed",[null,"deeper",null]]},"expect":"Error: unnamed (null: deeper)"},
-{"name":"owned 575","input":{"op":"owned"},"expect":["kaiharimoto","kai-master-tool","https://api.github.com"]}
+{"name":"owned 575","input":{"op":"owned"},"expect":["kaiharimoto","kai-master-tool","https://api.github.com"]},
+{"name":"fixed 576","input":{"op":"fixed"},"expect":[[[10,30,300000],[40,70,0]],3072,4096,8192,600000,3600000,2,21600000,10,30,256,120000,"MinHeapFreeRatio","MaxHeapFreeRatio","G1PeriodicGCInterval","neue-",".jsa","class-archive-off","neue.classArchive",8]}
 ]}

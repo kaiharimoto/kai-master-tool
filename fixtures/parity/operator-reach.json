@@ -849,5 +849,6 @@
 {"name":"shell 847","input":{"op":"shell","providers":[["claude-code","anthropic"]]},"expect":null},
 {"name":"shell 848","input":{"op":"shell","providers":[[null,"openai","codex"]]},"expect":"This crew is refused for Claude at your desk: a connection it would use is Codex, whose own shell can read this computer's files, keys included. Switch the panel's connection and the agents' routes to Claude Code or an API connection first."},
 {"name":"shell 849","input":{"op":"shell","providers":[["Codex"]]},"expect":null},
-{"name":"shell 850","input":{"op":"shell","providers":[["nothing"]]},"expect":null}
+{"name":"shell 850","input":{"op":"shell","providers":[["nothing"]]},"expect":null},
+{"name":"fixed 851","input":{"op":"fixed"},"expect":[["connections","courseBrowser"],["service","folder","webdavUrl","webdavUser","account"],"A World's Python is refused for Claude at your desk: it runs with your permissions and the disk in reach, keys included. JavaScript (Rhino, shut in) runs.","Claude at your desk cannot widen itself: of its own switches it may only turn itself off ({\"operator\":{\"on\":false}}) and set Keep Neue running ({\"operator\":{\"keepRunning\":true}} or false).","[an address with a login, withheld]"]}
 ]}

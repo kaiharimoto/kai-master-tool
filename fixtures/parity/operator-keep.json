@@ -388,5 +388,6 @@
 {"name":"scope 386","input":{"op":"scope","scope":" "},"expect":"desk"},
 {"name":"scope 387","input":{"op":"scope","scope":" a "},"expect":"a"},
 {"name":"scope 388","input":{"op":"scope","scope":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},"expect":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
-{"name":"scope 389","input":{"op":"scope","scope":" yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy z"},"expect":"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}
+{"name":"scope 389","input":{"op":"scope","scope":" yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy z"},"expect":"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"},
+{"name":"fixed 390","input":{"op":"fixed"},"expect":["desk",21600000,400,20]}
 ]}

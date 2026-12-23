@@ -213,5 +213,6 @@
 {"name":"many 211","input":{"op":"many","n":1499},"expect":[1499,"text \"n1498\""]},
 {"name":"many 212","input":{"op":"many","n":1500},"expect":[1500,"text \"n1499\""]},
 {"name":"many 213","input":{"op":"many","n":1501},"expect":[1501,"\u2026 and 1 more: ask for a part with under."]},
-{"name":"many 214","input":{"op":"many","n":1700},"expect":[1501,"\u2026 and 200 more: ask for a part with under."]}
+{"name":"many 214","input":{"op":"many","n":1700},"expect":[1501,"\u2026 and 200 more: ask for a part with under."]},
+{"name":"fixed 215","input":{"op":"fixed"},"expect":[16,24,8,1500]}
 ]}

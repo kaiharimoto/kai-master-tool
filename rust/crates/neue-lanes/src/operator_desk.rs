@@ -24,7 +24,7 @@ use neue_core::perf::memory_guard::{self, Act, Limits, Memory, MemoryRise, Scene
 use neue_core::perf::rest_give_back_plan::{self, Flags};
 use neue_core::stored::generated::{AiPrefs, OperatorPrefs};
 use neue_core::sync::sha256::hex_text;
-use neue_core::update::github_release_api::{self, apk};
+use neue_core::update::github_release_api;
 use neue_core::update::mac_install::{self, Check};
 use neue_core::update::release_track::Release;
 use neue_core::update::update_checker::{self, UpdateStatus};
@@ -105,6 +105,13 @@ fn prefs(t: &str) -> AiPrefs {
 /// `operator-reach`: how each call stands, and what is refused whoever asks.
 pub fn operator_reach(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => json!([
+            operator_reach::REFUSED_AI_PREFS,
+            operator_reach::REFUSED_SYNC_PREFS,
+            operator_reach::PYTHON,
+            operator_reach::OWN_WORDS,
+            operator_prefs_view::WITHHELD
+        ]),
         "call" => {
             let tool = text(input, "tool");
             let each = words(input, "inputs").into_iter().map(|i| {
@@ -200,6 +207,9 @@ fn crowd() -> Value {
 /// `operator-door`.
 pub fn operator_door(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => {
+            json!([operator_probe::PATH, operator_probe::CLOSED, tunnel_health::REGISTERED, tunnel_health::LOST])
+        }
         "knock" => {
             let k = Knock {
                 peer: text(input, "peer"),
@@ -240,7 +250,12 @@ pub fn operator_door(input: &Value) -> Value {
                 [json!(kept.hostname), json!(kept.port)]
             ])
         }
+        "bearer" => {
+            let auth = maybe(input, "auth");
+            json!([operator_door::bearer(auth, "x"), operator_door::bearer(auth, "")])
+        }
         "told" => json!([
+            operator_probe::answer("n0"),
             operator_door::local_url(47617),
             operator_door::add_command(48000, "made-up"),
             operator_door::CLAUDE_RANGE
@@ -302,6 +317,14 @@ fn paged(which: i32) -> String {
 /// `operator-files`.
 pub fn operator_files(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => json!([
+            operator_files::through_the_inbox(),
+            operator_files::REFUSED_FOLDERS,
+            operator_files::PAGE,
+            data_tree::ROOT,
+            data_tree::HIDDEN,
+            path_scrub::SEGMENTS
+        ]),
         "open" => {
             let typed = text(input, "path");
             let n = operator_files::normalise(typed);
@@ -329,6 +352,7 @@ pub fn operator_files(input: &Value) -> Value {
                 list(input, "folders").iter().map(|f| (word(&f[0]), word(&f[1]))).collect();
             json!(path_scrub::PathScrub::new(&folders).scrub(text(input, "text")))
         }
+        "addresses" => json!(path_scrub::addresses(text(input, "text"))),
         "forms" => json!(path_scrub::forms(text(input, "path"))),
         op => unasked(op),
     }
@@ -406,6 +430,30 @@ pub fn operator_scripts(input: &Value) -> Value {
         return script(text(input, "op"), args);
     }
     match text(input, "op") {
+        "fixed" => json!([
+            unattended::ALIVE_SECONDS,
+            unattended::SERVER_SECONDS,
+            unattended::CRASHES_TO_ROLL_BACK,
+            unattended::CRASH_WINDOW_MS,
+            unattended::UPDATES,
+            unattended::LOG,
+            unattended::KEEP,
+            unattended::INSTALLING,
+            unattended::ALIVE,
+            unattended::INSTALLED,
+            unattended::ROLLED_BACK,
+            unattended::FAILED,
+            unattended::STARTED,
+            unattended::HOLD,
+            unattended::HOLD_MINUTES,
+            unattended::WAIT_CEILING,
+            unattended::TASK,
+            unattended::AGENT,
+            unattended::MINUTES,
+            unattended::QUIT,
+            mac_install::HOLD,
+            mac_install::REHOLD
+        ]),
         "task" => json!(unattended::windows_task(text(input, "keeper"), text(input, "start"))),
         "bundle" => json!(mac_install::bundle_of(text(input, "command"))),
         "log" => log_read(maybe(input, "log"), text(input, "version")),
@@ -444,7 +492,7 @@ pub fn operator_scripts(input: &Value) -> Value {
             }
         }
         "busy" => json!(unattended::busy_words(&words(input, "busy"))),
-        "started" => json!(unattended::started_line("1.2.9", 77)),
+        "started" => json!([unattended::started_line("1.2.9", 77), unattended::forced_line(77)]),
         op => unasked(op),
     }
 }
@@ -487,6 +535,7 @@ fn picture(w: usize, h: usize, blocks: &Value) -> Vec<u32> {
 /// `operator-sight`.
 pub fn operator_sight(input: &Value) -> Value {
     match text(input, "op") {
+        "fixed" => json!([desk_sight::CELL, desk_sight::TOLERANCE, desk_sight::REGIONS, desk_sight::LINES]),
         "inside" => {
             let b = boxed(field(input, "box"));
             let turned = ShotBox { x: 10, y: b.x, w: 30, h: b.w };
@@ -541,7 +590,7 @@ pub fn operator_sight(input: &Value) -> Value {
 
 fn released(r: &Release) -> Value {
     let files: Vec<Value> = r.assets.iter().map(|a| json!([a.name, a.url, a.size_bytes])).collect();
-    let apk = apk(r);
+    let apk = github_release_api::apk(r);
     json!([
         r.version_name,
         r.tag_name,
@@ -674,7 +723,31 @@ pub fn operator_updates(input: &Value) -> Value {
         let f = list(input, key);
         Flags { min_free: number(&f[0]), max_free: number(&f[1]), periodic_ms: f[2].as_i64().expect("a time") }
     };
+    let fixed = [rest_give_back_plan::AT_REST, rest_give_back_plan::JDK_DEFAULTS]
+        .map(|f| json!([f.min_free, f.max_free, f.periodic_ms]));
     match text(input, "op") {
+        "fixed" => json!([
+            fixed,
+            memory_guard::COMMIT_FLOOR_MB,
+            memory_guard::WARN_FLOOR_MB,
+            memory_guard::RESTART_FLOOR_MB,
+            memory_guard::IDLE_MS,
+            memory_guard::NOTE_EVERY_MS,
+            memory_guard::LOOP_MAX,
+            memory_guard::LOOP_WINDOW_MS,
+            MemoryRise::MINUTES,
+            MemoryRise::RISE_MB_PER_MIN,
+            MemoryRise::HEAP_FLAT_MB,
+            rest_give_back_plan::HOLD_MS,
+            rest_give_back_plan::MIN_FREE,
+            rest_give_back_plan::MAX_FREE,
+            rest_give_back_plan::PERIODIC,
+            class_archive::PREFIX,
+            class_archive::SUFFIX,
+            class_archive::OFF_FILE,
+            class_archive::OFF_PROPERTY,
+            class_archive::KEEP
+        ]),
         "asked" => {
             let headers: Vec<Value> = github_release_api::HEADERS.iter().map(|(k, v)| json!([k, v])).collect();
             let urls = [

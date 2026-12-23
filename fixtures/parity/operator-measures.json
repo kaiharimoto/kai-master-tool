@@ -23,5 +23,6 @@
 {"name":"version at 21","input":{"op":"version at","at":300025},"expect":"c"},
 {"name":"version at 22","input":{"op":"version at","at":300026},"expect":"b"},
 {"name":"version at 23","input":{"op":"version at","at":300030},"expect":"b"},
-{"name":"version at 24","input":{"op":"version at","at":300031},"expect":null}
+{"name":"version at 24","input":{"op":"version at","at":300031},"expect":null},
+{"name":"fixed 25","input":{"op":"fixed"},"expect":[10,20,10,8,300000,6,6,"hours.json","unknown",400]}
 ]}

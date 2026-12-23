@@ -318,8 +318,8 @@ pub fn trim_margin(text: &str) -> String {
     let last = all.len() - 1;
     all.iter()
         .enumerate()
-        .filter(|(i, l)| !((*i == 0 || *i == last) && is_blank(l)))
-        .map(|(_, l)| trim_start(l).strip_prefix('|').unwrap_or(l))
+        .filter(|(at, line)| !((*at == 0 || *at == last) && is_blank(line)))
+        .map(|(_, line)| trim_start(line).strip_prefix('|').unwrap_or(line))
         .collect::<Vec<_>>()
         .join("\n")
 }
