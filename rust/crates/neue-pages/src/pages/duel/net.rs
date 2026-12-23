@@ -888,9 +888,15 @@ impl Duels {
         self.net.waits_since = None;
     }
 
-    /// Respond, or Pass, to a window that waits on this player.
+    /// `answerWindow(respond)`: Respond, or Pass, to a window that waits on this player: to that table, whatever is on show
+    /// over it (a replay).
     pub(super) fn respond(&mut self, app: &App, respond: bool) {
         let seat = self.my_seat();
-        self.act(app, &[DuelAction::Answer(action::Answer { seat, respond })], Some(seat));
+        let answer = [DuelAction::Answer(action::Answer { seat, respond })];
+        match self.net.role {
+            Some(Role::Guest) => self.ask_the_host(&answer),
+            Some(Role::Host) => self.host_acts(app, &answer, seat),
+            None => self.act(app, &answer, Some(seat)),
+        };
     }
 }
