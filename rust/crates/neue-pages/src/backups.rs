@@ -31,6 +31,7 @@ use crate::own_art;
 use crate::pages::duel::duels::Duels;
 use crate::prep;
 use crate::shell::{After, App, Dialog, Held, Waker};
+use crate::shootout::Shootouts;
 use crate::webs::{self, Webs};
 
 /// The folder in the preview's own, and the file in it that says which version last opened it.
@@ -332,6 +333,7 @@ pub fn reread(app: &mut App) {
 /// What the app holds that is not written yet, written before it is read for a backup.
 fn settle(app: &mut App) {
     prep::keep(app);
+    webs::keep_typed(app);
     let Some(library) = &app.library else { return };
     // One that is not written over because this build cannot read it whole goes into the backup as it is stored.
     let _ = prefs::save_neue_ui(library, app.settings());
@@ -435,7 +437,13 @@ pub fn follow(app: &mut App) -> bool {
             Told::Restored(backup, said) => {
                 let settings = put_settings(app, &backup);
                 read_back(app);
-                app.note(settings.err().unwrap_or(said));
+                app.note(match settings {
+                    Ok(left) if left.is_empty() => said,
+                    Ok(left) => {
+                        format!("{said}. Its {} could not be read, so yours stay as they were", left.join(" and "))
+                    }
+                    Err(why) => why,
+                });
             }
         }
     }
@@ -443,12 +451,26 @@ pub fn follow(app: &mut App) -> bool {
 }
 
 /// The settings documents of `backup` put in place through the window's own library: over what the window holds now, written
-/// first, so this device's own parts are the ones in force and nothing changed meanwhile is written over them later.
-fn put_settings(app: &mut App, backup: &Backup) -> Result<(), String> {
+/// first, so this device's own parts are the ones in force and nothing changed meanwhile is written over them later. What of
+/// them did not read, in words.
+fn put_settings(app: &mut App, backup: &Backup) -> Result<Vec<&'static str>, String> {
     settle(app);
-    let Some(library) = &app.library else { return Ok(()) };
-    let put = store::restore_settings(library, backup, &mut Restored::default());
-    put.map_err(|why| failed(format!("{why:?}")))
+    let Some(library) = &app.library else { return Ok(Vec::new()) };
+    let mut done = Restored::default();
+    store::restore_settings(library, backup, &mut done).map_err(|why| failed(format!("{why:?}")))?;
+    let mut left: Vec<&str> = done.left.iter().filter_map(|(entry, _)| in_words(entry)).collect();
+    left.dedup();
+    Ok(left)
+}
+
+/// A settings document of a backup, as a person knows it.
+fn in_words(entry: &str) -> Option<&'static str> {
+    match entry {
+        rules::NEUE_UI | rules::CLASSIC_UI => Some("settings"),
+        rules::WEBS => Some("webs"),
+        rules::PREP => Some("events and games"),
+        _ => None,
+    }
 }
 
 /// Everything a restore may have changed read from where it is kept. What was still owed of the settings is let go: they
@@ -472,6 +494,13 @@ fn read_back(app: &mut App) {
     app.with(|prep: &mut prep::Prep, app| *prep = prep::Prep::make(app));
     webs::reread(app);
     own_art::reread(app);
+    // Only what was read already: the rest is read from what was restored when it is first asked for.
+    if app.held::<Duels>().is_some() {
+        app.with(|duels: &mut Duels, app| duels.reload(app));
+    }
+    if app.held::<Shootouts>().is_some() {
+        app.with(|shootouts: &mut Shootouts, app| shootouts.reload(app));
+    }
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
     }

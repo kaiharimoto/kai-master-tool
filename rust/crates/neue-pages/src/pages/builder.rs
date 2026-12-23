@@ -146,7 +146,7 @@ impl Page for Builder {
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
-        app.desk.wakes()
+        app.desk.wakes().into_iter().chain(app.builder.searches_at).min()
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {

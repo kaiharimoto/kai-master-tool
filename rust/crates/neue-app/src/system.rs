@@ -92,6 +92,13 @@ pub fn device_name() -> String {
     if neue_core::kotlin::is_blank(named) { "This computer".to_string() } else { named.to_string() }
 }
 
+/// Says that the app is open already, in a dialog of the system's where it has one, and on the terminal.
+pub fn already_open(title: &str) {
+    let words = "It is open already. Only one can be open at a time, so that neither writes over the other's work.";
+    eprintln!("{title}: {words}");
+    let _ = rfd::MessageDialog::new().set_title(title).set_description(words).show();
+}
+
 /// What the file at `path` holds, or why it is not read: one of more than `most` bytes is not.
 pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, String> {
     let file = std::fs::metadata(path).map_err(|why| why.to_string())?;

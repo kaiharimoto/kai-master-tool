@@ -434,7 +434,8 @@ impl Shootout {
 
     /// The card under the pointer read, and the one it left let go. Whether what is read changed.
     fn hover(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let on = self.at.filter(|_| !app.covered() && !app.builder.form.touch());
+        // Only a mouse moves without pressing, on a tablet as at a desk.
+        let on = self.at.filter(|_| !app.covered());
         let on = on.and_then(|(x, y)| drawn.placed.pressed(x, y)).map(|(press, _)| press.name.clone());
         let on = on.filter(|name| hands::card_of(name).is_some());
         if on == self.over {

@@ -350,6 +350,10 @@ impl Faces {
 
 /// `original` scaled to `width` × `height` by the nearest pixel, as Coil's desktop decoder samples a picture down.
 fn scaled(original: &Image, width: i32, height: i32) -> Option<Image> {
+    sampled(original, width, height, SamplingOptions::new(FilterMode::Nearest, MipmapMode::None))
+}
+
+fn sampled(original: &Image, width: i32, height: i32, sampling: SamplingOptions) -> Option<Image> {
     let info = ImageInfo::new((width, height), ColorType::N32, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None)?;
     let src = skia_safe::Rect::from_iwh(original.width(), original.height());
@@ -358,10 +362,22 @@ fn scaled(original: &Image, width: i32, height: i32) -> Option<Image> {
         original,
         Some((&src, SrcRectConstraint::Strict)),
         dst,
-        SamplingOptions::new(FilterMode::Nearest, MipmapMode::None),
+        sampling,
         &Paint::default(),
     );
     Some(surface.image_snapshot())
+}
+
+/// A person's own picture as it is held: no wider than a card's whole original, which no face is drawn past. A phone's photo
+/// is fifty megabytes decoded, and one is held for every card given one for as long as the app is open.
+pub(crate) fn held(image: Image) -> Image {
+    if image.width() <= ORIGINAL_WIDTH {
+        return image;
+    }
+    let height = i64::from(image.height()) * i64::from(ORIGINAL_WIDTH) / i64::from(image.width());
+    let height = i32::try_from(height).unwrap_or(i32::MAX).max(1);
+    let smooth = SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear);
+    sampled(&image, ORIGINAL_WIDTH, height, smooth).unwrap_or(image)
 }
 
 /// Whether Coil hands a request for `wanted` (`Scale.FIT`, `Precision.INEXACT`) the decode `image` it cached, `sampled`
@@ -692,6 +708,16 @@ mod tests {
     fn picture() -> skia_safe::Image {
         let info = ImageInfo::new((2, 3), ColorType::N32, AlphaType::Premul, None);
         surfaces::raster(&info, None, None).expect("a surface").image_snapshot()
+    }
+
+    #[test]
+    fn a_large_picture_of_the_persons_own_is_held_no_wider_than_an_original() {
+        use super::{Image, ORIGINAL_WIDTH, held};
+        let of = |size| surfaces::raster_n32_premul(size).expect("a surface").image_snapshot();
+        let size = |image: Image| (image.width(), image.height());
+        assert_eq!(size(held(of((3000, 4000)))), (ORIGINAL_WIDTH, 1084));
+        assert_eq!(size(held(of((813, 1185)))), (813, 1185));
+        assert_eq!(size(held(of((2000, 1)))), (ORIGINAL_WIDTH, 1));
     }
 
     #[test]

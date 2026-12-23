@@ -15,9 +15,11 @@ use neue_host::Host;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
 use neue_pages::webs;
+use neue_profile::DataRoot;
 
 use crate::log::{ASK, say};
 use crate::platform;
+use crate::whose::Whose;
 
 /// `NeueActivity.ask`'s numbers: what Rust asks of Java.
 pub mod what {
@@ -108,20 +110,7 @@ pub fn scan_offer(text: &str) -> String {
     }
 }
 
-/// Whose what is being read is.
-#[derive(Default)]
-enum Whose {
-    /// The builder's deck.
-    #[default]
-    Builder,
-    /// A web's own file.
-    WebFile,
-    /// A deck for the web of this id.
-    Web(String),
-}
-
 /// The asks in flight and the codes read so far.
-#[derive(Default)]
 pub struct Asks {
     /// A picture's reading, across the pictures a split deck takes.
     reading: Option<Reading>,
@@ -129,6 +118,17 @@ pub struct Asks {
 }
 
 impl Asks {
+    /// Nothing asked by this process yet; and who asked the one before it, whose answer may be on its way.
+    pub fn after(root: Option<&DataRoot>) -> Self {
+        Asks { reading: None, whose: Whose::kept(root) }
+    }
+
+    /// Who asks now, kept for the app Android may make in this one's place.
+    fn asked_by(&mut self, host: &Host, whose: Whose) {
+        whose.keep(host.app.folder.as_ref());
+        self.whose = whose;
+    }
+
     /// After each batch of events: what a finger asked of the platform, asked; what Java answered, made the builder's.
     /// Whether the page changed.
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
@@ -136,7 +136,7 @@ impl Asks {
             // What a web asked for is read as the builder's is, and goes to the web.
             let asked = match asked {
                 Ask::Web { into, from } => {
-                    self.whose = into.map_or(Whose::WebFile, Whose::Web);
+                    self.asked_by(host, into.map_or(Whose::WebFile, Whose::Web));
                     match from {
                         From::File => Ask::ImportFile,
                         From::Camera => Ask::ScanCamera,
@@ -145,7 +145,7 @@ impl Asks {
                 }
                 other => {
                     if matches!(other, Ask::ImportFile | Ask::ScanCamera | Ask::ScanPicture) {
-                        self.whose = Whose::Builder;
+                        self.asked_by(host, Whose::Builder);
                     }
                     other
                 }
@@ -211,7 +211,7 @@ impl Asks {
             Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text }
                 if !matches!(self.whose, Whose::Builder) =>
             {
-                let into = match std::mem::take(&mut self.whose) {
+                let into = match self.whose.taken(host.app.folder.as_ref()) {
                     Whose::Web(id) => Some(id),
                     Whose::Builder | Whose::WebFile => None,
                 };
@@ -236,7 +236,7 @@ impl Asks {
                 let reading = self.reading.get_or_insert_with(Reading::default);
                 if let Some(whole) = reading.read(&texts) {
                     self.reading = None;
-                    if let Whose::Web(into) = std::mem::take(&mut self.whose) {
+                    if let Whose::Web(into) = self.whose.taken(host.app.folder.as_ref()) {
                         say(ASK, "codes: a whole deck's code, for a web");
                         webs::code(&mut host.app, &into, &whole);
                         host.invalidate();
@@ -273,6 +273,9 @@ impl Asks {
                     outcome::FAILED => format!("failed: {text}"),
                     other => format!("ended as {other}: {text}"),
                 };
+                if matches!(from, what::OPEN_DOCUMENT | what::SCAN_CAMERA | what::SCAN_PICTURE) {
+                    self.whose.taken(host.app.folder.as_ref());
+                }
                 if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
                     host.app.builder.say(said.clone());
                 }

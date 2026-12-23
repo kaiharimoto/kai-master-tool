@@ -1162,10 +1162,13 @@ class DeckBuilderState(
     /**
      * Renaming is not a deck edit and deliberately does not touch the undo
      * stack: it used to be restored alongside the deck, so undoing a card add
-     * silently reverted a rename made after it.
+     * silently reverted a rename made after it. It does leave the deck to be saved
+     * (2026-12, B157: a new name alone was lost), without a step of its own.
      */
     fun rename(value: String) {
+        if (value == deckName) return
         deckName = value
+        dirty = true
     }
 
     // ---- persistence -------------------------------------------------------
@@ -1215,6 +1218,7 @@ class DeckBuilderState(
     /** Saves the deck; [quiet] is an autosave, which says nothing. */
     fun save(quiet: Boolean = false, onSaved: (String) -> Unit = {}) {
         val serial = editSerial
+        val named = deckName
         scope.launch {
             val fresh = deckId == null
             val id = deckId ?: deps.newDeckId().also { deckId = it }
@@ -1228,7 +1232,7 @@ class DeckBuilderState(
             afterFirstSave = null
             afterEverySave?.invoke(id, deckName.ifBlank { "Untitled Deck" }, deck)
             // An edit made while the write was in flight is still unsaved.
-            if (editSerial == serial) dirty = false
+            if (editSerial == serial && deckName == named) dirty = false
             if (!quiet) showToast("Saved \"$deckName\".")
             onSaved(id)
         }

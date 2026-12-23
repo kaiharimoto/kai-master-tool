@@ -311,7 +311,7 @@ impl Shell {
         if !lists.is_empty() {
             // With Shift a turn goes across, which a list down the page takes as nothing, and without it the other way:
             // each is the first's that goes that way.
-            let Some(list) = lists.iter().find(|list| flat(list) == wheel.shift) else { return Outcome::taken() };
+            let Some(list) = lists.iter().find(|list| flat(list) == wheel.across()) else { return Outcome::taken() };
             let tall = drawn.placed.targets(list).first().map_or(0.0, |(_, r)| r[3] - r[1]);
             let pixels = wheel.pixels(tall.round() as i32, drawn.density);
             return Outcome { redraw: scroll(app, drawn, list, pixels), ..Outcome::taken() };
