@@ -1,4 +1,4 @@
-//! The Kotlin lines zen, the foil, Material's motion and the phone's builder are read from, held to the Kotlin source (R7.11).
+//! The Kotlin lines zen, the foil, Material's motion, the phone's builder and what a picture asks are read from, held to the Kotlin source (R7.11).
 //!
 //! They are in `:neue` and `:table`, where no lane can call them: `neue_pages::{zen, zen_shadows, foil, light, showcase, ground,
 //! markers, phone, dock}`, `neue_pages::shell::resting` and `neue_host` draw them and answer their hands, held by their tests
@@ -519,6 +519,62 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (on && !holding[0]) {",
             "} else if (!on && holding[0]) {",
             "if (holding[0]) GroundRest.let(why)",
+        ],
+    ),
+    (
+        "neue_pages::pages::builder (the deck's name, typed where it stands)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/BuilderPage.kt",
+        &[
+            "value = state.deckName,",
+            "onValueChange = state::rename,",
+            "keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),",
+            "if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {",
+        ],
+    ),
+    (
+        "neue_pages::pages::builder (a new name is something to save, B157)",
+        "app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt",
+        &["        if (value == deckName) return\n        deckName = value\n        dirty = true\n"],
+    ),
+    (
+        "neue_pages::shot (the newest set)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/ShotGather.kt",
+        &[
+            "val list = sets ?: withTimeoutOrNull(10_000) { api.fetchCardSets().getOrNull() }?.also { sets = it }",
+            "return list?.let { CardSetReleases.latest(it, today) }",
+        ],
+    ),
+    (
+        "neue_android::asks (the picture shared)",
+        "app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/shot/DeckShots.android.kt",
+        &[
+            "val problem = deliverFile(shotFileName(model), \"image/png\", png)",
+            "neue.note = Note(problem ?: if (missing == 0) \"The picture is ready\" else \"The picture is ready · $missing without a picture\")",
+        ],
+    ),
+    (
+        "NeueActivity.give",
+        "app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Deliver.android.kt",
+        &[
+            "val file = sharedFile(File(context.cacheDir, \"shared\"), name).apply { writeBytes(bytes) }",
+            "} ?: return \"$name could not be written\"",
+            "}.getOrElse { \"Nothing here can take a $mime file\" }",
+        ],
+    ),
+    (
+        "NeueActivity.pasted",
+        "app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Pictures.android.kt",
+        &[
+            "val uri: Uri = clip.getItemAt(i).uri ?: continue",
+            "if (type != null && !type.startsWith(\"image/\")) continue",
+        ],
+    ),
+    (
+        "NeueActivity.ask (a picture, words copied)",
+        "app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Platform.android.kt",
+        &[
+            "clipboard.setPrimaryClip(ClipData.newPlainText(\"Neue Master Tool\", text))",
+            "\"jpg\" to \"image/jpeg\", \"jpeg\" to \"image/jpeg\", \"png\" to \"image/png\", \"webp\" to \"image/webp\",",
         ],
     ),
 ];

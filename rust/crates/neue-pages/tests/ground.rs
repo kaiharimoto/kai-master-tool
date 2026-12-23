@@ -192,3 +192,13 @@ fn on_a_thread_it_takes_the_same_steps_a_moment_later() {
     there.ground.tick(wall + STEP + 2, false);
     assert!(there.ground.due(wall + STEP + 2, false).is_some(), "it waits for what is away");
 }
+
+#[test]
+fn a_ground_a_dialog_recedes_runs_at_two_fifths_of_its_speed() {
+    use neue_core::look::material::tile::{MaterialTile, Window};
+    let settings = neue_core::stored::documents::default_preferences().material;
+    let mut tile = MaterialTile::new(Window::of(240, 170, 1.0), settings, Vec::new(), false);
+    assert_eq!(tile.rate().to_bits(), 1.0_f64.to_bits());
+    tile.set_recede(true);
+    assert_eq!(tile.rate().to_bits(), 0.4_f64.to_bits());
+}

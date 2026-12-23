@@ -61,9 +61,10 @@ fn clock(input: &Value) -> Value {
 }
 
 fn ladder(input: &Value) -> Value {
+    let from = long(field(input, "from"));
     let mut l = match text(input, "hold") {
-        "its own" => MaterialLadder::begun(0),
-        hold => MaterialLadder::new(0, hold.parse().expect("nanoseconds")),
+        "its own" => MaterialLadder::begun(from),
+        hold => MaterialLadder::new(from, hold.parse().expect("nanoseconds")),
     };
     let (apart, mut wall) = (long(field(input, "apart")), 0);
     let told = list(input, "steps").iter().zip(list(input, "costs")).map(|(steps, cost)| {

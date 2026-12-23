@@ -97,6 +97,8 @@ internal object ParityCardSets {
         for (n in listOf(57, 58, 59, 60, 61)) case("$n of three", han.repeat(n) + ".ydkx")
         for (n in listOf(43, 44, 45, 46)) case("$n of four", pair.repeat(n) + ".ydk")
         for (n in listOf(172, 173, 174, 175)) case("$n letters and then spaces", "x".repeat(n) + " . " + "y".repeat(20) + ".ydkx")
+        case("a dot far from the end of a long name", "x".repeat(100) + "." + "y".repeat(120))
+        case("a dot at the head of a long name", "." + "y".repeat(200))
         case("a long ending of long letters", "z".repeat(200) + "." + han.repeat(11))
     }
 }

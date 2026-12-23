@@ -60,6 +60,7 @@ internal object ParityMaterialTime {
         add(clock("before it is started", listOf("look" to 0L, "rest" to 5L, "look" to 9L, "wake" to 20L, "look" to period * 2)))
         add(clock("looked at every 16 ms", listOf("start" to 7L * MS) + looks(7L * MS, 700L * MS, 16L * MS)))
         add(clock("on the very nanosecond", listOf("start" to 0L, "look" to period - 1, "look" to period, "look" to period, "look" to 2 * period - 1, "look" to 2 * period)))
+        add(clock("late by exactly one", listOf("start" to 0L, "look" to 2 * period, "look" to 2 * period, "look" to 3 * period - 1, "look" to 3 * period, "look" to 3 * period)))
         add(clock("late, by a little, by more and by a night", listOf("start" to 0L, "look" to 90L * MS, "look" to 130L * MS, "look" to 134L * MS, "look" to 420L * MS, "look" to 470L * MS, "look" to 90_000L * MS, "look" to 90_067L * MS)))
         add(clock("rested and woken", listOf("start" to 0L, "look" to 70L * MS, "rest" to 100L * MS, "look" to 200L * MS, "rest" to 300L * MS, "wake" to 60_000L * MS, "look" to 60_010L * MS, "look" to 60_067L * MS, "wake" to 60_070L * MS, "look" to 60_140L * MS)))
         add(clock("started again while it rests", listOf("start" to 0L, "rest" to 10L * MS, "start" to 50L * MS, "look" to 117L * MS)))
@@ -69,8 +70,8 @@ internal object ParityMaterialTime {
             }))
         }
         // The ladder: a machine of one cost after another, so many steps of each, a step every so long.
-        fun ladder(name: String, hold: Long, apart: Long, costs: List<Pair<Int, Long>>) {
-            val l = MaterialLadder(0L, hold)
+        fun ladder(name: String, hold: Long, apart: Long, costs: List<Pair<Int, Long>>, from: Long = 0L) {
+            val l = MaterialLadder(from, hold)
             var wall = 0L
             val told = buildJsonArray {
                 for ((n, cost) in costs) {
@@ -84,13 +85,16 @@ internal object ParityMaterialTime {
                 }
             }
             add(ParityCase(name, buildJsonObject {
-                put("op", "ladder"); put("hold", if (hold == MaterialLadder.HOLD_NS) "its own" else hold.toString()); put("apart", apart.toString())
+                put("op", "ladder"); put("hold", if (hold == MaterialLadder.HOLD_NS) "its own" else hold.toString()); put("apart", apart.toString()); put("from", from.toString())
                 put("steps", buildJsonArray { costs.forEach { add(it.first) } }); put("costs", longs(costs.map { it.second }))
             }, buildJsonObject { put("told", told) }))
         }
         ladder("fast throughout", MaterialLadder.HOLD_NS, period, listOf(200 to 2L * MS))
         ladder("down a rung at a time", 0L, period, listOf(40 to 5L * MS, 40 to 10L * MS, 40 to 15L * MS, 40 to 25L * MS, 40 to 1L * MS))
         ladder("held ten seconds", MaterialLadder.HOLD_NS, 200L * MS, listOf(60 to 30L * MS, 60 to 1L * MS, 60 to 9L * MS))
+        ladder("slow from the first", 0L, period, listOf(31 to 30L * MS))
+        ladder("fast for long, and then slow", MaterialLadder.HOLD_NS, 200L * MS, listOf(83 to 2L * MS, 60 to 30L * MS))
+        ladder("held since a while after it began", 5_000L * MS, 200L * MS, listOf(80 to 30L * MS), from = 3_100L * MS)
         ladder("at the bounds", 0L, period, listOf(6_666_666L, 6_666_667L, 13_333_333L, 13_333_334L, 20_000_000L, 20_000_001L, 0L, -5L).map { 31 to it })
         ladder("one slow step in thirty", 0L, period, listOf(29 to 1L * MS, 1 to 900L * MS, 14 to 30L * MS, 1 to 30L * MS, 1 to 30L * MS))
         // The ground passed to a tile of twice the pixel and back, moving, held and receded.

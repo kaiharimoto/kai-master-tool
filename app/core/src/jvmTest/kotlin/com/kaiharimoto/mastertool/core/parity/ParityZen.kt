@@ -62,7 +62,7 @@ internal object ParityZen {
     private fun nameInk(): List<ParityCase> = buildList {
         ask("the bar", "bar", buildJsonObject { }, buildJsonObject { put("bar", line(NameInk.LEFT, NameInk.RIGHT, NameInk.TOP, NameInk.BOTTOM)) })
         val frames = listOf(
-            "normal", "effect", "fusion", "ritual", "synchro", "xyz", "XYZ", "link", "spell", "trap", "token", "skill", "Skill", "skills", "effect_pendulum", "xyz_pendulum", "", "blinking", "\u0130xyz",
+            "normal", "effect", "fusion", "ritual", "synchro", "xyz", "XYZ", "link", "spell", "trap", "token", "skill", "Skill", "skills", "effect_pendulum", "xyz_pendulum", "", "blinking", "\u0130xyz", "xy", "lin", "spel", "tra", "skil",
         )
         ask("the frames", "light", buildJsonObject { put("frames", buildJsonArray { frames.forEach { add(it) } }) }, buildJsonObject {
             put("light", buildJsonArray { frames.forEach { add(NameInk.lightText(it)) } })
@@ -112,6 +112,26 @@ internal object ParityZen {
         val r = SplitMix(711)
         repeat(6) { i -> bar("noise $i", 9, 5, i % 2 == 0, listOf(1, 4, 20)) { _, _ -> (0xFF shl 24) or r.below(0x1000000) } }
         bar("no pixels", 0, 0, false) { _, _ -> 0 }
+        // Letters thick enough that something of them is left once they are drawn in, their edges soft and at the bar's own.
+        fun thick(x: Int, y: Int): Int = when {
+            x in 3..11 && y in 2..8 -> if (x == 3 || y == 8) 110 else 20
+            x in 16..19 && y < 5 -> 60 - x
+            x >= 22 && y >= 9 -> 25
+            x <= 2 && y >= 10 -> 22
+            else -> 210
+        }
+        bar("thick letters", 24, 12, false, listOf(0, 1, 2, 3)) { x, y -> grey(thick(x, y)) }
+        bar("thick letters, light", 24, 12, true, listOf(1, 2)) { x, y -> grey(255 - thick(x, y)) }
+        bar("a column of ink", 1, 14, false) { _, y -> grey(if (y in 3..7) 20 else 210) }
+        // Many colours between paper and ink, so that each channel's share is told to its last digit.
+        val many = SplitMix(712)
+        bar("many colours", 48, 16, false, listOf(1)) { x, y -> if ((x * 7 + y) % 5 < 3) grey(230) else (0xFF shl 24) or many.below(0x1000000) }
+        for ((w, h) in listOf(3 to 2, 2 to 2, 0 to 0)) {
+            val five = IntArray(5) { grey(it * 50) }
+            ask("five pixels for $w by $h", "mask", buildJsonObject {
+                put("width", w); put("height", h); put("light", false); put("radii", ints(listOf(0))); put("pixels", five.joinToString("") { it.toUInt().toString(16).padStart(8, '0') })
+            }, ParityJson.outcome { buildJsonObject { put("mask", NameInk.mask(five, w, h, false).joinToString(",")) } })
+        }
     }
 
     // ---- showcase -------------------------------------------------------------------------------------------------
@@ -153,7 +173,7 @@ internal object ParityZen {
         })
         val decks = listOf(
             listOf(100f, 60f, 900f, 700f, 1920f, 1080f), listOf(300f, 80f, 500f, 200f, 1920f, 1080f), listOf(0f, 0f, 4000f, 3000f, 1280f, 720f), listOf(10f, 20f, 100f, 100f, 2560f, 1440f),
-            listOf(0f, 0f, 0f, 10f, 100f, 100f), listOf(0f, 0f, 10f, -1f, 100f, 100f), listOf(0f, 0f, 10f, 10f, 0f, 100f), listOf(0f, 0f, 10f, 10f, 100f, 0f), listOf(-50f, -20f, 640f, 1200f, 720f, 1600f),
+            listOf(0f, 0f, 0f, 10f, 100f, 100f), listOf(5f, 5f, 10f, 0f, 100f, 100f), listOf(0f, 0f, 10f, -1f, 100f, 100f), listOf(0f, 0f, 10f, 10f, 0f, 100f), listOf(0f, 0f, 10f, 10f, 100f, 0f), listOf(-50f, -20f, 640f, 1200f, 720f, 1600f),
         )
         for ((i, d) in decks.withIndex()) {
             val points = listOf(0f to 0f, 100f to 60f, 555.5f to 410.25f)
@@ -185,8 +205,8 @@ internal object ParityZen {
         ask("shadows", "shadow", buildJsonObject { put("lifts", floats(lifts)) }, buildJsonObject {
             put("shadows", buildJsonArray { lifts.forEach { l -> ZenShadow.of(l).let { add(line(it.dx, it.dy, it.blur, it.alpha)) } } })
         })
-        val at = listOf(1480f to 900f, down(1480f) to 900f, 1500f to down(900f), 1920f to 1080f, up(1920f) to 1080f, 1920f to up(1080f), 1300f to 1000f, 0f to 0f)
-        for ((w, h, row) in listOf(Triple(1920f, 1080f, 0f), Triple(1920f, 1080f, 700f), Triple(1920f, 1080f, 100f), Triple(0f, 1080f, 0f), Triple(1920f, 0f, 0f))) {
+        val at = listOf(1480f to 900f, down(1480f) to 900f, 1500f to down(900f), 1920f to 1080f, up(1920f) to 1080f, 1920f to up(1080f), 1300f to 1000f, 0f to 0f, 0f to 50f, 50f to 0f, -10f to 50f)
+        for ((w, h, row) in listOf(Triple(1920f, 1080f, 0f), Triple(1920f, 1080f, 700f), Triple(1920f, 1080f, 100f), Triple(0f, 1080f, 0f), Triple(1920f, 0f, 0f), Triple(0f, 100f, 0f), Triple(100f, 0f, 0f))) {
             ask("the corner of $w by $h with $row of buttons", "corner", buildJsonObject {
                 put("window", floats(listOf(w, h))); put("row", row.toString()); put("at", buildJsonArray { at.forEach { add(floats(listOf(it.first, it.second))) } })
             }, buildJsonObject { put("in", buildJsonArray { at.forEach { add(ZenCorner.reaches(it.first, it.second, w, h, row)) } }) })
@@ -240,11 +260,20 @@ internal object ParityZen {
         for (i in 0 until extra) put(ZenArrangement.key(1, i), ZenHome(i * 80f + 40f, 900f, 80f, 116.8f, ZenMembership(50, i, 0)))
     }
 
-    private fun play(name: String, homes: Map<Int, ZenHome>, hands: List<Hand>, into: MutableList<ParityCase>) {
+    private fun play(name: String, homes: Map<Int, ZenHome>, hands: List<Hand>, into: MutableList<ParityCase>, still: Boolean = false) {
         val a = ZenArrangement()
-        val stage = ZenStage.of(40f, 30f, 900f, 980f, 1920f, 1080f)
-        val probes = listOf(960f to 540f, 700f to 300f, 520f to 200f, 1200f to 800f, 5f to 5f, 830f to 415f)
-        val boxes = listOf(listOf(600f, 200f, 900f, 420f), listOf(1300f, 900f, 1000f, 500f), listOf(700f, 300f, 700f, 300f), listOf(0f, 0f, 1920f, 1080f))
+        // Where the deck is not scaled, its cards' edges are whole pixels, and are asked for exactly.
+        val stage = if (still) ZenStage.NONE else ZenStage.of(40f, 30f, 900f, 980f, 1920f, 1080f)
+        val probes = if (still) {
+            listOf(40f to 30f, down(40f) to 30f, 40f to down(30f), 140f to 30f, down(140f) to 176f, 640f to 30f, down(640f) to 30f, 40f to 322f, 40f to down(322f))
+        } else {
+            listOf(960f to 540f, 700f to 300f, 520f to 200f, 1200f to 800f, 5f to 5f, 830f to 415f)
+        }
+        val boxes = if (still) {
+            listOf(listOf(0f, 0f, 40f, 800f), listOf(640f, 0f, 700f, 800f), listOf(0f, 0f, 800f, 30f), listOf(0f, 322f, 800f, 500f), listOf(down(640f), 0f, 700f, 800f), listOf(0f, down(322f), 800f, 500f), listOf(140f, 176f, 240f, 322f))
+        } else {
+            listOf(listOf(600f, 200f, 900f, 420f), listOf(1300f, 900f, 1000f, 500f), listOf(700f, 300f, 700f, 300f), listOf(0f, 0f, 1920f, 1080f))
+        }
         val told = hands.map { hand ->
             val said = when (hand) {
                 is Hand.Move -> { if (hand.keys.size == 1) a.move(hand.keys[0], hand.dx, hand.dy) else a.moveAll(hand.keys, hand.dx, hand.dy); "" }
@@ -302,6 +331,21 @@ internal object ParityZen {
         one("two that would lie on another", Hand.Move(listOf(0, 7), 300f, 296f), Hand.Drop(listOf(0, 7), 7), Hand.Move(listOf(0, 7), 105f, 5f), Hand.Drop(listOf(0, 7), 7))
         one("gathered from three blocks and set down alone", Hand.Move(listOf(0), 900f, 420f), Hand.Move(listOf(4), 620f, 415f), Hand.Move(listOf(1_002), 940f, 180f), Hand.Drop(listOf(0, 4, 1_002), 4), Hand.Move(listOf(0, 4, 1_002), 50f, 30f), Hand.Drop(listOf(1_002, 0, 4), 777))
         one("one twice, and one nobody knows", Hand.Move(listOf(2, 2), 400f, 500f), Hand.Drop(listOf(2, 2), 2), Hand.Move(listOf(3, 777), 400f, 505f), Hand.Drop(listOf(3, 777), 777), Hand.Drop(listOf(777), 777))
+        one("beside another, and then home again", Hand.Move(listOf(0), 612f, 5f), Hand.One(0), Hand.Move(listOf(0), -590f, 4f), Hand.One(0))
+        one("two beside another, and then home again", Hand.Move(listOf(0, 1), 607f, -4f), Hand.Drop(listOf(0, 1), 0), Hand.Move(listOf(0, 1), -590f, 4f), Hand.Drop(listOf(0, 1), 0))
+        one("beside another, and all put back", Hand.Move(listOf(0), 612f, 5f), Hand.One(0), Hand.Move(listOf(2, 3), 900f, 500f), Hand.Drop(listOf(2, 3), 3), Hand.Reset)
+        one("two at the reach of their slots stay out", Hand.Move(listOf(2, 3), down(35f), 0f), Hand.Drop(listOf(2, 3), 3), Hand.Move(listOf(8, 9), 35f, 0f), Hand.Drop(listOf(8, 9), 9))
+        play("the edges to the pixel", six, listOf(Hand.Reset, Hand.Move(listOf(5), 0f, 300f), Hand.One(5)), this, still = true)
+        // A slot half covered by another card is still one, and one covered by any more is not.
+        fun loose(vararg at: Pair<Float, Float>): Map<Int, ZenHome> = LinkedHashMap<Int, ZenHome>().apply {
+            at.forEachIndexed { i, (x, y) -> put(i, ZenHome(x, y, 100f, 146f, ZenMembership(i, 0, 0))) }
+        }
+        for (over in listOf(0f, 1f, 49f)) {
+            play("a slot covered by half and $over across", loose(0f to 0f, 150f - over to 0f, 1000f to 1000f), listOf(Hand.Move(listOf(2), -897f, -998f), Hand.One(2)), this)
+            play("a slot covered by half and $over down", loose(0f to 0f, 0f to 219f - over, 1000f to 1000f), listOf(Hand.Move(listOf(2), -998f, -851f), Hand.One(2)), this)
+            play("the second of two over half and $over across", loose(0f to 0f, 300f - over to 0f, 1000f to 1000f, 1150f to 1000f), listOf(Hand.Move(listOf(2, 3), -897f, -1000f), Hand.Drop(listOf(2, 3), 2)), this)
+            play("the second of two over half and $over down", loose(0f to 0f, 100f to 273f - over, 1000f to 1000f, 1000f to 1200f), listOf(Hand.Move(listOf(2, 3), -897f, -1000f), Hand.Drop(listOf(2, 3), 2)), this)
+        }
         val ties = table(4, 4, 0)
         play("two slots as near", ties, listOf(Hand.Move(listOf(0), 0f, 160f), Hand.One(0), Hand.Move(listOf(1), 50f, 146f), Hand.One(1), Hand.Move(listOf(3), -50f, 146f), Hand.One(3)), this)
         play("two slots as near, the map the other way", LinkedHashMap<Int, ZenHome>().apply { ties.entries.reversed().forEach { put(it.key, it.value) } }, listOf(Hand.Move(listOf(1), 50f, 146f), Hand.One(1), Hand.Move(listOf(3), -50f, 146f), Hand.One(3)), this)

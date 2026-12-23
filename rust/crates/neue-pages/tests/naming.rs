@@ -50,9 +50,9 @@ fn a_new_name_is_typed_in_the_bar_and_the_letters_are_no_shortcuts() {
     at.dispatch(Input::Key("home", false, false, false));
     at.dispatch(Input::Typed("A "));
     assert_eq!(at.app.builder.name, format!("A {was}gz "));
-    // As Kotlin has it: the name is no edit to the deck, so there is nothing to undo or to save.
+    // The name is no step to undo, and is something to save (B157).
     let after = (at.app.builder.dirty, at.app.builder.history.can_undo(), at.app.builder.deck == deck);
-    assert_eq!(after, (false, undo, true));
+    assert_eq!(after, (true, undo, true));
     at.dispatch(Input::Key("enter", false, false, false));
     assert_eq!(at.shell.field(&at.app), None, "Enter is done");
     at.dispatch(Input::Typed("x"));

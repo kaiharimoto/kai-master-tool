@@ -90,7 +90,9 @@ pub fn name_ink(input: &Value) -> Value {
             let pixels: Vec<u32> = (0..digits.len() / 8)
                 .map(|i| u32::from_str_radix(&digits[i * 8..i * 8 + 8], 16).expect("a pixel in hex"))
                 .collect();
-            let mask = name_ink::mask(&pixels, width, height, flag(input, "light")).expect("a picture of its size");
+            let Some(mask) = name_ink::mask(&pixels, width, height, flag(input, "light")) else {
+                return json!({ "throws": "IllegalArgumentException" });
+            };
             let eroded = list(input, "radii")
                 .iter()
                 .map(|r| line(name_ink::erode(&mask, width, height, size_of(r))))
@@ -296,7 +298,9 @@ fn done(a: &mut ZenArrangement, hand: &Value, homes: &Homes) -> String {
 /// stands after each.
 pub fn zen_cards(input: &Value) -> Value {
     let homes = homes_of(input);
-    let stage = ZenStage::of([40.0, 30.0, 900.0, 980.0], (1920.0, 1080.0), (zen::FILL_WIDTH, zen::FILL_HEIGHT));
+    let still = text(input, "stage") == stage_words(&ZenStage::NONE);
+    let brought = ZenStage::of([40.0, 30.0, 900.0, 980.0], (1920.0, 1080.0), (zen::FILL_WIDTH, zen::FILL_HEIGHT));
+    let stage = if still { ZenStage::NONE } else { brought };
     assert_eq!(stage_words(&stage), text(input, "stage"), "the stage the case was made on");
     let about = (490.0, 520.0);
     let mut a = ZenArrangement::default();

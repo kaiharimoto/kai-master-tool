@@ -169,9 +169,10 @@ impl Page for Builder {
                     return Outcome::done();
                 }
                 Wrote::Changed => {
-                    // The name alone: no step to undo, and nothing changed to save (`DeckBuilderState.rename`).
+                    // No step to undo, but something to save (`DeckBuilderState.rename`, B157).
                     writing.field.text().clone_into(&mut app.builder.name);
-                    return Outcome::done();
+                    app.builder.dirty = true;
+                    return Outcome { edited: true, ..Outcome::done() };
                 }
             }
         }
