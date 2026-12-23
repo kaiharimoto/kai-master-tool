@@ -8,7 +8,8 @@
 //! Its parts are beside it, as Kotlin's are: [`super::focus`] (the arrows), [`super::picking`] (several cards),
 //! [`super::opening`] (how a turn opens), [`super::line`] (a typed line), [`super::replays`] (duels kept and watched again),
 //! [`super::records`] (how the finished ones ended), [`super::solve`] (the best turn from here),
-//! [`super::reviews`] (what a replay's decisions gave up), [`super::net`] (two players over the network). What is not here yet: the Shortcut window, the
+//! [`super::reviews`] (what a replay's decisions gave up), [`super::net`] (two players over the network),
+//! [`super::search_seat`] (the app's own search in Ai's seat). What is not here yet: the Shortcut window, the
 //! Spotlight, the dice drawn, combos (R7.3d), Ai at the table (R7.8).
 
 use std::cell::{Cell, RefCell};
@@ -19,6 +20,7 @@ use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction, Ping, Place, Zone};
 use neue_core::duel::battle::DuelBattle;
+use neue_core::duel::effects::card_script::FxTag;
 use neue_core::duel::house_rulings::{self, HouseRuling, HouseRulingBook};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::provenance::Provenance;
@@ -41,6 +43,7 @@ use super::net::{Net, Role};
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
+use super::search_seat::SearchSeat;
 use super::solve::Solver;
 use super::store::{CURRENT, Kept, Store};
 use crate::library::now;
@@ -121,6 +124,15 @@ pub struct Aim {
     pub direct: bool,
 }
 
+/// How a move of Ai's is made (`aiActing`, `aiEngine`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Acting {
+    /// By its own hand: the dice it throws, and who it lets go first.
+    Hand,
+    /// By the app's own search, of this name.
+    Engine(String),
+}
+
 /// The turn's tally, with the turn of the log and the eyes it was read for.
 type Tallied = (u64, Option<i32>, Rc<Tally>);
 
@@ -141,6 +153,10 @@ pub struct Duels {
     pub solver: Solver,
     /// The table over the network, when it is one.
     pub net: Net,
+    /// The app's own search in Ai's seat.
+    pub search: SearchSeat,
+    /// The move being made is Ai's.
+    pub(super) acting: Option<Acting>,
     /// The seat drawn at the bottom of the table: the one acting, at one screen for two.
     pub bottom: i32,
     /// The cards selected, in the order they were picked.
@@ -268,6 +284,8 @@ impl Duels {
             reviews: Reviews::default(),
             solver: Solver::default(),
             net: Net::default(),
+            search: SearchSeat::default(),
+            acting: None,
             bottom: 0,
             selection: Vec::new(),
             hovered: None,
@@ -431,14 +449,43 @@ impl Duels {
 
     /// `provenance()`: who is making the move and how the table is set, for the log.
     pub(super) fn provenance(&self, app: &App) -> Provenance {
-        let who = if self.auto_acting { Provenance::TABLE } else { Provenance::PERSON };
-        let net = self.networked();
-        let eyes = (!net).then(|| app.settings().duel.knowledge.clone());
-        Provenance { by: who.to_string(), eyes, net, ..Provenance::default() }
+        // A turn's opening is the table's, even when Ai's End Turn began it.
+        let acting = self.acting.as_ref().filter(|_| !self.auto_acting);
+        let who = match acting {
+            Some(_) => Provenance::AI,
+            None if self.auto_acting => Provenance::TABLE,
+            None => Provenance::PERSON,
+        };
+        let (net, prefs) = (self.networked(), &app.settings().duel);
+        // The seat Ai holds, and what it may know, while it sits here.
+        let sits = !net && (self.searched_seat(app).is_some() || acting.is_some());
+        Provenance {
+            by: who.to_string(),
+            ai_seat: sits.then_some(prefs.ai_seat),
+            ai_knows: sits.then(|| prefs.ai_knowledge.clone()),
+            eyes: (!net).then(|| prefs.knowledge.clone()),
+            net,
+            engine: match acting {
+                Some(Acting::Engine(name)) => Some(name.clone()),
+                Some(Acting::Hand) | None => None,
+            },
+            ..Provenance::default()
+        }
     }
 
     /// `act(actions, seat)`: one group by `seat`. False, and the reason said, when the table refuses.
     pub fn act(&mut self, app: &App, actions: &[DuelAction], seat: Option<i32>) -> bool {
+        self.act_tagged(app, actions, seat, &[])
+    }
+
+    /// The same with the engine's tags on them: a move of the app's own search, at this table alone.
+    pub(super) fn act_tagged(
+        &mut self,
+        app: &App,
+        actions: &[DuelAction],
+        seat: Option<i32>,
+        tags: &[Option<FxTag>],
+    ) -> bool {
         if self.replay.is_some() {
             return self.insert(app, actions, seat);
         }
@@ -461,7 +508,7 @@ impl Duels {
         }
         let last = g.cursor.checked_sub(1).and_then(|k| g.entries.get(k)).map(|e| e.group);
         let join = self.auto_acting && self.auto_group.is_some() && last == self.auto_group;
-        let acted = match g.act(actions, seat, self.now(), join, Some(&self.provenance(app)), &[]) {
+        let acted = match g.act(actions, seat, self.now(), join, Some(&self.provenance(app)), tags) {
             Ok(acted) => acted,
             Err(thrown) => {
                 self.refuse(thrown.what);
@@ -770,8 +817,12 @@ impl Duels {
     }
 
     /// `swap()`: sit at the other seat.
-    pub fn swap(&mut self) {
+    pub fn swap(&mut self, app: &App) {
         if self.networked() || self.game.as_ref().is_none_or(|g| g.state.solo) {
+            return;
+        }
+        if self.searched_seat(app).is_some() {
+            self.refuse("Ai plays the other seat: sitting there would show you its hand.");
             return;
         }
         self.attacking = None;
@@ -814,6 +865,7 @@ impl Duels {
         went |= pings < self.pinged;
         self.pinged = pings;
         went |= self.pass_by_itself(app);
+        went |= self.hear_the_search(app) | self.roll_for_the_search(app);
         went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review()
     }
 
@@ -823,6 +875,7 @@ impl Duels {
         next.into_iter()
             .flatten()
             .chain(self.passes_at(app))
+            .chain(self.rolls_at())
             .chain(self.pings().into_iter().map(|(_, until)| until))
             .min()
     }

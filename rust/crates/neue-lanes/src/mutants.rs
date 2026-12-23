@@ -14,6 +14,7 @@
 
 mod ai;
 mod ai_outside;
+mod ai_servers;
 mod ai_tools;
 mod coach;
 mod course;
@@ -33,6 +34,7 @@ mod duel_verbs;
 mod duel_words;
 mod effects;
 mod effects_library;
+mod eval;
 mod exam;
 mod field;
 mod frame;
@@ -153,6 +155,8 @@ pub const SETS: &[&[Mutant]] = &[
     remote::MUTANTS,
     prep_kept::MUTANTS,
     ai_outside::MUTANTS,
+    ai_servers::MUTANTS,
+    eval::MUTANTS,
     world_desk::MUTANTS,
     world_pages::MUTANTS,
     world_study::MUTANTS,

@@ -144,7 +144,17 @@ internal object ParityProfiles {
         Source("a small one", DeckSnapshot("d2", "Two lamps", listOf(1, 1, 2).map(::id), listOf(21, 21, 25).map(::id), listOf(id(1)), listOf(SnapGroup("a", "Side Deck"), SnapGroup("b", "Openers"), SnapGroup("c", "Openers", order = 1)), mapOf(id(1) to "a", id(2) to "b")), guide),
         Source("chapters with one id and with none", deck, guide.copy(chapters = guide.chapters.map { it.copy(id = if (it.id == "c-lines") "c-list" else if (it.id == "c-side") "" else it.id) })),
         Source("one card of each pile", DeckSnapshot("d3", "One", listOf(id(5)), listOf(id(29)), listOf(id(5))), guide),
-    )
+    ) + orders()
+
+    /** A pile told in its groups' order (pull request 25): a set stands once in what is fitted, and may be gone or new. */
+    private fun orders(): List<Source> {
+        val told = deck.copy(main = deck.main.reversed() + listOf(5, 1, 32).map(::id), fitted = listOf(8, 7, 3, 42, 6, 3, 101).map(::id))
+        return listOf(
+            "sets" to told, "sets, as they lie" to told.copy(arrangement = "AS_IS"), "sets, apart" to told.copy(arrangement = "SEPARATE"), "sets, no groups" to told.copy(groups = emptyList()),
+            "nothing" to told.copy(fitted = emptyList()), "nothing, no groups" to told.copy(fitted = emptyList(), groups = emptyList()), "nobody in a group" to told.copy(assignments = emptyMap()),
+            "two groups of one id" to told.copy(groups = told.groups + SnapGroup("g1", "Openers again", 4, 9)),
+        ).map { (name, d) -> Source("fitted by $name", d, guide) }
+    }
 
     private fun plan(p: ProfilePlan) = Json { encodeDefaults = false }.encodeToString(ProfilePlan.serializer(), p)
 
@@ -244,13 +254,16 @@ internal object ParityProfiles {
         return p
     }
 
+    /** [ids] in an order drawn from [r]. */
+    private fun mixed(ids: List<Int>, r: SplitMix) = ids.map { it to r.next() }.sortedBy { it.second }.map { it.first }
+
     /** A deck of the library's cards, drawn: any number of copies, any groups, a card in more piles than one. */
     private fun deck(r: SplitMix): DeckSnapshot {
         fun pile(n: Int, of: IntRange) = List(n) { library[of.first + r.below(of.last - of.first + 1)].id.value }
         val main = pile(r.between(0, 45), 0..12)
         val groups = List(r.below(4)) { SnapGroup("g$it", listOf("Openers", "Bridges", "Side Deck", "Extra Deck", "Openers")[r.below(5)], order = r.below(3)) }
         val assigned = main.distinct().filter { groups.isNotEmpty() && r.below(4) > 0 }.associateWith { groups[r.below(groups.size)].id }
-        return DeckSnapshot("d1", if (r.below(5) == 0) "" else "Drawn", main, pile(r.below(16), 13..22), pile(r.below(8), 0..24), groups, assigned, if (r.below(3) == 0) main.sortedBy { r.next() } else emptyList())
+        return DeckSnapshot("d1", if (r.below(5) == 0) "" else "Drawn", main, pile(r.below(16), 13..22), pile(r.below(8), 0..24), groups, assigned, if (r.below(3) == 0) mixed(main, SplitMix(r.next())) else emptyList())
     }
 
     // ---- profile-plan -------------------------------------------------------------------------------------------------

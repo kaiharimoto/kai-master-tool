@@ -1,0 +1,133 @@
+//! `core/ai/cli/Cli.kt`: the coding-plan command-line apps, Claude Code and Codex: what each is started with, and its stream
+//! read a line at a time. Starting one and reading its pipes is the host's.
+
+pub mod claude;
+pub mod codex;
+
+use crate::ai::agent_loop::TurnRequest;
+use crate::ai::chat::{ChatTurn, Role};
+use crate::ai::take;
+use crate::ai::tool_spec::content_or_null;
+use crate::json::{self, Element, Object};
+use crate::kotlin;
+
+/// `CliNames.MCP_NAME`: the app's own server, as a command-line app knows it.
+pub const MCP_NAME: &str = "neue";
+/// `CliNames.CLAUDE_PREFIX`: what Claude Code puts before the app's tools.
+pub const CLAUDE_PREFIX: &str = "mcp__neue__";
+/// `CliCarry.CAP`: at most this many characters of an earlier conversation are carried, the newest kept.
+pub const CAP: usize = 60_000;
+
+/// `CliWeb`: which of a command-line app's own web tools a turn may use. None unless offered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CliWeb {
+    /// It may search.
+    pub search: bool,
+    /// It may read a page.
+    pub fetch: bool,
+}
+
+impl CliWeb {
+    /// `CliWeb.offered(tools)`: from the names of the tools the turn offers.
+    #[must_use]
+    pub fn offered(tools: &[&str]) -> Self {
+        Self { search: tools.contains(&"web_search"), fetch: tools.contains(&"web_fetch") }
+    }
+
+    /// `CliWeb.forTurn(request)`: only where the turn may reach the web on the provider's side.
+    #[must_use]
+    pub fn for_turn(request: &TurnRequest) -> Self {
+        if !request.server_web {
+            return Self::default();
+        }
+        Self::offered(&request.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>())
+    }
+}
+
+/// `CliLaunch`: one start of a command-line app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliLaunch {
+    /// The program and its arguments.
+    pub args: Vec<String>,
+    /// What is written to it.
+    pub stdin: String,
+    /// What is added to its environment.
+    pub env: Vec<(String, String)>,
+}
+
+/// `CliCarry.lostSession(text)`: whether a failed run's words are Claude Code's that it has no such conversation.
+#[must_use]
+pub fn lost_session(text: Option<&str>) -> bool {
+    text.is_some_and(|t| kotlin::lowercase(t).contains("no conversation found"))
+}
+
+/// `CliCarry.message(history, message, cap)`: `message` with the words of `history` before it, the person's and Ai's alone,
+/// the newest kept within `cap`.
+#[must_use]
+pub fn carried(history: &[ChatTurn], message: &str, cap: usize) -> String {
+    let current = history.iter().rposition(|t| t.role == Role::User && !t.is_tool_results());
+    let mut kept = Vec::new();
+    let mut size = 0;
+    for turn in history[..current.unwrap_or(history.len())].iter().rev() {
+        let words = turn.text();
+        if turn.is_tool_results() || kotlin::is_blank(&words) {
+            continue;
+        }
+        let who = if turn.role == Role::User { "Person" } else { "Ai" };
+        let line = format!("{who}: {}", kotlin::trim(&words));
+        let long = kotlin::length(&line);
+        if size + long > cap {
+            break;
+        }
+        size += long + 2;
+        kept.push(line);
+    }
+    if kept.is_empty() {
+        return message.to_string();
+    }
+    kept.reverse();
+    format!(
+        "<earlier_conversation>\nWhat was said before this message, carried over from an earlier session:\n\n{}\n\
+         </earlier_conversation>\n\n{message}",
+        kept.join("\n\n")
+    )
+}
+
+/// `summarise(input)`: a tool call's input in a few words, for its line in the chat.
+#[must_use]
+pub fn summarise(input: Option<&Object>) -> String {
+    let Some(input) = input else { return String::new() };
+    let first = ["query", "url", "prompt", "command"].into_iter().find_map(|key| str(input, key));
+    take(first.unwrap_or(&json::to_text(&Element::Object(input.clone()))), 120)
+}
+
+/// Adds words to a command line.
+fn put(args: &mut Vec<String>, more: &[&str]) {
+    args.extend(more.iter().map(ToString::to_string));
+}
+
+/// A line of a stream as an object: none for anything else, which is no event.
+fn event(raw: &str) -> Option<Object> {
+    let line = kotlin::trim(raw);
+    if !line.starts_with('{') {
+        return None;
+    }
+    match json::parse_strict(line) {
+        Ok(Element::Object(o)) => Some(o),
+        _ => None,
+    }
+}
+
+fn str<'a>(o: &'a Object, key: &str) -> Option<&'a str> {
+    o.get(key).and_then(content_or_null)
+}
+
+fn long(o: &Object, key: &str) -> i64 {
+    o.get(key).and_then(Element::long_or_null).unwrap_or(0)
+}
+
+/// `booleanOrNull`: `true` or `false` in any case, quoted or not.
+fn truth(e: Option<&Element>) -> Option<bool> {
+    let said = e.and_then(content_or_null)?;
+    [true, false].into_iter().find(|b| kotlin::equals_ignore_case(said, &b.to_string()))
+}

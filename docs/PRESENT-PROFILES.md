@@ -14,6 +14,14 @@ Save the playing list first. In **Player’s guide → More → Make a deck prof
 
 The editor, thumbnails, console, audience window and exports use the same 1920 × 1080 layout. Changing the window size scales text and charts with the slide. The surrounding controls follow the system display settings.
 
+### Check the card order and pictures
+
+The opening Main Deck slide follows the saved group order and the order of cards within each group. Fitted and Separate expand every set into all its copies. A card added after the last adjustment follows the others in its group. As is keeps the builder’s exact playing order. The Extra and Side Decks keep their own orders.
+
+If a custom picture came from the Builder, choose **Check → Review custom pictures** to inspect it. **Use default** replaces just that card in the whole presentation, including the next travel export. The Builder and other presentations retain the custom art. Undo restores it. When the print is unavailable, the original stays attached.
+
+**Slide PDF** in the guide exports fixed pages. **Make a deck profile** opens the editable presentation workflow.
+
 ### Explain the counts
 
 In **Check → Card choices**, look through every visible card slide or choose **Unanswered**. The same card can have separate jobs in Main and Side. Pick **Add reason**, answer the question in the player’s words and give a short example in the private notes. Preview the actual slide, then **Save and next**. One save is one step of Undo. A custom text box stays in the editor if it is locked, removed or has mixed formatting.

@@ -621,7 +621,6 @@ fn slot<'a>(s: &'a mut Slide, kind: &str) -> Option<&'a mut Element> {
     s.elements.iter_mut().find(|e| e.kind == kind)
 }
 
-/// `fillSlots`: a slide's placeholders filled by role, and its layout's card and number slots.
 /// The words of a profile's slide: its title, and a card's reason. Its figures and labels are no slots.
 fn fill_profile(mut s: Slide, slots: &Object, about_a_card: bool) -> Tried<Slide> {
     let allowed: &[&str] = if about_a_card { &["title", "body", "left"] } else { &["title"] };
@@ -647,6 +646,7 @@ fn fill_profile(mut s: Slide, slots: &Object, about_a_card: bool) -> Tried<Slide
     }
 }
 
+/// `fillSlots`: a slide's placeholders filled by role, and its layout's card and number slots.
 fn fill_slots(mut s: Slide, slots: &Object, ctx: &Context<'_>) -> Tried<Slide> {
     if let Some(source) = &s.source {
         let about_a_card = source.focus.is_some();
