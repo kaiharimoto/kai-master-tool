@@ -139,7 +139,11 @@ class NeueHolders(
     val customArt: CustomArt = (desktop?.customArt ?: CustomArt(java.io.File(Platform.dataDir, "custom-art"))).also { neue.customArt = it }
 
     /** Present (1.0.70): the presentations, the one open in the editor, and the one playing. */
-    private val presentHolder = lazy { Presentations(java.io.File(Platform.dataDir, "present")) }
+    internal val presentChanges: androidx.compose.runtime.MutableState<Int> = desktop?.presentChanges ?: mutableStateOf(0)
+    private val presentHolder = lazy {
+        Presentations(java.io.File(Platform.dataDir, "present"), onSaved = { presentChanges.value++ },
+            onFailure = { message -> neue.note = Note(message) })
+    }
     val present: Presentations by presentHolder
 
     /** Whether Present's holder exists this run (`perf/AppWork`: a take recording keeps the app from restarting). */

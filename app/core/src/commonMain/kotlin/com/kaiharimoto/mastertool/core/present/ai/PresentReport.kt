@@ -32,7 +32,10 @@ object PresentReport {
     /** WCAG's large-text contrast. */
     const val CONTRAST = 3.0
 
-    fun outline(p: Presentation, name: (Int) -> String?): String = buildString {
+    fun outline(p: Presentation, name: (Int) -> String?): String = outline(p, name, 1, p.slides.size)
+
+    /** One-based, inclusive start. Keep the complete notes and words on every requested slide. */
+    fun outline(p: Presentation, name: (Int) -> String?, start: Int, count: Int): String = buildString {
         val theme = Themes.of(p)
         appendLine("“${p.name}” (id ${p.id}) — ${Presentation.styleName(p.style)}, theme ${theme.name}, ${p.slides.size} slides")
         p.deck?.let { d ->
@@ -44,7 +47,11 @@ object PresentReport {
         if (p.creator.isNotBlank()) appendLine("Creator: ${p.creator}")
         val show = CompiledShow(p)
         appendLine("Canvas 1920 × 1080; STAGE boxes are fractions of the room the camera leaves.")
+        val first = (start.coerceAtLeast(1) - 1).coerceAtMost(p.slides.size)
+        val end = first + count.coerceIn(0, p.slides.size - first)
+        if (first > 0 || end < p.slides.size) appendLine("Slides ${first + 1}–$end of ${p.slides.size}")
         p.slides.forEachIndexed { i, s ->
+            if (i !in first until end) return@forEachIndexed
             appendLine()
             append("${i + 1}. [${s.id}] ${s.title.ifBlank { "(untitled)" }}")
             if (s.hidden) append(" (skipped)")
@@ -53,6 +60,10 @@ object PresentReport {
             append(" · transition ${s.transition.kind.lowercase()}")
             if (s.camera != Slide.CAMERA_DEFAULT) append(" · camera ${s.camera.lowercase()}")
             appendLine()
+            s.source?.let { src ->
+                appendLine("   Source: ${src.kind} ${src.chapters.joinToString()} ${src.topic} ${src.credit}".trimEnd())
+                if (src.focus != null) appendLine("   Copies in ${src.zone}: ${src.copies} × ${name(src.focus) ?: src.focus}")
+            }
             s.deck?.let { f ->
                 val what = when {
                     f.all -> "the whole deck"
@@ -68,21 +79,25 @@ object PresentReport {
                 append(" at ${b.x.roundToInt()},${b.y.roundToInt()} ${b.w.roundToInt()}×${b.h.roundToInt()}")
                 if (e.anchor == Element.ANCHOR_STAGE) append(" (stage)")
                 val words = e.plainText.replace('\n', ' ').trim()
-                if (words.isNotEmpty()) append(": “${words.take(80)}${if (words.length > 80) "…" else ""}”")
+                if (words.isNotEmpty()) append(": “$words”")
                 if (e.cards.isNotEmpty()) append(" cards ${e.cards.joinToString { name(it) ?: "#$it" }}")
                 e.stat?.let { append(" ${it.value} ${it.label}") }
                 if (e.animations.isNotEmpty()) append(" builds ${e.animations.joinToString { "${it.kind.lowercase()} ${it.effect.lowercase()} ${it.trigger.lowercase()}" }}")
                 if (e.edited) append(" (edited by hand)")
                 appendLine()
             }
-            if (s.notes.isNotBlank()) appendLine("   Notes: ${s.notes.take(160)}${if (s.notes.length > 160) "…" else ""}")
+            if (s.notes.isNotBlank()) appendLine("   Notes: ${s.notes}")
         }
+        if (end < p.slides.size) appendLine("Continue with start=${end + 1}.")
     }
 
     /** What is wrong with slide [i], one line each; empty when it reads well. */
-    fun check(p: Presentation, i: Int, name: (Int) -> String? = { null }): List<String> {
+    fun check(p: Presentation, i: Int, name: (Int) -> String? = { null }): List<String> =
+        check(p, i, name, CompiledShow(p))
+
+    internal fun check(p: Presentation, i: Int, name: (Int) -> String? = { null }, show: CompiledShow,
+                       measuredText: Boolean = false): List<String> {
         val s = p.slides.getOrNull(i) ?: return listOf("No slide ${i + 1}.")
-        val show = CompiledShow(p)
         val theme = Themes.of(p)
         val zone = show.zone(i)
         val stage = show.stage(i)
@@ -97,17 +112,18 @@ object PresentReport {
             }
             if (b.x < -2f || b.y < -2f || b.right > Box.CANVAS.right + 2f || b.bottom > Box.CANVAS.bottom + 2f) out += "${e.id} runs off the slide."
             if (e.paras.isNotEmpty()) {
-                val count = e.plainText.split(Regex("\\s+")).count { it.isNotBlank() }
+                // Operators and dividers between terms aren't words. The numbers themselves still count.
+                val count = e.plainText.split(Regex("\\s+")).count { word -> word.any(Char::isLetterOrDigit) }
                 words += count
                 val look = roleSize(e.role)
                 val sizes = e.paras.flatMap { pa -> pa.runs.map { it.style.size ?: look } }
-                if (sizes.any { it < SMALLEST }) out += "${e.id}'s words are set smaller than $SMALLEST; they will not read on a phone."
+                if (!measuredText && sizes.any { it < SMALLEST }) out += "${e.id}'s words are set smaller than $SMALLEST; they will not read on a phone."
                 // A box too small for its words shrinks them: roughly how many lines it holds.
                 val size = sizes.maxOrNull() ?: look
                 val perLine = (b.w / (size * 0.52f)).coerceAtLeast(1f)
                 val lines = e.paras.sumOf { pa -> ((pa.text.length / perLine).toInt() + 1) }
                 val fits = (b.h / (size * 1.25f)).toInt().coerceAtLeast(1)
-                if (lines > fits * 1.6f) out += "${e.id} holds about $lines lines in a box for $fits; its words will shrink a lot. Fewer words, or a bigger box."
+                if (!measuredText && lines > fits * 1.6f) out += "${e.id} holds about $lines lines in a box for $fits; its words will shrink a lot. Fewer words, or a bigger box."
                 val color = e.paras.firstOrNull()?.runs?.firstOrNull()?.style?.color ?: if (e.role == Element.ROLE_SUBTITLE || e.role == Element.ROLE_CAPTION) "@muted" else "@text"
                 val fg = SlideColor.argb(color, theme)
                 val under = e.fill?.color?.let { SlideColor.argb(it, theme) } ?: bg
@@ -124,6 +140,7 @@ object PresentReport {
             if (frame != null && zone != null && frame.cards.any { it.box.intersects(zone) }) out += "Cards are drawn under the camera."
         }
         val builds = Builds.compile(s)
+        show.cues[i].warning?.let { out += it }
         if (builds.count > 6) out += "${builds.count - 1} clicks on one slide; three or fewer keep it moving."
         if (s.notes.isBlank() && !s.hidden) out += "No speaker notes yet."
         return out

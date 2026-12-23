@@ -32,6 +32,10 @@ data class Presentation(
     /** Who is presenting, for title and outro slides. */
     val creator: String = "",
     val version: Int = 1,
+    /** A portable profile can carry the chosen print of each card. Content keys, never local paths. */
+    val cardMedia: Map<Int, String> = emptyMap(),
+    /** The saved list and guide used to prepare this talk, for a later source check. */
+    val profile: ProfileOrigin? = null,
 ) {
     fun slide(id: String?): Slide? = id?.let { wanted -> slides.firstOrNull { it.id == wanted } }
 
@@ -175,6 +179,8 @@ data class Slide(
      * it, a Camera element drew a second frame and never moved the zone (`SlideCamera.fold` reads one).
      */
     val cameraBox: Box? = null,
+    /** References and ratio checks. These stay off the audience canvas. */
+    val source: ProfileSource? = null,
 ) {
     fun element(id: String?): Element? = id?.let { wanted -> elements.firstOrNull { it.id == wanted } }
 
@@ -625,10 +631,13 @@ data class PresentPrefs(
     val open: String? = null,
     /**
      * Whether [theme] is one the person picked (1.0.72). Until they do, a new presentation starts
-     * in Master UI — so the old default written down by 1.0.70 and 1.0.71 (Arena) no longer wins.
+     * in Neue — so the old default written down by 1.0.70 and 1.0.71 (Arena) no longer wins.
      */
     val themeChosen: Boolean = false,
+    /** A guide profile is a starting outline, not a new slide type. Older motion styles are still editable. */
+    val guideProfile: Boolean = true,
+    val cardDetails: Boolean = true,
 ) {
-    /** The theme a new presentation starts in: the one picked, else Master UI (dark when the app is). */
-    fun startTheme(appDark: Boolean): String = if (themeChosen) theme else if (appDark) Themes.MASTER_DARK else Themes.MASTER
+    /** The theme a new presentation starts in: the one picked, else Neue (dark when the app is). */
+    fun startTheme(appDark: Boolean): String = if (themeChosen) theme else if (appDark) Themes.NEUE_INK else Themes.NEUE
 }
