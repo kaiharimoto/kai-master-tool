@@ -403,8 +403,8 @@ fn one_game_is_one_game_and_none_need_no_shares() {
     doc.games.truncate(1);
     window.prepare(doc.clone());
     window.settled();
-    says(&window, "\u{b7} 1 game");
-    never(&window, "1 games");
+    says(&window, "\u{b7} 1 practice game");
+    never(&window, "1 practice games");
     doc.events[0].other_share = 0;
     window.prepare(doc);
     window.settled();

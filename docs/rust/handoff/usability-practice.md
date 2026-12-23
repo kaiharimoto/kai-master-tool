@@ -37,11 +37,13 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`
   and `-Duser.home` given through `JAVA_TOOL_OPTIONS`. Rust: `neue-preview --scene fixtures/ui/builder`, which needs
   `libxkbcommon-x11-0`.
-- **Checks,** on the join: every test of neue-pages passes but five that hold pictures to Kotlin's. **They differ on purpose:**
-  `frame` (`phone-menu`, `rail`, `rail-dark`, `phone-lying`), `settings_shots` (`start…`, `display-lying`), `decks_shots` (`decks-lying`),
+- **Checks,** on the join (e55de082, and one test's words after it): clippy and fmt of the workspace, neue-host, every test of neue-pages
+  but five that hold pictures to Kotlin's, the rest of the workspace (74 suites, the kit's law run again after its mend), `xtask deps`, and
+  parity on `duel-layout`, the one lane whose source changed. neue-android's clippy on f9304091. **Not run:** parity whole, Kotlin, an APK.
+  **The pictures differ on purpose:** every one of an upright phone in its tabs (Duel for Shootout, read by their words); `frame`
+  (`phone-menu`, `rail`, `rail-dark`, `phone-lying`), `settings_shots` (`start…`, `display-lying`), `decks_shots` (`decks-lying`),
   `duel_shots` (`alone`, `setup`, `phone-card`, `tablet`, `lying`), `webs_shots` (`plan…`, `day…`, `siding-none`, `siding-extra`,
-  `trial-phone`, `trial-against-phone`, `trust-phone`, `setup-first-phone`, and every `…-lying`). Each was read for its words. What
-  ran after the last changes stands in the newest commit's message.
+  `trial-phone`, `trial-against-phone`, `trust-phone`, `setup-first-phone`, and every `…-lying`).
 - **Decided:** all of it stays on this one branch, the only one this session may push to. Pictures of the real pool stay on
   the machine. New duel always offers the Builder's deck.
 
