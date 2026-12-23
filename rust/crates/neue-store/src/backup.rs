@@ -11,12 +11,13 @@ use std::collections::HashMap;
 use std::io::{Cursor, Read as _, Write as _};
 
 use neue_core::ai::course::course;
+use neue_core::ai::tool_tiers::stricter;
 use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
 use neue_core::kotlinx::{self, Failure};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
-use neue_core::stored::generated::{AiPrefs, NeuePreferences, UiPreferences, WebLibrary};
+use neue_core::stored::generated::{AiPrefs, NeuePreferences, TierPrefs, UiPreferences, WebLibrary};
 use neue_profile::{DataRoot, Refusal};
 use rusqlite::Connection;
 
@@ -182,9 +183,16 @@ impl From<rusqlite::Error> for RestoreError {
 
 /// `Restores.settings(restored, here)`: a backup's settings with this device's own parts kept: sync, the steps seen, the
 /// window, what opens this computer or runs programs on it, recording, the lab's budget, and of Ai's what sync calls this
-/// device's, with what Ai may do by itself.
+/// device's. What Ai may do by itself is the stricter of the two: a file never loosens it, and what the person turned off
+/// before is off on a new computer too.
 #[must_use]
 pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) -> NeuePreferences {
+    let (mine, theirs) = (&here.ai.tiers, &restored.ai.tiers);
+    let tiers = TierPrefs {
+        write: stricter(&mine.write, &theirs.write),
+        outward: stricter(&mine.outward, &theirs.outward),
+        destructive: stricter(&mine.destructive, &theirs.destructive),
+    };
     let ai = AiPrefs {
         connections: here.ai.connections.clone(),
         active: here.ai.active.clone(),
@@ -200,8 +208,8 @@ pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) ->
         heavy_swarm: here.ai.heavy_swarm,
         swarm_keep_awake: here.ai.swarm_keep_awake,
         swarm_login_start: here.ai.swarm_login_start,
-        always_allow: here.ai.always_allow,
-        tiers: here.ai.tiers.clone(),
+        always_allow: here.ai.always_allow && restored.ai.always_allow,
+        tiers,
         ..restored.ai
     };
     NeuePreferences {
@@ -726,6 +734,24 @@ mod tests {
         assert!(to_connect(&made, &settings("{}")) && !to_connect(&made, &here));
         let bare = read(&zipped(&[(backup::MANIFEST, manifest)])).expect("a backup");
         assert!(!to_connect(&bare, &settings("{}")));
+    }
+
+    #[test]
+    fn what_ai_may_do_is_the_stricter_of_both() {
+        let may = |tiers: &str, always: bool| {
+            let text = format!(r#"{{"ai":{{"alwaysAllow":{always},"tiers":{tiers}}}}}"#);
+            kotlinx::decode::<NeuePreferences>(&text, &backup::CONFIG).expect("settings")
+        };
+        let strict = may(r#"{"write":"ask","outward":"off","destructive":"off"}"#, false);
+        let loose = may(r#"{"write":"allow","outward":"allow","destructive":"ask"}"#, true);
+        // A new computer keeps what the person turned off before, and a file never loosens this one.
+        for back in [kept_on_this_device(strict.clone(), &loose), kept_on_this_device(loose.clone(), &strict)] {
+            assert!(back.ai.tiers == strict.ai.tiers && !back.ai.always_allow);
+        }
+        assert!(kept_on_this_device(loose.clone(), &loose).ai.always_allow, "said on both");
+        let one = may(r#"{"write":"off","outward":"allow"}"#, false);
+        let each = kept_on_this_device(one, &may(r#"{"write":"allow","outward":"ask"}"#, false)).ai.tiers;
+        assert_eq!((each.write.as_str(), each.outward.as_str()), ("off", "ask"), "each by itself");
     }
 
     #[test]

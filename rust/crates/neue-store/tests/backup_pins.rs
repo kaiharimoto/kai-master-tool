@@ -42,6 +42,8 @@ const PINS: &[(&str, &[&str])] = &[
             r"world = here.world, lounge = here.lounge, mapperTrain = here.mapperTrain, record = here.record, lab = here.lab,",
             r#"val GUARDS = setOf("alwaysAllow", "tiers")"#,
             r"val AI_KEPT: Set<String> = SyncedPrefs.AI_DEVICE + GUARDS",
+            r"alwaysAllow = here.alwaysAllow && restored.alwaysAllow,",
+            r"tiers = TierPrefs(TierCeiling.stricter(a.write, b.write), TierCeiling.stricter(a.outward, b.outward), TierCeiling.stricter(a.destructive, b.destructive)),",
             r#"if (!name.startsWith("ai/courses/") || !name.endsWith("/course.json")) return data"#,
             r"const val GROWS = 60L",
             r"const val SPARE = 256L * 1024 * 1024",

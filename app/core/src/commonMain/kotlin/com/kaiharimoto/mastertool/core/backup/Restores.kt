@@ -4,21 +4,26 @@ import com.kaiharimoto.mastertool.core.ai.course.Course
 import com.kaiharimoto.mastertool.core.ai.course.CourseCodec
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.prefs.TierCeiling
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
 /** What of a backup is put back as it was, and what stays this device's (`BackupCenter.restore`). */
 object Restores {
-    /** Of Ai's settings, what Ai may do by itself: the person's word on this device, whatever a file says. */
+    /**
+     * Of Ai's settings, what Ai may do by itself: the stricter of this device's word and the file's. A file never lets Ai do
+     * more than it may here, and what the person turned off before is off on a new computer too.
+     */
     val GUARDS = setOf("alwaysAllow", "tiers")
 
-    /** Ai's settings a restore leaves as they are here: those sync calls this device's, and the [GUARDS]. */
+    /** Ai's settings a restore does not take from the file: those sync calls this device's, and the [GUARDS]. */
     val AI_KEPT: Set<String> = SyncedPrefs.AI_DEVICE + GUARDS
 
     /**
      * [restored] with this device's own parts kept from [here]: its sync and setup, what opens this computer or runs
-     * programs on it, the lab's budget, and of Ai's settings the [AI_KEPT].
+     * programs on it, the lab's budget, and of Ai's settings those sync calls a device's; the [GUARDS] are the stricter of both.
      */
     fun settings(restored: NeuePreferences, here: NeuePreferences): NeuePreferences = restored.copy(
         sync = here.sync, start = here.start, window = here.window, operator = here.operator,
@@ -29,7 +34,12 @@ object Restores {
     private fun ai(restored: AiPrefs, here: AiPrefs): AiPrefs {
         fun fields(p: AiPrefs): JsonObject = Backups.json.encodeToJsonElement(AiPrefs.serializer(), p).jsonObject
         val from = fields(restored).filterKeys { it !in AI_KEPT }
-        return Backups.json.decodeFromJsonElement(AiPrefs.serializer(), JsonObject(from + fields(here).filterKeys { it in AI_KEPT }))
+        val kept = Backups.json.decodeFromJsonElement(AiPrefs.serializer(), JsonObject(from + fields(here).filterKeys { it in AI_KEPT }))
+        val (a, b) = here.tiers to restored.tiers
+        return kept.copy(
+            alwaysAllow = here.alwaysAllow && restored.alwaysAllow,
+            tiers = TierPrefs(TierCeiling.stricter(a.write, b.write), TierCeiling.stricter(a.outward, b.outward), TierCeiling.stricter(a.destructive, b.destructive)),
+        )
     }
 
     /** Whether [restored] was made where Ai was connected and [here] it is not: the person connects it again. */
