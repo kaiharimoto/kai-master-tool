@@ -205,8 +205,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "key-scrub",
         file: FILE,
-        from: "    if !mark(before) {\n        return !is_word(before);\n    }\n    let over",
-        to: "    if !is_word(before) {\n        return true;\n    }\n    let over",
+        from: "    if !mark(before) {\n        return !is_word(before);\n    }\n    let mut over",
+        to: "    if !is_word(before) {\n        return true;\n    }\n    let mut over",
         what: "a mark over a letter ending its word",
     },
     Mutant {

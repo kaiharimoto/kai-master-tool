@@ -19,7 +19,7 @@ internal object ParityKeyScrub {
         // The shapes services give their keys, whole, a character short, in capitals, and joined to a word.
         "sk-$MADE", "sk-ant-api03-$MADE", "sk-abcde", "sk-abcdef", "SK-$MADE", "ask-$MADE", "_sk-$MADE", "-sk-$MADE", "sk-a-b_c-", "\u00e9sk-$MADE",
         "e\u0301sk-$MADE", "\u0301sk-$MADE", " \u0301sk-$MADE", "7\u0301\u0302sk-$MADE", "\ud835\udc00\u0301sk-$MADE", "\ud83d\ude00\u0301sk-$MADE", "\u2167\u0301sk-$MADE", "e\ud834\udd85sk-$MADE", "e\ud834\udd85\u0301sk-$MADE", "e\u0301\ud834\udd85sk-$MADE",
-        "xai-$MADE", "xai-abcde", "gsk_$MADE", "gsk_abcde", "gsk_abc-def", "gsk_abcdef-ghi", "ghp_$MADE", "gho_$MADE", "gh1_$MADE", "ghP_$MADE", "gh_$MADE", "ghp_abcde",
+        "xai-$MADE", "xai-abcde", "gsk_$MADE", "gsk_abcde", "gsk_abc-def", "gsk_abcdef-ghi", "ghp_$MADE", "gho_$MADE", "gh1_$MADE", "ghP_$MADE", "gh_$MADE", "ghp_abcde", "ghp_abcdef-ghi", "ghp_abc-defghi",
         "github_pat_$MADE", "github_pat_abcde", "AIza$MADE", "AIzaabcde", "aiza$MADE", "ya29.$MADE", "ya29.a.b-c_d.e f", "ya29$MADE", "ya29.abcde",
         "GOCSPX-$MADE", "gocspx-$MADE", "eyJ$MADE.$MADE.$MADE", "eyJ$MADE", "eyJ$MADE.", "eyJ$MADE..$MADE", "eyJ$MADE.a.-._.", "eyJabcde.abcdef", "eyJabcdef.a",
         "1//0$MADE", "1//012345678", "1//0123456789", "11//0$MADE", "a1//0$MADE", "http://1//0$MADE", "1/0$MADE",

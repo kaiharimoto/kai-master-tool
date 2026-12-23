@@ -23,26 +23,30 @@ struct Match {
 
 type Text<'a> = &'a [char];
 
+/// What reads one of the patterns from a place.
+type Reads = fn(Text<'_>, usize) -> Option<Match>;
+
 /// `text` without them.
 #[must_use]
 pub fn scrub(text: &str) -> String {
     let mut out: Vec<char> = text.chars().collect();
-    for (reads, before, after) in [
-        (quoted as fn(Text<'_>, usize) -> Option<Match>, " ", ""),
+    let patterns: [(Reads, &str, &str); 7] = [
+        (quoted, " ", ""),
         (literal, "", ""),
         (kept, "", ""),
         (header, " ", ""),
         (named, "", ""),
         (shapes, "", ""),
         (login, "", "@"),
-    ] {
+    ];
+    for (reads, before, after) in patterns {
         out = replaced(&out, reads, &format!("{before}{PLACE}{after}"));
     }
     out.into_iter().collect()
 }
 
 /// Every match that `reads` finds in `text`, from the left, what it keeps kept and `with` in the rest's place.
-fn replaced(text: Text<'_>, reads: fn(Text<'_>, usize) -> Option<Match>, with: &str) -> Vec<char> {
+fn replaced(text: Text<'_>, reads: Reads, with: &str) -> Vec<char> {
     let mut out = Vec::with_capacity(text.len());
     let mut at = 0;
     while at < text.len() {
@@ -208,7 +212,7 @@ fn starts_word(t: Text<'_>, at: usize) -> bool {
     if !mark(before) {
         return !is_word(before);
     }
-    let over = t[..at].iter().rev().map(|c| u16::try_from(u32::from(*c)).ok());
-    let base = over.skip_while(|unit| unit.is_some_and(|u| kotlin::is_non_spacing_mark(u32::from(u)))).next().flatten();
+    let mut over = t[..at].iter().rev().map(|c| u16::try_from(u32::from(*c)).ok());
+    let base = over.find(|unit| !unit.is_some_and(|u| kotlin::is_non_spacing_mark(u32::from(u)))).flatten();
     !base.is_some_and(kotlin::is_letter_or_digit)
 }
