@@ -179,7 +179,7 @@ fn a_duel_between_known_decks_is_a_practice_game_on_prep_once_and_undo_takes_it_
     let results = |t: &mut Table| games(t).iter().map(|g| g.result.clone()).collect::<Vec<_>>();
     assert_eq!(results(&mut t), ["L"]);
     // Still on the table when the page comes up afresh, it is not another.
-    t.duels(|d, _| d.records = Default::default());
+    t.duels(|d, _| d.records = neue_pages::pages::duel::records::Records::default());
     assert_eq!(results(&mut t), ["L"]);
     // The note's Undo, on another duel.
     let mut t = known();
