@@ -37,5 +37,8 @@ On `rust-work/r67b-apps`, from `rust-work/r64b-studying` and the lead's branch. 
   wrong ports of `ai-mcp` moved with its line.
 - **For whoever wires it** (R6.7b's conversation): hold the `McpHandle` for as long as the run, and hand `CliBackend` its
   `reaches()`. `ToolRunner`s are made one a call, on the call's own thread.
+  **A tool that waits for the person is not told when the run or the server ends**: its runner must hold the run's `Stop`.
+- **Known and left**: a program already on this computer can hold all 64 places for 30 s each by saying nothing; Ai's own
+  calls are then told 503.
 - **Pins**: `neue-ai/tests/kotlin_pins.rs` follows `AiPlatform.jvm.kt`, `CliBackend.kt`, `AiConnections.kt`, `CliQueueTest.kt`
   and `AiEndToEndTest.kt` under `app/neue`.

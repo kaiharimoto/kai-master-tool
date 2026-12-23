@@ -166,6 +166,8 @@ mod desk {
         pub fn kill(&self) {
             let mut state = held(&self.0.state);
             state.ending = true;
+            // Once it is over its number may be another's. No test holds this line: none can have the system give the
+            // number out again.
             if !state.over {
                 self.0.system.kill();
             }

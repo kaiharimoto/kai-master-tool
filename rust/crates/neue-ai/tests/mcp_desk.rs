@@ -107,6 +107,8 @@ fn the_mcp_server_answers_over_http_and_only_with_the_token() {
     assert!(status(&none) == 202 && !none.contains("Content-Type"));
     assert!(server.reaches().url.starts_with("http://127.0.0.1:") && token.len() == 48);
     assert!(!format!("{server:?}").contains(&token));
+    // Not on every address of the machine, which the one it says would answer on too.
+    assert!(server.at().ip().is_loopback() && server.at().to_string() == here, "{}", server.at());
     let begun = ask(&server, "", r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#);
     assert!(begun.contains(r#""version":"9.9.9""#) && begun.contains("for this piece of work only."));
     assert!(!begun.contains("Mcp-Session-Id"));

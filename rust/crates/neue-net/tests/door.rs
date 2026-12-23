@@ -96,7 +96,14 @@ fn a_request_is_heard_whole_and_answered_once() {
         (asked.header("HOST"), asked.header("content-LENGTH"), asked.header("no")),
         (Some("x"), Some("5"), None)
     );
+    assert_eq!(asked.query.as_deref(), Some("c=d"));
     assert!(!format!("{asked:?}").contains("made-up"), "a header's value is not said");
+    assert!(!format!("{asked:?}").contains("c=d"), "nor is a query");
+    for (at, path, query) in [("/a", "/a", None), ("/a?", "/a", Some("")), ("/a?b%20?c", "/a", Some("b%20?c"))] {
+        let _ = ask(&one.door, format!("GET {at} HTTP/1.1\r\n{KEY}\r\n").as_bytes());
+        let (asked, _) = one.asked.recv_timeout(SOON).expect("asked");
+        assert_eq!((asked.path.as_str(), asked.query.as_deref()), (path, query));
+    }
 
     // A letter at a time is the same.
     let mut socket = connect(&one.door);

@@ -57,13 +57,15 @@ pub struct Head {
     pub method: String,
     /// Where on the server, without what follows a `?`.
     pub path: String,
+    /// What follows the `?`, as it is written, when there is one: something only the two ends know may be in it.
+    pub query: Option<String>,
     /// Its headers, in their order.
     pub headers: Vec<(String, String)>,
     /// What whoever asked proved to be, where the connection asked it of them ([`Secured::peer`]).
     pub peer: Option<Vec<u8>>,
 }
 
-/// Without its headers' values: a token may be one.
+/// Without its headers' values or its query: a token may be one.
 impl std::fmt::Debug for Head {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let names: Vec<&str> = self.headers.iter().map(|(name, _)| name.as_str()).collect();
@@ -384,9 +386,11 @@ fn parsed(came: &[u8]) -> Result<Option<(Head, u8, usize)>, Wrong> {
         Err(_) => return Err(Wrong::Said(400)),
     };
     let path = request.path.unwrap_or_default();
+    let (path, query) = path.split_once('?').map_or((path, None), |(before, after)| (before, Some(after)));
     let head = Head {
         method: request.method.unwrap_or_default().to_string(),
-        path: path.split_once('?').map_or(path, |(before, _)| before).to_string(),
+        path: path.to_string(),
+        query: query.map(ToString::to_string),
         headers: request
             .headers
             .iter()

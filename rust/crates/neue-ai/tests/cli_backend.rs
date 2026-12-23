@@ -169,6 +169,15 @@ fn the_message_is_the_persons_last_and_the_folder_its_owners() {
     assert!(!failed(&events).0.is_empty() && !failed(&events).1 && !one.app.at("pid").exists());
 }
 
+/// While it runs, its folder and both files, the token's among them, are their owner's alone.
+#[cfg(unix)]
+#[test]
+fn nobody_else_may_read_what_a_turn_leaves_in_its_folder() {
+    let mut one = One::claude(&["modes modes", DONE]);
+    let _ = one.turn(&request("x"));
+    assert_eq!(one.app.read("modes"), "700 600 600");
+}
+
 /// What the person queued is not taken by one that never begins: a conversation it has lost, a sign-in that is gone. Kotlin
 /// says it was delivered, and nobody hears it.
 #[test]
