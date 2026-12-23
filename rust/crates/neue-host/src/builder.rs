@@ -55,8 +55,13 @@ pub fn load(source: &Source) -> Result<Loaded, String> {
 /// `neue_profile` checks): its pool, its settings and the deck it saved last; or an empty builder that is not saved, and
 /// why, when the folder or its database cannot be used.
 pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
-    match root.map_err(String::clone).and_then(from_root) {
-        Ok(app) => Loaded { app, said: None },
+    let opened = root.map_err(String::clone).and_then(|root| {
+        from_root(root)
+            .map(|app| (app, None))
+            .or_else(|why| afresh(root).map_or(Err(why), |(app, said)| Ok((app, Some(said)))))
+    });
+    match opened {
+        Ok((app, said)) => Loaded { app, said },
         Err(why) => {
             let state = BuilderState::new(Vec::new(), Deck::default(), UNTITLED, StoredGroups::default(), &today());
             let mut app = App::new(state, Faces::new());
@@ -65,6 +70,22 @@ pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
             Loaded { app, said: Some(format!("Neue (Rust preview): the builder starts empty: {why}")) }
         }
     }
+}
+
+/// A new library in the place of one that is damaged, which is set aside and never deleted (B519), so that a backup can be put
+/// back; and what was said of it. None where the library is not damaged, or will not be moved.
+fn afresh(root: &DataRoot) -> Option<(App, String)> {
+    if !neue_store::damaged(root) {
+        return None;
+    }
+    let kept = neue_store::set_aside(root, &today()).ok()?;
+    let mut app = from_root(root).ok()?;
+    let said = format!(
+        "Your library could not be read, so the app has started an empty one. The damaged file was kept as {kept}. To get your \
+         work back, open Settings, then Backups, and restore the newest one that has decks in it."
+    );
+    app.notes.say(Note::new(said.clone()).lasting(UNKEPT));
+    Some((app, format!("Neue (Rust preview): {said}")))
 }
 
 /// The scene in `folder`, read as the studio's `--scene` reads it.

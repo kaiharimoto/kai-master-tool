@@ -1240,6 +1240,15 @@ impl DataRoot {
         Ok(out)
     }
 
+    /// Gives a file inside the folder another name in it, one nothing has yet: never written over.
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        let (from, to) = (self.inside(from)?, self.inside(to)?);
+        if fs::symlink_metadata(&to).is_ok() {
+            return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
+        }
+        fs::rename(&from, &to).map_err(|error| io(&from, &error))
+    }
+
     /// Removes a file inside the folder.
     pub fn remove_file(&self, relative: &str) -> Result<(), Refusal> {
         let path = self.inside(relative)?;
