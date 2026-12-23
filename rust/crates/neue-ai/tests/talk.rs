@@ -3,143 +3,26 @@
 //! conversation in a trace. Nobody is asked anything here.
 
 use std::collections::VecDeque;
-use std::ops::ControlFlow;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_ai::talk::{Begin, Desk, Inbox, Problem, Talk, Talker, Told, Work, offered, pace, window};
 use neue_ai::talks::Talks;
-use neue_ai::traces::{Clock, Traces};
-use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
-use neue_core::ai::chat::{
-    self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON, StopReason, ToolResult, ToolUse, Usage,
-};
+use neue_ai::traces::Traces;
+use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, TurnRequest};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON, StopReason, ToolResult, Usage};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
-use neue_core::json::{Element, Object};
+use neue_core::json::Object;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_profile::{DataRoot, Scratch};
+use scripted::{Model, Round, Ticking, Tools, answer, call, calls, finished, gated, hangs, says, two, uncounted};
 
-type Emit<'a> = &'a mut dyn FnMut(BackendEvent) -> ControlFlow<()>;
-type Round = Box<dyn FnMut(&TurnRequest, &Stop, Emit) -> ControlFlow<()> + Send>;
-
-/// A model whose rounds are scripted, the last one again when they run out; it keeps what each request held.
-struct Model {
-    rounds: VecDeque<Round>,
-    asked: Arc<Mutex<Vec<TurnRequest>>>,
-    stop: Stop,
-    own_loop: bool,
-}
-
-impl ModelBackend for Model {
-    fn runs_own_loop(&self) -> bool {
-        self.own_loop
-    }
-
-    fn turn(
-        &mut self,
-        request: &TurnRequest,
-        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
-        emit: Emit,
-    ) -> ControlFlow<()> {
-        self.asked.lock().expect("asked").push(request.clone());
-        if let Some(inbox) = inbox {
-            inbox();
-        }
-        let mut round = self.rounds.pop_front().expect("a round");
-        let end = round(request, &self.stop, emit);
-        if self.rounds.is_empty() {
-            self.rounds.push_back(round);
-        }
-        end
-    }
-}
-
-fn says(event: impl Fn() -> BackendEvent + Send + 'static) -> Round {
-    Box::new(move |_, _, emit| emit(event()))
-}
-
-fn finished(stop: StopReason, parts: Vec<Part>) -> BackendEvent {
-    let usage = Usage { input: 10, output: 2, ..Usage::default() };
-    BackendEvent::Finished {
-        stop,
-        turn: Some(ChatTurn::new(Role::Assistant, parts, 0)),
-        usage: Some(usage),
-        text: String::new(),
-        served: "made-up-served".to_string(),
-    }
-}
-
-/// `round`, from a provider that counts nothing: how full its window is is then worked out here.
-fn uncounted(mut round: Round) -> Round {
-    Box::new(move |request, stop, emit| {
-        round(request, stop, &mut |event| match event {
-            BackendEvent::Finished { stop, turn, text, served, .. } => {
-                emit(BackendEvent::Finished { stop, turn, usage: None, text, served })
-            }
-            other => emit(other),
-        })
-    })
-}
-
-fn answer(words: &'static str) -> Round {
-    says(move || finished(StopReason::End, vec![Part::of_text(words)]))
-}
-
-fn call(id: &str) -> Part {
-    let mut input = Object::default();
-    input.put("expression", Element::string("1+1"));
-    let (extra, extra_from) = (None, String::new());
-    Part::ToolUse(ToolUse { id: id.to_string(), name: "calculate".to_string(), input, extra, extra_from })
-}
-
-fn calls(ids: &'static [&'static str]) -> Round {
-    says(move || finished(StopReason::ToolUse, ids.iter().map(|id| call(id)).collect()))
-}
-
-/// Waits to be stopped, as a provider that never answers does, having told what it was told to first.
-fn hangs(first: Vec<BackendEvent>) -> (Round, Receiver<()>) {
-    let (told, waiting) = channel();
-    let round: Round = Box::new(move |_, stop, emit| {
-        for event in &first {
-            emit(event.clone())?;
-        }
-        told.send(()).expect("told");
-        assert!(stop.wait(Duration::from_mins(1)), "nobody stopped it");
-        let _ = told.send(());
-        ControlFlow::Break(())
-    });
-    (round, waiting)
-}
-
-/// Waits for the word, then answers as `then` does.
-fn gated(mut then: Round) -> (Round, Sender<()>) {
-    let (open, gate) = channel();
-    let gate = Mutex::new(gate);
-    let round: Round = Box::new(move |request, stop, emit| {
-        gate.lock().expect("a gate").recv().expect("opened");
-        then(request, stop, emit)
-    });
-    (round, open)
-}
-
-type Runs = Box<dyn FnMut(&ToolUse) -> Result<ToolResult, Thrown> + Send>;
-
-struct Tools(Runs);
-
-impl ToolRunner for Tools {
-    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
-        (self.0)(call)
-    }
-}
-
-fn two() -> Tools {
-    Tools(Box::new(|call| Ok(ToolResult::new(&call.id, &call.name, "2"))))
-}
+mod scripted;
 
 #[derive(Default)]
 struct Queue(Mutex<VecDeque<Queued>>);
@@ -165,20 +48,6 @@ struct Guide(&'static str);
 impl Desk for Guide {
     fn standing(&self, _: &AiSession) -> String {
         self.0.to_string()
-    }
-}
-
-struct Ticking(Mutex<i64>);
-
-impl Clock for Ticking {
-    fn now(&self) -> i64 {
-        let mut now = self.0.lock().expect("a clock");
-        *now += 1;
-        *now
-    }
-
-    fn today(&self) -> String {
-        "2099-01-02".to_string()
     }
 }
 
@@ -1020,4 +889,43 @@ fn old_traces_go_and_this_launchs_are_bounded() {
     assert_eq!((recent.len(), recent[0].session.as_str(), recent[199].session.as_str()), (200, "s5", "s204"));
     assert_eq!((recent[0].end.as_str(), recent[199].end.as_str()), ("stopped", "done"));
     assert_eq!(traces.read(14).len(), 205, "the day's file has them all");
+}
+
+/// The red team's R11: at the table a correction is a word to the player.
+#[test]
+fn a_correction_at_the_table_moves_nothing() {
+    let mut room = Room::new();
+    room.tools = ["duel_state", "duel_act", "ask_user"]
+        .map(|name| ToolSpec::new(name, "", Object::default(), ToolGroup::App))
+        .to_vec();
+    let acts = || -> Round {
+        says(|| {
+            let Part::ToolUse(mut one) = call("c1") else { unreachable!() };
+            one.name = "mcp__neue__duel_act".to_string();
+            finished(StopReason::ToolUse, vec![Part::ToolUse(one)])
+        })
+    };
+    let ran = Arc::new(Mutex::new(0));
+    let said = |mode: &str, work: Work| {
+        let mut session = asking("Go");
+        session.mode = mode.to_string();
+        let ran = ran.clone();
+        let tools = Tools(Box::new(move |call| {
+            *ran.lock().expect("ran") += 1;
+            Ok(ToolResult::new(&call.id, &call.name, "Moved."))
+        }));
+        let told = to_the_end(room.begin_with(&session, vec![acts(), answer("**Correction:** once.")], tools, work));
+        let asked = room.asked();
+        let offered: Vec<String> = asked[asked.len() - 2].tools.iter().map(|t| t.name.clone()).collect();
+        (offered, last(&told).turns[2].tool_results()[0].content.clone())
+    };
+    let (offered, result) = said(chat::MODE_DUEL, Work::Correction);
+    assert_eq!(offered, ["duel_state", "ask_user"]);
+    assert_eq!(result, "A correction is a word to the player: it moves, peeks and watches nothing on the table.");
+    assert_eq!(*ran.lock().expect("ran"), 0);
+    assert_eq!(
+        said(chat::MODE_DUEL, Work::Answer),
+        (vec!["duel_state".into(), "duel_act".into(), "ask_user".into()], "Moved.".into())
+    );
+    assert_eq!(said(chat::MODE_CHAT, Work::Correction).1, "Moved.");
 }

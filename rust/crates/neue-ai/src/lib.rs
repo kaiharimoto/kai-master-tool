@@ -3,6 +3,7 @@
 
 pub mod anthropic;
 pub mod cli;
+pub mod helper;
 pub mod open_ai;
 pub mod private_folders;
 pub mod program;
