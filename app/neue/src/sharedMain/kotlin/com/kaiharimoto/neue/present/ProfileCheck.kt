@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue.present
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -67,6 +69,8 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
     val slide = present.slide
     val visible = p.slides.filterNot { it.hidden }
     val cards = remember(p) { p.pictureCards() }
+    val custom = remember(p) { cards.filter { (p.deck?.arts?.get(it) ?: 0) < 0 } }
+    var inspect by remember(p.id) { mutableStateOf(false) }
     LaunchedEffect(p, h.decksReload, h.ai.bookVersion, h.sync.last, present.progress) {
         findings = null
         try {
@@ -207,6 +211,22 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Words("$attached of ${cards.size} card pictures attached", Modifier.weight(1f))
                             if (attached < cards.size) Action("Attach pictures", { service.repair(p) })
+                        }
+                    }
+                    if (custom.isNotEmpty()) {
+                        Action(if (inspect) "Hide custom pictures" else "Review custom pictures", { inspect = !inspect }, Modifier.flushStart())
+                        if (inspect) {
+                            Words("Use a default picture throughout this presentation. The Builder keeps your artwork.", quiet = true)
+                            for (id in custom) {
+                                val title = h.builder.index.byId(com.kaiharimoto.mastertool.core.model.CardId(id))?.name ?: id.toString()
+                                val image = present.bitmap(p.cardMedia[id])
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    if (image != null) Image(image, title, Modifier.size(70.dp, 102.dp))
+                                    Words(title, Modifier.weight(1f))
+                                    Action("Use default", { service.usePrint(p, id) }, caption = "Change $title in these slides only")
+                                }
+                            }
                         }
                     }
                     if (p.deck?.deckId != null && source == null && findings != null) {

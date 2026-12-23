@@ -288,8 +288,7 @@ object EditorialSlides {
             val ids = deck.section(page.zone)
             require(ids.isNotEmpty() && ids.size <= 100) { "Pick a nonempty pile with up to 100 cards." }
             header()
-            val fitted = page.zone == DeckSnapshot.SECTION_MAIN && deck.fitted.sorted() == ids.sorted()
-            val ordered = if (fitted) deck.fitted else ids
+            val ordered = GuideProfile.readingOrder(deck, page.zone)
             val (columns, w) = (1..min(16, ids.size)).map { cols ->
                 val rows = (ids.size + cols - 1) / cols
                 cols to min(1228f / cols, 724f / rows * 0.684f)
