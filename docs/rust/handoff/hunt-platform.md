@@ -1,7 +1,7 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
 - **Done**: read `neue-store`, `neue-profile`, `neue-host`, `neue-net`, `neue-app`, `neue-android` and its Java. Rows B500 to
-  B527 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
+  B530 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
   `neue-store/src/backup.rs`, `neue-pages/src/faces.rs`, `neue-net`), but for what is Android's alone.
 - **Tried in the window** (Xvfb, a folder of its own): a second start leaves and says why; the companion's match is kept; a
   folder that cannot be written says so; 25 photos worn by cards.
@@ -14,6 +14,10 @@
 - **Not run**: what is Android's alone. It is checked with clippy for `x86_64-linux-android` (NDK 27.3, `cargo ndk`).
 - **Shootout and Prep on a finger's screens**: both read beside Kotlin and pressed on phones of 360 and 411 dp, lying down, and a tablet both
   ways up; random hands with turning, Back and odd words, the log and Prep on the disk compared as they went.
+- **Settings, Decks, Format and Siding on a finger's screens**: every control measured, scrolled to, on phones of 360 and 411 dp, one lying
+  down, and a tablet both ways up, with ordinary letters and Android's largest (twice as big). Settings' every topic and Decks hold;
+  Format (B81, B528) and Siding (B525, B529, B530) do not. Their dialogs are still to be done.
+- **In both apps on this branch**: B523 (a commit of its own), B156's comment, and B525 to B527 in one commit, since they share files.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool

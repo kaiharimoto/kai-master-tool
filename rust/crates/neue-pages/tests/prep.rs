@@ -926,6 +926,23 @@ fn on_a_phone_the_board_runs_down_the_page() {
     assert!(going("due now")[1] > going("Marsh Choir, going first")[1] + 20.0, "under its name");
 }
 
+#[test]
+fn on_an_upright_tablet_every_card_of_the_side_deck_can_be_pressed() {
+    let mut window = Window::over(Form::Tablet, (1600, 2560), 2.0, PageId::Builder);
+    demo::prep(&mut window.hands.app);
+    window.hands.app.with(|p: &mut Prep, _| p.tab = Tab::Drills);
+    window.go(PageId::Prep);
+    window.hands.app.scrolls.insert("scroll:prep".to_string(), 100_000.0);
+    window.hands.lay_out();
+    let side: Vec<f32> = (0..15)
+        .filter_map(|i| window.hands.page.press_at(&format!("siding:card:side:{i}")))
+        .map(|at| (at[2] - at[0]) / 2.0)
+        .collect();
+    let main = window.hands.page.press_at("siding:card:main:0").expect("a card");
+    let main = (main[2] - main[0]) / 2.0;
+    assert!(!side.is_empty() && side.iter().all(|w| (w - main).abs() < 1.0), "{main}: {side:?}");
+}
+
 /// A replay kept, and what a review of it said.
 fn reviewed(window: &Window) {
     let root = window.hands.app.folder.clone().expect("a folder");

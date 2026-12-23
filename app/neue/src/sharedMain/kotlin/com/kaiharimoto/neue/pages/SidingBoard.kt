@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -152,41 +153,51 @@ internal fun SidingBoard(
     val tabHeight = with(LocalDensity.current) { maxOf(15.dp, tabStyle.lineHeight.toDp()) }
     if (fit) {
         BoxWithConstraints(modifier.fillMaxSize()) {
-            // The pane the Main Deck has, from the plain board's fit: what a Fitted layout is solved for.
-            val plainFit = BoardFit.fit(
-                maxWidth.value, maxHeight.value, deck.main.size, if (extraShown) deck.extra.size else 0, deck.side.size,
-                gap = gap.value, sectionGap = SECTION_GAP.value, header = HEADER.value, ratio = CARD_RATIO, maxCard = MAX_CARD,
-            )
-            val paneWidth = maxWidth.value - SECTION_GAP.value - plainFit.sideColumns * (plainFit.card + gap.value)
-            val pane = paneWidth.coerceAtLeast(1f) to (maxHeight.value - HEADER.value).coerceAtLeast(1f)
-            val layout = rememberMainLayout(deck.main, groups, grouping?.arrangement, pane, pieceGap)
-            val tab = if (groups != null && layout.pieces > 1) tabHeight else 0.dp
-            val f = BoardFit.fit(
-                maxWidth.value, maxHeight.value, layout.columns, layout.rowCount, if (extraShown) deck.extra.size else 0, deck.side.size,
-                gap = gap.value, sectionGap = SECTION_GAP.value, header = HEADER.value, ratio = CARD_RATIO, maxCard = MAX_CARD,
-                spanX = layout.spanX, spanY = layout.spanY, pieceGap = pieceGap.value, tab = tab.value,
-            )
-            val card = f.card.dp
-            Row(horizontalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
-                Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
-                    Column {
-                        Header("Main Deck", "$press to side out, $when_", deck.main.size, Modifier.height(HEADER), controls)
-                        MainGrid(deck.main, layout, groups, card, gap, pieceGap, tab, outs, state)
-                    }
-                    if (extraShown) {
-                        Column {
-                            Header("Extra Deck", "$press to side out", deck.extra.size, Modifier.height(HEADER))
-                            Section(deck.extra, layout.columns, card, gap, outs, groups, state)
+            // An upright tablet's heading has no room for the switches, which wrapped out of its one line: they stand over the board.
+            val narrow = maxWidth < 600.dp
+            Column(Modifier.fillMaxSize()) {
+                if (narrow) controls()
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    // The pane the Main Deck has, from the plain board's fit: what a Fitted layout is solved for.
+                    val plainFit = BoardFit.fit(
+                        maxWidth.value, maxHeight.value, deck.main.size, if (extraShown) deck.extra.size else 0, deck.side.size,
+                        gap = gap.value, sectionGap = SECTION_GAP.value, header = HEADER.value, ratio = CARD_RATIO, maxCard = MAX_CARD,
+                    )
+                    val paneWidth = maxWidth.value - SECTION_GAP.value - plainFit.sideColumns * (plainFit.card + gap.value)
+                    val pane = paneWidth.coerceAtLeast(1f) to (maxHeight.value - HEADER.value).coerceAtLeast(1f)
+                    val layout = rememberMainLayout(deck.main, groups, grouping?.arrangement, pane, pieceGap)
+                    val tab = if (groups != null && layout.pieces > 1) tabHeight else 0.dp
+                    val f = BoardFit.fit(
+                        maxWidth.value, maxHeight.value, layout.columns, layout.rowCount, if (extraShown) deck.extra.size else 0, deck.side.size,
+                        gap = gap.value, sectionGap = SECTION_GAP.value, header = HEADER.value, ratio = CARD_RATIO, maxCard = MAX_CARD,
+                        spanX = layout.spanX, spanY = layout.spanY, pieceGap = pieceGap.value, tab = tab.value,
+                    )
+                    val card = f.card.dp
+                    // A heading takes what the Side Deck beside it leaves, or on an upright tablet it pushes the Side Deck out.
+                    val sideWide = (card + gap) * f.sideColumns - gap
+                    val heading = Modifier.widthIn(max = (maxWidth - SECTION_GAP - sideWide).coerceAtLeast(0.dp)).height(HEADER)
+                    Row(horizontalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
+                            Column {
+                                Header("Main Deck", "$press to side out, $when_", deck.main.size, heading, controls.takeIf { !narrow })
+                                MainGrid(deck.main, layout, groups, card, gap, pieceGap, tab, outs, state)
+                            }
+                            if (extraShown) {
+                                Column {
+                                    Header("Extra Deck", "$press to side out", deck.extra.size, heading)
+                                    Section(deck.extra, layout.columns, card, gap, outs, groups, state)
+                                }
+                            }
                         }
-                    }
-                }
-                Column {
-                    Header("Side Deck", "$press to bring in", deck.side.size, Modifier.height(HEADER))
-                    if (deck.side.isEmpty()) {
-                        Words("Empty", quiet = true)
-                    } else {
-                        // Column by column, top to bottom, so the side reads down beside the main deck.
-                        SideColumns(deck.side, f.rows, card, gap, ins, groups, state)
+                        Column {
+                            Header("Side Deck", "$press to bring in", deck.side.size, Modifier.height(HEADER))
+                            if (deck.side.isEmpty()) {
+                                Words("Empty", quiet = true)
+                            } else {
+                                // Column by column, top to bottom, so the side reads down beside the main deck.
+                                SideColumns(deck.side, f.rows, card, gap, ins, groups, state)
+                            }
+                        }
                     }
                 }
             }

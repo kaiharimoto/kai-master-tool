@@ -912,6 +912,33 @@ fn a_guide_or_its_proofs_that_cannot_be_read_are_not_written_over() {
 
 // ---- card against card -----------------------------------------------------------------------------------------------
 
+/// Where everything that says `words` is.
+fn said_with(window: &Window, words: &str) -> Vec<[f32; 4]> {
+    window.hands.page.readings().into_iter().filter(|r| r.value.contains(words)).map(|r| r.exact).collect()
+}
+
+#[test]
+fn a_phone_says_the_whole_of_what_two_cards_do() {
+    let window = Window::over(Form::Phone { tall: true }, (1080, 9000), 3.0, PageId::Builder);
+    let mut window = on(window, None);
+    let mine = *s(&window).side_cards().first().expect("a side card");
+    window.hands.app.with(|s: &mut Shootouts, app| {
+        s.view = View::Versus;
+        let own = app.builder.deck.main.first().expect("a card").0;
+        (s.versus.card, s.versus.substitute) = (Some(own), Some(mine));
+    });
+    window.settled();
+    key(&mut window, "enter");
+    assert!(s(&window).compares());
+    for i in 0..8 {
+        key(&mut window, ANSWERS[i % 5]);
+    }
+    key(&mut window, "escape");
+    assert_eq!(s(&window).versus.phase, Phase::Results);
+    let wide: Vec<f32> = said_with(&window, " of the report's").iter().map(|at| (at[2] - at[0]) / 3.0).collect();
+    assert!(!wide.is_empty() && wide.iter().all(|w| *w > 250.0), "{wide:?} in 360");
+}
+
 #[test]
 fn two_cards_are_weighed_in_a_log_of_their_own() {
     let mut window = desk(None);
@@ -2207,6 +2234,40 @@ fn a_tablet_says_what_its_keys_would_do_and_no_key() {
     says(&window, "draw for you");
     says(&window, "the card that decided it");
     never(&window, "Shift D");
+}
+
+#[test]
+fn a_tablet_is_told_to_hold_a_card_and_to_tap_one() {
+    let mut window = on(Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder), Some(1));
+    run(&mut window, DeskAction::ShootoutStart);
+    says(&window, "Hold a card to read it.");
+    says(&window, "Tap the card that decided it");
+    never(&window, "Hover");
+    never(&window, "Click");
+}
+
+/// What of the head is narrower or shorter than its words need, on a window `wide` dp across.
+fn squeezed(wide: i32, view: View) -> Vec<String> {
+    let window = Window::over(Form::Tablet, (wide * 2, 2560), 2.0, PageId::Builder);
+    let window = judged(window, Some(1), &Ask::of(40, view));
+    let mut out = Vec::new();
+    for (name, least) in [("deck", 160.0), ("opponent", 160.0), ("results", 44.0), ("trust", 32.0), ("leave", 60.0)] {
+        for (press, at) in window.hands.page.presses() {
+            let head = press.name == format!("shootout:{name}");
+            if head && ((at[2] - at[0]) / 2.0 < least || at[2] > (wide * 2) as f32) {
+                out.push(format!("{wide} {view:?} {name} {:.0}", (at[2] - at[0]) / 2.0));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_head_has_room_at_every_width_of_a_tablet() {
+    let widths = [600, 800, 950, 1000, 1050, 1100, 1200, 1400];
+    let out: Vec<_> =
+        widths.iter().flat_map(|w| [View::Results, View::Versus].map(|v| squeezed(*w, v))).flatten().collect();
+    assert!(out.is_empty(), "{out:#?}");
 }
 
 #[test]

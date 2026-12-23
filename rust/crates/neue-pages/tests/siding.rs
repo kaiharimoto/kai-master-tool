@@ -64,6 +64,22 @@ fn card(window: &Window, section: &str, at: usize) -> CardId {
 }
 
 #[test]
+fn an_upright_tablet_shows_the_whole_of_every_card_of_the_side_deck() {
+    let window = over(Form::Tablet, (1600, 2560), 2.0, 1);
+    let wide = |section: &str, i: usize| {
+        let at = window.hands.page.press_at(&format!("siding:card:{section}:{i}"))?;
+        Some(at[2] - at[0])
+    };
+    let side: Vec<f32> = (0..15).map_while(|i| wide("side", i)).collect();
+    let main = wide("main", 0).expect("a card");
+    assert!(!side.is_empty() && side.iter().all(|w| (w - main).abs() < 1.5), "{main}: {side:?}");
+    for name in ["groups", "arranged:0", "arranged:1", "arranged:2", "extra"] {
+        let at = window.hands.page.press_at(&format!("siding:{name}")).expect(name);
+        assert!(at[3] - at[1] > 40.0 && at[2] < 1_600.0, "{name} at {at:?}");
+    }
+}
+
+#[test]
 fn a_deck_never_saved_is_asked_to_be_saved_and_then_sided() {
     let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
     window.go(PageId::Siding);
