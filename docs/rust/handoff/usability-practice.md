@@ -11,8 +11,8 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. No
   newcomer has followed either yet. They go out with the rewrite, not before: 1.3.0 does not work this way.
 - **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
-- **Next:** a newcomer following each guide; the take-back asked for only when it can be given, and Join that says when a code
-  is old (both small, in `pages/duel/net.rs` and `online.rs`); improvement pair B's shared opponent, when it is built. A match
+- **Next:** a newcomer following each guide; Join that says when a code is old (small, in
+  `pages/duel/net.rs` and `online.rs`); improvement pair B's shared opponent, when it is built. A match
   between two devices is agreed with the lead as a slice of its own, after the rewrite.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
   Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.

@@ -324,6 +324,11 @@ fn a_move_is_taken_back_only_when_the_other_player_gives_it_back() {
     both(&mut host, &mut guest, "the guest's", |_, guest| {
         assert!(guest.duels(|d, app| d.act(app, &[DuelAction::Move(put)], Some(1))));
     });
+    assert_eq!(host.window.why_not("duel:bar:undo").as_deref(), Some("The last move is not yours"));
+    assert_eq!(guest.window.why_not("duel:bar:undo"), None);
+    host.key("ctrl z");
+    assert_eq!(host.note(), "The last move is not yours", "nor by the key");
+    assert!(!guest.window.has("duel:net:allow"));
     guest.click("duel:bar:undo");
     until(&mut [&mut host, &mut guest], "the asking", |two| two[0].window.has("duel:net:refuse"));
     host.click("duel:net:refuse");

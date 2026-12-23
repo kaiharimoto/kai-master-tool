@@ -646,8 +646,24 @@ impl Duels {
 
     // ---- either side
 
+    /// Whether the last move at a table for two devices is this player's, and so theirs to ask back.
+    pub(super) fn last_move_is_mine(&self) -> bool {
+        match self.net.role {
+            Some(Role::Host) => {
+                let last = self.game.as_ref().and_then(|g| g.entries.get(g.cursor.checked_sub(1)?));
+                last.is_some_and(|last| last.seat == Some(0))
+            }
+            Some(Role::Guest) => self.net.lines.last().is_some_and(|last| last.seat == Some(1)),
+            None => false,
+        }
+    }
+
     /// `askTakeBack()`: the other player asked to let this one take back its last move.
     pub(super) fn ask_to_take_back(&mut self, app: &App) {
+        if self.networked() && !self.last_move_is_mine() {
+            self.problem = Some("The last move is not yours".into());
+            return;
+        }
         match self.net.role {
             Some(Role::Guest) => self.net.say(&Wire::TakeBack(TakeBack { ask: true, yes: false })),
             Some(Role::Host) => {

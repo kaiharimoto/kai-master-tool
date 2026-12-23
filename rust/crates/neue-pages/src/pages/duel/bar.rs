@@ -92,7 +92,11 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
         }
         row.push(Node::space().with(Modifier::Width(kit.px(16.0))));
         if duels.networked() {
-            row.push(action(kit, "Ask to take back", ActionStyle::default(), Press::new(UNDO)));
+            // Asked only for what can be given: the other player is not bothered for a move that is their own.
+            let mine = duels.last_move_is_mine();
+            let style = ActionStyle { disabled: !mine, ..ActionStyle::default() };
+            let press = Press::new(UNDO).unless(!mine, Some("The last move is not yours"));
+            row.push(action(kit, "Ask to take back", style, press));
         } else {
             row.extend(undo_redo(kit, duels));
         }

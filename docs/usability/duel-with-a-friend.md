@@ -53,8 +53,8 @@ So the way in holds up. What comes after it does not. New from this walk:
 - **The friend types the old code again, presses Join, and nothing happens.** The window closes as if it had worked.
 - The friend is told to "Join again with the same code", but a table opened again has a new one.
 - **A take-back is asked for before it is known to be possible.** The other player is asked, says yes, and only then the app says "The
-  last move is not theirs to take back". The one who asked is told nothing. The word should be quiet until the last move is theirs,
-  and the question should name the move.
+  last move is not theirs to take back". The one who asked is told nothing. **Mended in Rust, with a test**: the word is quiet, with
+  its reason, until the last move is yours. The question should also name the move.
 - After a mid-game leave the friend's table still says Online, with the other's turn running.
 - Clicking your own Deck, as one does to draw, lays it open. A click there in the Draw Phase should draw.
 - Concede stands beside Leave the table, and neither asks first.
