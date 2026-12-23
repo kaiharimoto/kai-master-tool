@@ -88,11 +88,13 @@ class KeptBeforeAnotherTest {
     fun aNewDeckAndAnImportKeepItUnderItsOwnNameAndId() {
         val fresh = changed(auto = true)
         fresh.builder.newDeck()
-        until { main(fresh, a) == 1 }
+        until { fresh.builder.deckId == null }
+        assertEquals(1, main(fresh, a))
         assertEquals("First", stored(fresh, a)!!.entry.name)
         val import = changed(auto = true)
         import.builder.adoptDeck(cards(REED, REED), "Imported")
-        until { main(import, a) == 1 }
+        until { import.builder.deckId == null }
+        assertEquals(1, main(import, a))
         assertEquals("First", stored(import, a)!!.entry.name)
         assertEquals("Imported", import.builder.deckName)
         assertNull(import.builder.deckId)
