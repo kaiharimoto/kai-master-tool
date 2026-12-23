@@ -4,7 +4,6 @@
 //!
 //! Parity lane: `present-report`.
 
-use crate::ai::take;
 use crate::ai::text::chat_chart;
 use crate::kotlin;
 use crate::layout::{at_least, float, float_to_int};
@@ -25,11 +24,6 @@ pub const SMALLEST: f32 = 26.0;
 /// `CONTRAST`: WCAG's for large text.
 pub const CONTRAST: f64 = 3.0;
 
-/// The first `n` units of a text, and an ellipsis when there are more.
-fn cut(text: &str, n: usize) -> String {
-    format!("{}{}", take(text, n), if kotlin::length(text) > n { "\u{2026}" } else { "" })
-}
-
 fn lower(text: &str) -> String {
     kotlin::lowercase(text)
 }
@@ -37,6 +31,12 @@ fn lower(text: &str) -> String {
 /// `outline(p, name)`: every slide, what is on it with its id and box, its builds and its notes. `name` is a card's.
 #[must_use]
 pub fn outline(p: &Presentation, name: &dyn Fn(i32) -> Option<String>) -> String {
+    outline_of(p, name, 1, size(p.slides.len()))
+}
+
+/// `outline(p, name, start, count)`: `count` slides from the `start`th, each whole, and where to go on from.
+#[must_use]
+pub fn outline_of(p: &Presentation, name: &dyn Fn(i32) -> Option<String>, start: i32, count: i32) -> String {
     let card = |id: i32| name(id).unwrap_or_else(|| format!("#{id}"));
     let mut out = format!(
         "\u{201c}{}\u{201d} (id {}) \u{2014} {}, theme {}, {} slides\n",
@@ -70,7 +70,13 @@ pub fn outline(p: &Presentation, name: &dyn Fn(i32) -> Option<String>) -> String
     }
     let show = CompiledShow::new(p.clone());
     out.push_str("Canvas 1920 \u{d7} 1080; STAGE boxes are fractions of the room the camera leaves.\n");
-    for (i, s) in (0..).zip(&p.slides) {
+    let all = size(p.slides.len());
+    let first = (start.max(1) - 1).min(all);
+    let end = first + count.clamp(0, all - first);
+    if first > 0 || end < all {
+        out.push_str(&format!("Slides {}\u{2013}{end} of {all}\n", first + 1));
+    }
+    for (i, s) in (0..).zip(&p.slides).filter(|(i, _)| (first..end).contains(i)) {
         out.push_str(&format!("\n{}. [{}] {}", i + 1, s.id, not_blank(&s.title).unwrap_or("(untitled)")));
         if s.hidden {
             out.push_str(" (skipped)");
@@ -86,6 +92,16 @@ pub fn outline(p: &Presentation, name: &dyn Fn(i32) -> Option<String>) -> String
             out.push_str(&format!(" \u{b7} camera {}", lower(&s.camera)));
         }
         out.push('\n');
+        if let Some(source) = &s.source {
+            let (chapters, copies) = (source.chapters.join(", "), source.copies);
+            let line = format!("   Source: {} {chapters} {} {}", source.kind, source.topic, source.credit);
+            out.push_str(&format!("{}\n", kotlin::trim_end(&line)));
+            if let Some(focus) = source.focus {
+                let copies = copies.map_or("null".to_string(), |n| n.to_string());
+                let card = name(focus).unwrap_or_else(|| focus.to_string());
+                out.push_str(&format!("   Copies in {}: {copies} \u{d7} {card}\n", source.zone));
+            }
+        }
         if let Some(f) = &s.deck {
             let what = if f.all {
                 "the whole deck".to_string()
@@ -103,8 +119,11 @@ pub fn outline(p: &Presentation, name: &dyn Fn(i32) -> Option<String>) -> String
             out.push_str(&element_line(e, &geometry::of(e, &stage), &card));
         }
         if !kotlin::is_blank(&s.notes) {
-            out.push_str(&format!("   Notes: {}\n", cut(&s.notes, 160)));
+            out.push_str(&format!("   Notes: {}\n", s.notes));
         }
+    }
+    if end < all {
+        out.push_str(&format!("Continue with start={}.\n", end + 1));
     }
     out
 }
@@ -124,7 +143,7 @@ fn element_line(e: &Element, b: &Box, card: &dyn Fn(i32) -> String) -> String {
     let words = e.plain_text().replace('\n', " ");
     let words = kotlin::trim(&words);
     if !words.is_empty() {
-        out.push_str(&format!(": \u{201c}{}\u{201d}", cut(words, 80)));
+        out.push_str(&format!(": \u{201c}{words}\u{201d}"));
     }
     if !e.cards.is_empty() {
         out.push_str(&format!(" cards {}", e.cards.iter().map(|id| card(*id)).collect::<Vec<_>>().join(", ")));
@@ -152,19 +171,23 @@ fn role_size(role: &str) -> f32 {
     }
 }
 
-/// How many words a text has: what stands between the regex's white space, unless it is the JVM's alone.
-fn word_count(text: &str) -> i32 {
+/// How many words a text has: what stands between the regex's white space with a letter or a digit in it.
+pub(crate) fn word_count(text: &str) -> i32 {
     let space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r');
-    size(text.split(space).filter(|w| !kotlin::is_blank(w)).count())
+    size(text.split(space).filter(|w| w.encode_utf16().any(kotlin::is_letter_or_digit)).count())
 }
 
 /// `check(p, i)`: what is wrong with a slide, a line each; nothing when it reads well.
 #[must_use]
 pub fn check(p: &Presentation, i: i32) -> Vec<String> {
+    check_with(p, i, &CompiledShow::new(p.clone()), false)
+}
+
+/// `check(p, i, show, measuredText)`: over a show already made, and past what measuring the words has settled.
+pub(crate) fn check_with(p: &Presentation, i: i32, show: &CompiledShow, measured_text: bool) -> Vec<String> {
     let Some(s) = p.slides.get(crate::present::at(i)) else {
         return vec![format!("No slide {}.", i.wrapping_add(1))];
     };
-    let show = CompiledShow::new(p.clone());
     let theme = themes::of_presentation(p);
     let (zone, stage) = (show.zone(i), show.stage(i));
     let bg = s.background.as_ref().map_or("@bg", |f| f.color.as_str());
@@ -188,7 +211,7 @@ pub fn check(p: &Presentation, i: i32) -> Vec<String> {
             words += word_count(&e.plain_text());
             let look = role_size(&e.role);
             let sizes: Vec<f32> = e.paras.iter().flat_map(|p| &p.runs).map(|r| r.style.size.unwrap_or(look)).collect();
-            if sizes.iter().any(|s| *s < SMALLEST) {
+            if !measured_text && sizes.iter().any(|s| *s < SMALLEST) {
                 let smallest = kotlin::float_to_string(SMALLEST);
                 out.push(format!("{id}'s words are set smaller than {smallest}; they will not read on a phone."));
             }
@@ -200,7 +223,7 @@ pub fn check(p: &Presentation, i: i32) -> Vec<String> {
             };
             let lines = e.paras.iter().map(lines).fold(0, i32::wrapping_add);
             let fits = float_to_int(b.h / (largest * 1.25)).max(1);
-            if float(lines) > float(fits) * 1.6 {
+            if !measured_text && float(lines) > float(fits) * 1.6 {
                 out.push(format!(
                     "{id} holds about {lines} lines in a box for {fits}; its words will shrink a lot. Fewer words, or \
                      a bigger box."
@@ -244,6 +267,7 @@ pub fn check(p: &Presentation, i: i32) -> Vec<String> {
             }
         }
     }
+    out.extend(show.cues(i).warning());
     let clicks = builds::compile(s).count() - 1;
     if clicks > 5 {
         out.push(format!("{clicks} clicks on one slide; three or fewer keep it moving."));

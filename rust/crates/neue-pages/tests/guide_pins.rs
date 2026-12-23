@@ -13,6 +13,8 @@
 //!   of its own (`GuideHome.safeCss`). The artwork and its styling stay the guide's own (`GuideHome.css`, its pack).
 //! - **The ready signal.** Only the illustration's sandbox gets `guideArtworkReady`. The page accepts the message only
 //!   from that frame, sets a fixed marker, reads no data, and stops listening after the first.
+//! - **Words found in the guide.** The search reads a section block by block, a table's cells apart (`36% · Keep`),
+//!   and shows a hit with whole words round it, no character cut in half (pull request 24, `navigation.js`).
 //! - **The sandboxes.** The artwork runs in an opaque-origin frame with `allow-scripts` alone and no referrer, under its
 //!   own policy, and the page's policy allows no network.
 
@@ -20,6 +22,7 @@ use std::fs;
 use std::path::PathBuf;
 
 const HOME: &str = "app/neue/src/commonMain/composeResources/files/guide/home.html";
+const NAVIGATION: &str = "app/neue/src/commonMain/composeResources/files/guide/navigation.js";
 const COMPONENT: &str = "app/neue/src/commonMain/composeResources/files/guide/component.js";
 
 /// A Kotlin file, and the lines of it the Rust guide must carry.
@@ -46,6 +49,19 @@ const PINS: &[(&str, &[&str])] = &[
             r#"'<meta http-equiv="Content-Security-Policy" content="frame-src \'none\'; object-src \'none\'; form-action \'none\'; base-uri \'none\'">' +"#,
             r#"layer.setAttribute("sandbox","allow-scripts");"#,
             r#"layer.referrerPolicy = "no-referrer";"#,
+        ],
+    ),
+    (
+        NAVIGATION,
+        &[
+            r"const blocks = /^(?:address|article|aside|br|dd|div|dl|dt|figcaption|figure|h[1-6]|li|ol|p|section|summary|table|td|text|th|tr|ul)$/;",
+            "if (node.nodeType !== 1 || /^(?:script|style|template)$/.test(node.localName)) return;",
+            "if (/^(td|th)$/.test(node.localName) && node.previousElementSibling) chunks.push(' \u{b7} ');",
+            "let start = Math.max(0, at - 20), end = Math.min(text.length, at + length + 48);",
+            r"if (/[\uDC00-\uDFFF]/.test(text.charAt(start))) start--;",
+            r"if (/[\uDC00-\uDFFF]/.test(text.charAt(end))) end++;",
+            "const text = searchableText(section);",
+            "snippet.textContent = excerpt(text, at, word.length);",
         ],
     ),
     (

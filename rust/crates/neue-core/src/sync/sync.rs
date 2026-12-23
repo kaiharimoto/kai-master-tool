@@ -403,6 +403,10 @@ pub struct SyncReport {
     pub recoveries: Vec<String>,
     /// The other devices that hold the agreed book, marks and suggestions, by the book's path.
     pub guide_peers: Vec<(String, Vec<String>)>,
+    /// The other devices, by id, that hold each file of a presentation as agreed, by the file's path.
+    pub presentation_peers: Vec<(String, Vec<String>)>,
+    /// Every other device's name, by its id.
+    pub peer_names: Vec<(String, String)>,
 }
 
 impl SyncReport {

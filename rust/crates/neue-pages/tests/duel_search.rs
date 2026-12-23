@@ -1,0 +1,353 @@
+//! The app's own search in Ai's seat at the person's table: it plays the seat's turns by itself or when asked, each move made
+//! as the table makes any other and stamped as the search's, and it stops when it is told to.
+
+mod common;
+
+use std::rc::Rc;
+
+use common::bench::{self, until};
+use common::table::{Table, zone};
+use neue_core::board::board_card::DuelPhase;
+use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::effects::fx_engine::{self, First, FxMove, FxPlay};
+use neue_core::duel::effects::fx_state::FxTable;
+use neue_core::duel::effects::{fx_fold, fx_ref};
+use neue_core::duel::log::{DuelCodec, DuelGame};
+use neue_core::duel::provenance::Provenance;
+use neue_core::duel::state::ZoneKind;
+use neue_pages::shell::PageId;
+
+/// The ladder's cards dealt, the search at the far seat, quick and at once.
+fn seated(seed: i64) -> Table {
+    let mut t = bench::desk(seed);
+    settled(&mut t, true);
+    t
+}
+
+fn settled(t: &mut Table, plays: bool) {
+    t.window.hands.app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.duel.ai_player = "search".into();
+        s.duel.ai_plays = plays;
+        s.duel.ai_seat = 1;
+        s.duel.ai_strength = "fast".into();
+        s.duel.ai_pace = 0;
+    });
+}
+
+/// A pause before each of its moves, so that it is still at its turn when a test looks: at once, a busy machine may see
+/// the whole turn made between two looks.
+fn slowly(t: &mut Table) {
+    t.window.hands.app.update_settings(|s| s.duel.ai_pace = 300);
+}
+
+fn end(t: &mut Table) {
+    t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
+}
+
+/// Its turn played out, the person passing on each of its links.
+fn played_out(t: &mut Table, turn: i32) {
+    for _ in 0..40 {
+        until(t, "a pass to give, or its turn's end", idle);
+        if t.state().turn == turn {
+            return;
+        }
+        assert!(!t.state().chain.is_empty(), "it rests only where the person has something to say");
+        t.duels(|d, app| assert!(d.pass(app)));
+    }
+    panic!("its turn has no end");
+}
+
+/// Who made each move of the log, and on which seat, from an entry on.
+fn made(t: &Table, from: usize) -> Vec<(Option<i32>, Provenance)> {
+    let game = t.duel().game.as_ref().expect("a duel");
+    // The deal is nobody's.
+    let whose = game.entries[from..].iter().filter_map(|e| Some((e.seat, e.by.clone()?)));
+    whose.collect()
+}
+
+fn idle(t: &Table) -> bool {
+    !t.duel().search.thinking && !t.duel().search.busy()
+}
+
+#[test]
+fn it_plays_its_turn_and_hands_it_back() {
+    let mut t = seated(7);
+    assert!(idle(&t), "nothing waits on it in the person's turn");
+    // Counted before the turn is handed over, for the search may have made its moves by the time that is done.
+    let from = t.entries();
+    end(&mut t);
+    until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+    assert_eq!(t.state().active, 0);
+    let moves = made(&t, from);
+    let its: Vec<_> = moves.iter().filter(|(_, by)| by.by == Provenance::AI).collect();
+    assert!(its.len() > 2, "it does more than end the turn: {moves:?}");
+    for (seat, by) in &its {
+        assert_eq!(*seat, Some(1));
+        assert_eq!(
+            (by.engine.as_deref(), by.ai_seat, by.ai_knows.as_deref()),
+            (Some("search-v0"), Some(1), Some("self"))
+        );
+    }
+    // The person's own draw is the table's, though the search ended the turn before it.
+    let (seat, last) = moves.last().expect("a move");
+    assert_eq!((*seat, last.by.as_str(), last.engine.as_deref()), (Some(0), Provenance::TABLE, None));
+    let tagged = t.duel().game.as_ref().expect("a duel").entries[from..].iter().filter(|e| e.fx.is_some()).count();
+    assert!(tagged > 0, "the engine's own moves carry its tags");
+    // It rests until the table moves.
+    t.pass(4_000);
+    let hands = &t.window.hands;
+    assert_eq!(hands.shell.wakes(&hands.app, hands.clock), None);
+    assert_eq!(t.state().turn, 3);
+    // Each of its moves is one the person takes back as any other.
+    let was = t.duel().game.as_ref().expect("a duel").cursor;
+    t.duels(|d, app| d.undo(app));
+    assert!(t.duel().game.as_ref().expect("a duel").cursor < was);
+}
+
+#[test]
+fn it_plays_a_turn_when_it_is_asked_to_and_no_other() {
+    let mut t = bench::desk(7);
+    settled(&mut t, false);
+    end(&mut t);
+    t.pass(1_000);
+    assert!(idle(&t) && t.state().turn == 2, "its turns are not taken by itself");
+    t.click("duel:bar:table");
+    t.choose("Ai and combos\u{2026}");
+    for words in ["Ai at the table", "Player", "Search", "Takes its seat's turns by itself", "Turns", "Combos"] {
+        assert!(t.window.says(words), "{words}: {:?}", t.window.said());
+    }
+    assert!(t.window.mentions("12,000 engine moves over") || t.window.mentions(" engine moves over "));
+    t.click("duel:ai:turn");
+    assert!(!t.window.hands.app.dialog_open());
+    until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+    end(&mut t);
+    t.pass(1_000);
+    assert_eq!((t.state().turn, t.state().active), (4, 1), "the next waits to be asked");
+    assert!(idle(&t));
+}
+
+#[test]
+fn the_dialog_sets_how_it_plays() {
+    let mut t = bench::desk(7);
+    t.click("duel:bar:table");
+    t.choose("Ai and combos\u{2026}");
+    assert!(t.window.mentions("is not in this version yet"), "Ai itself comes later");
+    t.click("duel:ai:turn");
+    assert!(t.note().contains("Ai at the table"), "{}", t.note());
+    assert!(idle(&t));
+    t.click("duel:bar:table");
+    t.choose("Ai and combos\u{2026}");
+    for press in ["seat:0", "player:1", "knows:2", "strength:2", "pace:3", "itself", "draws"] {
+        t.click(&format!("duel:ai:{press}"));
+    }
+    let duel = &t.window.hands.app.settings().duel;
+    assert_eq!((duel.ai_seat, duel.ai_player.as_str(), duel.ai_knowledge.as_str()), (0, "search", "full"));
+    assert_eq!((duel.ai_strength.as_str(), duel.ai_pace, duel.ai_plays, duel.auto_draw), ("max", 900, true, false));
+    // With Ai off there is no trace of any of it.
+    t.key("escape");
+    t.window.hands.app.update_settings(|s| s.ai.enabled = false);
+    t.click("duel:bar:table");
+    assert!(!t.window.menu().iter().any(|row| row.starts_with("Ai")), "{:?}", t.window.menu());
+    t.key("escape");
+    t.pass(500);
+    assert!(idle(&t), "nor does it play");
+}
+
+#[test]
+fn a_link_of_its_own_waits_for_the_persons_pass_and_is_then_resolved() {
+    let mut t = seated(5);
+    end(&mut t);
+    until(&mut t, "its link", |t| !t.state().chain.is_empty() && idle(t));
+    assert_eq!(t.state().chain[0].seat, 1);
+    let was = t.log();
+    t.pass(3_000);
+    assert_eq!(t.log(), was, "it waits for as long as the person thinks");
+    let hands = &t.window.hands;
+    assert_eq!(hands.shell.wakes(&hands.app, hands.clock), None, "and asks for no frame");
+    t.duels(|d, app| assert!(d.pass(app)));
+    until(&mut t, "its link resolved", |t| t.state().chain.is_empty() || t.state().chain.len() > 1);
+    played_out(&mut t, 3);
+}
+
+#[test]
+fn a_word_said_while_it_thinks_does_not_stop_its_move() {
+    let mut t = seated(7);
+    slowly(&mut t);
+    end(&mut t);
+    until(&mut t, "its thinking", |t| t.duel().search.thinking);
+    for n in 0..3 {
+        t.duels(|d, app| d.say(app, &format!("Word {n}")));
+    }
+    until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+    let log = t.log();
+    assert!((0..3).all(|n| log.contains(&format!("Word {n}"))) && log.contains("search-v0"));
+}
+
+#[test]
+fn it_stops_when_the_page_is_left_and_goes_on_when_it_is_back() {
+    let mut t = seated(7);
+    slowly(&mut t);
+    end(&mut t);
+    until(&mut t, "its thinking", |t| t.duel().search.thinking);
+    t.window.go(PageId::Decks);
+    assert!(idle(&t));
+    let was = t.log();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    t.window.settled();
+    assert_eq!(t.log(), was, "nothing is played behind the person's back");
+    t.window.go(PageId::Duel);
+    until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+}
+
+#[test]
+fn turned_off_or_another_table_shown_it_makes_nothing_more() {
+    let mut t = seated(7);
+    slowly(&mut t);
+    end(&mut t);
+    until(&mut t, "its thinking", |t| t.duel().search.thinking);
+    t.window.hands.app.update_settings(|s| s.duel.ai_player = "model".into());
+    t.duels(|_, _| ());
+    assert!(idle(&t));
+    let was = t.log();
+    t.pass(1_000);
+    assert_eq!(t.log(), was);
+    // Turned on again it is cued again; and a new duel is not played into by what thought of the last.
+    settled(&mut t, true);
+    slowly(&mut t);
+    until(&mut t, "its thinking", |t| t.duel().search.thinking);
+    let header = common::table::header(&t.window);
+    t.duels(|d, app| d.start(app, &header));
+    let was = t.log();
+    t.pass(1_000);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    t.window.settled();
+    assert_eq!(t.log(), was, "it is the person's turn there");
+}
+
+#[test]
+fn its_seat_is_its_own() {
+    let mut t = seated(7);
+    t.key("tab");
+    assert_eq!(t.bottom(), 0);
+    assert!(t.note().contains("sitting there would show you its hand"), "{}", t.note());
+    assert!(!t.duel().may_roll(&t.window.hands.app, 1, true));
+    t.window.hands.app.update_settings(|s| s.duel.ai_pace = 900);
+    end(&mut t);
+    let app = &t.window.hands.app;
+    assert_eq!(t.duel().solve_refusal(app).as_deref(), Some("It is Ai's turn, and its hand is its own."));
+}
+
+#[test]
+fn it_answers_an_ask_and_a_chain_of_the_persons() {
+    let mut t = seated(7);
+    // An ask of the person's in its own turn: it lets the phase move on.
+    settled(&mut t, false);
+    end(&mut t);
+    t.duels(|d, app| {
+        d.act(
+            app,
+            &[DuelAction::Propose(action::Propose { seat: 0, phase: Some(DuelPhase::Main1), end: false })],
+            Some(0),
+        )
+    });
+    assert!(t.state().proposal.is_some());
+    settled(&mut t, true);
+    t.duels(|_, _| ());
+    until(&mut t, "the answer", |t| t.state().proposal.is_none());
+    until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+    // A link of the person's: it answers, or passes; it does not go on to play a turn that is not its own.
+    let uid = t.hand(0)[0];
+    let link = action::ChainAdd { seat: 0, uid: Some(uid), note: "".into(), targets: Vec::new() };
+    let from = t.entries();
+    t.duels(|d, app| assert!(d.act(app, &[DuelAction::ChainAdd(link)], Some(0))));
+    until(&mut t, "its answer", |t| t.entries() > from + 1 && idle(t));
+    let (seat, by) = made(&t, from)[1].clone();
+    assert_eq!((seat, by.by.as_str()), (Some(1), Provenance::AI));
+    assert_eq!(t.state().active, 0);
+}
+
+#[test]
+fn it_throws_its_own_dice_and_goes_first_when_it_wins() {
+    let mut firsts = Vec::new();
+    for seed in 1..7 {
+        let mut t = bench::desk(seed);
+        settled(&mut t, true);
+        let mut header = t.duel().game.as_ref().expect("a duel").header.clone();
+        (header.id, header.opening_roll) = (format!("rolled{seed}"), true);
+        t.duels(|d, app| d.start(app, &header));
+        assert!(t.state().opening.as_ref().is_some_and(|o| o.waits_on(1)));
+        t.pass(1_000);
+        assert!(t.state().opening.as_ref().is_some_and(|o| o.waits_on(1)), "a moment after it is dealt, not at once");
+        t.pass(500);
+        while t.state().opening.as_ref().is_some_and(|o| o.winner.is_none()) {
+            if t.state().opening.as_ref().is_some_and(|o| o.waits_on(0)) {
+                t.duels(|d, app| assert!(d.throw_dice(app, 0)));
+            }
+            t.pass(1_500);
+        }
+        let winner = t.state().opening.as_ref().and_then(|o| o.winner).expect("one of them");
+        if winner == 0 {
+            t.duels(|d, app| assert!(d.go_first(app, 0, false)));
+        } else {
+            t.pass(4_000);
+        }
+        assert_eq!(t.state().opening.as_ref().and_then(|o| o.first), Some(1));
+        firsts.push(winner);
+        t.duels(|_, _| ());
+        played_out(&mut t, 2);
+        let thrown = made(&t, 0).into_iter().find(|(seat, by)| *seat == Some(1) && by.by == Provenance::AI);
+        assert_eq!(thrown.expect("its throw").1.engine, None, "the dice are no search's");
+    }
+    assert!(firsts.contains(&0) && firsts.contains(&1), "both ways are tried: {firsts:?}");
+}
+
+/// A table of cards nobody wrote an effect for: it plays by their printed facts, and its attack is fought.
+#[test]
+fn a_library_with_nothing_in_it_is_enough_to_end_a_turn() {
+    let mut t = Table::desk();
+    settled(&mut t, true);
+    let mine = t.held(0, true, 0);
+    t.put(mine, zone(0, ZoneKind::Monster, 2));
+    end(&mut t);
+    until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+    t.played("concede");
+    let results = &t.duel().records.results;
+    assert_eq!(results.len(), 1);
+}
+
+/// A choice of the person's inside one of its moves is the Shortcut window's to ask. Until that is here the move is left
+/// unmade, which is said, and the table is as it was: nothing is chosen for the person.
+#[test]
+fn a_choice_of_the_persons_is_never_made_for_them() {
+    let lane = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/parity/search-moves.json");
+    let lane: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(lane).expect("the lane")).expect("JSON");
+    let cases = lane["cases"].as_array().expect("cases");
+    let ember =
+        cases.iter().find(|c| c["name"].as_str().is_some_and(|n| n.starts_with("an ember"))).expect("the table");
+    let record = DuelCodec::decode(ember["input"]["record"].as_str().expect("a record")).expect("a duel");
+    let mut t = bench::desk(7);
+    settled(&mut t, true);
+    t.window.hands.app.update_settings(|s| s.duel.ai_seat = 0);
+    // Its card is on the chain already, to destroy the person's, whose own effect is then the person's to use or not.
+    let game = DuelGame::of(&record).expect("a duel");
+    let facts = fx_ref::facts();
+    let book = fx_ref::book(&facts);
+    let fx = fx_fold::fold(&game.header, game.played(), &book, &facts, &game.state);
+    let (state, seed) = (game.state.clone(), game.header.seed);
+    let table = FxTable { state, fx: Rc::new(fx), book, facts, seed };
+    let flash =
+        fx_engine::moves(&table, 0).into_iter().find(|m| matches!(m, FxMove::Activate { .. })).expect("its card");
+    let FxPlay::Done(done) = fx_engine::play(&table, 0, &flash, &mut First) else { panic!("it is played") };
+    let tags: Vec<_> = done.tags.into_iter().map(Some).collect();
+    let linked = game.act(&done.actions, Some(0), 0, false, None, &tags).expect("a table").game;
+    t.duels(|d, _| (d.game, d.bottom) = (Some(linked), 1));
+    assert_eq!(t.state().chain.len(), 1);
+    t.duels(|d, app| assert!(d.pass(app)));
+    let was = t.log();
+    until(&mut t, "the question", |t| t.note().contains("the Shortcut window asks") && idle(t));
+    assert_eq!((t.log(), t.state().chain.len()), (was, 1), "the move is left unmade");
+    t.pass(2_000);
+    assert!(idle(&t), "and it is not asked again and again");
+}
