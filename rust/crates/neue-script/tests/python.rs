@@ -99,7 +99,7 @@ fn a_program_that_only_talks_like_a_python_is_none_and_is_ended() {
             assert!((4_900..6_500).contains(&began.elapsed().as_millis()), "{:?}", began.elapsed());
         });
     });
-    std::thread::sleep(Duration::from_millis(9_000).saturating_sub(began.elapsed()));
+    std::thread::sleep(Duration::from_secs(9).saturating_sub(began.elapsed()));
     assert!(!late("stays").exists() && !late("mute").exists(), "it was left running");
 }
 
@@ -166,7 +166,7 @@ fn what_it_leaves_running_ends_with_it() {
     let code = format!("import subprocess, sys\nsubprocess.Popen([sys.executable, '-c', {late:?}])\nprint('done')");
     let (ended, heard) = go(&python, &dir, &code, 30, || false);
     assert_eq!((ended.code, out(&heard)), (Some(0), vec!["done"]));
-    std::thread::sleep(Duration::from_millis(3_000));
+    std::thread::sleep(Duration::from_secs(3));
     if cfg!(unix) {
         assert!(!dir.join("late").exists(), "what it left went on");
     }

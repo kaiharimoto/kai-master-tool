@@ -36,11 +36,11 @@ fn over(host: &Host) -> bool {
 fn ears(presses: bool) -> (Ears, Arc<Mutex<Vec<String>>>) {
     let heard: Arc<Mutex<Vec<String>>> = Arc::default();
     let (line, every) = (Arc::clone(&heard), Arc::clone(&heard));
-    let (pressed, began) = (AtomicBool::new(!presses), Instant::now());
+    let (used, began) = (AtomicBool::new(!presses), Instant::now());
     let ears = Ears {
         line: Arc::new(move |l| line.lock().expect("no one else").push(l.to_string())),
         every_line: Arc::new(move |l| every.lock().expect("no one else").push(format!("log {l}"))),
-        stop: Arc::new(move || began.elapsed() > Duration::from_millis(100) && !pressed.swap(true, Ordering::Relaxed)),
+        stop: Arc::new(move || began.elapsed() > Duration::from_millis(100) && !used.swap(true, Ordering::Relaxed)),
     };
     (ears, heard)
 }
