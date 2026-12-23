@@ -135,6 +135,8 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B174 | A duel's review never judges ending a turn while a card could still be Set. | `core/duel/coach/Review.kt` | Open in both |
 | B601 | On the builder, a question about the deck ("at least so many of these in the opening hand") vanishes from the panel when the last copy of a card in it leaves the deck. | `GoalCount.steps` in `:core` throws | Open in both; Rust follows Kotlin |
 | B602 | A question just made on the builder says nothing of the first change to the deck after it, only of those that follow. | `neue/builder/…/Questions.kt` | Open in both |
+| B632 | An answer of Ai's is lost at its very end when Anthropic's safety check declines a question and another model takes over. Every word has been shown and paid for, then the app says that it could not read the answer. The app asks for that takeover itself but does not know the mark it leaves in the answer. Only with an Anthropic key, with no advisor, on the four models it is asked for; it should be rare. What stood before the mark (a tool call, thinking) must also not be run or sent back. Run against a made-up server on the app's own version of the library. | `neue/ai/AnthropicBackend.kt` `:226-228` (what is asked), `plainTurn` (what is read) | Open in Kotlin. Being mended in Rust with R6.7b |
+| B631 | When Anthropic says in the middle of an answer that it is overloaded, the app says "Anthropic answered 200" and does not try again, where it does for the same word at the start. | `neue/ai/AnthropicBackend.kt` `:179` | Open in Kotlin. Being mended in Rust with R6.7b |
 
 ## Small
 
@@ -239,6 +241,8 @@ These need odd input, or are only words.
 | B622 | In a mood whose eyes do not blink (asleep, laughing, winking, shy, crying) Chessy is drawn at every frame, about 60 a second, where she is meant to be drawn 8 to 15 times: her next blink stays in the past, so one is always about to start. The whole window is painted again each time, until the app rests after a minute with no input. | `ai/chessy/ChessyRig.kt:371` (`blinkSoon`) | Open in both |
 | B623 | A gift taken out of the chest while three are held already goes straight back in, and the app goes on as if it were in the room. | `ai/chessy/gifts/GiftPlay.kt:76-84` (`add`, called by `open` and `takeOut`) | Open in both |
 | B628 | On World, an app of Ai's that is deleted while it still has something to save makes its folder again, with that alone in it. | `neue/world/apps/WorldApps.kt:369`, `:377` | Open in Kotlin. Rust saves nothing for an app that is gone |
+| B630 | With an advisor set, the request to Anthropic names what to fall back on twice. | `neue/ai/AnthropicBackend.kt` | Open in Kotlin |
+| B633 | When the network fails, the app names Anthropic's own address, even where the connection has another one. | `neue/ai/AnthropicBackend.kt` `:180` | Open in Kotlin |
 
 ## In tests, CI and tools
 

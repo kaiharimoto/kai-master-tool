@@ -647,3 +647,11 @@ decisions are at the top of each section, each with its date (UTC).
   in the app's own words, and no picture here may hold one. The page's test says so where it passes them by.
 - **One change leaves the second patch for the one after it.** Its last reading came after the patch had been put together, and it
   ships with its Rust half beside it.
+- **The patch waits for two Rust tests that a slow machine could fail** (22:20 UTC). The Intel Mac failed two tests of run
+  51428426707, and the run is not asked for again. Three tests of the app's own search in Ai's seat let the cards come to rest
+  first, two seconds of frames, and only then looked whether it was thinking. On that Mac the whole turn was over by then. With
+  every frame slowed to 60 ms the same three fail here, and as mended they pass. The other test counted how often the window was
+  woken, and two wakes close together are rightly one. It now looks only when it is woken, so whatever came without a wake would
+  fail it. No bound is changed, and neither is the app.
+- **A fault in Anthropic's own wire goes to the hunter of Ai** (B632), after what that session has in hand. The Rust half is
+  mended by the builder of R6.7b, who found it.
