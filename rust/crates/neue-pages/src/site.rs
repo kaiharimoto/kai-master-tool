@@ -93,7 +93,7 @@ pub struct Site {
     /// Whether the guide that is up was changed since.
     behind: bool,
     /// A deck deleted while something was under way.
-    gone: Option<String>,
+    gone: Vec<String>,
     told: (Sender<Told>, Receiver<Told>),
 }
 
@@ -111,7 +111,7 @@ impl Held for Site {
             working: None,
             said: None,
             behind: false,
-            gone: None,
+            gone: Vec::new(),
             told: channel(),
         }
     }
@@ -220,7 +220,7 @@ impl Site {
     fn forget(&mut self, app: &mut App, deck: &str) {
         if self.working.is_some() {
             // What is under way may be this deck's going up.
-            self.gone = Some(deck.to_string());
+            self.gone.push(deck.to_string());
         } else if self.state.deck == deck && !deck.is_empty() {
             if self.problem().is_none() {
                 self.take_down(app);
@@ -500,7 +500,8 @@ pub fn follow(app: &mut App) -> bool {
                     app.note(words.clone());
                     site.said = Some(words);
                     site.refresh(app);
-                    if let Some(deck) = site.gone.take() {
+                    // The first of them may start another; the rest then wait for that one.
+                    for deck in std::mem::take(&mut site.gone) {
                         site.forget(app, &deck);
                     }
                 }

@@ -137,9 +137,10 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
         Came::Settings(bytes) => {
             still(Some(&synced_prefs::extract(app.settings())?), was)?;
             let next = synced_prefs::apply(app.settings(), &bytes)?;
+            // In force here and not kept, they would be gone at the next start, and the older sent over what came.
+            let library = app.library.as_ref().ok_or_else(|| fault("there is none"))?;
+            prefs::save_neue_ui(library, &next).map_err(unwritten)?;
             app.update_settings(|settings| *settings = next);
-            // A document this build cannot write whole over stays as it is stored, as it does for the window.
-            let _ = app.library.as_ref().map(|library| prefs::save_neue_ui(library, app.settings()));
             Ok(held(&synced_prefs::extract(app.settings())?))
         }
         Came::Format(bytes) => {
@@ -218,6 +219,16 @@ pub(super) fn mark_again(app: &App, was: &str, next: &str) -> Result<bool, SyncE
 /// A web as it is synced; none for what does not read as one.
 pub(super) fn web_of(bytes: &[u8]) -> Option<DeckWeb> {
     decode::<DeckWeb>(&neue_core::kotlin::decode_to_string(bytes)).ok()
+}
+
+/// Whether settings read here, whatever this device's own are.
+pub(super) fn settings_read(bytes: &[u8]) -> Result<bool, SyncError> {
+    Ok(synced_prefs::applied(&documents::neue_ui(None).value, bytes)?.is_some())
+}
+
+/// Whether a format reads here.
+pub(super) fn format_reads(bytes: &[u8]) -> Result<bool, SyncError> {
+    Ok(synced_prefs::applied_format(&documents::classic_ui(None).value, bytes)?.is_some())
 }
 
 /// A Prep as it is synced; none for what does not read as one, which Kotlin takes for an empty one.

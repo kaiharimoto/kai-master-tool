@@ -4,6 +4,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.security.keystore.KeyGenParameterSpec;
@@ -61,6 +62,12 @@ final class Places {
             // Kotlin takes no answer for an empty folder, and an empty folder for one no other device is in.
             if (cursor == null) {
                 throw new IOException("no answer");
+            }
+            // A provider still fetching the folder, or one that could not, answers with what it has so far.
+            Bundle said = cursor.getExtras();
+            if (said != null
+                    && (said.getBoolean(DocumentsContract.EXTRA_LOADING) || said.getString(DocumentsContract.EXTRA_ERROR) != null)) {
+                throw new IOException("not all of the folder is here yet");
             }
             while (cursor.moveToNext()) {
                 String child = cursor.getString(0);

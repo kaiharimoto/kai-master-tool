@@ -33,20 +33,20 @@ struct Who<'a> {
 
 /// One sync with `place`, which is known here as `at`: what `SyncCenter.run` does on its own thread. What it agreed is kept
 /// only once all of it is done. What came is told beside it, whether it ended early or not: files put in place before another
-/// could not be fetched are there to be read.
+/// could not be fetched are there to be read. And how many edits here wait for an app that reads what came for them.
 fn run_once(
     place: &dyn SyncStore,
     at: &str,
     who: &Who<'_>,
     window: &dyn Window,
     known: Option<&mut ManifestCache>,
-) -> (Result<SyncReport, SyncError>, Changed) {
+) -> (Result<SyncReport, SyncError>, Changed, usize) {
     let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock)) {
         Ok(items) => items,
-        Err(why) => return (Err(why), Changed::new()),
+        Err(why) => return (Err(why), Changed::new(), 0),
     };
     let done = run(place, at, who, window, known, &items);
-    (done, items.changed.take())
+    (done, items.changed.take(), items.waiting.get())
 }
 
 fn run(

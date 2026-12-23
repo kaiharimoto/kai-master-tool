@@ -125,6 +125,8 @@ struct Synced {
     /// None when a look found nothing to do.
     done: Option<Result<SyncReport, SyncError>>,
     changed: Changed,
+    /// How many edits here wait for an app that reads what came for them.
+    waiting: usize,
     /// The other devices' stamps, where the place has any.
     stamps: Option<std::collections::HashMap<String, String>>,
     /// The guides' originals that are kept.
@@ -191,6 +193,8 @@ pub struct SyncCenter {
     told: (Sender<Told>, Receiver<Told>),
     running: bool,
     last: Option<SyncReport>,
+    /// How many edits here wait for an app that reads what came for them.
+    waits: usize,
     problem: Option<String>,
     /// Whether the password or the sign-in the settings speak of is kept here.
     signed: bool,
@@ -223,6 +227,7 @@ impl Held for SyncCenter {
             told: channel(),
             running: false,
             last: None,
+            waits: 0,
             problem: None,
             signed: false,
             connecting: false,
@@ -293,6 +298,7 @@ impl Job {
             books: self.books,
             done: None,
             changed: Changed::new(),
+            waiting: 0,
             stamps: None,
             originals: Vec::new(),
         };
@@ -318,8 +324,8 @@ impl Job {
     fn with(&self, place: &dyn SyncStore, window: &Remote, out: &mut Synced) -> Result<SyncReport, SyncError> {
         let who = Who { name: &self.name, root: &self.root, version: &self.version, clock: self.clock() };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        let (done, changed) = run_once(place, &self.at, &who, window, Some(&mut known));
-        out.changed = changed;
+        let (done, changed, waiting) = run_once(place, &self.at, &who, window, Some(&mut known));
+        (out.changed, out.waiting) = (changed, waiting);
         if let (Ok(report), Some(state)) = (&done, memory::on_disk(&self.root)) {
             let within = format!("{GUIDE_RECOVERY}/");
             let kept = state.items.0.iter().filter(|(path, v)| path.starts_with(&within) && v.content().is_some());
@@ -482,7 +488,7 @@ impl SyncCenter {
                 if report.copies > 0 {
                     self.queue.offer(Request::Save);
                 }
-                (self.last, self.problem) = (Some(report), None);
+                (self.last, self.waits, self.problem) = (Some(report), ended.waiting, None);
             }
             Some(Err(why)) => {
                 self.checks.failed(now);
@@ -906,7 +912,14 @@ pub fn status(app: &App) -> String {
         return "Syncing\u{2026}".to_string();
     }
     match &centre.last {
-        Some(report) => describe(app, report),
+        Some(report) => {
+            let waits = match centre.waits {
+                0 => String::new(),
+                1 => " One edit here waits until this app is updated: a newer one changed the same thing.".to_string(),
+                n => format!(" {n} edits here wait until this app is updated: a newer one changed the same things."),
+            };
+            describe(app, report) + &waits
+        }
         None if p.auto => "Checks on opening, after saves and while you work.".to_string(),
         None => "Tap Sync now to check both devices.".to_string(),
     }

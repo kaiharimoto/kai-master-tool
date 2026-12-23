@@ -6,15 +6,15 @@
 //! [`Shelf`] and never taken for deleted.
 #![allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin's `endsWith`: case for case.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use neue_core::ai::chat::is_seat_text;
 use neue_core::backup::paths;
 use neue_core::sync::sha256;
-use neue_core::sync::sync::{LocalItem, SyncError, SyncLocal};
-use neue_core::sync::synced_deck;
+use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal};
+use neue_core::sync::{sync_engine, synced_deck};
 use neue_profile::DataRoot;
 
 use super::seen::{self, Clock, SeenTimes};
@@ -78,6 +78,8 @@ pub(super) struct Items<'a> {
     /// The app's version, which could not read what is on the shelf.
     pub version: String,
     pub changed: RefCell<Changed>,
+    /// How many things changed here stay here, a newer version of each waiting on the shelf to be read.
+    pub waiting: Cell<usize>,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
@@ -93,6 +95,7 @@ impl<'a> Items<'a> {
             shelf: RefCell::new(Shelf::read(root)?),
             version: version.to_string(),
             changed: RefCell::default(),
+            waiting: Cell::default(),
             found: RefCell::default(),
             clock,
         })
@@ -151,29 +154,34 @@ impl<'a> Items<'a> {
         conversation && self.root.read(at).is_ok_and(|bytes| is_seat_text(&String::from_utf8_lossy(&bytes)))
     }
 
-    /// What is on the shelf that this version of the app can put in its place, put there.
-    fn unshelve(&self) -> Result<(), SyncError> {
+    /// What is on the shelf that this version of the app can put in its place, put there. What was changed here since it came
+    /// is settled with it as any two edits are, this device's the later: a deck is kept beside it, what merges is merged, and
+    /// anything else stands and goes out.
+    fn unshelve(&self, here: &HashMap<String, LocalItem>) -> Result<(), SyncError> {
         let waiting: Vec<(String, Shelved)> = self.shelf.borrow().items().to_vec();
         for (path, item) in waiting.into_iter().filter(|(_, item)| item.unread && item.by != self.version) {
             let bytes = self.shelf.borrow().bytes(&item)?;
-            // A deck changed here since is kept beside what came.
-            if self.was(&path).unwrap_or_default() != item.held
-                && let Some(mine) = self.mine(&path)?
-            {
-                self.window.copy(mine, "this device")?;
-            }
+            let mine = here.get(&path).filter(|mine| mine.hash != item.held);
+            let mine = mine.map(|mine| (mine.bytes)()).transpose()?;
+            let stands = match (sync::rule(&path), &mine) {
+                (_, None) => Some(bytes),
+                (ConflictRule::KeepBoth, Some(mine)) => {
+                    if let Some(mine) = window::deck_of(mine) {
+                        self.window.copy(mine, "this device")?;
+                    }
+                    Some(bytes)
+                }
+                (ConflictRule::Merge, Some(mine)) => {
+                    sync_engine::joined(ConflictRule::Merge, None, mine, &bytes, true)?
+                }
+                _ => None,
+            };
             self.shelf.borrow_mut().take_off(&path);
-            self.set(&path, Some(&bytes))?;
+            if let Some(bytes) = stands {
+                self.set(&path, Some(&bytes))?;
+            }
         }
         self.shelf.borrow_mut().save()
-    }
-
-    /// The deck saved here as `path`.
-    fn mine(&self, path: &str) -> Result<Option<synced_deck::SyncedDeck>, SyncError> {
-        let Some(id) = synced_deck::id_of(path) else { return Ok(None) };
-        let here = self.window.here()?;
-        let deck = here.decks.iter().find(|d| d.entry.id == id).map(window::deck_text).transpose()?;
-        Ok(deck.and_then(|text| window::deck_of(text.as_bytes())))
     }
 
     /// `bytes` put where `path` lives, or `path` taken away; and on the shelf what cannot be, or not whole.
@@ -251,8 +259,8 @@ impl<'a> Items<'a> {
                 return Ok(Routed::Put(Put { held: was.map(str::to_string), beside: false }));
             };
             let came = match path {
-                SETTINGS => Some(Came::Settings(bytes.to_vec())),
-                FORMAT => Some(Came::Format(bytes.to_vec())),
+                SETTINGS => window::settings_read(bytes)?.then(|| Came::Settings(bytes.to_vec())),
+                FORMAT => window::format_reads(bytes)?.then(|| Came::Format(bytes.to_vec())),
                 _ => window::prep_of(bytes).map(|doc| Came::Prep(Box::new(doc))),
             };
             let out = put(came)?;
@@ -319,18 +327,21 @@ impl SyncLocal for Items<'_> {
         let mut all = self.everything()?;
         *self.found.borrow_mut() = hashes(&all);
         if self.shelf.borrow().items().iter().any(|(_, item)| item.unread && item.by != self.version) {
-            self.unshelve()?;
+            self.unshelve(&all)?;
             all = self.everything()?;
             *self.found.borrow_mut() = hashes(&all);
         }
         // What came whole stands for what this device made of it, until that is changed here; and what it could make nothing of
         // stands until it can.
         let aside = self.shelf.borrow();
+        let mut waiting = 0;
         for (path, item) in aside.items() {
+            waiting += usize::from(item.unread && all.get(path).is_some_and(|here| here.hash != item.held));
             if item.unread || all.get(path).is_some_and(|here| here.hash == item.held) {
                 all.insert(path.clone(), aside.item(item));
             }
         }
+        self.waiting.set(waiting);
         Ok(all)
     }
 

@@ -553,6 +553,8 @@ fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_delete
         ("decks/e.json", "[]"),
         ("webs/w.json", r#"{"id":"w","entries":"another shape"}"#),
         ("prefs/prep.json", "not a Prep"),
+        ("prefs/neue.json", r#"{"theme":["no","longer","a","word"]}"#),
+        ("prefs/format.json", "not a format"),
         ("secrets/credentials.json", "never written here"),
         ("../outside.txt", "nor there"),
         ("ai/../../outside.txt", "nor there"),
@@ -654,6 +656,110 @@ fn an_app_brought_up_to_date_reads_what_it_could_not() {
     // A shelf that does not read is not taken for an empty one.
     pair.desk.write("sync/shelf.json", "{");
     assert!(pair.desk.sync(&pair.place()).expect_err("stopped").to_string().contains("sync/shelf.json"));
+}
+
+/// What came from a newer app is put on the desk's shelf by a sync, `edit` is made here, and the desk is brought up to date to
+/// a version that reads it. How many edits were said to wait before that.
+fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Device)) -> usize {
+    let hash = neue_core::sync::sha256::hex(theirs.as_bytes());
+    let held = pair.desk.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs.first().cloned());
+    let held = match path {
+        "webs/w.json" => neue_core::sync::sync::encode(&held.expect("a web")).expect("words"),
+        _ => pair.desk.app.borrow_mut().with(|prep: &mut crate::prep::Prep, _| {
+            neue_core::stored::documents::prep_text(prep.doc()).expect("words")
+        }),
+    };
+    let held = neue_core::sync::sha256::hex(held.as_bytes());
+    pair.desk.root.create_dir("sync/shelf").expect("a shelf");
+    pair.desk.write(&format!("sync/shelf/{hash}"), theirs);
+    let item = format!(r#"{{"{path}":{{"hash":"{hash}","held":"{held}","at":5,"unread":true,"by":"1"}}}}"#);
+    pair.desk.write("sync/shelf.json", &item);
+    let waiting = |desk: &Device, place: &dyn SyncStore| {
+        let who = Who { name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
+        let (done, _, waiting) = run_once(place, "here", &who, desk, None);
+        done.expect("synced");
+        waiting
+    };
+    assert_eq!(waiting(&pair.desk, &pair.place()), 0, "nothing was changed here yet");
+    NOW.set(NOW.get() + 5_000);
+    edit(&pair.desk);
+    let waits = waiting(&pair.desk, &pair.place());
+    pair.desk.version = "2".into();
+    pair.settle();
+    waits
+}
+
+#[test]
+fn an_edit_made_while_a_newer_version_waited_is_not_written_under() {
+    use neue_core::stored::generated::PrepDoc;
+    let mut pair = Pair::new();
+    let web = window::web_of(br#"{"id":"w","name":"A field"}"#).map(Box::new);
+    pair.desk.put(Came::Web("w".into(), web), None).expect("kept");
+    pair.settle();
+    let theirs = r#"{"id":"w","name":"Theirs"}"#;
+    let rename =
+        |desk: &Device| desk.app.borrow_mut().with(|webs: &mut Webs, app| webs.rename(app, "w", "Mine, later"));
+    assert_eq!(read_later(&mut pair, "webs/w.json", theirs, rename), 1);
+    for device in [&pair.desk, &pair.phone] {
+        let name = device.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs[0].name.clone());
+        assert_eq!(name, "Mine, later", "{}", device.name);
+    }
+    // Two edits of a Prep are merged: what each side wrote stands.
+    let mut pair = Pair::new();
+    pair.settle();
+    let theirs = r#"{"sources":["AI"],"drills":{}}"#;
+    let mine = |desk: &Device| {
+        desk.app.borrow_mut().with(|prep: &mut crate::prep::Prep, app| {
+            let doc = PrepDoc { active: Some("mine".into()), ..prep.doc().clone() };
+            prep.commit(app, doc, false);
+        });
+    };
+    assert_eq!(read_later(&mut pair, "prefs/prep.json", theirs, mine), 1);
+    for device in [&pair.desk, &pair.phone] {
+        let active = device.app.borrow_mut().with(|prep: &mut crate::prep::Prep, _| prep.doc().active.clone());
+        assert_eq!(active.as_deref(), Some("mine"), "{}", device.name);
+    }
+}
+
+#[test]
+fn settings_that_do_not_read_stand_whatever_is_changed_here_meanwhile() {
+    use neue_core::stored::generated::NeueTheme;
+    let pair = Pair::new();
+    pair.settle();
+    let theirs = r#"{"theme":["no","longer","a","word"]}"#;
+    newer(&pair, &[("prefs/neue.json", theirs)]);
+    pair.settle();
+    pair.desk.app.borrow_mut().update_settings(|settings| settings.theme = NeueTheme::Ink);
+    pair.sync(&pair.desk);
+    pair.sync(&pair.phone);
+    let hash = neue_core::sync::sha256::hex(theirs.as_bytes());
+    let said = said(&pair, "prefs/neue.json");
+    assert!(said.values().all(|held| held.as_deref() == Some(&hash)), "{said:?}");
+}
+
+#[test]
+fn settings_that_cannot_be_kept_here_are_said_and_nothing_older_goes_out_over_them() {
+    use neue_core::stored::generated::NeueTheme;
+    let pair = Pair::new();
+    pair.settle();
+    pair.phone.app.borrow_mut().update_settings(|settings| settings.theme = NeueTheme::Ink);
+    pair.sync(&pair.phone);
+    // The desk's row was written by a newer app: it is read, and never written over.
+    let app = pair.desk.app.borrow();
+    let library = app.library.as_ref().expect("a library");
+    prefs::upsert(library, "neue.ui", r#"{"from a later year":1}"#).expect("written");
+    drop(app);
+    pair.desk.restart();
+    let was = pair.desk.app.borrow().settings().clone();
+    let phone = memory::on_disk(&pair.phone.root).expect("it has synced").device;
+    let theirs = said(&pair, "prefs/neue.json").remove(&phone);
+    for _ in 0..3 {
+        let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
+        assert!(why.starts_with("What came could not be saved on this device"), "{why}");
+        assert_eq!(*pair.desk.app.borrow().settings(), was, "nor in force until the next start");
+        pair.sync(&pair.phone);
+        assert_eq!(said(&pair, "prefs/neue.json").remove(&phone), theirs);
+    }
 }
 
 #[test]

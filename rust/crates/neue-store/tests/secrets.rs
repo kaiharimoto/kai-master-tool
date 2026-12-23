@@ -83,3 +83,12 @@ fn a_file_that_does_not_read_is_never_written_over() {
         }
     }
 }
+
+#[test]
+fn a_folder_that_cannot_be_looked_into_is_not_taken_for_an_empty_one() {
+    let (dir, root) = root();
+    // Where the folder should be there is something the system will not look into.
+    std::fs::write(dir.path().join("data/secrets"), "in the way").expect("written");
+    let why = Secrets::new(root, None).put("a", "one").expect_err("refused");
+    assert!(why.starts_with("The keys file could not be read."), "{why}");
+}
