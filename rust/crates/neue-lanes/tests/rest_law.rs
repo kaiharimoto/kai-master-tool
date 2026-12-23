@@ -29,15 +29,24 @@ const SLEEPS: &[(&str, &str)] = &[
     ("neue-host/src/awake.rs", "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", "a line a minute in the log, for as long as the app runs"),
+    ("neue-net/src/door.rs", "a moment, only when the system would not let a connection in"),
+    ("neue-net/src/live.rs", "before a request is made again, unless it is stopped first"),
     ("neue-net/src/table.rs", "once, for a duel's last words to go out before the socket closes"),
-    ("neue-operator/src/center.rs", "once before a port or the tunnel is tried again, and once an hour for a missed check-in"),
-    ("neue-operator/src/inbox.rs", "for a message, at most as long as whoever reads it said, or until the server stops"),
+    (
+        "neue-operator/src/center.rs",
+        "once before a port or the tunnel is tried again, and once an hour for a missed check-in",
+    ),
+    (
+        "neue-operator/src/inbox.rs",
+        "for a message, at most as long as whoever reads it said, or until the server stops",
+    ),
     ("neue-operator/src/server.rs", "five moments at most, for this app's own last server to let go of the port"),
     ("neue-operator/src/window.rs", "for the window's answer, five seconds at most"),
     ("neue-pages/src/banlists.rs", "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", "between two requests, no faster than the site allows"),
     ("neue-pages/src/pages/duel/net.rs", "once, for a guest to say who it is"),
     ("neue-pages/src/pages/duel/search_seat.rs", "for the app's own player's answer, until it comes or is stopped"),
+    ("neue-profile/src/lock.rs", "for another app on the same folder to close, as this one starts"),
 ];
 
 /// The crates that are the app; a lane, a test and the build's own tools never run with a window open.
