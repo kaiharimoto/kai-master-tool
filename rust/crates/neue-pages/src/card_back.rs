@@ -1,4 +1,4 @@
-//! The back of a card (`CardBackArt.kt`): kai's own artwork, the classic app's back, a crimson field of speckle inside a
+//! The back of a card (`CardBackArt.kt`): the app's own artwork, the classic app's back, a crimson field of speckle inside a
 //! white margin with a tall black ellipse, drawn as it is. Never a recreation, and never the game's own back.
 //!
 //! It fills its box, a four per cent squeeze against a card's 59 by 86 that nobody can see, where a crop would take pixels
