@@ -500,6 +500,32 @@ pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// Java's `"%.<places>f"`: the number as it is written, cut after so many places, a half and more going up. Rust's own
+/// `{:.1}` rounds the number it is in binary, a half to the even one.
+pub fn fixed(x: f64, places: usize) -> String {
+    let written = x.abs().to_string();
+    let (whole, part) = written.split_once('.').unwrap_or((&written, ""));
+    let kept = part.bytes().chain(std::iter::repeat(b'0')).take(places);
+    let mut digits: Vec<u8> = whole.bytes().chain(kept).collect();
+    if part.as_bytes().get(places).is_some_and(|next| *next >= b'5') {
+        let nines = digits.iter().rev().take_while(|d| **d == b'9').count();
+        let at = digits.len() - nines;
+        digits[at..].fill(b'0');
+        match at.checked_sub(1) {
+            Some(last) => digits[last] += 1,
+            None => digits.insert(0, b'1'),
+        }
+    }
+    let point = digits.len() - places;
+    let mut said = String::from(if x.is_sign_negative() { "-" } else { "" });
+    said.extend(digits[..point].iter().map(|d| char::from(*d)));
+    if places > 0 {
+        said.push('.');
+        said.extend(digits[point..].iter().map(|d| char::from(*d)));
+    }
+    said
+}
+
 /// The calendar day `days` after 1 January 1970, in the proleptic Gregorian calendar.
 pub fn civil(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
@@ -547,6 +573,28 @@ pub fn ago(at: i64, now: i64, zone: fn(i64) -> i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every answer here is `String.format`'s, on Java 21.
+    #[test]
+    fn a_number_is_cut_to_its_places_as_java_cuts_it() {
+        for (x, said) in [
+            (6.25, ["6", "6.3", "6.25", "6.250"]),
+            (0.05, ["0", "0.1", "0.05", "0.050"]),
+            (0.25, ["0", "0.3", "0.25", "0.250"]),
+            (1.005, ["1", "1.0", "1.01", "1.005"]),
+            (2.675, ["3", "2.7", "2.68", "2.675"]),
+            (12.35, ["12", "12.4", "12.35", "12.350"]),
+            (0.95, ["1", "1.0", "0.95", "0.950"]),
+            (0.125, ["0", "0.1", "0.13", "0.125"]),
+            (99.95, ["100", "100.0", "99.95", "99.950"]),
+            (3.0, ["3", "3.0", "3.00", "3.000"]),
+            (1e16, ["10000000000000000", "10000000000000000.0", "10000000000000000.00", "10000000000000000.000"]),
+            (0.349_999_999, ["0", "0.3", "0.35", "0.350"]),
+        ] {
+            assert_eq!([0, 1, 2, 3].map(|places| fixed(x, places)), said, "{x}");
+        }
+        assert_eq!([-0.04, -0.05].map(|x| fixed(x, 1)), ["-0.0", "-0.1"]);
+    }
 
     #[test]
     fn a_day_count_is_its_calendar_day() {

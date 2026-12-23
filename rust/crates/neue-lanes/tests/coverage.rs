@@ -14,6 +14,21 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R6.7a, the rest of the harness's logic.
+    ("ai/advisor/mod.rs", "advisor"),
+    ("ai/latest_writes.rs", "LatestWrites"),
+    ("ai/meta/deck_analysis.rs", "deck_analysis"),
+    ("ai/meta/field_words.rs", "field_words"),
+    ("ai/usage/plan_usage.rs", "plan_usage"),
+    ("ai/usage/plan_usage.rs", "Reading"),
+    ("ai/usage/spend.rs", "spend"),
+    ("ai/video/gemini_video.rs", "gemini_video"),
+    ("ai/video/you_tube.rs", "you_tube"),
+    ("ai/vision/picture_fit.rs", "picture_fit"),
+    ("ai/vision/read_cards.rs", "read_cards"),
+    ("ai/vision/sight.rs", "sight"),
+    ("ai/web/reply_cache.rs", "reply_cache"),
+    ("ai/web/url_guard.rs", "url_guard"),
     // R7.6a, the World.
     ("world/apps/app_codec.rs", "app_codec"),
     ("world/apps/app_codec.rs", "StateRead"),
@@ -586,6 +601,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/search/search_player.rs", "SearchPlayer"),
     ("duel/search/search_version.rs", "search_version"),
     ("duel/search/search_version.rs", "SearchVersion"),
+    ("duel/search/search_words.rs", "search_words"),
     ("duel/search/seat_door.rs", "CueKind"),
     ("duel/search/seen.rs", "seen"),
     ("duel/search/seen.rs", "Seen"),
@@ -1231,6 +1247,10 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7a, the rest of the harness's logic.
+    ("ai/meta/field_store.rs", "day", "FieldSnapshot::archived_as names a day's file by it, which field-store asks"),
+    ("ai/meta/field_store.rs", "name", "FieldSnapshot::archived_as is it, which field-store asks"),
+    ("ai/video/gemini_video.rs", "cut_note", "gemini_video::read ends a report cut short with it, which ai-video asks"),
     // R7.6a, the World: what a lane reaches through another function.
     ("json.rs", "long_or_null", "desk_codec::decode reads every time through it, which world-desk asks"),
     ("world/apps/app_codec.rs", "sane", "app_codec::decode holds every manifest to its limits through it"),
@@ -1644,6 +1664,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/book/book_flow/blocks_of_play.rs", "block", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/blocks_of_play.rs", "step_words", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/blocks_of_play.rs", "new_after", "a guide laid out, which guide-flow asks"),
+    ("ai/report/book/book_flow/mod.rs", "alone", "a callout beside its block, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "CHUNK", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "GLOSSARY", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "MAX_COPIES", "a guide laid out, which guide-flow asks"),
@@ -1957,7 +1978,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("deck/legality.rs", "word", "release and problem name the region through it"),
     ("web/web_codec.rs", "MAGIC", "is_web reads it and write writes it"),
     ("duel/coach/misplay_drills.rs", "pts", "misplay_drills::verdict says every number through it"),
-    ("ai/meta/field_store.rs", "FOLDER", "the folder a day's field is kept in under the name archived_as gives it"),
     ("prep/dates.rs", "iso", "FieldSnapshot::archived_as names the day a field was read by it"),
     ("remote/tournament_decks.rs", "ENTRIES", "field_store reads a list's game by its name among them"),
     ("remote/tournament_decks.rs", "DAY_MS", "FieldSnapshot::archived_as tells the day a field was read by it"),
@@ -2359,6 +2379,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/search/ladder/ladder_ratings.rs", "judge", "ratings::reading answers each question through it"),
     ("duel/search/play_around.rs", "bait", "play_around::all holds it"),
     ("duel/search/search_player.rs", "MOVES_A_CUE", "the search player's turn stops at it, which search-ladder holds"),
+    ("duel/search/search_version.rs", "FOLDER", "the folder a version's file is kept in, which no lane may name"),
     ("duel/search/search_version.rs", "BUILT_IN", "a version's default source is it, which search-versions writes"),
     ("duel/search/search_version.rs", "TUNED", "search_version::apply writes a tuned version's source as it"),
     ("duel/search/search_version.rs", "COORDINATES", "search_version::steps reads them"),

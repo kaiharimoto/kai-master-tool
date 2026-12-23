@@ -131,6 +131,9 @@ impl Shot {
     pub fn parts(&self) -> Option<Vec<Part>> {
         let still = |at: [i32; 4]| Part { at, moved: (0, 0), over: false };
         let over = |at: [i32; 4]| Some(vec![Part { at, moved: (0, 0), over: true }]);
+        let dialog = |parts: &[[i32; 4]], down: i32| {
+            Some(parts.iter().map(|at| Part { at: *at, moved: (0, down), over: false }).collect())
+        };
         let moved = |at: [i32; 4], down: i32| Some(vec![Part { at, moved: (0, down), over: false }]);
         match self.name.as_str() {
             // Behind a dialog on a phone stands the phone's builder, which is not the studio's yet (R7.11), and the dialogs are
@@ -162,6 +165,14 @@ impl Shot {
                 Some(vec![still([0, 48, 1920, 1080])])
             }
             "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
+            // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
+            // line is not judged.
+            "records" | "records-dark" => dialog(&[[656, 242, 1264, 452], [656, 480, 1264, 886]], -24),
+            "solve" => dialog(&[[656, 364, 1264, 764]], -24),
+            "solve-phone" => dialog(&[[0, 611, 1080, 1790]], -1),
+            "library" => dialog(&[[656, 282, 1264, 860]], -24),
+            "library-phone" => dialog(&[[0, 290, 1080, 2090]], -1),
+            "records-phone" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
             // down as the window goes without the tabs.
             "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),
@@ -200,6 +211,10 @@ impl Shot {
     fn resting_dice(&self) -> Vec<[i32; 4]> {
         match (self.name.as_str(), self.number("width", 1920.0) as i32) {
             ("alone" | "one", _) => vec![[402, 880, 582, 969]],
+            ("replay-review", _) => vec![[1320, 305, 1378, 428], [563, 832, 620, 948]],
+            ("replay-phone", _) => vec![[774, 862, 932, 960], [11, 1869, 169, 1953]],
+            ("replay-review-phone", _) => vec![[774, 992, 932, 1090], [11, 1999, 169, 2084]],
+            ("guest-phone", _) => vec![[774, 836, 932, 932], [11, 1842, 169, 1923]],
             (_, 1920) => vec![[1368, 190, 1434, 333], [508, 796, 572, 930]],
             (_, 1280) => vec![[850, 100, 953, 160], [390, 693, 487, 743]],
             (_, 1000) => vec![[829, 93, 922, 149], [418, 624, 505, 669]],

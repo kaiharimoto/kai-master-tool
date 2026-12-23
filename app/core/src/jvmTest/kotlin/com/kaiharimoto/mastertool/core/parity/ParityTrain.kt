@@ -275,6 +275,18 @@ internal object ParityTrain {
                 listOf(TrainingExport.records(d, m, vocab, BoardTraits.HEADS + "through:x", prior?.fingerprint ?: "none", most), m.moves, m.complete, start.tokens.map { it.toList() }, start.moves.map { it.toList() }, start.step, prior?.let { p -> listOf(moves, moves.reversed(), moves).map { of -> p.order(t, seat, of, 2).map { x -> TrainingExport.move(t, x, vocab).toList() } } + (NetPrior(Net(net, vocab.hash(), BoardTraits.HEADS, 0.5, log), vocab, 1).let { one -> listOf(0, 1, 2, 0).map { at -> one.order(t, seat, moves, at).map { x -> TrainingExport.move(t, x, vocab).toList() } } }) })
             }
         }
+        // Hands whose maps hold boards that others beat: what the moves are worth is counted by the ones nothing beats.
+        val giants = bench("giants")
+        val every = kit(FxRef.cards.map { it.id.value }.toSet())
+        val whole = Mapper.Plan(MapperSetup(giants, true, 24, GateSet.GATE_SEED, 260), every)
+        val all = MapperVocab.of((giants.main + giants.extra).map(every::canonical))
+        fun mapped(d: MapDeal) = whole.maps.let { m -> val t = d.table(m.main, m.extra, every); t to MapSearch(every, 260, m.depth, ordered = m.ordered, zonesMatter = m.zones, trace = true, traceMost = 5).map(t, d.fodderUids(t)) }
+        for ((i, d) in whole.deals.filter { mapped(it).second.complete }.distinctBy(HeldOut::key).take(3).withIndex()) a.ask("the records of a hand of giants ${i + 1}", "records", "withheld" to emptyList<Int>(), "deck" to said(giants), "deal" to said(d), "budget" to 260, "most" to 5, "net" to 0) {
+            val (t, m) = mapped(d)
+            val seat = FxEngine.next(t)
+            val start = NetInput.encode(t, seat, 2, MapMoves.distinct(t, seat, FxRules.open(t), whole.maps.ordered), all)
+            listOf(TrainingExport.records(d, m, all, BoardTraits.HEADS + "through:x", "none", 5), m.moves, m.complete, start.tokens.map { it.toList() }, start.moves.map { it.toList() }, start.step, null)
+        }
         // A card in every place there is, on either side, which a map of these decks comes to too seldom.
         val placed = deals[0].let { d -> Mapper.Plan(MapperSetup(deck, true, 1, 1L, 60), kit).maps.let { d.table(it.main, it.extra, kit) } }
         val uids = placed.state.cards.values.filter { it.owner == 0 }.map { it.uid }
@@ -375,7 +387,8 @@ internal object ParityTrain {
                 val until = s.getOrNull(1)
                 val l = TrainLoop(deck, kit, folder, helper, loader, plan, sizes, confirmed, { ++tick }) { p ->
                     told++
-                    log += "told ${p.phase} ${p.done}/${p.total} ${p.words}${p.event?.let { " " + said(event(it)) } ?: ""}"
+                    val line = "told ${p.phase} ${p.done}/${p.total} ${p.words}${p.event?.let { " " + said(event(it)) } ?: ""}"
+                    synchronized(changed) { log += line }
                     if (until is Int && s[0] == "round" && told == until) halt = true
                 }
                 val stop = { halt || (until is String && folder.read(TrainLoop.STATE)?.let(TrainState::decode)?.phase == until) }
@@ -401,6 +414,7 @@ internal object ParityTrain {
                     // A set of many hands whose hand-written order found nothing, so that a network can pass at all.
                     else -> { folder.write(TrainLoop.GATE, easy(deck, kit, sizes).encode()); null }
                 }
+                if (workers > 1) log = inOrder(log)
                 mapOf(
                     "end" to if (end is TrainLoop.Outcome) listOf(end.kind.name, end.words, end.gate?.let { near(Json.encodeToString(GateRecord.serializer(), it)) }) else end, "log" to log.toList(),
                     "files" to changed.mapValues { (k, t) -> if (t == null) null else if (k == TrainLoop.LADDER && t.startsWith("{\"v")) near(t) else if (t.length > 6_000) listOf(Sha256.hex(t).take(16), t.length) else t },
@@ -408,6 +422,19 @@ internal object ParityTrain {
                 ).also { folder.disk?.let { d -> folder.files.clear(); folder.files.putAll(d) } }
             }
         }
+    }
+
+    /** What several workers tell as each finishes, by its count: they come in no order of their own. */
+    private fun inOrder(log: List<String>): ArrayList<String> {
+        fun phase(line: String) = if (line.startsWith("told ")) line.split(' ')[1] else null
+        val out = ArrayList<String>()
+        for (line in log) {
+            val from = out.indexOfLast { phase(it) == null || phase(it) != phase(line) } + 1
+            val count = { l: String -> l.split(' ')[2].substringBefore('/').toInt() }
+            val at = if (phase(line) == null) out.size else (from..out.size).first { it == out.size || count(out[it]) > count(line) }
+            out.add(at, line)
+        }
+        return out
     }
 
     private val SIZES = TrainSizes(hands = 12, budget = 120, recordsPerMap = 6, recordsPerRound = 20, window = 2, gateHands = 3, gateBudget = 20, exhaustive = 120)

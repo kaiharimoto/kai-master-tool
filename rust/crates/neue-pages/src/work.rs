@@ -1,0 +1,163 @@
+//! Work done away from the window (`Background.scope`): a thread with a name, which tells what it finds as it goes and is asked
+//! to stop, never made to. However it ends, that is told too: a thread that dies is said, never silent.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::thread;
+
+use crate::shell::Waker;
+
+/// A search goes deep: the frames of a long line of play need more than a thread is given by itself.
+const STACK: usize = 64 << 20;
+
+/// What the thread was asked: whether to stop.
+#[derive(Clone, Default)]
+pub(crate) struct Asked(Arc<AtomicBool>);
+
+impl Asked {
+    /// It is to stop.
+    pub fn stopped(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+/// What a thread tells the window with.
+pub(crate) struct Tell<T> {
+    to: Sender<Result<T, String>>,
+    waker: Waker,
+}
+
+impl<T> Tell<T> {
+    /// One thing found.
+    pub fn say(&self, found: T) {
+        let _ = self.to.send(Ok(found));
+        self.waker.wake();
+    }
+}
+
+/// Something that came of work under way.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Came<T> {
+    /// Something it found.
+    Found(T),
+    /// It ended before its end, and why.
+    Died(String),
+    /// It is over.
+    Over,
+}
+
+/// Work under way. Let go of, it is asked to stop.
+pub(crate) struct Work<T> {
+    asked: Asked,
+    found: Receiver<Result<T, String>>,
+}
+
+impl<T: Send + 'static> Work<T> {
+    /// `does` begun on a thread called `name`; why it could not be.
+    pub fn begin(
+        name: &str,
+        waker: Waker,
+        does: impl FnOnce(&Asked, &Tell<T>) + Send + 'static,
+    ) -> Result<Self, String> {
+        let (to, found) = channel();
+        let asked = Asked::default();
+        let stop = asked.clone();
+        let run = move || {
+            let tell = Tell { to, waker: waker.clone() };
+            let ran = catch_unwind(AssertUnwindSafe(|| does(&stop, &tell)));
+            if let Err(why) = ran {
+                let words = why.downcast_ref::<&str>().map(ToString::to_string);
+                let words = words.or_else(|| why.downcast_ref::<String>().cloned());
+                let _ = tell.to.send(Err(words.unwrap_or_else(|| "it ended without a word".to_string())));
+            }
+            // The last of it is told by the channel's end, which the window is woken for.
+            drop(tell);
+            waker.wake();
+        };
+        thread::Builder::new()
+            .name(name.to_string())
+            .stack_size(STACK)
+            .spawn(run)
+            .map_err(|why| format!("no thread could be started: {why}"))?;
+        Ok(Work { asked, found })
+    }
+
+    /// It is asked to stop.
+    pub fn stop(&self) {
+        self.asked.0.store(true, Ordering::Relaxed);
+    }
+
+    /// The next thing that came of it; none while there is nothing new.
+    pub fn next(&self) -> Option<Came<T>> {
+        match self.found.try_recv() {
+            Ok(Ok(found)) => Some(Came::Found(found)),
+            Ok(Err(why)) => Some(Came::Died(why)),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(Came::Over),
+        }
+    }
+}
+
+impl<T> Drop for Work<T> {
+    fn drop(&mut self) {
+        self.asked.0.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Came, Work};
+    use crate::shell::Waker;
+
+    fn all(work: &Work<i32>) -> Vec<Came<i32>> {
+        let mut out = Vec::new();
+        loop {
+            match work.next() {
+                Some(Came::Over) => return out,
+                Some(came) => out.push(came),
+                None => std::thread::yield_now(),
+            }
+        }
+    }
+
+    #[test]
+    fn what_it_finds_is_told_in_order_and_its_end_too() {
+        let work = Work::begin("counting", Waker::default(), |_, tell| (0..3).for_each(|n| tell.say(n)));
+        assert_eq!(all(&work.expect("begun")), [Came::Found(0), Came::Found(1), Came::Found(2)]);
+    }
+
+    #[test]
+    fn a_thread_that_dies_is_said() {
+        let work = Work::begin("dying", Waker::default(), |_, tell| {
+            tell.say(1);
+            panic!("the {} fell in", "roof");
+        });
+        assert_eq!(all(&work.expect("begun")), [Came::Found(1), Came::Died("the roof fell in".into())]);
+    }
+
+    #[test]
+    fn it_stops_when_asked_and_when_let_go() {
+        let work = Work::begin("waiting", Waker::default(), |asked, tell| {
+            while !asked.stopped() {
+                std::thread::yield_now();
+            }
+            tell.say(7);
+        });
+        let work = work.expect("begun");
+        assert_eq!(work.next(), None);
+        work.stop();
+        assert_eq!(all(&work), [Came::Found(7)]);
+        let (gone, went) = std::sync::mpsc::channel();
+        let work: Work<i32> = Work::begin("let go", Waker::default(), move |asked, _| {
+            while !asked.stopped() {
+                std::thread::yield_now();
+            }
+            let _ = gone.send(());
+        })
+        .expect("begun");
+        drop(work);
+        went.recv_timeout(std::time::Duration::from_secs(20)).expect("it ends by itself");
+    }
+}

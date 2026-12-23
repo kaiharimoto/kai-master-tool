@@ -60,8 +60,8 @@ pub(super) struct Scene {
 }
 
 /// One person plays both seats at this table: both hands face-up, and nobody else at the other seat.
-pub(super) fn plays_both(app: &App) -> bool {
-    DuelSeats::plays_both(&app.settings().duel, false, false)
+pub(super) fn plays_both(app: &App, duels: &Duels) -> bool {
+    DuelSeats::plays_both(&app.settings().duel, duels.networked(), false)
 }
 
 /// The builder's form as the layout takes it.
@@ -120,7 +120,7 @@ impl Scene {
             let n = state.seat(seat).ok()?.pile(kind).len();
             Some(strip_ground(&layout, n))
         });
-        Some(Scene { layout, state, frames, ground, viewers, both: plays_both(app), at, density })
+        Some(Scene { layout, state, frames, ground, viewers, both: plays_both(app, duels), at, density })
     }
 
     /// A point of the window as a point of the table.

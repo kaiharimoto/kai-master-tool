@@ -527,23 +527,13 @@ fun neueMain(args: Array<String>) {
                     val g = h.duel.game!!
                     val at = spec.toIntOrNull() ?: (g.cursor / 2)
                     h.duel.replay = Replay("studio", g.record("Studio duel"), at)
-                    h.duel.note("Ash here would have stopped the whole line")
+                    h.duel.note(if (sceneDir != null) "A trap here would have stopped the whole line" else "Ash here would have stopped the whole line")
                     // --duel-review=bar|library: the misplay finder (F.1) — marks on the timeline, the step just played judged, or
                     // the library's monthly chart. The judgements are made up for the picture; the review itself is ReviewTest's.
                     map["duel-review"]?.let { how -> studioReview(h, g, at, how) }
                 }
                 // --duel-net=guest: the same duel as the guest's seat is sent it over the network — its own view only.
-                if (map["duel-net"] == "guest") {
-                    val g = h.duel.game!!
-                    val u = DuelHost.update(g, 1, 0, g.header.seed, h.duel.catalog)
-                    h.duel.role = Duels.NetRole.GUEST
-                    h.duel.remote = DuelMirror.game(u.view, g.header)
-                    h.duel.remoteLines = u.lines
-                    h.duel.remoteWaiting = 1
-                    h.duel.peer = "Kai"
-                    h.duel.netStatus = "Playing Kai over the network"
-                    h.duel.bottom = 1
-                }
+                if (map["duel-net"] == "guest") studioGuest(h, if (sceneDir != null) "Robin" else "Kai")
                 h.neue.page = Page.DUEL
                 clock.run(120)
                 if (map["duel-search"] == "true") {
@@ -591,7 +581,7 @@ fun neueMain(args: Array<String>) {
             }
             // --duel-records=demo: Replays opened on a tally of finished duels — against people at several settings, and Ai vs Ai
             // by models and decks (the design review, finding 11).
-            map["duel-records"]?.let { studioRecords(h, clock) }
+            map["duel-records"]?.let { studioRecords(h, clock, madeUp = sceneDir != null) }
             // --present=demo: a deck profile of the builder's deck (1.0.70), opened in the editor;
             // --present-style=spotlight|slides|buildup, --present-theme=arena|neon|…, --present-webcam=tr|tl|br|bl|left|right|off,
             // --present-slide=N the slide in view, --present-mode=library|edit|play|overview|notes, and
@@ -2733,6 +2723,19 @@ private fun studioLadder(): LadderBook {
 
 /** The judgements the drills picture puts under the kept replay once it is saved (`--duel-review=drills`, F.3). */
 private var studioDrills: List<Judged>? = null
+
+/** The duel as the guest's seat is sent it over the network, its own view only (`--duel-net=guest`); [peer] is who hosts it. */
+private fun studioGuest(h: NeueHolders, peer: String) {
+    val g = h.duel.game!!
+    val u = DuelHost.update(g, 1, 0, g.header.seed, h.duel.catalog)
+    h.duel.role = Duels.NetRole.GUEST
+    h.duel.remote = DuelMirror.game(u.view, g.header)
+    h.duel.remoteLines = u.lines
+    h.duel.remoteWaiting = 1
+    h.duel.peer = peer
+    h.duel.netStatus = "Playing $peer over the network"
+    h.duel.bottom = 1
+}
 
 /** The misplay finder's picture (F.1): a made-up review of the studio's replay, and for `library` a year of months. */
 private fun studioReview(h: NeueHolders, g: DuelGame, at: Int, how: String) {

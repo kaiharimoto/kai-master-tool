@@ -13,6 +13,7 @@
 //! wrong port hangs on is held by its count alone.
 
 mod ai;
+mod ai_outside;
 mod ai_tools;
 mod coach;
 mod course;
@@ -147,6 +148,7 @@ pub const SETS: &[&[Mutant]] = &[
     swarm_keep::MUTANTS,
     remote::MUTANTS,
     prep_kept::MUTANTS,
+    ai_outside::MUTANTS,
     world_desk::MUTANTS,
     world_pages::MUTANTS,
     world_study::MUTANTS,

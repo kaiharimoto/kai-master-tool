@@ -299,7 +299,11 @@ pub(super) fn attack_band(v: &View<'_>, out: &mut Layers<'_>, attacker: i32) {
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn battle_chip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
-    let Some(game) = v.duels.game.as_ref().filter(|_| v.battle_let_go != Some(v.duels.turn())) else { return };
+    let Some(game) =
+        v.duels.game.as_ref().filter(|_| v.duels.replay.is_none() && v.battle_let_go != Some(v.duels.turn()))
+    else {
+        return;
+    };
     let pool = v.pool();
     let Some(outcome) = DuelBattle::pending(game, &pool) else { return };
     // Beside the life points it changes, in the column's middle when it changes none.
@@ -605,7 +609,7 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
 
 /// `Duels.canConcede`: a duel of two that is still on.
 pub(super) fn can_concede(duels: &Duels) -> bool {
-    duels.state().is_some_and(|s| !s.solo && s.conceded.is_none() && ending(s).is_none())
+    duels.replay.is_none() && duels.state().is_some_and(|s| !s.solo && s.conceded.is_none() && ending(s).is_none())
 }
 
 /// `ConcedeButton`: asked on its own line, the verb last and in Medium.

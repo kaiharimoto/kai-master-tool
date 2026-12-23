@@ -1,14 +1,19 @@
 //! `core/ai/meta/FieldStore.kt` and `FieldArchive.kt`: the field as last read, kept on this device alone, and the name each
-//! day's is kept under. Choosing one kept for a past day is Ai's tools' (R6).
+//! day's is kept under, read back ([`Key`]) and chosen for a past day ([`pick`]).
 //!
-//! Parity lane: `field-store`.
+//! Parity lanes: `field-store` and `field-words`.
 
+use std::sync::LazyLock;
+
+use crate::ai::take;
 use crate::kotlin;
+use crate::kotlin::regex::Regex;
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 use crate::model::card::CardId;
 use crate::model::deck::Deck;
 use crate::prep::dates;
+use crate::prep::prep_plan::epoch_day;
 use crate::remote::tournament_decks::{DAY_MS, DeckFormat, TournamentDeck};
 
 kotlinx_class! {
@@ -151,13 +156,61 @@ impl FieldSnapshot {
         Self { lists: read.iter().map(StoredList::of).collect(), ..self.clone() }
     }
 
+    /// `FieldArchive.day`: the day it stands for, the day it was read as of, else the day it was read.
+    #[must_use]
+    pub fn day(&self) -> String {
+        self.as_of.as_ref().map_or_else(|| dates::iso(self.read_at.div_euclid(DAY_MS)), |day| take(day, 10))
+    }
+
     /// `FieldArchive.name`: the file it is kept in, under [`FOLDER`], by the day it stands for.
     #[must_use]
     pub fn archived_as(&self) -> String {
-        let day = self.as_of.as_ref().map_or_else(
-            || dates::iso(self.read_at.div_euclid(DAY_MS)),
-            |day| String::from_utf16_lossy(&day.encode_utf16().take(10).collect::<Vec<_>>()),
-        );
-        format!("{day}-{}-t{}-d{}.json", kotlin::uppercase(&self.format), self.tier, self.days)
+        name(&self.day(), &self.format, self.tier, self.days)
     }
+}
+
+/// `FieldArchive.name(day, format, tier, days)`.
+#[must_use]
+pub fn name(day: &str, format: &str, tier: i32, days: i32) -> String {
+    format!("{day}-{}-t{tier}-d{days}.json", kotlin::uppercase(format))
+}
+
+/// `FieldArchive.Key`: a kept file's day, format, tier and window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Key {
+    /// `yyyy-MM-dd`.
+    pub day: String,
+    /// The format, in capitals.
+    pub format: String,
+    /// The events' tier.
+    pub tier: i32,
+    /// The window, in days.
+    pub days: i32,
+}
+
+static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4}-\d{2}-\d{2})-([A-Z]+)-t(\d)-d(\d+)\.json$", false));
+
+/// `FieldArchive.key(name)`: read back from a file's name; none for anything else, and for a window past an `Int`, where
+/// Kotlin throws.
+#[must_use]
+pub fn key(name: &str) -> Option<Key> {
+    let m = KEY.match_entire(name)?;
+    let whole = |i: usize| kotlin::to_int_or_null(m.group(i));
+    Some(Key { day: m.group(1).to_string(), format: m.group(2).to_string(), tier: whole(3)?, days: whole(4)? })
+}
+
+/// `FieldArchive.pick(names, day, format, tier, days)`: the kept field to read for `day`: that day's exactly when kept, else
+/// the newest of its format kept on or before it.
+#[must_use]
+pub fn pick(names: &[String], day: &str, format: &str, tier: Option<i32>, days: Option<i32>) -> Option<Key> {
+    let format = kotlin::uppercase(format);
+    let mut keys: Vec<Key> = names.iter().filter_map(|n| key(n)).filter(|k| k.format == format).collect();
+    keys.retain(|k| tier.is_none_or(|t| k.tier == t));
+    if let Some(at) = keys.iter().position(|k| k.day == day && days.is_none_or(|d| k.days == d)) {
+        return Some(keys.swap_remove(at));
+    }
+    let limit = epoch_day(Some(day))?;
+    keys.retain(|k| epoch_day(Some(&k.day)).is_some_and(|d| d <= limit));
+    // The first of those that stand level, as Kotlin's.
+    keys.into_iter().rev().max_by(|a, b| kotlin::compare(&a.day, &b.day).then(a.days.cmp(&b.days)))
 }

@@ -306,6 +306,8 @@ impl Shell {
             Input::Tick => {
                 let mut outcome = self.held_still(app, drawn, time);
                 outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.tick(app, time))) == Some(true);
+                // The other player moves whatever page is on show.
+                outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }

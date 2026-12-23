@@ -2,6 +2,8 @@
 //! written whole beside itself and put in its place. A file that is there and cannot be read is left as it is and never
 //! written over, and that is said ([`Kept::Unread`]); Kotlin reads it as nothing, and its next save writes over it.
 
+use std::time::UNIX_EPOCH;
+
 use neue_profile::DataRoot;
 
 /// The duel in play (`Duels.CURRENT`).
@@ -19,6 +21,17 @@ pub enum Kept<T> {
     Read(T),
     /// It is there, and is not one this version can read.
     Unread,
+}
+
+/// A file of a folder: its name, how long it is, and when it was last written, in milliseconds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// Its name in its folder.
+    pub name: String,
+    /// Its bytes.
+    pub length: u64,
+    /// When it was written.
+    pub modified: i64,
 }
 
 /// The page's files; nothing is kept for a scene, which has no folder.
@@ -48,7 +61,34 @@ impl Store {
     /// `write(name, text)`: why it could not be, when it could not.
     pub fn write(&self, name: &str, text: &str) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
-        root.create_dir(FOLDER).map_err(|refusal| refusal.to_string())?;
-        root.write(&format!("{FOLDER}/{name}"), text.as_bytes()).map_err(|refusal| refusal.to_string())
+        let file = format!("{FOLDER}/{name}");
+        let folder = file.rsplit_once('/').map_or(FOLDER, |(folder, _)| folder);
+        root.create_dir(folder).map_err(|refusal| refusal.to_string())?;
+        root.write(&file, text.as_bytes()).map_err(|refusal| refusal.to_string())
+    }
+
+    /// `list(folder, ends)`: the files of a folder under the page's own whose names end so, in no order.
+    pub fn list(&self, folder: &str, ends: &str) -> Vec<Found> {
+        let Some(root) = &self.root else { return Vec::new() };
+        let folder = format!("{FOLDER}/{folder}");
+        let names = root.list(&folder).unwrap_or_default().into_iter().filter(|name| name.ends_with(ends));
+        let found = names.filter_map(|name| {
+            let stat =
+                root.file_path(&format!("{folder}/{name}")).ok()?.metadata().ok().filter(std::fs::Metadata::is_file)?;
+            let since = stat.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok());
+            let modified = since.and_then(|since| i64::try_from(since.as_millis()).ok()).unwrap_or(0);
+            Some(Found { name, length: stat.len(), modified })
+        });
+        found.collect()
+    }
+
+    /// `delete(name)`: a file taken away; why it could not be. One that is not there is.
+    pub fn remove(&self, name: &str) -> Result<(), String> {
+        let Some(root) = &self.root else { return Ok(()) };
+        let file = format!("{FOLDER}/{name}");
+        if !root.file_path(&file).is_ok_and(|path| path.exists()) {
+            return Ok(());
+        }
+        root.remove_file(&file).map_err(|refusal| refusal.to_string())
     }
 }

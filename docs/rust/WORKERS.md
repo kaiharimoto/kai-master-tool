@@ -66,6 +66,8 @@ included, and is the only one who merges.
 - **Rust code.** clippy all and pedantic with `-D warnings`; no `as` in neue-core; no `unsafe`.
 - **CI runs your tests on Windows and on two Macs too.** A key's words differ on a Mac (`⇧N`, `⌘Z`, `↩`), and a path's
   separator on Windows: a test that names either says both.
+- **A number cut to its decimals.** Kotlin's `"%.1f".format(x)` takes a half up on the number as it is written; Rust's
+  `{x:.1}` does not (6.25 is `6.3` there and `6.2` here). Pages say `library::fixed(x, 1)`.
 - **Files read by a test** may end their lines Windows' way there: only `rust/` and `fixtures/` keep their bytes.
 - **Do not edit** `docs/`, `CLAUDE.md` or `.github/`. If a Kotlin file outside `:core` must be pinned, add a pin as
   `rust/crates/neue-lanes/tests/ai_pins.rs` does, and tell the lead which paths CI must watch.

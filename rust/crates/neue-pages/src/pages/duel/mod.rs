@@ -3,8 +3,7 @@
 //! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
 //!
 //! Not here yet, and said so where a press would open one: the command line's box, spoken commands, combos, dice and coins
-//! and the Shortcut window (R7.3d); replays, records, the review, solving a turn, the ladder and two devices (R7.3e); Ai at
-//! the table (R7.8).
+//! and the Shortcut window (R7.3d); Ai at the table (R7.8).
 
 use std::cell::RefCell;
 
@@ -15,7 +14,7 @@ use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::kotlin;
 use neue_core::layout::duel_focus::FocusSlot;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 
 use crate::cursor;
 use crate::desk::{Button, Holding, Input, Outcome};
@@ -26,20 +25,30 @@ use crate::shell::{App, Bar, Command, Drawn, Menu, Page, PageId, Room};
 
 mod around;
 mod bar;
+mod charts;
 mod chrome;
 pub mod duels;
 mod focus;
 pub(crate) mod glide;
 mod hands;
+mod lessons;
+mod library;
 pub mod line;
 mod log;
 mod marks;
+pub mod net;
+mod online;
 mod opening;
 mod picking;
 mod picks;
 mod rails;
+pub mod records;
+mod replay_bar;
+pub mod replays;
+pub mod reviews;
 mod scene;
 mod setup;
+pub mod solve;
 pub mod store;
 mod table;
 mod wiring;
@@ -55,8 +64,6 @@ const SPOTLIGHT: &str = "The command line";
 const COMBOS: &str = "Combos";
 const DICE: &str = "Dice and coins on the table";
 const SHORTCUTS: &str = "The Shortcut window";
-const REPLAYS: &str = "Replays";
-const SOLVING: &str = "Solving a turn";
 const SPEAKING: &str = "Speaking a command";
 
 /// The table's own box, in which every press on it is the arbiter's.
@@ -66,6 +73,7 @@ const NARROW: f32 = 1500.0;
 /// What the page may be asked to open with.
 const ASK_NEW: &str = "new";
 const ASK_TEST: &str = "test";
+const ASK_REPLAYS: &str = "replays";
 
 /// The page: the hands on the table and what it is drawn with. The duel is [`Duels`]'.
 #[derive(Default)]
@@ -75,6 +83,8 @@ pub(super) struct Duel {
     log: RefCell<log::Kept>,
     /// The field being written.
     writing: Option<Writing>,
+    /// The words being written at this moment of a replay, while its field is on the page.
+    noting: Option<String>,
     /// Concede has been pressed and is asked about.
     conceding: bool,
     /// The turn of the log whose battle's chip was let go.
@@ -171,13 +181,14 @@ impl Duel {
 
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
+        duels.look_at_the_end(app);
         for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
             app.note(words);
         }
         if let Some(what) = duels.later.take() {
             app.missing(what);
         }
-        let dealt = duels.game.as_ref().map(|g| (g.header.id.clone(), g.header.seed));
+        let dealt = duels.shown().map(|g| (g.header.id.clone(), g.header.seed));
         if self.dealt != dealt {
             self.dealt = dealt;
             self.glides.get_mut().forget();
@@ -196,6 +207,17 @@ impl Duel {
         }
     }
 
+    /// The words at this moment of a replay, and the field when it has the keys.
+    fn noted(&self) -> replay_bar::Noting<'_> {
+        Some((self.noting.as_deref()?, self.writing.as_ref()))
+    }
+
+    /// Where along the open replay a point of the window is.
+    fn along(duels: &Duels, drawn: &Drawn<'_>, x: f32) -> Option<usize> {
+        let [left, _, right, _] = drawn.placed.whole(replay_bar::TIMELINE)?;
+        Some(replay_bar::along(duels.replay.as_ref()?, x, (left, right)))
+    }
+
     fn writes(&self, name: &str) -> bool {
         self.writing.as_ref().is_some_and(|w| w.name == name)
     }
@@ -203,6 +225,15 @@ impl Duel {
     /// The caption of the card under the pointer (`CardWords.caption`): what a right-click does to it.
     fn point(&self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let next = self.at.filter(|_| !self.hands.busy() && !app.builder.form.touch()).and_then(|at| {
+            if let Some([left, top, right, bottom]) = over_timeline(drawn, at) {
+                let bounds = CursorBox { x: left, y: top, w: right - left, h: bottom - top };
+                let target = CursorTarget {
+                    caption: Some(replay_bar::GO_HERE.into()),
+                    ..CursorTarget::new(CursorMode::Pointer, bounds)
+                };
+                let over = (replay_bar::TIMELINE, Some(&target));
+                return cursor::caption(app.desk.caption.as_ref(), over, None, at, drawn.density);
+            }
             let duels = app.held::<Duels>()?;
             let scene = self.scene(app, duels, drawn)?;
             let (x, y) = scene.point(at.0, at.1);
@@ -233,7 +264,9 @@ impl Duel {
             let Some(scene) = page.scene(app, duels, drawn) else { return false };
             let (x, y) = scene.point(at.0, at.1);
             let ripe = page.hands.ripen(app, duels, &scene, time);
-            let moved = if page.hands.busy() {
+            let moved = if page.hands.scrubs(Who::Mouse, at, drawn.density) {
+                Self::scrub(duels, drawn, at.0)
+            } else if page.hands.busy() {
                 page.hands.moved(app, duels, &scene, Who::Mouse, (x, y), held)
             } else if scene.covers(x, y) {
                 page.hands.hover(duels, &scene, (x, y))
@@ -243,6 +276,12 @@ impl Duel {
             ripe | moved
         });
         stirred | self.point(app, drawn)
+    }
+
+    fn scrub(duels: &mut Duels, drawn: &Drawn<'_>, x: f32) -> bool {
+        let Some(to) = Self::along(duels, drawn, x) else { return false };
+        duels.seek(to);
+        true
     }
 
     /// Something comes down where nothing of the window's stands: on the table, it is the arbiter's.
@@ -256,10 +295,15 @@ impl Duel {
     ) {
         let card = drawn.placed.hit(picks::ORDER_CARD, at.0, at.1);
         let card = card.and_then(|name| name.strip_prefix(picks::ORDER_CARD)?.parse().ok());
+        let timeline = over_timeline(drawn, at).is_some();
         self.on_table(app, |page, app, duels| {
             let Some(scene) = page.scene(app, duels, drawn) else { return };
             let (x, y) = scene.point(at.0, at.1);
-            if let Some(card) = card.filter(|_| duels.ordering.is_some()) {
+            if timeline {
+                if !secondary {
+                    page.hands.scrub_from(who, at);
+                }
+            } else if let Some(card) = card.filter(|_| duels.ordering.is_some()) {
                 if !secondary {
                     page.hands.slide_from(who, card, x);
                 }
@@ -273,6 +317,10 @@ impl Duel {
         let held = app.holding;
         self.on_table(app, |page, app, duels| {
             let Some(scene) = page.scene(app, duels, drawn) else { return page.hands.cut_off(duels) };
+            if page.hands.scrubbed(who) {
+                Self::scrub(duels, drawn, at.0);
+                return;
+            }
             let at = scene.point(at.0, at.1);
             page.hands.ripen(app, duels, &scene, time);
             page.hands.lifted(app, duels, &scene, who, at, held, time);
@@ -290,6 +338,9 @@ impl Duel {
                 let held = app.holding;
                 return self.on_table(app, |page, app, duels| {
                     let Some(scene) = page.scene(app, duels, drawn) else { return false };
+                    if page.hands.scrubs(who, at, drawn.density) {
+                        return Self::scrub(duels, drawn, at.0);
+                    }
                     let ripe = page.hands.ripen(app, duels, &scene, time);
                     ripe | page.hands.moved(app, duels, &scene, who, scene.point(at.0, at.1), held)
                 });
@@ -304,7 +355,7 @@ impl Duel {
         self.glides.get_mut().step(time);
         self.on_table(app, |page, app, duels| {
             let ripe = page.scene(app, duels, drawn).is_some_and(|scene| page.hands.ripen(app, duels, &scene, time));
-            moving | ripe | duels.moments()
+            moving | ripe | duels.moments(app)
         })
     }
 
@@ -316,6 +367,10 @@ impl Duel {
             Wrote::Moved => {}
             Wrote::Changed => {
                 let (name, text) = (writing.name.clone(), writing.field.text().to_string());
+                if name == replay_bar::NOTE_FIELD {
+                    self.noting = Some(text);
+                    return Some(Outcome::done());
+                }
                 app.with(|duels: &mut Duels, _| {
                     if name == chrome::LP_FIELD {
                         duels.lp_typed = text;
@@ -323,6 +378,11 @@ impl Duel {
                         duels.chat = text;
                     }
                 });
+            }
+            Wrote::Done if writing.name == replay_bar::NOTE_FIELD => {
+                let words = self.noting.take().unwrap_or_default();
+                self.writing = None;
+                self.on_table(app, |_, _, duels| duels.annotate(&words));
             }
             Wrote::Done if writing.name == log::SAY => self.on_table(app, |page, app, duels| {
                 if let Some(writing) = &mut page.writing {
@@ -372,7 +432,8 @@ impl Duel {
             return true;
         }
         if let Some(what) = name.strip_prefix(chrome::VERB) {
-            let menu = duels.inspected.and_then(|uid| chrome::verb_menu(app, duels, uid, scene::plays_both(app)));
+            let menu =
+                duels.inspected.and_then(|uid| chrome::verb_menu(app, duels, uid, scene::plays_both(app, duels)));
             if what == "read" {
                 duels.drawer = Some(Drawer::Card);
             } else if let Some((menu, at)) = menu.zip(what.parse().ok()) {
@@ -416,8 +477,35 @@ impl Duel {
                 } else if let Some(tab) = name.strip_prefix(around::TAB) {
                     self.log_tab = tab == "1";
                 } else {
-                    return picks::chose(app, duels, name) || rails::chose(app, duels, name) || log::chose(duels, name);
+                    return online::chose(app, duels, name)
+                        || picks::chose(app, duels, name)
+                        || rails::chose(app, duels, name)
+                        || log::chose(duels, name);
                 }
+            }
+        }
+        true
+    }
+
+    /// What is pressed in the replay's bar is done. Whether it was any of it.
+    fn on_replay(&mut self, app: &mut App, duels: &mut Duels, name: &str) -> bool {
+        match replay_bar::chose(duels, name) {
+            None => return false,
+            Some(replay_bar::Asked::Nothing) => {}
+            Some(replay_bar::Asked::Solve) => solve::open(app, duels),
+            Some(replay_bar::Asked::Review) => duels.review(app),
+            Some(replay_bar::Asked::Better) => {
+                let step = duels.review_view(app).and_then(|r| usize::try_from(r.here?.at).ok());
+                if let Some(step) = step {
+                    duels.seek(step);
+                    solve::open(app, duels);
+                }
+            }
+            Some(replay_bar::Asked::Teach) => lessons::open(app, duels),
+            Some(replay_bar::Asked::Note) => self.noting = Some(String::new()),
+            Some(replay_bar::Asked::Write) => {
+                let words = self.noting.clone().unwrap_or_default();
+                self.writing = Some(Writing::new(replay_bar::NOTE_FIELD, &words, false));
             }
         }
         true
@@ -427,14 +515,14 @@ impl Duel {
     fn on_bar(app: &mut App, duels: &mut Duels, drawn: &Drawn<'_>, name: &str) -> bool {
         match name {
             bar::NEW => setup::open(app),
-            bar::REPLAYS => app.missing(REPLAYS),
+            bar::REPLAYS => library::open(app, duels),
             bar::TABLE => {
                 if let Some(s) = duels.state().cloned() {
                     app.menu = Some(bar::table_menu(app, duels, &s, drawn.below(name)));
                 }
             }
             bar::SEAT => duels.swap(),
-            bar::UNDO => duels.undo(),
+            bar::UNDO => duels.undo(app),
             bar::REDO => duels.redo(),
             bar::COMMAND => app.missing(SPOTLIGHT),
             bar::SPEAK => app.missing(SPEAKING),
@@ -461,6 +549,12 @@ impl Duel {
     }
 }
 
+/// The replay's timeline when a point of the window is on it: left, top, right and bottom, in pixels.
+fn over_timeline(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<[f32; 4]> {
+    let [left, top, right, bottom] = drawn.placed.whole(replay_bar::TIMELINE)?;
+    (x >= left && x < right && y >= top && y < bottom).then_some([left, top, right, bottom])
+}
+
 /// `LpPad`'s change: `lp -1000` on a line, for the seat whose pad is open.
 fn change_lp(app: &App, duels: &mut Duels, change: &str) {
     let Some(seat) = duels.lp_pad.filter(|_| !kotlin::trim(change).is_empty()) else { return };
@@ -479,10 +573,27 @@ impl Page for Duel {
         let duels = app.held::<Duels>();
         let mut rows = Vec::new();
         let mut used = 0;
-        if app.builder.form.phone() {
+        if let Some(replay) = duels.and_then(|d| d.replay.as_ref()) {
+            let around = replay_bar::Around {
+                phone: app.builder.form.phone(),
+                noting: self.noted(),
+                unsolved: duels.and_then(|d| d.solve_refusal(app)),
+                review: duels.and_then(|d| d.review_view(app)),
+                ai: library::ai_name(app),
+            };
+            let bar = replay_bar::bar(kit, replay, &around);
+            used = measure(&bar, Constraints::up_to(room.width, INFINITY)).bounds.height;
+            rows.push(bar);
+        } else if app.builder.form.phone() {
             rows = bar::phone_rows(kit, app, duels);
             let both = [bar::PHONE_ROWS.0, bar::PHONE_ROWS.1];
             used = both.iter().take(rows.len()).map(|h| kit.px(*h)).sum();
+        }
+        // On a phone the networked table has a row of its own.
+        let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| online::bar(kit, d, None));
+        if let Some(net) = net {
+            used += measure(&net, Constraints::up_to(room.width, INFINITY)).bounds.height;
+            rows.push(net);
         }
         let size = (room.width, (room.height - used).max(0));
         let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));
@@ -506,7 +617,9 @@ impl Page for Duel {
             Command::new(title, "Test hand: the builder's deck, one player", |app: &mut App| {
                 app.go(PageId::Duel, Some(ASK_TEST.into()));
             }),
-            Command::new(title, "Replays: keep this duel, watch one again", |app: &mut App| app.missing(REPLAYS)),
+            Command::new(title, "Replays: keep this duel, watch one again", |app: &mut App| {
+                app.go(PageId::Duel, Some(ASK_REPLAYS.into()));
+            }),
         ]
     }
 
@@ -518,7 +631,9 @@ impl Page for Duel {
                 }
                 return true;
             }
-            Self::on_bar(app, duels, drawn, name) || page.on_chrome(app, duels, name)
+            page.on_replay(app, duels, name)
+                || Self::on_bar(app, duels, drawn, name)
+                || page.on_chrome(app, duels, name)
         });
         if known { Outcome::done() } else { Outcome::default() }
     }
@@ -565,7 +680,7 @@ impl Page for Duel {
             // A letter that is no key of the duel's opens the command line on it.
             Input::Key(name, false, _, false) => {
                 let letter = name.len() == 1 && name.starts_with(|c: char| c.is_ascii_lowercase());
-                let on = letter && app.held::<Duels>().is_some_and(|d| d.game.is_some());
+                let on = letter && app.held::<Duels>().is_some_and(|d| d.replay.is_none() && d.shown().is_some());
                 if on {
                     app.missing(SPOTLIGHT);
                 }
@@ -606,7 +721,7 @@ impl Page for Duel {
     fn wakes(&self, app: &App) -> Option<i64> {
         let duels = app.held::<Duels>().filter(|_| self.on)?;
         let moving = self.glides.borrow().moving().then_some(i64::MIN);
-        let moment = duels.next_moment().map(|at| self.ahead.map_or(i64::MIN, |ahead| at + ahead));
+        let moment = duels.next_moment(app).map(|at| self.ahead.map_or(i64::MIN, |ahead| at + ahead));
         moving.into_iter().chain(moment).chain(self.hands.due()).min()
     }
 
@@ -614,8 +729,9 @@ impl Page for Duel {
         self.writing.as_ref().map(|w| w.field.text())
     }
 
-    fn scope(&self, _app: &App, context: &mut DeskContext) {
+    fn scope(&self, app: &App, context: &mut DeskContext) {
         context.on_duel = true;
+        context.replaying = app.held::<Duels>().is_some_and(|d| d.replay.is_some());
     }
 
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
@@ -637,7 +753,7 @@ impl Page for Duel {
             return Outcome::default();
         }
         match action {
-            DeskAction::Undo => self.on_table(app, |_, _, duels| duels.undo()),
+            DeskAction::Undo => self.on_table(app, |_, app, duels| duels.undo(app)),
             DeskAction::Redo => self.on_table(app, |_, _, duels| duels.redo()),
             action if wiring::answers(action) => {
                 let asked = self.on_table(app, |_, app, duels| wiring::run(app, duels, action));
@@ -655,6 +771,10 @@ impl Page for Duel {
     fn open(&mut self, app: &mut App, about: Option<&str>) {
         self.on = true;
         self.on_table(app, |_, app, duels| {
+            duels.plays_on();
+            if about == Some(ASK_REPLAYS) {
+                library::open(app, duels);
+            }
             if about == Some(ASK_TEST) {
                 setup::test_hand(app, duels);
             }
@@ -672,6 +792,9 @@ impl Page for Duel {
         self.on_table(app, |page, _, duels| {
             page.hands.cut_off(duels);
             Hands::leave(duels);
+            duels.close_solver();
+            duels.stop_review();
+            duels.waits_no_more();
         });
         app.desk.caption = None;
         self.glides.get_mut().forget();

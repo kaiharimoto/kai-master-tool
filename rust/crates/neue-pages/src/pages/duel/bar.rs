@@ -37,7 +37,12 @@ fn opens() -> ActionStyle {
 
 /// The row's items, in order.
 pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone): (bool, bool)) -> Vec<Node> {
-    let game = duels.filter(|d| d.game.is_some());
+    if duels.is_some_and(|d| d.replay.is_some()) {
+        let mut row = vec![kit.label("Replay", true), Node::space().weighted(1.0, true)];
+        row.extend((!phone).then(|| full_screen(kit, app)));
+        return row;
+    }
+    let game = duels.filter(|d| d.shown().is_some());
     let new = if phone || narrow { "New" } else { "New duel" };
     let key = |a: DeskAction| key_of(a);
     let tip =
@@ -50,15 +55,25 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
     if let Some((duels, s)) = game.and_then(|d| Some((d, d.state()?))) {
         let tip = Press::new(TABLE).tip("The table: its sides, whose eyes, which way their cards face", None);
         row.push(action(kit, "Table", opens(), tip));
-        if !phone && !s.solo {
+        if !phone && !s.solo && !duels.networked() {
             let words = format!("Seat: {}", words::seat_name(s, duels.bottom));
             let press = Press::new(SEAT)
                 .caption("Sit at the other seat")
                 .tip("Sit at the other seat", key(DeskAction::DuelSwap).as_deref());
             row.push(action(kit, &words, ActionStyle::default(), press));
         }
+        if duels.networked() {
+            let words = format!("Online \u{b7} {}", duels.net.peer.as_deref().unwrap_or("waiting"));
+            let words = super::table::line_of(kit, &words, false, false, 1);
+            // On a phone the words give way, never the way to take a move back or the log after them.
+            row.push(if phone { words.weighted(1.0, false) } else { words });
+        }
         row.push(Node::space().with(Modifier::Width(kit.px(16.0))));
-        row.extend(undo_redo(kit, duels));
+        if duels.networked() {
+            row.push(action(kit, "Ask to take back", ActionStyle::default(), Press::new(UNDO)));
+        } else {
+            row.extend(undo_redo(kit, duels));
+        }
         if phone {
             row.push(Node::space().weighted(1.0, true));
             let on = duels.drawer == Some(Drawer::Log);
@@ -79,16 +94,18 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
     } else {
         row.push(Node::space().weighted(1.0, true));
     }
-    if !phone {
-        let (words, tip) = if app.immersive() {
-            ("Leave full screen", "Leave immersive mode")
-        } else {
-            ("Full screen", "Immersive mode: full screen, the bar out of the way")
-        };
-        let press = Press::new(FULL).tip(tip, key(DeskAction::Immersive).as_deref());
-        row.push(action(kit, words, ActionStyle::default(), press));
-    }
+    row.extend((!phone).then(|| full_screen(kit, app)));
     row
+}
+
+fn full_screen(kit: &Kit, app: &App) -> Node {
+    let (words, tip) = if app.immersive() {
+        ("Leave full screen", "Leave immersive mode")
+    } else {
+        ("Full screen", "Immersive mode: full screen, the bar out of the way")
+    };
+    let press = Press::new(FULL).tip(tip, key_of(DeskAction::Immersive).as_deref());
+    action(kit, words, ActionStyle::default(), press)
 }
 
 fn undo_redo(kit: &Kit, duels: &Duels) -> [Node; 2] {
@@ -139,7 +156,7 @@ pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Nod
         ])
     };
     let mut rows = vec![line(PHONE_ROWS.0, items(kit, app, duels, (true, true)))];
-    if duels.is_some_and(|d| d.game.is_some()) {
+    if duels.is_some_and(|d| d.shown().is_some()) {
         rows.push(line(PHONE_ROWS.1, vec![command(kit, true).weighted(1.0, true), speak(kit, 36.0)]));
     }
     rows
@@ -167,8 +184,9 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     let set = |key: &str, label: &str, change: fn(&mut neue_core::stored::generated::DuelPrefs)| {
         Row::new(key, label, move |app: &mut App| app.update_settings(|s| change(&mut s.duel)))
     };
+    let online = duels.networked();
     let mut rows = Vec::new();
-    if !s.solo {
+    if !s.solo && !online {
         let label = if prefs.two_sided { "One side of the table" } else { "Both sides of the table" };
         rows.push(hinted(set("sides", label, |d| d.two_sided = !d.two_sided), DeskAction::DuelSides));
         let all = prefs.knowledge == KNOW_ALL;
@@ -176,8 +194,12 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         rows.push(set("eyes", label, |d| {
             d.knowledge = if d.knowledge == KNOW_ALL { KNOW_SEAT } else { KNOW_ALL }.to_string();
         }));
+    }
+    if !s.solo {
         let label = if prefs.facing { "Their cards face you" } else { "Their cards face them" };
         rows.push(hinted(set("facing", label, |d| d.facing = !d.facing), DeskAction::DuelFacing));
+    }
+    if !s.solo && !online {
         let swap = Row::new("swap", "Sit at the other seat", |app: &mut App| {
             app.with(|duels: &mut Duels, _| duels.swap());
         });
@@ -185,13 +207,15 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     }
     let label = if prefs.coordinates { "Hide the coordinates" } else { "Show the coordinates" };
     rows.push(hinted(set("coordinates", label, |d| d.coordinates = !d.coordinates), DeskAction::DuelCoordinates));
-    let label = if prefs.auto_draw { "Don't draw for each turn" } else { "Draw for each turn" };
-    rows.push(set("draw", label, |d| d.auto_draw = !d.auto_draw));
-    let label = if prefs.auto_effects { "Play every card by hand" } else { "Cards you've used play themselves" };
-    rows.push(missing("effects", label, "Cards that play themselves"));
-    let label =
-        if prefs.opening_roll { "New duels: the first seat goes first" } else { "New duels: roll for who goes first" };
-    rows.push(hinted(set("roll", label, |d| d.opening_roll = !d.opening_roll), DeskAction::DuelRoll));
+    if !online {
+        let label = if prefs.auto_draw { "Don't draw for each turn" } else { "Draw for each turn" };
+        rows.push(set("draw", label, |d| d.auto_draw = !d.auto_draw));
+        let label = if prefs.auto_effects { "Play every card by hand" } else { "Cards you've used play themselves" };
+        rows.push(missing("effects", label, "Cards that play themselves"));
+        let first = "New duels: the first seat goes first";
+        let label = if prefs.opening_roll { first } else { "New duels: roll for who goes first" };
+        rows.push(hinted(set("roll", label, |d| d.opening_roll = !d.opening_roll), DeskAction::DuelRoll));
+    }
     let label = if prefs.speak { "Keep the moves silent" } else { "Say the moves aloud" };
     rows.push(missing("speak", label, "Moves said aloud"));
     let label = if prefs.voice_confirm { "Make spoken moves at once" } else { "Confirm spoken moves first" };
@@ -206,12 +230,21 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     rows.push(drawer("card", "The card", Drawer::Card).hint("Read it large"));
     rows.push(drawer("chat", "Log and chat", Drawer::Log));
     if phone {
-        rows.push(missing("replays", "Replays\u{2026}", super::REPLAYS).hint("Keep this duel, or watch one again"));
+        let open = Row::new("replays", "Replays\u{2026}", |app: &mut App| {
+            app.with(|duels: &mut Duels, app| super::library::open(app, duels));
+        });
+        rows.push(open.hint("Keep this duel, or watch one again"));
     }
     rows.push(missing("combos", "Combos\u{2026}", super::COMBOS));
-    rows.push(hinted(missing("solve", "Solve this turn\u{2026}", "Solving a turn"), DeskAction::DuelSolve));
-    rows.push(missing("puzzle", "Save as puzzle\u{2026}", "Saving a puzzle").hint("Solve it on the Mapper"));
-    if !app.builder.form.touch() {
+    let solve = Row::new("solve", "Solve this turn\u{2026}", |app: &mut App| {
+        app.with(|duels: &mut Duels, app| super::solve::open(app, duels));
+    });
+    if !online {
+        rows.push(hinted(solve, DeskAction::DuelSolve));
+        rows.push(missing("puzzle", "Save as puzzle\u{2026}", "Saving a puzzle").hint("Solve it on the Mapper"));
+    }
+    let lounge = !app.builder.form.touch();
+    if lounge {
         rows.push(missing("lounge", "The Lounge\u{2026}", "The Lounge").apart(true));
     }
     if can_concede(duels) {
@@ -219,6 +252,12 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
             app.with(|duels: &mut Duels, app| duels.run_line(app, "concede"));
         });
         rows.push(concede.hint("/concede").apart(true));
+    }
+    if online {
+        let leave = Row::new("leave", "Leave the table", |app: &mut App| {
+            app.with(|duels: &mut Duels, _| duels.leave_table());
+        });
+        rows.push(leave.apart(!lounge));
     }
     Menu::new("dueltable", at, rows)
 }
