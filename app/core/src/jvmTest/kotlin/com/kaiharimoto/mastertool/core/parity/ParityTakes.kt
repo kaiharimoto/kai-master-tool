@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.parity.ParityPresent.ask
 import com.kaiharimoto.mastertool.core.parity.ParityPresent.doc
 import com.kaiharimoto.mastertool.core.parity.ParityPresent.strings
 import com.kaiharimoto.mastertool.core.present.Presentation
+import com.kaiharimoto.mastertool.core.present.ProfileOrigin
 import com.kaiharimoto.mastertool.core.present.Slide
 import com.kaiharimoto.mastertool.core.present.play.Cursor
 import com.kaiharimoto.mastertool.core.present.record.CameraFit
@@ -199,6 +200,13 @@ internal object ParityTakes {
         }))
         for ((name, events) in goes) add(ParityCase("chapters, $name", ask("chapters") { put("doc", doc(p)); put("take", TakeCodec.encode(take(events, 100_000))) }, buildJsonArray {
             for (ms in listOf(100_000L, 99_999L, 4_000_000L, 0L)) add(Chapters.of(p, events, ms).let { it.joinToString("; ") { c -> "${c.atMs} ${c.title}" } + "\n" + Chapters.text(it) })
+        }))
+        // A profile's parts are its chapters, whichever of its slides a take comes in on.
+        val parts = p.copy(profile = ProfileOrigin("l"), slides = listOf(Slide("a", "Before"), Slide("b", "x", section = "Main Deck"), Slide("c", "y"), Slide("d", "z", section = " "), Slide("e", "Hidden", section = "Hidden", hidden = true), Slide("f", "w", section = " Side Deck "), Slide("g", "v"), Slide("h", "", section = "Closing", layout = "END_CARD")))
+        for ((of, talk) in listOf("a profile" to parts, "one of no parts" to parts.copy(slides = parts.slides.map { it.copy(section = null) }), "no profile" to parts.copy(profile = null))) for ((name, events) in goes + listOf(
+            "every slide" to go(0 to 0, 15 to 1, 30 to 2, 45 to 3, 60 to 4, 75 to 5, 90 to 6, 105 to 7), "entered halfway, and back" to go(0 to 2, 20 to 6, 40 to 3, 60 to 7, 80 to 5), "a mark inside a part" to go(0 to 1, 40 to 2, 60 to 5) + TakeEvent(20_000, "MARK", text = "Marked"), "past the last" to go(0 to 1, 20 to 99, 40 to 5, 60 to 7),
+        )) add(ParityCase("$of's chapters, $name", ask("chapters") { put("doc", doc(talk)); put("take", TakeCodec.encode(take(events, 200_000))) }, buildJsonArray {
+            for (ms in listOf(100_000L, 99_999L, 4_000_000L, 0L)) add(Chapters.of(talk, events, ms).let { it.joinToString("; ") { c -> "${c.atMs} ${c.title}" } + "\n" + Chapters.text(it) })
         }))
         val times = listOf(0L, 999L, 1000L, 59_999L, 60_000L, 605_000L, 3_599_999L, 3_600_000L, 36_061_000L)
         val sizes = listOf(0L, 1L, 999L, 1000L, 640_500L, 999_999L, 1_000_000L, 61_999_999L, 999_999_999L, 1_000_000_000L, 1_250_000_000L, 20_000_000_000L)

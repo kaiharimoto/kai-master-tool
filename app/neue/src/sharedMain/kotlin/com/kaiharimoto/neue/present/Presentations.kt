@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.present
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -27,10 +26,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** A presentation playing: where it is, and what the presenter has over the slides. */
-class Playing(val show: CompiledShow, start: Cursor) {
+class Playing(val show: CompiledShow, start: Cursor, val forObs: Boolean = false) {
     var cursor by mutableStateOf(start)
 
     /** The cursor before the last move, and when the move came, for the transition and the builds. */
@@ -106,7 +107,11 @@ class Playing(val show: CompiledShow, start: Cursor) {
  * the editor with its undo, its selection and the slide in view, and a presentation
  * playing. One place, so the page, the presenter and (phase 2) Ai change the same thing.
  */
-class Presentations(val dir: File) {
+class Presentations(
+    val dir: File,
+    private val onSaved: () -> Unit = {},
+    private val onFailure: (String) -> Unit = {},
+) {
     private val scope = Background.scope("Present", Dispatchers.Main)
     private val io = Mutex()
 
@@ -116,6 +121,16 @@ class Presentations(val dir: File) {
     fun launch(block: suspend () -> Unit) {
         scope.launch { block() }
     }
+
+    internal fun launchTask(block: suspend () -> Unit): Job =
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { block() }
+
+    internal var transfer: Job? = null
+    internal var progress by mutableStateOf<String?>(null)
+    internal var transferError by mutableStateOf<String?>(null)
+    internal var cropping by mutableStateOf<String?>(null)
+    internal var reviewing by mutableStateOf(false)
+    internal var composingProfile by mutableStateOf(false)
 
     /** Every presentation, newest first. */
     var library by mutableStateOf<List<Presentation>>(emptyList())
@@ -271,13 +286,15 @@ class Presentations(val dir: File) {
         }
 
     /** The New dialog, open. */
+    /** Only set when starting from the reader. Never substitute another open or unsaved deck. */
+    var guideStart: String? = null
     var creating by mutableStateOf(false)
 
     /** A presentation waiting on the delete confirmation. */
     var confirmDelete by mutableStateOf<Presentation?>(null)
 
     /** The pictures decoded, by media file name. */
-    private val bitmaps = mutableStateMapOf<String, ImageBitmap>()
+    private val bitmaps = SlidePictures()
 
     val slide: Slide? get() = open?.slide(slideId) ?: open?.slides?.firstOrNull()
 
@@ -301,11 +318,21 @@ class Presentations(val dir: File) {
     fun reload() {
         scope.launch {
             val all = withContext(Dispatchers.Default) { readAll() }
-            library = all
+            // The JSON and its media can arrive on different syncs. Negative cache entries expire here.
+            retryPictures()
+            val local = pending
+            library = if (local != null) listOf(local) + all.filterNot { it.id == local.id } else all
             val o = open
             if (o != null) {
                 val fresh = all.firstOrNull { it.id == o.id }
-                if (fresh != null && fresh.updatedAt > o.updatedAt) open = fresh
+                if (fresh != null && fresh.updatedAt > o.updatedAt && pending?.id != o.id) {
+                    history.clear()
+                    open = fresh
+                    revision++
+                    if (fresh.slide(slideId) == null) slideId = fresh.slides.firstOrNull()?.id
+                    selection = emptySet()
+                    editingText = null
+                }
             }
             loaded = true
         }
@@ -313,7 +340,9 @@ class Presentations(val dir: File) {
 
     private fun readAll(): List<Presentation> {
         val files = dir.listFiles { f -> f.isFile && f.extension == "json" }.orEmpty()
-        return files.mapNotNull { PresentCodec.decode(runCatching { it.readText() }.getOrNull()) }
+        return files.mapNotNull { file ->
+            PresentCodec.decode(runCatching { file.readText() }.getOrNull())?.takeIf { it.id == file.nameWithoutExtension }
+        }
             .sortedByDescending { it.updatedAt }
     }
 
@@ -327,6 +356,9 @@ class Presentations(val dir: File) {
     }
 
     fun openIt(p: Presentation) {
+        composingProfile = false
+        reviewing = false
+        cropping = null
         open = p
         history.clear()
         slideId = p.slides.firstOrNull()?.id
@@ -341,6 +373,7 @@ class Presentations(val dir: File) {
     }
 
     fun close() {
+        cropping = null
         flushNow()
         open = null
         selection = emptySet()
@@ -389,7 +422,7 @@ class Presentations(val dir: File) {
     // ---- the files ---------------------------------------------------------------
 
     private var saveJob: Job? = null
-    private var pending: Presentation? = null
+    private var pending by mutableStateOf<Presentation?>(null)
     private var pendingSeq = 0L
 
     /** Each save's turn: a write never puts back an older one than the file already holds. */
@@ -400,7 +433,7 @@ class Presentations(val dir: File) {
     private fun save(p: Presentation, now: Boolean = false) {
         val n = ++seq
         // Another presentation's write still waiting (a duplicate made from the library) goes now, not never.
-        pending?.takeIf { it.id != p.id }?.let { other -> val m = pendingSeq; scope.launch { write(other, m) } }
+        if (pending?.id != null && pending?.id != p.id) flushNow()
         pending = p
         pendingSeq = n
         saveJob?.cancel()
@@ -424,33 +457,57 @@ class Presentations(val dir: File) {
      * never run, and a note typed half a second before quitting was lost. A few kilobytes of JSON; the
      * write in flight, if any, finishes first under the same lock.
      */
+    var saveProblem by mutableStateOf<String?>(null)
+        private set
+
+    val saving: Boolean get() = pending != null
+
     fun flushNow() {
         val p = pending ?: return
+        val n = pendingSeq
         saveJob?.cancel()
-        runCatching { writeFile(p, pendingSeq) }
-        if (pending === p) pending = null
+        try {
+            writeFile(p, n)
+            saved(p, n)
+        } catch (error: Exception) {
+            failed(error)
+        }
+    }
+
+    private fun saved(p: Presentation, n: Long) {
+        if (pending === p && pendingSeq == n) {
+            pending = null
+            saveProblem = null
+            onSaved()
+        }
+    }
+
+    private fun failed(error: Exception) {
+        val message = "Presentation could not be saved. " + (error.message ?: "Check available space and try again.")
+        saveProblem = message
+        onFailure(message)
     }
 
     private suspend fun write(p: Presentation, n: Long) = io.withLock {
-        withContext(Dispatchers.IO) { writeFile(p, n) }
-        if (pending === p) pending = null
+        try {
+            withContext(Dispatchers.IO) { writeFile(p, n) }
+            saved(p, n)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (pendingSeq == n) failed(error)
+        }
     }
 
     private val fileLock = Any()
 
-    /** [p] to its file through a temporary one, so a write cut short never leaves half a presentation. */
+    /** Only mark this revision written after replacement succeeds. A failed write leaves the old file intact. */
     private fun writeFile(p: Presentation, n: Long) {
         synchronized(fileLock) {
-            if ((written[p.id] ?: -1L) <= n) {
+            if ((written[p.id] ?: -1L) < n) {
+                require(PresentFiles.validId(p.id)) { "Invalid presentation identifier." }
+                PresentFiles.replace(File(dir, "${p.id}.json"), PresentCodec.encode(p).encodeToByteArray())
                 written[p.id] = n
-                dir.mkdirs()
-                val target = File(dir, "${p.id}.json")
-                val temp = File(dir, "${p.id}.json.tmp")
-                temp.writeText(PresentCodec.encode(p))
-                if (!temp.renameTo(target)) {
-                    target.delete()
-                    temp.renameTo(target)
-                }
             }
         }
     }
@@ -463,7 +520,18 @@ class Presentations(val dir: File) {
         }
         library = library.filterNot { it.id == p.id }
         if (open?.id == p.id) open = null
-        scope.launch { io.withLock { withContext(Dispatchers.IO) { File(dir, "${p.id}.json").delete() } } }
+        scope.launch {
+            val removed = io.withLock {
+                withContext(Dispatchers.IO) {
+                    val file = File(dir, "${p.id}.json")
+                    PresentFiles.validId(p.id) && (!file.exists() || file.delete())
+                }
+            }
+            if (removed) onSaved() else {
+                onFailure("Presentation could not be deleted. Check file permissions.")
+                reload()
+            }
+        }
         // Its takes go with it: they are this device's, and nothing else reads them.
         takes.deleteAll(p.id)
     }
@@ -489,42 +557,58 @@ class Presentations(val dir: File) {
      * lets sync carry it as it is.
      */
     suspend fun putMedia(bytes: ByteArray, extension: String): String = withContext(Dispatchers.IO) {
-        val ext = extension.lowercase().ifBlank { "png" }.let { if (it == "jpeg") "jpg" else it }
-        val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }.take(16)
-        val name = "$hash.$ext"
-        mediaDir.mkdirs()
+        val name = PresentFiles.mediaName(bytes, extension)
         val f = File(mediaDir, name)
-        if (!f.exists()) f.writeBytes(bytes)
+        if (!PresentFiles.intact(mediaDir, name)) PresentFiles.replace(f, bytes)
         name
     }
 
-    /** The picture [name], decoded once and kept; null while it decodes, or when it will not. */
+    private val decoding = HashSet<String>()
+    private val unavailable = HashSet<String>()
+    private val decodingSlots = Semaphore(3)
+    private var mediaRevision by mutableStateOf(0L)
+
+    internal fun retryPictures() {
+        unavailable.clear()
+        mediaRevision++
+    }
+
+    /** The picture [name], decoded once and kept. A sync can retry files that arrived after the slides. */
     fun bitmap(name: String?): ImageBitmap? {
-        if (name.isNullOrBlank()) return null
+        if (name == null || !PresentFiles.validMedia(name)) return null
         bitmaps[name]?.let { return it }
-        if (name !in decoding) {
-            decoding += name
+        val version = mediaRevision
+        if (name !in unavailable && decoding.add(name)) {
             scope.launch {
-                val image = withContext(Dispatchers.IO) {
-                    runCatching { decodePicture(File(mediaDir, name).readBytes()) }.getOrNull()
+                try {
+                    val image = withContext(Dispatchers.IO) {
+                        decodingSlots.withPermit {
+                            runCatching { decodePicture(File(mediaDir, name).readBytes()) }.getOrNull()
+                        }
+                    }
+                    if (image != null) bitmaps[name] = image
+                    else if (mediaRevision == version) unavailable += name
+                    else mediaRevision++
+                } finally {
+                    decoding.remove(name)
                 }
-                if (image != null) bitmaps[name] = image
             }
         }
         return null
     }
 
-    private val decoding = HashSet<String>()
-
     // ---- presenting ----------------------------------------------------------------
 
+    /** A one-off OBS launch leaves the selected output for future shows untouched. */
+    val inSlidesWindow: Boolean get() = playing?.forObs == true || output.slidesWindow
+
     /** Starts the open presentation from slide [from] (its index), or the first. */
-    fun present(from: Int? = null, rehearse: Boolean = false) {
+    fun present(from: Int? = null, rehearse: Boolean = false, forObs: Boolean = false) {
         val p = open ?: return
         flush()
         val show = CompiledShow(p)
         val start = from?.let { show.at(it) }?.takeIf { p.slides.getOrNull(it.slide)?.hidden == false } ?: show.first ?: return
-        playing = Playing(show, start).also { it.rehearse = rehearse }
+        playing = Playing(show, start, forObs).also { it.rehearse = rehearse }
     }
 
     fun next() {
@@ -545,7 +629,12 @@ class Presentations(val dir: File) {
 
     fun last() { playing?.let { pl -> pl.show.last?.let { pl.moveTo(it) } } }
 
-    fun goToSlide(index: Int) { playing?.let { pl -> pl.show.at(index)?.let { pl.moveTo(it, back = index < pl.cursor.slide) } } }
+    fun goToSlide(index: Int) {
+        val pl = playing ?: return
+        val next = pl.show.at(index) ?: return
+        if (pl.overview) toggleOverview()
+        pl.moveTo(next, back = index < pl.cursor.slide)
+    }
 
     fun toggleOverview() {
         val pl = playing ?: return

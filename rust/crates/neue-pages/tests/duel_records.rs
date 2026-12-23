@@ -178,7 +178,7 @@ fn a_duel_between_known_decks_is_a_practice_game_on_prep_once_and_undo_takes_it_
     assert_eq!(games(&mut t).len(), 1);
     // The note's Undo, on another duel.
     let mut t = known();
-    t.duels(|d, _| d.swap());
+    t.duels(|d, app| d.swap(app));
     concede(&mut t, 1);
     assert_eq!(t.note(), "Logged to Prep: a loss against Paper Comet", "from the chair the person sits in");
     t.click("shell:note");

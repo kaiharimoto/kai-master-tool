@@ -64,6 +64,9 @@ data class Theme(
 }
 
 object Themes {
+    // New themes have their own ids. A missing theme field in an old file still means paper.
+    const val NEUE = "neue"
+    const val NEUE_INK = "neue-ink"
     const val PAPER = "paper"
     const val INK = "ink"
     const val ARENA = "arena"
@@ -72,8 +75,25 @@ object Themes {
     const val CLEAN = "clean"
 
     val all: List<Theme> = listOf(
-        // Master UI (kai, 1.0.72: "high contrast, easy to read, Inter only"), the default. The ids stay
-        // `paper` and `ink`: presentations store them.
+        Theme(
+            NEUE, "Neue",
+            mapOf(
+                "bg" to "#FFFFFF", "surface" to "#F9F8F6", "text" to "#101010", "muted" to "#515151",
+                "accent" to "#101010", "accent2" to "#484848", "accent3" to "#303030", "accent4" to "#666666",
+                "line" to "#C9C8C5",
+            ),
+            SlideFonts.INSTRUMENT, SlideFonts.INSTRUMENT, highlight = Theme.HIGHLIGHT_OUTLINE, flat = true,
+        ),
+        Theme(
+            NEUE_INK, "Neue Ink",
+            mapOf(
+                "bg" to "#111111", "surface" to "#202020", "text" to "#FAF9F7", "muted" to "#BDBDBD",
+                "accent" to "#FAF9F7", "accent2" to "#CCCCCC", "accent3" to "#ECECEC", "accent4" to "#A5A5A5",
+                "line" to "#484848",
+            ),
+            SlideFonts.INSTRUMENT, SlideFonts.INSTRUMENT, dim = 0.22f, highlight = Theme.HIGHLIGHT_OUTLINE, flat = true,
+        ),
+        // Legacy ids and faces remain unchanged for saved slides.
         Theme(
             PAPER, "Master UI",
             mapOf(
@@ -132,7 +152,7 @@ object Themes {
         ),
     )
 
-    /** The two Master UI themes, light and dark: what a new presentation starts in. */
+    /** The two original Master UI themes, light and dark. */
     const val MASTER = PAPER
     const val MASTER_DARK = INK
 
@@ -145,6 +165,8 @@ object Themes {
     fun named(name: String): Theme? {
         val n = name.trim().lowercase().replace('_', '-').replace(' ', '-')
         return when (n) {
+            "neue-ui", "neue-paper", "neue-light" -> of(NEUE)
+            "neue-dark", "neue-ui-dark" -> of(NEUE_INK)
             "master", "master-ui", "masterui", "master-light", "master-ui-light" -> of(MASTER)
             "master-dark", "master-ui-dark", "masterui-dark" -> of(MASTER_DARK)
             else -> all.firstOrNull { it.id == n || it.name.lowercase().replace(' ', '-') == n }
@@ -161,6 +183,7 @@ object Themes {
  * Apache 2.0) and never drawn in the editor's chrome.
  */
 object SlideFonts {
+    const val INSTRUMENT = "instrument"
     const val INTER = "inter"
     const val MONO = "mono"
     const val BEBAS = "bebas"
@@ -168,9 +191,10 @@ object SlideFonts {
     const val PLAYFAIR = "playfair"
     const val MARKER = "marker"
 
-    val all = listOf(INTER, BEBAS, OSWALD, PLAYFAIR, MARKER, MONO)
+    val all = listOf(INSTRUMENT, INTER, BEBAS, OSWALD, PLAYFAIR, MARKER, MONO)
 
     fun name(id: String): String = when (id) {
+        INSTRUMENT -> "Instrument Sans"
         MONO -> "JetBrains Mono"
         BEBAS -> "Bebas Neue"
         OSWALD -> "Oswald"

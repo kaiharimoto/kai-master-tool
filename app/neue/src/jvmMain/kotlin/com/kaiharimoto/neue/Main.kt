@@ -375,15 +375,29 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // The slides in a window of their own (1.1.x, the audit's I1): an ordinary window on this screen that a
     // recorder (OBS's Window Capture) records, while this window is the presenter's console — notes and all,
     // never in the recording.
-    if (h.present.playing != null && h.present.output.slidesWindow) {
+    if (h.present.playing != null && h.present.inSlidesWindow) {
         val slidesState = remember { WindowState(placement = WindowPlacement.Floating, size = DpSize(1280.dp, 720.dp)) }
         Window(
-            onCloseRequest = { h.present.output.slidesWindow = false },
+            onCloseRequest = { h.present.stop() },
             title = "Neue Master Tool · Slides",
             icon = basicWindowIcon(),
             state = slidesState,
             onPreviewKeyEvent = h::onKey,
         ) {
+            // Window Capture normally crops to the client. Account for the OS title bar before
+            // showing the first slide, so fitting the source to a 16:9 canvas adds no black strips.
+            LaunchedEffect(window) {
+                androidx.compose.runtime.withFrameNanos { }
+                val config = window.graphicsConfiguration
+                val trim = window.insets
+                val desktop = window.toolkit.getScreenInsets(config)
+                val w = trim.left + trim.right
+                val h = trim.top + trim.bottom
+                val width = config.bounds.width - desktop.left - desktop.right - w
+                val height = config.bounds.height - desktop.top - desktop.bottom - h
+                val scale = minOf(width / 16, height / 9, 80).coerceAtLeast(1)
+                slidesState.size = DpSize((scale * 16 + w).dp, (scale * 9 + h).dp)
+            }
             val pl = h.present.playing
             if (pl != null) PresentAudience(h, com.kaiharimoto.neue.present.rememberSlideContext(h, pl.show.presentation))
         }
