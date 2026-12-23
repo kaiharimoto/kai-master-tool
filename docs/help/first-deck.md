@@ -1,6 +1,6 @@
 # Your first deck
 
-For the desktop app. The cards in the pictures are made up.
+For the desktop app. The cards in the pictures are made up. For a phone, see [Your first deck, on a phone](first-deck-phone.md).
 
 This is the app as it will be after the change on `usability/first-deck`. In the app you can download today, the setup is longer
 and Import opens files only.

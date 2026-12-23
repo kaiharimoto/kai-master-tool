@@ -8,10 +8,16 @@ Seventeen strangers have finished. **The desktop and the
 phone, upright and lying down, have held up**: strangers 5, 8 and 14 got through every job without help. The guide is `docs/help/first-deck.md`, for the
 desktop. The ninth tried pair B's `Decks…`: 2 clicks to another deck.
 
+**The phone's guide** is `docs/help/first-deck-phone.md`, its pictures from the emulator's walk at 14b7a931, which passed on the phone and
+the tablet with Duel in the tabs. I followed its steps on the Rust app at a phone's size, but for scanning, sharing and turning, which need a phone.
+
 **Next.**
-- The phone's guide, once R7.11 has redone the phone's builder: its rows still change.
-- The emulator's walk passed at c2a8ba18 on the tablet and the phone, copy and paste included (`walk.sh`, 11b). One more is to be run with
-  Duel in the tabs, and the phone's guide takes its pictures from it. In the next merge take the lead's "held still" step in `walk.sh`.
+- **The card opened large is drawn by nobody** in Rust (R3.md says not yet), and a touch on a card on a phone opens it all the same: unseen,
+  it takes the next touch, which closes it. Tap a card, then Details: nothing; again: Details. The guide's "To read a card, press and
+  hold it" is true only once it is drawn.
+- With the practice session: Test hand's mend, read with a stranger on a phone.
+- The guide again when the phone's builder rows change (R7.11, pair B's split view). In the next merge take the lead's "held still" step
+  in `walk.sh`.
 - A finger's paste into the search is the soft keyboard's own and has not been tried: a phone's owner must.
 - When `Decks…` is merged, the guide's "Find it again" says so.
 
