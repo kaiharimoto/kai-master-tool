@@ -67,7 +67,7 @@ Compact, Swarm.
   tenths of them the tools. That figure is an estimate, four characters to a token. At the app's own table's price for the
   model it recommends, the first question alone is about 19 cents; later ones are far less, read from the cache.
 - **A free key may run out in one long job.** The same 47,000 go with every step of a job, and writing a short guide took six.
-  Google does not publish the free plan's allowance for its Flash models on the page that lists limits, so this is not
+  Google does not publish the free plan's allowance for the models it gives free on the page that lists limits, so this is not
   measured. Someone with a free key should try it.
 
 ## The redesign
