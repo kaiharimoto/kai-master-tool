@@ -249,6 +249,7 @@ fn label(
         composing: None,
         caret: None,
         field: false,
+        spans: Vec::new(),
     };
     let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);

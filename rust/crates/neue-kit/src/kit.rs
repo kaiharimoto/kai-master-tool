@@ -9,7 +9,7 @@ use crate::fonts::Fonts;
 use crate::grounds::Ground;
 use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use crate::press::Press;
-use crate::text::{Raster, Words};
+use crate::text::{Raster, Span, Words};
 use crate::tokens::{Colors, TypeRole, tokens};
 
 /// A control's words and the room either side of them: two units on the desk.
@@ -177,7 +177,35 @@ impl Kit {
             composing: None,
             caret: None,
             field: false,
+            spans: Vec::new(),
         })
+    }
+
+    /// Words with runs of them set another way or pressed (`AnnotatedString`), wrapping.
+    pub fn runs(&self, text: &str, spans: Vec<Span>, role: Role, quiet: bool, align: TextAlign) -> Node {
+        let colour = if quiet { self.colors.quiet } else { self.colors.ink };
+        let mut node = self.nu_text(text, role, colour, None, align);
+        if let crate::layout::Kind::Text(words) = &mut node.kind {
+            words.spans = spans;
+        }
+        node
+    }
+
+    /// Code (`NuType.code`), which is content: Text's size in its own face, 1.43 of it from line to line.
+    pub fn code(&self, text: &str) -> Node {
+        let mut node = self.nu_text(text, Role::Text, self.colors.ink, None, TextAlign::Left);
+        if let crate::layout::Kind::Text(words) = &mut node.kind {
+            words.role.font = crate::fonts::CODE.into();
+            words.role.line_height = words.role.size * 1.43;
+        }
+        node
+    }
+
+    /// `text` in a role in ink on one line, built but not laid out: a drawing's own words, such as a chart's numbers.
+    pub fn paragraph(&self, text: &str, role: Role) -> skia_safe::textlayout::Paragraph {
+        let node = self.nu_text(text, role, self.colors.ink, Some(1), TextAlign::Left);
+        let crate::layout::Kind::Text(words) = &node.kind else { unreachable!("nu_text is words") };
+        words.paragraph()
     }
 
     /// The width `text` takes in a role, in whole pixels (`NuType.widthOf`, measured as `NuWidths` measures it).
@@ -194,6 +222,7 @@ impl Kit {
             composing: None,
             caret: None,
             field: false,
+            spans: Vec::new(),
         }
         .paragraph();
         paragraph.layout(f32::INFINITY);

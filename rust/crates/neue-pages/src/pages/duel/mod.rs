@@ -36,6 +36,7 @@ mod library;
 pub mod line;
 mod log;
 mod marks;
+pub(crate) use marks::set_tag;
 pub mod net;
 mod online;
 mod opening;

@@ -94,6 +94,8 @@ pub enum Slot {
     Found(i32),
     /// That card.
     Read,
+    /// A card of an answer of Ai's, by passcode.
+    Said(i32),
     /// A card of the duel's table, by the number it has there; below nought, a card read beside it.
     Table(i32),
 }

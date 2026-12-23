@@ -29,6 +29,12 @@ pub const FILES: [(&str, &[u8]); 2] = [
     ),
 ];
 
+/// The file code is set in (`NuType.code`): content, a reply's code block or a script, and never chrome.
+pub const CODE: &str = "jetbrainsmono_regular.ttf";
+
+const CODE_BYTES: &[u8] =
+    include_bytes!("../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_regular.ttf");
+
 /// Inter, regular then medium: what a guide's pages measure and embed for a letter the family lacks. Chrome never draws it.
 pub const FOR_BOOKS: [&[u8]; 2] = [
     include_bytes!("../../../../app/table/src/commonMain/composeResources/font/inter_regular.ttf"),
@@ -52,7 +58,7 @@ impl Fonts {
         let manager = FontMgr::custom_empty().unwrap_or_default();
         let mut provider = TypefaceFontProvider::new();
         let mut faces = BTreeMap::new();
-        for (file, bytes) in FILES {
+        for (file, bytes) in FILES.into_iter().chain([(CODE, CODE_BYTES)]) {
             let face = manager.new_from_data(bytes, None).ok_or_else(|| format!("{file}: not a font"))?;
             provider.register_typeface(face.clone(), file);
             faces.insert(file, face);
