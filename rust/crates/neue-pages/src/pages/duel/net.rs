@@ -139,6 +139,8 @@ pub struct Net {
     host_asked: bool,
     /// The two sat down: New duel has done its work.
     sat: bool,
+    /// The guest has just taken its seat, and has not seen the table yet.
+    arrived: bool,
     /// Since when the table waits on this player, as long as its bar is on the page.
     waits_since: Option<i64>,
 }
@@ -177,6 +179,7 @@ impl Default for Net {
             seq: 0,
             host_asked: false,
             sat: false,
+            arrived: false,
             waits_since: None,
         }
     }
@@ -603,6 +606,7 @@ impl Duels {
                 self.net.status = Some(format!("Playing {peer} over the network"));
                 self.net.peer = Some(peer);
                 self.net.sat = true;
+                self.net.arrived = true;
             }
             Wire::Update(update) => self.shown_by_the_host(update),
             Wire::Refused(refused) => self.problem = Some(refused.reason),
@@ -630,6 +634,13 @@ impl Duels {
         self.net.remote_waiting = w.waiting_for;
         self.net.asked = w.take_back_from;
         self.turned();
+        // The code of a game that has ended still leads to it, and looks as if nothing had been done.
+        if std::mem::take(&mut self.net.arrived) && self.state().is_some_and(|s| super::chrome::is_over(s)) {
+            self.unsaid.push(
+                "You are back at the same table, and this game is over. For another, the host leaves it and opens a new one."
+                    .to_string(),
+            );
+        }
     }
 
     /// `ask(actions)`: a guest's moves, asked of the host.
@@ -646,8 +657,24 @@ impl Duels {
 
     // ---- either side
 
+    /// Whether the last move at a table for two devices is this player's, and so theirs to ask back.
+    pub(super) fn last_move_is_mine(&self) -> bool {
+        match self.net.role {
+            Some(Role::Host) => {
+                let last = self.game.as_ref().and_then(|g| g.entries.get(g.cursor.checked_sub(1)?));
+                last.is_some_and(|last| last.seat == Some(0))
+            }
+            Some(Role::Guest) => self.net.lines.last().is_some_and(|last| last.seat == Some(1)),
+            None => false,
+        }
+    }
+
     /// `askTakeBack()`: the other player asked to let this one take back its last move.
     pub(super) fn ask_to_take_back(&mut self, app: &App) {
+        if self.networked() && !self.last_move_is_mine() {
+            self.problem = Some("The last move is not yours".into());
+            return;
+        }
         match self.net.role {
             Some(Role::Guest) => self.net.say(&Wire::TakeBack(TakeBack { ask: true, yes: false })),
             Some(Role::Host) => {
