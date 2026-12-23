@@ -397,9 +397,10 @@ impl Shot {
         if self.says("drawer", "issues") {
             framed.run(DeskAction::Issues);
         }
+        // Before the duel, whose dice are thrown by the clock.
+        self.built(&mut framed);
         self.duelled(&mut framed);
         self.set(&mut framed);
-        self.built(&mut framed);
         self.read_by(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);

@@ -237,7 +237,13 @@ impl Shell {
     /// The same after the window was laid out under a pointer that did not move.
     pub(super) fn rest(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
         self.hands.density = drawn.density;
-        !self.hands.page && self.hands.down.is_none() && self.point(app, drawn)
+        !self.pressing() && self.point(app, drawn)
+    }
+
+    /// Whether a press is under way, on the page or on the window's own chrome: until it ends the caption is of what it began
+    /// on, wherever that has gone since.
+    pub fn pressing(&self) -> bool {
+        self.hands.page || self.hands.down.is_some()
     }
 
     pub(super) fn pressed(

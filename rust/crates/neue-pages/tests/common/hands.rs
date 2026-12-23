@@ -52,11 +52,19 @@ impl Hands {
         self.caption_stands_by_what_is_there();
     }
 
-    /// The caption at a target's foot is at the foot of the one under the pointer as the page is now (B186).
+    /// The caption at a target's foot is at the foot of the one under the pointer as the page is now (B186), but for one a press
+    /// is carrying off.
     fn caption_stands_by_what_is_there(&self) {
+        if self.shell.pressing() {
+            return;
+        }
         let Some(foot) = self.shell.caption(&self.app).and_then(|caption| caption.foot) else { return };
         let Some(at) = self.shell.pointer() else { panic!("a caption with no pointer") };
-        let (_, under) = self.page.pressed(at.0, at.1).expect("a caption over nothing");
+        let Some((_, under)) = self.page.pressed(at.0, at.1) else {
+            // A die is no node of the page: the table finds it under the pointer itself, and places its caption.
+            assert!(self.app.desk.caption.is_some(), "a caption over nothing");
+            return;
+        };
         assert_eq!(foot.map(f32::to_bits), under.map(f32::to_bits), "the caption stands where its target was");
     }
 
