@@ -96,5 +96,20 @@
   {"name": "rename", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=fresh", "--world-over=rename"]},
   {"name": "delete-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=fresh", "--world-over=delete", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "delete", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=fresh", "--world-over=delete"]},
-  {"name": "apps-switcher-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=several", "--world-over=switcher", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+  {"name": "apps-switcher-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=several", "--world-over=switcher", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "app-odds", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=hand-odds"]},
+  {"name": "app-odds-dark", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=hand-odds", "--theme=ink"]},
+  {"name": "app-odds-window", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=hand-odds", "--world-app-window=normal"]},
+  {"name": "app-odds-fail", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=hand-odds", "--world-app-fail=true"]},
+  {"name": "app-odds-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=hand-odds", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "app-odds-tablet", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=hand-odds", "--touch=true", "--width=2560", "--height=1600", "--density=2.0"]},
+  {"name": "app-lines", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=combo-lines"]},
+  {"name": "app-lines-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=combo-lines", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "app-matchups", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=matchups"]},
+  {"name": "app-matchups-dark", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=matchups", "--theme=ink"]},
+  {"name": "app-matchups-material", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=matchups", "--look=material", "--material-motion=false", "--width=1280", "--height=800"]},
+  {"name": "app-matchups-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=matchups", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "app-matchups-lying", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=matchups", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "app-widgets", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=widgets", "--world-app-code=<repo>/fixtures/ui/world/widgets.js", "--height=2600"]},
+  {"name": "app-widgets-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=widgets", "--world-app-code=<repo>/fixtures/ui/world/widgets.js", "--touch=true", "--form=phone", "--width=1080", "--height=6000", "--density=2.625"]}
 ]

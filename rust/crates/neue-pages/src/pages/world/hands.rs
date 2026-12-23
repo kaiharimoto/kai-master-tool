@@ -18,6 +18,8 @@ use crate::world::Worlds;
 
 /// How far a mouse goes before it drags, dp (Compose's touch slop on a desk, which `deskPointer` reads).
 const MOUSE_SLOP: f32 = 18.0;
+/// How far a mouse goes before it scrubs an amount, dp (`pointerSlop` of a mouse).
+const MOUSE_STRAY: f32 = 0.125;
 /// Two clicks no further apart than this are a double-click, ms (Compose's `doubleTapTimeoutMillis`).
 const DOUBLE_MS: i64 = 300;
 
@@ -38,6 +40,8 @@ enum On {
     Row(String),
     /// The phone's dock, swiped.
     Dock,
+    /// The figure of an amount in an app's window, scrubbed.
+    Amount(String),
     /// Anything else of the page's.
     Nothing,
 }
@@ -99,6 +103,13 @@ impl Hands {
         self.dragged(&On::Icon(app.to_string()))
     }
 
+    /// The amount a hand is on, and how far across it has scrubbed it, pixels, once it has.
+    pub(super) fn amount(&self) -> Option<(&str, Option<f32>)> {
+        let p = self.press.as_ref()?;
+        let On::Amount(name) = &p.on else { return None };
+        Some((name, p.dragging.then_some(p.last.0 - p.from.0 - self.slop)))
+    }
+
     /// How far across a row of the phone's switcher has been swiped, pixels.
     pub(super) fn row_drag(&self, app: &str) -> f32 {
         let p = self.press.as_ref().filter(|p| p.on == On::Row(app.to_string()));
@@ -128,6 +139,8 @@ impl Hands {
             On::Avatar
         } else if let Some(app) = name.strip_prefix(ROW) {
             On::Row(app.into())
+        } else if name.starts_with(super::app_hands::MADE) {
+            On::Amount(name.clone())
         } else if name.starts_with(super::DOCK) {
             On::Dock
         } else {
@@ -163,6 +176,14 @@ impl Hands {
         let from = p.from;
         if !p.dragging {
             let slop = slop(p.finger) * place.density;
+            if let On::Amount(_) = p.on {
+                // Only what is across counts, and what it took to be a drag is no part of it (`detectHorizontalDragGestures`).
+                let slop = if p.finger.is_some() { slop } else { MOUSE_STRAY * place.density };
+                let far = at.0 - from.0;
+                p.dragging = far.abs() > slop;
+                self.slop = slop * far.signum();
+                return p.dragging;
+            }
             // A finger moves a window by its bar, and Ai; an icon and an edge are the mouse's.
             let drags = match p.on {
                 On::Title(_) | On::Avatar => true,
@@ -171,7 +192,7 @@ impl Hands {
                     self.slop = slop;
                     return true;
                 }
-                On::File(_) | On::Dock | On::Nothing => false,
+                On::File(_) | On::Dock | On::Amount(_) | On::Nothing => false,
             };
             if !drags || (at.0 - from.0).hypot(at.1 - from.1) <= slop {
                 return false;
@@ -206,7 +227,7 @@ impl Hands {
                 let now = w.desk.avatar.pose.at;
                 w.desk.avatar.hold(DeskPoint::new(now.x + f64::from(step.0), now.y + f64::from(step.1)));
             }
-            On::File(_) | On::Row(_) | On::Dock | On::Nothing => {}
+            On::File(_) | On::Row(_) | On::Dock | On::Amount(_) | On::Nothing => {}
         }
         true
     }

@@ -120,6 +120,19 @@ impl Pictures {
     }
 }
 
+/// The pool's card called `name`, by its name or its passcode (`cardNamed`).
+pub(super) fn named<'a>(app: &'a App, name: &str) -> Option<&'a Card> {
+    let cards = &app.builder.cards;
+    let code = kotlin::trim(name).parse::<i32>().ok();
+    if let Some(card) = code.and_then(|code| cards.by_id(neue_core::model::card::CardId(code))) {
+        return Some(card);
+    }
+    cards.by_name(name).or_else(|| match card_words::resolve(name, cards) {
+        Resolved::Found { card, .. } => Some(card),
+        Resolved::Unknown { .. } => None,
+    })
+}
+
 /// What a board is drawn with.
 pub struct Paints<'a> {
     /// The kit.
@@ -513,17 +526,8 @@ impl Paints<'_> {
         (self.px(CHIP), self.px(CHIP / CARD_RATIO))
     }
 
-    /// The pool's card called `name`, by its name or its passcode (`cardNamed`).
     fn card(&self, name: &str) -> Option<&Card> {
-        let cards = &self.app.builder.cards;
-        let code = kotlin::trim(name).parse::<i32>().ok();
-        if let Some(card) = code.and_then(|code| cards.by_id(neue_core::model::card::CardId(code))) {
-            return Some(card);
-        }
-        cards.by_name(name).or_else(|| match card_words::resolve(name, cards) {
-            Resolved::Found { card, .. } => Some(card),
-            Resolved::Unknown { .. } => None,
-        })
+        named(self.app, name)
     }
 
     /// `CardChip`: a card's art, small; the room it would take for a name the pool does not know.

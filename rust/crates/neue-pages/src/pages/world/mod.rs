@@ -6,6 +6,8 @@
 //! Every press the page is handed is [`hands`]', and everything that moves a window is a [`DeskOp`]. A page at rest asks for no
 //! frame but the taskbar's clock, one a minute.
 
+mod app_hands;
+mod app_window;
 mod apps;
 mod avatar;
 pub mod boards;
@@ -172,6 +174,10 @@ pub(super) struct World {
     chase: bool,
     /// How wide the editor's last line is, in pixels: where Ai's own caret stands.
     caret: Cell<i32>,
+    /// What the widgets of the apps Ai made hold.
+    held: app_hands::Held,
+    /// The pictures of the world's boards.
+    pictures: boards::Pictures,
     /// The Terminal's last line within its words' box, in pixels: how wide it is, its top and its bottom.
     line: Cell<(f32, f32, f32)>,
 }
@@ -198,6 +204,8 @@ impl Default for World {
             typed: 0,
             chase: false,
             caret: Cell::new(0),
+            held: app_hands::Held::default(),
+            pictures: boards::Pictures::default(),
             line: Cell::new((0.0, 0.0, 0.0)),
         }
     }
@@ -429,17 +437,25 @@ impl World {
         if self.writes(CODE) && next.as_ref().is_none_or(|n| n.name != CODE) {
             w.save_editor(app);
         }
+        let left = self.writing.as_ref().filter(|was| next.as_ref().is_none_or(|n| n.name != was.name));
+        if let Some(name) = left.map(|was| was.name.clone()).filter(|name| app_hands::is_field(name)) {
+            self.commit_made(app, w, &name);
+        }
         self.writing = next;
     }
 
     /// The keys put in the field called `name`, the caret where it was pressed.
     fn begin(&mut self, app: &mut App, w: &mut Worlds, drawn: &Drawn<'_>, name: &str) -> bool {
-        let Some(name) = [SEARCH, PLATE_ASK, ASK_FIELD, PROMPT, CODE].into_iter().find(|n| *n == name) else {
-            return false;
+        let fields = [SEARCH, PLATE_ASK, ASK_FIELD, PROMPT];
+        let writing = if name == CODE {
+            Some(Writing::new(name, &w.editor_text, true))
+        } else if app_hands::is_field(name) {
+            self.begin_made(app, w, name)
+        } else {
+            let kept = self.drafts.get(name).map_or("", String::as_str);
+            fields.contains(&name).then(|| Writing::new(name, kept, false))
         };
-        let kept = self.drafts.get(name).cloned().unwrap_or_default();
-        let (text, lines) = if name == CODE { (w.editor_text.clone(), true) } else { (kept, false) };
-        let mut writing = Writing::new(name, &text, lines);
+        let Some(mut writing) = writing else { return false };
         if let Some(at) = drawn.placed.caret_at(name, self.at.0, self.at.1) {
             writing.field.put(at);
         }
@@ -491,6 +507,8 @@ impl World {
                 let text = writing.field.text().to_string();
                 w.person_edited(text);
             }
+            Wrote::Changed if app_hands::is_field(&name) => self.wrote_made(app, w, &name),
+            Wrote::Done if app_hands::is_field(&name) => self.done_made(app, w, &name),
             Wrote::Changed => self.keep_draft(),
             Wrote::Done if name == SEARCH => {
                 let query = self.drafts.get(SEARCH).cloned().unwrap_or_default();
@@ -614,11 +632,23 @@ impl World {
                 }
             }
         }
+        for (name, r) in drawn.placed.targets(app_window::WIDGET) {
+            if let Some((app, id)) = name[app_window::WIDGET.len()..].split_once('|') {
+                avatar.report(Some(app), Anchor::Widget, rect(r), Some(id));
+            }
+        }
+        if framed.iter().any(|app| !self.framed.contains(app)) {
+            self.held.read_decks(app);
+        }
         for gone in self.framed.iter().filter(|app| !framed.contains(app)) {
             avatar.targets.forget(gone);
             // A window put away and brought back is read from its top again.
             for list in lists_of(gone) {
                 app.scrolls.remove(*list);
+            }
+            if let Some(AppRef::Made(slug)) = AppRef::parse(gone) {
+                app.scrolls.remove(&app_window::scroll(&slug));
+                self.held.forget(&slug);
             }
         }
         self.framed = framed;
@@ -916,6 +946,7 @@ impl Page for World {
                     Self::hovers(w, drawn, at);
                     if let (Some(at), Some(place)) = (at, place) {
                         outcome.redraw |= page.hands.moved(w, place, at, None);
+                        page.scrubs(app, w, drawn);
                     }
                 }
                 Input::Pressed(x, y, _, _) => {
@@ -923,6 +954,7 @@ impl Page for World {
                     outcome = Outcome::done();
                 }
                 Input::Released(x, y, _) => {
+                    page.let_go(app, w);
                     if let Some(place) = place {
                         outcome = page.hands.up(app, w, place, ((x, y), None, time));
                     }
@@ -933,10 +965,17 @@ impl Page for World {
                         (FingerPhase::Down, _) => page.hands.down(w, drawn, (at, id, f.time)),
                         (FingerPhase::Moved, Some(place)) => {
                             outcome.redraw = page.hands.moved(w, place, at, id);
+                            page.scrubs(app, w, drawn);
                             return outcome;
                         }
-                        (FingerPhase::Up, Some(place)) => outcome = page.hands.up(app, w, place, (at, id, f.time)),
-                        _ => page.hands.cancel(w),
+                        (FingerPhase::Up, Some(place)) => {
+                            page.let_go(app, w);
+                            outcome = page.hands.up(app, w, place, (at, id, f.time));
+                        }
+                        _ => {
+                            page.hands.cancel(w);
+                            page.held.stop();
+                        }
                     }
                     outcome.redraw = true;
                 }
@@ -962,6 +1001,7 @@ impl Page for World {
                     self.writing = Some(Writing::new(CODE, &w.editor_text, true));
                     changed = true;
                 }
+                changed |= self.follow_made(app, w);
             }
             self.measured(app, w, drawn);
             changed | self.scrolls(app, w, drawn)
@@ -1065,10 +1105,28 @@ impl World {
         }
     }
 
+    /// An amount follows the hand on it.
+    fn scrubs(&mut self, app: &mut App, w: &mut Worlds, drawn: &Drawn<'_>) {
+        let on = self.hands.amount().and_then(|(name, by)| Some((name.to_string(), by?)));
+        if let Some((name, by)) = on {
+            self.slides(app, w, drawn, &name, by);
+        }
+    }
+
+    /// The hand on an amount comes up.
+    fn let_go(&mut self, app: &mut App, w: &mut Worlds) {
+        if let Some(name) = self.hands.amount().map(|(name, _)| name.to_string()) {
+            self.slid(app, w, &name);
+        }
+    }
+
     /// Something on the page was pressed, by its name.
     fn pressed(&mut self, app: &mut App, w: &mut Worlds, drawn: &Drawn<'_>, name: &str) {
         if self.begin(app, w, drawn, name) {
             return;
+        }
+        if name.starts_with(app_hands::MADE) {
+            return self.pressed_made(app, w, drawn, name);
         }
         let of = |prefix: &str| name.strip_prefix(prefix);
         let now = w.now();

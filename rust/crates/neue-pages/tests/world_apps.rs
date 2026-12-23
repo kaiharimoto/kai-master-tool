@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use common::window::Window;
 use neue_core::json::Element;
 use neue_core::world::apps::app_manifest::AppManifest;
+use neue_core::world::apps::app_runner::Failed;
 use neue_core::world::apps::ui_node::{CHANGE, PRESS, Ui};
 use neue_core::world::desk::app_ref::AppRef;
 use neue_core::world::desk::world_address::WorldAddress;
@@ -93,7 +94,7 @@ fn answered(w: &mut Window, slug: &str, times: u32) {
 
 fn fails(w: &mut Window, slug: &str) -> String {
     until(w, "the throw", |x| x.apps.live(slug).is_some_and(|h| h.failure.is_some() && h.idle()));
-    live(w, slug, |h| h.failure.as_ref().map(|f| f.words()).unwrap_or_default())
+    live(w, slug, |h| h.failure.as_ref().map(Failed::words).unwrap_or_default())
 }
 
 /// What its first widget, a stat, says: its value and its label.

@@ -1,0 +1,489 @@
+//! The window of an app Ai made, worked as a window works it: every widget pressed, typed into and dragged, what its app then
+//! hears, what the desktop does for it on a press, and what it can never do by itself. A picture cannot say any of it.
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use common::window::Window;
+use neue_core::json::Element;
+use neue_core::world::apps::app_manifest::AppManifest;
+use neue_core::world::desk::app_ref::AppRef;
+use neue_core::world::desk::avatar_target::Anchor;
+use neue_core::world::desk::desk_model::DeskOp;
+use neue_core::world::world::YOU;
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input};
+use neue_pages::menus::Ask;
+use neue_pages::shell::{App, PageId};
+use neue_pages::world::Worlds;
+
+const HEARS: &str = r"
+function on(s, e) {
+  s.heard.push(e.id + ' ' + e.type + ' ' + JSON.stringify(e.value));
+  if (e.id === 'boom') { null.x; }
+  if (e.id === 'slow') { while (true) {} }
+  if (!s.deaf) s[e.id] = e.value;
+  return s;
+}";
+
+const FORM: &str = r"
+function init() {
+  return { heard: [], count: 2, level: 0.4, live: 0.5, name: 'Reed', size: 40, quick: '', pick: null, way: 'a', on: false,
+           some: ['x'], card: null, deck: null };
+}
+function view(s) {
+  return ui.col({ gap: 2 }, [
+    ui.stepper({ id: 'count', label: 'Copies', value: s.count, min: 1, max: 3, hint: 'One to three' }),
+    ui.stepper({ id: 'fives', label: 'Fives', value: 10, min: 0, max: 20, step: 5 }),
+    ui.slider({ id: 'level', label: 'Level', value: s.level, min: 0, max: 1, step: 0.1 }),
+    ui.slider({ id: 'live', label: 'Live', value: s.live, min: 0, max: 1, live: true }),
+    ui.input({ id: 'name', label: 'Name', value: s.name, placeholder: 'Who' }),
+    ui.input({ id: 'size', label: 'Size', value: s.size, kind: 'number', min: 40, max: 60 }),
+    ui.input({ id: 'quick', label: 'Quick', value: s.quick, live: true }),
+    ui.select({ id: 'pick', label: 'Against', value: s.pick, options: ['Pond', 'Marsh'] }),
+    ui.segmented({ id: 'way', label: 'Went', value: s.way, options: [{ value: 'a', label: 'First' }, { value: 'b', label: 'Second' }] }),
+    ui.toggle({ id: 'on', label: 'Sided', value: s.on }),
+    ui.checks({ id: 'some', label: 'Holds', options: ['x', 'y', 'z'], values: s.some }),
+    ui.cardPicker({ id: 'card', label: 'Card', value: s.card }),
+    ui.deckPicker({ id: 'deck', label: 'Deck', value: s.deck }),
+    ui.row([
+      ui.button({ id: 'log', label: 'Log it', kind: 'primary' }),
+      ui.button({ id: 'off', label: 'Not now', disabled: true }),
+      ui.button({ label: 'Take a copy', copy: 'the words' }),
+      ui.button({ label: 'The page', open: 'world://boards/b2' }),
+      ui.button({ id: 'boom', label: 'Break' })
+    ])
+  ]);
+}";
+
+fn on<R>(w: &mut Window, does: impl FnOnce(&mut Worlds, &mut App) -> R) -> R {
+    let done = w.hands.app.with(does);
+    w.hands.lay_out();
+    done
+}
+
+/// Heard, as the window hears it, until `ok`.
+fn until(w: &mut Window, what: &str, ok: impl Fn(&Worlds) -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !on(w, |x, _| ok(x)) {
+        assert!(Instant::now() < end, "waited for {what}");
+        std::thread::sleep(Duration::from_millis(3));
+        w.hands.dispatch(Input::Tick);
+    }
+    w.settled();
+}
+
+fn key(slug: &str) -> String {
+    AppRef::Made(slug.into()).key()
+}
+
+/// The app `slug` made of `code`, in a window as large as the desktop, its first screen up.
+fn made(w: &mut Window, slug: &str, code: &str) {
+    let m = AppManifest { name: "Form".into(), kind: "tracker".into(), ..AppManifest::new(slug) };
+    on(w, |x, app| x.make_app(app, &m, code)).expect("taken");
+    until(w, "the app tried", |x| x.apps.made.is_some());
+    on(w, |x, _| x.apps.made.take()).expect("came").expect("it runs");
+    on(w, |x, _| {
+        x.desk.open(&AppRef::Made(slug.into()));
+        let at = x.now();
+        x.desk.apply(&DeskOp::ToggleMaximise { app: key(slug), at });
+    });
+    until(w, "its screen", |x| x.apps.live(slug).is_some_and(|h| h.tree.is_some() && h.idle()));
+}
+
+fn over(form: Form, size: (i32, i32), density: f32) -> Window {
+    let mut w = Window::bare(form, size, density);
+    w.hands.app.update_settings(|s| (s.world.typing, s.world.follow) = (0, false));
+    w.go(PageId::World);
+    on(&mut w, |x, app| x.create(app, "Apps", None, YOU));
+    w
+}
+
+fn window(view: &str) -> Window {
+    let mut w = over(Form::Desk, (1366, 1600), 1.0);
+    made(&mut w, "form", &format!("{view}{HEARS}"));
+    w
+}
+
+fn idle(w: &mut Window) {
+    until(w, "its answers", |x| x.apps.live("form").is_some_and(|h| h.idle()));
+}
+
+/// What the app has heard since it was last asked.
+fn heard(w: &mut Window) -> Vec<String> {
+    idle(w);
+    let state = on(w, |x, _| x.app_state_for_ai("form")).expect("a state");
+    let state =
+        neue_core::json::parse(state.lines().find(|l| l.starts_with('{')).expect("a line of it")).expect("json");
+    let list = state.as_object().and_then(|o| o.get("heard")).cloned();
+    let Some(Element::Array(list)) = list else { panic!("no list in {state:?}") };
+    let all: Vec<String> = list.iter().filter_map(|e| e.content().map(str::to_string)).collect();
+    let was = HEARD.with(|h| h.replace(all.len()));
+    all.into_iter().skip(was).collect()
+}
+
+thread_local! {
+    static HEARD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The name of a part of the widget whose id is `id`.
+fn of(w: &Window, part: &str, id: &str) -> String {
+    let names = w.hands.page.presses().into_iter().map(|(press, _)| press.name.clone());
+    let tail = format!(":{part}:{id}");
+    let mut found = names.filter(|n| n.starts_with("world:made:") && n.ends_with(&tail));
+    found.next().unwrap_or_else(|| panic!("no {part} of {id:?}"))
+}
+
+fn click(w: &mut Window, part: &str, id: &str) {
+    let name = of(w, part, id);
+    w.click(&name);
+}
+
+fn pressed(w: &mut Window, part: &str, id: &str) -> Vec<String> {
+    click(w, part, id);
+    heard(w)
+}
+
+fn erase(w: &mut Window, many: usize) {
+    (0..many).for_each(|_| w.key("backspace"));
+}
+
+#[test]
+fn a_count_goes_a_step_at_a_time_and_stops_at_its_ends() {
+    let mut w = window(FORM);
+    assert_eq!(pressed(&mut w, "raise", "count"), ["count change 3"]);
+    assert_eq!(w.why_not(&of(&w, "raise", "count")).as_deref(), Some("No more allowed"));
+    assert_eq!(pressed(&mut w, "raise", "count"), [""; 0]);
+    assert_eq!(pressed(&mut w, "lower", "count"), ["count change 2"]);
+    assert_eq!(pressed(&mut w, "lower", "count"), ["count change 1"]);
+    assert_eq!(w.why_not(&of(&w, "lower", "count")).as_deref(), Some("None to remove"));
+    assert_eq!(pressed(&mut w, "raise", "fives"), ["fives change 11"], "a whole step, whatever step it asked");
+    assert!(w.says("steps of 5") && w.says("One to three"));
+}
+
+#[test]
+fn an_amount_is_stepped_and_scrubbed_and_sent_as_the_hand_lets_go() {
+    let mut w = window(FORM);
+    assert!(w.says("0.40"));
+    assert_eq!(pressed(&mut w, "raise", "level"), ["level change 0.5"]);
+    let name = of(&w, "slide", "level");
+    let r = w.hands.page.press_at(&name).expect("its figure");
+    let (y, wide) = (f32::midpoint(r[1], r[3]), r[2] - r[0]);
+    let from = r[0] + 1.0;
+    w.point((from, y));
+    w.hands.dispatch(Input::Pressed(from, y, Button::Primary, false));
+    // Up and down is no way for it to go.
+    w.hands.dispatch(Input::Moved(from, y + 4.0));
+    assert!(w.says("0.50"));
+    w.hands.dispatch(Input::Moved(from + wide * 0.31, y));
+    assert!(w.says("0.80"), "{:?}", w.said());
+    assert_eq!(heard(&mut w), [""; 0], "nothing is sent while it is held");
+    w.hands.dispatch(Input::Moved(from + wide * 9.0, y));
+    assert!(w.says("1"), "no further than its end");
+    w.hands.dispatch(Input::Moved(from + wide * 0.21, y));
+    w.hands.dispatch(Input::Released(from + wide * 0.21, y, Button::Primary));
+    let sent = heard(&mut w);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].starts_with("level change 0.69999"), "{sent:?}");
+    // One with no steps goes by hundredths; a live one is told as it moves, and the last always.
+    let sent = pressed(&mut w, "lower", "live");
+    assert!(!sent.is_empty() && sent.iter().all(|s| s.starts_with("live change 0.49")), "{sent:?}");
+}
+
+#[test]
+fn a_line_is_sent_with_enter_or_as_the_keys_leave_it_and_only_when_it_changed() {
+    let mut w = window(FORM);
+    click(&mut w, "field", "name");
+    w.key("enter");
+    assert_eq!(heard(&mut w), [""; 0], "it says what the app has");
+    w.typed("s");
+    assert_eq!(heard(&mut w), [""; 0], "nothing is sent as it is typed");
+    w.key("enter");
+    assert_eq!(heard(&mut w), ["name change \"Reeds\""]);
+    w.typed("!");
+    click(&mut w, "field", "size");
+    assert_eq!(heard(&mut w), ["name change \"Reeds!\""], "the keys left it");
+    // A number is held within its ends, and what is no number is not sent.
+    erase(&mut w, 2);
+    w.typed("99");
+    w.key("enter");
+    assert_eq!(heard(&mut w), ["size change 60"]);
+    assert!(w.says("60"), "the line says what the app made of it");
+    erase(&mut w, 2);
+    w.typed("many");
+    w.key("enter");
+    assert_eq!(heard(&mut w), [""; 0]);
+    click(&mut w, "field", "quick");
+    assert_eq!(heard(&mut w), [""; 0], "it is still no number as the keys leave it");
+    assert!(w.says("many"), "and is not lost");
+    w.typed("a");
+    assert_eq!(heard(&mut w), ["quick change \"a\""], "a live one as it is typed");
+}
+
+#[test]
+fn a_choice_is_one_of_its_own_and_the_one_in_force_sends_nothing() {
+    let mut w = window(FORM);
+    click(&mut w, "menu", "pick");
+    assert_eq!(w.menu(), ["Choose", "Pond", "Marsh"]);
+    assert_eq!(w.chosen(), ["Choose"]);
+    w.click("menu:choices:none");
+    assert_eq!(heard(&mut w), [""; 0]);
+    click(&mut w, "menu", "pick");
+    w.click("menu:choices:1");
+    assert_eq!(heard(&mut w), ["pick change \"Marsh\""]);
+    click(&mut w, "menu", "pick");
+    assert_eq!((w.menu(), w.chosen()), (vec!["Pond".into(), "Marsh".into()], vec!["Marsh".into()]));
+    w.click("menu:choices:1");
+    heard(&mut w);
+    assert_eq!(pressed(&mut w, "0", "way"), [""; 0]);
+    assert_eq!(pressed(&mut w, "1", "way"), ["way change \"b\""]);
+    assert_eq!(pressed(&mut w, "press", "on"), ["on change true"]);
+    assert_eq!(pressed(&mut w, "press", "on"), ["on change false"]);
+    assert_eq!(pressed(&mut w, "2", "some"), ["some change [\"x\",\"z\"]"]);
+    assert_eq!(pressed(&mut w, "0", "some"), ["some change [\"z\"]"]);
+}
+
+#[test]
+fn a_card_is_found_by_its_name_and_a_deck_among_the_library_s() {
+    let mut w = over(Form::Desk, (1366, 1600), 1.0);
+    w.keep("d-b", "the Marsh", &[0, 1], None);
+    w.keep("d-a", "Kiln", &[2], None);
+    w.hands.app.builder.deck_id = Some("d-b".into());
+    w.hands.app.builder.name = "the Marsh".into();
+    made(&mut w, "form", &format!("{FORM}{HEARS}"));
+    let card = w.hands.app.builder.cards.cards()[0].clone();
+    click(&mut w, "field", "card");
+    let words: Vec<char> = card.name.chars().collect();
+    w.typed(&words[0].to_string());
+    assert!(!w.hands.page.presses().iter().any(|(p, _)| p.name.ends_with(":0:card")), "a letter is too few");
+    w.typed(&words[1..].iter().collect::<String>());
+    w.settled();
+    assert!(w.has(&of(&w, "0", "card")));
+    let sent = pressed(&mut w, "0", "card");
+    assert_eq!(sent, [format!("card change {}", card.id.0)]);
+    assert!(!w.hands.page.presses().iter().any(|(p, _)| p.name.ends_with(":0:card")), "what it offered is put away");
+    assert!(w.says(&card.name));
+    click(&mut w, "menu", "deck");
+    assert_eq!(w.menu(), ["Choose a deck", "the Marsh (open)", "Kiln"], "the open one first");
+    w.click("menu:choices:1");
+    assert_eq!(heard(&mut w), ["deck change \"d-a\""]);
+    assert!(w.says("Kiln\u{2026}"));
+}
+
+#[test]
+fn a_button_sends_its_press_and_the_desktop_copies_and_opens_only_on_one() {
+    let mut w = window(FORM);
+    let tabs = |w: &mut Window| on(w, |x, _| x.desk.desk.tabs.tabs.len());
+    let before = tabs(&mut w);
+    assert!(w.asked().is_empty(), "nothing is copied by drawing it");
+    assert_eq!(pressed(&mut w, "press", "log"), ["log press true"]);
+    assert_eq!(w.why_not(&of(&w, "press", "off")).as_deref(), Some("The app has it turned off"));
+    assert_eq!(pressed(&mut w, "press", "off"), [""; 0]);
+    let named = |w: &Window, n: usize| {
+        let all = w.hands.page.presses().into_iter().map(|(p, _)| p.name.clone());
+        all.filter(|n| n.starts_with("world:made:form:") && n.ends_with(":press:")).nth(n).expect("a button")
+    };
+    let copy = named(&w, 0);
+    w.click(&copy);
+    assert_eq!(w.asked(), [Ask::Copy { text: "the words".into(), said: "Copied".into() }]);
+    assert_eq!(tabs(&mut w), before, "no address is opened without its press");
+    let open = named(&w, 1);
+    w.click(&open);
+    assert_eq!(heard(&mut w), [""; 0], "a button with no name of its own sends nothing");
+    let shown = on(&mut w, |x, _| x.desk.desk.tabs.tabs.iter().map(|t| t.address.clone()).collect::<Vec<_>>());
+    assert!(shown.contains(&"world://boards/b2".to_string()), "{shown:?}");
+}
+
+#[test]
+fn what_went_wrong_is_a_line_over_the_app_with_its_code_a_press_away() {
+    let mut w = window(FORM);
+    click(&mut w, "press", "boom");
+    until(&mut w, "the throw", |x| x.apps.live("form").is_some_and(|h| h.failure.is_some()));
+    assert!(w.mentions("on(press boom) failed at line"), "{:?}", w.said());
+    assert!(w.says("Log it"), "its last screen stays");
+    click(&mut w, "code", "");
+    let (path, front) = on(&mut w, |x, _| (x.editor_path.clone(), x.desk.desk.front.clone()));
+    assert_eq!((path.as_deref(), front.as_deref()), (Some("apps/form/main.js"), Some("editor")));
+    let line = on(&mut w, |x, _| x.apps.live("form").and_then(|h| h.failure.as_ref()?.line)).expect("a line");
+    assert!(w.mentions(&format!("The error is at line {line}")), "{:?}", w.said());
+}
+
+#[test]
+fn its_menu_shows_its_code_goes_back_starts_fresh_and_deletes_after_asking() {
+    let mut w = window(FORM);
+    click(&mut w, "more", "");
+    assert_eq!(
+        w.menu(),
+        [
+            "Show code | In the Editor; a save is a new version",
+            "Start fresh | The state kept aside as state.prev.json",
+            "Delete\u{2026}"
+        ]
+    );
+    pressed(&mut w, "press", "log");
+    w.key("escape");
+    pressed(&mut w, "press", "log");
+    click(&mut w, "more", "");
+    w.click("menu:app:fresh");
+    HEARD.with(|h| h.set(0));
+    assert_eq!(heard(&mut w), [""; 0], "its state is new");
+    on(&mut w, |x, app| x.write(app, "apps/form/main.js", &format!("// two\n{FORM}{HEARS}"), YOU)).expect("written");
+    idle(&mut w);
+    assert!(w.says("\u{b7} v2"), "{:?}", w.said());
+    click(&mut w, "more", "");
+    assert_eq!(w.menu()[1], "Back to v1 | Its code as v3; the state kept");
+    w.click("menu:app:v1");
+    idle(&mut w);
+    assert!(w.mentions("Back to v1, now v3"));
+    click(&mut w, "more", "");
+    w.click("menu:app:delete");
+    assert_eq!(w.menu(), ["Delete \u{201c}Form\u{201d} and its state | This cannot be undone", "Keep it"]);
+    w.click("menu:app:keep");
+    assert!(on(&mut w, |x, _| x.apps.live("form").is_some()));
+    click(&mut w, "more", "");
+    w.click("menu:app:delete");
+    w.click("menu:app:delete");
+    w.settled();
+    assert!(on(&mut w, |x, _| x.desk.apps.is_empty() && x.apps.live("form").is_none()));
+    assert!(w.mentions("Deleted"));
+}
+
+const ROWS: &str = r"
+function init() { return { heard: [], n: 120 }; }
+function view(s) {
+  var rows = [];
+  for (var i = 0; i < s.n; i++) rows.push(['Row ' + i, String(i)]);
+  return ui.col([
+    ui.table({ id: 'rows', columns: ['Name', 'Count'], rows: rows, pickable: true }),
+    ui.table({ id: 'none', columns: ['Name'], rows: [] }),
+    ui.table({ columns: ['Page'], rows: [{ cells: ['The page'], open: 'world://boards/b3' }, { cells: ['A site'], open: 'https://example.com' }] }),
+    ui.markdown('See world://boards/b4 and https://example.com, then world://boards/b4 again.')
+  ]);
+}";
+
+#[test]
+fn a_table_shows_fifty_rows_at_a_time_and_only_the_world_s_own_addresses_open() {
+    let mut w = over(Form::Desk, (1366, 2600), 1.0);
+    made(&mut w, "form", &format!("{ROWS}{HEARS}"));
+    assert!(w.says("1\u{2013}50 of 120") && w.says("Row 49") && !w.says("Row 50") && w.says("No rows."));
+    assert_eq!(w.why_not(&of(&w, "back", "rows")).as_deref(), Some("The first page"));
+    click(&mut w, "next", "rows");
+    assert!(w.says("51\u{2013}100 of 120") && w.says("Row 50") && !w.says("Row 49"));
+    assert_eq!(pressed(&mut w, "51", "rows"), ["rows pick 51"], "its number in the whole of it");
+    click(&mut w, "next", "rows");
+    assert!(w.says("101\u{2013}120 of 120"));
+    assert_eq!(w.why_not(&of(&w, "next", "rows")).as_deref(), Some("The last page"));
+    click(&mut w, "back", "rows");
+    assert!(w.says("Row 50"));
+    let names: Vec<String> = w.hands.page.presses().into_iter().map(|(p, _)| p.name.clone()).collect();
+    let bare: Vec<&String> = names.iter().filter(|n| n.starts_with("world:made:form:") && n.ends_with("0:")).collect();
+    assert_eq!(bare.len(), 2, "the row with a page and the one link under the words: {bare:?}");
+    assert!(!names.iter().any(|n| n.starts_with("world:made:form:3:1:")), "a site is no address of an app's");
+    assert!(w.says("boards/b4"), "{:?}", w.said());
+    for (name, address) in [(bare[0].clone(), "world://boards/b3"), (bare[1].clone(), "world://boards/b4")] {
+        on(&mut w, |x, _| x.desk.open(&AppRef::Made("form".into())));
+        w.click(&name);
+        let tabs = on(&mut w, |x, _| x.desk.desk.tabs.tabs.iter().map(|t| t.address.clone()).collect::<Vec<_>>());
+        assert!(tabs.iter().any(|t| t == address), "{address}: {tabs:?}");
+    }
+}
+
+const PICKS: &str = r"
+function init() { return { heard: [] }; }
+function view(s) {
+  return ui.col([
+    ui.cards({ id: 'strip', cards: [CARDS], pickable: true }),
+    ui.cards({ cards: [CARDS] }),
+    ui.card({ id: 'one', card: CARD, label: 'The starter', pickable: true }),
+    ui.card({ card: 'Nobody', size: 'large', label: 'Not in the pool' })
+  ]);
+}";
+
+#[test]
+fn a_card_to_pick_is_picked_by_the_press_that_opens_it() {
+    let mut w = over(Form::Desk, (1366, 1200), 1.0);
+    let cards: Vec<_> = w.hands.app.builder.cards.cards()[..3].to_vec();
+    let codes = cards.iter().map(|c| format!("'{}'", c.id.0)).collect::<Vec<_>>().join(", ");
+    let code = PICKS.replace("[CARDS]", &format!("[{codes}]")).replace("CARD,", &format!("'{}',", cards[1].id.0));
+    made(&mut w, "form", &format!("{code}{HEARS}"));
+    assert_eq!(pressed(&mut w, "2", "strip"), [format!("strip pick \"{}\"", cards[2].id.0)]);
+    assert_eq!(w.hands.app.desk.viewing.take(), Some(cards[2].id));
+    w.settled();
+    // Beside its art the one card is only picked.
+    let r = w.hands.page.press_at(&of(&w, "press", "one")).expect("the card");
+    w.click_at((r[2] - 3.0, f32::midpoint(r[1], r[3])), Button::Primary);
+    assert_eq!(heard(&mut w), [format!("one pick \"{}\"", cards[1].id.0)]);
+    assert_eq!(w.hands.app.desk.viewing, None);
+    pressed(&mut w, "art", "one");
+    assert_eq!(w.hands.app.desk.viewing.take(), Some(cards[1].id));
+    assert!(w.says(&cards[1].name) && w.says("The starter") && w.says("Nobody"));
+}
+
+#[test]
+fn a_screen_that_goes_too_far_is_cut_and_said_and_the_page_goes_on() {
+    let hostile = r"
+function init() { return { heard: [] }; }
+function view(s) {
+  var deep = ui.text('the bottom');
+  for (var i = 0; i < 60; i++) deep = ui.col([deep]);
+  var wide = [];
+  for (var j = 0; j < 5000; j++) wide.push(ui.text('w' + j));
+  var long = new Array(1000001).join('m');
+  return ui.col([
+    ui.text(long), deep, ui.text('red', { color: 'no colour', font: 'Comic', size: 90 }),
+    ui.stepper({ id: 'n', value: 'lots', min: 'none', max: {} }),
+    ui.slider({ id: 's', value: 1e308, min: 5, max: -5 }),
+    ui.board('image', '../../../etc/passwd'),
+    { type: 'webview', url: 'https://example.com' },
+    ui.col(wide)
+  ]);
+}";
+    let mut w = over(Form::Desk, (1366, 768), 1.0);
+    made(&mut w, "form", &format!("{hostile}{HEARS}"));
+    let from = Instant::now();
+    w.hands.lay_out();
+    let took = from.elapsed();
+    let nodes = on(&mut w, |x, _| x.apps.live("form").and_then(|h| h.tree.as_ref().map(|t| t.nodes)));
+    assert!(nodes.is_some_and(|n| n <= 3_001), "{nodes:?}");
+    let all: Vec<String> = w.hands.page.readings().into_iter().map(|r| r.value).collect();
+    assert!(all.iter().any(|s| s.contains("a widget from a newer version")), "the one nobody knows is named");
+    assert!(all.iter().all(|s| s.len() < 100_000 && !s.contains("root:")));
+    assert!(took < Duration::from_secs(5), "{took:?}");
+    println!("laid out in {took:?}");
+}
+
+#[test]
+fn a_window_closed_and_opened_again_begins_from_the_app_s_own_state() {
+    let mut w = window(FORM);
+    click(&mut w, "field", "name");
+    w.typed("s");
+    pressed(&mut w, "raise", "count");
+    on(&mut w, |x, _| x.desk.close(&key("form")));
+    w.settled();
+    assert!(on(&mut w, |x, _| x.apps.live("form").is_none()), "nothing of it runs on");
+    on(&mut w, |x, _| x.desk.open(&AppRef::Made("form".into())));
+    until(&mut w, "its screen", |x| x.apps.live("form").is_some_and(|h| h.tree.is_some()));
+    assert!(w.says("3") && w.says("Reed"), "a line half written went with its window: {:?}", w.said());
+}
+
+#[test]
+fn ai_finds_a_widget_by_its_id() {
+    let mut w = window(FORM);
+    let at = on(&mut w, |x, _| x.desk.avatar.targets.rect(Some(&key("form")), Anchor::Widget, Some("log")));
+    let r = w.hands.page.press_at(&of(&w, "press", "log")).expect("the button");
+    let at = at.expect("where it is");
+    assert!((at.w - f64::from(r[2] - r[0])).abs() < 20.0 && at.h >= f64::from(r[3] - r[1]), "{at:?} {r:?}");
+}
+
+#[test]
+fn a_phone_works_an_app_with_a_finger() {
+    let mut w = over(Form::Phone { tall: true }, (1080, 2400), 2.625);
+    made(&mut w, "form", &format!("{FORM}{HEARS}"));
+    let name = of(&w, "raise", "count");
+    w.tap(&name);
+    assert_eq!(heard(&mut w), ["count change 3"]);
+    let name = of(&w, "slide", "level");
+    let r = w.hands.page.press_at(&name).expect("its figure");
+    assert!(r[3] - r[1] >= 48.0 * 2.625 - 1.0, "a finger's line");
+}
