@@ -374,9 +374,9 @@ pub fn chessy_moods(input: &Value) -> Value {
             let mut b = ChessyMoodBlend::new(flag(input, "still"));
             let mut one = |(i, w): (usize, &Vec<&str>)| {
                 if w[0] == "show" {
-                    b.show(face(w[1]))
+                    b.show(face(w[1]));
                 } else {
-                    b.step(float(w[1]))
+                    b.step(float(w[1]));
                 }
                 let showing = or_null(b.showing().map(|e| name(&e)));
                 let own = floats(&[b.mix(), b.from_alpha(), b.to_alpha()]);

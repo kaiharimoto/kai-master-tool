@@ -113,7 +113,7 @@ internal object ParityPetting {
         add(amieRun("played with, then left", 60, listOf(listOf("greet", "0.0"), listOf("played", "20.0", "0.1"), listOf("idle", "26.0"), listOf("played", "26.0", "0.1"), listOf("played", "26.8", "0.1"), listOf("played", "27.5", "0.1"))))
         fun strokes(vararg w: String) = w.map { it.split(" ").let { (x, y, t) -> listOf("stroke", "HEAD", x, y, t) } }
         // just far enough and just soon enough, across as much as down, a hand that stops, and the way it went counted from nothing after an answer
-        add(amieRun("strokes to the edge", 61, strokes("20.0 0.0 0.0", "-20.0 0.0 0.0", "30.0 0.0 0.0", "10.0 0.0 0.1", "-10.0 0.0 0.2", "10.0 0.0 0.3", "-10.0 0.0 0.4", "10.0 0.0 0.9", "-40.0 0.0 1.5", "30.0 0.0 1.6", "-30.0 0.0 1.7", "30.0 0.0 1.8") + List(9) { listOf("stroke", "HEAD", if (it % 2 == 0) "5.0" else "-5.0", "0.0", "${3.0 + it * .5}") }))
+        add(amieRun("strokes to the edge", 61, strokes("20.0 0.0 0.0", "-20.0 0.0 0.0", "30.0 0.0 0.0", "10.0 0.0 0.1", "-10.0 0.0 0.2", "10.0 0.0 0.3", "-10.0 0.0 0.4", "10.0 0.0 0.9", "-40.0 0.0 1.5", "30.0 0.0 1.6", "-30.0 0.0 1.7", "30.0 0.0 1.8") + List(9) { listOf("stroke", "HEAD", if (it % 2 == 0) "5.0" else "-5.0", "0.0", "${2.3 + it * .5}") }))
         add(amieRun("strokes across and down", 62, strokes("40.0 -40.0 5.0", "40.0 40.0 5.1", "-40.0 40.0 5.2", "-40.0 -40.0 5.3") + strokes("40.0 0.0 9.0", "0.0 0.0 9.1", "40.0 0.0 9.2", "0.0 0.0 9.3", "40.0 0.0 9.4", "-40.0 0.0 9.5", "0.0 0.0 9.6", "-40.0 0.0 9.7", "40.0 0.0 9.8")))
         add(amieRun("a stroke at the gap's edge", 63, strokes("40.0 0.0 0.0", "-40.0 0.0 0.6", "40.0 0.0 1.2", "-40.0 0.0 1.8")))
         for (by in listOf("0.42", "0.41999996", "0.42000002")) add(amieRun("fond of it at $by", 64, listOf(listOf("played", "1.0", by)) + strokes("40.0 0.0 3.0", "-40.0 0.0 3.1", "40.0 0.0 3.2")))
@@ -314,7 +314,7 @@ internal object ParityPetting {
             // the ball under her, beside her, just out of reach, and taken up or let fall over her as she goes for it
             for (x in listOf("500.0", "501.5", "498.5", "560.0", "640.0", "690.0")) add("a ball at $x" to listOf(listOf("take", "yarn", x, "756.0"), listOf("drop", "0.0", "0.0")) + still(70))
             for (k in 1..10) for (high in listOf("756.0", "480.0")) add("a ball up to $high at ${k * 3}" to listOf(listOf("take", "yarn", "590.0", "756.0"), listOf("drop", "0.0", "0.0")) + still(k * 3) + listOf(listOf("take", "yarn", "${520 + k * 14}.0", high)) + (if (k % 3 == 0) emptyList() else listOf(listOf("drop", "0.0", "0.0"))) + still(40))
-            for (k in listOf(14, 16, 17, 18)) for (x in listOf("620.0", "655.0", "690.0", "720.0")) for (y in listOf("756.0", "560.0")) add("a ball at $x and $y as she bites, $k" to listOf(listOf("take", "yarn", "590.0", "756.0"), listOf("drop", "0.0", "0.0")) + still(k) + listOf(listOf("take", "yarn", x, y), listOf("drop", "0.0", "0.0")) + still(14))
+            for (k in listOf(14, 16, 17, 18)) for (x in listOf("620.0", "655.0", "690.0", "720.0")) for (y in listOf("756.0", "330.0")) add("a ball at $x and $y as she bites, $k" to listOf(listOf("take", "yarn", "590.0", "756.0"), listOf("drop", "0.0", "0.0")) + still(k) + listOf(listOf("take", "yarn", x, y), listOf("drop", "0.0", "0.0")) + still(14))
             for (k in listOf(48, 52, 56, 60, 64, 68, 72, 76, 80, 84)) add("the mouse held down as she lands, $k" to listOf(listOf("take", "mouse", "760.0", "700.0"), listOf("drop", "0.0", "0.0"), listOf("wind", "4.5")) + still(k) + listOf(listOf("take", "mouse", "640.0", "775.0")) + still(50))
             // the feather at her mouth for long, on either side, and hung at every height
             for (x in listOf("411.0", "589.0", "440.0")) add("a feather at her mouth from $x" to listOf(listOf("take", "feather", x, "627.0")) + still(560))
@@ -332,7 +332,7 @@ internal object ParityPetting {
             add("hands round a gift" to listOf(listOf("out", gift[1]), listOf("hand", "500.0", "400.0"), listOf("drop", "0.0", "0.0")) + listOf(0 to 0, 90 to 0, -90 to 0, 0 to 90, 0 to -90, 200 to 0, 200 to 200, 0 to 200, 0 to -200).map { (x, y) -> listOf("press", "${500 + x}.0", "${400 + y}.0") } + still(5))
         }.mapIndexed { i, (name, todo) -> visit(name, rooms[0], 100 + i, "1.0", chest + todo) }
         // in a wide room, the feather swept off as she comes for it
-        val swept = visit("a feather swept off", rooms[2], 14, "1.0", listOf(listOf("take", "feather", "1500.0", "1000.0")) + still(25) + listOf(listOf("hand", "2390.0", "900.0")) + still(120))
+        val swept = visit("a feather swept off", rooms[2], 14, "1.0", listOf(listOf("take", "feather", "1900.0", "1000.0")) + still(5) + listOf(listOf("hand", "2390.0", "900.0")) + still(120))
         // a denser room: what is so many of its units, and not so many pixels
         val dense = listOf(
             "silly in a dense room" to chest + listOf(listOf("silly", "3.0")) + still(260), "a ball that stops in a dense room" to listOf(listOf("take", "yarn", "2330.0", "1234.0"), listOf("drop", "-4.0", "0.0")) + still(30),

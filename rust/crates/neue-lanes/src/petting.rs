@@ -299,6 +299,7 @@ fn numbers_of_toys(input: &Value) -> Value {
 }
 
 /// Let go of a thing of this kind, thrown so.
+#[allow(clippy::many_single_char_names)] // a place, a step and where it went
 fn thrown(i: usize, w: &[&str], room: &PetRoom) -> Value {
     let mut random = DuelRandom::for_entry(i64::try_from(i).expect("a place"), 0);
     let (x, y) = (float(w[1]), float(w[2]));
@@ -441,6 +442,7 @@ fn pair((x, y): (f32, f32)) -> String {
 }
 
 /// All of it; each flake only when `whole`.
+#[allow(clippy::many_single_char_names)] // each toy by its letter, as Kotlin
 fn state(t: &PetToys, whole: bool) -> String {
     let (y, m, w, c, g, her, room) = (&t.yarn, &t.mouse, &t.wand, &t.catnip, &t.gifts, &t.her, &t.room);
     let yarn = format!(

@@ -270,6 +270,7 @@ fn oscillator(w: &[&str]) -> Value {
     x.iter().step_by(11).chain([&sum]).map(|y| near(*y)).collect()
 }
 
+#[allow(clippy::many_single_char_names)] // a filter is told as f, q and db
 fn filter(w: &[&str]) -> Value {
     let (f, q, db) = (real(w[1]), real(w[2]), real(w[3]));
     let mut b = Biquad::new(32_000);

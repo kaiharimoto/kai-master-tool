@@ -219,7 +219,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "avatar-mood",
         file: AI_MOOD,
-        from: r#"\b(thanks|"#,
+        from: r"\b(thanks|",
         to: "(thanks|",
         what: "a word that only ends in one taken as thanks",
     },
