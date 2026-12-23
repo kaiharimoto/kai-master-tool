@@ -19,6 +19,22 @@ numbers, 49, 68, 73. 17 is half done.
 **22, answers to hold a build to**: `tools/improve/look_oracle.py`, exact fractions, each checked by 200,000 deals. A hand
 multiplication of the fourth case gives 78.9% where the exact answer is 80.7%.
 
+**24, prepared by reading; not run.** What a design must meet:
+- Kotlin already shows a note after a crash, for 20 seconds (`Main.kt`, `crashNote`), but only when `crash.txt` was written:
+  a crash the app caught. An end it could not catch leaves no such file, so 17 of them would say nothing. That is the hole.
+- One run can leave two entries, "unclean" at the next launch and "native" from the runtime's report. Count runs by
+  `session`, and name the native one.
+- Every unclean end has one fingerprint. Windows restarting the PC with the app open counts there too, so three in a day may
+  be no fault: the words say "ended without closing", never "crashed".
+- An unclean entry's time is the next launch's, not the end's. "About every 2 h 30 m" has to come from the runs' starts.
+- The journal is written on a thread at launch (`neue-app/src/crashes.rs`), so the note waits for it.
+- Memory-guard entries never count (entry 29). One pattern function, read by the note, the digest and `desk_crashes`.
+- The keeper's back-off (a change to an unattended script) is a separate piece, after the note.
+
+**17, looked at again.** A crew's write already keeps the whole book before and after, with Undo (`crew_review.rs`, `FILE`).
+What seems uncovered is a write outside a profiled crew: an ordinary conversation, or Claude at your desk. Smaller than
+written, so it falls below 13. Worth measuring first: two copies of a book of about 200 KB for each write of a chapter.
+
 **Checks run**: the probe and the oracle only. No workspace gate, no lanes, no Kotlin.
 
-**Next**: read the builder's design of 19; then prepare 24 (which places count crashes, and what each would say of 17 in 43 h).
+**Next**: read the builder's design of 19; then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
