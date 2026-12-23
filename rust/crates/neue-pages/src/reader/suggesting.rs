@@ -328,7 +328,16 @@ impl Marks<'_> {
             let name = format!("{CHOOSE}{}", named(target));
             let field = Press { text: true, ..Press::new(&name) };
             let typed = kit.typed(&words, None, asking.quote);
-            column.push(typed.outside(vec![Modifier::FillMaxWidth, Modifier::Press(field)]).named(name));
+            column.push(
+                typed
+                    .outside(vec![
+                        Modifier::FillMaxWidth,
+                        Modifier::Press(field),
+                        Modifier::Editable(words.clone()),
+                        Modifier::Silent,
+                    ])
+                    .named(name),
+            );
             let quote = asking.quote.and_then(|(from, to)| words.get(from..to)).unwrap_or_default();
             if !kotlin::is_blank(quote) {
                 let short = super::cut(quote, 140);

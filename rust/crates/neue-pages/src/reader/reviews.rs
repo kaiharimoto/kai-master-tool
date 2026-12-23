@@ -701,8 +701,9 @@ impl Reviews {
             ],
         ));
         let several = |label: &str, name: &str, kept: &str| {
-            let field = lines(kit, app, (name, label), self.written(name, kept), "", of_lines(kit, (2, 7)));
-            let field = field.outside(vec![Modifier::HeightIn(kit.px(44.0), INFINITY)]);
+            let (least, most) = of_lines(kit, (2, 7));
+            let tall = (least.max(kit.px(44.0)), most);
+            let field = lines(kit, app, (name, label), self.written(name, kept), "", tall);
             Node::column(kit.px(6.0), Bias::START, vec![small(kit, label, false, 2), field])
                 .with(Modifier::FillMaxWidth)
         };

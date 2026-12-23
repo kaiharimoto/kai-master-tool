@@ -67,6 +67,7 @@ pub(super) fn lines(
     let scroll = format!("scroll:dialog:{name}");
     let typed = kit.typed(said, caret, None).outside(vec![
         Modifier::FillMaxWidth,
+        Modifier::HeightIn(least, neue_kit::layout::INFINITY),
         Modifier::Editable(said.to_string()),
         Modifier::Silent,
     ]);
@@ -74,7 +75,6 @@ pub(super) fn lines(
     inside.push(typed.named(scroll));
     Node::stack((Bias::START, Bias::START), inside).outside(vec![
         Modifier::FillMaxWidth,
-        Modifier::HeightIn(least, neue_kit::layout::INFINITY),
         Modifier::Describes(label.to_string()),
         Modifier::Press(Press::field(name)),
         Modifier::Named(name.to_string()),
