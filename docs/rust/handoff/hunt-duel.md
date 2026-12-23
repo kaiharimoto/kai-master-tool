@@ -1,15 +1,15 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B212**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B213**.
 
 - **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
-  tests), B203 (Rust's, open). B201 went to the lead by message, as
-  FLEET asks of a fault one player could use on another; it is not in the list.
+  tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
+  FLEET asks of a fault one player could use on another; they are not in the list.
 - **Kotlin against Rust, no difference.** `ParityStir` now also makes long walks for `duel-rules`, `duel-log` and `duel-view`
   (160 moves, undone and redone at random), forks along them, tables wandered to at random for the lanes of words and verbs,
-  each beside its twin, and the engine's and the search's tables strewn with the reference's cards. About 5,300 cases held.
-  CI makes 0 to 199 of each; tried by hand: 5000-5399 of the table's, 0-119 of the engine's, and 0-199 of all 201 lanes that
-  take random inputs (92,550 cases).
+  each beside its twin, and strewn tables for the engine, the search, the mapper, the stress tests and the puzzles. CI makes
+  0 to 199 of each; tried by hand: 5000-5399 and 10000-10799 of the table's (8,432 cases), 3000-4199 of the rest (3,354).
+  One case differed, and it was the exporter: a search key written through a Double loses its bits when they are a NaN's.
 - **The real window** runs under Xvfb with `--scene fixtures/ui/builder`; it needs `libxkbcommon-x11-0`, and `xdotool` drives it.
   A storm of keys and drags, the window made 60 by 40 mid-drag and put away with a key held: it goes on, at 0 % at rest.
 - **Looked at, nothing found.** Random hands on the table's page (mouse, fingers, keys, lines, verbs, replays, a window of any
@@ -17,6 +17,8 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   that read. A duel's file and a replay, spoiled: 160 that read. No panic, the kept file always level with the log, no name a
   seat had not seen.
 - **Known and left.** A table that holds one card twice, which only a damaged file or message makes, never stops drawing.
-- **Next.** The mapper, the stress tests and the puzzles have strewn decks and tables too; the wide runs over them. Then the
-  Lounge's rules, the records and what is counted from them.
+- **Read, with nothing more found.** The Lounge's rules and server (Kotlin's; no server in Rust yet), Ai at a room's table, the
+  match's score, the records and the ledger, the simulated series and their reading.
+- **Next.** The Spotlight, the chain and the battle on the page, once Rust's page has them; a duel of two devices where the
+  network drops mid-move.
 - **Decided.** Maven refuses many requests at once (429): run Gradle again until it has all it needs.

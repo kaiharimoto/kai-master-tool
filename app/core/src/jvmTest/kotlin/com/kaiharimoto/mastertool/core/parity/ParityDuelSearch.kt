@@ -228,7 +228,8 @@ internal object ParityDuelSearch {
     private fun parts(p: TurnValue.Parts): String =
         traits(p.mine) + "|" + listOf(p.theirBodies, p.theirInterruptions, p.dealt, p.taken).joinToString(",") + "|" + p.won + "," + p.lost
 
-    private fun keyText(k: TableKey.Key): String = hex(Double.fromBits(k.a)) + ":" + hex(Double.fromBits(k.b))
+    /** Never through a Double: a key whose bits are a NaN's would be written as every other NaN is. */
+    private fun keyText(k: TableKey.Key): String = listOf(k.a, k.b).joinToString(":") { java.lang.Long.toHexString(it).padStart(16, '0') }
 
     // ---- tables ------------------------------------------------------------------------------------------------
 
