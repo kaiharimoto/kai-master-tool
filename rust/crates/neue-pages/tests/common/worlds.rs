@@ -8,7 +8,9 @@ use neue_core::world::desk::avatar_target::{Anchor, stand};
 use neue_core::world::desk::desk_model::{DeskOp, Edge};
 use neue_core::world::desk::geometry::DeskPoint;
 use neue_core::world::desk::world_notices;
+use neue_core::kotlin::random::Random;
 use neue_core::world::world::{Board, SCOPE_DECK, World, YOU, slot};
+use neue_core::world::world_show;
 use neue_pages::shell::{App, PageId};
 use neue_pages::world::{LineKind, TermLine, Worlds};
 
@@ -76,8 +78,73 @@ fn line(kind: LineKind, text: &str) -> TermLine {
     TermLine::new(kind, text)
 }
 
+/// What each of the studio's boards says, `names` the deck's own cards in their order.
+pub fn payload(i: usize, names: &[String]) -> String {
+    let n = |i: usize| names[i % names.len()].as_str();
+    let text: String = match i {
+        0 => r#"{"value":"63.4%","label":"Opens a starter","detail":"Of 100,000 seeded five-card hands, going first. 1 in 8 opens two."}"#.into(),
+        1 => r#"{"type":"hbar","cards":true,"title":"","labels":["@0@","@1@","@2@","@3@","@4@"],"series":[{"name":"in hand","values":[38.1,33.2,29.8,21.4,12.9]},{"name":"live","values":[31.0,30.1,22.6,18.9,10.2]}],"unit":"%"}"#.into(),
+        3 => r#"{"type":"heatmap","title":"","rows":[@field@],"cols":[@field@],"values":[[50,46,58,61,55],[54,50,52,48,60],[42,48,50,57,51],[39,52,43,50,47],[45,40,49,53,50]],"unit":"%"}"#.into(),
+        4 => r#"{"nodes":[{"id":"a","label":"@0@","group":"Starter","card":"true"},{"id":"b","label":"@1@","group":"Starter","card":"true"},{"id":"c","label":"@2@","group":"Extender","card":"true"},{"id":"d","label":"@3@","group":"Extender","card":"true"},{"id":"e","label":"@4@","group":"Payoff","card":"true"},{"id":"f","label":"Link 2","group":"Payoff"},{"id":"g","label":"End board","group":"Payoff"}],"edges":[["a","c","searches"],["b","c","summons"],["c","d","adds"],["a","f","links"],["d","f","links"],["f","e","revives"],["e","g","makes"],["b","d","sends"]]}"#.into(),
+        5 => r#"{"nodes":[{"id":"Normal @0@","group":"Starter"},{"id":"Search @2@","group":"Extender"},{"id":"Special @3@","group":"Extender"},{"id":"Link 2","group":"Payoff"},{"id":"Revive @4@","group":"Payoff"},{"id":"Rank 4","group":"Payoff"},{"id":"End: 2 interruptions","group":"Payoff"}],"edges":[["Normal @0@","Search @2@","effect"],["Normal @0@","Special @3@","material"],["Search @2@","Link 2"],["Special @3@","Link 2"],["Link 2","Revive @4@"],["Revive @4@","Rank 4"],["Rank 4","End: 2 interruptions"],["Link 2","End: 2 interruptions","negate"]]}"#.into(),
+        7 => r#"{"type":"line","title":"","labels":["T1","T2","T3","T4","T5"],"series":[{"name":"going first","values":[63,71,78,83,87]},{"name":"going second","values":[68,75,81,85,89]}],"unit":"%"}"#.into(),
+        8 => r#"{"type":"stacked","title":"","labels":["0","1","2","3+"],"series":[{"name":"starters","values":[36,41,17,6]},{"name":"hand traps","values":[22,30,12,4]},{"name":"bricks","values":[12,9,4,1]}]}"#.into(),
+        2 => {
+            let mut r = Random::new(11);
+            let mut cloud = |many: i32, up: fn(f64, f64) -> f64| {
+                let point = |_| {
+                    let x = r.next_double() * 10.0;
+                    format!("[{x:.2},{:.2}]", up(x, r.next_double()))
+                };
+                (0..many).map(point).collect::<Vec<_>>().join(",")
+            };
+            let (a, b) = (cloud(70, |x, r| x * 0.7 + r * 3.0), cloud(40, |_, r| 2.0 + r * 4.0));
+            format!(
+                r#"{{"type":"scatter","title":"","x":"starters","y":"end board","series":[{{"name":"going first","points":[{a}]}},{{"name":"going second","points":[{b}]}}]}}"#
+            )
+        }
+        6 => {
+            let row = |i: usize| {
+                let role = ["Starter", "Extender", "Hand trap", "Brick"][i % 4];
+                let (opens, value) = (40.0 - i as f64 * 2.3, 1.0 - i as f64 * 0.05);
+                format!(r#"["@{i}@",{},"{opens:.1}%","{role}","{value:.2}"]"#, 3 - i % 3)
+            };
+            let rows = (0..14).map(row).collect::<Vec<_>>().join(",");
+            format!(r#"{{"columns":["Card","Copies","Opens","Role","Value"],"rows":[{rows}],"cards":["Card"]}}"#)
+        }
+        9 => format!("Starters: 3 {}, 3 {}\nExtenders: 2 {}, 1 {}\nPayoff: 1 {}", n(0), n(1), n(2), n(3), n(4)),
+        10 => format!(
+            "Monsters: {}, -, {}, -, -\nSpells/Traps: {} (set), -, -, -, -\nHand: {}\nGY: {}, {}",
+            n(4),
+            n(2),
+            n(5),
+            n(1),
+            n(0),
+            n(3)
+        ),
+        11 => format!(
+            "1. [[{}]] Normal Summon\n2. [[{}]] searched by its effect\n3. [[{}]] Special Summoned\n4. [[{}]] revived: \
+             two interruptions",
+            n(0),
+            n(2),
+            n(3),
+            n(4)
+        ),
+        12 => "out/hands.png".into(),
+        13 => format!("## Openings\n\n- [[{}]] is the best single card: it starts every line.", n(0)),
+        14 => "{}".into(),
+        _ => r#"{"type":"bar""#.into(),
+    };
+    let text = (0..14).fold(text, |text, i| text.replace(&format!("@{i}@"), &n(i).replace('\\', "\\\\").replace('"', "\\\"")));
+    let text = text.replace("@field@", r#""Us","Pond","Marsh","Kiln","Reed""#);
+    // As a run pins it: written again as it was read.
+    let (kind, _) = BOARDS[i];
+    world_show::parse(kind, &text).map_or(text, |(_, payload)| payload)
+}
+
 /// `studioWorld`: a world put on the page at once.
 pub fn seed(app: &mut App, fresh: bool) {
+    app.update_settings(|s| s.ai.enabled = false);
     let scope = app.builder.deck_id.clone().map(|deck| format!("{SCOPE_DECK}{deck}"));
     let index = &app.builder.cards;
     let mut names: Vec<String> = Vec::new();
@@ -102,6 +169,7 @@ pub fn seed(app: &mut App, fresh: bool) {
             let (x, y) = slot(i);
             let mut board = Board::new(&format!("b{}", i + 1));
             (board.kind, board.title, board.x, board.y) = ((*kind).into(), (*title).into(), x, y);
+            board.payload = payload(i as usize, &names);
             world.boards.push(board);
         }
         let readme = format!("# {title}\n\nHow often the deck opens, and what it opens into.\n");

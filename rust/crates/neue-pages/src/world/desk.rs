@@ -182,7 +182,7 @@ impl WorldDesk {
     /// `refreshApps()`: the apps' folder read again.
     pub fn refresh_apps(&mut self) {
         let (Some(root), Some(id)) = (&self.root, &self.world) else {
-            self.apps.clear();
+            self.apps.truncate(0);
             return;
         };
         self.apps = AppStore::new(root, &WorldFiles::folder(id)).list();

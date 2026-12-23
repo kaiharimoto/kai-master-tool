@@ -329,14 +329,14 @@ impl Worlds {
         let id = w.id.clone();
         self.open = Some(w.clone());
         self.refresh(app);
-        self.terminal.clear();
+        self.terminal.truncate(0);
         self.selected_board = None;
         self.picked = None;
         self.activity = self.disk.log(&id);
         let over = self.activity.len().saturating_sub(MAX_ACTIVITY);
         self.activity.drain(..over);
-        self.yours.clear();
-        self.ai_saw.clear();
+        self.yours = Default::default();
+        self.ai_saw = Default::default();
         let runs = self.files.iter().find(|f| lang(f).is_some());
         let first = w.open.or_else(|| runs.or(self.files.first()).cloned());
         self.show_file(first);
@@ -351,7 +351,7 @@ impl Worlds {
     /// `refresh()`: the files listed again.
     pub fn refresh(&mut self, app: &App) {
         let Some(w) = &self.open else {
-            self.files.clear();
+            self.files.truncate(0);
             return;
         };
         let mounted =
@@ -413,6 +413,11 @@ impl Worlds {
         self.disk.size(&self.place(&safe(path)?)?)
     }
 
+    /// The bytes of a file of the world open: a picture a run saved.
+    pub fn bytes(&self, path: &str) -> Option<Vec<u8>> {
+        self.disk.root()?.read(&self.place(&safe(path)?)?).ok()
+    }
+
     // ---- Writing ----
 
     /// Why `path` cannot be written by `by`, or the path as it is kept and the app's own folder it lies in.
@@ -468,7 +473,7 @@ impl Worlds {
         let frame = TYPING_FRAME as f64;
         let letters = text.chars().count();
         let per_frame = (a_second * frame / 1000.0).max(letters as f64 / (MAX_TYPING_MS / frame));
-        self.editor_text.clear();
+        self.editor_text.truncate(0);
         self.typing = Some(Typing {
             path: safe,
             text: text.to_string(),

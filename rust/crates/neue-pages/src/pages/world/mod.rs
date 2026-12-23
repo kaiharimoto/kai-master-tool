@@ -8,6 +8,7 @@
 
 mod apps;
 mod avatar;
+pub mod boards;
 mod desktop;
 mod editor;
 mod files;
@@ -28,6 +29,7 @@ use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::kotlin;
+use neue_core::model::card::CardId;
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::avatar_status;
 use neue_core::world::desk::avatar_target::Anchor;
@@ -35,6 +37,7 @@ use neue_core::world::desk::browser_tabs::Opening;
 use neue_core::world::desk::desk_model::{DeskOp, Direction};
 use neue_core::world::desk::geometry::DeskRect;
 use neue_core::world::desk::world_address::{self, WorldAddress};
+use neue_core::world::desk::world_notices::WorldNotices;
 use neue_core::world::world::{SCOPE_DECK, YOU};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
@@ -94,6 +97,8 @@ const FOUND: &str = "world:found:";
 const SETTINGS: &str = "world:settings";
 const WALKED: &str = "world:walked:";
 const TOAST: &str = "world:toast";
+/// A card on a board, by its passcode, which a press opens large.
+const CARD: &str = "world:card:";
 /// What a notice offers: where it stands, a colon, and its number.
 const NAMED: &str = "world:notice:";
 const CLEAR: &str = "world:tray:clear";
@@ -1082,6 +1087,8 @@ impl World {
             asks(app);
         } else if let Some(cell) = of(DOCK) {
             phone::dock(w, cell);
+        } else if let Some(card) = of(CARD).and_then(|card| card.parse().ok()) {
+            app.desk.viewing = Some(CardId(card));
         } else if let Some(to) = of(ROW).and_then(AppRef::parse) {
             w.desk.phone_switcher = false;
             w.desk.open(&to);
@@ -1118,7 +1125,7 @@ impl World {
                 }
             }
             CLEAR => {
-                w.desk.notices = w.desk.notices.clear();
+                w.desk.notices = WorldNotices::clear(&w.desk.notices);
                 w.desk.tray_open = false;
             }
             FOLLOW => toggle_follow(app),
@@ -1127,7 +1134,7 @@ impl World {
             RUN => w.run_editor(app),
             SAVE => w.save_editor(app),
             TAKE_OVER => w.take_over(app),
-            CLEAR_LINES => w.terminal.clear(),
+            CLEAR_LINES => w.terminal.truncate(0),
             AS_PAGE => {
                 if let Some(path) = w.editor_path.clone() {
                     w.open_address(&WorldAddress::File(path));
