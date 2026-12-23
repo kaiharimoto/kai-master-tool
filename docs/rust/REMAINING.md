@@ -81,7 +81,7 @@ Then the pages.
 | ☑ | [R7.1b](R7.md#r71b-settings-the-setup-backups-and-the-desks-window) Settings, setup steps, backups, immersive mode, notes and the crash screen on the desk | `neue/pages`, `start`, `backup` | R7.1a |
 | ☑ | R7.2a Decks, with versions, History, own art, pictures and QR codes | `neue/pages`, `shot`, `art`, `qr` | R7.1a |
 | ☑ | [R7.2b](R7.md#r72b-format-siding-and-the-rules) Format, Siding, the rules in force and banlists by date. Hides a web's decks from Decks | `neue/pages`, `web`, `core/cards` | R7.2a |
-| ☐ | R7.3c The duel's table: a duel alone and at one screen for two, by mouse, keys, typing and finger, its log, its look | `:table`, `neue/duel`, `core/layout` | R7.1a, R7.3a |
+| ☑ | [R7.3c](R7.md#r73c-the-duels-table) The duel's table: a duel alone and at one screen for two, by mouse, keys, typing and finger, its log, its look | `:table`, `neue/duel`, `core/layout` | R7.1a, R7.3a |
 | ☐ | R7.3d The Shortcut window, the Spotlight, dice and coins, spoken commands and combos | `:table`, `neue/duel` | R7.3c |
 | ☐ | R7.3e Replays, records, review, solving a turn, the ladder, series, and a duel on two devices | `:table`, `neue/duel` | R7.3b, R7.3c |
 | ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |

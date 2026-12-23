@@ -562,3 +562,7 @@ decisions are at the top of each section, each with its date (UTC).
   question only kai can settle is written down with a recommendation, its step is left undone, and other work goes on.
   The fourth cloud session started the same morning, on kai's own word in this session: sync, Your site and the Mapper's
   training (R7.10a).
+- **A saved duel nobody can read is kept** (2026-12-23, R7.3c). Kotlin deals a new duel over it. Rust leaves the file
+  alone and says so, for the plan's rule is that the Rust app never loses what it cannot read. Kotlin's fault is B118.
+- **The Mac job that found no machine** (2026-12-23). On `7dda7eca` GitHub gave the arm64 Mac job no runner after several
+  tries. It was not run again: the next push runs it.
