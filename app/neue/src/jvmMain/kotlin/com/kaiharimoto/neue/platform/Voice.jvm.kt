@@ -111,6 +111,42 @@ actual object Voice {
         transcribe(fileOf(model), model == VoiceModel.BASE, samples, hints, command)
 
     /**
+     * The language a model that knows many is given: [code], or blank for its own guess, which is "auto". Never `detectLanguage`:
+     * whisper.cpp then names the language and stops, with no words written (B195: "Any language" heard nobody).
+     */
+    private fun WhisperFullParams.speaks(anyLanguage: Boolean, code: String = "") {
+        if (anyLanguage) language = code.ifBlank { "auto" }
+    }
+
+    /** What [transcribe] asks of the model for a clip of [seconds]; apart, so a test reads it with no model. */
+    internal fun clipSettings(anyLanguage: Boolean, hints: String, command: Boolean, seconds: Double): WhisperFullParams =
+        WhisperFullParams(WhisperSamplingStrategy.GREEDY).apply {
+            nThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
+            if (hints.isNotBlank()) initialPrompt = hints
+            speaks(anyLanguage)
+            suppressNonSpeechTokens = true
+            noTimestamps = true
+            if (command) {
+                singleSegment = true
+                noContext = true
+                audioCtx = CommandTuning.audioCtx(seconds)
+            }
+        }
+
+    /** What [segments] asks of the model for a seminar's window; apart, so a test reads it with no model. */
+    internal fun windowSettings(anyLanguage: Boolean, hints: String, language: String): WhisperFullParams =
+        WhisperFullParams(WhisperSamplingStrategy.GREEDY).apply {
+            // Half the cores: it runs by itself after every Stop while the person goes on using the app.
+            nThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+            if (hints.isNotBlank()) initialPrompt = hints
+            speaks(anyLanguage, language)
+            suppressNonSpeechTokens = true
+            noTimestamps = false
+            // Each window stands alone: what the last one heard is not carried (a window can begin after a pause).
+            noContext = true
+        }
+
+    /**
      * [samples] (16 kHz mono) written out by the model in [file]; `internal` so a test can hand it any model.
      * A [command] (1.0.87) is a clip of a few seconds wanted at once: one segment, no carried context, and
      * the encoder told the clip's length (`CommandTuning`) rather than reading Whisper's whole 30 s window.
@@ -118,18 +154,7 @@ actual object Voice {
     @Synchronized
     internal fun transcribe(file: File, anyLanguage: Boolean, samples: FloatArray, hints: String, command: Boolean = false): String {
         val (w, ctx) = contextFor(file)
-        val params = WhisperFullParams(WhisperSamplingStrategy.GREEDY).apply {
-            nThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
-            if (hints.isNotBlank()) initialPrompt = hints
-            if (anyLanguage) detectLanguage = true
-            suppressNonSpeechTokens = true
-            noTimestamps = true
-            if (command) {
-                singleSegment = true
-                noContext = true
-                audioCtx = CommandTuning.audioCtx(samples.size.toDouble() / Pcm.RATE)
-            }
-        }
+        val params = clipSettings(anyLanguage, hints, command, samples.size.toDouble() / Pcm.RATE)
         val result = w.full(ctx, params, samples, samples.size)
         if (result != 0) error("The speech model could not read it ($result).")
         return (0 until w.fullNSegments(ctx)).joinToString("") { w.fullGetSegmentText(ctx, it) }.trim()
@@ -143,18 +168,7 @@ actual object Voice {
     @Synchronized
     internal fun segments(file: File, anyLanguage: Boolean, samples: FloatArray, hints: String, language: String): List<SeminarListening.Raw> {
         val (w, ctx) = contextFor(file)
-        val params = WhisperFullParams(WhisperSamplingStrategy.GREEDY).apply {
-            // Half the cores: it runs by itself after every Stop while the person goes on using the app.
-            nThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
-            if (hints.isNotBlank()) initialPrompt = hints
-            if (anyLanguage) {
-                if (language.isBlank()) detectLanguage = true else this.language = language
-            }
-            suppressNonSpeechTokens = true
-            noTimestamps = false
-            // Each window stands alone: what the last one heard is not carried (a window can begin after a pause).
-            noContext = true
-        }
+        val params = windowSettings(anyLanguage, hints, language)
         val result = w.full(ctx, params, samples, samples.size)
         if (result != 0) error("The speech model could not read it ($result).")
         return (0 until w.fullNSegments(ctx)).map { i ->

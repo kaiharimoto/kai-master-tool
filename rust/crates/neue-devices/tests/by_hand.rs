@@ -90,6 +90,25 @@ fn whisper_writes_out_a_recording_both_ways_and_gives_up_when_told() {
     );
 }
 
+/// B195: `NEUE_WHISPER_MANY` is a model of many languages (`ggml-base.bin`, or the smaller `ggml-tiny.bin`).
+#[test]
+#[ignore = "needs a speech model of many languages and a recording"]
+fn many_languages_are_written_out_and_not_only_named() {
+    let (whisper, model, wanted) = (Whisper::default(), given("NEUE_WHISPER_MANY"), Asked::default());
+    for file in recordings() {
+        let samples = samples(&file);
+        for command in [false, true] {
+            let said = whisper.write_out(&model, true, Clip { samples: &samples, hints: "", command }, &wanted);
+            println!("{}: {said:?}", file.display());
+            assert!(said.is_ok_and(|said| !said.is_empty()));
+        }
+        let clip = Clip { samples: &samples, hints: "", command: false };
+        let window = whisper.segments(&model, true, clip, "", &wanted);
+        println!("  {window:?}");
+        assert!(window.is_ok_and(|window| !window.is_empty()));
+    }
+}
+
 #[test]
 #[ignore = "needs a microphone"]
 fn this_machine_hears() {

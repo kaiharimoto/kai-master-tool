@@ -23,7 +23,9 @@ The brief: `docs/harness/briefs/r712.md`. Reviewer B.
 - What only the app's thread may ask Java waits for it (`voice.rs`): the activity's pointer is that thread's.
 - whisper.cpp is never built for the machine that builds it (`rust/.cargo/config.toml`); an x86 without AVX2 and a Mac before
   13.3 are told so instead of ending.
-- *Any language* writes nothing, as in Kotlin (`whisper.rs` says why, and the one line that mends it).
+- *Any language* wrote nothing in either app (B195). Mended in both, in one commit: the language is `auto`, and detection, which
+  stops after naming it, is never asked for. Tried by hand on 23 December with `ggml-tiny.bin` and a synthesised German
+  sentence: Kotlin's `transcribe` and `segments`, and Rust's two, all wrote it out.
 
 **By hand**: `neue-devices/tests/by_hand.rs`. Tried here with a synthesised voice and a pretend sound card, never a real one.
 

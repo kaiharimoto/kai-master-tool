@@ -108,21 +108,84 @@ impl Whisper {
     }
 }
 
-/// What both ways of reading ask for.
-fn asked_for<'a>(threads: i32, hints: &str) -> FullParams<'a, 'a> {
-    let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    params.set_n_threads(threads);
-    params.set_print_progress(false);
-    params.set_print_realtime(false);
-    params.set_print_special(false);
-    params.set_print_timestamps(false);
-    params.set_suppress_nst(true);
-    // A zero in it would end the app: whisper-rs hands C a text of its own kind.
-    let hints = hints.replace('\0', " ");
-    if !kotlin::is_blank(&hints) {
-        params.set_initial_prompt(&hints);
+/// What a model is asked for: apart from whisper.cpp's own, so a test reads it with no model.
+#[derive(Debug, Clone, PartialEq)]
+struct Settings {
+    threads: i32,
+    hints: String,
+    /// The language spoken, `auto` for the model's own guess. There is no way here to ask for the language to be detected and
+    /// nothing more (`detect_language`): whisper.cpp then names it and stops, with no words written (B195), whatever
+    /// whisper-rs says of the two.
+    language: String,
+    timestamps: bool,
+    /// All of it one segment.
+    single: bool,
+    /// The encoder's frames read; none for the whole window.
+    frames: Option<i32>,
+}
+
+/// The language a model is given: English for one that knows no other, else `code`, or its own guess where that is blank.
+fn language(any_language: bool, code: &str) -> String {
+    let language = match (any_language, kotlin::is_blank(code)) {
+        (false, _) => "en",
+        (true, true) => "auto",
+        (true, false) => code,
+    };
+    // whisper-rs ends the app at a zero in it.
+    language.replace('\0', " ")
+}
+
+impl Settings {
+    /// `clipSettings(anyLanguage, hints, command, seconds)`.
+    fn of_clip(any_language: bool, clip: Clip<'_>) -> Self {
+        let seconds = clip.samples.len() as f64 / pcm::RATE as f64;
+        Settings {
+            threads: cores(1, 8),
+            hints: clip.hints.to_string(),
+            language: language(any_language, ""),
+            timestamps: false,
+            single: clip.command,
+            frames: clip.command.then(|| command_tuning::audio_ctx(seconds)),
+        }
     }
-    params
+
+    /// `windowSettings(anyLanguage, hints, language)`: half the cores, since it runs by itself after every Stop while the person
+    /// goes on using the app.
+    fn of_window(any_language: bool, hints: &str, code: &str) -> Self {
+        Settings {
+            threads: cores(2, 4),
+            hints: hints.to_string(),
+            language: language(any_language, code),
+            timestamps: true,
+            single: false,
+            frames: None,
+        }
+    }
+
+    /// As whisper.cpp has them.
+    fn params(&self) -> FullParams<'_, '_> {
+        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        params.set_n_threads(self.threads);
+        params.set_print_progress(false);
+        params.set_print_realtime(false);
+        params.set_print_special(false);
+        params.set_print_timestamps(false);
+        params.set_suppress_nst(true);
+        params.set_language(Some(&self.language));
+        params.set_no_timestamps(!self.timestamps);
+        params.set_single_segment(self.single);
+        // As it is by itself, there and in Kotlin's library: each clip stands alone.
+        params.set_no_context(true);
+        if let Some(frames) = self.frames {
+            params.set_audio_ctx(frames);
+        }
+        // A zero in it would end the app: whisper-rs hands C a text of its own kind.
+        let hints = self.hints.replace('\0', " ");
+        if !kotlin::is_blank(&hints) {
+            params.set_initial_prompt(&hints);
+        }
+        params
+    }
 }
 
 fn words(state: &WhisperState) -> Result<String, WhisperError> {
@@ -135,17 +198,8 @@ fn words(state: &WhisperState) -> Result<String, WhisperError> {
 
 impl Transcriber for Whisper {
     fn write_out(&self, file: &Path, any_language: bool, clip: Clip<'_>, asked: &Asked) -> Result<String, String> {
-        let mut params = asked_for(cores(1, 8), clip.hints);
-        // As Kotlin asks it, and a fault of Kotlin's: whisper.cpp then names the language and writes nothing, so *Any language*
-        // hears nobody. `set_language(Some("auto"))` is what names it and writes.
-        params.set_detect_language(any_language);
-        params.set_no_timestamps(true);
-        if clip.command {
-            params.set_single_segment(true);
-            params.set_no_context(true);
-            params.set_audio_ctx(command_tuning::audio_ctx(clip.samples.len() as f64 / pcm::RATE as f64));
-        }
-        self.full(file, params, clip.samples, asked, words)
+        let settings = Settings::of_clip(any_language, clip);
+        self.full(file, settings.params(), clip.samples, asked, words)
     }
 
     fn segments(
@@ -156,20 +210,8 @@ impl Transcriber for Whisper {
         language: &str,
         asked: &Asked,
     ) -> Result<Vec<Raw>, String> {
-        // Half the cores: it runs by itself after every Stop while the person goes on using the app.
-        let mut params = asked_for(cores(2, 4), clip.hints);
-        if any_language {
-            if kotlin::is_blank(language) {
-                // The same fault.
-                params.set_detect_language(true);
-            } else {
-                params.set_language(Some(language));
-            }
-        }
-        params.set_no_timestamps(false);
-        // Each window stands alone: what the last one heard is not carried.
-        params.set_no_context(true);
-        self.full(file, params, clip.samples, asked, |state| {
+        let settings = Settings::of_window(any_language, clip.hints, language);
+        self.full(file, settings.params(), clip.samples, asked, |state| {
             state
                 .as_iter()
                 .map(|s| {
@@ -183,6 +225,25 @@ impl Transcriber for Whisper {
 
 #[cfg(test)]
 mod tests {
+    use super::{Clip, Settings};
+
+    #[test]
+    fn a_model_of_many_languages_names_the_language_and_goes_on() {
+        let clip = |command| Clip { samples: &[], hints: "", command };
+        for command in [false, true] {
+            assert_eq!(Settings::of_clip(true, clip(command)).language, "auto");
+            assert_eq!(Settings::of_clip(false, clip(command)).language, "en");
+        }
+        for blank in ["", " ", "auto"] {
+            assert_eq!(Settings::of_window(true, "", blank).language, "auto");
+        }
+        assert_eq!(Settings::of_window(true, "", "de").language, "de");
+        assert_eq!(Settings::of_window(false, "", "de").language, "en");
+        // whisper-rs keeps what it was told to itself: the one word that would stop it is not in this file's code.
+        let stops = concat!("set_detect", "_language(");
+        assert!(!include_str!("whisper.rs").contains(stops), "whisper.cpp then writes no words");
+    }
+
     #[test]
     fn an_old_mac_is_known_by_its_version() {
         for old in ["11.7.10\n", "13.2.1", "13", "12.6"] {
