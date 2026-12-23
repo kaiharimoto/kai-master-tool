@@ -311,3 +311,20 @@ fn a_finger_opens_a_deck_from_it_and_a_phone_has_its_tab_instead() {
     let phone = Hands::new(Form::Phone { tall: true }, 412, 915, 1.0);
     assert!(phone.page.press_at(DECKS).is_none());
 }
+
+#[test]
+fn the_title_says_it_opens_unless_the_index_is_pinned() {
+    let mut desk = Desk::new(1600, 3);
+    let wide = |desk: &Desk| {
+        let at = desk.at("shell:place").expect("the title");
+        at[2] - at[0]
+    };
+    let opens = wide(&desk);
+    desk.click("shell:place");
+    assert_eq!(wide(&desk).to_bits(), opens.to_bits(), "held open it is as wide, so nothing moves");
+    desk.click("shell:place");
+    desk.hands.app.update_settings(|s| s.rail_pinned = true);
+    desk.hands.lay_out();
+    let tail = desk.hands.kit.width_of("\u{2026}", neue_kit::kit::Role::Text) as f32;
+    assert!((opens - wide(&desk) - tail).abs() < 1.0, "{opens} {} {tail}", wide(&desk));
+}
