@@ -124,5 +124,12 @@ compiled by anyone. Parts 2 and 3, in Rust, are the builder's now.
 **Pair B, `improve/one-opponent` on `6d637c5d`**: one thing to mend: a deck marked Mine with no cards yet is taken for an opponent, by its
 tile and by Siding. With that and its test it has held up.
 
-**Next**: pair B's `improve/filters` 01a58224 (read; its tests and two tries of mine running: a filter in use that cannot apply, and a
-line opened below an open one on a phone), then `improve/phone-split` 6adf32c5; then 21's parts 2 and 3; then entry 8.
+**Pair B, `improve/filters`, round 1 on `01a58224`**: right in design, its tests pass here. Two faults asked to be mended: a facet in
+use that cannot apply loses its line (Level 4 then Spell: no cards, and nothing says why); on an upright phone the line pressed can
+leave the box as the one open above it folds. Then: those two again, and mistakes of my own.
+
+**Pair B, `improve/phone-split` on `6adf32c5`**: read, right in design. Trying whether the pool moves under a thumb that adds cards when the
+deck starts a new row, since each further tap in place adds another copy.
+
+**Next**: finish `phone-split`; `filters` again when mended; 21's parts 2 and 3; then entry 8. Stop Gradle's daemon (8 GB) before a
+cargo build here: the two together run out of memory.
