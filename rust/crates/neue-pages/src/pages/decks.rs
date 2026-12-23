@@ -420,7 +420,7 @@ impl Sheet<'_> {
     fn draw(&self, room: Room) -> Node {
         let mut above = Vec::new();
         if parts::headed(self.kit, self.app, room) {
-            above.push(parts::head(self.kit, &subject(self.app), actions(self.kit)));
+            above.push(parts::head(self.kit, &subject(self.app), None, actions(self.kit)));
         }
         above.push(self.find());
         above.extend(self.strip());

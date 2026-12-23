@@ -88,6 +88,7 @@ mod remote;
 mod runners;
 mod search;
 mod seminar;
+mod settings;
 mod sheets;
 mod shootout;
 mod shootout_bench;
@@ -166,6 +167,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "course-replays", at_least: 274, answer: course::course_replays },
     LaneRunner { name: "course-study", at_least: 1652, answer: course::course_study },
     LaneRunner { name: "crash-journal", at_least: 241, answer: crash::crash_journal },
+    LaneRunner { name: "crash-loop", at_least: 48, answer: settings::crash_loop },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
     LaneRunner { name: "days-typed", at_least: 6, answer: siding::days_typed },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
@@ -187,7 +189,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-combos", at_least: 39, answer: |i| effects::packed(duel_ai::duel_combos(i)) },
     LaneRunner { name: "duel-host", at_least: 53, answer: |i| effects::packed(duel_net::duel_host(i)) },
     LaneRunner { name: "duel-moves", at_least: 40, answer: |i| effects::packed(duel_ai::duel_menu(i)) },
-    LaneRunner { name: "duel-records", at_least: 56, answer: |i| effects::packed(duel_match::duel_records(i)) },
+    LaneRunner { name: "duel-records", at_least: 58, answer: |i| effects::packed(duel_match::duel_records(i)) },
     LaneRunner { name: "duel-replays", at_least: 87, answer: |i| effects::packed(duel_net::duel_replays(i)) },
     LaneRunner { name: "duel-secrets", at_least: 14, answer: |i| effects::packed(duel_ai::duel_secrets(i)) },
     LaneRunner { name: "duel-table", at_least: 20, answer: |i| effects::packed(duel_ai::duel_table(i)) },
@@ -258,6 +260,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "match-series", at_least: 67, answer: |i| effects::packed(duel_series::match_series(i)) },
     LaneRunner { name: "match-table", at_least: 46, answer: |i| effects::packed(duel_match::match_table(i)) },
     LaneRunner { name: "opponent-guess", at_least: 6, answer: siding::opponent_guess },
+    LaneRunner { name: "release-track", at_least: 239, answer: settings::release_track },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
@@ -307,6 +310,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlinx-json", at_least: 116, answer: runners::kotlinx_json },
     LaneRunner { name: "kotlinx-typed", at_least: 162, answer: typed::kotlinx_typed },
     LaneRunner { name: "material-ground", at_least: 82, answer: frame::material_ground },
+    LaneRunner { name: "offline-words", at_least: 467, answer: settings::offline_words },
     LaneRunner { name: "page-gestures", at_least: 200, answer: frame::page_gestures },
     LaneRunner { name: "panes", at_least: 27, answer: layout::panes },
     LaneRunner { name: "phone-deck", at_least: 52, answer: phone::phone_deck },
@@ -347,6 +351,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "lounge-auth", at_least: 178, answer: remote::lounge_auth },
     LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
     LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
+    LaneRunner { name: "settings-catalogue", at_least: 628, answer: settings::catalogue },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
     LaneRunner { name: "shootout-fit", at_least: 263, answer: shootout::shootout_fit },
@@ -364,9 +369,11 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "shootout-trust", at_least: 73, answer: shootout_teach::shootout_trust },
     LaneRunner { name: "side-chooser", at_least: 60, answer: siding::side_chooser },
     LaneRunner { name: "side-coverage", at_least: 41, answer: siding::side_coverage },
+    LaneRunner { name: "short-dates", at_least: 450, answer: settings::short_dates },
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
     LaneRunner { name: "siding-board", at_least: 27, answer: siding::siding_board },
     LaneRunner { name: "siding-edits", at_least: 16, answer: siding::siding_edits },
+    LaneRunner { name: "start-steps", at_least: 260, answer: settings::start_steps },
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },

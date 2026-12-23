@@ -6,7 +6,7 @@ use neue_specimen::page;
 use neue_specimen::picture::Picture;
 
 use super::decks::{Part, Shot, folder_of};
-use super::{Read, covering, milli, ours, pixels, semantics_at};
+use super::{Read, covering, frame, milli, ours, pixels, semantics_at};
 
 /// The most a point of a page may differ by under a drawer's veil, which leaves an eighth of it to be seen: past that, what
 /// differs is the drawer's own.
@@ -31,7 +31,7 @@ pub fn window(shot: &Shot) -> Vec<String> {
     let Some(theirs) = shot.studio(&shot.name) else { return Vec::new() };
     let scene = shot.scene();
     let size = scene.framed.size;
-    let drawn = scene.framed.drawn();
+    let drawn = scene.drawn();
     // `NEUE_SHOTS_OUT=<folder>`: each window written there too, to be laid beside the studio's.
     if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
         let png = drawn.encode().expect("a PNG");
@@ -56,13 +56,22 @@ pub fn window(shot: &Shot) -> Vec<String> {
     let read = |all: Vec<Read>| -> BTreeSet<Read> { all.into_iter().map(within).filter(shows).collect() };
     let semantics = semantics_at(&folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name)));
     let (mut kotlin, mut rust) = (read(semantics.into_iter().collect()), read(ours(&scene.framed.lay_out())));
+    if let Some(name) = shot.behind() {
+        let theirs = read(semantics_at(&frame::folder().join(format!("{name}.semantics.jsonl"))).into_iter().collect());
+        let ours = read(ours(&shot.without("start").scene().framed.lay_out()));
+        kotlin.retain(|r| !theirs.contains(r));
+        rust.retain(|r| !ours.contains(r));
+    }
     let said = |who: &str, r: &Read| format!("{}: {who} {} {:?} at {}", shot.name, r.0, r.1, pixels(r.2));
     crosses_agree(&mut kotlin, &mut rust);
     // Words set aside are the same ones, wherever among them each stands.
     let anywhere = |all: &BTreeSet<Read>| -> BTreeSet<Read> {
-        let loose = |r: &Read| r.0 == "Text" && asides.iter().any(|a| holds(milli(*a), r.2));
-        let said = |r: &Read| if shot.aside_varies() { String::new() } else { r.1.clone() };
-        all.iter().map(|r| if loose(r) { (r.0.clone(), said(r), [0; 4]) } else { r.clone() }).collect()
+        let varies = shot.aside_varies();
+        let loose = |r: &Read| (varies || r.0 == "Text") && asides.iter().any(|a| holds(milli(*a), r.2));
+        let said = |r: &Read| {
+            if varies { ("Text".to_string(), String::new(), [0; 4]) } else { (r.0.clone(), r.1.clone(), [0; 4]) }
+        };
+        all.iter().map(|r| if loose(r) { said(r) } else { r.clone() }).collect()
     };
     let (theirs_read, ours_read) = (anywhere(&kotlin), anywhere(&rust));
     let mut wrong: Vec<String> = theirs_read.difference(&ours_read).map(|r| said("the studio has", r)).collect();

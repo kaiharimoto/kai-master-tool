@@ -104,13 +104,13 @@ pub fn keep(app: &mut App, card: i32, bytes: &[u8], now: i64) -> Option<i32> {
     let root = app.folder.as_ref()?;
     root.create_dir(&folder).ok()?;
     root.write(&file, bytes).ok()?;
-    read_again(app);
+    reread(app);
     let at = app.held::<OwnArt>()?.0.get(&card)?.iter().position(|kept| *kept == file)?;
     i32::try_from(at + 1).ok().map(|k| -k)
 }
 
 /// The person's pictures read from their folder again, and the faces dressed from them.
-fn read_again(app: &mut App) {
+pub(crate) fn reread(app: &mut App) {
     app.worn = Worn::default();
     dress(app);
 }
@@ -157,7 +157,7 @@ pub fn ask_remove(app: &mut App, card: &Card) {
                 // One that cannot be deleted is still there to be chosen, as in Kotlin.
                 let _ = folder.remove_file(file);
             }
-            read_again(app);
+            reread(app);
         }),
     });
 }

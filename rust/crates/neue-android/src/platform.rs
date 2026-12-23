@@ -317,6 +317,21 @@ pub extern "system" fn Java_rs_neue_preview_Rust_companion<'local>(_env: EnvUnow
     crate::handed::companion();
 }
 
+/// `Rust.device(fontScale, name)`: how large the system asks for words to be, and what the device is called.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_device<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    font_scale: f32,
+    name: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        crate::handed::device(font_scale, name.try_to_string(env)?);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
 /// `Rust.pinnable(supported)`: whether the launcher can pin a shortcut.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_pinnable<'local>(

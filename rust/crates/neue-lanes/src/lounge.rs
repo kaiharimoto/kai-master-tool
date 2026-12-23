@@ -1,7 +1,6 @@
 //! The Lounge (R7.3b): what its rules let people change, the messages at its door, who may try a passcode, and a room's
 //! table with the Ai that may sit at it and the one that is asked. The shapes are `ParityLounge.kt`'s.
 
-use neue_core::ai::providers::providers::Os;
 use neue_core::duel::Thrown;
 use neue_core::duel::lounge::ai_spend::AiSpend;
 use neue_core::duel::lounge::lounge_auth::{CAP, Lockouts, MAX_WAIT_MS};
@@ -24,6 +23,7 @@ use neue_core::kotlinx::{self, Config};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::sync::sha256::hex_text;
+use neue_core::update::release_track::DesktopOs;
 use neue_parity::to_hex;
 use serde_json::{Value, json};
 
@@ -315,10 +315,10 @@ pub fn lounge_gate(input: &Value) -> Value {
         }
         "installs" => {
             let os = |t: &String| match t.as_str() {
-                "WINDOWS" => Os::Windows,
-                "MAC" => Os::Mac,
-                "LINUX" => Os::Linux,
-                _ => Os::Android,
+                "WINDOWS" => DesktopOs::Windows,
+                "MAC" => DesktopOs::Mac,
+                "LINUX" => DesktopOs::Linux,
+                _ => DesktopOs::Android,
             };
             let one = |t: &String| json!(lounge_probe::install_line(os(t)).map(hex_text));
             words(input, "systems").iter().map(one).collect()

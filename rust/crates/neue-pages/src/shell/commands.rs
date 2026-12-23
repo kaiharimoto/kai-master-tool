@@ -19,7 +19,7 @@ use super::rail::turns;
 use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
-use crate::rules;
+use crate::{offline, rules, updates};
 
 /// What Legality, a deck's sets of groups and Genesys are also called (`LEGALITY_WORDS`, `SET_WORDS`, `GENESYS_WORDS`).
 const LEGALITY: &[&str] =
@@ -63,7 +63,7 @@ pub(super) fn commands(app: &App, pages: &[Box<dyn Page>], on: PageId, query: &s
             row
         }));
     }
-    rows.push(missing("App", "Report an issue \u{2192}"));
+    rows.push(Command::new("App", "Report an issue \u{2192}", |app: &mut App| updates::report(app)));
     rows.retain(|row| row.answers(&words));
     if words.chars().count() >= 2 && app.builder.cards.size() > 0 {
         rows.extend(cards(&app.builder, query));
@@ -165,12 +165,12 @@ fn rest(app: &App) -> Vec<Command> {
         act("App", if paper { "Switch to ink (dark)" } else { "Switch to paper (light)" }, DeskAction::ToggleTheme),
         act("App", "Show or hide the pool", DeskAction::TogglePool),
         act("App", "Show or hide the inspector", DeskAction::ToggleInspector),
-        act("App", "Immersive mode", DeskAction::Immersive),
+        act("App", if app.immersive() { "Leave immersive mode" } else { "Immersive mode" }, DeskAction::Immersive),
         act("Deck", "Screenshot of the deck", DeskAction::Screenshot),
         act("App", "Larger interface", DeskAction::ZoomIn),
         act("App", "Smaller interface", DeskAction::ZoomOut),
         act("App", "Keyboard shortcuts", DeskAction::Help),
-        missing("App", "Check for updates"),
+        Command::new("App", "Check for updates", |app: &mut App| updates::check(app, true)),
         missing("App", "Show frame times"),
     ]);
     if touch {
@@ -184,7 +184,7 @@ fn rest(app: &App) -> Vec<Command> {
             ask("Import a picture of a QR code", Ask::ScanPicture),
         ]);
     }
-    rows.push(missing("App", "Refresh the card pool"));
+    rows.push(Command::new("App", "Refresh the card pool", |app: &mut App| offline::update(app)));
     if !touch {
         // A seminar is recorded on a desk alone.
         rows.push(
@@ -237,7 +237,8 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
             .hint(format!("Now {}", now.label()))
             .apart(true),
     );
-    rows.push(act("full", "Full screen", DeskAction::Immersive));
+    let full = if app.immersive() { "Leave full screen" } else { "Full screen" };
+    rows.push(act("full", full, DeskAction::Immersive));
     let paper = app.settings().theme == NeueTheme::Paper;
     rows.push(Row::new(
         "theme",
@@ -245,10 +246,13 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
         App::toggle_theme,
     ));
     rows.push(act("gestures", "Gestures", DeskAction::Help));
+    let newer = updates::available(app).map(|release| format!("Update to {}", release.version_name));
     rows.push(
-        Row::new("updates", "Check for updates", |app: &mut App| app.missing("\u{201c}Check for updates\u{201d}"))
-            .hint(format!("v{}", app.version))
-            .apart(true),
+        Row::new("updates", newer.unwrap_or_else(|| "Check for updates".to_string()), |app: &mut App| {
+            updates::ask(app);
+        })
+        .hint(format!("v{}", app.version))
+        .apart(true),
     );
     Menu::new("more", at, rows)
 }

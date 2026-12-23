@@ -48,6 +48,9 @@ final class Rust {
     /** Whether the launcher can pin a shortcut ({@code isRequestPinShortcutSupported}). */
     static native void pinnable(boolean supported);
 
+    /** How large the system asks for words to be ({@code Configuration.fontScale}), and what the device is called. */
+    static native void device(float fontScale, String name);
+
     /** The companion's shortcut was pressed. */
     static native void companion();
 

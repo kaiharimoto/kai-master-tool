@@ -48,6 +48,13 @@ impl Page for Builder {
         PageId::Builder
     }
 
+    /// Turned to for Legality (`afterStart`), that is open over it.
+    fn open(&mut self, app: &mut App, about: Option<&str>) {
+        if about == Some(legality::TITLE) {
+            Legality::open(app);
+        }
+    }
+
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         builder::body(&plain(kit), &app.builder, &app.faces, (room.width, room.height))
     }

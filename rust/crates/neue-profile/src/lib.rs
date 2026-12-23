@@ -747,6 +747,19 @@ fn identity(_: &Path) -> Option<(u64, u64)> {
     None
 }
 
+/// Whether `file`, already open, is the one `path` names now: a link put in its place as it was opened is another.
+#[cfg(unix)]
+fn is_the_file_at(file: &fs::File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    file.metadata().is_ok_and(|metadata| identity(path) == Some((metadata.dev(), metadata.ino())))
+}
+
+/// Windows names no identity a safe program can read yet: the path's own checks are what there is.
+#[cfg(not(unix))]
+fn is_the_file_at(_: &fs::File, _: &Path) -> bool {
+    true
+}
+
 /// The identities of `path` and of every folder above it that is there.
 fn lineage(path: &Lexical) -> Vec<(u64, u64)> {
     let mut out = Vec::new();
@@ -1091,6 +1104,26 @@ impl DataRoot {
             let _ = fs::remove_file(&temporary);
             io(&target, &error)
         })
+    }
+
+    /// Adds `bytes` to the end of a file inside the folder, made when it is not there: for a log, which gains a line at a
+    /// time and is never written again whole. The path passes every check [`DataRoot::write`]'s does, and passes them once
+    /// more when the file is open and before a byte goes into it, with the open file the very one the path then names where
+    /// the system can tell (its device and number). The folder it is in must be there ([`DataRoot::create_dir`]).
+    pub fn append(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        let target = self.inside(relative)?;
+        let opened = fs::OpenOptions::new().append(true).create(true).open(&target);
+        let mut file = opened.map_err(|error| io(&target, &error))?;
+        if self.inside(relative)? != target || !is_the_file_at(&file, &target) {
+            return Err(Refusal::Outside { path: relative.to_string() });
+        }
+        io::Write::write_all(&mut file, bytes).map_err(|error| io(&target, &error))
+    }
+
+    /// How many bytes a file inside the folder holds.
+    pub fn size(&self, relative: &str) -> Result<u64, Refusal> {
+        let path = self.inside(relative)?;
+        fs::metadata(&path).map(|metadata| metadata.len()).map_err(|error| io(&path, &error))
     }
 
     /// Makes a folder inside the folder, and each folder on the way that is missing, every one checked as it is

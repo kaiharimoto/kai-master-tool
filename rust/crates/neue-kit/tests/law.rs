@@ -80,7 +80,16 @@ const NAMED: &[(&str, &[&str])] = &[
     // The window's pointer (`CursorImages`): the triangle's pixels handed to the system by `CustomCursor::from_rgba`,
     // whose name holds the law's word for a colour literal; no colour is made here.
     ("../neue-app/src/pointer.rs", &["no colour but the tokens"]),
+    // The Mac's menu bar (`MacChrome.kt`): a key is told to the system by its code, `KeyA` for the table's `a`. No word
+    // anybody reads is put in capitals.
+    ("../neue-app/src/menu.rs", &["no capitals for emphasis"]),
+    // The crash report (`CrashReport.kt`), shown when what broke may be the theme: black on white in the system's own
+    // faces. `the_crash_report_is_theme_free` holds it to nothing of the kit, the pages and the tokens.
+    (CRASH_REPORT, &["no fills but the grounds", "no colour but the tokens", "one family", "three sizes"]),
 ];
+
+/// What draws the crash report.
+const CRASH_REPORT: &str = "../neue-host/src/crash_screen.rs";
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("a source folder") {
@@ -141,6 +150,37 @@ fn the_kit_keeps_neue_ui_s_law() {
             );
         }
     }
+}
+
+/// What `code` takes of the app's look: every crate and module of its own it names, and the words for a look.
+fn of_the_look(code: &str) -> Vec<&'static str> {
+    const LOOK: &[&str] = &[
+        "neue_",
+        "crate::",
+        "super::",
+        "tokens",
+        "Kit",
+        "Look",
+        "Grounds",
+        "Role::",
+        "include_str!(",
+        "include_bytes!(",
+    ];
+    LOOK.iter().copied().filter(|word| code.contains(word)).collect()
+}
+
+/// `theCrashReportIsThemeFree`: the report must stand when the theme cannot, so it is drawn with Skia and nothing of ours.
+#[test]
+fn the_crash_report_is_theme_free() {
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(CRASH_REPORT);
+    let code = shipped(&fs::read_to_string(file).expect("the crash report's source"));
+    assert!(code.contains("impl CrashScreen") && code.contains(".paint("), "it is what draws the report");
+    assert_eq!(of_the_look(&code), Vec::<&str>::new());
+    let used: Vec<&str> = code.lines().map(str::trim_ascii_start).filter(|line| line.starts_with("use ")).collect();
+    assert!(!used.is_empty() && used.iter().all(|line| line.starts_with("use skia_safe::")), "{used:?}");
+    // And one that reached for the look is noticed.
+    assert_eq!(of_the_look("use neue_kit::kit::Kit;"), ["neue_", "Kit"]);
+    assert_eq!(of_the_look("let ink = tokens().colors(Look::Light, false).ink;"), ["tokens", "Look"]);
 }
 
 #[test]

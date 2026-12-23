@@ -25,7 +25,7 @@ use crate::builder::{BuilderState, Preferences};
 use crate::desk::Desk;
 use crate::faces::Faces;
 use crate::menus::Ask;
-use crate::{field, imports, own_art, rules};
+use crate::{field, imports, offline, own_art, rules};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -80,10 +80,20 @@ pub struct App {
     pub dropping: bool,
     /// Whether the system has a share sheet (`Platform.canShare`).
     pub shares: bool,
+    /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
+    pub android: bool,
+    /// What this device is called, for its backups (`Platform.deviceName`).
+    pub device: String,
+    /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
+    pub zone: fn(i64) -> i64,
+    /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
+    pub font_scale: f32,
     /// The app's version, as the index says it.
     pub version: String,
     /// Whether the card pool is being brought up to date.
     pub syncing: bool,
+    /// What is known of the card pool, and the way to ask after it.
+    pub pool: offline::Pool,
     /// What is being fetched, when the bar should say so.
     pub work: Option<Work>,
     /// A newer version that is ready.
@@ -133,8 +143,13 @@ impl App {
             folder: None,
             shares: false,
             dropping: false,
+            android: false,
+            device: "This computer".into(),
+            zone: |_| 0,
+            font_scale: 1.0,
             version: String::new(),
             syncing: false,
+            pool: offline::Pool::default(),
             work: None,
             update: None,
             menu: None,
@@ -172,9 +187,14 @@ impl App {
     pub fn update_settings(&mut self, change: impl FnOnce(&mut NeuePreferences)) {
         let mut next = self.settings.clone();
         change(&mut next);
-        self.settings = next.sanitised();
-        self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
+        self.adopt_settings(next);
         self.unsaved = true;
+    }
+
+    /// The settings replaced by those that were kept, which need not be kept again.
+    pub(crate) fn adopt_settings(&mut self, settings: NeuePreferences) {
+        self.settings = settings.sanitised();
+        self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
         own_art::dress(self);
         rules::follow(self);
     }
@@ -200,9 +220,14 @@ impl App {
         self.unsaved
     }
 
-    /// The look in force, and whether it is drawn at High contrast (`lookInForce`, `NuLook.of`).
+    /// The look in force, by its stored word (`lookInForce`).
+    pub fn look_word(&self) -> &str {
+        self.settings.look_in_force(|look| look == "material")
+    }
+
+    /// The look in force, and whether it is drawn at High contrast (`NuLook.of`).
     pub fn look(&self) -> (Look, bool) {
-        let look = match self.settings.look_in_force(|look| look == "material") {
+        let look = match self.look_word() {
             "dark" => Look::Dark,
             "material" => Look::Material,
             _ => Look::Light,
@@ -210,17 +235,34 @@ impl App {
         (look, self.settings.contrast == "high")
     }
 
-    /// How many times their size words are set (`textScaleOn`).
+    /// How many times their size words are set (`textScaleOn`), on top of what the device sets them at itself.
     pub fn text_scale(&self) -> f32 {
         let form = self.builder.form;
-        self.settings.text_scale_on(form.touch(), form.phone())
+        self.font_scale * self.settings.text_scale_on(form.touch(), form.phone())
     }
 
     /// Whether the index stands beside the page: pinned, or for a finger, which cannot reach an edge for it
-    /// (`NeueState.railPinned`). A phone has tabs in its place.
+    /// (`NeueState.railPinned`). A phone has tabs in its place, and in immersive mode it comes out over the page.
     pub fn index_stands(&self) -> bool {
-        let form = self.builder.form;
-        !form.phone() && (self.settings.rail_pinned || form.touch())
+        !self.builder.form.phone() && !self.immersive() && self.index_pinned()
+    }
+
+    /// Whether the index is kept out (`NeueState.railPinned`), also while it is folded for immersive mode: its place in
+    /// the bar goes to the builder then, and does not open it.
+    pub fn index_pinned(&self) -> bool {
+        self.settings.rail_pinned || self.builder.form.touch()
+    }
+
+    /// Whether the window is the page and nothing else (`NeueState.immersive`): its bars come out over it, and the window
+    /// has the whole screen, which is for whoever holds it to see to.
+    pub fn immersive(&self) -> bool {
+        self.builder.immersive
+    }
+
+    /// A moment as this device's clock reads it: `12:04`.
+    pub fn clock(&self, at: i64) -> String {
+        let minutes = (at + (self.zone)(at)).rem_euclid(86_400_000) / 60_000;
+        format!("{:02}:{:02}", minutes / 60, minutes % 60)
     }
 
     /// Paper to ink and back; from another look, to paper (`NeueState.toggleTheme`).
@@ -320,11 +362,16 @@ impl App {
         self.dialogs.push(Box::new(dialog));
     }
 
-    /// Closes the newest dialog. Whether there was one.
+    /// Closes the newest dialog, which hears of it. Whether there was one.
     pub fn close_dialog(&mut self) -> bool {
-        let closed = self.dialogs.pop().is_some();
+        let closed = self.dialogs.pop();
         self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
-        closed
+        closed.map(|mut dialog| dialog.put_away(self)).is_some()
+    }
+
+    /// Whether a dialog of type `T` is open.
+    pub(crate) fn dialog_is<T: Dialog>(&self) -> bool {
+        self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 
     /// Where a menu was scrolled to, forgotten once it is not the one open: the next opens at its top.

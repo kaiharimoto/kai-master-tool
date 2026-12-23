@@ -64,6 +64,7 @@ mod present_made;
 mod remote;
 mod search;
 mod seminar;
+mod settings;
 mod shootout;
 mod shootout_bench;
 mod shootout_teach;
@@ -135,6 +136,7 @@ pub const SETS: &[&[Mutant]] = &[
     swarm_keep::MUTANTS,
     remote::MUTANTS,
     prep_kept::MUTANTS,
+    settings::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

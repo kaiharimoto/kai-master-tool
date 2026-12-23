@@ -773,6 +773,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-records",
         file: RESULTS,
+        from: "&h.extra), cards)",
+        to: "&h.extra), cards.and(None))",
+        what: "a Deck's print by passcode",
+    },
+    Mutant {
+        lane: "duel-records",
+        file: RESULTS,
         from: "(Some(loser), None) => Some((Some(1_i32.wrapping_sub(loser)), LP)),",
         to: "(Some(loser), _) => Some((Some(1_i32.wrapping_sub(loser)), LP)),",
         what: "both down a win",

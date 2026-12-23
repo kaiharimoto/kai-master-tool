@@ -3,10 +3,10 @@
 //!
 //! Parity lane: `lounge-gate`.
 
-use crate::ai::providers::providers::Os;
 use crate::ai::take;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
+use crate::update::release_track::DesktopOs;
 
 /// `PATH`: the door's answer to a check: no passcode asked, nothing about the Lounge told.
 pub const PATH: &str = "/api/ping";
@@ -189,13 +189,13 @@ pub fn read(came: &Came<'_>, asked: &Asked<'_>) -> Probe {
 
 /// `installLine(os)`: how to install `cloudflared`, the line to paste in a terminal; none off a computer.
 #[must_use]
-pub fn install_line(os: Os) -> Option<&'static str> {
+pub fn install_line(os: DesktopOs) -> Option<&'static str> {
     match os {
-        Os::Windows => Some("winget install --id Cloudflare.cloudflared"),
-        Os::Mac => Some("brew install cloudflared"),
-        Os::Linux => Some(
+        DesktopOs::Windows => Some("winget install --id Cloudflare.cloudflared"),
+        DesktopOs::Mac => Some("brew install cloudflared"),
+        DesktopOs::Linux => Some(
             "curl -L -o cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb && sudo dpkg -i cloudflared.deb",
         ),
-        Os::Android => None,
+        DesktopOs::Android => None,
     }
 }

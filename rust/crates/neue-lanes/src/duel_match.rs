@@ -33,6 +33,8 @@ use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::state::{DuelState, ResponseWindow};
 use neue_core::json::{Element, Object, to_text};
+use neue_core::model::card::{Card, CardId};
+use neue_core::search::card_index::CardIndex;
 use serde_json::{Map, Value, json};
 
 use crate::duel::{field, int, read, record_text, sha, text, text_of};
@@ -919,9 +921,9 @@ fn recorded(input: &Value) -> Value {
     let mut records: Vec<Value> = ways
         .iter()
         .enumerate()
-        .map(|(i, w)| json!(duel_results::of(w, 50, "r", i > 0, None).as_ref().map(duel_results::encode)))
+        .map(|(i, w)| json!(duel_results::of(w, 50, "r", i > 0, None, None).as_ref().map(duel_results::encode)))
         .collect();
-    let limit = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")));
+    let limit = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")), None);
     records.push(json!(limit.as_ref().map(duel_results::encode)));
     let mut practice = Vec::new();
     for w in &ways {
@@ -962,6 +964,26 @@ fn recorded(input: &Value) -> Value {
         "records": packed(records),
         "practice": practice,
     })
+}
+
+/// A finished duel's record with the pool to read its Decks by, and without.
+fn printed(input: &Value) -> Value {
+    let g = game_of(text(input, "record"));
+    let pool = list(input, "pool").iter().map(|card| {
+        let ids: Vec<CardId> = card.as_array().expect("a card's passcodes").iter().map(passcode).collect();
+        Card { id: ids[0], alternate_ids: ids[1..].to_vec(), ..Card::default() }
+    });
+    let index = CardIndex::build(pool.collect());
+    let with = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")), Some(&|id| index.by_id(id)));
+    let without = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")), None);
+    json!({
+        "with": with.as_ref().map(duel_results::encode),
+        "without": without.as_ref().map(duel_results::encode),
+    })
+}
+
+fn passcode(v: &Value) -> CardId {
+    CardId(i32::try_from(v.as_i64().expect("a passcode")).expect("an Int"))
 }
 
 fn counted(input: &Value) -> Value {
@@ -1038,5 +1060,9 @@ fn counted(input: &Value) -> Value {
 
 /// `duel-records`.
 pub fn duel_records(input: &Value) -> Value {
-    if text(input, "op") == "of" { recorded(input) } else { counted(input) }
+    match text(input, "op") {
+        "of" => recorded(input),
+        "printed" => printed(input),
+        _ => counted(input),
+    }
 }
