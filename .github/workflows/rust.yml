@@ -147,9 +147,9 @@ jobs:
           - { name: macos-arm64, os: macos-15, uname: arm64 }
           - { name: macos-x64, os: macos-15-intel, uname: x86_64 }
     runs-on: ${{ matrix.os }}
-    # The Intel Mac runs these steps about three times slower than the other three: with R4's lanes its
-    # tests and parity took 23 and more than 15 minutes and were cut off at 45.
-    timeout-minutes: 90
+    # The Intel Mac runs these steps about three times slower than the other three. On 2026-12-23 its tests alone, with
+    # their build, took 73 minutes, and what stands after them had no time left in 90.
+    timeout-minutes: ${{ matrix.name == 'macos-x64' && 150 || 90 }}
     defaults:
       run:
         shell: bash
@@ -159,6 +159,9 @@ jobs:
       # The lanes run four times in this job, each a debug build's work. Built with the first level of optimising they
       # answer the same, and an overflow still panics.
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      # A hundred test programs are linked, once each and never again: a panic's line is all they need to know of it.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v4
 
@@ -199,8 +202,12 @@ jobs:
       # Every crate's own tests: the ports, the parity lanes on the committed fixtures, the wall round the Kotlin
       # app's data on this system's real folders.
       - name: Test
-        # Every test program is run though one fails, so one red run says all that is wrong on its system.
-        run: cargo test --workspace --locked --no-fail-fast
+        # Every test program is run though one fails, so one red run says all that is wrong on its system. Linux runs every
+        # test. Elsewhere the three that answer every lane are left to the next step, which answers the same lanes and
+        # makes the same changes to them, on a copy it first holds to be the committed one: twenty minutes on an Intel Mac.
+        env:
+          LEFT: ${{ matrix.name != 'linux' && '--skip rust_answers_as_kotlin_does --skip every_case_of_every_lane_was_compared --skip a_changed_answer_is_noticed_every_time' || '' }}
+        run: cargo test --workspace --locked --no-fail-fast -- $LEFT
 
       # The port against the fresh copy from this commit's Kotlin, which must also be the committed fixtures; then
       # the comparison against changed answers, which it must notice every time.

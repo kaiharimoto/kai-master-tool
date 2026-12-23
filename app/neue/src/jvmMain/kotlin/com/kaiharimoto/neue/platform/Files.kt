@@ -31,7 +31,7 @@ class NeueFileAccess : DeckFileAccess {
     /** A desktop has no share sheet: write the file and show it in its folder. */
     override suspend fun shareDeck(suggestedName: String, content: String) {
         withContext(Dispatchers.IO) {
-            val file = File(System.getProperty("java.io.tmpdir"), suggestedName)
+            val file = sharedFile(File(System.getProperty("java.io.tmpdir")), suggestedName)
             runCatching {
                 file.writeText(content)
                 Platform.open(file.parentFile)
