@@ -54,5 +54,10 @@ signal-hook = "0.3"
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "0.21", default-features = false }
 
+[dev-dependencies]
+# The soak's scene is seeded into a folder of its own, behind the same wall (`src/soak.rs`).
+neue-profile = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+
 [lints]
 workspace = true

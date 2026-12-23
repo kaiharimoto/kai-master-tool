@@ -17,6 +17,8 @@ mod pointer;
 mod pool;
 mod report;
 mod shown;
+#[cfg(test)]
+mod soak;
 mod system;
 mod zone;
 
