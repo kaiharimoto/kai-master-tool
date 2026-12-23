@@ -54,6 +54,20 @@ class KeyScrubTest {
     }
 
     @Test
+    fun aBareValueAfterAQuotedNameIsLeftOutAndTheRestStays() {
+        val p = KeyScrub.PLACE
+        for ((text, left) in listOf(
+            """{"passcode":123456}""" to """{"passcode":$p}""", """{"password":12345,"n":1}""" to """{"password":$p,"n":1}""",
+            """{"token":$made}""" to """{"token":$p}""", """["x",{"secret" : 7},2]""" to """["x",{"secret" : $p},2]""",
+            """{\"passcode\":123456,\"n\":1}""" to """{\"passcode\":$p,\"n\":1}""", "{'password':12,'n':1}" to "{'password':$p,'n':1}",
+        )) {
+            assertEquals(left, KeyScrub.scrub(text))
+            assertEquals(left, KeyScrub.scrub(left))
+        }
+        for (same in listOf("""{"password":null,"token":false}""", """{"token":4,"tokens":1200000}""")) assertEquals(same, KeyScrub.scrub(same))
+    }
+
+    @Test
     fun aVeryLongLineIsGoneOver() {
         val long = "a\\\\b\\n ".repeat(40_000)
         for (text in listOf("{\"password\":\"$long", "{\\\"token\\\":\\\"$long", "password=$long", "https://$long", "JSON input: $long", long))
