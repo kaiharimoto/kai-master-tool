@@ -258,6 +258,7 @@ impl Words {
         paragraph_style.set_text_style(&self.style());
         paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
         paragraph_style.set_fake_missing_font_styles(false);
+        paragraph_style.set_replace_tab_characters(true);
         paragraph_style.set_text_align(self.align);
         if let Some(lines) = self.max_lines {
             paragraph_style.set_max_lines(lines);
@@ -323,6 +324,8 @@ fn build_with(fonts: &Fonts, text: &TextStyle, words: &str) -> Paragraph {
     paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
     // No synthetic weight or slant: a face is drawn as its file has it.
     paragraph_style.set_fake_missing_font_styles(false);
+    // A tab is a space, as Compose has it: no face has a glyph for one.
+    paragraph_style.set_replace_tab_characters(true);
     let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
     builder.add_text(words);
     builder.build()
@@ -454,6 +457,33 @@ mod tests {
         let tall = |text: &str, field: bool| tall_at(text, field, 1.0);
         assert_eq!([2.0, 2.3, 2.625].map(|density| tall_at("", true, density)), [43, 49, 56]);
         assert_eq!([tall("", false), tall("", true), tall("a", false), tall("a", true)], [20, 21, 20, 20]);
+    }
+
+    /// Compose has Skia set a tab as a space (`ParagraphBuilder`, `replaceTabCharacters`): no face here has a glyph for one.
+    #[test]
+    fn a_tab_is_a_space_and_never_an_empty_box() {
+        let fonts = Fonts::new().expect("the fonts");
+        let role = &tokens().types.text;
+        let set = |text: &str| {
+            let words = Words {
+                fonts: fonts.clone(),
+                role: role.clone(),
+                colour: Color::BLACK,
+                density: 1.0,
+                raster: Raster::compose(),
+                text: text.into(),
+                align: TextAlign::Left,
+                max_lines: None,
+                composing: None,
+                caret: None,
+                field: false,
+            };
+            let mut paragraph = words.paragraph();
+            paragraph.layout(1000.0);
+            let line = super::words(&fonts, role, Color::BLACK, 1.0, Raster::compose(), text);
+            [&paragraph, &line].map(|p| p.max_intrinsic_width().to_bits())
+        };
+        assert_eq!(set("Two\twords"), set("Two words"));
     }
 
     #[test]

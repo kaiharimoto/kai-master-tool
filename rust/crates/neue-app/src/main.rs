@@ -587,6 +587,13 @@ fn main() -> std::process::ExitCode {
         builder::Source::Own => neue_profile::DataRoot::open().ok(),
         builder::Source::Scene(_) => None,
     };
+    // One app on one folder: a second start leaves before it touches a file, or each would write its own decks and settings
+    // over the other's.
+    let held = before.as_ref().map(|root| root.hold(neue_profile::WAIT));
+    if matches!(held, Some(None)) {
+        eprintln!("{TITLE} is already open on its data folder: this start leaves.");
+        return std::process::ExitCode::SUCCESS;
+    }
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]
