@@ -105,6 +105,14 @@ fn a_request_is_heard_whole_and_answered_once() {
     }
     assert!(rest(&mut socket).ends_with("\r\n\r\nabc0123456789"));
 
+    // In pieces that end in the middle of it, with more behind it than there should be; and the first of two headers.
+    let mut socket = connect(&one.door);
+    for piece in [&format!("POST / HTTP/1.1\r\n{KEY}X-Key: other\r\nContent-Length: 5\r\n\r\nab"), "cd", "e and more"] {
+        socket.write_all(piece.as_bytes()).expect("written");
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    assert!(rest(&mut socket).ends_with("\r\n\r\nabcde"));
+
     // Nothing with it, and one of the older kind.
     assert!(
         ask(&one.door, format!("GET / HTTP/1.0\r\n{KEY}\r\n").as_bytes())
@@ -161,6 +169,8 @@ fn what_is_no_request_is_refused() {
         ("Transfer-Encoding: chunked\r\n", "x\r\n", "400"),
         ("Transfer-Encoding: chunked\r\n", "\r\n\r\n", "400"),
         ("Transfer-Encoding: chunked\r\n", "-1\r\n\r\n", "400"),
+        ("Transfer-Encoding: chunked\r\n", &format!("1;{}\r\na\r\n0\r\n\r\n", "x".repeat(2000)), "400"),
+        ("Transfer-Encoding: chunked\r\n", &format!("0\r\n{}\r\n", "A: b\r\n".repeat(70)), "431"),
         ("Transfer-Encoding: chunked\r\n", "2\r\nabc\r\n0\r\n\r\n", "400"),
         ("Transfer-Encoding: chunked\r\n", "ffffffffffffffffffff\r\n", "413"),
         ("Transfer-Encoding: chunked\r\n", "3\r\nabc\r\n0\r\n\r\n", "200"),

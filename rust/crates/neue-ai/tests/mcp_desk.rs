@@ -242,6 +242,14 @@ fn a_session_hears_that_its_tools_changed() {
     many.store(2, Ordering::SeqCst);
     let told = ask(&server, &session, PING);
     assert!(told.contains("Content-Type: text/event-stream\r\n") && told.contains("tools/list_changed"));
+    // Once it has listed them it knows, until it is let go of and what was kept of it goes.
+    let events = |said: &str| said.contains("text/event-stream");
+    let _ = ask(&server, &session, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
+    assert!(!events(&ask(&server, &session, PING)));
+    let (here, token) = (at(&server), &server.reaches().token);
+    let gone = format!("DELETE /mcp HTTP/1.1\r\nHost: {here}\r\nAuthorization: Bearer {token}\r\n{session}\r\n");
+    assert_eq!(status(&raw(&here, &gone)), 200);
+    assert!(events(&ask(&server, &session, PING)));
 }
 
 fn request() -> TurnRequest {
