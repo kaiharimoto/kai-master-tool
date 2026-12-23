@@ -329,3 +329,40 @@ fn stored(w: &Window) -> String {
     let settings = w.hands.app.settings();
     neue_core::stored::documents::neue_ui_text(settings).expect("written")
 }
+
+#[test]
+fn what_a_card_is_filed_under_is_asked_of_the_pool_and_its_group_is_chosen_beside_the_deck() {
+    let mut w = over((Form::Desk, (1920, 2400), 1.0));
+    let mut pool = w.hands.app.builder.cards.cards().to_vec();
+    pool[13].archetype = Some("Made-up Tale".into());
+    w.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(pool));
+    let beside = |w: &mut Window| {
+        w.hands.app.builder.selection = Some(Selection::InPool(CardId(900_000_014), 13));
+        w.settled();
+    };
+    let kept = |w: &Window| w.hands.app.builder.filter.clone();
+    beside(&mut w);
+    w.click("inspect:archetype");
+    assert_eq!(
+        (kept(&w).archetypes.clone(), w.hands.app.builder.filter.active_facet_count()),
+        (vec!["Made-up Tale".into()], 1)
+    );
+    beside(&mut w);
+    w.click("inspect:attribute");
+    let card = w.hands.app.builder.cards.by_id(CardId(900_000_014)).expect("the card").clone();
+    assert_eq!((kept(&w).attributes.clone(), kept(&w).archetypes.len()), (vec![card.attribute], 0));
+    beside(&mut w);
+    w.click("inspect:group");
+    let groups = w.hands.app.builder.groups.groups.ordered().into_iter().map(|g| g.name.clone());
+    let names: Vec<String> = std::iter::once("No group".to_string()).chain(groups).collect();
+    assert_eq!(w.menu(), names);
+    let current = w.hands.app.builder.groups.groups.group_of(card.id).map(str::to_string);
+    let named = |w: &Window, id: Option<&str>| {
+        id.and_then(|id| w.hands.app.builder.groups.groups.by_id(id)).map_or("No group".into(), |g| g.name.clone())
+    };
+    assert_eq!(w.chosen(), [named(&w, current.as_deref())]);
+    let does = w.hands.app.menu.as_ref().and_then(|menu| menu.rows[2].does.clone()).expect("a group's row");
+    does(&mut w.hands.app);
+    let now = w.hands.app.builder.groups.groups.group_of(card.id).map(str::to_string);
+    assert_eq!(named(&w, now.as_deref()), names[2]);
+}

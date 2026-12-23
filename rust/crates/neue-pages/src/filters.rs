@@ -432,6 +432,142 @@ mod tests {
         assert_eq!(months_before("2026-1", 3), None);
     }
 
+    /// Everything a press can ask, in words.
+    fn asks(f: &CardFilter<'_>) -> String {
+        let lists = format!(
+            "{:?} {:?} {:?} {:?} {:?} {:?}",
+            f.categories, f.attributes, f.races, f.levels, f.archetypes, f.ban_statuses
+        );
+        let more = format!(
+            "{:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+            f.frames, f.abilities, f.properties, f.link_ratings, f.scales, f.link_arrows, f.effects
+        );
+        let ranges = format!("{:?} {:?} {:?} {:?}", f.atk_range, f.def_range, f.points, f.extra_deck_only);
+        let rest = (f.sort, f.reverse, f.legal_only, &f.released_after, f.not_yet_in_tcg);
+        format!("{lists}\n{more}\n{ranges}\n{rest:?}")
+    }
+
+    /// Every value of every facet, pressed on and off again: what the filter then asks, as Kotlin's fields write it.
+    #[test]
+    fn each_facet_pressed_asks_for_what_it_is_and_pressed_again_asks_nothing() {
+        let day = "2026-12-23";
+        let press = |filter: &CardFilter<'static>, name: &str| {
+            Filling::default().chose(filter, day, name).unwrap_or_else(|| panic!("{name} is no facet"))
+        };
+        let none = CardFilter::NONE;
+        let expected: Vec<(&str, CardFilter<'static>)> = vec![
+            ("reverse", CardFilter { reverse: true, ..CardFilter::NONE }),
+            ("legal", CardFilter { legal_only: true, ..CardFilter::NONE }),
+            ("coming", CardFilter { not_yet_in_tcg: true, ..CardFilter::NONE }),
+            ("since:0", CardFilter { released_after: Some("2026-09-23".into()), ..CardFilter::NONE }),
+            ("since:1", CardFilter { released_after: Some("2025-12-23".into()), ..CardFilter::NONE }),
+            ("card:1", CardFilter { categories: vec![CATEGORIES[1].0], ..CardFilter::NONE }),
+            ("main", CardFilter { extra_deck_only: Some(false), ..CardFilter::NONE }),
+            ("extra", CardFilter { extra_deck_only: Some(true), ..CardFilter::NONE }),
+            ("frame:2", CardFilter { frames: vec![MonsterFrame::ENTRIES[2]], ..CardFilter::NONE }),
+            ("ability:3", CardFilter { abilities: vec![MonsterAbility::ENTRIES[3]], ..CardFilter::NONE }),
+            ("attribute:4", CardFilter { attributes: vec![ATTRIBUTES[4]], ..CardFilter::NONE }),
+            ("race:Dragon", CardFilter { races: vec!["Dragon".into()], ..CardFilter::NONE }),
+            ("property:1", CardFilter { properties: vec![ALL_PROPERTIES[1].into()], ..CardFilter::NONE }),
+            ("level:7", CardFilter { levels: vec![7], ..CardFilter::NONE }),
+            ("link:3", CardFilter { link_ratings: vec![3], ..CardFilter::NONE }),
+            ("scale:0", CardFilter { scales: vec![0], ..CardFilter::NONE }),
+            ("arrow:5", CardFilter { link_arrows: vec![LINK_ARROWS[5].into()], ..CardFilter::NONE }),
+            ("effect:6", CardFilter { effects: vec![EffectKind::ENTRIES[6]], ..CardFilter::NONE }),
+            ("archetype:Made-up", CardFilter { archetypes: vec!["Made-up".into()], ..CardFilter::NONE }),
+            ("ban:2", CardFilter { ban_statuses: vec![STATUSES[2].0], ..CardFilter::NONE }),
+        ];
+        for (name, asks) in &expected {
+            let on = press(&none, name);
+            assert_eq!(self::asks(&on), self::asks(asks), "{name}");
+            assert_eq!(self::asks(&press(&on, name)), self::asks(&none), "{name} again");
+        }
+        // Three at once: a second value joins the first, one pressed again leaves the others, and the two decks are one choice.
+        let two = press(&press(&none, "level:7"), "level:4");
+        assert_eq!(two.levels, [7, 4]);
+        assert_eq!(press(&two, "level:7").levels, [4]);
+        assert_eq!(press(&press(&none, "main"), "extra").extra_deck_only, Some(true));
+        assert_eq!(press(&press(&none, "since:0"), "since:1").released_after.as_deref(), Some("2025-12-23"));
+        assert_eq!(press(&none, "order:1").sort, CardSort::ENTRIES[1]);
+        for name in ["order:99", "card:3", "arrow:8", "nothing"] {
+            assert!(Filling::default().chose(&none, day, name).is_none(), "{name}");
+        }
+    }
+
+    /// The words of `node`, with the values in medium ink marked.
+    fn says(filter: &CardFilter<'static>, filling: &Filling, touch: bool, genesys: Option<i32>) -> Vec<String> {
+        let fonts = neue_kit::fonts::Fonts::new().expect("the fonts");
+        let colors = neue_kit::tokens::tokens().colors(neue_kit::tokens::Look::Light, false);
+        let kit = &Kit::new(fonts, *colors, 1.0).for_touch(touch);
+        let named = |n: i32, archetype: &str| neue_core::model::card::Card {
+            archetype: Some(archetype.into()),
+            race: Some(if n == 1 { "Zombie" } else { "Aqua" }.into()),
+            id: neue_core::model::card::CardId(n),
+            name: format!("Made-up {n}"),
+            type_name: "Effect Monster".into(),
+            frame_type: "effect".into(),
+            ..neue_core::model::card::Card::default()
+        };
+        let index =
+            CardIndex::build(vec![named(1, "Set Tale"), named(2, "Tale"), named(3, "tales"), named(4, "Other")]);
+        let rules = DeckRules { genesys_cap: genesys, ..DeckRules::default() };
+        let panel = Panel { kit, index: &index, filter, rules: &rules, today: "2026-12-23", filling, prefix: "p:" };
+        let placed = neue_kit::layout::measure(&panel.draw(), neue_kit::layout::Constraints::up_to(300, 100_000));
+        let captions = placed.presses().into_iter().map(|(press, _)| {
+            format!("{} {}", press.name.trim_start_matches("p:"), press.caption.clone().unwrap_or_default())
+        });
+        captions.collect()
+    }
+
+    #[test]
+    fn a_facet_that_cannot_apply_is_not_there_and_a_value_chosen_says_it_clears() {
+        let has = |said: &[String], name: &str| said.iter().any(|s| s == name);
+        let all = says(&CardFilter::NONE, &Filling::default(), false, None);
+        for name in ["main Filter", "extra Filter", "coming Filter", "ability:0 Filter", "race:Aqua Filter"] {
+            assert!(has(&all, name), "{name} of {all:?}");
+        }
+        assert!(all.iter().position(|s| s == "race:Aqua Filter") < all.iter().position(|s| s == "race:Zombie Filter"));
+        assert!(has(&all, "arrow:7 Filter") && has(&all, "scale:13 Filter") && has(&all, "link:6 Filter"));
+        assert!(!all.iter().any(|s| s.starts_with("points") || s.starts_with("clear")));
+        let monsters = CardFilter { categories: vec![CardCategory::Monster], ..CardFilter::NONE };
+        let said = says(&monsters, &Filling::default(), false, None);
+        assert!(!said.iter().any(|s| s.starts_with("property")) && has(&said, "level:0 Filter"));
+        assert!(has(&said, "card:0 Clear") && said.iter().any(|s| s.starts_with("clear")));
+        for only in [CardCategory::Spell, CardCategory::Trap] {
+            let said =
+                says(&CardFilter { categories: vec![only], ..CardFilter::NONE }, &Filling::default(), false, None);
+            assert!(said.iter().any(|s| s.starts_with("property")), "{only:?}");
+            assert!(!said.iter().any(|s| s.starts_with("level") || s.starts_with("atk")), "{only:?}");
+        }
+        let arrow = CardFilter { link_arrows: vec![LINK_ARROWS[4].into()], ..CardFilter::NONE };
+        let said = says(&arrow, &Filling::default(), true, None);
+        assert!(has(&said, "arrow:4 Clear") && has(&said, "arrow:3 Filter"));
+        // Genesys points are asked where they are counted, or where the filter already asks of them.
+        let counted = |s: &[String]| s.iter().any(|s| s.starts_with("points"));
+        assert!(counted(&says(&CardFilter::NONE, &Filling::default(), false, Some(100))));
+        assert!(counted(&says(
+            &CardFilter { points: Some(0..=5), ..CardFilter::NONE },
+            &Filling::default(),
+            false,
+            None
+        )));
+    }
+
+    #[test]
+    fn archetypes_are_offered_as_they_are_typed_those_beginning_with_it_first_after_those_chosen() {
+        let mut filling = Filling::default();
+        let archetypes = |said: Vec<String>| -> Vec<String> {
+            said.into_iter().filter_map(|s| s.strip_prefix("archetype:").map(str::to_string)).collect()
+        };
+        assert!(archetypes(says(&CardFilter::NONE, &filling, false, None)).is_empty(), "nothing typed offers nothing");
+        filling.said.insert("archetype".into(), " tale ".into());
+        let offered = archetypes(says(&CardFilter::NONE, &filling, false, None));
+        assert_eq!(offered, ["Tale Filter", "tales Filter", "Set Tale Filter"]);
+        let chosen = CardFilter { archetypes: vec!["tales".into(), "Other".into()], ..CardFilter::NONE };
+        let offered = archetypes(says(&chosen, &filling, false, None));
+        assert_eq!(offered, ["Other Clear", "tales Clear", "Tale Filter", "Set Tale Filter"]);
+    }
+
     fn typed(filling: &mut Filling, filter: &mut CardFilter<'static>, name: &str, words: &str) {
         assert!(filling.chose(filter, "", name).is_none(), "a field pressed changes nothing");
         let (took, next) = filling.takes(filter, &Input::Typed(words));
@@ -459,5 +595,13 @@ mod tests {
         assert_eq!((cleared.atk_range, filling.says("atk:low")), (None, ""), "and its fields are");
         assert_eq!(filling.field(), None);
         assert!(!filling.takes(&filter, &Input::Typed("1")).0, "no field has the keys");
+        typed(&mut filling, &mut filter, "def:high", "1200");
+        assert_eq!((filter.def_range.clone(), filling.says("def:high")), (Some(0..=1200), "1200"));
+        // Cleared from elsewhere, the field being written lets go too; one still empty is kept.
+        filling.follow(&CardFilter::NONE);
+        assert_eq!((filling.field(), filling.says("def:high")), (None, ""));
+        assert!(filling.chose(&CardFilter::NONE, "", "def:low").is_none());
+        filling.follow(&CardFilter::NONE);
+        assert_eq!(filling.field(), Some(""));
     }
 }
