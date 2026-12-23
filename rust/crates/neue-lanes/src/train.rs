@@ -164,7 +164,10 @@ pub fn train_gate(input: &Value) -> Value {
         }
         "ladder" => ladder(input),
         "ladderFile" => {
-            json!(train_ladder::decode(text(input, "text")).map(|l| l.encode().expect("a ladder is written")))
+            json!(
+                train_ladder::decode(text(input, "text"))
+                    .map(|l| json!([l.encode().expect("a ladder is written"), l.next()]))
+            )
         }
         "setFile" => json!(gate_set::decode(text(input, "text")).map(|s| {
             json!([
@@ -574,7 +577,7 @@ fn records(input: &Value) -> Value {
         depth: plan.depth,
         ordered: plan.ordered,
         zones_matter: plan.zones,
-        prior,
+        prior: prior.clone(),
         trace: true,
         trace_most: most,
         ..map_search::Settings::default()
@@ -583,10 +586,19 @@ fn records(input: &Value) -> Value {
     let next = fx_engine::next(&t);
     let moves = map_moves::distinct(&t, next, fx_rules::open(&t), plan.ordered);
     let start = net_prior::encode(&t, next, 2, &moves, &vocab);
+    // One position's moves in one order, in the other, and in the first again.
+    let turned: Vec<_> = moves.iter().rev().cloned().collect();
+    let ordered = by.is_some().then(|| {
+        let of = |of: &[_]| {
+            let of = prior.order(&t, next, of, 2);
+            of.iter().map(|m| training_export::move_row(&t, m, &vocab)).collect::<Vec<_>>()
+        };
+        [of(&moves), of(&turned), of(&moves)]
+    });
     let name = by.map_or_else(|| "none".to_string(), |net| net_prior::fingerprint(&*net));
     let heads: Vec<String> = heads.into_iter().chain(["through:x".to_string()]).collect();
     let lines = training_export::records(&deal, &m, &vocab, &heads, &name, most);
-    json!([lines, m.moves, m.complete, start.tokens, start.moves, start.step])
+    json!([lines, m.moves, m.complete, start.tokens, start.moves, start.step, ordered])
 }
 
 fn tables(input: &Value) -> Value {
@@ -694,12 +706,14 @@ fn made(path: &str) -> &str {
 
 impl TrainHelper for Made {
     fn train(&self, what: &Training<'_>, _: &gate_set::Stop, told: &mut dyn FnMut(TrainEvent)) -> Option<TrainEvent> {
+        let held = self.folder.read(&format!("{}/checkpoint.pt", made(what.out)));
         self.log.borrow_mut().push(format!(
-            "train {} {} {} {} {}",
+            "train {} {} {} {} {} {}",
             what.data,
             what.out,
             what.tier.serial_name(),
             what.resume,
+            held.as_deref().unwrap_or("null"),
             what.config.json()
         ));
         self.folder.write(&format!("{}/checkpoint.pt", made(what.out)), "weights");
@@ -837,10 +851,12 @@ fn script(input: &Value) -> Value {
         log.borrow_mut().clear();
         let word = |i: usize| s[i].as_str().unwrap_or_else(|| panic!("no text at {i}: {s}"));
         let mut end = Value::Null;
+        let mut other = None;
         match word(0) {
             "write" => folder.write(word(1), word(2)),
             "delete" => folder.delete(word(1)),
-            "deck" => deck = deck_of(field(decks, word(1))),
+            // The step itself is still answered of the deck before it, as Kotlin answers it.
+            "deck" => other = Some(deck_of(field(decks, word(1)))),
             "trainer" => it.lines = texts_of(&s[1]),
             "export" => it.exported = word(1).to_string(),
             "load" => (it.load, it.value) = (word(1).to_string(), double_of(&s[2])),
@@ -907,6 +923,7 @@ fn script(input: &Value) -> Value {
         let state =
             json!([l.state().map(|s| s.phase), l.ladder().map(|l| l.in_use), l.vocab().hash(), l.heads().len()]);
         out.push(json!({ "end": end, "log": *log.borrow(), "files": files, "state": state }));
+        deck = other.unwrap_or(deck);
     }
     json!(out)
 }

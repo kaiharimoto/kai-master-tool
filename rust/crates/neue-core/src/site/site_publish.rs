@@ -162,7 +162,7 @@ pub fn sha_in(body: &str) -> Option<String> {
 pub fn text_in(body: &str) -> Option<String> {
     let mut content = field(body, "content")?;
     content.retain(|c| !kotlin::is_whitespace_char(c));
-    unbase64(&content).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    unbase64(&content).map(|bytes| kotlin::decode_to_string(&bytes))
 }
 
 /// `SitePublish.addressFrom(cname)`: the site's address from its `CNAME` file; empty when that names none.

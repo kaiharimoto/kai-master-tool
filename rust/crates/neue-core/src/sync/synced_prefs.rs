@@ -229,7 +229,7 @@ fn kept(of: &Object, keys: &[&str]) -> Object {
 }
 
 fn object(bytes: &[u8]) -> Option<Object> {
-    match json::parse_strict(&String::from_utf8_lossy(bytes)) {
+    match json::parse_strict(&kotlin::decode_to_string(bytes)) {
         Ok(Element::Object(o)) => Some(o),
         _ => None,
     }

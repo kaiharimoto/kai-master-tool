@@ -21,6 +21,7 @@ use super::sync_merges;
 use super::sync_plan::{self, LocalMeta, Step};
 use crate::backup::paths::guide_deck;
 use crate::json::{self, Element, Object};
+use crate::kotlin;
 use crate::kotlinx::Map;
 
 /// `ManifestCache`: the manifests read in earlier syncs with one store, each with the stamp it was read under. One with no
@@ -141,7 +142,7 @@ impl SyncEngine<'_> {
             })?;
             let bad =
                 |v: &Version| v.at == i64::MAX || if v.deleted { !v.hash.is_empty() } else { !valid_hash(&v.hash) };
-            if m.format != FORMAT || crate::kotlin::is_blank(&m.device) || m.items.0.iter().any(|(_, v)| bad(v)) {
+            if m.format != FORMAT || kotlin::is_blank(&m.device) || m.items.0.iter().any(|(_, v)| bad(v)) {
                 return Err(SyncError::said(format!(
                     "Invalid or unsupported device list in devices/{name}. Check the other device and sync again."
                 )));
@@ -478,7 +479,7 @@ fn joined(
     theirs: &[u8],
     mine_newer: bool,
 ) -> Result<Option<Vec<u8>>, SyncError> {
-    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    let text = |b: &[u8]| kotlin::decode_to_string(b);
     if rule == ConflictRule::Suggestions {
         return Ok(sync_merges::suggestions(base, mine, theirs)?);
     }

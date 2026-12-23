@@ -235,6 +235,33 @@ pub fn is_non_spacing_mark(code_point: u32) -> bool {
     after.checked_sub(1).and_then(|i| tables::NON_SPACING_MARK.get(i)).is_some_and(|(_, last)| code_point <= *last)
 }
 
+/// `ByteArray.decodeToString()`: UTF-8, with one U+FFFD for each malformed run as Java's `String` counts them. It counts
+/// as Rust's own reading does, but for half a surrogate pair written as three bytes, which Java takes as one run.
+#[must_use]
+pub fn decode_to_string(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    let mut rest = bytes;
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(text) => {
+                out.push_str(text);
+                return out;
+            }
+            Err(e) => {
+                let (whole, broken) = rest.split_at(e.valid_up_to());
+                out.push_str(&String::from_utf8_lossy(whole));
+                out.push('\u{FFFD}');
+                let run = match broken {
+                    [0xED, 0xA0..=0xBF, 0x80..=0xBF, ..] => 3,
+                    [0xED, 0xA0..=0xBF, ..] => 2,
+                    _ => e.error_len().unwrap_or(broken.len()),
+                };
+                rest = &broken[run..];
+            }
+        }
+    }
+}
+
 /// `String.length`: UTF-16 units. An emoji is two.
 #[must_use]
 pub fn length(text: &str) -> usize {

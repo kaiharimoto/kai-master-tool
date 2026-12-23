@@ -216,7 +216,7 @@ fn proven(text: &str) -> Option<Vec<Proven>> {
 ///
 /// A number kept as it was that kotlinx cannot write.
 pub fn suggestions(base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<Option<Vec<u8>>, Failure> {
-    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    let text = |b: &[u8]| kotlin::decode_to_string(b);
     let merged = book_suggestions::merge(base.map(text).as_deref(), &text(mine), &text(theirs))?;
     Ok(merged.map(String::into_bytes))
 }

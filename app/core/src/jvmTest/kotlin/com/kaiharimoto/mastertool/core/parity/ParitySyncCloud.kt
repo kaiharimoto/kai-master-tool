@@ -77,7 +77,7 @@ internal object ParitySyncCloud {
         }
         val scope = drive.scope
         val answers = listOf(
-            200 to "{\"access_token\":\"at-1\",\"expires_in\":3599,\"refresh_token\":\"rt-1\",\"scope\":\"$scope\",\"token_type\":\"Bearer\"}", 200 to "{\"access_token\":\"at-2\"}", 200 to "{}", 200 to "{\"access_token\":\"a\",\"scope\":\"openid $scope\"}", 200 to "{\"access_token\":\"a\",\"scope\":\"openid\"}",
+            200 to "{\"access_token\":\"at-1\",\"expires_in\":3599,\"refresh_token\":\"rt-1\",\"scope\":\"$scope\",\"token_type\":\"Bearer\"}", 200 to "{\"access_token\":\"at-2\"}", 200 to "{}", 200 to "{\"access_token\":\"a\",\"scope\":\"openid $scope\"}", 200 to "{\"access_token\":\"a\",\"scope\":\"openid\"}", 200 to "{\"access_token\":\"a\",\"scope\":\"$scope.readonly\"}",
             200 to "{\"access_token\":\"a\",\"scope\":\"\"}", 200 to "{\"access_token\":\"a\",\"scope\":null}", 200 to "{\"access_token\":\"a\",\"expires_in\":\"120\"}", 200 to "{\"access_token\":\"a\",\"expires_in\":1.5}", 200 to "{\"access_token\":\"a\",\"expires_in\":[]}", 200 to "{\"access_token\":{}}", 200 to "{\"access_token\":null,\"refresh_token\":null}",
             200 to "{\"expires_in\":9223372036854775807}", 200 to "[]", 200 to "not json", 400 to "{\"error\":\"invalid_grant\",\"error_description\":\"x\"}", 400 to "{\"error\":\"invalid_client\"}", 401 to "{}", 500 to "", 503 to "[]", 400 to "{\"error\":{\"code\":1}}", 200 to "{\"error\":\"odd\",\"access_token\":\"a\"}", 299 to "{\"access_token\":\"a\"}", 300 to "{\"access_token\":\"a\"}", null,
         )
@@ -146,6 +146,7 @@ internal object ParitySyncCloud {
         ask("a file written over, and one made", listOf(held, 200 to "{}", 200 to "{\"id\":\"i7\"}", 200 to "{}", 200 to "x"), listOf("write", "devices/desk.json", "{}"), listOf("write", "blobs/ef", "hex:00ff0d0a"), listOf("write", "blobs/ef", "more"), listOf("stamps", "devices"), listOf("list", "blobs"), listOf("read", "blobs/ef"))
         ask("a file made whose answer names none", listOf(listing(), 200 to "{}", 200 to "{\"id\":\"i7\"}", 200 to "", 500 to ""), listOf("write", "blobs/a", "x"), listOf("write", "blobs/a", "x"), listOf("write", "blobs/b", "x"), listOf("write", "blobs/c", "x"), listOf("list", "blobs"))
         ask("a name with every mark", listOf(listing(), 200 to "{\"id\":\"a/b c\"}", 200 to "y"), listOf("write", "devices/a \"b\"\\\u00e9.json", ""), listOf("read", "devices/a \"b\"\\\u00e9.json"))
+        ask("a stamp gone once its file is written over", listOf(held, 200 to "{}"), listOf("stamps", "devices"), listOf("write", "devices/desk.json", "{}"), listOf("stamps", "devices"))
         ask("a file deleted, one not there, one gone, one refused", listOf(held, 204 to "", 404 to "", 500 to "", 200 to "{\"id\":\"i8\"}"), listOf("delete", "blobs/ab"), listOf("delete", "blobs/none"), listOf("delete", "devices/desk.json"), listOf("delete", "blobs/cd"), listOf("list", "blobs"), listOf("stamps", "devices"), listOf("write", "blobs/ab", "z"), listOf("list", "blobs"))
         ask("a listing refused is asked again", listOf(403 to refusals[8], held), listOf("list", "devices"), listOf("list", "devices"))
         ask("a second page that fails", listOf(listing(file("i1", "devices/a.json"), next = "n"), null, held), listOf("list", "devices"), listOf("stamps", "devices"))

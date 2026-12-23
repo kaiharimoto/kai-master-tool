@@ -81,5 +81,5 @@ pub fn id_of(path: &str) -> Option<&str> {
 /// `SyncedDeck.read(bytes)`: the deck, or none when it does not read.
 #[must_use]
 pub fn read(bytes: &[u8]) -> Option<SyncedDeck> {
-    kotlinx::decode(&String::from_utf8_lossy(bytes), &JSON).ok()
+    kotlinx::decode(&kotlin::decode_to_string(bytes), &JSON).ok()
 }

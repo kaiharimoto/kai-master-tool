@@ -6,6 +6,7 @@
 
 use super::sync::SyncError;
 use crate::json::{self, Element, Object};
+use crate::kotlin;
 
 /// One request.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +58,7 @@ impl Answer {
     /// The body as text.
     #[must_use]
     pub fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
+        kotlin::decode_to_string(&self.body)
     }
 }
 
@@ -164,5 +165,5 @@ pub fn url_decode(text: &str, plus_is_space: bool) -> Option<String> {
         }
         i += 1;
     }
-    Some(String::from_utf8_lossy(&out).into_owned())
+    Some(kotlin::decode_to_string(&out))
 }

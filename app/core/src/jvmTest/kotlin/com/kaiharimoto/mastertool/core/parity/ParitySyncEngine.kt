@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
+import com.kaiharimoto.mastertool.core.sync.SyncMerges
 import com.kaiharimoto.mastertool.core.sync.SyncReport
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.SyncStore
@@ -194,6 +195,9 @@ internal object ParitySyncEngine {
         ask("settings no kotlinx writes", shared("prefs/neue.json" to "{\"a\":1,\"b\":1}"), listOf(put("desk", "prefs/neue.json", "{\"a\":Infinity,\"b\":1}"), put("phone", "prefs/neue.json", "{\"a\":1,\"b\":2}"), sync("desk"), sync("phone")))
         ask("a first sync against a store that holds other things", listOf(put("desk", "prefs/neue.json", prefs), put("desk", "decks/a.json", deck), put("desk", "webs/w.json", "{}"), sync("desk"), put("phone", "prefs/neue.json", "{\"theme\":\"INK\",\"x\":1}"), put("phone", "decks/a.json", "{}"), put("phone", "webs/w.json", "[]"), put("phone", "art/1/a.png", "hex:89504eff"), sync("phone")), rounds("desk", "phone"))
         ask("memory learnt on both", shared("ai/MEMORY.md" to memory), listOf(put("desk", "ai/MEMORY.md", "$memory- Here\n"), put("phone", "ai/MEMORY.md", "$memory- There\n"), sync("desk"), sync("phone")), rounds("desk", "phone"))
+        // Bytes that are no text: half a surrogate (whole, cut short, broken off), a cut letter and emoji, an overlong one.
+        val spoilt = "hex:" + listOf("2d20eda08078", "2d20eda02078", "2d20e28278", "2d20f09f9878", "2d20c08078", "2d20f580ff78", "2d20f0808080f490808078", "2d2078eda0").joinToString("0a")
+        ask("memory that is not all text, learnt on both", shared("ai/MEMORY.md" to memory, "prefs/neue.json" to prefs), listOf(put("desk", "ai/MEMORY.md", spoilt), put("phone", "ai/MEMORY.md", "$memory- There\n"), put("desk", "prefs/neue.json", "hex:7b2261223a22eda08022" + "7d"), put("phone", "prefs/neue.json", prefs.replace("holo", "none")), sync("desk"), sync("phone")), rounds("desk", "phone"))
         ask("what each other rule makes of two edits", shared("ai/reports/d.json" to "[]", "ai/feedback.jsonl" to "", "ai/predictions.json" to "[]", "ai/playbooks/d.json" to "{\"deckId\":\"d\"}", "ai/evidence/d.json" to "[]", "ai/schedules.json" to "[]", "ai/brain/d/items.json" to "{}", "ai/brain/d/archive.json" to "[]", NOTED to "{\"passes\":[]}", "webs/w.json" to "{}", "ai/SOUL.md" to "calm"),
             listOf(
                 put("desk", "ai/reports/d.json", "[{\"at\":1,\"startedAt\":1}]"), put("phone", "ai/reports/d.json", "[{\"at\":2,\"startedAt\":2}]"), put("desk", "ai/playbooks/d.json", "{\"deckId\":\"d\",\"next\":4}"), put("phone", "ai/playbooks/d.json", "{\"deckId\":\"d\",\"next\":6}"),
@@ -218,6 +222,11 @@ internal object ParitySyncEngine {
         ask("what was published is not remembered", shared(BOOK to book), listOf(put("desk", BOOK, here), sync("desk", Fault(forgets = true)), put("desk", BOOK, book.replace("Two", "Edited later")), sync("desk"), sync("phone")), rounds("desk", "phone"))
         ask("a device that forgot everything", shared(BOOK to book, "webs/w.json" to "{}", "decks/a.json" to deck), listOf(Step("forget", "desk"), put("desk", BOOK, here), put("desk", "decks/a.json", "{}"), sync("desk"), sync("phone")), rounds("desk", "phone"))
         ask("a guide edited while it is fetched", shared(BOOK to book), listOf(put("phone", BOOK, here), sync("phone"), sync("desk", Fault(edit = 4, path = BOOK, text = there)), sync("desk")), rounds("desk", "phone"))
+        ask("a guide edited while another file is sent", shared("ai/MEMORY.md" to memory, BOOK to book), listOf(put("desk", "ai/MEMORY.md", "$memory- More\n"), put("desk", BOOK, here), sync("desk", Fault(edit = 5, path = BOOK, text = there)), sync("desk")), rounds("desk", "phone"))
+        // The phone's changes stand; then the desk goes back to the words it had, whose content has gone from the store.
+        ask("an original kept before, gone from the store and met again", shared(BOOK to book), listOf(put("desk", BOOK, here), put("phone", BOOK, book.replace("One", "Theirs")), sync("phone"), sync("desk"), sync("phone"), put("desk", BOOK, here), put("phone", BOOK, book.replace("One", "Third")), sync("phone"), Step("drop", "s", listOf("blobs/${sha(here)}")), sync("desk")), rounds("desk", "phone"))
+        val marked = "{\"passes\":[{\"id\":\"s1\",\"at\":4,\"touched\":9}]}".encodeToByteArray().let { SyncMerges.suggestions(null, it, it)!!.decodeToString() }
+        ask("each publishes its marks, one holding all the other's", shared(NOTED to "{\"passes\":[]}"), listOf(Step("copy", "s", listOf("t", "")), put("phone", NOTED, marked), put("desk", NOTED, "{\"passes\": []}"), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))
         ask("a guide edited as it is sent", shared(BOOK to book), listOf(put("desk", BOOK, here), sync("desk", Fault(edit = 2, path = BOOK, text = there)), sync("desk")), rounds("desk", "phone"))
         ask("a file edited while another's is fetched", shared("webs/w.json" to "{}"), listOf(put("phone", "webs/w.json", "{\"p\":1}"), sync("phone"), sync("desk", Fault(edit = 4, path = "webs/w.json", text = "{\"d\":1}")), sync("desk")), rounds("desk", "phone"))
         ask("a store emptied", shared(BOOK to book, "webs/w.json" to "{}"), listOf("blobs/${sha(book)}", "blobs/${sha("{}")}", "devices/desk.json", "devices/phone.json").map { Step("drop", "s", listOf(it)) } + listOf(sync("desk"), sync("phone")), rounds("desk", "phone"))
@@ -230,6 +239,9 @@ internal object ParitySyncEngine {
         val broken = "{\"title\":\"Oops\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\",\"blocks\":\"lost\"}]}]}"
         ask("a guide that does not read never takes the place of one that does", shared(BOOK to book), listOf(put("phone", BOOK, there), sync("phone"), plant("blobs/${sha(broken)}", broken), plant("devices/phone.json", text(Manifest("phone", "Phone", 9, mapOf(BOOK to Version(sha(broken), 90, "phone"))))), sync("desk"), sync("desk")))
         ask("a guide that does not read, and none here", listOf(plant("blobs/${sha(broken)}", broken), plant("devices/phone.json", text(Manifest("phone", "Phone", 9, mapOf(BOOK to Version(sha(broken), 90, "phone"))))), sync("desk"), put("desk", BOOK, broken), sync("desk")))
+        val worse = broken.replace("Oops", "Worse")
+        fun phones(text: String, at: Long) = listOf(plant("blobs/${sha(text)}", text), plant("devices/phone.json", text(Manifest("phone", "Phone", at, mapOf(BOOK to Version(sha(text), at, "phone"))))))
+        ask("a guide that does not read, on both, and another that does not", listOf(put("desk", BOOK, broken)), phones(broken, 90), listOf(sync("desk")), phones(worse, 95), listOf(sync("desk")))
         ask("a guide here that does not read is not sent", shared(BOOK to book), listOf(put("desk", BOOK, broken), sync("desk")))
         ask("two edits of a guide, one that does not read", shared(BOOK to book), listOf(put("desk", BOOK, broken), put("phone", BOOK, there), sync("phone"), sync("desk")), rounds("desk", "phone"))
         ask("a folder listed twice over", shared(BOOK to book, "webs/w.json" to "{}"), listOf(put("desk", BOOK, here), put("phone", BOOK, there), sync("desk", Fault(twice = true)), sync("phone", Fault(twice = true)), sync("desk", Fault(twice = true))))

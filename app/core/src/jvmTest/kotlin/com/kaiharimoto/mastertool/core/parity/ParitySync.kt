@@ -143,6 +143,9 @@ internal object ParitySync {
             }
             askPlan(a, "$name, at ${if (path == BOOK) "a guide" else "a file"}", base, local, remote)
         }
+        // Each device published its own, and the guide here stands as it was published: the versions' times judge, not the file's.
+        for ((name, here, theirs) in listOf(Triple("later", 5L, 40L), Triple("earlier", 90L, 60L), Triple("at one time", 90L, 50L), Triple("at one time, on a device named after", 5L, 50L)))
+            askPlan(a, "a guide as it was published here, theirs published ${if (theirs > 50) "after" else "before"}: $name", mapOf(BOOK to Version("x", 50, if (name.endsWith("after")) "c" else "a", guide = seen(mapOf("a" to 4L), listOf("w")))), mapOf(BOOK to SyncPlan.LocalMeta("x", here)), mapOf(BOOK to Version("y", theirs, "b", guide = seen(mapOf("b" to 4L), listOf("w")))))
         val names = listOf("b", "B", "a/b", "a", "\u00e9", "\ud83c\udccf", "\uff5e", "a.b")
         askPlan(a, "steps in the order of their names", names.take(3).associateWith { Version("x", 1, "a") }, names.drop(2).associateWith { SyncPlan.LocalMeta("y", 2) }, names.take(6).associateWith { Version("y", 3, "b") })
         for ((i, drawn) in ParityStir.made("plan") { _, r -> listOf(world(r)) }.withIndex()) askPlan(a, "drawn $i", drawn.first, drawn.second, drawn.third)
@@ -259,6 +262,7 @@ internal object ParitySync {
         ask("two levels down is one value", "{\"a\":{\"b\":{\"c\":1,\"d\":1}}}", "{\"a\":{\"b\":{\"c\":2,\"d\":1}}}", "{\"a\":{\"b\":{\"c\":1,\"d\":2}}}")
         ask("three levels looked at", "{\"a\":{\"b\":{\"c\":1,\"d\":1}}}", "{\"a\":{\"b\":{\"c\":2,\"d\":1}}}", "{\"a\":{\"b\":{\"c\":1,\"d\":2}}}", 3)
         ask("one level looked at", base, base.replace("[1]", "[1,3]"), base.replace("\"b\":[2]", "\"c\":[4]"), 1)
+        ask("a group new on both sides", "{\"n\":1}", "{\"n\":1,\"a\":{\"x\":1}}", "{\"n\":1,\"a\":{\"y\":2}}")
         ask("no base", null, base, base.replace("PAPER", "INK").replace("[1]", "[9]"))
         ask("an object where there was none", "{\"a\":1}", "{\"a\":{\"x\":1}}", "{\"a\":{\"y\":1}}")
         ask("an object against a value", "{\"a\":{\"x\":1}}", "{\"a\":{\"x\":2}}", "{\"a\":3}")
@@ -356,6 +360,7 @@ internal object ParitySync {
         book("the same edit, its keys in another order", FIRST, one, one.replace("{\"id\":\"a\",\"type\":\"text\",\"text\":\"Changed here\"}", "{\"text\":\"Changed here\",\"id\":\"a\",\"type\":\"text\"}"))
         book("no base", null, one, two)
         book("a base that does not read", "{", one, two)
+        book("a base that does not read, and nothing competing", "{", top("\"later\":1"), top("\"sources\":[\"A\"]"))
         book("a removal of what the other changed", FIRST, "{\"title\":\"First\"}", one)
         book("a removal beside a new title", FIRST, "{\"title\":\"First\"}", FIRST.replace("First", "Renamed"))
         book("a block taken out, and changed there", FIRST, FIRST.replace("{\"id\":\"a\",\"type\":\"text\",\"text\":\"One\"},", ""), one)
@@ -432,6 +437,13 @@ internal object ParitySync {
         a.ask("bytes that are no text", "bytes", "hex" to "7b226d61726b73223a5b5d2c2261223a22ff227d") { GuideMerge.read(ConflictRule.GUIDE_NOTES, ParityJson.unhex("7b226d61726b73223a5b5d2c2261223a22ff227d"))?.toString() }
 
         for ((i, w) in ParityStir.documents("guide books", books).windowed(3).withIndex()) book("shaken $i", w[0].takeIf { i % 6 > 0 }, w[1], w[2])
+        // The same guide carelessly written, by one, by the other or by both: names blank or padded, items twice.
+        for ((kind, seeds) in listOf("book" to books, "marks" to marks)) for ((i, w) in ParityStir.made("a careless $kind") { _, r ->
+            val s = seeds[r.below(seeds.size)]
+            val kept = if (r.below(2) == 0) setOf("type", "chapters", "sections") else setOf("type", "id", "block", "chapters", "sections")
+            fun one(): String = if (r.below(4) == 0) ParityStir.document(r, s, 1) else ParityStir.loosened(r, s, kept)
+            listOf(Triple(if (r.below(3) == 0) one() else s, one(), one()))
+        }.withIndex()) if (kind == "book") book("careless $i", w.first, w.second, w.third) else note("careless $i", w.first, w.second, w.third)
         for ((i, w) in ParityStir.documents("guide marks", marks).windowed(3).withIndex()) note("shaken $i", w[0].takeIf { i % 6 > 0 }, w[1], w[2])
         // Two edits of one document, as two devices make them: far more is merged than of three unlike ones.
         for ((kind, seeds) in listOf("book" to books, "marks" to marks)) for ((i, w) in ParityStir.made("two edits of a $kind") { _, r -> val s = seeds[r.below(seeds.size)]; listOf(Triple(s, ParityStir.document(r, s, 1 + r.below(3)), ParityStir.document(r, s, 1 + r.below(3)))) }.withIndex()) {
