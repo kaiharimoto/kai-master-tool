@@ -211,7 +211,7 @@ These need odd input, or are only words.
 | B178 | In the guide's reader, in small: the contents drawer says the sync status twice; one imported finding reads "1 findings added for review"; and striking out a chapter or a section needs a reason while a block does not. | `ai/reader/BookReader.kt` (about 657), `ReviewCenter.kt`, `BookSuggestionsUi.kt` | Open in both, read and not tried |
 | B182 | On a phone, Duel is not among the tabs but the tenth row of More; a card's menu covers the card and half the table; and Plan's rounds and odds stand two screens under the form. Counted in the Phone preview of Neue 1.3.0. | The phone's tabs, the duel's menu, Prep's Plan | Open in both. The tabs are kai's to choose; `docs/usability/phone.md` on `usability/practice` |
 | B186 | The pointer's caption ("Edit") stays where a text field was after the field has gone, and covers other words. Three testers met it. | Rust `neue-kit`'s cursor | Open in Rust; Kotlin to be looked at |
-| B187 | Joining a duel with an old code closes the window and says nothing, and the friend is told to use "the same code" though a table opened again has a new one. | `neue/duel/DuelOnline.kt`; Rust the same | Open in both |
+| B187 | Joining a duel again with its code after the game is over puts the friend back at the ended game without saying so; a second game needs the table opened anew and a new code. | `neue/duel/DuelOnline.kt`, `DuelNetTable.kt`; Rust the same | Open in Kotlin; a note says so in Rust on `usability/practice` |
 | B179 | The release notes and the README told Mac users to right-click the app and choose Open, which macOS 15 no longer allows. | `release-neue.yml`, `README.md` | Mended |
 
 ## In tests, CI and tools
