@@ -1,5 +1,5 @@
 //! The preview's one way out holds to what it says (`docs/rust/R3.md`, "The card pool"): every request goes through
-//! `answered`, behind its host list, and asks nothing but GET. Read from the crate's own source, so a second way out
+//! `asked`, behind a list of what may be asked, and asks nothing but GET. Read from the crate's own source, so a second way out
 //! written later fails here.
 
 use std::fs;
@@ -32,12 +32,19 @@ fn every_request_is_one_get_made_after_the_host_list() {
     for verb in [".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".connect(", ".trace(", ".send("] {
         assert!(!src.contains(verb), "{verb} is not a request the preview makes");
     }
-    let reporting = src.split("pub fn answered").nth(1).expect("answered");
-    let body = &reporting[..reporting.find("\n}\n").expect("its end")];
-    let checked = body.find("if !allowed(url)").expect("the host list asked first");
+    let asked = src.split("\nfn asked(").nth(1).expect("asked, which no other crate can call");
+    let body = &asked[..asked.find("\n}\n").expect("its end")];
+    let checked = body.find("if !listed(url)").expect("the list asked first");
     let called = body.find(".call()").expect("the one request is made here");
-    assert!(checked < called, "the host list is asked before the request is made");
+    assert!(checked < called, "the list is asked before the request is made");
     assert!(body.contains("is_success()"), "an error's page is never read as an answer");
+    // The lists there are: the hosts, and for a speech model its own four addresses, then where those lead.
+    let calls: Vec<&str> = src.split("asked(agent(), ").skip(1).filter_map(|call| call.split(',').next()).collect();
+    let mut lists = calls.clone();
+    lists.sort_unstable();
+    assert_eq!(lists, ["allowed", "listed"]);
+    assert_eq!(src.matches(" asked(").count(), calls.len() + 1, "and nobody asks another way");
+    assert_eq!(src.matches("listed = ").count() + src.matches("bool = models;").count(), 2, "models, then kept");
 }
 
 #[test]

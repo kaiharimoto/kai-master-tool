@@ -9,7 +9,7 @@ use std::time::Duration;
 use neue_core::ai::voice::voice_model::VoiceModel;
 use ureq::Agent;
 
-use crate::{CHUNK, NetError};
+use crate::{CHUNK, NetError, Reply, asked};
 
 /// Where the files are kept: the site itself, and hosts under this name.
 const KEPT: [&str; 2] = ["huggingface.co", ".hf.co"];
@@ -20,18 +20,26 @@ const HOPS: usize = 4;
 /// The longest a model may take: the largest is half a gigabyte, and a slow line takes an hour or two over it.
 const LONGEST: Duration = Duration::from_hours(3);
 
-/// The address `to` stands for, said by an answer from `from`; none when it is no host the files are kept on.
-fn hop(from: &str, to: &str) -> Option<String> {
-    let whole = match to.strip_prefix('/') {
-        Some(path) if !path.starts_with('/') => {
-            let host = from.strip_prefix("https://")?.split('/').next()?;
-            format!("https://{host}/{path}")
-        }
-        _ => to.to_string(),
-    };
-    let authority = whole.strip_prefix("https://")?.split(['/', '?', '#', '\\']).next()?;
+/// Whether `url` is a speech model's own address.
+fn models(url: &str) -> bool {
+    VoiceModel::ALL.iter().any(|model| model.url() == url)
+}
+
+/// Whether `url` is on a host the files are kept on: asked only once a model's own address led there.
+fn kept(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or_default();
     let plain = authority.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-'));
-    (plain && (authority == KEPT[0] || authority.ends_with(KEPT[1]))).then_some(whole)
+    plain && (authority == KEPT[0] || authority.ends_with(KEPT[1]))
+}
+
+/// The address `to` stands for, said by an answer from `from`.
+fn hop(from: &str, to: &str) -> String {
+    let host = from.strip_prefix("https://").and_then(|rest| rest.split('/').next());
+    match (to.strip_prefix('/'), host) {
+        (Some(path), Some(host)) if !path.starts_with('/') => format!("https://{host}/{path}"),
+        _ => to.to_string(),
+    }
 }
 
 fn agent() -> &'static Agent {
@@ -45,24 +53,17 @@ fn agent() -> &'static Agent {
 ///
 /// When `url` is no speech model's, or it did not come.
 pub fn model(url: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), NetError> {
-    if !VoiceModel::ALL.iter().any(|model| model.url() == url) {
-        return Err(NetError::Refused(url.to_string()));
-    }
+    let mut listed: fn(&str) -> bool = models;
     let mut at = url.to_string();
     for _ in 0..HOPS {
-        let response = agent().get(&at).call().map_err(|e| match e {
-            ureq::Error::StatusCode(code) => NetError::Status(code),
-            other => NetError::Failed(other.to_string()),
-        })?;
-        let status = response.status();
-        if status.is_redirection() {
-            let to = response.headers().get("location").and_then(|to| to.to_str().ok()).unwrap_or_default();
-            at = hop(&at, to).ok_or_else(|| NetError::Refused(to.to_string()))?;
-            continue;
-        }
-        if !status.is_success() {
-            return Err(NetError::Status(status.as_u16()));
-        }
+        let response = match asked(agent(), listed, &at)? {
+            Reply::Whole(response) => response,
+            Reply::Moved(_, to) => {
+                at = hop(&at, &to);
+                listed = kept;
+                continue;
+            }
+        };
         let mut reader = response.into_body().into_with_config().limit(u64::MAX).reader();
         let mut chunk = vec![0; CHUNK];
         loop {
@@ -96,11 +97,11 @@ mod tests {
     #[test]
     fn an_answer_leads_only_to_where_the_files_are_kept() {
         let from = "https://huggingface.co/a/b";
-        assert_eq!(hop(from, "/c/d?e").as_deref(), Some("https://huggingface.co/c/d?e"));
-        for kept in
+        assert_eq!(hop(from, "/c/d?e"), "https://huggingface.co/c/d?e");
+        for there in
             ["https://cdn-lfs-us-1.hf.co/x?y=https://z", "https://us.aws.cdn.hf.co/x", "https://huggingface.co/x"]
         {
-            assert_eq!(hop(from, kept).as_deref(), Some(kept));
+            assert!(kept(&hop(from, there)), "{there}");
         }
         for elsewhere in [
             "",
@@ -114,7 +115,7 @@ mod tests {
             "https://cdn.hf.co:8443/x",
             "https://evilhuggingface.co/x",
         ] {
-            assert_eq!(hop(from, elsewhere), None, "{elsewhere}");
+            assert!(!kept(&hop(from, elsewhere)), "{elsewhere}");
         }
     }
 }

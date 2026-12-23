@@ -115,20 +115,42 @@ pub struct Answer {
     pub bytes: Vec<u8>,
 }
 
-/// The status and the bytes at `url`, if it is allowed, with how many bytes have arrived told after each piece read:
-/// the one request every other is made through.
-pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetError> {
-    if !allowed(url) {
+/// What a server said to a request.
+enum Reply {
+    /// An answer, a success, its body not read yet.
+    Whole(ureq::http::Response<ureq::Body>),
+    /// The status of an answer that only says where to ask instead, and where.
+    Moved(u16, String),
+}
+
+/// The one request every other is made through: a GET by `agent`, once `listed`, a list of what may be asked, has `url` on it.
+fn asked(agent: &Agent, listed: fn(&str) -> bool, url: &str) -> Result<Reply, NetError> {
+    if !listed(url) {
         return Err(NetError::Refused(url.to_string()));
     }
-    let response = agent().get(url).call().map_err(|e| match e {
+    let response = agent.get(url).call().map_err(|e| match e {
         ureq::Error::StatusCode(code) => NetError::Status(code),
         other => NetError::Failed(other.to_string()),
     })?;
-    // ureq answers an error status as an error already; said here too, so nothing reads a page of an error as a pool.
-    if !response.status().is_success() {
-        return Err(NetError::Status(response.status().as_u16()));
+    let status = response.status();
+    if status.is_redirection() {
+        let to = response.headers().get("location").and_then(|to| to.to_str().ok()).unwrap_or_default();
+        return Ok(Reply::Moved(status.as_u16(), to.to_string()));
     }
+    // ureq answers an error status as an error already; said here too, so nothing reads a page of an error as an answer.
+    if !status.is_success() {
+        return Err(NetError::Status(status.as_u16()));
+    }
+    Ok(Reply::Whole(response))
+}
+
+/// The status and the bytes at `url`, if it is allowed, with how many bytes have arrived told after each piece read.
+pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetError> {
+    let response = match asked(agent(), allowed, url)? {
+        Reply::Whole(response) => response,
+        // Nothing here is followed: where it leads is on no list.
+        Reply::Moved(status, _) => return Err(NetError::Status(status)),
+    };
     let status = response.status().as_u16();
     let mut reader = response.into_body().into_with_config().limit(MOST).reader();
     let mut bytes = Vec::new();
