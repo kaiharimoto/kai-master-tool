@@ -13,6 +13,7 @@ use neue_core::siding::deck_siding::{SidePlan, Turn};
 use neue_core::stored::generated::{PrepDoc, PrepEvent, TestGame};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
 use neue_pages::prep::{self, Prep, Tab};
 use neue_pages::shell::{Notes, PageId};
@@ -1660,5 +1661,67 @@ fn a_field_stays_in_sight_over_a_phones_keyboard() {
         window.key("escape");
         window.hands.app.ime = 0;
         window.settled();
+    }
+}
+
+/// A tablet's keyboard lying down is taller than half the page (716 of 1336 pixels on the emulator's), and stands over the index,
+/// which stays as it is.
+#[test]
+fn a_keyboard_taller_than_half_the_page_leaves_the_field_whole_and_the_index_alone() {
+    let mut window = ready(Window::over(Form::Tablet, (2560, 1432), 2.0, PageId::Builder), Tab::Plan);
+    let index = |window: &Window| {
+        let presses = window.hands.page.presses();
+        let mut own: Vec<_> =
+            presses.into_iter().filter(|(press, r)| r[0] < 120.0 && press.name.starts_with("shell:")).collect();
+        own.sort_by(|a, b| a.0.name.cmp(&b.0.name));
+        own.into_iter().map(|(press, r)| (press.name.clone(), r.map(f32::round).map(|v| v as i32))).collect::<Vec<_>>()
+    };
+    for field in ["prep:in:check-in", "prep:in:notes"] {
+        window.hands.app.scrolls.remove("scroll:prep");
+        window.settled();
+        let [_, top, ..] = window.hands.page.whole(field).expect("the field");
+        window.hands.app.scrolls.insert("scroll:prep".into(), (top - 1_200.0).max(0.0));
+        window.settled();
+        let before = index(&window);
+        assert!(before.len() > 5, "{before:?}");
+        window.tap(field);
+        // It comes up in two steps, as one with a strip of its own does.
+        for keyboard in [600, 716] {
+            window.hands.app.ime = keyboard;
+            window.settled();
+            let [_, top, _, foot] = window.hands.page.whole(field).expect("the field");
+            assert!(top > 96.0 && foot <= (1432 - keyboard) as f32, "{field} at {top} to {foot} over {keyboard}");
+        }
+        assert_eq!(index(&window), before);
+        window.key("escape");
+        window.hands.app.ime = 0;
+        window.settled();
+    }
+}
+
+/// A page is drawn up by a finger wherever on it the finger comes down, on a row that goes across too.
+#[test]
+fn a_finger_on_a_row_that_goes_across_still_draws_the_page_up() {
+    let mut window = ready(Window::over(Form::Phone { tall: true }, (1080, 2201), 2.625, PageId::Builder), Tab::Plan);
+    let most = window.hands.page.scroll("scroll:prep").expect("the page scrolls").1;
+    let across: Vec<_> = window.hands.page.targets("scroll:across:").into_iter().collect();
+    assert!(across.len() > 1);
+    for start in [0, 300, 546, 700, most - 250] {
+        for y in (300..1900).step_by(90) {
+            window.hands.app.scrolls.insert("scroll:prep".into(), start as f32);
+            window.settled();
+            for (phase, y) in [
+                (FingerPhase::Down, y),
+                (FingerPhase::Moved, y - 80),
+                (FingerPhase::Moved, y - 200),
+                (FingerPhase::Up, y - 200),
+            ] {
+                window.hands.finger(0, phase, (540.0, y as f32));
+                window.hands.clock += 60;
+            }
+            let at = window.hands.app.scrolled("scroll:prep");
+            assert!(at > start, "from {start} of {most} at {y}: {at}");
+            window.hands.clock += 1_000;
+        }
     }
 }

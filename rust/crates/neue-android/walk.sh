@@ -393,11 +393,12 @@ if layout | tr ' ' '\n' | grep -q '^shell:go:prep='; then
   tap_name prep:new
   sleep 2
   x=$(centre prep:in:name | cut -d' ' -f1)
-  for _ in 1 2 3 4 5 6; do
+  for _ in $(seq 1 12); do
     if [ "$(tall prep:in:check-in)" -ge 60 ]; then break; fi
     adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 2)" 600
     sleep 1
   done
+  if [ "$(tall prep:in:check-in)" -ge 60 ]; then pass "a finger drew the page up to the check-in"; else fail "twelve swipes did not bring the check-in on the page: what follows of this step says nothing of its field"; fi
   m=$(mark)
   tap_name prep:in:check-in
   expect "$m" NeueIme 'keyboard asked for: Page' 10 "a page's own field takes the keys"
@@ -418,11 +419,11 @@ if layout | tr ' ' '\n' | grep -q '^shell:go:prep='; then
   shot 10b-field-over-keyboard
   adb shell input text nine
   sleep 1
-  # The soft keyboard's own Enter, which is no key: the last of its bottom row, looked for down its right side. A letter or a
-  # backspace met on the way only changes the word.
+  # The soft keyboard's own Enter, which is no key: at the right of a tablet's second row of letters and of a phone's last row,
+  # looked for down that side. A letter or a backspace met on the way only changes the word.
   m=$(mark)
   wide=$(layout | sed -n 's/.* ends: form .* page \([0-9]*\)x.*/\1/p')
-  for part in 60 68 75 81 86; do
+  for part in 47 60 68 75 81 86; do
     adb shell input tap $((wide * 94 / 100)) $((edge + over * part / 100))
     wait_for "$m" NeueIme "the page's field is done" 2 && break
   done
@@ -430,8 +431,12 @@ if layout | tr ' ' '\n' | grep -q '^shell:go:prep='; then
   expect "$m" NeueIme 'keyboard put away: the field let go' 10 "and ended the field"
   sleep 2
   shot 10c-field-ended
-  adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 4)" 600
-  sleep 1
+  for _ in 1 2 3 4; do
+    if [ "$(tall prep:in:notes)" -ge 60 ]; then break; fi
+    adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 2)" 600
+    sleep 1
+  done
+  if [ "$(tall prep:in:notes)" -lt 60 ]; then fail "the notes are not on the page"; fi
   m=$(mark)
   tap_name prep:in:notes
   expect "$m" NeueIme 'keyboard asked for: Page \{ lines: true \}' 10 "the notes take the keys, as many lines"

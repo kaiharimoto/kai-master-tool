@@ -37,7 +37,7 @@ const FIELD: &str = "prep:in:";
 /// The page's scrolling box, the list of events' and the tabs' where they run off a phone.
 const BODY: &str = "scroll:prep";
 const EVENTS: &str = "scroll:prep:events";
-const TABS: &str = "scroll:prep:tabs";
+const TABS: &str = "scroll:across:prep:tabs";
 
 /// Sizes in dp: the page's edges on the desk and on a phone, between its parts, and where two columns stand side by side.
 const ACROSS: f32 = 24.0;

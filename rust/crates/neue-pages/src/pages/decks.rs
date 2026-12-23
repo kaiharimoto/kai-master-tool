@@ -68,7 +68,7 @@ impl Page for Decks {
         let Some(library) = app.held::<Library>() else { return Node::space().with(Modifier::FillMaxSize) };
         let page = Sheet { kit, app, library, phone: app.builder.form.phone(), touch: app.builder.form.touch() };
         // The decks found end where the soft keyboard begins, or the last of them could not be read (`imePadding`).
-        let covered = if library.finding { app.ime.clamp(0, room.height / 2) } else { 0 };
+        let covered = if library.finding { app.ime.clamp(0, (room.height - kit.px(96.0)).max(0)) } else { 0 };
         page.draw(Room { height: room.height - covered, ..room })
     }
 
