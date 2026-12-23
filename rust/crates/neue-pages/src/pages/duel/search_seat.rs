@@ -22,7 +22,7 @@ use neue_core::duel::effects::fx_engine::{self, CANCEL, Chooser, Decision, FxMov
 use neue_core::duel::effects::fx_fold;
 use neue_core::duel::effects::fx_state::FxTable;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
-use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelRecord};
+use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::opening::Opening;
 use neue_core::duel::record::duel_results;
 use neue_core::duel::search::deciders;
@@ -473,7 +473,6 @@ impl Duels {
             return;
         }
         let all = prefs.ai_knowledge == brief::FULL;
-        let other = usize::try_from(1 - seat).ok().and_then(|i| g.header.seats.get(i)).map(|s| s.main.clone());
         let version = version_in_use(&self.store);
         let engine = version.name();
         let input = Input {
@@ -484,7 +483,7 @@ impl Duels {
             version,
             strength: Strength::of(&prefs.ai_strength),
             knows: if all { brief::FULL } else { brief::SELF },
-            list: other.filter(|main| all && !main.is_empty()),
+            list: list_told(&g.header, seat, all),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
             pace: Duration::from_millis(u64::try_from(prefs.ai_pace).unwrap_or(0)),
         };
@@ -605,6 +604,12 @@ impl Duels {
     pub(super) fn rolls_at(&self) -> Option<i64> {
         self.search.roll.as_ref().map(|(_, due)| *due)
     }
+}
+
+/// The other seat's Main Deck, where the search may see everything: with its own seat's eyes it is told of no deck but its own.
+fn list_told(header: &DuelHeader, seat: i32, all: bool) -> Option<Vec<i32>> {
+    let other = usize::try_from(1 - seat).ok().and_then(|i| header.seats.get(i))?;
+    (all && !other.main.is_empty()).then(|| other.main.clone())
 }
 
 /// Whether anything can wait on a seat, by the table alone: which of two has priority on a chain is the engine's to say
@@ -785,5 +790,29 @@ mod tests {
         another_of_the_same_length(&app, &mut duels);
         duels.poke_the_search(&app, false);
         assert!(duels.search.busy());
+    }
+
+    /// Asked to play the turn, it thinks about it even where it has just found nothing to make of the same table.
+    #[test]
+    fn a_table_nothing_came_of_is_thought_about_again_when_it_is_asked() {
+        let (app, mut duels) = cued();
+        duels.search.still = Some((duels.game.as_ref().expect("a duel").header.id.clone(), duels.turn()));
+        duels.poke_the_search(&app, false);
+        assert!(!duels.search.busy());
+        duels.poke_the_search(&app, true);
+        assert!(duels.search.busy());
+    }
+
+    /// The deck across the table is the other player's to know, but where the search was let see everything.
+    #[test]
+    fn it_is_told_the_other_deck_only_where_it_may_see_everything() {
+        let mut header = dealt().header;
+        for seat in [0, 1] {
+            assert_eq!(super::list_told(&header, seat, false), None);
+            let other = &header.seats[usize::from(seat == 0)].main;
+            assert_eq!(super::list_told(&header, seat, true).as_ref(), Some(other));
+        }
+        header.seats[0].main.clear();
+        assert_eq!(super::list_told(&header, 1, true), None, "a deck of no cards tells nothing");
     }
 }

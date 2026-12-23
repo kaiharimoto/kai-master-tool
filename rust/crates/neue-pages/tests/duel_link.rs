@@ -326,6 +326,28 @@ fn a_seat_is_nobody_elses() {
     assert_eq!(t.duel().game.as_ref().expect("a duel").header.id, format!("n{MOMENT}"));
 }
 
+/// The code comes first on every link, not only on the first: after a guest is gone, whoever finds the door says it too.
+#[test]
+fn each_link_says_the_code_before_anything_else() {
+    let (mut t, _) = seated(duel_wire::OFF);
+    let from = t.entries();
+    let asks = Wire::TakeBack(TakeBack { ask: true, yes: false });
+    // Were it heard, the host's next move would wait for an answer.
+    let waits = Wire::SetWindows(SetWindows { windows: duel_wire::ALWAYS.into() });
+    for unasked in [waits, intent(1, lp(1, -100)), asks] {
+        ends(&mut t);
+        arrives(&mut t);
+        // The host's own move meanwhile is not told to whoever stands at the door.
+        t.duels(|d, app| assert!(d.act(app, &[lp(0, -1)], Some(0))));
+        assert!(said().is_empty());
+        let before = t.log();
+        say(&mut t, &unasked);
+        assert_eq!(words(), rejected("The code is not this table's."));
+        assert_eq!((t.log(), t.duel().net.asked), (before, None));
+    }
+    assert_eq!(t.entries(), from + 3, "only the host's own moves were made");
+}
+
 #[test]
 fn there_is_one_seat_across_the_table_and_one_link_to_it() {
     let (mut t, _) = seated(duel_wire::OFF);
