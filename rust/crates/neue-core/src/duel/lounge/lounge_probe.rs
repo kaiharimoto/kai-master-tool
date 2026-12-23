@@ -47,9 +47,6 @@ pub struct Probe {
 #[must_use]
 pub fn url(address: &str, nonce: &str) -> Option<String> {
     let a = kotlin::trim(address);
-    if a.is_empty() {
-        return None;
-    }
     let (scheme, rest) = a.split_once("://").unwrap_or(("https", a));
     let host = rest.split(['/', '?']).next().filter(|h| !h.is_empty())?;
     Some(format!("{scheme}://{host}{PATH}?n={nonce}"))

@@ -4,7 +4,7 @@
 use neue_core::ai::providers::providers::Os;
 use neue_core::duel::Thrown;
 use neue_core::duel::lounge::ai_spend::AiSpend;
-use neue_core::duel::lounge::lounge_auth::Lockouts;
+use neue_core::duel::lounge::lounge_auth::{CAP, Lockouts, MAX_WAIT_MS};
 use neue_core::duel::lounge::lounge_decks::{self, Kept};
 use neue_core::duel::lounge::lounge_gate::{self, Ip, LoungeSessions, PasscodeGate};
 use neue_core::duel::lounge::lounge_match::{self, MatchScore};
@@ -204,6 +204,8 @@ pub fn lounge_wire(input: &Value) -> Value {
             };
             let mut out: Vec<Value> = list(input, "counts").iter().map(one).collect();
             out.extend([json!(lounge_decks::MAX_DECKS), json!(lounge_decks::MAX_TEXT)]);
+            let exact = |more: usize| format!("900000001\n#{}", "x".repeat(lounge_decks::MAX_TEXT - 11 + more));
+            out.extend([0, 1].map(|more| json!(lounge_decks::read(&exact(more)).is_some())));
             let side = |n: &Value| many(size(n)).replace("#main", "!side");
             let large = |n: &Value| lounge_decks::read(&side(n)).as_ref().and_then(lounge_decks::too_large);
             out.extend(list(input, "sides").iter().map(|n| json!(large(n))));
@@ -235,7 +237,13 @@ fn address(t: &str) -> Value {
 fn passcodes(input: &Value) -> Value {
     let mut gate = match list(input, "set") {
         [] => PasscodeGate::default(),
-        [limit, window, ..] => PasscodeGate::new(Lockouts::default(), size(limit), whole(window)),
+        [limit, window, more @ ..] => {
+            let addresses = match more {
+                [free, first, ..] => Lockouts::new(small(free), whole(first), MAX_WAIT_MS, CAP),
+                _ => Lockouts::default(),
+            };
+            PasscodeGate::new(addresses, size(limit), whole(window))
+        }
         [_] => panic!("half a set"),
     };
     let one = |t: &Value| {
@@ -297,8 +305,8 @@ pub fn lounge_gate(input: &Value) -> Value {
             let mut out = Vec::new();
             for c in list(input, "came") {
                 let came = Came { status: seat_of(&c[0]), body: c[1].as_str(), error: c[2].as_str() };
-                for door in &doors {
-                    let asked = Asked { nonce: "n1", door: door.as_deref(), port: 47_380, address: "duel.example.com" };
+                for (door, nonce) in doors.iter().flat_map(|d| ["n1", "null"].map(|n| (d, n))) {
+                    let asked = Asked { nonce, door: door.as_deref(), port: 47_380, address: "duel.example.com" };
                     let p = lounge_probe::read(&came, &asked);
                     out.push(json!(format!("{} {}", p.verdict.name(), hex_text(&p.words))));
                 }

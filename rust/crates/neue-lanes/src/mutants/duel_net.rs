@@ -141,8 +141,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-replays",
         file: REPLAYS,
-        from: "if boundary(last, unit) { &played[..played.len() - 1] } else { played }",
-        to: "played",
+        from: "played[..played.len() - 1].iter()",
+        to: "played.iter()",
         what: "a step back that stays where it stands",
     },
     Mutant {

@@ -34,21 +34,6 @@ kotlinx_class! {
     }
 }
 
-impl Default for Hello {
-    fn default() -> Self {
-        Self {
-            proto: PROTO,
-            name: String::new(),
-            main: Vec::new(),
-            extra: Vec::new(),
-            deck_name: String::new(),
-            secret: 0,
-            token: None,
-            windows: ACTIVATIONS.to_string(),
-        }
-    }
-}
-
 kotlinx_class! {
     /// `Wire.Intent`: moves the guest wants made, as one group, its cards named by the refs in its view.
     #[derive(Debug, Clone)]

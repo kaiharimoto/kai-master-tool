@@ -48,8 +48,7 @@ pub fn previous(entries: &[DuelEntry], at: usize, unit: ReplayUnit) -> usize {
         return played.iter().rposition(|e| e.group != last.group).map_or(0, |i| i + 1);
     }
     // Back past the boundary just behind, then to the one before it.
-    let behind = if boundary(last, unit) { &played[..played.len() - 1] } else { played };
-    behind.iter().rposition(|e| boundary(e, unit)).map_or(0, |i| i + 1)
+    played[..played.len() - 1].iter().rposition(|e| boundary(e, unit)).map_or(0, |i| i + 1)
 }
 
 /// `Replays.Mark`: a turn, a phase or a note on the timeline.

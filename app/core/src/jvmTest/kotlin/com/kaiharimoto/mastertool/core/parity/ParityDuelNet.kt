@@ -80,7 +80,7 @@ internal object ParityDuelNet {
         val steps: List<Pair<Int?, List<DuelAction>>> = listOf(
             0 to listOf(DuelAction.Draw(0, 4)), 1 to listOf(DuelAction.Draw(1, 4), DuelAction.Chat(1, "ready")), 0 to listOf(DuelAction.Phase(DuelPhase.STANDBY), DuelAction.Phase(DuelPhase.MAIN1)),
             0 to listOf(DuelAction.Move(T.uid(0, 0), gy, how = "send"), DuelAction.Move(T.uid(0, 1), gy, how = "send")), 0 to listOf(DuelAction.Note("a note", 0)), 0 to listOf(DuelAction.Phase(DuelPhase.BATTLE), DuelAction.Phase(DuelPhase.END)), 0 to listOf(DuelAction.EndTurn),
-            1 to listOf(DuelAction.Draw(1)), 1 to listOf(DuelAction.Phase(DuelPhase.MAIN1)), 0 to listOf(DuelAction.Pick(0, hand, among = listOf(T.uid(0, 0), T.uid(0, 1)), n = 1)), 1 to listOf(DuelAction.Token(1, T.zone(1, ZoneKind.MONSTER, 0), CardPosition.FACE_UP_ATK, 0, "Goat", 0, 0, null), DuelAction.Lock(1, "a lock")),
+            1 to listOf(DuelAction.Draw(1)), 1 to listOf(DuelAction.Phase(DuelPhase.MAIN1)), 1 to listOf(DuelAction.Pick(1, Place.Pile(1, PileKind.GY), from = Place.Pile(1, PileKind.HAND), n = 1)), 0 to listOf(DuelAction.Pick(0, hand, among = listOf(T.uid(0, 0), T.uid(0, 1)), n = 1)), 1 to listOf(DuelAction.Token(1, T.zone(1, ZoneKind.MONSTER, 0), CardPosition.FACE_UP_ATK, 0, "Goat", 0, 0, null), DuelAction.Lock(1, "a lock")),
             1 to listOf(DuelAction.EndTurn), 0 to listOf(DuelAction.Shuffle(0)), 0 to listOf(DuelAction.Draw(0, 2)), 0 to listOf(DuelAction.Dice(0)),
         )
         steps.foldIndexed(DuelGame.of(DuelRecord(T.header()))) { k, g, (seat, a) -> g.act(a, seat, at = 10L + k).also { check(it.ok) { "$a ${it.problem}" } }.game }.record()
@@ -118,7 +118,7 @@ internal object ParityDuelNet {
 
     private val asked = listOf(
         "t2 ep", "turn 2 end", "2 bp", "", "ep", "T3", "t3 main", "turn3 main2", "t 4 mp2", "Turn 12 - Standby Phase", "2, dp", "t2 draw", "1 sp", "t1 mp1", "t1 main1", "t1 m1", "2 m2", "t2 battle", "t99999999999", "2147483648 3 ep", "t-1 ep",
-        "tt2 ep", "t2ep", "turnturn 2", "2 end draw", "main 1 2", "+2 ep", "2 T5 BP", "t0", "007 ep", "\u0662 ep", "turn two", "  t2\tbp  ", "tURN\u00a02\u00a0BP", "\u0130 2 ep", "t2.bp", "t 2 b p",
+        "tt2 ep", "t2ep", "turnturn 2", "2 end draw", "main 1 2", "+2 ep", "2 T5 BP", "t0", "007 ep", "\u0662 ep", "turn two", "  t2\tbp  ", "tURN\u00a02\u00a0BP", "\u0130 2 ep", "t2.bp", "t 2 b p", "2 turnmain", "t2 ep bp",
     )
 
     private fun replays(): ParityLane = ParityLane(
@@ -135,6 +135,9 @@ internal object ParityDuelNet {
             for (at in chances.entries.indices.filter { chances.entries[it].action.let { a -> a is DuelAction.Phase || a == DuelAction.EndTurn } }.flatMap { listOf(it, it + 1) }.distinct()) {
                 add(replay("a move struck through at $at", DuelCodec.encode(chances.copy(entries = refused(chances.entries, at).mapIndexed { i, e -> e.copy(i = i) }, cursor = chances.entries.size + 1))))
             }
+            // A draw a Deck run out could not make, until a card goes back to it.
+            val out = listOf(DuelAction.Draw(0, 3), DuelAction.Phase(DuelPhase.MAIN1), DuelAction.Draw(0), DuelAction.EndTurn).mapIndexed { i, a -> com.kaiharimoto.mastertool.core.duel.DuelEntry(i, 0L, 0, i, a) }
+            add(replay("a draw no Deck could make", DuelCodec.encode(DuelRecord(T.header(main = listOf(T.WYRM, T.PLUMS, T.FENS)), out, out.size))))
             for ((label, text) in ParityDuel.oldRecords) add(replay("as $label wrote it", text))
             add(replay("as 1.0.74 kept the duel in play", """{"header":{"id":"d1","seed":7,"seats":[{"name":"North","main":[900000001,900000002,900000003,900000004,900000005,900000006],"extra":[900000009]},{"name":"South"}],"solo":true,"handSize":5},"entries":[{"i":0,"group":0,"action":{"t":"shuffle","seat":0,"salt":11}},{"i":1,"group":0,"action":{"t":"draw","seat":0,"n":5}},{"i":2,"seat":0,"group":1,"action":{"t":"move","uid":1,"to":{"t":"zone","seat":0,"kind":"MONSTER","index":2},"pos":"FACE_UP_ATK","how":"normal"}},{"i":3,"seat":0,"group":2,"action":{"t":"hologram","glow":3}}],"cursor":4,"version":1}"""))
             for ((name, text) in A.logs) add(replay(name, text))
@@ -197,7 +200,7 @@ internal object ParityDuelNet {
                 (1..30).map { PairCode.Table("${r.below(256)}.${r.below(256)}.${r.below(256)}.${r.below(256)}", 1 + r.below(65_535), r.below(65_536)) }
             add(ParityCase("codes made", buildJsonObject { put("op", "paired"); put("tables", JsonArray(tables.map { T.words(listOf(it.host, "${it.port}", "${it.secret}")) })) }, T.words(tables.map { t -> "${PairCode.encode(t)?.let { "$it ${PairCode.decode(it)} ${PairCode.fromQr(PairCode.qr(it))} ${PairCode.qr(it)}" }}" })))
             val codes = tables.take(6).mapNotNull(PairCode::encode)
-            val typed = codes + codes.map { it.lowercase() } + codes.map { it.replace("-", " ") } + codes.map { "NMTDUEL:$it" } + codes.map { " NMTDUEL:NMTDUEL:$it\n" } + listOf("", "-", "OOOO-OOOO-OIL0O", "G000-0000-00000", "G000-0000-2000A", "Z000-0000-2000A", "FZZZ-ZZZZ-ZZZZZ", "0000-0000-0000U", "0000-0000-00000", "0000-0000-0001", "0000-0000-000010", "0000-0000-2000A", "0ooo-iIlL-2000a", "0000 0000 2000\u0660", "nmtduel:${codes[0]}", "\u00df0000000020000", "\u0131000000020000") +
+            val typed = codes + codes.map { it.lowercase() } + codes.map { it.replace("-", " ") } + codes.map { "NMTDUEL:$it" } + codes.map { " NMTDUEL:NMTDUEL:$it\n" } + codes.map { " NMTDUEL:$it\n" } + listOf("", "-", "OOOO-OOOO-OIL0O", "G000-0000-00000", "G000-0000-2000A", "Z000-0000-2000A", "FZZZ-ZZZZ-ZZZZZ", "0000-0000-0000U", "0000-0000-00000", "0000-0000-0001", "0000-0000-000010", "0000-0000-2000AA", "0000-0000-2000", "000-0000-2000A", "0000-0000-2000A", "0ooo-iIlL-2000a", "0000 0000 2000\u0660", "nmtduel:${codes[0]}", "\u00df0000000020000", "\u0131000000020000") +
                 ParityStir.texts("pair-code", codes, listOf("-", "O", "I", "l", "U", "z", " ", "NMTDUEL:"))
             add(ParityCase("codes typed", buildJsonObject { put("op", "typed"); put("codes", T.words(typed)) }, T.words(typed.map { "${PairCode.decode(it)} ${PairCode.fromQr(it)}" })))
         }.distinctBy { it.name },
@@ -232,7 +235,7 @@ internal object ParityDuelNet {
             emptyList(), listOf(DuelAction.Draw(o)), listOf(DuelAction.Shuffle(o, salt = 5L)), listOf(DuelAction.Chat(o, long)), listOf(DuelAction.Chat(o, "a".repeat(500))), listOf(DuelAction.Note(long, o)), listOf(DuelAction.Thinking(o)), listOf(DuelAction.Concede(o)), listOf(DuelAction.Coin(o, true, toss)), listOf(DuelAction.Dice(o, 6)), listOf(DuelAction.Stow(o)),
             listOf(DuelAction.Lp(o, set = 0)), listOf(DuelAction.Lp(seat, set = 0)), listOf(DuelAction.Lp(o, -500)), listOf(DuelAction.Lp(o, 5, set = 0)), listOf(DuelAction.Propose(o, DuelPhase.END)), listOf(DuelAction.Decline(o)), listOf(DuelAction.Negate(o, 1)), listOf(DuelAction.Lock(o, long, long)), listOf(DuelAction.Unlock(1)), listOf(DuelAction.ChainResolve),
             listOf(DuelAction.Phase(DuelPhase.MAIN2)), listOf(DuelAction.EndTurn), listOf(DuelAction.EndTurn, DuelAction.EndTurn), listOf(DuelAction.EndTurn, DuelAction.Phase(DuelPhase.MAIN1)), listOf(DuelAction.Phase(DuelPhase.END), DuelAction.EndTurn), listOf(DuelAction.EndTurn, DuelAction.Lp(o, set = 1)), listOf(DuelAction.Lp(o, set = 1), DuelAction.EndTurn, DuelAction.EndTurn),
-            listOf(DuelAction.Answer(o, true)), listOf(DuelAction.OpeningRoll(o, listOf(6, 6), DiceThrow(listOf(toss.start)))), listOf(DuelAction.OpeningRoll(o, listOf(6, 6), DiceThrow(listOf(toss.start.copy(v = V3(1e9, 0.0, 0.0)))))), listOf(DuelAction.GoFirst(o, true)), listOf(DuelAction.Token(o, T.zone(o, ZoneKind.MONSTER, 4), CardPosition.FACE_UP_ATK, 0, long, 0, 0, null)),
+            listOf(DuelAction.Answer(o, true)), listOf(DuelAction.OpeningRoll(o, listOf(6, 6), DiceThrow(listOf(toss.start)))), listOf(DuelAction.OpeningRoll(o, listOf(6, 6), DiceThrow(listOf(toss.start, toss.start)))), listOf(DuelAction.OpeningRoll(o, listOf(6, 6), DiceThrow(listOf(toss.start.copy(v = V3(1e9, 0.0, 0.0)))))), listOf(DuelAction.GoFirst(o, true)), listOf(DuelAction.Token(o, T.zone(o, ZoneKind.MONSTER, 4), CardPosition.FACE_UP_ATK, 0, long, 0, 0, null)),
             listOf(DuelAction.Ping(o, kind = long)), listOf(DuelAction.Move(u, Place.Pile(seat, PileKind.GY), how = long)), listOf(DuelAction.Counter(u, 1, long)), listOf(DuelAction.ChainAdd(o, null, long)), listOf(DuelAction.Pick(o, Place.Pile(seat, PileKind.GY), how = long)),
             listOf(DuelAction.Reveal(seat, List(held) { u })), listOf(DuelAction.Reveal(seat, List(held + 1) { u })), listOf(DuelAction.Reveal(seat, List(60) { 99_999 })), listOf(DuelAction.Position(99_999, CardPosition.FACE_UP_ATK), DuelAction.Reveal(seat, List(60) { u })), listOf(DuelAction.Unknown(kotlinx.serialization.json.buildJsonObject { put("t", "hologram") })), List(400) { DuelAction.Ping(seat) }, List(401) { DuelAction.Ping(seat) },
         )
@@ -263,10 +266,10 @@ internal object ParityDuelNet {
         "duel-host",
         "DuelHost.resolve, update, guestSeat, knows, tooLarge, clip; DuelMirror.deckRef, deckOf, state, game",
         buildList {
-            val tables = listOf("laid to leak" to A.game(T.leak), "the other seat's turn" to A.game(T.leakTheirs), "a full side" to A.game(T.crowd), "a chain of three" to A.game(T.chain), "one player's" to A.game(T.solo)) + ParityDuelMatch.refereed.filter { "window" in it.first || "an ask" in it.first || "roll" in it.first }
+            val tables = listOf("laid to leak" to A.game(T.leak), "the other seat's turn" to A.game(T.leakTheirs), "a full side" to A.game(T.crowd), "a chain of three" to A.game(T.chain), "one player's" to A.game(T.solo), "a die and a coin thrown" to A.game(T.main, DuelAction.Dice(0, 3, toss), DuelAction.Coin(1, true, toss))) + ParityDuelMatch.refereed.filter { "window" in it.first || "an ask" in it.first || "roll" in it.first }
             for ((name, g) in tables) for (seat in 0..1) {
                 val all = refs(g.state, seat, g.header.seed)
-                val mine = g.state.cards.keys.sorted().first { DuelSight.sees(g.state, it, seat) || it == 1 }
+                val mine = g.state.cards.keys.sorted().firstOrNull { DuelSight.sees(g.state, it, seat) } ?: 1
                 val every = all.flatMap { r -> naming(seat, r, mine).filterIndexed { k, _ -> k in listOf(0, 2, 6, 12) } }
                 val few = some(all, 16).flatMap { r -> naming(seat, r, mine) }
                 add(resolved("a guest's moves: $name, seat $seat", g, seat, (if ("leak" in name || "other" in name) every else emptyList()) + few + plain(seat, g.state.cards.size)))
