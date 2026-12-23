@@ -1,5 +1,8 @@
 //! Present (`neue/present`): a deck profile as slides, drawn, edited and shown. Its logic is `neue_core::present`.
 
+pub mod files;
+pub mod holder;
+pub mod module_data;
 pub mod paint;
 pub mod pictures;
 pub mod type_check;

@@ -34,3 +34,23 @@ files, `deps`, `stale`, `coverage`, lanes `voice` and `duel-speech`. Before the 
 3,510 random cases, `ulp.sh`, both phone libraries linked, the sound crates' types for Windows and an Apple Mac. **Not run**:
 Kotlin's whole `:core:jvmTest`, the pages' picture tests to their end, the APK packed (its verifier is in a GitHub repository
 this session may not read) or walked, anything on a real Windows, Mac or phone.
+
+# R7.7b, Present's page, its slides and the show (the same branch)
+
+The brief: `docs/harness/briefs/r77b.md`. Reviewer A. R7.12 ends at `af069df14`; what follows it here is R7.7b.
+
+**Done**
+1. A slide drawn: `neue-pages/src/present/paint/`, `pictures.rs`, `type_check.rs`. Held to Kotlin's own pictures of a made-up
+   presentation (`fixtures/ui/present/kinds.json`, `SlideKindsPicturesTest`, `NEUE_SLIDES_WRITE=1`) in `tests/slides.rs`: at most
+   two levels a point apart, in every theme.
+2. The holder: `files.rs`, `holder.rs`, `module_data.rs`. Written 400 ms after the last edit on a thread, and before the app
+   closes or leaves a phone's screen.
+
+**To do**: 3 the page and the editor, 4 the show, 5 out of the app, then the pins, the planted mistakes and the report.
+
+**Decided**
+- Compose lays every line of a slide's words over an unseen line 14 units tall in the system's own face. Every slide ever made
+  breaks by it, so it is kept, with `DejaVu Sans`' numbers on every system (`words.rs`, `strut`).
+- A size that is no number makes Skia look for ever in its own cache of paragraphs. `words.rs` lets none through.
+- A slide's code is any words: `qr.rs` writes digits and bytes too, held to `ZXing`'s modules (`fixtures/ui/qr/words.txt`).
+- A presentation's file this version cannot read is never written over: the save says so and is kept. Kotlin writes over it.

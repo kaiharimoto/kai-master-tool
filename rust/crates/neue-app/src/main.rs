@@ -253,6 +253,7 @@ impl App {
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         self.host.keep_settings();
+        neue_pages::present::holder::closing(&mut self.host.app);
         neue_pages::sound::closing(&mut self.host.app);
     }
 

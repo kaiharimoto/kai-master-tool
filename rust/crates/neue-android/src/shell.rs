@@ -243,6 +243,7 @@ pub fn run(app: &AndroidApp) {
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
     }
+    neue_pages::present::holder::closing(&mut shell.host.app);
     neue_pages::sound::closing(&mut shell.host.app);
     say(LIFE, "android_main ends");
 }
@@ -375,6 +376,7 @@ impl Shell {
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
                 self.host.keep_settings();
+                neue_pages::present::holder::closing(&mut self.host.app);
                 say(LIFE, &format!("stopped; deck main {}", self.host.app.builder.deck.main.len()));
             }
             MainEvent::Destroy => {
