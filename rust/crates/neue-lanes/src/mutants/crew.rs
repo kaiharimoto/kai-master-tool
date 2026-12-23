@@ -22,6 +22,7 @@ const LOG: &str = "crates/neue-core/src/ai/crew/crew_log.rs";
 const MEASURES: &str = "crates/neue-core/src/ai/lab/guide_measures.rs";
 const PROFILE: &str = "crates/neue-core/src/ai/crew/run_profile.rs";
 const REVIEW: &str = "crates/neue-core/src/ai/crew/crew_review.rs";
+const REVIEW_TARGETS: &str = "crates/neue-core/src/ai/crew/review_targets.rs";
 const ROLE: &str = "crates/neue-core/src/ai/crew/agent_role.rs";
 const ROUTES: &str = "crates/neue-core/src/ai/crew/routes.rs";
 const RULES: &str = "crates/neue-core/src/ai/crew/crew_rules.rs";
@@ -1367,6 +1368,62 @@ pub const MUTANTS: &[Mutant] = &[
         from: "last_run: now, last_conversation",
         to: "last_run: s.next_at(), last_conversation",
         what: "a missed run caught up once a rhythm",
+    },
+    Mutant {
+        lane: "crew-review",
+        file: REVIEW,
+        from: "if w.kind != BOOK || other.kind != BOOK {",
+        to: "if true {",
+        what: "a chapter's undo held back by a write to another",
+    },
+    Mutant {
+        lane: "crew-review",
+        file: REVIEW,
+        from: "if let Some(c) = changes.iter().find(|c| !stands(c)) {",
+        to: "if let Some(c) = changes.iter().find(|c| of_front(c) && !stands(c)) {",
+        what: "a chapter changed since written over by an undo",
+    },
+    Mutant {
+        lane: "crew-review",
+        file: REVIEW,
+        from: "if moved && held != given {",
+        to: "if false {",
+        what: "chapters moved again since put back over the move",
+    },
+    Mutant {
+        lane: "crew-review",
+        file: REVIEW,
+        from: "out.insert(behind.map_or(0, |i| i + 1), (&c.id, was));",
+        to: "out.push((&c.id, was));",
+        what: "a removed chapter put back at the end",
+    },
+    Mutant {
+        lane: "crew-review",
+        file: REVIEW,
+        from: "if b.iter().chain(&a).any(|(id, _)| id.starts_with(FRONT)) {",
+        to: "if false {",
+        what: "a chapter's id read as a part of the front",
+    },
+    Mutant {
+        lane: "crew-review",
+        file: REVIEW,
+        from: r#"None if begun && key == "title" => {}"#,
+        to: "None if false => {}",
+        what: "a book others wrote in left without its name",
+    },
+    Mutant {
+        lane: "crew-review",
+        file: REVIEW_TARGETS,
+        from: r#"("reader_guide", "deck") if named =>"#,
+        to: r#"("reader_guide", "deck") if false =>"#,
+        what: "a chapter of the guide written past the review",
+    },
+    Mutant {
+        lane: "crew-review",
+        file: REVIEW_TARGETS,
+        from: r#"Some("agent") => vec![AGENT.to_string()],"#,
+        to: r#"Some("agent") => claimed.unwrap_or_default(),"#,
+        what: "Ai's notes on itself written past the review",
     },
     Mutant {
         lane: "crew-review",
