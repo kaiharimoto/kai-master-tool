@@ -317,6 +317,8 @@ fn report(r: &SyncReport) -> Value {
         r.devices,
         r.recoveries,
         r.guide_peers,
+        r.presentation_peers,
+        r.peer_names,
         r.nothing()
     ])
 }

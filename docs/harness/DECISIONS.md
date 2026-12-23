@@ -576,7 +576,60 @@ decisions are at the top of each section, each with its date (UTC).
   array that grows without end, and says where an error is. Its licences are on the list already. `boa_engine`, all Rust,
   was the other candidate and has no bound on memory. What the two engines do differently is to be listed, for kai has
   worlds saved. Windows and the Macs are still to be tried.
+- **Pull request 25 joins the rewrite through its Kotlin** (2026-12-23), as 24 did. It makes a deck profile go through its
+  cards in the saved groups' order. Its commit is taken into the Kotlin reference, and the lead ported its logic the same
+  day with eight decks made to try it. Its three page files go with Present's pages (R7.7b). kai merged it on
+  GitHub the same afternoon, and `main` was then taken into the rewrite's branch.
+- **A fleet of sessions until Monday** (2026-12-23, kai). Up to twenty-three cloud sessions, thirty at the most, until
+  28 December, 18:00 UTC: eight build the rewrite, two review, four hunt bugs, four improve in two pairs, three test
+  usability as strangers and two prepare the public release. kai left it to the lead what to merge and ship and in what
+  order. kai keeps the public launch, accounts, spending, and anything that could delete kai's data. If the week's allowance
+  runs low, the improvement pairs stop first and the hunters next. [FLEET](FLEET.md) is what every session follows.
+- **What the fleet does where kai's order left room** (2026-12-23, the lead).
+  - Improvements and redesigns are built on the Rust code, never in Kotlin, for Kotlin ends with the rewrite.
+  - A hunter lists a fault Kotlin has too and leaves it, so the two stay alike. It mends one that is Rust's alone, with a
+    test, and that goes through review as a slice does.
+  - The second improvement pair waits for the usability sessions' first redesigns, for the redesigns are its part. R6.7b has
+    its place meanwhile, since eight slices wait for it.
+  - A hole someone could use is told to the lead and mended before the public repository describes it.
+  - Strangers for the usability tests are agents told nothing of the app. No other session starts agents.
+- **The last digit of a maths function is each system's own** (2026-12-23). GitHub moved `ubuntu-latest` to 26.04, whose `ln`
+  rounds some last digits otherwise, and eight shares of the wrong ports stopped on `24d8aed90` at one lane that held such a
+  number as text (`field-words`). It is held by value now, at R4's one tolerance. `tools/rewrite/ulp.sh` runs every lane with
+  such digits moved: it found ten older lanes of the kind, which are being mended.
 - **Google's mirror of Maven Central** (2026-12-23, kai): every session may use it, with the same versions and each file's sum
   checked, and no other mirror. `tools/rewrite/maven.sh` does it on a session's machine. The build files, CI and releases do
   not change. The sums are those of the files this machine had from Maven Central: 1,092 of them, and a build of the core
   from an empty cache then asks the network for nothing.
+- **One more patch of the Kotlin app before the switch** (2026-12-23, the lead, on kai's word that what ships and when is the
+  lead's to decide). People use that app today, and the fleet found faults in it that should not wait for the rewrite: some
+  lose work or close the app. Each is mended in Kotlin, its fixture and Rust in one commit, so the two stay alike, and
+  read by a reviewer. It carries nothing else, and no other Kotlin release is planned before the switch.
+- **Every session draws its own reference pictures** (2026-12-23). `tools/rewrite/studio-setup.sh` takes the three parts of the
+  Android SDK that Kotlin's studio needs, each held to its sum, and `tools/rust/page_shots.py` draws a page's list.
+- **Chessy's takeover starts as it does today** (2026-12-23, kai's word, through their other chat, on whether she should ask
+  someone new first: "No, the cinematic is pretty obvious"). No invitation, and its words and pictures stay. The fault beside
+  it is still to be mended, since it changes nothing of the show: a question being typed when it starts is kept (B164).
+- **The corner's title keeps its words, with no dots** (2026-12-23). Two people new to the app took "01 Builder" for a
+  heading and still found Duel in two clicks; with "01 Builder…" a third did it in two as well. `Decks…` in the bar stays in
+  the redesign on `usability/first-deck`. What made all three hesitate is the index: nothing there says where a test hand is.
+- **What CI's other systems said of the batch at `b6a9d70b8`** (2026-12-23). Four tests failed there that pass on every Linux
+  here, and all four were the tests' own: two replays of one moment stood in the order the disk lists them; two tests wrote
+  "Shift D" and "Enter" where a Mac shows its signs; one pressed Stop on a review a fast Mac had already finished. Mended in
+  `64e914838` and `62d478bbd`; the last is held still by the window's waker, not by a longer wait.
+- **kai's word on two things** (2026-12-23, through kai's other chat, with kai's Allow). Android's signing key is changed for a
+  private one by Android's own rotation, in a Kotlin release of its own, after a rehearsal with a throwaway key has worked. kai
+  makes the key on kai's own computer, adds it to GitHub and keeps a copy offline; no session makes, sees or asks for it. And in
+  the Rust version Duel takes Shootout's place in the phone's bottom tabs, with Shootout under More. Neither covers registering
+  with Google, an account or a payment.
+- **A held phone is counted again when the emulator moved it (19:35 UTC).** The tablet's walk of `745f4731a` (run 51413349736)
+  failed on "held still, the face still drew 16 frames": the emulator handed on a movement during the four seconds, which the
+  step saw and noted, and counted all the same. It now counts again after such a movement, twice at the most. The bound, one
+  frame in four seconds, is as it was, and a face that draws by itself still fails.
+- **The first Kotlin patch waits for the Rust checks as well.** Its own runs are green (`51413349744`, `51413349699`), but a
+  release moves `main`, and `main` carries both apps. One Rust test pinned three Kotlin lines the patch had moved; it is mended,
+  and nothing under `app/` changes from the commit those two runs passed.
+- **Sync must not take what a device does not know for deleted** (B198, B199, found by the release session while it ported sync,
+  read again by the lead). Mended in Kotlin for the second patch. The Kotlin release that holds it has to be on every device of
+  kai's before a Rust version syncs with them; that goes into `docs/rust/R8.md` as a condition of the switch.
+- **The duel's hunter becomes the Lounge's builder.** Its last pass over the duel brought nothing new, and R7.10c was waiting.

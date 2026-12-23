@@ -1222,7 +1222,14 @@ object AiTools {
         "Present (06): with no id, the person's presentations; with one, its outline — the style (spotlight, slides, build_up), the theme, the webcam, " +
             "the deck and its groups, and every slide in order with its id, layout, transition, deck step (what it talks about and its note), " +
             "each element's id, type, role, box, words, cards and builds, and the speaker notes. Read it before present_edit.",
-        schema { string("presentation_id", "One presentation; omit for the open one, or the list when none is open") },
+        schema {
+            string("presentation_id", "One presentation. Omit for the open one, or the library.")
+            enum("mode", "Outline, source IDs for a new profile, or a preflight of a saved presentation",
+                listOf("outline", "sources", "check"))
+            string("deck_id", "The saved deck to inspect in sources mode")
+            integer("start", "Outline starting at slide number (one-based)", min = 1)
+            integer("count", "Number of slides. For long talks request 4 to 8 and follow the continuation.", min = 1)
+        },
         ToolGroup.LOOK,
         phase = 3,
     )
@@ -1245,6 +1252,10 @@ object AiTools {
                 any("elements", "add_slide: elements to add")
                 any("deck", "A deck slide's step {title, groups, cards, all, note, note_place}")
                 any("steps", "set_steps: the deck steps in order")
+                boolean("guide_profile", "create: build an editable guide profile with real counts and saved card notes")
+                boolean("card_details", "guide_profile: include one card slide per print per pile, default true")
+                strings("guide_chapters", "guide_profile: append these chapter IDs as a tour, in order")
+                any("profile_plan", "create: a complete neue-profile/1 object checked against its own saved deck. No external images.")
                 any("webcam", "{enabled, preset, size, shape, fill, border}")
                 any("colors", "set_props: theme colors by token (bg, surface, text, muted, accent, accent2, accent3, accent4, line)")
                 any("background", "edit_slide: a color, {kind, color, stops, angle}, or null for the theme's")
@@ -1257,7 +1268,7 @@ object AiTools {
                 string("name", "create, set_props: the name")
                 string("deck_id", "create: the saved deck to profile; omit for the deck on the builder")
                 string("style", "spotlight, slides or build_up")
-                string("theme", "master (Master UI, the default), master-dark, arena, neon, duel or clean")
+                string("theme", "neue (Instrument Sans, default), neue-ink, master, master-dark, arena, neon, duel or clean")
                 string("creator", "The creator's name for the title")
                 string("heading_font", "set_props")
                 string("body_font", "set_props")

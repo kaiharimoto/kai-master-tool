@@ -148,7 +148,9 @@ impl Duels {
         {
             return;
         }
-        let me = self.bottom;
+        // The person's seat: the one Ai does not play, else the bottom.
+        let ai_sat = self.searched_seat(app);
+        let me = ai_sat.map_or(self.bottom, |seat| 1 - seat);
         let seat = |i: i32| usize::try_from(i).ok().and_then(|i| g.header.seats.get(i));
         let (Some(mine), Some(theirs)) = (seat(me), seat(1 - me)) else { return };
         let Some(deck_id) = mine.deck_id.as_deref() else { return };
@@ -166,7 +168,7 @@ impl Duels {
             deck_id: Some(deck_id),
             note: &format!("From the Duel page, turn {}", s.turn),
             deck_print: print.as_deref(),
-            source: Some(prep_model::SOURCE_SELF),
+            source: Some(if ai_sat.is_some() { prep_model::SOURCE_AI } else { prep_model::SOURCE_SELF }),
         };
         let Some(game) = duel_scores::practice(g, me, &with) else { return };
         let opening = duel_results::opening_hand(g, me).ok().filter(|hand| !hand.is_empty());

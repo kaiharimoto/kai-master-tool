@@ -4,6 +4,9 @@
 mod common;
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use common::bench::{self, until};
 use common::table::{MOMENT, Table, zone};
@@ -13,6 +16,7 @@ use neue_core::duel::coach::decisions;
 use neue_core::duel::coach::review::{self, ReviewBook};
 use neue_core::duel::state::ZoneKind;
 use neue_pages::builder::Form;
+use neue_pages::desk::Input;
 use neue_pages::shell::PageId;
 
 fn data(t: &Table) -> PathBuf {
@@ -75,11 +79,27 @@ fn every_decision_is_weighed_marked_and_kept() {
     assert_eq!(wakes, None, "a review that is done asks for no frame");
 }
 
+/// A review begun from here on waits at its first word, no decision weighed yet, until what is given back is true: a fast
+/// computer is else done before anything is pressed.
+fn held(t: &mut Table) -> Arc<AtomicBool> {
+    let go = Arc::new(AtomicBool::new(false));
+    let gate = Arc::clone(&go);
+    t.window.hands.app.waker.bind(move || {
+        while std::thread::current().name() == Some("a review") && !gate.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    });
+    t.window.hands.dispatch(Input::Tick);
+    go
+}
+
 #[test]
 fn a_review_stopped_is_kept_as_far_as_it_went_and_leaving_the_page_stops_it() {
     let mut t = short(7);
+    let go = held(&mut t);
     t.click("duel:replay:review");
     t.click("duel:replay:review-stop");
+    go.store(true, Ordering::SeqCst);
     until(&mut t, "the review's end", |t| !t.duel().reviewing());
     assert!(!on_disk(&t).complete);
     t.click("duel:replay:close");

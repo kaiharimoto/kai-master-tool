@@ -109,6 +109,8 @@ internal object ParityAiText {
         "unclosed fence\n```python\nprint(1)",
         "\ud83c\udccf **\ud83c\udccf** [[\ud83c\udccf Card]] *\ud83c\udccf*",
         "# a\u2028b\n- x\u0085y",
+        "a|b\n--|--\n1|2\n\na|b\n||--|\n1|2\n\na|b\n--||\n1|2\n\na|b\n|--|\n1|2",
+        "a|b\n |  :--:  |\t-- | \n1|2\n\na|b\n|-|-|\n1|2\n\na|b\n|- -|--|\n1|2\n\na|b\n|::--|--|\n1|2\n\na|b\n|\n1|2",
     )
 
     private fun text(): ParityLane {

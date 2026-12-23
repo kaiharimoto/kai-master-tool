@@ -21,6 +21,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.imageio.ImageIO
 
+internal actual fun encodedPictureSize(bytes: ByteArray): Pair<Int, Int>? =
+    runCatching { Image.makeFromEncoded(bytes).use { it.width to it.height } }.getOrNull()
+
 actual fun decodePicture(bytes: ByteArray): ImageBitmap? =
     runCatching { Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
 
@@ -107,3 +110,6 @@ private fun pictureIn(t: Transferable?): PickedFile? {
 }
 
 actual fun pictureFonts(): FontFamily.Resolver = createFontFamilyResolver()
+
+internal actual fun recentSlidePixelBudget(): Long =
+    minOf(48_000_000L, Runtime.getRuntime().maxMemory() / 24)
