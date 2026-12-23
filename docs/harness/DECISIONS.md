@@ -610,3 +610,6 @@ decisions are at the top of each section, each with its date (UTC).
 - **Chessy's takeover starts as it does today** (2026-12-23, kai's word, through their other chat, on whether she should ask
   someone new first: "No, the cinematic is pretty obvious"). No invitation, and its words and pictures stay. The fault beside
   it is still to be mended, since it changes nothing of the show: a question being typed when it starts is kept (B164).
+- **The corner's title keeps its words, with no dots** (2026-12-23). Two people new to the app took "01 Builder" for a
+  heading and still found Duel in two clicks; with "01 Builder…" a third did it in two as well. `Decks…` in the bar stays in
+  the redesign on `usability/first-deck`. What made all three hesitate is the index: nothing there says where a test hand is.
