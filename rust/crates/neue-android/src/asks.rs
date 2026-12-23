@@ -185,10 +185,9 @@ impl Asks {
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
-                // The app's own files, which no file manager here may show: Settings has no such row on Android.
-                Ask::DataFolder => {}
-                // The host's own, done as they were asked.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } => {}
+                // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
+                // Settings has no such row on Android.
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder => {}
             }
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));

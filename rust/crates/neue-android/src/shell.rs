@@ -212,21 +212,7 @@ pub fn run(app: &AndroidApp) {
     host.app.waker.bind(platform::wake);
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
-    // The banlists and where cards were printed, on threads of their own.
-    neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
-    // The field, when somebody asks for it.
-    neue_pages::field::fetched_by(&mut host.app, Arc::new(neue_net::text));
-    if let Some(root) = &root {
-        keep_match(&mut host, root);
-        offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
-    }
-    // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
-    // once the device's own words for itself are, so a copy says whose it is.
-    named(&mut host);
-    updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
-    backups::opened(&mut host.app);
-    start::offer(&mut host.app, false);
-    updates::check(&mut host.app, false);
+    given(&mut host, root.as_ref());
     let mut shell = Shell {
         app: app.clone(),
         host,
@@ -256,6 +242,25 @@ pub fn run(app: &AndroidApp) {
         shell.after_events();
     }
     say(LIFE, "android_main ends");
+}
+
+/// What the app is given to work with, and what it does as it opens (`NeueEffects`).
+fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
+    // The banlists and where cards were printed, on threads of their own.
+    neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
+    // The field, when somebody asks for it.
+    neue_pages::field::fetched_by(&mut host.app, Arc::new(neue_net::text));
+    if let Some(root) = root {
+        keep_match(host, root);
+        offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
+    }
+    // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
+    // once the device's own words for itself are, so a copy says whose it is.
+    named(host);
+    updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    backups::opened(&mut host.app);
+    start::offer(&mut host.app, false);
+    updates::check(&mut host.app, false);
 }
 
 /// The system's text size and the device's name, once Java said them.
