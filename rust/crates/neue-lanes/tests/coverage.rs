@@ -17,6 +17,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     // R7.3c, the duel's table as it stands on the screen.
     ("duel/drop.rs", "drop"),
     ("duel/drop.rs", "DeckPart"),
+    ("duel/replay/past.rs", "past"),
+    ("duel/replay/replays.rs", "replays"),
     ("layout/duel_focus.rs", "duel_focus"),
     ("layout/duel_focus.rs", "Eyes"),
     ("layout/duel_focus.rs", "Shape"),
@@ -1074,6 +1076,7 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("duel/house_rulings.rs", "read", "HouseRulingBook::decode is it, an empty book where there is none"),
     (
         "world/world_stats.rs",
         "wilson_of",

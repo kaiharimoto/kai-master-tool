@@ -26,8 +26,7 @@ fn within(at: i32, size: usize) -> usize {
 /// the move back and putting it in again comes out the same.
 #[must_use]
 pub fn stamp(header: &DuelHeader, played: &[DuelEntry], at: i32, actions: &[DuelAction]) -> Vec<DuelAction> {
-    let mut roll =
-        index_of(played[..within(at, played.len())].iter().filter(|e| DuelRandom::rolls(&e.action)).count());
+    let mut roll = index_of(played[..within(at, played.len())].iter().filter(|e| DuelRandom::rolls(&e.action)).count());
     let mut out = Vec::with_capacity(actions.len());
     for a in actions {
         if DuelRandom::rolls(a) {

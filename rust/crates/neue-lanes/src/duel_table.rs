@@ -1,5 +1,5 @@
-//! The duel's table as it stands on the screen (R7.3c): the lanes `duel-layout`, `duel-frames`, `duel-focus` and
-//! `duel-drop`, in the shapes `ParityDuelTable.kt` wrote Kotlin's answers. A line asked is words with spaces between, and
+//! The duel's table as it stands on the screen (R7.3c): the lanes `duel-layout`, `duel-frames`, `duel-focus`,
+//! `duel-drop` and `duel-past`, in the shapes `ParityDuelTable.kt` wrote Kotlin's answers. A line asked is words with spaces between, and
 //! so is an answer; a float is written as Kotlin writes it.
 
 use std::rc::Rc;
@@ -7,6 +7,9 @@ use std::rc::Rc;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::Zone;
 use neue_core::duel::drop::{self, DeckPart, DropSpot, Held};
+use neue_core::duel::log::{DuelCodec, DuelRecord};
+use neue_core::duel::provenance::Provenance;
+use neue_core::duel::replay::{past, replays};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::text::Eyes as Asker;
 use neue_core::kotlin;
@@ -17,8 +20,8 @@ use neue_core::layout::form_factor::FormFactor;
 use neue_core::layout::slot::Slot;
 use serde_json::{Value, json};
 
-use crate::duel::{field, place_word, text};
-use crate::duel_tables::{actions, at_table, or, packed, pile, screaming, words};
+use crate::duel::{field, place_word, read, text, written};
+use crate::duel_tables::{actions, actions_in, at_table, or, packed, pile, screaming, words};
 use crate::duel_verbs::number;
 
 /// A float as Kotlin's `Float.toString()` writes it.
@@ -479,4 +482,32 @@ pub fn duel_drop(input: &Value) -> Value {
         let uid = number(line);
         Ok(packed(words(ask, "over").iter().map(|asked| or(dropped(s, eyes, uid, asked))).collect()))
     })
+}
+
+// ---- duel-past ------------------------------------------------------------------------------------------------------
+
+/// What is put into the log after `at` entries: stamped, whether it re-deals what came later, and the log from there on.
+fn put_in(r: &DuelRecord, at: i32, by: Option<&Provenance>, asked: &Value) -> Value {
+    let played = &r.entries[..usize::try_from(r.cursor).expect("a cursor")];
+    let seat = field(asked, "seat").as_i64().map(|s| i32::try_from(s).expect("a seat"));
+    let stamped = past::stamp(&r.header, played, at, &actions_in(field(asked, "actions")));
+    let after = replays::insert(r, at, &stamped, seat, 77, by).map(|made| {
+        let from = usize::try_from(at - 1).unwrap_or(0);
+        let rest = made.entries.iter().skip(from).map(written);
+        Value::Array(std::iter::once(json!(made.cursor.to_string())).chain(rest).collect())
+    });
+    json!({
+        "stamped": actions(&stamped),
+        "redeals": or(past::redeals(&r.header, played, at, &stamped, seat).map(|why| json!(why))),
+        "after": or(after),
+    })
+}
+
+/// `duel-past`.
+pub fn duel_past(input: &Value) -> Value {
+    let r = DuelCodec::decode(text(input, "record")).expect("a duel");
+    let by: Option<Provenance> = Some(field(input, "by")).filter(|v| !v.is_null()).map(read);
+    let list = field(input, "put").as_array().expect("moves");
+    let at = field(input, "at").as_array().expect("places");
+    at.iter().map(number).flat_map(|k| list.iter().map(move |a| (k, a))).map(|(k, a)| put_in(&r, k, by.as_ref(), a)).collect()
 }

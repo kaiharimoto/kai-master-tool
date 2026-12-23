@@ -194,6 +194,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
     LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
     LaneRunner { name: "duel-drop", at_least: 12, answer: |i| effects::packed(duel_table::duel_drop(i)) },
+    LaneRunner { name: "duel-past", at_least: 3, answer: |i| effects::packed(duel_table::duel_past(i)) },
     LaneRunner { name: "duel-focus", at_least: 9, answer: |i| effects::packed(duel_table::duel_focus(i)) },
     LaneRunner { name: "duel-frames", at_least: 10, answer: |i| effects::packed(duel_table::duel_frames(i)) },
     LaneRunner { name: "duel-layout", at_least: 7, answer: |i| effects::packed(duel_table::duel_layout(i)) },

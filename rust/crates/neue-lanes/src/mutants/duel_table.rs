@@ -6,6 +6,8 @@ const DROP: &str = "crates/neue-core/src/duel/drop.rs";
 const FOCUS: &str = "crates/neue-core/src/layout/duel_focus.rs";
 const FRAMES: &str = "crates/neue-core/src/layout/duel_frames.rs";
 const LAYOUT: &str = "crates/neue-core/src/layout/duel_layout.rs";
+const PAST: &str = "crates/neue-core/src/duel/replay/past.rs";
+const REPLAYS: &str = "crates/neue-core/src/duel/replay/replays.rs";
 const SLOT: &str = "crates/neue-core/src/layout/slot.rs";
 
 const fn wrong(
@@ -422,5 +424,90 @@ pub const MUTANTS: &[Mutant] = &[
         "to != self.seat && verbs::can_attack(self.s, self.seat, self.uid)",
         "verbs::can_attack(self.s, self.seat, self.uid)",
         "a monster attacking its own player",
+    ),
+    // ---- duel-past
+    wrong(
+        "duel-past",
+        PAST,
+        "index_of(played[..within(at, played.len())].iter().filter(|e| DuelRandom::rolls(&e.action)).count())",
+        "index_of(within(at, played.len()))",
+        "a move put into the past rolled by the log's length, not by the rolls before it",
+    ),
+    wrong(
+        "duel-past",
+        PAST,
+        "            roll = roll.wrapping_add(1);\n",
+        "",
+        "every roll put in at once the same roll",
+    ),
+    wrong(
+        "duel-past",
+        PAST,
+        "PAST_ROLLS.wrapping_add(roll)",
+        "roll",
+        "a move put into the past taking a roll the duel has made",
+    ),
+    wrong(
+        "duel-past",
+        PAST,
+        "if was.is_some() && was != is {",
+        "if was != is {",
+        "a move that is not a deal refused for being one",
+    ),
+    wrong(
+        "duel-past",
+        PAST,
+        "let Ok(mut new) = rules::apply_all(&old, added, seat)? else { return Ok(None) };",
+        "let Ok(mut new) = rules::apply_all(&old, added, seat)? else { return Ok(Some(String::new())) };",
+        "a move that does not fit the table refused for what it would re-deal",
+    ),
+    wrong(
+        "duel-past",
+        PAST,
+        "            for seat in 0..2 {",
+        "            for seat in 0..1 {",
+        "what a random pick took of the other seat's cards never noticed",
+    ),
+    wrong(
+        "duel-past",
+        PAST,
+        "        new = n.unwrap_or(new);\n",
+        "        new = n.unwrap_or_else(|| old.clone());\n",
+        "a move the changed table refuses folded as if it had been made",
+    ),
+    wrong(
+        "duel-past",
+        REPLAYS,
+        "let shift = if splits { 2 } else { 1 };",
+        "let shift = 1;",
+        "a gesture's tail sharing the inserted move's group",
+    ),
+    wrong(
+        "duel-past",
+        REPLAYS,
+        "let splits = last.is_some() && settled.entries.get(k).map(|e| e.group) == last;",
+        "let splits = last.is_some();",
+        "every seam taken for the middle of a gesture",
+    ),
+    wrong(
+        "duel-past",
+        REPLAYS,
+        "DuelIds::next(&settled.end, &settled.entries)",
+        "DuelIds::next(&settled.before, &settled.entries[..k])",
+        "a token put into the past given a number the log uses later",
+    ),
+    wrong(
+        "duel-past",
+        REPLAYS,
+        "Provenance::seal(by, &settled.before, ",
+        "Provenance::seal(by, &settled.end, ",
+        "who put it in sealed on the table as it ended",
+    ),
+    wrong(
+        "duel-past",
+        REPLAYS,
+        "DuelRecord { cursor: index_of(entries.len()), entries, ..r.clone() }",
+        "DuelRecord { entries, ..r.clone() }",
+        "the log left short of its end once a move is put in",
     ),
 ];

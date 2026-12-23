@@ -1,17 +1,25 @@
 package com.kaiharimoto.mastertool.core.parity
 
 import com.kaiharimoto.mastertool.core.board.CardPosition
+import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DeckPart
 import com.kaiharimoto.mastertool.core.duel.DropSpot
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelDrop
+import com.kaiharimoto.mastertool.core.duel.DuelEntry
+import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.DuelRules
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.DuelVerbs
 import com.kaiharimoto.mastertool.core.duel.Outcome
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
+import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
+import com.kaiharimoto.mastertool.core.duel.replay.Past
+import com.kaiharimoto.mastertool.core.duel.replay.Replays
 import com.kaiharimoto.mastertool.core.layout.CardFrame
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.layout.DuelFrames
@@ -37,7 +45,7 @@ import kotlinx.serialization.json.put
  * a float is written as Kotlin writes it.
  */
 internal object ParityDuelTable {
-    fun lanes(): List<ParityLane> = listOf(layout(), frames(), focus(), drop())
+    fun lanes(): List<ParityLane> = listOf(layout(), frames(), focus(), drop(), past())
 
     private val T = ParityTables
 
@@ -95,9 +103,9 @@ internal object ParityDuelTable {
     private fun layout(): ParityLane {
         val desk = listOf(Window(1920f, 1080f), Window(1920f, 1080f, two = false), Window(1600f, 940f, bottom = 1), Window(1280f, 720f), Window(1024f, 640f), Window(2560f, 1440f), Window(3840f, 2100f), Window(3840f, 1000f, rails = false), Window(1920.5f, 1032.25f))
         val short = listOf(560f, 540f, 520f, 500f, 480f, 460f, 440f, 420f, 400f, 380f, 330f, 260f, 90f).flatMap { listOf(Window(1500f, it), Window(1500f, it, two = false, bottom = 1)) }
-        val narrow = listOf(1400f, 1320f, 1250f, 1180f, 1100f, 1010f, 900f, 700f, 540f, 400f, 320f, 120f).flatMap { listOf(Window(it, 800f), Window(it, 700f, two = false)) }
+        val narrow = listOf(1400f, 1320f, 1250f, 1180f, 1100f, 1010f, 919f, 912f, 905f, 900f, 700f, 540f, 400f, 320f, 120f).flatMap { listOf(Window(it, 800f), Window(it, 700f, two = false)) }
         val tablets = listOf(Window(1280f, 800f, form = FormFactor.TABLET), Window(800f, 1280f, form = FormFactor.TABLET), Window(1280f, 740f, two = false, form = FormFactor.TABLET, bottom = 1), Window(1920f, 1200f, form = FormFactor.TABLET))
-        val phones = listOf(Window(411f, 830f, form = FormFactor.PHONE), Window(411f, 830f, two = false, form = FormFactor.PHONE), Window(360f, 640f, form = FormFactor.PHONE), Window(850f, 380f, form = FormFactor.PHONE), Window(850f, 380f, two = false, form = FormFactor.PHONE), Window(914f, 411f, form = FormFactor.PHONE, bottom = 1), Window(915f, 1200f, form = FormFactor.PHONE))
+        val phones = listOf(Window(411f, 830f, form = FormFactor.PHONE), Window(411f, 830f, two = false, form = FormFactor.PHONE), Window(360f, 640f, form = FormFactor.PHONE), Window(850f, 380f, form = FormFactor.PHONE), Window(850f, 380f, two = false, form = FormFactor.PHONE), Window(914f, 411f, form = FormFactor.PHONE, bottom = 1), Window(915f, 1200f, form = FormFactor.PHONE), Window(850f, 320f, form = FormFactor.PHONE), Window(640f, 290f, form = FormFactor.PHONE, bottom = 1))
         val edges = near(1688f).map { Window(it, 1080f) } + near(1416f).map { Window(it, 1080f) } + near(1230.4f).map { Window(1700f, it, two = false) } + near(560f).map { Window(1700f, it) }
         val sizes = listOf(0f, 20f, 34f, 40f, 60f, 95.5f, 100f, 132f, 139.9f, 140.1f, 150f, 260f)
         return ParityLane(
@@ -184,6 +192,11 @@ internal object ParityDuelTable {
     private val low = Window(1500f, 440f)
 
     private fun frames(): ParityLane {
+        // Five materials under a monster lying in Defense Position: three of them peek out, and none lies with it.
+        val stacked = T.bare.plus(
+            "a monster in Defense Position with five under it", DuelAction.Move(uid(0, 0), T.zone(0, ZoneKind.MONSTER, 1), CardPosition.FACE_UP_DEF),
+            *(1..5).map { DuelAction.Move(uid(0, it), Place.Under(uid(0, 0))) }.toTypedArray(),
+        )
         fun at(t: ParityTables.Table, seat: Int, vararg looks: Pair<Window, Look>) = atTable(t.name, t, listOf(framesAsked(t.secret, seat, looks.map { (w, l) -> "${w.words} ${l.words}" })))
         return ParityLane(
             "duel-frames",
@@ -193,6 +206,8 @@ internal object ParityDuelTable {
                 at(T.leak, 1, deskW to Look(viewer = "0"), deskW to Look("1"), deskW to Look("-"), deskW to Look("0", "0/DECK"), deskW to Look("1", "0/BANISHED"), deskW to Look("0", "0/BANISHED"), deskW to Look("0,1", "1/EXTRA")),
                 at(T.crowd, 0, deskW to Look(facing = true), deskW to Look("0", "0/GY", facing = true, riffle = "4"), low to Look(), low to Look("0,1", "0/DECK", row = 1, viewer = "0"), deskW.copy(two = false) to Look(riffle = "9999")),
                 at(T.crowd.with("crowded, on a short window", 3L), 1, low to Look("1", "0/DECK", row = 9), low.copy(h = 300f) to Look("0", "0/DECK", row = -3)),
+                at(T.crowd.with("crowded, a long pile on a small screen", 5L), 0, Window(420f, 300f, form = FormFactor.PHONE) to Look("0", "0/DECK", row = 9), Window(420f, 300f, form = FormFactor.PHONE) to Look("0", "0/DECK", row = 2)),
+                at(stacked, 0, deskW to Look("0"), deskW.copy(bottom = 1) to Look("0,1", facing = true)),
                 at(T.solo, 0, deskW.copy(two = false) to Look("0,1"), deskW.copy(two = false, bottom = 1) to Look("0,1", viewer = "1"), Window(411f, 830f, false, FormFactor.PHONE) to Look("0,1", "0/EXTRA")),
                 at(T.opening, 0, deskW to Look("0,1", viewer = "0"), deskW to Look("0")),
                 at(T.full, 0, deskW to Look("0"), deskW to Look("0", "0/EXTRA")),
@@ -400,7 +415,7 @@ internal object ParityDuelTable {
             DuelAction.Move(uid(1, 5), T.zone(0, ZoneKind.MONSTER, 2), CardPosition.FACE_UP_ATK), DuelAction.Move(uid(1, 6), T.zone(1, ZoneKind.MONSTER, 2), CardPosition.FACE_DOWN_DEF, "set"),
             DuelAction.Move(uid(0, 0), T.zone(0, ZoneKind.MONSTER, 1), CardPosition.FACE_DOWN_DEF, "set"),
         )
-        val tables = listOf(T.hands, T.main, T.battle, stolen, T.crowd, T.leakBattle, T.worked, T.workedBattle, T.solo.plus("one player, in the Battle Phase", DuelAction.Phase(com.kaiharimoto.mastertool.core.board.DuelPhase.BATTLE)), T.bare, T.stranger)
+        val tables = listOf(T.hands, T.main, T.battle, stolen, T.crowd, T.leakBattle, T.worked, T.workedBattle, T.solo.plus("one player, in the Battle Phase", DuelAction.Phase(DuelPhase.BATTLE)), T.bare, T.stranger)
         val part = listOf(-1f, 0f, 33f, 33.4f, 66f, 66.7f, 99f)
         return ParityLane(
             "duel-drop",
@@ -417,6 +432,110 @@ internal object ParityDuelTable {
                 ),
             ) + tables.map { t -> atTable(t.name, t, listOf(dropped(some(t) + if (t === T.hands) listOf(9_999) else emptyList(), lines(t.state)))) } +
                 ParityStir.made("duel-drop", 4) { i, r -> wandering(r, "random table $i").let { t -> listOf(atTable(t.name, t, listOf(dropped(List(4) { t.state.cards.keys.toList()[r.below(t.state.cards.size)] }.distinct(), lines(t.state))))) } },
+        )
+    }
+
+    // ---- duel-past ----------------------------------------------------------------------------------------------------
+
+    private val hand0 = Place.Pile(0, PileKind.HAND)
+
+    /** A duel two people have played for three turns: groups of several moves, draws, a pick, a shuffle, a token and a lock. */
+    private fun gone(solo: Boolean = false): DuelGame {
+        var g = DuelGame.start(T.header(solo = solo, hand = 5), at = 10L)
+        fun go(seat: Int, vararg a: DuelAction, by: Provenance = Provenance(eyes = "all")) {
+            val r = g.act(a.toList(), seat, at = 1_000L + g.cursor, by = by)
+            check(r.problem == null) { "${r.problem}" }
+            g = r.game
+        }
+        val mine = g.state.seats[0].hand
+        go(0, DuelAction.Phase(DuelPhase.MAIN1))
+        go(0, DuelAction.Move(mine[0], T.zone(0, ZoneKind.MONSTER, 2), CardPosition.FACE_UP_ATK, "summon"), DuelAction.Draw(0, 2), DuelAction.Token(0, T.zone(0, ZoneKind.MONSTER, 3)))
+        go(0, DuelAction.Lock(0, "Fixtures only"), by = Provenance(by = Provenance.AI, aiSeat = 0, aiKnows = "self"))
+        go(0, DuelAction.Shuffle(0))
+        go(0, DuelAction.EndTurn)
+        if (solo) return g
+        go(1, DuelAction.Draw(1))
+        go(1, DuelAction.Pick(0, Place.Pile(0, PileKind.GY), hand0), DuelAction.Chat(1, "Yours"))
+        go(1, DuelAction.Pick(1, Place.Pile(1, PileKind.GY), Place.Pile(1, PileKind.HAND)))
+        go(1, DuelAction.EndTurn)
+        go(0, DuelAction.Draw(0))
+        go(0, DuelAction.Pick(0, Place.Pile(0, PileKind.DECK, 0), among = g.state.seats[0].hand.take(3), n = 2))
+        return g
+    }
+
+    /** What is put into a phase gone by, and what of it changes what came after. */
+    private fun put(g: DuelGame): List<Pair<Int?, List<DuelAction>>> {
+        val mine = g.stateAt(4).seats[0].hand
+        val deck = g.stateAt(4).seats[0].deck
+        val theirs = g.stateAt(4).seats[1].deck
+        val held = g.stateAt(4).seats[1].hand
+        return listOf(
+            0 to listOf(DuelAction.Chat(0, "Wait")),
+            0 to listOf(DuelAction.Move(mine.last(), T.zone(0, ZoneKind.SPELL, 1), CardPosition.FACE_DOWN_ATK, "set")),
+            0 to listOf(DuelAction.Draw(0)),
+            0 to listOf(DuelAction.Shuffle(0), DuelAction.Coin(0), DuelAction.Dice(1)),
+            1 to listOf(DuelAction.Move(theirs.firstOrNull() ?: 9_997, Place.Pile(1, PileKind.GY))),
+            0 to listOf(DuelAction.Move(deck.last(), hand0), DuelAction.Token(0, T.zone(0, ZoneKind.MONSTER, 0)), DuelAction.Lock(0, "No more")),
+            0 to listOf(DuelAction.Move(9_999, hand0)),
+            1 to listOf(DuelAction.Move(held.lastOrNull() ?: 9_998, Place.Pile(1, PileKind.BANISHED))),
+            null to listOf(DuelAction.Pick(0, Place.Pile(0, PileKind.BANISHED), hand0), DuelAction.Move(mine[1], Place.Pile(0, PileKind.GY))),
+            0 to emptyList(),
+        )
+    }
+
+    private fun pastCase(name: String, g: DuelGame, at: List<Int>, list: List<Pair<Int?, List<DuelAction>>>, by: Provenance?): ParityCase {
+        val r = DuelRecord(g.header, g.entries, g.cursor)
+        return ParityCase(
+            name,
+            buildJsonObject {
+                put("op", "past"); put("record", DuelCodec.encode(r)); put("at", T.ints(at))
+                put("by", by?.let { DuelCodec.json.encodeToString(Provenance.serializer(), it) })
+                put("put", JsonArray(list.map { (seat, a) -> buildJsonObject { put("seat", seat); put("actions", T.words(a.map { DuelCodec.json.encodeToString(DuelAction.serializer(), it) })) } }))
+            },
+            JsonArray(at.flatMap { k ->
+                list.map { (seat, a) ->
+                    val stamped = Past.stamp(g.header, g.played, k, a)
+                    buildJsonObject {
+                        put("stamped", T.actions(stamped))
+                        put("redeals", T.or { JsonPrimitive(Past.redeals(g.header, g.played, k, stamped, seat)) })
+                        // The log from the seam on: what was put in, and how what follows is numbered.
+                        put("after", T.or {
+                            val made = Replays.insert(r, k, stamped, seat, 77L, by)
+                            JsonArray(listOf(JsonPrimitive("${made.cursor}")) + made.entries.drop(maxOf(0, k - 1)).map { ParityDuel.out(DuelCodec.json.parseToJsonElement(DuelCodec.json.encodeToString(DuelEntry.serializer(), it))) })
+                        })
+                    }
+                }
+            }),
+        )
+    }
+
+    private fun past(): ParityLane {
+        val g = gone()
+        val alone = gone(solo = true)
+        return ParityLane(
+            "duel-past",
+            "Past.stamp, redeals; Replays.insert",
+            listOf(
+                pastCase("a move put in at every place of three turns", g, listOf(-1, 0, 3, 4, 5, 6, 7, 8, 9, g.entries.size - 1, g.entries.size, 99), put(g).take(3), Provenance(eyes = "seat")),
+                pastCase("every move put in between two gestures, and inside one", g, listOf(4, 5, 8), put(g), Provenance(by = Provenance.AI, aiSeat = 1, aiKnows = "full")),
+                pastCase("one player's", alone, listOf(4, 6), put(alone), null),
+            ) + ParityStir.made("duel-past", 5) { i, r ->
+                val from = wandering(r, "random table $i")
+                val u = from.state.cards.keys.toList()
+                val some = List(4) {
+                    val seat = r.below(2)
+                    seat to List(1 + r.below(3)) {
+                        when (r.below(6)) {
+                            0 -> DuelAction.Draw(r.below(2), r.below(3))
+                            1 -> DuelAction.Shuffle(r.below(2), PileKind.entries[r.below(PileKind.entries.size)])
+                            2 -> DuelAction.Pick(r.below(2), Place.Pile(r.below(2), PileKind.entries[r.below(PileKind.entries.size)]), Place.Pile(r.below(2), PileKind.HAND), n = 1 + r.below(2))
+                            3 -> DuelAction.Token(r.below(2), T.zone(r.below(2), ZoneKind.MONSTER, r.below(5)))
+                            else -> DuelAction.Move(u[r.below(u.size)], Place.Pile(r.below(2), PileKind.entries[r.below(PileKind.entries.size)]))
+                        }
+                    }
+                }
+                listOf(pastCase("random moves put in $i", g, List(3) { r.below(g.entries.size + 1) }, some, null))
+            },
         )
     }
 }
