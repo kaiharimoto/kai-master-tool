@@ -366,3 +366,151 @@ fn what_a_card_is_filed_under_is_asked_of_the_pool_and_its_group_is_chosen_besid
     let now = w.hands.app.builder.groups.groups.group_of(card.id).map(str::to_string);
     assert_eq!(named(&w, now.as_deref()), names[2]);
 }
+
+#[test]
+fn a_field_of_the_filters_lets_go_of_the_keys_to_whatever_is_pressed_next() {
+    let mut w = over((Form::Desk, (1920, 2400), 1.0));
+    w.key("f");
+    assert!(w.hands.app.settings().filters_open);
+    let atk = |w: &mut Window| {
+        // Down to where its field is in sight.
+        for by in 0..200_u16 {
+            let shown = w.hands.page.press_at("pool:filter:atk:low").is_some_and(|r| r[3] - r[1] > 20.0);
+            if shown {
+                break;
+            }
+            w.hands.app.scrolls.insert("scroll:pool-filters".into(), f32::from(by) * 20.0);
+            w.settled();
+        }
+        w.click("pool:filter:atk:low");
+        assert!(!w.hands.app.builder.search_focused && w.hands.shell.field(&w.hands.app).is_some());
+    };
+    atk(&mut w);
+    w.typed("1000");
+    let range = |w: &Window| w.hands.app.builder.filter.atk_range.clone().map(|r| *r.start());
+    assert_eq!(range(&w), Some(1000));
+    // A press on the search has the keys from there.
+    w.click_at(w.hands.middle("field:search"), neue_pages::desk::Button::Primary);
+    w.typed("2");
+    assert_eq!((range(&w), w.hands.app.builder.query.as_str()), (Some(1000), "2"));
+    atk(&mut w);
+    w.hands.dispatch(Input::Key("f", true, false, false));
+    w.typed("3");
+    assert_eq!((range(&w), w.hands.app.builder.query.as_str()), (Some(1000), "23"), "Ctrl F as well");
+    w.key("escape");
+    w.key("escape");
+    // With the pool put away F brings it back with its filters in the other state.
+    w.hands.app.builder.prefs.pool_visible = false;
+    w.settled();
+    w.key("f");
+    assert!(w.hands.app.settings().pool_visible);
+}
+
+#[test]
+fn a_list_shown_puts_the_likes_away_and_nothing_like_one_says_so() {
+    let mut w = over(DESK);
+    w.click(lists::NEW);
+    let like = |w: &mut Window| {
+        w.hands.app.builder.selection = Some(Selection::InPool(CardId(900_000_001), 0));
+        w.settled();
+        w.click("inspect:like");
+    };
+    let wait = |w: &mut Window| {
+        for _ in 0..200 {
+            if w.hands.app.builder.likeness.is_some() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            w.settled();
+        }
+        false
+    };
+    like(&mut w);
+    assert!(wait(&mut w) && w.has(lists::LIKE));
+    assert!(w.has(lists::ADD), "the list stays chosen under them");
+    w.click("pool:list:list-1");
+    assert!(w.hands.app.builder.likeness.is_none() && w.hands.app.builder.filter.ranked.is_none());
+    // Asked and at once put away, what comes of it is not shown.
+    like(&mut w);
+    lists::show(&mut w.hands.app, None);
+    for _ in 0..20 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        w.settled();
+    }
+    assert!(w.hands.app.builder.likeness.is_none());
+    // Alone in the pool, a card is like none.
+    let one = w.hands.app.builder.cards.by_id(CardId(900_000_001)).expect("it").clone();
+    w.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(vec![one]));
+    like(&mut w);
+    assert!(wait(&mut w));
+    assert!(w.says("Nothing like it that the rules in force let in"), "{:?}", w.said());
+    assert!(w.says("No matches.") && !w.says("Nothing on it yet."));
+}
+
+#[test]
+fn a_menu_open_is_the_only_one_and_nothing_under_a_dialog_opens_one() {
+    let mut w = over(DESK);
+    w.click(lists::NEW);
+    w.click(lists::NEW);
+    let (first, second) = (w.at("pool:list:list-1"), w.at("pool:list:list-2"));
+    w.right_click("pool:list:list-1");
+    let has = |w: &Window, name: &str| w.menu().last().is_some_and(|row| row.contains(name));
+    assert!(has(&w, "Considering"));
+    w.click_at(second, neue_pages::desk::Button::Secondary);
+    assert!(!has(&w, "List 2"), "the press puts the first away and opens nothing");
+    w.key("escape");
+    w.hands.dispatch(Input::Key("k", true, false, false));
+    w.settled();
+    w.click_at(first, neue_pages::desk::Button::Secondary);
+    assert!(w.menu().is_empty(), "nor under the palette");
+}
+
+#[test]
+fn a_card_over_a_deck_it_cannot_go_in_says_so_and_goes_home() {
+    let mut w = over(DESK);
+    let (from, to) = (w.hands.middle("card:main:13"), w.hands.middle("card:extra:3"));
+    let deck = w.hands.app.builder.deck.clone();
+    w.point(from);
+    w.hands.dispatch(Input::Pressed(from.0, from.1, neue_pages::desk::Button::Primary, false));
+    w.point((from.0 + 60.0, from.1));
+    w.hands.lay_out();
+    assert!(!w.says("Not here"));
+    w.point(to);
+    w.hands.lay_out();
+    assert!(w.says("Not here"));
+    w.hands.dispatch(Input::Released(to.0, to.1, neue_pages::desk::Button::Primary));
+    w.settled();
+    assert_eq!(w.hands.app.builder.deck, deck);
+}
+
+#[test]
+fn the_count_says_how_many_were_found_by_their_text_and_the_words_beside_the_search_what_is_on() {
+    let mut w = over(DESK);
+    let mut pool = w.hands.app.builder.cards.cards().to_vec();
+    pool[20].description = "It speaks of a Lantern and of nothing else.".into();
+    w.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(pool));
+    w.key("slash");
+    w.typed("lantern");
+    w.settled();
+    assert!(w.says("2 \u{b7} 1 by text"), "{:?}", w.said());
+    w.click("pool:text");
+    w.settled();
+    assert!(w.says("1") && !w.mentions("by text"));
+    let caption = |w: &Window, name: &str| {
+        let found = w.hands.page.presses().into_iter().find(|(press, _)| press.name == name).expect("a press");
+        (
+            found.0.caption.clone().unwrap_or_default(),
+            found.0.tip.as_ref().map(|tip| format!("{tip:?}")).unwrap_or_default(),
+        )
+    };
+    assert_eq!(caption(&w, "pool:text").0, "Turn on");
+    assert!(caption(&w, "pool:side").1.contains("Add to the side deck with right-click and Enter"));
+    w.click("pool:side");
+    assert_eq!(caption(&w, "pool:side").0, "Turn off");
+    assert!(caption(&w, "pool:side").1.contains("Adding to the side deck. Shift adds to the main"));
+    assert_eq!(caption(&w, "pool:filters").0, "Every filter, under the search");
+    w.click("pool:filters");
+    assert_eq!(caption(&w, "pool:filters").0, "Fold the filters");
+    w.click("pool:filter:legal");
+    assert!(w.says("Filters 1"));
+}

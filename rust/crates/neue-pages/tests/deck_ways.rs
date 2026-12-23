@@ -268,6 +268,17 @@ fn a_tablet_s_pool_says_its_count_beside_its_switches_and_how_a_finger_adds() {
 }
 
 #[test]
+fn a_click_on_the_search_gives_it_the_keys_and_the_other_button_does_not() {
+    let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    let at = w.hands.middle(builder::SEARCH);
+    w.click_at(at, Button::Secondary);
+    assert!(!w.hands.app.builder.search_focused);
+    w.click_at(at, Button::Primary);
+    w.typed("lantern");
+    assert_eq!(w.hands.app.builder.query, "lantern");
+}
+
+#[test]
 fn hovering_a_control_changes_none_of_its_pixels_and_asks_for_no_frame() {
     let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
     w.hands.app.go(neue_pages::shell::PageId::Settings, None);

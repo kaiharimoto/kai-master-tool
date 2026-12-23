@@ -4,7 +4,9 @@
 mod common;
 
 use common::window::Window;
+use neue_core::model::card::{Attribute, Card, CardCategory, CardId};
 use neue_core::model::deck::DeckSection;
+use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::{lists, studio};
@@ -266,4 +268,157 @@ fn it_searches_away_from_the_frame_and_says_so() {
     until(&mut w, &|w| rows(w) > 0);
     assert_eq!((rows(&w), field(&w)), (1, None), "the last asked, and it has the keys");
     assert!(w.mentions("Made-up Lantern"));
+}
+
+/// The card read, by the end of its passcode, as the row in medium ink and the reading pane's adding tell it.
+fn read(w: &mut Window) -> i32 {
+    let count = |w: &Window| w.hands.app.builder.deck.side.clone();
+    let before = count(w);
+    w.click("studio:add-side");
+    let after = count(w);
+    let added = after
+        .iter()
+        .rev()
+        .find(|id| after.iter().filter(|x| x == id).count() > before.iter().filter(|x| x == id).count());
+    let added = added.expect("a card was read, and there was room").0;
+    w.hands.app.builder.deck.side = before;
+    w.settled();
+    added - 900_000_000
+}
+
+const RESULTS_BOX: &str = "scroll:dialog:studio:results";
+
+#[test]
+fn a_new_search_starts_at_the_top_and_reads_its_first_where_the_one_read_has_gone() {
+    let mut w = over(DESK);
+    w.hands.app.builder.deck.side.clear();
+    w.key("slash");
+    assert!(w.hands.app.builder.search_focused);
+    w.click("pool:advanced");
+    assert!(!w.hands.app.builder.search_focused, "the pool's search lets go of the keys");
+    w.click("studio:row:5");
+    let fifth = read(&mut w);
+    let first = w.hands.app.builder.results().0.first().map(|card| card.id.0 - 900_000_000).expect("a card");
+    assert_ne!(fifth, first);
+    // A facet that leaves it among the results leaves it read; the results are scrolled back to their first.
+    let scroll = |w: &mut Window| {
+        w.hands.app.scrolls.insert(RESULTS_BOX.into(), 300.0);
+        w.settled();
+        assert!(w.hands.app.scrolls.contains_key(RESULTS_BOX));
+    };
+    scroll(&mut w);
+    let of = w.hands.app.builder.cards.by_id(CardId(900_000_000 + fifth)).expect("it").category();
+    let of = usize::from(of == CardCategory::Spell) + 2 * usize::from(of == CardCategory::Trap);
+    w.click(&format!("studio:filter:card:{of}"));
+    assert!(!w.hands.app.scrolls.contains_key(RESULTS_BOX), "a new answer starts at the top");
+    assert_eq!(read(&mut w), fifth);
+    // The arrows are the results' only after a result is pressed: a facet's press leaves them the panel's.
+    w.key("down");
+    assert_eq!(read(&mut w), fifth);
+    w.click(&format!("studio:filter:card:{of}"));
+    w.click(&format!("studio:filter:card:{}", (of + 1) % 3));
+    let now = read(&mut w);
+    assert_ne!(now, fifth, "gone from the results, their first is read");
+    w.click("studio:row:0");
+    assert_eq!(read(&mut w), now);
+    // Enter in the search reads the first even where the last read is still among them.
+    w.click("studio:row:3");
+    assert_ne!(read(&mut w), now);
+    scroll(&mut w);
+    w.click(studio::QUERY);
+    w.key("enter");
+    assert_eq!(read(&mut w), now);
+    assert!(!w.hands.app.scrolls.contains_key(RESULTS_BOX));
+    // Closed and opened, it starts at the top too.
+    scroll(&mut w);
+    w.click("studio:done");
+    w.click("pool:advanced");
+    assert!(!w.hands.app.scrolls.contains_key(RESULTS_BOX));
+}
+
+#[test]
+fn a_range_typed_narrows_the_results_and_the_search_is_kept_with_it() {
+    let mut w = open((Form::Desk, (1920, 2400), 1.0));
+    let every = w.said().iter().filter(|s| s.as_str() == "60").count();
+    assert!(every > 0, "all sixty: {:?}", w.said());
+    w.click("studio:filter:atk:low");
+    w.typed("2000");
+    w.settled();
+    let few = rows(&w);
+    assert!(few > 0 && w.says("Clear 1 filter"), "{few}");
+    w.click("studio:done");
+    w.click("pool:advanced");
+    assert_eq!(rows(&w), few, "its filter is remembered with its words");
+    assert_eq!(w.hands.app.builder.filter.active_facet_count(), 0, "and is not the pool's");
+}
+
+#[test]
+fn a_list_s_choice_of_its_own_cards_is_remembered_and_a_search_there_finds_none_as_anywhere() {
+    let mut w = over(DESK);
+    w.click(lists::NEW);
+    w.click(lists::ADD);
+    w.click("studio:row:3");
+    w.click("studio:list");
+    w.click("studio:only:1");
+    w.click("studio:done");
+    w.click(lists::ADD);
+    assert_eq!(rows(&w), 1, "still those on the list alone");
+    w.click(studio::QUERY);
+    w.hands.dispatch(Input::Query("definitely absent"));
+    w.key("enter");
+    assert!(w.says("No matches.") && !w.says("Nothing on it yet."), "the list is not bare");
+}
+
+#[test]
+fn a_narrow_window_goes_back_to_the_results_once_they_are_narrowed_by_the_card_read() {
+    let mut w = open(PHONE);
+    w.tap("studio:row:0");
+    assert!(w.has("studio:add") && !w.has(studio::QUERY));
+    w.tap("studio:by:race");
+    assert!(w.has(studio::QUERY) && w.says("Filters (1)"), "{:?}", w.said());
+}
+
+#[test]
+fn past_a_thousand_it_says_how_many_of_how_many() {
+    let mut w = over(DESK);
+    let one = w.hands.app.builder.cards.cards()[0].clone();
+    let made = |n: i32| Card { id: CardId(900_100_000 + n), name: format!("Made-up {n}"), ..one.clone() };
+    w.hands.app.builder.renew_pool(CardIndex::build((0..1_200).map(made).collect()));
+    w.settled();
+    w.hands.dispatch(Input::Key("f", true, true, false));
+    w.settled();
+    assert!(w.says("1000 of 1,200"), "{:?}", &w.said()[w.said().len() - 40..]);
+}
+
+#[test]
+fn a_card_read_says_what_it_is_filed_under_and_what_it_does() {
+    let mut w = over((Form::Desk, (1920, 2400), 1.0));
+    let mut pool = w.hands.app.builder.cards.cards().to_vec();
+    let spell = pool.iter().position(|card| card.category() == CardCategory::Spell).expect("a Spell");
+    pool[spell].name = "Aaa Made-up".into();
+    pool[spell].description = "  ".into();
+    let monster = pool.iter().position(|card| card.category() == CardCategory::Monster).expect("a monster");
+    pool[monster].name = "Aab Made-up".into();
+    pool[monster].attribute = Attribute::Unknown;
+    pool[monster].description = "Draw 1 card, then destroy 1 card on the field.".into();
+    w.hands.app.builder.renew_pool(CardIndex::build(pool));
+    w.hands.dispatch(Input::Key("f", true, true, false));
+    w.typed("aaa made");
+    w.key("enter");
+    w.settled();
+    assert!(w.says("No card text.") && w.has("studio:by:race") && !w.has("studio:by:attribute"));
+    assert!(!w.says("What it does"));
+    w.click("studio:by:race");
+    assert!(w.says("Clear 1 filter"), "a Spell is filed by its property: {:?}", w.said());
+    w.click("studio:filter:clear");
+    w.click(studio::QUERY);
+    w.hands.dispatch(Input::Query("aab made"));
+    w.key("enter");
+    w.settled();
+    assert!(!w.has("studio:by:attribute"), "one it does not know is not asked");
+    assert!(w.says("What it does") && w.has("studio:by:kind:0"));
+    // Pressed twice it is asked once.
+    w.click("studio:by:race");
+    w.click("studio:by:race");
+    assert!(w.says("Clear 1 filter"));
 }

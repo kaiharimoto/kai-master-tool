@@ -311,6 +311,103 @@ mod tests {
     }
 
     #[test]
+    fn a_press_let_go_settles_on_compose_s_curve_over_an_eighth_of_a_second() {
+        for (x, y) in
+            [(0.0, 0.0), (0.1, 0.0259), (0.25, 0.2366), (0.5, 0.7756), (0.75, 0.9594), (0.9, 0.9944), (1.0, 1.0)]
+        {
+            assert!((fast_out_slow_in(x) - y).abs() < 5e-4, "{x}: {} for {y}", fast_out_slow_in(x));
+        }
+        let (mut motion, lean) = (Motion::default(), Lean::default());
+        let press = |name: &str| Some((name.to_string(), 400));
+        let risen = |motion: &mut Motion, time: i64| {
+            motion.step(&lean, time);
+            lean.pressed("card").lift / (HOVER_LIFT * PRESS_LIFT)
+        };
+        motion.follow(&lean, (None, None, press("card")), false, 0);
+        for (time, up) in [(100, 0.25), (200, 0.5)] {
+            assert!((risen(&mut motion, time) - up).abs() < 1e-5, "its rise is as long as its hold: {time}");
+        }
+        motion.follow(&lean, (None, None, None), false, 200);
+        assert!((risen(&mut motion, 260) - 0.5 * (1.0 - 0.7756)).abs() < 5e-4, "half way down the curve");
+        // Pressed again on its way down it goes up from there; another card's press is its own.
+        motion.follow(&lean, (None, None, press("card")), false, 260);
+        let from = 0.5 * (1.0 - 0.7756);
+        assert!((risen(&mut motion, 460) - (from + (1.0 - from) * 0.5)).abs() < 5e-4);
+        motion.follow(&lean, (None, None, press("other")), false, 460);
+        risen(&mut motion, 560);
+        assert!((lean.pressed("other").lift / (HOVER_LIFT * PRESS_LIFT) - 0.25).abs() < 1e-5);
+        motion.follow(&lean, (None, None, None), false, 560);
+        assert_eq!(risen(&mut motion, 700), 0.0);
+    }
+
+    #[test]
+    fn a_card_at_rest_is_not_turned_and_one_risen_is_drawn_larger_from_its_middle() {
+        assert!(layer(&LeanPose::REST, CARD, 0.0).is_none());
+        let grown = |raise: f32| {
+            let drawn = layer(&LeanPose { lift: 0.1, ..LeanPose::REST }, CARD, raise).expect("a turn");
+            let (a, b) = (drawn.map_xy(100.0, 173.0), drawn.map_xy(200.0, 173.0));
+            assert!((a.x + b.x - 300.0).abs() < 1e-2, "about its middle");
+            (b.x - a.x) / 100.0
+        };
+        assert!((grown(0.0) - 1.1).abs() < 1e-4);
+        assert!((grown(0.25) - 1.35 / 1.25).abs() < 1e-4, "one raised already is drawn that much larger, not twice");
+        let moved = layer(&LeanPose { dx: 0.5, dy: 0.1, ..LeanPose::REST }, CARD, 0.0).expect("a turn");
+        let at = moved.map_xy(150.0, 173.0);
+        assert!((at.x - 200.0).abs() < 1e-2 && (at.y - 183.0).abs() < 1e-2, "{at:?}");
+    }
+
+    #[test]
+    fn a_card_carried_down_trails_up_the_page_and_everything_stops_at_once_when_the_page_is_left() {
+        let (mut motion, lean, mut time) = (Motion::default(), Lean::default(), 0);
+        motion.follow(&lean, (None, Some((150.0, 173.0)), None), false, time);
+        run(&mut motion, &lean, &mut time);
+        assert!(lean.lag.get().2 > 0.99, "it comes up though it is held still");
+        motion.follow(&lean, (None, Some((150.0, 273.0)), None), false, time);
+        assert!(motion.moves(time));
+        time += 16;
+        motion.step(&lean, time);
+        let (x, y, _) = lean.lag.get();
+        assert!(x == 0.0 && y > 50.0, "{x} {y}");
+        // Put down and another picked up: it comes up from the page again.
+        motion.follow(&lean, (None, None, None), false, time);
+        motion.follow(&lean, (None, Some((150.0, 173.0)), None), false, time);
+        time += 16;
+        motion.step(&lean, time);
+        assert!(lean.lag.get().2 < 0.5);
+        motion.follow(&lean, (Some((190.0, 173.0)), None, Some(("card".into(), 400))), false, time);
+        run(&mut motion, &lean, &mut time);
+        motion.follow(&lean, (Some((190.0, 173.0)), Some((190.0, 173.0)), None), false, time);
+        time += 16;
+        motion.step(&lean, time);
+        lean.lie_flat();
+        assert_eq!(
+            (lean.over(CARD), lean.pressed("card"), lean.lag.get()),
+            (LeanPose::REST, LeanPose::REST, (0.0, 0.0, 0.0))
+        );
+        assert!(!lean.held.get() && lean.point().is_none());
+    }
+
+    #[test]
+    fn the_card_the_bump_is_over_is_the_one_its_point_is_in() {
+        let lean = Rc::new(Lean::default());
+        let over = under_the_bump(&lean);
+        let cells = [CARD, Rect { x: 200, ..CARD }, Rect { x: 200, ..CARD }];
+        for ((x, y), at) in [
+            ((100.0, 100.0), Some(0)),
+            ((199.9, 245.9), Some(0)),
+            ((200.0, 100.0), Some(1)),
+            ((150.0, 246.0), None),
+            ((150.0, 99.9), None),
+            ((99.9, 150.0), None),
+        ] {
+            lean.bump.set((x, y, 0.5));
+            assert_eq!(over(&cells), at, "{x} {y}");
+        }
+        lean.bump.set((150.0, 150.0, 0.01));
+        assert_eq!(over(&cells), None, "hardly there, nothing stands over its neighbours");
+    }
+
+    #[test]
     fn where_no_motion_is_asked_for_nothing_moves() {
         let (mut motion, lean, time) = (Motion::default(), Lean::default(), 0);
         motion.follow(&lean, (Some((190.0, 173.0)), None, Some(("card".into(), 400))), true, time);

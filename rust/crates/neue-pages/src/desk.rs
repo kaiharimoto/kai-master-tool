@@ -26,7 +26,7 @@ use neue_core::model::deck::DeckSection;
 use neue_kit::layout::Placed;
 
 use crate::builder::{
-    Arrangement, BuilderState, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, Selection, TARGET, WHEEL, section_word,
+    Arrangement, BuilderState, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, SEARCH, Selection, TARGET, WHEEL, section_word,
 };
 use crate::carry::{Carry, Targets};
 use crate::cursor::{self, Caption};
@@ -471,6 +471,16 @@ impl Desk {
         time: i64,
     ) -> Outcome {
         self.pointer = Some(at);
+        let search = view
+            .page
+            .targets(SEARCH)
+            .into_iter()
+            .any(|(_, r)| at.0 >= r[0] && at.0 < r[2] && at.1 >= r[1] && at.1 < r[3]);
+        if search && button == Button::Primary {
+            // The field takes the keys, as any does that is pressed.
+            state.search_focused = true;
+            return Outcome { redraw: true, handled: true, ..Outcome::default() };
+        }
         let Some((target, rect)) = under_with_box(view, at) else { return Outcome::default() };
         let Some(card) = target.card(state) else { return Outcome::default() };
         let size = ((rect[2] - rect[0]).round() as i32, (rect[3] - rect[1]).round() as i32);

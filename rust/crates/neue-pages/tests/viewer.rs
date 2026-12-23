@@ -4,6 +4,7 @@
 mod common;
 
 use common::window::Window;
+use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::model::deck::DeckSection;
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
@@ -269,4 +270,96 @@ fn the_side_columns_card_is_scrolled_to_what_the_window_has_no_room_for() {
     let sight = |w: &Window| w.hands.page.press_at("inspect:like").is_some_and(|r| r[3] > r[1]);
     assert!(!sight(&w), "under the fold");
     down_the_column(&mut w, sight);
+}
+
+fn undone(w: &mut Window) {
+    w.hands.dispatch(Input::Key("z", true, false, false));
+    w.settled();
+}
+
+#[test]
+fn a_question_s_condition_is_written_a_group_at_a_time_and_cancel_keeps_nothing() {
+    let mut w = over(DESK);
+    w.click("deck:groups");
+    w.click(questions::NEW);
+    w.click("goal:name");
+    w.typed("  Opens  ");
+    w.click("goal:add:0");
+    w.click("goal:condition");
+    w.typed("  ");
+    w.click("goal:add:1");
+    let names: Vec<String> = w.hands.app.builder.groups.groups.ordered().into_iter().map(|g| g.name.clone()).collect();
+    w.click("goal:save");
+    let goal = w.hands.app.builder.groups.goals[0].clone();
+    assert_eq!(goal.name, "Opens");
+    assert_eq!(goal.condition, format!("\"{}\">=1 & \"{}\">=1", names[0], names[1]));
+    let id = format!("question:{}", goal.id);
+    // The cards in no group are the last that can be asked of.
+    w.click(&id);
+    assert!(w.has(&format!("goal:ask:{}:4", names.len())) && !w.has(&format!("goal:ask:{}:0", names.len() + 1)));
+    w.click(&format!("goal:ask:{}:1", names.len()));
+    w.click("goal:cancel");
+    assert!(w.hands.app.top_dialog().is_none());
+    assert_eq!(w.hands.app.builder.groups.goals, [goal.clone()], "cancelled, it is as it was");
+    w.click(&id);
+    w.click(&format!("goal:ask:{}:1", names.len()));
+    w.click("goal:save");
+    assert_eq!(w.hands.app.builder.groups.goals.len(), 1, "saved in its own place");
+    assert_eq!(w.hands.app.builder.groups.goals[0].asks.len(), 1);
+    undone(&mut w);
+    assert_eq!(w.hands.app.builder.groups.goals, [goal]);
+}
+
+#[test]
+fn the_deck_s_row_says_the_first_question_that_reads_and_an_unread_one_is_a_dash() {
+    let mut w = over(DESK);
+    w.click("deck:groups");
+    let ask = |w: &mut Window, id: &str, name: &str, condition: &str| {
+        let goal = HandGoal { name: name.into(), condition: condition.into(), ..HandGoal::blank(id) };
+        w.hands.app.builder.ask(&goal);
+        w.settled();
+    };
+    ask(&mut w, "q1", "Broken", "\"Nobody\">=1");
+    assert!(w.says("\u{2013}") && !w.said().iter().any(|s| s.starts_with("Broken ")), "{:?}", w.said());
+    // Forty cards with three of one: 33.8 % in five, 39.4 % in six.
+    let main = &mut w.hands.app.builder.deck.main;
+    let one = main[0];
+    main.retain(|id| *id != one);
+    main.truncate(37);
+    let filler = main[0];
+    main.resize(37, filler);
+    main.extend([one; 3]);
+    let name = w.hands.app.builder.cards.by_id(one).expect("the card").name.clone();
+    ask(&mut w, "q2", " ", &format!("\"{name}\">=1"));
+    assert!(w.said().iter().any(|s| s.starts_with("Question 34 \u{b7} 39")), "{:?}", w.said());
+    // An Extra Deck card is in no opening hand.
+    let extra = w.hands.app.builder.deck.extra[0];
+    let beside = |w: &mut Window, id, at| {
+        w.hands.app.builder.groups_on = false;
+        w.hands.app.builder.selection = Some(Selection::InDeck(id, at, 0));
+        w.hands.size.1 = 2400;
+        w.settled();
+        w.mentions("in a Main Deck of 40")
+    };
+    assert!(!beside(&mut w, extra, DeckSection::Extra));
+    assert!(beside(&mut w, one, DeckSection::Main), "{:?}", w.said());
+}
+
+#[test]
+fn a_group_gone_takes_what_a_question_asks_of_it_and_undo_brings_both_back() {
+    let mut w = over(DESK);
+    w.click("deck:groups");
+    let first = w.hands.app.builder.groups.groups.ordered()[0].id.clone();
+    let goal = HandGoal::blank("q").with(&first, Asks::AtLeast1);
+    w.hands.app.builder.ask(&goal);
+    let id = w.hands.app.builder.deck.main[0];
+    let steps = w.hands.app.builder.history.undo.len();
+    let of = w.hands.app.builder.groups.groups.group_of(id).map(str::to_string);
+    w.hands.app.builder.assign_card_to_group(id, of.as_deref());
+    assert_eq!(w.hands.app.builder.history.undo.len(), steps, "a card in its own group already is no step");
+    w.hands.app.builder.assign_card_to_group(id, None);
+    assert_eq!(w.hands.app.builder.history.undo.len(), steps + 1);
+    assert_eq!(w.hands.app.builder.groups.goals, [goal]);
+    undone(&mut w);
+    assert_eq!(w.hands.app.builder.groups.groups.group_of(id).map(str::to_string), of);
 }
