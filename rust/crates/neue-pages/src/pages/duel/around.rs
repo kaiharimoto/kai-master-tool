@@ -59,12 +59,15 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     let (kit, l) = (v.kit, v.layout());
     let viewer = if let [one] = v.scene.viewers.as_slice() { Some(*one) } else { None };
     let boxed = |b: &Slot| ((kit.px(b.left), kit.px(b.top)), (kit.px(b.width), kit.px(b.height)));
+    // How much of what ends `foot` pixels down the soft keyboard stands over.
+    let covered = |foot: i32| v.app.ime - (height - foot);
     let mut out = Vec::new();
     if let Some((at, (w, h))) = l.inspector.as_ref().map(boxed) {
-        out.push((at, if l.log_in_inspector { tabbed(v, viewer, (w, h), log_tab) } else { card(v, w, h) }));
+        let covered = covered(at.1 + h);
+        out.push((at, if l.log_in_inspector { tabbed(v, viewer, (w, h), (log_tab, covered)) } else { card(v, w, h) }));
     }
     if let Some((at, size)) = l.log.as_ref().map(boxed) {
-        out.push((at, log::rail(v, viewer, size)));
+        out.push((at, log::rail(v, viewer, size, covered(at.1 + size.1))));
     }
     if let Some(drawer) = v.duels.drawer.filter(|_| l.drawers) {
         out.push(((0, 0), drawn_out(v, viewer, (width, height), drawer)));
@@ -91,8 +94,8 @@ fn card(v: &View<'_>, width: i32, height: i32) -> Node {
     rails::inspector(v, width, Some(height)).outside(vec![Modifier::Width(width), Modifier::Height(height)])
 }
 
-/// The one rail there is room for: the card read, or the log.
-fn tabbed(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), log_tab: bool) -> Node {
+/// The one rail there is room for: the card read, or the log with the soft keyboard over `covered` pixels of its foot.
+fn tabbed(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), (log_tab, covered): (bool, i32)) -> Node {
     let kit = v.kit;
     let tabs = ["Card", "Log"].into_iter().enumerate().map(|(i, words)| {
         let on = (i == 1) == log_tab;
@@ -103,7 +106,7 @@ fn tabbed(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), log_ta
     let row = Node::row(0, Bias::CENTER, tabs.collect()).outside(vec![Modifier::Padding(start, top, 0, 0)]);
     let used = neue_kit::layout::measure(&row, neue_kit::layout::Constraints::up_to(INFINITY, INFINITY)).bounds.height;
     let rest = (height - used).max(0);
-    let shown = if log_tab { log::rail(v, viewer, (width, rest)) } else { card(v, width, rest) };
+    let shown = if log_tab { log::rail(v, viewer, (width, rest), covered) } else { card(v, width, rest) };
     Node::column(0, Bias::START, vec![row, shown]).outside(vec![Modifier::Width(width), Modifier::Height(height)])
 }
 
@@ -127,7 +130,12 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
     ]);
     let inside = match drawer {
         Drawer::Card => rails::inspector(v, wide, None),
-        Drawer::Log => log::rail(v, viewer, (wide, kit.px(LOG_DRAWER))),
+        Drawer::Log => {
+            let head =
+                neue_kit::layout::measure(&header, neue_kit::layout::Constraints::up_to(wide, height)).bounds.height;
+            let log = kit.px(LOG_DRAWER);
+            log::rail(v, viewer, (wide, log), v.app.ime - (height - head - log))
+        }
     };
     let sheet = Node::column(0, Bias::START, vec![header, inside]).outside(vec![
         Modifier::Press(Press::hold()),

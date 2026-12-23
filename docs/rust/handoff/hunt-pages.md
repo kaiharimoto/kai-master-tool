@@ -1,11 +1,15 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B318.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B320.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
-- **Next, by the lead's word**: review `hunt/platform`; B309 with R7.11's builder; B315; the menus of choices as wide as the
-  window (`NuKit.kt:324`) looked at in Rust.
-- **Listed and open**: B301, B302, B310 to B314 and B317 in both apps; B305, B306, B309 and B315 in Rust alone, pieces of the builder and
+- **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
+  field on a phone, over the keyboard and ended by its Enter. A tap on the paper does not let a field go here, as it does there.
+- **Reviewed**: `hunt/platform` passes at `81439ff54`; `hunt/pages` passed its hunter's reading at `778846094`.
+- **Next**: B309 (the shared part of every field: from `usability/first-deck`'s Ctrl A and paste, with R7.11's builder told), B315. The
+  menus of choices are the second improvement pair's; in Rust a menu is never wider than 320 dp, so only Kotlin's opens so wide.
+- **Two worktrees must not share a `target` folder**: cargo gives their crates one name, and one is linked with the other's.
+- **Listed and open**: B301, B302, B310 to B313 and B317 in both apps; B305, B306, B309 and B315 in Rust alone, pieces of the builder and
   of text fields that no slice's brief names. The lead has been told of B300, B305, B306 and B314.
 - **Looked at**: about 4,100 random runs of 80 to 150 steps over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
   window sizes, with odd deck names. Nothing stopped the app. In the last 2,400 of them, after every step, the open deck, the webs and their decks were

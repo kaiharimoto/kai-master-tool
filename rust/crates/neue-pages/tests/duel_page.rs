@@ -569,3 +569,35 @@ fn a_cards_glide_ends_where_the_layout_has_it() {
     let (narrowest, widest) = ratios.iter().fold((f32::MAX, 0.0_f32), |(a, b), r| (a.min(*r), b.max(*r)));
     assert!(widest - narrowest < 0.03, "never squashed on the way: {narrowest} to {widest}");
 }
+
+/// The box the log is typed into rises over a soft keyboard (`DuelLog.kt`, `imePadding`), wherever the log stands, and the
+/// table under it keeps its size.
+#[test]
+fn the_box_under_the_log_stands_over_a_soft_keyboard() {
+    let forms = [
+        (Form::Phone { tall: true }, (1080, 2400), 2.625, 950),
+        (Form::Phone { tall: false }, (2400, 1080), 2.625, 560),
+        (Form::Tablet, (2560, 1600), 2.0, 700),
+    ];
+    for (form, size, density, keyboard) in forms {
+        let mut t = Table::new(form, size, density);
+        t.duels(|d, _| d.drawer = Some(Drawer::Log));
+        t.window.settled();
+        t.window.tap("duel:say");
+        assert!(t.window.hands.shell.field(&t.window.hands.app).is_some(), "{form:?}");
+        t.window.settled();
+        let cards = t.window.hands.page.targets("duel:card:");
+        t.window.hands.app.ime = keyboard;
+        t.window.settled();
+        let [_, top, _, foot] = t.window.hands.page.whole("duel:say").expect("the box");
+        assert!(top > 0.0 && foot <= (size.1 - keyboard) as f32, "{form:?}: {top} to {foot}");
+        let now = t.window.hands.page.targets("duel:card:");
+        let moved: Vec<_> = cards.iter().zip(&now).filter(|(was, is)| was != is).collect();
+        assert!(moved.is_empty() && cards.len() == now.len(), "{form:?}: the table stays: {moved:?}");
+        t.window.typed("Good luck");
+        t.window.key("enter");
+        t.window.hands.app.ime = 0;
+        t.window.settled();
+        assert!(t.window.mentions("Good luck"), "{form:?}");
+    }
+}

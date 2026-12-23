@@ -183,9 +183,16 @@ fn sent(duels: &Duels) -> Vec<Line> {
     out
 }
 
-/// `DuelLogRail`: the log `size` pixels big.
-pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32)) -> Node {
+/// The least of a log that a soft keyboard leaves, dp: the box it is typed into, and on a phone lying down no more.
+const LEAST: f32 = 44.0;
+/// The least with room for its head as well.
+const HEADED: f32 = 120.0;
+
+/// `DuelLogRail`: the log `size` pixels big, a soft keyboard over the last `covered` of them (`imePadding`), which the box to
+/// type into stands clear of.
+pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), covered: i32) -> Node {
     let kit = v.kit;
+    let covered = covered.min(height - kit.px(LEAST)).max(0);
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let guests = guests(v.duels);
     let played = v.duels.shown().map_or(0, |g| g.played().len() - g.floor.min(g.played().len()));
@@ -200,8 +207,11 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
         ],
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
-    let mut inside = vec![head];
-    inside.extend(turn_tally(v, viewer));
+    let mut inside = Vec::new();
+    if covered == 0 || height - covered >= kit.px(HEADED) {
+        inside.push(head);
+        inside.extend(turn_tally(v, viewer));
+    }
     let rows = lines(v, viewer).iter().map(|line| row(v, line)).collect();
     let list = Node::column(0, Bias::START, rows).outside(vec![
         Modifier::Named(LIST.into()),
@@ -219,6 +229,9 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     let field = kit.dense_typed(said, empty, caret);
     let field = field.pressing(Press::field(SAY)).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(y, y, y, y)]);
     inside.push(field);
+    if covered > 0 {
+        inside.push(Node::space().with(Modifier::Height(covered)));
+    }
     Node::column(0, Bias::START, inside).outside(vec![Modifier::Width(width), Modifier::Height(height)])
 }
 

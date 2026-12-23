@@ -67,7 +67,9 @@ impl Page for Decks {
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let Some(library) = app.held::<Library>() else { return Node::space().with(Modifier::FillMaxSize) };
         let page = Sheet { kit, app, library, phone: app.builder.form.phone(), touch: app.builder.form.touch() };
-        page.draw(room)
+        // The decks found end where the soft keyboard begins, or the last of them could not be read (`imePadding`).
+        let covered = if library.finding { app.ime.clamp(0, room.height / 2) } else { 0 };
+        page.draw(Room { height: room.height - covered, ..room })
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {

@@ -128,6 +128,14 @@ impl Page for Siding {
         app.with(|webs: &mut Webs, _| webs.asked.against = None);
     }
 
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.field.text())
     }

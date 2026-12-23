@@ -2,7 +2,7 @@
 //! chosen as the press comes up on it, a list is scrolled by the wheel or a finger, the index comes out as the pointer
 //! reaches for the edge, and the cursor says what a press would do. What none of it takes is the page's.
 
-use neue_core::input::back_chain::Unwind;
+use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::cursor_target::CursorTarget;
 use neue_core::input::desk_touch;
 use neue_core::input::two_finger;
@@ -606,6 +606,18 @@ impl Shell {
         outcome
     }
 
+    /// The page's field let go, where one has the keys and nothing stands over the page: Esc's work, for a
+    /// soft keyboard put away. Whether one was.
+    pub fn let_go_of_field(&mut self, app: &mut App) -> bool {
+        let mut flags = BackFlags::default();
+        self.shown().unwinds(app, &mut flags);
+        let away = (flags.focus || self.shown().typing().is_some()) && !app.covered();
+        if away {
+            self.shown_mut().unwind(app, Unwind::Focus);
+        }
+        away
+    }
+
     /// What was pressed, by its name: the window's own answered here, the rest by the newest dialog or the page.
     fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         self.hands.chose = Some(name.to_string());
@@ -695,7 +707,7 @@ fn menu_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<String> {
 }
 
 /// Whether `list` runs across the page.
-fn flat(list: &str) -> bool {
+pub(super) fn flat(list: &str) -> bool {
     ACROSS.iter().any(|across| list.starts_with(across))
 }
 

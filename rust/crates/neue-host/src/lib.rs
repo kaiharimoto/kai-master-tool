@@ -297,9 +297,13 @@ impl Host {
         }
     }
 
-    /// The soft keyboard now stands `ime` pixels over the page's bottom edge (`imePadding`): what the companion's fields
-    /// keep clear of.
+    /// The soft keyboard now stands `ime` pixels over the page's bottom edge (`imePadding`): what the page being
+    /// typed in, the dialogs and the companion's fields keep clear of.
     pub fn set_ime(&mut self, ime: i32) {
+        if self.app.ime != ime {
+            self.app.ime = ime;
+            self.invalidate();
+        }
         if let Some(open) = &mut self.companion
             && open.ime != ime
         {

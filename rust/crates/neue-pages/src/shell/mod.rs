@@ -83,8 +83,10 @@ pub struct Shell {
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
     echo: ActionEcho,
     hands: Hands,
-    /// Where the caret last stood in a field that scrolls, so only one that moved is followed.
-    caret: Option<CaretIn>,
+    /// Where the caret last stood in each box that scrolls round its field, so only one that moved is followed.
+    caret: Vec<CaretIn>,
+    /// The field last brought into sight, and how much of the window the soft keyboard had then.
+    followed: Option<(String, i32)>,
 }
 
 impl Default for Shell {
@@ -104,7 +106,8 @@ impl Shell {
             folded: Cell::new(0),
             echo: ActionEcho::new(),
             hands: Hands::default(),
-            caret: None,
+            caret: Vec::new(),
+            followed: None,
         }
     }
 
@@ -163,6 +166,11 @@ impl Shell {
         }
     }
 
+    /// Whether the page's field that has the keys may be several lines, where Enter begins another.
+    pub fn many_lines(&self) -> bool {
+        self.shown().many_lines()
+    }
+
     /// Whether the index is out over the page: never where it stands beside it, nor over a phone's tabs.
     fn index_out(&self, app: &App) -> bool {
         let folds = app.immersive() || !app.builder.form.phone();
@@ -219,6 +227,10 @@ impl Shell {
             Form::Desk if app.index_stands() => kit.px(grid.rail as f32),
             _ => 0,
         };
+        // A page being typed in stands clear of the soft keyboard; one that has no field of its own to show, as the builder,
+        // keeps its height, or every card of the deck would jump.
+        let ime = if page.typing().is_some() { app.ime.clamp(0, (height - top) / 2) } else { 0 };
+        let below = below.max(ime);
         let room = Room { left: beside, top, width: width - beside, height: height - top - below };
         let index = |tall: i32| match form {
             Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
@@ -242,7 +254,9 @@ impl Shell {
         } else {
             column.insert(0, bar);
         }
-        if below > 0 {
+        if ime > 0 {
+            column.push(Node::space().with(Modifier::Height(ime)));
+        } else if below > 0 {
             column.push(rail::tabs(kit, self.on));
         }
         let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
@@ -265,15 +279,16 @@ impl Shell {
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
         layers.extend(page.over(kit, app, (width, height)));
+        let clear = height - app.ime.clamp(0, height / 2);
         for (at, dialog) in standing(Stands::Whole) {
-            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
+            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
         }
         for (at, dialog) in standing(Stands::Middle) {
-            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
+            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
         }
-        layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
+        layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
-        layers.extend(notes::draw(kit, app, below as f32 / kit.density));
+        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
         if layers.len() == 1 {
             return layers.remove(0);
         }
@@ -350,19 +365,19 @@ impl Shell {
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let caption = self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
-        let followed = self.follow_caret(app, drawn);
-        self.shown_mut().settle(app, drawn) || caption || dressed || followed
+        // The whole field first, then the line its caret is on where it is taller than what the page shows.
+        let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
+        self.shown_mut().settle(app, drawn) || caption || dressed || moved
     }
 
     /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,
     /// so the wheel may look elsewhere. Whether it scrolled.
     fn follow_caret(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let boxes = drawn.placed.caret_in();
-        let now = boxes.first().cloned();
-        if now == self.caret {
+        if boxes == self.caret {
             return false;
         }
-        self.caret = now;
+        self.caret.clone_from(&boxes);
         // Each box outside brings into sight what the ones inside it have moved.
         let (mut moved, mut followed) = (0, false);
         for CaretIn { name, top, foot, room } in boxes {
@@ -376,6 +391,29 @@ impl Shell {
         followed
     }
 
+    /// A finger's field scrolled into what the soft keyboard leaves of the page, when it takes the keys and when the
+    /// keyboard comes; never after, so the page may be read away from it. Whether that moved anything.
+    fn follow_field(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let typing = self.shown().typing().filter(|_| app.builder.form.touch() && !app.covered());
+        let now = typing.map(|name| (name.to_string(), app.ime));
+        if now == self.followed {
+            return false;
+        }
+        self.followed.clone_from(&now);
+        let Some((name, _)) = now else { return false };
+        let Some(field) = drawn.placed.whole(&name) else { return false };
+        // The box whose rows it is one of, however far they are scrolled.
+        let holds = |list: &str| {
+            let (Some(r), Some((at, most))) = (drawn.placed.whole(list), drawn.placed.scroll(list)) else {
+                return false;
+            };
+            let (top, foot) = (r[1] - at as f32, r[3] + (most - at) as f32);
+            field[0] >= r[0] && field[2] <= r[2] && field[1] >= top && field[3] <= foot
+        };
+        let lists = drawn.placed.targets("scroll:").into_iter().map(|(list, _)| list);
+        lists.filter(|list| !pointer::flat(list) && holds(list)).any(|list| bring(app, drawn, &list, &name))
+    }
+
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
     /// asked for, or, while somebody is there, what moves on it by itself. None while nothing does.
     pub fn wakes(&self, app: &App, time: i64) -> Option<i64> {
@@ -384,6 +422,23 @@ impl Shell {
         let menu = self.holds_until();
         [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
     }
+}
+
+/// What is called `name` scrolled into sight in the box `list`, by as little as shows it whole (`bringIntoView`). Whether
+/// that moved it.
+pub(crate) fn bring(app: &mut App, drawn: &Drawn<'_>, list: &str, name: &str) -> bool {
+    let placed = drawn.placed;
+    let Some((_, most)) = placed.scroll(list) else { return false };
+    let (Some(seen), Some(row)) = (placed.whole(list), placed.whole(name)) else { return false };
+    let was = app.scrolled(list);
+    let by = match () {
+        () if row[1] < seen[1] => row[1] - seen[1],
+        () if row[3] > seen[3] => (row[3] - seen[3]).min(row[1] - seen[1]),
+        () => return false,
+    };
+    let to = (was as f32 + by).clamp(0.0, most as f32);
+    app.scrolls.insert(list.to_string(), to);
+    app.scrolled(list) != was
 }
 
 /// `node` with its corner at `at`, over the whole window.

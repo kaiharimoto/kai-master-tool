@@ -75,6 +75,10 @@ fn now() -> i64 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Keys {
     Search,
+    /// A page's own, of one line or of several.
+    Page {
+        lines: bool,
+    },
     Palette,
     Dialog,
     Companion(Field),
@@ -96,8 +100,9 @@ impl Keys {
             Keys::Dialog | Keys::Companion(Field::FindDeck) => {
                 (text, TextInputAction::Done, ImeOptions::IME_FLAG_NO_FULLSCREEN)
             }
+            Keys::Page { lines: false } => (text, TextInputAction::Done, ImeOptions::IME_FLAG_NO_FULLSCREEN),
             // Many lines: the keyboard's Enter is a new one.
-            Keys::Companion(Field::Notes) => (
+            Keys::Page { lines: true } | Keys::Companion(Field::Notes) => (
                 text | InputType::TYPE_TEXT_FLAG_MULTI_LINE | InputType::TYPE_TEXT_FLAG_CAP_SENTENCES,
                 TextInputAction::None,
                 ImeOptions::IME_FLAG_NO_FULLSCREEN | ImeOptions::IME_FLAG_NO_ENTER_ACTION,
@@ -393,6 +398,9 @@ impl Shell {
             self.host.app.builder.let_go_of_search();
             self.host.invalidate();
         }
+        if self.host.companion.is_none() && self.host.shell.let_go_of_field(&mut self.host.app) {
+            self.host.invalidate();
+        }
         if let Some(open) = &mut self.host.companion
             && open.field.is_some()
         {
@@ -515,6 +523,16 @@ impl Shell {
                 InputEvent::TextAction(TextInputAction::Go) if self.typing == Some(Keys::Palette) => {
                     say(IME, "the keyboard's Go: the palette's row the keys are on");
                     self.host.dispatch(Input::Key("enter", false, false, false));
+                    InputStatus::Handled
+                }
+                // A page's own field is ended as Enter ends it at a desk: the deck expected is added, and its share asked for.
+                InputEvent::TextAction(action) if matches!(self.typing, Some(Keys::Page { .. })) => {
+                    say(IME, &format!("the keyboard's own key: {action:?}; the page's field is done"));
+                    let done = self.measure().map(|_| self.host.dispatch(Input::Key("enter", false, false, false)));
+                    // A field Enter does nothing in, as the one that finds a deck, lets go (`ImeAction.Search`).
+                    if !done.is_some_and(|outcome| outcome.handled) {
+                        self.let_go_of_keys();
+                    }
                     InputStatus::Handled
                 }
                 InputEvent::TextAction(action) => {
@@ -700,6 +718,7 @@ impl Shell {
         let keys = match () {
             () if app.palette.is_some() => Keys::Palette,
             () if app.dialog_open() => Keys::Dialog,
+            () if !app.builder.search_focused => Keys::Page { lines: self.host.shell.many_lines() },
             () => Keys::Search,
         };
         Some((keys, text, text.len()))
@@ -971,8 +990,10 @@ impl Shell {
         let page = &laid.placed;
         let mut names: BTreeSet<String> = BTreeSet::new();
         let mut parts = Vec::new();
-        for prefix in ["field:", "dock:", "action:", "menu:", "pool", "wheel:", "pane:", "card:", "c:", "s:", "shell:"]
-        {
+        for prefix in [
+            "field:", "dock:", "action:", "menu:", "pool", "wheel:", "pane:", "card:", "c:", "s:", "shell:", "prep:",
+            "place:",
+        ] {
             let pressed = page.presses().into_iter().filter(|(press, _)| press.name.starts_with(prefix));
             let pressed = pressed.map(|(press, r)| (press.name.clone(), r));
             for (name, r) in page.targets(prefix).into_iter().chain(pressed) {
@@ -1003,12 +1024,13 @@ impl Shell {
         addable.sort_unstable();
         let addable: Vec<String> = addable.iter().map(ToString::to_string).collect();
         let ends = format!(
-            "form {} page {}x{} at {},{}; addable={}",
+            "form {} page {}x{} at {},{}; keyboard {}; addable={}",
             state.form.name(),
             laid.size.0,
             laid.size.1,
             left,
             top,
+            self.host.app.ime,
             addable.join(",")
         );
         let whole = format!("{ends} {}", parts.join(" "));
