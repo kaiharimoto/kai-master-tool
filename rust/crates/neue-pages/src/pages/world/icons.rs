@@ -1,6 +1,6 @@
 //! The World's icons (`IconPaint.kt`, `docs/world/DESKTOP.md` §7), content the look's law names this file for: core's data on
 //! a grid of 32 units, drawn by one painter: a stroke of two units, square ends, mitred corners, filled in ink alone. An app
-//! Ai made is a frame with its glyph and its letters in JetBrains Mono.
+//! Ai made is a frame with its glyph and its letters in `JetBrains` Mono.
 
 use std::rc::Rc;
 
@@ -14,7 +14,8 @@ use skia_safe::paint::{Cap, Join};
 use skia_safe::{Canvas, Color, Font, FontMgr, Paint, PaintStyle, PathBuilder, Typeface};
 
 /// A made app's letters.
-const LETTERS: &[u8] = include_bytes!("../../../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_medium.ttf");
+const LETTERS: &[u8] =
+    include_bytes!("../../../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_medium.ttf");
 
 thread_local! {
     static MONO: Option<Typeface> = FontMgr::new().new_from_data(LETTERS, None);

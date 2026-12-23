@@ -137,6 +137,7 @@ const MINUTE: i64 = 60_000;
 const BREATH_STEP: i64 = 50;
 
 /// The page.
+#[allow(clippy::struct_excessive_bools)] // What it is doing, each read alone.
 pub(super) struct World {
     /// It is the page on show.
     on: bool,
@@ -171,6 +172,8 @@ pub(super) struct World {
     chase: bool,
     /// How wide the editor's last line is, in pixels: where Ai's own caret stands.
     caret: Cell<i32>,
+    /// The Terminal's last line within its words' box, in pixels: how wide it is, its top and its bottom.
+    line: Cell<(f32, f32, f32)>,
 }
 
 impl Default for World {
@@ -195,6 +198,7 @@ impl Default for World {
             typed: 0,
             chase: false,
             caret: Cell::new(0),
+            line: Cell::new((0.0, 0.0, 0.0)),
         }
     }
 }
@@ -344,8 +348,6 @@ fn act(app: &mut App, w: &mut Worlds, action: DeskAction, held: bool) -> bool {
             on_tabs(w, tabs.open(world_address::HOME, &how));
             w.desk.open(&BuiltInApp::Browser.app());
         }
-        // The Browser's address is asked for with the Browser (R7.6c).
-        DeskAction::WorldTabAddress => {}
         DeskAction::WorldTabNext if in_browser => on_tabs(w, tabs.step(1)),
         DeskAction::WorldTabPrevious if in_browser => on_tabs(w, tabs.step(-1)),
         DeskAction::WorldTabBack | DeskAction::WorldTabForward if in_browser => {
@@ -354,7 +356,9 @@ fn act(app: &mut App, w: &mut Worlds, action: DeskAction, held: bool) -> bool {
                 on_tabs(w, if back { tabs.back(tab) } else { tabs.forward(tab) });
             }
         }
-        DeskAction::WorldTabNext
+        // The Browser's address is asked for with the Browser (R7.6c).
+        DeskAction::WorldTabAddress
+        | DeskAction::WorldTabNext
         | DeskAction::WorldTabPrevious
         | DeskAction::WorldTabBack
         | DeskAction::WorldTabForward => {}
@@ -626,7 +630,8 @@ impl World {
             avatar.report(Some(BuiltInApp::Editor.id()), Anchor::Caret, caret, None);
         }
         if let Some(r) = one(LINE_HERE).filter(|r| r[3] > r[1]) {
-            let last = rect([r[0], (r[3] - 20.0 * d).max(r[1]), r[2], r[3]]);
+            let (wide, top, foot) = self.line.get();
+            let last = rect([r[0], r[1] + top, r[0] + wide, r[1] + foot]);
             avatar.report(Some(BuiltInApp::Terminal.id()), Anchor::Line, last, None);
         }
         if let Some(r) = one(DESKTOP) {
@@ -699,8 +704,7 @@ pub fn desk_key(w: &mut Worlds, key: &str) -> bool {
         return false;
     }
     let built_in = BuiltInApp::ENTRIES.into_iter().map(|app| app.id().to_string());
-    let order: Vec<String> =
-        built_in.chain(desk.apps.iter().map(|a| AppRef::Made(a.slug.clone()).key())).collect();
+    let order: Vec<String> = built_in.chain(desk.apps.iter().map(|a| AppRef::Made(a.slug.clone()).key())).collect();
     let at = desk.selected_icon.as_ref().and_then(|picked| order.iter().position(|app| app == picked));
     match key {
         "down" | "right" => {
@@ -757,9 +761,8 @@ impl Page for World {
             let most = kit.px(if narrow { 240.0 } else { 420.0 });
             let opens = ActionStyle { opens: true, ..ActionStyle::default() };
             let pick = Press::new(PICK).caption("Switch");
-            let mut row = vec![
-                kit.action(title, opens).outside(vec![Modifier::WidthIn(0, most), Modifier::Press(pick)]),
-            ];
+            let mut row =
+                vec![kit.action(title, opens).outside(vec![Modifier::WidthIn(0, most), Modifier::Press(pick)])];
             row.extend(worlds.and_then(|w| w.scope_words(app)).map(|scope| kit.label(&scope, true)));
             row.push(Node::space().weighted(1.0, true));
             let tip = keys(DeskAction::WorldNew);
@@ -910,7 +913,7 @@ impl Page for World {
                 }
                 Input::Moved(..) | Input::Left => {
                     let at = if let Input::Moved(x, y) = input { Some((x, y)) } else { None };
-                    outcome.redraw = page.hovers(w, drawn, at);
+                    Self::hovers(w, drawn, at);
                     if let (Some(at), Some(place)) = (at, place) {
                         outcome.redraw |= page.hands.moved(w, place, at, None);
                     }
@@ -1051,14 +1054,13 @@ impl Page for World {
 
 impl World {
     /// The pointer on the notice over the desktop holds it there; off it, it goes in its time.
-    fn hovers(&self, w: &mut Worlds, drawn: &Drawn<'_>, at: Option<(f32, f32)>) -> bool {
+    fn hovers(w: &mut Worlds, drawn: &Drawn<'_>, at: Option<(f32, f32)>) {
         let over = at.is_some_and(|(x, y)| {
             w.desk.notices.toast.is_some() && drawn.placed.hit(WALL, x, y).is_some_and(|wall| wall.ends_with("toast"))
         });
         if over != w.desk.notices.held {
             w.desk.notices = w.desk.notices.hold(over, w.now());
         }
-        false
     }
 
     /// Something on the page was pressed, by its name.
@@ -1078,7 +1080,8 @@ impl World {
             w.desk.close(key);
         } else if let Some(to) = of(CELL).and_then(AppRef::parse) {
             w.desk.toggle(&to);
-        } else if let Some(to) = of(OPEN).and_then(|rest| rest.split_once(':')).and_then(|(_, key)| AppRef::parse(key)) {
+        } else if let Some(to) = of(OPEN).and_then(|rest| rest.split_once(':')).and_then(|(_, key)| AppRef::parse(key))
+        {
             w.desk.launcher_open = false;
             w.desk.open(&to);
         } else if let Some(id) = of(SHOW) {
@@ -1151,7 +1154,7 @@ impl World {
             RUN => w.run_editor(app),
             SAVE => w.save_editor(app),
             TAKE_OVER => w.take_over(app),
-            CLEAR_LINES => w.terminal.truncate(0),
+            CLEAR_LINES => w.terminal = Vec::new(),
             AS_PAGE => {
                 if let Some(path) = w.editor_path.clone() {
                     w.open_address(&WorldAddress::File(path));

@@ -3,12 +3,12 @@
 //! and is that thing's until it comes up: a window's bar, an edge of it, an icon, a file, Ai, a row of the phone's switcher, or
 //! the desktop itself. A window follows the hand with no easing, and everything it does goes through core's reducer.
 
+use neue_core::input::desk_touch;
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::desk_grid;
 use neue_core::world::desk::desk_model::{DeskOp, Edge};
 use neue_core::world::desk::geometry::{DeskPoint, DeskRect};
 use neue_core::world::desk::snap_zones;
-use neue_core::input::desk_touch;
 
 use super::{AVATAR, DESKTOP, EDGE, FILE, ICON, ROW, TITLE, desktop, files, phone};
 use crate::desk::Outcome;
@@ -254,12 +254,12 @@ impl Hands {
         if !twice {
             self.clicked = Some((p.name, time, at));
         }
-        self.clicked_on(app, w, &p.on, twice, finger.is_some());
+        Self::clicked_on(app, w, &p.on, twice, finger.is_some());
         Outcome::done()
     }
 
     /// A click, a double-click or a finger's tap on something.
-    fn clicked_on(&self, app: &mut App, w: &mut Worlds, on: &On, twice: bool, finger: bool) {
+    fn clicked_on(app: &mut App, w: &mut Worlds, on: &On, twice: bool, finger: bool) {
         match on {
             On::Title(app) if twice => {
                 w.desk.touched();

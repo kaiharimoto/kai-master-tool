@@ -533,8 +533,10 @@ impl Shell {
         let strayed = (finger.x - from.0).hypot(finger.y - from.1) > slop;
         // A list that runs the way the finger went has it first.
         let (across, down) = ((finger.x - from.0).abs(), (finger.y - from.1).abs());
-        let runs = |list: &String| if flat(list) { across > slop && across >= down } else { down > slop && down >= across };
-        let listed = self.hands.down.as_ref().and_then(|down| down.run.as_ref()).is_some_and(|r| r.lists.iter().any(runs));
+        let runs =
+            |list: &String| if flat(list) { across > slop && across >= down } else { down > slop && down >= across };
+        let listed =
+            self.hands.down.as_ref().and_then(|down| down.run.as_ref()).is_some_and(|r| r.lists.iter().any(runs));
         if strayed && !listed && drawn.placed.hit(SWIPE, from.0, from.1).is_some() {
             (self.hands.down, self.hands.page) = (None, true);
             let began = Finger { phase: FingerPhase::Down, x: from.0, y: from.1, time: at, ..finger };

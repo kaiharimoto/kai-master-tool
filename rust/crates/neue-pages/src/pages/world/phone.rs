@@ -71,9 +71,7 @@ impl View<'_> {
     pub(super) fn phone_title(&self) -> Node {
         let desk = &self.worlds.desk;
         let app = on_screen(self.worlds).filter(|_| !desk.launcher_open && !desk.phone_switcher);
-        let title = |words: &str| {
-            self.kit.nu_text(words, Role::Title, self.kit.colors.ink, Some(1), TextAlign::Left)
-        };
+        let title = |words: &str| self.kit.nu_text(words, Role::Title, self.kit.colors.ink, Some(1), TextAlign::Left);
         let said = match (app, &self.worlds.open) {
             (Some(app), _) => vec![title(&desk.title(&app.key()))],
             (None, _) if desk.phone_switcher => vec![self.kit.label("08", true), title("Open apps")],
@@ -157,7 +155,8 @@ impl View<'_> {
         let by = self.page.hands.row_drag(&key).min(0.0).round() as i32;
         let tall = measure(&row, Constraints::up_to(width, INFINITY)).bounds.height;
         let row = Node::place(vec![(by, 0)], vec![row]);
-        row.outside(vec![Modifier::Width(width), Modifier::Height(tall)]).named(format!("{}world:row:{key}", crate::shell::SWIPE))
+        row.outside(vec![Modifier::Width(width), Modifier::Height(tall)])
+            .named(format!("{}world:row:{key}", crate::shell::SWIPE))
     }
 
     /// `PhoneToast`: a notice over the dock.
@@ -197,7 +196,7 @@ pub(super) fn more(app: &App, worlds: &Worlds, at: (f32, f32)) -> Vec<Row> {
         if let Some(hint) = hint { picks.hint(hint) } else { picks },
         Row::new("newworld", "New world", super::new_world),
         Row::new("follow", if follow { "Stop following Ai" } else { "Follow Ai" }, super::toggle_follow),
-        Row::new("skip", "Skip ahead", |app: &mut App| on_worlds(app, |w, app| w.skip(app)))
+        Row::new("skip", "Skip ahead", |app: &mut App| on_worlds(app, Worlds::skip))
             .unless(!worlds.desk.desk.working, "Ai is not working"),
         Row::new("closeapp", "Close this app", move |app: &mut App| {
             on_worlds(app, |w, _| on.iter().for_each(|app| w.desk.close(app)));

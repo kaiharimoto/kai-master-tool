@@ -140,8 +140,8 @@ impl View<'_> {
                     if !kotlin::is_blank(&a.description) {
                         said.push(kit.words_line(&a.description, true, TextAlign::Left));
                     }
-                    let words = Node::column(0, Bias::START, said).weighted(1.0, true);
-                    self.launcher_row(Press::new(format!("{OPEN}made:app:{}", a.slug)).caption("Open"), vec![words])
+                    let named = Node::column(0, Bias::START, said).weighted(1.0, true);
+                    self.launcher_row(Press::new(format!("{OPEN}made:app:{}", a.slug)).caption("Open"), vec![named])
                 });
                 parts.push(Node::column(0, Bias::START, made.collect()));
             }
@@ -191,10 +191,7 @@ impl View<'_> {
         let plain = ActionStyle::default;
         let new = Press::new(NEW);
         let ways = if folded {
-            vec![
-                self.act_flush("All worlds", plain(), Press::new(ALL_WORLDS)),
-                self.act("New world", plain(), new),
-            ]
+            vec![self.act_flush("All worlds", plain(), Press::new(ALL_WORLDS)), self.act("New world", plain(), new)]
         } else {
             vec![self.act_flush("New world", plain(), new)]
         };
@@ -237,10 +234,8 @@ impl View<'_> {
             let role = if chosen { Role::TextMedium } else { Role::Text };
             let words = self.kit.nu_text(&title, role, self.kit.colors.ink, Some(1), TextAlign::Left);
             let press = Press { label: Some(title), ..Press::new(format!("{WALKED}{i}")) }.caption("Show");
-            Node::row(unit, Bias::CENTER, vec![cursor::focus_mark(self.kit, chosen), words]).outside(vec![
-                Modifier::HeightIn(self.px(grid.line as f32), INFINITY),
-                Modifier::Press(press),
-            ])
+            Node::row(unit, Bias::CENTER, vec![cursor::focus_mark(self.kit, chosen), words])
+                .outside(vec![Modifier::HeightIn(self.px(grid.line as f32), INFINITY), Modifier::Press(press)])
         });
         Some(Node::row(gutter, Bias::CENTER, names.collect()).outside(vec![
             Modifier::Ground(Ground::Over(self.kit.colors.paper)),
@@ -306,11 +301,12 @@ impl View<'_> {
                 let press = Press::new(format!("{NAMED}tray:{}", n.id));
                 row.push(self.act(n.kind.action(), ActionStyle::default(), press));
             }
-            rows.push(
-                Node::row(gutter, Bias::CENTER, row)
-                    .with(Modifier::FillMaxWidth)
-                    .with(Modifier::Padding(gutter, self.px((grid.unit * 3) as f32), half, 0)),
-            );
+            rows.push(Node::row(gutter, Bias::CENTER, row).with(Modifier::FillMaxWidth).with(Modifier::Padding(
+                gutter,
+                self.px((grid.unit * 3) as f32),
+                half,
+                0,
+            )));
         }
         let scroll = "scroll:world:tray";
         let rows = Node::column(0, Bias::START, rows)

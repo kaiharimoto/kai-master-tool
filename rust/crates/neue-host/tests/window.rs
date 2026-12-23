@@ -192,3 +192,23 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     host.keep_settings();
     assert_eq!(stored().events[0].name, "New event!!?");
 }
+
+#[test]
+fn what_is_typed_in_a_world_s_file_is_written_as_the_app_closes() {
+    use neue_pages::world::Worlds;
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        w.write(app, "lamps.js", "print(1);", "user").expect("a file");
+        w.open_in_editor(app, "lamps.js");
+        w.person_edited("print(2);".to_string());
+    });
+    let on_disk = |host: &mut Host| host.app.with(|w: &mut Worlds, _| w.peek("lamps.js").expect("the file"));
+    assert_eq!(on_disk(&mut host), "print(1);");
+    // What is typed is not a setting: keeping those leaves it to its own editor.
+    host.keep_settings();
+    assert_eq!(on_disk(&mut host), "print(1);");
+    host.closing();
+    assert_eq!(on_disk(&mut host), "print(2);");
+}

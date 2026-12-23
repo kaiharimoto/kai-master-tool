@@ -473,10 +473,10 @@ impl Task {
         };
         let heard = Arc::new(Mutex::new(PyHeard::default()));
         let (tell, told) = std::sync::mpsc::channel::<Heard>();
-        let (hears, stops, seconds) = (Arc::clone(&heard), asked.clone(), self.seconds);
+        let (keeps, stops, seconds) = (Arc::clone(&heard), asked.clone(), self.seconds);
         let lines = tell.clone();
         let line = move |l: &str, error: bool| {
-            if let Some(kept) = held(&hears).line(l, error) {
+            if let Some(kept) = held(&keeps).line(l, error) {
                 let _ = lines.send(kept);
             }
         };
@@ -530,12 +530,11 @@ impl Task {
         snake.files.write(&beside("boot.py"), BOOT)?;
         let root = snake.files.root().ok_or("There is no folder to run it in.")?;
         root.create_dir(&format!("{}/out", WorldFiles::files_folder(&snake.world))).map_err(|e| e.to_string())?;
-        let script = match &snake.path {
-            Some(path) => WorldFiles::file(&snake.world, path),
-            None => {
-                snake.files.write(&beside("snippet.py"), &self.source)?;
-                beside("snippet.py")
-            }
+        let script = if let Some(path) = &snake.path {
+            WorldFiles::file(&snake.world, path)
+        } else {
+            snake.files.write(&beside("snippet.py"), &self.source)?;
+            beside("snippet.py")
         };
         let full = |at: &str| root.file_path(at).map_err(|e| e.to_string());
         let word = |at: &str| {

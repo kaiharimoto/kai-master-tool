@@ -257,7 +257,7 @@ impl Words {
         let mut paragraph_style = ParagraphStyle::new();
         paragraph_style.set_text_style(&self.style());
         paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
-        paragraph_style.set_fake_missing_font_styles(false);
+        paragraph_style.set_fake_missing_font_styles(thickened(&self.style()));
         paragraph_style.set_text_align(self.align);
         if let Some(lines) = self.max_lines {
             paragraph_style.set_max_lines(lines);
@@ -316,13 +316,18 @@ fn build(fonts: &Fonts, role: &TypeRole, colour: Color, density: f32, raster: Ra
     build_with(fonts, &style(role, colour, density, raster), words)
 }
 
+/// Whether Skia thickens the face: only for what asks for more than the family's two weights, which is a hub's name on a World's
+/// board. Every other face is drawn as its file has it.
+fn thickened(text: &TextStyle) -> bool {
+    *text.font_style().weight() > *Weight::MEDIUM
+}
+
 fn build_with(fonts: &Fonts, text: &TextStyle, words: &str) -> Paragraph {
     let mut paragraph_style = ParagraphStyle::new();
     paragraph_style.set_text_style(text);
     // Nothing is trimmed above the first line's ascent or below the last line's descent.
     paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
-    // No synthetic weight or slant: a face is drawn as its file has it.
-    paragraph_style.set_fake_missing_font_styles(false);
+    paragraph_style.set_fake_missing_font_styles(thickened(text));
     let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
     builder.add_text(words);
     builder.build()

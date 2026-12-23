@@ -2,8 +2,8 @@
 
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::world::desk::app_ref::BuiltInApp;
-use neue_core::world::desk::geometry::{DeskArea, DeskRect};
 use neue_core::world::desk::desk_grid;
+use neue_core::world::desk::geometry::{DeskArea, DeskRect};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
@@ -85,20 +85,18 @@ impl View<'_> {
     /// The room Ai's still mark takes, `dp` square: its face is drawn once it is brought over (R7.8).
     pub(super) fn mark(&self, dp: f32) -> Node {
         let side = self.px(dp);
-        Node::space().outside(vec![
-            Modifier::Named("world:mark".into()),
-            Modifier::Width(side),
-            Modifier::Height(side),
-        ])
+        Node::space().outside(vec![Modifier::Named("world:mark".into()), Modifier::Width(side), Modifier::Height(side)])
     }
 
     /// A line to write on called `name`, `placeholder` while it says nothing.
     pub(super) fn field(&self, name: &str, label: Option<&str>, placeholder: &str) -> Node {
         let kept = self.page.drafts.get(name).map_or("", String::as_str);
         let (said, caret) = parts::written(self.page.writing.as_ref(), name, kept);
-        self.kit
-            .field_typed(said, label, placeholder, caret, None)
-            .outside(vec![Modifier::FillMaxWidth, Modifier::Named(name.into()), Modifier::Press(Press::field(name))])
+        self.kit.field_typed(said, label, placeholder, caret, None).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::Named(name.into()),
+            Modifier::Press(Press::field(name)),
+        ])
     }
 
     /// `AskLine`: a question for Ai, in the field called `name`.

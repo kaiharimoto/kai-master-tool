@@ -165,7 +165,7 @@ pub(crate) fn hear(app: &mut App) -> bool {
     if app.held::<Worlds>().is_none() {
         return false;
     }
-    on_worlds(app, |w, app| w.hear(app))
+    on_worlds(app, Worlds::hear)
 }
 
 /// What waits to be written, written before the app closes: the editor's text and the desktop.
@@ -329,14 +329,14 @@ impl Worlds {
         let id = w.id.clone();
         self.open = Some(w.clone());
         self.refresh(app);
-        self.terminal.truncate(0);
+        self.terminal = Vec::new();
         self.selected_board = None;
         self.picked = None;
         self.activity = self.disk.log(&id);
         let over = self.activity.len().saturating_sub(MAX_ACTIVITY);
         self.activity.drain(..over);
-        self.yours = Default::default();
-        self.ai_saw = Default::default();
+        self.yours = HashSet::new();
+        self.ai_saw = HashMap::new();
         let runs = self.files.iter().find(|f| lang(f).is_some());
         let first = w.open.or_else(|| runs.or(self.files.first()).cloned());
         self.show_file(first);
@@ -351,7 +351,7 @@ impl Worlds {
     /// `refresh()`: the files listed again.
     pub fn refresh(&mut self, app: &App) {
         let Some(w) = &self.open else {
-            self.files.truncate(0);
+            self.files = Vec::new();
             return;
         };
         let mounted =
@@ -473,7 +473,7 @@ impl Worlds {
         let frame = TYPING_FRAME as f64;
         let letters = text.chars().count();
         let per_frame = (a_second * frame / 1000.0).max(letters as f64 / (MAX_TYPING_MS / frame));
-        self.editor_text.truncate(0);
+        self.editor_text = String::new();
         self.typing = Some(Typing {
             path: safe,
             text: text.to_string(),
@@ -841,12 +841,12 @@ impl Worlds {
 
     /// What the app's own folders let a script read.
     fn mounted(&self, app: &App) -> Vec<Mounted> {
-        let of = |m: &Box<dyn WorldMount>| Mounted {
+        let of = |m: &dyn WorldMount| Mounted {
             prefix: m.prefix().to_string(),
             dir: m.dir().to_string(),
             listed: m.listed(app).into_iter().filter(|rel| m.readable(rel)).collect(),
         };
-        self.mounts.iter().map(of).collect()
+        self.mounts.iter().map(AsRef::as_ref).map(of).collect()
     }
 
     /// The app as the open world's code reads it (`hostIn`).

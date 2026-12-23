@@ -101,7 +101,7 @@ fn wheel(w: &mut Window, notches: f32) {
 
 /// A long file in the editor, and as many lines in the Terminal.
 fn long(w: &mut Window) {
-    let text = (0..200).map(|i| format!("line {i}\n")).collect::<String>();
+    let text = (0..200).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n") + "\n";
     world(w, |x, app| {
         x.write(app, "long.js", &text, YOU).expect("written");
         x.open_in_editor(app, "long.js");
@@ -134,7 +134,10 @@ fn a_window_follows_the_hand_on_its_bar_and_lands_at_an_edge() {
     assert_eq!((now.w, now.h), (was.w, was.h));
     let bar = w.at("world:title:files");
     hold(&mut w, bar, (2.0, 300.0));
-    assert!(w.has("world:title:files") && !w.hands.page.targets("world:snap").is_empty(), "where it will land is shown");
+    assert!(
+        w.has("world:title:files") && !w.hands.page.targets("world:snap").is_empty(),
+        "where it will land is shown"
+    );
     w.hands.dispatch(Input::Released(2.0, 300.0, Button::Primary));
     assert!(w.hands.page.targets("world:snap").is_empty());
     assert_eq!(mode(&mut w, "files"), WindowMode::Snapped);
@@ -546,7 +549,7 @@ fn a_line_typed_at_the_terminal_runs_and_is_brought_back() {
     w.key("up");
     w.key("up");
     w.key("down");
-    assert!(world(&mut w, |_, _| ()) == () && w.hands.shell.field(&w.hands.app) == Some("ls lib"));
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some("ls lib"));
     for _ in 0.."ls lib".len() {
         w.key("backspace");
     }

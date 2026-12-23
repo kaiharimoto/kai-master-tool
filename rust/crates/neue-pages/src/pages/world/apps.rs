@@ -49,9 +49,7 @@ impl View<'_> {
                 Some(self.app.builder.name.clone()).filter(|name| !neue_core::kotlin::is_blank(name))
             }
             AppRef::BuiltIn(_) => None,
-            AppRef::Made(slug) => {
-                worlds.desk.apps.iter().find(|a| a.slug == *slug).map(|a| format!("v{}", a.version))
-            }
+            AppRef::Made(slug) => worlds.desk.apps.iter().find(|a| a.slug == *slug).map(|a| format!("v{}", a.version)),
         }
     }
 

@@ -1,6 +1,10 @@
 //! The World as `WorldStudio.kt` and `DeskStudio.kt` seed it for the studio's pictures: a world with a board of every kind,
 //! files, a run's lines, and the desktop's own scenes on it.
 
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use neue_core::kotlin::random::Random;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::desk::avatar_status;
@@ -8,9 +12,9 @@ use neue_core::world::desk::avatar_target::{Anchor, stand};
 use neue_core::world::desk::desk_model::{DeskOp, Edge};
 use neue_core::world::desk::geometry::DeskPoint;
 use neue_core::world::desk::world_notices;
-use neue_core::kotlin::random::Random;
-use neue_core::world::world::{Board, SCOPE_DECK, World, YOU, slot};
+use neue_core::world::world::{AI, Board, SCOPE_DECK, World, YOU, slot};
 use neue_core::world::world_show;
+use neue_pages::desk::Input;
 use neue_pages::shell::{App, PageId};
 use neue_pages::world::{LineKind, TermLine, Worlds};
 
@@ -60,6 +64,7 @@ const OPENINGS: &str = "// How often does the deck open a starter? Exact, then c
 var deck = ygo.deck();
 var starters = deck.groups.Starters || [];
 var N = deck.main.length, K = starters.length;
+
 var first = ygo.atLeast(N, K, 5, 1);
 var second = ygo.atLeast(N, K, 6, 1);
 print('going first:  ' + (first * 100).toFixed(1) + '%');
@@ -79,6 +84,7 @@ fn line(kind: LineKind, text: &str) -> TermLine {
 }
 
 /// What each of the studio's boards says, `names` the deck's own cards in their order.
+#[allow(clippy::many_single_char_names)] // The studio's own.
 pub fn payload(i: usize, names: &[String]) -> String {
     let n = |i: usize| names[i % names.len()].as_str();
     let text: String = match i {
@@ -135,7 +141,8 @@ pub fn payload(i: usize, names: &[String]) -> String {
         14 => "{}".into(),
         _ => r#"{"type":"bar""#.into(),
     };
-    let text = (0..14).fold(text, |text, i| text.replace(&format!("@{i}@"), &n(i).replace('\\', "\\\\").replace('"', "\\\"")));
+    let text =
+        (0..14).fold(text, |text, i| text.replace(&format!("@{i}@"), &n(i).replace('\\', "\\\\").replace('"', "\\\"")));
     let text = text.replace("@field@", r#""Us","Pond","Marsh","Kiln","Reed""#);
     // As a run pins it: written again as it was read.
     let (kind, _) = BOARDS[i];
@@ -218,6 +225,13 @@ fn place(w: &mut Worlds, app: BuiltInApp, (x, y, wide, tall): (f64, f64, f64, f6
     w.desk.apply(&DeskOp::Resize { app, edge: Edge::of("BOTTOM_RIGHT"), dx, dy });
 }
 
+/// The wall's clock, no two looks at it alike: what is done one after the other is so many moments apart, however fast.
+fn moments() -> i64 {
+    static LOOKS: AtomicI64 = AtomicI64::new(0);
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970");
+    i64::try_from(now.as_millis()).expect("a time") + LOOKS.fetch_add(1, Ordering::Relaxed)
+}
+
 fn open(w: &mut Worlds, app: BuiltInApp) {
     let at = w.now();
     w.desk.apply(&DeskOp::Open { app: app.app(), at, by: YOU.into(), behind: false, size: None });
@@ -238,6 +252,7 @@ impl Shot {
             framed.app.go(PageId::World, None);
         }
         settle(framed);
+        framed.app.with(|w: &mut Worlds, _| (w.clock, w.desk.clock) = (moments, moments));
         framed.app.with(|w: &mut Worlds, _| match scene {
             "several" | "launcher" | "switcher" | "notices" => {
                 for (app, at) in [
@@ -248,6 +263,11 @@ impl Shot {
                 ] {
                     open(w, app);
                     place(w, app, at);
+                }
+                if scene == "switcher" {
+                    // Two of the studio's were in front in the same moment, and stand as they were opened.
+                    let used = w.desk.desk.window("terminal").map_or(0, |t| t.used);
+                    w.desk.desk.windows.iter_mut().filter(|w| w.app == "thoughts").for_each(|w| w.used = used);
                 }
                 match scene {
                     "launcher" => w.desk.launcher_open = true,
@@ -274,37 +294,138 @@ impl Shot {
         settle(framed);
     }
 
-    /// Ai's turn: it ran a study in the Terminal, then writes the next file.
+    /// Ai's turn: it ran a study in the Terminal, then writes the next file, as far as the studio's picture had it written.
     fn working(&self, framed: &mut Framed) {
-        framed.app.update_settings(|s| s.world.typing = 0);
+        framed.app.update_settings(|s| s.world.typing = 90);
         framed.app.with(|w: &mut Worlds, app| {
             w.arrive_now(app, &BuiltInApp::Terminal.app(), &AiDoes::Run("hands.js".into()));
             place(w, BuiltInApp::Terminal, (0.6, 0.6, 0.38, 0.34));
-            w.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("openings.js".into()));
-            w.editor_text = OPENINGS.into();
         });
+        settle(framed);
+        let typed = self.typed();
+        // Left to its own loop, Ai's avatar goes after what is typed as it is typed.
+        let rides =
+            matches!(self.arg("world-avatar"), Some("caret" | "home")) || self.arg("world-status") == Some("writing");
+        framed.app.with(|w: &mut Worlds, app| {
+            w.write(app, "openings.js", OPENINGS, AI).expect("it is typed");
+            // It has got to its window.
+            w.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("openings.js".into()));
+            // Its typing is on a clock of its own here, which stops where the picture was made.
+            // The studio's turn is over by the time some of its pictures are made.
+            if !self.in_turn() {
+                w.desk.turn_since = 0;
+            }
+        });
+        let start = framed.app.held::<Worlds>().map_or(0, Worlds::now) + 1_000_000_000;
+        let mut now = start;
+        while framed.app.held::<Worlds>().is_some_and(|w| w.is_typing() && w.editor_text.chars().count() < typed) {
+            framed.app.with(|w: &mut Worlds, app| w.type_on(app, now));
+            if rides {
+                framed.dispatch_at(Input::Tick, now - start + 2_000);
+                settle(framed);
+            }
+            now += 16;
+        }
         settle(framed);
         let t: f64 = self.arg("world-avatar-t").map_or(0.3, |t| t.parse().expect("a share"));
         let (posed, status) = (self.arg("world-avatar"), self.arg("world-status"));
+        if status == Some("reading") {
+            framed.app.with(|w: &mut Worlds, app| {
+                let library = BuiltInApp::Library.app();
+                w.arrive_now(app, &library, &AiDoes::Read(library.clone(), "Pond guide".into()));
+            });
+            settle(framed);
+        }
         framed.app.with(|w: &mut Worlds, _| {
-            let targets = &w.desk.avatar.targets;
-            let at = |app: BuiltInApp, anchor| {
-                targets.rect(Some(app.id()), anchor, None).map(|r| stand(&r, anchor, 28.0))
+            let at = |w: &Worlds, app: BuiltInApp, anchor| {
+                w.desk.avatar.targets.rect(Some(app.id()), anchor, None).map(|r| stand(&r, anchor, 28.0))
             };
-            let home = targets.rect(None, Anchor::Home, None).map_or(DeskPoint::new(1200.0, 820.0), |r| r.center());
-            let icon = at(BuiltInApp::Editor, Anchor::Icon).unwrap_or(home);
-            let line = at(BuiltInApp::Terminal, Anchor::Line).unwrap_or(icon);
-            let writing = avatar_status::of(&AiDoes::Write("openings.js".into()));
-            let running = avatar_status::of(&AiDoes::Run("hands.js".into()));
+            let home = w.desk.avatar.targets.rect(None, Anchor::Home, None);
+            let home = home.map_or(DeskPoint::new(1200.0, 820.0), |r| r.center());
+            let icon = at(w, BuiltInApp::Editor, Anchor::Icon).unwrap_or(home);
+            let line = at(w, BuiltInApp::Terminal, Anchor::Line)
+                .or_else(|| at(w, BuiltInApp::Terminal, Anchor::Title))
+                .unwrap_or(icon);
+            let does = |does| avatar_status::of(&does);
+            let writing = does(AiDoes::Write("openings.js".into()));
+            let running = does(AiDoes::Run("hands.js".into()));
             let editor = ("Writing openings.js", Some("editor"));
             let terminal = ("Running hands.js", Some("terminal"));
-            let avatar = &mut w.desk.avatar;
             match (posed, status) {
-                (Some("icon"), _) => avatar.freeze(icon, icon, 1.0, editor, writing),
-                (Some("travel"), _) => avatar.freeze(home, icon, t, editor, writing),
-                (Some("terminal"), _) | (_, Some("running")) => avatar.freeze(line, line, 1.0, terminal, running),
+                (Some("icon"), _) => w.desk.avatar.freeze(icon, icon, 1.0, editor, writing),
+                (Some("travel"), _) => w.desk.avatar.freeze(home, icon, t, editor, writing),
+                (Some("terminal"), _) | (_, Some("running")) => {
+                    w.desk.avatar.freeze(line, line, 1.0, terminal, running);
+                }
+                (_, Some("instrument")) => {
+                    let study = avatar_status::instrument("openings", None);
+                    let study = does(AiDoes::Tool("openings".into(), Some(study)));
+                    w.desk.avatar.freeze(line, line, 1.0, ("Running openings", Some("terminal")), study);
+                }
+                (_, Some(ended @ ("pleased" | "worried"))) => {
+                    let (now, wrong) = (w.now() + 60_000, "ReferenceError: starters is not defined (hands.js#12)");
+                    if ended == "pleased" {
+                        w.desk.ran("hands.js", Ok(()), 1_240, 1, now, AI);
+                    } else {
+                        w.desk.ran("hands.js", Err(wrong), 80, 0, now, AI);
+                    }
+                    w.desk.avatar.freeze(line, line, 1.0, terminal, running);
+                }
+                (_, Some("reading")) => {
+                    let body = at(w, BuiltInApp::Library, Anchor::Body).unwrap_or(icon);
+                    let reads = does(AiDoes::Read(BuiltInApp::Library.app(), "Pond guide".into()));
+                    w.desk.avatar.freeze(body, body, 1.0, ("Reading Pond guide", Some("library")), reads);
+                }
                 _ => {}
             }
         });
     }
+
+    /// How many letters of its file Ai had typed when the studio's picture was made; all of them before it is made.
+    fn typed(&self) -> usize {
+        let read = self.studio(&self.name).map(|_| {
+            super::semantics_at(&super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name)))
+        });
+        let says = |r: &super::Read| r.0 == "EditableText" && OPENINGS.starts_with(r.1.as_str()) && !r.1.is_empty();
+        let read = read.and_then(|all| all.into_iter().find(says));
+        read.map_or(usize::MAX, |r| r.1.chars().count())
+    }
+
+    /// Whether the studio's clock says how long Ai's turn has lasted.
+    fn in_turn(&self) -> bool {
+        let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
+        self.studio(&self.name).is_none()
+            || super::semantics_at(&file).iter().any(|r| r.0 == "Text" && r.1.contains(" \u{b7} 0:"))
+    }
+
+    /// Where the studio has Ai's face, which comes with Ai (R7.8), with the room its frame may differ by.
+    pub(super) fn face(&self) -> Option<[i32; 4]> {
+        self.studio(&self.name)?;
+        let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
+        let face =
+            super::semantics_at(&file).into_iter().find(|r| r.0 == "ContentDescription" && r.1.starts_with("Ai"))?;
+        let [left, top, right, bottom] = super::covering(face.2);
+        // On its icon it stands over a part of the app's name.
+        let on_icon = left < 80 && (120..200).contains(&top);
+        Some(if on_icon {
+            [left - 25, top - 6, right + 10, bottom + 15]
+        } else {
+            [left - 3, top - 3, right + 3, bottom + 3]
+        })
+    }
+}
+
+/// `picture`: what a script had saved, the studio's without the words it says on it.
+pub fn picture() -> neue_specimen::picture::Picture {
+    let mut out = neue_specimen::picture::Picture::new(640, 400, vec![255; 640 * 400 * 4]).expect("a picture");
+    let mut fill = |[left, top, right, foot]: [u32; 4], colour: [u8; 3]| {
+        (top..foot).for_each(|y| (left..right).for_each(|x| out.set_rgb(x, y, colour)));
+    };
+    fill([60, 340, 601, 341], [40; 3]);
+    fill([60, 40, 61, 341], [40; 3]);
+    for (i, value) in [36, 41, 17, 5, 1].into_iter().enumerate() {
+        let left = 90 + i as u32 * 100;
+        fill([left, 340 - value * 7, left + 60, 340], [70, 110, 180]);
+    }
+    out
 }

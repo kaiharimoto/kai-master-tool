@@ -211,7 +211,18 @@ impl Shot {
         if self.arg("form") == Some("phone") {
             return Vec::new();
         }
-        let mut aside = vec![[width - 60 * d, height - 48 * d, width, height]];
+        // While Ai is at work it says the turn's time too.
+        let clock = if self.arg("world-desk") == Some("working") { 100 } else { 60 };
+        let mut aside = vec![[width - clock * d, height - 48 * d, width, height]];
+        aside.extend(self.face());
+        if self.name == "avatar-home" {
+            // Caught on its way along what is typed, wherever the studio's machine had got it to; "avatar-caret" is judged.
+            aside.push([240, 190, 560, 250]);
+        }
+        if self.arg("world-status") == Some("reading") {
+            // What the Library holds, which is not here yet and says so (R7.6c).
+            aside.push([193, 170, 1345, 985]);
+        }
         if ["several", "launcher", "switcher", "notices"].contains(&self.arg("world-desk").unwrap_or_default()) {
             // Thoughts, which is not here yet and says so: its window stands seven tenths of the way across.
             let desk = (width, height - 48 * d - if self.says("touch", "true") { 48 * d } else { 44 * d });

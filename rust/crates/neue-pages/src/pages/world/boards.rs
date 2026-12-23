@@ -347,9 +347,8 @@ impl Paints<'_> {
     }
 
     fn stat(&self, stat: &WorldStat, size: (i32, i32)) -> Node {
-        let title = |words: &str, lines| {
-            self.words_as(words, tokens().types.title.clone(), Some(lines), TextAlign::Left)
-        };
+        let title =
+            |words: &str, lines| self.words_as(words, tokens().types.title.clone(), Some(lines), TextAlign::Left);
         let mut said = vec![title(&stat.value, 1)];
         if !kotlin::is_blank(&stat.label) {
             said.push(title(&stat.label, 2));
@@ -371,18 +370,18 @@ impl Paints<'_> {
             let words = format!("No picture at {name}: the run that saved it may have failed.");
             return self.padded(size, Node::stack((Bias::START, Bias::START), vec![self.small(&words)]));
         };
-        let pad = self.kit.px(8.0) as f32;
-        canvas(size, move |canvas, (w, h)| {
-            let (wide, tall) = ((w - 2.0 * pad).max(1.0), (h - 2.0 * pad).max(1.0));
+        let pad = self.kit.px(8.0);
+        let room = ((size.0 - 2 * pad).max(1), (size.1 - 2 * pad).max(1));
+        canvas(room, move |canvas, (wide, tall)| {
             let (iw, ih) = (picture.width() as f32, picture.height() as f32);
             let k = (wide / iw).min(tall / ih);
             let (dw, dh) = ((iw * k).round(), (ih * k).round());
-            let (x, y) = (pad + ((wide - dw) / 2.0).round(), pad + ((tall - dh) / 2.0).round());
+            let (x, y) = (((wide - dw) / 2.0).round(), ((tall - dh) / 2.0).round());
             let onto = skia_safe::Rect::from_xywh(x, y, dw, dh);
             let linear = skia_safe::SamplingOptions::from(skia_safe::FilterMode::Linear);
             canvas.draw_image_rect_with_sampling_options(&picture, None, onto, linear, &Paint::default());
         })
-        .outside(vec![Modifier::Describes(name.to_string())])
+        .outside(vec![Modifier::Padding(pad, pad, pad, pad), Modifier::Describes(name.to_string())])
     }
 
     /// `Legend`: a square of each series' colour and its name.
@@ -422,15 +421,15 @@ impl Paints<'_> {
         ])
     }
 
-    fn key_of(&self, names: Vec<String>) -> Option<Node> {
+    fn key_of(&self, names: &[String]) -> Option<Node> {
         let said = names.len() > 1 || names.first().is_some_and(|name| !kotlin::is_blank(name));
-        said.then(|| self.legend(&names))
+        said.then(|| self.legend(names))
     }
 
     // ---- Bars, lines and stacks ----
 
     fn bars(&self, chart: &Chart, size: (i32, i32)) -> Node {
-        let key = self.key_of(chart.series.iter().map(|s| s.name.clone()).collect());
+        let key = self.key_of(&chart.series.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
         self.with_legend(size, (12.0, 10.0), (key, true), |room| {
             if chart.labels.is_empty() || chart.series.is_empty() {
                 Node::space()
@@ -509,7 +508,7 @@ impl Paints<'_> {
         }
         cards.by_name(name).or_else(|| match card_words::resolve(name, cards) {
             Resolved::Found { card, .. } => Some(card),
-            _ => None,
+            Resolved::Unknown { .. } => None,
         })
     }
 
@@ -531,7 +530,7 @@ impl Paints<'_> {
     // ---- Points and shades ----
 
     fn scatter(&self, chart: Scatter, size: (i32, i32)) -> Node {
-        let key = self.key_of(chart.series.iter().map(|s| s.name.clone()).collect());
+        let key = self.key_of(&chart.series.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
         let pen = self.pen();
         self.with_legend(size, (12.0, 8.0), (key, false), |room| {
             canvas(room, move |canvas, size| scatter(canvas, size, &pen, &chart))
@@ -540,9 +539,7 @@ impl Paints<'_> {
 
     fn heat(&self, map: Heatmap, size: (i32, i32)) -> Node {
         let ink = self.app.look().0 != Look::Light;
-        let mono = |value: f64| {
-            self.words(&chat_chart::label(value, &map.unit), Tier::Mono, Some(1), TextAlign::Left)
-        };
+        let mono = |value: f64| self.words(&chat_chart::label(value, &map.unit), Tier::Mono, Some(1), TextAlign::Left);
         let step = (self.px(18.0), self.px(10.0));
         let steps = (0..5).map(|k| {
             let colour = shade(k as f32 / 4.0, ink);
@@ -561,8 +558,7 @@ impl Paints<'_> {
     fn graph(&self, graph: &WorldGraph, size: (i32, i32)) -> Node {
         let ids: Vec<String> = graph.nodes.iter().map(|n| n.id.clone()).collect();
         let edges: Vec<(String, String)> = graph.edges.iter().map(|e| (e.from.clone(), e.to.clone())).collect();
-        let placed: HashMap<String, (f64, f64)> =
-            graph_layout::force(&ids, &edges, SEED, PASSES).into_iter().collect();
+        let placed: HashMap<String, (f64, f64)> = graph_layout::force(&ids, &edges, SEED, PASSES).into_iter().collect();
         self.webbed(graph, size, |(w, h)| {
             let tile = (w.min(h) / (2.4 + (graph.nodes.len() as f32).sqrt() * 1.1)).clamp(22.0, 56.0);
             let pad = tile * 0.75;
@@ -627,7 +623,7 @@ impl Paints<'_> {
             let cards: Vec<Option<&Card>> =
                 graph.nodes.iter().map(|n| if n.card { self.card(&n.label) } else { None }).collect();
             let reach = |known: bool| if known { tile / CARD_RATIO / 2.0 + 3.0 } else { 13.0 };
-            let ends: HashMap<String, ((f32, f32), f32)> = graph
+            let ends: HashMap<String, End> = graph
                 .nodes
                 .iter()
                 .zip(&cards)
@@ -676,7 +672,9 @@ impl Paints<'_> {
     fn knot(&self, n: &Knot, (colour, hub): (Option<Color>, bool), widest: f32) -> Node {
         let (across, down, band) = (self.px(6.0), self.px(3.0), self.px(4.0));
         let label = Tier::Label.role(self.phone());
-        let role = TypeRole { font: tokens().types.label.font.clone(), weight: tokens().types.label.weight, ..label };
+        let bold = tokens().types.label.clone();
+        // A hub's is Kotlin's Bold, which no face of the family is: Skia thickens the Medium one, there as here.
+        let role = TypeRole { font: bold.font, weight: if hub { 700 } else { bold.weight }, ..label };
         let words = self.words_as(&n.label, role, Some(2), TextAlign::Left);
         let start = across + if colour.is_some() { band } else { 0 };
         let (paper, ink) = (self.kit.colors.paper, self.kit.colors.ink);
@@ -692,11 +690,7 @@ impl Paints<'_> {
             bordered(canvas, size, ink, line);
             canvas.restore();
         })));
-        words.outside(vec![
-            Modifier::WidthIn(0, self.px(widest)),
-            ground,
-            Modifier::Padding(start, down, across, down),
-        ])
+        words.outside(vec![Modifier::WidthIn(0, self.px(widest)), ground, Modifier::Padding(start, down, across, down)])
     }
 
     // ---- Tables ----
@@ -753,8 +747,7 @@ impl Paints<'_> {
                 let tier = if figures[col] { Tier::Mono } else { Tier::Body };
                 cell(self.words(words, tier, Some(2), align(col)), col)
             });
-            Node::row(0, Bias::CENTER, cells.collect())
-                .outside(vec![over.clone(), Modifier::Padding(0, edge, 0, edge)])
+            Node::row(0, Bias::CENTER, cells.collect()).outside(vec![over.clone(), Modifier::Padding(0, edge, 0, edge)])
         };
         let mut rows: Vec<Node> = table.rows.iter().enumerate().map(row).collect();
         if rows.is_empty() {
@@ -763,7 +756,8 @@ impl Paints<'_> {
         let (across, down) = (format!("scroll:across:world:table:{id}"), format!("scroll:world:table:{id}"));
         let list = Node::column(0, Bias::START, rows)
             .outside(vec![
-                Modifier::Width(widths.iter().sum()),
+                // The columns' widths together, rounded once: the last gives up what rounding each had added.
+                Modifier::Width(self.px(natural.iter().map(|wide| wide * by).sum())),
                 Modifier::HeightIn(0, (height - used).max(0)),
                 Modifier::VerticalScrolled(0, self.app.scrolled(&down)),
             ])
@@ -989,17 +983,20 @@ fn heat(canvas: &Canvas, (width, height): (f32, f32), pen: &Pen, map: &Heatmap, 
     }
 }
 
+/// Where a node's middle is and how far its edge is from there, dp.
+type End = ((f32, f32), f32);
+
 /// An edge of a web from one node's reach to the other's, its verb at the middle; each end its place and its reach, in dp.
-fn edge(canvas: &Canvas, pen: &Pen, (a, b): (((f32, f32), f32), ((f32, f32), f32)), (label, weight): (&str, f64)) {
+fn edge(canvas: &Canvas, pen: &Pen, ends: (End, End), (label, weight): (&str, f64)) {
     let place = |(x, y): (f32, f32)| At::new(pen.dp(x), pen.dp(y));
-    let (from, to) = (place(a.0), place(b.0));
+    let (from, to) = (place(ends.0.0), place(ends.1.0));
     let way = to - from;
     let long = way.length();
     if long < 1.0 {
         return;
     }
     let u = At::new(way.x / long, way.y / long);
-    let (start, end) = (from + u * pen.dp(a.1), to - u * pen.dp(b.1));
+    let (start, end) = (from + u * pen.dp(ends.0.1), to - u * pen.dp(ends.1.1));
     if (end - start).length() < 2.0 {
         return;
     }

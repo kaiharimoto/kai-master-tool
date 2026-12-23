@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use neue_core::json::{self, Element};
+use neue_core::kotlin;
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::avatar_path::{self, AvatarPath};
@@ -147,7 +148,7 @@ impl WorldDesk {
         self.pinned = pinned.to_vec();
         self.desk = desk_codec::decode(text.as_deref());
         self.kept =
-            text.as_deref().is_none_or(|t| t.trim().is_empty() || matches!(json::parse(t), Ok(Element::Object(_))));
+            text.as_deref().is_none_or(|t| kotlin::is_blank(t) || matches!(json::parse(t), Ok(Element::Object(_))));
         let aside = text.as_deref().filter(|_| self.kept).map_or(Ok(()), |there| {
             let count = |root: &json::Object, key: &str| match root.get(key) {
                 Some(Element::Array(items)) => items.len(),
@@ -182,7 +183,7 @@ impl WorldDesk {
     /// `refreshApps()`: the apps' folder read again.
     pub fn refresh_apps(&mut self) {
         let (Some(root), Some(id)) = (&self.root, &self.world) else {
-            self.apps.truncate(0);
+            self.apps = Vec::new();
             return;
         };
         self.apps = AppStore::new(root, &WorldFiles::folder(id)).list();
@@ -333,7 +334,7 @@ impl WorldDesk {
     }
 
     /// `ran(…)`: a run or a study ended, and whose it was.
-    pub(super) fn ran(&mut self, label: &str, ok: Result<(), &str>, ms: i64, pages: usize, at: i64, by: &str) {
+    pub fn ran(&mut self, label: &str, ok: Result<(), &str>, ms: i64, pages: usize, at: i64, by: &str) {
         let front = self.desk.front.as_deref() == Some(BuiltInApp::Terminal.id());
         let pages = i32::try_from(pages).unwrap_or(i32::MAX);
         self.notify(match ok {
@@ -583,6 +584,7 @@ pub enum Next {
 
 /// `DeskAvatarState`: where Ai is on the desk, where it is going and what it says. Its loop ([`Avatar::frame`]) runs only
 /// while a hop or a follow is unsettled or a dwell is counted down, and then ends.
+#[allow(clippy::struct_excessive_bools)] // What is so of it now, each read alone.
 pub struct Avatar {
     pilot: AvatarPilot,
     /// Where each thing it may go to is, in dp from the page's top left.

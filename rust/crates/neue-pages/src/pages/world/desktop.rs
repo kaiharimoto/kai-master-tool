@@ -54,7 +54,8 @@ impl View<'_> {
     /// Every icon's cell now: the person's own where they moved it.
     pub(super) fn cells(&self, rows: i32) -> Vec<(String, (i32, i32))> {
         let desk = &self.worlds.desk;
-        let own: BTreeMap<&str, (i32, i32)> = desk.desk.icons.iter().map(|c| (c.app.as_str(), (c.col, c.row))).collect();
+        let own: BTreeMap<&str, (i32, i32)> =
+            desk.desk.icons.iter().map(|c| (c.app.as_str(), (c.col, c.row))).collect();
         let cells = default_cells(&desk.apps, rows).into_iter();
         cells.map(|(app, cell)| (own.get(app.as_str()).copied().unwrap_or(cell), app)).map(|(c, a)| (a, c)).collect()
     }
@@ -115,7 +116,8 @@ impl View<'_> {
     fn icon(&self, app: &AppRef, key: &str) -> Node {
         let desk = &self.worlds.desk;
         let selected = desk.selected_icon.as_deref() == Some(key);
-        let made = matches!(app, AppRef::Made(_)).then(|| desk.apps.iter().find(|a| app.key() == made_key(a))).flatten();
+        let made =
+            matches!(app, AppRef::Made(_)).then(|| desk.apps.iter().find(|a| app.key() == made_key(a))).flatten();
         let width = Modifier::Width(self.px(TILE_W as f32));
         let picture = icons::app(app, self.px(32.0), &desk.apps, self.kit.colors.ink);
         let mark = cursor::focus_mark(self.kit, selected).outside(vec![Modifier::Padding(self.px(12.0), 0, 0, 0)]);

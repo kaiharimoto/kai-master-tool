@@ -4,9 +4,7 @@
 //! while somebody is there. Its face is drawn once Ai is brought over (R7.8): until then its room is kept, and nothing of the
 //! kind happens by itself, since nothing here is Ai yet.
 
-use neue_core::world::desk::avatar_status::{
-    self, AiNow, AvatarStatus, CAPTION_DESK, CAPTION_PHONE, Plate, Standing,
-};
+use neue_core::world::desk::avatar_status::{self, AiNow, AvatarStatus, CAPTION_DESK, CAPTION_PHONE, Plate, Standing};
 use neue_core::world::desk::world_icons;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Role;
@@ -66,16 +64,16 @@ impl View<'_> {
             return None;
         }
         let on = (prefs.avatar, prefs.recede);
-        let side = (if self.phone() { PHONE_SIZE } else { SIZE }) as f32;
+        let wide = (if self.phone() { PHONE_SIZE } else { SIZE }) as f32;
         let (pose, density) = (avatar.pose, self.kit.density);
         let (x, y) = (pose.at.x as f32, pose.at.y as f32);
-        let corner = |side: f32| (self.px(x - side / 2.0), self.px(y - side / 2.0));
+        let corner = |of: f32| (self.px(x - of / 2.0), self.px(y - of / 2.0));
         let (mut at, mut parts) = (Vec::new(), Vec::new());
         let status = self.avatar_status();
         let pulsing = breathes(self.worlds, on);
         if pulsing {
-            let (breath, room) = (self.page.breath, side + RING_ROOM);
-            let square = side * density + (RING_IN + (RING_OUT - RING_IN) * breath) * density;
+            let (breath, room) = (self.page.breath, wide + RING_ROOM);
+            let square = wide * density + (RING_IN + (RING_OUT - RING_IN) * breath) * density;
             let colours = (self.kit.colors.ink, self.kit.colors.paper);
             at.push(corner(room));
             parts.push(Node::space().outside(vec![
@@ -89,19 +87,21 @@ impl View<'_> {
         // Its landing squashes it by 14 % at the most: the layer has one scale, where Kotlin's has one each way.
         let squash = if pose.squash > 0.0 { (std::f32::consts::PI * pose.squash).sin() } else { 0.0 };
         let turned = Turned { degrees: pose.lean, scale: 1.0 - 0.04 * squash, about: (0.5, 0.92) };
-        at.push(corner(side));
+        at.push(corner(wide));
         parts.push(Node::space().outside(vec![
-            Modifier::Width(self.px(side)),
-            Modifier::Height(self.px(side)),
+            Modifier::Width(self.px(wide)),
+            Modifier::Height(self.px(wide)),
             Modifier::Turned(turned),
             Modifier::Alpha(pose.alpha),
-            Modifier::Press(Press::labelled(AVATAR, crate::pages::duel::ai_name(self.app)).caption("Thoughts").handed()),
+            Modifier::Press(
+                Press::labelled(AVATAR, crate::pages::duel::ai_name(self.app)).caption("Thoughts").handed(),
+            ),
         ]));
         let plate = plate(self.worlds, status.as_ref(), on);
         if let Some(said) = status.filter(|_| plate != Plate::None)
-            && avatar_status::on_page(pose.at, avatar.bounds.as_ref(), f64::from(side))
+            && avatar_status::on_page(pose.at, avatar.bounds.as_ref(), f64::from(wide))
         {
-            let reach = f64::from(if pulsing { side + RING_OUT } else { side });
+            let reach = f64::from(if pulsing { wide + RING_OUT } else { wide });
             let node = self.plate_of(&said, plate == Plate::Full).outside(vec![Modifier::Alpha(pose.alpha)]);
             let sized = measure(&node, Constraints::up_to(INFINITY, INFINITY)).bounds;
             let dp = |px: i32| f64::from(px as f32 / density);

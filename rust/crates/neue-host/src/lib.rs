@@ -53,7 +53,7 @@ use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::shell::{App, Drawn, Shell};
-use neue_pages::{backups, prep, updates};
+use neue_pages::{backups, prep, updates, world};
 use skia_safe::{Canvas, Image};
 
 use crate::builder::Loaded;
@@ -655,6 +655,13 @@ impl Host {
     /// Whether Back has anything to put away.
     pub fn may_go_back(&self) -> bool {
         self.companion.is_some() || self.shell.may_go_back(&self.app)
+    }
+
+    /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
+    /// World's editor and desktop with it.
+    pub fn closing(&mut self) {
+        world::keep(&mut self.app);
+        self.keep_settings();
     }
 
     /// The settings that changed kept now, and what was typed on Prep: a moment after they changed, and as the window closes,

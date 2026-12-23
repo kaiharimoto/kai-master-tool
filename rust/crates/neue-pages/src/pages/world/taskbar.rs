@@ -49,9 +49,7 @@ impl View<'_> {
         let (desk, prefs) = (&self.worlds.desk, &self.app.settings().world);
         let tall = self.px(taskbar_height(self.finger()));
         let caption = if desk.launcher_open { "Close the launcher" } else { "Open the launcher" };
-        let apps = Press::new(APPS)
-            .caption(caption)
-            .tip("Apps and worlds", keys(DeskAction::WorldLauncher).as_deref());
+        let apps = Press::new(APPS).caption(caption).tip("Apps and worlds", keys(DeskAction::WorldLauncher).as_deref());
         let mut row = vec![
             self.act("Apps", ActionStyle { opens: true, ..ActionStyle::default() }, apps),
             Node::space().with(Modifier::Width(self.px(16.0))),
@@ -92,11 +90,8 @@ impl View<'_> {
             .tip(&tip, hint.as_deref())
             .with_menu();
         let pad = self.px(8.0);
-        Node::stack((Bias::CENTER, Bias::CENTER), vec![words.outside(vec![Modifier::WidthIn(least, most)])]).outside(vec![
-            Modifier::Height(tall),
-            Modifier::Press(press),
-            Modifier::Padding(pad, 0, pad, 0),
-        ])
+        Node::stack((Bias::CENTER, Bias::CENTER), vec![words.outside(vec![Modifier::WidthIn(least, most)])])
+            .outside(vec![Modifier::Height(tall), Modifier::Press(press), Modifier::Padding(pad, 0, pad, 0)])
     }
 
     /// `Part`: a part of the taskbar's right end.
@@ -182,8 +177,7 @@ pub(super) fn cell_menu(on: &App, worlds: &Worlds, app: &AppRef) -> Vec<Row> {
     let desk = &worlds.desk.desk;
     let key = app.key();
     let pinned = on.settings().world.pinned.contains(&key);
-    let of_ai: Vec<String> =
-        desk.windows.iter().filter(|w| w.by == AI && !w.kept).map(|w| w.app.clone()).collect();
+    let of_ai: Vec<String> = desk.windows.iter().filter(|w| w.by == AI && !w.kept).map(|w| w.app.clone()).collect();
     let open = desk.is_open(&key);
     let (opens, pins, closes) = (app.clone(), key.clone(), key);
     let none = of_ai.is_empty();
@@ -211,7 +205,7 @@ pub(super) fn ai_menu(on: &App, worlds: &Worlds) -> Vec<Row> {
     vec![
         Row::new("thoughts", "Thoughts", super::thoughts).hint("What it did and said"),
         Row::new("follow", if follow { "Stop following" } else { "Follow" }, super::toggle_follow).hint("F"),
-        Row::new("skip", "Skip ahead", |app: &mut App| on_worlds(app, |w, app| w.skip(app)))
+        Row::new("skip", "Skip ahead", |app: &mut App| on_worlds(app, Worlds::skip))
             .hint("Shift F")
             .unless(idle, "Ai is not working"),
         Row::new("stop", "Stop Ai", |app: &mut App| on_worlds(app, |w, _| w.stop())).unless(true, "Ai is not working"),

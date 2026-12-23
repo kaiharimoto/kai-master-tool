@@ -30,10 +30,10 @@ fn path(of: &neue_profile::Scratch) -> std::path::PathBuf {
 
 fn go(python: &Found, dir: &Path, code: &str, seconds: u32, stop: impl Fn() -> bool) -> (Ended, Vec<(String, bool)>) {
     let heard: Heard = Arc::default();
-    let hears = Arc::clone(&heard);
+    let told = Arc::clone(&heard);
     let args = ["-c".to_string(), code.to_string()];
     let job = Job { dir, args: &args, seconds };
-    let ended = run(python, job, move |l, e| hears.lock().expect("no one else").push((l.to_string(), e)), stop);
+    let ended = run(python, job, move |l, e| told.lock().expect("no one else").push((l.to_string(), e)), stop);
     let heard = heard.lock().expect("no one else").clone();
     (ended, heard)
 }

@@ -80,8 +80,7 @@ impl View<'_> {
         if w.is_typing() {
             let ai = crate::pages::duel::ai_name(self.app);
             let words = if phone { "Typing".to_string() } else { format!("{ai} is typing") };
-            let skip =
-                Press::new(SKIP).tip("Finish the typing at once", keys(DeskAction::WorldSkip).as_deref());
+            let skip = Press::new(SKIP).tip("Finish the typing at once", keys(DeskAction::WorldSkip).as_deref());
             let mut state = vec![quiet(&words, 4.0), self.act("Skip", ActionStyle::default(), skip)];
             if !phone {
                 let tip = "The editor is yours: Ai's typing ends, and it may not overwrite your change";
@@ -157,10 +156,8 @@ impl View<'_> {
             kit.words_line("Over a megabyte: read-only here.", true, TextAlign::Left),
             self.act("Open as page", goes, Press::new(AS_PAGE)),
         ];
-        let head = Node::row(self.px(8.0), Bias::CENTER, head).outside(vec![
-            Modifier::Width(width),
-            Modifier::Padding(across, down, across, down),
-        ]);
+        let head = Node::row(self.px(8.0), Bias::CENTER, head)
+            .outside(vec![Modifier::Width(width), Modifier::Padding(across, down, across, down)]);
         let used = kit.line() + 2 * down;
         let room = (height - used).max(0);
         let lines = kotlin::lines(&self.worlds.editor_text);

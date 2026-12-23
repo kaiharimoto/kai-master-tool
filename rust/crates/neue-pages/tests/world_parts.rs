@@ -79,7 +79,8 @@ fn an_icon_s_cell_is_the_one_under_its_corner() {
 
 #[test]
 fn the_taskbar_has_the_pinned_then_the_opened_each_once() {
-    let cells = taskbar_cells(&list(&["files", "editor"]), &list(&["app:a", "gone"]), &list(&["editor", "app:a", "library"]));
+    let cells =
+        taskbar_cells(&list(&["files", "editor"]), &list(&["app:a", "gone"]), &list(&["editor", "app:a", "library"]));
     assert_eq!(cells, ["files", "editor", "app:a", "library"]);
 }
 

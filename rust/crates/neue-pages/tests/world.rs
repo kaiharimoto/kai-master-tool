@@ -244,10 +244,7 @@ fn python_runs_only_when_allowed_and_where_there_is_one() {
     assert_eq!(run.boards.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["py-starter"]);
     assert!(run.boards[0].payload.contains("74.2%"), "{}", run.boards[0].payload);
     assert!(says(&mut w, LineKind::Err, "oops") && says(&mut w, LineKind::Err, "show: "));
-    assert_eq!(
-        terminal(&mut w).iter().filter(|(k, _)| *k == LineKind::Command).last().expect("one").1,
-        "python study.py"
-    );
+    assert_eq!(terminal(&mut w).iter().rfind(|(k, _)| *k == LineKind::Command).expect("one").1, "python study.py");
     // What it raises is said as Python says it, and its time is its time.
     world(&mut w, |x, app| x.run(app, None, Some("def f():\n    raise ValueError('no')\nf()"), Some("py"), 30, AI))
         .expect("begun");
@@ -514,17 +511,17 @@ fn ai_types_at_the_person_s_pace_and_the_person_may_take_over_or_skip() {
     assert!(world(&mut w, |x, _| !x.is_typing()));
     // Skipped, it is there at once, and Ai may write on.
     write(&mut w, "s.md", &"y".repeat(5_000), AI).expect("begun");
-    world(&mut w, |x, app| x.skip(app));
+    world(&mut w, Worlds::skip);
     assert_eq!(world(&mut w, |x, _| x.peek("s.md").map(|t| t.len())), Some(5_000));
     write(&mut w, "s.md", "", AI).expect("still Ai's");
     // Taken over, it is there at once, and the file is the person's until Ai reads it again.
     write(&mut w, "o.md", &"z".repeat(5_000), AI).expect("begun");
     on(&mut w, 0);
-    world(&mut w, |x, app| x.take_over(app));
+    world(&mut w, Worlds::take_over);
     assert_eq!(world(&mut w, |x, _| (x.is_typing(), x.peek("o.md").map(|t| t.len()))), (false, Some(5_000)));
     world(&mut w, |x, _| x.person_edited("mine".to_string()));
     assert!(world(&mut w, |x, _| x.edited));
-    world(&mut w, |x, app| x.save_editor(app));
+    world(&mut w, Worlds::save_editor);
     assert!(write(&mut w, "o.md", "ai", AI).is_err());
 }
 
@@ -626,17 +623,17 @@ fn a_file_is_renamed_deleted_and_shown() {
 fn the_app_s_own_folder_is_read_and_written_where_it_lives() {
     struct Shelf;
     impl WorldMount for Shelf {
-        fn prefix(&self) -> &str {
+        fn prefix(&self) -> &'static str {
             "lib/shelf/"
         }
-        fn dir(&self) -> &str {
+        fn dir(&self) -> &'static str {
             "shelf"
         }
         fn readable(&self, rel: &str) -> bool {
             rel != "secret.js"
         }
         fn writable(&self, rel: &str) -> bool {
-            rel.ends_with(".js")
+            rel.rsplit_once('.').is_some_and(|(_, ending)| ending == "js")
         }
         fn refuse(&self, rel: &str, by: &str) -> Option<String> {
             (by == AI && rel == "kept.js").then(|| "Nobody asked for it.".to_string())

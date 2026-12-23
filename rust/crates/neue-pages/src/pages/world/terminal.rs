@@ -5,7 +5,7 @@
 use neue_core::world::instruments;
 use neue_core::world::terminal_command;
 use neue_kit::kit::Role;
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Kind, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
@@ -37,6 +37,21 @@ pub(super) fn complete(w: &mut Worlds, field: &mut Field) {
     }
 }
 
+/// Where the last line of `words` stands within their box, `room` pixels wide at the most: how wide it is, its top and its
+/// bottom, on whole pixels as Compose's `getLineTop` and `getLineBottom` have them.
+fn last_line(words: &Node, (room, tall): (i32, f32)) -> (f32, f32, f32) {
+    let Kind::Text(words) = &words.kind else { return (0.0, 0.0, 0.0) };
+    let mut paragraph = words.paragraph();
+    paragraph.layout(room as f32);
+    let lines = paragraph.get_line_metrics();
+    lines.last().map_or((0.0, 0.0, 0.0), |line| {
+        // A line of the text style is twenty high. The paragraph's own descent is rounded up here, where Kotlin's is not.
+        let top = line.baseline - line.ascent;
+        let foot = top + f64::from(tall);
+        (line.width as f32, top.floor() as f32, foot.floor() as f32)
+    })
+}
+
 impl View<'_> {
     /// `TerminalTools`: Clear, once there is something to clear and nothing runs.
     pub(super) fn terminal_tools(&self) -> Vec<Node> {
@@ -58,6 +73,7 @@ impl View<'_> {
             lines.push(words.with(Modifier::Padding(0, self.px(4.0), 0, 0)));
         }
         if let Some(last) = lines.pop() {
+            self.page.line.set(last_line(&last, (width - 2 * across, 20.0 * kit.density)));
             lines.push(last.named(LINE_HERE));
         }
         let list = Node::column(0, Bias::START, lines)
@@ -101,8 +117,7 @@ impl View<'_> {
         let kit = self.kit;
         let kept = self.page.drafts.get(PROMPT).map_or("", String::as_str);
         let (said, caret) = parts::written(self.page.writing.as_ref(), PROMPT, kept);
-        let hint =
-            if said.is_empty() && caret.is_none() { "run, js, tool, open, ls, cat, help" } else { "" };
+        let hint = if said.is_empty() && caret.is_none() { "run, js, tool, open, ls, cat, help" } else { "" };
         let field = kit.bare_typed(said, hint, caret).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Named(PROMPT.into()),
