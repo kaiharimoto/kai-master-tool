@@ -370,8 +370,25 @@ pub fn run(
     stop: &Rc<dyn Fn() -> bool>,
     now: i64,
 ) -> Result<(MapperRun, BoardLibrary), String> {
+    run_telling(setup, kit, library, stop, now, &mut |_, _| {})
+}
+
+/// [`run`], told after each deal mapped: how many are, of how many.
+///
+/// # Errors
+///
+/// As [`run_here`].
+pub fn run_telling(
+    setup: &MapperSetup,
+    kit: &GoldfishKit,
+    library: &BoardLibrary,
+    stop: &Rc<dyn Fn() -> bool>,
+    now: i64,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<(MapperRun, BoardLibrary), String> {
     let plan = Plan::new(setup, kit);
-    let dones = map_work::here(&plan.maps, &plan.deals, stop, &mut |_| {});
+    let total = plan.deals.len();
+    let dones = map_work::here(&plan.maps, &plan.deals, stop, &mut |n| progress(n, total));
     fold(setup, kit, &plan, &dones, library, now)
 }
 

@@ -32,6 +32,7 @@ use neue_core::duel::mapper::compare::version_compare::{
 use neue_core::duel::mapper::elite_archive::{self, EliteArchive, EliteAxis};
 use neue_core::duel::mapper::map_deal::MapDeal;
 use neue_core::duel::mapper::map_line::{MapLine, MapStep};
+use neue_core::duel::mapper::map_replay::{self, Replay};
 use neue_core::duel::mapper::map_search::{self, MapSearch};
 use neue_core::duel::mapper::map_work::{MapEnd, MapPlan};
 use neue_core::duel::mapper::mapper::{self, MapperRun, MapperSetup, RunPart};
@@ -51,6 +52,7 @@ use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::turn_search::TurnStep;
 use neue_core::duel::search::turn_value::{self, TurnValue};
 use neue_core::shootout::bench::shootout_results;
+use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, near};
 use serde_json::{Value, json};
 
@@ -931,6 +933,57 @@ fn result_el(r: &StressResult, set: &str) -> Value {
         "chokes": r.chokes(),
         "cost": opt_int(r.cost()),
         "words": words,
+    })
+}
+
+// ---- mapper-replay --------------------------------------------------------------------------------------------
+
+/// `mapper-replay`: kept lines made again on a deck, and a library whose deck changed.
+pub fn mapper_replay(input: &Value) -> Value {
+    packed(match text(input, "op") {
+        "replay" => replay_case(input),
+        "again" => again_case(input),
+        op => panic!("no such op {op}"),
+    })
+}
+
+fn replay_el(r: &Replay) -> Value {
+    json!({
+        "problem": r.problem,
+        "key": r.key(),
+        "log": r.game.as_ref().map(|g| {
+            hex_text(&DuelCodec::encode(&g.record("", None, None, 0)).expect("a record"))
+        }),
+        "table": r.table.as_ref().map(|t| key_text(TableKey::new(t, true).key())),
+        "set": r.table.as_ref().map(|t| {
+            let mut set: Vec<i32> = t.fx.set_cards.iter().copied().collect();
+            set.sort_unstable();
+            set
+        }),
+    })
+}
+
+fn mains_of(input: &Value) -> Vec<Vec<i32>> {
+    field(input, "mains").as_array().expect("mains").iter().map(ints_of).collect()
+}
+
+fn replay_case(input: &Value) -> Value {
+    let kit = kit_of(&ints(input, "withheld"));
+    let (mains, extra) = (mains_of(input), ints(input, "extra"));
+    let lines: Vec<MapLine> = field(input, "lines").as_array().expect("lines").iter().map(line_of).collect();
+    let on = |main: &[i32], lines: &[MapLine]| {
+        lines.iter().map(|l| replay_el(&map_replay::of(l, main, &extra, &kit))).collect::<Vec<_>>()
+    };
+    json!({ "whole": on(&mains[0], &lines), "less": on(&mains[1], &lines[..2]) })
+}
+
+fn again_case(input: &Value) -> Value {
+    let kit = kit_of(&ints(input, "withheld"));
+    let (mains, extra) = (mains_of(input), ints(input, "extra"));
+    let lib = library_of(field(input, "library"));
+    json!({
+        "same": library_el(&lib.revalidated(&mains[0], &extra, &kit)),
+        "changed": library_el(&lib.revalidated(&mains[1], &extra, &kit)),
     })
 }
 

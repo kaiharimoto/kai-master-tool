@@ -826,8 +826,31 @@ impl<'k> Side<'k> {
 /// `VersionCompare.run(setup, kit, cache, workers = 1, stop)`: the two versions compared on one thread, the maps kept
 /// in `cache`; refused, an empty comparison carrying the guard's check, when the guard says it would be biased.
 #[must_use]
-#[allow(clippy::too_many_lines)] // Kotlin's one function, kept whole so the two read side by side.
 pub fn run(setup: &CompareSetup, kit: &GoldfishKit, cache: &mut MapCache, stop: &Rc<dyn Fn() -> bool>) -> Comparison {
+    run_telling(setup, kit, cache, stop, &mut |_| {})
+}
+
+/// `CompareProgress`: how far a comparison has got.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Progress {
+    /// `hands`: paired so far.
+    pub hands: i32,
+    /// `most`: at most this many.
+    pub most: i32,
+    /// `paired`: the counts so far.
+    pub paired: Paired,
+}
+
+/// [`run`], told after each batch.
+#[must_use]
+#[allow(clippy::too_many_lines)] // Kotlin's one function, kept whole so the two read side by side.
+pub fn run_telling(
+    setup: &CompareSetup,
+    kit: &GoldfishKit,
+    cache: &mut MapCache,
+    stop: &Rc<dyn Fn() -> bool>,
+    progress: &mut dyn FnMut(Progress),
+) -> Comparison {
     let guard = check(&setup.a, &setup.b, kit);
     if !guard.ok() {
         return Comparison {
@@ -912,6 +935,7 @@ pub fn run(setup: &CompareSetup, kit: &GoldfishKit, cache: &mut MapCache, stop: 
             }
         }
         start += n;
+        progress(Progress { hands: start, most, paired });
         if setup.sequential && paired.settled(paired::CLOSE, paired::FIRST_LOOK) {
             break;
         }

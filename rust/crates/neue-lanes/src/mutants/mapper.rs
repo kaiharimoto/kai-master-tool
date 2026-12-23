@@ -6,6 +6,7 @@ use super::Mutant;
 const MAP_SEARCH: &str = "crates/neue-core/src/duel/mapper/map_search.rs";
 const MAP_DEAL: &str = "crates/neue-core/src/duel/mapper/map_deal.rs";
 const MAP_LINE: &str = "crates/neue-core/src/duel/mapper/map_line.rs";
+const MAP_REPLAY: &str = "crates/neue-core/src/duel/mapper/map_replay.rs";
 const MAPPER: &str = "crates/neue-core/src/duel/mapper/mapper.rs";
 const BOARD_READ: &str = "crates/neue-core/src/duel/mapper/board_read.rs";
 const BOARD_LIBRARY: &str = "crates/neue-core/src/duel/mapper/board_library.rs";
@@ -253,6 +254,63 @@ pub const MUTANTS: &[Mutant] = &[
         from: "    let centre = (p + z2 / f64::from(2_i32.wrapping_mul(n))) / d;",
         to: "    let centre = (p + z2 / f64::from(n)) / d;",
         what: "the Wilson centre without its half",
+    },
+    // ---- mapper-replay: a kept line made again, and a library whose deck changed ---------------------------------
+    Mutant {
+        lane: "mapper-replay",
+        file: MAP_REPLAY,
+        from: "if self.problem.is_some() {\n            return None;\n        }",
+        to: "if false {\n            return None;\n        }",
+        what: "a board said for a line that did not play to its end",
+    },
+    Mutant {
+        lane: "mapper-replay",
+        file: MAP_REPLAY,
+        from: "&BoardCards::of(t, 0, &self.fodder)",
+        to: "&BoardCards::of(t, 0, &[])",
+        what: "the hand's blanks counted on the board",
+    },
+    Mutant {
+        lane: "mapper-replay",
+        file: MAP_REPLAY,
+        from: "if !set && mv == FxMove::Phase(DuelPhase::End)",
+        to: "if false && mv == FxMove::Phase(DuelPhase::End)",
+        what: "the Sets made after the End Phase, not before it",
+    },
+    Mutant {
+        lane: "mapper-replay",
+        file: MAP_REPLAY,
+        from: "if set { Ok(()) } else { self.sets(&line.sets) }",
+        to: "Ok(())",
+        what: "the Sets of a line that never reaches the End Phase left out",
+    },
+    Mutant {
+        lane: "mapper-replay",
+        file: MAP_REPLAY,
+        from: "        fx.set_cards.extend(uids.iter().copied());\n",
+        to: "",
+        what: "a Set card the engine is not told was Set this turn",
+    },
+    Mutant {
+        lane: "mapper-replay",
+        file: MAP_REPLAY,
+        from: "        self.i += 1;\n",
+        to: "",
+        what: "every choice of a move given its first answer",
+    },
+    Mutant {
+        lane: "mapper-replay",
+        file: BOARD_LIBRARY,
+        from: "lines.push(MapLine { deck: self.deck.clone(), ..l.clone() });",
+        to: "lines.push(l.clone());",
+        what: "a line that still plays left with the old deck's print",
+    },
+    Mutant {
+        lane: "mapper-replay",
+        file: BOARD_LIBRARY,
+        from: "BoardEntry { stale: lines.is_empty(), lines,",
+        to: "BoardEntry { lines,",
+        what: "a board that plays again left stale",
     },
     // ---- mapper-library: the library's folds, its queries and elites, the starter table and its odds -------------
     Mutant {

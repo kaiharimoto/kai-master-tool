@@ -256,6 +256,20 @@ pub fn run(
     cache: &mut MapCache,
     set: &Settings,
 ) -> Search {
+    run_telling(deck, swaps, ask, kit, cache, set, &mut |_, _, _| {})
+}
+
+/// [`run`], told each swap as it is done: how many are, of how many.
+#[must_use]
+pub fn run_telling(
+    deck: &GoldfishDeck,
+    swaps: &[Swap],
+    ask: &CompareAsk,
+    kit: &GoldfishKit,
+    cache: &mut MapCache,
+    set: &Settings,
+    done: &mut dyn FnMut(&Step, usize, usize),
+) -> Search {
     let base = GoldfishDeck {
         main: deck.main.iter().map(|c| kit.canonical(*c)).collect(),
         extra: deck.extra.iter().map(|c| kit.canonical(*c)).collect(),
@@ -301,6 +315,7 @@ pub fn run(
         };
         let stop_here = step.comparison.as_ref().is_some_and(|c| c.stopped);
         steps.push(step);
+        done(&steps[steps.len() - 1], steps.len(), swaps.len());
         if stop_here {
             stopped = true;
             break;

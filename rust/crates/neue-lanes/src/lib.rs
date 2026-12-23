@@ -313,6 +313,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-files", at_least: 22, answer: train::mapper_files },
     LaneRunner { name: "mapper-library", at_least: 42, answer: mapper::mapper_library },
     LaneRunner { name: "mapper-puzzle", at_least: 20, answer: mapper::mapper_puzzle },
+    LaneRunner { name: "mapper-replay", at_least: 6, answer: mapper::mapper_replay },
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },

@@ -21,6 +21,7 @@ pub mod line_follow;
 pub mod map_deal;
 pub mod map_line;
 pub mod map_moves;
+pub mod map_replay;
 pub mod map_search;
 pub mod map_work;
 #[allow(clippy::module_inception)]

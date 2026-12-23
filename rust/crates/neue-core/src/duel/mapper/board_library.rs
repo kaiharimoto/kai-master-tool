@@ -1,22 +1,23 @@
 //! `core/duel/mapper/BoardLibrary.kt`: every distinct end board any run has found for a deck, with what it measures
 //! and the lines that reach it. Runs only add to it; the person's filters and weights choose from it.
 //!
-//! Its file (`encode`, `decode`) is the Mapper's store, which is R7's with the page, and so is `revalidated`, which plays
-//! every line again through `MapReplay`. Kotlin keys its boards in a `LinkedHashMap` that is always read back sorted by
-//! key, so the order it was filled in is never seen.
+//! Kotlin keys its boards in a `LinkedHashMap` that is always read back sorted by key, so the order it was filled in is
+//! never seen.
 //!
-//! Parity lanes: `mapper-run`, `mapper-library`.
+//! Parity lanes: `mapper-run`, `mapper-library`, `mapper-replay` (`revalidated`), `duel-stores` (its file).
 
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::kotlin;
 
 use super::board_query::pareto;
 use super::board_read::{self, BoardCards, BoardTraits, MORE_IS_BETTER};
 use super::map_deal::MapDeal;
 use super::map_line::MapLine;
+use super::map_replay;
 use super::map_work::MapEnd;
 
 /// `BoardLibrary.LINES`: lines kept a board.
@@ -290,6 +291,40 @@ impl BoardLibrary {
         let boards =
             self.boards.iter().map(|b| BoardEntry { stale: true, traits: b.traits.untested(), ..b.clone() }).collect();
         Self { deck: deck.to_string(), library: library.to_string(), boards, ..self.clone() }
+    }
+
+    /// `revalidated(main, extra, kit)`: every line played again on the deck as it is: one that still ends on its board is
+    /// kept and stamped with the deck, one that does not is dropped, and a board with none left is stale.
+    #[must_use]
+    pub fn revalidated(&self, main: &[i32], extra: &[i32], kit: &GoldfishKit) -> Self {
+        self.revalidated_telling(main, extra, kit, &|| false, &mut |_, _| {}).unwrap_or_default()
+    }
+
+    /// [`Self::revalidated`], told after each board, and none once `stop` says so: a library half gone over is no library.
+    #[must_use]
+    pub fn revalidated_telling(
+        &self,
+        main: &[i32],
+        extra: &[i32],
+        kit: &GoldfishKit,
+        stop: &dyn Fn() -> bool,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Option<Self> {
+        let mut boards: Vec<BoardEntry> = Vec::with_capacity(self.boards.len());
+        for b in &self.boards {
+            let mut lines: Vec<MapLine> = Vec::new();
+            for l in &b.lines {
+                if stop() {
+                    return None;
+                }
+                if map_replay::of(l, main, extra, kit).key().as_deref() == Some(b.key.as_str()) {
+                    lines.push(MapLine { deck: self.deck.clone(), ..l.clone() });
+                }
+            }
+            boards.push(BoardEntry { stale: lines.is_empty(), lines, ..b.clone() });
+            progress(boards.len(), self.boards.len());
+        }
+        Some(Self { boards, ..self.clone() })
     }
 
     /// `through(key, suite, interruptions)`: a stress result recorded on `key`'s board.

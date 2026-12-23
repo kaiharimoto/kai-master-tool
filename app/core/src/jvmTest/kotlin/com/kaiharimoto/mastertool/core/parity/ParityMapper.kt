@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishReduce
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.LineStep
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.TableKey
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardCards
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardEntry
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardFilter
@@ -79,6 +80,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressStep
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressWords
 import com.kaiharimoto.mastertool.core.duel.mapper.MapPlan
+import com.kaiharimoto.mastertool.core.duel.mapper.MapReplay
 import com.kaiharimoto.mastertool.core.duel.mapper.MapSearch
 import com.kaiharimoto.mastertool.core.duel.mapper.Mapper
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperRun
@@ -105,7 +107,7 @@ import kotlinx.serialization.json.put
  * A double held exactly is written as its bits in hex.
  */
 internal object ParityMapper {
-    fun lanes(): List<ParityLane> = listOf(run(), library(), stress(), compare(), puzzle(), view()).map { l ->
+    fun lanes(): List<ParityLane> = listOf(run(), library(), replays(), stress(), compare(), puzzle(), view()).map { l ->
         ParityLane(l.name, l.kotlin, l.cases.map { c -> ParityCase(c.name, c.input, packed(c.expect), c.note) })
     }
 
@@ -742,6 +744,110 @@ internal object ParityMapper {
             add(oddsCase("odds, none", emptyList(), scouts.main))
             add(oddsCase("odds, three of a card", listOf(listOf(r.PAWN, r.PAWN, r.PAWN), listOf(r.FLASH)), giants.main))
             add(oddsCase("odds, a small deck", listOf(listOf(r.SCOUT), listOf(r.LAMP, r.KNIGHT)), listOf(r.SCOUT, r.LAMP, r.LAMP, r.KNIGHT, r.PAWN, r.PAWN, r.PAWN)))
+        },
+    )
+
+    // ---- mapper-replay -----------------------------------------------------------------------------------------
+
+    private fun replayEl(r: MapReplay.Replay): JsonObject = buildJsonObject {
+        put("problem", r.problem?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("key", r.key?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("log", r.game?.let { JsonPrimitive(Sha256.hex(recordOf(it))) } ?: JsonNull)
+        put("table", r.table?.let { JsonPrimitive(keyText(TableKey(it, true).key())) } ?: JsonNull)
+        put("set", r.table?.let { ints(it.fx.setCards.sorted()) } ?: JsonNull)
+    }
+
+    /** [line] as it was kept, and the ways it stops being one that plays. */
+    private fun bent(r: SplitMix, line: MapLine): List<MapLine> {
+        val i = r.below(line.steps.size + 1)
+        fun put(s: MapStep) = line.copy(steps = line.steps.take(i) + s + line.steps.drop(i))
+        fun swap(f: (MapStep) -> MapStep) = if (line.steps.isEmpty()) line else r.below(line.steps.size).let { k -> line.copy(steps = line.steps.mapIndexed { n, s -> if (n == k) f(s) else s }) }
+        return listOf(
+            line,
+            put(MapStep(kind = "f", what = "SOME_FUTURE_PHASE")),
+            put(MapStep(kind = "z", uid = 104, what = "e1")),
+            put(MapStep(kind = "p", uid = 104, what = "one")),
+            put(MapStep(kind = "a", uid = 104, what = "e9")),
+            put(MapStep(kind = "n", uid = 104)),
+            put(MapStep(kind = "r")),
+            put(MapStep(kind = "f", what = "END")),
+            swap { it.copy(answers = emptyList()) },
+            swap { it.copy(seat = 1) },
+            line.copy(steps = line.steps.drop(1)),
+            line.copy(sets = emptyList()),
+            line.copy(sets = line.sets + line.sets.take(1)),
+            line.copy(sets = listOf(31, 32, 33, 34, 35, 36)),
+            line.copy(sets = listOf(9_999)),
+            line.copy(steps = line.steps.dropLast(1), sets = listOf(31)),
+        )
+    }
+
+    private fun replayCase(name: String, seed: Long, deck: GoldfishDeck, withheld: Set<Int>, deal: MapDeal, budget: Int, depth: Int): ParityCase {
+        val r = SplitMix(seed)
+        val kit = kitOf(withheld)
+        val main = deck.main.map(kit::canonical)
+        val extra = deck.extra.map(kit::canonical)
+        val plan = MapPlan(main, extra, kit, budget, depth)
+        val t = deal.table(main, extra, kit)
+        val ends = MapSearch(kit, budget, depth, ordered = plan.ordered, zonesMatter = plan.zones).map(t, deal.fodderUids(t)).ends
+        val kept = ends.map { MapLine.of(deal, it, "deck-a") }
+        val some = List(3) { kept[r.below(kept.size)] }
+        val lines = kept.takeLast(6) + some.flatMap { bent(r, it) } + kept.first().let { it.copy(deal = it.deal.copy(hand = it.deal.hand + 1)) }
+        val turned = main.reversed()
+        val less = main.filter { it != deal.hand.first() }
+        return ParityCase(
+            name,
+            buildJsonObject {
+                put("op", "replay"); put("withheld", ints(withheld.sorted())); put("extra", ints(extra))
+                put("mains", buildJsonArray { add(ints(turned)); add(ints(less)) })
+                put("lines", buildJsonArray { lines.forEach { add(lineEl(it)) } })
+            },
+            buildJsonObject {
+                put("whole", buildJsonArray { lines.forEach { add(replayEl(MapReplay.of(it, turned, extra, kit))) } })
+                put("less", buildJsonArray { lines.take(2).forEach { add(replayEl(MapReplay.of(it, less, extra, kit))) } })
+            },
+        )
+    }
+
+    /** A library a run kept, its deck changed: which lines still play. */
+    private fun againCase(name: String, seed: Long, deck: GoldfishDeck, withheld: Set<Int>, first: Boolean, less: List<Int>): ParityCase {
+        val r = SplitMix(seed)
+        val kit = kitOf(withheld)
+        val main = deck.main.map(kit::canonical)
+        val extra = deck.extra.map(kit::canonical)
+        val (_, ran) = Mapper.runHere(MapperSetup(deck, first, 3, seed, 120, 60), kit, BoardLibrary(), 7L)
+        // A board now and then keyed as another's: its lines end elsewhere.
+        val lib = ran.copy(boards = ran.boards.take(14).map { e -> if (r.below(5) == 0) e.copy(key = "elsewhere-${e.key}") else e }).rebased("deck-b", "lib-b")
+        val changed = main.toMutableList().apply { less.forEach { remove(it) } }
+        return ParityCase(
+            name,
+            buildJsonObject {
+                put("op", "again"); put("withheld", ints(withheld.sorted())); put("extra", ints(extra))
+                put("mains", buildJsonArray { add(ints(main)); add(ints(changed)) })
+                put("library", libIn(lib))
+            },
+            buildJsonObject {
+                put("same", libraryEl(lib.revalidated(main, extra, kit)))
+                put("changed", libraryEl(lib.revalidated(changed, extra, kit)))
+            },
+        )
+    }
+
+    private fun replays(): ParityLane = ParityLane(
+        "mapper-replay",
+        "core/duel/mapper/MapLine.kt (MapReplay), BoardLibrary.kt (revalidated)",
+        buildList {
+            val r = FxRef
+            val scouts = bench("scouts")
+            val giants = bench("giants")
+            val rites = bench("rites")
+            val small = allBut(r.SCOUT, r.CALL, r.LAMP, r.BRIDGE, r.SNARE, r.WARD)
+            add(replayCase("scouts, going first", 1L, scouts, small, MapDeal(listOf(r.SCOUT, r.CALL), true, 3L, listOf(r.WARD, r.SNARE)), 300, 60))
+            add(replayCase("scouts, going second", 2L, scouts, emptySet(), MapDeal(listOf(r.SCOUT, r.LAMP), false, 5L, listOf(r.SNARE)), 200, 60))
+            add(replayCase("rites, going second", 3L, rites, allBut(r.ORACLE, r.RITE, r.SCOUT, r.MILL), MapDeal(listOf(r.RITE, r.ORACLE, r.MILL), false, 9L, listOf(r.PAWN)), 200, 60))
+            add(replayCase("giants, a draw in play", 4L, giants, allBut(r.CROSSROADS, r.KNIGHT, r.COLOSSUS), MapDeal(listOf(r.CROSSROADS, r.KNIGHT), true, 11L), 80, 60))
+            add(againCase("scouts, a starter cut", 5L, scouts, small, true, listOf(r.SCOUT, r.SCOUT, r.SCOUT)))
+            add(againCase("rites, a copy cut", 6L, rites, allBut(r.ORACLE, r.RITE, r.MILL, r.SCOUT), false, listOf(r.RITE)))
         },
     )
 

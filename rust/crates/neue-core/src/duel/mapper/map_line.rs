@@ -1,5 +1,5 @@
 //! `core/duel/mapper/MapLine.kt`: a line kept in the board library, the deal it starts from and its moves with their
-//! answers, by uid. Making a line again on the Duel page (`MapReplay`) is R7's, with the page.
+//! answers, by uid. Making a line again (`MapReplay`) is `map_replay.rs`.
 //!
 //! Parity lanes: `mapper-run`, `mapper-library`.
 
