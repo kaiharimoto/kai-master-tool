@@ -1055,9 +1055,10 @@ const NAMED_AS: &[(&str, &str)] = &[
 const THROUGH: &[(&str, &str, &str)] = &[
     (
         "world/world_stats.rs",
-        "wilson",
+        "wilson_of",
         "teach_back::reading, keeper_calibration::read and the exam's report take their ranges through it",
     ),
+    ("world/world_stats.rs", "wilson", "misplay_rate's ranges and wilson_of take it"),
     ("ai/remote/remote_approval.rs", "plain", "signed refuses each field through it"),
     ("ai/remote/remote_approval.rs", "refusal", "remote_messages::refusal checks every signed message through it"),
     ("ai/swarm/keep/draft.rs", "of_play", "keep_gates::judge asks a run of a line, a decision and a ruling through it"),
