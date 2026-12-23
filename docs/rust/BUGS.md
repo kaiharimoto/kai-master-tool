@@ -212,6 +212,8 @@ These need odd input, or are only words.
 | B182 | On a phone, Duel is not among the tabs but the tenth row of More; a card's menu covers the card and half the table; and Plan's rounds and odds stand two screens under the form. Counted in the Phone preview of Neue 1.3.0. | The phone's tabs, the duel's menu, Prep's Plan | Open in both. The tabs are kai's to choose; `docs/usability/phone.md` on `usability/practice` |
 | B186 | The pointer's caption ("Edit") stays where a text field was after the field has gone, and covers other words. Three testers met it. | Rust `neue-kit`'s cursor | Open in Rust; Kotlin to be looked at |
 | B187 | Joining a duel again with its code after the game is over puts the friend back at the ended game without saying so; a second game needs the table opened anew and a new code. | `neue/duel/DuelOnline.kt`, `DuelNetTable.kt`; Rust the same | Open in Kotlin; a note says so in Rust on `usability/practice` |
+| B188 | On the duel's table a hand card slides down under the pointer while its own menu is open, so the menu stands over nothing. | `neue/duel/DuelTable.kt`, `DuelChrome.kt` (`VerbStrip`) | Open in Kotlin; mended in Rust, on purpose apart |
+| B189 | Test hand does not say which deck it deals, and the hand is cut off by the window's foot at 1440 by 900 and by the tabs on a phone. | Rust; Kotlin to be looked at | Open; on `usability/practice`'s list |
 | B179 | The release notes and the README told Mac users to right-click the app and choose Open, which macOS 15 no longer allows. | `release-neue.yml`, `README.md` | Mended |
 
 ## In tests, CI and tools
