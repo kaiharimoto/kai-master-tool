@@ -15,6 +15,7 @@ mod files;
 mod hands;
 mod icons;
 mod launcher;
+mod lazy;
 mod marks;
 mod phone;
 mod taskbar;
@@ -172,6 +173,11 @@ pub(super) struct World {
     chase: bool,
     /// How wide the editor's last line is, in pixels: where Ai's own caret stands.
     caret: Cell<i32>,
+    /// Where in the editor's text the lines laid out begin, and how wide a long text is, with which text that was.
+    code_from: Cell<usize>,
+    code_wide: Cell<(u64, i32)>,
+    /// How tall the rows of the long lists are.
+    lazy: lazy::Lazy,
     /// The Terminal's last line within its words' box, in pixels: how wide it is, its top and its bottom.
     line: Cell<(f32, f32, f32)>,
 }
@@ -198,6 +204,9 @@ impl Default for World {
             typed: 0,
             chase: false,
             caret: Cell::new(0),
+            code_from: Cell::new(0),
+            code_wide: Cell::new((0, 0)),
+            lazy: lazy::Lazy::default(),
             line: Cell::new((0.0, 0.0, 0.0)),
         }
     }
@@ -441,6 +450,7 @@ impl World {
         let (text, lines) = if name == CODE { (w.editor_text.clone(), true) } else { (kept, false) };
         let mut writing = Writing::new(name, &text, lines);
         if let Some(at) = drawn.placed.caret_at(name, self.at.0, self.at.1) {
+            let at = if name == CODE { self.code_from.get() + at } else { at };
             writing.field.put(at);
         }
         self.write(app, w, Some(writing));
@@ -1154,7 +1164,7 @@ impl World {
             RUN => w.run_editor(app),
             SAVE => w.save_editor(app),
             TAKE_OVER => w.take_over(app),
-            CLEAR_LINES => w.terminal = Vec::new(),
+            CLEAR_LINES => w.clear_terminal(),
             AS_PAGE => {
                 if let Some(path) = w.editor_path.clone() {
                     w.open_address(&WorldAddress::File(path));

@@ -67,16 +67,20 @@ pub(super) struct WorldSnapshot {
 
 /// The pool shared with the scripts, copied once for as long as it stays the pool.
 #[derive(Default)]
-pub(super) struct SharedPool(Option<(*const Card, usize, Arc<CardIndex>)>);
+pub(super) struct SharedPool(Option<(Read, Arc<CardIndex>)>);
+
+/// Which reading of the pool it was: where it stands, how large it is, and how often one was read before it, since a new one may
+/// stand where the last did.
+type Read = (*const Card, usize, u64);
 
 impl SharedPool {
-    fn of(&mut self, cards: &CardIndex) -> Arc<CardIndex> {
-        let (at, size) = (cards.cards().as_ptr(), cards.size());
+    fn of(&mut self, cards: &CardIndex, loads: u64) -> Arc<CardIndex> {
+        let read = (cards.cards().as_ptr(), cards.size(), loads);
         match &self.0 {
-            Some((was, held, pool)) if *was == at && *held == size => Arc::clone(pool),
+            Some((was, pool)) if *was == read => Arc::clone(pool),
             _ => {
                 let pool = Arc::new(cards.clone());
-                self.0 = Some((at, size, Arc::clone(&pool)));
+                self.0 = Some((read, Arc::clone(&pool)));
                 pool
             }
         }
@@ -122,7 +126,7 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, files: Option<String>, 
         notes: String::new(),
     });
     Arc::new(WorldSnapshot {
-        index: pool.of(&b.cards),
+        index: pool.of(&b.cards, b.loads),
         open,
         library: stored.into_iter().map(|d| d.entry).collect(),
         groups,

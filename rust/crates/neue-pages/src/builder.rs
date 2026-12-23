@@ -271,6 +271,8 @@ pub struct BuilderState {
     pub(crate) judged: Option<crate::shootout::Judged>,
     /// The card pool.
     pub cards: CardIndex,
+    /// How many pools were read after the first.
+    pub loads: u64,
     /// The deck.
     pub deck: Deck,
     /// Its name.
@@ -353,6 +355,7 @@ impl BuilderState {
             like: None,
             judged: None,
             cards: CardIndex::build(cards),
+            loads: 0,
             deck,
             name: name.to_string(),
             groups,
@@ -403,6 +406,7 @@ impl BuilderState {
     /// The pool replaced by `cards`, a pool brought up to date: the search kept of the old one let go.
     pub fn renew_pool(&mut self, cards: CardIndex) {
         self.cards = cards;
+        self.loads += 1;
         *self.found.get_mut() = None;
     }
 

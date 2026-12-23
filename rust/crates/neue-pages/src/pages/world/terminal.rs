@@ -9,6 +9,7 @@ use neue_kit::layout::{Bias, Kind, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
+use super::lazy::List;
 use super::view::View;
 use super::{CLEAR_LINES, LINE_HERE, PROMPT};
 use crate::parts;
@@ -66,24 +67,40 @@ impl View<'_> {
         let (kit, w) = (self.kit, self.worlds);
         let prompt = self.px(if self.phone() { 44.0 } else { 34.0 });
         let room = (height - prompt).max(0);
+        let running = w.running();
+        let many = w.terminal.len() + usize::from(running.is_some());
         let (across, down) = (self.px(14.0), self.px(10.0));
-        let mut lines: Vec<Node> = w.terminal.iter().map(|line| self.line_of(line)).collect();
-        if let Some(label) = w.running() {
-            let words = kit.words(&format!("Running {label}"), false, true);
-            lines.push(words.with(Modifier::Padding(0, self.px(4.0), 0, 0)));
-        }
-        if let Some(last) = lines.pop() {
-            self.page.line.set(last_line(&last, (width - 2 * across, 20.0 * kit.density)));
-            lines.push(last.named(LINE_HERE));
-        }
-        let list = Node::column(0, Bias::START, lines)
-            .outside(vec![
-                Modifier::Width(width),
-                Modifier::Height(room),
-                Modifier::VerticalScrolled(0, self.app.scrolled(SCROLL)),
-                Modifier::Padding(across, down, across, down),
-            ])
-            .named(SCROLL);
+        let list = List {
+            name: SCROLL,
+            size: (width, room),
+            pad: (down, down, across),
+            many,
+            at: self.app.scrolled(SCROLL),
+            // Every line's height is known as it is said, so its end is where it is; only those in sight are laid out again.
+            at_once: usize::MAX,
+            gone: w.forgotten,
+            loose: running.is_some(),
+        };
+        let world = w.open.as_ref().map(|w| w.id.as_str());
+        let list = self.page.lazy.column(
+            &list,
+            (world, self.kit.sp().to_bits()),
+            |_| 0,
+            |i| {
+                let line = match (w.terminal.get(i), running) {
+                    (Some(line), _) => self.line_of(line),
+                    (None, label) => {
+                        let words = kit.words(&format!("Running {}", label.unwrap_or_default()), false, true);
+                        words.with(Modifier::Padding(0, self.px(4.0), 0, 0))
+                    }
+                };
+                if i + 1 < many {
+                    return line;
+                }
+                self.page.line.set(last_line(&line, (width - 2 * across, 20.0 * kit.density)));
+                line.named(LINE_HERE)
+            },
+        );
         let mut layers = Vec::new();
         if w.terminal.is_empty() {
             let words = if w.running().is_some() {

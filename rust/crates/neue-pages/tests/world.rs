@@ -788,6 +788,85 @@ fn a_desk_that_cannot_be_read_is_left_as_it_is_and_said() {
     assert!(file(&w, "world/w1/desk.json").expect("a desk").contains("terminal"));
 }
 
+/// Every file this version reads only in part is kept, not the first alone: a newer version writes one after each sync.
+#[test]
+fn each_world_read_only_in_part_is_kept_once() {
+    let w = window();
+    let there = |n: i32| {
+        format!(
+            "{{\"id\":\"w1\",\"title\":\"Part {n}\",\"boards\":[{{\"id\":\"b1\",\"title\":\"One\"}},{{\"title\":5}}]}}"
+        )
+    };
+    let mut kept = Vec::new();
+    for n in [1, 2, 2, 1, 3] {
+        put(&w, "world/w1/world.json", &there(n));
+        let mut again = again(&w);
+        assert!(world(&mut again, |x, app| x.open_world(app, "w1")));
+        write(&mut again, "a.js", "1", YOU).expect("written");
+        let root = w.hands.app.folder.as_ref().expect("a folder");
+        let beside = root.list("world/w1").expect("listed").into_iter().filter(|f| f.contains("unread"));
+        kept = beside.map(|f| file(&w, &format!("world/w1/{f}")).expect("text")).collect();
+    }
+    kept.sort();
+    assert_eq!(kept, [there(1), there(2), there(3)]);
+}
+
+/// The log is read whole, however long: what is read of it is its end, and not its first sixteen megabytes.
+#[test]
+fn a_long_log_is_read_to_its_end() {
+    let w = window();
+    put(&w, "world/w1/world.json", "{\"id\":\"w1\",\"title\":\"One\"}");
+    let line =
+        |n: usize| format!("{{\"t\":{n},\"kind\":\"write\",\"by\":\"you\",\"text\":\"{}\"}}\n", "x".repeat(1_000));
+    let log: String = (1..=18_000).map(line).collect();
+    assert!(log.len() > 16 * 1024 * 1024);
+    put(&w, "world/w1/log.jsonl", &log);
+    let mut w = again(&w);
+    let last = world(&mut w, |x, app| {
+        x.open_world(app, "w1");
+        x.activity.iter().map(|e| e.t).max()
+    });
+    assert_eq!(last, Some(18_000));
+}
+
+/// A pool read again is another one to a script, though it is as large and may stand where the last did.
+#[test]
+fn a_script_reads_the_pool_as_it_was_read_last() {
+    let mut w = made("Pool");
+    let first = w.hands.app.builder.cards.cards()[0].clone();
+    for name in ["Paper Lantern", "Quiet Spring", "Jar of Wishes"] {
+        let mut cards = w.hands.app.builder.cards.cards().to_vec();
+        cards[0].name = name.into();
+        let loads = w.hands.app.builder.loads;
+        w.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+        assert_eq!(w.hands.app.builder.loads, loads + 1);
+        js(&mut w, &format!("print(ygo.card({}).name)", first.id.0)).expect("it runs");
+        assert!(says(&mut w, LineKind::Out, name), "{name}: {:?}", terminal(&mut w));
+    }
+}
+
+/// A picture a run saved is the same picture under another name, and a file past what the editor reads is all there.
+#[test]
+fn a_file_that_is_not_text_is_renamed_byte_for_byte() {
+    let mut w = made("Files");
+    let id = id(&mut w);
+    let folder = format!("world/{id}/files");
+    let picture: Vec<u8> = (0..=255).chain([0xC3, 0x28, 0xFF]).collect();
+    let long = "y".repeat(16 * 1024 * 1024 + 10);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.write(&format!("{folder}/hands.png"), &picture).expect("written");
+    root.write(&format!("{folder}/long.txt"), long.as_bytes()).expect("written");
+    world(&mut w, |x, app| {
+        x.refresh(app);
+        assert_eq!(x.rename(app, "hands.png", "out/hands.png"), Ok("Renamed hands.png to out/hands.png.".to_string()));
+        assert!(x.rename(app, "long.txt", "longer.txt").is_ok());
+        assert_eq!(x.files, ["README.md", "longer.txt", "out/hands.png"]);
+    });
+    assert_eq!(root.read(&format!("{folder}/out/hands.png")).expect("there"), picture);
+    assert_eq!(root.size(&format!("{folder}/longer.txt")).expect("there"), 16 * 1024 * 1024 + 10);
+    assert!(root.read(&format!("{folder}/hands.png")).is_err());
+}
+
 // ---- Files ----
 
 #[test]

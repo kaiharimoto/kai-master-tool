@@ -2,6 +2,10 @@
 //! the file's name for the world's others, and how it stands: Ai typing with Skip and Take over, the person's own edit with
 //! Save, or saved. A file past a megabyte is read only, its lines drawn as they come into view.
 
+use std::cmp::Reverse;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::Range;
+
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_core::world::world_codec::lang;
@@ -21,6 +25,11 @@ pub(super) const IN_PLACE: u64 = 1_000_000;
 pub(super) const SCROLL: &str = "scroll:world:code";
 pub(super) const ACROSS: &str = "scroll:across:world:code";
 pub(super) const LARGE: &str = "scroll:world:large";
+/// More lines than this are laid out only where they are in sight: a page of them is a frame's work, and ten thousand are ten
+/// frames'.
+const AT_ONCE: usize = 400;
+/// How many of the longest lines are measured for how wide such a text is.
+const LONGEST: usize = 24;
 /// A line of code, dp.
 const LINE: f32 = 20.0;
 
@@ -36,6 +45,28 @@ pub fn summary(w: &Worlds) -> String {
     let lines = w.editor_text.matches('\n').count() + 1;
     let at_work = if w.is_typing() { " \u{b7} Ai at work" } else { "" };
     format!("{path} \u{b7} line {lines}{at_work}")
+}
+
+/// The lines of a text that are laid out, and the room of those that are not, pixels.
+struct LinesShown {
+    first: usize,
+    end: usize,
+    over: i32,
+    under: i32,
+    all: bool,
+}
+
+impl LinesShown {
+    /// Where they are in the text.
+    fn part(&self, text: &str) -> Range<usize> {
+        if self.all {
+            return 0..text.len();
+        }
+        let mut ends = text.match_indices('\n').map(|(at, _)| at);
+        let start = if self.first == 0 { 0 } else { ends.nth(self.first - 1).map_or(text.len(), |at| at + 1) };
+        let end = ends.nth(self.end - self.first - 1).unwrap_or(text.len());
+        start..end
+    }
 }
 
 impl View<'_> {
@@ -102,16 +133,50 @@ impl View<'_> {
         ])
     }
 
+    /// Which of the editor's `lines` lines are laid out in a view `height` pixels tall.
+    fn lines_shown(&self, lines: usize, height: i32) -> LinesShown {
+        if lines <= AT_ONCE {
+            return LinesShown { first: 0, end: lines, over: 0, under: 0, all: true };
+        }
+        let tall = LINE * self.kit.sp();
+        let px = |lines: usize| (lines as f32 * tall).round() as i32;
+        let whole = px(lines) + 2 * self.px(10.0);
+        let from = self.app.scrolled(SCROLL).min(whole - height).max(0);
+        // A view more over it and under it.
+        let line = |at: i32| (at.max(0) as f32 / tall) as usize;
+        let first = line(from - height).min(lines - 1);
+        let end = (line(from + 2 * height) + 2).min(lines);
+        LinesShown { first, end, over: px(first), under: px(lines) - px(end), all: false }
+    }
+
+    /// How wide a long text is, in pixels: its longest lines measured, and kept for as long as it is the same text.
+    fn widest(&self, text: &str) -> i32 {
+        let mut hash = DefaultHasher::new();
+        (text, self.kit.sp().to_bits()).hash(&mut hash);
+        let of = hash.finish();
+        let (was, wide) = self.page.code_wide.get();
+        if was == of {
+            return wide;
+        }
+        let mut lines: Vec<&str> = text.split('\n').collect();
+        let many = LONGEST.min(lines.len());
+        lines.select_nth_unstable_by_key(many - 1, |line| Reverse(line.len()));
+        let wide = lines[..many].iter().map(|line| self.kit.width_of(line, Role::Text)).max().unwrap_or(0);
+        self.page.code_wide.set((of, wide));
+        wide
+    }
+
     /// `CodeField`: the text, its numbers beside it.
     fn code(&self, (width, height): (i32, i32)) -> Node {
         let kit = self.kit;
         let text = &self.worlds.editor_text;
         let lines = text.matches('\n').count() + 1;
-        let numbers = (1..=lines).map(|n| n.to_string()).collect::<Vec<_>>().join("\n");
+        let shown = self.lines_shown(lines, height);
+        let numbers = (shown.first + 1..=shown.end).map(|n| n.to_string()).collect::<Vec<_>>().join("\n");
         let gutter = self.px((lines.to_string().len() * 8 + 26) as f32);
         let numbers = kit
             .nu_text(&numbers, Role::Text, kit.colors.quiet, None, TextAlign::Right)
-            .outside(vec![Modifier::Width(gutter), Modifier::Padding(0, 0, self.px(14.0), 0)]);
+            .outside(vec![Modifier::Width(gutter), Modifier::Padding(0, shown.over, self.px(14.0), shown.under)]);
         if self.worlds.is_typing() {
             let last = text.rsplit_once('\n').map_or(text.as_str(), |(_, last)| last);
             self.page.caret.set(kit.width_of(last, Role::Text));
@@ -121,12 +186,16 @@ impl View<'_> {
         if self.worlds.is_typing() {
             press = press.unless(true, Some("Ai is still typing"));
         }
-        let words = kit.typed(text, caret.filter(|at| *at <= text.len()), None).outside(vec![
-            Modifier::WidthIn((width - gutter - self.px(8.0)).max(0), neue_kit::layout::INFINITY),
+        let part = shown.part(text);
+        self.page.code_from.set(part.start);
+        let caret = caret.and_then(|at| at.checked_sub(part.start)).filter(|at| *at <= part.len());
+        let least = if shown.all { 0 } else { self.widest(text) + self.px(16.0) };
+        let words = kit.typed(&text[part], caret, None).outside(vec![
+            Modifier::WidthIn((width - gutter - self.px(8.0)).max(least), neue_kit::layout::INFINITY),
             Modifier::HeightIn(self.px(LINE), neue_kit::layout::INFINITY),
             Modifier::Named(CODE.into()),
             Modifier::Press(press),
-            Modifier::Padding(0, 0, self.px(16.0), 0),
+            Modifier::Padding(0, shown.over, self.px(16.0), shown.under),
             Modifier::Editable(text.clone()),
             Modifier::Silent,
         ]);

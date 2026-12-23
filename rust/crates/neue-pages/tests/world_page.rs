@@ -1650,6 +1650,50 @@ fn the_caret_stays_in_sight_as_the_editor_is_walked() {
     assert_eq!(at(&w), 10 * 20);
 }
 
+/// Of a long file only the lines in sight are laid out, and it is edited, walked and read as one that is laid out whole.
+#[test]
+fn a_long_file_is_edited_where_it_is_looked_at() {
+    let mut w = desk();
+    let line = |i: usize| if i == 4_321 { "w".repeat(400) } else { format!("line {i}") };
+    let text = (0..5_000).map(line).collect::<Vec<_>>().join("\n");
+    world(&mut w, |x, app| {
+        x.write(app, "long.js", &text, YOU).expect("written");
+        x.open_in_editor(app, "long.js");
+    });
+    open(&mut w, &[BuiltInApp::Editor]);
+    let room = w.hands.page.targets("scroll:world:code")[0].1;
+    w.hands.app.scrolls.insert("scroll:world:code".into(), 3_000.0 * 20.0);
+    w.hands.lay_out();
+    let numbers: Vec<String> = w.said().into_iter().filter(|s| s.starts_with("29") && s.contains('\n')).collect();
+    assert_eq!(numbers.len(), 1, "one text of the numbers in sight");
+    let lines = numbers[0].lines().count();
+    assert!((60..220).contains(&lines), "{lines} numbers laid out");
+    assert!(numbers[0].lines().any(|n| n == "3001"));
+    // Ten lines down from the top of the view, whose first is after the edge round the text.
+    let r = w.hands.page.press_at("world:field:code").expect("the code");
+    w.click_at((r[0] + 1.0, room[1] + 10.0 * 20.0 + 5.0), Button::Primary);
+    w.typed("// ");
+    let now = world(&mut w, |x, _| x.editor_text.clone());
+    let changed: Vec<&str> = now.lines().filter(|l| l.starts_with("// ")).collect();
+    assert_eq!(changed, ["// line 3009"]);
+    assert_eq!(now.len(), text.len() + 3);
+    // As far across as its longest line, wherever that is.
+    let (_, most) = w.hands.page.scroll("scroll:across:world:code").expect("across");
+    assert!(most > 2_000, "{most}");
+    // To its end and back by the keys.
+    let at = |w: &Window| w.hands.page.scroll("scroll:world:code").expect("its lines").0;
+    w.hands.app.scrolls.insert("scroll:world:code".into(), 1_000_000.0);
+    w.hands.lay_out();
+    let end = at(&w);
+    assert_eq!(end, 5_000 * 20 + 20 - (room[3] - room[1]) as i32);
+    assert!(w.said().iter().any(|s| s.ends_with("\n5000")));
+    w.key("up");
+    assert!((at(&w) - 3_008 * 20).abs() < 200, "the caret is brought back into sight: {}", at(&w));
+    let whole =
+        w.hands.page.readings().into_iter().find(|r| r.value.len() > 40_000).expect("the text as a reader hears it");
+    assert_eq!(whole.value, now);
+}
+
 #[test]
 fn a_phone_s_back_puts_away_one_thing_at_a_time_and_its_dock_is_swiped_both_ways() {
     let mut w = phone();
@@ -2171,4 +2215,55 @@ fn the_desktop_s_link_ai_s_cell_and_the_strip_open_what_they_name() {
     w.click(&format!("world:walked:{at}"));
     assert_eq!(front(&mut w).as_deref(), Some("browser"));
     assert!(world(&mut w, |x, _| x.desk.switching.is_none()));
+}
+
+/// The lines after a Clear are others: none of them is as tall as the one that stood in its place.
+#[test]
+fn the_terminal_s_lines_after_a_clear_are_as_tall_as_they_are() {
+    let end = |before: usize, typed: bool| {
+        let mut w = desk();
+        open(&mut w, &[BuiltInApp::Terminal]);
+        world(&mut w, |x, _| x.clear_terminal());
+        world(&mut w, |x, _| (0..before).for_each(|i| x.line(LineKind::Out, format!("{i}"))));
+        world(&mut w, |x, app| {
+            if typed {
+                x.type_line(app, "clear")
+            } else {
+                x.clear_terminal()
+            }
+            (0..60).for_each(|i| x.line(LineKind::Out, format!("{i} {}", "many words ".repeat(60))));
+        });
+        w.hands.page.scroll("scroll:world:terminal").expect("its lines").1
+    };
+    assert_eq!(end(50, false), end(0, false));
+    assert_eq!(end(50, true), end(0, true));
+}
+
+/// A row swiped to the right stays, and a finger drags no icon from its place.
+#[test]
+fn a_finger_closes_by_the_left_alone_and_moves_no_icon() {
+    let mut w = phone();
+    open(&mut w, &[BuiltInApp::Files]);
+    world(&mut w, |x, _| x.desk.phone_switcher = true);
+    let row = w.at("world:row:files");
+    w.hands.drag((row.0 - 200.0, row.1), (row.0 + 200.0, row.1), 8);
+    assert!(world(&mut w, |x, _| x.desk.desk.window("files").is_some()), "swiped to the right");
+    let mut w = over(Form::Tablet, (2560, 1600), 2.0);
+    let files = w.at("world:icon:files");
+    w.hands.drag(files, (files.0 + 400.0, files.1 + 300.0), 8);
+    assert!(world(&mut w, |x, _| x.desk.desk.icons.is_empty()), "an icon is the mouse's to move");
+}
+
+/// What Ai is still typing is nobody's to save, and nobody's to write on.
+#[test]
+fn nothing_is_typed_or_saved_while_ai_types() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Editor]);
+    w.click("world:field:code");
+    world(&mut w, |x, app| x.write(app, "openings.js", &"let a = 1;\n".repeat(400), AI).expect("begun"));
+    assert!(world(&mut w, |x, _| x.is_typing()));
+    let before = world(&mut w, |x, _| x.editor_text.clone());
+    w.typed("mine");
+    assert_eq!(world(&mut w, |x, _| x.editor_text.clone()), before);
+    assert_ne!(w.hands.shell.field(&w.hands.app).map(|f| f.contains("mine")), Some(true));
 }

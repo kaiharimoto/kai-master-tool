@@ -143,7 +143,7 @@ impl WorldDesk {
         self.flush();
         let files = WorldFiles::new(self.root.clone());
         let at = Self::file(id);
-        let text = files.text(&at);
+        let text = files.whole_text(&at);
         self.world = Some(id.to_string());
         self.pinned = pinned.to_vec();
         self.desk = desk_codec::decode(text.as_deref());
