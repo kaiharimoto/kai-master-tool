@@ -49,9 +49,9 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | R6.4a What Ai learns: playbook, proposals, skills, rules, brain, code, predictions, feedback | `core/ai` | R6.1b |
 | ☑ | R6.4b Studying: courses, exams, seminars, lab | `core/ai/course`, `exam`, `seminar`, `lab` | R6.1b |
 | ☑ | R6.5a Crews, first what R6.4a and R6.4b left for each other (the brain's measure, the lab's half that reads the book) | `core/ai/crew`, `lab`, `brain` | R6.4a |
-| ☐ | R6.5b Heavy Swarm and what the phone remote decides | `core/ai/swarm`, `remote` | R6.5a |
+| ☑ | R6.5b Heavy Swarm and what the phone remote decides | `core/ai/swarm`, `remote` | R6.5a |
 | ☑ | R6.6a The goldfish, the library of effects, and following a line on the engine | `core/duel/effects`, `mapper/LineFollow` | R6.4a |
-| ☐ | R6.6b Ai at the table, matches and series, and the coach, with what a report counts from them (`ReportMeasures.of`) | `core/duel/ai`, `match`, `coach` | R6.6a, R7.3a |
+| ☑ | R6.6b Ai at the table, matches and series, and the coach, with what a report counts from them (`ReportMeasures.of`) | `core/duel/ai`, `match`, `coach` | R6.6a, R7.3a |
 | ☐ | R6.7a The rest of the harness's logic: Test scores' sets, the Library, the MCP server's core, the command-line apps' words, spend, pictures and web addresses | `core/ai/eval`, `library`, `mcp`, `cli`, `usage`, `vision`, `video`, `web`, `meta`, `advisor` | R6.5a |
 | ☐ | R6.8a The operator's logic: its door, lock, inbox, records, digest and the unattended scripts | `core/operator`, `core/perf`, `core/update`, `core/files`, `core/async` | R6.5a |
 | ☐ | R6.7 The running harness: providers over HTTP, the command-line apps, the MCP server, every tool answered | `neue/ai` | R6.2, R6.4, R6.5, R6.6, R6.7a, and the pages' logic below |
@@ -81,15 +81,18 @@ Then the pages.
 | ☐ | R7.1b Settings, setup steps, backups, immersive mode, notes and the crash screen on the desk | `neue/pages`, `start`, `backup` | R7.1a |
 | ☑ | R7.2a Decks, with versions, History, own art, pictures and QR codes | `neue/pages`, `shot`, `art`, `qr` | R7.1a |
 | ☑ | [R7.2b](R7.md#r72b-format-siding-and-the-rules) Format, Siding, the rules in force and banlists by date. Hides a web's decks from Decks | `neue/pages`, `web`, `core/cards` | R7.2a |
-| ☐ | R7.3 Duel: the table, keys and spoken commands, replays, records, dice, two players | `:table`, `neue/duel` | R7.1a, R7.3b |
+| ☐ | R7.3c The duel's table: a duel alone and at one screen for two, by mouse, keys, typing and finger, its log, its look | `:table`, `neue/duel`, `core/layout` | R7.1a, R7.3a |
+| ☐ | R7.3d The Shortcut window, the Spotlight, dice and coins, spoken commands and combos | `:table`, `neue/duel` | R7.3c |
+| ☐ | R7.3e Replays, records, review, solving a turn, the ladder, series, and a duel on two devices | `:table`, `neue/duel` | R7.3b, R7.3c |
 | ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |
 | ☐ | R7.4c Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
-| ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3, R7.10a |
+| ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3c, R7.10a |
 | ☐ | R7.6 World: its desktop, scripts and instruments | `neue/world` | R7.1a, R7.6a |
 | ☐ | R7.7 Present and recording | `neue/present` | R7.1a, R7.7a |
 | ☐ | R7.8 Ai's panel, Fine Tuning, courses, seminars and crews on screen, Ai's face and Chessy | `neue/ai` | R6.7, R7.1a, R7.8a |
-| ☐ | R7.9 The guide's reader, Review Center, exports and Your site | `neue/ai/reader`, `site` | R6.3, R7.1a |
-| ☐ | R7.10 Sync and the Lounge, with its guest page in the browser | `neue/sync`, `lounge`, `:guest` | R7.3, R7.10a |
+| ☐ | R7.9a The guide's reader: notes, editing by hand, suggestions, the Review Center and exports | `neue/ai/reader` | R6.3, R7.1a |
+| ☐ | R7.9b Your site | `neue/site` | R7.9a, R7.10a |
+| ☐ | R7.10 Sync and the Lounge, with its guest page in the browser | `neue/sync`, `lounge`, `:guest` | R7.3e, R7.10a |
 | ☐ | R7.11 Zen, screen readers, the builder's last pieces, its phone layout (its rows stand about 115 px higher than Kotlin's at 1080 × 2400), and what [R7.2a](R7.md#r72a-the-decks-page) left out | `neue/zen`, `builder` | R7.1a |
 
 **R7's proof** is each page's tests and shots, as R3 proved the builder.

@@ -25,6 +25,7 @@ pub mod ids;
 #[cfg(test)]
 mod kept;
 pub mod log;
+pub mod lounge;
 pub mod mapper;
 pub mod matches;
 pub mod net;

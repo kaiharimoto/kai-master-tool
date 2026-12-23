@@ -59,12 +59,15 @@ mod prep;
 mod prep_kept;
 mod present;
 mod present_made;
+mod remote;
 mod search;
 mod seminar;
 mod shootout;
 mod shootout_bench;
 mod shootout_teach;
 mod siding;
+mod swarm;
+mod swarm_keep;
 mod takes;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
@@ -124,6 +127,9 @@ pub const SETS: &[&[Mutant]] = &[
     takes::MUTANTS,
     frame::MUTANTS,
     prep::MUTANTS,
+    swarm::MUTANTS,
+    swarm_keep::MUTANTS,
+    remote::MUTANTS,
     prep_kept::MUTANTS,
 ];
 

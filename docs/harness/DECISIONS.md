@@ -533,3 +533,19 @@ decisions are at the top of each section, each with its date (UTC).
   restart ended it twice tonight. Before a push this machine still runs Kotlin's fixtures, every parity case with its
   controls, every test and the lints, and the wrong ports of files the merge had to resolve. One that survives on CI is
   fixed in the next commit, and `main` waits for a green run as before.
+- **Rust (macos-arm64) on `0989c644` never got a runner** (2026-12-23). GitHub gave up after 19 minutes ("not acquired by
+  Runner of type hosted even after multiple attempts") and none of its steps had run. The next push runs it again.
+- **What a seat may not see is held as a law, not only case by case** (2026-12-23, R6.6b). Every duel the lanes keep is
+  dealt again with the unseen cards changed about, and the seat must be told the same words. Kotlin leaks in three places.
+  They stay in both until the rewrite is done, are named in the test, and are on the bug list.
+- **A word is judged quiet or ink against itself, drawn on the same system** (2026-12-23). The pages' tests called a word
+  quiet when its darkest point was lighter than a fixed 60. Windows draws a thin dash softer than that, so three tests failed
+  there alone on `0989c644c`. The app was right.
+- **The controls change one copy of an answer in place** (2026-12-23). They held a copy for every value of it at once, up to
+  seven gigabytes, and the system ended the gate for it. The same 1,330,515 changes now need 75 megabytes.
+- **The parity lanes are answered one area at a time** (2026-12-23). Core tests on `1cd29f0f4` ran out of memory: every
+  lane's answers were held at once, in a test program with 512 megabytes. Each lane is now compared and let go before the
+  next. The whole suite passes with its memory at 377 megabytes at the most, and the limit is where it was.
+- **An order Kotlin takes from a hash of a model's words is not copied** (2026-12-23, R6.5b). It decides only how an
+  advisor's list of contradictions is shown. An exact copy of Java's table would also have to stop on words chosen to
+  collide. Rust keeps the order they were said in.

@@ -80,6 +80,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B91 | A line's "Fusion Summon" or "Ritual Summon" step counts as made when the card reaches the field in any way: "Pond Caller: Fusion Summon", a Normal Spell only activated, comes back verified. A line short of a step should be no proof. | `duel/mapper/LineFollow.kt:295`, `:305` | Open in both |
 | B94 | In a match of two sessions, the seat in its Battle Phase may send any card of the other player's to the GY with no effect behind it: a Set Spell or Trap, or a card in the hand. The rule meant for a monster destroyed by battle asks only for the phase and the pile. | `duel/match/MatchLaw.kt:70-72`; `duel/DuelReach.kt` lets a hidden card go to its owner's GY | Open in both |
 | B95 | At the table, a hidden card of Ai's own that Ai names is left in plain words whenever the other player can see any copy of that card, their own hand included. They read which card Ai holds, and Ai can tell from its words being left alone that they have one. | `duel/ai/Secrets.kt:33-38` | Open in both |
+| B99 | Heavy Swarm leaves a guide alone when a newer version of the app wrote it, but only looks at the outside of the book. Something new inside a paragraph, a table or another block is dropped without a word when the swarm writes its chapter. | `ai/swarm/SwarmBook.kt:34`; `ai/report/book/GuideBook.kt:682-692` | Open in both |
 
 ## Small
 
@@ -123,6 +124,9 @@ These need odd input, or are only words.
 | B93 | "Go on" given to a crew's budget after the crew is over is still written in its log. | `ai/crew/CrewEngine.kt:620` | Open in both |
 | B96 | A card put face-down in a Monster Zone counts as a Summon only when it is a monster, so the turn's count tells the other player whether it is one. | `duel/DuelTally.kt:61-62` | Open in both |
 | B97 | The app's own search is handed the number of a card on the chain even while that card is still face-down to it. | `duel/search/Seen.kt:110` | Open in both |
+| B98 | A guide that says a card has thousands of millions of copies runs the app out of memory when its book is laid out without the deck beside it: the facts deal every copy. No build writes such a number. | `ai/report/book/GuideFacts.kt:101`; `ai/report/book/BookFlow.kt:1711` | Open in Kotlin. Rust deals them only where the guide asks for a figure |
+| B100 | A stored Lounge passcode whose hash part is empty lets every passcode in, and a hash written with signs or with another script's digits is read as if it were right. The app never writes one so: the file would have to be damaged or changed on this computer. | `duel/lounge/LoungeAuth.kt:22-33`, `:65-70` | Open in both |
+| B101 | Moving a row in an empty list of who decides stops with an error. No button can ask for it today. | `ai/swarm/StartOrders.kt:27` | Open in Kotlin. Rust gives the list back as it is |
 
 ## In tests, CI and tools
 

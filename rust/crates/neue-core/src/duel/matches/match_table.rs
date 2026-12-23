@@ -783,7 +783,8 @@ mod tests {
     use crate::duel::state::SEAT_UIDS;
 
     /// A choice's cards as the search is shown them: its own hand by name, the other's as cards there and no more, and
-    /// its own Deck's only in a search of it. No card of the bench chooses among hidden ones, so no lane asks this.
+    /// its own Deck's only in a search of it. The `match-door` lane asks it
+    /// of a send from the Deck and of a face-down target.
     #[test]
     fn a_choice_never_names_a_card_its_seat_cannot_see() {
         let (_, t) = fx_ref::full(7);

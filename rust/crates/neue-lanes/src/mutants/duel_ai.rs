@@ -99,7 +99,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "duel-brief",
         file: BRIEF,
         from: ".replace(\"XYZ\", \"Xyz\")",
-        to: ".to_string()",
+        to: ".replace(\"XYZ\", \"XYZ\")",
         what: "XYZ in capitals",
     },
     Mutant {

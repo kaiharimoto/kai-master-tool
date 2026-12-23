@@ -245,6 +245,15 @@ impl Window {
         ink(&painted((width, height), |canvas| page.paint(canvas)), width, area)
     }
 
+    /// The darkest point of `area`, from ink at 0 to paper at 255.
+    pub fn darkest_of(&self, area: [i32; 4]) -> u8 {
+        let (width, height) = self.hands.size;
+        let mut page = self.hands.shell.lay_out(&self.hands.kit, &self.hands.app, width, height);
+        let pixels = painted((width, height), |canvas| page.paint(canvas));
+        let points = (area[1]..area[3]).flat_map(|y| (area[0]..area[2]).map(move |x| (x, y)));
+        points.map(|(x, y)| pixels[((y * width + x) * 4) as usize]).min().unwrap_or(255)
+    }
+
     pub fn set(&self) -> Vec<String> {
         let kit = &self.hands.kit;
         let (width, height) = self.hands.size;
@@ -262,22 +271,35 @@ impl Window {
                 continue;
             }
             let line = (r.exact[3] - r.exact[1]) / kit.density;
-            let quiet = darkest(b).is_some_and(|dark| dark > 60);
+            let label = (15.0..17.5).contains(&line) || kit.width_of(&r.value, Role::Label) == b[2] - b[0];
+            let own = |role, colour| {
+                let node = kit.nu_text(&r.value, role, colour, None, skia_safe::textlayout::TextAlign::Left);
+                let mut placed = measure(&node, Constraints::up_to(b[2] - b[0], INFINITY));
+                let size = (placed.bounds.width.max(1), placed.bounds.height.max(1));
+                (painted(size, |canvas| placed.paint(canvas)), size)
+            };
+            // Whichever colour's own darkest point is the nearer to the darkest there: a thin mark is never as dark as its
+            // ink, and how dark it comes out is each system's own.
+            let quiet = darkest(b).filter(|dark| *dark > 60).is_some_and(|dark| {
+                let from = |colour| {
+                    let pixels = own(if label { Role::Label } else { Role::Text }, colour).0;
+                    pixels.chunks(4).map(|p| p[0]).min().unwrap_or(255).abs_diff(dark)
+                };
+                from(kit.colors.quiet) < from(kit.colors.ink)
+            });
             let size = if (27.0..30.0).contains(&line) {
                 "T"
-            } else if (15.0..17.5).contains(&line) || kit.width_of(&r.value, Role::Label) == b[2] - b[0] {
+            } else if label {
                 "l"
             } else {
                 // Whichever weight's own ink is the nearer to what is drawn there.
                 let drawn = ink(&pixels, width, b);
-                let own = |role| {
-                    let colour = if quiet { kit.colors.quiet } else { kit.colors.ink };
-                    let node = kit.nu_text(&r.value, role, colour, None, skia_safe::textlayout::TextAlign::Left);
-                    let mut placed = measure(&node, Constraints::up_to(b[2] - b[0], INFINITY));
-                    let size = (placed.bounds.width.max(1), placed.bounds.height.max(1));
-                    ink(&painted(size, |canvas| placed.paint(canvas)), size.0, [0, 0, size.0, size.1])
+                let colour = if quiet { kit.colors.quiet } else { kit.colors.ink };
+                let all = |role| {
+                    let (pixels, size) = own(role, colour);
+                    ink(&pixels, size.0, [0, 0, size.0, size.1])
                 };
-                let (regular, medium) = (own(Role::Text), own(Role::TextMedium));
+                let (regular, medium) = (all(Role::Text), all(Role::TextMedium));
                 if (drawn - medium).abs() < (drawn - regular).abs() { "tm" } else { "t" }
             };
             let quiet = if quiet { "q" } else { "" };
