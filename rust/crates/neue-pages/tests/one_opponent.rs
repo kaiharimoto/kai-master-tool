@@ -76,7 +76,7 @@ fn an_opponent_made_on_siding_is_the_field_s_for_every_deck_and_every_page() {
     says(&window, "vs Made-up Lantern");
     assert!(plans(&window, &ids[3]).against(Some(&made), Some("Made-up Lantern")).is_none());
     window.go(PageId::Format);
-    says(&window, "Name only");
+    says(&window, "Known by 1 card");
 }
 
 #[test]
@@ -521,7 +521,7 @@ fn the_deck_sided_is_changed_among_the_person_s_own() {
     let at =
         |words: &str| menu.iter().position(|row| row.contains(words)).unwrap_or_else(|| panic!("{words}: {menu:?}"));
     let heads =
-        [at("Your decks"), at("One of mine"), at("Another of mine"), at("In Winter Regional"), at("Marsh Choir")];
+        [at("Your decks"), at("Another of mine"), at("One of mine"), at("In Winter Regional"), at("Marsh Choir")];
     assert!(heads.is_sorted(), "{menu:?}");
     assert!(!menu.iter().any(|row| row.contains("Made-up Lantern")), "a name has nothing to side: {menu:?}");
     window.click("menu:sideas:two");
@@ -676,4 +676,48 @@ fn a_card_to_pick_says_its_name() {
     window.click(&pick);
     assert_eq!(caption(&window, &pick), Some(format!("Remove {}", card.name)));
     assert_eq!(caption(&window, &format!("opponent:take:{}", card.id.0)), Some(format!("Remove {}", card.name)));
+}
+
+/// The critic's: a deck of the person's own, expected by its name and not built yet, is a deck to build and no opponent.
+#[test]
+fn a_deck_of_one_s_own_with_no_cards_yet_is_built_and_never_sided_against() {
+    let mut window = Window::desk(PageId::Format);
+    let web = window.web().id;
+    event(&mut window, "2120-01-04", Some(&web));
+    let id = window.hands.app.with(|webs: &mut Webs, app| {
+        let id = webs.expect(app, &web, "Copper Kettles", Some("one")).expect("a deck");
+        webs.star(app, &web, &id, true);
+        id
+    });
+    window.settled();
+    says(&window, "No cards yet");
+    window.click(&format!("format:tile:{id}"));
+    window.settled();
+    assert_eq!(window.hands.shell.page(), PageId::Builder);
+    assert_eq!(window.hands.app.builder.deck_id.as_deref(), Some(&*id));
+    window.go(PageId::Siding);
+    assert!(!window.mentions("vs Copper Kettles"), "{:?}", window.said());
+}
+
+#[test]
+fn the_person_s_decks_keep_their_order_and_a_phone_says_which_the_event_is_set_to() {
+    let mut window = Window::phone(PageId::Format);
+    let web = window.web().id;
+    event(&mut window, "2120-01-04", Some(&web));
+    side(&mut window, "one");
+    add(&mut window, "Made-up Lantern");
+    says(&window, "Nothing yet: tap a card below");
+    assert!(!window.mentions("The event is set to"));
+    let decks = |window: &mut Window| {
+        window.click("siding:as");
+        let rows: Vec<String> = window.menu().iter().filter(|r| r.contains("of mine")).cloned().collect();
+        window.key("escape");
+        rows
+    };
+    let before = decks(&mut window);
+    window.click("siding:as");
+    window.click("menu:sideas:two");
+    window.settled();
+    says(&window, "The event is set to One of mine.");
+    assert_eq!(decks(&mut window), before);
 }

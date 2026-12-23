@@ -534,9 +534,10 @@ fn as_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
         let event = m.app.held::<Prep>().and_then(Prep::active);
         if web.entry(&m.me.entry.id).is_none() || event.is_some_and(|e| e.web_id.as_deref() == Some(&*web.id)) {
             rows.push(Row::head("Your decks"));
-            let mut own: Vec<&StoredDeck> = m.webs.loose().filter(|d| d.entry.deck.total_cards() > 0).collect();
-            own.sort_by_key(|d| d.entry.id != m.me.entry.id);
-            rows.extend(own.into_iter().take(LATELY).map(row));
+            // In one order whichever is sided, so that a deck is found where it stood; the one sided is there however old.
+            let own = m.webs.loose().filter(|d| d.entry.deck.total_cards() > 0).enumerate();
+            let shown = own.filter(|(at, d)| *at < LATELY || d.entry.id == m.me.entry.id);
+            rows.extend(shown.map(|(_, d)| row(d)));
             if !decks.is_empty() {
                 rows.push(Row::head(format!("In {}", web.name)).apart(true));
             }
@@ -680,6 +681,9 @@ impl<'a> Sheet<'a> {
             }
             None => kit.nu_text(&me.name, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left),
         });
+        // On a phone the list that says so is not on the page.
+        let set = set_to(model).filter(|_| self.phone);
+        items.extend(set.map(|words| kit.words(&words, false, true)));
         let views = [("Art", "art", self.art()), ("List", "list", !self.art())]
             .map(|(words, view, on)| kit.chosen_word(words, on, on).pressing(Press::new(format!("{VIEW}{view}"))));
         items.push(Node::row(0, Bias::CENTER, views.into()));

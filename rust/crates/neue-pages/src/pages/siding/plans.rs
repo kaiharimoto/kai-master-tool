@@ -77,13 +77,18 @@ fn press(at: usize, card: CardId, copy: usize, into: bool, caption: &str) -> Pre
     Press::new(format!("{way}{at}:{}:{copy}", card.0)).caption(caption)
 }
 
+/// What a list with no card in it says. On a phone the cards to press are below what is in sight.
+fn nothing(sheet: &Sheet<'_>) -> &'static str {
+    if sheet.phone { "Nothing yet: tap a card below" } else { "Nothing yet" }
+}
+
 /// The list in words, a row a card.
 fn names(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bool) -> Node {
     let kit = sheet.kit;
     let mut lines = vec![kit.label(title, false)];
     let moved = moved(plan, into);
     if moved.is_empty() {
-        lines.push(kit.words("Nothing yet", false, true));
+        lines.push(kit.words(nothing(sheet), false, true));
     }
     let least = if sheet.app.builder.form.touch() { 40.0 } else { 30.0 };
     let (across, down) = (kit.px(8.0), kit.px(4.0));
@@ -124,7 +129,7 @@ fn pictures(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bo
     if moved.is_empty() {
         // The room of the first row of cards, kept from the start: the deck under the plan does not move from under the
         // pointer as the first card goes in or out.
-        lines.push(kit.words("Nothing yet", false, true).outside(vec![Modifier::HeightIn(height, INFINITY)]));
+        lines.push(kit.words(nothing(sheet), false, true).outside(vec![Modifier::HeightIn(height, INFINITY)]));
         return Node::column(kit.px(6.0), Bias::START, lines);
     }
     let mut copies = Vec::new();

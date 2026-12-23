@@ -83,6 +83,11 @@ With no event and no web a deck keeps its opponents as it does today, and nothin
 | Second stranger | The event and Matchups asked which deck was theirs, when the event already said | They are read from the deck taken to the event |
 | Second stranger | A share on a tile did nothing; on Prep, 30 typed over 20 made 100 | It is pressed where it is read, and one typed on Prep is written over the old, which `usability/practice` mended for every figure there |
 | Second stranger | Every card to pick was captioned "Add" | "Add" and its name |
+| Critic, third round | A deck of the person's own with no cards yet was taken for an opponent | It opens on the builder, and its tile says "No cards yet" |
+| Third stranger, on a phone | With another deck sided, nothing in sight said which the event is set to | It stands beside "Siding as" there |
+| Third stranger | The deck in use came first in "Siding as", so the others moved | One order, whichever is sided |
+| Third stranger | An empty Out or In said "Nothing yet", with the cards below the screen | On a phone it says "tap a card below" |
+| Third stranger | "Name only" on a tile that shows cards | "Known by 3 cards" |
 
 Seven mistakes were planted in the second stranger's round. Three got through and have a test now.
 
@@ -90,7 +95,8 @@ Met on the way: a deck of the field given another name would have lost the plans
 **So a new name writes to each deck that has such a plan**: it moves up the Decks page, and is a change to sync.
 
 **Left as they are:** Siding's list shows no shares, where the stranger would have changed one; Prep's line suggests nothing as a name is
-typed; the New opponent dialog grows by a row at the first card. The first two are worth a design of their own.
+typed; the New opponent dialog grows by a row at the first card; on a phone
+Siding can come back scrolled past its opponent, and "Mine" is cut short beside a long row of faces. The first two are worth a design of their own.
 
 ## The second look at a deck with no cards
 

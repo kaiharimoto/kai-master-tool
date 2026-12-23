@@ -429,7 +429,9 @@ impl Webs {
     /// side: the deck taken to the event of that field, else the first of the person's own there. None for any other deck.
     pub fn player_of<'a>(&'a self, app: &'a App, deck: &str) -> Option<&'a str> {
         let has_cards = |id: &str| self.deck(id).is_some_and(|d| d.entry.deck.total_cards() > 0);
-        let web = self.library.web_of(Some(deck)).filter(|_| !has_cards(deck))?;
+        // The person's own is one they are about to build, and no opponent.
+        let theirs = |web: &&DeckWeb| web.entry(deck).is_some_and(|e| !e.mine) && !has_cards(deck);
+        let web = self.library.web_of(Some(deck)).filter(theirs)?;
         self.taken_to(app, web).into_iter().chain(web.mine().map(|e| e.deck_id.as_str())).find(|id| has_cards(id))
     }
 

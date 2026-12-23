@@ -422,9 +422,11 @@ fn copy_out(app: &mut App, deck: &str) {
     said(app, done);
 }
 
-/// The deck called `id`, while it is known by its name alone.
+/// The deck called `id`, while it is known by its name alone. One of the person's own with no cards yet is a deck to build.
 fn name_only(app: &App, id: &str) -> Option<StoredDeck> {
-    app.held::<Webs>()?.deck(id).filter(|d| d.entry.deck.total_cards() == 0).cloned()
+    let webs = app.held::<Webs>()?;
+    let mine = webs.library().web_of(Some(id)).and_then(|web| web.entry(id)).is_some_and(|e| e.mine);
+    webs.deck(id).filter(|d| !mine && d.entry.deck.total_cards() == 0).cloned()
 }
 
 /// A deck's share of the field, where it was asked for.
@@ -698,8 +700,14 @@ impl Sheet<'_> {
         }
         named.push(kit.nu_text(&stored.entry.name, Role::TextMedium, kit.colors.ink, Some(2), TextAlign::Left));
         let on = if current { " \u{b7} on the builder" } else { "" };
+        let known = parts::known_by(self.app, stored).len();
         let counts = if deck.total_cards() == 0 {
-            format!("Name only{on}")
+            match known {
+                _ if mine => format!("No cards yet{on}"),
+                0 => format!("Name only{on}"),
+                1 => format!("Known by 1 card{on}"),
+                n => format!("Known by {n} cards{on}"),
+            }
         } else {
             format!("{} \u{b7} {} \u{b7} {}{on}", deck.main.len(), deck.extra.len(), deck.side.len())
         };
@@ -718,7 +726,7 @@ impl Sheet<'_> {
             Modifier::Named(format!("{TILE}{id}")),
             Modifier::Press(
                 Press::new(format!("{TILE}{id}"))
-                    .caption(if deck.total_cards() == 0 { "Name and cards" } else { "Open" })
+                    .caption(if deck.total_cards() == 0 && !mine { "Name and cards" } else { "Open" })
                     .with_menu(),
             ),
             Modifier::Padding(0, unit, 0, unit),
