@@ -23,7 +23,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "chessy-amie",
         file: CHESSY_AMIE,
         from: "let s = min(w / bw, h / bh);",
-        to: "let s = max(w / bw, h / bh);",
+        to: "let s = (w / bw).max(h / bh);",
         what: "her fitted to fill",
     },
     Mutant {
@@ -90,7 +90,7 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a pause counted toward the next gift",
     },
     Mutant {
-        lane: "chessy-toys",
+        lane: "chessy-room",
         file: PET_TOYS,
         from: "if self.vy > 60.0 * u { -self.vy * 0.48 }",
         to: "if self.vy > 60.0 * u { -self.vy * 0.68 }",

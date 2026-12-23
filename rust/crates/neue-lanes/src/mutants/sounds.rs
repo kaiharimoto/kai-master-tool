@@ -35,8 +35,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "chessy-takeover",
         file: TAKEOVER,
         from: "t >= l.at && t < l.at + l.life && t < AI_ON + 0.2",
-        to: "t >= l.at && t < l.at + l.life",
-        what: "a line of hers over Ai",
+        to: "t >= l.at && t < l.at + l.life + 0.3 && t < AI_ON + 0.2",
+        what: "a box of hers left standing",
     },
     Mutant {
         lane: "chessy-takeover",
@@ -76,9 +76,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "chessy-takeover",
         file: TAKEOVER,
-        from: "if restored(x) >= p && restored(x - 0.01) < p {",
-        to: "if restored(x) >= p {",
-        what: "a tenth won back that was lost again",
+        from: "p += 10.0;",
+        to: "p += 20.0;",
+        what: "a tick for every other tenth",
     },
     Mutant {
         lane: "chessy-takeover",

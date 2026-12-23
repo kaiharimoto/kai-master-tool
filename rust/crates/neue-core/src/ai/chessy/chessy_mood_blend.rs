@@ -78,7 +78,7 @@ impl ChessyMoodBlend {
     /// `busy`: whether it is still on its way: drawn every frame meanwhile.
     #[must_use]
     pub fn busy(&self) -> bool {
-        let near = [0.05, 0.05, 0.05, 0.05, 0.005, 0.005];
+        let near = [0.05_f32, 0.05, 0.05, 0.05, 0.005, 0.005];
         let away = self.at.iter().zip(goal(&self.to)).zip(near).any(|((at, to), near)| (at - to).abs() > near);
         self.mix < 1.0 || away || self.v.iter().any(|v| v.abs() > 0.5)
     }

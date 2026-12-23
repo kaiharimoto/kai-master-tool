@@ -102,6 +102,10 @@ internal object ParityPetting {
             add(case("where a hand lands ${i + 1}", "zones", "at" to steps(points), expect = JsonPrimitive(points.joinToString(" ") { (x, y) -> "${AmieZones.at(x, y).ordinal}" })))
         }
         for (run in 1..40) add(amieRun(run))
+        // catnip again the moment it may be; a gift not due from a sulk, however fond, until she is made up with
+        add(amieRun("catnip the moment it may be", 5, listOf(listOf("nip", "0.0"), listOf("nip", "39.5"), listOf("nip", "40.0"), listOf("nip", "80.5"))))
+        add(amieRun("fond and sulking", 6, List(20) { listOf("played", "${it * 1.0}", "0.1") } + listOf(listOf("due", "20.0")) + List(5) { listOf("tap", "HEAD", "${20.0 + it * .25}") } +
+            List(4) { listOf("played", "${22.0 + it}", "0.1") } + listOf(listOf("due", "26.0"), listOf("hold", "HEAD", "27.0"), listOf("due", "27.0"))))
         for (run in 1..8) {
             val q = SplitMix(79_400L + run)
             val todo = List(90) { if (q.below(9) == 0) listOf("burst", "${number(q, 0f, 500f)}", "${number(q, 0f, 500f)}", "${q.below(if (run == 3) 40 else 6)}", "${q.below(12)}", "${number(q, 6f, 30f)}") else listOf("step", listOf("0.0166667", "0.033", "0.2", "0.05", "0.0", "-1.0")[q.below(if (run % 2 == 0) 6 else 4)]) }
@@ -148,10 +152,13 @@ internal object ParityPetting {
                 }
             }
         }
-        val seed = if (run == 1) 7 else run * 31_337
+        return amieRun("a hand on her, run $run", if (run == 1) 7 else run * 31_337, todo)
+    }
+
+    private fun amieRun(name: String, seed: Int, todo: List<List<String>>): ParityCase {
         val a = ChessyAmie(seed)
         var at = 0.0
-        return case("a hand on her, run $run", "run", "seed" to JsonPrimitive("$seed"), "steps" to steps(todo), expect = words(todo.map { w ->
+        return case(name, "run", "seed" to JsonPrimitive("$seed"), "steps" to steps(todo), expect = words(todo.map { w ->
             if (w.last().toDoubleOrNull() != null && w[0] != "rested" && w[0] != "played") at = w.last().toDouble()
             if (w[0] == "played") at = w[1].toDouble()
             val said = when (w[0]) {
@@ -392,7 +399,7 @@ internal object ParityPetting {
             listOf("900000005", "Aged Conjurer", "MALISS", "Continuous", "Continuous Trap"), listOf("900000006", "maliss in small letters", "-", "-", "Spell"), listOf("900000007", "\u00c9mbre Maliss", "Mali\u017f\u017f", "-", "Spell"), listOf("900000008", "Zed", "Maliss ", "-", "Spell"),
         )
         fun poolOf(xs: List<List<String>>) = xs.map { (id, name, arch, race, type) -> card(id.toInt(), name, arch.takeIf { it != "-" }, race.takeIf { it != "-" }, type) }
-        add(case("cards from a pool", "cards", "pool" to steps(pool), expect = words(GiftCatalog.cards(poolOf(pool)).map(::item))))
+        add(case("cards from a pool", "cards", "pool" to steps(pool), expect = said("cards" to words(GiftCatalog.cards(poolOf(pool)).map(::item)), "all" to words(GiftCatalog(GiftCatalog.cards(poolOf(pool))).all.map { it.id }))))
         val parts = listOf("Chessy Cat", "Dormouse", "White Rabbit", "March Hare", "White Binder", "Red Ransom", "Hearts Crypter", "Underground", "<C>", "nothing")
         val asked = parts.indices.flatMap { p -> (0..3).map { listOf("$p", "$it") } }
         add(case("what she says of a card", "line", "asked" to steps(asked), expect = words(asked.map { (p, k) -> held(GiftCatalog.cardLine("A pale ${parts[p.toInt()]} of tests", k.toInt())) + " " + GiftCatalog.cardItem(1, "A pale ${parts[p.toInt()]}", "Spell", null, k.toInt()).weight })))

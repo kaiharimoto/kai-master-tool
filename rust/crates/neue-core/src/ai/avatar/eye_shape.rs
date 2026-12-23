@@ -192,7 +192,7 @@ pub fn resample(src: &[(f64, f64)]) -> Outline {
     if area < 0.0 {
         p.reverse();
     }
-    let mut len = vec![0.0; n + 1];
+    let mut len = vec![0.0_f64; n + 1];
     for i in 1..=n {
         len[i] = len[i - 1] + hypot(p[i % n].0 - p[i - 1].0, p[i % n].1 - p[i - 1].1);
     }
@@ -204,7 +204,7 @@ pub fn resample(src: &[(f64, f64)]) -> Outline {
         }
     }
     let total = len[n];
-    let mut out = [0.0; 2 * POINTS];
+    let mut out: Outline = [0.0; 2 * POINTS];
     for (k, at) in out.chunks_exact_mut(2).enumerate() {
         let share = f64::from(u8::try_from(k).unwrap_or_default()) / 64.0;
         let d = (len[s0] + share * total) % total;
@@ -232,7 +232,7 @@ pub fn target(e: &EyePose, base: &EyeBase, scale: f32) -> (Outline, Placed) {
     let tilt = narrow(f64::from(base.tilt + e.tilt) * PI64 / 180.0);
     let ca = cos(tilt);
     let sa = sin(tilt);
-    let mut out = [0.0; 2 * POINTS];
+    let mut out: Outline = [0.0; 2 * POINTS];
     if let Some(g) = e.glyph {
         for (at, p) in out.chunks_exact_mut(2).zip(glyph(g).chunks_exact(2)) {
             let x = p[0] * rx;

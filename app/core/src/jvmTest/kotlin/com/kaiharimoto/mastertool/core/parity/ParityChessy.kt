@@ -158,7 +158,7 @@ internal object ParityChessy {
         "Here is the list:\n\n| Card | Copies |\n| --- | --- |\n| A | 3 |\n\nThat is all of it.\n```kotlin\nval x = 1\n```\nAnd then we go on \u2014 slowly \u2013 to the end\u2026 \n",
         "See https://a.example/page and www.b.example now; or `this code` and `more of it here` done.\n",
         "\u306b\u3083\u3042\u3001\u3053\u3093\u306b\u3061\u306f\u3002 Nya! It's a cat\u2019s 12 lives: 1, 2, 345.\n",
-        "word", " ", "", "a b c d e f g h i j k l m n o p q r s t u v w x y z ", "\u00a0odd\u2003spaces\u001f here\u0085there \r\nnext ",
+        "Use `this` once, then speak on. And ``that`` too, and speak on again.\n", "word", " ", "", "a b c d e f g h i j k l m n o p q r s t u v w x y z ", "\u00a0odd\u2003spaces\u001f here\u0085there \r\nnext ",
     )
     private val speechWords = listOf("```", "`", "\n", "|", " ", ". ", "\u3002", "\u306b\u3083", "://", "www.", "12", "uninterrupted", "'", "\u2014", "\n\n")
 
@@ -418,7 +418,7 @@ internal object ParityChessy {
             val gap = listOf(12f, 0f, 30f)[r.below(3)]
             val taken = List(r.below(5)) { val x = number(r, 0f, w); val y = number(r, 0f, h); if (wide) listOf(target[2] - gap - size + r.below(9), y / 4, target[2], y / 4 + size) else listOf(x, y, x + size, y + size) }
             (target + listOf(0f, 0f, w, h, size, gap) + taken.flatten())
-        } + listOf(listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88.1f, 12f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f, 212f, 106f, 300f, 194f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f, 299.9f, 106f, 400f, 194f))
+        } + listOf(listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 60f, -20f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88.1f, 12f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f, 212f, 106f, 300f, 194f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f, 299.9f, 106f, 400f, 194f))
         add(case("where a copy stands", "place", "asked" to steps(placed), expect = words(placed.map { w ->
             fun b(i: Int) = Box(w[i], w[i + 1], w[i + 2], w[i + 3])
             val taken = (10 until w.size step 4).map(::b)

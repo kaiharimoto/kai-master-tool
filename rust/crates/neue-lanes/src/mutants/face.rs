@@ -77,14 +77,14 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a brow curve that never eases",
     },
     Mutant {
-        lane: "avatar-faces",
+        lane: "avatar-rig",
         file: EXPRESSION,
         from: "(&mut self.sy, o.sy),",
         to: "",
         what: "a head that never squashes",
     },
     Mutant {
-        lane: "avatar-faces",
+        lane: "avatar-rig",
         file: EXPRESSION,
         from: "(&mut self.starpop, o.starpop),",
         to: "",
@@ -170,9 +170,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "avatar-rig",
         file: AVATAR_RIG,
-        from: "self.marks.len() == self.capacity",
-        to: "self.marks.len() > self.capacity",
-        what: "a mark past the most kept",
+        from: "if alpha < 0.005",
+        to: "if alpha < 0.05",
+        what: "a faint mark not drawn",
     },
     Mutant {
         lane: "avatar-mood",

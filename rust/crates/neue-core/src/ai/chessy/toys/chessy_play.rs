@@ -365,7 +365,7 @@ impl ChessyPlay {
     /// asks.
     fn ease(&mut self, dt: f32) {
         if self.state != PlayState::Roll {
-            let upright = if self.spin > 180.0 {
+            let upright: f32 = if self.spin > 180.0 {
                 360.0
             } else if self.spin < -180.0 {
                 -360.0

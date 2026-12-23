@@ -746,7 +746,7 @@ pub static CUES: LazyLock<Vec<Cue>> = LazyLock::new(|| {
     }
     c.push(cue(KNOCK_AT, Sound::Crush));
     // a clean tick for each tenth Ai wins back
-    let mut p = 10.0;
+    let mut p = 10.0_f32;
     let mut x = RESTORE_AT;
     while x < RESTORED_AT + 0.05 && p <= 100.0 {
         if restored(x) >= p && restored(x - 0.01) < p {

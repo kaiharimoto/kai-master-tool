@@ -816,7 +816,12 @@ pub fn chessy_gifts(input: &Value) -> Value {
                 "byId": ids.map(|id| or_null(c.by_id(id).map(|i| &i.id))),
             })
         }
-        "cards" => gift_catalog::cards(&pool_of(input)).iter().map(item).collect(),
+        "cards" => {
+            let made = gift_catalog::cards(&pool_of(input));
+            let said = made.iter().map(item).collect::<Vec<_>>();
+            let all = GiftCatalog::new(made).all().iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+            json!({ "cards": said, "all": all })
+        }
         "line" => {
             let one = |w: &Vec<&str>| {
                 let (part, k) = (PARTS[w[0].parse::<usize>().expect("a part")], w[1].parse().expect("a place"));

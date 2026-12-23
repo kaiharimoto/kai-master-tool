@@ -336,7 +336,7 @@ impl AvatarRig {
         f.sx = b.sx * (1.0 + (1.0 - b.sy) * 0.8);
         f.sy = b.sy;
         // A blink squashes the outline toward the eye's own axis, whatever face it wears.
-        let mut widths = [0.0; 2];
+        let mut widths = [0.0_f32; 2];
         for (i, (pose, base, out)) in
             [(self.now.l, &EYE_L, &mut f.eye_l), (self.now.r, &EYE_R, &mut f.eye_r)].into_iter().enumerate()
         {

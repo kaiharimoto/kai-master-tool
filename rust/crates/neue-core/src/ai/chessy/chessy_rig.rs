@@ -454,7 +454,7 @@ impl ChessyRig {
     /// comes back is how far the farthest is from rest and how fast the fastest moves.
     fn swing(&mut self, (bvx, bvy): (f32, f32), s: f32) -> (f32, f32) {
         let t = self.clock / 1000.0;
-        let (mut swing, mut sway) = (0.0, 0.0);
+        let (mut swing, mut sway) = (0.0_f32, 0.0_f32);
         let side = SwingGroup::Side.ordinal();
         let f = &mut self.frame;
         for group in SwingGroup::ENTRIES {

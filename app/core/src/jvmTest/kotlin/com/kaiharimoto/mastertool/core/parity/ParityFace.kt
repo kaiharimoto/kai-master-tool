@@ -184,6 +184,9 @@ internal object ParityFace {
             }
             add(rigRun("run $run", glyph, still, if (run == 1) 7 else run * 7_919 - 100_000, todo))
         }
+        // a pointer left alone until it is stale, then moved straight across, and straight up
+        val moves = listOf(listOf("120.0", "40.0"), listOf("120.0", "-90.0"), listOf("-60.0", "-90.0"), listOf("-60.0", "-90.0"))
+        add(rigRun("a pointer moved one way at a time", false, false, 41, moves.flatMap { (x, y) -> List(75) { listOf("step", "0.05", x, y, "48.0") } }))
     }
 
     private fun rigRun(name: String, glyph: Boolean, still: Boolean, seed: Int, todo: List<List<String>>): ParityCase {
@@ -248,20 +251,14 @@ internal object ParityFace {
                     else -> listOf("at", signals, tool, problem, "$now", "$input")
                 }
             }
-            val t = MoodTracker()
-            add(case("a while of it, run $run", "moods", "steps" to steps(todo), expect = words(todo.map { w ->
-                val face = when (w[0]) {
-                    "moment" -> t.moment(Expression.valueOf(w[1]), w[2].toDouble(), w[3].toDouble())
-                    "express" -> t.express(Expression.valueOf(w[1]), w[2].toDouble(), w[3].toDouble())
-                    "found" -> t.found(w[1].toDouble())
-                    "done" -> t.done(w[1].toDouble())
-                    "stopped" -> t.stopped(w[1].toDouble())
-                    "thanked" -> t.thanked(w[1].toDouble())
-                    else -> t.at(signals(w), w[4].toDouble(), w[5].toDouble())
-                }
-                "${if (face is Expression) face else "-"} ${t.sleeping}"
-            })))
+            add(moodRun("a while of it, run $run", todo))
         }
+        // at the very moment: asleep at a minute, not woken by the touch it fell asleep at, and a moment's last instant
+        add(moodRun("at the very moment", listOf(
+            listOf("at", "........", "-", "-", "59.9", "0.0"), listOf("at", "........", "-", "-", "60.0", "0.0"), listOf("at", "........", "-", "-", "61.0", "60.0"), listOf("at", "........", "-", "-", "62.0", "60.5"),
+            listOf("at", "........", "-", "-", "66.1", "66.0"), listOf("at", "........", "-", "-", "66.25", "66.0"), listOf("moment", "DONE", "2.0", "70.0"), listOf("at", "........", "-", "-", "72.0", "70.0"),
+            listOf("express", "LOVE", "2.0", "72.0"), listOf("at", "........", "-", "-", "73.5", "70.0"), listOf("at", "........", "-", "-", "74.0", "70.0"),
+        )))
         for (run in 1..16) {
             val r = SplitMix(78_400L + run)
             var now = 0.0
@@ -276,8 +273,35 @@ internal object ParityFace {
                     else -> { if (r.below(3) == 0) way = -way; listOf("stroke", "${if (r.below(8) == 0) 0f else way * (5 + r.below(30))}", "$now", "${r.below(6) == 0}") }
                 }
             }
-            val p = AvatarPlay()
-            add(case("a hand on it, run $run", "play", "steps" to steps(todo), expect = words(todo.map { w ->
+            add(playRun("a hand on it, run $run", todo))
+        }
+        // the fifth poke at the window's edge and past it, a tap as its temper ends, and stroking on and on
+        fun taps(vararg at: String) = at.map { listOf("tap", it, "false") }
+        add(playRun("at the very moment of a poke", taps("0.0", "0.5", "1.0", "1.5", "2.2", "8.2", "9.0")))
+        add(playRun("a poke too late", taps("0.0", "0.5", "1.0", "1.5", "2.25", "2.3")))
+        add(playRun("annoyed to the last", taps("0.0", "0.0", "0.0", "0.0", "0.0", "6.0", "20.0", "20.0", "20.0", "20.0", "20.0", "25.9")))
+        add(playRun("stroked on and on", List(60) { listOf("stroke", if (it % 2 == 0) "25.0" else "-25.0", "${it / 4.0}", "false") }))
+    }
+
+    private fun moodRun(name: String, todo: List<List<String>>): ParityCase {
+        val t = MoodTracker()
+        return case(name, "moods", "steps" to steps(todo), expect = words(todo.map { w ->
+                val face = when (w[0]) {
+                    "moment" -> t.moment(Expression.valueOf(w[1]), w[2].toDouble(), w[3].toDouble())
+                    "express" -> t.express(Expression.valueOf(w[1]), w[2].toDouble(), w[3].toDouble())
+                    "found" -> t.found(w[1].toDouble())
+                    "done" -> t.done(w[1].toDouble())
+                    "stopped" -> t.stopped(w[1].toDouble())
+                    "thanked" -> t.thanked(w[1].toDouble())
+                    else -> t.at(signals(w), w[4].toDouble(), w[5].toDouble())
+                }
+                "${if (face is Expression) face else "-"} ${t.sleeping}"
+            }))
+    }
+
+    private fun playRun(name: String, todo: List<List<String>>): ParityCase {
+        val p = AvatarPlay()
+        return case(name, "play", "steps" to steps(todo), expect = words(todo.map { w ->
                 one(when (w[0]) {
                     "tap" -> p.tap(w[1].toDouble(), w[2] == "true")
                     "double" -> p.doubleTap(w[1].toDouble())
@@ -285,7 +309,6 @@ internal object ParityFace {
                     "dwell" -> p.dwell(w[1].toDouble())
                     else -> p.stroke(w[1].toFloat(), w[2].toDouble(), w[3] == "true")
                 })
-            })))
-        }
+            }))
     }
 }
