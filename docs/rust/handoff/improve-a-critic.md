@@ -149,8 +149,11 @@ before a cargo build here: the two together run out of memory.
 **21's warning waits**: the lead wants `:neue` compiled and `:neue:jvmTest` run by its builder before reviewer B reads it; by 21:30 UTC on the 23rd, or the patch
 after. For R6.7b the lead's condition for the next part is a resolver the tests can hand answers to.
 
-**Under way, 21:20 UTC**: R6.7b's mend is `f9cb7ca13` (`d2404db57` is not it): my tries and mistakes running on it again; the verdict goes to its session and the lead. Its
-web reading (`web.rs`, `html_text.rs`) is reviewed: two things asked, a page over 8 MB and one not in UTF-8.
+**R6.7b's mend holds on `f9cb7ca13`** (`d2404db57` is not it): all five faults gone, 39 mistakes planted, 29 caught. Owed: its web reading (`web.rs`), a page over 8 MB and one
+not in UTF-8. The lead and its session know. **97d00a98 on `improve/a` holds** (19, 22 and 24 after a stranger's reading).
 
 **`improve/filters`, round 2 on `04e162ec4`**: very good on a desk. On a phone 360 by 640 dp the list is not seen at Split or lying down, what a line opens at Pool
-falls under the box's edge, and its lines are 24 dp tall. **Then**: 97d00a98 on `improve/a` (19, 22 and 24 after a stranger's reading), by the lead's word.
+falls under the box's edge, and its lines are 24 dp tall.
+
+**Under way**: `improve/phone-split` 0ed58b28e and `improve/one-opponent` 898b77b2a, both mended and read; their tests and the double-taps on the phone running. **Then**: whatever
+comes back mended; 5 and 8 when built.
