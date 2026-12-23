@@ -557,9 +557,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-table",
         file: API,
-        from: "if g.state.solo {\n        return None;\n    }",
-        to: "",
-        what: "one player's table ended",
+        from: "(\"turns\", whole(g.state.turn))",
+        to: "(\"turns\", whole(g.state.active))",
+        what: "the turns the seat in turn",
     },
     Mutant {
         lane: "world-table",

@@ -477,7 +477,9 @@ internal object ParityWorldPages {
             val c = cards[(t.length + i) % cards.size]
             add(case("$i as ${c.name}: $t", "card", "card" to p(c.name), "text" to p(t), expect = read(c.copy(description = t))))
         }
-        (phrases + ParityStir.texts("a phrase", phrases, said)).distinct().chunked(8).forEachIndexed { i, ps ->
+        // A count is never part of what is read, so each is asked with its own and without.
+        val asked = (phrases + phrases.map { it.replace(Regex("^(\\d|a|any number of) "), "") }).distinct()
+        (asked + ParityStir.texts("a phrase", asked, said)).distinct().chunked(8).forEachIndexed { i, ps ->
             // A Level past what an Int holds is thrown at by Kotlin: the port reads the phrase as not understood.
             val kept = ps.filter { x -> runCatching { CardText.filter(x) }.isSuccess }
             add(case("phrases $i", "phrases", "phrases" to words(kept), expect = words(kept.map { x -> CardText.filter(x)?.let { f -> "$f ${f.specific} ${f.describe()} ${cards.filter { f.matches(it) }.map { it.name }}" } })))

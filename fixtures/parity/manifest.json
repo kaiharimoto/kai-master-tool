@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"20107b8f3ea532d0680123ecb738e344b8dd01cb","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"c12b509915e5004ce6742b4804423918fc0f285a","lanes":{
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
@@ -281,7 +281,7 @@
 "world-table":{"file":"world-table.json","kotlin":"com.kaiharimoto.mastertool.core.world.WorldApi: the duel tables a script opens","cases":12,"sha256":"b4ab6e9566ef1cf3429e250f09b6b69cab5521c46288af5594461263bd5317e7"},
 "world-tabs":{"file":"world-tabs.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk: BrowserTabs, TabStrip, TabTitles","cases":46,"sha256":"6d95b67bc4414dc01fd8395a7709bfc91d5d234c46748d7ea7abbe5150279523"},
 "world-terminal":{"file":"world-terminal.json","kotlin":"com.kaiharimoto.mastertool.core.world: TerminalCommand, TerminalHistory","cases":12,"sha256":"d89e6de2ea84854b654e6d5e5d9dc63e49160139c23173d958b78cc573bda143"},
-"world-text":{"file":"world-text.json","kotlin":"com.kaiharimoto.mastertool.core.world.CardText","cases":38,"sha256":"a8d98712162e5b4aade8012d03b1c98ba9b2deaca057c390da47dc692a888cf7"},
+"world-text":{"file":"world-text.json","kotlin":"com.kaiharimoto.mastertool.core.world.CardText","cases":42,"sha256":"8dbdd87728062692214900d590fe84a0fe665869333607e88d362d9ae3561c7b"},
 "world-ui":{"file":"world-ui.json","kotlin":"com.kaiharimoto.mastertool.core.world.apps: UiTree, UiNode, AppLinks","cases":90,"sha256":"27586ae64930e85a0fd371a5f0a612318ab546e42aa386bdedf218524add2b36"},
 "ydk":{"file":"ydk.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.YdkCodec: parse, write","cases":83,"sha256":"05426466c73d2989289d908c499b6173c02334048ccdbf560c618411eafcaab8"},
 "ydke":{"file":"ydke.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.YdkeCodec: encode, decode","cases":44,"sha256":"8cd9a02c8830b0282b3455f4ce4a6abe7ddb3dd29345b972ac4ed3310d6b261f"}

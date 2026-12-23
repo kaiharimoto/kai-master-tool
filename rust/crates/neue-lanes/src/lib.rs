@@ -209,7 +209,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "world-pages", at_least: 20, answer: |i| effects::packed(world_pages::world_pages(i)) },
     LaneRunner { name: "world-apps", at_least: 52, answer: |i| effects::packed(world_pages::world_apps(i)) },
     LaneRunner { name: "world-ui", at_least: 90, answer: |i| effects::packed(world_pages::world_ui(i)) },
-    LaneRunner { name: "world-text", at_least: 38, answer: |i| effects::packed(world_pages::world_text_lane(i)) },
+    LaneRunner { name: "world-text", at_least: 42, answer: |i| effects::packed(world_pages::world_text_lane(i)) },
     LaneRunner { name: "world-hands", at_least: 106, answer: |i| effects::packed(world_study::world_instrument(i)) },
     LaneRunner { name: "world-decks", at_least: 12, answer: |i| effects::packed(world_study::world_instrument(i)) },
     LaneRunner { name: "world-games", at_least: 9, answer: |i| effects::packed(world_study::world_instrument(i)) },
