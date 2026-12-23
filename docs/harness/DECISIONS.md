@@ -543,3 +543,9 @@ decisions are at the top of each section, each with its date (UTC).
   there alone on `0989c644c`. The app was right.
 - **The controls change one copy of an answer in place** (2026-12-23). They held a copy for every value of it at once, up to
   seven gigabytes, and the system ended the gate for it. The same 1,330,515 changes now need 75 megabytes.
+- **The parity lanes are answered one area at a time** (2026-12-23). Core tests on `1cd29f0f4` ran out of memory: every
+  lane's answers were held at once, in a test program with 512 megabytes. Each lane is now compared and let go before the
+  next. The whole suite passes with its memory at 377 megabytes at the most, and the limit is where it was.
+- **An order Kotlin takes from a hash of a model's words is not copied** (2026-12-23, R6.5b). It decides only how an
+  advisor's list of contradictions is shown. An exact copy of Java's table would also have to stop on words chosen to
+  collide. Rust keeps the order they were said in.
