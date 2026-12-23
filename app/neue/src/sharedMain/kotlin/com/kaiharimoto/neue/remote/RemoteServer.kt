@@ -303,6 +303,8 @@ class RemoteServer(
             fp = DeskCertificate.fingerprint(s.session.peerCertificates[0] as X509Certificate)
             val reader = s.inputStream.bufferedReader()
             val writer = s.outputStream.bufferedWriter()
+            // Known: a phone just unpaired may come this far by resuming its last session, which asks no certificate anew. It is
+            // looked up here like any other, found unpaired, and given nothing.
             // Its pin looked up and its socket put among the live ones at once: a revoke between can never miss it.
             val device = synchronized(lock) {
                 RemoteDevices.of(loadDevices(), fp)?.also { live.getOrPut(fp) { Collections.synchronizedList(ArrayList()) }.add(s); slots.proved(s) }
