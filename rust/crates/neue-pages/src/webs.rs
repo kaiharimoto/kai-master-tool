@@ -93,6 +93,8 @@ pub struct Webs {
     pub asked: Asked,
     /// What the siding editor is on.
     pub editor: Editor,
+    /// A copy to side out as the editor opens (Shootout's "Side it out"): the turn it was called in, and the card.
+    pub siding_out: Option<(Turn, neue_core::model::card::CardId)>,
     /// What the decks were read from.
     from: Option<Stamp>,
     /// How many times the webs or the decks were made anew here: what is worked out from them is worked out again then.

@@ -25,7 +25,7 @@ use crate::builder::{BuilderState, Preferences};
 use crate::desk::{Desk, Holding};
 use crate::faces::Faces;
 use crate::menus::Ask;
-use crate::{field, imports, offline, own_art, rules};
+use crate::{field, imports, offline, own_art, rules, shootout};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -314,7 +314,8 @@ impl App {
     pub fn follow_rules(&mut self) -> bool {
         let ruled = rules::follow(self);
         let read = field::follow(self);
-        field::beside(self) || ruled || read
+        let judged = shootout::follow(self);
+        field::beside(self) || ruled || read || judged
     }
 
     /// Says `words` in a passing note (`neue.note`).
@@ -363,6 +364,11 @@ impl App {
     /// Opens a dialog over what is open.
     pub fn open_dialog(&mut self, dialog: impl Dialog + 'static) {
         self.dialogs.push(Box::new(dialog));
+    }
+
+    /// The dialogs open, the first opened first.
+    pub(crate) fn dialogs(&self) -> impl Iterator<Item = &dyn Dialog> {
+        self.dialogs.iter().map(AsRef::as_ref)
     }
 
     /// Closes the newest dialog, which hears of it. Whether there was one.

@@ -29,6 +29,9 @@ const SCROLL: &str = "scroll:";
 /// One that runs across the page and not down it, on the page and in a dialog.
 const ACROSS: [&str; 2] = ["scroll:across:", "scroll:dialog:across:"];
 
+/// A box in which a finger that strays from what it came down on is the page's, and not only the thing's it left.
+pub const SWIPE: &str = "swipe:";
+
 /// What the hands are doing to the window, and where they are.
 #[derive(Default)]
 pub(super) struct Hands {
@@ -386,6 +389,7 @@ impl Shell {
                 if let Some((_, _, from)) = self.hands.tap.downs.iter().find(|(id, ..)| *id == finger.id) {
                     self.hands.tap.travel = self.hands.tap.travel.max((from.0 - at.0).hypot(from.1 - at.1));
                 }
+                self.swipes(app, drawn, finger, slop, time, &mut outcome);
                 if self.run_along(app, drawn, finger, slop, time, &mut outcome) {
                     return outcome;
                 }
@@ -471,6 +475,32 @@ impl Shell {
         let menu = opens.map(|name| (name, time + desk_touch::hold_ms(LONG_PRESS_MS)));
         self.hands.down = Some(Down { name, run: Some(run), menu });
         if closed { Outcome::done() } else { Outcome::taken() }
+    }
+
+    /// A finger that strays off what it was put down on, in a box the page calls [`SWIPE`]: it is the page's from here, told
+    /// where and when it came down.
+    fn swipes(
+        &mut self,
+        app: &mut App,
+        drawn: &Drawn<'_>,
+        finger: Finger,
+        slop: f32,
+        time: i64,
+        outcome: &mut Outcome,
+    ) {
+        let on = |down: &Down| down.run.as_ref().is_some_and(|run| run.finger == finger.id && !run.running);
+        if app.overlaid() || !self.hands.down.as_ref().is_some_and(on) {
+            return;
+        }
+        let Some((_, at, from)) = self.hands.tap.downs.iter().rev().find(|(id, ..)| *id == finger.id).copied() else {
+            return;
+        };
+        let strayed = (finger.x - from.0).hypot(finger.y - from.1) > slop;
+        if strayed && drawn.placed.hit(SWIPE, from.0, from.1).is_some() {
+            (self.hands.down, self.hands.page) = (None, true);
+            let began = Finger { phase: FingerPhase::Down, x: from.0, y: from.1, time: at, ..finger };
+            outcome.with(self.shown_mut().input(app, drawn, Input::Finger(began), time));
+        }
     }
 
     /// A finger moving along a list scrolls it, once it is past the slop; a page's finger is then the list's. Whether it
@@ -626,7 +656,7 @@ impl Shell {
                 return Outcome { edited: true, ..Outcome::done() };
             }
             name if name.starts_with("shell:") => {}
-            name if app.dialog_open() => {
+            name if app.dialog_open() && !clear_of_veil(drawn, name) => {
                 app.with_dialog(|dialog, app| (dialog.chose_at(app, drawn, name), ()));
             }
             name => return self.shown_mut().chose(app, drawn, name),
@@ -638,6 +668,12 @@ impl Shell {
     pub fn take_chosen(&mut self) -> Option<String> {
         self.hands.chose.take()
     }
+}
+
+/// Whether what is called `name` stands clear of the veil of what is open: the bar's own, over a dialog that is its page's.
+fn clear_of_veil(drawn: &Drawn<'_>, name: &str) -> bool {
+    let at = |name: &str| drawn.placed.press_at(name);
+    at(VEIL).zip(at(name)).is_some_and(|(veil, own)| own[3] <= veil[1] || own[2] <= veil[0] || own[1] >= veil[3])
 }
 
 /// How wide the index is where it comes out over the page, in pixels: a finger's is its strip.

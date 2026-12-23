@@ -3,7 +3,6 @@
   {"name": "setup-first-phone", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-view=setup", "--shootout-answers=0", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "setup", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-view=setup"]},
   {"name": "setup-dark", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-view=setup", "--theme=ink"]},
-  {"name": "setup-early", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-view=setup", "--shootout-teach=early"]},
   {"name": "setup-reading", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-view=setup", "--shootout-answers=4", "--shootout-priors=demo", "--groups=true"]},
   {"name": "trial", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up"]},
   {"name": "trial-dark", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--theme=ink"]},
@@ -33,5 +32,11 @@
   {"name": "versus", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-view=setup", "--shootout-versus=setup"]},
   {"name": "versus-dark", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-view=setup", "--shootout-versus=setup", "--theme=ink"]},
   {"name": "versus-phone", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-view=setup", "--shootout-versus=setup", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
-  {"name": "versus-choose", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-view=setup", "--shootout-versus=choose"]}
+  {"name": "versus-choose", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-view=setup", "--shootout-versus=choose"]},
+  {"name": "ai-first", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-view=setup", "--shootout-answers=0", "--ai-off=false"]},
+  {"name": "ai-steps", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-view=setup", "--ai-off=false"]},
+  {"name": "ai-steps-dark", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-view=setup", "--shootout-teach=early", "--theme=ink", "--ai-off=false"]},
+  {"name": "ai-steps-phone", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-view=setup", "--shootout-teach=early", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--ai-off=false"]},
+  {"name": "ai-reading", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-view=setup", "--shootout-answers=4", "--shootout-priors=demo", "--groups=true", "--ai-off=false"]},
+  {"name": "ai-trial", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-teach=calibration", "--ai-off=false"]}
 ]
