@@ -157,6 +157,28 @@ What the phone got, beyond what it shares with the desktop:
 | The empty Extra and Side Decks say their words on one line | The second line was cut off |
 | Gestures is one column | Three side by side left a letter or two of each |
 
+Two strangers walked it, upright, with the same seven jobs as the desktop's, but with a practice hand in place of closing and
+opening. Neither had help.
+
+| Step | Stranger 7 | Stranger 8, after mending |
+| --- | ---: | ---: |
+| A friend's code in, setup included | 4 | 4 |
+| Is it legal | 3 | 3 |
+| A deck of one's own | 12, and 27 for the Side Deck, gave up | 30, Side Deck included |
+| A card out | 2 | 1 |
+| Named, and found in Decks | 4 | 4 |
+| A practice hand, a monster on the field | 9 | 10 |
+| Out to a chat | 5 | 4 |
+
+**Stranger 8 got through all seven**, in about 56 actions. Emptying the search letter by letter was the worst of it; "Clear" stands there
+now, and no stranger has tried it on the phone. Still true: both guessed their way to the practice hand (Prep first, then Duel); a tip stood
+over the last reason on Legality; and turning Side on while searching sends the page back to Split.
+
+Not walked by a stranger: the phone lying down, scanning a code, and anything on a real phone or an emulator.
+
+**`Decks…`** ([pair B's](https://github.com/kaiharimoto/kai-master-tool/blob/improve/your-decks/docs/improve/your-decks.md), on `improve/your-decks`): a ninth stranger, told to open their other deck, did it in 2 clicks,
+the first of them on `Decks…`, and later started a new deck from it. It mends row 6 and the hunt for New deck.
+
 **Where Rust now differs from Kotlin on purpose.** No parity lane moves: `start-steps`, `cursor` and the import lanes hold
 `:core`, which is as it was. What differs is `neue-pages`: `start`, `menus`, `imports`, `deck_list` (new), `builder`, and the
 builder's and Decks' pages. The Rust search takes a click and Ctrl A only here; on the lead's branch it does not yet.
@@ -168,7 +190,7 @@ builder's and Decks' pages. The Rust search takes a click and Ctrl A only here; 
   decide. I recommend it.
 - **"Ex", "Si", "Set 1…", "Fitted…", "Text", "Side", "New list".** No stranger could say what they do. They are one row's worth
   of design and belong with the pool's and the deck's own rows.
-- **A new deck from the builder itself.** It is only on the Decks page and a key.
+- **A new deck from the builder itself.** On this branch it is only on the Decks page and a key; pair B's `Decks…` has it.
 - **On Android, copying and pasting** go through Java now (`COPY`, `PASTE_DECK` and `PASTE_WORDS` in `asks.rs` and `NeueActivity`).
   They have never run on a device or an emulator.
 - **A card dragged on a phone** is held over the finger, so it lands in the deck above the one pointed at. Saying where it would land

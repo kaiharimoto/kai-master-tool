@@ -4,20 +4,23 @@ The first hour: first launch, and importing or building a deck. Brief: `docs/har
 
 **Done.** First use written before reading (`docs/usability/first-impressions.md`). Findings, counts, the redesign and its rounds
 (`docs/usability/first-deck.md`). The redesign is built in `neue-pages` and held by `tests/first_deck.rs` and `tests/start.rs`.
-Six strangers have finished. **The desktop's redesign has held up**: the fifth got
-through all seven jobs without help. Its guide is `docs/help/first-deck.md`. The sixth walked the phone's layout as it is in Kotlin.
+Nine strangers have finished. **The desktop and the
+phone, upright, have held up**: strangers 5 and 8 got through every job without help. The guide is `docs/help/first-deck.md`, for the
+desktop. The ninth tried pair B's `Decks…`: 2 clicks to another deck.
 
 **Next.**
-- A stranger with "open your other deck", when improvement pair B says `improve/your-decks` is built. Then the guide's "Find it
-  again" changes.
-- Pasting a deck on Android, for a machine with the SDK (`docs/usability/first-deck.md`, "Left for later"). Then a phone stranger
-  on the redesign, and the phone's setup, which nobody has walked.
+- The phone's guide, once R7.11 has redone the phone's builder: its rows still change.
+- A walk on the emulator: Copy, Paste a deck and pasting words go through Java now (`asks.rs`, `NeueActivity.java`) and have never run.
+- When `Decks…` is merged, the guide's "Find it again" says so.
 
-**Checks.** neue-pages and neue-host were run whole. **These fail on purpose, do not mend them**: `tests/frame.rs`, two tests, shot
-`phone-menu` (New deck, Import and Export come first), and `tests/settings_shots.rs`, one test, shots `start…` (the setup's words and
-Next's place). Not run: Kotlin, parity, a build of `neue-android` (match arms were added in `asks.rs`).
+**Checks.** neue-pages and neue-host were being run whole when this was written. **These fail on purpose, do not mend them**:
+`tests/frame.rs`, two tests, shot `phone-menu` (New deck, Import and Export come first), and `tests/settings_shots.rs`, one test, shots
+`start…` (the setup's words, and where Next stands). neue-android: clippy for x86_64 is clean, before the last three commits, which do not
+touch it. No APK was built here: Gradle could not find `rustls-platform-verifier`'s Java part. The two new Java methods compile against
+Android 36 by themselves. Not run: Kotlin, parity.
 
 **How to run it here.** `Xvfb`, `openbox`, `xdotool`, `libxkbcommon-x11-0`; make `~/.local/share` first (bug 4).
+The phone: `NEUE_PREVIEW_PHONE=390x780`, the mouse its one finger.
 
 **Bugs, with steps** (Kotlin 1.3.0):
 
@@ -33,6 +36,7 @@ Next's place). Not run: Kotlin, parity, a build of `neue-android` (match arms we
 4. *A new Linux account keeps nothing* (Rust). With no `~/.local`, the first launch refuses its own folder (`neue-profile`). Not mended.
 5. *At 1500 px Import and Export go into More, at 1440 they do not* (Kotlin), while "Card art 2%" is shown in words.
 
-6. *On a phone's width the Gestures page is not readable* (Kotlin, Phone preview): More, Gestures; the table is cut to single letters.
+6. *On a phone's width the Gestures page is not readable* (B171; Kotlin and Rust): More, Gestures; the table is cut to single letters. Mended
+   here in Rust.
 
 **Decided.** The strangers may use the real card pool on this machine; no picture or name from it is pushed.
