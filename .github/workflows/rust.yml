@@ -93,6 +93,16 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingEditor.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingPage.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/web/Webs.kt'
+      # Settings, the setup on opening and the desk's window (R7.1b).
+      - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/CrashReport.kt'
+      - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/MacChrome.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/DeckColumn.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsNavigator.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/DiagnosticLog.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Platform.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/StartScreen.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/update/NeueUpdates.kt'
       # The lines rust/crates/neue-lanes/tests/prep_pins.rs holds Prep and the event view to (R7.4b).
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardWorth.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/field/FieldCache.kt'
@@ -187,6 +197,16 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingEditor.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingPage.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/web/Webs.kt'
+      # Settings, the setup on opening and the desk's window (R7.1b).
+      - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/CrashReport.kt'
+      - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/MacChrome.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/DeckColumn.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsNavigator.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/DiagnosticLog.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Platform.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/StartScreen.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/update/NeueUpdates.kt'
       # The lines rust/crates/neue-lanes/tests/prep_pins.rs holds Prep and the event view to (R7.4b).
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardWorth.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/field/FieldCache.kt'

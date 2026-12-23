@@ -40,6 +40,10 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| B107 | The window opens where it last stood without asking whether that screen is still there. With a second screen unplugged it can open out of sight. | `neue/Main.kt:226`; `neue-app/src/place.rs` | Open in both |
+| B108 | One release whose number is too long to read stops the whole look for a newer version, so no update is offered at all. | `core/update/NeueReleaseTrack.kt:73-84` | Open in both |
+| B116 | The backup made before a new version changes anything can fail without a word, and the version is still marked as backed up, so it is not tried again. | `neue/backup/BackupCenter.kt:95-97`; `neue-pages/src/backups.rs` (`opened`) | Open in both |
+| B109 | "Backed up" is said without asking whether the file took its name. Two backups for one reason in one minute share a name, and where a file cannot take a name already used, the second is not kept. | `neue/backup/BackupCenter.kt:300` | Open in Kotlin |
 | B105 | On a phone lying down, Shootout against an opponent shows neither hand: the words above and the answers below take the whole height, and the question is asked of cards nobody can see. Seen in a picture the studio drew, `fixtures/ui/shootout/trial-lying.png`. | `neue/shootout/ShootoutPage.kt` (`TrialView`, `RateHands`) | Open in both |
 | B12 | One wrong colour, group or fill in Ai's edit of a presentation throws the whole batch away without telling Ai why. | `present/ai/PresentWriter.kt:68`, `:96`, `:273`, `:291` (entry 99) | Open in both |
 | B13 | The search's players forget that a hidden card was Set this turn, so they may plan for it to be used at once. | `duel/search/Seen.kt:95-103` (entry 95) | Open in both |
@@ -90,6 +94,12 @@ These need odd input, or are only words.
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| B110 | An older version opened over newer settings writes its own number as the last one seen, so the newer version offers its setup steps again. | `neue/NeueHolders.kt:388` | Open in both |
+| B111 | One key pressed twice within a fortieth of a second is taken as one press, everywhere, though the wait is only for the Mac's menu. | `neue/NeueKeys.kt:104` (`ActionEcho`) | Open in both |
+| B112 | The setup says "Settings › Ai World" and "Settings › The Lounge". Settings has neither topic: they are Ai World's rows and Lounge hosting. | `neue/start/StartScreen.kt:303`, `:340` | Open in both |
+| B113 | Settings says that steps already done are left out when the setup is shown again. Only those the app can see are done are left out. | `neue/pages/SettingsPage.kt:405`; `neue/NeueHolders.kt:385` | Open in both |
+| B114 | In immersive mode the corner's title may say "Go to the Builder" where a press would open the index, since it does not ask whether the window is immersive. | `neue/shell/Shell.kt:160-168` | Open in both |
+| B115 | Until immersive mode is first used, the top bar's height is taken as nothing, so a press on the bar folds the index and lets go of the deck's name. | `neue/shell/WindowPointer.kt:153`, `:158` | Open in both |
 | B44 | A tip shows over a field being typed in, though the comment says it never does. A width of nought divides by it, or never ends. | `input/TriangleCursor.kt:137`, `:159-160`; `layout/GroupRows.kt:43`; `layout/GroupBands.kt:303` (entry 90) | Open in both |
 | B45 | A group named with an emoji first gets half of it as its mark. | `deck/GroupMarks.kt:80`, `:82` (entry 91) | Open in both |
 | B46 | The palette's row for a card says "Run" where it means "Add". The legality tip says "An issue stop this deck". | `neue/shell/Palette.kt`; the builder's bar | Open in both |
