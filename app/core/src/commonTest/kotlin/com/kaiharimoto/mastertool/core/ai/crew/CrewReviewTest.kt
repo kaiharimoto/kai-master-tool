@@ -1,5 +1,8 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.AiTools
+import com.kaiharimoto.mastertool.core.ai.ToolTier
+import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
@@ -173,6 +176,21 @@ class CrewReviewTest {
                 else assertTrue(files.all { it == null }, "$tool $call is reviewed after all: $files")
             }
         }
+    }
+
+    /** What cannot wait for a Keep is refused once a task has read outside: every unreviewed tool that deletes, and the settings. */
+    @Test
+    fun whatDeletesIsRefusedToATaskThatReadOutside() {
+        val unreviewed = ReviewTargets.UNREVIEWED.filterValues { it == ReviewTargets.NONE_YET }.keys
+        val deletes = AiTools.all.filter { it.name in unreviewed && ToolTier.DESTRUCTIVE in ToolTiers.tiersOf(it) }.map { it.name }.toSet()
+        assertTrue(deletes.isNotEmpty())
+        assertEquals(emptySet(), deletes - ReviewTargets.NOT_AFTER_OUTSIDE, "unreviewed tools that delete and are not refused")
+        assertEquals(emptySet(), ReviewTargets.NOT_AFTER_OUTSIDE - unreviewed)
+        val outside = listOf("web_fetch https://example.com")
+        val said = ReviewTargets.outsideRefusal("delete_deck", outside)!!
+        assertTrue("example.com" in said && "report" in said, said)
+        assertNull(ReviewTargets.outsideRefusal("delete_deck", emptyList()))
+        assertNull(ReviewTargets.outsideRefusal("set_siding_plan", outside))
     }
 
     @Test

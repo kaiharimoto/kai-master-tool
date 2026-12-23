@@ -5,6 +5,7 @@
 
 use super::crew_review::{BOOK, FILE, MEMORY, PLAYBOOK};
 use super::scope_targets::{AGENT, USER};
+use super::taint;
 use crate::ai::code::code_package;
 use crate::ai::memory::ai_memory::{self, MemoryKind};
 use crate::ai::playbook::playbook;
@@ -113,6 +114,22 @@ pub const UNREVIEWED: &[(&str, &[&str])] = &[
         ],
     ),
 ];
+
+/// `ReviewTargets.NOT_AFTER_OUTSIDE`: of those with no review yet, the ones that delete or change how the app behaves.
+pub const NOT_AFTER_OUTSIDE: &[&str] = &["delete_deck", "delete_web", "remove_from_web", "set_setting"];
+
+/// `ReviewTargets.outsideRefusal(tool, outside)`: why `tool` is refused to a task that read outside the app: it can
+/// neither wait for a Keep nor be taken back. Judged as the tool is about to run.
+#[must_use]
+pub fn outside_refusal(tool: &str, outside: &[String]) -> Option<String> {
+    let refused = !outside.is_empty() && NOT_AFTER_OUTSIDE.contains(&tool);
+    refused.then(|| {
+        format!(
+            "Not done: this task {}, and what {tool} does can neither wait for the person's Keep nor be taken back. Write in your report what should change and why, for the person to do.",
+            taint::words(outside)
+        )
+    })
+}
 
 /// `ReviewTargets.target(tool, resource)`: the file a write changes and its kind; none for one not reviewed.
 #[must_use]

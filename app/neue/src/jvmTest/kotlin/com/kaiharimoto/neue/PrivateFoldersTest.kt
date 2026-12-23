@@ -201,4 +201,20 @@ class PrivateFoldersTest {
             server.stop()
         }
     }
+
+    @Test
+    fun aKeysFileThatDoesNotReadIsSaidInTheAppsOwnWords() {
+        val made = "madeup0123456789abcdef"
+        val file = java.io.File(java.nio.file.Files.createTempDirectory("neue-keys").toFile(), "credentials.json")
+        val texts = listOf("""{"connection:c1":"$made""", """{"connection:c1":"x",$made}""", """["$made"]""", made)
+        for (text in texts) {
+            file.writeText(text)
+            val store = SecretFileStore(file)
+            for (r in listOf(store.read(), store.put("a", "b"), store.remove("a"))) {
+                val e = kotlin.test.assertNotNull(r.exceptionOrNull(), text)
+                kotlin.test.assertFalse(made in e.stackTraceToString(), e.stackTraceToString())
+            }
+            kotlin.test.assertEquals(text, file.readText(), "and it is not written over")
+        }
+    }
 }

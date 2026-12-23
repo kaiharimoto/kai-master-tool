@@ -817,8 +817,9 @@ pub fn crew_review(input: &Value) -> Value {
                 why.extend(tools.iter().map(|tool| format!("{tool}: {said}")));
             }
             why.sort();
-            json!([review_targets::REVIEWED, why])
+            json!([review_targets::REVIEWED, why, review_targets::NOT_AFTER_OUTSIDE])
         }
+        "outside" => json!(review_targets::outside_refusal(text(input, "tool"), &all(input, "outside"))),
         op => unasked(op),
     }
 }
