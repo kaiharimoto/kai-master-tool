@@ -60,7 +60,7 @@ fn a_deck_that_could_not_be_saved_is_said_and_saved_later() {
     host.save();
     assert!(host.app.builder.dirty);
     assert!(says(&mut host, "not saved"), "the person is told on the window");
-    assert!(host.tick().is_some_and(|at| at < std::time::Instant::now() + Duration::from_secs(60)), "tried again");
+    assert!(host.tick().is_some_and(|at| at < std::time::Instant::now() + Duration::from_mins(1)), "tried again");
     drop(other);
 }
 
@@ -165,4 +165,22 @@ fn hands_the_system_will_not_hand_over_are_not_begun_again() {
     host.app.with(|s: &mut Shootouts, app| s.look(app));
     let shootouts = host.app.held::<Shootouts>().expect("made");
     assert!(shootouts.log.is_none() && shootouts.problem.as_ref().is_some_and(|why| why.contains("left as it is")));
+}
+
+#[test]
+fn a_webs_typed_notes_are_written_a_moment_after_the_last_key_and_as_the_window_closes() {
+    let (_dir, root) = root();
+    let (mut host, _said) = open(&root);
+    let web = host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+    let library = neue_store::open(&root).expect("opened");
+    let kept = || prefs::webs(&library).expect("read").value.webs[0].notes.clone();
+    for notes in ["b", "bo", "bog"] {
+        host.app.with(|webs: &mut Webs, app| webs.set_notes(app, &web, notes));
+        host.edited(Outcome::default());
+        host.dispatch(neue_pages::desk::Input::Tick);
+    }
+    assert_eq!(kept(), "", "not at each key");
+    assert!(host.tick().is_some_and(|at| at <= std::time::Instant::now() + neue_host::KEEP_SETTINGS));
+    host.keep_settings();
+    assert_eq!(kept(), "bog");
 }

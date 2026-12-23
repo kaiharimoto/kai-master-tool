@@ -25,7 +25,7 @@ use crate::menus::{Ask, From};
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::Prep;
 use crate::shell::{App, Bar, Claim, Confirm, Drawn, Menu, Page, PageId, Room, Row};
-use crate::webs::{View, Webs};
+use crate::webs::{self, View, Webs};
 
 /// The webs' page.
 #[derive(Default)]
@@ -124,14 +124,21 @@ impl Page for Format {
         match input {
             Input::Moved(x, y) => return self.hover(tile_under(drawn, (x, y))),
             Input::Left => return self.hover(None),
-            Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
+            Input::Pressed(..) if self.writing.take().is_some() => {
+                webs::keep_typed(app);
+                return Outcome::done();
+            }
             _ => {}
         }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
         match writing.takes(&input) {
             Wrote::Nothing => return Outcome::default(),
             Wrote::Moved => {}
-            Wrote::Done => self.writing = None,
+            // Let go of, what was typed is kept at once.
+            Wrote::Done => {
+                self.writing = None;
+                webs::keep_typed(app);
+            }
             Wrote::Changed => {
                 let (name, said) = (writing.name.clone(), writing.field.text().to_string());
                 app.with(|webs: &mut Webs, app| {

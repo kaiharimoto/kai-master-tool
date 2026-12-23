@@ -80,11 +80,18 @@ fn agent() -> &'static Agent {
             .tls_config(tls)
             .max_redirects(0)
             .timeout_global(Some(Duration::from_mins(5)))
+            .timeout_resolve(Some(REACH))
+            .timeout_connect(Some(REACH))
             .user_agent(USER_AGENT)
             .build()
             .into()
     })
 }
+
+/// How long a server is looked for (`HttpClientFactory.CONNECT_TIMEOUT_MS`): a network that swallows what is sent, as one does
+/// that wants a page of its own clicked first, would otherwise hold a request, and the picture behind it, for the whole five
+/// minutes.
+const REACH: Duration = Duration::from_secs(30);
 
 /// The most an answer may be: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.
 const MOST: u64 = 200 * 1024 * 1024;
@@ -231,6 +238,13 @@ mod tests {
             assert!(!allowed(refused), "{refused}");
             assert!(matches!(get(refused), Err(NetError::Refused(_))), "{refused}");
         }
+    }
+
+    #[test]
+    fn a_server_that_is_not_there_is_looked_for_half_a_minute() {
+        let timeouts = agent().config().timeouts();
+        assert_eq!((timeouts.resolve, timeouts.connect), (Some(REACH), Some(REACH)));
+        assert_eq!(timeouts.global, Some(Duration::from_mins(5)));
     }
 
     #[test]

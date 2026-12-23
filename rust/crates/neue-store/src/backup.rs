@@ -271,7 +271,13 @@ pub fn restore_settings(connection: &Connection, backup: &Backup, done: &mut Res
         outcome(backup::WEBS, prefs::save_webs(connection, &webs_restored(here, from)))?;
     }
     if let Some(stored) = decoded(backup::PREP) {
-        outcome(backup::PREP, prefs::save_prep(connection, &documents::prep(Some(stored)).value))?;
+        let read = documents::prep(Some(stored));
+        // One that does not read is not an empty one: Prep here stays (Kotlin's `PrepCodec.decode` gives the empty one).
+        if read.readable {
+            outcome(backup::PREP, prefs::save_prep(connection, &read.value))?;
+        } else {
+            done.left.push((backup::PREP.to_string(), "not a Prep document".to_string()));
+        }
     }
     Ok(())
 }
@@ -362,13 +368,28 @@ pub fn write(connection: &Connection, root: &DataRoot, made: &Made<'_>) -> Resul
         add(&mut zip, &format!("decks/{}.json", e.id), backup::deck_text(&deck)?.as_bytes())?;
         deck_count += 1;
     }
-    let neue = prefs::neue_ui(connection)?.value;
-    add(&mut zip, backup::NEUE_UI, kotlinx::encode(&neue, &backup::CONFIG)?.as_bytes())?;
+    // A document this build cannot read whole goes in as it is stored: as this build reads it, it would be the defaults, or
+    // short of what a newer build keeps, and a restore would put that over good settings elsewhere without a word.
+    let as_stored = |key: &str| -> Result<Option<String>, WriteError> {
+        Ok(prefs::get(connection, key)?.filter(|text| prefs::kept_as_it_is(key, text).is_some()))
+    };
+    let neue = match as_stored(documents::NEUE_UI)? {
+        Some(text) => text,
+        None => kotlinx::encode(&prefs::neue_ui(connection)?.value, &backup::CONFIG)?,
+    };
+    add(&mut zip, backup::NEUE_UI, neue.as_bytes())?;
     let classic = prefs::classic_ui(connection)?.value;
     add(&mut zip, backup::CLASSIC_UI, kotlinx::encode(&classic, &backup::CONFIG)?.as_bytes())?;
-    let webs = prefs::webs(connection)?.value;
-    add(&mut zip, backup::WEBS, kotlinx::encode(&webs, &backup::CONFIG)?.as_bytes())?;
-    add(&mut zip, backup::PREP, documents::prep_text(&prefs::prep(connection)?.value)?.as_bytes())?;
+    let webs = match as_stored(documents::WEBS)? {
+        Some(text) => text,
+        None => kotlinx::encode(&prefs::webs(connection)?.value, &backup::CONFIG)?,
+    };
+    add(&mut zip, backup::WEBS, webs.as_bytes())?;
+    let prep = match as_stored(documents::PREP)? {
+        Some(text) => text,
+        None => documents::prep_text(&prefs::prep(connection)?.value)?,
+    };
+    add(&mut zip, backup::PREP, prep.as_bytes())?;
     let mut file_count: usize = 0;
     for folder in FOLDERS {
         for name in root.files(folder).map_err(WriteError::Wall)? {
@@ -465,6 +486,30 @@ mod tests {
         assert_eq!((settings.scale, settings.foil.as_str()), (1.25, "made-up"));
         assert_eq!(to_root.read("duel/replays/r1.json").expect("the replay"), b"{\"r\":1}");
         assert_eq!(to_root.read("ai/MEMORY.md").expect("the notes"), b"- kept\n");
+    }
+
+    #[test]
+    fn a_document_this_build_cannot_read_whole_is_backed_up_as_it_is_stored() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let kept = [
+            (documents::NEUE_UI, backup::NEUE_UI, r#"{"scale":1.25,"fromLater":[1]}"#),
+            (documents::WEBS, backup::WEBS, r#"{"webs":"in another shape"}"#),
+            (documents::PREP, backup::PREP, r#"{"events": cut off"#),
+        ];
+        for (key, _, text) in kept {
+            prefs::upsert(&connection, key, text).expect("stored");
+        }
+        let backup = read(&write(&connection, &root, &made("By hand")).expect("written")).expect("a backup");
+        for (_, entry, text) in kept {
+            assert_eq!(backup.get(entry).map(String::from_utf8_lossy).as_deref(), Some(text), "{entry}");
+        }
+        // Restored over good Prep, one that does not read leaves it.
+        let (to, to_root) = store(&dir.path().join("b"));
+        let good = r#"{"events":[],"active":"e1"}"#;
+        prefs::upsert(&to, documents::PREP, good).expect("stored");
+        restore(&to, &to_root, &backup, 5).expect("restored");
+        assert_eq!(prefs::prep(&to).expect("read").value.active.as_deref(), Some("e1"));
     }
 
     #[test]

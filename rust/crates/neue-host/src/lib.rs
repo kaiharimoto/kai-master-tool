@@ -53,7 +53,7 @@ use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::shell::{App, Drawn, Shell};
-use neue_pages::{backups, prep, updates};
+use neue_pages::{backups, prep, updates, webs};
 use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
@@ -617,8 +617,8 @@ impl Host {
         let state = &self.app.builder;
         let classic = (state.format, state.prefs.search_effects);
         let changed = (self.app.take_unsaved(), std::mem::replace(&mut self.classic, classic) != classic);
-        // What Prep was typed waits with them, a moment from the last key.
-        let typed = prep::typed(&mut self.app);
+        // What Prep and a web were typed waits with them, a moment from the last key.
+        let typed = prep::typed(&mut self.app) | webs::typed(&mut self.app);
         if (changed != (false, false) || typed) && self.app.library.is_some() {
             self.keep_at = Some(Instant::now() + KEEP_SETTINGS);
             self.owed = (self.owed.0 | changed.0, self.owed.1 | changed.1);
@@ -672,6 +672,7 @@ impl Host {
     /// build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
         self.keep_at = None;
+        webs::keep_typed(&mut self.app);
         if prep::keep(&mut self.app) {
             self.invalidate();
         }

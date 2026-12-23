@@ -101,6 +101,9 @@ pub struct Webs {
     pub revision: u64,
     /// The webs kept could not be read: nothing is written over them.
     unread: bool,
+    /// A web's typed name or notes are still to be written, and whether the window was told since they were.
+    typed: bool,
+    told: bool,
 }
 
 impl Held for Webs {
@@ -179,14 +182,26 @@ impl Webs {
     }
 
     fn commit(&mut self, app: &mut App, next: WebLibrary) {
+        if self.hold(app, next) {
+            self.write(app);
+        }
+    }
+
+    /// The webs are `next` from now on, not written yet; not where those kept could not be read.
+    fn hold(&mut self, app: &mut App, next: WebLibrary) -> bool {
         if self.unread {
             app.note("The webs could not be read, so nothing is written over them. Open the app again to go on");
-            return;
+            return false;
         }
         self.library = next;
         self.revision += 1;
+        true
+    }
+
+    fn write(&mut self, app: &mut App) {
+        self.typed = false;
         if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_webs(library, &self.library)) {
-            app.note(format!("The webs were not saved: {why:?}"));
+            app.note(format!("The webs were not saved: {why}"));
         }
     }
 
@@ -197,6 +212,18 @@ impl Webs {
         web.updated_at_epoch_ms = now();
         let next = self.library.clone().with_web(web);
         self.commit(app, next);
+    }
+
+    /// The same for what is typed, written a moment after the last key ([`keep_typed`]): each write waits for the disk four
+    /// times.
+    fn edit_typed(&mut self, app: &mut App, id: &str, change: impl FnOnce(DeckWeb) -> DeckWeb) {
+        let Some(web) = self.library.by_id(Some(id)).cloned() else { return };
+        let mut web = change(web);
+        web.updated_at_epoch_ms = now();
+        let next = self.library.clone().with_web(web);
+        if self.hold(app, next) {
+            (self.typed, self.told) = (true, false);
+        }
     }
 
     /// `create`: a new web, opened.
@@ -215,12 +242,12 @@ impl Webs {
 
     /// `rename`.
     pub fn rename(&mut self, app: &mut App, web: &str, name: &str) {
-        self.edit(app, web, |w| DeckWeb { name: name.to_string(), ..w });
+        self.edit_typed(app, web, |w| DeckWeb { name: name.to_string(), ..w });
     }
 
     /// `setNotes`.
     pub fn set_notes(&mut self, app: &mut App, web: &str, notes: &str) {
-        self.edit(app, web, |w| DeckWeb { notes: notes.to_string(), ..w });
+        self.edit_typed(app, web, |w| DeckWeb { notes: notes.to_string(), ..w });
     }
 
     /// `star`: a deck of the web marked as one of the person's own.
@@ -343,7 +370,7 @@ impl Webs {
         let entry = &stored.entry;
         let extended = deck_siding::write(stored.extended.as_ref(), siding);
         decks::save(library, deck, &entry.name, &entry.deck, extended.as_ref(), &entry.notes, now())
-            .map_err(|why| format!("{why:?}"))?;
+            .map_err(|why| why.to_string())?;
         self.reread(app);
         Ok(())
     }
@@ -416,13 +443,30 @@ impl Webs {
         for (deck, (_, id)) in file.decks.iter().zip(&ids) {
             let extended = deck_siding::remap(deck.document.extended.as_ref(), &ids);
             decks::save(library, id, &deck.name, &deck.document.deck, extended.as_ref(), "", now())
-                .map_err(|why| format!("{why:?}"))?;
+                .map_err(|why| why.to_string())?;
             entries.push(deck_web::entry_of(id, deck.mine, deck.share));
         }
         let (name, size) = (file.name.clone(), entries.len());
         self.made(app, DeckWeb { id: new_id(), name: file.name, notes: file.notes, entries, ..empty_web() });
         self.reread(app);
         Ok(Some((name, size)))
+    }
+}
+
+/// Whether a web's name or notes were typed since this was last asked and are still to be written: the window writes them a
+/// moment after the last key ([`keep_typed`]), as it does what is typed on Prep.
+pub fn typed(app: &mut App) -> bool {
+    let fresh = app.held::<Webs>().is_some_and(|webs| webs.typed && !webs.told);
+    if fresh {
+        app.with(|webs: &mut Webs, _| webs.told = true);
+    }
+    fresh
+}
+
+/// What was typed written now: a moment after the last key, and as the window closes.
+pub fn keep_typed(app: &mut App) {
+    if app.held::<Webs>().is_some_and(|webs| webs.typed) {
+        app.with(|webs: &mut Webs, app| webs.write(app));
     }
 }
 
@@ -453,7 +497,7 @@ fn empty_web() -> DeckWeb {
 fn keep(app: &App, name: &str, deck: &Deck, extended: Option<&Object>, notes: &str) -> Kept<String> {
     let library = app.library.as_ref().ok_or(NO_LIBRARY)?;
     let id = new_id();
-    decks::save(library, &id, name, deck, extended, notes, now()).map_err(|why| format!("{why:?}"))?;
+    decks::save(library, &id, name, deck, extended, notes, now()).map_err(|why| why.to_string())?;
     Ok(id)
 }
 

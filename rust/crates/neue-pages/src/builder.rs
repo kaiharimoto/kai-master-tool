@@ -1380,7 +1380,7 @@ impl PoolGrid {
             return PoolScroll { rest: wanted, ..self.position(now, 0.0) };
         }
         let step = kotlin_round(wanted);
-        let next = (now + step).clamp(0, self.most());
+        let next = now.saturating_add(step).clamp(0, self.most());
         let rest = if next - now == step { wanted - step as f32 } else { 0.0 };
         self.position(next, rest)
     }

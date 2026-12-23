@@ -261,7 +261,7 @@ impl Prep {
             return;
         }
         if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_prep(library, &self.doc)) {
-            app.note(format!("Prep was not saved: {why:?}"));
+            app.note(format!("Prep was not saved: {why}"));
         }
     }
 

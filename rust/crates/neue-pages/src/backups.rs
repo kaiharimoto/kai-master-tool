@@ -332,6 +332,7 @@ pub fn reread(app: &mut App) {
 /// What the app holds that is not written yet, written before it is read for a backup.
 fn settle(app: &mut App) {
     prep::keep(app);
+    webs::keep_typed(app);
     let Some(library) = &app.library else { return };
     // One that is not written over because this build cannot read it whole goes into the backup as it is stored.
     let _ = prefs::save_neue_ui(library, app.settings());
