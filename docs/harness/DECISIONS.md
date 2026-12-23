@@ -566,3 +566,7 @@ decisions are at the top of each section, each with its date (UTC).
   alone and says so, for the plan's rule is that the Rust app never loses what it cannot read. Kotlin's fault is B118.
 - **The Mac job that found no machine** (2026-12-23). On `7dda7eca` GitHub gave the arm64 Mac job no runner after several
   tries. It was not run again: the next push runs it.
+- **Pull request 24 joins the rewrite through its Kotlin** (2026-12-23), as 22 and 23 did. It builds a deck profile from
+  the player's guide: about 1,500 lines of logic, and 3,000 of pages. A slice of its own (R7.7c) takes its commit into the
+  Kotlin reference and ports the logic, and R7.7 carries its pages. `main` is left alone: kai merges the pull request
+  there, or the next stage's exit brings it in.
