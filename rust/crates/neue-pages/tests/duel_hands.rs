@@ -133,6 +133,11 @@ fn a_card_in_the_air_goes_home_when_the_window_loses_the_focus() {
     t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
     t.still();
     assert_eq!((t.log(), t.zone(0, ZoneKind::Monster, 4)), (before, None), "nothing was played");
+    // Neither button is held: a right click is one.
+    t.lift(t.card(uid), to);
+    t.window.hands.dispatch(Input::Lost);
+    t.click_at(t.at_pile(0, PileKind::Deck), Button::Secondary);
+    assert_eq!(t.hand(0).len(), 6, "a card drawn");
     // The next press is a press again.
     t.carry(t.card(uid), to);
     assert_eq!(t.zone(0, ZoneKind::Monster, 4), Some(uid));

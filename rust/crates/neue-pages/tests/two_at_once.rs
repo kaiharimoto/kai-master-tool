@@ -57,6 +57,22 @@ fn the_window_losing_the_focus_puts_a_carried_card_back() {
     h.dispatch(Input::Moved(to.0, to.1));
     h.dispatch(Input::Released(to.0, to.1, Button::Primary));
     assert_eq!((h.app.builder.carry.is_none(), h.main()), (true, before));
+    // Pressed and not yet moved, it is nothing's hold either.
+    h.dispatch(Input::Moved(from.0, from.1));
+    h.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+    h.dispatch(Input::Lost);
+    h.dispatch(Input::Moved(to.0, to.1));
+    assert!(h.app.builder.carry.is_none(), "nothing is carried by no button");
+    // Nor is the chrome's button chosen by a release after it.
+    let r = h.page.press_at("shell:place").expect("where you are, in the bar");
+    let at = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+    let rail = |h: &Hands| h.page.press_at("rail:decks").is_some();
+    h.dispatch(Input::Moved(at.0, at.1));
+    let was = rail(&h);
+    h.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    h.dispatch(Input::Lost);
+    h.dispatch(Input::Released(at.0, at.1, Button::Primary));
+    assert_eq!(rail(&h), was, "the rail is not opened");
 }
 
 #[test]

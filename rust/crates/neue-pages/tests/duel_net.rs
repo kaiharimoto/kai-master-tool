@@ -538,6 +538,12 @@ fn a_table_that_was_left_stays_as_it_is() {
     let mut host = starts_again(host);
     assert!(host.duel().left(), "the app opened again");
     stays(&mut host);
+    // A table opened over it waits for someone, and can be left too.
+    hosted(&mut host);
+    host.key("escape");
+    host.click("duel:bar:table");
+    host.choose("Leave the table");
+    assert!(host.duel().left() && !host.duel().can_leave());
     // Another duel is this screen's own.
     let header = common::table::header(&host.window);
     host.duels(|d, app| d.start(app, &header));

@@ -304,7 +304,13 @@ impl App {
                     MouseButton::Right => Button::Secondary,
                     _ => return,
                 };
-                let Some((x, y)) = self.pointer() else { return };
+                let Some((x, y)) = self.pointer() else {
+                    // Let go of outside the window, with no move after it left: what the button held is put back.
+                    if state == ElementState::Released {
+                        self.dispatch(Input::Lost);
+                    }
+                    return;
+                };
                 let shift = self.modifiers.shift_key();
                 self.dispatch(match state {
                     ElementState::Pressed => Input::Pressed(x, y, button, shift),

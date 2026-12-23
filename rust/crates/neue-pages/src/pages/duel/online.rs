@@ -78,7 +78,7 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, over_table: Option<i32>) -> Option<N
     room.push(Modifier::HeightIn(kit.px(ROW), INFINITY));
     if over_table.is_some() {
         room.push(over(kit));
-    } else if !duels.left() {
+    } else if duels.can_leave() {
         row.push(action(kit, LEAVE, "Leave", plain(), None));
     }
     room.push(Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0));
