@@ -1251,6 +1251,7 @@ dependencies = [
  "serde_json",
  "skia-safe",
  "tempfile",
+ "zip",
 ]
 
 [[package]]

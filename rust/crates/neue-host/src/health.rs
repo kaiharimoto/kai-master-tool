@@ -8,12 +8,11 @@
 //! What Kotlin's line says and this one does not: the heap in use and committed, what is not heap, direct buffers and the
 //! JVM's threads. There is no collector here and nothing of its to say: what the process holds is what it asked for.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use neue_core::files::path_scrub::PathScrub;
 use neue_core::kotlin;
 use neue_core::operator::operator_log;
 use neue_core::operator::run_hours::{self, RunHours};
@@ -270,9 +269,9 @@ impl Health {
         }
     }
 
-    /// The memory now, and the frames of the last minute once one was drawn.
+    /// The memory now, and the frames of the last minute once one was drawn (`DiagnosticSystem.memory`).
     pub fn now(&self) -> String {
-        let mut said = format!("memory {}", (self.memory)().words(HERE));
+        let mut said = (self.memory)().words(HERE);
         if let Some(by) = *held(&self.draws) {
             let frames = held(&self.frames).last_minute(self.began.elapsed().as_secs());
             said.push_str(&format!(" \u{b7} {frames} frames in the last minute, {by}"));
@@ -282,7 +281,7 @@ impl Health {
 
     /// The minute's line.
     pub fn minute(&self) {
-        let mut line = self.now();
+        let mut line = format!("memory {}", self.now());
         for (what, doing) in &*held(&self.doing) {
             line.push_str(&format!(" \u{b7} {what}: {doing}"));
         }
@@ -292,45 +291,9 @@ impl Health {
 
     /// The app closed as a program should.
     pub fn closed(&self) {
-        self.log.event(&format!("closed \u{b7} {}", self.now()));
+        self.log.event(&format!("closed \u{b7} memory {}", self.now()));
         held(&self.hours).closing();
     }
-}
-
-/// This computer's folders taken out of what is written to be read by somebody else (`DiagnosticBundle.scrubFor`): the
-/// preview's own, the temporary one, home and the one the app runs in, each as written and as the system resolves it.
-pub fn scrub(root: &DataRoot) -> PathScrub {
-    let named = |name: &str| std::env::var(name).unwrap_or_default();
-    let text = |path: std::io::Result<std::path::PathBuf>| {
-        path.map(|path| path.to_string_lossy().into_owned()).unwrap_or_default()
-    };
-    scrub_of(
-        &root.describe(),
-        &text(Ok(std::env::temp_dir())),
-        &[named("HOME"), named("USERPROFILE")],
-        &text(std::env::current_dir()),
-    )
-}
-
-/// The same for folders given.
-pub fn scrub_of(data: &str, temp: &str, homes: &[String], work: &str) -> PathScrub {
-    let mut folders = Vec::new();
-    let mut seen = BTreeSet::new();
-    let homes = homes.iter().map(|home| (home.as_str(), "<home>"));
-    for (path, put) in [(data, "<data>"), (temp, "<temp>")].into_iter().chain(homes).chain([(work, "<work>")]) {
-        if kotlin::is_blank(path) {
-            continue;
-        }
-        let real = std::fs::canonicalize(path).map(|real| real.to_string_lossy().into_owned());
-        // Windows resolves a path to its long form, which nobody writes.
-        let real = real.map(|real| real.strip_prefix(r"\\?\").map_or_else(|| real.clone(), str::to_string));
-        for path in [path.to_string()].into_iter().chain(real) {
-            if seen.insert(path.clone()) {
-                folders.push((path, put.to_string()));
-            }
-        }
-    }
-    PathScrub::new(&folders)
 }
 
 #[cfg(test)]
@@ -420,7 +383,7 @@ mod tests {
     #[test]
     fn a_minute_says_the_memory_the_frames_what_draws_them_and_what_is_going_on() {
         let (_dir, root, health) = health();
-        let memory = health.now();
+        let memory = format!("memory {}", health.now());
         assert!(
             memory.starts_with("memory process ") && memory.contains("201 MB") && memory.contains("100 MB"),
             "{memory}"
@@ -474,14 +437,5 @@ mod tests {
         root.write("operator/hours.json", b"{torn").expect("written");
         Health::new(log, "1.2.4", Memory::default);
         assert_eq!((kept().versions.len(), span(&kept(), 0)), (1, ("1.2.4".to_string(), 1, 0)));
-    }
-
-    #[test]
-    fn this_computers_folders_are_said_by_what_they_are() {
-        let scrub =
-            scrub_of("/srv/ada/data", "/var/tmp/ada", &["/srv/ada".to_string(), String::new()], "/opt/run/here");
-        let said = scrub
-            .scrub("/srv/ada/data/logs, /SRV/ada/x, /var/tmp/ada/y, /opt/run/here/z, https://site.example/@ada/course");
-        assert_eq!(said, "<data>/logs, <home>/x, <temp>/y, <work>/z, https://site.example/\u{2026}");
     }
 }

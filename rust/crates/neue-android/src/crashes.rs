@@ -74,6 +74,11 @@ pub fn opened(root: &Arc<DataRoot>) {
     });
 }
 
+/// The memory and the frames now, as the minute line says them.
+pub fn health() -> String {
+    HEALTH.get().map_or_else(|| Memory::read_proc().words(HERE), |health| health.now())
+}
+
 /// The window drew a frame.
 pub fn drew() {
     if let Some(health) = HEALTH.get() {

@@ -86,6 +86,11 @@ pub fn event(words: &str) {
     }
 }
 
+/// The memory and the frames now, as the minute line says them.
+pub fn health() -> String {
+    KEEPER.get().map_or_else(|| memory::read().words(HERE), |keeper| keeper.health.now())
+}
+
 /// The app closed as a program should.
 pub fn closed() {
     if let Some(keeper) = KEEPER.get() {

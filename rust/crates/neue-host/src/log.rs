@@ -86,7 +86,7 @@ impl Log {
         let last = |name: &str| read(name).and_then(|text| crash_journal::last_run(&text));
         let previous = last(FILE).or_else(|| last(BEFORE));
         let at = now();
-        let scrub = Arc::new(crate::health::scrub(&root));
+        let scrub = Arc::new(neue_store::diagnostics::scrub(&root));
         let log = Log { root, session: stamp(at), previous, scrub, writing: Arc::default() };
         log.write(at, &format!("started \u{b7} {about}"));
         log
@@ -198,6 +198,20 @@ mod tests {
         let last = log.last_lines().pop().expect("a line");
         assert_eq!(last.len(), "2026-12-21 10:00:00  ".len() + LINE, "{last}");
         assert!(last.ends_with("a ba ba b"), "{last}");
+    }
+
+    /// What went wrong names files, and a folder is named for its owner more often than not.
+    #[test]
+    fn this_computers_folders_are_not_in_a_line() {
+        let (_dir, root) = root();
+        let log = Log::started(root.clone(), "one");
+        let place = root.describe();
+        log.event(&format!("the art library: {place}/art/1.jpg: no space \u{b7} https://site.example/@ada/course"));
+        let last = log.last_lines().pop().expect("a line");
+        assert!(
+            last.ends_with("  the art library: <data>/art/1.jpg: no space \u{b7} https://site.example/\u{2026}"),
+            "{last}"
+        );
     }
 
     #[test]

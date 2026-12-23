@@ -429,6 +429,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     host.app.version = VERSION.to_string();
     host.app.zone = zone::ahead;
     host.app.device = system::device_name();
+    host.app.memory = Some(Arc::new(crashes::health));
     let waking = std::sync::Mutex::new(proxy.clone());
     host.app.waker.bind(move || {
         // The window may have closed; then there is no one to wake.

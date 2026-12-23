@@ -3,6 +3,7 @@
 
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -112,6 +113,8 @@ pub struct App {
     pub asked: Vec<Ask>,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
+    /// The memory of the app and of the computer in words, where a window reads it.
+    pub memory: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
     /// The dialogs, the newest last.
@@ -161,6 +164,7 @@ impl App {
             scrolls: HashMap::new(),
             asked: Vec::new(),
             ambient: Ambient::default(),
+            memory: None,
             waker: Waker::default(),
             dialogs: Vec::new(),
             settings,

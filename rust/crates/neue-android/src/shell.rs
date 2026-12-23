@@ -213,6 +213,7 @@ pub fn run(app: &AndroidApp) {
     host.app.waker.bind(platform::wake);
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
+    host.app.memory = Some(Arc::new(crashes::health));
     given(&mut host, root.as_ref());
     let mut shell = Shell {
         app: app.clone(),

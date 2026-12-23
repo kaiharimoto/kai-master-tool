@@ -13,7 +13,7 @@ use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
 use neue_pages::offline::{self, Job};
 use neue_pages::shell::PageId;
-use neue_pages::{backups, start};
+use neue_pages::{backups, diagnostics, start};
 use std::sync::{Arc, Mutex};
 
 const PHONE: Form = Form::Phone { tall: true };
@@ -301,7 +301,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::CardTreatment, 1),
         (SettingsTopic::Navigation, 1),
         (SettingsTopic::Offline, 1),
-        (SettingsTopic::Diagnostics, 4),
+        (SettingsTopic::Diagnostics, 3),
         (SettingsTopic::Display, 0),
     ];
     for (topic, many) in partly {
@@ -632,6 +632,75 @@ fn a_backup_is_begun_exported_and_restored_from_the_same_row() {
     assert!(matches!(&window.asked()[..], [Ask::KeepDocument { name, .. }] if name.ends_with(".nmtbackup")));
     window.click("settings:backup:restore");
     assert!(window.says("Restore a backup"));
+}
+
+/// The file is gathered away from the window, holds the page of what it is and the app's own files, and nothing of the
+/// person's: a conversation, a key, a deck's name and this computer's folders are planted beside them, and looked for.
+#[test]
+fn the_diagnostics_file_is_gathered_said_and_handed_over() {
+    let mut window = desk();
+    let folder = window.hands.app.folder.clone().expect("a folder");
+    let put = |place: &str, text: &str| {
+        folder.create_dir(place.rsplit_once('/').expect("a folder").0).expect("made");
+        folder.write(place, text.as_bytes()).expect("written");
+    };
+    put("logs/neue.log", &format!("started\nthe art library \u{b7} {}/art/1.jpg: no space\n", folder.describe()));
+    put("ai/traces/2026-12-21.jsonl", "{\"id\":\"r1\",\"served\":\"model-b\"}\n{\"id\":\"r2\",\"failure\":\"x\"}\n");
+    put("ai/sessions/s1.json", "planted-words");
+    put("secrets/key", "planted-key");
+    window.keep("d9", "planted-deck", &[0], None);
+    window.hands.app.memory = Some(std::sync::Arc::new(|| "process resident 9 MB".to_string()));
+    window.hands.app.update_settings(|settings| {
+        let one = |id: &str, model: &str| {
+            format!(r#"{{"id":"{id}","provider":"openai","label":"planted-label","model":"{model}"}}"#)
+        };
+        let list = format!("[{},{}]", one("a", "model-a"), one("b", ""));
+        settings.ai.connections =
+            neue_core::kotlinx::decode(&list, &neue_core::kotlinx::Config::DEFAULT).expect("connections");
+        settings.ai.active = Some("b".to_string());
+    });
+    turn(&mut window, SettingsTopic::Diagnostics);
+    assert!(window.says("Save the file"));
+    window.click("settings:diagnostics");
+    assert!(diagnostics::working(&window.hands.app).is_some());
+    window.settled();
+    assert!(window.says("Gathering"), "{:?}", window.said());
+    // Asked for again meanwhile it is still the one.
+    window.click("settings:diagnostics");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while diagnostics::working(&window.hands.app).is_some() {
+        assert!(std::time::Instant::now() < until, "it never came");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        diagnostics::follow(&mut window.hands.app);
+    }
+    assert!(!diagnostics::follow(&mut window.hands.app), "nothing more comes of it");
+    let asked = window.asked();
+    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let stamp = name.strip_prefix("neue-diagnostics-").and_then(|name| name.strip_suffix(".zip")).expect("its name");
+    assert_eq!((stamp.len(), stamp.matches('-').count()), ("2026-12-21-1005".len(), 3), "{name}");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
+    let mut texts = Vec::new();
+    for at in 0..zip.len() {
+        let mut one = zip.by_index(at).expect("an entry");
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut one, &mut text).expect("words");
+        texts.push((one.name().to_string(), text));
+    }
+    let names: Vec<&str> = texts.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["about.txt", "logs/neue.log", "traces/2026-12-21.jsonl"]);
+    let about: Vec<&str> = texts[0].1.lines().collect();
+    assert!(about[0].starts_with("Neue (Rust preview) 0.4.0"), "{about:?}");
+    assert_eq!(about[1], "Memory: process resident 9 MB");
+    assert!(about[2].starts_with("Written: 20") && about[2].len() == "Written: 2026-12-21 10:05".len(), "{about:?}");
+    assert_eq!(about[3], "Ai: openai \u{b7} its default model");
+    assert_eq!(about[4], "Connection 1: openai \u{b7} model-a");
+    assert_eq!(about[5], "Connection 2: openai \u{b7} its default model (in use)");
+    assert_eq!(about[6], "Models that answered, two weeks: model-b");
+    assert!(about[7].starts_with("Ai's runs, two weeks: "), "{about:?}");
+    assert_eq!(about[8], "Ai's runs that failed: 1");
+    assert!(texts[1].1.contains("the art library \u{b7} <data>/art/1.jpg"), "{texts:?}");
+    let all: String = texts.iter().map(|(_, text)| text.as_str()).collect();
+    assert!(!all.contains("planted") && !all.contains(&folder.describe()), "{all}");
 }
 
 // ---- The search -------------------------------------------------------------------------------------------------------

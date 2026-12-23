@@ -54,7 +54,7 @@ use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::shell::{App, Drawn, Shell};
-use neue_pages::{backups, prep, updates};
+use neue_pages::{backups, diagnostics, prep, updates};
 use skia_safe::{Canvas, Image};
 
 use crate::builder::Loaded;
@@ -709,9 +709,10 @@ impl Host {
             self.invalidate();
         }
         if open && woken {
-            // What the threads of the backups and of the updates ended with; either may ask the window for something.
+            // What the threads of the backups, the updates and the diagnostics file ended with; each may ask the window for
+            // something.
             let (backed_up, checked) = (backups::follow(&mut self.app), updates::follow(&mut self.app));
-            if backed_up || checked {
+            if diagnostics::follow(&mut self.app) || backed_up || checked {
                 self.follow();
                 self.invalidate();
             }

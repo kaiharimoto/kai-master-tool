@@ -51,6 +51,7 @@ pub mod deck_files;
 mod decklist_pdf;
 pub mod decode;
 pub mod desk;
+pub mod diagnostics;
 pub mod edits;
 pub mod effects;
 pub mod faces;
