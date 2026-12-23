@@ -68,9 +68,8 @@ pub fn window(shot: &Shot) -> Vec<String> {
     let anywhere = |all: &BTreeSet<Read>| -> BTreeSet<Read> {
         let varies = shot.aside_varies();
         let loose = |r: &Read| (varies || r.0 == "Text") && asides.iter().any(|a| holds(milli(*a), r.2));
-        let said = |r: &Read| match varies {
-            true => ("Text".to_string(), String::new(), [0; 4]),
-            false => (r.0.clone(), r.1.clone(), [0; 4]),
+        let said = |r: &Read| {
+            if varies { ("Text".to_string(), String::new(), [0; 4]) } else { (r.0.clone(), r.1.clone(), [0; 4]) }
         };
         all.iter().map(|r| if loose(r) { said(r) } else { r.clone() }).collect()
     };

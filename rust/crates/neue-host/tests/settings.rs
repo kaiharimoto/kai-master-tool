@@ -152,7 +152,8 @@ fn made(app: &mut App, n: u8) {
     app.update_settings(|s| (s.scale, s.pool_columns) = (1.0 + f32::from(n) / 10.0, i32::from(n)));
     app.builder.prefs.search_effects = n.is_multiple_of(2);
     app.with(|webs: &mut Webs, app| {
-        let id = webs.library().webs.first().map(|web| web.id.clone()).unwrap_or_else(|| webs.create(app, "Made-up"));
+        let first = webs.library().webs.first().map(|web| web.id.clone());
+        let id = first.unwrap_or_else(|| webs.create(app, "Made-up"));
         webs.rename(app, &id, &format!("Field {n}"));
     });
     let doc = PrepDoc { profile: PrepProfile { name: format!("Player {n}"), ..prep_doc().profile }, ..prep_doc() };
@@ -202,7 +203,7 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     host.dispatch(Input::Tick);
     assert!(host.tick().is_some(), "it is owed");
     backups::restore(&mut host.app, bytes);
-    over.recv_timeout(Duration::from_secs(60)).expect("its thread ended");
+    over.recv_timeout(Duration::from_mins(1)).expect("its thread ended");
     made(&mut host.app, 8);
     let bounds = WindowBounds { x: 40.0, y: 60.0, width: 1300.0, height: 800.0, maximised: false };
     host.stands(bounds.clone());

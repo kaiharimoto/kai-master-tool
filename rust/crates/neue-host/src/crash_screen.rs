@@ -115,7 +115,7 @@ impl CrashScreen {
     /// The wheel turned `notches` down the page at `density`. Whether the trace moved.
     pub fn wheel(&mut self, notches: f32, density: f32) -> bool {
         let down = (self.down + notches * NOTCH * density).clamp(0.0, self.furthest);
-        std::mem::replace(&mut self.down, down) != down
+        std::mem::replace(&mut self.down, down).total_cmp(&down).is_ne()
     }
 
     /// The verb at a place, as last drawn.
@@ -149,7 +149,8 @@ mod tests {
     }
 
     fn trace(lines: usize) -> String {
-        (0..lines).map(|n| format!("\tat com.kaiharimoto.rs.neue_app.main(main.rs:{n})\n")).collect()
+        let line = |n: usize| format!("\tat com.kaiharimoto.rs.neue_app.main(main.rs:{n})\n");
+        (0..lines).map(line).collect::<Vec<String>>().concat()
     }
 
     /// The theme's own law (`theCrashReportIsThemeFree`): what draws the report of a broken theme is not the theme.
@@ -157,7 +158,7 @@ mod tests {
     fn the_report_names_neither_the_kit_nor_the_pages_nor_a_look() {
         let source = include_str!("crash_screen.rs");
         let code = source.split("#[cfg(test)]").next().expect("the code");
-        for line in code.lines().filter(|line| !line.trim_start().starts_with("//")) {
+        for line in code.lines().filter(|line| !line.trim_ascii_start().starts_with("//")) {
             for word in ["neue_kit", "neue_pages", "neue_core", "tokens", "Look", "Kit", "crate::", "super::"] {
                 assert!(!line.contains(word), "{word}: {line}");
             }

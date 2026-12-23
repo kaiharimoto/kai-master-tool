@@ -127,13 +127,12 @@ impl Backups {
         let modified = modified.and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map_or(0, |since| since.as_millis());
         let length = stat.map_or(0, |stat| stat.len());
         let known = self.known.get(&file).filter(|(l, m, _)| (*l, *m) == (length, modified));
-        let manifest = match known {
-            Some((_, _, manifest)) => manifest.clone(),
-            None => {
-                let read = opened.and_then(store::manifest_in);
-                self.known.insert(file.clone(), (length, modified, read.clone()));
-                read
-            }
+        let manifest = if let Some((_, _, manifest)) = known {
+            manifest.clone()
+        } else {
+            let read = opened.and_then(store::manifest_in);
+            self.known.insert(file.clone(), (length, modified, read.clone()));
+            read
         };
         let manifest = manifest.unwrap_or_else(|| named(&file, i64::try_from(modified).unwrap_or(0)));
         Entry { file, manifest }

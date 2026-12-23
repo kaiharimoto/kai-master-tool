@@ -10,7 +10,7 @@ use neue_pages::backups::{self, Backups, Entry};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
-use neue_pages::shell::{Held, PageId};
+use neue_pages::shell::{Held, Notes, PageId};
 use neue_pages::updates;
 use neue_pages::webs::Webs;
 use std::cell::Cell;
@@ -262,7 +262,7 @@ fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
     let names: Vec<String> = window.kept().into_iter().map(|deck| deck.entry.name).collect();
     assert!(names.contains(&"Marsh Choir".to_string()) && names.contains(&"Tin Orchard".to_string()), "{names:?}");
     assert_eq!(window.deck("d1").entry.deck.main.len(), 2);
-    assert_eq!(window.hands.app.settings().scale, 1.25);
+    assert_eq!(window.hands.app.settings().scale.to_string(), "1.25");
     assert!(note(&window).starts_with("Restored 1 decks from "), "{}", note(&window));
     assert_eq!(backups::working(&window.hands.app), None);
     assert_eq!(reasons(&window), ["Before restoring", "By hand", "By hand", "By hand"]);
@@ -304,9 +304,9 @@ fn cancel_esc_and_a_file_leave_everything_as_it_is() {
         window.settled();
         assert!(window.hands.app.dialog_open());
         if name == "escape" {
-            window.key(name)
+            window.key(name);
         } else {
-            window.click(name)
+            window.click(name);
         }
         assert!(!window.hands.app.dialog_open(), "{name}");
         assert_eq!(window.asked(), if name == "restore:file" { vec![Ask::ChooseBackup] } else { Vec::new() });
@@ -555,7 +555,7 @@ fn github_is_asked_once_at_a_time_and_its_answer_said_only_to_who_asked() {
     window.click("settings:topic:16");
     assert!(window.says("Not checked yet"), "{:?}", window.said());
     let ask = |window: &mut Window, says: Answer| {
-        window.hands.app.notes = Default::default();
+        window.hands.app.notes = Notes::default();
         let waiting = answer.lock().expect("an answer");
         window.click("settings:updates:check");
         assert_eq!(window.why_not("settings:updates:check").as_deref(), Some("Checking"));
@@ -569,7 +569,7 @@ fn github_is_asked_once_at_a_time_and_its_answer_said_only_to_who_asked() {
     ask(&mut window, Ok(None));
     waited(&mut window, |window| !updates::checking(&window.hands.app));
     assert_eq!((note(&window).as_str(), *asks.lock().expect("a count")), ("Up to date", 1));
-    window.hands.app.notes = Default::default();
+    window.hands.app.notes = Notes::default();
     window.settled();
     assert!(window.says("Up to date"), "and in its row");
     *answer.lock().expect("an answer") = Err("no way there".into());

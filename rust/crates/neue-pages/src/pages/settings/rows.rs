@@ -16,6 +16,7 @@ use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
+use neue_profile::DataRoot;
 
 use super::ROW;
 use crate::desk::Outcome;
@@ -328,7 +329,7 @@ impl Sheet<'_> {
         let now = settings.text_scale_on(touch, phone);
         let sizes = TEXT_SCALES.map(percent);
         let sizes: Vec<&str> = sizes.iter().map(String::as_str).collect();
-        let sizes = self.choice(TEXT, &sizes, TEXT_SCALES.iter().position(|size| *size == now), None);
+        let sizes = self.choice(TEXT, &sizes, TEXT_SCALES.iter().position(|size| same(*size, now)), None);
         self.row("Text size", "The type alone; the panes and the cards keep their size.", None, sizes);
     }
 
@@ -504,7 +505,7 @@ impl Sheet<'_> {
                 "Two minutes into a rest the app hands memory it is not using back to the system, and takes it again at \
                  the next key or click. Off keeps it all. This device only.",
             );
-            let folder = self.app.folder.as_ref().map_or_else(String::new, |root| root.describe());
+            let folder = self.app.folder.as_ref().map_or_else(String::new, DataRoot::describe);
             let open = self.action(DATA, "Open", ActionStyle::default(), None);
             self.row("Data folder", &folder, None, open);
         } else {
@@ -589,7 +590,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         }
     } else if let Some(size) = at(name, TEXT).and_then(|at| TEXT_SCALES.get(at)) {
         let form = app.builder.form;
-        if app.settings().text_scale_on(form.touch(), form.phone()) != *size {
+        if !same(app.settings().text_scale_on(form.touch(), form.phone()), *size) {
             app.update_settings(|s| s.text_scale = Some(*size));
         }
     } else if let Some((word, _)) = at(name, CONTRAST).and_then(|at| CONTRASTS.get(at)) {
@@ -619,6 +620,11 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
     Outcome::done()
 }
 
+/// Whether two sizes are one, as Kotlin's `Choice` asks: a boxed `Float` equals another of the same bits.
+fn same(a: f32, b: f32) -> bool {
+    a.total_cmp(&b).is_eq()
+}
+
 fn scale_menu(app: &App, at: (f32, f32)) -> Menu {
     let now = app.settings().scale;
     let row = |scale: f32| {
@@ -626,7 +632,7 @@ fn scale_menu(app: &App, at: (f32, f32)) -> Menu {
         Row::new(words.trim_end_matches('%'), words.as_str(), move |app: &mut App| {
             app.update_settings(|s| s.scale = scale);
         })
-        .chosen(scale == now)
+        .chosen(same(scale, now))
     };
     Menu::new("scale", at, SCALES.into_iter().map(row).collect())
 }

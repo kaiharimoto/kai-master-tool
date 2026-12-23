@@ -281,9 +281,10 @@ impl Shot {
         if let Some(spec) = self.arg("start") {
             let new = spec.starts_with("new");
             framed.app.update_settings(|s| s.start.seen = if new { String::new() } else { "0.0.1".to_string() });
-            let steps = match new {
-                true => StartStep::ENTRIES.to_vec(),
-                false => vec![StartStep::Play, StartStep::Sync, StartStep::Ai, StartStep::Art],
+            let steps = if new {
+                StartStep::ENTRIES.to_vec()
+            } else {
+                vec![StartStep::Play, StartStep::Sync, StartStep::Ai, StartStep::Art]
             };
             let at = spec.split_once(':').map_or(0, |(_, at)| at.parse().expect("a place"));
             start::show(&mut framed.app, steps, at);

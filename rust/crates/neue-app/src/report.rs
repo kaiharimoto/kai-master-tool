@@ -83,7 +83,7 @@ impl Report {
                     match self.screen.up(x, y) {
                         Some(Verb::Copy) => tell(desk.copy(&self.screen.trace)),
                         Some(Verb::Report) => {
-                            tell(desk.browse(&updates::issue(&self.version, Some(&self.screen.trace))))
+                            tell(desk.browse(&updates::issue(&self.version, Some(&self.screen.trace))));
                         }
                         Some(Verb::Continue) => return Some(Ended::Continue),
                         None => {}

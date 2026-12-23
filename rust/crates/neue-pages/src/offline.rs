@@ -42,19 +42,16 @@ pub fn worked_by(app: &mut App, begin: Begin) {
 
 /// What a fetch under way is doing (`Offline`'s row reads it): asking, until it says more.
 pub fn updating(app: &App) -> Option<PoolProgress> {
-    app.syncing.then(|| app.pool.progress.clone().unwrap_or(PoolProgress::Asking))
+    app.syncing.then(|| app.pool.progress.unwrap_or(PoolProgress::Asking))
 }
 
 fn begin(app: &mut App, job: Job) -> bool {
-    match app.pool.begin.clone() {
-        Some(begin) => {
-            begin(job);
-            true
-        }
-        None => {
-            app.note("This window keeps nothing, so it has no card pool to update");
-            false
-        }
+    if let Some(begin) = app.pool.begin.clone() {
+        begin(job);
+        true
+    } else {
+        app.note("This window keeps nothing, so it has no card pool to update");
+        false
     }
 }
 

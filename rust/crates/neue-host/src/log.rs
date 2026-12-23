@@ -189,14 +189,14 @@ mod tests {
     fn a_log_past_its_size_is_put_aside_and_the_run_before_is_still_known() {
         let (_dir, root) = root();
         root.create_dir(FOLDER).expect("a folder");
-        let long = format!(
+        let before = format!(
             "2026-12-21 10:00:00  started \u{b7} one\n{}\n",
             "x".repeat(usize::try_from(LIMIT).expect("small"))
         );
-        root.write(FILE, long.as_bytes()).expect("written");
+        root.write(FILE, before.as_bytes()).expect("written");
         let log = Log::started(root.clone(), "two");
         assert_eq!(log.previous.as_ref().expect("a run").session, "2026-12-21 10:00:00");
-        assert_eq!(root.read(BEFORE).expect("put aside").len(), long.len());
+        assert_eq!(root.read(BEFORE).expect("put aside").len(), before.len());
         assert!(root.read(FILE).expect("a new one").len() < 100);
         // A new log holding no run: the one before it is asked.
         root.write(FILE, b"").expect("emptied");

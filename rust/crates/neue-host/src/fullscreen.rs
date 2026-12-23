@@ -97,7 +97,7 @@ mod tests {
         let mut full = FullScreen::default();
         let now = Instant::now();
         full.follow(true, SCREEN, now);
-        assert!(full.waits(SCREEN, now + WAIT - Duration::from_millis(1)));
+        assert!(full.waits(SCREEN, now + WAIT.saturating_sub(Duration::from_millis(1))));
         assert!(!full.waits(SCREEN, now + WAIT));
         assert_eq!(full.until(), None);
     }
