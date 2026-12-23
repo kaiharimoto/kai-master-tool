@@ -275,22 +275,34 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
-/// The builder's deck kept before another takes its place, while Auto save is on and still owes it: an edit made in the
-/// second and a half before *New deck* was lost.
-pub fn keep_before_another(app: &mut App) {
-    let state = &app.builder;
-    let owed = state.prefs.auto_save && state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0);
-    if owed
-        && app.library.is_some()
-        && let Err(why) = save_builder(app)
-    {
-        app.note(format!("The deck was not saved: {why}"));
-    }
+/// What stands on the builder and is not saved, when something else is to take its place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Unkept {
+    /// Nothing that could be lost, or it has just been saved.
+    Nothing,
+    /// It could not be saved, and why: it stays where it is.
+    Failed(String),
+    /// A deck never saved, with Auto save off: whose it is to say.
+    NeverSaved,
 }
 
-/// A new deck begun on the builder, the one before it kept, and said where.
-pub fn begin_another(app: &mut App) {
-    keep_before_another(app);
+/// The builder's deck saved before another takes its place, if it has anything unsaved: at once with Auto save on, since an edit
+/// made in the second and a half before was lost, and a deck saved before with it off as well.
+pub(crate) fn keep_before_another(app: &mut App) -> Unkept {
+    let state = &app.builder;
+    // Without a library nothing is ever saved, and what takes its place is taken back by undo.
+    if !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) || app.library.is_none() {
+        return Unkept::Nothing;
+    }
+    if state.deck_id.is_none() && !state.prefs.auto_save {
+        return Unkept::NeverSaved;
+    }
+    save_builder(app).map_or_else(Unkept::Failed, |()| Unkept::Nothing)
+}
+
+/// A new deck begun on the builder, and where the one before it is said. What that one has unsaved is asked after first, by
+/// the pages (`begin_another`).
+pub(crate) fn begin_new(app: &mut App) {
     let state = &mut app.builder;
     let kept = (state.deck_id.is_some() && !state.dirty).then(|| named(&state.name).to_string());
     state.new_deck();

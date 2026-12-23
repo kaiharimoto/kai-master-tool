@@ -235,7 +235,7 @@ impl Page for Builder {
     fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         match action {
             DeskAction::NewDeck => {
-                library::begin_another(app);
+                super::decks::begin_another(app);
                 return Outcome::done();
             }
             DeskAction::Import => {
@@ -345,7 +345,7 @@ fn decks_menu(app: &mut App, at: (f32, f32)) -> Menu {
                 .chosen(on == Some(id.as_str()))
         })
         .collect();
-    let new = Row::new("new", "New deck", library::begin_another).apart(!rows.is_empty());
+    let new = Row::new("new", "New deck", super::decks::begin_another).apart(!rows.is_empty());
     rows.push(match keys(DeskAction::NewDeck) {
         Some(key) => new.hint(key),
         None => new,

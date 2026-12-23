@@ -246,7 +246,7 @@ impl Asks {
                         host.invalidate();
                         return;
                     }
-                    let said = imports::code(&mut host.app.builder, &whole);
+                    let said = imports::scanned(&mut host.app, &whole);
                     say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
                     host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
                 } else {

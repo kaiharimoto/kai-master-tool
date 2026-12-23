@@ -8,6 +8,7 @@ use neue_core::model::deck::{Deck, DeckEntry};
 use neue_kit::layout::Property;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::imports;
 use neue_pages::library::{self, Library};
 use neue_pages::shell::PageId;
 use neue_pages::webs::{self, Webs};
@@ -213,6 +214,86 @@ fn with_auto_save_off_it_asks_what_the_decks_page_asks() {
     assert!(desk.hands.app.dialog_open() && desk.on().is_none(), "one never saved is asked about");
     desk.click("unsaved:discard");
     assert_eq!((desk.on(), desk.kept().len()), (Some("d2"), 3));
+}
+
+/// The critic's: a new deck begun between the edit and the deck opened next. The empty one has nothing to ask about, and the edit
+/// was gone with no way back.
+#[test]
+fn an_edit_is_not_lost_through_a_new_deck() {
+    for auto in [true, false] {
+        let mut desk = Desk::new(1600, 3);
+        desk.auto_save(auto);
+        desk.edit();
+        for row in ["new", "deck-d1"] {
+            desk.click(DECKS);
+            desk.click(&format!("menu:decks:{row}"));
+        }
+        assert_eq!((desk.on(), desk.cards_of("d0")), (Some("d1"), 2), "Auto save {auto}");
+    }
+}
+
+/// While the library cannot be written the deck stays on the builder with its edit, whatever was to take its place.
+#[test]
+fn a_deck_that_cannot_be_saved_stays_where_it_is() {
+    for auto in [true, false] {
+        for row in ["new", "deck-d1"] {
+            let mut desk = Desk::new(1600, 3);
+            desk.auto_save(auto);
+            desk.edit();
+            let library = desk.hands.app.library.as_ref().expect("a library");
+            library.execute_batch("PRAGMA query_only = ON").expect("read alone");
+            desk.click(DECKS);
+            desk.click(&format!("menu:decks:{row}"));
+            assert_eq!((desk.on(), desk.hands.app.builder.deck.main.len()), (Some("d0"), 2), "{auto}, {row}");
+            assert!(desk.hands.app.builder.dirty);
+        }
+    }
+}
+
+/// A deck read from a file, from the clipboard or off a code takes the builder's deck's place as well.
+#[test]
+fn an_edit_is_kept_before_a_deck_read_from_elsewhere() {
+    type Reads = fn(&mut neue_pages::shell::App, &str) -> String;
+    let ways: [Reads; 3] = [|app, text| imports::document(app, "Kites.ydk", text), imports::pasted, imports::scanned];
+    for read in ways {
+        for auto in [true, false] {
+            for written in [true, false] {
+                let mut desk = Desk::new(1600, 3);
+                desk.auto_save(auto);
+                desk.edit();
+                let card = desk.hands.app.builder.cards.cards()[2].id.0;
+                let text = format!("#main\n{card}\n{card}\n{card}\n#extra\n!side\n");
+                if !written {
+                    let library = desk.hands.app.library.as_ref().expect("a library");
+                    library.execute_batch("PRAGMA query_only = ON").expect("read alone");
+                }
+                let said = read(&mut desk.hands.app, &text);
+                let now = (desk.on(), desk.hands.app.builder.deck.main.len());
+                if written {
+                    assert_eq!((now, desk.cards_of("d0")), ((None, 3), 2), "Auto save {auto}: {said}");
+                } else {
+                    assert_eq!(now, (Some("d0"), 2), "Auto save {auto}: {said}");
+                }
+            }
+        }
+    }
+}
+
+/// With Auto save off, one never saved is asked about before a new deck too, and either answer begins it.
+#[test]
+fn a_deck_never_saved_is_asked_about_before_a_new_one() {
+    for (answer, kept) in [("unsaved:discard", 3), ("unsaved:save", 4)] {
+        let mut desk = Desk::new(1600, 3);
+        desk.auto_save(false);
+        desk.click(DECKS);
+        desk.click("menu:decks:new");
+        desk.edit();
+        desk.click(DECKS);
+        desk.click("menu:decks:new");
+        assert!(desk.hands.app.dialog_open() && desk.hands.app.builder.deck.main.len() == 1);
+        desk.click(answer);
+        assert_eq!((desk.on(), desk.hands.app.builder.deck.main.len(), desk.kept().len()), (None, 0, kept));
+    }
 }
 
 /// The deck already on the builder is no other deck: a press on it, here or on the Decks page, loses nothing not saved yet.

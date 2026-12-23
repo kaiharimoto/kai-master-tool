@@ -19,7 +19,7 @@ use crate::covers::Covers;
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome};
 use crate::faces::{self, Shown, Slot};
-use crate::library::{self, Library};
+use crate::library::{self, Library, Unkept};
 use crate::menus;
 use crate::parts;
 use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Menu, Page, PageId, Room, Row};
@@ -144,7 +144,7 @@ impl Page for Decks {
         app.with(|library: &mut Library, _| library.finding = name == FIND);
         match name {
             FIND => {}
-            NEW => library::begin_another(app),
+            NEW => begin_another(app),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
             IMPORT => app.menu = Some(menus::desk_import_menu(drawn.below(IMPORT))),
             ALL => keep_to(app, |_| None),
@@ -225,22 +225,47 @@ fn failed(app: &mut App, what: &str, why: &str) {
     app.note(format!("{what}: {why}"));
 }
 
-/// Opening a deck replaces the one on the builder (`openDeck`): what is there and not saved yet is saved first, and with Auto
-/// save off a deck never saved is asked about. Kotlin's loses an edit Auto save has not come to, and every unsaved edit when
-/// the deck opened is the one already there (`docs/improve/your-decks.md`).
-pub(super) fn open_deck(app: &mut App, id: &str) {
-    let state = &app.builder;
-    if state.deck_id.as_deref() == Some(id) {
-        app.go(PageId::Builder, None);
-    } else if !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
-        go(app, id);
-    } else if state.deck_id.is_some() || state.prefs.auto_save {
-        match library::save_builder(app) {
-            Ok(()) => go(app, id),
-            Err(why) => failed(app, "The deck was not saved", &why),
+/// What takes the builder's deck's place.
+#[derive(Clone)]
+enum Next {
+    /// The deck called this.
+    Kept(String),
+    /// A new one.
+    New,
+}
+
+impl Next {
+    fn takes_its_place(&self, app: &mut App) {
+        match self {
+            Next::Kept(id) => go(app, id),
+            Next::New => library::begin_new(app),
         }
+    }
+}
+
+/// Opening a deck replaces the one on the builder (`openDeck`), and the one already there is only turned to: Kotlin's reads its
+/// saved copy over every edit not saved yet (`docs/improve/your-decks.md`).
+pub(super) fn open_deck(app: &mut App, id: &str) {
+    if app.builder.deck_id.as_deref() == Some(id) {
+        app.go(PageId::Builder, None);
     } else {
-        app.open_dialog(Unsaved(id.to_string()));
+        replace(app, Next::Kept(id.to_string()));
+    }
+}
+
+/// A new deck begun on the builder. It leaves nothing behind that could be lost: the empty deck has no name and no cards, so
+/// the next one opened asks nothing, and undo goes with it.
+pub(super) fn begin_another(app: &mut App) {
+    replace(app, Next::New);
+}
+
+/// Another deck put on the builder: what is there and not saved yet is saved first, and stays where it is when it cannot be. With
+/// Auto save off a deck never saved is asked about. Kotlin's loses an edit Auto save has not come to.
+fn replace(app: &mut App, next: Next) {
+    match library::keep_before_another(app) {
+        Unkept::Nothing => next.takes_its_place(app),
+        Unkept::Failed(why) => failed(app, "The deck was not saved", &why),
+        Unkept::NeverSaved => app.open_dialog(Unsaved(next)),
     }
 }
 
@@ -337,7 +362,7 @@ fn row_menu(app: &App, id: &str, at: (f32, f32)) -> Option<Menu> {
 }
 
 /// Before an unsaved deck gives way to another (`unsavedBeforeOpen`).
-struct Unsaved(String);
+struct Unsaved(Next);
 
 impl Dialog for Unsaved {
     fn title(&self, _: &App) -> String {
@@ -346,7 +371,8 @@ impl Dialog for Unsaved {
 
     fn describes(&self, app: &App) -> Option<String> {
         let name = library::named(&app.builder.name);
-        Some(format!("\u{201c}{name}\u{201d} has never been saved. Opening another deck replaces it on the builder."))
+        let by = if matches!(self.0, Next::New) { "A new deck" } else { "Opening another deck" };
+        Some(format!("\u{201c}{name}\u{201d} has never been saved. {by} replaces it on the builder."))
     }
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
@@ -364,7 +390,7 @@ impl Dialog for Unsaved {
             failed(app, "The deck was not saved", &why);
             return After::Stays;
         }
-        go(app, &self.0);
+        self.0.takes_its_place(app);
         After::Closes
     }
 }

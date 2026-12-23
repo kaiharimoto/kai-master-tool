@@ -40,6 +40,15 @@ fn adopt(state: &mut BuilderState, parsed: YdkParseResult, name: &str) -> String
     said
 }
 
+/// The builder's deck kept before one read takes its place; what was said when it could not be, and then it stays. One never saved,
+/// with Auto save off, is what undo takes back.
+fn stays(app: &mut App) -> Option<String> {
+    let library::Unkept::Failed(why) = library::keep_before_another(app) else { return None };
+    let said = format!("The deck was not saved: {why}");
+    app.note(said.clone());
+    Some(said)
+}
+
 /// Whether a file called `name` is one a deck, or a web of them, is kept in.
 pub fn is_deck(name: &str) -> bool {
     let kind = name.rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
@@ -60,7 +69,9 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
     // `substringBeforeLast('.').ifBlank { "Imported Deck" }`.
     let base = name.rfind('.').map_or(name, |at| &name[..at]);
     let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };
-    library::keep_before_another(app);
+    if let Some(said) = stays(app) {
+        return said;
+    }
     adopt(&mut app.builder, ydk_codec::parse(text), deck_name)
 }
 
@@ -77,6 +88,11 @@ pub fn code(state: &mut BuilderState, text: &str) -> String {
             adopt(state, found.parsed, &name)
         }
     }
+}
+
+/// [`code`] for a code read off a camera or a picture, once the deck it takes the place of is kept.
+pub fn scanned(app: &mut App, text: &str) -> String {
+    stays(app).unwrap_or_else(|| code(&mut app.builder, text))
 }
 
 /// A pasted list's name.
@@ -127,7 +143,9 @@ pub fn pasted(app: &mut App, text: &str) -> String {
         app.note(said.clone());
         return said;
     }
-    library::keep_before_another(app);
+    if let Some(said) = stays(app) {
+        return said;
+    }
     let name = name.unwrap_or_else(|| free_name(app));
     let said = adopt(&mut app.builder, parsed, &name);
     if unknown.is_empty() {
