@@ -11,9 +11,11 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. No
   newcomer has followed either yet. They go out with the rewrite, not before: 1.3.0 does not work this way.
 - **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
-- **Next:** a newcomer following each guide; improvement pair B's shared opponent (`improve/one-opponent`, a290a492) is with a sixth
-  stranger now. A match
-  between two devices is agreed with the lead as a slice of its own, after the rewrite.
+- **In hand:** a seventh stranger on the phone, with the Rust build. There is no phone preview in Rust, so the window is made by a local
+  change to `neue-app/src/main.rs` that is not pushed: `Form::Phone` set once the window has a size, the mouse's presses and moves
+  sent as `Input::Finger`, a window of 780 by 1600 and `WINIT_X11_SCALE_FACTOR=2`.
+- **Next:** a newcomer following each guide (`docs/help/`); a fresh stranger on pair B's shared opponent once it is mended (a sixth met
+  it at a290a492, and it did not hold up). The phone's tabs are for kai.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
   Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`
@@ -57,3 +59,5 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
     here in Rust.
 14. **The caption "Edit" stays where a field was** after the page has moved, over other words: the rounds' results on Prep's day,
     and the note at a networked table. Seen by three strangers, in both.
+15. **Rust, on a phone: the Gestures page cannot be read.** Its three columns are kept side by side at 390 dp, so what a gesture does is
+    cut to a letter with the gesture's name over it. Not looked at in Kotlin.

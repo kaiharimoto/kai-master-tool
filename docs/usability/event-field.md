@@ -108,6 +108,10 @@ Left as designs:
 - A round logged can be pressed to mend it. After a loss the page says what record is needed now: at 0–1 it still says
   "8-0 or better makes Top 8".
 
+**One opponent, wherever it is named** is improvement pair B's, on `improve/one-opponent`. A sixth stranger reached every goal there,
+but it has not held up yet: an opponent made on Siding first, and typed on Plan afterwards, kept its plan and lost its three cards.
+What they found went to pair B. "Siding as" was where they looked for their own other decks.
+
 **Known of decks that are only a name**, from improvement pair B's reading of the code: a `.ydkw` holds them, and sync carries them.
 The deck can reach another device before its field does, and until then that device lists it among its Decks.
 
