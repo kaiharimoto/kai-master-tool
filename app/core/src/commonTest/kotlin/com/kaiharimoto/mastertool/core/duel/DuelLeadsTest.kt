@@ -53,6 +53,20 @@ class DuelLeadsTest {
     }
 
     @Test
+    fun aCardLaidOnTopOfAHiddenOneTakesIt() {
+        val at = Place.Zone(0, ZoneKind.MONSTER, 0)
+        val set = ok(ok(table(), DuelAction.Move(ash, at, CardPosition.FACE_DOWN_DEF)), DuelAction.Draw(1, 1), by = 1)
+        val mine = uid(1, 0)
+        val over = DuelAction.Move(mine, at, CardPosition.FACE_UP_ATK, over = true)
+        assertEquals(DuelReach.TAKE, DuelReach.check(set, 1, listOf(over)))
+        // A card both see may be laid on, and a player's own; a zone with nothing in it is only a zone.
+        val shown = ok(set, DuelAction.Position(ash, CardPosition.FACE_UP_DEF))
+        assertNull(DuelReach.check(shown, 1, listOf(over)))
+        assertNull(DuelReach.check(set, 0, listOf(DuelAction.Move(uid(0, 1), at, CardPosition.FACE_UP_ATK, over = true))))
+        assertNull(DuelReach.check(set, 1, listOf(over.copy(to = Place.Zone(0, ZoneKind.MONSTER, 1)))))
+    }
+
+    @Test
     fun theGuestsSeatOnANetworkedTableIsTheGuests() {
         // The lead held: `DuelPrefs.aiSeat` is 1 by default and the guest sits at 1, and Ai's tools never asked whether the
         // table was networked — duel_state read the guest's hand, duel_act moved its cards through the host's authority.

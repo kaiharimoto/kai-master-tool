@@ -617,3 +617,53 @@ decisions are at the top of each section, each with its date (UTC).
   here, and all four were the tests' own: two replays of one moment stood in the order the disk lists them; two tests wrote
   "Shift D" and "Enter" where a Mac shows its signs; one pressed Stop on a review a fast Mac had already finished. Mended in
   `64e914838` and `62d478bbd`; the last is held still by the window's waker, not by a longer wait.
+- **kai's word on two things** (2026-12-23, through kai's other chat, with kai's Allow). Android's signing key is changed for a
+  private one by Android's own rotation, in a Kotlin release of its own, after a rehearsal with a throwaway key has worked. kai
+  makes the key on kai's own computer, adds it to GitHub and keeps a copy offline; no session makes, sees or asks for it. And in
+  the Rust version Duel takes Shootout's place in the phone's bottom tabs, with Shootout under More. Neither covers registering
+  with Google, an account or a payment.
+- **A held phone is counted again when the emulator moved it (19:35 UTC).** The tablet's walk of `745f4731a` (run 51413349736)
+  failed on "held still, the face still drew 16 frames": the emulator handed on a movement during the four seconds, which the
+  step saw and noted, and counted all the same. It now counts again after such a movement, twice at the most. The bound, one
+  frame in four seconds, is as it was, and a face that draws by itself still fails.
+- **The first Kotlin patch waits for the Rust checks as well.** Its own runs are green (`51413349744`, `51413349699`), but a
+  release moves `main`, and `main` carries both apps. One Rust test pinned three Kotlin lines the patch had moved; it is mended,
+  and nothing under `app/` changes from the commit those two runs passed.
+- **Sync must not take what a device does not know for deleted** (B198, B199, found by the release session while it ported sync,
+  read again by the lead). Mended in Kotlin for the second patch. The Kotlin release that holds it has to be on every device of
+  kai's before a Rust version syncs with them; that goes into `docs/rust/R8.md` as a condition of the switch.
+- **The duel's hunter becomes the Lounge's builder.** Its last pass over the duel brought nothing new, and R7.10c was waiting.
+- **The patch is `neue-v1.3.2`, not 1.3.1** (21:10 UTC). kai's own release `neue-v1.3.1` came out at 19:07 UTC, built from `main`
+  as pull request 25 left it. A number once published is spent, so the first patch takes the next one, and the second is 1.3.3.
+  The APK's numbers stand: v1.5.8 for the first, which brings pull request 25 to Android too, and v1.5.9 for the second.
+- **One Mac job of the patch's Rust run never got a machine** (run 51428426707, `Rust (macos-arm64)`): GitHub said "The job was
+  not acquired by Runner of type hosted even after multiple attempts", with no step run and no log. By our rule such a job may be
+  asked for again, once the rest of its run has ended; nothing else of the run is.
+- **R6.7b is built by two sessions** (21:44 UTC). Every slice left of R6 waits for it, and its command-line apps and MCP server
+  stand beside its conversation, not on it. The session of the first deck was finished, so its place went to this.
+- **A session that ends a slice gives its place to a fresh one** where the next slice shares little with the last. A long
+  conversation is read again at every step, and that is most of what the fleet uses.
+- **Three of the reader's seventy-one pictures stay out of the repository.** Kotlin's refusal of a lookup names a printed card
+  in the app's own words, and no picture here may hold one. The page's test says so where it passes them by.
+- **One change leaves the second patch for the one after it.** Its last reading came after the patch had been put together, and it
+  ships with its Rust half beside it.
+- **The patch waits for two Rust tests that a slow machine could fail** (22:20 UTC). The Intel Mac failed two tests of run
+  51428426707, and the run is not asked for again. Three tests of the app's own search in Ai's seat let the cards come to rest
+  first, two seconds of frames, and only then looked whether it was thinking. On that Mac the whole turn was over by then. With
+  every frame slowed to 60 ms the same three fail here, and as mended they pass. The other test counted how often the window was
+  woken, and two wakes close together are rightly one. It now looks only when it is woken, so whatever came without a wake would
+  fail it. No bound is changed, and neither is the app.
+- **A fault in Anthropic's own wire goes to the hunter of Ai** (B632), after what that session has in hand. The Rust half is
+  mended by the builder of R6.7b, who found it.
+- **The Rust checks run each lane once on Windows and the Macs, and the Intel Mac has 150 minutes** (22:34 UTC). Its tests and
+  their build took 73 of 90 minutes on run 51428426707, against 21 in the morning, so the steps after them would have been cut
+  off. Three tests answer every lane, and the step after them answered every lane again, with the same changed copies, on a fresh
+  copy that it first holds to be the committed one. Linux still runs both. No test is left out on any system: what those three
+  hold is held there by that step, but for the count of the cases compared, which no system changes and Linux holds.
+- **R6.7c starts, in the place of pair B's builder** (22:55 UTC). A conversation runs since `916653fcf` on
+  `rust-work/r64b-studying`, and every slice left of R6 waits for the tools behind it. Pair B's five redesigns stand on their
+  branches until the rewrite is complete, so that session has nothing to build that may merge now, and the count stays at 23.
+  What critic A finds in its mend of B624 goes to the hunter of the pages, who wrote the rule it widens.
+- **Typing in the card search is answered one way.** Two branches had each moved the search off the letter: one waited for the
+  typing to stop, one searched on a thread of its own as well. The second stays, and takes from the first that Enter, an arrow or
+  a chord on the builder acts on what is typed now, where Kotlin acts on what it had found before.
