@@ -16,9 +16,11 @@ import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.case
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.steps
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.words
+import com.kaiharimoto.mastertool.core.parity.ParityWorldPages.near
 import com.kaiharimoto.mastertool.core.remote.TournamentDeck
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 /*
@@ -35,6 +37,9 @@ internal object ParityFieldWords {
     private fun all(decks: List<TournamentDeck>) = JsonArray(decks.map { ParityField.json(it) })
     private fun ids(d: List<CardId>) = d.joinToString(" ") { "${it.value}" }
 
+    /** A share or an age's weight goes through `pow`, whose last digit is the processor's (R4): held by value. */
+    private fun row(of: FieldShares.Presence) = JsonArray(listOf(p(of.name), p(of.lists), near(of.share), near(of.presence), near(of.conversion)))
+
     private fun fields(): List<ParityCase> = buildList {
         val index = CardIndex.build(ParityField.POOL)
         val name = { id: CardId -> index.byId(id)?.name ?: "#${id.value}" }
@@ -50,8 +55,9 @@ internal object ParityFieldWords {
                 listOf(yours, Deck(emptyList(), emptyList(), emptyList()), c.decks[0].deck).mapIndexed { i, d -> FieldWords.compare(StrategyRatios.of(c.name, c.decks, d, index::byId, weigh), "Mine", if (i == 1) null else 0.125 * (i + 2), name) }
             }
             val none = { _: TournamentDeck -> 0.0 }
-            add(case("$what${if (budget) ", by event" else ""}", "words", "decks" to all(decks), "budget" to p(budget), "yours" to words(listOf(ids(yours.main), ids(yours.extra), ids(yours.side))), expect = words(
-                listOf(FieldWords.profile(profile, name), FieldWords.profile(profile, name, 1), FieldWords.presence(FieldShares.presence(clusters, weigh)), FieldShares.presence(clusters, weigh).map { "$it ${it.conversion}" }, FieldShares.shares(clusters, weigh), FieldShares.presence(clusters, none), weighting.words) + ratios + decks.map { aged(it) },
+            add(case("$what${if (budget) ", by event" else ""}", "words", "decks" to all(decks), "budget" to p(budget), "yours" to words(listOf(ids(yours.main), ids(yours.extra), ids(yours.side))), expect = JsonArray(
+                words(listOf(FieldWords.profile(profile, name), FieldWords.profile(profile, name, 1), FieldWords.presence(FieldShares.presence(clusters, weigh)), FieldShares.shares(clusters, weigh), FieldShares.presence(clusters, none), weighting.words) + ratios) +
+                    listOf<JsonElement>(JsonArray(FieldShares.presence(clusters, weigh).map(::row)), JsonArray(decks.map { near(aged(it)) })),
             )))
         }
         val days = listOf("2026-01-01", "2026-09-18", "2026-02-10", "2026-05-14", "2026-09-19", "soon", "2026-04-11")
@@ -75,16 +81,17 @@ internal object ParityFieldWords {
     }
 
     private fun decks(): List<ParityCase> = buildList {
-        val index = CardIndex.build(ParityWorldPages.cards)
+        val other = CardId(900008888)
+        val index = CardIndex.build(ParityWorldPages.cards.map { if (it.name == "Pond Newt") it.copy(alternateIds = listOf(other)) else it })
         val main = index.cards.filter { !it.isExtraDeck }
         val extra = index.cards.filter { it.isExtraDeck }
         fun of(copies: Int, of: List<Int>, more: Int = 0) = of.flatMap { i -> List(copies) { main[i % main.size].id } } + List(more) { CardId(900009999) }
         val groups = DeckGroups(
             listOf(DeckGroup("s", "Starters", 0, 1), DeckGroup("h", "Hand traps", 1, 0), DeckGroup("n", "Nowhere", 2, 2)),
-            mapOf(main[0].id to "s", main[1].id to "s", main[5].id to "h", main[9].id to "h", extra[0].id to "s", main[3].id to "gone"),
+            mapOf(main[0].id to "s", main[1].id to "s", main[5].id to "h", main[9].id to "h", extra[0].id to "s", main[3].id to "gone", index.cards.first { it.name == "Pond Newt" }.id to "s"),
         )
         val sets = listOf(
-            "nothing" to Deck(), "one card" to Deck(of(1, listOf(0))), "forty" to Deck(of(3, (0..12).toList()) + main[4].id, extra.map { it.id }, of(1, (0..14).toList())), "sixty" to Deck(of(3, (0..19).toList())), "four of one" to Deck(of(4, (0..9).toList())), "plain ones" to Deck(of(20, listOf(4)) + of(20, listOf(3))), "cards unknown" to Deck(of(2, (0..18).toList(), 4)), "all one" to Deck(of(40, listOf(9))), "five" to Deck(of(1, listOf(0, 1, 2, 9, 9))),
+            "nothing" to Deck(), "one card" to Deck(of(1, listOf(0))), "forty" to Deck(of(3, (0..12).toList()) + main[4].id, extra.map { it.id }, of(1, (0..14).toList())), "sixty" to Deck(of(3, (0..19).toList())), "four of one" to Deck(of(4, (0..9).toList())), "plain ones" to Deck(of(20, listOf(4)) + of(20, listOf(3))), "another printing" to Deck(List(3) { other } + of(3, (0..11).toList())), "cards unknown" to Deck(of(2, (0..18).toList(), 4)), "all one" to Deck(of(40, listOf(9))), "five" to Deck(of(1, listOf(0, 1, 2, 9, 9))),
         )
         val rules = listOf<Pair<String, DeckRules?>>("-" to null, "tcg" to DeckRules(Format.TCG), "ocg" to DeckRules(Format.OCG), "noted" to DeckRules(Format.TCG, asOf = "2026-01-02", note = "The list of that day is not known."), "genesys" to DeckRules(Format.TCG, genesysCap = 100))
         for ((what, d) in sets) for ((r, how) in rules) for (g in if (r == "-") listOf(true, false) else listOf(true)) {
