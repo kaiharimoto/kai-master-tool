@@ -362,7 +362,8 @@ private fun WebBody(
             webs.showEvent -> WebView.EVENT
             else -> WebView.FIELD
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // The line goes under the views where there is no room beside them: squeezed there, it ran down a letter at a time (B528).
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(bottom = 8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Choice.row(view, WebView.entries, { it.title }, { webs.showMatchups = it == WebView.MATCHUPS; webs.showEvent = it == WebView.EVENT })
             if (!phone) {
                 Words(when {
