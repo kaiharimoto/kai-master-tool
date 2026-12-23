@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue
 
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -10,6 +12,7 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
+import com.kaiharimoto.neue.pages.DecksPage
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.versions.VersionsDialog
@@ -24,6 +27,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
 
 /** What stands on the builder is saved before another deck takes its place (B162): nothing here waits for Auto save's own turn. */
@@ -105,7 +109,7 @@ class KeptBeforeAnotherTest {
 
     @Test
     fun aVersionPutBackKeepsADeckNeverSavedWhateverAutoSaveSays() {
-        for (auto in listOf(true, false)) runComposeUiTest {
+        for (auto in listOf(true, false)) inWindow {
             val h = changed(auto)
             for ((at, deck) in listOf(cards(TRAP, TRAP), cards(TRAP)).withIndex()) h.versions.record(b, deck, "Second", 1_000L * (at + 1), h.builder.index::byId)
             h.builder.newDeck()
@@ -120,10 +124,33 @@ class KeptBeforeAnotherTest {
         }
     }
 
+    /**
+     * A window whose effects come back on its own thread, as the app's do. The harness's own dispatcher lets one that read
+     * a file end on the thread that read it, and a value set there while the window is being drawn may never be drawn.
+     */
+    private fun inWindow(block: suspend ComposeUiTest.() -> Unit) = runComposeUiTest(effectContext = StandardTestDispatcher(), block = block)
+
     private companion object {
         const val ASH = 14558127
         const val NIBIRU = 27204311
         const val TRAP = 10045474
         const val BACK = "Put it back on the builder"
+    }
+
+    /** B185: the deck already on the builder is not read again over its changes; its row only goes back to it. */
+    @Test
+    fun theOpenDeckPressedOnDecksOnlyGoesBackToIt() = inWindow {
+        val h = changed(auto = false)
+        h.neue.go(Page.DECKS)
+        setContent {
+            NuTheme(NuLook.LIGHT) { DecksPage(h.deps, h.builder, h.neue, 0, h.ai) }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("First").fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithText("First").onFirst().performClick()
+        waitUntil(timeoutMillis = 10_000) { h.neue.page == Page.BUILDER }
+        onAllNodesWithText("Discard", substring = true).assertCountEquals(0)
+        waitForIdle()
+        assertEquals(cards(ASH), h.builder.deck, "the change still stands")
+        assertEquals(cards(ASH, NIBIRU), stored(h, a)?.entry?.deck, "and is not saved unasked")
     }
 }
