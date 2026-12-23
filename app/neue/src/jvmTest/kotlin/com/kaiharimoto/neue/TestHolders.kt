@@ -112,9 +112,19 @@ import kotlin.test.assertTrue
  * and `BackupRoundTripTest` backs up and restores.
  */
 internal object TestHolders {
-    /** [webClient]: Ai's web tools' client, offline unless a test hands one of its own (a recording engine). */
-    fun make(scope: CoroutineScope, updates: NeueUpdates? = null, webClient: (() -> KtorClient)? = null): NeueHolders {
+    /**
+     * [webClient]: Ai's web tools' client, offline unless a test hands one of its own (a recording engine). [picked]: the file
+     * its Import finds. [opened] is handed the database, for a test that has it refuse a write.
+     */
+    fun make(
+        scope: CoroutineScope,
+        updates: NeueUpdates? = null,
+        webClient: (() -> KtorClient)? = null,
+        picked: ImportedFile? = null,
+        opened: (JdbcSqliteDriver) -> Unit = {},
+    ): NeueHolders {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
+        opened(driver)
         val database = DatabaseFactory.create { driver }
         database.transaction {
             listOf(
@@ -143,7 +153,7 @@ internal object TestHolders {
             deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
             preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO),
             fileAccess = object : DeckFileAccess {
-                override suspend fun importDeck(): ImportedFile? = null
+                override suspend fun importDeck(): ImportedFile? = picked
                 override suspend fun exportDeck(suggestedName: String, content: String) = false
                 override suspend fun shareDeck(suggestedName: String, content: String) = Unit
             },

@@ -492,6 +492,12 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         }
     } ?: error("Saving the deck did not finish: the database did not answer. Nothing may have been saved; try save_deck again.")
 
+    /** The deck on the builder saved before Ai puts another there; false when it could not be, and then none may. */
+    private suspend fun keepOpenDeck(): Boolean {
+        val owed = state.dirty
+        return (withTimeoutOrNull(20_000) { state.keepStanding() } ?: false).also { kept -> if (kept && owed) h.decksReload++ }
+    }
+
     private suspend fun openDeck(id: String): MetaAnswer {
         val s = stored(id) ?: return fail("No deck $id. list_decks shows the ids.")
         h.openDeck(id)
@@ -548,7 +554,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         deck = fill(deck, main, null, notes)
         deck = fill(deck, extra, null, notes)
         deck = fill(deck, side, DeckSection.SIDE, notes)
-        if (h.builder.dirty && (state.deckId != null || !state.deck.isEmpty)) save()
+        if (!keepOpenDeck()) return fail(NOT_KEPT)
         state.adoptDeck(deck, name)
         neue.go(Page.BUILDER)
         val id = save()
@@ -815,7 +821,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             Triple(d, null, name)
         }
         if (deck.totalCards == 0) return fail("No deck in that text." + if (notes.isNotEmpty()) " " + notes.take(5).joinToString(" ") else "")
-        if (state.dirty && (state.deckId != null || !state.deck.isEmpty)) save()
+        if (!keepOpenDeck()) return fail(NOT_KEPT)
         val deckName = title ?: "Imported deck"
         state.adoptDeck(deck, deckName, extended)
         neue.go(Page.BUILDER)
@@ -999,3 +1005,6 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         return ok("The person answered: $answer", "${question.take(70)} → ${answer.take(90)}")
     }
 }
+
+/** What Ai is told when the open deck could not be saved, so its new one was not put in its place. */
+private const val NOT_KEPT = "The deck open on the builder has changes that could not be saved, so nothing was put in its place. Tell the person."
