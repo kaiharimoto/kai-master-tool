@@ -126,6 +126,14 @@ impl Page for Builder {
                 self.naming = Some(Writing::new(NAME, now, false));
             }
             builder::SEARCH => app.builder.search_focused = true,
+            builder::TO_SIDE => {
+                app.update_settings(|s| s.pool_to_side = !s.pool_to_side);
+                // On a phone a note would stand over the cards to be tapped next; the empty Side Deck says it there.
+                if !app.builder.form.touch() {
+                    let deck = if app.builder.prefs.pool_to_side { "Side" } else { "Main" };
+                    app.note(format!("Double-click now adds to the {deck} Deck."));
+                }
+            }
             builder::CLEAR => {
                 app.builder.search_focused = true;
                 app.builder.search_for(String::new());

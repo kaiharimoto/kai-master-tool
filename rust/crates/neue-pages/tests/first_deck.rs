@@ -207,3 +207,31 @@ fn a_deck_just_edited_is_kept_before_another_takes_its_place() {
     window.settled();
     assert_eq!(kept(&window).len(), 2);
 }
+
+/// The pool's Side switch does what the empty Side Deck says of it, by a mouse and by a finger.
+#[test]
+fn side_sends_the_quick_add_to_the_side_deck() {
+    for (form, size) in [(Form::Desk, (1440, 900)), (Form::Phone { tall: true }, (390, 780))] {
+        let mut window = Window::over(form, size, 1.0, PageId::Builder);
+        window.hands.app.builder.new_deck();
+        window.settled();
+        let touch = form.touch();
+        assert!(!touch || window.mentions("Turn on Side below, then double-tap a card"));
+        let press = |window: &mut Window| if touch { window.tap("pool:to-side") } else { window.click("pool:to-side") };
+        press(&mut window);
+        assert!(window.hands.app.builder.prefs.pool_to_side, "{form:?}");
+        let said = if touch { "Double-tap a card to add it" } else { "now adds to the Side Deck." };
+        assert!(window.mentions(said), "{form:?}: {:?}", window.said());
+        let at = window.hands.middle("card:pool:0");
+        if touch {
+            window.hands.double_tap(at, at);
+        } else {
+            window.click_at(at, Button::Secondary);
+        }
+        window.settled();
+        let deck = &window.hands.app.builder.deck;
+        assert_eq!((deck.side.len(), deck.total_cards()), (1, 1), "{form:?}");
+        press(&mut window);
+        assert!(!window.hands.app.builder.prefs.pool_to_side);
+    }
+}

@@ -1161,7 +1161,8 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
                         Bias::CENTER,
                         vec![
                             kit.toggle(state.prefs.search_effects, "Text", true),
-                            kit.toggle(state.prefs.pool_to_side, "Side", true),
+                            kit.toggle(state.prefs.pool_to_side, "Side", true)
+                                .pressing(Press::new(TO_SIDE).caption("Add to the Side Deck")),
                         ],
                     ),
                 ],
@@ -1612,7 +1613,12 @@ fn section_pane(
     if ids.is_empty() {
         let (name, how) = empty_words(state, section.section);
         let words = vec![kit.label(name, false), kit.words(how, false, true)];
-        let words = Node::column(kit.px(4.0), Bias::CENTER, words);
+        // A phone's extra and side decks are a small card tall: one line.
+        let words = if state.form.phone() && section.section != DeckSection::Main {
+            Node::row(kit.px(8.0), Bias::CENTER, words)
+        } else {
+            Node::column(kit.px(4.0), Bias::CENTER, words)
+        };
         grid = Node::stack((Bias::CENTER, Bias::CENTER), vec![grid, words]);
     }
     Node::stack((Bias::CENTER, Bias::START), vec![grid])
@@ -1634,9 +1640,10 @@ fn empty_words(state: &BuilderState, section: DeckSection) -> (&'static str, &'s
     let other = "Drag a card here";
     match section {
         DeckSection::Main => ("Main Deck", if to_side { other } else { quick }),
+        DeckSection::Extra if touch => ("Extra Deck", "Its monsters come here by themselves"),
         DeckSection::Extra => ("Extra Deck", "Fusion, Synchro, Xyz and Link monsters come here by themselves"),
         DeckSection::Side if to_side => ("Side Deck", quick),
-        DeckSection::Side if touch => ("Side Deck", "Press and hold a card for Add to side deck, or drag it here"),
+        DeckSection::Side if touch => ("Side Deck", "Turn on Side below, then double-tap a card"),
         DeckSection::Side => ("Side Deck", "Shift and right-click a card, or drag it here"),
     }
 }
@@ -1647,6 +1654,9 @@ pub const TARGET: &str = "card:";
 
 /// The pool's search field (`field:search`): a finger's tap gives it the keys.
 pub const SEARCH: &str = "field:search";
+
+/// The pool's switch that sends its quick add to the Side Deck.
+pub const TO_SIDE: &str = "pool:to-side";
 
 /// The word that empties the search.
 pub const CLEAR: &str = "search:clear";
