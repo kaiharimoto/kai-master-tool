@@ -13,6 +13,7 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
+use neue_pages::cursor;
 use neue_pages::desk::Input;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
@@ -211,12 +212,20 @@ impl Framed {
 
     /// The window drawn, with no pointer over it, as the studio's shots have none.
     pub fn drawn(&self) -> Picture {
+        self.pointed(None)
+    }
+
+    /// The window drawn with the pointer at `at`, as the studio's are where a mouse was played.
+    pub fn pointed(&self, at: Option<(f32, f32)>) -> Picture {
         let kit = self.kit();
         let mut placed = self.lay_out();
         let info = ImageInfo::new(self.size, ColorType::N32, AlphaType::Premul, None);
         let mut surface = surfaces::raster(&info, None, None).expect("a surface");
         let material = (self.app.look().0 == Look::Material).then(|| &self.app.settings().material);
         WindowGround::default().paint(surface.canvas(), &kit, material, self.size, &mut placed);
+        if let Some(at) = at {
+            cursor::draw_triangle(surface.canvas(), &kit, at, false);
+        }
         let (width, height) = (self.size.0 as u32, self.size.1 as u32);
         let info = info.with_color_type(ColorType::RGBA8888);
         let mut pixels = vec![0; info.compute_min_byte_size()];

@@ -13,7 +13,7 @@ use neue_core::kotlin;
 use neue_core::start::start_steps::{self as steps, StartState, StartStep};
 use neue_core::stored::generated::{NeueTheme, StartPrefs};
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
@@ -349,7 +349,8 @@ impl Sheet<'_> {
             }
             step => {
                 let mut said = self.told(step);
-                said.push(self.quiet(ABSENT));
+                // As tall as the choice it stands for.
+                said.push(self.quiet(ABSENT).with(Modifier::HeightIn(self.kit.line(), INFINITY)));
                 self.column(16.0, said)
             }
         }

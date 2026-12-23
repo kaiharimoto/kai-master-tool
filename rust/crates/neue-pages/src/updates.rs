@@ -202,7 +202,8 @@ pub fn issue(version: &str, trace: Option<&str>) -> String {
     if let Some(trace) = trace {
         body.push_str(&format!("\n```\n{}\n```\n", trace.chars().take(5000).collect::<String>()));
     }
-    format!("{REPOSITORY}/issues/new?labels=neue&title={}&body={}", encoded("Neue: "), encoded(&body))
+    let title = if trace.is_some() { "Neue crash" } else { "Neue: " };
+    format!("{REPOSITORY}/issues/new?labels=neue&title={}&body={}", encoded(title), encoded(&body))
 }
 
 /// An issue begun in the browser.
@@ -286,6 +287,7 @@ mod tests {
         assert!(plain.starts_with(&format!("{REPOSITORY}/issues/new?labels=neue&title=Neue%3A%20&body=")), "{plain}");
         assert!(plain.contains(&encoded("\n---\nNeue (Rust preview) 0.4.0 \u{b7} ")) && !plain.contains("%60"));
         let crash = issue("0.4.0", Some(&"x".repeat(6000)));
+        assert!(crash.starts_with(&format!("{REPOSITORY}/issues/new?labels=neue&title=Neue%20crash&body=")), "{crash}");
         assert!(crash.ends_with(&encoded(&format!("\n\n```\n{}\n```\n", "x".repeat(5000)))), "cut to 5,000");
     }
 }

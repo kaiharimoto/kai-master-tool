@@ -7,12 +7,13 @@ use std::path::PathBuf;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
+use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::{NeueTheme, PrepDoc, TestGame};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::builder::{Arrangement, Form};
 use neue_pages::deck_files::{self, Format, Which};
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
 use neue_pages::faces::whole;
 use neue_pages::library;
 use neue_pages::menus;
@@ -20,6 +21,7 @@ use neue_pages::pages;
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shot::{self, Model, Style};
+use neue_pages::start;
 use neue_pages::versions::Versions;
 use neue_pages::webs::{self, View, Webs};
 use neue_profile::DataRoot;
@@ -53,7 +55,16 @@ pub struct Shot {
 /// The window in a shot's state, and the folder its library is in.
 pub struct Scene {
     pub framed: Framed,
+    /// Where the mouse was left, when one was played.
+    pointer: Option<(f32, f32)>,
     _dir: TempDir,
+}
+
+impl Scene {
+    /// The window drawn, with the pointer where it was left.
+    pub fn drawn(&self) -> Picture {
+        self.framed.pointed(self.pointer)
+    }
 }
 
 /// The fixtures of the page called `page`.
@@ -129,6 +140,9 @@ impl Shot {
             // then.
             "choose" | "choose-dark" => moved([576, 292, 1344, 716], -22),
             "choose-phone" => moved([0, 309, 1080, 1673], 9),
+            // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
+            // down as the window goes without the tabs.
+            "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),
             _ => None,
         }
     }
@@ -148,13 +162,37 @@ impl Shot {
             "drills-lying" => vec![[2240, 855, 2370, 949]],
             // "Practise next" names a deck no game was logged against by its id, which is another at each start (B89).
             "event-unplayed" => vec![[512, 350, 1900, 378]],
+            // Where a control's part is not here yet, a line says so.
+            "cards" => vec![[1416, 216, 1896, 240]],
+            "navigation" => vec![[1416, 140, 1896, 164]],
+            "display-material" => vec![[984, 236, 1256, 276]],
+            "start-art" => vec![[866, 236, 1370, 260]],
             _ => Vec::new(),
         }
     }
 
-    /// Whether what is set aside says other words each time the picture is made, so only that something is said there is held.
+    /// Whether what is set aside says other words each time the picture is made, or other words here than there, so only that
+    /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
-        self.name.starts_with("drills") || self.name == "event-unplayed"
+        self.name.starts_with("drills")
+            || ["event-unplayed", "cards", "navigation", "display-material", "start-art"].contains(&self.name.as_str())
+    }
+
+    /// The studio's shot of what stands behind this one, whose words are read with it and are not judged here: a phone's
+    /// builder, which is not the studio's yet (R7.11).
+    pub fn behind(&self) -> Option<&'static str> {
+        match self.name.as_str() {
+            "start-phone" => Some("phone"),
+            "start-lying" => Some("phone-lying"),
+            _ => None,
+        }
+    }
+
+    /// The same without what `flag` puts over it.
+    pub fn without(&self, flag: &str) -> Shot {
+        let flag = format!("--{flag}=");
+        let args = self.args.iter().filter(|arg| !arg.starts_with(&flag)).cloned().collect();
+        Shot { page: self.page.clone(), name: self.name.clone(), args }
     }
 
     /// The window in the shot's state.
@@ -177,6 +215,9 @@ impl Shot {
             }
             if self.says("look", "material") {
                 (s.look, s.material_motion) = (Some("material".to_string()), false);
+            }
+            if self.says("contrast", "high") {
+                s.contrast = "high".to_string();
             }
         });
         if self.says("save", "true") {
@@ -205,10 +246,15 @@ impl Shot {
             Some("format") => Some(PageId::Format),
             Some("siding") => Some(PageId::Siding),
             Some("prep") => Some(PageId::Prep),
+            Some("settings") => Some(PageId::Settings),
             _ => None,
         };
         if let Some(page) = page {
             framed.app.go(page, None);
+        }
+        if self.name == "display-narrow" {
+            // This one was drawn before the scene's own note had gone.
+            framed.app.builder.say_undo("Imported 70 cards.");
         }
         framed.dispatch(Input::Tick);
         if let Some(name) = self.arg("opponent") {
@@ -223,8 +269,48 @@ impl Shot {
             framed.run(DeskAction::Issues);
         }
         self.set(&mut framed);
+        self.offered(&mut framed);
         settle(&mut framed);
-        Scene { framed, _dir: dir }
+        let pointer = self.played(&mut framed);
+        settle(&mut framed);
+        Scene { framed, pointer, _dir: dir }
+    }
+
+    /// The setup over the page, and the page the whole window, its bar brought out.
+    fn offered(&self, framed: &mut Framed) {
+        if let Some(spec) = self.arg("start") {
+            let new = spec.starts_with("new");
+            framed.app.update_settings(|s| s.start.seen = if new { String::new() } else { "0.0.1".to_string() });
+            let steps = match new {
+                true => StartStep::ENTRIES.to_vec(),
+                false => vec![StartStep::Play, StartStep::Sync, StartStep::Ai, StartStep::Art],
+            };
+            let at = spec.split_once(':').map_or(0, |(_, at)| at.parse().expect("a place"));
+            start::show(&mut framed.app, steps, at);
+        }
+        if self.says("immersive", "true") {
+            framed.run(DeskAction::Immersive);
+        }
+        if self.says("reveal", "top") {
+            framed.dispatch(Input::Moved(960.0, 0.0));
+        }
+    }
+
+    /// The mouse played as the studio plays it: each press at its place in the window, as a part of its width and height.
+    fn played(&self, framed: &mut Framed) -> Option<(f32, f32)> {
+        let (width, height) = (framed.size.0 as f32, framed.size.1 as f32);
+        let mut last = None;
+        for step in self.arg("mouse")?.split(';') {
+            let (x, y) = step.strip_prefix("left@").and_then(|at| at.split_once(',')).expect("left@x,y");
+            let at = |part: &str| part.parse::<f32>().expect("a part");
+            let (x, y) = (at(x) * width, at(y) * height);
+            framed.dispatch(Input::Moved(x, y));
+            framed.dispatch(Input::Pressed(x, y, Button::Primary, false));
+            framed.dispatch(Input::Released(x, y, Button::Primary));
+            settle(framed);
+            last = Some((x, y));
+        }
+        last
     }
 
     /// The web opened, the deck of it on the builder, and what its page and the siding editor show.

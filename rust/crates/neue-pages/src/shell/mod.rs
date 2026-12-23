@@ -249,7 +249,8 @@ impl Shell {
             layers.push(over_all((room.left, room.top), drawer));
         }
         if let Some(bar) = over {
-            let held = vec![Modifier::Press(Press::hold()), Modifier::Ground(Ground::Paper(kit.colors.paper))];
+            let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
+            let held = vec![Modifier::Width(width), Modifier::Press(Press::hold()), paper];
             layers.push(over_all((0, 0), bar.outside(held)));
         }
         if self.index_out(app) {

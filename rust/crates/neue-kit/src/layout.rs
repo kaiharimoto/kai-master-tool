@@ -1042,7 +1042,8 @@ fn flow(
 }
 
 /// `BasicText`: laid out at the words' intrinsic width rounded up and held within the constraints, or at the fixed
-/// width they give; its size the paragraph's, rounded up and held within them.
+/// width they give; its size the paragraph's, rounded up and held within them, and cut there where there is no room for all
+/// of it.
 fn text(words: &Words, constraints: Constraints) -> Placed {
     let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);
@@ -1053,9 +1054,11 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     };
     paragraph.layout(width as f32);
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
-    let size_h = constraints.constrain_height(words.tall(&paragraph));
+    let tall = words.tall(&paragraph);
+    let size_h = constraints.constrain_height(tall);
     Placed {
         caret: crate::text::caret(words, &paragraph),
+        clip: tall > size_h,
         paragraph: Some((paragraph, words.nudge(), 0.0)),
         text: Some(words.text.clone()),
         ..Placed::leaf(size_w, size_h)

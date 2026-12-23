@@ -193,12 +193,13 @@ impl Sheet<'_> {
         let pad = self.px((grid.unit * 2) as f32);
         let padded = Modifier::Padding(0, pad, 0, pad);
         let node = if (self.width as f32 / kit.density) < BESIDE {
-            let control = control.outside(vec![Modifier::FillMaxWidth]);
             Node::column(self.px(8.0), Bias::START, vec![said, control]).with(padded)
         } else {
             let three = self.px((3 * grid.module + 2 * grid.gutter) as f32);
             let said = said.outside(vec![Modifier::Width(three)]);
-            let row = vec![said, control.weighted(1.0, true)];
+            // The control has the room that is left and is as wide as it is in it.
+            let room = Node::stack((Bias::START, Bias::START), vec![control]).weighted(1.0, true);
+            let row = vec![said, room];
             Node::row(self.px(grid.gutter as f32), Bias::START, row).with(padded)
         };
         let mut outside = vec![Modifier::FillMaxWidth];
@@ -211,9 +212,9 @@ impl Sheet<'_> {
         self.rows.push(node.outside(outside).named(format!("{ROW}{label}")));
     }
 
-    /// One whose part is not here yet.
+    /// One whose part is not here yet: the line that says so stands as tall as its control would.
     fn not_here(&mut self, label: &'static str, help: &str) {
-        let words = self.kit.words(ABSENT, false, true);
+        let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
         self.row(label, help, None, words);
     }
 
@@ -499,8 +500,7 @@ impl Sheet<'_> {
     fn absent(&mut self, topic: SettingsTopic) {
         for label in catalog::rows(topic) {
             if shows(self.app, topic, label) {
-                let words = self.kit.words(ABSENT, false, true);
-                self.row(label, "", None, words);
+                self.not_here(label, "");
             }
         }
     }
