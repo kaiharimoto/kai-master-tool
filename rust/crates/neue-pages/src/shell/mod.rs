@@ -142,6 +142,7 @@ impl Shell {
             self.pages[from].close(app);
         }
         self.on = page;
+        app.on = page;
         if from != to || about.is_some() {
             self.pages[to].open(app, about);
         }
@@ -309,6 +310,7 @@ impl Shell {
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.redraw |= crate::reader::exports::hear(app);
+                outcome.redraw |= crate::tools::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }

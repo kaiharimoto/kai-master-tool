@@ -27,6 +27,7 @@ pub mod ai_demo;
 pub mod ai_modes;
 pub mod ai_settings;
 pub mod ai_tools;
+pub mod asked;
 pub mod avatar;
 pub mod blind_work;
 pub mod brain;

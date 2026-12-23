@@ -1,0 +1,363 @@
+package com.kaiharimoto.neue.tools
+
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.AiSettings
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
+import com.kaiharimoto.mastertool.core.cards.BanlistDoc
+import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.model.DeckSection
+import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.web.WebLibrary
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Page
+import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.ai.course.StudyRun
+import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.builder.legalityRules
+import com.kaiharimoto.neue.platform.Platform
+import java.io.File
+import java.security.MessageDigest
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.TreeMap
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/*
+ * What Ai's tools answer, for the Rust rewrite (`docs/rust/R6.md`, R6.7c): a made-up app, asked one call after another through
+ * `AiHost.run` as a model's are, and for each call its answer, its line, whether it failed, what the person was asked, and
+ * everything it changed. The scenes are written beside this file; `fixtures/tools/` holds them with Kotlin's answers, and
+ * `rust/crates/neue-pages/tests/tools.rs` asks the same of the port.
+ *
+ * Every card, deck, web and word here is made up. An id made as a call runs, a moment and today are written as `<id 1>`, `<ms>`
+ * and `<today>`; a text past [WHOLE] by its SHA-256 and its length.
+ */
+
+/** The longest text written whole. */
+private const val WHOLE = 1_200
+
+private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+
+/** A deck that is kept before the app opens. */
+class Kept(val id: String, val name: String, val deck: Deck, val extended: JsonObject? = null, val at: Long)
+
+/** Who calls: the panel's conversation, an agent of a crew, a step of a course study, or Claude at the desk. */
+sealed interface By {
+    data object Panel : By
+    class Agent(val role: String, val crew: String = "conv-crew", val mode: String = AiSession.MODE_CHAT, val connection: AiConnection? = null) : By
+    class Study(val deck: String, val crew: Agent? = null) : By
+    class Operator(val own: Boolean = true) : By
+}
+
+/** One call, and what the person says to what it asks, in order: true, false or words. */
+class Call(val tool: String, val input: JsonObject, val by: By = By.Panel, val says: List<Any> = emptyList())
+
+/** A made-up app, and what is asked of it. */
+class Scene(
+    val name: String,
+    val decks: List<Kept> = emptyList(),
+    /** The deck on the builder. */
+    val open: String? = null,
+    val webs: WebLibrary = WebLibrary(),
+    val prep: PrepDoc = PrepDoc.EMPTY,
+    val settings: NeuePreferences = NeuePreferences(),
+    val format: Format = Format.TCG,
+    val page: Page = Page.BUILDER,
+    val session: AiSession? = null,
+    val runConnection: AiConnection? = null,
+    /** Files of the app's own folder, by their paths. */
+    val files: Map<String, String> = emptyMap(),
+    val banlists: List<BanlistDoc> = emptyList(),
+    /** The profile the conversation's crew runs under. */
+    val profile: RunProfile? = null,
+    val calls: List<Call>,
+)
+
+/** A call's input, written plainly. */
+fun input(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonObject { pairs.forEach { (k, v) -> put(k, element(v)) } }
+
+private fun element(v: Any?): JsonElement = when (v) {
+    null -> JsonNull
+    is JsonElement -> v
+    is String -> JsonPrimitive(v)
+    is Number -> JsonPrimitive(v)
+    is Boolean -> JsonPrimitive(v)
+    is List<*> -> JsonArray(v.map(::element))
+    else -> error("no element for $v")
+}
+
+/** The texts of one scene made the same on every run and every machine. */
+private class Said(private val whole: File?) {
+    private val ids = LinkedHashMap<String, String>()
+    private val today = LocalDate.now(ZoneOffset.UTC).toString()
+
+    fun text(raw: String): String {
+        val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
+        return MOMENT.replace(named, "<ms>").replace(today, "<today>")
+    }
+
+    /** [raw] as it is written: whole, or by its sum when it is long. */
+    fun element(raw: String): JsonElement {
+        val said = text(raw)
+        if (said.length <= WHOLE) return JsonPrimitive(said)
+        val sum = MessageDigest.getInstance("SHA-256").digest(said.toByteArray()).joinToString("") { "%02x".format(it) }
+        whole?.let { File(it, sum).writeText(said) }
+        return buildJsonObject { put("sha256", sum); put("length", said.length) }
+    }
+
+    private companion object {
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|g-[0-9a-f]{8}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
+        val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
+    }
+}
+
+/** [scenes] played on Kotlin's own app: the fixture's text, a line a call. */
+fun play(cards: List<Card>, scenes: List<Scene>, whole: File?): String = buildString {
+    append("{\"format\":1,\n\"cards\":[\n")
+    append(cards.joinToString(",\n") { card(it).toString() })
+    append("\n],\n\"scenes\":[\n")
+    append(scenes.joinToString(",\n") { scene -> played(cards, scene, whole) })
+    append("\n]}\n")
+}
+
+private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val data = Platform.dataDir
+    WATCHED.forEach { File(data, it).deleteRecursively() }
+    scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(text) }
+    var at: Long? = null
+    val h = TestHolders.make(scope, cards = cards, clock = { at ?: System.currentTimeMillis() }) { decks, preferences ->
+        scene.decks.forEach { at = it.at; decks.save(it.id, it.name, it.deck, it.extended) }
+        at = null
+        preferences.saveWebs(scene.webs)
+        preferences.savePrep(scene.prep)
+        preferences.saveNeue(scene.settings)
+    }
+    val said = Said(whole)
+    try {
+        return runBlocking {
+            withContext(Dispatchers.Main) {
+                h.neue.update { scene.settings }
+                h.builder.onFormatChange(scene.format)
+                h.prep.load()
+                scene.open?.let(h.builder::load)
+                scene.banlists.forEach { h.banlists.use(it.region, it) }
+                h.builder.rules = h.legalityRules(h.neue.prefs, scene.format)
+                h.neue.go(scene.page)
+                h.ai.session = scene.session
+                h.ai.runConnection = scene.runConnection
+            }
+            scene.profile?.let { profile(h, scene.session!!.id, it) }
+            settle { h.builder.deckId == scene.open && h.webs.library == scene.webs && h.prep.doc == scene.prep }
+            var before = state(h)
+            val calls = scene.calls.map { call ->
+                val asked = ArrayList<JsonElement>()
+                val result = answered(h, call, asked)
+                val after = settled(h, before)
+                val line = buildJsonObject {
+                    put("tool", call.tool)
+                    if (call.by != By.Panel) put("by", by(call.by))
+                    put("input", call.input)
+                    if (call.says.isNotEmpty()) put("says", JsonArray(call.says.map(::element)))
+                    put("content", said.element(result.content))
+                    put("summary", said.element(result.summary))
+                    if (result.isError) put("error", true)
+                    if (asked.isNotEmpty()) put("asked", JsonArray(asked.map { a -> JsonObject((a as JsonObject).mapValues { (_, v) -> plain(said, v) }) }))
+                    val changed = TreeMap<String, JsonElement>()
+                    (before.keys + after.keys).filter { before[it] != after[it] }.sorted().forEach { k ->
+                        changed[said.text(k)] = after[k]?.let(said::element) ?: JsonNull
+                    }
+                    if (changed.isNotEmpty()) put("changed", JsonObject(changed))
+                }
+                before = after
+                line.toString()
+            }
+            "{\"name\":${JsonPrimitive(scene.name)},\"given\":${given(scene)},\"calls\":[\n${calls.joinToString(",\n")}\n]}"
+        }
+    } finally {
+        scope.cancel()
+    }
+}
+
+private fun plain(said: Said, v: JsonElement): JsonElement = when {
+    v is JsonPrimitive && v.isString -> said.element(v.content)
+    v is JsonArray -> JsonArray(v.map { plain(said, it) })
+    else -> v
+}
+
+private suspend fun answered(h: NeueHolders, call: Call, asked: MutableList<JsonElement>): Part.ToolResult = withContext(Dispatchers.Default) {
+    val id = "call"
+    val context = when (val by = call.by) {
+        By.Panel -> EmptyCoroutineContext
+        is By.Agent -> run(h, by)
+        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
+        is By.Operator -> OperatorRun("here", if (by.own) id else "another")
+    }
+    val running = async(context) { h.ai.host.run(Part.ToolUse(id, call.tool, call.input)) }
+    val says = ArrayDeque(call.says)
+    withTimeout(20_000) {
+        while (!running.isCompleted) {
+            val confirm = h.ai.confirm?.takeIf { !it.answer.isCompleted }
+            val question = h.ai.question?.takeIf { !it.answer.isCompleted }
+            if (confirm != null) {
+                asked += buildJsonObject { put("title", confirm.title); put("detail", confirm.detail); put("action", confirm.action) }
+                confirm.reply(says.removeFirstOrNull() as? Boolean ?: error("${call.tool} asks whether it may: ${confirm.title}"))
+            } else if (question != null) {
+                asked += buildJsonObject {
+                    put("question", question.question)
+                    put("options", element(question.options))
+                    put("multiple", question.multiple)
+                    put("cards", element(question.cards.map { it.id.value }))
+                    put("heard", element(question.heard))
+                }
+                question.reply(says.removeFirstOrNull() as? String ?: error("${call.tool} asks: ${question.question}"))
+            }
+            delay(5)
+        }
+    }
+    check(says.isEmpty()) { "${call.tool} did not ask for $says" }
+    running.await()
+}
+
+private fun run(h: NeueHolders, by: By.Agent) =
+    CrewRun(by.crew, "t1", role(by.role), by.mode, by.connection)
+
+/** A role by its name, the course's student with them. */
+private fun role(name: String) = checkNotNull(Roles.STUDENT.takeIf { it.name == name } ?: Roles.named(name)) { name }
+
+/** The crew's engine is made by a start on screen: its profile alone is put where it would be. */
+@Suppress("UNCHECKED_CAST")
+private fun profile(h: NeueHolders, conversation: String, profile: RunProfile) {
+    val held = h.ai.crews.javaClass.getDeclaredField("profiles").apply { isAccessible = true }.get(h.ai.crews) as MutableMap<String, RunProfile>
+    held[conversation] = profile
+}
+
+private suspend fun settle(done: () -> Boolean) = withTimeout(10_000) { while (!withContext(Dispatchers.Main) { done() }) delay(10) }
+
+/** The app once nothing moves in it any more. */
+private suspend fun settled(h: NeueHolders, before: Map<String, String>): Map<String, String> {
+    var last = state(h)
+    var still = 0
+    // A call that changed nothing is looked at for as long as one that did.
+    repeat(200) {
+        delay(20)
+        val now = state(h)
+        still = if (now == last) still + 1 else 0
+        if (still >= 4) return now
+        last = now
+    }
+    error("the app never came to rest: ${before.keys.size} things")
+}
+
+/** The folders of the app's own that a tool may write in. A deck's versions are kept by the window, which is not here. */
+private val WATCHED = listOf("ai", "duel", "effects", "shootout", "seminar-audio", "world", "present")
+
+/** Everything a tool may change, by what it is called. */
+private suspend fun state(h: NeueHolders): Map<String, String> {
+    val out = TreeMap<String, String>()
+    h.deps.deckRepository.all().forEach { d ->
+        out["deck ${d.entry.id}"] = "${d.entry.name} | ${cards(d.entry.deck)} | ${d.extended ?: ""}"
+    }
+    withContext(Dispatchers.Main) {
+        val b = h.builder
+        out["page"] = h.neue.page.name
+        out["builder"] = "${b.deckId ?: "unsaved"} | ${b.deckName} | ${cards(b.deck)}${if (b.dirty) " | unsaved changes" else ""}"
+        out["groups"] = groups(b.groups) + (if (b.groupsOut) " | out" else "")
+        out["search"] = b.query
+        out["format"] = b.format.name
+        out["searchEffects"] = b.searchEffects.toString()
+        AiSettings.flatten(h.neue.prefs).forEach { (k, v) -> out["setting $k"] = v.toString() }
+        out["webs"] = json.encodeToString(WebLibrary.serializer(), h.webs.library)
+        out["prep"] = json.encodeToString(PrepDoc.serializer(), h.prep.doc)
+    }
+    WATCHED.map { File(Platform.dataDir, it) }.flatMap { it.walkTopDown().filter(File::isFile).toList() }.forEach { f ->
+        val name = f.relativeTo(Platform.dataDir).invariantSeparatorsPath
+        if (!f.name.endsWith(".tmp")) out["file $name"] = runCatching { f.readText() }.getOrDefault("")
+    }
+    return out
+}
+
+private val com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState.groupsOut: Boolean
+    get() = lens == com.kaiharimoto.mastertool.core.deck.Lens.ROLES
+
+private fun cards(d: Deck): String = DeckSection.entries.joinToString("/") { s -> d[s].joinToString(" ") { it.value.toString() } }
+
+private fun groups(g: DeckGroups): String = g.ordered().joinToString("; ") { group ->
+    "${group.id} ${group.name} (${group.color}): " + g.assignments.filterValues { it == group.id }.keys.map { it.value }.sorted().joinToString(" ")
+}
+
+// ---- what was given, as the port reads it ------------------------------------------------------------------------------
+
+private fun card(c: Card): JsonObject = buildJsonObject {
+    put("id", c.id.value); put("name", c.name); put("type", c.type); put("frame", c.frameType); put("text", c.description)
+    put("race", c.race); put("attribute", c.attribute.name); put("atk", c.atk); put("def", c.def); put("level", c.level)
+    put("link", c.linkValue); put("archetype", c.archetype); put("tcg", c.tcgBanStatus.name); put("ocg", c.ocgBanStatus.name)
+    put("alternates", element(c.alternateIds.map { it.value })); put("konami", c.konamiId); put("tcgDate", c.tcgDate); put("ocgDate", c.ocgDate)
+    put("formats", element(c.formats)); put("points", c.genesysPoints)
+}
+
+private fun codes(ids: List<CardId>) = element(ids.map { it.value })
+
+private fun given(s: Scene): JsonObject = buildJsonObject {
+    put("decks", buildJsonArray {
+        s.decks.forEach { d ->
+            add(buildJsonObject {
+                put("id", d.id); put("name", d.name); put("at", d.at)
+                put("main", codes(d.deck.main)); put("extra", codes(d.deck.extra)); put("side", codes(d.deck.side))
+                put("extended", d.extended?.toString())
+            })
+        }
+    })
+    put("open", s.open)
+    put("webs", json.encodeToString(WebLibrary.serializer(), s.webs))
+    put("prep", json.encodeToString(PrepDoc.serializer(), s.prep))
+    // Only what is not as the app begins: a setting added later moves nothing here.
+    val plain = json.encodeToJsonElement(NeuePreferences.serializer(), NeuePreferences()) as JsonObject
+    val own = json.encodeToJsonElement(NeuePreferences.serializer(), s.settings) as JsonObject
+    put("settings", JsonObject(own.filter { (k, v) -> plain[k] != v }).toString())
+    put("format", s.format.name)
+    put("page", s.page.name)
+    s.session?.let { put("session", json.encodeToString(AiSession.serializer(), it)) }
+    s.runConnection?.let { put("connection", json.encodeToString(AiConnection.serializer(), it)) }
+    if (s.files.isNotEmpty()) put("files", JsonObject(s.files.mapValues { JsonPrimitive(it.value) }))
+    if (s.banlists.isNotEmpty()) put("banlists", JsonArray(s.banlists.map { JsonPrimitive(json.encodeToString(BanlistDoc.serializer(), it)) }))
+    s.profile?.let { put("profile", RunProfile.encode(it)) }
+}
+
+private fun by(by: By): JsonObject = buildJsonObject {
+    when (by) {
+        By.Panel -> Unit
+        is By.Agent -> {
+            put("agent", by.role); put("crew", by.crew); put("mode", by.mode)
+            by.connection?.let { put("connection", json.encodeToString(AiConnection.serializer(), it)) }
+        }
+        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) } }
+        is By.Operator -> put("operator", by.own)
+    }
+}

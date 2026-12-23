@@ -1,0 +1,540 @@
+//! Ai's tools asked what Kotlin's were (`fixtures/tools/`, written by `ToolsFixtureTest`): the same made-up app, the same calls
+//! in the same order, and for each the same answer, line, failure, questions to the person, and changes to the app.
+
+mod common;
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use common::window::Window;
+use neue_core::ai::ai_settings;
+use neue_core::ai::asked::{Asked, Said};
+use neue_core::ai::chat::{AiSession, SESSION_JSON, ToolUse};
+use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::cards::banlist_store;
+use neue_core::deck::deck_groups::DeckGroups;
+use neue_core::json::{self, Element, Object};
+use neue_core::kotlinx::{self, Config, Typed};
+use neue_core::model::card::{Attribute, BanStatus, Card, CardId, Format};
+use neue_core::model::deck::{Deck, DeckEntry, DeckSection};
+use neue_core::search::card_index::CardIndex;
+use neue_core::stored::generated::{AiConnection, NeuePreferences, PrepDoc, WebLibrary};
+use neue_pages::banlists::Banlists;
+use neue_pages::builder::Form;
+use neue_pages::library::{self, day};
+use neue_pages::prep::Prep;
+use neue_pages::shell::{App, PageId};
+use neue_pages::tools::crews::{Agent, Before, Crews, NoCrews, Read, Waits, Wrote};
+use neue_pages::tools::{Caller, Host, Law, Operator, Study};
+use neue_pages::webs::Webs;
+use neue_store::decks::{self, StoredDeck};
+use neue_store::prefs;
+use serde_json::Value;
+
+/// As the exporter writes what is given.
+const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
+
+/// Tools whose group is not here yet: each says so, and is held to Kotlin's answer from the day it is.
+const NOT_YET: &[&str] = &["web_fetch"];
+
+/// The folders a tool may write in, as the exporter watches them.
+const WATCHED: [&str; 7] = ["ai", "duel", "effects", "shootout", "seminar-audio", "world", "present"];
+
+fn stored<T: Typed>(text: &str) -> T {
+    kotlinx::decode(text, &JSON).unwrap_or_else(|why| panic!("{why:?} in {text}"))
+}
+
+fn text<'a>(of: &'a Value, key: &str) -> &'a str {
+    of[key].as_str().unwrap_or_default()
+}
+
+fn string(of: &Value, key: &str) -> Option<String> {
+    of[key].as_str().map(String::from)
+}
+
+fn number(of: &Value, key: &str) -> Option<i32> {
+    of[key].as_i64().map(|n| i32::try_from(n).expect("a number"))
+}
+
+fn codes(of: &Value, key: &str) -> Vec<CardId> {
+    let all = of[key].as_array().map(Vec::as_slice).unwrap_or_default();
+    all.iter().map(|n| CardId(i32::try_from(n.as_i64().expect("a code")).expect("a code"))).collect()
+}
+
+/// `input` read again as the app reads it, its keys in their order.
+fn object(value: &str) -> Object {
+    match json::parse(value).expect("JSON") {
+        Element::Object(o) => o,
+        other => panic!("not an object: {other:?}"),
+    }
+}
+
+fn card(of: &Value) -> Card {
+    let status = |key| BanStatus::value_of(text(of, key)).expect("a status");
+    Card {
+        id: CardId(number(of, "id").expect("an id")),
+        name: text(of, "name").into(),
+        type_name: text(of, "type").into(),
+        frame_type: text(of, "frame").into(),
+        description: text(of, "text").into(),
+        race: string(of, "race"),
+        attribute: Attribute::from_api(of["attribute"].as_str()),
+        atk: number(of, "atk"),
+        def: number(of, "def"),
+        level: number(of, "level"),
+        link_value: number(of, "link"),
+        archetype: string(of, "archetype"),
+        tcg_ban_status: status("tcg"),
+        ocg_ban_status: status("ocg"),
+        alternate_ids: codes(of, "alternates"),
+        konami_id: number(of, "konami"),
+        tcg_date: string(of, "tcgDate"),
+        ocg_date: string(of, "ocgDate"),
+        formats: of["formats"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().into()).collect(),
+        genesys_points: number(of, "points"),
+        ..Card::default()
+    }
+}
+
+/// A crew's profile, and what the policy asked of the crews.
+struct OneProfile(String, RunProfile, Rc<RefCell<Vec<String>>>);
+
+impl Crews for OneProfile {
+    fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
+        (conversation == self.0).then(|| self.1.clone())
+    }
+    fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>> {
+        NoCrews.before_root_tool(conversation)
+    }
+    fn claims_of(&self, agent: &Agent) -> Vec<Claim> {
+        NoCrews.claims_of(agent)
+    }
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
+        NoCrews.ask(agent, tool, title, detail)
+    }
+    fn snapshot(&self, _: &App, tool: &str, needs: &[String]) -> Before {
+        self.2.borrow_mut().push(format!("{tool} looks at {needs:?}"));
+        needs.iter().map(|n| (n.clone(), None)).collect()
+    }
+    fn read(&mut self, crew: &str, task: &str, read: &Read) {
+        self.2.borrow_mut().push(format!("{crew}/{task} {read:?}"));
+    }
+    fn wrote(&mut self, _: &App, _: Wrote<'_>, tool: &str, _: &str, before: &Before) {
+        self.2.borrow_mut().push(format!("{tool} wrote {}", before.len()));
+    }
+}
+
+/// Nothing is the person's alone.
+struct NoLaw;
+
+impl Law for NoLaw {
+    fn change(&self, _: &App, _: Option<&str>, _: (&Deck, &Deck)) -> Option<String> {
+        None
+    }
+    fn deleting(&self, _: &App, _: &str) -> Option<String> {
+        None
+    }
+    fn settings(&self, _: &App, _: &[(String, Option<String>, String)]) -> Option<String> {
+        None
+    }
+    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
+}
+
+/// An id made as a call ran, a moment and today said the same whenever this runs, as the exporter says them.
+struct Same {
+    ids: Vec<String>,
+    today: String,
+}
+
+impl Same {
+    fn text(&mut self, raw: &str) -> String {
+        let mut out = String::new();
+        let mut rest = raw;
+        let mut before = ' ';
+        while let Some(c) = rest.chars().next() {
+            let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            let made = if word(before) { None } else { made(rest) };
+            if let Some((len, moment)) = made
+                && !rest[len..].starts_with(word)
+            {
+                if moment {
+                    out += "<ms>";
+                } else {
+                    let id = &rest[..len];
+                    let at = self.ids.iter().position(|have| have == id).unwrap_or_else(|| {
+                        self.ids.push(id.to_string());
+                        self.ids.len() - 1
+                    });
+                    out += &format!("<id {}>", at + 1);
+                }
+                before = '>';
+                rest = &rest[len..];
+                continue;
+            }
+            out.push(c);
+            before = c;
+            rest = &rest[c.len_utf8()..];
+        }
+        out.replace(&self.today, "<today>")
+    }
+}
+
+/// How long the made id or moment is that `text` begins with, and whether it is a moment.
+fn made(text: &str) -> Option<(usize, bool)> {
+    let b = text.as_bytes();
+    let hex = |b: &u8| b.is_ascii_digit() || (b'a'..=b'f').contains(b);
+    let small = |b: &u8| b.is_ascii_digit() || b.is_ascii_lowercase();
+    if b.len() >= 36
+        && b[..36].iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { hex(c) })
+    {
+        return Some((36, false));
+    }
+    if text.starts_with("g-") && b.len() >= 10 && b[2..10].iter().all(hex) {
+        return Some((10, false));
+    }
+    if text.starts_with("m-") {
+        let tail = b[2..].iter().take_while(|b| small(b)).count();
+        return (tail >= 7).then_some((2 + tail, false));
+    }
+    if text.starts_with("prop-") && b.len() > 14 && b[5..13].iter().all(small) && b[13] == b'-' {
+        let tail = b[14..].iter().take_while(|b| small(b)).count();
+        return (1..=3).contains(&tail).then_some((14 + tail, false));
+    }
+    let moment =
+        b.len() >= 13 && b[0] == b'1' && (b'7'..=b'9').contains(&b[1]) && b[2..13].iter().all(u8::is_ascii_digit);
+    moment.then_some((13, true))
+}
+
+/// A page by its Kotlin name.
+fn page_of(name: &str) -> PageId {
+    PageId::ALL.into_iter().find(|p| p.title().to_uppercase() == name).expect("a page")
+}
+
+fn cards(d: &Deck) -> String {
+    let section = |s: DeckSection| d.section(s).iter().map(|c| c.0.to_string()).collect::<Vec<_>>().join(" ");
+    DeckSection::ENTRIES.map(section).join("/")
+}
+
+fn groups(g: &DeckGroups) -> String {
+    let group = |of: &neue_core::deck::deck_groups::DeckGroup| {
+        let mut ids: Vec<i32> = g.assignments.iter().filter(|(_, id)| *id == of.id).map(|(c, _)| c.0).collect();
+        ids.sort_unstable();
+        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        format!("{} {} ({}): {}", of.id, of.name, of.color, ids.join(" "))
+    };
+    g.ordered().into_iter().map(group).collect::<Vec<_>>().join("; ")
+}
+
+fn encoded<T: Typed>(value: &T) -> String {
+    kotlinx::encode(value, &JSON).expect("written")
+}
+
+/// Everything a tool may change, as the exporter names it.
+fn state(w: &mut Window) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let page = w.hands.shell.page();
+    let app = &mut w.hands.app;
+    for d in decks::all(app.library.as_ref().expect("a library")).expect("the decks") {
+        let extended = d.extended.as_ref().map(|o| json::to_text(&Element::Object(o.clone()))).unwrap_or_default();
+        out.insert(format!("deck {}", d.entry.id), format!("{} | {} | {extended}", d.entry.name, cards(&d.entry.deck)));
+    }
+    out.insert("page".into(), page.title().to_uppercase());
+    let b = &app.builder;
+    let id = b.deck_id.as_deref().unwrap_or("unsaved");
+    let unsaved = if b.dirty { " | unsaved changes" } else { "" };
+    out.insert("builder".into(), format!("{id} | {} | {}{unsaved}", b.name, cards(&b.deck)));
+    out.insert("groups".into(), groups(&b.groups.groups) + if b.groups_on { " | out" } else { "" });
+    out.insert("search".into(), b.query.clone());
+    out.insert("format".into(), b.format.name().into());
+    out.insert("searchEffects".into(), b.prefs.search_effects.to_string());
+    for (key, value) in ai_settings::flatten(app.settings()) {
+        out.insert(format!("setting {key}"), json::to_text(&value));
+    }
+    out.insert("webs".into(), app.with(|webs: &mut Webs, _| encoded(webs.library())));
+    out.insert("prep".into(), app.with(|prep: &mut Prep, _| encoded(prep.doc())));
+    let root = app.folder.as_ref().expect("a folder");
+    for file in WATCHED.iter().flat_map(|dir| root.files(dir).expect("listed")) {
+        let said = String::from_utf8(root.read(&file).expect("read")).expect("text");
+        out.insert(format!("file {file}"), said);
+    }
+    out
+}
+
+/// The scene's app.
+fn window(all: &CardIndex, given: &Value) -> Window {
+    let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    let app = &mut w.hands.app;
+    app.builder.cards = CardIndex::build(all.cards().to_vec());
+    app.builder.new_deck();
+    app.builder.history = neue_pages::edits::History::default();
+    app.builder.dirty = false;
+    app.builder.groups_on = false;
+    app.builder.query.clear();
+    app.builder.selection = None;
+    app.builder.hovered = None;
+    app.builder.today = day(library::now());
+    app.builder.format = Format::ENTRIES.iter().copied().find(|f| f.name() == text(given, "format")).expect("a format");
+    let db = app.library.as_ref().expect("a library");
+    for d in given["decks"].as_array().expect("decks") {
+        let at = d["at"].as_i64().expect("a moment");
+        let deck = Deck { main: codes(d, "main"), extra: codes(d, "extra"), side: codes(d, "side") };
+        let (id, name) = (text(d, "id").into(), text(d, "name").into());
+        let entry = DeckEntry { id, name, deck, created_at: at, updated_at: at, notes: String::new() };
+        decks::put(db, &StoredDeck { entry, extended: d["extended"].as_str().map(object) }).expect("kept");
+    }
+    prefs::save_webs(db, &stored::<WebLibrary>(text(given, "webs"))).expect("kept");
+    prefs::save_prep(db, &stored::<PrepDoc>(text(given, "prep"))).expect("kept");
+    let root = app.folder.clone().expect("a folder");
+    for (path, said) in given["files"].as_object().into_iter().flatten() {
+        root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+        root.write(path, said.as_str().expect("text").as_bytes()).expect("written");
+    }
+    let settings: NeuePreferences = stored(text(given, "settings"));
+    app.update_settings(|s| *s = settings);
+    // Made again from what was just kept: the window read the library while it was empty.
+    app.with(|webs: &mut Webs, app| *webs = neue_pages::shell::Held::make(app));
+    app.with(|prep: &mut Prep, app| *prep = neue_pages::shell::Held::make(app));
+    if let Some(id) = given["open"].as_str() {
+        assert!(library::load(app, id));
+    }
+    app.with(|lists: &mut Banlists, _| {
+        for doc in given["banlists"].as_array().into_iter().flatten() {
+            let doc = banlist_store::decode(doc.as_str().expect("text")).expect("a list");
+            lists.hold(doc.region, doc);
+        }
+    });
+    let session = given["session"].as_str().map(|s| kotlinx::decode::<AiSession>(s, &SESSION_JSON).expect("one"));
+    let connection = given["connection"].as_str().map(stored::<AiConnection>);
+    let profile = given["profile"].as_str().map(|p| run_profile::decode(Some(p)));
+    app.with(|host: &mut Host, _| {
+        if let Some(profile) = profile {
+            let id = session.as_ref().expect("a conversation").id.clone();
+            host.crews = Box::new(OneProfile(id, profile, Rc::default()));
+        }
+        host.talk.session = session;
+        host.talk.run_connection = connection;
+    });
+    w.go(page_of(text(given, "page")));
+    w
+}
+
+/// Whose call it is, by what the fixture says.
+fn agent(of: &Value) -> Agent {
+    Agent {
+        crew: text(of, "crew").into(),
+        task: "t1".into(),
+        role: match of["agent"].as_str() {
+            Some(agent_role::STUDENT) => agent_role::student(),
+            name => agent_role::named(name).expect("a role"),
+        },
+        mode: text(of, "mode").into(),
+        connection: of["connection"].as_str().map(stored::<AiConnection>),
+        turns: Vec::new(),
+    }
+}
+
+fn caller(by: &Value) -> Caller {
+    if by["study"].is_string() {
+        let study = Study { course: "course-1".into(), deck: text(by, "study").into(), ..Study::default() };
+        return Caller {
+            study: Some(study),
+            agent: by["crew"].is_object().then(|| agent(&by["crew"])),
+            operator: None,
+        };
+    }
+    if let Some(own) = by["operator"].as_bool() {
+        let operator = Operator { own, turns: Vec::new(), law: Rc::new(NoLaw) };
+        return Caller { operator: Some(operator), ..Caller::default() };
+    }
+    Caller { agent: by["agent"].is_string().then(|| agent(by)), ..Caller::default() }
+}
+
+/// What the person is asked, as the fixture writes it, and what they say.
+fn asked(asked: &Asked, says: Option<&Value>) -> (Value, Said) {
+    match asked {
+        Asked::Confirm { title, detail, action } => {
+            let yes = says.and_then(Value::as_bool).unwrap_or_else(|| panic!("it asks whether it may: {title}"));
+            (serde_json::json!({ "title": title, "detail": detail, "action": action }), Said::Confirmed(yes))
+        }
+        Asked::Question { question, options, multiple, cards, heard } => {
+            let words = says.and_then(Value::as_str).unwrap_or_else(|| panic!("it asks: {question}"));
+            let cards: Vec<i32> = cards.iter().map(|c| c.0).collect();
+            let said = serde_json::json!({ "question": question, "options": options, "multiple": multiple, "cards": cards, "heard": heard });
+            (said, Said::Words(words.into()))
+        }
+    }
+}
+
+/// `value`'s texts said the same whenever this runs, a long one by its sum.
+fn plain(same: &mut Same, value: &Value) -> Value {
+    match value {
+        Value::String(s) => {
+            let said = same.text(s);
+            let length = said.encode_utf16().count();
+            if length <= 1_200 {
+                return Value::String(said);
+            }
+            let sha256 = neue_specimen::picture::sha256(said.as_bytes());
+            if let Ok(out) = std::env::var("NEUE_TOOLS_WHOLE") {
+                std::fs::write(std::path::Path::new(&out).join(format!("ours-{sha256}")), &said).expect("written");
+            }
+            serde_json::json!({ "sha256": sha256, "length": length })
+        }
+        Value::Array(all) => Value::Array(all.iter().map(|v| plain(same, v)).collect()),
+        other => other.clone(),
+    }
+}
+
+/// One call made as a run makes it, from a queue, and answered as the window ticks.
+fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut BTreeMap<String, String>) -> Value {
+    let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
+    let input = object(raw);
+    let whose = call["by"].clone();
+    let made =
+        ToolUse { id: "call".into(), name: text(call, "tool").into(), input, extra: None, extra_from: String::new() };
+    let waiting = calls.ask(made, move || caller(&whose));
+    let mut says = call["says"].as_array().cloned().unwrap_or_default().into_iter();
+    let mut asks = Vec::new();
+    let begun = Instant::now();
+    let result = loop {
+        w.settled();
+        std::thread::yield_now();
+        if let Some(result) = waiting.now() {
+            break result;
+        }
+        w.hands.app.with(|host: &mut Host, app| {
+            let Some((id, question)) = host.asking().map(|(id, q)| (id, q.clone())) else { return };
+            let (said, answer) = asked(&question, says.next().as_ref());
+            asks.push(said);
+            host.say(app, id, answer);
+        });
+        assert!(begun.elapsed() < Duration::from_mins(1), "{call} never came back");
+    };
+    assert_eq!(says.next(), None, "it did not ask");
+    w.settled();
+    let mut line = serde_json::Map::new();
+    line.insert("tool".into(), call["tool"].clone());
+    for key in ["by", "input", "says"] {
+        if !call[key].is_null() {
+            line.insert(key.into(), call[key].clone());
+        }
+    }
+    line.insert("content".into(), plain(same, &Value::String(result.content)));
+    line.insert("summary".into(), plain(same, &Value::String(result.summary)));
+    if result.is_error {
+        line.insert("error".into(), true.into());
+    }
+    if !asks.is_empty() {
+        let one = |same: &mut Same, a: &Value| {
+            let fields = a.as_object().expect("a question");
+            Value::Object(fields.iter().map(|(k, v)| (k.clone(), plain(same, v))).collect())
+        };
+        line.insert("asked".into(), Value::Array(asks.iter().map(|a| one(same, a)).collect()));
+    }
+    let after = state(w);
+    let mut changed = serde_json::Map::new();
+    let mut keys: Vec<&String> = before.keys().chain(after.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    for key in keys.into_iter().filter(|k| before.get(*k) != after.get(*k)) {
+        let name = same.text(key);
+        let value = after.get(key).map_or(Value::Null, |v| plain(same, &Value::String(v.clone())));
+        changed.insert(name, value);
+    }
+    if !changed.is_empty() {
+        line.insert("changed".into(), Value::Object(changed));
+    }
+    *before = after;
+    Value::Object(line)
+}
+
+/// What differs between two lines, a field a line.
+fn differs(theirs: &Value, ours: &Value) -> Vec<String> {
+    let (Some(a), Some(b)) = (theirs.as_object(), ours.as_object()) else {
+        return if theirs == ours { Vec::new() } else { vec![format!("  kotlin {theirs}\n  rust   {ours}")] };
+    };
+    let mut keys: Vec<&String> = a.keys().chain(b.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    let none = Value::Null;
+    let one = |k: &String| {
+        let (x, y) = (a.get(k).unwrap_or(&none), b.get(k).unwrap_or(&none));
+        let found = if k == "changed" { differs(x, y) } else { differs(&x.clone(), y) };
+        found.into_iter().map(move |d| format!("  {k}:\n{d}")).collect::<Vec<_>>()
+    };
+    keys.into_iter().flat_map(one).collect()
+}
+
+fn held(name: &str) {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/tools/{name}.json"));
+    let whole = std::fs::read_to_string(file).expect("the fixture");
+    let fixture: Value = serde_json::from_str(&whole).expect("JSON");
+    let index = CardIndex::build(fixture["cards"].as_array().expect("cards").iter().map(card).collect());
+    // A call's input as it is written there: serde_json keeps a map's keys in an order of its own.
+    let mut inputs = whole.lines().filter(|l| l.starts_with("{\"tool\":")).map(input_of);
+    let mut wrong = Vec::new();
+    let mut asked = 0;
+    let mut waiting = std::collections::BTreeSet::new();
+    for scene in fixture["scenes"].as_array().expect("scenes") {
+        let mut w = window(&index, &scene["given"]);
+        let mut same = Same { ids: Vec::new(), today: day(library::now()) };
+        let mut before = state(&mut w);
+        for (n, call) in scene["calls"].as_array().expect("calls").iter().enumerate() {
+            let ours = called(&mut w, call, &inputs.next().expect("a line a call"), &mut same, &mut before);
+            let tool = text(call, "tool");
+            let waits = text(&ours, "content") == format!("{tool} is not in this version of the app yet.");
+            if waits && NOT_YET.contains(&tool) {
+                waiting.insert(tool.to_string());
+                continue;
+            }
+            let found = differs(call, &ours);
+            if !found.is_empty() {
+                let (scene, tool, input) = (text(scene, "name"), &call["tool"], &call["input"]);
+                wrong.push(format!("{scene}, call {}: {tool} {input}\n{}", n + 1, found.join("\n")));
+            }
+            asked += 1;
+        }
+    }
+    assert!(asked > 0);
+    assert!(
+        name != "decks" || waiting.iter().eq(NOT_YET),
+        "a tool that is here now is asked with the rest: {waiting:?}"
+    );
+    assert!(wrong.is_empty(), "{} of {asked} calls differ:\n{}", wrong.len(), wrong.join("\n\n"));
+}
+
+/// The text of the `input` object of a call's line.
+fn input_of(line: &str) -> String {
+    let from = line.find("\"input\":").expect("an input") + 8;
+    let (mut depth, mut quoted, mut escaped) = (0, false, false);
+    for (at, c) in line[from..].char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '{' if !quoted => depth += 1,
+            '}' if !quoted => {
+                depth -= 1;
+                if depth == 0 {
+                    return line[from..=from + at].to_string();
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("an input without an end: {line}")
+}
+
+#[test]
+fn the_decks_the_cards_and_the_app_answer_as_kotlins_do() {
+    held("decks");
+}
+
+#[test]
+fn the_webs_and_siding_answer_as_kotlins_do() {
+    held("webs");
+}

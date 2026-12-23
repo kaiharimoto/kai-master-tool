@@ -21,17 +21,27 @@ import com.kaiharimoto.mastertool.core.ai.eval.Optimizations
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleBaselines
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleCards
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleGoal
+import com.kaiharimoto.mastertool.core.ai.eval.PuzzleReferee
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleSolver
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleTable
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleTurn
 import com.kaiharimoto.mastertool.core.ai.eval.Puzzles
 import com.kaiharimoto.mastertool.core.ai.eval.TrustWords
+import com.kaiharimoto.mastertool.core.ai.proposals.Proposals
+import com.kaiharimoto.mastertool.core.board.CardPosition
+import com.kaiharimoto.mastertool.core.board.DuelPhase
+import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
+import com.kaiharimoto.mastertool.core.duel.DuelRules
+import com.kaiharimoto.mastertool.core.duel.PileKind
+import com.kaiharimoto.mastertool.core.duel.Place
+import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.case
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.sha
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.steps
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.words
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -53,6 +63,9 @@ internal object ParityEval {
     ))
 
     private fun p(x: Any?) = JsonPrimitive("$x")
+
+    /** Answers in words, but for those that hold a logarithm's number, held near. */
+    private fun nearly(all: List<Any?>) = JsonArray(all.map { it as? JsonObject ?: p(it) })
     private fun opt(s: String): String? = s.takeIf { it != "-" }
     private fun clean(t: String): String = t.encodeToByteArray().decodeToString()
 
@@ -85,18 +98,18 @@ internal object ParityEval {
         val percents = listOf(listOf("percent", "0.7417", "1"), listOf("percent", "0.7417", "0"), listOf("percent", "0.0", "2"), listOf("percent", "1.0", "1"), listOf("percent", "0.12345", "3"), listOf("percent", "0.125", "1"), listOf("percent", "0.005", "0"))
         val shares = listOf(
             "ANSWER: 74.2%", "answer: 74.1 %", "Answer 74.17%", "ANSWER: 74.3%", "ANSWER: 74.12%", "ANSWER: 74.11%", "ANSWER: about 0.742", "ANSWER: 74", "74.2%", "It is 74.2%, not 80%", "ANSWER: 80% or 74.2%", "ANSWER: 3 out of 4", "ANSWER: 74.2% (3 in 4)", "ANSWER: 0.742 (74.0%)", "ANSWER:", "", "nothing here", "ANSWER: 100%", "ANSWER: 0%", "ANSWER: 12.345%", "ANSWER: 12.5%", "ANSWER: 12.4%", "ANSWER: 1%", "ANSWER: 0.5%",
-            "74.2%\nANSWER: 10%\n", "ANSWER: 10%\nANSWER: 74.2%", "  Answer: 74.2%  \nThat is all.", "ANSWERED: 74.2%", "The ANSWER: 74.2%", "ANSWER: 74.2%: exactly", "\u00c4NSWER: 74.2%", "ANSWER: " + "\ud835\udd52".repeat(40), "ANSWER: 74.2%\r\nmore", "an\u017fwer: 74.2%",
+            "74.2%\nANSWER: 10%\n", "ANSWER: 10%\nANSWER: 74.2%", "  Answer: 74.2%  \nThat is all.", "ANSWERED: 74.2%", "The ANSWER: 74.2%", "ANSWER: 74.2%: exactly", "\u00c4NSWER: 74.2%", "ANSWER: " + "\ud835\udd52".repeat(40), "ANSWER: 74.2%\r\nmore", "an\u017fwer: 74.2%", "ANSWE: 74.2%, not 80%", "ANSWER: 80%\nANSWE: 74.2%", "ANSWER: 1 in 2, or 3 in 4", "ANSWER: 3 out of 4 or 1 out of 2",
         )
         val pieces = listOf("ANSWER:", "answer", ":", " ", "\n", "74.2%", "74", "%", ".", "yes", "no", "50", "-", "0.742", "x", "1 in 2", "3 ", "Pond Newt")
         grade("a share", percents, shares + ParityStir.texts("a share answered", shares, pieces))
         val yes = listOf("ANSWER: yes", "ANSWER: No.", "ANSWER: YES, no doubt", "ANSWER: nope", "yes", "I say no.\nAnd yes", "ANSWER: eyes", "ANSWER: yes_no", "ANSWER: y\u00e9s no", "ANSWER: \u00e9no", "ANSWER: no\u0301", "", "ANSWER:", "answer - yes", "ANSWER: maybe\nyes", "ANSWER: y e s " + "z".repeat(80))
         grade("yes or no", listOf(listOf("yes"), listOf("no")), yes + ParityStir.texts("a yes or a no", yes, pieces))
-        val whole = listOf("ANSWER: 50", "ANSWER: 50.0", "ANSWER: 50.5", "ANSWER: 50 points of 100", "ANSWER: -50", "of 100, 50", "50 of 100", "ANSWER: 1.2.3", "ANSWER: v50", "ANSWER: 3.50", "ANSWER: fifty", "", "ANSWER: 0", "ANSWER: \uff15\uff10", "x\nanswer 7\n50", "ANSWER: 99999999999999999999", "ANSWER: 50.", "it is 1.2.3", "50 and 7.7.0")
+        val whole = listOf("ANSWER: 50", "ANSWER: 50.0", "ANSWER: 50.5", "ANSWER: 50 points of 100", "ANSWER: -50", "of 100, 50", "50 of 100", "ANSWER: 1.2.3", "ANSWER: v50", "ANSWER: 3.50", "ANSWER: fifty", "", "ANSWER: 0", "ANSWER: \uff15\uff10", "x\nanswer 7\n50", "ANSWER: 99999999999999999999", "ANSWER: 50.", "it is 1.2.3", "50 and 7.7.0", "ANSWER: " + "no such thing ".repeat(9))
         grade("a whole number", listOf(listOf("number", "50"), listOf("number", "0"), listOf("number", "-50"), listOf("number", "7")), whole + ParityStir.texts("a number answered", whole, pieces))
         val lists = listOf(listOf("decklist", "Pond Newt", "3", "Reed \"C\"", "1"), listOf("decklist"), listOf("decklist", "Pond Newt", "1", "pond-newt", "2"))
         val rows = listOf(
             "ANSWER:\n3 Pond Newt\n1 Reed \"C\"", "ANSWER:\n3x pond newt\nReed C x1", "ANSWER:\n- 3 \u00d7 POND  NEWT\n* Reed (C) \u00d7 1", "ANSWER:\n\u2022 2 Pond Newt\n1 Pond Newt\n1 Reed C", "ANSWER:\n2 Pond Newt\n1 Reed C", "ANSWER:\n3 Pond Newt\n1 Reed C\n1 Marsh", "ANSWER: 3 Pond Newt", "3 Pond Newt\n1 Reed C", "ANSWER:", "", "ANSWER:\n3Pond Newt\n1 Reed C", "ANSWER:\n3 x Pond Newt\n1 X Reed C", "ANSWER:\n3 Pond Newt x3\n1 Reed C",
-            "ANSWER:\n3 !!!\n1 Reed C\n3 Pond Newt", "ANSWER: x\nANSWER:\n3 Pond Newt\n1 Reed C", "answer:\n3 Pond Newt\n1 Reed C", "ANSWER:\nPond Newt 3\nReed C 1", "ANSWER:\n\t3\tPond Newt\t\r\n1 Reed C\r", "ANSWER:\n03 Pond Newt\n1 Reed \uff23", "ANSWER:\n3 P\u00f6nd Newt\n1 Reed C", "ANSWER:\n2147483647 Pond Newt\n2147483647 Pond Newt\n5 Pond Newt\n1 Reed C", "ANSWER:\n9 Marsh\nANSWER:\n3 Pond Newt\n1 Reed C", "ANSWER:\n3\u00d7 Pond Newt\n1\u00d7 Reed C", "ANSWER:\nx x3\nxx 3", "ANSWER:\n3 x\n1 \ud835\udd52",
+            "ANSWER:\n3 !!!\n1 Reed C\n3 Pond Newt", "ANSWER: x\nANSWER:\n3 Pond Newt\n1 Reed C", "answer:\n3 Pond Newt\n1 Reed C", "ANSWER:\nPond Newt 3\nReed C 1", "ANSWER:\n\t3\tPond Newt\t\r\n1 Reed C\r", "ANSWER:\n03 Pond Newt\n1 Reed \uff23", "ANSWER:\n3 P\u00f6nd Newt\n1 Reed C", "ANSWER:\n2147483647 Pond Newt\n2147483647 Pond Newt\n5 Pond Newt\n1 Reed C", "ANSWER:\n9 Marsh\nANSWER:\n3 Pond Newt\n1 Reed C", "ANSWER:\n3\u00d7 Pond Newt\n1\u00d7 Reed C", "ANSWER:\nx x3\nxx 3", "ANSWER:\n3 x\n1 \ud835\udd52", "ANSWER:\n* 3 Pond Newt\n* 1 Reed C", "ANSWER:\n+ 3 Pond Newt\n1 Reed C", "ANSWER:\n3 Pond Newt\nReed Cx1", "ANSWER:\n3 Pond Newt\nReed C x", "ANSWER:\nPond Newt x12\nReed C X1", "ANSWER:\n3 X Pond Newt\nReed C X 1", "ANSWER:\nand 3 Pond Newt\n1 Reed C",
         )
         grade("a decklist", lists, rows + ParityStir.texts("a decklist answered", rows, listOf("\n", "3 ", " x3", "\u00d7", "x", "- ", "* ", "Pond Newt", "Reed C", "ANSWER:", " ", "\t", "1", "\u2022")))
         grade("graded elsewhere", listOf(listOf("planted", "true"), listOf("puzzle", "p"), listOf("optimize", "o")), listOf("ANSWER: yes"))
@@ -201,8 +214,9 @@ internal object ParityEval {
         val prompts = listOf(
             "", "\n \n  A question?  \nmore", "short", "a word ".repeat(20), "x".repeat(100), "x".repeat(89), "x".repeat(90), "x".repeat(91), "a ".repeat(45), "a ".repeat(46), "What does [[Pond Newt]] do when it is summoned beside [[Reed Heron, the Long Name of the Marsh]] in a duel?", "[[${"n".repeat(100)}]] after", "x ".repeat(30) + "[[${"n".repeat(60)}]]", "ab ".repeat(25) + "[[Newt]] and [[Heron of the Reeds]]", "one, two; three: four (five \u2014 six ${"seven ".repeat(20)}",
             "\ud835\udd52".repeat(60), "a ${"\ud835\udd52".repeat(60)}", "word ".repeat(9) + "[[Reed", "z".repeat(50) + " " + "z".repeat(50), "z".repeat(44) + " " + "z".repeat(50), "y [[" + "z".repeat(95), "caf\u00e9, ".repeat(16), "ab ".repeat(25) + "[[Newt]] " + "x".repeat(30), "The question of the day is about([[${"n".repeat(80)}]] again", "word ".repeat(15) + "\u2014 " + "q".repeat(40),
+            "xxx[[${"n".repeat(84)}]]yy", "xxx[[${"n".repeat(85)}]]yy", "xxx[[${"n".repeat(83)}]]yy", *listOf(',', ';', ':', '(', '\u2014', '.').map { "a".repeat(14) + " bb$it " + "z".repeat(90) }.toTypedArray(),
         )
-        val reads = listOf("74.5% (expected 74.2%)", "no (expected yes)", " 7 (expected 8) ", "missed (3 other claims marked wrong)", "a (expected b) (expected c)", "(expected x)", "a (expected )", "x\ny (expected z)", "")
+        val reads = listOf("74.5% (expected 74.2%)", "no (expected yes)", " 7 (expected 8) ", "missed (3 other claims marked wrong)", "a (expected b) (expected c)", "(expected x)", " (expected 5)", "a (expected )", "x\ny (expected z)", "")
         val graders = listOf(listOf("percent", "0.5", "1"), listOf("percent", "0.5", "0"), listOf("percent", "0.5", "3"), listOf("yes"), listOf("-"))
         val more = ParityStir.texts("a question's gist", prompts, listOf(" ", "[[", "]]", "\n", "word", ", ", "(", "\u2014", "\ud835\udd52", "a long run of words "))
         for ((i, some) in (prompts + more).chunked(60).withIndex()) add(case("the gist $i", "gist", "of" to words(some), "most" to words(listOf(90, 20, 3)), expect = words(some.flatMap { t -> listOf(90, 20, 3).map { clean(TrustWords.gist(t, it)) } })))
@@ -222,7 +236,7 @@ internal object ParityEval {
             val a = AdvisorTrial.read(AdvisorTrial.Arm("a", both.first, dollars[0], asked), AdvisorTrial.Arm("b", both.second, dollars[1]))
             val c = CrewTrial.read(CrewTrial.Arm("a", both.first, dollars[0], 5, asked, over), CrewTrial.Arm("b", both.second, dollars[1], 5, 0, overB))
             add(case("two arms $i", "read", "first" to steps(both.first.map { listOf(it.id, it.firstPass) }), "second" to steps(both.second.map { listOf(it.id, it.firstPass) }), "dollars" to words(dollars.map { it ?: "-" }), "asked" to words(listOf(asked, over, overB)),
-                expect = words(listOf(a.n, a.passAdvised, a.passAlone, a.rangeAdvised, a.rangeAlone, a.onlyAdvised, a.onlyAlone, a.p, a.perPassAdvised, a.perPassAlone, a.consults, a.unpaired, a.call.ordinal, c.call.ordinal, "${c.overCrew} ${c.overLoop}") + a.words("The advised", "the other") + c.words())))
+                expect = nearly(listOf(a.n, a.passAdvised, a.passAlone, a.rangeAdvised, a.rangeAlone, a.onlyAdvised, a.onlyAlone, ParityWorldPages.near(a.p), a.perPassAdvised, a.perPassAlone, a.consults, a.unpaired, a.call.ordinal, c.call.ordinal, "${c.overCrew} ${c.overLoop}") + a.words("The advised", "the other") + c.words())))
         }
         val spent = listOf(0L, 119_999, 120_000, 120_001, 1_234_567)
         val o = ItemOutcome("i", 2, 3, true, "\ud835\udd52".repeat(90), "a", 9)
@@ -245,6 +259,58 @@ internal object ParityEval {
     }.getOrNull()
 
     private val ops = listOf("bp", "m2", "s h1", "s h2", "s h1 m2", "s h1 m1", "s h2 m3", "s m1", "s m2", "e h1", "e h2 m2", "e m1", "a h1", "a h2", "a h1 s3", "a h1 h2", "g m1", "g m2", "g m3", "g h1", "g om1", "b m1", "p m1", "p m2", "p om1", "a m1 om1", "a m1 om2", "a m2 om1", "a m2 direct", "a m1 direct", "a m3 direct", "a m3 om3", "a om1 m1", "a h1 om1", "s h1; bp", "bp; a m1 direct; a m2 direct", ";", "end", "ep", "mp", "dp", "sp", "draw", "lp -500", "lp them -8000", "chat hello", "note this", "undo", "h m1", "sp h1", "ss h1", "nonsense", "", "s", "s h9", "a", "?", "gy1", "pass", "resolve", "coin", "s oh1", "s h1 om1", "s h1 e1", "z m1", "r h1", "token", "propose bp")
+
+    private fun line(all: List<DuelAction>) = all.joinToString(",", "[", "]") { DuelCodec.json.encodeToString(DuelAction.serializer(), it) }
+
+    /** Moves put to the referee as they are, on tables a typed line cannot lead to: another's turn or cards, a zone that is taken, any phase. */
+    private fun refereed(r: SplitMix, id: String, name: String): ParityCase {
+        val whole = Puzzles.start(Puzzles.byId(id)!!).state
+        val field = whole.cards.keys.filter { u -> (whole.placeOf(u) as? Place.Pile)?.kind.let { it != PileKind.DECK } }
+        val ours = field.filter { whole.cards.getValue(it).controller == 0 }
+        fun one(of: List<Int>) = of[r.below(of.size)]
+        fun some(): Set<Int> = if (r.below(3) > 0) emptySet() else setOf(one(field), one(field))
+        val phase = listOf(DuelPhase.MAIN1, DuelPhase.MAIN1, DuelPhase.BATTLE, DuelPhase.BATTLE, DuelPhase.MAIN2, DuelPhase.entries[r.below(DuelPhase.entries.size)])[r.below(6)]
+        val active = if (r.below(12) == 0) 1 else 0
+        val seat = if (r.below(12) == 0) 1 else 0
+        // Some of theirs turned face-down, some of anybody's in Defense Position.
+        val laid = field.filter { whole.placeOf(it) is Place.Zone }
+        val decks = whole.cards.keys.filterNot { it in field }.groupBy { whole.cards.getValue(it).controller }.values.flatMap { it.take(2) }
+        val asked = if (laid.isEmpty()) emptyList() else List(r.below(6)) { i ->
+            when { i == 0 && r.below(2) == 0 -> DuelAction.Draw(r.below(2)); i == 1 && r.below(2) == 0 -> DuelAction.Move(one(ours), Place.Pile(r.below(2), if (r.below(2) == 0) PileKind.GY else PileKind.HAND)); r.below(4) == 0 -> one(laid).let { DuelAction.Attack(whole.cards.getValue(it).controller, it) }; else -> DuelAction.Position(one(laid), CardPosition.entries[r.below(CardPosition.entries.size)]) }
+        }
+        // What the table itself refuses is left out.
+        val turned = asked.fold(emptyList<DuelAction>()) { made, a -> (made + a).takeIf { DuelRules.applyAll(whole, it).first != null } ?: made }
+        val s = DuelRules.applyAll(whole, turned).first!!.copy(phase = phase, active = active)
+        val turn = PuzzleTurn(r.below(3) == 0, some(), some(), some(), listOf(0, 0, 0, 1, 2)[r.below(5)], if (r.below(15) == 0) 30 else r.below(3))
+        fun zone() = Place.Zone(if (r.below(6) == 0) 1 else 0, listOf(ZoneKind.MONSTER, ZoneKind.MONSTER, ZoneKind.MONSTER, ZoneKind.SPELL, ZoneKind.SPELL, ZoneKind.FIELD, ZoneKind.EMZ)[r.below(7)], r.below(5))
+        fun card() = if (r.below(12) == 0) 999 else if (r.below(8) == 0) one(decks) else if (r.below(5) == 0) one(field) else one(ours)
+        fun move(): DuelAction = when (r.below(16)) {
+            in 0..3 -> DuelAction.Move(card(), zone(), listOf(null, CardPosition.FACE_UP_ATK, CardPosition.FACE_DOWN_DEF)[r.below(3)], listOf("normal", "normal", "set", "special", null)[r.below(5)], over = r.below(5) == 0)
+            4, 5 -> DuelAction.Move(card(), zone(), CardPosition.FACE_UP_ATK, "activate")
+            6, 7 -> DuelAction.Move(card(), Place.Pile(if (r.below(6) == 0) 1 else 0, listOf(PileKind.GY, PileKind.GY, PileKind.GY, PileKind.HAND, PileKind.BANISHED)[r.below(5)]), how = listOf(null, "tribute", "special")[r.below(3)])
+            in 8..10 -> DuelAction.Position(card(), CardPosition.entries[r.below(CardPosition.entries.size)])
+            in 11..13 -> DuelAction.Attack(if (r.below(8) == 0) 1 else 0, card(), listOf(null, one(field), one(field), one(field), 999)[r.below(5)])
+            14 -> DuelAction.Phase(DuelPhase.entries[r.below(DuelPhase.entries.size)])
+            else -> listOf(DuelAction.EndTurn, DuelAction.Lp(1, -500), DuelAction.Draw(0), DuelAction.ChainAdd(0, card()), DuelAction.Target(0, card(), listOf(card())))[r.below(5)]
+        }
+        fun many(): List<DuelAction> = move().let { m ->
+            when (r.below(9)) { 0 -> listOf(m, move()); 1 -> listOf(DuelAction.Target(0, card(), listOf(card())), m); 2 -> listOf(m, DuelAction.ChainAdd(0, (m as? DuelAction.Move)?.uid)); 3 -> listOf(m, DuelAction.ChainAdd(0, card())); else -> listOf(m) }
+        }
+        // Every card laid, held or on top of a Deck put where a card of the hand may go, then some made up.
+        val each = (ours + decks).flatMap { u ->
+            listOf(Place.Zone(0, ZoneKind.SPELL, 2) to "activate", Place.Zone(0, ZoneKind.MONSTER, 4) to "normal", Place.Zone(0, ZoneKind.MONSTER, 0) to "set").map { (to, how) -> listOf(DuelAction.Move(u, to, CardPosition.FACE_UP_ATK, how)) } +
+                listOf(listOf(DuelAction.Move(u, Place.Zone(0, ZoneKind.MONSTER, 3), CardPosition.FACE_UP_ATK, "normal", over = true)))
+        }
+        val asks = each + laid.flatMap { u -> listOf(DuelAction.Move(u, Place.Pile(0, PileKind.GY)), DuelAction.Attack(0, u, laid.first { it != u || laid.size == 1 }), DuelAction.Attack(0, u)) }.map { listOf(it) } + List(40) { many() }
+        val budget = 20
+        return case(name, "referee", "id" to p(id), "phase" to p(phase.name), "active" to p(active), "seat" to p(seat), "turned" to p(line(turned)), "used" to p(turn.normalUsed), "sets" to steps(listOf(turn.summoned.toList(), turn.changed.toList(), turn.attacked.toList())),
+            "tributes" to p(turn.tributes), "moves" to p(turn.moves), "budget" to p(budget), "asks" to words(asks.map(::line)),
+            expect = words(asks.map { a ->
+                runCatching { PuzzleReferee.admit(s, turn, seat, a, PuzzleCards.catalog, budget) }.fold({ v ->
+                    when (v) { is PuzzleReferee.Verdict.Refuse -> "no ${held(v.why)}"; is PuzzleReferee.Verdict.Admit -> "yes ${held(line(v.actions))} ${turn(v.turn)} ${v.fx.size}" }
+                }, { "thrown" })
+            }))
+    }
 
     private fun puzzles(): List<ParityCase> = buildList {
         for (q in Puzzles.all) {
@@ -269,6 +335,8 @@ internal object ParityEval {
         for (op in listOf("lp opp -2000", "lp opp =0", "concede", "ss gy1", "f m1", "token sheep atk 5000", "say hello", "place h1", "s h1 m1; s h1 m1", "m1")) play("p02, $op", "p02", listOf(op))
         for (i in 0 until 90) play("a line made up $i", Puzzles.all[r.below(Puzzles.all.size)].id, line(r))
         ParityStir.made("a line in a puzzle") { i, s -> listOf(i to s) }.forEach { (i, s) -> play("a line drawn $i", Puzzles.all[s.below(Puzzles.all.size)].id, line(s)) }
+        for (i in 0 until 120) add(refereed(r, Puzzles.all[r.below(Puzzles.all.size)].id, "the referee asked $i"))
+        ParityStir.made("a move put to the referee") { i, s -> listOf(i to s) }.forEach { (i, s) -> add(refereed(s, Puzzles.all[s.below(Puzzles.all.size)].id, "the referee drawn $i")) }
         val calls = listOf("duel_state" to "{}", "duel_moves" to "{}", "duel_moves" to """{"limit":3}""", "mcp__neue__duel_moves" to """{"limit":"11"}""", "duel_moves" to """{"limit":9999}""", "duel_act" to "{}", "duel_act" to """{"ops":[" ",""]}""", "duel_act" to """{"ops":["s h1 m2","bp"]}""", "duel_act" to """{"ops":"a m1 direct\na m2 direct"}""", "duel_act" to """{"ops":["a m1 direct","m2"]}""", "duel_act" to """{"ops":["bp","m1","ep"]}""", "duel_peek" to "{}", "duel_state" to """{"x":1}""", "mcp__neue__duel_state" to "{}")
         for (id in listOf("p03", "p06", "p14")) {
             val t = PuzzleTable(Puzzles.byId(id)!!)
@@ -290,7 +358,7 @@ internal object ParityEval {
     private fun called(id: String, calls: List<List<String>>): List<String> {
         val c = Optimizations.byId(id)!!
         val t = OptimizeTable(c, 5L)
-        return calls.map { (n, i) -> t.tool(n, named(c, i)).let { (text, bad) -> "$bad ${held(text)}" } } + listOf(heldGrade(t.grade()), "${t.sources.size} ${t.proposed.map { "${it.id} ${it.deckId} ${it.at} ${it.ops.size} ${it.expect.size}" }} ${t.refused.map(::held)}")
+        return calls.map { (n, i) -> t.tool(n, named(c, i)).let { (text, bad) -> "$bad ${held(text)}" } } + listOf(heldGrade(t.grade()), "${t.sources.size} ${t.proposed.map { "${it.id} ${it.deckId} ${it.at} ${it.ops.size} ${it.expect.size} ${held(Proposals.embed(it))}" }} ${t.refused.map(::held)}")
     }
 
     private fun optimize(): List<ParityCase> = buildList {
@@ -298,12 +366,12 @@ internal object ParityEval {
         add(case("its own words", "own", expect = words(listOf(held(Optimizations.RULES), OptimizeTable.TOOLS.toList(), Optimizations.byId("nothing"), OptimizeBaselines.bounds()))))
         val asks = listOf(
             "{}", """{"group":"Starters"}""", """{"group":" starters ","turn":"first"}""", """{"group":"STARTERS","turn":"second","at_least":2}""", """{"group":"Nobody"}""", """{"condition":"Starters>=1 & \"Hand traps\">=1"}""", """{"condition":"Starters>="}""", """{"condition":"Nobody>=1"}""", """{"condition":" ","group":"Extenders"}""", """{"cards":["#0"," #1 "],"at_least":"2"}""", """{"cards":["nobody"]}""", """{"cards":"#0"}""", """{"cards":[" "]}""",
-            """{"group":"Starters","without":["#0"],"with":["#2"]}""", """{"group":"Starters","without":["#0","#0","#0","#0"]}""", """{"group":"Starters","without":["nobody"]}""", """{"group":"Starters","with":["nobody"]}""", """{"group":"Starters","with":["#2","#2"],"turn":"first"}""", """{"group":"Starters","without":"#0"}""", """{"group":"Starters","at_least":0}""", """{"group":"Starters","at_least":9}""",
+            """{"group":"Starters","without":["#0"],"with":["#2"]}""", """{"group":"Starters","without":["#0","#0","#0","#0"]}""", """{"group":"Starters","without":["nobody"]}""", """{"group":"Starters","with":["nobody"]}""", """{"group":"Starters","with":["#2","#2"],"turn":"first"}""", """{"group":"Starters","without":"#0"}""", """{"group":"Starters","at_least":0}""", """{"group":"Starters","at_least":9}""", """{"group":"Starters","turn":"bot"}""", """{"condition":"  \"Starters\" >= 1  "}""",
         ).map { listOf("hand_odds", it) }
         val op = """{"op":"remove","card":"#0","count":1},{"op":"add","card":"#1","count":1}"""
         fun offer(ops: String, why: String, expect: String = "[]") = listOf("deck_propose", """{"title":"A change","ops":[$ops],"why":"$why","expect":$expect}""")
         val offers = listOf(
-            listOf("deck_propose", "{}"), offer(op, "It is better."), offer(op, "It rises to 99.9%."), offer("""{"op":"remove","card":"nobody"}""", "50%"), offer(op, "Better.", """[{"metric":"m","before":12.3,"after":45.6}]"""), offer(op, "It is 100% so."), listOf("mcp__neue__deck_propose", """{"ops":{"op":"set","card":"#0","count":2},"why":"no"}"""),
+            listOf("deck_propose", "{}"), offer(op, "It is better."), offer(op, "It rises to 99.9%."), offer("""{"op":"remove","card":"nobody"}""", "50%"), offer("""{"op":"remove","card":"nobody"},{"op":"add","card":"another"}""", "50%"), offer(op, "Better.", """[{"metric":"m","before":12.3,"after":45.6}]"""), offer(op, "It is 100% so."), offer(op, "Better.", """[{"metric":"m","low":12.3,"high":45.6,"unit":"points"}]"""), offer(op, "Better.", """[{"metric":"m 12.3%"}]"""), listOf("mcp__neue__deck_propose", """{"ops":{"op":"set","card":"#0","count":2},"why":"no"}"""),
         )
         for (c in Optimizations.all) {
             add(case("${c.id}, asked", "calls", "id" to p(c.id), "calls" to steps(listOf(listOf("get_deck", "{}")) + asks + offers + listOf(listOf("nothing", "{}"))), expect = words(called(c.id, listOf(listOf("get_deck", "{}")) + asks + offers + listOf(listOf("nothing", "{}"))))))
@@ -312,10 +380,11 @@ internal object ParityEval {
             val into = c.into.map { names.indexOf(it) }
             // A number the table gave, then changes that undo the plant, half undo it, or do not.
             val counted = Regex("[0-9.]+%").findAll(OptimizeTable(c).tool("hand_odds", named(c, asks[2][1])).first).last().value
+            val number = counted.dropLast(1)
             for ((k, change) in listOf(
-                """{"op":"remove","card":"#${outs[0]}","count":1},{"op":"add","card":"#${into.last()}","count":1}""", """{"op":"set","card":" #${outs.last()} ","count":2},{"op":"set","card":"#${into[0]}","count":3}""", """{"op":"set","card":"#${outs[0]}","count":3},{"op":"add","card":"#${into[0]}"}""", """{"op":"set","card":"#${outs[0]}"},{"op":"add","card":"#${into[0]}"}""", """{"op":"add","card":"#${into[0]}","section":"side"},{"op":"move","card":"#${outs[0]}","to_section":"side"}""", op,
+                """{"op":"remove","card":"#${outs[0]}","count":1},{"op":"add","card":"#${into.last()}","count":1}""", """{"op":"set","card":" #${outs.last()} ","count":2},{"op":"set","card":"#${into[0]}","count":3}""", """{"op":"set","card":"#${outs[0]}","count":3},{"op":"add","card":"#${into[0]}"}""", """{"op":"set","card":"#${outs[0]}"},{"op":"add","card":"#${into[0]}"}""", """{"op":"remove","card":"#${outs[0]}","count":1},{"op":"add","card":"#${names.indices.first { it !in into && it !in outs }}","count":1}""", """{"op":"add","card":"#${into[0]}","section":"side"},{"op":"move","card":"#${outs[0]}","to_section":"side"}""", op,
             ).withIndex()) {
-                val line = listOf(asks[2], offer(change, "Now $counted."), offer(op, "Then $counted, twice."), offer(change, "Now 1.7%."))
+                val line = listOf(asks[2], offer(change, "Now $counted.", """[{"metric":"Opens","before":$number,"after":$number,"low":$number,"high":$number,"unit":"of hands"}]""").let { listOf(it[0], it[1].replace("\"why\"", "\"evidence\":[\"a hand\",\"b\"],\"why\"")) }, offer(op, "Then $counted, twice."), offer(change, "Now 1.7%."))
                 add(case("${c.id}, a change $k", "calls", "id" to p(c.id), "calls" to steps(line), expect = words(called(c.id, line))))
                 add(case("${c.id}, a change $k refused", "calls", "id" to p(c.id), "calls" to steps(line.drop(1)), expect = words(called(c.id, line.drop(1)))))
             }

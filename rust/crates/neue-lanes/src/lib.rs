@@ -21,8 +21,10 @@ use serde_json::Value;
 
 mod ai;
 mod ai_outside;
+mod ai_reach;
 mod ai_servers;
 mod ai_tools;
+mod anthropic;
 mod coach;
 mod course;
 mod crash;
@@ -205,22 +207,28 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-combos", at_least: 39, answer: |i| effects::packed(duel_ai::duel_combos(i)) },
     LaneRunner { name: "duel-host", at_least: 53, answer: |i| effects::packed(duel_net::duel_host(i)) },
     LaneRunner { name: "duel-moves", at_least: 40, answer: |i| effects::packed(duel_ai::duel_menu(i)) },
-    LaneRunner { name: "web-guard", at_least: 16, answer: |i| effects::packed(ai_outside::web_guard(i)) },
+    LaneRunner { name: "web-guard", at_least: 18, answer: |i| effects::packed(ai_outside::web_guard(i)) },
     LaneRunner { name: "ai-spend", at_least: 28, answer: |i| effects::packed(ai_outside::ai_spend(i)) },
-    LaneRunner { name: "ai-pictures", at_least: 9, answer: |i| effects::packed(ai_outside::ai_pictures(i)) },
-    LaneRunner { name: "ai-video", at_least: 8, answer: |i| effects::packed(ai_outside::ai_video(i)) },
+    LaneRunner { name: "ai-pictures", at_least: 13, answer: |i| effects::packed(ai_outside::ai_pictures(i)) },
+    LaneRunner { name: "ai-video", at_least: 9, answer: |i| effects::packed(ai_outside::ai_video(i)) },
     LaneRunner { name: "ai-advisor", at_least: 69, answer: |i| effects::packed(ai_outside::ai_advisor(i)) },
     LaneRunner { name: "ai-writes", at_least: 24, answer: |i| effects::packed(ai_outside::ai_writes(i)) },
-    LaneRunner { name: "field-words", at_least: 86, answer: |i| effects::packed(field_words::field_words(i)) },
-    LaneRunner { name: "ai-library", at_least: 101, answer: |i| effects::packed(ai_servers::ai_library(i)) },
-    LaneRunner { name: "ai-mcp", at_least: 23, answer: |i| effects::packed(ai_servers::ai_mcp(i)) },
-    LaneRunner { name: "ai-cli", at_least: 521, answer: |i| effects::packed(ai_servers::ai_cli(i)) },
+    LaneRunner { name: "field-words", at_least: 94, answer: |i| effects::packed(field_words::field_words(i)) },
+    LaneRunner { name: "ai-library", at_least: 102, answer: |i| effects::packed(ai_servers::ai_library(i)) },
+    LaneRunner { name: "ai-mcp", at_least: 24, answer: |i| effects::packed(ai_servers::ai_mcp(i)) },
+    LaneRunner { name: "ai-cli", at_least: 590, answer: |i| effects::packed(ai_servers::ai_cli(i)) },
     LaneRunner { name: "ai-eval", at_least: 116, answer: |i| effects::packed(eval::ai_eval(i)) },
     LaneRunner { name: "ai-eval-sets", at_least: 12, answer: |i| effects::packed(eval::ai_eval_sets(i)) },
     LaneRunner { name: "ai-trust", at_least: 807, answer: |i| effects::packed(eval::ai_trust(i)) },
     LaneRunner { name: "ai-trials", at_least: 67, answer: |i| effects::packed(eval::ai_trials(i)) },
-    LaneRunner { name: "ai-puzzles", at_least: 428, answer: |i| effects::packed(eval::ai_puzzles(i)) },
-    LaneRunner { name: "ai-optimize", at_least: 43, answer: |i| effects::packed(eval::ai_optimize(i)) },
+    LaneRunner { name: "ai-puzzles", at_least: 548, answer: |i| effects::packed(eval::ai_puzzles(i)) },
+    LaneRunner { name: "ai-optimize", at_least: 49, answer: |i| effects::packed(eval::ai_optimize(i)) },
+    LaneRunner { name: "web-search", at_least: 140, answer: |i| effects::packed(ai_reach::web_search(i)) },
+    LaneRunner { name: "web-text", at_least: 33, answer: |i| effects::packed(ai_reach::web_text(i)) },
+    LaneRunner { name: "web-hops", at_least: 42, answer: |i| effects::packed(ai_reach::web_hops(i)) },
+    LaneRunner { name: "ai-strength", at_least: 5, answer: |i| effects::packed(ai_reach::ai_strength(i)) },
+    LaneRunner { name: "anthropic-request", at_least: 114, answer: anthropic::request },
+    LaneRunner { name: "anthropic-stream", at_least: 935, answer: anthropic::stream },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },
     LaneRunner { name: "world-desk", at_least: 99, answer: |i| effects::packed(world_desk::world_desk(i)) },
     LaneRunner { name: "world-focus", at_least: 4, answer: |i| effects::packed(world_desk::world_focus(i)) },

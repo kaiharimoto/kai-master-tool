@@ -1,0 +1,812 @@
+//! Building (`AiDeckTools`): a deck made, edited, grouped, saved, opened, imported, exported and deleted, and a change
+//! proposed to the person instead of made.
+
+use neue_core::ai::card_words::{self, Resolved};
+use neue_core::ai::evidence::evidence::{self, Source, Verdict};
+use neue_core::ai::playbook::playbook;
+use neue_core::ai::proposals::proposal_score;
+use neue_core::ai::proposals::proposals::{self, Expect, KINDS, Proposal, ProposalOp, SERIES};
+use neue_core::ai::tool_spec;
+use neue_core::deck::deck_dependents::{self, Combo, Play};
+use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
+use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
+use neue_core::duel::ai::combos::{self, ComboBook};
+use neue_core::duel::matches::series::series_compare::{self, SeriesRun};
+use neue_core::json::{Element, Object};
+use neue_core::kotlin;
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::card_identity;
+use neue_core::model::deck::{Deck, DeckSection};
+use neue_core::search::card_filter::CardFilter;
+use neue_core::ydk::deck_exports;
+use neue_core::ydk::deck_qr::Miniz;
+
+use super::decks::{errors, filter_of, follow, open, print, section_of, stored, validation};
+use super::{Answer, Desk, Group, Reply, files, units};
+use crate::builder::BuilderState;
+use crate::deck_files::{self, Format, Which};
+use crate::library::{self, base36, now};
+use crate::prep::Prep;
+use crate::shell::{App, PageId};
+
+/// The tools that build.
+pub(super) struct Edits;
+
+type Said = Result<Answer, String>;
+
+impl Group for Edits {
+    fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
+        let string = |key: &str| tool_spec::string(i, key);
+        let strings = |key: &str| tool_spec::strings(i, key);
+        // Every field a tool must have was asked for before it came here (`ToolArgs.problem`).
+        let must = |key: &str| string(key).ok_or_else(|| "null".to_string());
+        let said: Said = match name {
+            "show_in_pool" => Ok(show_in_pool(desk.app, i)),
+            "open_deck" => must("deck_id").and_then(|id| open_deck(desk.app, id)),
+            "new_deck" => must("name")
+                .and_then(|name| new_deck(desk.app, name, &strings("main"), &strings("extra"), &strings("side"))),
+            "edit_deck" => Ok(edit_deck(desk, &tool_spec::objects(i, "ops"))),
+            "set_groups" => {
+                let replace = tool_spec::bool(i, "replace").unwrap_or(false);
+                let show = tool_spec::bool(i, "show").unwrap_or(true);
+                Ok(set_groups(desk.app, &tool_spec::objects(i, "groups"), replace, show))
+            }
+            "rename_deck" => must("name").map(|name| {
+                let state = &mut desk.app.builder;
+                if state.name != name {
+                    state.name = name.to_string();
+                    state.dirty = true;
+                }
+                Answer::ok(
+                    format!("Renamed to \u{201c}{name}\u{201d}."),
+                    format!("Renamed the deck \u{201c}{name}\u{201d}"),
+                )
+            }),
+            "save_deck" => save(desk.app).map(|id| {
+                Answer::ok(format!("Saved as {id}."), format!("Saved \u{201c}{}\u{201d}", desk.app.builder.name))
+            }),
+            "undo" => {
+                let steps = tool_spec::int(i, "steps").unwrap_or(1);
+                Ok(undo(desk, steps, tool_spec::bool(i, "redo") == Some(true)))
+            }
+            "import_deck" => must("text").and_then(|text| import_deck(desk.app, text, string("name"))),
+            "export_deck" => must("format").map(|format| export_deck(desk.app, format)),
+            "delete_deck" => must("deck_id").and_then(|id| delete_deck(desk, id)),
+            "deck_propose" => deck_propose(desk, i),
+            "proposals_scored" => Ok(proposals_scored(desk.app)),
+            _ => return None,
+        };
+        Some(said.into())
+    }
+}
+
+/// The deck on the builder saved, quietly. Its id.
+fn save(app: &mut App) -> Result<String, String> {
+    library::save_builder(app).map_err(|why| {
+        format!("Saving the deck did not finish: {why}. Nothing may have been saved; try save_deck again.")
+    })?;
+    library::reread(app);
+    follow(app);
+    app.builder.deck_id.clone().ok_or_else(|| "the deck has no id".to_string())
+}
+
+/// What is on the builder and not kept, kept before another deck takes its place.
+fn keep_open(app: &mut App) -> Result<(), String> {
+    let state = &app.builder;
+    if state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0) {
+        save(app)?;
+    }
+    Ok(())
+}
+
+fn show_in_pool(app: &mut App, i: &Object) -> Answer {
+    app.go(PageId::Builder, None);
+    if !app.settings().pool_visible {
+        app.update_settings(|s| s.pool_visible = true);
+    }
+    if tool_spec::bool(i, "clear") == Some(true) {
+        app.builder.query.clear();
+        app.builder.pool_filter = None;
+        return Answer::ok("The pool shows every card.", "Cleared the pool's search");
+    }
+    let query = tool_spec::string(i, "query");
+    let filter = CardFilter { sort: neue_core::search::card_filter::CardSort::Relevance, ..filter_of(&app.builder, i) };
+    app.builder.query = query.unwrap_or_default().to_string();
+    app.builder.pool_filter = Some((app.builder.query.clone(), filter));
+    let of = query.map(|q| format!(" for \u{201c}{q}\u{201d}")).unwrap_or_default();
+    Answer::ok("The pool shows the search.", format!("Searched the pool{of}"))
+}
+
+fn open_deck(app: &mut App, id: &str) -> Said {
+    let Some(s) = stored(app, id)? else {
+        return Ok(Answer::fail(format!("No deck {id}. list_decks shows the ids.")));
+    };
+    library::open_kept(app, id);
+    follow(app);
+    let (name, state) = (&s.entry.name, &app.builder);
+    // Said as it is: "Opened" only once it is.
+    if state.deck_id.as_deref() != Some(id) || state.name != *name {
+        return Ok(Answer::fail(format!(
+            "\u{201c}{name}\u{201d} did not open in time: the builder still shows \u{201c}{}\u{201d}. app_state says what is open.",
+            state.name
+        )));
+    }
+    let said = format!("Opened \u{201c}{name}\u{201d}");
+    Ok(Answer::ok(format!("{said}."), said))
+}
+
+/// `why`: why an edit was refused, to Ai.
+fn why(state: &BuilderState, reason: RejectionReason, card: &Card) -> String {
+    let name = &card.name;
+    match reason {
+        RejectionReason::SectionFull => "that section is full".into(),
+        RejectionReason::CopyLimit => {
+            let rules = state.rules();
+            format!("{name} is at its limit ({} in {})", rules.copy_limit(card), rules.short(None))
+        }
+        RejectionReason::WrongSection if card.is_extra_deck() => format!("{name} belongs in the extra deck"),
+        RejectionReason::WrongSection => format!("{name} cannot go in the extra deck"),
+        RejectionReason::NotPlayable => format!("{name} cannot be put in a deck"),
+        RejectionReason::NotPresent => format!("{name} is not there"),
+    }
+}
+
+fn unknown(text: &str, suggestions: &[String]) -> String {
+    let close = if suggestions.is_empty() {
+        String::new()
+    } else {
+        format!(" (closest: {})", suggestions.iter().take(3).map(String::as_str).collect::<Vec<_>>().join(", "))
+    };
+    format!("No card \u{201c}{text}\u{201d}{close}.")
+}
+
+fn add(state: &BuilderState, deck: &Deck, card: &Card, section: DeckSection) -> DeckEdit {
+    let rules = state.rules();
+    deck_editor::add(deck, card, section, state.format, Some(rules.ban_source().as_ref()))
+}
+
+/// `fill`: cards added to a deck from words, into their sections; what did not go in is noted.
+fn fill(state: &BuilderState, mut deck: Deck, words: &[String], side: bool, notes: &mut Vec<String>) -> Deck {
+    for w in words {
+        match card_words::resolve(w, &state.cards) {
+            Resolved::Found { card, count, guessed, .. } => {
+                if guessed {
+                    notes.push(format!("Read \u{201c}{}\u{201d} as {}.", card_words::split(w).text, card.name));
+                }
+                let target = if side { DeckSection::Side } else { card.required_section() };
+                for _ in 0..count.clamp(1, 3) {
+                    match add(state, &deck, card, target) {
+                        DeckEdit::Applied(next) => deck = next,
+                        DeckEdit::Rejected(reason, _) => {
+                            notes.push(format!("Left out a copy of {}: {}.", card.name, why(state, reason, card)));
+                        }
+                    }
+                }
+            }
+            Resolved::Unknown { text, suggestions } => notes.push(unknown(&text, &suggestions)),
+        }
+    }
+    deck
+}
+
+fn noted(notes: &[String]) -> String {
+    if notes.is_empty() { String::new() } else { format!("\n{}", notes.join("\n")) }
+}
+
+fn sizes(deck: &Deck) -> String {
+    format!("main {}, extra {}, side {}", deck.main.len(), deck.extra.len(), deck.side.len())
+}
+
+fn new_deck(app: &mut App, name: &str, main: &[String], extra: &[String], side: &[String]) -> Said {
+    if app.builder.cards.size() == 0 {
+        return Ok(Answer::fail("The card pool has not loaded yet."));
+    }
+    let mut notes = Vec::new();
+    let mut deck = Deck::default();
+    for (words, side) in [(main, false), (extra, false), (side, true)] {
+        deck = fill(&app.builder, deck, words, side, &mut notes);
+    }
+    keep_open(app)?;
+    app.builder.adopt(deck.clone(), name, None);
+    app.go(PageId::Builder, None);
+    let id = save(app)?;
+    let state = &app.builder;
+    let v = validation(state, &deck);
+    let legal = if v.is_legal() {
+        format!("legal in {}.", state.rules().words())
+    } else {
+        format!("not legal yet: {}.", errors(&v).join("; "))
+    };
+    let content = format!("Made \u{201c}{name}\u{201d} (id {id}): {}; {legal}{}", sizes(&deck), noted(&notes));
+    let counts = format!("{}/{}/{}", deck.main.len(), deck.extra.len(), deck.side.len());
+    Ok(Answer::ok(content, format!("Built \u{201c}{name}\u{201d} \u{2014} {counts}")))
+}
+
+/// `Applied`: the deck after some ops, what was done and what could not be.
+struct Applied {
+    deck: Deck,
+    done: Vec<String>,
+    problems: Vec<String>,
+}
+
+fn copies(deck: &Deck, section: DeckSection, id: CardId) -> usize {
+    deck.section(section).iter().filter(|c| **c == id).count()
+}
+
+/// `applyOps`: ops as `edit_deck` reads them, in order.
+fn apply_ops(state: &BuilderState, base: &Deck, ops: &[&Object]) -> Applied {
+    let mut out = Applied { deck: base.clone(), done: Vec::new(), problems: Vec::new() };
+    for op in ops {
+        apply(state, &mut out, op);
+    }
+    out
+}
+
+fn apply(state: &BuilderState, out: &mut Applied, op: &Object) {
+    let string = |key: &str| tool_spec::string(op, key);
+    let Some((kind, word)) = string("op").zip(string("card")) else {
+        return out.problems.push("An op needs op and card.".into());
+    };
+    let (card, written) = match card_words::resolve(word, &state.cards) {
+        Resolved::Unknown { text, suggestions } => return out.problems.push(unknown(&text, &suggestions)),
+        Resolved::Found { card, count, guessed, explicit } => {
+            if guessed {
+                out.problems.push(format!("Read \u{201c}{word}\u{201d} as {}.", card.name));
+            }
+            (card, explicit.then_some(count))
+        }
+    };
+    let name = &card.name;
+    let section = section_of(string("section"), card);
+    let count = tool_spec::int(op, "count").or(written);
+    let lower = |s: DeckSection| kotlin::lowercase(s.name());
+    match kind {
+        "add" => {
+            let mut added = 0;
+            for _ in 0..count.unwrap_or(1).clamp(1, 3) {
+                match add(state, &out.deck, card, section) {
+                    DeckEdit::Applied(next) => {
+                        out.deck = next;
+                        added += 1;
+                    }
+                    DeckEdit::Rejected(reason, _) => {
+                        out.problems.push(format!("Could not add {name}: {}.", why(state, reason, card)));
+                    }
+                }
+            }
+            if added > 0 {
+                out.done.push(format!("+{added} {name}"));
+            }
+        }
+        "remove" => {
+            let have = i32::try_from(copies(&out.deck, section, card.id)).unwrap_or(i32::MAX);
+            let n = count.unwrap_or(have).min(have);
+            if n == 0 {
+                out.problems.push(format!("{name} is not in the {} deck.", lower(section)));
+            }
+            for _ in 0..n {
+                if let DeckEdit::Applied(next) = deck_editor::remove(&out.deck, card.id, section) {
+                    out.deck = next;
+                }
+            }
+            if n > 0 {
+                out.done.push(format!("\u{2212}{n} {name}"));
+            }
+        }
+        "set" => {
+            let rules = state.rules();
+            let (to, source) = (count.unwrap_or(1).clamp(0, 3), rules.ban_source());
+            match deck_editor::set_count(&out.deck, card, section, to, state.format, Some(source.as_ref())) {
+                DeckEdit::Applied(next) => {
+                    out.deck = next;
+                    out.done.push(format!("{name} \u{d7}{}", copies(&out.deck, section, card.id)));
+                }
+                DeckEdit::Rejected(reason, _) => {
+                    out.problems.push(format!("Could not set {name}: {}.", why(state, reason, card)));
+                }
+            }
+        }
+        "move" => {
+            let Some(to) = string("to_section").map(|to| section_of(Some(to), card)) else {
+                return out.problems.push(format!("A move of {name} needs to_section."));
+            };
+            let held = |s: &DeckSection| *s != to && out.deck.section(*s).contains(&card.id);
+            let from = string("section").map(|from| section_of(Some(from), card));
+            // Kotlin's `first`, which throws when the card is nowhere else.
+            let from = from.or_else(|| DeckSection::ENTRIES.into_iter().find(held));
+            let Some(from) = from else { panic!("Collection contains no element matching the predicate.") };
+            let mut moved = 0;
+            for _ in 0..count.unwrap_or(1).clamp(1, 3) {
+                match deck_editor::move_copy(&out.deck, card, from, to) {
+                    DeckEdit::Applied(next) => {
+                        moved += i32::from(next != out.deck);
+                        out.deck = next;
+                    }
+                    DeckEdit::Rejected(reason, _) => {
+                        out.problems.push(format!("Could not move {name}: {}.", why(state, reason, card)));
+                    }
+                }
+            }
+            if moved > 0 {
+                out.done.push(format!("{moved} {name} \u{2192} {}", lower(to)));
+            }
+        }
+        kind => out.problems.push(format!("Unknown op {kind}.")),
+    }
+}
+
+fn first_three(done: &[String]) -> String {
+    done.iter().take(3).map(String::as_str).collect::<Vec<_>>().join(", ")
+}
+
+fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Answer {
+    if ops.is_empty() {
+        return Answer::fail("No ops given.");
+    }
+    let before = desk.app.builder.deck.clone();
+    let a = apply_ops(&desk.app.builder, &before, ops);
+    // Claude at the desk: a change that takes back or does again what the person decided is theirs.
+    let id = desk.app.builder.deck_id.clone();
+    if let Some(why) = desk.law().and_then(|law| law.change(desk.app, id.as_deref(), (&before, &a.deck))) {
+        return Answer::fail(why);
+    }
+    let (done, now) = (a.done, a.deck);
+    if !done.is_empty() {
+        let more = if done.len() > 3 { "\u{2026}" } else { "" };
+        let said = format!("{}: {}{more}", desk.name(), first_three(&done));
+        desk.app.builder.set_cards(now.clone(), &said);
+    }
+    desk.app.go(PageId::Builder, None);
+    let broke = cut_breaks(desk.app, id.as_deref(), &before, &now);
+    let mut content = if done.is_empty() {
+        "Nothing changed.".to_string()
+    } else {
+        format!("Done: {}. Now {}.", done.join("; "), sizes(&now))
+    };
+    content += &noted(&a.problems);
+    if !broke.is_empty() {
+        content += &format!("\nWhat the cut breaks \u{2014} check these lines:\n{}", deck_dependents::report(&broke));
+    }
+    let summary = if done.is_empty() { "Changed nothing".into() } else { units(&done.join(", "), 140) };
+    Answer { is_error: done.is_empty() && !a.problems.is_empty(), ..Answer::ok(content, summary) }
+}
+
+/// `cutBreaks`: what a change breaks of a deck's lines: the combos and the playbook's lines that used a card whose last copy
+/// goes. The mapped boards join them with the Mapper's page (R7.5), which alone knows the deck they are of.
+fn cut_breaks(app: &App, deck: Option<&str>, before: &Deck, after: &Deck) -> Vec<deck_dependents::Of> {
+    let cards = &app.builder.cards;
+    if cards.size() == 0 {
+        return Vec::new();
+    }
+    let gone = deck_dependents::last_copies_gone(before, after, |id| cards.by_id(id));
+    let Some(deck) = deck.filter(|_| !gone.is_empty()) else { return Vec::new() };
+    let book = files::beside(app, &format!("duel/{}", combos::path(deck))).map(|text| ComboBook::decode(&text));
+    let lines = book.map(|b| b.combos).unwrap_or_default().into_iter();
+    let lines: Vec<Combo> = lines.map(|c| Combo { name: c.name, needs: c.needs, steps: c.steps }).collect();
+    let text = files::read(app, &playbook::path(deck));
+    let plays = playbook::read(text.as_deref(), deck).map(|b| b.entries).unwrap_or_default().into_iter();
+    let plays: Vec<Play> = plays
+        .map(|p| Play {
+            title: p.title,
+            cards: p.cards,
+            needs: p.needs,
+            step_cards: p.steps.into_iter().map(|s| s.card).collect(),
+        })
+        .collect();
+    deck_dependents::of(&gone, &lines, &plays, &[])
+}
+
+// ---- proposals -----------------------------------------------------------------------------------------------------
+
+/// `keepProposal`: kept, or put in place of the one with its id.
+fn keep_proposal(app: &App, p: &Proposal) -> Result<(), String> {
+    let path = proposals::path(&p.deck_id);
+    let mut book = proposals::decode(files::read(app, &path).as_deref());
+    book.deck_id.clone_from(&p.deck_id);
+    let text = proposals::encode(&book.put(p.clone())).map_err(|why| why.what)?;
+    files::write(app, &path, &text)
+}
+
+/// Every comparison played, by its id.
+fn series(app: &App) -> Vec<SeriesRun> {
+    let kept = crate::prep::files(app, &format!("duel/{}", series_compare::FOLDER));
+    kept.iter().filter_map(|(_, text)| series_compare::decode(text)).collect()
+}
+
+/// A change's expectations, one measured by simulated matches read from its run and never from Ai's words; or why not. With
+/// them, what the runs measured, as sources of the numbers.
+fn expected(app: &App, i: &Object, deck: &str, prints: (&str, &str)) -> Result<(Vec<Expect>, Vec<Source>), String> {
+    let mut runs: Option<Vec<SeriesRun>> = None;
+    let (mut all, mut measured) = (Vec::new(), Vec::new());
+    for e in tool_spec::objects(i, "expect") {
+        let string = |key: &str| tool_spec::string(e, key);
+        let kind = string("measured_by").filter(|k| KINDS.contains(k));
+        if kind != Some(SERIES) {
+            let number = |key: &str| tool_spec::double(e, key);
+            all.push(Expect {
+                metric: string("metric").unwrap_or_default().into(),
+                before: number("before"),
+                after: number("after"),
+                low: number("low"),
+                high: number("high"),
+                unit: string("unit").unwrap_or("%").into(),
+                kind: kind.map(String::from),
+                run: None,
+                n: None,
+            });
+            continue;
+        }
+        let run = string("run").ok_or("An expectation measured by simulated matches names its run (match_results).")?;
+        let runs = runs.get_or_insert_with(|| series(app));
+        let found = runs.iter().rev().find(|r| r.id == run);
+        let found = found.ok_or_else(|| format!("No comparison {run}: match_results lists them."))?;
+        if found.deck != deck {
+            return Err(format!("Comparison {run} is of another deck."));
+        }
+        let Some(expect) = series_compare::for_proposal(found, prints.0, prints.1) else {
+            let why = series_compare::refusal(found, prints.0, prints.1).unwrap_or_else(|| "null".into());
+            return Err(format!(
+                "Not proposed: {why}. Measure this change with match_request, or give the expectation without measured_by: series."
+            ));
+        };
+        measured.push(Source::new("match_results", run, &proposals::expect_words(&expect)));
+        all.push(expect);
+    }
+    Ok((all, measured))
+}
+
+fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
+    let no = |why: String| Ok(Answer::fail(why));
+    let string = |key: &str| tool_spec::string(i, key);
+    let state = &desk.app.builder;
+    let Some(id) = string("deck_id").map(String::from).or_else(|| state.deck_id.clone()) else {
+        return no("Save the deck first, or name one (deck_id): a proposal is kept with its deck.".into());
+    };
+    let base = if open(desk.app, Some(&id)) {
+        state.deck.clone()
+    } else {
+        match stored(desk.app, &id)? {
+            Some(s) => s.entry.deck,
+            None => return no(format!("No deck {id}.")),
+        }
+    };
+    let raw = tool_spec::objects(i, "ops");
+    if raw.is_empty() {
+        return no("A proposal needs its ops.".into());
+    }
+    let tried = apply_ops(state, &base, &raw);
+    if tried.done.is_empty() {
+        let problems = tried.problems.join(" ");
+        let problems = if kotlin::is_blank(&problems) { "check the cards and sections." } else { &problems };
+        return no(format!("None of the ops would change the deck: {problems}"));
+    }
+    let (before, after) = (print(&state.cards, &base), print(&state.cards, &tried.deck));
+    let (expect, measured) = match expected(desk.app, i, &id, (&before, &after)) {
+        Ok(read) => read,
+        Err(why) => return no(why),
+    };
+    let at = now();
+    let some = |o: &Object, key: &str| tool_spec::string(o, key).map(String::from);
+    let op = |o: &&Object| ProposalOp {
+        op: some(o, "op").unwrap_or_default(),
+        card: some(o, "card").unwrap_or_default(),
+        count: tool_spec::int(o, "count"),
+        section: some(o, "section"),
+        to_section: some(o, "to_section"),
+    };
+    let title = string("title").unwrap_or_default();
+    let two = || tried.done.iter().take(2).map(String::as_str).collect::<Vec<_>>().join(", ");
+    let p = Proposal {
+        id: format!("prop-{}-{}", base36(u64::try_from(at).unwrap_or(0)), base36(random(0x1000))),
+        deck_id: id.clone(),
+        title: if kotlin::is_blank(title) { two() } else { title.to_string() },
+        ops: raw.iter().map(op).collect(),
+        why: string("why").unwrap_or_default().into(),
+        evidence: tool_spec::strings(i, "evidence"),
+        expect,
+        at,
+        state: proposals::OPEN.into(),
+        decided_at: None,
+        from_print: Some(before),
+        to_print: None,
+        version: proposals::VERSION,
+    };
+    // Every number a tool's or the person's, else marked (estimate); a change with none says whose judgment it is.
+    let mut sources = evidence::sources(desk.proof());
+    sources.extend(measured);
+    match evidence::judge(&proposals::claims(&p), &sources, "", at, &[], &|_| false) {
+        Verdict::Refused(why) => return no(format!("Not proposed: {why}")),
+        Verdict::Words if !kotlin::contains_ignore_case(&p.why, "(judgment)") => {
+            return no("Not proposed: say what the change should do with a tool's numbers (expect), or mark why (judgment) when it is a judgment.".into());
+        }
+        Verdict::Words | Verdict::Proved(_) => {}
+    }
+    let broke = cut_breaks(desk.app, Some(&id), &base, &tried.deck);
+    keep_proposal(desk.app, &p)?;
+    let problems = if tried.problems.is_empty() { String::new() } else { format!(" ({})", tried.problems.join(" ")) };
+    let breaks = if broke.is_empty() {
+        String::new()
+    } else {
+        format!("\nWhat the cut breaks:\n{}", deck_dependents::report(&broke))
+    };
+    let content = format!(
+        "Proposed to the person: \u{201c}{}\u{201d} \u{2014} {}{problems}. They see a card with Apply and Not now; nothing changes until they press Apply. Do not edit the deck for it yourself.{breaks}\n{}",
+        p.title,
+        tried.done.join("; "),
+        proposals::embed(&p).map_err(|why| why.what)?
+    );
+    Ok(Answer::ok(content, format!("Proposed \u{201c}{}\u{201d}", p.title)))
+}
+
+/// `applyProposal`: the person's Apply on a proposal's card: its deck opened on the builder if it is not, the ops made as one
+/// step of undo, and the proposal kept as applied with the print it made. What the card says of it.
+pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
+    if app.builder.deck_id.as_deref() != Some(&p.deck_id) {
+        let Ok(Some(target)) = stored(app, &p.deck_id) else {
+            return "That deck is no longer kept: nothing changed.".into();
+        };
+        // Another deck open with unsaved changes is never thrown away for a proposal.
+        if app.builder.dirty {
+            return format!(
+                "\u{201c}{}\u{201d} has unsaved changes on the builder: save them first, then Apply.",
+                app.builder.name
+            );
+        }
+        if !library::load(app, &p.deck_id) {
+            return format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.name);
+        }
+    }
+    let before = app.builder.deck.clone();
+    let ops: Vec<Object> = p.ops.iter().map(op_of).collect();
+    let a = apply_ops(&app.builder, &before, &ops.iter().collect::<Vec<_>>());
+    if a.done.is_empty() {
+        return format!("Nothing changed: {}", a.problems.join(" "));
+    }
+    app.builder.set_cards(a.deck.clone(), &format!("{}: {}. Save to keep it.", p.title, first_three(&a.done)));
+    app.go(PageId::Builder, None);
+    let cards = &app.builder.cards;
+    let applied = Proposal {
+        state: proposals::APPLIED.into(),
+        decided_at: Some(now()),
+        from_print: Some(print(cards, &before)),
+        to_print: Some(print(cards, &a.deck)),
+        ..p.clone()
+    };
+    if let Err(why) = keep_proposal(app, &applied) {
+        return format!("Applied, but the proposal could not be kept: {why}");
+    }
+    let problems = if a.problems.is_empty() { String::new() } else { format!(" ({})", a.problems.join(" ")) };
+    format!("Applied: {}{problems}", a.done.join("; "))
+}
+
+fn op_of(o: &ProposalOp) -> Object {
+    let mut out = Object::default();
+    out.put("op", Element::string(o.op.as_str()));
+    out.put("card", Element::string(o.card.as_str()));
+    if let Some(count) = o.count {
+        out.put("count", Element::literal(count.to_string()));
+    }
+    for (key, value) in [("section", &o.section), ("to_section", &o.to_section)] {
+        if let Some(value) = value {
+            out.put(key, Element::string(value.as_str()));
+        }
+    }
+    out
+}
+
+/// `proposalScore`: every applied proposal held to the games of its deck since.
+fn proposals_scored(app: &mut App) -> Answer {
+    follow(app);
+    let all: Vec<Proposal> =
+        files::all(app, proposals::FOLDER).iter().flat_map(|text| proposals::decode(Some(text)).proposals).collect();
+    let mut decks: Vec<&str> = Vec::new();
+    for p in all.iter().filter(|p| p.state == proposals::APPLIED) {
+        if !decks.contains(&p.deck_id.as_str()) {
+            decks.push(&p.deck_id);
+        }
+    }
+    let read = app.with(|prep: &mut Prep, app| {
+        prep.look_again();
+        decks.iter().flat_map(|id| prep.read_ledger(app, Some(id), None).all).collect::<Vec<_>>()
+    });
+    let mut games: Vec<neue_core::stored::generated::TestGame> = Vec::new();
+    for game in read {
+        if !games.iter().any(|have| have.id == game.id) {
+            games.push(game);
+        }
+    }
+    let score = proposal_score::score(&all, &games);
+    let summary = format!("Read {} suggestions scored against the games since", score.scored.len());
+    Answer::ok(proposal_score::words(&score), summary)
+}
+
+/// A number below `most`, from the system's own randomness.
+fn random(most: u64) -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    std::collections::hash_map::RandomState::new().build_hasher().finish() % most
+}
+
+// ---- groups --------------------------------------------------------------------------------------------------------
+
+/// `DeckGroups.nextColor()`: the hue a new group takes, the least used, green, cyan, violet and magenta before red and
+/// amber.
+fn next_color(groups: &DeckGroups) -> i32 {
+    let used = |color: i32| groups.groups.iter().filter(|g| g.color == color).count();
+    let mut order = [2, 3, 4, 5, 0, 1];
+    order.sort_by_key(|color| used(*color));
+    order[0]
+}
+
+/// `DeckGroups.assign(card, group)`.
+fn assign(groups: &mut DeckGroups, card: CardId, group: &str) {
+    match groups.assignments.iter_mut().find(|(have, _)| *have == card) {
+        Some((_, of)) => *of = group.to_string(),
+        None => groups.assignments.push((card, group.to_string())),
+    }
+}
+
+/// `DeckGroups.assignCard`: a card, with every printing of it the deck or the groups hold.
+fn assign_card(state: &BuilderState, groups: &mut DeckGroups, card: CardId, group: &str) {
+    let canonical = |id: CardId| card_identity::canonical(id, |id| state.cards.by_id(id));
+    let own = canonical(card);
+    let mut printings = vec![card];
+    let held: Vec<CardId> = DeckSection::ENTRIES.iter().flat_map(|s| state.deck.section(*s)).copied().collect();
+    for id in held.into_iter().chain(groups.assignments.iter().map(|(id, _)| *id).collect::<Vec<_>>()) {
+        if canonical(id) == own && !printings.contains(&id) {
+            printings.push(id);
+        }
+    }
+    for id in printings {
+        assign(groups, id, group);
+    }
+}
+
+fn set_groups(app: &mut App, specs: &[&Object], replace: bool, show: bool) -> Answer {
+    let state = &app.builder;
+    let current = &state.groups.groups;
+    let mut g =
+        if replace { DeckGroups { fitted: current.fitted.clone(), ..DeckGroups::default() } } else { current.clone() };
+    let mut notes = Vec::new();
+    let mut made = 0;
+    let holds = |card: &Card| {
+        let codes = card.passcodes();
+        DeckSection::ENTRIES.iter().any(|s| state.deck.section(*s).iter().any(|id| codes.contains(id)))
+    };
+    for spec in specs {
+        let Some(name) = tool_spec::string(spec, "name") else { continue };
+        let existing = g.groups.iter().find(|have| kotlin::equals_ignore_case(&have.name, name)).cloned();
+        let color = tool_spec::int(spec, "color");
+        let color = color.or(existing.as_ref().map(|e| e.color)).unwrap_or_else(|| next_color(&g));
+        let known = existing.is_some();
+        let group = match existing {
+            Some(have) => DeckGroup { color, ..have },
+            None => DeckGroup {
+                id: format!("g-{}", &library::new_id()[..8]),
+                name: name.to_string(),
+                color,
+                order: i32::try_from(g.groups.len()).unwrap_or(i32::MAX),
+            },
+        };
+        g.groups.retain(|have| have.id != group.id);
+        g.groups.push(group.clone());
+        // A group named again is its cards as named now: the old ones leave it.
+        if known {
+            g.assignments.retain(|(_, of)| *of != group.id);
+        }
+        for word in tool_spec::strings(spec, "cards") {
+            match card_words::resolve(&word, &state.cards) {
+                // The deck may hold the card by another printing: it is in the deck all the same.
+                Resolved::Found { card, .. } if holds(card) => assign_card(state, &mut g, card.id, &group.id),
+                Resolved::Found { card, .. } => notes.push(format!("{} is not in the deck.", card.name)),
+                Resolved::Unknown { text, .. } => notes.push(format!("No card \u{201c}{text}\u{201d}.")),
+            }
+        }
+        made += 1;
+    }
+    app.builder.set_groups(g);
+    if show {
+        app.builder.groups_on = true;
+    }
+    app.go(PageId::Builder, None);
+    let names: Vec<&str> = specs.iter().filter_map(|s| tool_spec::string(s, "name")).collect();
+    Answer::ok(
+        format!("Set {made} groups.{}", noted(&notes)),
+        format!("Grouped the deck: {}", units(&names.join(", "), 120)),
+    )
+}
+
+// ---- the deck's own steps, in and out ------------------------------------------------------------------------------
+
+/// `OperatorDeckLaw.steps`: why so many undos or redos are the person's to make, read a step at a time on the same deck.
+pub(super) fn steps_refused(desk: &Desk<'_>, redo: bool, steps: usize) -> Option<String> {
+    let law = desk.law()?;
+    let state = &desk.app.builder;
+    let entries = if redo { &state.history.redo } else { &state.history.undo };
+    let (mut id, mut cards) = (state.deck_id.clone(), state.deck.clone());
+    for entry in entries.iter().rev().take(steps) {
+        let next = entry.identity.as_ref().map_or_else(|| id.clone(), |who| who.id.clone());
+        // A step onto another deck changes no deck's cards.
+        if id.is_some()
+            && next == id
+            && let Some(why) = law.change(desk.app, id.as_deref(), (&cards, &entry.deck))
+        {
+            return Some(why);
+        }
+        (id, cards) = (next, entry.deck.clone());
+    }
+    None
+}
+
+fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool) -> Answer {
+    let steps = steps.clamp(1, 50);
+    if let Some(why) = steps_refused(desk, redo, usize::try_from(steps).unwrap_or(1)) {
+        return Answer::fail(why);
+    }
+    let state = &mut desk.app.builder;
+    let mut n = 0;
+    for _ in 0..steps {
+        if redo && state.history.can_redo() {
+            state.redo();
+            n += 1;
+        } else if !redo && state.history.can_undo() {
+            state.undo();
+            n += 1;
+        }
+    }
+    let did = if redo { "Redid" } else { "Undid" };
+    Answer::ok(format!("{did} {n} step{}.", if n == 1 { "" } else { "s" }), format!("{did} {n}"))
+}
+
+fn import_deck(app: &mut App, text: &str, name: Option<&str>) -> Said {
+    let mut notes = Vec::new();
+    let (deck, extended, title) = if let Some(read) = deck_exports::read_codes(text, &Miniz) {
+        let document = read.parsed.document;
+        (document.deck, document.extended, name.map(String::from).or(read.name))
+    } else {
+        let (deck, problems) = card_words::deck_list(text, &app.builder.cards);
+        notes = problems;
+        (deck, None, name.map(String::from))
+    };
+    if deck.total_cards() == 0 {
+        let first: Vec<&str> = notes.iter().take(5).map(String::as_str).collect();
+        let first = if first.is_empty() { String::new() } else { format!(" {}", first.join(" ")) };
+        return Ok(Answer::fail(format!("No deck in that text.{first}")));
+    }
+    keep_open(app)?;
+    let name = title.unwrap_or_else(|| "Imported deck".into());
+    app.builder.adopt(deck.clone(), &name, extended);
+    app.go(PageId::Builder, None);
+    let id = save(app)?;
+    let said = format!("Imported \u{201c}{name}\u{201d}");
+    Ok(Answer::ok(format!("{said} (id {id}): {}.{}", sizes(&deck), noted(&notes)), said))
+}
+
+fn export_deck(app: &mut App, format: &str) -> Answer {
+    let format = match kotlin::lowercase(format).as_str() {
+        "ydk" => Format::Ydk,
+        "ydkx" => Format::Ydkx,
+        "ydke" => Format::Ydke,
+        "text" => Format::Text,
+        "qr" => Format::Qr,
+        _ => return Answer::fail("Formats: ydk, ydkx, ydke, text, qr."),
+    };
+    deck_files::export(app, &Which::Builder, format);
+    let content = match format {
+        Format::Ydke | Format::Text => "Copied to the clipboard.",
+        Format::Qr => "The QR code is on screen.",
+        Format::Ydk | Format::Ydkx => "A save dialog is open for the person.",
+    };
+    Answer::ok(content, format!("Exported as {}", format.label()))
+}
+
+fn delete_deck(desk: &mut Desk<'_>, id: &str) -> Said {
+    let Some(s) = stored(desk.app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
+    if let Some(why) = desk.law().and_then(|law| law.deleting(desk.app, id)) {
+        return Ok(Answer::fail(why));
+    }
+    library::delete(desk.app, id)?;
+    library::reread(desk.app);
+    follow(desk.app);
+    let said = format!("Deleted \u{201c}{}\u{201d}", s.entry.name);
+    Ok(Answer::ok(format!("{said}."), said))
+}

@@ -1,0 +1,209 @@
+//! `OpenAiChatBackend` (`core/ai/wire/OpenAiChat.kt`): any provider that speaks `OpenAI`'s Chat Completions, a server on the
+//! person's own machine included. What is sent and how the stream is read are `neue-core`'s
+//! ([`neue_core::ai::wire::open_ai_chat`]); this asks, over [`neue_net::live`].
+
+use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use crate::secrets;
+use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use neue_core::ai::queued::Queued;
+use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint, OpenAiStream};
+use neue_core::ai::wire::unreachable::{self, Fault};
+use neue_core::json::{self, Element};
+use neue_core::kotlin;
+use neue_net::live::{self, Ask, Got, Head, Live, Place, Stop};
+
+/// The most of an error's page, and of a list of models, that is read.
+const WORDS: usize = 4 * 1024 * 1024;
+
+/// A provider that speaks `OpenAI`'s shape.
+pub struct OpenAiBackend {
+    endpoint: OpenAiEndpoint,
+    stop: Stop,
+    now: Box<dyn Fn() -> i64 + Send>,
+}
+
+impl std::fmt::Debug for OpenAiBackend {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OpenAiBackend")
+            .field("host", &unreachable::host(&self.endpoint.base_url))
+            .finish_non_exhaustive()
+    }
+}
+
+impl OpenAiBackend {
+    /// One at `endpoint`; `now` is the clock its turns are dated by, `stop` ends what is under way.
+    #[must_use]
+    pub fn new(endpoint: OpenAiEndpoint, stop: Stop, now: Box<dyn Fn() -> i64 + Send>) -> Self {
+        Self { endpoint, stop, now }
+    }
+
+    /// Another run's stop: one that was stopped stays so.
+    pub fn under(&mut self, stop: Stop) {
+        self.stop = stop;
+    }
+
+    /// `models()`: the models it offers.
+    ///
+    /// # Errors
+    ///
+    /// Why it would not say, for [`unreachable::of`] to put in words.
+    pub fn models(&self) -> Result<Vec<String>, Fault> {
+        let stopped = || refusal("Stopped.");
+        let mut live = self.ask("models", None);
+        let head = match live.got() {
+            Got::Head(head) => head,
+            Got::Failed(why) => return Err(why),
+            Got::Line(_) | Got::End | Got::Stopped => return Err(stopped()),
+        };
+        let said = live.rest(WORDS).map_err(|end| if let Got::Failed(why) = end { why } else { stopped() })?;
+        if !(200..300).contains(&head.status) {
+            return Err(refusal(&self.error(&head, &said)));
+        }
+        Ok(open_ai_chat::model_ids(&said))
+    }
+
+    fn ask(&self, what: &str, body: Option<String>) -> Live {
+        let base = self.endpoint.base_url.trim_end_matches('/');
+        let mut ask = Ask::new(Place::Model, &format!("{base}/{what}"));
+        if let Some(key) = self.key() {
+            ask.headers.push(("Authorization".to_string(), format!("Bearer {key}")));
+        }
+        ask.headers.extend(self.endpoint.headers.iter().cloned());
+        if body.is_some() {
+            ask.headers.push(("Accept".to_string(), "text/event-stream".to_string()));
+            ask.headers.push(("Content-Type".to_string(), "application/json".to_string()));
+        }
+        ask.body = body;
+        live::ask(ask, &self.stop)
+    }
+
+    fn key(&self) -> Option<&str> {
+        self.endpoint.api_key.as_deref().filter(|key| !kotlin::is_blank(key))
+    }
+
+    /// An error's words. A server may say back what it was sent, so its keys are taken out before the words are cut short
+    /// and again once they are decoded.
+    fn error(&self, head: &Head, said: &str) -> String {
+        self.kept_back(&open_ai_chat::error_message(i32::from(head.status), &self.kept_back(said)))
+    }
+
+    fn kept_back(&self, said: &str) -> String {
+        let headers = self.endpoint.headers.iter().filter(|(name, _)| secrets::is_secret(name));
+        secrets::held_back(said, headers.map(|(_, value)| value.as_str()).chain(self.key()))
+    }
+
+    /// What a failure says to the person (`Unreachable`).
+    fn failed(&self, why: &Fault) -> BackendEvent {
+        let base = &self.endpoint.base_url;
+        let network = unreachable::is_network(why);
+        let said = if network {
+            unreachable::say(base, why.message.as_deref().or(why.kind.as_deref()), why.kind.as_deref())
+        } else if why.illegal_state {
+            // Refused here, before it was asked: in its own words, and not as an answer that did not read.
+            why.message.clone().unwrap_or_default()
+        } else {
+            unreachable::unreadable(unreachable::host(base), why)
+        };
+        BackendEvent::Failed { message: self.kept_back(&said), auth: false, retryable: network }
+    }
+
+    /// The answer, to its last event; none when it was stopped, here or by whoever takes the events.
+    fn answer(
+        &self,
+        request: &TurnRequest,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> Option<BackendEvent> {
+        let body = json::to_text(&Element::Object(open_ai_chat::body(request, &self.endpoint)));
+        let mut coming = self.ask("chat/completions", Some(body));
+        let mut stream = OpenAiStream::new(Box::new(new_id), &self.endpoint.dialect);
+        loop {
+            match coming.got() {
+                Got::Head(head) if (200..300).contains(&head.status) => {}
+                Got::Head(head) => {
+                    let said = match coming.rest(WORDS) {
+                        Ok(said) => said,
+                        Err(Got::Stopped) => return None,
+                        // One that broke off still said what it is.
+                        Err(_) => String::new(),
+                    };
+                    return Some(BackendEvent::Failed {
+                        message: self.error(&head, &said),
+                        auth: matches!(head.status, 401 | 403),
+                        retryable: head.status == 429 || head.status >= 500,
+                    });
+                }
+                Got::Line(line) => match stream.line(&line) {
+                    Ok(events) => {
+                        for event in events {
+                            if emit(event).is_break() {
+                                return None;
+                            }
+                        }
+                    }
+                    Err(why) => {
+                        let why = Fault {
+                            kind: Some("IllegalArgumentException".to_string()),
+                            message: Some(why),
+                            illegal_state: false,
+                            cause: None,
+                        };
+                        return Some(self.failed(&why));
+                    }
+                },
+                Got::End => {
+                    return Some(match stream.finish((self.now)()) {
+                        BackendEvent::Failed { message, auth, retryable } => {
+                            BackendEvent::Failed { message: self.kept_back(&message), auth, retryable }
+                        }
+                        whole => whole,
+                    });
+                }
+                Got::Failed(why) => return Some(self.failed(&why)),
+                Got::Stopped => return None,
+            }
+        }
+    }
+}
+
+impl ModelBackend for OpenAiBackend {
+    fn runs_own_loop(&self) -> bool {
+        false
+    }
+
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        _inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        match self.answer(request, emit) {
+            Some(end) => emit(end),
+            None => ControlFlow::Break(()),
+        }
+    }
+}
+
+fn refusal(why: &str) -> Fault {
+    Fault {
+        kind: Some("IllegalStateException".to_string()),
+        message: Some(why.to_string()),
+        illegal_state: true,
+        cause: None,
+    }
+}
+
+/// A call's id where the server gave none: `call_` and a count, one for the whole app.
+fn new_id() -> String {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    let mut n = MADE.fetch_add(1, Ordering::Relaxed);
+    let mut digits = Vec::new();
+    loop {
+        digits.push(char::from_digit(u32::try_from(n % 36).unwrap_or(0), 36).unwrap_or('0'));
+        n /= 36;
+        if n == 0 {
+            return format!("call_{}", digits.iter().rev().collect::<String>());
+        }
+    }
+}

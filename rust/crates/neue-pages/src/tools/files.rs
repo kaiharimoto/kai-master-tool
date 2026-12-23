@@ -1,0 +1,101 @@
+//! Ai's files as the tools read and write them (`ai/AiFiles.kt`): text in `<data>/ai/`, each written beside and moved into
+//! place, and what goes with a deck that is deleted.
+
+use neue_core::ai::deck_learning;
+use neue_core::ai::exam::author_exam;
+use neue_core::ai::playbook::playbook::{self, Playbook};
+use neue_core::ai::report::session_report;
+use neue_core::ai::seminar::seminar;
+use neue_core::duel::effects::goldfish::goldfish_result;
+use neue_core::duel::mapper::mapper_files;
+use neue_profile::DataRoot;
+
+use crate::shell::App;
+
+/// Ai's folder.
+const FOLDER: &str = "ai";
+
+/// What a file of the app's own says; none when it is not there or does not read.
+fn said(root: &DataRoot, path: &str) -> Option<String> {
+    String::from_utf8(root.read(path).ok()?).ok()
+}
+
+/// `files.read(path)`.
+pub(super) fn read(app: &App, path: &str) -> Option<String> {
+    said(app.folder.as_ref()?, &format!("{FOLDER}/{path}"))
+}
+
+/// A file outside Ai's folder, by its place in the app's own.
+pub(super) fn beside(app: &App, path: &str) -> Option<String> {
+    said(app.folder.as_ref()?, path)
+}
+
+/// `files.write(path, text)`.
+pub(super) fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
+    let Some(root) = &app.folder else { return Err("there is no folder to keep it in".into()) };
+    let path = format!("{FOLDER}/{path}");
+    let dir = path.rsplit_once('/').map_or(FOLDER, |(dir, _)| dir);
+    let written = root.create_dir(dir).and_then(|()| root.write(&path, text.as_bytes()));
+    written.map_err(|why| why.to_string())
+}
+
+/// `files.delete(path)`; nothing where it is not there.
+pub(crate) fn delete(app: &App, path: &str) {
+    if let Some(root) = &app.folder {
+        let _ = root.remove_file(&format!("{FOLDER}/{path}"));
+    }
+}
+
+/// What every `.json` of a folder of Ai's says, in their names' order.
+pub(super) fn all(app: &App, dir: &str) -> Vec<String> {
+    crate::prep::files(app, &format!("{FOLDER}/{dir}")).into_iter().map(|(_, text)| text).collect()
+}
+
+/// `carryLearning(from, to)`: a deck copied takes what Ai learned of it, its guide, its reader's guide and its reports, where
+/// the copy has none of its own; what names its deck is written for the copy.
+pub fn carry_learning(app: &App, from: &str, to: &str) {
+    if from == to {
+        return;
+    }
+    for (was, is) in deck_learning::carried(from, to) {
+        let Some(text) = read(app, &was) else { continue };
+        if read(app, &is).is_some() {
+            continue;
+        }
+        let text = if was == session_report::path(from) {
+            let mut reports = session_report::read(Some(&text));
+            for report in &mut reports {
+                report.deck_id = to.to_string();
+            }
+            session_report::write(&reports).unwrap_or(text)
+        } else if was == playbook::path(from) {
+            let renamed = playbook::read(Some(&text), to).map(|book| Playbook { deck_id: to.to_string(), ..book });
+            renamed.and_then(|book| playbook::write(&book).ok()).unwrap_or(text)
+        } else {
+            text
+        };
+        // One that cannot be written is learned again: the copy is a deck all the same.
+        let _ = write(app, &is, &text);
+    }
+}
+
+/// `forgetDeckLearning`, with the goldfish's runs and the Mapper's library (`Effects.forgetDeck`, `Mappers.forgetDeck`):
+/// everything the app keeps of a deck that is deleted, from [`deck_learning`]'s one list.
+pub(crate) fn forget_deck(root: &DataRoot, deck: &str) {
+    let ours = |path: &String| format!("{FOLDER}/{path}");
+    let exams = root.files(&format!("{FOLDER}/{}", author_exam::DIR)).unwrap_or_default();
+    let mut gone: Vec<String> = deck_learning::paths(deck, &exams).iter().map(ours).collect();
+    gone.extend(deck_learning::outside(deck));
+    gone.push(format!("{EFFECTS}/{}", goldfish_result::path(deck)));
+    let mut folders: Vec<String> = deck_learning::folders(deck).iter().map(ours).collect();
+    folders.push(seminar::audio_dir(deck));
+    folders.push(format!("{EFFECTS}/{}", mapper_files::deck(deck)));
+    gone.extend(folders.iter().flat_map(|dir| root.files(dir).unwrap_or_default()));
+    for file in gone {
+        // One that is not there, or cannot be removed, is of a deck nobody can open; the rest still go.
+        let _ = root.remove_file(&file);
+    }
+}
+
+/// The effects' folder.
+const EFFECTS: &str = "effects";

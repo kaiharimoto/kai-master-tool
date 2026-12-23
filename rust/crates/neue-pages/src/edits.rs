@@ -4,6 +4,7 @@
 //! them, so undo puts each back. A refused edit says why in the builder's words and changes nothing.
 
 use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
+use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
 use neue_core::deck::deck_history;
 use neue_core::deck::deck_lens::Lens;
@@ -14,6 +15,9 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_store::decks::StoredDeck;
 
 use crate::builder::{BuilderState, Toast};
+
+/// `HandGoal.UNGROUPED`: the cards in no group, as a hand's ask names them.
+const UNGROUPED: &str = " ungrouped";
 
 /// `UNDO_DEPTH`: the most steps undo keeps.
 pub const UNDO_DEPTH: usize = 50;
@@ -289,6 +293,24 @@ impl BuilderState {
         let snapshot = self.stored_groups();
         self.push_undo(self.deck.clone(), None, Some(snapshot));
         self.groups.groups.fitted = order;
+    }
+
+    /// `updateGroups`: other groups in the place of these, a change that undo takes back. An ask of a hand about a group that is
+    /// gone goes with it. The same groups are nothing at all.
+    pub fn set_groups(&mut self, next: DeckGroups) {
+        // The same cards in the same groups, in whatever order they were put there.
+        let now = &self.groups.groups;
+        let as_was = now.assignments.len() == next.assignments.len()
+            && now.assignments.iter().all(|assigned| next.assignments.contains(assigned));
+        if as_was && (&now.groups, &now.fitted) == (&next.groups, &next.fitted) {
+            return;
+        }
+        let snapshot = self.stored_groups();
+        self.push_undo(self.deck.clone(), None, Some(snapshot));
+        for goal in &mut self.groups.goals {
+            goal.asks.retain(|(id, _)| id == UNGROUPED || next.groups.iter().any(|g| g.id == *id));
+        }
+        self.groups.groups = next;
     }
 
     /// `canDrop`: whether a card carried from `from` (the pool when `None`) may be let go in `to`.
