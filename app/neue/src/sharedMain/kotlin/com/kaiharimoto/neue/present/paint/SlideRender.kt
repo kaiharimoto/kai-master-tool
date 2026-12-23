@@ -64,7 +64,7 @@ class SlideShot internal constructor(internal val layer: GraphicsLayer) {
      * [settleMs] (name masks and late decodes), or once [timeoutMs] has passed. Call it from the
      * composition's own coroutine (a `LaunchedEffect`): it counts frames.
      */
-    suspend fun capture(timeoutMs: Long = 10_000, settleMs: Long = 300): ImageBitmap {
+    suspend fun capture(timeoutMs: Long = 10_000, settleMs: Long = 300, requireReady: Boolean = false): ImageBitmap {
         val start = withFrameMillis { it }
         var readySince = -1L
         // not ambient: a slide drawn to a picture, bounded by timeoutMs
@@ -77,7 +77,10 @@ class SlideShot internal constructor(internal val layer: GraphicsLayer) {
             } else {
                 readySince = -1L
             }
-            if (now - start >= timeoutMs) break
+            if (now - start >= timeoutMs) {
+                check(!requireReady || ready) { "Some slide artwork did not load. Check sync or repair the pictures before exporting." }
+                break
+            }
         }
         // One more frame so what was decoded last is in the layer.
         withFrameMillis { }
@@ -110,7 +113,14 @@ fun SlideRender(
     val index = at.slide
     val slide = show.slides.getOrNull(index) ?: return
     val density = LocalDensity.current
-    val pictures = remember(slide) { picturesOf(slide) }
+    val pictures = remember(slide, show) {
+        val pins = show.presentation.cardMedia
+        buildSet {
+            addAll(picturesOf(slide))
+            slide.elements.forEach { element -> element.cards.mapNotNullTo(this) { pins[it] } }
+            if (slide.deck != null) show.presentation.deck?.distinct?.mapNotNullTo(this) { pins[it] }
+        }
+    }
     val moment = remember(show, at, ms, widthPx, heightPx) { Any() }
     SideEffect {
         shot.wanted = moment

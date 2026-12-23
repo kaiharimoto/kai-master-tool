@@ -16,3 +16,29 @@ in, each a commit of its own, with the fixtures and the tests of each.
 - **Left for later.** Ai itself at the table and its face (R7.8), the playbook's lines as a move order (W.5d), the ladder's
   own runs (R7.8), series (R7.5), and a script whose source changed since it was compiled, which plays nothing (R7.6).
 - **Not run here.** `neue-android` is not compiled on this machine: its `shell.rs` hands in the network, so CI has to.
+
+## R7.3e: replays, records, the review, two devices and the search at the table
+
+*(The record for `docs/rust/R7.md`, in the lead's hands from here.)*
+
+A cloud worker ported what the duel page has beside its table: the library of replays, the kept results, Solve this turn, the
+misplay finder and its lessons, a duel on two devices, and the app's own search in Ai's seat.
+
+- **The lanes**: `table-cue` 163 cases, `search-versions` and `search-words`, each wrong port caught. 19 Kotlin files outside
+  `:core` are pinned in `duel_pins.rs`. `duel_words.rs` holds every sentence of the slice to Kotlin's, but for 37 of our own.
+- **What a seat has not seen is never named**: `duel_eyes.rs` holds the replay's bar, the library, a review's words, a solved
+  line, the guest's table and the search's note to it.
+- **Two devices** are two apps over a real socket (`duel_net.rs`), and one app with the other end of its link in the test's
+  hands (`duel_link.rs`), so each message is read as it is sent.
+- **Pictures**: 27 of the studio's, on the desk, in Dark and on a phone.
+- **Small mistakes**: 2,911 planted in 16 files, 2,777 of which build. 609 got past the tests at the last count, some 70 of
+  them words that `duel_words.rs` now holds. The tests written after it close about 60 more, and it was not counted again.
+  What is left is mostly guarded twice, a style, a default, or the words of a fault nobody sees.
+- **Differences from Kotlin.** Leaving the page stops the search and a review, where Kotlin's go on. Solving is refused for a
+  seat the eyes do not see. A file that does not read is left and said, never written over. A replay open stands before the
+  guest's table. One review a replay, dated by the zone of the device.
+- **Mended after the first reading**: a move the search thought out was made on another table with a log as long. The table
+  is now told by `Duels::turn()`, for the move and for what is not cued again.
+- **Left for later**: a choice of the person's inside a search's move (the Shortcut window), the deck Ai named as the other
+  seat's (`duel_opponent`), its own deck's checked lines at the table (W.5d), Ai itself there (R7.8), series (R7.5), and a
+  script whose source changed since it was compiled (R7.6).
