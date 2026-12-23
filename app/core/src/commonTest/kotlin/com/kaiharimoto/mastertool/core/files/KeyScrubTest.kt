@@ -38,12 +38,43 @@ class KeyScrubTest {
     }
 
     @Test
+    fun aValueIsLeftOutWholeWhateverItHolds() {
+        for (value in listOf("ab&cdefghij", "made up words", "made;up,words", "12345", "7", "b) c] d} <e>", "it's", "tab\there")) {
+            for (text in listOf("""{"password":"$value","n":1}""", """{"secret" : "$value"""", """{\"passcode\":\"$value\",\"n\":1}""", "password=\"$value\" n")) {
+                val said = KeyScrub.scrub(text)
+                assertFalse(value in said, said)
+                assertEquals("n" in text.substringAfterLast(value), "n" in said.substringAfterLast(KeyScrub.PLACE), said)
+            }
+        }
+        assertEquals("""{"password":"${KeyScrub.PLACE}","n":1}""", KeyScrub.scrub("""{"password":"a\"b, c","n":1}"""))
+        for (text in listOf(
+            "password=ab&$made", "passcode: 12345", "https://me:made/$made@page.example/x", "https://me:made@$made@page.example", "https://$made@page.example",
+            "Bearer\t$made", "key=<$made>", "key=[$made]", "token: ($made)",
+        )) assertFalse(made in KeyScrub.scrub(text) || "12345" in KeyScrub.scrub(text) || "made/" in KeyScrub.scrub(text), KeyScrub.scrub(text))
+    }
+
+    @Test
+    fun aVeryLongLineIsGoneOver() {
+        val long = "a\\\\b\\n ".repeat(40_000)
+        for (text in listOf("{\"password\":\"$long", "{\\\"token\\\":\\\"$long", "password=$long", "https://$long", "JSON input: $long", long))
+            assertTrue(KeyScrub.scrub(text).isNotEmpty())
+    }
+
+    @Test
+    fun whatWasLeftOutOnceStaysAsItWasSaid() {
+        for (text in listOf("password=$made x", "key=<$made>", "{\"token\":\"$made\"}", "Bearer $made", "https://me:$made@page.example/a", "https://me@page.example", "sk-$made")) {
+            val once = KeyScrub.scrub(text)
+            assertEquals(once, KeyScrub.scrub(once), text)
+        }
+    }
+
+    @Test
     fun ordinaryLinesAreLeftAsTheyAre() {
         for (line in listOf(
             "started \u00b7 Linux 6.1 \u00b7 memory 200 MB of 4096 MB",
             "failed in the background \u00b7 the art library \u00b7 IOException: no space left \u00b7 at a.b.C.d(C.kt:12)",
             """{"id":"r1","provider":"anthropic","model":"m1","rounds":[{"input":10,"output":1,"tokens":4}],"usage":{"input":1200}}""",
-            "study: step 3 of 9, https://page.example/a/b?x=1", "crew c1: ended, budget spent, 12 of 12 tasks",
+            "study: step 3 of 9, https://page.example/a/b?x=1", "https://page.example/@name/course", "http://localhost:8443/@name/a@b", "token: 4, tokens: 1200", "crew c1: ended, budget spent, 12 of 12 tasks",
         )) assertEquals(line, KeyScrub.scrub(line))
     }
 }
