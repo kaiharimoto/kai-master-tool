@@ -1544,6 +1544,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "kotlinx-typed",
+        file: "crates/neue-core/src/kotlinx.rs",
+        from: "if object.has_null_key() {",
+        to: "if false {",
+        what: "a key that is the word null read as text",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
         file: "crates/neue-core/src/json.rs",
         from: "Some(c) if self.stream && !matches!(c, ']' | ':') => object.loose = true,",
         to: "Some(_) if false => object.loose = true,",

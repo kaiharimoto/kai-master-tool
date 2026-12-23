@@ -151,12 +151,21 @@ pub fn encode<T: Typed>(value: &T, config: &Config) -> Result<String, Failure> {
 ///
 /// # Errors
 ///
-/// The value is not an object.
+/// The value is not an object, or one of its keys is the word `null`, not quoted.
 pub fn object(element: &Element) -> Result<&Object, Failure> {
+    named(any_object(element)?)
+}
+
+fn any_object(element: &Element) -> Result<&Object, Failure> {
     match element {
         Element::Object(object) => Ok(object),
         _ => Err(Failure::new("expected an object")),
     }
+}
+
+/// An object whose reader reads its keys as text, where `null` alone is none.
+fn named(object: &Object) -> Result<&Object, Failure> {
+    if object.has_null_key() { Err(Failure::new("a key that is null")) } else { Ok(object) }
 }
 
 /// A key the class does not have, under `config`.
@@ -846,12 +855,13 @@ pub fn no_fields(rest: &Element, config: &Config) -> Result<(), Failure> {
 ///
 /// No discriminator, or one that is not a value.
 pub fn discriminated(element: &Element, config: &Config) -> Result<(String, Element, Config), Failure> {
-    let source = object(element)?;
+    let source = any_object(element)?;
     let mut rest = Object::default();
     let mut entries = source.entries();
-    let named = |value: &Element| String::read(value, &Config { is_lenient: true, ..*config });
+    let word = |value: &Element| String::read(value, &Config { is_lenient: true, ..*config });
     if let Some((_, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {
-        let kind = named(value)?;
+        named(source)?;
+        let kind = word(value)?;
         for (key, value) in entries {
             rest.push(key, value.clone());
         }
@@ -866,7 +876,7 @@ pub fn discriminated(element: &Element, config: &Config) -> Result<(String, Elem
         }
     }
     let kind = kind.ok_or_else(|| Failure::new("no class discriminator"))?;
-    Ok((named(kind)?, Element::Object(rest), Config { tree: true, ..*config }))
+    Ok((word(kind)?, Element::Object(rest), Config { tree: true, ..*config }))
 }
 
 /// A subclass written with its discriminator first.

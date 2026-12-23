@@ -105,6 +105,8 @@ pub struct Object {
     /// Two of its entries stood without a comma between them, which kotlinx's typed reader lets by in a class and
     /// nowhere else.
     loose: bool,
+    /// One of its keys was the word `null`, not quoted, which kotlinx's tree takes and its typed reader refuses.
+    null_key: bool,
 }
 
 impl PartialEq for Object {
@@ -140,6 +142,12 @@ impl Object {
     #[must_use]
     pub(crate) fn is_loose(&self) -> bool {
         self.loose
+    }
+
+    /// Whether a key was the word `null`, not quoted (see [`parse_stream`]).
+    #[must_use]
+    pub(crate) fn has_null_key(&self) -> bool {
+        self.null_key
     }
 
     /// The keys, in their order.
@@ -386,6 +394,7 @@ impl Reader<'_> {
             self.expect(':', "expected ':' after a key")?;
             let value = self.value()?;
             if self.stream {
+                object.null_key |= !quoted && key == "null";
                 object.entries.push((key, value));
             } else {
                 object.put(key, value);
