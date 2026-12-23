@@ -200,7 +200,7 @@ fn an_answer_comes_over_http_and_the_key_goes_in_its_header_alone() {
 fn a_failure_says_what_it_is_and_never_the_key() {
     let wrong = r#"{"type":"error","error":{"message":"bad made-up\/key\u002b1"}}"#;
     let half = format!("HTTP/1.1 200 OK\r\nContent-Length: 9000\r\n\r\n{}", said(&[START, BLOCK, WORDS]));
-    let odd = r#"{"type":"content_block_start","index":0,"content_block":{"type":"made-up/key+1"}}"#;
+    let odd = r#"{"type":"made-up/key+1"}"#;
     let broke = format!("event: error\ndata: {wrong}\n\n");
     let away = "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:9/\r\nContent-Length: 0\r\n\r\n";
     let (at, asked) = server(vec![
@@ -224,7 +224,7 @@ fn a_failure_says_what_it_is_and_never_the_key() {
     assert_eq!(failure(&at), (broken.to_string(), false, true));
     let early = "The app could not read Anthropic's answer: 'message_stop' event not yet received.";
     assert_eq!(failure(&at), (early.to_string(), false, false));
-    let unknown = "The app could not read Anthropic's answer: Unknown ContentBlock: {type=[your key]}";
+    let unknown = "The app could not read Anthropic's answer: Unknown RawMessageStreamEvent: {type=[your key]}";
     assert_eq!(failure(&at), (unknown.to_string(), false, false));
     assert_eq!(failure(&at), (format!("Anthropic answered 200: 200: {refused}"), false, false), "of no kind we know");
     assert_eq!(failure(&at), ("Anthropic answered 307: 307: Unknown".to_string(), false, false));
@@ -270,11 +270,14 @@ fn an_answer_another_model_took_over_is_read() {
         r#"{"type":"web_search_tool_result","tool_use_id":"st_1","content":[]}"#.to_string(),
         search("st_2"),
         call("tu_1"),
+        call("mcp_1").replace("tool_use", "mcp_tool_result_made_up"),
+        r#"{"type":"web_search_tool_result","tool_use_id":"st_9","content":[]}"#.to_string(),
         mark("m-second"),
         r#"{"type":"redacted_thinking","data":"D"}"#.to_string(),
         mark("m-third"),
         r#"{"type":"thinking","thinking":"So.","signature":"S2"}"#.to_string(),
         r#"{"type":"text","text":"The rest."}"#.to_string(),
+        r#"{"type":"made_up","text":"Of no known name."}"#.to_string(),
         call("tu_2"),
     ];
     let mut events = vec![START.to_string()];
@@ -297,6 +300,13 @@ fn an_answer_another_model_took_over_is_read() {
         assert_eq!(turn.tool_uses().iter().map(|u| u.id.as_str()).collect::<Vec<_>>(), ["tu_2"]);
         let Some(Part::Opaque(kept)) = turn.parts.last() else { panic!("{turn:?}") };
         let Ok(Element::Array(blocks)) = json::parse_strict(&kept.json) else { panic!("{}", kept.json) };
+        // Sent again to a model that is asked for no other, the mark is flagged all the same.
+        let mut next = request.clone();
+        next.model = "made-up".to_string();
+        next.history.push(turn.clone());
+        let sent = anthropic::request(&next, None).expect("a request");
+        assert!(sent.betas.contains(&"server-side-fallback-2026-07-01"), "{:?}", sent.betas);
+        assert!(!json::to_text(&Element::Object(sent.body)).contains("fallbacks"));
         let kinds: Vec<&str> = blocks.iter().map(|b| word(b, "type")).collect();
         let wanted = [
             "text",
@@ -309,7 +319,12 @@ fn an_answer_another_model_took_over_is_read() {
             "tool_use",
         ];
         assert_eq!(kinds, wanted);
-        assert!(!kept.json.contains("st_2") && !kept.json.contains("tu_1") && !kept.json.contains("S1"));
+        assert!(
+            !kept.json.contains("st_2")
+                && !kept.json.contains("st_9")
+                && !kept.json.contains("tu_1")
+                && !kept.json.contains("S1")
+        );
     }
 }
 

@@ -7,8 +7,7 @@
 //!
 //! Two faults of Kotlin's are not followed, each until it is mended there too ([`AnthropicStream::as_kotlin`], which the
 //! lane asks for): an error in the middle of a stream is what it says it is and not an answer of 200 (B631); and an answer
-//! another model took over (a `fallback` block) is read, with no call run and no thought sent back of what stood before the
-//! last takeover (B632).
+//! another model took over (a `fallback` block), or that holds a block of no known name, is read ([`taken_over`], B632).
 //!
 //! Parity lane: `anthropic-stream`.
 
@@ -361,6 +360,10 @@ impl AnthropicStream {
         Ok(out)
     }
 
+    fn named(&self, block: &Element) -> bool {
+        !anthropic_blocks::known(self.which, block).is_empty()
+    }
+
     /// Whether this block marks where another model took over: Kotlin reads the mark on the advisor's wire alone.
     fn takeover(&self, block: &Element) -> bool {
         anthropic_blocks::kind(block) == "fallback" && (self.which == Which::Beta || !self.as_kotlin)
@@ -382,7 +385,8 @@ impl AnthropicStream {
         };
         let mut blocks: Vec<&Element> = self.message.blocks.values().map(|b| &b.value).collect();
         if !self.as_kotlin {
-            blocks = taken_over(&blocks);
+            // One that has no name here cannot be sent back, and the answer is not lost for it.
+            blocks = taken_over(&blocks).into_iter().filter(|b| self.takeover(b) || self.named(b)).collect();
         }
         let mut parts = Vec::new();
         for block in blocks.iter().copied() {
@@ -599,23 +603,25 @@ fn status_of(said: Option<&Element>) -> u16 {
     }
 }
 
-/// What of an answer is the answer when another model took over in the middle of it: the words before the last `fallback`
-/// stay, and the block itself in its place; a call that model did not make is not run, and no thought of the one that
-/// declined is sent back. A search on Anthropic's side stays with what it found, and goes when it found nothing.
+/// What of an answer is the answer when another model took over in the middle of it, by the table of
+/// <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/responses> ("Send the
+/// turn back"): before the last `fallback` the words stay, and every such block in its place, and a search on Anthropic's
+/// side with what it found; a call that model did not make is not run, and no thought of the one that declined is sent back.
 fn taken_over<'a>(blocks: &[&'a Element]) -> Vec<&'a Element> {
-    let kind = |b: &Element| anthropic_blocks::kind(b).to_string();
-    let last = blocks.iter().rposition(|b| kind(b) == "fallback").unwrap_or(0);
-    let answered = |b: &Element| {
-        let id = b.as_object().and_then(|o| o.get("id"));
-        id.is_some() && blocks.iter().any(|r| r.as_object().and_then(|o| o.get("tool_use_id")) == id)
+    let field = |b: &Element, name: &str| b.as_object().and_then(|o| o.get(name)).cloned();
+    let last = blocks.iter().rposition(|b| anthropic_blocks::kind(b) == "fallback").unwrap_or(0);
+    let (before, after) = blocks.split_at(last);
+    let stays = |b: &&&Element| match (anthropic_blocks::kind(b), field(b, "id"), field(b, "tool_use_id")) {
+        ("text" | "fallback", ..) => true,
+        ("server_tool_use", Some(id), _) => before.iter().any(|r| field(r, "tool_use_id").as_ref() == Some(&id)),
+        (_, _, Some(of)) => {
+            let call =
+                |c: &&Element| anthropic_blocks::kind(c) == "server_tool_use" && field(c, "id").as_ref() == Some(&of);
+            before.iter().any(call)
+        }
+        _ => false,
     };
-    let stays = |(at, b): &(usize, &&Element)| match kind(b).as_str() {
-        _ if *at >= last => true,
-        "thinking" | "redacted_thinking" | "tool_use" => false,
-        "server_tool_use" => answered(b),
-        _ => true,
-    };
-    blocks.iter().enumerate().filter(stays).map(|(_, b)| *b).collect()
+    before.iter().filter(stays).chain(after).copied().collect()
 }
 
 fn not_started(index: i64) -> Wrong {

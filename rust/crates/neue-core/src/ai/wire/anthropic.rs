@@ -6,6 +6,7 @@
 //!
 //! Parity lane: `anthropic-request`.
 
+use super::anthropic_blocks;
 use super::anthropic_models::{self, TooLarge};
 use super::{jackson, open_ai_chat};
 use crate::ai::advisor;
@@ -88,7 +89,9 @@ pub fn request(request: &TurnRequest, base: Option<&str>) -> Result<Request, Too
     let fallbacks = anthropic_models::fallbacks(model);
     let mut body = Object::default();
     body.push("max_tokens", Element::literal(anthropic_models::max_tokens(model)?.to_string()));
-    body.push("messages", Element::Array(messages(&request.history, request.advisor.is_some())));
+    let messages = messages(&request.history, request.advisor.is_some());
+    let marked = messages.iter().any(took_over);
+    body.push("messages", Element::Array(messages));
     body.push("model", s(model));
     body.push("cache_control", cached());
     if let Some(effort) = anthropic_models::effort(model, &request.effort)? {
@@ -112,8 +115,11 @@ pub fn request(request: &TurnRequest, base: Option<&str>) -> Result<Request, Too
     if !tools.is_empty() {
         body.push("tools", Element::Array(tools));
     }
-    if fallbacks {
+    // A turn that says where another model took over is accepted with the flag alone, whatever is asked for now.
+    if fallbacks || marked {
         betas.push(anthropic_models::FALLBACK_BETA);
+    }
+    if fallbacks {
         body.push("fallbacks", s("default"));
     }
     body.push("stream", Element::literal("true"));
@@ -154,6 +160,12 @@ fn messages(history: &[ChatTurn], advised: bool) -> Vec<Element> {
     }
     let said = |role| if role == Role::User { "user" } else { "assistant" };
     out.into_iter().map(|(role, blocks)| obj([("content", Element::Array(blocks)), ("role", s(said(role)))])).collect()
+}
+
+/// Whether a message holds the mark of another model's taking over.
+fn took_over(message: &Element) -> bool {
+    let blocks = message.as_object().and_then(|m| m.get("content"));
+    matches!(blocks, Some(Element::Array(blocks)) if blocks.iter().any(|b| anthropic_blocks::kind(b) == "fallback"))
 }
 
 /// The blocks a turn kept of `provider`'s, as they came: the first it holds.
