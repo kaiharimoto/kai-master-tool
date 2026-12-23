@@ -22,10 +22,14 @@
   contrast by eye) found nothing new that matters.
 - **Not looked at**: Present past its first line, which is not ported yet; what backups and the picture dialogs write; Android on
   a device; the Mac and Windows. The random runs and the scripted camera were tests of this session's own and are not kept.
-- **The emulator walk**: run 51451282114 on `79f5a868e` was red in step 8b alone, on the soft keyboard's own key: B322. It has not
-  been run since.
-- **Next**: the duel's Spotlight keeps a line and a caret of its own, so B309's keys do nothing in it (the lead's). It is mended
-  here once the lead's branch has it.
+- **The emulator walk**: run 51457261715 on `9f14c6cea` passed on both devices, B319 and B322 with it. Copy and paste (`5bf9465f7`)
+  came after it, and have not been walked.
+- **B624** is here with critic A's points answered: Rust's from `improve/keep-before-rust` with three more tests, and Kotlin's three
+  commits (`ece2aa7e9`, `9648200ca`, `5d9e491d1`), of which only the last is new; it goes on top of `improve/keep-before`.
+- **Next**: the duel's Spotlight (R7.3d, `pages/duel/spotlight.rs`), once the lead's branch has it; the lead settles its conflicts
+  with this branch, so it is not merged here. It keeps its line as text and a caret of its own (`State::cursor`), and nothing of
+  what is chosen or undone. The mend: `Spot` keeps a `Field` beside the open line, made again when the line is another's words;
+  `Duel::edits` hands that one over while the box is open and tells the box through `spot_wrote`; `spot_typed` and `spot_key` use it.
 - **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.
 - **Checks run at `778846094`**: every test of `neue-kit`, `neue-host` and `neue-pages`; clippy on those and `neue-app`;
   `cargo fmt --check`. Not run: the whole gate, the lanes, clippy for Android (one word changed in `neue-android/src/shell.rs`).

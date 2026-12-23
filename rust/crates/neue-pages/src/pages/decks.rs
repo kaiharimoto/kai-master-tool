@@ -23,7 +23,8 @@ use crate::library::{self, Library};
 use crate::menus::{self, Ask};
 use crate::parts;
 use crate::reader;
-use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Field, Menu, Page, PageId, Room, Row};
+use crate::shell::{App, Bar, Claim, Confirm, Drawn, Field, Menu, Page, PageId, Room, Row};
+use crate::unsaved;
 use crate::versions::Versions;
 
 /// The library's page.
@@ -157,7 +158,7 @@ impl Page for Decks {
         app.with(|library: &mut Library, _| library.finding = name == FIND);
         match name {
             FIND => {}
-            NEW => new_deck(app),
+            NEW => unsaved::new_deck(app),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
             IMPORT => {
                 app.asked.push(Ask::ImportFile);
@@ -226,12 +227,6 @@ fn under(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<String> {
 
 // ---- what is done to a deck ------------------------------------------------------------------------------------------
 
-fn new_deck(app: &mut App) {
-    // Kept or not, what stands on the builder is there to be seen, and the note says which.
-    library::begin_new(app);
-    app.go(PageId::Builder, None);
-}
-
 fn keep_to(app: &mut App, tag: impl FnOnce(&Library) -> Option<String>) {
     app.with(|library: &mut Library, app| {
         let tag = tag(library);
@@ -249,26 +244,14 @@ fn failed(app: &mut App, what: &str, why: &str) {
     app.note(format!("{what}: {why}"));
 }
 
-/// Opening a deck replaces the one on the builder (`openDeck`): with Auto save off, one saved before is saved first, and one
-/// never saved is asked about.
+/// Opening a deck replaces the one on the builder (`openDeck`), which is kept first; the one there already is as it stands,
+/// never read again over changes not saved yet.
 fn open_deck(app: &mut App, id: &str) {
-    let state = &app.builder;
-    if state.deck_id.as_deref() == Some(id) {
-        // As it stands there, never read again over changes not saved yet.
+    if app.builder.deck_id.as_deref() == Some(id) {
         app.go(PageId::Builder, None);
-    } else if !state.dirty || state.prefs.auto_save {
-        if library::keep_before_another(app) {
-            go(app, id);
-        }
-    } else if state.deck_id.is_some() {
-        match library::save_builder(app) {
-            Ok(()) => go(app, id),
-            Err(why) => failed(app, "The deck was not saved", &why),
-        }
-    } else if state.deck.total_cards() == 0 {
-        go(app, id);
     } else {
-        app.open_dialog(Unsaved(id.to_string()));
+        let id = id.to_string();
+        unsaved::replace(app, "Opening another deck", move |app| go(app, &id));
     }
 }
 
@@ -362,39 +345,6 @@ fn row_menu(app: &App, id: &str, at: (f32, f32)) -> Option<Menu> {
         does("delete", "Delete\u{2026}", ask_delete).apart(true),
     ];
     Some(Menu::new("deck", at, rows))
-}
-
-/// Before an unsaved deck gives way to another (`unsavedBeforeOpen`).
-struct Unsaved(String);
-
-impl Dialog for Unsaved {
-    fn title(&self, _: &App) -> String {
-        "Keep the unsaved deck?".into()
-    }
-
-    fn describes(&self, app: &App) -> Option<String> {
-        let name = library::named(&app.builder.name);
-        Some(format!("\u{201c}{name}\u{201d} has never been saved. Opening another deck replaces it on the builder."))
-    }
-
-    fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
-        let save = ActionStyle { primary: true, ..ActionStyle::default() };
-        vec![
-            kit.action("Discard it", ActionStyle::default()).pressing(Press::new("unsaved:discard")),
-            kit.action("Save it", save).pressing(Press::new("unsaved:save")),
-        ]
-    }
-
-    fn chose(&mut self, app: &mut App, name: &str) -> After {
-        if name == "unsaved:save"
-            && let Err(why) = library::save_builder(app)
-        {
-            failed(app, "The deck was not saved", &why);
-            return After::Stays;
-        }
-        go(app, &self.0);
-        After::Closes
-    }
 }
 
 // ---- how it is drawn -------------------------------------------------------------------------------------------------

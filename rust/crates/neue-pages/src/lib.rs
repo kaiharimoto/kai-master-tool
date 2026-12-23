@@ -94,6 +94,7 @@ pub mod slides;
 pub mod start;
 pub mod studio;
 pub mod tournaments;
+pub mod unsaved;
 pub mod updates;
 pub mod versions;
 pub mod viewer;

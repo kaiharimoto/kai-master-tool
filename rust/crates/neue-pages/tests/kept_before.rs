@@ -35,6 +35,17 @@ fn main(window: &Window, id: &str) -> usize {
     window.deck(id).entry.deck.main.len()
 }
 
+/// The library refusing every write, or taking them again.
+fn refuses(window: &Window, on: &str) {
+    let library = window.hands.app.library.as_ref().expect("a library");
+    library.execute_batch(&format!("PRAGMA query_only = {on}")).expect("set");
+}
+
+/// What the app last said.
+fn said(window: &Window) -> String {
+    window.hands.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default()
+}
+
 #[test]
 fn a_deck_opened_from_decks_keeps_what_auto_save_still_owes() {
     let mut window = changed(true);
@@ -125,19 +136,14 @@ fn a_deck_that_could_not_be_kept_stays_on_the_builder_whatever_was_to_take_its_p
         neue_pages::imports::scanned(app, &code);
     };
     let ways: [&dyn Fn(&mut Window); 5] = [&key, &new_on_decks, &row, &dropped, &scanned];
-    for (at, does) in ways.into_iter().enumerate() {
-        let mut window = changed(true);
-        let refuses = |window: &Window, on: &str| {
-            let library = window.hands.app.library.as_ref().expect("a library");
-            library.execute_batch(&format!("PRAGMA query_only = {on}")).expect("set");
-        };
+    for (at, does) in [true, false].into_iter().flat_map(|auto| ways.iter().map(move |way| (auto, way))) {
+        let mut window = changed(at);
         refuses(&window, "on");
         does(&mut window);
         window.settled();
         let builder = &window.hands.app.builder;
         assert_eq!((builder.deck_id.as_deref(), builder.deck.main.len(), builder.dirty), (Some("a"), 3, true), "{at}");
-        let said = window.hands.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
-        assert!(said.starts_with("The deck was not saved: "), "{at}: {said}");
+        assert!(said(&window).starts_with("The deck was not saved: "), "{at}: {}", said(&window));
         // Once it can be written it is, and the other takes its place.
         refuses(&window, "off");
         window.go(PageId::Decks);
@@ -146,4 +152,147 @@ fn a_deck_that_could_not_be_kept_stays_on_the_builder_whatever_was_to_take_its_p
         assert_eq!(main(&window, "a"), 3, "{at}");
         assert!(window.hands.app.builder.deck_id.as_deref() != Some("a"), "{at}");
     }
+}
+
+type Way = (&'static str, fn(&mut Window));
+
+/// Every way another deck comes, but one of a web, which saves whatever it leaves without a question.
+const WAYS: [Way; 5] = [
+    ("the key", |w| {
+        w.hands.dispatch(Input::Key("n", true, false, false));
+    }),
+    ("New deck on Decks", |w| w.click("decks:new")),
+    ("a deck opened", |w| w.click("decks:row:b")),
+    ("a file", |w| w.hands.app.given("Third.ydk", b"#main\n900000009\n")),
+    ("a code", |w| {
+        let app = &mut w.hands.app;
+        let deck = Deck { main: vec![CardId(900_000_009)], ..Deck::default() };
+        neue_pages::imports::scanned(app, &neue_core::ydk::deck_exports::ydke_encode(&deck));
+    }),
+];
+
+/// `B624`: with Auto save off a changed deck went with New deck, and the undo with the next one opened.
+#[test]
+fn a_saved_deck_is_saved_before_any_other_with_auto_save_off_and_on() {
+    for auto in [true, false] {
+        for (way, takes) in WAYS {
+            let mut window = changed(auto);
+            takes(&mut window);
+            window.settled();
+            assert!(
+                !window.hands.app.dialog_open() && window.hands.app.builder.deck_id.as_deref() != Some("a"),
+                "{way}"
+            );
+            assert_eq!(main(&window, "a"), 3, "{way}, Auto save {auto}");
+        }
+    }
+}
+
+/// A deck never saved, with Auto save off, is the person's to keep or let go, whatever is to take its place.
+#[test]
+fn a_deck_never_saved_is_asked_about_before_any_other() {
+    for (way, takes) in WAYS {
+        for answer in [None, Some("unsaved:discard"), Some("unsaved:save")] {
+            let mut window = changed(false);
+            let app = &mut window.hands.app;
+            assert!(library::save_builder(app).is_ok());
+            app.builder.new_deck();
+            app.builder.name = "Never saved".into();
+            let built = cards(&window, 0..5);
+            window.hands.app.builder.set_cards(built, "built");
+            window.settled();
+            takes(&mut window);
+            window.settled();
+            assert!(window.hands.app.dialog_open(), "{way}");
+            assert_eq!(window.hands.app.builder.deck.main.len(), 5, "nothing done yet: {way}");
+            if let Some(answer) = answer {
+                window.click(answer);
+            } else {
+                window.key("escape");
+            }
+            window.settled();
+            let app = &window.hands.app;
+            assert!(!app.dialog_open());
+            assert_eq!(
+                app.builder.name == "Never saved" && app.builder.deck.main.len() == 5,
+                answer.is_none(),
+                "{way}"
+            );
+            let kept = window.kept().iter().filter(|d| d.entry.name == "Never saved").count();
+            assert_eq!(kept, usize::from(answer == Some("unsaved:save")), "{way}, {answer:?}");
+        }
+    }
+}
+
+/// *Save it* pressed while the library refuses: the deck stays, the question with it, and the person is told why.
+#[test]
+fn a_question_answered_by_a_save_that_fails_stays_up() {
+    for (way, takes) in WAYS {
+        let mut window = changed(false);
+        assert!(library::save_builder(&mut window.hands.app).is_ok());
+        window.hands.app.builder.new_deck();
+        window.hands.app.builder.name = "Never saved".into();
+        let built = cards(&window, 0..5);
+        window.hands.app.builder.set_cards(built, "built");
+        window.settled();
+        takes(&mut window);
+        window.settled();
+        refuses(&window, "on");
+        window.click("unsaved:save");
+        window.settled();
+        let builder = &window.hands.app.builder;
+        assert_eq!((builder.name.as_str(), builder.deck.main.len(), builder.dirty), ("Never saved", 5, true), "{way}");
+        assert_eq!(builder.deck_id, None, "a deck that is nowhere has no id: {way}");
+        assert!(window.hands.app.dialog_open(), "{way}");
+        assert!(said(&window).starts_with("The deck was not saved: "), "{way}: {}", said(&window));
+        // Pressed again once the library takes it, it is kept and the other comes.
+        refuses(&window, "off");
+        window.click("unsaved:save");
+        window.settled();
+        assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name != "Never saved", "{way}");
+        let kept = window.kept().into_iter().find(|d| d.entry.name == "Never saved").expect("kept");
+        assert_eq!(kept.entry.deck.main.len(), 5, "{way}");
+    }
+}
+
+/// A step along a web asks nothing, and is not taken while the library refuses the deck it would leave.
+#[test]
+fn a_step_along_a_web_waits_for_the_deck_it_leaves() {
+    for auto in [true, false] {
+        let mut window = changed(auto);
+        refuses(&window, "on");
+        assert!(!library::step_to(&mut window.hands.app, "b"));
+        let builder = &window.hands.app.builder;
+        assert_eq!((builder.deck_id.as_deref(), builder.deck.main.len(), builder.dirty), (Some("a"), 3, true));
+        assert!(said(&window).starts_with("The deck was not saved: ") && !window.hands.app.dialog_open());
+        refuses(&window, "off");
+        assert!(library::step_to(&mut window.hands.app, "b"));
+        assert_eq!((window.hands.app.builder.deck_id.as_deref(), main(&window, "a")), (Some("b"), 3));
+    }
+}
+
+/// An empty deck never saved has nothing to lose, whatever its name.
+#[test]
+fn an_empty_deck_never_saved_is_not_asked_about() {
+    for (way, takes) in WAYS {
+        let mut window = changed(false);
+        assert!(library::save_builder(&mut window.hands.app).is_ok());
+        window.hands.app.builder.new_deck();
+        (window.hands.app.builder.name, window.hands.app.builder.dirty) = ("Never saved".into(), true);
+        window.settled();
+        takes(&mut window);
+        window.settled();
+        assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name != "Never saved", "{way}");
+        assert_eq!(window.kept().len(), 2, "{way}");
+    }
+}
+
+/// A code with no deck in it takes nobody's place, so nothing is asked or saved for it.
+#[test]
+fn a_code_with_no_deck_in_it_asks_nothing() {
+    let mut window = changed(false);
+    neue_pages::imports::scanned(&mut window.hands.app, "https://example.com");
+    window.settled();
+    let builder = &window.hands.app.builder;
+    assert!(!window.hands.app.dialog_open() && builder.dirty && builder.deck_id.as_deref() == Some("a"));
 }

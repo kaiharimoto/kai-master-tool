@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -11,18 +12,31 @@ import androidx.compose.ui.test.runComposeUiTest
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.data.StoredDeck
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ydk.JvmZlib
+import com.kaiharimoto.mastertool.ui.ImportedFile
 import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
+import com.kaiharimoto.neue.builder.KeepUnsaved
 import com.kaiharimoto.neue.pages.DecksPage
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.versions.VersionsDialog
 import java.util.UUID
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -45,8 +59,8 @@ class KeptBeforeAnotherTest {
     private fun cards(vararg ids: Int) = Deck(main = ids.map(::CardId))
 
     /** Two saved decks, [a] on the builder with a change not saved. */
-    private fun changed(auto: Boolean): NeueHolders {
-        val h = TestHolders.make(scope)
+    private fun changed(auto: Boolean, library: CoroutineDispatcher = Dispatchers.IO, opened: (JdbcSqliteDriver) -> Unit = {}): NeueHolders {
+        val h = TestHolders.make(scope, picked = ImportedFile("Third.ydk", CODE), opened = opened, library = library)
         h.neue.update(persist = false) { it.copy(autoSave = auto) }
         runBlocking {
             h.deps.deckRepository.save(a, "First", cards(LANTERN, MARSH), null)
@@ -77,22 +91,285 @@ class KeptBeforeAnotherTest {
     fun aNewDeckAndAnImportKeepItUnderItsOwnNameAndId() {
         val fresh = changed(auto = true)
         fresh.builder.newDeck()
-        until { main(fresh, a) == 1 }
+        until { fresh.builder.deckId == null }
+        assertEquals(1, main(fresh, a))
         assertEquals("First", stored(fresh, a)!!.entry.name)
         val import = changed(auto = true)
         import.builder.adoptDeck(cards(REED, REED), "Imported")
-        until { main(import, a) == 1 }
+        until { import.builder.deckId == null }
+        assertEquals(1, main(import, a))
         assertEquals("First", stored(import, a)!!.entry.name)
         assertEquals("Imported", import.builder.deckName)
         assertNull(import.builder.deckId)
     }
 
+    /** Every way another deck comes, but a deck of a web, which saves whatever it leaves without a question. */
+    private val ways: Map<String, (NeueHolders) -> Unit> = mapOf(
+        "a new deck" to { h -> h.builder.newDeck() },
+        "a deck opened" to { h -> h.builder.load(b) },
+        "a file" to { h -> h.builder.importFromFile() },
+        "a code" to { h -> h.builder.importFrom("Scanned deck", JvmZlib) { CODE } },
+    )
+
+    private fun size(h: NeueHolders) = h.builder.deck.main.size
+
+    /** B624: with Auto save off a changed deck went with New deck, and the undo with the next one opened. */
     @Test
-    fun withAutoSaveOffNothingIsSavedUnasked() {
-        val h = changed(auto = false)
-        h.builder.load(b)
+    fun aSavedDeckIsSavedBeforeAnyOtherWithAutoSaveOffAndOn() {
+        for (auto in listOf(true, false)) for ((way, takes) in ways) {
+            val h = changed(auto)
+            takes(h)
+            until { h.builder.deckId != a }
+            assertEquals(1, main(h, a), "$way, Auto save $auto")
+            assertNull(h.builder.asking, way)
+            h.builder.load(b)
+            until { h.builder.deckId == b || h.builder.asking != null }
+            assertEquals(1, main(h, a), "$way and another, Auto save $auto")
+        }
+    }
+
+    /** A deck never saved, with Auto save off, is the person's to keep or let go, whatever is to take its place. */
+    @Test
+    fun aDeckNeverSavedIsAskedAboutBeforeAnyOther() {
+        for ((way, takes) in ways) for (answer in listOf(null, false, true)) {
+            val h = changed(auto = false)
+            h.builder.newDeck()
+            until { h.builder.deckId == null }
+            h.builder.rename("Never saved")
+            h.builder.setCards(cards(LANTERN, MARSH, REED, REED))
+            takes(h)
+            until { h.builder.asking != null }
+            assertEquals("Never saved" to 4, h.builder.asking!!.name to size(h), way)
+            if (answer == null) h.builder.stay() else h.builder.answer(answer)
+            if (answer != null) until { size(h) != 4 }
+            assertNull(h.builder.asking, way)
+            assertEquals(answer == null, size(h) == 4 && h.builder.deckName == "Never saved", way)
+            val kept = runBlocking { h.deps.deckRepository.all() }.filter { it.entry.name == "Never saved" }
+            assertEquals(if (answer == true) listOf(4) else emptyList(), kept.map { it.entry.deck.main.size }, "$way, $answer")
+        }
+    }
+
+    /** The library's thread, held up at will: what is asked of it meanwhile waits. */
+    private class Library : CoroutineDispatcher() {
+        private val waiting = mutableListOf<Runnable>()
+        private var held = false
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) = synchronized(waiting) {
+            if (held) waiting += block else Dispatchers.IO.dispatch(context, block)
+        }
+
+        fun asked() = synchronized(waiting) { waiting.isNotEmpty() }
+
+        fun hold() = synchronized(waiting) { held = true }
+
+        fun release() = synchronized(waiting) {
+            held = false
+            waiting.forEach { Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext, it) }
+            waiting.clear()
+        }
+    }
+
+    /** [a] saved as it stands, and [id] asked of a library that is busy; what [meanwhile] does is done before it answers. */
+    private fun whileRead(h: NeueHolders, library: Library, id: String, meanwhile: () -> Unit) {
+        runBlocking { assertTrue(h.builder.keepStanding()) }
+        library.hold()
+        h.builder.load(id)
+        until { library.asked() }
+        meanwhile()
+        library.release()
+    }
+
+    @Test
+    fun anEditMadeWhileAnotherDeckIsReadIsKept() {
+        for (auto in listOf(true, false)) {
+            val library = Library()
+            val h = changed(auto, library)
+            whileRead(h, library, b) { h.builder.setCards(cards(LANTERN, MARSH, REED, REED)) }
+            until { h.builder.deckId == b }
+            assertEquals(4 to 1, main(h, a) to size(h), "Auto save $auto")
+            assertFalse(h.builder.dirty)
+
+            // A new name alone is an edit too.
+            h.builder.load(a)
+            until { h.builder.deckId == a }
+            whileRead(h, library, b) { h.builder.rename("Renamed") }
+            until { h.builder.deckId == b }
+            assertEquals("Renamed", stored(h, a)!!.entry.name)
+        }
+    }
+
+    @Test
+    fun anEditMadeWhileAnotherDeckIsReadStaysWhenItCannotBeSaved() {
+        lateinit var driver: JdbcSqliteDriver
+        val library = Library()
+        val h = changed(auto = false, library) { driver = it }
+        whileRead(h, library, b) {
+            h.builder.setCards(cards(LANTERN, MARSH, REED, REED))
+            driver.execute(null, "PRAGMA query_only = ON", 0)
+        }
+        until { h.builder.toast?.message.orEmpty().startsWith("The deck was not saved: ") }
+        assertEquals(Triple(a, 4, true), Triple(h.builder.deckId, size(h), h.builder.canUndo))
+    }
+
+    /** Sync and a restored backup read the open deck again: what is edited meanwhile stands, and its undo with it. */
+    @Test
+    fun theOpenDeckReadAgainIsNotPutOverAnEditMadeMeanwhile() {
+        val library = Library()
+        val h = changed(auto = false, library)
+        whileRead(h, library, a) { h.builder.setCards(cards(LANTERN, MARSH, REED, REED)) }
+        runBlocking { delay(300) }
+        assertEquals(Triple(4, true, true), Triple(size(h), h.builder.dirty, h.builder.canUndo))
+        assertEquals(1, main(h, a), "nor saved unasked")
+    }
+
+    /** A deck never saved, with the question about it up: "Discard it" would let it go. */
+    private fun asked(library: Library = Library()): NeueHolders {
+        val h = changed(auto = false, library)
+        h.builder.newDeck()
+        until { h.builder.deckId == null }
+        h.builder.rename("Never saved")
+        h.builder.setCards(cards(LANTERN, MARSH, REED, REED))
+        h.builder.newDeck()
+        until { h.builder.asking != null }
+        return h
+    }
+
+    @Test
+    fun anOldQuestionLetsNoOtherDeckGo() {
+        val h = asked()
+        // Ai opens another while the question is up.
+        h.openDeck(b)
         until { h.builder.deckId == b }
-        assertEquals(2, main(h, a))
+        assertNull(h.builder.asking)
+        h.builder.setCards(cards(REED, REED))
+        h.builder.answer(save = false)
+        runBlocking { delay(300) }
+        assertEquals(b to 2, h.builder.deckId to size(h))
+    }
+
+    @Test
+    fun aDeckSavedSinceItWasAskedAboutIsNotLetGo() {
+        val h = asked()
+        h.builder.save(quiet = true)
+        until { !h.builder.dirty }
+        val id = h.builder.deckId!!
+        h.builder.setCards(cards(LANTERN))
+        h.builder.answer(save = false)
+        until { h.builder.deckId == null }
+        assertEquals(1, main(h, id))
+    }
+
+    /** A save that ends once another deck is there tells of the deck it wrote, and takes nothing owed to the other. */
+    @Test
+    fun aSaveTellsOfTheDeckItWrote() {
+        val library = Library()
+        val h = asked(library)
+        h.builder.stay()
+        val told = mutableListOf<Pair<String, Int>>()
+        val covers = mutableListOf<String>()
+        h.builder.afterEverySave = { _, name, deck -> told += name to deck.main.size }
+        library.hold()
+        h.builder.save(quiet = true)
+        until { library.asked() }
+        h.builder.newDeck(KeepFirst.NEVER)
+        h.builder.importFrom("Scanned deck", JvmZlib, { id, _ -> covers += id }) { CODE }
+        until { size(h) == 3 }
+        library.release()
+        until { told.isNotEmpty() }
+        assertEquals(listOf("Never saved" to 4), told)
+        assertTrue(h.builder.dirty, "the scanned deck is not saved by it")
+        runBlocking { assertTrue(h.builder.keepStanding()) }
+        assertEquals(listOf(h.builder.deckId), covers.toList<String?>())
+    }
+
+    /** What a scanned code owes the deck once it is saved (its covers) goes to that deck, and to no other. */
+    @Test
+    fun aScannedDeckHearsOfItsOwnFirstSave() {
+        val h = changed(auto = false)
+        val heard = mutableListOf<String>()
+        h.builder.importFrom("Scanned deck", JvmZlib, { id, _ -> heard += id }) { CODE }
+        until { h.builder.deckId == null }
+        assertEquals(emptyList(), heard)
+        h.builder.newDeck()
+        until { h.builder.asking != null }
+        h.builder.answer(save = true)
+        until { size(h) == 0 }
+        assertEquals(listOf(runBlocking { h.deps.deckRepository.all() }.single { it.entry.name == "Scanned deck" }.entry.id), heard)
+    }
+
+    /** A library that refuses the save keeps nothing, so nothing takes the deck's place, and the person is told why. */
+    @Test
+    fun aDeckThatCannotBeSavedStaysOnTheBuilder() {
+        for (auto in listOf(true, false)) for ((way, takes) in ways + ("a deck of a web" to { h: NeueHolders -> h.openDeck(b) })) {
+            lateinit var driver: JdbcSqliteDriver
+            val h = changed(auto) { driver = it }
+            driver.execute(null, "PRAGMA query_only = ON", 0)
+            takes(h)
+            // The builder says one thing at a time, and the pool may have something to say after it: the words are asked for
+            // where nothing else is under way.
+            assertFalse(runBlocking { h.builder.keepStanding() }, way)
+            runBlocking { delay(300) }
+            assertEquals(Triple(a, 1, true), Triple(h.builder.deckId, size(h), h.builder.dirty), "$way, Auto save $auto")
+            driver.execute(null, "PRAGMA query_only = OFF", 0)
+            takes(h)
+            until { h.builder.deckId != a }
+            assertEquals(1, main(h, a), way)
+        }
+    }
+
+    @Test
+    fun aSaveThatFailsSaysSoAndIsNoFirstSave() {
+        lateinit var driver: JdbcSqliteDriver
+        val h = changed(auto = true) { driver = it }
+        h.builder.newDeck()
+        until { h.builder.deckId == null }
+        h.builder.setCards(cards(LANTERN))
+        driver.execute(null, "PRAGMA query_only = ON", 0)
+        val said = runBlocking {
+            assertFalse(h.builder.keepStanding())
+            h.builder.toast?.message.orEmpty()
+        }
+        assertTrue(said.startsWith("The deck was not saved: "), said)
+        assertNull(h.builder.deckId, "a deck that is nowhere has no id")
+    }
+
+    /** Ai's own decks: what stands there is saved first, and where it cannot be Ai is told and nothing is put in its place. */
+    @Test
+    fun aDeckAiMakesSavesTheOneThereFirst() {
+        val tools = mapOf(
+            "new_deck" to buildJsonObject { put("name", "By Ai"); putJsonArray("main") { add("Raigeki") } },
+            "import_deck" to buildJsonObject { put("name", "By Ai"); put("text", CODE) },
+        )
+        for ((name, input) in tools) {
+            lateinit var driver: JdbcSqliteDriver
+            val h = changed(auto = false) { driver = it }
+            val use = { runBlocking { h.ai.host.run(Part.ToolUse("t-" + UUID.randomUUID(), name, input)) } }
+            driver.execute(null, "PRAGMA query_only = ON", 0)
+            assertTrue(use().isError, name)
+            assertEquals(a to 1, h.builder.deckId to size(h), name)
+            driver.execute(null, "PRAGMA query_only = OFF", 0)
+            val said = use()
+            assertFalse(said.isError, said.content)
+            assertEquals(1, main(h, a), name)
+            val made = runBlocking { h.deps.deckRepository.all() }.single { it.entry.name == "By Ai" }.entry
+            assertEquals(made.id to made.deck, h.builder.deckId to h.builder.deck, name)
+            assertTrue(made.id in said.content, said.content)
+        }
+    }
+
+    @Test
+    fun theQuestionIsAnsweredFromItsDialog() = inWindow {
+        val h = changed(auto = false)
+        h.builder.newDeck()
+        waitUntil(timeoutMillis = 10_000) { h.builder.deckId == null }
+        h.builder.rename("Never saved")
+        h.builder.setCards(cards(LANTERN))
+        h.builder.newDeck()
+        setContent { NuTheme(NuLook.LIGHT) { KeepUnsaved(h.builder) } }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("“Never saved” has never been saved. A new deck replaces it on the builder.").fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithText("Save it").onFirst().performClick()
+        waitUntil(timeoutMillis = 10_000) { h.builder.deck.main.isEmpty() }
+        assertTrue(runBlocking { h.deps.deckRepository.all() }.any { it.entry.name == "Never saved" })
     }
 
     @Test
@@ -113,6 +390,7 @@ class KeptBeforeAnotherTest {
             val h = changed(auto)
             for ((at, deck) in listOf(cards(REED, REED), cards(REED)).withIndex()) h.versions.record(b, deck, "Second", 1_000L * (at + 1), h.builder.index::byId)
             h.builder.newDeck()
+            waitUntil(timeoutMillis = 10_000) { h.builder.deckId == null }
             h.builder.rename("Never saved")
             h.builder.setCards(cards(LANTERN, MARSH, REED))
             setContent { NuTheme(NuLook.LIGHT) { VersionsDialog(h, b, "Second") {} } }
@@ -134,6 +412,7 @@ class KeptBeforeAnotherTest {
         const val LANTERN = 900000001
         const val MARSH = 900000002
         const val REED = 900000003
+        const val CODE = "#main\n900000003\n900000003\n900000003\n#extra\n!side\n"
         const val BACK = "Put it back on the builder"
     }
 

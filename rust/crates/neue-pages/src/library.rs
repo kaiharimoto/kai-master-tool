@@ -269,21 +269,8 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
-/// An empty deck begun on the builder, what stood there kept first; where it could not be, it stays.
-pub(crate) fn begin_new(app: &mut App) {
-    if keep_before_another(app) {
-        app.builder.new_deck();
-    }
-}
-
-/// The builder's deck kept before another takes its place, while Auto save is on and still owes it (B162). Whether the
-/// other may take it: not where it could not be kept, which is said, or the changes would be gone with the save (B320).
-#[must_use]
-pub fn keep_before_another(app: &mut App) -> bool {
-    !app.builder.prefs.auto_save || keep_standing(app)
-}
-
-/// The same whatever Auto save says, a deck never saved included.
+/// What stands on the builder saved, whatever Auto save says, a deck never saved included. Whether another may take its place:
+/// not where it could not be saved, which is said, or the changes would be gone with it (B162, B320).
 #[must_use]
 pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
