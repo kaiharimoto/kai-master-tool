@@ -6,6 +6,7 @@
 //! not saved over one the preview cannot read whole ([`prefs::SaveError`]), and a Heavy Swarm campaign's record is
 //! left out until R6 ports how a restored campaign is paused, so a restore never puts back a campaign that could run.
 
+use std::collections::HashMap;
 use std::io::{Cursor, Read as _, Write as _};
 
 use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
@@ -49,26 +50,45 @@ pub enum ReadError {
     NotABackup,
 }
 
-/// `BackupCenter.unzip` and its manifest: a key given twice keeps its first place and its last bytes.
+/// How much larger than its file a backup's contents may be, beside [`SPARE`]. A backup's words pack to about a tenth and its
+/// pictures hardly at all, so a real one never comes near it, however large.
+const GROWS: u64 = 60;
+
+/// What a backup of any size may hold.
+const SPARE: u64 = 256 * 1024 * 1024;
+
+/// `BackupCenter.unzip` and its manifest: a key given twice keeps its first place and its last bytes. Not Kotlin's: a file
+/// whose contents would be out of all proportion to it is refused as they are read, before they fill the memory.
 ///
 /// # Errors
 ///
-/// Not a zip, an entry that does not read, or no manifest that reads.
+/// Not a zip, an entry that does not read, contents out of proportion, or no manifest that reads.
 pub fn read(bytes: &[u8]) -> Result<Backup, ReadError> {
+    read_within(bytes, (bytes.len() as u64).saturating_mul(GROWS).saturating_add(SPARE))
+}
+
+/// [`read`], with `room` for all that is in it together.
+fn read_within(bytes: &[u8], mut room: u64) -> Result<Backup, ReadError> {
     let zip_error = |e: zip::result::ZipError| ReadError::Zip(e.to_string());
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_error)?;
     let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut places: HashMap<String, usize> = HashMap::new();
     for i in 0..archive.len() {
-        let mut file = archive.by_index(i).map_err(zip_error)?;
+        let file = archive.by_index(i).map_err(zip_error)?;
         if file.is_dir() {
             continue;
         }
         let name = file.name().to_string();
         let mut data = Vec::new();
-        file.read_to_end(&mut data).map_err(|e| ReadError::Zip(e.to_string()))?;
-        match entries.iter_mut().find(|(n, _)| *n == name) {
-            Some(entry) => entry.1 = data,
-            None => entries.push((name, data)),
+        file.take(room.saturating_add(1)).read_to_end(&mut data).map_err(|e| ReadError::Zip(e.to_string()))?;
+        room = room
+            .checked_sub(data.len() as u64)
+            .ok_or_else(|| ReadError::Zip("it holds far more than a file of its size should".to_string()))?;
+        if let Some(place) = places.get(&name) {
+            entries[*place].1 = data;
+        } else {
+            places.insert(name.clone(), entries.len());
+            entries.push((name, data));
         }
     }
     let manifest = entries
@@ -564,6 +584,23 @@ mod tests {
         assert!(matches!(read(b"not a zip"), Err(ReadError::Zip(_))));
         assert!(matches!(read(&zipped(&[("decks/d1.json", b"{}")])), Err(ReadError::NotABackup)));
         assert!(matches!(read(&zipped(&[("manifest.json", b"[]")])), Err(ReadError::NotABackup)));
+    }
+
+    #[test]
+    fn a_backup_out_of_all_proportion_is_refused_before_it_fills_the_memory() {
+        let manifest = br#"{"format":1,"app":"Neue Master Tool","version":"1","at":1,"reason":"","device":""}"#;
+        let nothing = vec![0_u8; 1024 * 1024];
+        let bytes = zipped(&[("duel/a.json", &nothing), ("duel/b.json", &nothing), ("manifest.json", manifest)]);
+        let all = 2 * nothing.len() as u64 + manifest.len() as u64;
+        assert_eq!(read_within(&bytes, all).expect("it fits to the byte").entries().count(), 3);
+        for room in [0, 100, nothing.len() as u64, all - 1] {
+            assert!(
+                matches!(read_within(&bytes, room), Err(ReadError::Zip(why)) if why.contains("far more")),
+                "{room}"
+            );
+        }
+        // Ordinary contents, packed as small as they go, have room to spare.
+        assert!(read(&bytes).is_ok());
     }
 
     #[test]
