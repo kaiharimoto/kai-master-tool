@@ -23,6 +23,7 @@ mod ai;
 mod ai_outside;
 mod ai_servers;
 mod ai_tools;
+mod card_sets;
 mod coach;
 mod course;
 mod crash;
@@ -177,6 +178,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
     LaneRunner { name: "card-index", at_least: 84, answer: search::card_index },
     LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
+    LaneRunner { name: "card-sets", at_least: 20, answer: card_sets::card_sets },
+    LaneRunner { name: "file-names", at_least: 69, answer: card_sets::file_names },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
     LaneRunner { name: "command-help", at_least: 98, answer: frame::command_help },

@@ -47,7 +47,7 @@ use crate::log::{
     self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
 };
 use crate::panics::Provoked;
-use crate::reader::Reader;
+use crate::reader::{self, Reader};
 use crate::{crashes, keys, platform, text};
 
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
@@ -138,7 +138,7 @@ struct Shell {
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
     tilting: &'static str,
-    /// TalkBack, while it is on.
+    /// `TalkBack`, while it is on.
     reader: Reader,
     /// The soft keyboard as Java last said it.
     keyboard: i32,
@@ -257,6 +257,8 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // The field, when somebody asks for it.
     neue_pages::field::fetched_by(&mut host.app, Arc::new(neue_net::text));
+    // The printed sets, for the newest one's name on a picture of the deck.
+    neue_pages::shot::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(&mut host.app, Network { open, dial, talk });
@@ -875,7 +877,7 @@ impl Shell {
         }
     }
 
-    /// TalkBack come or gone, and what it asked done.
+    /// `TalkBack` come or gone, and what it asked done.
     fn follow_reader(&mut self) {
         match self.reader.follow(&self.app) {
             Ok(None) => {}
@@ -885,7 +887,7 @@ impl Shell {
             }
             Err(why) => say(LIFE, &format!("the page cannot be read aloud: {why}")),
         }
-        for asked in self.reader.asked() {
+        for asked in reader::asked() {
             let outcome = self.host.asked_by_reader(&asked);
             say(TOUCH, &format!("a screen reader's {:?}: {outcome:?}", asked.action));
         }

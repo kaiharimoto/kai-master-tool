@@ -1,6 +1,8 @@
 package rs.neue.preview;
 
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -90,6 +92,11 @@ public final class NeueActivity extends GameActivity {
     static final int TILT = 9;
     static final int SCREEN = 10;
     static final int BROWSE = 11;
+    static final int PICTURE = 12;
+    static final int PASTE = 13;
+    static final int COPY = 14;
+    static final int BACKUP = 15;
+    static final int GIVE = 16;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -122,6 +129,9 @@ public final class NeueActivity extends GameActivity {
 
     private ActivityResultLauncher<String[]> openDocument;
     private ActivityResultLauncher<String[]> openPicture;
+    private ActivityResultLauncher<String[]> chooseFile;
+    /** What the file being chosen is for: {@link #PICTURE} or {@link #BACKUP}. */
+    private int choosing;
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
     /** What the export the picker answers is to hold. */
@@ -174,6 +184,10 @@ public final class NeueActivity extends GameActivity {
                 uri -> off(() -> document(uri, OPEN_DOCUMENT)));
         openPicture = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
                 uri -> off(() -> picture(uri)));
+        chooseFile = registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+            int what = choosing;
+            off(() -> chosen(uri, what));
+        });
         scanCode = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
             Intent data = result.getData();
             String text = data != null ? data.getStringExtra(ScanActivity.TEXT) : null;
@@ -467,6 +481,20 @@ public final class NeueActivity extends GameActivity {
                     case BROWSE:
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(first)));
                         break;
+                    case PICTURE:
+                    case BACKUP:
+                        choosing = what;
+                        chooseFile.launch(what == PICTURE ? new String[] {"image/jpeg", "image/png", "image/webp"} : new String[] {"*/*"});
+                        break;
+                    case PASTE:
+                        // Read while the window has the keys, which is when Android lets it be.
+                        ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+                        off(() -> pasted(clip));
+                        break;
+                    case COPY:
+                        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Neue Master Tool", first));
+                        Rust.answered(COPY, DONE, "", "");
+                        break;
                     default:
                         Log.w(ASK, "no ask " + what);
                 }
@@ -479,6 +507,92 @@ public final class NeueActivity extends GameActivity {
                 Rust.answered(what, FAILED, "", e.toString());
             }
         });
+    }
+
+    /** A picture for a card or a backup the picker answered, whole ({@code Platform.pick}). */
+    private void chosen(Uri uri, int what) {
+        if (uri == null) {
+            Rust.answered(what, CANCELLED, "", "");
+            return;
+        }
+        String name = displayName(uri);
+        name = name != null ? name : "file";
+        byte[] bytes;
+        try {
+            bytes = bytes(uri);
+        } catch (OutOfMemoryError e) {
+            Rust.answered(what, FAILED, name, "it is larger than this device can hold");
+            return;
+        }
+        if (bytes == null) {
+            Rust.answered(what, FAILED, name, "the file could not be read");
+        } else {
+            Rust.picked(what, name, bytes);
+        }
+    }
+
+    /** The first picture on the clipboard ({@code pictureIn}); none, said so. */
+    private void pasted(ClipData clip) {
+        for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
+            Uri uri = clip.getItemAt(i).getUri();
+            String type = null;
+            try {
+                type = uri != null ? getContentResolver().getType(uri) : null;
+            } catch (RuntimeException e) {
+                Say.line(ASK, "the clipboard's type was not read: " + e);
+            }
+            byte[] bytes = uri == null || type != null && !type.startsWith("image/") ? null : bytes(uri);
+            if (bytes != null) {
+                String name = displayName(uri);
+                Rust.picked(PASTE, name != null ? name : "pasted.png", bytes);
+                return;
+            }
+        }
+        Rust.answered(PASTE, NOT_FOUND, "", "");
+    }
+
+    /**
+     * A file of bytes to the share sheet ({@code deliverFile}), written off this thread into the one folder the provider hands
+     * out; why it could not be, in Kotlin's words. Called on Rust's thread.
+     */
+    public void give(int what, String name, String type, byte[] bytes) {
+        off(() -> {
+            Uri uri;
+            try {
+                File file = new File(shared(), name);
+                try (OutputStream out = new FileOutputStream(file)) {
+                    out.write(bytes);
+                }
+                uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            } catch (Exception e) {
+                Say.line(ASK, "give: " + e);
+                Rust.answered(what, FAILED, name, name + " could not be written");
+                return;
+            }
+            runOnUiThread(() -> {
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType(type);
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.putExtra(Intent.EXTRA_TITLE, name);
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, name));
+                    Rust.answered(what, DONE, name, "");
+                } catch (RuntimeException e) {
+                    Say.line(ASK, "give: " + e);
+                    Rust.answered(what, FAILED, name, "Nothing here can take a " + type + " file");
+                }
+            });
+        });
+    }
+
+    /** The cache's folder that the provider hands out ({@code file_paths.xml}), made when it is not there. */
+    private File shared() throws IOException {
+        File shared = new File(getCacheDir(), "shared");
+        if (!shared.isDirectory() && !shared.mkdirs()) {
+            throw new IOException("cannot make " + shared);
+        }
+        return shared;
     }
 
     /** A deck file the picker answered: its name and its words to Rust ({@code readDeckFile}); none, put away. */
@@ -544,11 +658,7 @@ public final class NeueActivity extends GameActivity {
     /** A file to the share sheet through the app's own provider ({@code MainActivity.shareDeck}). */
     private void shareFile(String name, String content) {
         try {
-            File shared = new File(getCacheDir(), "shared");
-            if (!shared.isDirectory() && !shared.mkdirs()) {
-                throw new IOException("cannot make " + shared);
-            }
-            File file = new File(shared, name);
+            File file = new File(shared(), name);
             PreviewApplication.write(file, content);
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
             Intent send = new Intent(Intent.ACTION_SEND);

@@ -1,6 +1,7 @@
 //! What the builder asks of the platform through the Java layer, and what comes back (R5.2): the system's document
 //! picker for a deck file or a picture of a code, the camera's scanner, a document made to export into, and the share
-//! sheet, each one of `NeueActivity.ask`'s numbers; Java answers through `Rust.answered` and `Rust.codesRead`, kept here
+//! sheet, a picture chosen or pasted, words copied and a backup's file, each one of `NeueActivity.ask`'s numbers (a file
+//! of bytes goes out by `NeueActivity.give`); Java answers through `Rust.answered`, `Rust.codesRead` and `Rust.picked`, kept here
 //! until the app's thread takes them. A camera's scan collects the parts of a split code here too (`Rust.scanOffer`), as
 //! Kotlin's `ScanActivity` does with `DeckQrParts`, so the scanner says "2 of 3" from the same rule.
 
@@ -10,8 +11,10 @@ use android_activity::AndroidApp;
 use neue_core::deck::deck_groups_codec;
 use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_qr::{DeckQrParts, Offer};
+use neue_core::ydk::file_names;
 use neue_core::ydk::ydk_codec;
 use neue_host::Host;
+use neue_host::system::Opens;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
 use neue_pages::webs;
@@ -43,6 +46,16 @@ pub mod what {
     pub const SCREEN: i32 = 10;
     /// A page in the browser.
     pub const BROWSE: i32 = 11;
+    /// A picture for a card, from the system's document picker.
+    pub const PICTURE: i32 = 12;
+    /// The picture on the clipboard.
+    pub const PASTE: i32 = 13;
+    /// Words put on the clipboard.
+    pub const COPY: i32 = 14;
+    /// A backup's file, from the system's document picker.
+    pub const BACKUP: i32 = 15;
+    /// A file of bytes to the share sheet (`deliverFile`), by `NeueActivity.give`.
+    pub const GIVE: i32 = 16;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -66,6 +79,8 @@ enum Answer {
     Ended { ask: i32, outcome: i32, name: String, text: String },
     /// `Rust.codesRead`.
     Codes { ask: i32, texts: Vec<String> },
+    /// `Rust.picked`.
+    Picked { ask: i32, name: String, bytes: Vec<u8> },
 }
 
 static ANSWERS: Mutex<Vec<Answer>> = Mutex::new(Vec::new());
@@ -85,6 +100,11 @@ pub fn answered(ask: i32, outcome: i32, name: String, text: String) {
 /// `Rust.codesRead`.
 pub fn codes_read(ask: i32, texts: Vec<String>) {
     lock(&ANSWERS).push(Answer::Codes { ask, texts });
+}
+
+/// `Rust.picked`: a file the person chose, or the picture on the clipboard.
+pub fn picked(ask: i32, name: String, bytes: Vec<u8>) {
+    lock(&ANSWERS).push(Answer::Picked { ask, name, bytes });
 }
 
 /// `Rust.scanBegin`: a scan with no part read.
@@ -126,6 +146,10 @@ pub struct Asks {
     /// A picture's reading, across the pictures a split deck takes.
     reading: Option<Reading>,
     whose: Whose,
+    /// What is said once the words are on the clipboard.
+    copied: String,
+    /// What is said once a file is on the share sheet: nothing for one whose sheet says it all.
+    given: String,
 }
 
 impl Asks {
@@ -159,28 +183,25 @@ impl Asks {
                 }
                 Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
-                Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &name, &text),
-                // The clipboard is Java's, and nothing there is asked for it yet.
-                Ask::Copy { .. } => {
-                    host.app.missing("Copying a deck");
-                    host.invalidate();
+                Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &file_names::safe(&name), &text),
+                Ask::Copy { text, said } => {
+                    self.copied = said;
+                    ask(app, what::COPY, &text, "");
                 }
-                // A picture's bytes have no way through Java yet: words alone do.
-                Ask::ChoosePicture
-                | Ask::PastePicture
-                | Ask::KeepPicture { .. }
-                | Ask::KeepDocument { .. }
-                | Ask::ChooseBackup => {
-                    host.app.missing(match &asked {
-                        Ask::KeepPicture { .. } => "Sharing the deck's picture",
-                        Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
-                            "Saving a backup elsewhere"
-                        }
-                        Ask::KeepDocument { .. } => "Saving the decklist",
-                        Ask::ChooseBackup => "Choosing a backup's file",
-                        _ => "Choosing a picture",
-                    });
-                    host.invalidate();
+                Ask::ChoosePicture => ask(app, what::PICTURE, "", ""),
+                Ask::PastePicture => ask(app, what::PASTE, "", ""),
+                Ask::ChooseBackup => ask(app, what::BACKUP, "", ""),
+                Ask::KeepPicture { name, png, missing } => {
+                    self.given = if missing == 0 {
+                        "The picture is ready".to_string()
+                    } else {
+                        format!("The picture is ready \u{b7} {missing} without a picture")
+                    };
+                    give(app, &name, "image/png", &png);
+                }
+                Ask::KeepDocument { name, bytes } => {
+                    self.given = String::new();
+                    give(app, &name, kind(&name), &bytes);
                 }
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
@@ -196,6 +217,22 @@ impl Asks {
             self.take(app, host, answer);
         }
         changed
+    }
+
+    /// What is said once `from` ended, where anything is: a picture, a backup, the clipboard or the share sheet.
+    fn ended(&mut self, from: i32, ended: i32, name: &str, text: String) -> Option<String> {
+        let done = ended == outcome::DONE;
+        let said = match from {
+            what::COPY if done => std::mem::take(&mut self.copied),
+            what::COPY => format!("That could not be copied: {text}"),
+            what::GIVE if done => std::mem::take(&mut self.given),
+            // Java says why in the words Kotlin has for it (`deliverFile`).
+            what::GIVE => text,
+            what::PASTE if ended == outcome::NOT_FOUND => "There is no picture on the clipboard.".to_string(),
+            _ if ended == outcome::FAILED => format!("{name} could not be read: {text}"),
+            _ => String::new(),
+        };
+        Some(said).filter(|said| !said.is_empty())
     }
 
     fn take(&mut self, app: &AndroidApp, host: &mut Host, answer: Answer) {
@@ -255,6 +292,22 @@ impl Asks {
                     }
                 }
             }
+            Answer::Picked { ask: from, name, bytes } => {
+                say(ASK, &format!("{}: {name}, {} bytes", source(from), bytes.len()));
+                let what = if from == what::BACKUP { Opens::Backup } else { Opens::Picture };
+                host.answered(neue_host::system::Answer::Opened(what, name, Ok(bytes)));
+            }
+            Answer::Ended {
+                ask: from @ (what::PICTURE | what::PASTE | what::BACKUP | what::COPY | what::GIVE),
+                outcome: ended,
+                name,
+                text,
+            } => {
+                say(ASK, &format!("{}: {ended} {text}", source(from)));
+                if let Some(said) = self.ended(from, ended, &name, text) {
+                    host.app.note(said);
+                }
+            }
             // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
             Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
             Answer::Ended { ask: from, outcome: ended, name, text } => {
@@ -296,6 +349,11 @@ fn source(what: i32) -> &'static str {
         what::TILT => "tilt",
         what::SCREEN => "screen",
         what::BROWSE => "page",
+        what::PICTURE => "a card's picture",
+        what::PASTE => "the clipboard's picture",
+        what::COPY => "copy",
+        what::BACKUP => "backup",
+        what::GIVE => "give",
         _ => "an ask",
     }
 }
@@ -311,6 +369,22 @@ pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) {
     match platform::ask(app, what, first, second) {
         Ok(()) => say(ASK, &format!("{}: asked", source(what))),
         Err(why) => say(ASK, &format!("{}: not asked: {why}", source(what))),
+    }
+}
+
+/// `bytes` handed to the share sheet as a file called `name` (`deliverFile`), said in the log.
+fn give(app: &AndroidApp, name: &str, mime: &str, bytes: &[u8]) {
+    match platform::give(app, what::GIVE, (&file_names::safe(name), mime), bytes) {
+        Ok(()) => say(ASK, &format!("give: {name}, {} bytes", bytes.len())),
+        Err(why) => answered(what::GIVE, outcome::FAILED, name.to_string(), why),
+    }
+}
+
+/// What a document's name says it is, for the apps that may take it.
+fn kind(name: &str) -> &'static str {
+    match name.rsplit_once('.').map_or("", |(_, kind)| kind) {
+        "pdf" => "application/pdf",
+        _ => "application/zip",
     }
 }
 
@@ -334,7 +408,7 @@ pub fn export(app: &AndroidApp, host: &Host) {
 pub fn share(app: &AndroidApp, host: &Host, file: bool) {
     if file {
         let (name, text) = ydkx(host);
-        ask(app, what::SHARE_FILE, &name, &text);
+        ask(app, what::SHARE_FILE, &file_names::safe(&name), &text);
     } else {
         let name =
             if neue_core::kotlin::is_blank(&host.app.builder.name) { "Deck" } else { host.app.builder.name.as_str() };

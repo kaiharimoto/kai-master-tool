@@ -19,9 +19,12 @@
   src/reader.rs` puts it in AccessKit's words, `neue-app` and `neue-android/src/reader.rs` hand it to the system. Read by AT-SPI on
   Linux here; Windows, the Mac and TalkBack are not tried on a machine, and Android's half is type-checked alone (no NDK here).
 - **Added**: the deck's name is typed in the bar (`DeckNameField`), which nobody had.
-- **Next.** `tools/mistakes/run.py` over the slice's files, `tools/rewrite/ulp.sh`, the lead's branch merged, the report. Then
-  R7.2a's leftovers (the newest set's name on the deck's picture; choosing and sharing a picture on Android).
-- **Checks.** clippy, coverage, stale, the parity lanes and `neue-kit`'s law pass; `neue-pages`' whole tests run as this is pushed.
+- **R7.2a's leftovers are in**: *Latest set* on the deck's picture (`shot::Sets`), and on Android a picture chosen, pasted and
+  shared, words copied, a decklist and a backup handed on (`asks.rs`, `NeueActivity.give`).
+- **Android is linted here**: NDK r27d from dl.google.com, `cargo clippy -p neue-android --target aarch64-linux-android`; its Java by
+  `javac` against `games-activity` 4.4.0. Nothing was run on a device.
+- **Next.** `tools/mistakes/run.py` over the slice's files, `tools/rewrite/ulp.sh`, the report.
+- **Checks.** clippy, coverage, stale, the parity lanes and `neue-kit`'s law pass; so do the tests of `neue-pages`, `webs_shots` (Shootout's arithmetic) in a release build alone.
 - **Not mine, and nobody's yet**: editing a group on its row (rename, colour, move, delete, *Edit cards*) and the questions
   over the groups, which the page draws and does not answer. Sets of groups, lists, Filters and Advanced are R7.13's.
 - **Kotlin's faults met.** On the Builder, Enter and Space never press what Tab reached: the shortcut table takes them for the

@@ -23,7 +23,7 @@ use glutin::context::{ContextAttributes, NotCurrentContext};
 use glutin::display::{Display, DisplayApiPreference, GlDisplay};
 use glutin::surface::{Surface, SurfaceAttributesBuilder, WindowSurface};
 use jni::errors::LogErrorAndDefault;
-use jni::objects::{JClass, JFloatArray, JObject, JObjectArray, JString, JValue};
+use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JObjectArray, JString, JValue};
 use jni::{EnvUnowned, JavaVM, jni_sig, jni_str};
 use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
@@ -291,6 +291,23 @@ pub extern "system" fn Java_rs_neue_preview_Rust_codesRead<'local>(
     wake();
 }
 
+/// `Rust.picked(ask, name, bytes)`: a file the person chose, or the picture on the clipboard.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_picked<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    ask: i32,
+    name: JString<'local>,
+    bytes: JByteArray<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        crate::asks::picked(ask, name.try_to_string(env)?, env.convert_byte_array(&bytes)?);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+    wake();
+}
+
 /// `Rust.provoke(what)`: a debug build's walk asks for a crash, an export, a share or a request (`crashes::Provoked`).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_provoke<'local>(
@@ -480,6 +497,25 @@ pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) -> Result<(),
             jni_str!("ask"),
             jni_sig!("(ILjava/lang/String;Ljava/lang/String;)V"),
             &[JValue::Int(what), JValue::Object(&first), JValue::Object(&second)],
+        )?;
+        Ok(())
+    })
+    .map_err(|why: jni::errors::Error| why.to_string())
+}
+
+/// `NeueActivity.give(what, name, type, bytes)`: a file of `bytes` to the share sheet, answered as an ask is.
+pub fn give(app: &AndroidApp, what: i32, (name, mime): (&str, &str), bytes: &[u8]) -> Result<(), String> {
+    let vm = JavaVM::singleton().map_err(|why| format!("no Java VM: {why}"))?;
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // SAFETY: the activity's global reference, as in `ask`.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let (name, mime) = (JString::from_str(env, name)?, JString::from_str(env, mime)?);
+        let bytes = env.byte_array_from_slice(bytes)?;
+        env.call_method(
+            &activity,
+            jni_str!("give"),
+            jni_sig!("(ILjava/lang/String;Ljava/lang/String;[B)V"),
+            &[JValue::Int(what), JValue::Object(&name), JValue::Object(&mime), JValue::Object(&bytes)],
         )?;
         Ok(())
     })

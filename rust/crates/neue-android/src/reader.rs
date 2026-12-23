@@ -1,4 +1,4 @@
-//! TalkBack, and whatever else reads the screen through Android's accessibility: AccessKit's adapter on the activity's view
+//! `TalkBack`, and whatever else reads the screen through Android's accessibility: AccessKit's adapter on the activity's view
 //! while the system says something of the kind is on, and nothing at all while nothing is. What the page says is
 //! [`neue_host::reader`]'s; here is only when it is asked for and what is asked back, which Android says on its own thread.
 
@@ -47,6 +47,11 @@ impl ActionHandler for Kept {
     }
 }
 
+/// What was asked of the page since this was last asked.
+pub fn asked() -> Vec<ActionRequest> {
+    std::mem::take(&mut *ASKED.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
 /// The reader as the app's thread has it.
 #[derive(Default)]
 pub struct Reader {
@@ -66,7 +71,7 @@ impl Reader {
             // What it asked last is nobody's any more.
             self.adapter = None;
             WANTED.store(false, Ordering::SeqCst);
-            drop(self.asked());
+            drop(asked());
         } else if self.adapter.is_none() && !self.failed {
             match platform::reads(app, Wanted, Kept) {
                 Ok(adapter) => self.adapter = Some(adapter),
@@ -78,11 +83,6 @@ impl Reader {
         }
         let listens = on && WANTED.load(Ordering::SeqCst);
         Ok((std::mem::replace(&mut self.listens, listens) != listens).then_some(listens))
-    }
-
-    /// What was asked of the page since this was last asked.
-    pub fn asked(&self) -> Vec<ActionRequest> {
-        std::mem::take(&mut *ASKED.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// The page as it is now.

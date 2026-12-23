@@ -16,6 +16,7 @@ mod ai;
 mod ai_outside;
 mod ai_servers;
 mod ai_tools;
+mod card_sets;
 mod coach;
 mod course;
 mod crash;
@@ -168,6 +169,7 @@ pub const SETS: &[&[Mutant]] = &[
     site::MUTANTS,
     train::MUTANTS,
     zen::MUTANTS,
+    card_sets::MUTANTS,
     material_time::MUTANTS,
 ];
 

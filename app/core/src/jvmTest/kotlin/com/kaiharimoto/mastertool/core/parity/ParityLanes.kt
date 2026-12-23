@@ -125,6 +125,7 @@ internal object ParityLanes {
         { ParityPhone.lanes() },
         { ParityZen.lanes() },
         { ParityMaterialTime.lanes() },
+        { ParityCardSets.lanes() },
         { ParityFrame.lanes() },
         { ParityGuide.lanes() },
         { ParityGuideFacts.lanes() },

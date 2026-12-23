@@ -5,9 +5,13 @@
 //! What it shows is gathered off the builder at once ([`Model::of`]), laid out by arithmetic in dp before anything is drawn
 //! ([`plan`]), so the picture is exactly as tall as what it holds, and drawn off any window ([`draw`]).
 //!
-//! The newest set's name under the counts is not here: it is asked of `YGOPRODeck`.
+//! The newest set's name under the counts is asked of `YGOPRODeck` once a run ([`Sets`]), off the window's thread and for ten
+//! seconds at most: with none the line is left out.
 
 use std::rc::Rc;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::thread;
+use std::time::Duration;
 
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::kotlin;
@@ -18,6 +22,7 @@ use neue_core::layout::group_pieces::{self, PieceLayout};
 use neue_core::layout::group_rows::{self, RowInput};
 use neue_core::model::card::{BanStatus, Card, Format};
 use neue_core::model::deck::DeckSection;
+use neue_core::remote::card_set_release::{self, CardSetRelease};
 use neue_core::stored::generated::NeueTheme;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::{Kit, Role};
@@ -30,6 +35,7 @@ use skia_safe::{
     canvas::SrcRectConstraint, surfaces,
 };
 
+use crate::banlists::Fetch;
 use crate::builder::{Arrangement, CARD_RATIO};
 use crate::decode;
 use crate::faces::{self, Faces};
@@ -38,7 +44,7 @@ use crate::groups::Keying;
 use crate::library;
 use crate::markers::{self, Outlines};
 use crate::menus::Ask;
-use crate::shell::App;
+use crate::shell::{App, Held};
 
 /// The shapes the picture takes (`ShotStyle`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +77,8 @@ pub struct Model {
     pub rules: DeckRules,
     /// The day, `yyyy-mm-dd`.
     pub date: String,
+    /// The newest set out by then, when it is known.
+    pub latest: Option<CardSetRelease>,
     /// The deck's three sections.
     pub sections: Vec<Section>,
     /// Dark's ink and paper, else Light's.
@@ -105,6 +113,7 @@ impl Model {
             format: state.format,
             rules: state.rules(),
             date: library::day(now.saturating_add((app.zone)(now))),
+            latest: None,
             sections: sections.collect(),
             dark: settings.theme == NeueTheme::Ink,
             shine: Shine::of(&settings.foil, &settings.foil_names),
@@ -283,6 +292,12 @@ impl<'a> Writer<'a> {
         let line = format!("{counts}   \u{b7}   {}   \u{b7}   {}", self.model.format.name(), self.model.date);
         self.words(At(pad, self.y, inner, 36.0 * u), line, Face::Text, 26.0 * u, ink);
         self.y += 38.0 * u;
+        if let Some(set) = &self.model.latest {
+            let code = if kotlin::is_blank(&set.code) { String::new() } else { format!(" ({})", set.code) };
+            let line = format!("Latest set: {}{code}", set.name);
+            self.words(At(pad, self.y, inner, 30.0 * u), line, Face::Text, 21.0 * u, self.quiet);
+            self.y += 32.0 * u;
+        }
         self.y += 18.0 * u;
         self.items.push((At(pad, self.y, inner, 2.0 * u), Item::Fill(ink)));
         self.y += 2.0 * u + 26.0 * u;
@@ -525,11 +540,90 @@ pub fn draw(fonts: &Fonts, model: &Model, faces: &Faces) -> Result<(Vec<u8>, usi
     Ok((png.as_bytes().to_vec(), missing))
 }
 
-/// The builder's deck taken as a picture (`DeckShots.export`), and left for the window to keep. A deck of nothing is a
-/// picture of its name, as in Kotlin.
+/// Where the sets are listed (`YgoProDeckApi.fetchCardSets`).
+const SETS: &str = "https://db.ygoprodeck.com/api/v7/cardsets.php";
+/// How long a picture waits for them.
+const WAITS: Duration = Duration::from_secs(10);
+
+/// The printed sets, asked for once a run of the app, and the picture that waits for them (`ShotSets`, `DeckShots.taking`).
+pub struct Sets {
+    fetch: Option<Fetch>,
+    /// How long a picture waits.
+    pub waits: Duration,
+    kept: Option<Vec<CardSetRelease>>,
+    taking: Option<(Model, Receiver<Option<Vec<CardSetRelease>>>)>,
+}
+
+impl Held for Sets {
+    fn make(_app: &App) -> Self {
+        Sets { fetch: None, waits: WAITS, kept: None, taking: None }
+    }
+}
+
+/// From now on the sets are fetched by `fetch`; until then no picture asks for them.
+pub fn fetched_by(app: &mut App, fetch: Fetch) {
+    app.with(|sets: &mut Sets, _| sets.fetch = Some(fetch));
+}
+
+/// The builder's deck taken as a picture (`DeckShots.export`), and left for the window to keep, at once or as soon as the
+/// newest set is known. A deck of nothing is a picture of its name, as in Kotlin.
 pub fn take(app: &mut App) {
     let now = app.held::<library::Library>().map_or_else(library::now, |library| (library.clock)());
     let model = Model::of(app, now);
+    let waker = app.waker.clone();
+    let model = app.with(|sets: &mut Sets, _| {
+        // One at a time.
+        if sets.taking.is_some() {
+            return None;
+        }
+        let Some(fetch) = sets.fetch.clone().filter(|_| sets.kept.is_none()) else { return Some(model) };
+        let ((tell, heard), waits) = (channel(), sets.waits);
+        let started = thread::Builder::new().name("sets".to_string()).spawn(move || {
+            let (got, answer) = channel();
+            let read = move || got.send(fetch(SETS).ok().and_then(|text| card_set_release::decode(&text).ok()));
+            // An answer later than that is nobody's.
+            let asked = thread::Builder::new().name("sets-asked".to_string()).spawn(read);
+            let list = asked.ok().and_then(|_| answer.recv_timeout(waits).ok().flatten());
+            let _ = tell.send(list);
+            waker.wake();
+        });
+        if started.is_err() {
+            return Some(model);
+        }
+        sets.taking = Some((model, heard));
+        None
+    });
+    match model {
+        Some(model) => finish(app, model),
+        None => app.note("Taking the picture"),
+    }
+}
+
+/// The picture that waited drawn, once the sets came or did not in time. Whether it was.
+pub(crate) fn follow(app: &mut App) -> bool {
+    if app.held::<Sets>().is_none_or(|sets| sets.taking.is_none()) {
+        return false;
+    }
+    let model = app.with(|sets: &mut Sets, _| {
+        let (_, heard) = sets.taking.as_ref()?;
+        let list = match heard.try_recv() {
+            Ok(list) => list,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => None,
+        };
+        sets.kept = list;
+        sets.taking.take().map(|(model, _)| model)
+    });
+    let Some(model) = model else { return false };
+    finish(app, model);
+    true
+}
+
+fn finish(app: &mut App, mut model: Model) {
+    let latest = |sets: &mut Sets, _: &mut App| {
+        sets.kept.as_ref().and_then(|kept| card_set_release::latest(kept, &model.date).cloned())
+    };
+    model.latest = app.with(latest);
     let drawn = Fonts::new().and_then(|fonts| draw(&fonts, &model, &app.faces));
     match drawn {
         Ok((png, missing)) => app.asked.push(Ask::KeepPicture { name: model.file_name(), png, missing }),

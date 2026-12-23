@@ -45,6 +45,9 @@ final class Rust {
     /** The codes read out of a picture or by the camera. */
     static native void codesRead(int ask, String[] texts);
 
+    /** A file the person chose, or the picture on the clipboard ({@code NeueActivity.ask}'s numbers). */
+    static native void picked(int ask, String name, byte[] bytes);
+
     /** Whether the launcher can pin a shortcut ({@code isRequestPinShortcutSupported}). */
     static native void pinnable(boolean supported);
 
