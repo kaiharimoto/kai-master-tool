@@ -70,6 +70,8 @@ enum AppEvent {
     Chosen(neue_core::input::desk_shortcuts::DeskAction),
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
+    /// A crash that keeps coming back, to be told.
+    Repeats(neue_host::crash::Repeat),
 }
 
 struct App {
@@ -354,6 +356,13 @@ impl App {
     fn user_event(&mut self, event: AppEvent) {
         let event = match event {
             AppEvent::Woken => return,
+            AppEvent::Repeats(repeat) => {
+                crashes::told(&repeat.id);
+                // In place of the last crash's own note: this one says more.
+                self.host.app.notes.say(neue_host::crash::repeat_note(repeat));
+                self.ask_frame();
+                return;
+            }
             AppEvent::Chosen(action) => {
                 self.dispatch(Input::Chosen(action));
                 return;
@@ -483,6 +492,8 @@ struct Preview {
     source: Option<builder::Source>,
     /// The last run's crash, to be said in a note when no report stood for it.
     crashed: Option<String>,
+    /// The crash that keeps coming back, if one is to be told, until the app stands to tell it.
+    repeats: Option<std::sync::mpsc::Receiver<neue_host::crash::Repeat>>,
     proxy: EventLoopProxy<AppEvent>,
     #[cfg(target_os = "macos")]
     bar: Option<menu::MenuBar>,
@@ -494,7 +505,10 @@ impl Preview {
     fn begin(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(source) = self.source.take() {
             match hosted(source, &self.proxy, self.crashed.take().as_deref()) {
-                Ok(app) => self.app = Some(app),
+                Ok(app) => {
+                    self.app = Some(app);
+                    self.await_repeats();
+                }
                 Err(why) => {
                     eprintln!("{TITLE}: {why}");
                     crashes::event(&why);
@@ -514,6 +528,20 @@ impl Preview {
         if let Some(app) = &mut self.app {
             app.open(event_loop);
         }
+    }
+}
+
+impl Preview {
+    /// Waits for the crash journal on a thread of its own, and hands the window a crash that keeps coming back.
+    fn await_repeats(&mut self) {
+        let Some(repeats) = self.repeats.take() else { return };
+        let proxy = self.proxy.clone();
+        // Where it cannot be started, the next launch tells it.
+        let _ = std::thread::Builder::new().name("a crash that repeats".into()).spawn(move || {
+            if let Ok(repeat) = repeats.recv() {
+                let _ = proxy.send_event(AppEvent::Repeats(repeat));
+            }
+        });
     }
 }
 
@@ -602,6 +630,7 @@ fn main() -> std::process::ExitCode {
     let report = before.closes.map(|trace| Report::new(trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
+        repeats: before.repeats,
         report,
         desk: None,
         app: None,

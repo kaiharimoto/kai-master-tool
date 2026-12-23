@@ -18,7 +18,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint, crash_journal};
+use neue_core::crash::crash_pattern;
 use neue_core::kotlin;
+use neue_core::kotlinx;
 use neue_core::operator::unattended;
 use neue_pages::menus::Ask;
 use neue_pages::shell::Note;
@@ -269,8 +271,56 @@ pub fn note(trace: &str) -> Note {
     let said = format!(
         "Neue closed after an error last time: {headline}. The trace is in last-crash.txt and the crash journal."
     );
-    let trace = trace.to_string();
-    Note::new(said).lasting(20_000).with("Copy trace", move |app| {
+    with_trace(Note::new(said).lasting(20_000), trace.to_string())
+}
+
+/// When each crash that keeps coming back was last told, by its fingerprint: beside the journal, and this device's as it is.
+const TOLD: &str = "crashes/told.json";
+
+/// A crash that keeps coming back, to be said once a day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Repeat {
+    /// Its fingerprint's id.
+    pub id: String,
+    /// What the desk says.
+    pub words: String,
+    /// Its newest trace, or nothing.
+    pub trace: String,
+}
+
+/// The crash to be told now, if one keeps coming back and was not told within a day (`crash_pattern`). Asked once the
+/// journal holds this launch's own entry ([`at_launch`]).
+pub fn repeat(root: &DataRoot) -> Option<Repeat> {
+    let patterns = crash_pattern::patterns(&entries(root), log::began);
+    let due = crash_pattern::due(&patterns, &told(root), now())?;
+    Some(Repeat { id: due.id().to_string(), words: due.words(), trace: due.newest().entry.trace.clone() })
+}
+
+/// When each was told; nothing for a file that is not there or does not read, so that a crash is told again, not never.
+fn told(root: &DataRoot) -> Vec<(String, i64)> {
+    let text = root.read(TOLD).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
+    kotlinx::decode::<kotlinx::Map<String, i64>>(&text, &crash_journal::JSON).map(|map| map.0).unwrap_or_default()
+}
+
+/// Writes down that `id` was told now. One told longer ago than a day is forgotten.
+pub fn tell(root: &DataRoot, id: &str) {
+    let now = now();
+    let mut all = told(root);
+    all.retain(|(of, at)| of != id && (0..crash_pattern::WITHIN).contains(&now.saturating_sub(*at)));
+    all.push((id.to_string(), now));
+    let text = kotlinx::encode(&kotlinx::Map(all), &crash_journal::JSON).unwrap_or_default();
+    let _ = root.write(TOLD, text.as_bytes());
+}
+
+/// The note of a crash that keeps coming back, with its trace to copy when it left one.
+pub fn repeat_note(repeat: Repeat) -> Note {
+    let note = Note::new(repeat.words).lasting(20_000);
+    if kotlin::is_blank(&repeat.trace) { note } else { with_trace(note, repeat.trace) }
+}
+
+/// `note` with "Copy trace" beside it.
+fn with_trace(note: Note, trace: String) -> Note {
+    note.with("Copy trace", move |app| {
         app.asked.push(Ask::Copy { text: trace.clone(), said: String::new() });
     })
 }
@@ -590,5 +640,56 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&kept), "the system\n\nthe trace");
         leave(&root, "the system", "another");
         assert_eq!(previous(&root).as_deref(), Some("the system\n\nanother"), "over the last one");
+    }
+
+    /// An end the app could not catch, `minutes` ago, as the next launch writes it down.
+    fn killed(root: &DataRoot, minutes: i64) {
+        let from = now() - minutes * 60_000;
+        let last = crash_journal::LastRun {
+            session: log::stamp(from),
+            closed: false,
+            lines: vec![format!("{}  started \u{b7} Neue Master Tool 1.2.18", log::stamp(from))],
+        };
+        at_launch(root, Some(&last), "1.2.18", "Linux", &[]);
+    }
+
+    #[test]
+    fn an_app_ended_from_outside_three_times_says_so_once_a_day() {
+        let (_dir, root) = root();
+        killed(&root, 300);
+        killed(&root, 200);
+        assert_eq!(repeat(&root), None, "twice may be chance");
+        killed(&root, 100);
+        let told = repeat(&root).expect("three times, and no crash.txt among them");
+        assert!(
+            told.words.starts_with("Neue has ended without closing 3 times in 3 h 20 m, about every 1 h 40 m"),
+            "{told:?}"
+        );
+        assert_eq!(told.trace, "");
+        assert_eq!(repeat(&root).as_ref(), Some(&told), "asked is not told");
+        tell(&root, &told.id);
+        killed(&root, 50);
+        assert_eq!(repeat(&root), None, "told today");
+        assert_eq!(entries(&root).len(), 4, "what was told is no entry of the journal");
+    }
+
+    #[test]
+    fn a_crash_caught_three_times_brings_its_newest_trace_and_a_told_file_that_does_not_read_is_no_silence() {
+        let (_dir, root) = root();
+        for i in 0..3 {
+            let error = Caught { trace: format!("{}\tat a.library.Somewhere.x(X.kt:{i})\n", boom().trace), ..boom() };
+            let session = log::stamp(now() - (4 - i) * 3_600_000);
+            caught(&root, &error, "1.2.18", "Linux", &session, &[], &CrashScene::default());
+        }
+        let first = repeat(&root).expect("three times");
+        assert!(first.words.starts_with("Neue has crashed the same way 3 times"), "{first:?}");
+        assert!(first.trace.contains("X.kt:"), "{first:?}");
+        assert_eq!(repeat_note(first.clone()).words(), first.words);
+        tell(&root, "another");
+        tell(&root, &first.id);
+        assert_eq!(super::told(&root).len(), 2);
+        assert_eq!(repeat(&root), None);
+        root.write(TOLD, b"{ not json").expect("written");
+        assert_eq!(repeat(&root), Some(first));
     }
 }

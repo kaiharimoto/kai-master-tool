@@ -13,10 +13,12 @@ and nothing reads the journal but Claude, when asked.
   `crashes/told.json`: this device's, like the journal.
 
 **The words**, on the desk at opening, once the journal has this launch's own entry:
-- A crash: "Neue has closed after the same error 17 times in 43 h, about every 2 h 30 m. Claude at your desk can read it:
-  crash c51fbdbd8f."
-- An end the app could not catch, whose one fingerprint covers the PC being switched off too: "Neue has ended without closing 5
-  times in 20 h, about every 4 h. If you did not switch the PC off, something is ending it."
+- A crash: "Neue has crashed the same way 4 times in 9 h, about every 3 h. Claude at your desk can look: crash 1a2b3c4d5e." With
+  "Copy trace" beside it when there is one.
+- An end the app could not catch, whose one fingerprint covers the PC being switched off too: "Neue has ended without closing 17
+  times in 43 h, about every 2 h 30 m. If you did not switch the computer off, something is ending it. Claude at your desk can
+  look: c51fbdbd8f."
+- It takes the place of the last crash's own note, and comes after the crash report's window when that stands first.
 
 **For Claude.** The same function gives `desk_crashes` its pattern in a line and 27's table: for each run its start, how long it
 ran, version, page and what was running. How long it ran is read from the last line of its own log.
@@ -27,7 +29,8 @@ The operator's server and the daily digest are not in Rust yet (R6.8): the lines
 
 **Proof.** Entries made as the 17 were; one launch with two entries; a guard's entries; three ends in 25 hours, which say
 nothing; a second launch the same day, which says nothing; a `told.json` that cannot be read, which tells once more; a clock
-set back.
+set back. In the host: three launches that never closed, with no `crash.txt` among them, are told once. **Not tried:** the note in a window, which
+needs an app that was really ended three times.
 
 **Lanes that move.** None. It stands beside `crash-journal` and `crash-status`.
 
