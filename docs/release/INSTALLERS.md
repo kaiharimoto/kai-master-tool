@@ -27,6 +27,9 @@ their syntax. **Windows and the Macs have not run at all.** Expect a fault or tw
 - **On Windows the preview opened a black console window beside its own.** Fixed. A release build has none now, so the copy
   check's words show only through a pipe: `neue-preview --copy-check <copy> | more`.
 - **The window had no icon** on Windows and Linux. It has the app's now.
+- **The first Rust `.deb` did not say which system it needs.** Built on Ubuntu 24.04 it would have installed on 22.04 and
+  on Debian 12, and never opened. The package now reads what its program needs and says so, and the workflow builds on Ubuntu
+  22.04, the oldest there is.
 - **The Kotlin `.deb` cannot be installed on a Linux without a desktop menu**: its script fails and the package stays half
   set up. The Rust one has no script.
 

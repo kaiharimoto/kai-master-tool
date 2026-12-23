@@ -14,7 +14,12 @@ install -Dm644 "$repository/app/neue/icons/neue-ai.png" "$root/opt/neue-master-t
 install -Dm644 "$repository/LICENSE" "$root/usr/share/doc/neue-master-tool/copyright"
 install -Dm644 "$here/neue-master-tool-NeueMasterTool.desktop" \
   "$root/usr/share/applications/neue-master-tool-NeueMasterTool.desktop"
+# The oldest C library the program starts on, read from the program: without it the package installs on an older system and
+# the app never opens. What it can do without (WEAK) is not asked for.
+libc=$(readelf -VW "$exe" | grep 'Name: GLIBC_2' | grep -v 'Flags: WEAK' | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+libc=${libc#GLIBC_}
+[ -n "$libc" ] || { echo "The C library $exe asks for could not be read." >&2; exit 1; }
 mkdir "$root/DEBIAN"
-sed "s/@VERSION@/$version/" "$here/control" > "$root/DEBIAN/control"
+sed "s/@VERSION@/$version/; s/@LIBC@/$libc/" "$here/control" > "$root/DEBIAN/control"
 echo "Installed-Size: $(du -sk "$root" --exclude=DEBIAN | cut -f1)" >> "$root/DEBIAN/control"
 dpkg-deb --root-owner-group --build "$root" "$out"
