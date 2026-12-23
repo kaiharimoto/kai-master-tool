@@ -37,6 +37,13 @@ fn says(host: &mut Host, words: &str) -> bool {
     host.lay_out().expect("a page").placed.readings().iter().any(|r| r.value.contains(words))
 }
 
+/// The names in the data folder itself.
+fn files(root: &DataRoot) -> Vec<String> {
+    let database = root.file_path(neue_store::FILE).expect("its path");
+    let entries = std::fs::read_dir(database.parent().expect("its folder")).expect("read");
+    entries.map(|entry| entry.expect("read").file_name().into_string().expect("text")).collect()
+}
+
 /// The database held by another connection for writing, until it is let go of.
 fn held(root: &DataRoot) -> neue_store::Database {
     let other = neue_store::open(root).expect("opened");
@@ -244,4 +251,109 @@ fn prep_and_webs_that_could_not_be_written_are_said_once_and_written_later() {
     let library = neue_store::open(&root).expect("opened");
     assert_eq!(prefs::prep(&library).expect("read").value.events.len(), 1);
     assert_eq!(prefs::webs(&library).expect("read").value.webs.len(), 1);
+}
+
+/// `B519`: a damaged library is set aside, and what was backed up can be put back into the new one.
+#[test]
+fn a_damaged_library_is_set_aside_and_a_backup_is_put_back_into_a_new_one() {
+    for (at, what) in [(0, "its first page"), (4096 * 3, "a page within")] {
+        let (_dir, root) = root();
+        let (mut host, _said) = open(&root);
+        let decks = |host: &Host| {
+            neue_store::decks::all(host.app.library.as_ref().expect("a library"))
+                .expect("read")
+                .into_iter()
+                .map(|d| d.entry)
+        };
+        let before: Vec<_> = decks(&host).map(|deck| (deck.name, deck.deck)).collect();
+        assert!(!before.is_empty());
+        neue_pages::backups::at_once(&mut host.app, neue_pages::library::now);
+        neue_pages::backups::export(&mut host.app);
+        let asked = host.take_window_asks();
+        let [neue_pages::menus::Ask::KeepDocument { bytes: backup, .. }] = &asked[..] else { panic!("one backup") };
+        drop(host);
+
+        let path = root.file_path(neue_store::FILE).expect("its path");
+        let mut damaged = std::fs::read(&path).expect("read");
+        let until = if at == 0 { 4096 } else { damaged.len() };
+        damaged[at..until].fill(0xA5);
+        std::fs::write(&path, &damaged).expect("damaged");
+        assert!(neue_store::damaged(&root), "{what}");
+
+        let (mut host, _said) = open(&root);
+        assert!(says(&mut host, "damaged file was kept"), "{what}: the person is told");
+        assert_eq!(decks(&host).count(), 0, "{what}: a library with nothing in it");
+        let kept = files(&root).into_iter().find(|name| name.contains(".damaged-")).expect("kept");
+        assert_eq!(root.read(&kept).expect("read"), damaged, "{what}: as it was, to the byte");
+        neue_pages::backups::at_once(&mut host.app, neue_pages::library::now);
+        neue_pages::backups::restore(&mut host.app, backup.clone());
+        let after: Vec<_> = decks(&host).map(|deck| (deck.name, deck.deck)).collect();
+        assert_eq!(after, before, "{what}: the decks are back");
+        drop(host);
+        // The next start says nothing of it, and another damaged file never takes the first one's name.
+        let (mut host, _said) = open(&root);
+        assert!(!says(&mut host, "damaged file was kept"), "{what}");
+        drop(host);
+        std::fs::write(&path, &damaged).expect("damaged again");
+        drop(open(&root));
+        let aside = files(&root).into_iter().filter(|name| name.contains(".damaged-")).count();
+        assert_eq!(aside, 2, "{what}");
+    }
+}
+
+#[test]
+fn a_library_that_is_busy_or_newer_is_left_where_it_is() {
+    let (_dir, root) = root();
+    let other = held(&root);
+    assert!(!neue_store::damaged(&root), "busy is not damaged");
+    drop(other);
+    let newer = neue_store::open(&root).expect("opened");
+    newer.pragma_update(None, "user_version", 99).expect("a later app's");
+    drop(newer);
+    let (mut host, _said) = open(&root);
+    assert!(host.app.library.is_none() && says(&mut host, "Nothing you do here will be kept"));
+    assert!(!files(&root).iter().any(|name| name.contains(".damaged-")));
+}
+
+/// With Auto save off a save that failed is the person's to ask for again: what stands on the builder later was never asked for.
+#[test]
+fn a_save_by_hand_that_failed_is_not_made_later_unasked() {
+    let (_dir, root) = root();
+    let (mut host, _said) = open(&root);
+    host.app.builder.prefs.auto_save = false;
+    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    let other = held(&root);
+    change(&mut host);
+    host.edited(Outcome { edited: true, save: true, ..Outcome::default() });
+    let shown = host.lay_out().expect("a page").placed.readings();
+    let told: Vec<&str> = shown.iter().map(|r| r.value.as_str()).filter(|words| words.contains("not saved")).collect();
+    assert!(told.iter().any(|words| words.contains("Save it again")), "the person is told what to do: {told:?}");
+    // The note's own end is a time the window looks again at too.
+    host.app.notes = neue_pages::shell::Notes::default();
+    let soon = std::time::Instant::now() + Duration::from_mins(1);
+    assert!(host.tick().is_none_or(|at| at > soon) && host.app.builder.dirty, "nothing is written unasked");
+    drop(other);
+}
+
+/// A restore while a duel is played with another device: the duel and the line to it stay, and the rulings are the restored.
+#[test]
+fn a_restore_during_a_duel_across_the_network_leaves_the_duel_and_its_line() {
+    use neue_pages::pages::duel::{duels::Duels, net::Role};
+    let (_dir, root) = root();
+    let (mut host, _said) = open(&root);
+    neue_pages::backups::at_once(&mut host.app, neue_pages::library::now);
+    host.app.with(|d: &mut Duels, _| d.keep_ruling(None, None, "Agreed in the first round"));
+    neue_pages::backups::export(&mut host.app);
+    let asked = host.take_window_asks();
+    let [neue_pages::menus::Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("one backup") };
+    let first = host.app.held::<Duels>().expect("made").rulings.rulings[0].id.clone();
+    host.app.with(|d: &mut Duels, _| {
+        d.forget_ruling(&first);
+        d.net.role = Some(Role::Host);
+        d.chat = "written and not sent".into();
+    });
+    neue_pages::backups::restore(&mut host.app, bytes.clone());
+    let duels = host.app.held::<Duels>().expect("kept");
+    assert_eq!((duels.net.role, duels.chat.as_str()), (Some(Role::Host), "written and not sent"));
+    assert_eq!(duels.rulings.rulings.len(), 1, "the ruling is back");
 }

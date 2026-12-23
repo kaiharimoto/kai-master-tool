@@ -452,7 +452,7 @@ fn input(
 fn kept(app: &App, path: &str) -> Result<Option<ShootoutLog>, String> {
     let Some(root) = &app.folder else { return Ok(None) };
     // Only a file that is not there is none: one the system will not hand over now is there, and is not written over.
-    if root.file_path(path).is_ok_and(|file| !file.exists()) {
+    if root.file_path(path).is_ok_and(|file| matches!(file.try_exists(), Ok(false))) {
         return Ok(None);
     }
     let log = root

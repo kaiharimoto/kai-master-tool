@@ -797,10 +797,13 @@ impl Host {
             }
             Err(why) => {
                 (self.say)(&format!("the deck was not saved: {why}"));
-                // Said on the window once, and tried again until it is written: the deck is only in memory until then.
-                self.save_at = Some(Instant::now() + TRY_AGAIN);
+                // Said on the window once, and tried again until it is written: the deck is only in memory until then. With Auto
+                // save off nothing is written unasked: what stands on the builder by then may be more than the save asked for.
+                let again = self.app.builder.prefs.auto_save;
+                self.save_at = again.then(|| Instant::now() + TRY_AGAIN);
                 if !std::mem::replace(&mut self.told.0, true) {
-                    self.app.note(format!("The deck was not saved: {why}. It will be tried again."));
+                    let next = if again { "It will be tried again" } else { "Save it again in a moment" };
+                    self.app.note(format!("The deck was not saved: {why}. {next}."));
                     self.invalidate();
                 }
                 return false;

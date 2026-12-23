@@ -420,7 +420,13 @@ pub fn follow(app: &mut App) -> bool {
             Told::Restored(backup, said) => {
                 let settings = put_settings(app, &backup);
                 read_back(app);
-                app.note(settings.err().unwrap_or(said));
+                app.note(match settings {
+                    Ok(left) if left.is_empty() => said,
+                    Ok(left) => {
+                        format!("{said}. Its {} could not be read, so yours stay as they were", left.join(" and "))
+                    }
+                    Err(why) => why,
+                });
             }
         }
     }
@@ -428,12 +434,26 @@ pub fn follow(app: &mut App) -> bool {
 }
 
 /// The settings documents of `backup` put in place through the window's own library: over what the window holds now, written
-/// first, so this device's own parts are the ones in force and nothing changed meanwhile is written over them later.
-fn put_settings(app: &mut App, backup: &Backup) -> Result<(), String> {
+/// first, so this device's own parts are the ones in force and nothing changed meanwhile is written over them later. What of
+/// them did not read, in words.
+fn put_settings(app: &mut App, backup: &Backup) -> Result<Vec<&'static str>, String> {
     settle(app);
-    let Some(library) = &app.library else { return Ok(()) };
-    let put = store::restore_settings(library, backup, &mut Restored::default());
-    put.map_err(|why| failed(format!("{why:?}")))
+    let Some(library) = &app.library else { return Ok(Vec::new()) };
+    let mut done = Restored::default();
+    store::restore_settings(library, backup, &mut done).map_err(|why| failed(format!("{why:?}")))?;
+    let mut left: Vec<&str> = done.left.iter().filter_map(|(entry, _)| in_words(entry)).collect();
+    left.dedup();
+    Ok(left)
+}
+
+/// A settings document of a backup, as a person knows it.
+fn in_words(entry: &str) -> Option<&'static str> {
+    match entry {
+        rules::NEUE_UI | rules::CLASSIC_UI => Some("settings"),
+        rules::WEBS => Some("webs"),
+        rules::PREP => Some("events and games"),
+        _ => None,
+    }
 }
 
 /// Everything a restore may have changed read from where it is kept. What was still owed of the settings is let go: they

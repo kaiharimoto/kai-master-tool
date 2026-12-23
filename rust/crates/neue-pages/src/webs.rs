@@ -81,6 +81,7 @@ impl Default for Editor {
 
 /// The webs, and the saved decks as they were last read.
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // Each is a fact of its own, read alone.
 pub struct Webs {
     library: WebLibrary,
     /// Every saved deck, a web's or not, the last changed first.
