@@ -368,7 +368,7 @@ impl AvatarRig {
         let op = coerce(b.comet, 0.0, 1.0);
         if op >= 0.01 {
             let cr = layout::COMET_ROT * PI / 180.0;
-            let big = if self.glyph { 1.8 } else { 1.0 };
+            let big: f32 = if self.glyph { 1.8 } else { 1.0 };
             for k in 0..9 {
                 let k = of(k);
                 let a = self.comet - k * 0.13;
