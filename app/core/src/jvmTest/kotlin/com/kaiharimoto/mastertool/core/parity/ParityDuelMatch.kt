@@ -153,7 +153,7 @@ internal object ParityDuelMatch {
 
     // ---- match-referee ----------------------------------------------------------------------------------------------
 
-    private fun rulesJson(r: MatchRules): JsonObject = buildJsonObject {
+    fun rulesJson(r: MatchRules): JsonObject = buildJsonObject {
         val d = MatchRules()
         if (r.turnCap != d.turnCap) put("turnCap", r.turnCap)
         if (r.cueMoves != d.cueMoves) put("cueMoves", r.cueMoves)
@@ -190,10 +190,10 @@ internal object ParityDuelMatch {
         MatchMemo(), MatchMemo(passedOn = 1), MatchMemo(passedOn = 3), MatchMemo(turn = 1, turnCues = 40), MatchMemo(turn = 1, turnCues = 39), MatchMemo(turn = 2, turnCues = 41), MatchMemo(tokens = 500_000), MatchMemo(tokens = 499_999, cues = 300), MatchMemo(cues = 299),
         MatchMemo(turn = 1, playCues = 4, stalls = 1, failures = listOf(2, 2)),
     )
-    private val someRules = listOf(MatchRules(), MatchRules(turnCap = 0), MatchRules(stalls = 5, playCues = 1, failures = 1, turnCues = 1), MatchRules(turnCap = 1), MatchRules(turnCap = 2))
+    val someRules = listOf(MatchRules(), MatchRules(turnCap = 0), MatchRules(stalls = 5, playCues = 1, failures = 1, turnCues = 1), MatchRules(turnCap = 1), MatchRules(turnCap = 2))
 
     /** The tables a referee reads, as the logs of duels. */
-    private val refereed: List<Pair<String, DuelGame>> by lazy {
+    val refereed: List<Pair<String, DuelGame>> by lazy {
         fun g(t: ParityTables.Table, vararg a: DuelAction) = ParityDuelAi.game(t, *a)
         fun walkTo(name: String, base: DuelGame, seat: Int, vararg a: DuelAction, at: Map<Int, String> = emptyMap()): Pair<String, DuelGame> {
             val r = if (at.isEmpty()) base.act(a.toList(), seat, by = ParityDuelAi.ai(seat)) else com.kaiharimoto.mastertool.core.duel.net.DuelHost.act(base, seat, a.toList(), at, by = ParityDuelAi.ai(seat))
@@ -222,7 +222,7 @@ internal object ParityDuelMatch {
         h.copy(state = h.state.copy(window = w))
     }
 
-    private fun stateOf(g: DuelGame): JsonObject = buildJsonObject { put("record", ParityDuelAi.recordText(g)); g.state.window?.let { put("window", T.ints(listOf(it.opener, it.responder, it.entry))) } }
+    fun stateOf(g: DuelGame): JsonObject = buildJsonObject { put("record", ParityDuelAi.recordText(g)); g.state.window?.let { put("window", T.ints(listOf(it.opener, it.responder, it.entry))) } }
 
     private fun referee(): ParityLane = ParityLane(
         "match-referee",

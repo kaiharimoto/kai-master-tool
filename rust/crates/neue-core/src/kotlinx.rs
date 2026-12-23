@@ -749,6 +749,91 @@ macro_rules! kotlinx_class {
     };
 }
 
+/// A sealed class's kinds as Kotlin writes them, each a class of its own or an `object`, told apart by the document's
+/// `classDiscriminator`.
+///
+/// ```ignore
+/// kotlinx_sealed! {
+///     pub enum Message { Hello(Hello) = "hello", Bye = "bye" }
+/// }
+/// ```
+#[macro_export]
+macro_rules! kotlinx_sealed {
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $name:ident { $( $(#[$vmeta:meta])* $variant:ident $(($class:ty))? = $serial:literal ),* $(,)? }
+    ) => {
+        $(#[$meta])*
+        $vis enum $name { $( $(#[$vmeta])* $variant $(($class))?, )* }
+
+        impl $crate::kotlinx::Typed for $name {
+            fn read(
+                element: &$crate::json::Element,
+                config: &$crate::kotlinx::Config,
+            ) -> Result<Self, $crate::kotlinx::Failure> {
+                let (kind, rest, config) = &$crate::kotlinx::discriminated(element, config)?;
+                match kind.as_str() {
+                    $( $serial => $crate::kotlinx_sealed!(@read $variant $(($class))?, rest, config), )*
+                    other => Err($crate::kotlinx::Failure::new(format!("{other:?} is no kind of this"))),
+                }
+            }
+
+            fn write(
+                &self,
+                config: &$crate::kotlinx::Config,
+            ) -> Result<$crate::json::Element, $crate::kotlinx::Failure> {
+                $( $crate::kotlinx_sealed!(@write self, $variant $(($class))?, $serial, config); )*
+                Err($crate::kotlinx::Failure::new("no kind"))
+            }
+
+            fn same(&self, other: &Self) -> bool {
+                $( $crate::kotlinx_sealed!(@same self, other, $variant $(($class))?); )*
+                false
+            }
+        }
+    };
+    (@read $variant:ident, $rest:ident, $config:ident) => {
+        $crate::kotlinx::no_fields($rest, $config).map(|()| Self::$variant)
+    };
+    (@read $variant:ident($class:ty), $rest:ident, $config:ident) => {
+        <$class as $crate::kotlinx::Typed>::read($rest, $config).map(Self::$variant)
+    };
+    (@write $self:ident, $variant:ident, $serial:literal, $config:ident) => {
+        if matches!($self, Self::$variant) {
+            let none = $crate::json::Element::Object($crate::json::Object::default());
+            return $crate::kotlinx::with_discriminator($serial, none, $config);
+        }
+    };
+    (@write $self:ident, $variant:ident($class:ty), $serial:literal, $config:ident) => {
+        if let Self::$variant(held) = $self {
+            let written = $crate::kotlinx::Typed::write(held, $config)?;
+            return $crate::kotlinx::with_discriminator($serial, written, $config);
+        }
+    };
+    (@same $self:ident, $other:ident, $variant:ident) => {
+        if matches!(($self, $other), (Self::$variant, Self::$variant)) {
+            return true;
+        }
+    };
+    (@same $self:ident, $other:ident, $variant:ident($class:ty)) => {
+        if let (Self::$variant(a), Self::$variant(b)) = ($self, $other) {
+            return $crate::kotlinx::Typed::same(a, b);
+        }
+    };
+}
+
+/// An `object` read: whatever keys it holds are unknown ones.
+///
+/// # Errors
+///
+/// No object, or a key where unknown ones are refused.
+pub fn no_fields(rest: &Element, config: &Config) -> Result<(), Failure> {
+    for key in object(rest)?.keys() {
+        unknown(key, config)?;
+    }
+    Ok(())
+}
+
 /// A sealed class's subclass read from an object, by its discriminator under `config`: the subclass's name, and the
 /// object it is read from.
 ///

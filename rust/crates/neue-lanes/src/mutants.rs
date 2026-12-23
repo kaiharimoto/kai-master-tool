@@ -22,6 +22,7 @@ mod deck;
 mod duel;
 mod duel_ai;
 mod duel_match;
+mod duel_net;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
@@ -52,6 +53,7 @@ mod learn_rules;
 mod learn_skills;
 mod learn_sleep;
 mod library;
+mod lounge;
 mod mapper;
 mod phone;
 mod pool;
@@ -92,8 +94,10 @@ pub const SETS: &[&[Mutant]] = &[
     duel_ai::MUTANTS,
     coach::MUTANTS,
     duel_match::MUTANTS,
+    duel_net::MUTANTS,
     duel_series::MUTANTS,
     duel_search::MUTANTS,
+    lounge::MUTANTS,
     mapper::MUTANTS,
     ai::MUTANTS,
     ai_tools::MUTANTS,

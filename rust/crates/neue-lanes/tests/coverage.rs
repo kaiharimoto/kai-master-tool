@@ -14,6 +14,29 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R7.3b, a duel's replays, two players and the Lounge.
+    ("duel/net/duel_mirror.rs", "duel_mirror"),
+    ("duel/net/hello_gate.rs", "hello_gate"),
+    ("duel/net/hello_gate.rs", "HelloGate"),
+    ("duel/net/net_replay.rs", "net_replay"),
+    ("duel/net/pair_code.rs", "pair_code"),
+    ("duel/replay/past.rs", "past"),
+    ("duel/replay/replays.rs", "replays"),
+    ("duel/lounge/ai_spend.rs", "AiSpend"),
+    ("duel/lounge/lounge_decks.rs", "lounge_decks"),
+    ("duel/lounge/lounge_gate.rs", "lounge_gate"),
+    ("duel/lounge/lounge_gate.rs", "PasscodeGate"),
+    ("duel/lounge/lounge_gate.rs", "LoungeSessions"),
+    ("duel/lounge/lounge_match.rs", "lounge_match"),
+    ("duel/lounge/lounge_probe.rs", "lounge_probe"),
+    ("duel/lounge/lounge_rules.rs", "lounge_rules"),
+    ("duel/lounge/lounge_talk.rs", "lounge_talk"),
+    ("duel/lounge/lounge_wire.rs", "lounge_wire"),
+    ("duel/lounge/room_ai.rs", "room_ai"),
+    ("duel/lounge/room_table.rs", "RoomTable"),
+    ("duel/lounge/room_table.rs", "room_table"),
+    ("duel/lounge/rooms.rs", "Lounge"),
+    ("duel/lounge/tunnel_token.rs", "tunnel_token"),
     // R6.6b, what Ai reads and may do at a duel.
     ("duel/matches/match_law.rs", "match_law"),
     ("duel/matches/match_referee.rs", "match_referee"),
@@ -55,6 +78,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/ai/combo_recorder.rs", "combo_recorder"),
     ("duel/net/duel_host.rs", "duel_host"),
     ("duel/net/duel_wire.rs", "duel_wire"),
+    ("duel/net/duel_wire.rs", "Intent"),
     ("duel/house_rulings.rs", "HouseRulingBook"),
     ("duel/house_rulings.rs", "house_rulings"),
     ("ai/remote/approval_key_plan.rs", "approval_key_plan"),
@@ -1053,6 +1077,22 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    (
+        "duel/lounge/lounge_match.rs",
+        "BEST_OF",
+        "lounge_rules::apply refuses any other, and lounge_match::start plays one",
+    ),
+    ("duel/lounge/room_table.rs", "PUBLIC", "Viewer::sight gives it, and the lane's own words hold it"),
+    ("duel/lounge/rooms.rs", "FAST", "lounge_rules::apply lets a room think as hard as it says"),
+    ("duel/lounge/rooms.rs", "STRONG", "a room made by lounge_rules::apply starts with it"),
+    ("duel/lounge/rooms.rs", "MAX", "lounge_rules::apply lets a room think as hard as it says"),
+    ("duel/lounge/rooms.rs", "empty", "lounge_rules::apply asks it of a seat, and Room::can_start of both"),
+    ("duel/lounge/rooms.rs", "new", "lounge_rules::apply makes a room with it"),
+    ("duel/net/duel_wire.rs", "JSON", "duel_wire::encode and decode, and the Lounge's, read and write by it"),
+    ("duel/replay/replays.rs", "TURN", "replays::marks names a turn's by it"),
+    ("duel/replay/replays.rs", "PHASE", "replays::marks names a phase's by it"),
+    ("duel/replay/replays.rs", "NOTE", "replays::marks names a note's by it"),
+    ("kotlinx.rs", "no_fields", "a message with nothing in it is written by it: Bye, Stand, Decks, End"),
     (
         "world/world_stats.rs",
         "wilson_of",
