@@ -22,11 +22,14 @@ boxes.
    it, and closes the one open before. It is NEUE-UI §6.5's second way, for six options or more: the chosen alone, the rest one
    press away.
 2. **What a card is stands open over them**, five words: Monster, Spell, Trap, Main deck, Extra deck.
-3. **What is printed at a card's head comes first**: Monster card, Attribute, Type, Level or rank, ATK. Then its effect and archetype, then
+3. **What is printed at a card's head comes first**: Kind of monster, Attribute, Level or rank, Type, ATK. Then its effect and archetype, then
    what is not on the card. The order of the results is last, since it narrows nothing.
 4. **Eight asked of seldom are behind `More filters`**: Link rating, DEF, Spell or trap, Banlist, Ability, Pendulum scale, Link arrows, and
    Genesys points while nobody counts them. One in use is always shown, and so is Spell or trap once only those are asked for.
-5. **"Monster type" is called "Monster card"**, so that "Type" is one thing.
+5. **"Monster type" is called "Kind of monster"**, so that "Type" is one thing.
+6. **A facet that asks anything keeps its line**, whether it can apply or not. A level asked of Spells finds no card, and its line says why.
+7. **A line pressed stays under what pressed it** when the one open above it folds, as far as anything is scrolled.
+8. **A level asked says that ranks count too**, and that `Main deck` leaves them out, until something does.
 
 Level and type are then **five presses with nothing scrolled**. One facet costs a press more than it did for someone who knew where it was;
 what is on is read at a glance. With none open the index is 328 px tall where the box was 380, so half a row of cards more is in sight.
@@ -40,13 +43,27 @@ what is on is read at a glance. With none open the index is 328 px tall where th
 ## How it is proved
 
 - Every facet asked of often, and all that any one of them offers over a pool with as many types as the game's, ends within the box:
-  measured, the lowest at 350 of 364 px.
+  measured, the lowest at 374 of 376 px. The box is 392 px at most for that, where Kotlin's is 380.
 - Five presses find a type at a level with no wheel turned; the line says what is asked; a line changes only when its own facet does.
 - Eight mistakes planted, all caught.
 - `neue-pages` but for the duel, Shootout, the webs' pictures, the companion and the reader: 575 pass and 3 fail. One is the studio's two
   pictures of the filters. The other two fail on `rust-work/r713` without this: the builder asks for a frame at rest, and a count of rows in
   Settings.
-- **To come:** a critic, and the stranger's own question again.
+
+## What its critic and a stranger found
+
+| | Found | Now |
+| --- | --- | --- |
+| Critic | A level, then Spell: no card, `Filters 2`, and no line for the level | 6 above |
+| Critic | On a phone, a line pressed far down went out of sight as the one above it folded | 7 above |
+| Critic | "Monster card" beside "Monster" | "Kind of monster" |
+| Stranger, on a desk: both limits on in 6 clicks, for ten actions before | Type's open list pushed Level out of sight | Level comes before Type |
+| Stranger | Level or rank 4 let a Rank 4 monster in, and nothing said so | 8 above |
+| Stranger | "Fewer filters" could mean fewer limits | "Show fewer" |
+| Stranger | The caption "Fold" lay over the figures | An open line has no caption |
+
+Left: nothing says that the list goes on under the box; "Legal and new" is an odd pair, though "Legal" was found by it at once; and it does
+not say which list or day it goes by, which the rules' own place does.
 
 ## What it does not do
 

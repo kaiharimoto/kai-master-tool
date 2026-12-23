@@ -1287,8 +1287,8 @@ fn pool(
     Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize).with(Modifier::Padding(gutter, 0, 0, 0))
 }
 
-/// The most of the pool's height its filters take (`FILTERS_MOST`), and the most of a phone's (`PHONE_FILTER_SHARE`).
-const FILTERS_MOST: f32 = 380.0;
+/// The most of the pool's height its filters take (`FILTERS_MOST`: 380, and here what the longest list opened needs), and the most of a phone's (`PHONE_FILTER_SHARE`).
+const FILTERS_MOST: f32 = 392.0;
 const PHONE_FILTER_SHARE: f32 = 0.45;
 /// How far down the boxes that scroll on the builder's page are, in whole pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

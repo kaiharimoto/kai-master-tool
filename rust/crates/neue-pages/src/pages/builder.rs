@@ -13,6 +13,7 @@ use crate::builder::{
 };
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
+use crate::filters;
 use crate::inspector::{self, INSPECT};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
@@ -108,6 +109,7 @@ impl Page for Builder {
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         if let Some(part) = name.strip_prefix(FILTER) {
+            stay(app, drawn, part);
             let state = &mut app.builder;
             state.search_focused = false;
             if let Some(next) = state.filling.chose(&state.filter, &state.today, part) {
@@ -585,4 +587,17 @@ fn phone_bar(kit: &Kit, app: &App, room: f32) -> Node {
         items.push(Node::row(0, Bias::CENTER, Vec::from(undo_redo(kit, app))));
     }
     Node::row(kit.px(grid.phone_gutter as f32), Bias::CENTER, items)
+}
+
+/// The filters scrolled so that a line pressed stays under what pressed it, when what was open above it folds: as far as
+/// there is anything scrolled.
+fn stay(app: &mut App, drawn: &Drawn<'_>, part: &str) {
+    let Some((open, goes)) = app.builder.filling.folds(&app.builder.filter, part) else { return };
+    let at = |part: &str| drawn.placed.whole(&format!("{FILTER}{part}"));
+    let (Some(open), Some(offered), Some(pressed)) = (at(&open), at(filters::UNDER), at(part)) else { return };
+    if open[1] < pressed[1] {
+        let from = if goes { open[1] } else { offered[1] };
+        let by = drawn.placed.scroll(FILTERS_SCROLL).map_or(0, |(by, _)| by);
+        app.scrolls.insert(FILTERS_SCROLL.to_string(), (by as f32 - (offered[3] - from)).max(0.0));
+    }
 }

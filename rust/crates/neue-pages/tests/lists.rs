@@ -10,6 +10,7 @@ use neue_core::search::card_filter::CardFilter;
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::Input;
 use neue_pages::lists;
+use neue_pages::phone::PoolStop;
 use neue_pages::shell::PageId;
 
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
@@ -569,4 +570,82 @@ fn a_card_says_its_own_figures_and_removing_every_copy_offers_it_back() {
     assert!(w.says(&said) && w.says("Undo"), "{:?}", w.said());
     w.hands.dispatch(Input::Key("z", true, false, false));
     assert_eq!(w.hands.app.builder.deck, deck);
+}
+
+/// The critic's: a level, then Spell. No card is left, and what says why has to stay in sight.
+#[test]
+fn a_facet_that_asks_keeps_its_line_where_it_cannot_apply() {
+    let mut w = over(DESK);
+    for press in ["pool:filters", "pool:filter:row:Level or rank", "pool:filter:level:4", "pool:filter:card:1"] {
+        w.click(press);
+    }
+    assert!(pool(&w).is_empty() && w.says("Filters 2") && w.says("4\u{2026}"), "{:?}", w.said());
+    // Asked off there, it goes with the others of a monster's.
+    w.click("pool:filter:level:4");
+    assert!(!pool(&w).is_empty() && !w.has("pool:filter:row:Level or rank") && !w.has("pool:filter:row:ATK"));
+}
+
+/// A level finds ranks too, and the line says what leaves them out, until something has.
+#[test]
+fn a_level_says_that_ranks_count_until_they_do_not() {
+    let mut w = over(DESK);
+    let says =
+        |w: &Window| w.said().iter().any(|words| words == "Ranks too. \u{201c}Main deck\u{201d} leaves them out.");
+    w.click("pool:filters");
+    w.click("pool:filter:row:Level or rank");
+    assert!(!says(&w));
+    w.click("pool:filter:level:4");
+    assert!(says(&w));
+    w.click("pool:filter:main");
+    assert!(!says(&w));
+}
+
+/// The critic's: with More on and Effect open, Order pressed was gone from the box as Effect folded over it.
+#[test]
+fn a_line_pressed_stays_where_it_was_pressed_when_the_one_open_above_it_folds() {
+    const BOX: &str = "scroll:pool-filters";
+    let tall = (Form::Phone { tall: true }, (1080, 2400), 2.625);
+    let line = |name: &str| format!("pool:filter:row:{name}");
+    let top = |w: &Window, name: &str| w.hands.page.whole(&line(name)).expect("the line")[1];
+    // What is open, and the line pressed under it. Of the second, More is folded again, so its own line goes as well.
+    for (device, open, pressed, fewer) in [
+        (tall, "Effect", "Order", false),
+        (DESK, "Effect", "Order", false),
+        (tall, "Link rating", "Order", true),
+        (DESK, "Type", "Banlist", false),
+    ] {
+        let mut w = over(device);
+        if device == tall {
+            w.hands.app.builder.prefs.dock = PoolStop::Full;
+            w.settled();
+        }
+        let more = |w: &mut Window| {
+            w.hands.app.scrolls.insert(BOX.into(), 1.0e6);
+            w.hands.lay_out();
+            w.click("pool:filter:more");
+        };
+        w.click("pool:filters");
+        more(&mut w);
+        w.hands.app.scrolls.insert(BOX.into(), 0.0);
+        let to = |w: &mut Window, name: &str| {
+            w.hands.lay_out();
+            let within = w.hands.rect(BOX);
+            let by = (top(w, name) - f32::midpoint(within[1], within[3])).max(0.0);
+            *w.hands.app.scrolls.get_mut(BOX).expect("kept") += by;
+            w.hands.lay_out();
+        };
+        to(&mut w, open);
+        w.click(&line(open));
+        if fewer {
+            more(&mut w);
+            w.hands.app.scrolls.insert(BOX.into(), 0.0);
+        }
+        to(&mut w, pressed);
+        let scrolled = w.hands.page.scroll(BOX).expect("scrolled").0;
+        let before = top(&w, pressed);
+        w.click(&line(pressed));
+        let moved = before - top(&w, pressed);
+        assert!(scrolled > 0 && moved.abs() < 1.5, "{device:?} {open}, {pressed}: {moved} of {scrolled}");
+        assert!(w.has(&line(pressed)));
+    }
 }

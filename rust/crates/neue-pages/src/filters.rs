@@ -129,8 +129,8 @@ impl Facet {
     const INDEX: [Facet; 17] = [
         Facet::Frame,
         Facet::Attribute,
-        Facet::Race,
         Facet::Level,
+        Facet::Race,
         Facet::Link,
         Facet::Atk,
         Facet::Def,
@@ -201,7 +201,7 @@ impl Facet {
     /// other (`docs/usability/first-deck.md`).
     fn name(self) -> &'static str {
         match self {
-            Facet::Frame => "Monster card",
+            Facet::Frame => "Kind of monster",
             Facet::Rules => "Legal and new",
             Facet::Property => "Spell or trap",
             Facet::Arrows => "Link arrows",
@@ -210,6 +210,12 @@ impl Facet {
         }
     }
 }
+
+/// What a level says while it finds ranks as well.
+const RANKS: &str = "Ranks too. \u{201c}Main deck\u{201d} leaves them out.";
+
+/// What the index's open facet offers, after the prefix: its box, to know how tall it is.
+pub(crate) const UNDER: &str = "under";
 
 /// The panel as it is drawn: for whom, and what it reads.
 pub(crate) struct Panel<'a> {
@@ -256,6 +262,20 @@ impl Filling {
             *kept = Some((at, races));
         }
         kept.as_ref().map(|(_, races)| races.clone()).unwrap_or_default()
+    }
+
+    /// Whether a facet has a line in the index before More is asked for.
+    fn at_once(facet: Facet, filter: &CardFilter<'_>) -> bool {
+        let of = &filter.categories;
+        facet.often() || (facet == Facet::Property && !of.is_empty() && !of.contains(&CardCategory::Monster))
+    }
+
+    /// The line `name` pressed folds the one open, when there is another: what that one is called after the prefix, and
+    /// whether it goes with what it offered, being seldom asked and asking nothing.
+    pub(crate) fn folds(&self, filter: &CardFilter<'_>, name: &str) -> Option<(String, bool)> {
+        let open = self.open.filter(|open| name.starts_with("row:") && name.get(4..) != Some(open.name()))?;
+        let goes = !(self.more || Self::at_once(open, filter) || asks(filter, open, "").is_some());
+        Some((format!("row:{}", open.name()), goes))
     }
 
     fn says(&self, name: &str) -> &str {
@@ -606,11 +626,13 @@ impl Panel<'_> {
     /// at a time. What a card is stands open, being five words. The facets asked of least are behind More, unless one is in
     /// use. Kotlin's pool has every facet open, in a box that shows four of them (`docs/improve/filters.md`).
     pub(crate) fn index(&self) -> Node {
+        // One that asks anything keeps its line whether it applies or not: a level asked of Spells finds nothing, and the
+        // line is what says why.
         let shown = |facet: &Facet| {
-            let first = facet.often() || (*facet == Facet::Property && !self.applies(Facet::Frame));
-            first || self.filling.more || self.asks(*facet).is_some() || self.filling.open == Some(*facet)
+            let at_once = Filling::at_once(*facet, self.filter) || self.filling.more;
+            let applies = self.applies(*facet) && (at_once || self.filling.open == Some(*facet));
+            applies || self.asks(*facet).is_some()
         };
-        let applies = |facet: &Facet| self.applies(*facet);
         let kit = self.kit;
         let under = |facet: Facet, above: f32, below: f32| {
             let node = self.offers(facet).with(Modifier::Padding(0, kit.px(above), 0, kit.px(below)));
@@ -619,15 +641,20 @@ impl Panel<'_> {
             if facet.of_words() { node.outside(vec![kit.flush_start()]) } else { node }
         };
         let mut lines = vec![under(Facet::Card, 0.0, 4.0)];
-        for facet in Facet::INDEX.into_iter().filter(applies).filter(shown) {
+        for facet in Facet::INDEX.into_iter().filter(shown) {
             let open = self.filling.open == Some(facet);
             lines.push(self.line(facet, open));
             if open {
-                lines.push(under(facet, 2.0, 8.0));
+                let mut offered = vec![under(facet, 2.0, 8.0)];
+                if self.ranks_too(facet) {
+                    offered.push(kit.label(RANKS, true).with(Modifier::Padding(0, 0, 0, kit.px(8.0))));
+                }
+                let offered = Node::column(0, Bias::START, offered).with(Modifier::FillMaxWidth);
+                lines.push(offered.outside(vec![Modifier::Named(format!("{}{UNDER}", self.prefix))]));
             }
         }
         let press = Press::new(format!("{}more", self.prefix));
-        let more = if self.filling.more { "Fewer filters" } else { "More filters" };
+        let more = if self.filling.more { "Show fewer" } else { "More filters" };
         let mut foot = vec![self.kit.action(more, ActionStyle::default()).pressing(press)];
         foot.extend(self.clears());
         lines.push(Node::row(self.kit.px(8.0), Bias::CENTER, foot).outside(vec![self.kit.flush_start()]));
@@ -650,16 +677,29 @@ impl Panel<'_> {
             format!("{}row:{}", self.prefix, facet.name()),
             format!("{}: {}", facet.name(), asks.as_deref().unwrap_or(facet.nothing())),
         );
+        // Open, the caption would lie over what the line offers, and there is nothing more to say.
+        let press = if open { press } else { press.caption("Choose") };
         Node::row(0, Bias::CENTER, vec![name, said]).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::HeightIn(kit.line(), INFINITY),
-            Modifier::Press(press.caption(if open { "Fold" } else { "Choose" })),
+            Modifier::Press(press),
         ])
     }
 
-    /// What the filter asks of a facet, in words; none for nothing.
-    fn asks(&self, facet: Facet) -> Option<String> {
+    /// Whether a level asked of finds an Xyz monster of that rank as well, which someone after a level does not mean.
+    fn ranks_too(&self, facet: Facet) -> bool {
         let f = self.filter;
+        facet == Facet::Level && !f.levels.is_empty() && f.frames.is_empty() && f.extra_deck_only.is_none()
+    }
+
+    fn asks(&self, facet: Facet) -> Option<String> {
+        asks(self.filter, facet, self.today)
+    }
+}
+
+/// What a filter asks of a facet, in words; none for nothing. `today` is what a day it is asked from is told by.
+fn asks(f: &CardFilter<'_>, facet: Facet, today: &str) -> Option<String> {
+    {
         let some = |words: Vec<String>| (!words.is_empty()).then(|| words.join(", "));
         let numbers = |of: &[i32]| {
             let mut of = of.to_vec();
@@ -686,8 +726,7 @@ impl Panel<'_> {
             }
             Facet::Rules => {
                 let since = f.released_after.as_ref().map(|day| {
-                    let named =
-                        MONTHS.iter().find(|(months, _)| months_before(self.today, *months).as_ref() == Some(day));
+                    let named = MONTHS.iter().find(|(months, _)| months_before(today, *months).as_ref() == Some(day));
                     named.map_or_else(|| format!("Since {day}"), |(_, label)| (*label).to_string())
                 });
                 let words =
@@ -856,7 +895,7 @@ mod tests {
     /// The pool's width within its margins on a desk, and how much of its filters their box shows under its own margin
     /// (`FILTERS_MOST` less that).
     const WIDTH: i32 = 280;
-    const IN_SIGHT: i32 = 364;
+    const IN_SIGHT: i32 = 376;
 
     /// The index's lines, in order: a facet's name and what it asks.
     fn index(filter: &CardFilter<'static>, filling: &Filling) -> Vec<(String, String)> {
@@ -911,6 +950,13 @@ mod tests {
     }
 
     #[test]
+    fn what_a_level_says_of_ranks_is_read_to_its_end() {
+        let words = |panel: &Panel<'_>| panel.kit.label(RANKS, true);
+        let words = laid(&CardFilter::NONE, &Filling::default(), false, None, 100_000, words).bounds.width;
+        assert!(words <= WIDTH, "{words}");
+    }
+
+    #[test]
     fn one_facet_is_open_at_a_time_and_a_press_on_it_folds_it() {
         let offers = |filling: &Filling, part: &str| {
             let placed = laid(&CardFilter::NONE, filling, false, None, WIDTH, as_index);
@@ -939,10 +985,10 @@ mod tests {
         };
         let often = names(&CardFilter::NONE, &Filling::default());
         let few = [
-            "Monster card",
+            "Kind of monster",
             "Attribute",
-            "Type",
             "Level or rank",
+            "Type",
             "ATK",
             "Effect",
             "Archetype",
@@ -973,7 +1019,7 @@ mod tests {
         let nothing = index(&CardFilter::NONE, &all);
         assert!(nothing.iter().all(|(name, asks)| asks == if name == "Order" { "Best match" } else { "Any" }));
         let cases: Vec<(&str, &str, CardFilter<'static>)> = vec![
-            ("Monster card", "Ritual", CardFilter { frames: vec![MonsterFrame::ENTRIES[2]], ..CardFilter::NONE }),
+            ("Kind of monster", "Ritual", CardFilter { frames: vec![MonsterFrame::ENTRIES[2]], ..CardFilter::NONE }),
             (
                 "Attribute",
                 "Dark, Fire",
