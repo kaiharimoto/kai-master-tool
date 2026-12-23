@@ -34,12 +34,12 @@ internal object ParityStir {
         ParityGuide::lanes, ParityGuideFlow::lanes, ParityGuideExport::lanes, ParityGuideStyle::lanes, ParityGuideWriter::lanes, ParityGuideReview::lanes, ParityGuideSuggestions::lanes,
         ParityCrewEngine::lanes, ParityCrew::lanes, ParitySwarm::lanes, ParitySwarmKeep::lanes, ParityRemote::lanes,
         ParityEffectsLibrary::lanes, ParityGoldfish::kept,
-        ParityPresent::lanes, ParityPresentMade::lanes, ParityPrep::lanes, ParityShootoutBench::lanes, ParityShootoutTeach::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) }, ParityField::stirred, ParitySiding::stirred, ParityPrepKept::lanes, ParitySettings::stirred,
+        ParityPresent::lanes, ParityPresentMade::lanes, ParityProfiles::lanes, ParityPrep::lanes, ParityShootoutBench::lanes, ParityShootoutTeach::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) }, ParityField::stirred, ParitySiding::stirred, ParityPrepKept::lanes, ParitySettings::stirred,
         { ParityTables.light(ParityDuelTable.lanes()) },
         { ParityTables.light(ParityDuelAi.lanes() + ParityDuelMatch.lanes() + ParityDuelSeries.lanes() + ParityCoach.lanes()) },
         { ParityTables.light(ParityDuelNet.lanes() + ParityLounge.lanes()) },
         ParityWorldDesk::lanes, ParityWorldAvatar::lanes, ParityWorldPages::lanes, ParityWorldStudy::lanes,
-        ParityAiOutside::lanes, ParityFieldWords::lanes,
+        ParityAiOutside::lanes, ParityFieldWords::lanes, ParityAiServers::lanes, ParityEval::lanes,
         ParityOperatorDesk::lanes, ParityOperator::lanes,
     ).flatMap { it() }.map(::cleaned)
 

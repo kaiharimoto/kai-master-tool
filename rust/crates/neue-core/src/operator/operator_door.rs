@@ -5,6 +5,7 @@
 
 use std::collections::VecDeque;
 
+use crate::ai::mcp::mcp_server_core::origin_allowed;
 use crate::duel::lounge::lounge_gate::{self, Ip};
 use crate::kotlin;
 use crate::stored::generated::OperatorPrefs;
@@ -122,21 +123,6 @@ pub fn knock(
         return verdict(429, way, address, &format!("Too many wrong tokens: wait {minutes} min"));
     }
     verdict(401, way, address, "No token, or not this one")
-}
-
-/// `McpServerCore.originAllowed(origin)`: no origin, or a page of this computer's own, matched whole and never searched.
-fn origin_allowed(origin: Option<&str>) -> bool {
-    let Some(origin) = origin else { return true };
-    let after = |text: &str, start: &str| {
-        let head = text.get(..start.len()).filter(|h| h.eq_ignore_ascii_case(start))?;
-        Some(text[head.len()..].to_string())
-    };
-    let Some(host) = after(origin, "http://").or_else(|| after(origin, "https://")) else { return false };
-    let hosts = ["127.0.0.1", "localhost", "[::1]"];
-    let Some(rest) = hosts.iter().find_map(|h| after(&host, h)) else { return false };
-    let Some(port) = rest.strip_prefix(':') else { return rest.is_empty() };
-    let digits = (1..=5).contains(&port.len()) && port.bytes().all(|b| b.is_ascii_digit());
-    digits && port.parse::<u16>().is_ok_and(|p| p > 0)
 }
 
 /// `claude(ip)`: whether an address, an IPv4 one written as IPv6 too, is in [`CLAUDE_RANGE`].

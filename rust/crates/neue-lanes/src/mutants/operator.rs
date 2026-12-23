@@ -660,7 +660,13 @@ pub const MUTANTS: &[Mutant] = &[
         to: "if false {",
         what: "a web page let in",
     },
-    Mutant { lane: "operator-door", file: DOOR, from: "p > 0", to: "true", what: "a page on port nought let in" },
+    Mutant {
+        lane: "operator-door",
+        file: "crates/neue-core/src/ai/mcp/mcp_server_core.rs",
+        from: "(1..=65_535).contains(&p)",
+        to: "(0..=65_535).contains(&p)",
+        what: "a page on port nought let in",
+    },
     Mutant {
         lane: "operator-door",
         file: DOOR,

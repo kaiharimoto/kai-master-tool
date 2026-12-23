@@ -282,6 +282,11 @@ fn show(input: &Value) -> Value {
         "next": with_steps(&all, &|c| show.next(c)),
         "previous": with_steps(&far, &|c| show.previous(c)),
         "at": all.iter().flat_map(|i| [show.at(*i, false), show.at(*i, true)]).map(cursor_line).collect::<Vec<_>>(),
+        "sections": show.section_starts(),
+        "cues": (0..).zip(&show.presentation.slides).map(|(i, _)| {
+            let c = show.cues(i);
+            format!("{} {} {} {}", c.count, c.split(), c.at(1), c.warning().unwrap_or("null".to_string()))
+        }).collect::<Vec<_>>(),
         "slideFor": texts(input, "keys").into_iter().map(|k| show.slide_for(k).map(|i| i.to_string())).collect::<Vec<_>>(),
         "states": all.iter().map(|i| state_line(&CompiledShow::state(&show, Cursor::new(*i, 1), &clicks, 120))).collect::<Vec<_>>(),
     })

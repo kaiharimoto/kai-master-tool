@@ -8,9 +8,12 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::kotlin;
 use crate::layout::compare;
 use crate::present::play::builds::{self, ElementState, SlideBuilds};
 use crate::present::present_model::{DeckFocus, Element, Presentation, Slide};
+use crate::present::profile_plan::ProfileSource;
+use crate::present::speaker_cues::SpeakerCues;
 use crate::present::stage::deck_stage::{self, StageCard, StageFrame, Telling};
 use crate::present::stage::slide_camera;
 use crate::present::stage::webcam_layout::{self, Box};
@@ -47,6 +50,12 @@ pub struct CompiledShow {
     frames: RefCell<HashMap<(i32, bool), Rc<StageFrame>>>,
 }
 
+/// The slides shown that begin a part of the talk.
+pub(crate) fn section_starts(p: &Presentation) -> Vec<i32> {
+    let starts = |s: &Slide| !s.hidden && s.section.as_deref().is_some_and(|name| !kotlin::is_blank(name));
+    (0..).zip(&p.slides).filter(|(_, s)| starts(s)).map(|(i, _)| i).collect()
+}
+
 impl CompiledShow {
     /// `CompiledShow(presentation)`.
     #[must_use]
@@ -56,6 +65,19 @@ impl CompiledShow {
         let (deck_indices, steps) = decks.filter_map(|(i, s)| Some((size(i), s.deck.clone()?))).unzip();
         let dim = themes::of_presentation(&presentation).dim;
         Self { presentation, builds, dim, deck_indices, steps, frames: RefCell::default() }
+    }
+
+    /// `cues[i]`: a slide's notes, a cue a frame.
+    #[must_use]
+    pub fn cues(&self, i: i32) -> SpeakerCues {
+        let blank = Slide::new("");
+        SpeakerCues::for_slide(self.slide(i).unwrap_or(&blank), self.builds.get(at(i)).map_or(1, SlideBuilds::count))
+    }
+
+    /// `sectionStarts`: the slides shown that begin a part of the talk.
+    #[must_use]
+    pub fn section_starts(&self) -> Vec<i32> {
+        section_starts(&self.presentation)
     }
 
     fn slide(&self, i: i32) -> Option<&Slide> {
@@ -111,10 +133,18 @@ impl CompiledShow {
         exact.or_else(|| self.deck_indices.iter().rposition(|it| *it < i)).map_or(0, size)
     }
 
-    /// `slideFor(key)`: the slide of the first deck step about a card.
+    /// `slideFor(key)`: a profile's slide about that card in that pile, else the slide of the first deck step about it.
     #[must_use]
     pub fn slide_for(&self, key: &str) -> Option<i32> {
         let deck = self.presentation.deck.as_ref()?;
+        let copy = deck_stage::copies(deck).into_iter().find(|c| c.key == key)?;
+        let explains = |s: &Slide| {
+            let of = |r: &ProfileSource| r.focus == Some(copy.id) && r.zone == copy.section;
+            !s.hidden && s.source.as_ref().is_some_and(of) && s.elements.iter().any(|e| e.cards.contains(&copy.id))
+        };
+        if let Some(i) = self.presentation.slides.iter().position(explains) {
+            return Some(size(i));
+        }
         let about = |f: &DeckFocus| !f.all && deck_stage::focused(deck, f).iter().any(|k| k == key);
         self.deck_indices.get(self.steps.iter().position(about)?).copied()
     }

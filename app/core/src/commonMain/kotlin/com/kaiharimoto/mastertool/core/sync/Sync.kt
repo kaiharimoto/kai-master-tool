@@ -224,6 +224,9 @@ data class SyncReport(
     val recoveries: List<String> = emptyList(),
     /** Other manifests already holding the agreed book, reader marks and suggestions, by full book path. */
     val guidePeers: Map<String, List<String>> = emptyMap(),
+    /** A device has the whole presentation only when its JSON and every referenced file agree. */
+    val presentationPeers: Map<String, Set<String>> = emptyMap(),
+    val peerNames: Map<String, String> = emptyMap(),
 ) {
     val nothing: Boolean get() = sent + received + merged + conflicts == 0
 }

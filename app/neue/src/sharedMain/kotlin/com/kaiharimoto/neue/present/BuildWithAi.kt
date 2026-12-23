@@ -62,7 +62,7 @@ internal fun BuildWithAiDialog(h: NeueHolders) {
         "Build with ${ai.name}",
         { present.briefing = false },
         width = 620.dp,
-        description = "${ai.name} reads the deck, its siding and its record, then fills these slides in and checks each one. Every change is yours to undo or edit.",
+        description = "${ai.name} can use the saved deck and guide. Check the reasons, ratios and rulings before recording. Every edit can be undone.",
         footer = {
             Action("Cancel", { present.briefing = false })
             Action("Build the slides", { go() }, primary = true)
@@ -87,9 +87,9 @@ internal fun BuildWithAiDialog(h: NeueHolders) {
             }
             Labelled("Write my script") {
                 Toggle(script, { script = it }, Modifier.flushStart(), name = "Write my script")
-                Words(if (script) "In each slide's speaker notes, fitted to the length." else "A few cue words per slide; you talk freely.", quiet = true)
+                Words(if (script) "In each slide's speaker notes, fitted to the length." else "Short private cues for speaking freely.", quiet = true)
             }
-            Field(extra, { extra = it }, Modifier.fillMaxWidth(), label = "Anything else, if you like", placeholder = "Say the deck topped a regional; keep the combo short")
+            Field(extra, { extra = it }, Modifier.fillMaxWidth(), label = "Anything else, if you like", placeholder = "Show the two cards I need before the first search")
         }
     }
 }

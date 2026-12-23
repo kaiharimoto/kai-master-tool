@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.present.DeckSnapshot
 import com.kaiharimoto.mastertool.core.present.Element
 import com.kaiharimoto.mastertool.core.present.Para
 import com.kaiharimoto.mastertool.core.present.Presentation
+import com.kaiharimoto.mastertool.core.present.ProfileSource
 import com.kaiharimoto.mastertool.core.present.Slide
 import com.kaiharimoto.mastertool.core.present.SnapGroup
 import com.kaiharimoto.mastertool.core.present.ThemeOverride
@@ -264,16 +265,25 @@ internal object ParityPresentStage {
         )
         val shows = Presentation.STYLES.map { it to of(it, WebcamZone(true, WebcamZone.BOTTOM_RIGHT, "S"), slides) } +
             ("no deck" to of("SPOTLIGHT", WebcamZone(), slides).copy(deck = null)) + ("nothing shown" to of("SLIDES", WebcamZone(), slides.filter { it.hidden })) + ("no slides" to of("SLIDES", WebcamZone(), emptyList()))
-        for ((name, p) in shows) {
+        // A profile's slide about a card in one pile is where that copy of it leads, in that pile alone.
+        val twice = deck.copy(side = listOf(deck.main[0], deck.side.firstOrNull() ?: 900000300))
+        fun about(id: String, zone: String, focus: Int?, held: List<Int> = listOfNotNull(focus), hidden: Boolean = false, section: String? = null) =
+            Slide(id, notes = "$id\n---\nthen", hidden = hidden, section = section, source = ProfileSource(zone = zone, focus = focus), elements = listOf(Element("t$id", Element.TEXT), Element("e$id", Element.CARD, cards = held, animations = listOf(Anim("a$id")))))
+        val profiled = listOf(
+            Slide("p0", deck = DeckFocus(cards = listOf(deck.main[0], deck.main.last()))), about("p1", "S", deck.main[0], hidden = true, section = "Hidden"), about("p2", "S", deck.main[0], held = emptyList(), section = " "), about("p3", "S", deck.main[0], section = "Side"), about("p4", "M", deck.main[0], section = ""),
+            about("p5", "M", null, held = listOf(deck.main.last())), about("p6", "E", deck.main[0], section = "Extra"), Slide("p7", notes = " ", deck = DeckFocus(note = "One\n---\nTwo\n---\nThree")), about("p8", "M", deck.main[0]),
+        )
+        for ((name, p) in shows + ("made from a guide" to of("SLIDES", WebcamZone(), profiled).copy(deck = twice))) {
             val show = CompiledShow(p)
             val all = -1..p.slides.size
-            add(ParityCase("a show, $name", ask("show") { put("doc", doc(p)); put("keys", strings(DeckStage.copies(deck).map { it.key })) }, buildJsonObject {
+            add(ParityCase("a show, $name", ask("show") { put("doc", doc(p)); put("keys", strings(DeckStage.copies(p.deck ?: deck).map { it.key } + "M:1#0")) }, buildJsonObject {
                 put("zones", strings(all.map { text(show.zone(it)) })); put("stages", strings(all.map { text(show.stage(it)) }))
                 put("steps", ints(all.map(show::deckStepOf)))
                 put("first", line(show.first)); put("last", line(show.last)); put("clicks", show.clicks)
                 put("next", strings(all.flatMap { s -> (0..5).map { line(show.next(Cursor(s, it))) } })); put("previous", strings((all.toList() + 40).flatMap { s -> (0..5).map { line(show.previous(Cursor(s, it))) } }))
                 put("at", strings(all.flatMap { listOf(line(show.at(it)), line(show.at(it, true))) }))
-                put("slideFor", strings(DeckStage.copies(deck).map { show.slideFor(it.key)?.toString() }))
+                put("sections", ints(show.sectionStarts)); put("cues", strings(show.cues.map { c -> "${c.count} ${c.split} ${c.at(1)} ${c.warning}" }))
+                put("slideFor", strings((DeckStage.copies(p.deck ?: deck).map { it.key } + "M:1#0").map { show.slideFor(it)?.toString() }))
                 put("states", strings(all.map { line(show.state(Cursor(it, 1), clicks[0], 120)) }))
             }))
             for (i in all) for (overview in listOf(false, true)) {
