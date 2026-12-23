@@ -418,6 +418,18 @@ async function checkTableArt(browser, width) {
   })
   page.setDefaultTimeout(10000)
   await page.goto(new URL('odds.html', guide).href)
+  // A minified table must not make “36%Keep” into one word in a search result.
+  const snippet = await page.locator('#passage-search').evaluate(input => {
+    const type = value => {
+      input.value = value
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    type('follow-up')
+    const text = document.querySelector('#contents .passage-match')?.textContent
+    type('')
+    return text
+  })
+  assert.ok(snippet?.includes('36% · Keep a follow-up.'), 'Preserve column boundaries in guide search: ' + snippet)
   await page.evaluate(() => document.fonts.ready)
   const prints = page.locator('#chapter-2 .cg-representative .cg-mention')
   assert.equal(await prints.count(), 2, 'No placeholder when representative art is unavailable')

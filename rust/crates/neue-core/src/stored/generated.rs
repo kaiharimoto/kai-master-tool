@@ -210,7 +210,7 @@ kotlinx_class! {
         /// `start`.
         "start" => pub start: StartPrefs = kotlinx::constant(r#"{"done":[],"seen":""}"#),
         /// `present`.
-        "present" => pub present: PresentPrefs = kotlinx::constant(r#"{"creator":"","open":null,"style":"SPOTLIGHT","theme":"arena","themeChosen":false,"webcam":false,"webcamPreset":"BOTTOM_RIGHT"}"#),
+        "present" => pub present: PresentPrefs = kotlinx::constant(r#"{"cardDetails":true,"creator":"","guideProfile":true,"open":null,"style":"SPOTLIGHT","theme":"arena","themeChosen":false,"webcam":false,"webcamPreset":"BOTTOM_RIGHT"}"#),
         /// `limitMarks`.
         "limitMarks" => pub limit_marks: bool = false,
         /// `duel`.
@@ -615,6 +615,10 @@ kotlinx_class! {
         "open" => pub open: Option<String> = None,
         /// `themeChosen`.
         "themeChosen" => pub theme_chosen: bool = false,
+        /// `guideProfile`.
+        "guideProfile" => pub guide_profile: bool = true,
+        /// `cardDetails`.
+        "cardDetails" => pub card_details: bool = true,
     }
 }
 

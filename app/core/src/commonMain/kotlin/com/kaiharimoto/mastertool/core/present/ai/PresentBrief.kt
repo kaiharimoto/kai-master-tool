@@ -88,6 +88,8 @@ data class PresentBrief(
         }
         appendLine(if (script) "- Write my script in each slide's speaker notes, fitted to the length." else "- Keep the speaker notes to a few cue words per slide; I talk freely.")
         if (extra.isNotBlank()) appendLine("- Also: ${extra.trim()}")
-        append("Follow the deck-profile and slide-design skills, and check every slide with present_view before you finish.")
+        appendLine("Use the saved list for counts and the player's guide for reasons. If a source is missing, leave a private question rather than attributing a guess to me.")
+        appendLine("Keep one decision on each slide and put the longer reasoning in notes. An existing card-by-card profile keeps every card regardless of the suggested length.")
+        append("Follow the deck-profile and slide-design skills. Review with present_state mode check and inspect each slide with present_view.")
     }
 }

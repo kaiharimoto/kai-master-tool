@@ -17,6 +17,7 @@ use crate::present::present_model::{
     Anim, DeckFocus, Element, Fill, Para, Presentation, Run, RunStyle, Slide, Stat, ThemeOverride, Transition,
     effect_name, trigger_name, type_name,
 };
+use crate::present::profile_reasons;
 use crate::present::slide_layouts::{self, present_ids};
 use crate::present::stage::webcam_layout::{Box, WebcamZone};
 use crate::present::themes::{self, slide_fonts};
@@ -620,8 +621,37 @@ fn slot<'a>(s: &'a mut Slide, kind: &str) -> Option<&'a mut Element> {
     s.elements.iter_mut().find(|e| e.kind == kind)
 }
 
+/// The words of a profile's slide: its title, and a card's reason. Its figures and labels are no slots.
+fn fill_profile(mut s: Slide, slots: &Object, about_a_card: bool) -> Tried<Slide> {
+    let allowed: &[&str] = if about_a_card { &["title", "body", "left"] } else { &["title"] };
+    if slots.keys().any(|key| !allowed.contains(&key)) || (slots.get("body").is_some() && slots.get("left").is_some()) {
+        return fail(
+            "Use a named element id from present_state for this profile layout. A card reason uses slots.body.",
+        );
+    }
+    if let Some(title) = text(slots, "title") {
+        let mut headings = s.elements.iter().filter(|e| e.role == Element::ROLE_TITLE && e.kind == Element::TEXT);
+        let heading = headings.next().filter(|e| headings.next().is_none() && profile_reasons::can_edit(Some(e)));
+        let Some(heading) = heading else { return fail("Edit the title element by id.") };
+        let changed = profile_reasons::rewritten(heading, title);
+        for e in s.elements.iter_mut().filter(|e| e.id == changed.id) {
+            *e = changed.clone();
+        }
+        s.title = title.replace('\n', " ");
+    }
+    let Some(words) = text(slots, "body").or_else(|| text(slots, "left")) else { return Ok(s) };
+    match profile_reasons::answer(&s, words, &s.notes) {
+        Ok(slide) => Ok(slide),
+        Err(_) => fail("The reason was locked, formatted or removed. Edit the explanation element by id."),
+    }
+}
+
 /// `fillSlots`: a slide's placeholders filled by role, and its layout's card and number slots.
 fn fill_slots(mut s: Slide, slots: &Object, ctx: &Context<'_>) -> Tried<Slide> {
+    if let Some(source) = &s.source {
+        let about_a_card = source.focus.is_some();
+        return fill_profile(s, slots, about_a_card);
+    }
     let role = |s: &Slide, role: &str, nth: usize| {
         s.elements.iter().enumerate().filter(|(_, e)| e.role == role).map(|(i, _)| i).nth(nth)
     };
@@ -660,7 +690,7 @@ fn fill_slots(mut s: Slide, slots: &Object, ctx: &Context<'_>) -> Tried<Slide> {
         e.stat = Some(Stat::of(of("value"), of("label"), of("sub")));
     }
     if let Some(title) = text(slots, "title") {
-        s.title = crate::ai::take(title, 60);
+        s.title = title.to_string();
     }
     Ok(s)
 }

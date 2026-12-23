@@ -256,6 +256,15 @@ pub fn present_report(input: &Value) -> Value {
             restyle_brief::SUGGESTIONS.join(", "),
         ]),
         "outline" => json!(present_report::outline(&shown().0, &name_of)),
+        "pages" => {
+            let p = shown().0;
+            let page = |asked: &str| {
+                let (start, count) = asked.split_once(' ').expect("two numbers");
+                let int = |n: &str| kotlin::to_int_or_null(n).expect("an Int");
+                present_report::outline_of(&p, &name_of, int(start), int(count))
+            };
+            json!(texts(input, "pages").into_iter().map(page).collect::<Vec<_>>())
+        }
         "check" => {
             let (p, all) = shown();
             json!(all.map(|i| present_report::check(&p, i)).collect::<Vec<_>>())

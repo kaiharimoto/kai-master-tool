@@ -58,6 +58,37 @@ class SyncTest {
     }
 
     @Test
+    fun presentationAcknowledgementRequiresEachDeviceToHaveTheSameDocumentAndPictures() = runTest {
+        val drive = MemoryStore()
+        val desktop = Device("studio", drive)
+        val laptop = Device("travel", drive)
+        val doc = "present/p42.json"
+        val face = "present/media/0123456789abcdef.jpg"
+        desktop.local.put(doc, "talk 1")
+        desktop.local.put(face, "art")
+        val put = desktop.sync()
+        assertEquals(emptySet(), put.presentationPeers[doc])
+        assertEquals(emptySet(), put.presentationPeers[face])
+        laptop.sync()
+        assertEquals("talk 1", laptop.local.text(doc))
+        assertEquals("art", laptop.local.text(face))
+        val matched = desktop.sync()
+        assertEquals(setOf("travel"), matched.presentationPeers[doc])
+        assertEquals(setOf("travel"), matched.presentationPeers[face])
+        assertEquals("travel's device", matched.peerNames["travel"])
+        desktop.local.put(doc, "talk 2")
+        val changed = desktop.sync()
+        assertEquals(emptySet(), changed.presentationPeers[doc])
+        assertEquals(setOf("travel"), changed.presentationPeers[face])
+        laptop.sync()
+        assertEquals("talk 2", laptop.local.text(doc))
+        laptop.local.put(doc, "talk 3")
+        laptop.sync()
+        desktop.sync()
+        assertEquals("talk 3", desktop.local.text(doc))
+    }
+
+    @Test
     fun sha256MatchesTheStandardVectors() {
         assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", Sha256.hex(""))
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Sha256.hex("abc"))
