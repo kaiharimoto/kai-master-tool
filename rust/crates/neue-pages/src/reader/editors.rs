@@ -10,7 +10,7 @@ use neue_core::ai::report::book::key_tagline::{CUSTOM, KeyTagline, NONE, TEMPLAT
 use neue_core::json;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_store::guide_art;
@@ -42,7 +42,7 @@ pub(super) fn first(kit: &Kit, node: Node) -> Node {
 }
 
 pub(super) fn along(row: Vec<Node>) -> Node {
-    Node::flow(0, Along::At(Bias::START), 0, row).with(Modifier::FillMaxWidth)
+    Node::flow_plain(0, 0, row).with(Modifier::FillMaxWidth)
 }
 
 /// Words that may be several lines, called `name`, between `least` and `most` lines of them in sight.

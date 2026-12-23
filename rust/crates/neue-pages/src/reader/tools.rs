@@ -1,7 +1,7 @@
 //! `Guide tools`, the reader's More (`BookReader.kt`): what can be done with a guide besides reading it.
 
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
@@ -74,7 +74,7 @@ impl Dialog for Tools {
         let opens = ActionStyle { opens: true, ..plain };
         let act = |words: &str, name: &str, style| kit.action(words, style).pressing(Press::new(name));
         let group = |title: &str, words: Vec<Node>| {
-            let line = Node::flow(0, Along::At(Bias::START), 0, words).with(Modifier::FillMaxWidth);
+            let line = Node::flow_plain(0, 0, words).with(Modifier::FillMaxWidth);
             Node::column(0, Bias::START, vec![kit.label(title, true), line])
         };
         let mut writing = Vec::new();
