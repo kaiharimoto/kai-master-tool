@@ -218,7 +218,7 @@ impl Opponent {
                 return;
             }
             let covers: Vec<i32> = covers.iter().map(|id| id.0).collect();
-            library::set_covers(app, deck, Some(covers).filter(|cards| !cards.is_empty()));
+            library::set_covers(app, deck, Some(covers));
             return;
         }
         let Some((deck, siding, web)) =

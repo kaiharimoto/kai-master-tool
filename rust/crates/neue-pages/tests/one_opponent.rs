@@ -75,21 +75,8 @@ fn an_opponent_made_on_siding_is_the_field_s_for_every_deck_and_every_page() {
     window.click(&format!("siding:to:{made}"));
     says(&window, "vs Made-up Lantern");
     assert!(plans(&window, &ids[3]).against(Some(&made), Some("Made-up Lantern")).is_none());
-    // Its tile says what is known of it, and shows the card it is known by.
     window.go(PageId::Format);
     says(&window, "Name only");
-    let faces: Vec<String> = covers(&window, &made)
-        .iter()
-        .map(|id| window.hands.app.builder.cards.by_id(*id).expect("a card").name.clone())
-        .collect();
-    let tile = window.hands.page.press_at(&format!("format:tile:{made}")).expect("its tile");
-    let readings = window.hands.page.readings();
-    for face in faces {
-        let shown = readings.iter().any(|r| {
-            r.value.contains(&face) && r.exact[0] >= tile[0] && r.exact[1] >= tile[1] && r.exact[3] <= tile[3]
-        });
-        assert!(shown, "{face} is not on its tile");
-    }
 }
 
 #[test]
@@ -135,6 +122,16 @@ fn one_made_before_is_put_in_the_field_with_all_that_was_written() {
     assert_eq!(plans(&window, &first).matchups.iter().filter(|m| m.name == "River Clock").count(), 1);
     says(&window, "vs River Clock");
     assert!(!window.has("siding:join"), "it is there");
+    // Its tile shows the cards it is known by, though it holds none.
+    window.go(PageId::Format);
+    let tile = window.hands.page.press_at(&format!("format:tile:{joined}")).expect("its tile");
+    let readings = window.hands.page.readings();
+    for id in &was.covers {
+        let face = &window.hands.app.builder.cards.by_id(*id).expect("a card").name;
+        let on = |b: [f32; 4]| b[0] >= tile[0] && b[1] >= tile[1] && b[2] <= tile[2] && b[3] <= tile[3];
+        assert!(readings.iter().any(|r| r.value.contains(face) && on(r.exact)), "{face} is not on its tile");
+    }
+    side(&mut window, &first);
     says(&window, "\u{201c}River Clock\u{201d} is in");
 }
 
@@ -156,14 +153,18 @@ fn one_with_a_list_brings_a_copy_of_its_list() {
     assert_eq!(window.deck("clock").entry.deck, deck.deck);
     assert_eq!(river(&window), Matchup { deck_id: Some(joined.clone()), ..was });
     assert!(covers(&window, &joined).is_empty(), "it is known by its own cards");
+    window.go(PageId::Format);
+    says(&window, "3 \u{b7} 0 \u{b7} 0");
+    assert!(!window.mentions("Name only"));
 }
 
 #[test]
 fn one_known_by_its_name_is_named_again_and_given_its_cards_later() {
     let mut window = field();
     let web = window.web().id;
-    let id = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, "Kettles")).expect("a deck");
+    let id = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, " Kettles ")).expect("a deck");
     window.settled();
+    assert_eq!(window.deck(&id).entry.name, "Kettles");
     window.click(&format!("siding:to:{id}"));
     assert!(!window.has("siding:remove") && !window.has("siding:link"), "Format's to take out, and to give a list");
     window.click("siding:edit");
@@ -182,9 +183,16 @@ fn one_known_by_its_name_is_named_again_and_given_its_cards_later() {
     // Every card taken out again leaves none chosen, and an edit with none picked takes none by itself.
     window.click("siding:edit");
     window.click(&format!("opponent:take:{}", kettle.0));
+    window.click("opponent:name");
+    for _ in 0.."Kettles 2".len() {
+        window.key("backspace");
+    }
+    window.typed("Made-up Lantern");
+    says(&window, "Suggested for");
     window.click("opponent:done");
     window.settled();
-    assert!(covers(&window, &id).is_empty());
+    assert!(covers(&window, &id).is_empty(), "no suggestion is taken for one made already");
+    assert!(!window.hands.app.settings().covers.0.iter().any(|(deck, _)| *deck == id), "and nothing is kept of it");
     // A deck with a list is the builder's to change.
     let listed = window.ids()[1].clone();
     window.click(&format!("siding:to:{listed}"));
