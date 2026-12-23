@@ -1,0 +1,19 @@
+# Tools for the Rust rewrite
+
+For the sessions that port, review and merge ([the fleet](../../docs/harness/FLEET.md)). Run them from a clean commit.
+
+- **`gate.sh`**: every check at the commit checked out here, Kotlin's answers included. Forty to sixty minutes.
+- **`ulp.sh [lanes]`**: the parity lanes on another system's maths library. A lane that differs holds the last digit of `ln`,
+  `exp`, `pow` or their kind, which is each system's own. Five minutes for all, seconds for one.
+- **`beside.sh <ref> <kotlin dir> <rust dir> <Name:name>...`**: a Kotlin file and its port, without comments, to read together.
+- **`manifest-union.py`**: `fixtures/parity/manifest.json` in conflict during a merge: the lanes of both sides. Then Kotlin
+  writes the answers again.
+
+A merge that touches `app/` or `fixtures/parity` ends with Kotlin writing its answers:
+
+```
+cd app && NEUE_PARITY_WRITE=1 ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*ParityFixturesTest' --rerun
+```
+
+It takes about ten minutes. After it, each new lane's floor in `rust/crates/neue-lanes/src/lib.rs` is set to the number of
+cases the manifest gives.

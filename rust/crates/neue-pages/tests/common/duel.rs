@@ -3,14 +3,17 @@
 
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
-use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::coach::decisions;
+use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::net::{duel_host, duel_mirror};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::duel_focus::{self, FocusSlot, Shape};
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
-use neue_pages::shell::App;
+use neue_pages::pages::duel::net::Role;
+use neue_pages::shell::{App, PageId};
 
 use super::decks::{DAY, Shot, settle};
 use super::frame::Framed;
@@ -141,6 +144,9 @@ impl Shot {
             s.duel.facing = self.flag("duel-facing");
             s.duel.coordinates = self.flag("duel-coords");
         });
+        if self.arg("duel-records").is_some() {
+            tallied(framed);
+        }
         let waits = self.reads("Wait");
         framed.app.with(|d: &mut Duels, app| {
             d.clock = moves;
@@ -158,10 +164,13 @@ impl Shot {
             self.on_table(app, d);
             self.picked(app, d);
             self.by_keys(app, d);
+            if self.arg("duel-net").is_some() {
+                guested(app, d);
+            }
             if !waits {
                 d.clock = later;
             }
-            d.moments();
+            d.moments(app);
         });
         // Every card glides to its place, and is there by the time the window is looked at.
         settle(framed);
@@ -170,6 +179,17 @@ impl Shot {
         }
         if self.flag("duel-setup") {
             framed.run(DeskAction::DuelNew);
+        }
+        if self.arg("duel-replay").is_some() {
+            replayed(framed, self.arg("duel-review"));
+        }
+        if let Some(how) = self.arg("duel-solve") {
+            solved(framed, how == "replay");
+        }
+        if self.arg("duel-records").is_some() {
+            framed.app.go(PageId::Duel, Some("replays".into()));
+            framed.dispatch(Input::Tick);
+            settle(framed);
         }
     }
 
@@ -303,4 +323,171 @@ fn show_verbs(d: &mut Duels, uid: i32) {
     d.inspected = Some(uid);
     d.selection = vec![uid];
     d.show_verbs(true);
+}
+
+/// `studioGuest`: the duel as the guest's seat is sent it, its own view and nothing else.
+pub fn guested(app: &App, d: &mut Duels) {
+    let g = d.game.clone().expect("a duel");
+    let sent = duel_host::update(&g, Some(1), 0, g.header.seed, &d.pool(app), None).expect("a view");
+    d.net.role = Some(Role::Guest);
+    d.net.remote = Some(duel_mirror::game(&sent.view, &g.header).expect("a table"));
+    d.net.lines = sent.lines;
+    d.net.remote_waiting = Some(1);
+    d.net.peer = Some("Robin".into());
+    d.net.status = Some("Playing Robin over the network".into());
+    d.bottom = 1;
+}
+
+/// `studioRecords`: finished duels against two people at several settings, and Ai against itself by its models and decks.
+fn tallied(framed: &mut Framed) {
+    let root = framed.app.folder.clone().expect("a folder");
+    root.create_dir("duel/records").expect("a folder");
+    let mut n = 0;
+    let mut keep = |kind: &str, rest: String| {
+        let text = format!(
+            r#"{{"id": "studio-{kind}{n}", "duel": "studio-{kind}{n}", "ended": {}, {rest}}}"#,
+            1_760_000_000_000_i64 + n
+        );
+        root.write(&format!("duel/records/studio-{kind}{n}.json"), text.as_bytes()).expect("written");
+        n += 1;
+    };
+    let won = |winner: Option<i32>| winner.map_or("null".to_string(), |w| w.to_string());
+    let mut table = |person: &str, winner: Option<i32>, first: i32, ai: &str, eyes: &str, net: bool| {
+        let player = if net { "guest" } else { "person" };
+        keep(
+            "d",
+            format!(
+                r#""first": {first}, "firstBy": "roll", "winner": {}, "turns": 7, "net": {net}, "eyes": {eyes}, "ai": {{"moves": 30, {ai}}},
+                "seats": [{{"name": "{person}", "deckId": "lab", "deckName": "Paper Comet", "player": "{player}"}},
+                    {{"name": "Ai", "deckId": "k9", "deckName": "Tin Harbour", "player": "ai"}}]"#,
+                won(winner)
+            ),
+        );
+    };
+    for (winner, first) in [(Some(1), 1), (Some(1), 0), (Some(0), 0), (None, 1), (Some(1), 0)] {
+        table("Robin", winner, first, r#""knows": "self""#, r#""seat""#, false);
+    }
+    table("Robin", Some(1), 1, r#""knows": "auto", "peeks": 2"#, r#""all""#, false);
+    table("Robin", Some(0), 0, r#""knows": "auto", "peeks": 1"#, r#""all""#, false);
+    table("Sam", Some(0), 1, r#""knows": "self""#, "null", true);
+    let mut met = |winner: Option<i32>, first: i32, a: (&str, &str), b: (&str, &str)| {
+        let seat = |(model, deck): (&str, &str)| {
+            format!(r#"{{"name": "{model}", "deckName": "{deck}", "player": "ai", "model": "{model}"}}"#)
+        };
+        keep(
+            "m",
+            format!(
+                r#""first": {first}, "firstBy": "roll", "winner": {}, "turns": 9, "kind": "ai-vs-ai", "seats": [{}, {}]"#,
+                won(winner),
+                seat(a),
+                seat(b)
+            ),
+        );
+    };
+    let (one, two) = (("model-one", "Paper Comet"), ("model-two", "Tin Harbour"));
+    met(Some(0), 0, one, two);
+    met(Some(1), 1, two, one);
+    met(Some(1), 1, one, two);
+    met(None, 0, one, two);
+    met(Some(0), 0, one, two);
+    met(Some(1), 1, one, ("model-one", "Glass Orchard"));
+}
+
+/// `studioSolve`: the second seat's first turn solved, and its line opened and stood at its end.
+fn solved(framed: &mut Framed, replay: bool) {
+    framed.app.with(|d: &mut Duels, app| {
+        d.act(app, &[DuelAction::EndTurn], Some(0));
+        d.act(app, &[DuelAction::Phase(action::Phase { phase: DuelPhase::Main1 })], Some(1));
+        d.bottom = 1;
+    });
+    framed.run(DeskAction::DuelSolve);
+    while framed.app.held::<Duels>().is_some_and(|d| d.solver.running()) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        framed.dispatch(Input::Tick);
+    }
+    if replay {
+        framed.press("duel:solve:play");
+        framed.app.with(|d: &mut Duels, _| d.seek(usize::MAX));
+    }
+    settle(framed);
+    for frame in 1..=GLIDES / 16 {
+        framed.dispatch_at(Input::Tick, 5_000 + frame * 16);
+    }
+}
+
+/// When the studio's library was opened: it dates its replays by the wall's clock.
+fn shot() -> i64 {
+    1_798_029_240_000
+}
+
+/// `--duel-replay` and `studioReview`: the duel kept and stood halfway, a note there, and a made-up review of it; or the
+/// library over it, with the months before.
+fn replayed(framed: &mut Framed, review: Option<&str>) {
+    let root = framed.app.folder.clone().expect("a folder");
+    for folder in ["duel/replays", "duel/coach"] {
+        root.create_dir(folder).expect("a folder");
+    }
+    let game = framed.app.held::<Duels>().and_then(|d| d.game.clone()).expect("a duel");
+    let at = game.cursor / 2;
+    let text = DuelCodec::encode(&game.record("Studio duel", None, None, shot())).expect("a record");
+    root.write("duel/replays/studio.json", text.as_bytes()).expect("written");
+    let keep = |name: &str, played: i64, decisions: &[String]| {
+        let text = format!(
+            r#"{{"replay": "{name}", "version": "search-v0", "played": {played}, "decisions": [{}]}}"#,
+            decisions.join(", ")
+        );
+        root.write(&format!("duel/coach/{name}.json"), text.as_bytes()).expect("written");
+    };
+    if review.is_some() {
+        keep("studio", 1_790_000_000_000, &made_up(&game, at));
+    }
+    let library = review == Some("library");
+    if library {
+        for (k, (n, bad)) in [(9, 2), (14, 4), (22, 4), (18, 2), (25, 2), (31, 2)].into_iter().enumerate() {
+            let one = |i: i32| {
+                let mark = if i < bad { r#", "mark": "MISTAKE""# } else { "" };
+                format!(r#"{{"at": {i}, "seat": 0, "by": "person"{mark}}}"#)
+            };
+            let played = 1_774_000_000_000 + i64::try_from(k).expect("a few") * 2_629_800_000;
+            keep(&format!("old{k}"), played, &(0..n).map(one).collect::<Vec<_>>());
+        }
+    }
+    framed.app.with(|d: &mut Duels, app| {
+        d.clock = shot;
+        assert!(d.open_replay("studio", Some(at)));
+        d.annotate("A trap here would have stopped the whole line");
+        if library {
+            assert!(d.save_replay(app, "Studio duel"));
+        }
+    });
+    settle(framed);
+    for frame in 1..=GLIDES / 16 {
+        framed.dispatch_at(Input::Tick, 5_000 + frame * 16);
+    }
+    if library {
+        framed.app.go(PageId::Duel, Some("replays".into()));
+        framed.dispatch(Input::Tick);
+        settle(framed);
+    }
+}
+
+/// Every decision of `game` judged, one in two of them marked, and the last before `at` a blunder.
+fn made_up(game: &DuelGame, at: usize) -> Vec<String> {
+    let marks = [("BLUNDER", 38.6), ("", 1.4), ("MISTAKE", 11.2), ("", 1.4), ("INACCURACY", 6.0), ("", 1.4)];
+    let decided = decisions::of(game);
+    let last = decided.iter().rposition(|d| d.at < at);
+    let judged = decided.iter().zip(marks.into_iter().cycle()).enumerate().map(|(k, (d, mark))| {
+        let (mark, drop) = if Some(k) == last { ("BLUNDER", 38.6) } else { mark };
+        let better = if mark.is_empty() {
+            r#""best": "End the turn""#.to_string()
+        } else {
+            let line = r#"["Battle Phase", "Example Knight attacks directly", "End Phase"]"#;
+            format!(r#""best": "Battle Phase", "line": {line}, "mark": "{mark}""#)
+        };
+        format!(
+            r#"{{"at": {}, "seat": {}, "by": "person", "played": "End the turn", "drop": {drop}, "worlds": 8, {better}}}"#,
+            d.at, d.seat
+        )
+    });
+    judged.collect()
 }

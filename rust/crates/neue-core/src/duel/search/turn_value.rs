@@ -7,24 +7,37 @@
 use crate::duel::effects::fx_state::FxTable;
 use crate::duel::mapper::board_read::{self, BoardTraits};
 use crate::duel::state::START_LP;
+use crate::kotlinx_class;
 
 use super::battle_plan;
 
-/// `ValueWeights`: a player's weights, not a ranking of boards.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[allow(missing_docs)]
-pub struct ValueWeights {
-    pub version: i32,
-    pub interruptions: f64,
-    pub negates: f64,
-    pub bodies: f64,
-    pub set: f64,
-    pub hand: f64,
-    pub hand_traps: f64,
-    pub damage: f64,
-    pub taken: f64,
-    pub their_bodies: f64,
-    pub their_interruptions: f64,
+kotlinx_class! {
+    /// `ValueWeights`: a player's weights, not a ranking of boards.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct ValueWeights {
+        /// `version`.
+        "version" => pub version: i32 = 0,
+        /// `interruptions`.
+        "interruptions" => pub interruptions: f64 = 3.0,
+        /// `negates`.
+        "negates" => pub negates: f64 = 1.0,
+        /// `bodies`.
+        "bodies" => pub bodies: f64 = 1.0,
+        /// `set`.
+        "set" => pub set: f64 = 0.5,
+        /// `hand`.
+        "hand" => pub hand: f64 = 0.5,
+        /// `handTraps`.
+        "handTraps" => pub hand_traps: f64 = 1.0,
+        /// `damage`.
+        "damage" => pub damage: f64 = 1.0,
+        /// `taken`.
+        "taken" => pub taken: f64 = 0.5,
+        /// `theirBodies`.
+        "theirBodies" => pub their_bodies: f64 = 1.5,
+        /// `theirInterruptions`.
+        "theirInterruptions" => pub their_interruptions: f64 = 3.0,
+    }
 }
 
 impl Default for ValueWeights {

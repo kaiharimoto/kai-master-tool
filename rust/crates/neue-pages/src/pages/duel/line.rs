@@ -51,7 +51,7 @@ impl Ran {
 impl Duels {
     /// `run(text)`.
     pub fn run_line(&mut self, app: &App, text: &str) -> Ran {
-        let Some(g) = &self.game else { return Ran::Refused("No duel".into()) };
+        let Some(g) = self.shown() else { return Ran::Refused("No duel".into()) };
         let (s, secret, bottom) = (g.state.clone(), g.header.seed, self.bottom);
         let pool = self.pool(app);
         let parsed = match command::parse(text, &s, bottom, &pool, secret, false) {
@@ -132,7 +132,7 @@ impl Duels {
                 }
             }
             UiKind::Swap => self.swap(),
-            UiKind::Undo => self.undo(),
+            UiKind::Undo => self.undo(app),
             UiKind::Redo => self.redo(),
         }
         None
@@ -142,7 +142,7 @@ impl Duels {
     /// the steps made stay made, and what is left is the line still to make.
     fn many(&mut self, app: &App, parts: &[Moves], lines: &[String]) -> Ran {
         let bottom = Some(self.bottom);
-        if let Some(at) = self.insert_after {
+        if let Some(at) = self.insert_after.filter(|_| !self.networked()) {
             let flat: Vec<DuelAction> = parts.iter().flat_map(|p| p.actions.iter().cloned()).collect();
             if flat.iter().any(|a| !a.social()) {
                 self.insert_after = None;

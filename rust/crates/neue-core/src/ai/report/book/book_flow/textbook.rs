@@ -171,7 +171,7 @@ impl<'a> BookFlow<'a> {
         let item = Item::one(piece).of(whole);
         match margin {
             Some(m) => {
-                let words = Item::one(m.words_piece(&b.words, 1, true)).gap(Gap::None);
+                let words = Item::alone(m.words_piece(&b.words, 1, true));
                 item.beside(words.id(format!("{}/words", b.id)))
             }
             None => item,

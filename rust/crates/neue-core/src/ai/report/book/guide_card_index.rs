@@ -62,12 +62,18 @@ pub struct Zones<'a> {
     pub side: Option<&'a [String]>,
 }
 
+/// The names a book's words are matched against, apart from the book: what a reader keeps while it is open.
+#[derive(Debug, Clone, Default)]
+pub struct GuideNames {
+    entries: Vec<Entry>,
+    archetypes: Vec<(i32, String)>,
+}
+
 /// `GuideCardIndex`.
 #[derive(Debug, Clone)]
 pub struct GuideCardIndex<'a> {
     book: &'a GuideBook,
-    entries: Vec<Entry>,
-    archetypes: Vec<(i32, String)>,
+    names: GuideNames,
     deck: Vec<String>,
     shown: Option<Zones<'a>>,
 }
@@ -168,7 +174,7 @@ pub fn build<'a>(
             put(&mut entries, &key, only.id, &only.name);
         }
     }
-    Ok(GuideCardIndex { book, entries, archetypes, deck: other_cards.to_vec(), shown: None })
+    Ok(GuideCardIndex { book, names: GuideNames { entries, archetypes }, deck: other_cards.to_vec(), shown: None })
 }
 
 /// `GuideCardIndex.build(book, main, extra, side, resolve)`, the reader's: a deck block says the rows it shows, so a role
@@ -206,7 +212,7 @@ fn collect<'e>(value: &'e Element, out: &mut Vec<&'e str>) {
     }
 }
 
-impl GuideCardIndex<'_> {
+impl GuideNames {
     /// `archetypes`: the book's families by their id here.
     #[must_use]
     pub fn archetypes(&self) -> &[(i32, String)] {
@@ -262,6 +268,32 @@ impl GuideCardIndex<'_> {
             }
         }
         out
+    }
+}
+
+impl GuideCardIndex<'_> {
+    /// `archetypes`: the book's families by their id here.
+    #[must_use]
+    pub fn archetypes(&self) -> &[(i32, String)] {
+        self.names.archetypes()
+    }
+
+    /// `id(name)`.
+    #[must_use]
+    pub fn id(&self, name: &str) -> Option<i32> {
+        self.names.id(name)
+    }
+
+    /// `matches(text)`.
+    #[must_use]
+    pub fn matches(&self, text: &str) -> Vec<GuideCardMatch> {
+        self.names.matches(text)
+    }
+
+    /// The names alone.
+    #[must_use]
+    pub fn into_names(self) -> GuideNames {
+        self.names
     }
 
     /// The texts a deck block shows: the reader's rows and what is said under them, else the roles and the deck.
@@ -339,7 +371,7 @@ impl GuideCardIndex<'_> {
                         Block::Text(t) => t.representative_name(),
                         _ => None,
                     };
-                    let Some(card) = print.and_then(|n| entry_of(&self.entries, n)).filter(|e| e.id > 0) else {
+                    let Some(card) = print.and_then(|n| entry_of(&self.names.entries, n)).filter(|e| e.id > 0) else {
                         continue;
                     };
                     if out[first..].iter().all(|m| m.card_id != card.id) {

@@ -156,16 +156,16 @@ impl FieldSnapshot {
         Self { lists: read.iter().map(StoredList::of).collect(), ..self.clone() }
     }
 
+    /// `FieldArchive.day`: the day it stands for, the day it was read as of, else the day it was read.
+    #[must_use]
+    pub fn day(&self) -> String {
+        self.as_of.as_ref().map_or_else(|| dates::iso(self.read_at.div_euclid(DAY_MS)), |day| take(day, 10))
+    }
+
     /// `FieldArchive.name`: the file it is kept in, under [`FOLDER`], by the day it stands for.
     #[must_use]
     pub fn archived_as(&self) -> String {
         name(&self.day(), &self.format, self.tier, self.days)
-    }
-
-    /// `FieldArchive.day`: the day it stands for, the one it was read as of, else the one it was read.
-    #[must_use]
-    pub fn day(&self) -> String {
-        self.as_of.as_ref().map_or_else(|| dates::iso(self.read_at.div_euclid(DAY_MS)), |day| take(day, 10))
     }
 }
 

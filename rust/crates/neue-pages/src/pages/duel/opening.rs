@@ -10,7 +10,8 @@ use crate::shell::App;
 impl Duels {
     /// The turn just begun opens by itself (`beginTurn`, `resumeTurn`): its draw, one step of undo.
     pub(super) fn begin_turn(&mut self, app: &App) {
-        if !app.settings().duel.auto_draw {
+        // Over the network each player opens their own.
+        if !app.settings().duel.auto_draw || self.networked() {
             return;
         }
         let Some(turn) = self.state().map(|s| s.turn) else { return };
@@ -33,7 +34,7 @@ impl Duels {
 
     /// `mayRoll(seat, playsBoth)`: whether the person throws a seat's dice, or chooses for it.
     pub fn may_roll(&self, seat: i32, plays_both: bool) -> bool {
-        seat == self.bottom || plays_both
+        if self.networked() { seat == self.my_seat() } else { seat == self.bottom || plays_both }
     }
 
     /// `throwDice(seat)`: a seat's two dice, with no hand behind the throw.

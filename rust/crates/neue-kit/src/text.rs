@@ -76,6 +76,30 @@ pub fn style(role: &TypeRole, colour: Color, density: f32, raster: Raster) -> Te
     text
 }
 
+/// `words` on one line at `size` pixels, tracked by `tracking` pixels, in one of the family's files: a picture's own words,
+/// set at the size the picture was measured at and never at the page's text scale.
+pub fn in_a_picture(
+    fonts: &Fonts,
+    (file, size, tracking): (&str, f32, f32),
+    colour: Color,
+    raster: Raster,
+    words: &str,
+) -> Paragraph {
+    let mut text = TextStyle::new();
+    text.set_color(colour);
+    text.set_font_families(&[file]);
+    let weight = if file == crate::fonts::MEDIUM { Weight::MEDIUM } else { Weight::NORMAL };
+    text.set_font_style(FontStyle::new(weight, Width::NORMAL, Slant::Upright));
+    text.set_font_size(size);
+    text.set_letter_spacing(tracking);
+    text.set_font_edging(raster.edging);
+    text.set_font_hinting(raster.hinting);
+    text.set_subpixel(raster.subpixel);
+    let mut paragraph = build_with(fonts, &text, words);
+    paragraph.layout(f32::INFINITY);
+    paragraph
+}
+
 /// The whole pixels the words of `paragraph`, laid out with no limit, ask for. `SkParagraph` says it to a hundredth, which
 /// loses the sliver past a whole pixel ("2–0" is 25.004 wide, and is said to be 25); Compose rounds up what the line is.
 pub fn asked(paragraph: &Paragraph) -> f32 {
