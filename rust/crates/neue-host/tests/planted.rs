@@ -91,7 +91,7 @@ fn nothing_sent_holds_a_word_of_the_persons() {
     }));
     let _ = std::panic::catch_unwind(|| {
         let said = format!("{DECK} {TYPED} {KEY} in {}", home.display());
-        Err::<(), String>(said).expect("the deck");
+        said.parse::<i32>().map_err(|_| said).expect("the deck");
     });
     std::panic::set_hook(before);
     let message = died.lock().expect("one thread").clone();
