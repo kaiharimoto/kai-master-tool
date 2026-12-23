@@ -173,8 +173,7 @@ impl Page for Builder {
     fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         match action {
             DeskAction::NewDeck => {
-                crate::library::begin_new(app);
-                app.go(PageId::Builder, None);
+                crate::unsaved::new_deck(app);
                 return Outcome::done();
             }
             DeskAction::Import => {

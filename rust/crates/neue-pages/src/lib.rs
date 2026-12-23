@@ -83,6 +83,7 @@ pub mod shootout;
 pub mod shot;
 pub mod start;
 pub mod tournaments;
+pub mod unsaved;
 pub mod updates;
 pub mod versions;
 pub mod webs;

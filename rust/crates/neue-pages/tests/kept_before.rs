@@ -125,8 +125,8 @@ fn a_deck_that_could_not_be_kept_stays_on_the_builder_whatever_was_to_take_its_p
         neue_pages::imports::scanned(app, &code);
     };
     let ways: [&dyn Fn(&mut Window); 5] = [&key, &new_on_decks, &row, &dropped, &scanned];
-    for (at, does) in ways.into_iter().enumerate() {
-        let mut window = changed(true);
+    for (at, does) in [true, false].into_iter().flat_map(|auto| ways.iter().map(move |way| (auto, way))) {
+        let mut window = changed(at);
         let refuses = |window: &Window, on: &str| {
             let library = window.hands.app.library.as_ref().expect("a library");
             library.execute_batch(&format!("PRAGMA query_only = {on}")).expect("set");
@@ -146,4 +146,84 @@ fn a_deck_that_could_not_be_kept_stays_on_the_builder_whatever_was_to_take_its_p
         assert_eq!(main(&window, "a"), 3, "{at}");
         assert!(window.hands.app.builder.deck_id.as_deref() != Some("a"), "{at}");
     }
+}
+
+type Way = (&'static str, fn(&mut Window));
+
+/// Every way another deck comes, but one of a web, which saves whatever it leaves without a question.
+const WAYS: [Way; 5] = [
+    ("the key", |w| {
+        w.hands.dispatch(Input::Key("n", true, false, false));
+    }),
+    ("New deck on Decks", |w| w.click("decks:new")),
+    ("a deck opened", |w| w.click("decks:row:b")),
+    ("a file", |w| w.hands.app.given("Third.ydk", b"#main\n900000009\n")),
+    ("a code", |w| {
+        let app = &mut w.hands.app;
+        let deck = Deck { main: vec![CardId(900_000_009)], ..Deck::default() };
+        neue_pages::imports::scanned(app, &neue_core::ydk::deck_exports::ydke_encode(&deck));
+    }),
+];
+
+/// `B624`: with Auto save off a changed deck went with New deck, and the undo with the next one opened.
+#[test]
+fn a_saved_deck_is_saved_before_any_other_with_auto_save_off_and_on() {
+    for auto in [true, false] {
+        for (way, takes) in WAYS {
+            let mut window = changed(auto);
+            takes(&mut window);
+            window.settled();
+            assert!(
+                !window.hands.app.dialog_open() && window.hands.app.builder.deck_id.as_deref() != Some("a"),
+                "{way}"
+            );
+            assert_eq!(main(&window, "a"), 3, "{way}, Auto save {auto}");
+        }
+    }
+}
+
+/// A deck never saved, with Auto save off, is the person's to keep or let go, whatever is to take its place.
+#[test]
+fn a_deck_never_saved_is_asked_about_before_any_other() {
+    for (way, takes) in WAYS {
+        for answer in [None, Some("unsaved:discard"), Some("unsaved:save")] {
+            let mut window = changed(false);
+            let app = &mut window.hands.app;
+            assert!(library::save_builder(app).is_ok());
+            app.builder.new_deck();
+            app.builder.name = "Never saved".into();
+            let built = cards(&window, 0..5);
+            window.hands.app.builder.set_cards(built, "built");
+            window.settled();
+            takes(&mut window);
+            window.settled();
+            assert!(window.hands.app.dialog_open(), "{way}");
+            assert_eq!(window.hands.app.builder.deck.main.len(), 5, "nothing done yet: {way}");
+            if let Some(answer) = answer {
+                window.click(answer);
+            } else {
+                window.key("escape");
+            }
+            window.settled();
+            let app = &window.hands.app;
+            assert!(!app.dialog_open());
+            assert_eq!(
+                app.builder.name == "Never saved" && app.builder.deck.main.len() == 5,
+                answer.is_none(),
+                "{way}"
+            );
+            let kept = window.kept().iter().filter(|d| d.entry.name == "Never saved").count();
+            assert_eq!(kept, usize::from(answer == Some("unsaved:save")), "{way}, {answer:?}");
+        }
+    }
+}
+
+/// A code with no deck in it takes nobody's place, so nothing is asked or saved for it.
+#[test]
+fn a_code_with_no_deck_in_it_asks_nothing() {
+    let mut window = changed(false);
+    neue_pages::imports::scanned(&mut window.hands.app, "https://example.com");
+    window.settled();
+    let builder = &window.hands.app.builder;
+    assert!(!window.hands.app.dialog_open() && builder.dirty && builder.deck_id.as_deref() == Some("a"));
 }
