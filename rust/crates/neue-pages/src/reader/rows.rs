@@ -448,7 +448,7 @@ impl<'b> Prints<'_, 'b> {
             drawing,
         };
         if margin.is_some() {
-            return item.beside(Item::margin(piece(print)));
+            return item.beside(Item::alone(piece(print)));
         }
         // At the smallest widths the card leads the paragraph, which keeps its whole measure.
         if stack {

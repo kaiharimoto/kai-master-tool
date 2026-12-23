@@ -1664,6 +1664,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/book/book_flow/blocks_of_play.rs", "block", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/blocks_of_play.rs", "step_words", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/blocks_of_play.rs", "new_after", "a guide laid out, which guide-flow asks"),
+    ("ai/report/book/book_flow/mod.rs", "alone", "a callout beside its block, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "CHUNK", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "GLOSSARY", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "MAX_COPIES", "a guide laid out, which guide-flow asks"),
