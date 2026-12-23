@@ -2124,7 +2124,7 @@ fn kept_at_home_ai_has_a_mark_on_the_window_it_works_in() {
 fn a_window_s_menu_does_each_thing_it_says() {
     let mut w = desk();
     world(&mut w, |x, app| x.arrive_now(app, &BuiltInApp::Files.app(), &AiDoes::Write("a.js".into())));
-    let mut says = |w: &mut Window, row: Option<&str>| {
+    let says = |w: &mut Window, row: Option<&str>| {
         w.right_click("world:title:files");
         let rows = w.menu();
         match row {
