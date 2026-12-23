@@ -144,3 +144,16 @@ The deck can reach another device before its field does, and until then that dev
 
 **For the person who knows the app:** a web made on Format still opens as the event's field, with everything in it. Nothing is
 renamed in what is stored or in a `.ydkw`. Siding now lists the event's field for a deck that is in no web, where it listed none.
+
+## A newcomer with the guide
+
+One player followed [the guide](../help/event.md) and [the one for a test hand](../help/test-hand.md) word for word, with nothing
+else. **Both can be done with the guide alone.** The one real stop was the date: what they typed was added to the date that stood
+there. The ninth stranger met the same, and made 100% of a 20 the same way.
+
+- **Mended in the app:** a date or a figure on Prep is written again from nothing when it is pressed. What stood there is read in
+  quiet until the first key, and stays if nothing is typed.
+- **Mended in the guides:** where to look for the record and for the deck's legality, which game of the match it was, that the note
+  with Undo goes away, and when Previous hand and Next hand appear.
+- **Left:** a card dropped in the bottom row counts as activated and stands under "Chain", with nothing to say how to clear it. That
+  is the same choice as a Trap dragged on a phone, and is kai's.

@@ -96,6 +96,11 @@ pub(super) fn share_kept(app: &App, name: &str) -> Option<String> {
     Some(share.map(|n| n.to_string()).unwrap_or_default())
 }
 
+/// Whether the field called `name` is a date or a figure of the event's, which is written again from nothing.
+pub(super) fn afresh(name: &str) -> bool {
+    [DATE, PLAYERS, REST, REST_WIN, DUE].contains(&name) || is_share(name)
+}
+
 /// A deck expected at the event, by its name alone: one with no cards yet in the event's field, which is begun under the
 /// event's name where it has none. Its id, or that of the one already there by that name.
 pub(super) fn expect(app: &mut App, name: &str) -> Option<String> {

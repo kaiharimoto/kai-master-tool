@@ -8,8 +8,8 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   pointer; two players told apart by name; the deck stays still while siding; Shootout's answers whole on a phone; an event's
   field typed on Plan; Siding lists that field; the Decklist page says when a deck is not legal; rounds logged or removed can
   be undone. To take the pages without the code, take `docs/usability/` by its path.
-- **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. No
-  newcomer has followed either yet. They go out with the rewrite, not before: 1.3.0 does not work this way.
+- **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. A
+  newcomer has followed both and could do both; what they stumbled on is mended. They go out with the rewrite, not before: 1.3.0 does not work this way.
 - **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
 - **The phone has held up:** an eighth stranger did seven of seven goals on the Rust build with no help. The seventh could not type,
   by a fault of my own set-up. For a phone's window take `NEUE_PREVIEW_PHONE=390x800` from `usability/first-deck` (4967c571), with
@@ -19,8 +19,12 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   stays under the window's foot, on purpose and the same in Kotlin (`DuelLayout.kt`, `HAND_CUT`); Kotlin says "Player 1" too.
 - **One join to make by hand:** `usability/first-deck` and this branch both change the phone's More… (`shell/commands.rs`) and the empty
   Duel page's words (`around.rs`). Keep both sides' rows, and first-deck's words.
-- **Next:** a newcomer following each guide (`docs/help/`); a fresh stranger on pair B's shared opponent once it is mended (a sixth met
-  it at a290a492, and it did not hold up). The phone's tabs are for kai.
+- **The soft keyboard** (Android): no page but the Companion moved for it. Now `App.ime` is taken from the page's foot where the page
+  names its field (`Page::typing`: Prep, Format, Siding, Shootout, Settings), the field is scrolled into sight, and dialogs, the palette
+  and the notes stand clear. Not done: the Duel page's log. Not seen on a phone or an emulator yet.
+- **Next:** pair B's one opponent on a phone with a stranger, once "Siding as" no longer opens an empty list (a ninth met it on the
+  desktop at 27d982fc: nine of nine goals, one trap); the join with `usability/first-deck` once its walk on the emulator has passed,
+  with a step in `walk.sh` for a field low on the page; then the picture tests and the whole of neue-pages on the joined commit.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
   Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`

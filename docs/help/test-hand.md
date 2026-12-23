@@ -2,9 +2,9 @@
 
 Draw opening hands from your deck, as many as you like, and play one out on the table.
 
-For the desktop, and [on a phone](#on-a-phone). It describes the version of Neue that comes with the Rust rewrite.
+For the desktop, and [on a phone](#on-a-phone).
 
-1. **Open your deck in the Builder.** Press **01 Builder** in the corner to see every page.
+1. **Open your deck in the Builder.** Press **01 Builder** in the top left corner to see every page.
 
    ![The list of pages, opened from the corner](pictures/pages.png)
 
@@ -12,8 +12,8 @@ For the desktop, and [on a phone](#on-a-phone). It describes the version of Neue
 
    ![The Duel page before any duel, with Test hand](pictures/duel-empty.png)
 
-3. **Press New hand for another.** The deck is shuffled again each time. **Previous hand** and **Next hand** take you back to the
-   ones you have seen, each as you left it.
+3. **Press New hand for another.** The deck is shuffled again each time. From the second hand on, **Previous hand** and
+   **Next hand** take you through the ones you have seen, each as you left it.
 
    ![The second of three hands](pictures/new-hand.png)
 
@@ -32,5 +32,5 @@ For the desktop, and [on a phone](#on-a-phone). It describes the version of Neue
 
 - Changed a card in the Builder? The next **New hand** is dealt from the deck as it is now.
 - The app moves cards where you put them. It does not check that a move is allowed, so you play by the rules yourself.
-- Your hands are kept until you begin another duel or close the app. To keep one for longer, press **Replays…**, then
-  **Keep the duel**.
+- Your hands are kept until you start again from **New duel…** or close the app. To keep the one on the table for longer, press
+  **Replays…**, then **Keep the duel**.

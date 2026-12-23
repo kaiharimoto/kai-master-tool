@@ -57,10 +57,13 @@ fn never(window: &Window, words: &str) {
     assert!(!window.mentions(words), "{words:?} is in {:#?}", window.said());
 }
 
-/// What the field called `name` holds, written over with `words`.
+/// What the field called `name` holds, written over with `words`; with none, taken out by the key that does.
 fn write(window: &mut Window, name: &str, words: &str) {
     window.click(name);
     window.hands.dispatch(Input::Query(words));
+    if words.is_empty() {
+        window.key("backspace");
+    }
     window.hands.lay_out();
 }
 
@@ -218,6 +221,7 @@ fn every_field_of_the_event_is_kept_as_it_is_typed_and_written_a_moment_later() 
     write(&mut window, "prep:in:rest", "");
     write(&mut window, "prep:in:rest-win", "");
     assert_eq!((event(&window).other_share, event(&window).other_win), (0, 50), "even, said or not");
+    window.key("escape");
     assert_eq!((field(&window, "prep:in:rest"), field(&window, "prep:in:rest-win")), (String::new(), "50".into()));
     never(&window, "of the room is decks");
     write(&mut window, "prep:in:due", " 2027-01-01 ");
@@ -1871,4 +1875,26 @@ fn a_field_stays_in_sight_over_a_phones_keyboard() {
         window.hands.app.ime = 0;
         window.settled();
     }
+}
+
+#[test]
+fn a_date_and_a_figure_are_written_again_and_not_after_what_stood_there() {
+    let mut window = phone(Tab::Plan);
+    window.click("prep:in:players");
+    assert_eq!(event(&window).attendance, 96, "pressing it changes nothing");
+    window.typed("250");
+    assert_eq!(event(&window).attendance, 250);
+    window.click("prep:in:date");
+    let stood = event(&window).date;
+    assert!(window.says(&stood), "what stood there is still read");
+    window.key("escape");
+    assert_eq!(event(&window).date, stood);
+    window.click("prep:in:date");
+    window.typed("2027-01-23");
+    assert_eq!(event(&window).date, "2027-01-23");
+    // And taken out altogether.
+    window.key("escape");
+    window.click("prep:in:players");
+    window.key("backspace");
+    assert_eq!(event(&window).attendance, 0);
 }
