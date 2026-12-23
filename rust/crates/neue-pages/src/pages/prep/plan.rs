@@ -423,10 +423,11 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     sheet.column(6.0, lines)
 }
 
-/// "41%–58% · 37 games".
+/// "41%–58% · 37 practice games".
 fn range_words(r: &Reading) -> String {
     let Some(i) = r.interval else { return String::new() };
-    let games = if r.games == 1 { "game" } else { "games" };
+    // The event's own rounds are not among them, and three just logged beside "0 games" read as lost.
+    let games = if r.games == 1 { "practice game" } else { "practice games" };
     format!("{}\u{2013}{} \u{b7} {} {games}", pct(i.low), pct(i.high), r.games)
 }
 
@@ -440,7 +441,7 @@ pub(in crate::pages) fn cut_words(r: &Reading) -> Option<String> {
     let (cut, swiss, record) = (r.cut?, r.swiss?, r.cut_record.as_deref().map(cut_record)?);
     let top = swiss.top_cut;
     Some(if r.games == 0 {
-        format!("Top {top}: too early to say, with no games logged. {record}.")
+        format!("Top {top}: too early to say, with no practice games logged. {record}.")
     } else if cut < 0.01 {
         // Never a flat nought: the chance is small, and the field is a guess.
         format!("Top {top}: under 1% at this rate. {record}.")

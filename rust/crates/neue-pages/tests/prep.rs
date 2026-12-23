@@ -362,7 +362,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
     window.is_set(&[
         ("l", "Your odds at this event"),
         ("T", "54%"),
-        ("t", "to win a match \u{b7} 33%\u{2013}71% \u{b7} 11 games"),
+        ("t", "to win a match \u{b7} 33%\u{2013}71% \u{b7} 11 practice games"),
         ("t", "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "10% of the room is decks the web does not hold, at 45%."),
         ("l", "Countdown"),

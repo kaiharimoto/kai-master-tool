@@ -51,8 +51,10 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: i32) -> Node {
         None => vec![
             kit.label("The card", false),
             kit.words(
-                if kit.touch {
+                if kit.touch && v.layout().drawers {
                     "Tap a card for what it can do, and \"Read it\" to read it here. Hold it and drag to put it anywhere."
+                } else if kit.touch {
+                    "Tap a card to read it here and see what it can do. Hold it and drag to put it anywhere."
                 } else {
                     "Point at a card to read it here. Click it for what it can do; right-click does the default action; \
                      drag puts it anywhere."

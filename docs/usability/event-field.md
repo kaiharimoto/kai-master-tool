@@ -145,6 +145,24 @@ The deck can reach another device before its field does, and until then that dev
 **For the person who knows the app:** a web made on Format still opens as the event's field, with everything in it. Nothing is
 renamed in what is stored or in a `.ydkw`. Siding now lists the event's field for a deck that is in no web, where it listed none.
 
+**A tenth stranger, on a phone, with an empty library** (6d637c5d, the trap mended): eight of eight goals, 68 actions, one dead tap,
+nothing typed twice. **One opponent has held up.**
+
+| Goal | Actions | Shortest |
+| --- | --- | --- |
+| A first opponent made from nothing, two out and two in | 12 | 11 |
+| Put the event in | 12 | 12 |
+| Two decks in its field, with shares; the plan is still there | 13 | 10 |
+| Another share | 5 | 3 |
+| Show an opponent by two of its cards | 4 | 4 |
+| Side another deck against the same field, and back | 9 | 5 |
+| The same field on Format, and a share changed there | 4 | 4 |
+| Two rounds written down | 7 | 7 |
+
+What slowed them: the empty Out and In say "Nothing yet", with the cards to press below the screen; Siding opened scrolled past "vs …";
+nothing in sight on the phone says that the event is still set to their own deck while another is sided; the rounds stand under the
+packing list. A list opened over a phone's page has no edge of its own, and read as broken.
+
 ## A newcomer with the guide
 
 One player followed [the guide](../help/event.md) and [the one for a test hand](../help/test-hand.md) word for word, with nothing
