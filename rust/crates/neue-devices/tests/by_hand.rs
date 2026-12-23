@@ -29,7 +29,7 @@ const HINTS: &str =
     "Paper Lantern & Moth, summon, set, activate, attack, monster zone, spell zone, battle phase, end turn";
 
 fn given(name: &str) -> PathBuf {
-    std::env::var_os(name).map(PathBuf::from).unwrap_or_else(|| panic!("{name} says where"))
+    std::env::var_os(name).map_or_else(|| panic!("{name} says where"), PathBuf::from)
 }
 
 /// The samples of a WAV file: what follows its `data` mark.
@@ -61,7 +61,7 @@ fn whisper_writes_out_a_recording_both_ways_and_gives_up_when_told() {
         (said, begun.elapsed())
     };
     let wanted = Asked::default();
-    println!("made ready: {:?}", write(&[0.0; pcm::RATE / 2], "", true, &wanted));
+    println!("made ready: {:?}", write(&vec![0.0; pcm::RATE / 2], "", true, &wanted));
     for file in recordings() {
         let whole = samples(&file);
         println!("{}: {:.1} s", file.display(), whole.len() as f64 / pcm::RATE as f64);

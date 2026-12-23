@@ -30,7 +30,7 @@ pub const MUTANTS: &[Mutant] = &[
     wrong(GATE, "if seconds >= self.most {", "if seconds > self.most {", "a turn a slice longer than it may run"),
     wrong(
         GATE,
-        "        if self.done() {\n            return self.state;\n        }\n",
+        "        if self.is_done() {\n            return self.state;\n        }\n",
         "",
         "a turn that begins again",
     ),

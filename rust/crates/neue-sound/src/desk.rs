@@ -151,7 +151,7 @@ impl DeskVoice {
                 gate.feed(loud, read as f64 / pcm::RATE as f64);
                 level(loud);
                 // The slice under way as it was told to stop is the last.
-                if gate.done() || stopped_at.is_some() {
+                if gate.is_done() || stopped_at.is_some() {
                     break 'listening;
                 }
             }

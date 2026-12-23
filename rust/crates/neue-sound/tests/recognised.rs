@@ -94,7 +94,9 @@ impl Phone {
     fn hears(command: bool, told: &[Told]) -> Vec<Heard> {
         let phone = phone();
         let listener = phone.listen(Owner::Ai, "", command);
-        told.iter().for_each(|told| phone.voice.told(1, told.clone()));
+        for told in told {
+            phone.voice.told(1, told.clone());
+        }
         let heard = listener.end();
         assert_eq!(phone.asked.all(), [listening("", command), "let go 1".to_string()]);
         assert_eq!(phone.mic.owner(), None);

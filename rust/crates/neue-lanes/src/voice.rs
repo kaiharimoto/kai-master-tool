@@ -48,7 +48,7 @@ fn fed(mut gate: SpeechGate, runs: &[(f32, usize)], step: f64) -> Value {
         }
     }
     let rested: Vec<Value> = out.iter().map(|(s, n)| json!([state(*s), n])).collect();
-    json!([rested, state(gate.state()), gate.done()])
+    json!([rested, state(gate.state()), gate.is_done()])
 }
 
 /// The seconds a whole number of milliseconds is.

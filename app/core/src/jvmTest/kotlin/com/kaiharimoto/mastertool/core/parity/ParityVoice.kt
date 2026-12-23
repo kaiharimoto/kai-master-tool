@@ -42,7 +42,8 @@ internal object ParityVoice {
         for (b in bytes) for (n in listOf(b.size, b.size - 1, b.size / 2, 0).filter { it >= 0 }.distinct()) {
             a.ask("samples", "samples", "bytes" to b, "count" to n) { Pcm.samples(ByteArray(b.size) { b[it].toByte() }, n).map { it.toDouble() } }
         }
-        val sounds = listOf(emptyList(), listOf(0), listOf(16384, -16384), listOf(32767, -32768, 1), List(320) { r.between(-32768, 32767) }, List(77) { r.between(-600, 600) })
+        // The last few tell a square taken as a float from one taken as a double.
+        val sounds = listOf(emptyList(), listOf(0), listOf(16384, -16384), listOf(32767, -32768, 1), List(320) { r.between(-32768, 32767) }, List(77) { r.between(-600, 600) }, listOf(15963, 28713), listOf(-88, -31050, -4361, 20729), listOf(-20700, 8185, 8755, 7362), listOf(14867, 4043, 30891))
         for (s in sounds) a.ask("loudness", "rms", "sound" to s) { Pcm.rms(FloatArray(s.size) { s[it] / 32768f }).toDouble() }
     }
 

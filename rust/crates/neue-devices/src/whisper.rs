@@ -54,7 +54,7 @@ fn cannot_run() -> Option<&'static str> {
 /// Whether a Mac's version is older than 13.3; one that does not read is not.
 #[cfg(any(target_os = "macos", test))]
 fn older(version: &str) -> bool {
-    let mut parts = kotlin::trim(version).split('.').map(|part| part.parse::<u32>());
+    let mut parts = kotlin::trim(version).split('.').map(str::parse::<u32>);
     let major = parts.next();
     let minor = parts.next().and_then(Result::ok).unwrap_or(0);
     matches!(major, Some(Ok(major)) if (major, minor) < (13, 3))
@@ -136,6 +136,8 @@ fn words(state: &WhisperState) -> Result<String, WhisperError> {
 impl Transcriber for Whisper {
     fn write_out(&self, file: &Path, any_language: bool, clip: Clip<'_>, asked: &Asked) -> Result<String, String> {
         let mut params = asked_for(cores(1, 8), clip.hints);
+        // As Kotlin asks it, and a fault of Kotlin's: whisper.cpp then names the language and writes nothing, so *Any language*
+        // hears nobody. `set_language(Some("auto"))` is what names it and writes.
         params.set_detect_language(any_language);
         params.set_no_timestamps(true);
         if clip.command {
@@ -158,6 +160,7 @@ impl Transcriber for Whisper {
         let mut params = asked_for(cores(2, 4), clip.hints);
         if any_language {
             if kotlin::is_blank(language) {
+                // The same fault.
                 params.set_detect_language(true);
             } else {
                 params.set_language(Some(language));

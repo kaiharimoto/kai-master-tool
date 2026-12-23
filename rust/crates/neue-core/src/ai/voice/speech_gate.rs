@@ -85,13 +85,13 @@ impl SpeechGate {
 
     /// `done`.
     #[must_use]
-    pub const fn done(&self) -> bool {
+    pub const fn is_done(&self) -> bool {
         !matches!(self.state, State::Waiting | State::Speaking)
     }
 
     /// `feed(level, seconds)`: a slice this loud, that ended `seconds` from the start.
     pub fn feed(&mut self, level: f32, seconds: f64) -> State {
-        if self.done() {
+        if self.is_done() {
             return self.state;
         }
         // The room: the quiet before anyone speaks, a floor under which nothing counts.
