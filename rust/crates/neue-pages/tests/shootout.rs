@@ -1743,3 +1743,94 @@ fn turning_from_the_page_and_back_keeps_the_session_and_its_place() {
     wait(&mut window);
     assert!(s(&window).running() && s(&window).judged() == 1);
 }
+
+#[test]
+fn a_comparison_s_hands_are_timed_from_when_they_are_shown_and_counted_from_when_it_began() {
+    static NOW: AtomicI64 = AtomicI64::new(1_797_975_000_000);
+    fn now() -> i64 {
+        NOW.load(Ordering::SeqCst)
+    }
+    let mut window = desk(Some(1));
+    window.hands.app.with(|s: &mut Shootouts, _| s.clock = now);
+    press(&mut window, "shootout:compare");
+    let side = s(&window).side_cards();
+    assert!(!side.is_empty() && (1..side.len()).all(|i| !side[..i].contains(&side[i])), "each once: {side:?}");
+    let card = called(&window, "versus:card:")[3].clone();
+    window.click(&card);
+    window.click("versus:substitute");
+    let take = called(&window, "chooser:take:")[0].clone();
+    window.click(&take);
+    // The card chosen again as the deck's own keeps its substitute; the substitute itself chosen lets it go.
+    window.click(&card);
+    let substitute = s(&window).versus.substitute.expect("kept");
+    window.hands.app.with(|s: &mut Shootouts, _| s.compare_card(substitute));
+    assert_eq!((s(&window).versus.card, s(&window).versus.substitute), (Some(substitute), None));
+    assert!(!s(&window).side_cards().contains(&substitute), "it is no substitute of its own");
+    window.settled();
+    window.click(&card);
+    window.click("versus:substitute");
+    window.click(&take);
+    key(&mut window, "enter");
+    says(&window, "Marsh Choir");
+    for took in [4_000, 9_000, 2_500] {
+        NOW.fetch_add(took, Ordering::SeqCst);
+        key(&mut window, "3");
+    }
+    let shootouts = s(&window);
+    let own = shootout_paths::versus(
+        &window.ids()[0],
+        Some(&window.ids()[1]),
+        shootouts.versus.card.expect("a card"),
+        shootouts.versus.substitute.expect("a substitute"),
+    );
+    let read = |window: &Window| {
+        shootout_log::decode(Some(&fs::read_to_string(data(window, &own)).expect("kept"))).expect("a log")
+    };
+    let log = read(&window);
+    assert_eq!(log.trials.iter().map(|t| t.ms).collect::<Vec<_>>(), [Some(4_000), Some(9_000), Some(2_500)]);
+    assert_eq!(log.opponent_name.as_deref(), Some("Marsh Choir"));
+    assert_eq!((shootouts.versus.answers, shootouts.versus.lasted), (3, 15_500));
+    // Stopped and begun again, it is a session of its own.
+    press(&mut window, "versus:stop");
+    says(&window, "Against Marsh Choir");
+    press(&mut window, "versus:begin");
+    assert_eq!((s(&window).versus.answers, s(&window).versus.lasted), (0, 0));
+    key(&mut window, "1");
+    assert_eq!(s(&window).versus.answers, 1);
+    assert_eq!(read(&window).trials.len(), 4);
+}
+
+#[test]
+fn another_deck_takes_with_it_what_was_read_of_the_last() {
+    let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut window = judged(window, Some(1), &Ask { teach: Some("exam".into()), ..Ask::of(60, View::Trial) });
+    assert!(!s(&window).running());
+    let exam = s(&window).teach.exam.as_ref().expect("an exam");
+    let agreed: usize = exam.by_kind.iter().map(|(_, agreed, _)| agreed).sum();
+    assert_eq!(agreed, exam.agreed);
+    let ids = window.ids();
+    window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some(ids[2].clone()), None));
+    wait(&mut window);
+    assert!(s(&window).teach.exam.is_none());
+    window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some(ids[0].clone()), None));
+    wait(&mut window);
+    let mut window = judged(window, None, &Ask { teach: Some("solo".into()), ..Ask::of(60, View::Trial) });
+    assert!(window.has("shootout:note:on"));
+    window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some(ids[2].clone()), None));
+    wait(&mut window);
+    run(&mut window, DeskAction::ShootoutStart);
+    assert!(s(&window).running() && !window.has("shootout:note:on"), "no hand of this deck was answered");
+}
+
+#[test]
+fn the_window_is_woken_when_the_hands_are_read() {
+    let mut window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let (woken, wakes) = std::sync::mpsc::channel();
+    window.hands.app.waker.bind(move || {
+        let _ = woken.send(());
+    });
+    let deck = window.ids()[0].clone();
+    window.hands.app.waker.take();
+    window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some(deck), None));
+    assert!(wakes.recv_timeout(std::time::Duration::from_secs(59)).is_ok(), "nobody woke the window");
+}
