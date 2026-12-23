@@ -394,7 +394,7 @@ impl App {
 
 /// The app read and hosted, its window not opened yet; or why it could not be.
 fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Option<&str>) -> Result<App, String> {
-    let fonts = Fonts::new().map_err(|why| format!("the fonts did not load: {why}"))?;
+    let fonts = Fonts::for_a_person().map_err(|why| format!("the fonts did not load: {why}"))?;
     let loaded = builder::load(&source).map_err(|why| format!("the builder could not be read: {why}"))?;
     if let Some(said) = &loaded.said {
         eprintln!("{said}");

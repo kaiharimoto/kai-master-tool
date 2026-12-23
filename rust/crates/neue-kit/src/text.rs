@@ -459,6 +459,27 @@ mod tests {
         assert_eq!([tall("", false), tall("", true), tall("a", false), tall("a", true)], [20, 21, 20, 20]);
     }
 
+    /// What a person reads is drawn from the system's fonts where the family has no letter for it, on the same lines, and from
+    /// the family where it has.
+    #[test]
+    fn a_letter_the_family_lacks_is_the_system_s_and_changes_nothing_else() {
+        let role = &tokens().types.text;
+        let (own, persons) = (Fonts::new().expect("the fonts"), Fonts::for_a_person().expect("the fonts"));
+        let set = |fonts: &Fonts, said: &str| {
+            let mut line = build(fonts, role, Color::BLACK, 1.0, Raster::compose(), said);
+            line.layout(1000.0);
+            // Whether the font it is drawn in has a letter for it.
+            let has = said.chars().next().is_some_and(|c| line.get_font_at(0).unichar_to_glyph(c as i32) != 0);
+            (line.max_intrinsic_width().to_bits(), line.height().to_bits(), has)
+        };
+        assert_eq!(set(&own, "Two words"), set(&persons, "Two words"));
+        // A system with no font for it draws the box still: its own to say.
+        if skia_safe::FontMgr::new().match_family_style_character("", FontStyle::normal(), &[], 0x436).is_some() {
+            assert_eq!((set(&own, "\u{436}").2, set(&persons, "\u{436}").2), (false, true));
+            assert_eq!(set(&own, "\u{436}").1, set(&persons, "\u{436}").1, "a line is as tall");
+        }
+    }
+
     /// Compose has Skia set a tab as a space (`ParagraphBuilder`, `replaceTabCharacters`): no face here has a glyph for one.
     #[test]
     fn a_tab_is_a_space_and_never_an_empty_box() {

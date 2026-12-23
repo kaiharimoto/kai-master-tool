@@ -546,6 +546,26 @@ pub struct Placed {
     pub children: Vec<Placed>,
 }
 
+/// Where the caret stands in a box that scrolls ([`Placed::caret_in`]), in pixels.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CaretIn {
+    /// The box's name.
+    pub name: String,
+    /// The caret's top, down from the top of what the box holds.
+    pub top: i32,
+    /// Its foot.
+    pub foot: i32,
+    /// How much of what it holds the box shows.
+    pub room: i32,
+}
+
+impl CaretIn {
+    /// How far down the box is scrolled for the caret to be in sight, when it is scrolled by `at`.
+    pub fn follows(&self, at: i32) -> i32 {
+        at.clamp((self.foot - self.room).min(self.top), self.top)
+    }
+}
+
 /// Where a box laid out at `x`, `y` stands on the page, by the layers round it: `x · a + y · e + b` across, `x · f + y · c + d`
 /// down.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -789,6 +809,27 @@ impl Placed {
             return self.first_scroll();
         }
         self.children.iter().find_map(|child| child.scroll(name))
+    }
+
+    /// The caret on the page and the box named `scroll:…` round it that scrolls down, if it is in one: where a field being
+    /// written stands in what it holds.
+    pub fn caret_in(&self) -> Option<CaretIn> {
+        self.caret_within(None, None)
+    }
+
+    fn caret_within(&self, name: Option<&str>, within: Option<(&str, Rect, i32)>) -> Option<CaretIn> {
+        let name = self.name.as_deref().filter(|n| n.starts_with("scroll:")).or(name);
+        let within = match (name, self.scrolled) {
+            (Some(name), Some((at, _))) => Some((name, self.bounds, at)),
+            _ => within,
+        };
+        if let (Some(([_, top, _, height], _)), Some((_, _, from)), Some((name, room, at))) =
+            (self.caret, &self.paragraph, within)
+        {
+            let top = (from + top) as i32 - room.y + at;
+            return Some(CaretIn { name: name.to_string(), top, foot: top + height.ceil() as i32, room: room.height });
+        }
+        self.children.iter().find_map(|child| child.caret_within(name, within))
     }
 
     /// Where in the words of the box named `name` a finger at `x`, `y` puts the caret, as a byte offset: in its last

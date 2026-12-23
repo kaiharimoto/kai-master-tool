@@ -173,7 +173,7 @@ pub fn run(app: &AndroidApp) {
         crashes::opened(root);
         say(CRASH, &crashes::journal_said());
     }
-    let fonts = match Fonts::new() {
+    let fonts = match Fonts::for_a_person() {
         Ok(fonts) => fonts,
         Err(why) => {
             say(START, &format!("the fonts did not load: {why}"));

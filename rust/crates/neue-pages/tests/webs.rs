@@ -10,7 +10,7 @@ use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{self, Turn};
 use neue_core::web::web_codec;
 use neue_pages::builder::Form;
-use neue_pages::desk::{Button, Input};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::{Ask, From};
 use neue_pages::shell::PageId;
@@ -79,6 +79,38 @@ fn the_page_lists_the_web_s_decks_with_whose_they_are_and_their_shares() {
     let deck = &window.deck(&window.ids()[0]).entry.deck;
     let counts = format!("{} \u{b7} {} \u{b7} {}", deck.main.len(), deck.extra.len(), deck.side.len());
     says(&window, &counts);
+}
+
+/// Whether a caret is drawn in sight of the box called `name`.
+fn caret_in_sight(window: &Window, name: &str) -> bool {
+    let caret = window.hands.page.caret_in().expect("a caret");
+    let at = window.hands.app.scrolled(name);
+    assert_eq!(caret.name, name);
+    caret.top >= at && caret.foot <= at + caret.room
+}
+
+#[test]
+fn a_long_note_is_scrolled_to_what_is_being_written_and_the_wheel_may_look_elsewhere() {
+    const SCROLL: &str = "scroll:format:notes";
+    for query in [false, true] {
+        let mut window = Window::desk(PageId::Format);
+        window.click("format:notes");
+        let words = "Everyone sides the same three cards. ".repeat(60);
+        // A key at a time, and as an input method hands over all of it.
+        window.hands.dispatch(if query { Input::Query(&words) } else { Input::Typed(&words) });
+        assert!(caret_in_sight(&window, SCROLL), "the end, where the caret is");
+        let foot = window.hands.app.scrolled(SCROLL);
+        window.key("home");
+        assert!(caret_in_sight(&window, SCROLL) && window.hands.app.scrolled(SCROLL) == 0, "and its start");
+        window.key("end");
+        assert_eq!(window.hands.app.scrolled(SCROLL), foot);
+        let at = window.at("format:notes");
+        window.point(at);
+        let up = Wheel { notches: -1.0, shift: false, system: WheelSystem::Linux, lines: 3.0 };
+        window.hands.dispatch(Input::Wheel(up));
+        window.settled();
+        assert!(window.hands.app.scrolled(SCROLL) < foot, "the wheel is not undone");
+    }
 }
 
 #[test]

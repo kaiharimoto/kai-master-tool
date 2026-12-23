@@ -27,7 +27,7 @@ use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::layout::edge_reveal::Revealed;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Placed, measure};
+use neue_kit::layout::{Bias, CaretIn, Constraints, INFINITY, Modifier, Node, Placed, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
@@ -83,6 +83,8 @@ pub struct Shell {
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
     echo: ActionEcho,
     hands: Hands,
+    /// Where the caret last stood in a field that scrolls, so only one that moved is followed.
+    caret: Option<CaretIn>,
 }
 
 impl Default for Shell {
@@ -102,6 +104,7 @@ impl Shell {
             folded: Cell::new(0),
             echo: ActionEcho::new(),
             hands: Hands::default(),
+            caret: None,
         }
     }
 
@@ -344,7 +347,25 @@ impl Shell {
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let caption = self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
-        self.shown_mut().settle(app, drawn) || caption || dressed
+        let followed = self.follow_caret(app, drawn);
+        self.shown_mut().settle(app, drawn) || caption || dressed || followed
+    }
+
+    /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,
+    /// so the wheel may look elsewhere. Whether it scrolled.
+    fn follow_caret(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let now = drawn.placed.caret_in();
+        if now == self.caret {
+            return false;
+        }
+        self.caret.clone_from(&now);
+        let Some(caret) = now else { return false };
+        let at = app.scrolled(&caret.name);
+        let to = caret.follows(at);
+        if to != at {
+            app.scrolls.insert(caret.name, to as f32);
+        }
+        to != at
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
