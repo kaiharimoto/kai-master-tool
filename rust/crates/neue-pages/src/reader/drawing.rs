@@ -530,10 +530,12 @@ fn stands(kit: &Kit, words: &Words, scale: f32, range: std::ops::Range<usize>) -
     let boxes = paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
     let (first, last) = (boxes.first()?.rect, boxes.last()?.rect);
     let up = baseline(&paragraph);
+    // As far along as the words are painted (`paint_mark`).
+    let from = words.x - words.tracking / 2.0;
     Some([
-        words.x + first.left.min(last.left) / scale,
+        from + first.left.min(last.left) / scale,
         words.baseline + (first.top - up) / scale,
-        words.x + first.right.max(last.right) / scale,
+        from + first.right.max(last.right) / scale,
         words.baseline + (first.bottom - up) / scale,
     ])
 }
