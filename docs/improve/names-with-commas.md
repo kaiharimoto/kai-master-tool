@@ -15,7 +15,7 @@ name) refuses `any(Lamp, Keeper of Tin, Bell)>=1`, quoted or not: "“Lamp” is
 its answer is ported (R6.7c). Whether the World's instruments, which read lists by a splitter of their own, follow is the
 next commit's question.
 
-**Proof.** Tests that fail without it: the name first, last, alone, twice, quoted, and in both spellings of quotes; two readings where only
+**Proof.** Tests that fail without it: the name first, last, alone, twice, quoted; two readings where only
 one uses every piece; a name that is also the start of a longer one; a passcode and its other artwork; and counts equal to
 the same question asked through a group. Every existing case of the lane `goal-count` must answer as before.
 

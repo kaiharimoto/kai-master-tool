@@ -3,7 +3,7 @@
 **Branch.** This session may push to `improve/a` alone, so each improvement is its own run of commits here, named by its
 page in `docs/improve/`, and not a branch of its own. The lead can cut a branch from any of them.
 
-**What the entries stand at**, read off the code on `6df27d62`:
+**What the entries stand at**, read off the code on `6df27d6`:
 - Built already: 1, 9 (`RunsBrief`), 10 (`desk_guide`), 11 (`tell_claude`), 12, 17, 18, 20 (`OperatorEvidence`), 23, 49, 73.
 - Kai's to decide, or for kai's own click: 2, 7.
 
