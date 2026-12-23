@@ -291,8 +291,8 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
     Ok(copy)
 }
 
-/// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version. Shootout's trials, the
-/// goldfish's runs, the Mapper's library, the combos and what Ai learned go too in Kotlin; each joins here with its page.
+/// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
+/// Shootout's hands. The goldfish's runs, the Mapper's library, the combos and what Ai learned go too in Kotlin; each joins here with its page.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let by_id = |id: &str| decks::by_id(library, id).ok().flatten();
@@ -307,6 +307,7 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let print = source.map(|s| neue_core::ai::evidence::ledger::fingerprint(&s.entry.deck, cards));
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     record(root, &saved, cards);
+    crate::shootout::carry(app, from, to);
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).
@@ -358,14 +359,27 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything kept for a deck deleted with it: its versions. What Ai learned about it goes through one list in Kotlin
-/// (`DeckLearning`, R6.4a), with Shootout's trials, the goldfish's, the Mapper's and its guide on the site; that list is
+/// Everything kept for a deck deleted with it: its versions and its Shootout's hands. What Ai learned about it goes through
+/// one list in Kotlin (`DeckLearning`, R6.4a), with the goldfish's, the Mapper's and its guide on the site; that list is
 /// called from here once it is brought over.
-fn forget(app: &App, id: &str) {
+fn forget(app: &mut App, id: &str) {
+    crate::shootout::forget(app, id);
     let Some(root) = &app.folder else { return };
     for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
+    }
+}
+
+/// A number as `Long.toString(36)` writes one that is not negative.
+pub(crate) fn base36(mut n: u64) -> String {
+    let mut out = Vec::new();
+    loop {
+        out.push(char::from_digit((n % 36) as u32, 36).unwrap_or('0'));
+        n /= 36;
+        if n == 0 {
+            return out.iter().rev().collect();
+        }
     }
 }
 

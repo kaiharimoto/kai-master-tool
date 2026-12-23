@@ -25,7 +25,7 @@ use crate::builder::{BuilderState, Preferences};
 use crate::desk::Desk;
 use crate::faces::Faces;
 use crate::menus::Ask;
-use crate::{field, imports, own_art, rules};
+use crate::{field, imports, own_art, rules, shootout};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -96,6 +96,8 @@ pub struct App {
     pub notes: Notes,
     /// Where each scrolling box called `scroll:…` is scrolled to, in pixels.
     pub scrolls: HashMap<String, f32>,
+    /// Where the choices of the value being pressed stand (`Drawn::under_choice`), for a dialog that opens them.
+    pub under: (f32, f32),
     /// What only the window can answer, for it to take.
     pub asked: Vec<Ask>,
     /// Whether what moves by itself may move now.
@@ -141,6 +143,7 @@ impl App {
             palette: None,
             notes: Notes::default(),
             scrolls: HashMap::new(),
+            under: (0.0, 0.0),
             asked: Vec::new(),
             ambient: Ambient::default(),
             waker: Waker::default(),
@@ -269,7 +272,8 @@ impl App {
     pub fn follow_rules(&mut self) -> bool {
         let ruled = rules::follow(self);
         let read = field::follow(self);
-        field::beside(self) || ruled || read
+        let judged = shootout::follow(self);
+        field::beside(self) || ruled || read || judged
     }
 
     /// Says `words` in a passing note (`neue.note`).
@@ -318,6 +322,11 @@ impl App {
     /// Opens a dialog over what is open.
     pub fn open_dialog(&mut self, dialog: impl Dialog + 'static) {
         self.dialogs.push(Box::new(dialog));
+    }
+
+    /// The dialogs open, the first opened first.
+    pub(crate) fn dialogs(&self) -> impl Iterator<Item = &dyn Dialog> {
+        self.dialogs.iter().map(AsRef::as_ref)
     }
 
     /// Closes the newest dialog. Whether there was one.

@@ -181,7 +181,8 @@ pub struct More {
 ///
 /// What is pressed is a name: a node says it with [`neue_kit::press::Press`], and [`Page::chose`] is told when the press
 /// comes up on it, whatever pressed it. The window keeps the names that start `shell:` and `menu:`, scrolls every box
-/// called `scroll:…`, and says the captions and the tips; a page's own names start with whatever it likes.
+/// called `scroll:…`, and says the captions and the tips; a finger that strays from what it came down on in a box called
+/// `swipe:…` is handed to [`Page::input`] from where it came down; a page's own names start with whatever it likes.
 pub trait Page {
     /// Which page it is.
     fn id(&self) -> PageId;

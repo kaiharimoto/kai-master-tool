@@ -1,0 +1,328 @@
+//! A hand to judge (`TrialView`, `WhyView`): the situation and how far the session has come, the hands, the card being read,
+//! the one question and its five answers, and why, if the person likes to say.
+
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::model::card::CardId;
+use neue_core::shootout::bench::shootout_reasons as reasons;
+use neue_core::shootout::bench::shootout_run::SESSION_MS;
+use neue_core::shootout::bench::shootout_words as words;
+use neue_core::shootout::bench::trial_draws::Shown as Hand;
+use neue_core::shootout::model::trial::Answer;
+use neue_core::shootout::store::shootout_log::RATE;
+use neue_kit::grounds::Ground;
+use neue_kit::kit::ActionStyle;
+use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::press::Press;
+
+use super::hands::{CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
+use super::{PLAIN, PRIMARY, Sheet, chord, tall};
+use crate::shell::{App, Room, SWIPE};
+use crate::shootout::{Shootouts, View, WhyAsk, chose_left};
+
+/// The surprise question's few words.
+pub(super) const WHY: &str = "shootout:in:why";
+const ANSWER: &str = "shootout:answer:";
+/// The answers of the hand a first visit is shown, which answer nothing.
+const STILL: &str = "shootout:still:";
+const TAG: &str = "shootout:tag:";
+const STOP_HERE: &str = "shootout:stop:here";
+const CARRY_ON: &str = "shootout:carry-on";
+const SKIP: &str = "shootout:why:skip";
+const DONE: &str = "shootout:why:done";
+
+pub(super) fn chose(app: &mut App, name: &str) -> bool {
+    app.with(|s: &mut Shootouts, _| {
+        if let Some(at) = name.strip_prefix(ANSWER) {
+            let Some(answer) = at.parse::<usize>().ok().and_then(|at| words::SCALE.get(at)) else { return false };
+            if s.view == View::Versus { s.versus_answer(*answer) } else { s.answer(*answer) }
+        } else if let Some(tag) = name.strip_prefix(TAG) {
+            s.toggle_tag(tag);
+        } else if let Some(side) = name.strip_prefix(CHOICE) {
+            s.prefer(side == "l");
+        } else {
+            let versus = s.view == View::Versus;
+            match name {
+                DRAW_MINE | DRAW_THEIRS if versus => s.versus_draw(name == DRAW_THEIRS),
+                DRAW_MINE | DRAW_THEIRS => s.draw(name == DRAW_THEIRS),
+                STOP_HERE if versus => s.versus_stop(),
+                STOP_HERE => s.stop(),
+                CARRY_ON => s.carry_on(),
+                SKIP | DONE => s.close_why(name == DONE),
+                _ => return false,
+            }
+        }
+        true
+    })
+}
+
+impl Sheet<'_> {
+    pub fn trial(&self, room: Room) -> Node {
+        let s = self.s;
+        let Some(dealt) = &s.dealt else { return self.working("Choosing a hand") };
+        let mut above = self.situation(words::situation(dealt.proposal.stratum()), &self.progress());
+        above.extend(self.teach_banner());
+        if s.lasted >= SESSION_MS {
+            above.push(self.long_enough(false));
+        }
+        if let Some((_, said)) = &s.fatigue {
+            let stop = self.act("Stop here", PLAIN, STOP_HERE);
+            let on = self.act("Carry on", PLAIN, CARRY_ON);
+            above.push(self.flow((12.0, 4.0), vec![self.words(said), stop, on]));
+        }
+        let alone = self.alone();
+        if let Some(asking) = &s.asking {
+            return self.asked(above, asking, alone, room);
+        }
+        let mut below = Vec::new();
+        below.extend(self.note_card());
+        if s.teach.note.is_none() {
+            below.push(self.reading_strip());
+        }
+        if dealt.rates() {
+            below.push(self.words(words::question(alone)));
+            below.push(self.answers(s.thinking, alone, ANSWER));
+            below.push(self.why(&s.marks.tags, s.marks.decisive, alone));
+        } else {
+            let this =
+                |words, side| self.act_unless(words, PLAIN, &format!("{CHOICE}{side}"), s.thinking, Some("Thinking"));
+            let ask = self.words("Which would you rather open with?").weighted(1.0, true);
+            let row = vec![ask, this("← This one", 'l'), this("This one →", 'r')];
+            below.push(self.row(12.0, row).with(Modifier::FillMaxWidth));
+        }
+        if !self.phone {
+            below.extend(self.keys_line(!dealt.rates(), alone));
+        }
+        self.filled(above, below, room, |size| {
+            if dealt.rates() {
+                let how = How { which: 0, roles: true, deciding: s.marks.decisive, tap: Tap::Marks };
+                let theirs = dealt.theirs(s.drawn.1);
+                self.swiped(self.rated(&dealt.mine(s.drawn.0), theirs.as_ref(), how, size), alone)
+            } else {
+                self.compared(dealt, size)
+            }
+        })
+    }
+
+    /// The hands' box: a finger across it answers, and the answer it would give is said over them.
+    pub fn swiped(&self, hands: Node, alone: bool) -> Node {
+        let mut parts = vec![hands];
+        if let Some(answer) = self.page.hint {
+            let (across, down) = (self.px(12.0), self.px(6.0));
+            parts.push(self.medium(words::label(answer, alone), Some(1)).outside(vec![
+                Modifier::Ground(Ground::Over(self.kit.colors.paper)),
+                Modifier::Padding(across, down, across, down),
+            ]));
+        }
+        Node::stack((Bias::CENTER, Bias::START), parts).with(Modifier::FillMaxSize).named(format!("{SWIPE}shootout"))
+    }
+
+    /// `above`, then what is left of `room` for the hands, then `below`: a hand is as large as it can be.
+    pub fn filled(
+        &self,
+        above: Vec<Node>,
+        below: Vec<Node>,
+        room: Room,
+        hands: impl FnOnce((f32, f32)) -> Node,
+    ) -> Node {
+        let (across, down) = if self.phone { (12.0, 10.0) } else { (32.0, 16.0) };
+        let gap = self.px(if self.phone { 8.0 } else { 12.0 });
+        let (across, down) = (self.px(across), self.px(down));
+        let width = (room.width - 2 * across).max(0);
+        let taken: i32 = above.iter().chain(&below).map(|node| tall(node, width) + gap).sum();
+        let height = (room.height - 2 * down - taken).max(0);
+        let hands = hands((width as f32 / self.kit.density, height as f32 / self.kit.density));
+        let mut parts = above;
+        parts.push(hands.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
+        parts.extend(below);
+        Node::column(gap, Bias::START, parts)
+            .outside(vec![Modifier::FillMaxSize, Modifier::Padding(across, down, across, down)])
+    }
+
+    /// The situation, and how far the session has come.
+    pub fn situation(&self, situation: &str, progress: &str) -> Vec<Node> {
+        let title = self.title(situation, 2).weighted(1.0, true);
+        if self.phone {
+            let row = Node::row(self.px(16.0), Bias::END, vec![title]).with(Modifier::FillMaxWidth);
+            return vec![row, self.lines(progress, true, 2)];
+        }
+        let row = vec![title, self.lines(progress, true, 1)];
+        vec![Node::row(self.px(16.0), Bias::END, row).with(Modifier::FillMaxWidth)]
+    }
+
+    /// Ten minutes in. `off` while nothing can be stopped.
+    pub fn long_enough(&self, off: bool) -> Node {
+        let words = self.words("Ten minutes in: a good place to stop. Every answer is kept.");
+        self.row(12.0, vec![words, self.act_unless("Stop and see the results", PLAIN, STOP_HERE, off, None)])
+    }
+
+    /// `progressWords`: a calibration set's while one runs, else the stop rule's.
+    fn progress(&self) -> String {
+        let s = self.s;
+        let mut parts = Vec::new();
+        if let Some((at, of)) = s.teach.place() {
+            parts.push(format!("Hand {at} of {of} · calibration"));
+        } else {
+            parts.extend(s.settled.as_ref().map(|k| {
+                let enough = if k.enough { " · enough to stop" } else { "" };
+                format!("{} of {} cards known within ±{} points{enough}", k.known, k.of, k.half_width as i64)
+            }));
+            parts.push(format!("{} this session", words::hands(s.answers)));
+        }
+        if s.lasted >= 60_000 {
+            parts.push(format!("{} min", s.lasted / 60_000));
+        }
+        parts.join(" · ")
+    }
+
+    /// `ReadingStrip`: the card being read, under the hands.
+    pub fn reading_strip(&self) -> Node {
+        let card = self.s.reading.and_then(|id| self.app.builder.cards.by_id(CardId(id)));
+        let said = match card {
+            Some(card) => {
+                let text = self.lines(&card.description.replace('\n', " "), false, 2);
+                self.column(2.0, vec![self.kit.label(&card.name, false), text])
+            }
+            None if self.phone => {
+                self.quiet("Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip.")
+            }
+            None => self.quiet("Hover a card to read it."),
+        };
+        Node::stack((Bias::START, Bias::START), vec![said])
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(56.0))])
+    }
+
+    /// A first visit's answers: the scale, still.
+    pub fn still_answers(&self, alone: bool) -> Node {
+        self.answers(true, alone, STILL)
+    }
+
+    /// The scale of a hand being judged.
+    pub fn answer_scale(&self, thinking: bool, alone: bool) -> Node {
+        self.answers(thinking, alone, ANSWER)
+    }
+
+    /// `AnswerScale`: the five answers, best to worst, each a word and its band in tens, under its key at a desk.
+    fn answers(&self, off: bool, alone: bool, prefix: &str) -> Node {
+        let one = |(i, answer): (usize, &Answer)| {
+            let label = words::label(*answer, alone);
+            let mut head = Vec::new();
+            if !self.phone {
+                head.push(self.kit.label(&words::key_of(*answer).to_string(), false));
+            }
+            head.push(self.kit.label(words::band(*answer), true));
+            let parts = vec![self.row(8.0, head), self.lines(label, false, if self.phone { 2 } else { 1 })];
+            let (across, down) = (self.px(if self.phone { 6.0 } else { 12.0 }), self.px(8.0));
+            Node::column_along(0, Along::Between, Bias::START, parts)
+                .outside(vec![
+                    Modifier::FillMaxSize,
+                    Modifier::Press(Press::new(format!("{prefix}{i}")).caption(label).unless(off, None)),
+                    Modifier::Padding(across, down, across, down),
+                ])
+                .weighted(1.0, true)
+        };
+        let (gap, tall) = if self.phone { (4.0, 64.0) } else { (8.0, 72.0) };
+        Node::row(self.px(gap), Bias::START, words::SCALE.iter().enumerate().map(one).collect())
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(tall))])
+    }
+
+    /// `WhyRow`: the reasons the hand went as it did, and the card that decided it. They explain a rating and never move one.
+    fn why(&self, tags: &[String], decisive: Option<i32>, alone: bool) -> Node {
+        let label = self.kit.label("Why, if you like", false);
+        let mut row = vec![label.outside(vec![Modifier::Padding(0, 0, self.px(4.0), 0)])];
+        row.extend(reasons::tags_for(alone).iter().map(|tag| {
+            let on = tags.iter().any(|t| t == tag);
+            let press = Press::new(format!("{TAG}{tag}")).caption(if on { "Take it off" } else { "Why it went so" });
+            self.kit.action(reasons::words(tag), ActionStyle { toggled: Some(on), ..PLAIN }).pressing(press)
+        }));
+        let decided = decisive.map(|id| format!("Decided by {}", self.card(id)));
+        let ask = if self.phone { "Tap the card that decided it" } else { "Click the card that decided it" };
+        let said = self.lines(decided.as_deref().unwrap_or(ask), decided.is_none(), 1);
+        row.push(said.outside(vec![Modifier::Padding(self.px(6.0), 0, 0, 0)]));
+        self.flow_middle((6.0, 6.0), row)
+    }
+
+    /// `KeysLine`: the trial's keys, read from the table.
+    fn keys_line(&self, compares: bool, alone: bool) -> Option<Node> {
+        if self.touch {
+            return None;
+        }
+        let key = |action| chord(action).unwrap_or_default();
+        let mut row = Vec::new();
+        let mut say = |keys: &str, words: &str| {
+            row.push(self.kit.keys(keys));
+            row.push(self.kit.label(words, true));
+        };
+        if compares {
+            say(&format!("{} {}", key(DeskAction::ShootoutLeft), key(DeskAction::ShootoutRight)), "choose");
+        } else {
+            say(&format!("{}–{}", key(DeskAction::ShootoutAnswer1), key(DeskAction::ShootoutAnswer5)), "answer");
+        }
+        say(&key(DeskAction::ShootoutDrawMine), if alone { "draw" } else { "draw for you" });
+        if !alone {
+            say(&key(DeskAction::ShootoutDrawTheirs), "for them");
+        }
+        if !compares {
+            let bricked = key(DeskAction::ShootoutTagBricked);
+            let rest = [DeskAction::ShootoutTagInterrupted, DeskAction::ShootoutTagOutResourced].map(key);
+            say(&if alone { bricked } else { format!("{bricked} {}", rest.join(" ")) }, "why");
+            say(&key(DeskAction::ShootoutDeciding), "the card that decided it");
+        }
+        say(&key(DeskAction::ShootoutResults), "results");
+        say("Esc", "stop");
+        Some(self.flow((6.0, 4.0), row))
+    }
+
+    /// `WhyView`: the hand just answered stands again, with one short "why?".
+    fn asked(&self, above: Vec<Node>, asking: &WhyAsk, alone: bool, room: Room) -> Node {
+        let t = &asking.trial;
+        let rated = t.kind == RATE;
+        let given = if rated {
+            let answer = words::SCALE.into_iter().find(|a| Some(a.name()) == t.answer.as_deref());
+            answer.map(|a| format!("You answered: {}.", words::label(a, alone))).unwrap_or_default()
+        } else if chose_left(t) {
+            "You chose the first hand.".to_string()
+        } else {
+            "You chose the second hand.".to_string()
+        };
+        let mut above = above;
+        above.push(self.title(&asking.question, 3));
+        above.push(self.words(&given));
+        let mut below = Vec::new();
+        if rated {
+            below.push(self.why(&asking.tags, asking.decisive, alone));
+        }
+        // The words are Kotlin's; the card they name is one everybody plays.
+        let hint = "A few words, if you like: “they had Imperm for my only starter”";
+        below.push(self.field(WHY, hint).outside(vec![Modifier::WidthIn(0, self.px(760.0))]));
+        let mut does = vec![self.act("Skip", PLAIN, SKIP), self.act("Done", PRIMARY, DONE)];
+        if !self.phone {
+            does.extend(self.key(DeskAction::ShootoutStart));
+            does.push(self.kit.label("done", true));
+            does.extend(self.cap("Esc"));
+            does.push(self.kit.label("skip", true));
+        }
+        below.push(self.flush(self.row(8.0, does)));
+        self.filled(above, below, room, |size| {
+            if rated {
+                let hand = Hand { opening: t.hand.clone(), drawn: Vec::new(), draw: None, shifted: false };
+                let how = How { which: 4, roles: true, deciding: asking.decisive, tap: Tap::Marks };
+                return self.hand(&hand, how, size, self.between());
+            }
+            let named = |which: &str, ids: &[i32]| self.lines(&format!("{which}: {}", self.names(ids)), false, 2);
+            self.column(8.0, vec![named("First", &t.left), named("Second", &t.right)])
+        })
+    }
+
+    /// A hand's cards by name.
+    pub fn names(&self, ids: &[i32]) -> String {
+        ids.iter().map(|id| self.card(*id)).collect::<Vec<_>>().join(", ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_field_s_name_is_one_of_the_page_s() {
+        assert!(super::WHY.starts_with(super::super::FIELD));
+    }
+}

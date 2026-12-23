@@ -60,9 +60,18 @@ pub fn press_target(press: &Press, bounds: [f32; 4]) -> CursorTarget {
 /// The keyboard's place in a list the keys walk (`FocusMark`): the cursor's small triangle in ink, its room kept whether it
 /// is drawn or not.
 pub fn focus_mark(kit: &Kit, shown: bool) -> Node {
+    focus(kit, shown, false)
+}
+
+/// The same at a card's corner (`FocusMark(onCard = true)`): paper with an ink edge, seen on any art.
+pub fn focus_on_card(kit: &Kit) -> Node {
+    focus(kit, true, true)
+}
+
+fn focus(kit: &Kit, shown: bool, on_card: bool) -> Node {
     let mut mark = Node::space();
     if shown {
-        let (ink, density) = (kit.colors.ink, kit.density);
+        let (ink, paper, density) = (kit.colors.ink, kit.colors.paper, kit.density);
         mark = mark.with(Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: neue_kit::layout::Rect| {
             let p = triangle_cursor::focus_mark();
             let mut path = PathBuilder::new();
@@ -73,8 +82,15 @@ pub fn focus_mark(kit: &Kit, shown: bool) -> Node {
             path.close();
             let mut paint = Paint::default();
             paint.set_anti_alias(true);
+            let path = path.detach();
+            if on_card {
+                paint.set_color(paper);
+                canvas.draw_path(&path, &paint);
+                paint.set_style(PaintStyle::Stroke);
+                paint.set_stroke_width(density);
+            }
             paint.set_color(ink);
-            canvas.draw_path(&path.detach(), &paint);
+            canvas.draw_path(&path, &paint);
         }))));
     }
     mark.with(Modifier::Width(kit.px(triangle_cursor::FOCUS_W)))

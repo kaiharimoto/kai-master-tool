@@ -267,6 +267,8 @@ pub struct BuilderState {
     pub artworks: HashMap<i32, Artwork>,
     /// The strategy of the field last read that the deck is most like, held against it ([`crate::field`]).
     pub(crate) like: Option<StrategyRatios>,
+    /// Shootout's results of the deck, while its page last read them, and whom they are against.
+    pub(crate) judged: Option<crate::shootout::Judged>,
     /// The card pool.
     pub cards: CardIndex,
     /// The deck.
@@ -346,6 +348,7 @@ impl BuilderState {
         BuilderState {
             artworks: HashMap::new(),
             like: None,
+            judged: None,
             cards: CardIndex::build(cards),
             deck,
             name: name.to_string(),

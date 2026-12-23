@@ -63,6 +63,8 @@ pub(super) struct Siding<'a> {
     pub groups: DeckGroups,
     /// The copy the pointer is on, by its press.
     pub hovered: Option<&'a str>,
+    /// What is known of a card in this matchup, by its passcode (`LocalCopyNote`).
+    pub known: std::collections::HashMap<CardId, String>,
 }
 
 impl Siding<'_> {
@@ -330,6 +332,9 @@ impl<'a> Drawing<'a> {
             }
             None => unknown(kit, id, (width, height)),
         }];
+        if let Some(known) = self.on.known.get(&id).filter(|_| !marked) {
+            over.push(faces::noted(kit, known));
+        }
         if marked {
             over.push(faces::footed(kit, if into { "In" } else { "Out" }, into));
         }

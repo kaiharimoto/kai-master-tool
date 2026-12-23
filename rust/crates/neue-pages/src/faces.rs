@@ -82,6 +82,10 @@ pub enum Slot {
     Board(DeckSection, i32, usize),
     /// A card a menu or a dialog of the siding editor shows.
     Side(i32),
+    /// A card of a hand on Shootout: which hand, its place in it, and its passcode.
+    Hand(usize, usize, i32),
+    /// A card to compare, by passcode.
+    Pick(i32),
 }
 
 /// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's
@@ -653,6 +657,13 @@ fn on_face(at: (Bias, Bias), mark: Node) -> Node {
 pub(crate) fn footed(kit: &Kit, words: &str, turned: bool) -> Node {
     let mark = block(kit, words, turned, MARK_LEAST);
     on_face((Bias::CENTER, Bias::END), mark.outside(vec![Modifier::Padding(0, 0, 0, kit.px(3.0))]))
+}
+
+/// What is known of a card on the siding board, in its corner (`CountMark(note, outline = true)`).
+pub(crate) fn noted(kit: &Kit, words: &str) -> Node {
+    let inset = kit.px(2.0);
+    let mark = block(kit, words, false, MARK_LEAST);
+    on_face((Bias::START, Bias::START), mark.outside(vec![Modifier::Padding(inset, inset, inset, inset)]))
 }
 
 /// The selected card's line round what is not raised for it (`selectedLine`).

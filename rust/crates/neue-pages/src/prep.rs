@@ -231,19 +231,9 @@ impl Prep {
 
     /// `newId(prefix)`.
     pub fn new_id(&self, prefix: &str) -> String {
-        let by_36 = |mut n: u64| {
-            let mut out = Vec::new();
-            loop {
-                out.push(char::from_digit(u32::try_from(n % 36).unwrap_or(0), 36).unwrap_or('0'));
-                n /= 36;
-                if n == 0 {
-                    return out.iter().rev().collect::<String>();
-                }
-            }
-        };
         // `(0..0xffff).random()`, from the first half of a random id's digits.
         let random = u64::from_str_radix(&library::new_id()[..4], 16).unwrap_or(0);
-        format!("{prefix}-{}-{}", by_36(u64::try_from((self.clock)()).unwrap_or(0)), by_36(random))
+        format!("{prefix}-{}-{}", library::base36(u64::try_from((self.clock)()).unwrap_or(0)), library::base36(random))
     }
 
     /// `commit(next, typing)`: the document made `next`, written now, or a moment after the last key.
