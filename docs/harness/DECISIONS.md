@@ -644,3 +644,9 @@ decisions are at the top of each section, each with its date (UTC).
   only what the checks passed; nothing under `app/` differs from `745f4731a`.
 - **The second patch's damaged library is tried on Android**: `aDamagedDatabaseIsSetAsideAndNeverDeleted` passed on the
   phone's emulator and on the tablet's (`51422871525`), read by its name in the results. Until then no device had run it.
+- **Android's new key, tried on every version asked for** (`51426376825`, 20:20 UTC): 8.0 and 9 to 16. Each took the release
+  and kept its deck; 9 to 16 show the new certificate and refuse an app signed with the old key alone; 8.0 cannot learn it.
+  The change to `release.yml` is read by the lead and right: the key is opened in one job, which runs from `main` alone
+  after kai's Approve. Its actions are pinned to commits, and a pushed tag no longer starts a release. A second reader has it.
+- **The updater is mended before the key's release and not with it**: the walk of the app's own update found that Android may
+  offer Neue as the app to open the update with (B607). A mend only helps the update after the one that carries it.

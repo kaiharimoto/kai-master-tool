@@ -130,6 +130,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B174 | A duel's review never judges ending a turn while a card could still be Set. | `core/duel/coach/Review.kt` | Open in both |
 | B601 | On the builder, a question about the deck ("at least so many of these in the opening hand") vanishes from the panel when the last copy of a card in it leaves the deck. | `GoalCount.steps` in `:core` throws | Open in both; Rust follows Kotlin |
 | B602 | A question just made on the builder says nothing of the first change to the deck after it, only of those that follow. | `neue/builder/…/Questions.kt` | Open in both |
+| B607 | Updating on Android, the system may ask what to open the update with and offer Neue Master Tool beside its own installer. Choosing Neue installs nothing, and choosing it for always leaves a person who cannot update. Until it is mended, choose the package installer. | `AndroidAppUpdater.launchInstaller` asks for any app that opens such a file | Being mended in Kotlin for the second patch. Rust has no updater on Android yet |
 
 ## Small
 
@@ -231,6 +232,7 @@ These need odd input, or are only words.
 | B604 | Searching in the search pop-out raises the first card of the pool behind it. | `neue.searchFocused` | Open in both |
 | B605 | The comment on which way a leaning card tilts has the sign the wrong way round; the drawing is right. | `LeanPose` in `:core` | Open in Kotlin, words alone |
 | B606 | In what Claude is shown of the window, a control whose name holds a carriage return or a Unicode line break is drawn over two lines, so its second half reads as a control of its own. | `SightTree.line` in `core/operator` replaces `\n` alone | Open in both |
+| B608 | On Android, Neue offers itself for every file another app opens, not only for decks and webs: Android ignores the endings the manifest names, since they come without a host. | `app/androidApp/src/main/AndroidManifest.xml:73`, and the Rust preview's | Open in both. Narrowing it could stop some apps from opening a deck, so it is tried first |
 
 ## In tests, CI and tools
 
