@@ -10,8 +10,8 @@ another thing's own id.
 
 | | Stores |
 | --- | ---: |
-| The Rust app cannot read these yet | 16 |
-| The format is ported, and nothing in the app opens the file yet | 43 |
+| The Rust app cannot read these yet | 19 |
+| The format is ported, and nothing in the app opens the file yet | 41 |
 | The Rust app opens these | 21 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 2 |
@@ -28,6 +28,9 @@ another thing's own id.
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's |
 | `browser/` | The course study's browser, with its logins |
 | `duel/lines.txt` | Lines typed lately at the table |
+| `duel/ladder.json` | The app's own players, rated |
+| `duel/puzzles/*.json` | Positions saved as puzzles |
+| `effects/mapper/*/*.json` | Boards the Mapper found, its runs and its stress suites |
 | `guide-art/*.zip` | A guide's own covers |
 | `sync/state.json, seen.json, place.txt` | What this device last sent and took |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left |
@@ -72,10 +75,8 @@ another thing's own id.
 | `ai/remote/devices.json, desk.json, mail-*` | Phones paired with this computer | `neue-core/src/ai/remote/remote_devices.rs` |
 | `duel/combos/*.json` | Combos recorded for a deck | `neue-core/src/duel/ai/combos.rs` |
 | `duel/series/*.json` | Two versions of a deck played against each other | `neue-core/src/duel/matches/series/series_compare.rs` |
-| `duel/ladder.json` | The app's own players, rated | `neue-core/src/duel/search/ladder/mod.rs` |
-| `duel/puzzles/*.json` | Positions saved as puzzles | `neue-core/src/duel/mapper/puzzle/map_puzzle.rs` |
 | `effects/goldfish/*.json` | A deck's opening hands tried, and what came of them | `neue-core/src/duel/effects/goldfish/goldfish_result.rs` |
-| `effects/mapper/*/` | Boards the Mapper found, its presets and stress suites | `neue-core/src/duel/mapper/mapper_files.rs` |
+| `effects/mapper/*/presets.json` | The boards a person asked for, and how they weigh them | `neue-core/src/duel/mapper/mapper_files.rs` |
 | `effects/mapper/*/train/` | The Mapper's training on this computer | `neue-core/src/duel/mapper/train/train_loop.rs` |
 | `present/*.json, media/` | Presentations and their pictures | `neue-core/src/present/present_codec.rs` |
 | `present/*/takes/` | Recordings: the camera, the sound and what happened | `neue-core/src/present/record/take.rs` |
