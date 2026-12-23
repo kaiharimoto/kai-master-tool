@@ -9,6 +9,8 @@ use std::any::Any;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::thread;
+use std::time::Duration;
 
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
@@ -61,6 +63,8 @@ pub fn table_over(app: &mut App, network: Network) {
 const WAITING: usize = 16;
 /// How much is heard at a time, before the window is drawn again.
 const AT_ONCE: usize = 32;
+/// `DuelNet.HELLO_MS`: how long a device that found the table has to give its code.
+const HELLO: Duration = Duration::from_secs(10);
 /// The header of a guest's table, which has no log of its own.
 const REMOTE: &str = "remote";
 
@@ -79,6 +83,8 @@ enum Told {
     Guest(Result<(Socket, String), String>),
     /// A message, or a link's end.
     Message(Result<String, String>),
+    /// Whoever is on the link has had its time to say who it is.
+    Late,
 }
 
 /// A table being looked for: the code's, and who sits down at it.
@@ -239,6 +245,21 @@ impl Net {
     }
 }
 
+impl Net {
+    /// The one seat is not held by a device that never says who it is: told of [`HELLO`] after it came.
+    fn lets_go(&self, app: &App) -> Result<(), String> {
+        let Some((number, _)) = self.link else { return Ok(()) };
+        let (tells, waker) = (self.tells.clone(), app.waker.clone());
+        let wait = move || {
+            thread::sleep(HELLO);
+            if tells.send((number, Told::Late)).is_ok() {
+                waker.wake();
+            }
+        };
+        thread::Builder::new().name("a guest's hello".into()).spawn(wait).map(drop).map_err(|why| why.to_string())
+    }
+}
+
 /// Numbers nobody can tell beforehand: the standard library's hasher, which the system's own chance keys.
 fn chance() -> u64 {
     let mut hasher = RandomState::new().build_hasher();
@@ -345,7 +366,8 @@ impl Duels {
             Ok(_) if self.net.link.is_some() => {}
             Ok((socket, from)) => {
                 self.net.from = from;
-                if let Err(why) = self.net.connect(app, socket) {
+                let let_in = self.net.connect(app, socket).and_then(|()| self.net.lets_go(app));
+                if let Err(why) = let_in {
                     self.unsaid.push(format!("A player could not be let in: {why}"));
                 }
             }
@@ -735,7 +757,11 @@ impl Duels {
                     None => {}
                 },
                 Told::Message(Err(_)) if of_link => self.link_ended(),
-                Told::Message(_) => {}
+                Told::Late if of_link && !self.net.greeted && !self.net.guest() => {
+                    let reason = "The table heard nothing. Join again with its code.".to_string();
+                    self.net.hang_up(Some(&Wire::Rejected(Rejected { reason })));
+                }
+                Told::Message(_) | Told::Late => {}
             }
             if k == AT_ONCE {
                 app.waker.wake();
