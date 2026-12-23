@@ -795,7 +795,7 @@ fn card_line(c: &Card, full: bool) -> String {
         if c.alternate_ids.len() > 1 {
             let codes: Vec<String> = c.alternate_ids.iter().map(|id| id.0.to_string()).collect();
             out += &format!(
-                "\nArtworks: {} (passcodes {}): one card, every printing counted against its limit)",
+                "\nArtworks: {} (passcodes {}: one card, every printing counted against its limit)",
                 codes.len(),
                 codes.join(", ")
             );

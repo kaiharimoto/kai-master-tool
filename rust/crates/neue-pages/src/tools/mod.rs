@@ -23,11 +23,11 @@ pub(crate) use files::forget_deck;
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::Poll;
-use std::time::Duration;
 
+use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::ai_tools;
 use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Image, ToolResult, ToolUse};
@@ -244,8 +244,17 @@ pub(crate) fn name(app: &App) -> String {
 struct Sent {
     call: ToolUse,
     caller: Box<dyn FnOnce() -> Caller + Send>,
-    to: Sender<ToolResult>,
+    to: To,
     gone: Arc<AtomicBool>,
+}
+
+/// Where a call's answer goes. Let go of unanswered, whoever waits is told that nothing will come.
+struct To(Sender<Option<ToolResult>>);
+
+impl Drop for To {
+    fn drop(&mut self) {
+        let _ = self.0.send(None);
+    }
 }
 
 /// The way from a run's thread to the window: cloned into it, and asked with a call.
@@ -263,23 +272,32 @@ impl std::fmt::Debug for Calls {
 
 /// The wait for a call's answer. Let go of, it withdraws the call.
 pub struct Waiting {
-    from: Receiver<ToolResult>,
+    from: Receiver<Option<ToolResult>>,
+    ends: Sender<Option<ToolResult>>,
     gone: Arc<AtomicBool>,
     waker: Waker,
 }
 
+/// What ends a wait, from any thread.
+pub type Ends = Box<dyn FnOnce() + Send>;
+
 impl Waiting {
-    /// The answer, waited for a moment at most: none when there is none yet.
-    ///
-    /// # Errors
-    ///
-    /// The window is gone and nobody will answer.
-    pub fn next(&self, most: Duration) -> Result<Option<ToolResult>, String> {
-        match self.from.recv_timeout(most) {
-            Ok(result) => Ok(Some(result)),
-            Err(RecvTimeoutError::Timeout) => Ok(None),
-            Err(RecvTimeoutError::Disconnected) => Err("the app closed before the tool answered".into()),
-        }
+    /// The answer, however long it takes; none when the wait was ended, or nobody will answer.
+    pub fn wait(&self) -> Option<ToolResult> {
+        self.from.recv().ok().flatten()
+    }
+
+    /// The answer, if it is here.
+    pub fn now(&self) -> Option<ToolResult> {
+        self.from.try_recv().ok().flatten()
+    }
+
+    /// What ends the wait: for whatever stops the run.
+    pub fn ends(&self) -> Ends {
+        let ends = self.ends.clone();
+        Box::new(move || {
+            let _ = ends.send(None);
+        })
     }
 }
 
@@ -295,10 +313,10 @@ impl Calls {
     pub fn ask(&self, call: ToolUse, caller: impl FnOnce() -> Caller + Send + 'static) -> Waiting {
         let (to, from) = channel();
         let gone = Arc::new(AtomicBool::new(false));
-        let sent = Sent { call, caller: Box::new(caller), to, gone: gone.clone() };
+        let sent = Sent { call, caller: Box::new(caller), to: To(to.clone()), gone: gone.clone() };
         self.sent.lock().unwrap_or_else(PoisonError::into_inner).push_back(sent);
         self.waker.wake();
-        Waiting { from, gone, waker: self.waker.clone() }
+        Waiting { from, ends: to, gone, waker: self.waker.clone() }
     }
 
     fn take(&self) -> Option<Sent> {
@@ -308,6 +326,28 @@ impl Calls {
 
 /// How a call goes on once the person has said.
 type OnceSaid = Box<dyn FnOnce(&mut Host, &mut App, &mut policy::Judged, Said) -> Step>;
+
+/// The tools as a run calls them (`ToolRunner`), on the run's own thread: each call waits for the window, and no longer than
+/// the run.
+pub struct Runner {
+    /// The way to the window.
+    pub calls: Calls,
+    /// In whose name.
+    pub caller: Arc<dyn Fn() -> Caller + Send + Sync>,
+    /// Has a wait ended when the run is stopped, for as long as what it gives back is kept (`Stop::also`).
+    pub until: Box<dyn Fn(Ends) -> Box<dyn std::any::Any> + Send>,
+}
+
+impl ToolRunner for Runner {
+    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
+        let caller = self.caller.clone();
+        let waiting = self.calls.ask(call.clone(), move || caller());
+        let kept = (self.until)(waiting.ends());
+        let answer = waiting.wait();
+        drop(kept);
+        answer.ok_or_else(|| Thrown { message: Some("it was stopped".into()), kind: "CancellationException".into() })
+    }
+}
 
 /// Where a call has come to.
 enum Stage {
@@ -331,7 +371,7 @@ enum Step {
 struct Running {
     judged: policy::Judged,
     stage: Stage,
-    to: Sender<ToolResult>,
+    to: To,
     gone: Arc<AtomicBool>,
 }
 
@@ -375,6 +415,12 @@ impl Host {
     /// One more group, tried after the others: what needs the network is given by whoever has it.
     pub fn join(&mut self, group: Box<dyn Group>) {
         self.groups.push(group);
+    }
+
+    /// Whether a group answers the tool called `name`: asked with nothing in it, on an app nobody uses.
+    pub fn knows(&mut self, app: &mut App, name: &str) -> bool {
+        let mut desk = Desk { app, talk: &mut self.talk, caller: &Caller::default() };
+        self.groups.iter_mut().any(|group| group.answer(&mut desk, name, &Object::default()).is_some())
     }
 
     /// What a run's thread asks with.
@@ -459,20 +505,13 @@ impl Host {
         !away.is_empty()
     }
 
-    fn begin(&mut self, app: &mut App, call: ToolUse, caller: Caller, to: Sender<ToolResult>, gone: Arc<AtomicBool>) {
+    fn begin(&mut self, app: &mut App, call: ToolUse, caller: Caller, to: To, gone: Arc<AtomicBool>) {
         let judged = policy::Judged::new(call, caller);
         self.on(app, judged, Step::Judge(policy::At::Start), to, gone);
     }
 
     /// A call carried on until it waits or is answered.
-    fn on(
-        &mut self,
-        app: &mut App,
-        mut judged: policy::Judged,
-        mut step: Step,
-        to: Sender<ToolResult>,
-        gone: Arc<AtomicBool>,
-    ) {
+    fn on(&mut self, app: &mut App, mut judged: policy::Judged, mut step: Step, to: To, gone: Arc<AtomicBool>) {
         loop {
             step = match step {
                 Step::Judge(at) => match self.judge(app, &mut judged, at) {
@@ -524,7 +563,7 @@ impl Host {
                     let Answer { content, summary, is_error, pictures } = answer;
                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
                     (result.summary, result.is_error, result.pictures) = (summary, is_error, pictures);
-                    let _ = to.send(result);
+                    let _ = to.0.send(Some(result));
                     return;
                 }
             };
