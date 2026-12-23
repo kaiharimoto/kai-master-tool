@@ -94,7 +94,7 @@ impl Field {
 
     /// A step begun at `said`, which one undo goes back to.
     fn step_from(&mut self, said: Said) {
-        self.undone.clear();
+        self.undone = Vec::new();
         self.before.push(said);
         if self.before.len() > STEPS {
             self.before.remove(0);
