@@ -13,8 +13,12 @@ pub const CLOSED: &str = "The app closed here";
 pub fn promote(working: &Seminar, synced: Option<&Seminar>) -> Seminar {
     let kept = synced.filter(|s| working.duration_ms < s.duration_ms).unwrap_or(working);
     let speech = synced.filter(|s| s.speech.len() > kept.speech.len()).unwrap_or(kept);
-    let mut out =
-        Seminar { speech: speech.speech.clone(), transcription: speech.transcription.clone(), ..kept.clone() };
+    let mut out = Seminar {
+        speech: speech.speech.clone(),
+        transcription: speech.transcription.clone(),
+        unheard: speech.unheard.clone(),
+        ..kept.clone()
+    };
     if !interrupted(&out) {
         out.events.push(SeminarEvent::new(out.duration_ms, PAUSE, CLOSED, &[]));
     }

@@ -1,6 +1,6 @@
 //! `core/ai/seminar`: the person teaching a deck by doing it, written down on one clock (R6.4b): what is kept
 //! ([`seminar`], [`seminar_codec`]), what was done as it happens ([`seminar_log`], [`seminar_recorder`],
-//! [`seminar_duel_watch`]), the sound and what was said ([`resample_16k`], [`seminar_listening`]), one the app closed on
+//! [`seminar_duel_watch`]), the sound and what was said ([`resample_16k`], [`seminar_listening`], and Rust's own [`seminar_heard`]), one the app closed on
 //! ([`seminar_recovery`]), and the timeline as Ai reads and searches it ([`seminar_timeline`], [`seminar_search`]).
 //!
 //! The microphone, the speech model and the files are `:neue`'s.
@@ -12,6 +12,7 @@ pub mod resample_16k;
 pub mod seminar;
 pub mod seminar_codec;
 pub mod seminar_duel_watch;
+pub mod seminar_heard;
 pub mod seminar_listening;
 pub mod seminar_log;
 pub mod seminar_recorder;

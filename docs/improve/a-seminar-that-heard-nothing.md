@@ -36,22 +36,37 @@ the bar at the bottom says "No voice heard", its tip says what to check, and a n
 **Checks.** `SeminarVoiceTest` passes, with fourteen kinds of made sound over six seeds each. **Not compiled here:** the lines in `Seminars.kt` and `SeminarViews.kt`, since `:neue`
 needs an Android SDK this session does not have. They need a build before they go anywhere.
 
-## 2. When it is written out. To build, in Rust
+## 2. When it is written out. Built, in Rust
 
-**Never is a stretch left out without saying so and keeping its sound** (the lead's rule).
-- A window is sent to Whisper when it holds a voice by the same shape as above, not when one tenth of a second is loud. In doubt it is sent: an invented
+`ai/seminar/seminar_heard.rs`, Rust's own. **Never is a stretch left out without saying so and keeping its sound** (the lead's rule).
+- **A window is read when it holds one syllable of a voice**, by the same shape as above, not when one tenth of a second is loud. In doubt it is read: an invented
   sentence costs less than a lost one.
-- A stretch left out is kept in the seminar's record as a time from and to, and the page says "2 min with no voice, not written out", with **Write it out
-  anyway**, which sends it whatever it holds.
-- When anything was left out, the sound stays, even with keeping sound turned off.
-- A sentence Whisper is known to invent, or one letter over and over, is left out only where its own stretch holds no voice, and is told like any other.
-  `SpeechSegment.text` is never changed, and a seminar already kept is not touched.
+- **What is left out is kept with the seminar** (`unheard`, from and to), and the page says "2 min with no voice, not written out". **Write it out anyway**
+  reads it whatever it holds, and takes it off the list.
+- **When anything was left out, the sound stays**, even with keeping sound turned off.
+- **What Whisper is known to write for nothing**, or one word over and over, goes only when no voice is within a second of it, and is told like any other stretch. Every other
+  word is kept as it was written, and a seminar already kept is not touched.
 
-**To be measured, before and after,** on the sounds above and typing: stretches of voice lost (none may be), and stretches with none sent to Whisper.
+**Measured on made windows of 28 s:**
 
-## 3. At the end. To build, in Rust
+| Window | Read before | Read now |
+| --- | --- | --- |
+| Silence; hiss at 0.003 (12 each) | none | none |
+| Hiss at 0.005 and 0.02 (12 each) | all | none |
+| A fan (12) | all | 1 |
+| Four knocks in hiss (12) | all | 7 |
+| A voice: loud, over a fan, as quiet as its hiss, one word in 28 s (12 each) | | all |
 
-When a voice held less than a tenth of the seminar, the note says "Seminar kept: 41:20, and a voice in 1:05 of it" and not only its length.
+**What it loses:** a voice quieter than the hiss it is in. At 0.0025 in hiss of 0.003, 25 windows of 150 were left out; at 0.003, none. That is why a stretch is always shown and its
+sound kept.
 
-**Lanes that move.** None: `seminars` keeps its ported functions, and these stand beside them. The stretches left out need a field in the seminar's file, with a default, which an
-older build passes over. **What waits:** the recorder and the writing out are ported in R6.7d. Until then this is the arithmetic and its tests.
+## 3. At the end. Built, in Rust
+
+When someone talked for less than a tenth of a seminar, the note says "Seminar kept: 41:20, and a voice in 1:05 of it". Talking is the time within a second of
+a voice.
+
+**The file.** `unheard` is written only when there is any, so every other seminar's file is byte for byte Kotlin's. A Kotlin build reads one that has it, and loses the
+list if it saves the seminar again; the words and the sound are not touched.
+
+**Lanes that move.** None. `SeminarVoice` is Kotlin's, so its port and its lane are owed when it goes into the second patch.
+**What waits for the recorder** (R6.7d): the microphone, Whisper, the page's line and its button. They call these functions.

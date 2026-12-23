@@ -2796,8 +2796,11 @@ const OUTSIDE: &[(&str, &str)] = &[
 
 /// The port's files that are Rust's own (`docs/improve/`): no Kotlin answers for them, so no lane can. Each with the word its
 /// tests name it by, asked under the same law by the tests of their own named beside it, in `neue-core/tests/`.
-const OWN: &[(&str, &str, &str)] =
-    &[("crash/crash_pattern.rs", "crash_pattern", "crash_pattern.rs"), ("hand/look.rs", "look", "hand_looks.rs")];
+const OWN: &[(&str, &str, &str)] = &[
+    ("ai/seminar/seminar_heard.rs", "seminar_heard", "seminar_heard.rs"),
+    ("crash/crash_pattern.rs", "crash_pattern", "crash_pattern.rs"),
+    ("hand/look.rs", "look", "hand_looks.rs"),
+];
 
 /// Where [`OUTSIDE`]'s Kotlin tests are transcribed, from this crate.
 const OUTSIDE_TESTS: &str = "../neue-core/tests/companion.rs";

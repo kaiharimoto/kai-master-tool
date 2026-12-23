@@ -119,6 +119,17 @@ kotlinx_class! {
     }
 }
 
+kotlinx_class! {
+    /// A stretch of the seminar's clock whose sound held no voice, and so was not written out. Not Kotlin's (`seminar_heard`).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Stretch {
+        /// From, in ms.
+        "from" => pub from: i64 = 0,
+        /// To.
+        "to" => pub to: i64 = 0,
+    }
+}
+
 /// `Transcription.NONE`.
 pub const NONE: &str = "none";
 /// `Transcription.PARTIAL`.
@@ -184,6 +195,9 @@ kotlinx_class! {
         "dropped" => pub dropped: i32 = 0,
         /// Where on the seminar's clock its sound begins.
         "soundFrom" => pub sound_from: i64 = 0,
+        /// What was not written out, since it held no voice. Not Kotlin's: absent when there is none, so a file without any is
+        /// written as Kotlin writes it, and Kotlin passes over it.
+        "unheard" never => pub unheard: Vec<Stretch> = Vec::new(),
     }
 }
 

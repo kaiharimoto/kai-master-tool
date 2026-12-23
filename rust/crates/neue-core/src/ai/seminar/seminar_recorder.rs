@@ -166,6 +166,7 @@ impl<'a> SeminarRecorder<'a> {
             transcription: Transcription::default(),
             dropped: self.log.dropped(),
             sound_from: self.sound_from,
+            unheard: Vec::new(),
         }
     }
 }
