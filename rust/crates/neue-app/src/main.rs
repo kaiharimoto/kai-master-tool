@@ -46,6 +46,10 @@ const TITLE: &str = "Neue (Rust preview)";
 /// The preview's own version.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then
+/// leaves without a word (BUGS B24); an update's script starts this only once the old app has ended.
+const OTHER_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Whose scroll configuration Compose's desktop would use here, and the lines a notch AWT's wheel event says: X11's is
 /// 3 (`sun.awt.X11.XWindow`, read from the JDK's class), Windows' the system's setting, whose default is 3 (not read
 /// from the system here), and the Mac's 1.
@@ -587,6 +591,14 @@ fn main() -> std::process::ExitCode {
         builder::Source::Own => neue_profile::DataRoot::open().ok(),
         builder::Source::Scene(_) => None,
     };
+    // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
+    // starts, as Kotlin's does (`InstanceLock.take`).
+    let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
+    if matches!(held, Some(Ok(None))) {
+        eprintln!("{TITLE}: already open");
+        system::say(TITLE, "Neue is already open. Look for its window on the taskbar or in the dock.");
+        return std::process::ExitCode::SUCCESS;
+    }
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]
