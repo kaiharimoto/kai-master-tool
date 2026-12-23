@@ -607,3 +607,13 @@ decisions are at the top of each section, each with its date (UTC).
   read by a reviewer. It carries nothing else, and no other Kotlin release is planned before the switch.
 - **Every session draws its own reference pictures** (2026-12-23). `tools/rewrite/studio-setup.sh` takes the three parts of the
   Android SDK that Kotlin's studio needs, each held to its sum, and `tools/rust/page_shots.py` draws a page's list.
+- **Chessy's takeover starts as it does today** (2026-12-23, kai's word, through their other chat, on whether she should ask
+  someone new first: "No, the cinematic is pretty obvious"). No invitation, and its words and pictures stay. The fault beside
+  it is still to be mended, since it changes nothing of the show: a question being typed when it starts is kept (B164).
+- **The corner's title keeps its words, with no dots** (2026-12-23). Two people new to the app took "01 Builder" for a
+  heading and still found Duel in two clicks; with "01 Builder…" a third did it in two as well. `Decks…` in the bar stays in
+  the redesign on `usability/first-deck`. What made all three hesitate is the index: nothing there says where a test hand is.
+- **What CI's other systems said of the batch at `b6a9d70b8`** (2026-12-23). Four tests failed there that pass on every Linux
+  here, and all four were the tests' own: two replays of one moment stood in the order the disk lists them; two tests wrote
+  "Shift D" and "Enter" where a Mac shows its signs; one pressed Stop on a review a fast Mac had already finished. Mended in
+  `64e914838` and `62d478bbd`; the last is held still by the window's waker, not by a longer wait.

@@ -32,16 +32,6 @@ word on why, never deleted.
 
 ## Open
 
-### 1. A crew keeps going until its work is done, not until the orchestrator says so
-- **What happened** (2026-12-04 overnight run, crew `5ff4ccb0`): the orchestrator wrote all 11 chapters, graded its own
-  work 7.5/10 and answered. That ended the run after 37 minutes of an 8-hour budget.
-  - `CrewEngine.rootDone` ends a run when the root's answer is done and no task works, by design (O.2a).
-  - An overnight brief has nothing to hold it to.
-- **Change**: a run profile may carry a checklist of parts (from the brief, or the start dialog). While budget remains
-  and a part is not marked done, the engine cues the root again ("Part N is not done: carry on"). It stops after K cues
-  that changed nothing, so it never loops for ever. Show the parts in the crew's panel.
-- **Size**: M. **Release**: yes, desktop and APK.
-
 ### 2. Claude at your desk can choose a connection's model (not its address)
 - **What happened** (2026-12-04): kai asked for Fable as the overnight orchestrator. The orchestrator is the panel's
   connection, and its model is `ai.connections[].model`. `OperatorReach.REFUSED_AI_PREFS` refuses all of
@@ -102,22 +92,6 @@ word on why, never deleted.
   groups mark as minor, and lines longer than two cards, as a list the root must answer.
 - **Size**: M. **Release**: yes.
 
-### 9. A crew's state in one compact read
-- **What happened** (2026-12-04): to see how tonight's crew was doing, Claude read desk_runs. Every task came with
-  its brief and report (thousands of characters), and the traces needed a separate read.
-- **Change**:
-  - `desk_runs` takes `brief: true`: one line per task (role, model, state, minutes, cost, last progress), the
-    root's state, the parts done (#1), and the last error. Full text only on request.
-  - The served model and any refusal come straight from the traces.
-- **Size**: S. **Release**: yes.
-
-### 10. The guide read by chapter, not by byte
-- **What happened**: the reader's guide is a 210 KB JSON. Reading it through `desk_read` means paging raw JSON to find
-  a chapter.
-- **Change**: a `desk_guide` read tool for one deck. It returns the chapter list with each chapter's length and last
-  edit, or one chapter as plain text. It is read-only.
-- **Size**: S. **Release**: yes.
-
 ### 11. Check-ins that cost nothing while all is well
 - **What happened**: Claude watches an overnight run by waking every hour and reading several files, even when nothing
   has changed.
@@ -130,18 +104,6 @@ word on why, never deleted.
     for permission (O's rule), and it is rate-limited.
   - Today nothing in the app can reach Claude's session, so Claude polls.
 - **Size**: M. **Release**: yes.
-
-### 12. An orchestrator on an API connection runs out of steps mid-work
-- **What happened** (2026-12-04 20:38, crew `7fd3d553`): the DeepSeek orchestrator wrote parts 1 and 2, then ended
-  "out of steps". `AgentLoop.MAX_STEPS` = 24 for the panel's run, and a crew's root is the panel's run. The last turn
-  was a tool result with no answer, and the crew ended there with 6 h of its 7 h budget left. A Claude Code root never
-  meets this, because the CLI runs its own loop. Worked around tonight by one crew per part (AUTONOMY A7, A6).
-- **Change**:
-  - A crew's root takes its step cap from the run profile (e.g. 200 overnight), still under the budget.
-  - When a root does run out of steps with budget left, the engine continues it with a "carry on" turn rather than
-    ending (#1's cue, bounded by its no-change stop).
-  - Log "out of steps" as a crew end reason in `CrewEnds`, so `desk_runs` says it.
-- **Size**: S–M. **Release**: yes.
 
 ### 13. The orchestrator settles a disagreement with the advisor by a tool, not by its own word
 - **What happened** (2026-12-04 20:47, crew `f09ceb8b`): the Fable advisor said "every count 5–19 reachable" was false
@@ -201,16 +163,6 @@ word on why, never deleted.
     rewrite can be undone.
 - **Size**: M. **Release**: yes.
 
-### 18. A crew's scouts and workers can read the guide
-- **What happened** (same crew): the root asked two scouts for a cold read of the book. Neither had `reader_guide`,
-  because it is not in an agent's tool set, so both reported they could not open it. The root did the read itself and
-  spent its own limited steps (#12).
-- **Change**:
-  - Give `reader_guide`'s read actions (outline, read a chapter, paged per #17) to every crew role. They are read-only.
-  - Writes stay with the root.
-  - Tell the root in its crew note which tools each role has, so it never delegates what an agent cannot do.
-- **Size**: S. **Release**: yes.
-
 ### 19. `hand_odds` reads card names with commas
 - **What happened** (2026-12-05): `hand_odds` refused `any(…, Lilith, Lady of Lament, …)` and
   `any(Squeeze, the New Moon of Raise Moon, …)`, quoted or not, with "“Lilith” is neither a group … nor a card". Every
@@ -220,17 +172,6 @@ word on why, never deleted.
   - The condition parser matches the longest card name in the deck first, and accepts `"…"` quotes and passcodes.
   - Add a test with every comma-named card in the sample decks.
 - **Size**: S. **Release**: yes.
-
-### 20. Claude at your desk can prove a number it computed
-- **What happened** (2026-12-05): Claude re-ran the guide's odds through `desk_ai_tool hand_odds` and found two rows
-  wrong. The corrected chapter was refused: "nothing computed '96.0%'". An operator call's own tool results are not
-  evidence: a `desk_ai_tool` write is judged against the newest crew's conversation (its tool results and brief), not
-  the operator's calls. The fix had to go through a crew that ran `hand_odds` again.
-- **Change**:
-  - Operator calls under one `OperatorRun` share a short-lived evidence scope: a `hand_odds` or `calculate` result in
-    it proves the number for a write in the same scope.
-  - It is still proof by a tool, never by Claude's word (AUTONOMY A1).
-- **Size**: S–M. **Release**: yes.
 
 ### 21. A seminar that heard nothing says so
 - **What happened** (2026-12-05): kai's seminar on Raise Moon Labrynth kept its actions well, but its speech was Whisper's
@@ -446,14 +387,6 @@ word on why, never deleted.
   Contents scope), so any publish is one commit and one build.
 - **Size**: M. **Release**: desktop.
 
-### 49. Keep Neue running never starts the app in the middle of an install
-- **What happened** (2026-12-08): an update closes the app without the quit file. If the keeper's ten-minute task fires
-  while the installer runs, it starts the old or half-replaced build, whose `alive.json` then fails the new one's check
-  and rolls a good update back: about one update in ten to twenty with the keeper on.
-- **Change**: every update, rollback and restart script holds the quit file while it works and clears it on every way
-  out; a start clears it too. Being built for the next release.
-- **Size**: S. **Release**: desktop.
-
 ### 50. Opening the app twice shows the window that is already open
 - **What happened** (2026-12-08): with the data folder's lock, a second start beside a running app waits 20 s unseen
   and leaves. kai sees nothing happen.
@@ -624,15 +557,6 @@ word on why, never deleted.
 - **Change**: bound the longest wait against what the camera alone managed in the same run (as the rate already is),
   not a fixed second; keep a fixed ceiling well above an emulator's stall.
 - **Size**: S. **Release**: none (a test).
-
-### 73. A section cannot be added to a written chapter without rewriting it whole
-
-- **Seen**: 2026-12-08, adding "Changing the count" to a 35-block chapter through `reader_guide`. The only way in is
-  `write_chapter` with every old block sent back, and the "said twice in the chapter" check then refused the chapter
-  for a sentence two of its own older examples shared, written before that check existed.
-- **Change**: an `add_section` action (after a named section, no base needed beyond the chapter's stamp), and the
-  repeated-sentence check passing what the replaced chapter already held, as numbers do (#23).
-- **Size**: S. **Release**: both tracks (core).
 
 ### 75. Twelve full collections while a window draws, none while minimised
 
@@ -904,6 +828,90 @@ word on why, never deleted.
 - **Size** S to M. **Release** Both tracks.
 
 ## Done
+
+### 1. A crew keeps going until its work is done, not until the orchestrator says so
+- **What happened** (2026-12-04 overnight run, crew `5ff4ccb0`): the orchestrator wrote all 11 chapters, graded its own
+  work 7.5/10 and answered. That ended the run after 37 minutes of an 8-hour budget.
+  - `CrewEngine.rootDone` ends a run when the root's answer is done and no task works, by design (O.2a).
+  - An overnight brief has nothing to hold it to.
+- **Change**: a run profile may carry a checklist of parts (from the brief, or the start dialog). While budget remains
+  and a part is not marked done, the engine cues the root again ("Part N is not done: carry on"). It stops after K cues
+  that changed nothing, so it never loops for ever. Show the parts in the crew's panel.
+- **Size**: M. **Release**: yes, desktop and APK.
+- **Done**: in the app by Neue 1.3.0 (`CrewCarryOn` and the profile's `parts`). Found shipped but still listed as open on 2026-12-23.
+
+### 9. A crew's state in one compact read
+- **What happened** (2026-12-04): to see how tonight's crew was doing, Claude read desk_runs. Every task came with
+  its brief and report (thousands of characters), and the traces needed a separate read.
+- **Change**:
+  - `desk_runs` takes `brief: true`: one line per task (role, model, state, minutes, cost, last progress), the
+    root's state, the parts done (#1), and the last error. Full text only on request.
+  - The served model and any refusal come straight from the traces.
+- **Size**: S. **Release**: yes.
+- **Done**: in the app by Neue 1.3.0 (`RunsBrief`, `desk_runs brief:true`). Found shipped but still listed as open on 2026-12-23.
+
+### 10. The guide read by chapter, not by byte
+- **What happened**: the reader's guide is a 210 KB JSON. Reading it through `desk_read` means paging raw JSON to find
+  a chapter.
+- **Change**: a `desk_guide` read tool for one deck. It returns the chapter list with each chapter's length and last
+  edit, or one chapter as plain text. It is read-only.
+- **Size**: S. **Release**: yes.
+- **Done**: in the app by Neue 1.3.0 (`desk_guide`). Found shipped but still listed as open on 2026-12-23.
+
+### 12. An orchestrator on an API connection runs out of steps mid-work
+- **What happened** (2026-12-04 20:38, crew `7fd3d553`): the DeepSeek orchestrator wrote parts 1 and 2, then ended
+  "out of steps". `AgentLoop.MAX_STEPS` = 24 for the panel's run, and a crew's root is the panel's run. The last turn
+  was a tool result with no answer, and the crew ended there with 6 h of its 7 h budget left. A Claude Code root never
+  meets this, because the CLI runs its own loop. Worked around tonight by one crew per part (AUTONOMY A7, A6).
+- **Change**:
+  - A crew's root takes its step cap from the run profile (e.g. 200 overnight), still under the budget.
+  - When a root does run out of steps with budget left, the engine continues it with a "carry on" turn rather than
+    ending (#1's cue, bounded by its no-change stop).
+  - Log "out of steps" as a crew end reason in `CrewEnds`, so `desk_runs` says it.
+- **Size**: S–M. **Release**: yes.
+- **Done**: in the app by Neue 1.3.0 (`RunProfile.rootSteps`). Found shipped but still listed as open on 2026-12-23.
+
+### 18. A crew's scouts and workers can read the guide
+- **What happened** (same crew): the root asked two scouts for a cold read of the book. Neither had `reader_guide`,
+  because it is not in an agent's tool set, so both reported they could not open it. The root did the read itself and
+  spent its own limited steps (#12).
+- **Change**:
+  - Give `reader_guide`'s read actions (outline, read a chapter, paged per #17) to every crew role. They are read-only.
+  - Writes stay with the root.
+  - Tell the root in its crew note which tools each role has, so it never delegates what an agent cannot do.
+- **Size**: S. **Release**: yes.
+- **Done**: in the app by Neue 1.3.0 (`ToolTiers.READING_ACTIONS`). Found shipped but still listed as open on 2026-12-23.
+
+### 20. Claude at your desk can prove a number it computed
+- **What happened** (2026-12-05): Claude re-ran the guide's odds through `desk_ai_tool hand_odds` and found two rows
+  wrong. The corrected chapter was refused: "nothing computed '96.0%'". An operator call's own tool results are not
+  evidence: a `desk_ai_tool` write is judged against the newest crew's conversation (its tool results and brief), not
+  the operator's calls. The fix had to go through a crew that ran `hand_odds` again.
+- **Change**:
+  - Operator calls under one `OperatorRun` share a short-lived evidence scope: a `hand_odds` or `calculate` result in
+    it proves the number for a write in the same scope.
+  - It is still proof by a tool, never by Claude's word (AUTONOMY A1).
+- **Size**: S–M. **Release**: yes.
+- **Done**: in the app by Neue 1.3.0 (`OperatorEvidence`). Found shipped but still listed as open on 2026-12-23.
+
+### 49. Keep Neue running never starts the app in the middle of an install
+- **What happened** (2026-12-08): an update closes the app without the quit file. If the keeper's ten-minute task fires
+  while the installer runs, it starts the old or half-replaced build, whose `alive.json` then fails the new one's check
+  and rolls a good update back: about one update in ten to twenty with the keeper on.
+- **Change**: every update, rollback and restart script holds the quit file while it works and clears it on every way
+  out; a start clears it too. Being built for the next release.
+- **Size**: S. **Release**: desktop.
+- **Done**: in the app by Neue 1.3.0 (`Unattended.HOLD`). Found shipped but still listed as open on 2026-12-23.
+
+### 73. A section cannot be added to a written chapter without rewriting it whole
+
+- **Seen**: 2026-12-08, adding "Changing the count" to a 35-block chapter through `reader_guide`. The only way in is
+  `write_chapter` with every old block sent back, and the "said twice in the chapter" check then refused the chapter
+  for a sentence two of its own older examples shared, written before that check existed.
+- **Change**: an `add_section` action (after a named section, no base needed beyond the chapter's stamp), and the
+  repeated-sentence check passing what the replaced chapter already held, as numbers do (#23).
+- **Size**: S. **Release**: both tracks (core).
+- **Done**: in the app by Neue 1.3.0 (`reader_guide`'s `add_section`, `GuidePages`). Found shipped but still listed as open on 2026-12-23.
 
 ### 87. The phone walk's card viewer opens the wrong card about half the time
 
