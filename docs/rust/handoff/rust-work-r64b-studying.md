@@ -36,6 +36,10 @@
   - Found in Kotlin: `HtmlText` looks a tag up in the page's small letters by its place there, so a letter that grows as it
     is made small (a Turkish capital I with a dot) shifts every place after it: a title loses a letter, and near the page's
     end it throws. Rust does the same but never throws.
+  - Reviewed: critic A read the first part (up to `8a6e94ae9`); its five points are mended at `f9cb7ca13`, and it is asked to
+    look again, and at what came after. Android's clippy is clean on both crates. No small mistakes are planted by this
+    session over R6.7b's files yet: `tools/mistakes` before the slice is handed over.
+  - R7.13's session will ask for the shape of a run (send, stop, queue, events): answer it early.
   - Next: Anthropic's wire, held by an exporter of `AnthropicBackend.params` (the brief's third piece); then the command-line
     apps, the MCP server's own port, and the conversation.
   - Found in Kotlin: a redirect that names no query keeps the last address's, so what was asked of one host is sent to the
