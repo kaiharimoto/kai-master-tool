@@ -482,20 +482,23 @@ internal object ParityDuelMatch {
                 some.filterIsInstance<FxMove.Activate>().take(2).forEach { m -> add(doored("a move called off: $name, seat $seat, ${m.uid}", g, listOf(enter(seat, kind), plays(seat, kind, m, "cancel"), plays(seat, kind, m)))) }
             }
             // A chain made and settled through the doors, each seat in its turn: a choice inside it falls to the other.
-            for ((name, g) in ParityDuelSearch.games().filter { it.first in listOf("an ember", "their answer") }) {
+            fun settled(g: DuelGame, own: Boolean): Pair<List<JsonObject>, List<JsonElement>> {
                 val t = MatchTable(handed(g), kit.catalog, MatchRules(windows = Windows.OFF), now = { 77L })
                 val steps = mutableListOf<JsonObject>()
-                var seat = if (name == "an ember") 0 else FxEngine.next(tableOf(t.game))
+                val said = mutableListOf<JsonElement>()
+                var seat = if (own) 0 else FxEngine.next(tableOf(t.game))
                 for (k in 0 until 9) {
                     val now = tableOf(t.game)
                     if (k > 0) { if (now.state.chain.isEmpty() && now.fx.pending.isEmpty()) break; seat = FxEngine.next(now) }
                     val moves = FxEngine.moves(now, seat)
-                    val m = moves.firstOrNull { it is FxMove.Activate && k < 2 } ?: moves.firstOrNull { it == FxMove.Pass || it == FxMove.Resolve } ?: break
-                    val kind = if (k == 0 && name == "an ember") play else if (m == FxMove.Resolve) CueKind.RESOLVE else CueKind.CHAIN
-                    listOf(enter(seat, kind), plays(seat, kind, m)).forEach { s -> steps += s; one { through(t, s) } }
+                    val m = moves.firstOrNull { it is FxMove.Activate && k < (if (own) 1 else 2) } ?: moves.firstOrNull { it == FxMove.Pass || it == FxMove.Resolve } ?: break
+                    val kind = if (k == 0 && own) play else if (m == FxMove.Resolve) CueKind.RESOLVE else CueKind.CHAIN
+                    listOf(enter(seat, kind), plays(seat, kind, m)).forEach { s -> steps += s; said += one { through(t, s) } }
                 }
-                add(doored("a chain settled through the doors: $name", g, steps, MatchRules(windows = Windows.OFF)))
+                return steps to said
             }
+            val off = MatchRules(windows = Windows.OFF)
+            for ((name, g) in ParityDuelSearch.games().filter { it.first in listOf("an ember", "their answer") }) add(doored("a chain settled through the doors: $name", g, settled(g, name == "an ember").first, off))
             val full = FxRef.full().first
             val first = FxMove.NormalSummon(full.state.seats[0].hand[0])
             add(doored("no cue, a duel over, and no such card", full, listOf(plays(0, play, first), enter(0, play), plays(0, play, FxMove.Activate(9_999, "e1")), plays(0, play, FxMove.Resolve), line { put("do", "ops"); put("seat", 0); put("kind", "PLAY"); put("ops", T.words(listOf("say hello", "concede"))) }, plays(0, play, first))))
