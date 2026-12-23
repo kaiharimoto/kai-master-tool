@@ -4,6 +4,7 @@
 //! Parity lane: `take-log`.
 
 use crate::kotlin;
+use crate::present::play::present_show::section_starts;
 use crate::present::present_model::Presentation;
 use crate::present::record::take::{self, TakeEvent};
 use crate::present::{at, not_blank, slide_layouts};
@@ -25,9 +26,18 @@ pub struct Chapter {
 /// `of(p, events, durationMs)`: none when the take cannot make three.
 #[must_use]
 pub fn of(p: &Presentation, events: &[TakeEvent], duration_ms: i64) -> Vec<Chapter> {
+    // A profile has its own parts: the one a take is in is its chapter, entered halfway or not, and only once in a row.
+    let sections = if p.profile.is_some() { section_starts(p) } else { Vec::new() };
+    let mut last = None;
     let titled = |(at_ms, i): (i64, i32)| {
         let s = p.slides.get(at(i))?;
-        let own = not_blank(s.section.as_ref().unwrap_or(&s.title)).map(kotlin::trim);
+        let section = sections.iter().rfind(|start| **start <= i).copied();
+        if section.is_some() && last == section {
+            return None;
+        }
+        last = section;
+        let part = section.and_then(|start| p.slides.get(at(start))).and_then(|s| s.section.as_ref());
+        let own = not_blank(part.or(s.section.as_ref()).unwrap_or(&s.title)).map(kotlin::trim);
         let title = own.or((s.layout == slide_layouts::END_CARD).then_some("Outro"))?;
         Some(Chapter { at_ms, title: title.to_string() })
     };
