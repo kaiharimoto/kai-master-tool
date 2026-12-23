@@ -1,0 +1,126 @@
+package com.kaiharimoto.mastertool.core.parity
+
+import com.kaiharimoto.mastertool.core.ai.web.HtmlText
+import com.kaiharimoto.mastertool.core.ai.web.SearchResults
+import com.kaiharimoto.mastertool.core.ai.web.UrlGuard
+import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.case
+import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.words
+import io.ktor.http.URLBuilder
+import io.ktor.http.takeFrom
+import kotlinx.serialization.json.JsonPrimitive
+
+/*
+ * R6.7b's lanes of what is logic in reaching the web. `web-search`: DuckDuckGo's page read (`SearchResults`). `web-text`:
+ * a page as the words on it (`HtmlText`). `web-hops`:
+ * where a redirect leads, which `UrlGuard.get` works out before it asks `refusal` of it. Every page and address is made up.
+ */
+internal object ParityAiReach {
+    fun lanes(): List<ParityLane> = ParityTables.light(listOf(
+        ParityLane("web-search", "com.kaiharimoto.mastertool.core.ai.web.SearchResults", search()),
+        ParityLane("web-text", "com.kaiharimoto.mastertool.core.ai.web.HtmlText: text, title, truncate", texts()),
+        ParityLane("web-hops", "com.kaiharimoto.mastertool.core.ai.web.UrlGuard: get's next address", hops()),
+    ))
+
+    private fun p(x: Any?) = JsonPrimitive("$x")
+
+    // ---- A search's page ---------------------------------------------------------------------------------------------
+
+    private val hrefs = listOf(
+        "//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fpond%2Dnewt&amp;rut=6a4f", "//duckduckgo.com/l/?rut=1&amp;uddg=https%3A%2F%2Fexample.org%2Fb%3Fc%3Dd%26e%3D2", "/l/?uddg=http%3A%2F%2Fexample.org%2F%E8%9B%87", "//duckduckgo.com/l/?rut=1", "//duckduckgo.com/l/", "//example.org/plain", "https://example.org/x?a=1&amp;b=2", "http://example.org", "/html/?q=next", "", " https://example.org/led ",
+        "https://duckduckgo.com/y.js?ad_domain=example.org", "https://duckduckgo.com/y.js", "https://example.org/?ad_domain=x", "javascript:alert(1)", "//duckduckgo.com/l/?uddg=", "//duckduckgo.com/l/?xuddg=a&uddg=b", "HTTPS://example.org", "https://duckduckgo.com/l/?uddg=%zz%4", "&#47;&#47;example.org/coded",
+    )
+    private val titles = listOf("Pond Newt - a guide", "<b>Pond</b> Newt &amp; friends", "  two\n  lines ", "", "<b></b>", "&nbsp;", "caf\u00e9 \ud835\udd52 &#8212; x", "a < b", "\u2003led\u2003", "a <a href=x>within</a> it")
+    private val snippets = listOf(
+        "<a class=\"result__snippet\" href=\"//x\">What the <b>newt</b> does &hellip;</a>", "<div class=\"result__snippet\">In a <i>div</i>\n here.</div>", "<DIV CLASS='a result__snippet b'>Upper</DIV> more </div>", "<span class=result__snippet>bare</span>", "<p>no class</p>", "", "<a class=\"result__snippet\">never closed", "<a class=\"result__snippetx\">another</a><i class=\"\tresult__snippet\n\">tabbed</i>", "<!-- class=\"result__snippet\" --> after </ x", "< class=\"result__snippet\">odd</>", "<a class=\"result__snippet\"",
+    )
+
+    private fun anchor(href: String, title: String, how: Int): String = when (how) {
+        0 -> "<a rel=\"nofollow\" class=\"result__a\" href=\"$href\">$title</a>"
+        1 -> "<a href='$href' class='x result__a'>$title</a>"
+        2 -> "<a\nclass=result__a\thref=$href>$title</a>"
+        3 -> "<a CLASS = \"result__a\" HREF = \"$href\">$title"
+        4 -> "<a class=\"result__a\">$title</a>"
+        5 -> "<abbr class=\"result__a\" href=\"$href\">$title</abbr>"
+        6 -> "<a cla\u017fs=\"result__a\" data-href=\"no\" href=\"$href\">$title</a>"
+        else -> "<a class=\"result__url\" href=\"$href\">$title</a>"
+    }
+
+    private fun page(r: SplitMix): String = buildString {
+        append(listOf("", "<html><body><a name=\"top\"></a>", "text > ")[r.below(3)])
+        repeat(r.below(6)) {
+            append(listOf("<div class=\"result web-result\">", "<div class=\"result result--ad\">", "<div>")[if (r.below(4) == 0) 1 else r.below(2) * 2])
+            append(anchor(hrefs[r.below(hrefs.size)], titles[r.below(titles.size)], if (r.below(2) == 0) 0 else r.below(8)))
+            append(snippets[r.below(snippets.size)])
+            append(listOf("</div>", "\n", "")[r.below(3)])
+        }
+    }
+
+    private fun search(): List<ParityCase> = buildList {
+        val r = SplitMix(67_601)
+        fun one(name: String, page: String, limit: Int = 8) = add(case(name, "page", "page" to p(page), "limit" to p(limit), expect = words(SearchResults.duckDuckGo(page, limit).flatMap { listOf(it.title, it.url, it.snippet) } + SearchResults.blocked(page))))
+        for ((i, h) in hrefs.withIndex()) one("an address $i", anchor(h, "Newt", 0) + snippets[0])
+        for ((i, t) in titles.withIndex()) one("a title $i", anchor(hrefs[0], t, 0) + snippets[1])
+        for ((i, s) in snippets.withIndex()) one("what is said of it $i", anchor(hrefs[0], "Newt", 0) + s)
+        for (how in 0..7) one("a link written another way $how", "<p>" + anchor(hrefs[0], "Newt", how) + snippets[0] + anchor(hrefs[6], "After", 0))
+        for ((i, q) in listOf("", "<a", "<a ", "<a class=\"result__a\"", "<a class=\"result__a\" href=\"//x.example\">", "<div class=\"anomaly-modal__mask\">", "anomaly.js", "anomaly", "<a class=\"result__a\" href=\"//x.example\">Newt</a").withIndex()) one("a page cut short $i", q)
+        one("one title at two addresses, one address under two titles", anchor(hrefs[0], "Newt", 0) + anchor(hrefs[6], "Newt", 0) + anchor(hrefs[0], "Heron", 0) + snippets[0])
+        val made = List(80) { page(r) }
+        for ((i, m) in made.withIndex()) one("a page made up $i", m, listOf(8, 8, 1, 2, 0)[i % 5])
+        for ((i, m) in ParityStir.texts("a search's page", made.take(20), listOf("<", ">", "\"", "'", "<a ", "</a>", "class=\"result__a\"", "class=\"result__snippet\"", "href=", "result--ad", "&amp;", " ", "uddg=", "%2F")).withIndex()) one("a page shaken $i", m)
+        ParityStir.drawn("a search's page drawn") { page(it) }.forEachIndexed { i, m -> one("a page drawn $i", m) }
+        val escaped = listOf("https%3A%2F%2Fa.b%2Fc%20d%3Fe%3Df%26g", "%E8%9B%87%E7%9C%BC", "100% a+b %zz", "", "%", "%4", "%41", "%4\u00e9", "\u00e9%41", "\ud835\udd52", "\ud835\udd52%41", "%E8%9B", "%ff%fe", "%F0%9D%95%92", "%ED%A0%80", "%C0%80", "a%2", "%%41", "%2541", "%aF", "%\uff11\uff11")
+        val hrefsToo = hrefs + escaped + ParityStir.texts("an escaped address", escaped + hrefs, listOf("%", "%2F", "%E8", "%9B", "%87", "a", "+", "\u00e9", "&", "?", "//", "uddg=", "duckduckgo.com/l/"))
+        for ((i, some) in hrefsToo.chunked(60).withIndex()) add(case("addresses alone $i", "addresses", "of" to words(some), expect = words(some.flatMap { listOf(SearchResults.resolve(it), SearchResults.percentDecode(it)) })))
+    }
+
+    // ---- A page's words ------------------------------------------------------------------------------------------------
+
+    private val marks = listOf(
+        "<p>", "</p>", "<br>", "<br/>", "<li>", "</li>", "<h1>", "</h1>", "<h2 class=\"a>b\">", "</h2>", "<h3>", "<h4>", "</h4>", "<tr>", "</tr>", "<td>", "</td>", "<th>", "<td></td>", "<div>", "</div>", "<DIV>", "<header>", "<b>", "</b>", "<a href='x>y'>", "</a>", "<table>", "</table>", "<ul>", "</ul>", "<hr>", "<span", "<", ">", "</", "< p>", "<1>", "<!doctype html>", "<?xml?>", "<\u00e9l>",
+        "<!-- a <p>hidden</p> -->", "<!--", "-->", "<script>var x = '<p>no</p>';</script>", "<script", "</script>", "<SCRIPT src=x>gone</SCRIPT >", "<style>a{}</style>", "<noscript>on</noscript>", "<svg><title>icon</title></svg>", "<svg><text>drawn</text></svg>", "<title>A page &amp; more</title>", "<title lang=\"en\">Pond</title>", "<title> </title>", "<titles>", "<head><meta><title>In the head</title></head>", "<head/>", "<header>top</header>", "<template>t</template>", "<iframe>", "</iframe>", "<object data=x>o</object>", "<thead>",
+        "Pond", " Newt ", "\n  \n", "\t", "&amp;", "&lt;p&gt;", "&nbsp;", "caf\u00e9", "\ud835\udd52", "\u2003", "a  b", "-", "#", "##", "|", " | ", "\u0001", "word word word", "&#10;", "\u0130",
+    )
+
+    private fun words(r: SplitMix): String = List(3 + r.below(24)) { marks[r.below(marks.size)] }.joinToString("")
+
+    private fun texts(): List<ParityCase> = buildList {
+        val r = SplitMix(67_603)
+        // Kotlin throws where a letter that grows as it is made small moves a tag's place past the page's end: such a page is not asked.
+        fun read(page: String, most: Int): List<Any?>? = runCatching { listOf<Any?>(HtmlText.text(page, most), HtmlText.title(page)) }.getOrNull()
+        fun pages(name: String, some: List<String>, most: Int = 12_000) {
+            for ((i, part) in some.filter { read(it, most) != null }.chunked(20).withIndex()) add(case("$name $i", "pages", "of" to words(part), "most" to p(most), expect = words(part.flatMap { read(it, most)!! })))
+        }
+        pages("one mark", marks.map { "one${it}two" } + marks + marks.map { "$it<p>after</p>" })
+        val whole = listOf(
+            "<html><head><title>Rulings &amp; more</title><style>body { color: red }</style>\n<script>var x = \"<p>not text</p>\";</script></head>\n<body><header>Site</header><!-- a comment <p>hidden</p> -->\n<script type=\"text/javascript\">document.write('<div>gone</div>');</script>\n<noscript>Enable JavaScript</noscript>\n<svg viewBox=\"0 0 10 10\"><title>icon</title><path d=\"M0 0\"/></svg>\n<p>Kept.</p></body></html>",
+            "<h1>Pond</h1><p>A   theme of\n  Level 1 monsters.<br>Second line.</p><h2>Key <em>cards</em></h2><ul>\n<li>Pond Newt</li>\n<li><a href=\"/x\">Pond Heron</a></li></ul><h3>Ratios</h3><table><tr><th>Card</th><th>Copies</th></tr>\n<tr><td>Newt</td><td>3</td></tr><tr><td></td><td>x</td><td></td></tr></table><h4>Small</h4><div>Footer</div>",
+            "<title>Pond</title><h1>Pond</h1><p>Body</p>", "<title>Pond</title>" + "x ".repeat(149) + "Pond", "<title>Pond</title>" + "x ".repeat(153) + "Pond", "a < b <i>and</i> c", "<p>open<script>never closed", "<div class=\"a>b\">x</div", "<li></li><li>-</li><h1></h1><p>#</p>end", "<td>a<td>b<tr><td><td>c", "\u0130<script>x</script> after \u0130<p>b", "<title>\n a  page \t of\n\nwords </title><P>x<LI>y</P>", "\u0130\u0130<title>T\u0130tle</title>", "", " ", "<", "<p", "&", "x<!-- a --><!-- b",
+        )
+        pages("a page", whole)
+        pages("made up", List(120) { words(r) })
+        pages("shaken pages", ParityStir.texts("a page's words", whole + marks, marks))
+        pages("drawn pages", ParityStir.drawn("a page drawn") { words(it) })
+        val long = listOf("a".repeat(1500) + " " + "b".repeat(2000), "word ".repeat(700), "x".repeat(3000), "a ${"y".repeat(400)} ".repeat(8), "\ud835\udd52b ".repeat(500), "z".repeat(1700) + " " + "z".repeat(1300), "\u0130 ".repeat(1200), "ab\n".repeat(1000))
+        for (most in listOf(2000, 1000, 100, 49, 48, 7, 6, 1, 0)) add(case("cut to $most", "cut", "of" to words(long), "most" to p(most), expect = words(long.map { HtmlText.truncate(it, most).encodeToByteArray().decodeToString() })))
+        for (n in listOf(2999, 3000, 3001)) add(case("cut to just $n", "cut", "of" to words(long), "most" to p(n), expect = words(long.map { HtmlText.truncate(it, n).encodeToByteArray().decodeToString() })))
+        pages("a page cut", listOf("<title>Pond</title>" + "<p>a line of words</p>".repeat(60)), 300)
+    }
+
+    // ---- A page through its redirects --------------------------------------------------------------------------------
+
+    private val places = listOf(
+        "https://example.net/b", "http://example.net/b", "https://127.0.0.1/secret", "//example.net/c", "/d", "e/f", "../g", "./h", "?q=1", "#part", "", " ", "https://example.net", "HTTPS://Example.NET/Up", "https://example.net/a b", "https://example.net/\u00e9", "https://example.net/%C3%A9?x=a+b%20c&y", "https://user@pond/", "https://user:word@pond:81/a", "https://a@b:c@pond/", "https://example.net:443/p", "https://example.net:8443/p", "//localhost/x", "//10.0.0.1", "/a/../b", "/a//b/", "..", ".", "https:/example.net/x", "https:example.net", "ftp://example.net/", "file:///etc/x", "javascript:x", "/x?y=https://127.0.0.1/", "x:y", "https://example.net/?", "https://example.net/#", "/p?a=1#f", "https://[::1]/", "https://[::1]:99/", "https://example.net:0/", "https://example.net:+81/", "https://example.net:x/", "https://example.net:70000/", "x1:y", "1x:y", "x y:z", "/a:b", "mailto:x", "mailto:/x", "about:blank", "tel:5", "data:x,y/z", "file://pond/a", "file:/a", "file:a", "file:////a", "file://pond", "https://?x", "https:///", " ?q=1", "\t#p#part", " https://example.net/led ", "https://example.net\\x", "https://example.net\\@10.0.0.1/", "https://10.0.0.1\\@example.net/", "https://example.net?OLD=2&old=3&new", "?a= b & =c&&d&d=1#", "/?", "/p?#x", "/p? #x", "a?b?c#d#e", "WSS://example.net:443/", "/p?=x&y",
+        "https://[2606::1]/z", "https://0x7f.1/", "http://127.0.0.1/", "\\\\example.net\\x", "/\\example.net", "///example.net/x", "https://localhost./",
+    )
+
+    /** Where a redirect leads, as `UrlGuard.get` works it out. */
+    private fun next(at: String, to: String): String = runCatching { URLBuilder(at).takeFrom(to).buildString() }.fold({ it }, { "none" })
+
+    /** What a redirect may be read as: control characters, a pair and its kind are the header's own to refuse. */
+    private fun hops(): List<ParityCase> = buildList {
+        val from = listOf("https://example.org/a/page?old=1#top", "https://example.org", "https://example.org/", "https://example.org/a/b/", "https://example.org:8443/x y?z", "https://example.org/\u00e9?q=\u00e9")
+        for ((k, at) in from.withIndex()) for ((i, some) in places.chunked(12).withIndex()) add(case("from $k, $i", "next", "from" to p(at), "to" to words(some), expect = words(some.map { next(at, it) } + some.map { UrlGuard.refusal(next(at, it)) })))
+        val shaken = ParityStir.texts("a redirect", places, listOf("https://", "//", "/", "..", "?", "#", ":", "@", "%20", "%", "+", " ", "a", "example.net", "127.0.0.1", "&", "=", "\\"))
+        for ((i, some) in shaken.chunked(40).withIndex()) add(case("shaken redirects $i", "next", "from" to p(from[i % from.size]), "to" to words(some), expect = words(some.map { next(from[i % from.size], it) } + some.map { UrlGuard.refusal(next(from[i % from.size], it)) })))
+    }
+}

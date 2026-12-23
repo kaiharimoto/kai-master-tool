@@ -14,6 +14,12 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R6.7b, reaching a model and the web.
+    ("ai/web/redirect.rs", "redirect"),
+    ("ai/wire/anthropic.rs", "anthropic"),
+    ("ai/wire/anthropic_stream.rs", "anthropic_stream"),
+    ("ai/wire/anthropic_stream.rs", "AnthropicStream"),
+    ("ai/web/search_results.rs", "search_results"),
     // R6.7a, the rest of the harness's logic.
     ("ai/advisor/mod.rs", "advisor"),
     ("ai/ai_demo.rs", "ai_demo"),
@@ -1380,6 +1386,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     ("operator/paired_measures.rs", "games", "report writes a deck's games through it, which operator-measures asks"),
     ("update/github_release_api.rs", "ANSWERS", "one and many read by it, which operator-updates asks"),
+    // R6.7b, reaching a model and the web.
+    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
+    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R6.7a, the rest of the harness's logic.
     ("ai/cli/claude.rs", "user_line", "ClaudeRun::launch writes a message with pictures by it, which ai-cli asks"),
     ("ai/meta/field_store.rs", "day", "FieldSnapshot::archived_as names a day's file by it, which field-store asks"),

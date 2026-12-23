@@ -6,8 +6,11 @@
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
 //!
-//! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
+//! Beside that way out and never through it, two people on one network duel at a table ([`table`]), and
+//! the app answers whoever it let in at a door of its own ([`door`]).
 
+pub mod door;
+pub mod live;
 pub mod releases;
 pub mod table;
 
@@ -66,18 +69,22 @@ pub fn allowed(url: &str) -> bool {
     if authority == releases::HOST { releases::allowed(url) } else { HOSTS.contains(&authority) }
 }
 
+/// Who is trusted: rustls on aws-lc, by the system's own roots.
+fn trust() -> TlsConfig {
+    TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        .build()
+}
+
 /// The one agent every request goes through: rustls on aws-lc, the system's own roots, a generous timeout for the pool's
 /// answer (tens of megabytes), and no redirect away from what [`allowed`] judged.
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::Rustls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-            .build();
         Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(trust())
             .max_redirects(0)
             .timeout_global(Some(Duration::from_mins(5)))
             .user_agent(USER_AGENT)

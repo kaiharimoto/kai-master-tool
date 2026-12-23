@@ -1,0 +1,399 @@
+//! `CliQueueTest` and `PrivateFoldersTest`'s part that starts a program, transcribed by name, and what Kotlin has no test of:
+//! both apps' streams, a limit met, a sign-in gone, an app too old, and a stop in every state. A stand-in plays both apps:
+//! neither is ever run, and every token, name and model here is made up.
+
+mod common;
+
+use std::cell::Cell;
+use std::fs;
+use std::ops::ControlFlow;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use common::{StandIn, alive, eventually};
+use neue_ai::cli_backend::{CliApp, CliBackend, Reaches};
+use neue_ai::private_folders;
+use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Role, Text};
+use neue_core::ai::queued::Queued;
+use neue_net::live::Stop;
+
+const TOKEN: &str = "tok-in-memory";
+const INIT: &str = r#"out {"type":"system","subtype":"init","session_id":"s1","model":"made-up-1","mcp_servers":[]}"#;
+const NOTED: &str =
+    r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"text","text":"Noted."}]}}"#;
+const DONE: &str =
+    r#"out {"type":"result","subtype":"success","result":"Noted.","usage":{"input_tokens":1,"output_tokens":2}}"#;
+
+struct One {
+    app: StandIn,
+    backend: CliBackend,
+    stop: Stop,
+}
+
+impl One {
+    fn claude(plan: &[&str]) -> Self {
+        Self::at(CliApp::Claude, StandIn::named("claude", &plan.join("\n")), "http://127.0.0.1:1/mcp")
+    }
+
+    fn codex(plan: &[&str]) -> Self {
+        Self::at(CliApp::Codex, StandIn::named("codex", &plan.join("\n")), "http://127.0.0.1:1/mcp")
+    }
+
+    fn at(which: CliApp, app: StandIn, url: &str) -> Self {
+        let stop = Stop::new();
+        let reaches = Reaches { url: url.to_string(), token: TOKEN.to_string() };
+        let folders = (&*app.at("cli-run"), &*app.at("ai"));
+        let program = app.program.display().to_string();
+        let backend = CliBackend::new(which, &program, folders, reaches, stop.clone(), Box::new(|| 1234));
+        Self { app, backend, stop }
+    }
+
+    fn turn(&mut self, request: &TurnRequest) -> Vec<BackendEvent> {
+        self.fed(request, None)
+    }
+
+    fn fed(&mut self, request: &TurnRequest, inbox: Option<&mut dyn FnMut() -> Vec<Queued>>) -> Vec<BackendEvent> {
+        let mut told = Vec::new();
+        let _ = self.backend.turn(request, inbox, &mut |event| {
+            told.push(event);
+            ControlFlow::Continue(())
+        });
+        // Whatever became of it, nothing of the turn is left on the disk, and nothing it was given is.
+        eventually("the turn's files gone", || left(&self.app).is_empty());
+        told
+    }
+
+    fn args(&self) -> Vec<String> {
+        self.app.read("args").split('\n').map(String::from).collect()
+    }
+}
+
+fn left(app: &StandIn) -> Vec<PathBuf> {
+    fs::read_dir(app.at("cli-run")).map(|all| all.flatten().map(|f| f.path()).collect()).unwrap_or_default()
+}
+
+fn request(words: &str) -> TurnRequest {
+    TurnRequest::new("system words", vec![ChatTurn::new(Role::User, vec![text(words)], 0)], Vec::new())
+}
+
+fn text(words: &str) -> Part {
+    Part::Text(Text { text: words.to_string() })
+}
+
+fn after(args: &[String], flag: &str) -> Option<String> {
+    args.iter().position(|a| a == flag).and_then(|at| args.get(at + 1)).cloned()
+}
+
+fn failed(events: &[BackendEvent]) -> (&str, bool) {
+    match events.last() {
+        Some(BackendEvent::Failed { message, auth, .. }) => (message, *auth),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn finished(events: &[BackendEvent]) -> (&str, &str) {
+    match events.last() {
+        Some(BackendEvent::Finished { text, served, .. }) => (text, served),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// `aQueuedMessageIsThePersonsAsSoonAsItIsWrittenWhileTheAppIsSilent`.
+#[test]
+fn a_queued_message_is_the_persons_as_soon_as_it_is_written_while_the_app_is_silent() {
+    let mut one = One::claude(&["args args", "line first", INIT, "line second", NOTED, DONE, "all rest"]);
+    let asked = Cell::new(0);
+    let mut inbox = || {
+        asked.set(asked.get() + 1);
+        // Not there the first time it is looked for: it is looked for again.
+        if asked.get() == 2 { vec![Queued { text: "Keep three of the made-up card".into() }] } else { Vec::new() }
+    };
+    let events = one.fed(&request("Read the field"), Some(&mut inbox));
+    let delivered = events.iter().position(|e| matches!(e, BackendEvent::Delivered(_))).expect("delivered");
+    let words = events.iter().position(|e| matches!(e, BackendEvent::TextDelta(_))).expect("words");
+    assert!(delivered < words, "shown before the app said anything more: {events:?}");
+    let BackendEvent::Delivered(turn) = &events[delivered] else { unreachable!() };
+    assert_eq!((turn.person_words(), turn.at), (vec!["Keep three of the made-up card".to_string()], 1234));
+    assert_eq!(finished(&events), ("Noted.", "made-up-2"));
+    assert_eq!(after(&one.args(), "--input-format").as_deref(), Some("stream-json"));
+    assert!(one.app.read("first").contains(r#""text":"Read the field""#) && one.app.read("first").ends_with("}\n"));
+    assert!(one.app.read("second").contains("Keep three of the made-up card"));
+    assert!(one.app.read("rest").is_empty(), "its input is closed at its result");
+    // It is looked for no more often than it needs to be, and never once the answer is there.
+    assert!(asked.get() < 40, "{}", asked.get());
+}
+
+/// `aProgramThatEndsWithNoResultEndsTheRunThoughStdinWasOpen`.
+#[test]
+fn a_program_that_ends_with_no_result_ends_the_run_though_its_input_was_open() {
+    let mut one = One::claude(&["line first", INIT, "err Invalid API key · Please run /login", "exit 1"]);
+    let events = one.fed(&request("Read the field"), Some(&mut Vec::new));
+    assert_eq!(failed(&events), ("Invalid API key · Please run /login", true));
+    assert_eq!(events[0], BackendEvent::Session("s1".into()));
+}
+
+/// What the person queued is not taken by one that never begins: a conversation it has lost, a sign-in that is gone. Kotlin
+/// says it was delivered, and nobody hears it.
+#[test]
+fn a_queue_is_left_alone_until_the_app_has_begun() {
+    let queue = || {
+        let mut there = vec![Queued { text: "And the side deck".into() }];
+        move || std::mem::take(&mut there)
+    };
+    let gone = ["sleep 700", "err Please run /login", "exit 1"];
+    let mut inbox = queue();
+    let events = One::claude(&gone).fed(&request("x"), Some(&mut inbox));
+    assert_eq!((events.len(), failed(&events).1, inbox().len()), (1, true, 1));
+
+    let lost = "resumed No conversation found with session ID: x";
+    let mut one = One::claude(&["sleep 700", lost, "line first", INIT, "line second", NOTED, DONE]);
+    let mut asks = request("Read the field");
+    asks.resume = Some("x".into());
+    let events = one.fed(&asks, Some(&mut queue()));
+    assert_eq!(events.iter().filter(|e| matches!(e, BackendEvent::Delivered(_))).count(), 1);
+    assert_eq!(finished(&events).0, "Noted.");
+    assert!(one.app.read("second").contains("And the side deck"));
+}
+
+/// `withNoInboxTheProgramGetsPlainWordsOnAClosedStdinAsBefore`.
+#[test]
+fn with_no_inbox_the_program_gets_plain_words_on_a_closed_input_as_before() {
+    let mut one = One::claude(&["all heard", "args args", DONE]);
+    let events = one.turn(&request("Read the field"));
+    assert_eq!(finished(&events).0, "Noted.");
+    assert_eq!(one.app.read("heard"), "Read the field");
+    let args = one.args();
+    assert!(args.contains(&"-p".to_string()) && !args.contains(&"--input-format".to_string()));
+}
+
+/// `claudeCodeRunsInTheEmptyFolderAndItsTokenFileLastsTheTurnOnly`.
+#[test]
+fn claude_code_runs_in_the_empty_folder_and_its_token_file_lasts_the_turn_only() {
+    let lost = "resumed No conversation found with session ID: old-session";
+    let mut one = One::claude(&["all heard", "args args", "env env", lost, "place place", INIT, DONE]);
+    let run = private_folders::prepare_cli_run(&one.app.at("")).expect("prepared");
+    assert_eq!(run, one.app.at("cli-run"));
+    let mut asks = request("Side it");
+    asks.history = vec![
+        ChatTurn::new(Role::User, vec![text("Build a deck")], 0),
+        ChatTurn::new(Role::Assistant, vec![text("Built.")], 0),
+        ChatTurn::new(Role::User, vec![Part::Context(Context { text: "Page: Builder".into() }), text("Side it")], 0),
+    ];
+    asks.resume = Some("old-session".into());
+    // A conversation begun in the old folder: Claude Code cannot find it here, so its words go to a new session.
+    let events = one.turn(&asks);
+    let sessions: Vec<_> = events.iter().filter(|e| matches!(e, BackendEvent::Session(_))).collect();
+    assert_eq!(sessions, [&BackendEvent::Session("s1".into())]);
+    assert_eq!(finished(&events).0, "Noted.");
+    let heard = one.app.read("heard");
+    assert!(heard.contains("Person: Build a deck") && heard.contains("Ai: Built.") && heard.ends_with("\n\nSide it"));
+    assert!(heard.contains("Page: Builder"));
+    assert_eq!(after(&one.args(), "--resume"), None);
+
+    // While it ran: this turn's instructions and configuration, nothing else, and where it was told they are.
+    let place = one.app.read("place");
+    let mut place = place.lines();
+    let at = fs::canonicalize(place.next().expect("a folder")).expect("there");
+    assert_eq!(at, fs::canonicalize(one.app.at("cli-run")).expect("there"));
+    let mut files: Vec<&str> = place.collect();
+    files.sort_unstable();
+    assert_eq!(files.len(), 2, "{files:?}");
+    assert!(files[0].starts_with("mcp-") && files[0].contains(&format!("Bearer {TOKEN}")));
+    assert!(files[1].starts_with("system-") && files[1].ends_with(" system words"));
+    let args = one.args();
+    for (flag, file) in [("--mcp-config", files[0]), ("--system-prompt-file", files[1])] {
+        let said = PathBuf::from(after(&args, flag).expect(flag));
+        assert!(said.is_absolute() && file.starts_with(said.file_name().and_then(|n| n.to_str()).expect("a name")));
+    }
+    // Neither the token nor a word of the conversation is in an argument, and the token is in no environment.
+    for word in [TOKEN, "Build a deck", "Side it", "system words", "Page: Builder"] {
+        assert!(!args.iter().any(|a| a.contains(word)), "{word}");
+    }
+    assert!(!one.app.read("env").contains(TOKEN));
+}
+
+/// One that lost its conversation after it began to answer is not asked twice, nor one that was carrying none on.
+#[test]
+fn a_lost_conversation_is_begun_again_once_and_only_before_a_word() {
+    let lost = "err No conversation found with session ID: x";
+    let mut asks = request("Side it");
+    asks.resume = Some("x".into());
+    let mut one = One::claude(&["count runs", lost, "exit 1"]);
+    let events = one.turn(&asks);
+    assert_eq!(one.app.read("runs"), "xx");
+    assert_eq!(failed(&events), ("No conversation found with session ID: x", false));
+
+    let mut one = One::claude(&["count runs", "args args", NOTED, lost, "exit 1"]);
+    let events = one.turn(&asks);
+    assert_eq!(one.app.read("runs"), "x");
+    assert_eq!(events[0], BackendEvent::TextDelta("Noted.".into()));
+    assert_eq!(events.len(), 2);
+    assert_eq!(after(&one.args(), "--resume").as_deref(), Some("x"));
+
+    asks.resume = Some(" ".into());
+    let mut one = One::claude(&["count runs", lost, "exit 1"]);
+    assert_eq!(failed(&one.turn(&asks)).0, "No conversation found with session ID: x");
+    assert_eq!(one.app.read("runs"), "x");
+}
+
+#[test]
+fn what_claude_code_says_went_wrong_is_what_is_told() {
+    let limit = r#"out {"type":"result","subtype":"success","is_error":true,"result":"You have hit your limit"}"#;
+    assert_eq!(failed(&One::claude(&[limit, "exit 1"]).turn(&request("x"))), ("You have hit your limit", false));
+    let old = "err error: unknown option '--permission-prompts'";
+    let events = One::claude(&["err first", old, "err  ", "exit 1"]).turn(&request("x"));
+    assert_eq!(failed(&events), ("error: unknown option '--permission-prompts'", false));
+    // Silent to its end: its name and its code.
+    let name = format!("claude{} stopped (exit 9).", std::env::consts::EXE_SUFFIX);
+    assert_eq!(failed(&One::claude(&["exit 9"]).turn(&request("x"))), (name.as_str(), false));
+    // The token said back is not shown.
+    let said = format!("err bad header Bearer {TOKEN}");
+    assert_eq!(failed(&One::claude(&[&said, "exit 1"]).turn(&request("x"))).0, "bad header Bearer [your key]");
+    let said = format!(r#"out {{"type":"result","is_error":true,"result":"no {TOKEN}"}}"#);
+    assert_eq!(failed(&One::claude(&[&said]).turn(&request("x"))).0, "no [your key]");
+
+    // One that is not there any more.
+    let mut one = One::claude(&[]);
+    fs::remove_file(&one.app.program).expect("gone");
+    let said = one.turn(&request("x"));
+    assert!(failed(&said).0.starts_with("Cannot run program \""), "{said:?}");
+    assert!(!format!("{:?}", one.backend).contains(TOKEN));
+}
+
+#[test]
+fn a_picture_goes_to_claude_code_in_its_words_and_to_codex_as_a_file_of_ais() {
+    let picture = |file: &str| {
+        let data = Some("bWFkZSB1cA==".to_string());
+        Part::Image(Image { file: file.into(), mime: "image/png".into(), width: 1, height: 1, data })
+    };
+    let mut asks = request("");
+    let names = ["images/s/a.png", "images/s/gone.png", "../outside.png", "images/s/b.png"];
+    asks.history[0].parts.extend(names.map(picture));
+
+    let mut one = One::claude(&["all heard", "args args", DONE]);
+    let _ = one.turn(&asks);
+    let heard = one.app.read("heard");
+    assert_eq!(heard.matches(r#""data":"bWFkZSB1cA==""#).count(), 4);
+    assert_eq!(after(&one.args(), "--input-format").as_deref(), Some("stream-json"));
+
+    let codex = r#"out {"type":"turn.completed","usage":{}}"#;
+    let mut one = One::codex(&["args args", codex]);
+    fs::create_dir_all(one.app.at("ai/images/s")).expect("made");
+    for file in ["ai/images/s/a.png", "ai/images/s/b.png", "outside.png"] {
+        fs::write(one.app.at(file), "made up").expect("written");
+    }
+    // A name that is a whole path stands under Ai's folder or nowhere.
+    let away = one.app.at("outside.png").display().to_string();
+    asks.history[0].parts.push(picture(&away));
+    let _ = one.turn(&asks);
+    let root = one.app.at("ai");
+    let want = ["images/s/a.png", "images/s/b.png"]
+        .map(|f| std::path::absolute(root.join(f)).expect("whole").display().to_string())
+        .join(",");
+    let args = one.args();
+    let given: Vec<_> = args.iter().filter_map(|a| a.strip_prefix("--image=")).collect();
+    assert_eq!(given, [want.as_str()]);
+}
+
+#[test]
+fn codex_is_handed_its_instructions_once_and_its_token_by_its_environment() {
+    let plan = [
+        "all heard",
+        "args args",
+        "env env",
+        r#"out {"type":"thread.started","thread_id":"t1"}"#,
+        r#"out {"type":"item.completed","item":{"type":"agent_message","text":"One."}}"#,
+        r#"out {"type":"item.started","item":{"type":"mcp_tool_call","server":"neue","tool":"made_up"}}"#,
+        r#"out {"type":"item.completed","item":{"type":"agent_message","text":"Two."}}"#,
+        r#"out {"type":"turn.completed","usage":{"input_tokens":5,"cached_input_tokens":2,"output_tokens":3}}"#,
+    ];
+    let mut one = One::codex(&plan);
+    // It is handed no queue, though one is there: its words go as the next message.
+    assert!(!one.backend.takes_queue_mid_run() && one.backend.runs_own_loop());
+    let mut inbox = || -> Vec<Queued> { panic!("asked for the queue") };
+    let mut asks = request("Read the field");
+    (asks.model, asks.effort) = ("made-up-3".into(), "high".into());
+    let events = one.fed(&asks, Some(&mut inbox));
+    assert_eq!(events[0], BackendEvent::Session("t1".into()));
+    assert_eq!(finished(&events), ("One.\n\nTwo.", ""));
+    assert_eq!(one.app.read("heard"), "<instructions>\nsystem words\n</instructions>\n\nRead the field");
+    let args = one.args();
+    assert_eq!((after(&args, "-m").as_deref(), args.last().map(String::as_str)), (Some("made-up-3"), Some("-")));
+    let folder = PathBuf::from(after(&args, "-C").expect("its folder"));
+    assert!(folder.is_absolute() && folder == one.app.at("cli-run"));
+    assert!(!args.iter().any(|a| a.contains(TOKEN) || a.contains("Read the field") || a.contains("system words")));
+    assert!(one.app.read("env").contains(&format!("NEUE_MCP_TOKEN={TOKEN}")));
+
+    asks.resume = Some("t1".into());
+    let _ = one.turn(&asks);
+    assert_eq!(one.app.read("heard"), "Read the field");
+    assert_eq!(after(&one.args(), "resume").as_deref(), Some("t1"));
+    // One it has lost is not carried over, as it is for Claude Code.
+    let mut one = One::codex(&["count runs", "err No conversation found with session ID: t1", "exit 1"]);
+    assert_eq!(failed(&one.turn(&asks)).0, "No conversation found with session ID: t1");
+    assert_eq!(one.app.read("runs"), "x");
+
+    let refused = r#"out {"type":"turn.failed","error":{"message":"unexpected status 401"}}"#;
+    assert_eq!(failed(&One::codex(&[refused, "exit 1"]).turn(&asks)), ("unexpected status 401", true));
+}
+
+/// Stopped in every state a run can be in: answered within the second, with no word after it, and nothing left.
+#[test]
+fn a_stop_is_answered_within_a_second_in_every_state() {
+    let word = r#"part {"type":"stream_event","event":{"type":"content_block_del"#;
+    // Before its first word; between two; in the middle of one; after its last and before its end; never reading.
+    let states: [&[&str]; 5] = [
+        &["line first", "pid pid", "rest"],
+        &["line first", INIT, NOTED, "pid pid", "rest"],
+        &["line first", INIT, word, "pid pid", "rest"],
+        &["line first", INIT, NOTED, DONE, "pid pid", "rest"],
+        &["pid pid", "child", "rest"],
+    ];
+    for state in states {
+        for queue in [true, false] {
+            let mut one = One::claude(state);
+            let (stop, pid) = (one.stop.clone(), one.app.at("pid"));
+            let stopping = std::thread::spawn(move || {
+                eventually("there", || pid.exists());
+                std::thread::sleep(Duration::from_millis(100));
+                stop.stop();
+                Instant::now()
+            });
+            let mut after = 0;
+            let (stop, mut none) = (one.stop.clone(), Vec::new);
+            let inbox: Option<&mut dyn FnMut() -> Vec<Queued>> = if queue { Some(&mut none) } else { None };
+            let words = "z".repeat(1024 * 1024);
+            let end = one.backend.turn(&request(&words), inbox, &mut |_| {
+                after += usize::from(stop.stopped());
+                ControlFlow::Continue(())
+            });
+            let answered = Instant::now();
+            let stopped = stopping.join().expect("stopped");
+            assert_eq!((end, after), (ControlFlow::Break(()), 0), "{state:?}");
+            assert!(answered.saturating_duration_since(stopped) < Duration::from_millis(900), "{state:?}");
+            eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
+        }
+    }
+    // Before it began: nothing is started.
+    let mut one = One::claude(&["pid pid"]);
+    one.stop.stop();
+    assert!(one.turn(&request("x")).is_empty() && !one.app.at("pid").exists());
+    // Another run's stop is its own.
+    one.backend.under(Stop::new());
+    assert_eq!(one.turn(&request("x")).len(), 1);
+}
+
+/// Whoever takes the events may stop it with any of them.
+#[test]
+fn it_ends_where_whoever_listens_says() {
+    let mut one = One::claude(&["pid pid", INIT, NOTED, DONE, "rest"]);
+    let mut told = Vec::new();
+    let end = one.backend.turn(&request("x"), None, &mut |event| {
+        let words = matches!(event, BackendEvent::TextDelta(_));
+        told.push(event);
+        if words { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+    });
+    assert_eq!((end, told.len()), (ControlFlow::Break(()), 2));
+    eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
+}

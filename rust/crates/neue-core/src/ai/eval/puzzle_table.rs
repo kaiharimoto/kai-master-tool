@@ -71,10 +71,29 @@ impl Hash for Table {
 }
 
 /// `PuzzleReferee.Verdict.Admit`: what is committed, the move and what follows from it, and the facts after it.
-struct Admitted {
-    actions: Vec<DuelAction>,
-    turn: PuzzleTurn,
-    fx: Vec<Option<FxTag>>,
+#[derive(Debug)]
+pub struct Admitted {
+    /// What is committed.
+    pub actions: Vec<DuelAction>,
+    /// The facts after it.
+    pub turn: PuzzleTurn,
+    /// The effect each action comes from, none for all when no Spell was played.
+    pub fx: Vec<Option<FxTag>>,
+}
+
+/// `PuzzleReferee.admit(s, turn, seat, actions, catalog, budget)`, by the puzzles' own cards.
+///
+/// # Errors
+///
+/// The rule that forbids it.
+pub fn admit(
+    s: &Rc<DuelState>,
+    turn: &PuzzleTurn,
+    seat: i32,
+    actions: &[DuelAction],
+    budget: i32,
+) -> Result<Admitted, String> {
+    Referee { s, turn, seat, catalog: &PuzzleCatalog }.admit(actions, budget)
 }
 
 const ONLY: &str = "In a puzzle only the turn's own moves are played: summons and Tributes, position changes, the phases, attacks \
@@ -484,8 +503,7 @@ impl PuzzleTable {
         };
         let mut now = at.clone();
         for (_, actions) in &plan.steps {
-            let referee = Referee { s: &now.game.state, turn: &now.turn, seat: YOU, catalog: &PuzzleCatalog };
-            let made = referee.admit(actions, self.puzzle.budget)?;
+            let made = admit(&now.game.state, &now.turn, YOU, actions, self.puzzle.budget)?;
             let acted = now.game.act(&made.actions, Some(YOU), 0, false, Some(&by), &made.fx).map_err(thrown)?;
             if let Some(why) = acted.problem {
                 return Err(why);
