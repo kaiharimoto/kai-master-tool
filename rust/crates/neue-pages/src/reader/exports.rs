@@ -105,8 +105,10 @@ struct Goods {
     cards: CardIndex,
     /// The most copies of each card the rules in force allow.
     limits: HashMap<CardId, usize>,
-    /// The picture each card is drawn with.
-    faces: HashMap<CardId, Image>,
+    /// The picture each card is drawn with, by that picture's number, once all are here that come.
+    faces: HashMap<i32, Image>,
+    /// The number of the picture a card wears where that is not its own.
+    worn: HashMap<CardId, i32>,
     fitted: Option<FittedDeck>,
     palette: &'static Palette,
     folder: Option<DataRoot>,
@@ -148,7 +150,7 @@ impl Goods {
         let (state, rules) = (&app.builder, app.builder.rules());
         let source = reader.source.as_ref();
         let all = || state.cards.cards().iter();
-        let face = |card: &Card| Some((card.id, app.faces.best(app.faces.worn(card.id.0))?));
+        let worn = |card: &Card| Some((card.id, app.faces.worn(card.id.0))).filter(|(id, worn)| id.0 != *worn);
         Some(Goods {
             notes: shelf::marks(app, deck),
             live: reader.on_builder(app),
@@ -157,12 +159,48 @@ impl Goods {
             covers: source.map(|source| source.covers.clone()).unwrap_or_default(),
             cards: state.cards.clone(),
             limits: all().map(|card| (card.id, rules.copy_limit(card))).collect(),
-            faces: all().filter_map(face).collect(),
+            faces: HashMap::new(),
+            worn: all().filter_map(worn).collect(),
             fitted: reader.fitted.clone(),
             palette: markers::palette(&state.prefs.group_palette),
             folder: app.folder.clone(),
             book,
         })
+    }
+
+    /// The number of the picture `card` is drawn with.
+    fn worn(&self, card: CardId) -> i32 {
+        self.worn.get(&card).copied().unwrap_or(card.0)
+    }
+
+    /// The pictures it draws, by their numbers: of every card and deck its words name, and of its deck.
+    fn drawn(&self, app: &App) -> Vec<i32> {
+        // The design's code, how it is written and what is told of it name none (`mentionedPictures`).
+        let plain = GuideBook {
+            home: neue_core::kotlinx::constant("{}"),
+            writing_style: String::new(),
+            methodology: String::new(),
+            ..self.book.clone()
+        };
+        let text = guide_book::write(&plain).unwrap_or_default();
+        let blocks = self.book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
+        let rivals = blocks.filter_map(|block| match block {
+            Block::Ledger(ledger) => Some(ledger.side.matchup.clone()),
+            _ => None,
+        });
+        let zones = [&self.decks.main, &self.decks.extra, &self.decks.side].into_iter().flatten().flatten().cloned();
+        let names = self.book.cards().into_iter().chain(guide_book::named(&text)).chain(rivals).chain(zones);
+        let mut out = Vec::new();
+        for name in names {
+            let cover = self.covers.get(&kotlin::lowercase(kotlin::trim(&name)));
+            let cards = [Some(&name), cover].into_iter().flatten().filter_map(|name| self.cards.by_name(name));
+            out.extend(cards.map(|card| self.worn(card.id)));
+        }
+        out.sort_unstable();
+        out.dedup();
+        // One of the person's own is here, or its file is gone.
+        out.retain(|id| *id >= 0 || app.faces.has(*id));
+        out
     }
 }
 
@@ -183,7 +221,7 @@ impl Making {
     }
 
     fn face(&self, name: &str) -> Option<Image> {
-        self.faces.get(&self.cards.by_name(name)?.id).cloned()
+        self.faces.get(&self.worn(self.cards.by_name(name)?.id)).cloned()
     }
 
     fn print(&self, name: &str, width: i32) -> Option<Rc<PdfImage>> {
@@ -238,6 +276,7 @@ impl Making {
                 updated: &self.updated,
                 decks: lists.zones(),
                 kind: Some(Rc::new(kind)),
+                // The person's own marks go out with the print and the page, as Kotlin's do; never with the slides or the book.
                 notes: &self.notes,
                 marks,
             };
@@ -391,10 +430,21 @@ enum Made {
     Failed(String),
 }
 
+/// What is written of the goods, on a thread.
+type Writes = Box<dyn FnOnce(Goods) -> Made + Send>;
+
+/// How far something being made has come.
+enum Stage {
+    /// The pictures of the cards it draws are on their way (`library.ensure`).
+    Fetching(Vec<i32>, Box<Goods>, Writes),
+    /// It is being written.
+    Writing(Work<Made>),
+}
+
 /// What is made of guides away from the window: one file at a time, and one page.
 #[derive(Default)]
 pub struct Exports {
-    under_way: Vec<(Doing, Work<Made>)>,
+    under_way: Vec<(Doing, Stage)>,
     /// Why the last preview could not be made, for the editor that asked.
     pub refused: Option<String>,
 }
@@ -426,18 +476,55 @@ pub fn opening(app: &App) -> Option<Doing> {
 pub fn forget(app: &mut App) {
     if app.held::<Exports>().is_some() {
         app.with(|exports: &mut Exports, _| exports.under_way = Vec::new());
+        app.faces.need(Vec::new());
     }
 }
 
-fn begin(app: &mut App, what: Doing, does: impl FnOnce() -> Made + Send + 'static) {
-    let begun = Work::begin("guide export", app.waker.clone(), move |_, tell| tell.say(does()));
-    match begun {
-        Ok(work) => app.with(|exports: &mut Exports, _| {
-            exports.under_way.push((what, work));
-            exports.refused = None;
-        }),
-        Err(why) => app.note(why),
+fn begin(app: &mut App, what: Doing, goods: Goods, writes: impl FnOnce(Goods) -> Made + Send + 'static) {
+    // The book itself draws none.
+    let needed = if what == Doing::File(Kind::Json) { Vec::new() } else { goods.drawn(app) };
+    app.with(|exports: &mut Exports, _| {
+        exports.under_way.push((what, Stage::Fetching(needed, Box::new(goods), Box::new(writes))));
+        exports.refused = None;
+    });
+    need(app);
+    fetched(app);
+}
+
+/// The pictures everything under way waits for asked of the window.
+fn need(app: &mut App) {
+    let all = |exports: &mut Exports, _: &mut App| {
+        let of = |stage: &Stage| match stage {
+            Stage::Fetching(needed, ..) => needed.clone(),
+            Stage::Writing(_) => Vec::new(),
+        };
+        exports.under_way.iter().flat_map(|(_, stage)| of(stage)).collect()
+    };
+    let needed = app.with(all);
+    app.faces.need(needed);
+}
+
+/// What waited for pictures begun, once each is here or known to be nowhere. Whether any was.
+pub(crate) fn fetched(app: &mut App) -> bool {
+    if under_way(app, |_| true).is_none() || !app.faces.owed().is_empty() {
+        return false;
     }
+    let ready = app.with(|exports: &mut Exports, _| {
+        let at = exports.under_way.iter().position(|(_, stage)| matches!(stage, Stage::Fetching(..)));
+        at.map(|at| exports.under_way.remove(at))
+    });
+    let Some((what, Stage::Fetching(needed, mut goods, writes))) = ready else { return false };
+    let picture = |id: &i32| Some((*id, app.faces.best(*id)?));
+    goods.faces = needed.iter().filter_map(picture).collect();
+    let begun = Work::begin("guide export", app.waker.clone(), move |_, tell| tell.say(writes(*goods)));
+    match begun {
+        Ok(work) => app.with(|exports: &mut Exports, _| exports.under_way.push((what, Stage::Writing(work)))),
+        Err(why) => failed(app, what, why),
+    }
+    if !fetched(app) {
+        need(app);
+    }
+    true
 }
 
 /// What came of it, once it has. Whether anything is another thing to look at.
@@ -446,7 +533,11 @@ pub(crate) fn hear(app: &mut App) -> bool {
         return false;
     }
     let next = |exports: &mut Exports, _: &mut App| {
-        exports.under_way.iter().find_map(|(what, work)| Some((*what, work.next()?)))
+        let came = |(what, stage): &(Doing, Stage)| match stage {
+            Stage::Writing(work) => Some((*what, work.next()?)),
+            Stage::Fetching(..) => None,
+        };
+        exports.under_way.iter().find_map(came)
     };
     let mut changed = false;
     while let Some((what, came)) = app.with(next) {
@@ -489,7 +580,9 @@ pub fn deliver(app: &mut App, deck: &str, kind: Kind) {
         app.note(unmade(what));
         return;
     };
-    begin(app, what, move || Making::of(goods).file(kind).unwrap_or_else(|| Made::Failed(unmade(what).into())));
+    begin(app, what, goods, move |goods| {
+        Making::of(goods).file(kind).unwrap_or_else(|| Made::Failed(unmade(what).into()))
+    });
 }
 
 impl Making {
@@ -539,6 +632,6 @@ pub fn open(app: &mut App, deck: &str, home: Option<GuideHome>, tuner: bool) -> 
     if let Some(problem) = book.home.problem() {
         return Err(problem);
     }
-    begin(app, what, move || Making::of(goods).opened(&book, tuner).unwrap_or_else(Made::Failed));
+    begin(app, what, goods, move |goods| Making::of(goods).opened(&book, tuner).unwrap_or_else(Made::Failed));
     Ok(())
 }

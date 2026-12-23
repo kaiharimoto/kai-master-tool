@@ -1512,6 +1512,7 @@ impl Dialog for Reader {
             self.touch_suggested(Vec::new());
             changed = true;
         }
+        changed |= exports::fetched(app);
         let deck = if self.on_builder(app) { Some(&app.builder.deck) } else { self.current.as_ref() };
         if deck != self.current.as_ref() || app.builder.cards.size() != self.pool {
             self.read_deck(app);
@@ -1656,6 +1657,8 @@ impl Reader {
             }
             DESIGNED if !self.suggesting => {
                 self.contents = false;
+                // No place is kept: the save has the page laid out again, which would go back to it.
+                *self.place.borrow_mut() = (String::new(), 0);
                 self.scroll_to(app, 0);
             }
             NUMBERS => {

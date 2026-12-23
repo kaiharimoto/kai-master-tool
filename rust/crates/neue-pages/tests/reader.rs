@@ -10,8 +10,10 @@ use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::kotlinx;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::faces::Faces;
 use neue_pages::library;
 use neue_pages::menus::Ask;
+use neue_pages::reader::exports;
 use neue_pages::reader::page::{self, CONTENTS, LIST, SHEET};
 use neue_pages::reader::shelf::{self, Books};
 use neue_pages::reader::suggestions;
@@ -21,6 +23,9 @@ use tempfile::TempDir;
 
 /// The made-up guide's text.
 const GUIDE: &str = include_str!("../../../../fixtures/ui/reader/guide.json");
+
+/// A small picture for a card that has none here.
+const PICTURE: &[u8] = include_bytes!("../../../../fixtures/ui/builder/art/900000006.png");
 
 /// The guide of the deck on the builder, open in a window.
 struct Reading {
@@ -431,6 +436,39 @@ fn a_note_changed_elsewhere_is_never_written_over() {
     assert!(kept.contains("later") && kept.contains("colour"), "{kept}");
 }
 
+/// Bytes that are not UTF-8.
+const NO_WORDS: &[u8] = b"{\"version\":1,\"text\":\"\xff\xfe\"}";
+
+/// The file at `path` made one of them, as another program may leave it.
+fn spoil(reading: &Reading, path: &str) {
+    let root = reading.hands.app.folder.clone().expect("the data folder");
+    root.write(&format!("ai/{path}"), NO_WORDS).expect("written");
+}
+
+fn raw(reading: &Reading, path: &str) -> Vec<u8> {
+    let root = reading.hands.app.folder.clone().expect("the data folder");
+    root.read(&format!("ai/{path}")).expect("the file")
+}
+
+#[test]
+fn a_guide_and_suggestions_that_are_no_words_are_never_written_over() {
+    let mut reading = writing(Reading::desk());
+    let path = guide_book::path(&reading.deck);
+    reading.click("reader:title");
+    reading.click("editor:field:title");
+    reading.typed(" again");
+    spoil(&reading, &path);
+    reading.click("editor:save");
+    assert_eq!(raw(&reading, &path), NO_WORDS);
+
+    let mut reading = marking(Reading::desk());
+    reading.click("suggest:new");
+    let path = book_suggestions::path(&reading.deck);
+    spoil(&reading, &path);
+    reading.click("suggest:new");
+    assert_eq!(raw(&reading, &path), NO_WORDS);
+}
+
 #[test]
 fn a_file_that_cannot_be_read_is_left_as_it_is_and_said() {
     let mut reading = Reading::desk();
@@ -443,6 +481,13 @@ fn a_file_that_cannot_be_read_is_left_as_it_is_and_said() {
     reading.click("reader:highlight:on/start/why");
     assert_eq!(reading.file(&path), "not a note");
     assert!(reading.said().iter().any(|s| s.starts_with("Your saved notes could not be read")), "{:?}", reading.said());
+
+    // Bytes that are no words are no more written over than words that are no notes.
+    spoil(&reading, &path);
+    shelf::changed(&mut reading.hands.app);
+    reading.settle();
+    reading.click("reader:highlight:on/start/why");
+    assert_eq!(raw(&reading, &path), NO_WORDS);
 
     let broken = Reading::new(Form::Desk, (1_920, 1_080), 1.0, Some("{\"chapters\":3}"));
     assert!(broken.said().iter().any(|s| s.contains("this version cannot read it")), "{:?}", broken.said());
@@ -750,6 +795,40 @@ fn a_campaign_s_own_chapter_stays_home() {
     }
 }
 
+/// The card a cover shows large is one of the guide's own, never of a campaign's chapter.
+#[test]
+fn a_campaign_s_chapter_never_gives_the_cover_its_card() {
+    let mut reading = Reading::desk();
+    let cards = reading.hands.app.builder.cards.cards().to_vec();
+    for (i, card) in cards.iter().enumerate() {
+        // Each picture another's shape, so that a page tells one from the next.
+        let made = skia_safe::surfaces::raster_n32_premul((40 + i32::try_from(i % 60).expect("small"), 60));
+        reading.hands.app.faces.put(card.id.0, made.expect("a surface").image_snapshot());
+    }
+    let text = guide_book::write(&guide()).expect("written");
+    let another = cards.iter().find(|card| !text.contains(&card.name)).expect("a card it does not name").name.clone();
+    reading.rewrite(|book| (book.home.enabled, book.home.artwork) = (true, "cover".into()));
+    reading.click(page::TOOLS);
+    let alone = reading.kept("HTML").1;
+    assert!(String::from_utf8_lossy(&alone).contains(r#"class="cover-image""#));
+    reading.rewrite(|book| {
+        let mut own = book.chapters[0].clone();
+        (own.id, own.title) = ("swarm-progress".into(), "What the campaign keeps".into());
+        let lesson = own.sections.iter().flat_map(|s| &s.blocks.0).find_map(|block| match block {
+            guide_book::Block::Lesson(lesson) => Some(lesson.clone()),
+            _ => None,
+        });
+        let mut lesson = lesson.expect("a lesson");
+        (lesson.id, lesson.card) = ("swarm-progress/lesson".into(), another.clone());
+        own.sections.truncate(1);
+        own.sections[0].id = "swarm-progress/one".into();
+        own.sections[0].blocks.0 = vec![guide_book::Block::Lesson(lesson)];
+        book.chapters.insert(0, own);
+        assert_eq!(neue_core::ai::report::book::book_pdf::hero(book).as_ref(), Some(&another), "the test tells");
+    });
+    assert!(reading.kept("HTML").1 == alone);
+}
+
 #[test]
 fn a_guide_with_no_time_of_its_own_is_dated_today() {
     let mut reading = Reading::desk();
@@ -757,6 +836,93 @@ fn a_guide_with_no_time_of_its_own_is_dated_today() {
     reading.click(page::TOOLS);
     let page = String::from_utf8(reading.kept("HTML").1).expect("words");
     assert!(!page.contains("January 1970"));
+}
+
+#[test]
+fn a_guide_is_dated_by_its_own_time() {
+    let mut reading = Reading::desk();
+    reading.rewrite(|book| book.updated_at = 1_000_000_000_000);
+    reading.click(page::TOOLS);
+    let page = String::from_utf8(reading.kept("HTML").1).expect("words");
+    assert!(page.contains("Updated 9 September 2001"), "the day it was last changed, and not today");
+}
+
+/// `GuideExport.picture` asks the library for what is not here, and draws a card without one only where there is none.
+#[test]
+fn a_card_whose_picture_is_not_here_is_fetched_before_a_file_is_written() {
+    for (words, comes) in [("PDF", true), ("Slide PDF", true), ("HTML", true), ("PDF", false)] {
+        let mut reading = Reading::desk();
+        reading.hands.app.faces = Faces::new();
+        reading.hands.app.faces.fetch(true);
+        reading.click(page::TOOLS);
+        reading.click(&format!("tools:keep:{words}"));
+        let owed = reading.hands.app.faces.owed();
+        assert!(!owed.is_empty(), "{words}");
+        for _ in 0..20 {
+            reading.hands.dispatch(Input::Tick);
+            reading.settle();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(reading.hands.app.asked.is_empty() && reading.off("tools:keep:PDF"), "{words} waits for them");
+        for passcode in owed {
+            if comes {
+                reading.hands.app.faces.add(passcode, PICTURE).expect("a picture");
+            } else {
+                reading.hands.app.faces.fail(passcode);
+            }
+        }
+        reading.settle();
+        let Some(Ask::KeepDocument { bytes, .. }) = reading.made() else { panic!("no {words}") };
+        let mut without = Reading::desk();
+        without.hands.app.faces = Faces::new();
+        without.click(page::TOOLS);
+        let plain = without.kept(words).1;
+        // Drawn with it where it came, and as with none where it is nowhere.
+        assert_eq!(bytes != plain, comes, "{words}");
+        assert!(reading.hands.app.faces.owed().is_empty());
+    }
+    // The book itself draws no card.
+    let mut reading = Reading::desk();
+    reading.hands.app.faces = Faces::new();
+    reading.hands.app.faces.fetch(true);
+    reading.click(page::TOOLS);
+    assert!(reading.kept("JSON").0.ends_with(".json"));
+}
+
+#[test]
+fn a_second_file_asked_for_while_one_is_made_is_not_heard() {
+    let mut reading = Reading::desk();
+    let deck = reading.deck.clone();
+    exports::deliver(&mut reading.hands.app, &deck, exports::Kind::Json);
+    exports::deliver(&mut reading.hands.app, &deck, exports::Kind::Html);
+    assert!(matches!(reading.made(), Some(Ask::KeepDocument { name, .. }) if name.ends_with(".json")));
+    assert_eq!(exports::making(&reading.hands.app), None);
+}
+
+/// The person's marks go out with the page and the print, as Kotlin's do, and with nothing else; what they suggest of the
+/// guide goes out with none.
+#[test]
+fn marks_leave_with_a_page_and_a_print_alone_and_a_suggestion_with_nothing() {
+    let kinds = ["PDF", "HTML", "Slide PDF", "JSON"];
+    let mut reading = Reading::desk();
+    reading.click(page::TOOLS);
+    let plain = kinds.map(|words| reading.kept(words).1);
+    let deck = reading.deck.clone();
+    let suggested = r#"{"version":1,"passes":[{"id":"p","name":"A private pass","at":1,"savedAt":1}],"items":[{"id":"s",
+        "pass":"p","kind":"comment","target":{"chapter":"start"},"text":"A private question","at":1}]}"#;
+    shelf::write(&reading.hands.app, &book_suggestions::path(&deck), suggested).expect("written");
+    shelf::changed(&mut reading.hands.app);
+    reading.settle();
+    for (words, plain) in kinds.iter().zip(&plain) {
+        assert!(reading.kept(words).1 == *plain, "{words} says something of what is suggested");
+    }
+    let marks = r#"{"version":1,"marks":[{"block":"start/why","note":"A private note","highlight":true,"at":5}]}"#;
+    shelf::write(&reading.hands.app, &book_notes::path(&deck), marks).expect("written");
+    shelf::changed(&mut reading.hands.app);
+    reading.settle();
+    for ((words, plain), goes) in kinds.iter().zip(&plain).zip([true, true, false, false]) {
+        assert_eq!(reading.kept(words).1 != *plain, goes, "{words}");
+    }
 }
 
 /// Kotlin's print is told of the Extra and Side Decks of the deck on the builder alone.
@@ -798,6 +964,34 @@ fn the_guide_s_page_is_made_and_opened_and_its_tuner_beside_it() {
     assert!(finish.contains("Tune") && finish.contains("Artwork settings"));
     reading.click("home:detach");
     assert!(!reading.has("home:tuner"));
+}
+
+#[test]
+fn a_page_that_cannot_be_made_is_said_in_the_editor_that_asked() {
+    let mut reading = writing(Reading::desk());
+    reading.click("reader:design");
+    reading.click("home:custom");
+    reading.click("home:artwork:custom");
+    let bytes = include_bytes!("../../../../fixtures/ui/reader/art-pack.zip").to_vec();
+    reading.hands.app.with(|books: &mut Books, _| books.picked = Some(("art.zip".into(), bytes)));
+    reading.settle();
+    // Its pack goes from the folder as it is asked for.
+    let root = reading.hands.app.folder.clone().expect("the data folder");
+    for pack in root.list(neue_store::guide_art::DIR).expect("the packs") {
+        root.write(&format!("{}/{pack}", neue_store::guide_art::DIR), b"spoilt").expect("written");
+    }
+    reading.click("home:preview");
+    for _ in 0..500 {
+        reading.hands.dispatch(Input::Tick);
+        if exports::opening(&reading.hands.app).is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    reading.settle();
+    assert!(reading.hands.app.asked.is_empty());
+    assert!(reading.says("The saved art pack has changed."), "{:?}", reading.said());
+    assert!(reading.hands.app.notes.said().is_none_or(|note| !note.words().contains("art pack")));
 }
 
 #[test]
@@ -864,6 +1058,15 @@ fn a_home_saved_while_the_guide_is_marked_up_leaves_the_page_where_it_is() {
     reading.click("home:artwork:none");
     reading.click("editor:save");
     assert!(down > 1_000 && reading.down() > 1_000, "{down}, then {}", reading.down());
+    // Read and not marked up, the cover it changed is gone to.
+    let mut reading = Reading::desk();
+    reading.go("against/claim");
+    reading.click(page::TOOLS);
+    reading.click("reader:design");
+    reading.click("home:custom");
+    reading.click("home:artwork:none");
+    reading.click("editor:save");
+    assert_eq!(reading.down(), 0);
 }
 
 #[test]
@@ -909,6 +1112,19 @@ fn a_chapter_on_the_cover_is_gone_to() {
 }
 
 #[test]
+fn a_home_s_link_goes_to_its_chapter_and_shows_no_sheet() {
+    let mut reading = Reading::desk();
+    reading.rewrite(|book| {
+        book.home.enabled = true;
+        book.big_idea = "Read [[#against]] first.".into();
+    });
+    let link = reading.tags("link:").into_iter().next().expect("a reference on the cover");
+    assert!(link.starts_with("reader:tag:cover|"), "{link}");
+    reading.click(&link);
+    assert!(!reading.has(page::SHEET_GO) && reading.says("03/04"), "{:?}", reading.said());
+}
+
+#[test]
 fn five_and_six_cards_are_offered_only_for_a_hand_of_one_of_them() {
     for (hand, offered) in [(5, true), (6, true), (4, false)] {
         let mut reading = Reading::desk();
@@ -935,6 +1151,17 @@ fn a_link_to_a_video_has_its_mark_and_one_arrow() {
     });
     reading.go("start/why");
     assert!(reading.says("Watch it \u{2192}"), "{:?}", reading.said());
+    let wide = |reading: &Reading| {
+        let all = reading.hands.page.presses().into_iter().map(|(p, _)| p.name.clone());
+        let at = reading.hands.page.whole(&all.into_iter().find(|n| n.contains("browse")).expect("the link"));
+        at.map(|r| r[2] - r[0]).expect("its place")
+    };
+    let own = wide(&reading);
+    reading.rewrite(|book| {
+        let guide_book::Block::Text(text) = &mut book.chapters[0].sections[0].blocks.0[1] else { panic!("no words") };
+        text.links[0].label = "Watch it".into();
+    });
+    assert!((wide(&reading) - own).abs() < 2.0, "one arrow, its own or the app's: {} and {own}", wide(&reading));
     let browse = reading.hands.page.presses().into_iter().map(|(p, _)| p.name.clone());
     let browse = browse.into_iter().find(|n| n.contains("browse")).expect("the link");
     reading.click(&browse);
@@ -1205,6 +1432,19 @@ fn a_suggestion_that_arrives_meanwhile_is_kept_beside_the_person_s_next() {
     reading.click("suggest:new");
     let names: Vec<String> = reading.suggestions().passes.into_iter().map(|p| p.name).collect();
     assert!(names.len() == 3 && names.iter().any(|n| n == "From the other desk"), "{names:?}");
+    // So is what is asked in it, and what was taken back there since is gone.
+    let item = |id: &str| {
+        let text = r#"{"id":"ID","pass":"p-theirs","kind":"comment","target":{"chapter":"start"},"text":"T","at":2}"#;
+        kotlinx::constant::<book_suggestions::Suggestion>(&text.replace("ID", id))
+    };
+    let elsewhere = |reading: &mut Reading, items: &[&str]| {
+        let doc = BookSuggestions { items: items.iter().map(|id| item(id)).collect(), ..reading.suggestions() };
+        shelf::write(&reading.hands.app, &path, &book_suggestions::write(&doc).expect("written")).expect("written");
+        reading.click("suggest:new");
+        reading.suggestions().items.into_iter().map(|s| s.id).collect::<Vec<_>>()
+    };
+    assert_eq!(elsewhere(&mut reading, &["s-one", "s-two"]), ["s-one", "s-two"]);
+    assert_eq!(elsewhere(&mut reading, &["s-two", "s-three"]), ["s-two", "s-three"]);
 }
 
 #[test]

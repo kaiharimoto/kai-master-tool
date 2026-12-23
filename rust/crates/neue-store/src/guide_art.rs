@@ -152,8 +152,6 @@ fn wrap(name: &str, bytes: &[u8]) -> Said<Vec<u8>> {
     made().map_err(|_| "The art pack could not be made.".to_string())
 }
 
-/// The names in a pack and the bytes of those `wanted` by the end of their path. What is thrown away is counted too, and
-/// the folder a computer compressed is taken off the front.
 /// How many entries the end of a ZIP says it has.
 fn entries(bytes: &[u8]) -> Option<usize> {
     let end = bytes.windows(4).rposition(|four| four == b"PK\x05\x06")?;
@@ -161,6 +159,22 @@ fn entries(bytes: &[u8]) -> Option<usize> {
     Some(usize::from(u16::from_le_bytes([count[0], count[1]])))
 }
 
+/// Whether the head of a file, `start` bytes into a ZIP, says of it what the ZIP's own directory does. One written as it
+/// went leaves its sum and its size to come after it.
+fn agrees(bytes: &[u8], start: u64, name: &[u8], (sum, size): (u32, u64)) -> bool {
+    let head = || {
+        let head = bytes.get(usize::try_from(start).ok()?..)?;
+        let short = |at: usize| Some(u16::from_le_bytes(head.get(at..at + 2)?.try_into().ok()?));
+        let long = |at: usize| Some(u32::from_le_bytes(head.get(at..at + 4)?.try_into().ok()?));
+        let own = head.get(30..30 + usize::from(short(26)?))?;
+        let later = short(6)? & 8 != 0;
+        Some(own == name && (later || long(14)? == sum && u64::from(long(22)?) == size))
+    };
+    head() == Some(true)
+}
+
+/// The names in a pack and the bytes of those `wanted` by the end of their path. What is thrown away is counted too, and
+/// the folder a computer compressed is taken off the front.
 fn unpack(bytes: &[u8], wanted: &dyn Fn(&str) -> bool) -> Said<Files> {
     const COMPLETE: &str = "Choose a complete art pack with at least one file.";
     let broken = |_: zip::result::ZipError| COMPLETE.to_string();
@@ -173,6 +187,8 @@ fn unpack(bytes: &[u8], wanted: &dyn Fn(&str) -> bool) -> Said<Files> {
     let mut order = Vec::new();
     for i in 0..archive.len() {
         let entry = archive.by_index(i).map_err(broken)?;
+        let told = (entry.crc32(), entry.size());
+        holds(agrees(bytes, entry.header_start(), entry.name_raw(), told), COMPLETE)?;
         let name = entry.name().strip_suffix('/').unwrap_or(entry.name()).to_string();
         let once = names.insert(kotlin::lowercase(&name));
         holds(once, "Too many files or repeated names in the art pack.")?;
@@ -370,6 +386,10 @@ mod tests {
         with(|root| assert!(install(root, &twice, "art.zip").is_ok()));
         let at: Vec<usize> = (0..twice.len() - 10).filter(|i| &twice[*i..*i + 10] == b"tuner.html").collect();
         assert_eq!(at.len(), 2, "beside the file and in the directory");
+        // Its head alone changed, the pack's two halves disagree.
+        let mut halved = twice.clone();
+        halved[at[0]..at[0] + 10].copy_from_slice(b"other.html");
+        with(|root| assert!(install(root, &halved, "art.zip").is_err()));
         for at in at {
             twice[at..at + 10].copy_from_slice(b"index.html");
         }

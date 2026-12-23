@@ -639,6 +639,8 @@ fn the_artwork_s_tuner_is_a_page_of_its_own_in_the_same_frame() {
     assert!(html.contains("Settings") && !html.contains("<h1>Settings</h1>") && !html.contains("window.paint()"));
     assert!(html.contains(r#"sandbox="allow-scripts""#) && html.contains(POLICY) && html.contains("Artwork settings"));
     assert!(html.contains("shade.png") && !html.contains("__SCRIPT__"));
+    // Its script is told which of the two it is drawn for (`payload.tuner`).
+    assert!(html.contains(r#"\\\"tuner\\\":true"#) || html.contains(r#"\"tuner\":true"#));
     let none = book_notes::read(None);
     let of = |preview| {
         let reading = Reading::plain(&none);

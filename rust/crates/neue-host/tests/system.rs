@@ -326,6 +326,52 @@ fn a_guide_s_page_is_written_to_the_preview_s_folder_with_its_tuner_and_one_of_t
     }
 }
 
+/// A fetcher that writes down what is wanted of it.
+struct Wants(Rc<RefCell<Vec<i32>>>);
+
+impl neue_host::Pictures for Wants {
+    fn may_ask(&self, _url: &str) -> bool {
+        true
+    }
+    fn want(&mut self, cards: Vec<(i32, String)>) {
+        *self.0.borrow_mut() = cards.into_iter().map(|(passcode, _)| passcode).collect();
+    }
+}
+
+/// A guide's file waits for the pictures of cards no page draws (`library.ensure`), and is told of those nobody can get.
+#[test]
+fn a_picture_something_being_made_waits_for_is_fetched_though_no_page_draws_it() {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    let mut loaded =
+        builder::load(&builder::Source::Scene(folder.display().to_string())).unwrap_or_else(|why| panic!("{why}"));
+    // One with an address, one with none, and neither with a picture here.
+    let mut cards = loaded.app.builder.cards.cards().to_vec();
+    let (with, none) = (900_009_001, 900_009_002);
+    for (id, url) in [(with, Some("https://pictures.invalid/a.jpg".to_string())), (none, None)] {
+        let mut card = cards[0].clone();
+        (card.id, card.name) = (neue_core::model::card::CardId(id), format!("Made-up Stranger {id}"));
+        (card.image_url_small, card.image_url) = (url, None);
+        cards.push(card);
+    }
+    loaded.app.builder.cards = neue_core::search::card_index::CardIndex::build(cards);
+    let wanted = Rc::new(RefCell::new(Vec::new()));
+    let pictures: Box<dyn neue_host::Pictures> = Box::new(Wants(Rc::clone(&wanted)));
+    let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, Some(pictures), Box::new(|_| {}));
+    host.set_window(1600, 900, 1.0);
+    host.lay_out();
+    assert!(!wanted.borrow().contains(&with), "nothing draws it");
+    host.app.faces.need(vec![with, none]);
+    assert_eq!(host.app.faces.owed(), [with, none]);
+    // Asked for as the window is next laid out, as the press that began it has it be.
+    host.set_window(1601, 900, 1.0);
+    host.lay_out();
+    assert!(wanted.borrow().contains(&with) && !wanted.borrow().contains(&none), "{:?}", wanted.borrow());
+    assert_eq!(host.app.faces.owed(), [with]);
+    host.picture(with, None);
+    host.lay_out();
+    assert!(host.app.faces.owed().is_empty() && !wanted.borrow().contains(&with));
+}
+
 #[test]
 fn artwork_is_chosen_by_its_kinds_and_handed_to_the_editor_that_asked() {
     let (mut host, asked) = scene();

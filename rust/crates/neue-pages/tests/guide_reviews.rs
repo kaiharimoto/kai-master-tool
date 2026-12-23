@@ -439,6 +439,11 @@ fn a_decision_on_words_that_changed_begins_again() {
     desk.settle();
     let now = desk.hands.page.whole("reviews:passage:a").expect("the first");
     assert!(now[3] - now[1] > first[3] - first[1], "{now:?} after {first:?}");
+    let all = desk.hands.page.presses().into_iter().map(|(p, _)| p.name.clone());
+    let names = all.filter(|n| n.starts_with("reviews:passage:") && n != "reviews:passage:a");
+    let tops: Vec<f32> = names.map(|n| desk.hands.page.whole(&n).expect("a passage")[1]).collect();
+    let next = tops.iter().filter(|top| **top > now[1]).copied().fold(f32::INFINITY, f32::min);
+    assert!(next.is_finite() && next >= now[3], "the next, at {next}, stands over {now:?}");
 }
 
 #[test]
@@ -480,4 +485,35 @@ fn a_reminder_put_away_comes_back_with_the_next_change_of_the_deck() {
     desk.hands.app.builder.deck.main.pop();
     desk.settle();
     assert!(desk.says("Update (!)"), "another deck, while the guide is open");
+}
+
+#[test]
+fn a_reminder_that_could_not_be_put_away_still_stands() {
+    let mut desk = Desk::wide().open();
+    // A folder where its file would be.
+    let root = desk.hands.app.folder.clone().expect("the data folder");
+    root.create_dir(&format!("ai/{}", page::reminder_path(&desk.deck))).expect("a folder");
+    desk.click(UPDATE);
+    desk.click("reader:reminder");
+    assert!(desk.says("Dismiss reminder") && desk.says("Could not save the reminder setting."), "{:?}", desk.said());
+    desk.click("review:close");
+    assert!(desk.says("Update (!)"));
+}
+
+#[test]
+fn older_numbers_are_flagged_until_the_deck_changes() {
+    let mut desk = Desk::wide().open();
+    let flagged = |desk: &Desk| {
+        let top = desk.hands.app.top_dialog().expect("the reader") as &dyn std::any::Any;
+        top.downcast_ref::<page::Reader>().expect("the reader").flag_numbers
+    };
+    desk.click(UPDATE);
+    desk.click("reader:numbers");
+    assert!(flagged(&desk));
+    // Putting the reminder away is no change of the deck.
+    desk.ask("reader:reminder");
+    assert!(flagged(&desk));
+    desk.hands.app.builder.deck.main.pop();
+    desk.settle();
+    assert!(!flagged(&desk));
 }

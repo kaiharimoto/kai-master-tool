@@ -115,6 +115,10 @@ pub struct Faces {
     drawn: RefCell<(Vec<i32>, HashSet<i32>)>,
     /// The card whose whole original is wanted though none is drawn alone: the one being given the person's own art.
     wanted: Option<i32>,
+    /// The cards whose pictures something being made waits for though they are not drawn: kept while it does.
+    needed: Vec<i32>,
+    /// Whether anyone fetches what is not here.
+    fetched: bool,
     /// The picture each card is drawn with where that is not its own, by the card's passcode (`LocalArts`).
     worn: HashMap<i32, i32>,
     /// The person's own pictures, each a file: its place here is its number ([`Faces::own`]).
@@ -221,6 +225,24 @@ impl Faces {
         Card { id: neue_core::model::card::CardId(self.worn(card.id.0)), ..card.clone() }
     }
 
+    /// Whether anyone fetches the pictures that are not here: said by the window that does.
+    pub fn fetch(&mut self, fetched: bool) {
+        self.fetched = fetched;
+    }
+
+    /// The pictures of `passcodes` wanted though they may not be drawn, until others are or none; one that failed is asked
+    /// for again.
+    pub fn need(&mut self, passcodes: Vec<i32>) {
+        self.failed.retain(|p| !passcodes.contains(p));
+        self.needed = passcodes;
+    }
+
+    /// Those of them still to come: neither here nor known to be nowhere. None where nobody fetches any.
+    pub fn owed(&self) -> Vec<i32> {
+        let to_come = |p: &&i32| self.fetched && !self.has(**p) && !self.failed(**p);
+        self.needed.iter().filter(to_come).copied().collect()
+    }
+
     /// The whole original of `passcode` asked for, as the one shown alone is, until another is or none.
     pub fn want_whole(&mut self, passcode: Option<i32>) {
         // One that failed before is asked for again.
@@ -281,14 +303,18 @@ impl Faces {
             }
         }
         let wanted = self.wanted.map(whole);
-        self.failed
-            .retain(|p| on_screen.contains(p) || (*p < 0 && on_screen.contains(&whole(*p))) || Some(*p) == wanted);
+        self.failed.retain(|p| {
+            on_screen.contains(p)
+                || self.needed.contains(p)
+                || (*p < 0 && on_screen.contains(&whole(*p)))
+                || Some(*p) == wanted
+        });
         if self.originals.len() > KEPT {
             let mut old: Vec<(u64, i32)> = self
                 .originals
                 .keys()
                 // One of the person's own is not asked for again, so it is kept.
-                .filter(|p| **p >= 0 && !on_screen.contains(p))
+                .filter(|p| **p >= 0 && !on_screen.contains(p) && !self.needed.contains(p))
                 .map(|p| (self.seen.get(p).copied().unwrap_or(0), *p))
                 .collect();
             old.sort_unstable();
@@ -708,6 +734,26 @@ mod tests {
         assert!(!faces.failed(7) && faces.has(7));
         faces.fail(7);
         assert!(!faces.failed(7), "a card with a picture does not fail");
+    }
+
+    #[test]
+    fn what_something_being_made_waits_for_is_owed_until_it_comes_or_fails_and_is_kept_meanwhile() {
+        let mut faces = Faces::new();
+        faces.need(vec![7, 8, 9]);
+        assert!(faces.owed().is_empty(), "nobody fetches any");
+        faces.fetch(true);
+        faces.put(7, picture());
+        assert_eq!(faces.owed(), [8, 9]);
+        faces.fail(8);
+        faces.settle();
+        assert_eq!(faces.owed(), [9], "a failure lasts though the card is not drawn");
+        for other in 100..100 + i32::try_from(KEPT).expect("a count") + 5 {
+            faces.put(other, picture());
+        }
+        faces.settle();
+        assert!(faces.has(7), "past the count, it is kept");
+        faces.need(vec![8]);
+        assert_eq!(faces.owed(), [8], "asked for again, one that failed is owed again");
     }
 
     #[test]

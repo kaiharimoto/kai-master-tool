@@ -13,8 +13,11 @@ All that the lead and reviewer A sent is mended, each with a test; the last word
 - Every save reads the file again and keeps what it does not know. The person's side of suggestions is written in
   `suggestions.rs` alone.
 - Files and pages are made on a thread (`exports.rs`, `work.rs`) from `Goods`, a copy of what they need. What is under way is let
-  go of when the reader closes, as Kotlin's scope is. How long the copy takes with the whole pool was not measured.
-- Pictures: 71 shots in `fixtures/ui/reader/shots.json`, none drawn by Kotlin yet. The studio's new flags (`--book-sample=<path>`,
+  go of when the reader closes, as Kotlin's scope is. The copy holds the frame 13 to 24 ms with a pool of 13,500 cards (reviewer A).
+- A file or page first waits for the pictures it draws (`faces.need`, asked for by `Host::ask_pictures`), and a card nobody has a
+  picture of is drawn without. They are the small renders: Kotlin's full originals come with the art library's slice.
+- Pictures: 71 shots in `fixtures/ui/reader/shots.json`, none drawn by Kotlin yet: that needs the Android SDK
+  and its licence accepted, which this session was refused, so the lead's machine draws them. The studio's new flags (`--book-sample=<path>`,
   `--reader-suggest=<path>`, `--reader-marks=<path>`) were not compiled here. Those with `--mouse` press where Rust lays things.
 
 **Owed to other slices.** Anything that asks a model; Present ("Make a deck profile"); Your site; sync's status and recovered
