@@ -176,9 +176,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val file = lock.withLock { runCatching { write(\"Export\") }.getOrNull() }",
             "h.neue.note = Note(\"That file is not a Neue Master Tool backup\")",
             "write(\"Before restoring\")",
-            "sync = it.sync, start = it.start, window = it.window, operator = it.operator,",
-            "world = it.world, lounge = it.lounge, mapperTrain = it.mapperTrain, record = it.record,",
-            "ai = restored.ai.copy(heavySwarm = it.ai.heavySwarm, swarmKeepAwake = it.ai.swarmKeepAwake, swarmLoginStart = it.ai.swarmLoginStart),",
+            "neue?.let { restored -> h.neue.update { Restores.settings(restored, it) } }",
             "withContext(Dispatchers.Main) {",
             "h.layout.update { restored }",
             "webs?.let { h.webs.restore(it) }",
@@ -187,6 +185,15 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "h.neue.note = Note(\"Restored $decks decks from ${date(manifest.at)}\")",
             "h.neue.note = Note(\"The backup could not be restored: ${e.message ?: e::class.simpleName}\")",
             "private val STAMP = DateTimeFormatter.ofPattern(\"yyyy-MM-dd HHmm\")",
+        ],
+    ),
+    (
+        "neue_store::backup",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/backup/Restores.kt",
+        &[
+            "sync = here.sync, start = here.start, window = here.window, operator = here.operator,",
+            "world = here.world, lounge = here.lounge, mapperTrain = here.mapperTrain, record = here.record, lab = here.lab,",
+            "ai = ai(restored.ai, here.ai),",
         ],
     ),
     (
