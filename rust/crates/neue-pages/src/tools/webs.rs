@@ -33,7 +33,7 @@ impl Group for WebTools {
         let app = &mut *desk.app;
         // Every field a tool must have was asked for before it came here.
         let must = |key: &str| tool_spec::string(i, key).unwrap_or_default();
-        let deck =
+        let whose =
             |app: &App| tool_spec::string(i, "deck_id").map(String::from).or_else(|| app.builder.deck_id.clone());
         let known = matches!(
             name,
