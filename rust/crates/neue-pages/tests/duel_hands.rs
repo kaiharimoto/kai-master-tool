@@ -163,7 +163,8 @@ fn the_right_button_does_what_the_caption_says() {
     assert_eq!(t.duel().strip, Some((0, PileKind::Gy)));
     t.click_at(t.at_zone(0, ZoneKind::Monster, 0), Button::Secondary);
     assert_eq!(t.duel().strip, None, "a press off an open pile puts it away");
-    assert!(t.note().contains("not in this version yet"), "{}", t.note());
+    t.click_at(t.at_zone(0, ZoneKind::Monster, 0), Button::Secondary);
+    assert!(t.duel().spot.open.is_some(), "the command line's box");
 }
 
 #[test]

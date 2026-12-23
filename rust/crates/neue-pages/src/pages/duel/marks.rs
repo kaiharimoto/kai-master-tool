@@ -3,10 +3,11 @@
 
 use std::rc::Rc;
 
+use neue_core::layout::slot::Slot;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node, Painter, Rect};
 use skia_safe::textlayout::TextAlign;
-use skia_safe::{Canvas, Color, Paint, PaintStyle, PathBuilder};
+use skia_safe::{Canvas, ClipOp, Color, Paint, PaintStyle, PathBuilder, PathEffect};
 
 use crate::faces::skia_rect;
 
@@ -85,6 +86,57 @@ pub(super) fn arrows(kit: &Kit, shafts: Vec<Shaft>) -> Painter {
             fill.set_anti_alias(true);
             fill.set_color(ink);
             canvas.draw_path(&path.detach(), &fill);
+        }
+    }))
+}
+
+/// How a dashed line on the table is broken, dp on and off.
+const DASHES: [f32; 2] = [6.0, 4.0];
+
+/// A slot grown by `by` dp each way, in the canvas's own pixels.
+fn grown(kit_density: f32, at: Rect, slot: &Slot, by: f32) -> skia_safe::Rect {
+    let r = slot.inflated(by);
+    let d = kit_density;
+    let (x, y) = (at.x as f32, at.y as f32);
+    skia_safe::Rect::new(x + r.left * d, y + r.top * d, x + r.right() * d, y + r.bottom() * d)
+}
+
+/// A line broken as `dashes` say, dp.
+fn dashed(mut line: Paint, dashes: [f32; 2], density: f32) -> Paint {
+    line.set_path_effect(PathEffect::dash(&dashes.map(|dp| dp * density), 0.0));
+    line
+}
+
+/// The veil over all of the table but for `holes`, each grown by 4 dp, as one shape: two that overlap are one hole.
+fn veiled(canvas: &Canvas, kit: (Color, f32), at: Rect, holes: &[Slot]) {
+    let (veil, density) = kit;
+    let mut path = PathBuilder::new();
+    for hole in holes {
+        path.add_rect(grown(density, at, hole, 4.0), None, None);
+    }
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    paint.set_color(veil);
+    canvas.save();
+    canvas.clip_path(&path.detach(), ClipOp::Difference, true);
+    canvas.draw_rect(skia_rect(at), &paint);
+    canvas.restore();
+}
+
+/// `SpotlightDim`: the table dimmed but for the cards `lit`, each with the selected card's line, and the places they go,
+/// each with a dashed one.
+pub(super) fn spot_dim(kit: &Kit, lit: Vec<Slot>, dest: Vec<Slot>) -> Painter {
+    let (ink, veil, density) = (kit.colors.ink, kit.colors.veil, kit.density);
+    let holes: Vec<Slot> = lit.iter().chain(&dest).copied().collect();
+    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+        veiled(canvas, (veil, density), at, &holes);
+        let line = stroke(ink, 2.0 * density);
+        for slot in &lit {
+            canvas.draw_rect(grown(density, at, slot, 5.0), &line);
+        }
+        let line = dashed(line, DASHES, density);
+        for slot in &dest {
+            canvas.draw_rect(grown(density, at, slot, 3.0), &line);
         }
     }))
 }

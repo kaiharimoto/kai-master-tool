@@ -49,6 +49,17 @@ impl Ran {
 }
 
 impl Duels {
+    /// The Spotlight's line: it shows the refusal or the answer itself, so nothing is said at the window's foot, and a line
+    /// that was made is kept in its history.
+    pub(super) fn run_quietly(&mut self, app: &App, text: &str) -> Ran {
+        let ran = self.run_line(app, text);
+        self.problem = None;
+        if ran.ok() {
+            self.remember_line(text);
+        }
+        ran
+    }
+
     /// `run(text)`.
     pub fn run_line(&mut self, app: &App, text: &str) -> Ran {
         let Some(g) = &self.game else { return Ran::Refused("No duel".into()) };

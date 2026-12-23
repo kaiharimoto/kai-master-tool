@@ -323,12 +323,12 @@ fn does_it(action: DeskAction) -> bool {
             press(&mut t, action);
             t.state().opening.as_ref().is_some_and(|o| o.dice.first().is_some_and(|d| d.len() == 2))
         }
+        DeskAction::DuelCommand => {
+            press(&mut t, action);
+            t.duel().spot.open.is_some()
+        }
         // What is not here yet says so.
-        DeskAction::DuelCommand
-        | DeskAction::DuelShortcut
-        | DeskAction::DuelVoice
-        | DeskAction::DuelStow
-        | DeskAction::DuelSolve => {
+        DeskAction::DuelShortcut | DeskAction::DuelVoice | DeskAction::DuelStow | DeskAction::DuelSolve => {
             press(&mut t, action);
             t.note().contains(NOT_YET)
         }
@@ -434,7 +434,7 @@ fn a_typed_field_keeps_the_letters_that_are_keys() {
 }
 
 #[test]
-fn a_letter_that_is_no_key_says_the_command_line_is_not_here_yet() {
+fn a_letter_that_is_no_key_begins_a_line() {
     let Laid { mut t, .. } = laid();
     let taken: BTreeSet<&str> = ALL
         .iter()
@@ -445,7 +445,7 @@ fn a_letter_that_is_no_key_says_the_command_line_is_not_here_yet() {
     let free = ('a'..='z').map(String::from).find(|l| !taken.contains(l.as_str())).expect("a letter that is no key");
     let had = t.entries();
     t.key(&free);
-    assert!(t.note().contains("The command line") && t.note().contains(NOT_YET), "{free}: {}", t.note());
+    assert_eq!(t.duel_writing().as_deref(), Some(free.as_str()), "in the command line's box");
     assert_eq!(t.entries(), had);
 }
 

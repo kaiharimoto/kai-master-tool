@@ -19,6 +19,13 @@ impl Field {
         Field { caret: text.len(), text }
     }
 
+    /// The same, its caret at the byte `caret` of it.
+    pub fn at(text: impl Into<String>, caret: usize) -> Self {
+        let text = text.into();
+        let caret = if text.is_char_boundary(caret) { caret.min(text.len()) } else { text.len() };
+        Field { text, caret }
+    }
+
     /// What it says.
     pub fn text(&self) -> &str {
         &self.text

@@ -7,6 +7,7 @@ use neue_core::duel::action::{self, DuelAction, Place, Zone};
 use neue_core::duel::drop::{self, DropSpot, Held};
 use neue_core::duel::state::ZoneKind;
 use neue_core::duel::text::letters;
+use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskScope};
 use neue_core::layout::duel_focus::{Dir, FocusSlot};
@@ -111,7 +112,7 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
             let on = !s.thinking.0.contains(&bottom);
             duels.act(app, &[DuelAction::Thinking(action::Thinking { seat: bottom, on })], Some(bottom));
         }
-        DeskAction::DuelCommand => duels.later = Some(super::SPOTLIGHT),
+        DeskAction::DuelCommand => duels.open_spotlight("", Mode::Typing),
         DeskAction::DuelChat => return Asked::Chat,
         // No Ai at this table: Y is No response while a chain stands.
         DeskAction::DuelAiAnswer | DeskAction::DuelPass => {
@@ -165,6 +166,11 @@ fn verb_key(app: &App, duels: &mut Duels, verb: DuelVerb) {
 /// `dismissDuel`: one layer put away, from the top. Whether there was one.
 pub(super) fn dismiss(duels: &mut Duels) -> bool {
     let d = duels;
+    // The Spotlight stands over everything on the table.
+    if d.spot.open.is_some() {
+        d.close_spotlight();
+        return true;
+    }
     if d.lp_pad.take().is_some()
         || d.ordering.take().is_some()
         || d.chain_menu.take().is_some()
@@ -195,7 +201,8 @@ pub(super) fn dismiss(duels: &mut Duels) -> bool {
 
 /// Whether Esc or Back would put anything of the table away.
 pub(super) fn dismisses(d: &Duels) -> bool {
-    d.lp_pad.is_some()
+    d.spot.open.is_some()
+        || d.lp_pad.is_some()
         || d.ordering.is_some()
         || d.chain_menu.is_some()
         || d.link_target.is_some()

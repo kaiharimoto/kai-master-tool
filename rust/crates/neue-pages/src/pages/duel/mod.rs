@@ -2,13 +2,14 @@
 //! somebody moved it: the table knows where cards may lie and never what they say. The duel is its log, so a move is an entry
 //! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
 //!
-//! Not here yet, and said so where a press would open one: the command line's box, spoken commands, combos, dice and coins
-//! and the Shortcut window (R7.3d); replays, records, the review, solving a turn, the ladder and two devices (R7.3e); Ai at
+//! Not here yet, and said so where a press would open one: spoken commands, combos, dice and coins and the Shortcut window
+//! (R7.3d); replays, records, the review, solving a turn, the ladder and two devices (R7.3e); Ai at
 //! the table (R7.8).
 
 use std::cell::RefCell;
 
 use neue_core::board::board_card::DuelPhase;
+use neue_core::duel::text::spotlight::Mode;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::cursor_target::{CursorBox, CursorMode, CursorTarget};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
@@ -40,6 +41,7 @@ mod picks;
 mod rails;
 mod scene;
 mod setup;
+pub mod spotlight;
 pub mod store;
 mod table;
 mod wiring;
@@ -51,7 +53,6 @@ use scene::Scene;
 use table::{Layers, View};
 
 /// What is asked for and is not in this version yet, as the note says it.
-const SPOTLIGHT: &str = "The command line";
 const COMBOS: &str = "Combos";
 const DICE: &str = "Dice and coins on the table";
 const SHORTCUTS: &str = "The Shortcut window";
@@ -152,6 +153,10 @@ impl Duel {
             corners.push(corner);
             nodes.push(node);
         }
+        if let Some(node) = spotlight::layer(&view, size) {
+            corners.push((0, 0));
+            nodes.push(node);
+        }
         Some(Node::place(corners, nodes).outside(vec![
             Modifier::Named(TABLE.into()),
             Modifier::Width(size.0),
@@ -176,6 +181,10 @@ impl Duel {
         }
         if let Some(what) = duels.later.take() {
             app.missing(what);
+        }
+        // The box has the keys while it is open.
+        if duels.spot.open.is_some() {
+            self.writing = None;
         }
         let dealt = duels.game.as_ref().map(|g| (g.header.id.clone(), g.header.seed));
         if self.dealt != dealt {
@@ -203,7 +212,7 @@ impl Duel {
     /// The caption of the card under the pointer (`CardWords.caption`): what a right-click does to it.
     fn point(&self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let next = self.at.filter(|_| !self.hands.busy() && !app.builder.form.touch()).and_then(|at| {
-            let duels = app.held::<Duels>()?;
+            let duels = app.held::<Duels>().filter(|d| d.spot.open.is_none())?;
             let scene = self.scene(app, duels, drawn)?;
             let (x, y) = scene.point(at.0, at.1);
             let frame = scene.frame(duels.hovered?).filter(|_| scene.covers(x, y))?;
@@ -235,7 +244,7 @@ impl Duel {
             let ripe = page.hands.ripen(app, duels, &scene, time);
             let moved = if page.hands.busy() {
                 page.hands.moved(app, duels, &scene, Who::Mouse, (x, y), held)
-            } else if scene.covers(x, y) {
+            } else if scene.covers(x, y) && duels.spot.open.is_none() {
                 page.hands.hover(duels, &scene, (x, y))
             } else {
                 Hands::leave(duels)
@@ -306,6 +315,29 @@ impl Duel {
             let ripe = page.scene(app, duels, drawn).is_some_and(|scene| page.hands.ripen(app, duels, &scene, time));
             moving | ripe | duels.moments()
         })
+    }
+
+    /// What the Spotlight hears while it is open. None where it was not for it.
+    fn spotted(&mut self, app: &mut App, input: &Input<'_>) -> Option<Outcome> {
+        if app.held::<Duels>().is_none_or(|d| d.spot.open.is_none()) {
+            return None;
+        }
+        let took = self.on_table(app, |_, app, duels| match *input {
+            Input::Key(..) | Input::Again(..) => duels.spot_key(app, input),
+            Input::Typed(words) => duels.spot_typed(words),
+            Input::Query(words) => {
+                duels.spot_said(words);
+                true
+            }
+            _ => false,
+        });
+        match input {
+            // A key it leaves alone is still nobody else's: it types.
+            Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => {
+                Some(if took { Outcome::done() } else { Outcome::default() })
+            }
+            _ => None,
+        }
     }
 
     /// What is typed in the field that has the keys. None where it was not for it.
@@ -410,11 +442,17 @@ impl Duel {
             }
             around::SHUT | around::VEIL => duels.drawer = None,
             log::SAY => self.writing = Some(Writing::new(log::SAY, &duels.chat, false)),
+            spotlight::AWAY | spotlight::SHUT => duels.close_spotlight(),
+            spotlight::FIELD => {}
             _ => {
                 if let Some(seat) = name.strip_prefix(around::THROW).and_then(|n| n.parse().ok()) {
                     duels.throw_dice(app, seat);
                 } else if let Some(tab) = name.strip_prefix(around::TAB) {
                     self.log_tab = tab == "1";
+                } else if let Some(at) = name.strip_prefix(spotlight::ROW).and_then(|n| n.parse().ok()) {
+                    duels.spot_choose(app, at);
+                } else if let Some(at) = name.strip_prefix(spotlight::RECENT).and_then(|n| n.parse().ok()) {
+                    duels.spot_recent(app, at);
                 } else {
                     return picks::chose(app, duels, name) || rails::chose(app, duels, name) || log::chose(duels, name);
                 }
@@ -436,7 +474,7 @@ impl Duel {
             bar::SEAT => duels.swap(),
             bar::UNDO => duels.undo(),
             bar::REDO => duels.redo(),
-            bar::COMMAND => app.missing(SPOTLIGHT),
+            bar::COMMAND => duels.open_spotlight("", Mode::Typing),
             bar::SPEAK => app.missing(SPEAKING),
             bar::LOG if app.builder.form.phone() => {
                 duels.drawer = if duels.drawer == Some(Drawer::Log) { None } else { Some(Drawer::Log) };
@@ -532,7 +570,7 @@ impl Page for Duel {
             matches!(input, Input::Pressed(..)) || matches!(input, Input::Finger(f) if f.phase == FingerPhase::Down);
         // A press anywhere else lets the field go, and goes on to do what it does.
         let let_go = down && self.writing.take().is_some();
-        if let Some(took) = self.typed(app, &input) {
+        if let Some(took) = self.spotted(app, &input).or_else(|| self.typed(app, &input)) {
             return took;
         }
         let redraw = match input {
@@ -563,13 +601,15 @@ impl Page for Duel {
             Input::Finger(f) => self.finger(app, drawn, f, time),
             Input::Tick => self.tick(app, drawn, time),
             // A letter that is no key of the duel's opens the command line on it.
-            Input::Key(name, false, _, false) => {
+            Input::Key(name, false, _, false) if !let_go && self.writing.is_none() => {
                 let letter = name.len() == 1 && name.starts_with(|c: char| c.is_ascii_lowercase());
                 let on = letter && app.held::<Duels>().is_some_and(|d| d.game.is_some());
                 if on {
-                    app.missing(SPOTLIGHT);
+                    self.on_table(app, |_, _, duels| duels.open_spotlight(name, Mode::Typing));
+                    // The letter is in the box: what the same key types is not typed into it again.
+                    return Outcome::done();
                 }
-                on
+                false
             }
             _ => false,
         };
@@ -596,7 +636,8 @@ impl Page for Duel {
                 && let Some(scene) = page.scene(app, duels, drawn)
             {
                 let (x, y) = scene.point(at.0, at.1);
-                moved |= if scene.covers(x, y) { page.hands.hover(duels, &scene, (x, y)) } else { Hands::leave(duels) };
+                let over = scene.covers(x, y) && duels.spot.open.is_none();
+                moved |= if over { page.hands.hover(duels, &scene, (x, y)) } else { Hands::leave(duels) };
             }
             moved
         });
@@ -610,8 +651,9 @@ impl Page for Duel {
         moving.into_iter().chain(moment).chain(self.hands.due()).min()
     }
 
-    fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
-        self.writing.as_ref().map(|w| w.field.text())
+    fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        let spot = || app.held::<Duels>()?.spot.open.as_ref().filter(|_| self.on).map(|st| st.text.as_str());
+        self.writing.as_ref().map(|w| w.field.text()).or_else(spot)
     }
 
     fn scope(&self, _app: &App, context: &mut DeskContext) {

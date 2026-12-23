@@ -5,6 +5,8 @@ use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
+use neue_core::duel::text::notation;
+use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::duel_focus::{self, FocusSlot, Shape};
@@ -158,6 +160,7 @@ impl Shot {
             self.on_table(app, d);
             self.picked(app, d);
             self.by_keys(app, d);
+            self.typed_in(app, d);
             if !waits {
                 d.clock = later;
             }
@@ -239,6 +242,43 @@ impl Shot {
             let first = s.seat(seat).expect("a seat").monsters.iter().flatten().copied().next();
             show_verbs(d, first.or_else(|| hand(d, seat).first().copied()).expect("a card"));
         }
+    }
+
+    /// The Spotlight with a line in it, an underscore for each space; a few lines made before it.
+    fn typed_in(&self, app: &mut App, d: &mut Duels) {
+        let state = self.arg("duel-spot-state");
+        if self.arg("duel-spot").is_none() && state.is_none() {
+            return;
+        }
+        d.bottom = 0;
+        let mut line = self.arg("duel-spot").filter(|l| *l != "true").unwrap_or_default().replace('_', " ");
+        if line == "attack" {
+            line = Self::attacks(app, d);
+        }
+        for made in ["draw", "s h1 m3", "bp"] {
+            d.remember_line(made);
+        }
+        if state == Some("answer") {
+            d.open_spotlight(if line.is_empty() { "their field" } else { &line }, Mode::Typing);
+            d.spot_enter(app, false);
+        } else {
+            d.open_spotlight(&line, Mode::Typing);
+        }
+    }
+
+    /// The Battle Phase, and an attack this table can make, in the line's own words.
+    fn attacks(app: &mut App, d: &mut Duels) -> String {
+        d.act(app, &[DuelAction::Phase(action::Phase { phase: DuelPhase::Battle })], Some(0));
+        let s = state(d);
+        let secret = d.game.as_ref().expect("a duel").header.seed;
+        let mine = s.on_field().into_iter().find(|u| verbs::can_attack(&s, 0, *u)).expect("one to attack with");
+        let theirs = s.on_field().into_iter().find(|u| {
+            let monster = |z: Zone| matches!(z.kind, ZoneKind::Monster | ZoneKind::Emz);
+            s.card(*u).is_some_and(|c| c.controller == 1 && c.face_up())
+                && matches!(s.place_of(*u), Some(Place::Zone(z)) if monster(z))
+        });
+        let at = |u: i32| notation::coord_of(&s, u, 0, secret).expect("a place");
+        format!("a {} {}", at(mine), theirs.map_or("direct".into(), at))
     }
 
     fn picked(&self, app: &mut App, d: &mut Duels) {

@@ -33,6 +33,7 @@ use neue_core::layout::duel_layout::DuelLayout;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 
+use super::spotlight::{LINES, Spot, read_lines};
 use super::store::{CURRENT, Kept, Store};
 use crate::library::now;
 use crate::shell::{App, Held};
@@ -186,6 +187,8 @@ pub struct Duels {
     pub rulings: HouseRulingBook,
     /// The last answer to a question asked on a line.
     pub answer: Option<String>,
+    /// The Spotlight's box and the lines made from it.
+    pub spot: Spot,
     /// Something asked for that is not in this version yet: the page says so.
     pub later: Option<&'static str>,
     /// The opening's group in the log: its steps are one gesture.
@@ -219,6 +222,11 @@ impl Held for Duels {
             Kept::Read(book) => duels.rulings = book,
             Kept::None => {}
             Kept::Unread => duels.leave(house_rulings::PATH, "The table's house rulings"),
+        }
+        match duels.store.read(LINES, |text| Some(read_lines(text))) {
+            Kept::Read(lines) => duels.spot = Spot::of(lines),
+            Kept::None => {}
+            Kept::Unread => duels.leave(LINES, "The lines made before"),
         }
         let read = |text: &str| -> Option<(DuelGame, DuelRecord)> {
             let record = DuelCodec::decode(text)?;
@@ -274,6 +282,7 @@ impl Duels {
             sel_cursor: None,
             rulings: HouseRulingBook::default(),
             answer: None,
+            spot: Spot::default(),
             later: None,
             auto_group: None,
             auto_acting: false,
@@ -352,6 +361,7 @@ impl Duels {
         self.changed(game);
         self.origin = None;
         self.bottom = 0;
+        self.close_spotlight();
         self.clear_selection();
         self.chain_menu = None;
         self.link_target = None;
@@ -822,11 +832,17 @@ impl Duels {
     }
 
     fn write_rulings(&mut self) {
-        if self.unread.contains(&house_rulings::PATH) {
+        let text = self.rulings.encode();
+        self.keep(house_rulings::PATH, &text, "The rulings");
+    }
+
+    /// `text` kept in `file`, never over one this version could not read; said where it could not be.
+    pub(super) fn keep(&mut self, file: &'static str, text: &str, what: &str) {
+        if self.unread.contains(&file) {
             return;
         }
-        if let Err(why) = self.store.write(house_rulings::PATH, &self.rulings.encode()) {
-            self.unsaid.push(format!("The rulings could not be kept: {why}"));
+        if let Err(why) = self.store.write(file, text) {
+            self.unsaid.push(format!("{what} could not be kept: {why}"));
         }
     }
 

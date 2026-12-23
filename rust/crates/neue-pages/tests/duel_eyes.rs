@@ -7,6 +7,7 @@ use common::table::{NAMES, Table, onto, zone};
 use neue_core::duel::action::{DuelAction, Move, Place, Under};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::DuelVerb;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -117,6 +118,7 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
         t.duels(|d, app| d.run_line(app, line));
         silent(&t, theirs, line);
     }
+    in_the_spotlight(&mut t, theirs);
     // From the other chair it is the near seat that is hidden, in the log's old lines too.
     t.duels(|d, _| d.swap());
     t.window.hands.app.notes = neue_pages::shell::Notes::default();
@@ -126,6 +128,61 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
     });
     assert!(t.everything().iter().any(|w| w.contains(theirs)) || t.window.hands.app.builder.form.phone());
     silent(&t, ours, "from the other chair");
+}
+
+/// The Spotlight over it all: lines that point at the far seat's cards by their places and by the start of their name, each
+/// row chosen by the keys, taken and made, and the lines made before.
+fn in_the_spotlight(t: &mut Table, theirs: &str) {
+    t.duels(|d, app| d.run_line(app, "bp"));
+    let begun: String = theirs.chars().take(theirs.chars().count() - 2).collect();
+    let lines = [
+        "",
+        "a",
+        "s",
+        "see ",
+        "see om2",
+        "read os2",
+        "a om2",
+        "a m1 om2",
+        "g om2",
+        "s o1",
+        "t om2",
+        "t om2 with os2",
+        "their hand",
+        "their field",
+        "their banished",
+        "what is om2",
+        "om2",
+        "os2",
+        "o1",
+        "chain ",
+        "their ",
+        "their m",
+        "ban o",
+    ];
+    for line in lines.into_iter().chain([begun.as_str(), &format!("a {begun}"), &format!("their {begun}")]) {
+        t.duels(|d, _| d.open_spotlight(line, Mode::Typing));
+        silent(t, theirs, &format!("{line:?} in the Spotlight"));
+        for _ in 0..6 {
+            t.key("down");
+            silent(t, theirs, &format!("{line:?}, its rows walked"));
+        }
+        t.key("tab");
+        silent(t, theirs, &format!("{line:?}, a row taken"));
+        t.duels(|d, _| {
+            d.close_spotlight();
+            d.open_spotlight(line, Mode::Typing);
+        });
+        // The table is put back as it was, so the next line finds the same one.
+        let table = t.duel().game.clone();
+        t.key("enter");
+        silent(t, theirs, &format!("{line:?}, Enter pressed"));
+        t.duels(|d, _| {
+            d.close_spotlight();
+            d.game = table;
+            d.clear_selection();
+        });
+    }
 }
 
 #[test]

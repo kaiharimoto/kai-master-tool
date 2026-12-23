@@ -146,6 +146,10 @@ impl Shot {
             // then.
             "choose" | "choose-dark" => moved([576, 292, 1344, 716], -22),
             "choose-phone" => moved([0, 309, 1080, 1673], 9),
+            // The studio has no keyboard to put a phone's tabs away for: only the box over the table stands as ours does.
+            // Kotlin's caret there is a window's, half as wide as a phone's: the line is judged on both sides of it.
+            "spot-phone" => Some(vec![still([21, 411, 380, 908]), still([390, 411, 1059, 908])]),
+            "spot-phone-empty" => Some(vec![still([21, 411, 1059, 1517])]),
             // The studio closes a menu before it reads the window: this is its picture as the press leaves it
             // (`menu-mouse0.png`), without the dice.
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
@@ -178,7 +182,7 @@ impl Shot {
             "navigation" => vec![[1416, 140, 1896, 164]],
             "display-material" => vec![[984, 236, 1256, 276]],
             "start-art" => vec![[866, 236, 1370, 260]],
-            _ if self.page == "duel" => self.resting_dice(),
+            _ if self.page == "duel" => self.resting_dice().into_iter().chain(self.unlit_caret()).collect(),
             _ => Vec::new(),
         }
     }
@@ -195,6 +199,17 @@ impl Shot {
             (_, 2560) => vec![[1711, 200, 1899, 318], [791, 1390, 979, 1483]],
             _ => Vec::new(),
         }
+    }
+
+    /// Where the caret of the line typed stands, which blinks in the studio's window and was dark as the picture was made.
+    fn unlit_caret(&self) -> Option<[i32; 4]> {
+        let at = match self.name.as_str() {
+            "spot-line" => 717,
+            "spot-dark" => 656,
+            "spot-wrong" => 736,
+            _ => return None,
+        };
+        Some([at - 1, 184, at + 3, 216])
     }
 
     /// Whether what is set aside says other words each time the picture is made, or other words here than there, so only that

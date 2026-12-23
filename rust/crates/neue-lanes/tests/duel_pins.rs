@@ -1,8 +1,8 @@
-//! The Kotlin lines the duel's table is read from, held to the Kotlin source (R7.3c).
+//! The Kotlin lines the duel's table is read from, held to the Kotlin source (R7.3c, R7.3d).
 //!
 //! They are in `:table` and `:neue`, where no lane can call them: `neue_pages::pages::duel` and `neue_pages::card_back` are
 //! the port, held by `neue_pages`'s own tests (`tests/duel.rs`, `tests/duel_hands.rs`, `tests/duel_keys.rs`,
-//! `tests/duel_eyes.rs`, `tests/duel_page.rs`) and by the studio's pictures (`fixtures/ui/duel/`, `tests/duel_shots.rs`). What
+//! `tests/duel_eyes.rs`, `tests/duel_page.rs`, `tests/duel_spotlight.rs`) and by the studio's pictures (`fixtures/ui/duel/`, `tests/duel_shots.rs`). What
 //! they read of `:core` has lanes (`duel-layout`, `duel-frames`, `duel-focus`, `duel-drop`, `duel-past`, and the duel's own from
 //! R3). When one of these lines changes, this fails, and the port, its tests and the pin change together.
 
@@ -11,6 +11,58 @@ use std::path::PathBuf;
 
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
+    (
+        "neue_pages::pages::duel::spotlight (the command line's box: its state and the lines kept)",
+        "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelSpotlightState.kt",
+        &[
+            "val lineHistory: List<String> get() = lineHistories[d.bottom].orEmpty()",
+            "if (d.shown == null || d.replayer.replay != null || d.spectating) return",
+            "spotlight = if (was != null && text.isEmpty()) was.copy(mode = mode, answer = null, problem = null)",
+            "else com.kaiharimoto.mastertool.core.duel.text.Spotlight.State(text).copy(mode = mode)",
+            "if (next == lineHistory) return",
+            "val text = lineHistories.entries.sortedBy { it.key }.flatMap { (seat, lines) -> lines.map { \"$seat\\t$it\" } }.joinToString(\"\\n\")",
+        ],
+    ),
+    (
+        "neue_pages::pages::duel::spotlight (the command line's box: where it stands, what it says and its keys)",
+        "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Spotlight.kt",
+        &[
+            "val width = if (phone) maxWidth - 16.dp else minOf(760.dp, maxWidth - 32.dp)",
+            "val top = if (phone) 8.dp else {",
+            ".heightIn(max = maxHeight - top - 16.dp)",
+            "Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),",
+            "else -> \"Type a move, or ask\"",
+            "Action(\"Esc\", { duels.closeSpotlight() }, caption = \"Close\")",
+            "else Glyph(\"×\", { duels.closeSpotlight() }, label = \"Close\")",
+            "Section(\"Recent\")",
+            "caption = \"Put it in the line\"",
+            "Section(\"Try\")",
+            "Words(\"Type a move, a question, or hold M and say it.\"",
+            "medium = st.problem != null, maxLines = 3)",
+            "if (view.fixes.isNotEmpty()) Section(\"Did you mean\")",
+            "if (row.kind == RowKind.COMPLETE && i > 0 && view.rows[i - 1].kind != RowKind.COMPLETE) Space(height = 12.dp)",
+            "caption = if (row.makes) \"Make it\" else \"Take it\"",
+            "val m = Modifier.size(26.dp, 38.dp)",
+            "val items = if (head.isNotEmpty() && \"; \" in text) text.substringAfter(\": \").removeSuffix(\".\").split(\"; \") else emptyList()",
+            "\"Tap a row to make it · hold the microphone to speak\"",
+            "Mode.ANSWER -> listOf(\"Enter\" to \"close\", \"↑\" to \"lines made before\")",
+            "add(\"↑ ↓\" to \"choose\")",
+            "if (view.fixes.isNotEmpty()) add(\"1 to ${view.fixes.size}\" to \"pick\")",
+            "Label(\"make it, keep typing\", quiet = true)",
+            "duels.spotlight = st.copy(shownAt = g.cursor, problem = \"The table changed. Check the move, then say “yes” or press Enter.\")",
+        ],
+    ),
+    (
+        "neue_pages::pages::duel::{marks, spotlight} (the table dimmed under the command line's box)",
+        "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelTable.kt",
+        &[
+            "val holes = Path().apply { (lit + dest).forEach { addRect(it.rect(4f)) } }",
+            "clipPath(holes, clipOp = ClipOp.Difference) { drawRect(c.veil) }",
+            "val line = b.rect(5f)",
+            "val r = b.rect(3f)",
+            "PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))",
+        ],
+    ),
     (
         "neue_pages::pages::duel::duels (the table's state: a duel begun, a move made, undone and kept)",
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Duels.kt",

@@ -84,6 +84,8 @@ pub enum Slot {
     Side(i32),
     /// A card of the duel's table, by the number it has there; below nought, a card read beside it.
     Table(i32),
+    /// The same on a row of what a line typed at the table comes to.
+    Said(i32),
 }
 
 /// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's

@@ -116,7 +116,7 @@ fn command(kit: &Kit, short: bool) -> Node {
 }
 
 /// `DuelMic`: the word to hold to speak a command, quiet while nothing listens: spoken commands are not here yet.
-fn speak(kit: &Kit, least: f32) -> Node {
+pub(super) fn speak(kit: &Kit, least: f32) -> Node {
     let pad = kit.px(8.0);
     let hold = key_of(DeskAction::DuelVoice).map(|k| format!("Hold {k}"));
     Node::row(0, Bias::CENTER, vec![kit.words_line("Speak", true, skia_safe::textlayout::TextAlign::Left)]).outside(

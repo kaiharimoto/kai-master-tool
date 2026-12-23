@@ -28,6 +28,7 @@ use super::hands::Hands;
 use super::marks::{self, Shaft, Stats};
 use super::picks;
 use super::scene::{Scene, seen_box};
+use super::spotlight;
 use crate::cursor;
 use crate::faces::{self, Shown};
 use crate::parts::Writing;
@@ -215,6 +216,7 @@ pub(super) fn draw(v: &View<'_>, out: &mut Layers<'_>) {
     if let Some(seat) = v.duels.lp_pad {
         chrome::lp_pad(v, out, seat);
     }
+    spotlight::dim(v, out);
 }
 
 /// A box of a slot's size, what is in it in its middle.

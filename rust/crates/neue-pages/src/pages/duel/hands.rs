@@ -6,6 +6,7 @@
 use neue_core::duel::action::{self, DuelAction, Place};
 use neue_core::duel::drop::{self, DeckPart, DropSpot, Held, Intent};
 use neue_core::duel::state::PileKind;
+use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::{desk_mouse, desk_touch};
 use neue_core::layout::duel_frames::{self, CardFrame, StripGrid};
@@ -365,7 +366,7 @@ impl Hands {
                 let still = !stirred && (at.0 - down.at.0).hypot(at.1 - down.at.1) <= SLOP_DP;
                 let soon = time - down.time <= hold_ms(down.who) * TABLE_HOLD_LIFT;
                 if finger && still && soon && down.hit == Hit::Table {
-                    duels.later = Some(super::SPOTLIGHT);
+                    duels.open_spotlight("", Mode::Typing);
                 }
             }
             Stage::Carrying => {
@@ -518,7 +519,7 @@ fn right_click(app: &App, duels: &mut Duels, scene: &Scene, hit: &Hit, x: f32) {
                 duels.do_one(app, DuelAction::ChainClear);
             }
         }
-        Hit::Table => duels.later = Some(super::SPOTLIGHT),
+        Hit::Table => duels.open_spotlight("", Mode::Typing),
     }
 }
 
