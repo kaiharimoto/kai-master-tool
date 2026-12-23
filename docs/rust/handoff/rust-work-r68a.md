@@ -71,8 +71,8 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
   `neue-lanes/src/operator_desk.rs` and `operator.rs`, wrong ports `mutants/operator.rs`. `neue-net` reads releases through
   the core's `github_release_api`. The lead's branch of 23 December is merged in.
 - **Next**: the reviewer's findings. Nothing else is in hand.
-- **Checks run**: fifteen lanes, 7,064 cases, none differing, and none on random inputs 1000 to 1599 and 2000 to 2799.
-  All 239 wrong ports are caught. Of 3,874 small mistakes 3,725 are caught, 22 do not compile and 127 get through. Those
+- **Checks run**: fifteen lanes, 7,088 cases, none differing, and none on random inputs 1000 to 1599 and 2000 to 2799.
+  All 247 wrong ports are caught (eight added after critic A: a line break kept in a header field, one a field). Of 3,874 small mistakes 3,725 are caught, 22 do not compile and 127 get through. Those
   were read one by one: they change nothing, or only the words of an error the lanes hold as "it throws". Format, clippy,
   `coverage`, `stale`, `deps`, the kit's law test and `ulp.sh` pass.
 - **Checks not run**: clippy for Android passes on `neue-core`, and could not be run on `neue-net` for want of the NDK. The

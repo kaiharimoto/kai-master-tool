@@ -333,7 +333,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "operator-digest", at_least: 218, answer: operator::operator_digest },
     LaneRunner { name: "operator-door", at_least: 779, answer: operator_desk::operator_door },
     LaneRunner { name: "operator-files", at_least: 686, answer: operator_desk::operator_files },
-    LaneRunner { name: "operator-inbox", at_least: 70, answer: operator::operator_inbox },
+    LaneRunner { name: "operator-inbox", at_least: 94, answer: operator::operator_inbox },
     LaneRunner { name: "operator-keep", at_least: 401, answer: operator::operator_keep },
     LaneRunner { name: "operator-lock", at_least: 288, answer: operator::operator_lock },
     LaneRunner { name: "operator-log", at_least: 65, answer: operator::operator_log },
