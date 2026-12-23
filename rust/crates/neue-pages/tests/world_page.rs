@@ -2267,3 +2267,21 @@ fn nothing_is_typed_or_saved_while_ai_types() {
     assert_eq!(world(&mut w, |x, _| x.editor_text.clone()), before);
     assert_ne!(w.hands.shell.field(&w.hands.app).map(|f| f.contains("mine")), Some(true));
 }
+
+/// Two quick clicks on two icons are no double-click on the second.
+#[test]
+fn a_click_on_one_icon_and_then_another_opens_neither() {
+    let mut w = desk();
+    let (files, editor) = (w.at("world:icon:files"), w.at("world:icon:editor"));
+    // Side by side, close enough for one hand's double-click: a click each at the edge between them.
+    let edge = (files.0, f32::midpoint(files.1, editor.1));
+    for at in [(edge.0, edge.1 - 2.0), (edge.0, edge.1 + 2.0)] {
+        w.point(at);
+        w.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+        w.hands.clock += 60;
+        w.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+        w.hands.clock += 60;
+    }
+    assert_eq!(front(&mut w), None);
+    assert_eq!(world(&mut w, |x, _| x.desk.selected_icon.clone()).as_deref(), Some("editor"));
+}
