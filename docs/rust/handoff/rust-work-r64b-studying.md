@@ -43,8 +43,25 @@
     changes, not yet agreed: the run holds and saves the conversation and gives it whole at each change
     (`Told::Session`); `stop` gives it back as the stop left it, at once; `Told::Over` ends a run that was not stopped;
     `Begin` takes the settings of that moment. The queue is taken between steps and never after a stop.
-  - Next: Anthropic's wire, held by an exporter of `AnthropicBackend.params` (the brief's third piece); then the command-line
-    apps, the MCP server's own port, and the conversation.
+  - Done: **Anthropic's wire** (`neue-core/src/ai/wire/anthropic*.rs`, `jackson.rs`; `neue-ai/src/anthropic.rs`), with the
+    advisor's. Lanes `anthropic-request` (114 cases) and `anthropic-stream` (935). `:core`'s tests compile Neue's own
+    `AnthropicBackend.kt` and `AnthropicAdvisor.kt` as they stand (a task in `app/core/build.gradle.kts`), with the official
+    library as a test's dependency; the library's own request and reading are what is recorded, its client replaced by one
+    that reads and writes memory (`MadeUpAnthropic.kt`). So nothing here needs Google's Maven or a network.
+    - Left out: the library's blocks for MCP servers and compaction, which nothing asks for; what the library says of itself
+      in its headers. A list of models stops after 50 pages. A list that is the word `null` says our own words.
+    - A plain-http address of one's own is refused beyond this network, where Kotlin asks it with the key.
+  - Done: **the command-line apps** (`neue-ai/src/program.rs`, `programs.rs`, `cli.rs`), against a stand-in of our own
+    (`stand-in/main.rs`, a program that is in nothing that ships). A program heads a group of its own (Linux, macOS) or is in
+    a job (Windows); what it began ends with it, when it is stopped, and when the app is killed. Two dependencies: `rustix`
+    (already in the lock) and, on Windows, `win32job`. Clippy is clean for Windows (`x86_64-pc-windows-gnu`).
+    - Unlike Kotlin: what a program leaves behind is ended when it ends by itself; the login shell is given five seconds,
+      where Kotlin reads until it is done; the queue is looked at every 300 ms while Claude Code works, as in Kotlin.
+  - Next: the MCP server's own port, then the conversation.
+  - Found in Kotlin, in Anthropic's wire (ported as they are, but the first): with an advisor the request says `fallbacks`
+    twice; an error in the middle of a stream ("Overloaded") reads as "Anthropic answered 200" and is not tried again;
+    a `fallback` block, or any block the library has no name for, fails the whole answer at its end on the plain wire,
+    though the plain request asks for fallbacks; and the network's failures name `api.anthropic.com` whatever the address.
   - Found in Kotlin: a redirect that names no query keeps the last address's, so what was asked of one host is sent to the
     next (`UrlGuard.get`, Ktor's `takeFrom`); a redirect to `?page=2` alone is read as a path. Both ported as they are.
 
