@@ -14,12 +14,12 @@ and nothing reads the journal but Claude, when asked.
   `crashes/told.json`: this device's, like the journal.
 
 **The words**, on the desk at opening, once the journal has this launch's own entry:
-- A crash: "Neue has crashed the same way 4 times in 9 h, about every 3 h. To have it looked at, press Report an issue in Settings and give it this number:
-  1a2b3c4d5e."
+- A crash: "Neue has crashed the same way 4 times in 9 h, about every 3 h. To have it looked at, press Report an issue in Settings and give it this number
+  alone, since that page is public: 1a2b3c4d5e."
 - An end the app could not catch, whose one fingerprint covers the PC being switched off too: "Neue has ended without closing 17 times in 43 h, about
   every 2 h 30 min. If you did not switch the computer off, something is ending it." And the same way to have it looked at.
 - It said "Claude at your desk can look" before, which means nothing to someone who has no operator (pair B's builder, reading as a stranger). When Save
-  diagnostics is in Rust, that is the better thing to offer: it sends the log too.
+  diagnostics is in Rust, it can be offered beside this: the log goes in a file kai can hand on, never on the public page.
 - **It stands until kai presses "Got it"**, and only that writes it down as told. Keep Neue running starts the app at night, and a note
   that went by itself would play to an empty room and then be silent for a day.
 - It takes the place of the last crash's own note, and comes after the crash report's window when that stands first.
@@ -40,3 +40,6 @@ needs an app that was really ended three times.
 
 **What it does not do.** Make Keep Neue running wait longer between starts: that changes a script nobody watches, and is a piece of its own.
 Say memory: the Rust log has no line a minute yet (R8).
+
+**Later.** The critic asks that *Report an issue*, pressed after such a note, already has the crash's number in it. A note keeps its words and one action and nothing of what it is about, so
+the app would have to keep the number apart from the note: more than the line or two it was asked for in, and left.
