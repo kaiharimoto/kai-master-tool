@@ -678,11 +678,15 @@ fn a_card_that_plays_itself_opens_its_shortcut_on_the_default_gesture() {
     t.key("enter");
     t.key("3");
     let at = t.card(uid::HERALD);
-    t.window.hands.app.update_settings(|s| s.duel.auto_effects = false);
     let by_hand = t.duels(|d, app| d.default_verb(app, uid::HERALD, 0));
-    assert_ne!(by_hand, DuelVerb::Shortcut, "the person plays every card by hand");
-    t.window.hands.app.update_settings(|s| s.duel.auto_effects = true);
+    assert_ne!(by_hand, DuelVerb::Shortcut, "the person plays every card by hand until it is switched on");
+    t.click("duel:bar:table");
+    t.choose("Cards you've used play themselves");
     assert_eq!(t.duels(|d, app| d.default_verb(app, uid::HERALD, 0)), DuelVerb::Shortcut);
+    t.click("duel:bar:table");
+    let rows = t.window.hands.app.menu.as_ref().expect("the menu").rows.iter().map(|r| r.entry.label.clone());
+    assert!(rows.into_iter().any(|label| label == "Play every card by hand"), "and it is turned off there");
+    t.key("escape");
     t.click_at(at, Button::Secondary);
     assert!(t.duel().choosing().is_some(), "{:?}", t.duel().problem);
 }

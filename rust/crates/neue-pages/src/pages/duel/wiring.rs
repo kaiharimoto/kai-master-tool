@@ -236,6 +236,8 @@ pub(super) fn dismiss(app: &App, duels: &mut Duels) -> bool {
     } else if d.picked.take().is_some() {
     } else if d.verbs_shown() {
         d.show_verbs(false);
+    } else if d.playing.is_some() {
+        d.stop_playing();
     } else if !d.selection.is_empty() || d.selecting {
         d.clear_selection();
     } else if d.replay.is_some() {
@@ -264,6 +266,7 @@ pub(super) fn dismisses(d: &Duels) -> bool {
         || d.verbs_shown()
         || d.strip.is_some()
         || d.picked.is_some()
+        || d.playing.is_some()
         || !d.selection.is_empty()
         || d.selecting
         || d.replay.is_some()

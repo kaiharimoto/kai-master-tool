@@ -400,7 +400,10 @@ impl Duels {
         }
         self.problem.clone_from(&r.note);
         self.show_verbs(false);
-        self.played(before.as_deref(), r);
+        // Not while a combo plays, whose moves are not the person's own.
+        if self.playing.is_none() {
+            self.played(before.as_deref(), r);
+        }
         true
     }
 

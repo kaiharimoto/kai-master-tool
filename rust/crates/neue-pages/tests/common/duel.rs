@@ -3,6 +3,7 @@
 
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
+use neue_core::duel::ai::combos::{self, Combo, ComboBook};
 use neue_core::duel::coach::decisions;
 use neue_core::duel::dice::math::{Quat, V3};
 use neue_core::duel::dice::sim::ACROSS;
@@ -40,6 +41,40 @@ const LATE: i64 = 2;
 
 fn later() -> i64 {
     DAY + 60_000
+}
+
+/// The deck a shot with combos is played with.
+const KEPT: &str = "studio";
+
+/// `studioCombos`: two combos kept with the near seat's deck, by the names of the cards it was dealt.
+fn keep_combos(app: &App, d: &Duels) {
+    let s = state(d);
+    let pool = d.pool(app);
+    let named =
+        |uids: &[i32]| uids.iter().map(|u| verbs::name_of(&pool, s.card(*u).expect("a card"))).collect::<Vec<_>>();
+    let (hand, deck) = (named(&hand(d, 0)), named(&pile(d, 0, PileKind::Deck)));
+    let away = deck.into_iter().find(|name| !hand.contains(name)).expect("a card not in the hand");
+    let kept = |id: &str, name: &str, needs: Vec<String>, steps: Vec<String>, created| Combo {
+        id: id.into(),
+        name: name.into(),
+        deck_id: Some(KEPT.into()),
+        needs,
+        steps,
+        notes: String::new(),
+        created,
+    };
+    let opening = vec![format!("summon {} to m1", hand[0]), format!("set {} to s2", hand[1]), "end".into()];
+    let book = ComboBook {
+        version: 1,
+        combos: vec![
+            kept("c1", "Opening line", hand[..2].to_vec(), opening, 1),
+            kept("c2", "Going second, into a full board", vec![away.clone()], vec![format!("summon {away} to m3")], 2),
+        ],
+    };
+    let root = app.folder.clone().expect("a folder");
+    let path = format!("duel/{}", combos::path(KEPT));
+    root.create_dir(path.rsplit_once('/').expect("a folder's file").0).expect("a folder");
+    root.write(&path, book.encode().as_bytes()).expect("written");
 }
 
 /// The two decks and who has them, with the opening roll before the first turn where it is of the dice.
@@ -179,6 +214,7 @@ impl Shot {
     pub fn duelled(&self, framed: &mut Framed) {
         let Some(mode) = self.arg("duel") else { return };
         framed.app.update_settings(|s| {
+            s.ai.enabled = self.arg("ai-off") == Some("false");
             s.duel.two_sided = mode != "one";
             s.duel.knowledge = if self.arg("duel-know") == Some("seat") { "seat" } else { "all" }.into();
             s.duel.facing = self.flag("duel-facing");
@@ -190,7 +226,13 @@ impl Shot {
         let waits = self.reads("Wait");
         framed.app.with(|d: &mut Duels, app| {
             d.clock = moves;
-            d.start(app, &header(app, mode == "solo", self.arg("duel-dice").is_some()));
+            let mut header = header(app, mode == "solo", self.arg("duel-dice").is_some());
+            let kept = self.flag("duel-combos").then(|| KEPT.to_string());
+            header.seats[0].deck_id.clone_from(&kept);
+            d.start(app, &header);
+            if kept.is_some() {
+                keep_combos(app, d);
+            }
         });
         framed.app.with(|d: &mut Duels, app| {
             if self.flag("duel-play") {
@@ -224,6 +266,12 @@ impl Shot {
         self.tossed(framed);
         if self.flag("duel-setup") {
             framed.run(DeskAction::DuelNew);
+        }
+        if self.arg("open") == Some("duel-ai") {
+            framed.app.with(|d: &mut Duels, _| d.drawer = Some(Drawer::Log));
+            settle(framed);
+            framed.press("duel:combos");
+            framed.app.with(|d: &mut Duels, _| d.drawer = None);
         }
         if self.arg("duel-replay").is_some() {
             replayed(framed, self.arg("duel-review"));

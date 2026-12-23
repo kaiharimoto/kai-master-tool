@@ -158,7 +158,7 @@ impl Duels {
     /// the steps made stay made, and what is left is the line still to make.
     fn many(&mut self, app: &App, parts: &[Moves], lines: &[String]) -> Ran {
         let bottom = Some(self.bottom);
-        if let Some(at) = self.insert_after.filter(|_| !self.networked()) {
+        if let Some(at) = self.insert_after.filter(|_| !self.networked() && self.playing.is_none()) {
             let flat: Vec<DuelAction> = parts.iter().flat_map(|p| p.actions.iter().cloned()).collect();
             if flat.iter().any(|a| !a.social()) {
                 self.insert_after = None;

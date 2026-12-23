@@ -211,7 +211,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         let label = if prefs.auto_draw { "Don't draw for each turn" } else { "Draw for each turn" };
         rows.push(set("draw", label, |d| d.auto_draw = !d.auto_draw));
         let label = if prefs.auto_effects { "Play every card by hand" } else { "Cards you've used play themselves" };
-        rows.push(missing("effects", label, "Cards that play themselves"));
+        rows.push(set("effects", label, |d| d.auto_effects = !d.auto_effects));
         let first = "New duels: the first seat goes first";
         let label = if prefs.opening_roll { first } else { "New duels: roll for who goes first" };
         rows.push(hinted(set("roll", label, |d| d.opening_roll = !d.opening_roll), DeskAction::DuelRoll));
@@ -235,7 +235,15 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         });
         rows.push(open.hint("Keep this duel, or watch one again"));
     }
-    rows.push(missing("combos", "Combos\u{2026}", super::COMBOS));
+    let ai = &app.settings().ai;
+    let label = if ai.enabled {
+        format!("{} and combos\u{2026}", super::library::ai_name(app))
+    } else {
+        "Combos\u{2026}".into()
+    };
+    rows.push(Row::new("combos", label, |app: &mut App| {
+        app.with(|duels: &mut Duels, app| super::combos::open(app, duels));
+    }));
     let solve = Row::new("solve", "Solve this turn\u{2026}", |app: &mut App| {
         app.with(|duels: &mut Duels, app| super::solve::open(app, duels));
     });

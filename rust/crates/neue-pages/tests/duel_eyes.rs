@@ -373,6 +373,56 @@ fn a_guests_table_names_nothing_the_host_has_not_shown() {
     }
 }
 
+/// What the near seat does to cards it has not seen, kept as a combo from the dialog and from the log's own lines, and played
+/// again: the file, the dialog and what is said of the run call them by where they stand.
+#[test]
+fn a_combo_names_no_card_its_seat_has_not_seen() {
+    for (form, size, density) in [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let (mut t, theirs, ours) = apart(form, size, density);
+        let sets = |t: &mut Table| {
+            let hand = t.hand(1);
+            for (uid, kind) in [(hand[0], ZoneKind::Monster), (hand[1], ZoneKind::Spell)] {
+                let Place::Zone(at) = zone(1, kind, 2) else { unreachable!() };
+                let aim = Aim { zone: Some(at), seat: Some(1), ..Aim::default() };
+                t.duels(|d, app| d.verb(app, uid, DuelVerb::Set, aim));
+            }
+        };
+        t.duels(|d, _| d.game.as_mut().expect("a duel").header.seats[0].deck_id = Some("near".into()));
+        sets(&mut t);
+        let first = t.entries();
+        for line in ["main1", "s h1 m1", "t om3", "h om3", "h os3"] {
+            t.played(line);
+        }
+        t.duels(|d, app| {
+            let last = d.game.as_ref().map_or(0, |g| i32::try_from(g.cursor).expect("few")) - 1;
+            d.log_pick = vec![i32::try_from(first).expect("few"), last];
+            d.drawer = app.builder.form.phone().then_some(Drawer::Log);
+        });
+        t.click("duel:log:combo");
+        assert!(t.note().starts_with("Kept"), "{}", t.note());
+        silent(&t, &theirs, "the lines picked kept");
+        t.click("duel:combos");
+        t.click("duel:combo:record");
+        assert!(t.note().starts_with("Kept"), "{}", t.note());
+        silent(&t, &theirs, "the turn kept");
+        let file = t.window.dir.path().join("data/duel/combos/near.json");
+        let kept = std::fs::read_to_string(&file).expect("the combos");
+        assert!(kept.contains(&ours) && kept.contains("om3") && !kept.contains(&theirs), "{kept}");
+        // Played again where nothing stands in the places it names, and where others do.
+        for again in [false, true] {
+            if again {
+                sets(&mut t);
+            }
+            t.duels(|d, _| d.log_pick = Vec::new());
+            t.click("duel:combo:run:1");
+            silent(&t, &theirs, "a combo run");
+            t.pass(3_000);
+            silent(&t, &theirs, "a combo played out");
+            t.click("duel:combos");
+        }
+    }
+}
+
 /// Cards of the samples' first seat nobody across the table has seen a copy of.
 const UNSEEN: [&str; 5] =
     ["Gatekeeper Echo", "Gatekeeper Toll", "Gatekeeper Gate", "Gatekeeper Oath", "Gatekeeper Colossus"];

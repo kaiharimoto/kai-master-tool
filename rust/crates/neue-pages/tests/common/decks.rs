@@ -168,6 +168,9 @@ impl Shot {
             // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
             // line is not judged.
             "records" | "records-dark" => dialog(&[[656, 242, 1264, 452], [656, 480, 1264, 886]], -24),
+            "combos" => dialog(&[[640, 314, 1280, 814]], -24),
+            "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
+            "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
             "solve" => dialog(&[[656, 364, 1264, 764]], -24),
             "solve-phone" => dialog(&[[0, 611, 1080, 1790]], -1),
             "library" => dialog(&[[656, 282, 1264, 860]], -24),

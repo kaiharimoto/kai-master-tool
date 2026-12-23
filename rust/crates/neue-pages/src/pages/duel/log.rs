@@ -18,6 +18,7 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::chrome::action;
+use super::combos;
 use super::duels::Duels;
 use super::line::Ran;
 use super::rails::turn_tally;
@@ -306,7 +307,7 @@ fn pick_bar(v: &View<'_>) -> Node {
 }
 
 /// What is pressed in the log is done; whether it was the log's.
-pub(super) fn chose(duels: &mut Duels, name: &str) -> bool {
+pub(super) fn chose(app: &mut App, duels: &mut Duels, name: &str) -> bool {
     if let Some(i) = name.strip_prefix(LINE).and_then(|n| n.parse().ok()) {
         duels.pick_line(i);
         return true;
@@ -322,7 +323,8 @@ pub(super) fn chose(duels: &mut Duels, name: &str) -> bool {
             duels.log_pick = Vec::new();
             duels.insert_after = None;
         }
-        COMBO | COMBOS => duels.later = Some(super::COMBOS),
+        COMBO => duels.save_span(app),
+        COMBOS => combos::open(app, duels),
         _ => return false,
     }
     true

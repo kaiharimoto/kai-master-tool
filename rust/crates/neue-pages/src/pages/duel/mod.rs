@@ -27,6 +27,7 @@ mod around;
 mod bar;
 mod charts;
 mod chrome;
+mod combos;
 pub mod dice;
 pub mod duels;
 pub mod effects;
@@ -66,7 +67,6 @@ use scene::Scene;
 use table::{Layers, View};
 
 /// What is asked for and is not in this version yet, as the note says it.
-const COMBOS: &str = "Combos";
 const SPEAKING: &str = "Speaking a command";
 
 /// The table's own box, in which every press on it is the arbiter's.
@@ -619,7 +619,7 @@ impl Duel {
                     return online::chose(app, duels, name)
                         || picks::chose(app, duels, name)
                         || rails::chose(app, duels, name)
-                        || log::chose(duels, name)
+                        || log::chose(app, duels, name)
                         || shortcut_window::chose(app, duels, name);
                 }
             }

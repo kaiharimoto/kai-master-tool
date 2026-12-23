@@ -40,6 +40,7 @@ use neue_core::layout::duel_layout::DuelLayout;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 
+use super::combos::PlayOut;
 use super::dice::{ChanceCarry, DiceCarry};
 use super::effects::Effects;
 use super::net::{Net, Role};
@@ -206,6 +207,8 @@ pub struct Duels {
     pub log_pick: Vec<i32>,
     /// The next move goes into the log after this entry, not at its end.
     pub insert_after: Option<i32>,
+    /// A combo being played out on the table (`playing`).
+    pub playing: Option<PlayOut>,
     /// The link, from 0, whose menu is open in the chain's well.
     pub chain_menu: Option<usize>,
     /// The item the arrows have in it.
@@ -325,6 +328,7 @@ impl Duels {
             picked: None,
             log_pick: Vec::new(),
             insert_after: None,
+            playing: None,
             chain_menu: None,
             chain_cursor: 0,
             chain_menu_by_hold: false,
@@ -498,9 +502,10 @@ impl Duels {
         if self.replay.is_some() {
             return self.insert(app, actions, seat);
         }
-        // Insert here takes the person's next move only.
+        // Insert here takes the person's next move only, never a step of a combo.
         if let Some(at) = self.insert_after
             && !self.networked()
+            && self.playing.is_none()
             && actions.iter().any(|a| !a.social())
         {
             self.insert_after = None;
@@ -891,12 +896,18 @@ impl Duels {
         went |= pings < self.pinged;
         self.pinged = pings;
         went |= self.pass_by_itself(app);
+        went |= self.play_on(app);
         went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review()
     }
 
     /// When something that stands only for a moment goes next, on the wall's clock.
     pub fn next_moment(&self, app: &App) -> Option<i64> {
-        let next = [self.offer_shuffle.map(|(_, until)| until), self.placed.map(|p| p.until), self.replay_due()];
+        let next = [
+            self.offer_shuffle.map(|(_, until)| until),
+            self.placed.map(|p| p.until),
+            self.replay_due(),
+            self.step_due(),
+        ];
         next.into_iter()
             .flatten()
             .chain(self.passes_at(app))

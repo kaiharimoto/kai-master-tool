@@ -89,7 +89,7 @@ impl Library {
 }
 
 /// Something done to the duel by the dialog, and what it has to say said over the dialog.
-fn told<R>(app: &mut App, does: impl FnOnce(&mut Duels, &mut App) -> R) -> R {
+pub(super) fn told<R>(app: &mut App, does: impl FnOnce(&mut Duels, &mut App) -> R) -> R {
     app.with(|duels: &mut Duels, app| {
         let answer = does(duels, app);
         for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
