@@ -51,7 +51,7 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | R6.5a Crews, first what R6.4a and R6.4b left for each other (the brain's measure, the lab's half that reads the book) | `core/ai/crew`, `lab`, `brain` | R6.4a |
 | ☐ | R6.5b Heavy Swarm and what the phone remote decides | `core/ai/swarm`, `remote` | R6.5a |
 | ☑ | R6.6a The goldfish, the library of effects, and following a line on the engine | `core/duel/effects`, `mapper/LineFollow` | R6.4a |
-| ☐ | R6.6b Ai at the table, matches and series, and the coach, with what a report counts from them (`ReportMeasures.of`) | `core/duel/ai`, `match`, `coach` | R6.6a, R7.3a |
+| ☑ | R6.6b Ai at the table, matches and series, and the coach, with what a report counts from them (`ReportMeasures.of`) | `core/duel/ai`, `match`, `coach` | R6.6a, R7.3a |
 | ☐ | R6.7a The rest of the harness's logic: Test scores' sets, the Library, the MCP server's core, the command-line apps' words, spend, pictures and web addresses | `core/ai/eval`, `library`, `mcp`, `cli`, `usage`, `vision`, `video`, `web`, `meta`, `advisor` | R6.5a |
 | ☐ | R6.8a The operator's logic: its door, lock, inbox, records, digest and the unattended scripts | `core/operator`, `core/perf`, `core/update`, `core/files`, `core/async` | R6.5a |
 | ☐ | R6.7 The running harness: providers over HTTP, the command-line apps, the MCP server, every tool answered | `neue/ai` | R6.2, R6.4, R6.5, R6.6, R6.7a, and the pages' logic below |

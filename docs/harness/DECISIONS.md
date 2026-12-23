@@ -533,3 +533,8 @@ decisions are at the top of each section, each with its date (UTC).
   restart ended it twice tonight. Before a push this machine still runs Kotlin's fixtures, every parity case with its
   controls, every test and the lints, and the wrong ports of files the merge had to resolve. One that survives on CI is
   fixed in the next commit, and `main` waits for a green run as before.
+- **Rust (macos-arm64) on `0989c644` never got a runner** (2026-12-23). GitHub gave up after 19 minutes ("not acquired by
+  Runner of type hosted even after multiple attempts") and none of its steps had run. The next push runs it again.
+- **What a seat may not see is held as a law, not only case by case** (2026-12-23, R6.6b). Every duel the lanes keep is
+  dealt again with the unseen cards changed about, and the seat must be told the same words. Kotlin leaks in three places.
+  They stay in both until the rewrite is done, are named in the test, and are on the bug list.
