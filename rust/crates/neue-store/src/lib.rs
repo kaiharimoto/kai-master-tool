@@ -23,6 +23,7 @@ pub mod diagnostics;
 pub mod pool;
 pub mod prefs;
 pub mod schema;
+pub mod secrets;
 
 /// The database's name inside the preview's data folder.
 pub const FILE: &str = "neue-rs-store.db";

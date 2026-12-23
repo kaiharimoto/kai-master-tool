@@ -1282,6 +1282,7 @@ dependencies = [
 name = "neue-profile"
 version = "0.0.0"
 dependencies = [
+ "rustix 1.1.6",
  "tempfile",
 ]
 
