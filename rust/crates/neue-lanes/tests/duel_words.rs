@@ -67,6 +67,7 @@ const OWN: [&str; 37] = [
     "{} itself at the table is not in this version yet. Search plays the seat without it.",
     "Combos are not in this version yet.",
     "Its source has changed since it was compiled, which this version does not do yet.",
+    "a guest's hello",
     "it ended without a word",
     "no thread could be started: {}",
     "The playbook could not be written: {}",

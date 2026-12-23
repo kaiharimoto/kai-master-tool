@@ -731,6 +731,10 @@ impl Duels {
     /// The link's end, which the other side made or the network did.
     fn link_ended(&mut self) {
         self.net.link = None;
+        // Whoever never gave the code was not at the table, and did not leave it.
+        if self.net.role == Some(Role::Host) && !std::mem::take(&mut self.net.greeted) {
+            return;
+        }
         self.net.status = Some(match self.net.role {
             Some(Role::Host) => format!("{} left. They can join again with the same code.", self.net.them()),
             _ => "The table closed. Join again with the same code to sit back down.".into(),

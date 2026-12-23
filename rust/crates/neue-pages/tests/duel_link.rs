@@ -229,6 +229,10 @@ fn a_guest_is_dealt_a_duel_of_its_own_and_sent_all_of_it() {
     CHANCE.set(77);
     arrives(&mut t);
     assert!(t.duel().shown().is_none() && said().is_empty(), "nothing before the code");
+    // One who goes without it was never here.
+    ends(&mut t);
+    assert_eq!(t.duel().net.status.as_deref(), Some("Waiting for someone to join"));
+    arrives(&mut t);
     let hello = hello(&t);
     say(&mut t, &Wire::Hello(hello.clone()));
     let all = said();
