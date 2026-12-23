@@ -445,9 +445,15 @@ fn scrolled(kit: &Kit, inside: Node, size: (i32, i32), by: i32, name: &str) -> N
         .named(name)
 }
 
-/// `GuideSync` while nothing is synced, which nothing is here yet.
-fn sync_status(kit: &Kit) -> Node {
-    kit.words(tools::SYNC, false, true)
+/// `GuideSync` while nothing is synced, which nothing is here yet: its words as wide as there is room, but where that is
+/// too little for Sync now beside them.
+pub(super) fn sync_status(kit: &Kit) -> Node {
+    let own = kit.clone();
+    let words = move |room: Constraints| {
+        let words = own.words(tools::SYNC, false, true);
+        if room.max_width < own.px(264.0) { words } else { words.outside(vec![Modifier::FillMaxWidth]) }
+    };
+    Node::build((Bias::START, Bias::START), words).with(Modifier::FillMaxWidth)
 }
 
 /// What a name rested on is, at the side of the window it is not on.

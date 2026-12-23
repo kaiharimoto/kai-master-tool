@@ -5,6 +5,7 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
+use super::chrome::sync_status;
 use super::exports::{self, Kind};
 use super::item::OPEN;
 use super::page::{DESIGN, EDIT, PASS, PUBLISH, REVIEWS, Reader, STYLE, SUGGEST, TAGLINE, TEACHING, UPDATE};
@@ -125,7 +126,7 @@ impl Dialog for Tools {
             }
             column.push(group(if self.compact { "Export and publish" } else { "Export" }, export));
         }
-        column.push(kit.words(SYNC, false, true));
+        column.push(sync_status(kit));
         Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, column).with(Modifier::FillMaxWidth))
     }
 
