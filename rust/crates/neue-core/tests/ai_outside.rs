@@ -116,7 +116,13 @@ fn ipv4_in_every_resolver_spelling_is_read() {
     for host in ["1.2.3.256", "example.123", "99999999999999"] {
         refused(&format!("https://{host}/"));
     }
-    allowed("https://134744072/");
+    // Public by one reading and not by another, or public in a spelling not everyone reads.
+    for host in
+        ["134744072", "010.8.8.8", "0127.0.0.1", "8.8.8.08", "8.8.8.8.", "8.8.2056", "0x8.8.8.8", "[::ffff:8.8.8.08]"]
+    {
+        refused(&format!("https://{host}/"));
+    }
+    allowed("https://8.8.8.8/");
 }
 
 #[test]

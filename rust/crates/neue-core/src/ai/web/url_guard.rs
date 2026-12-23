@@ -91,7 +91,10 @@ pub fn refusal(url: &str) -> Option<String> {
     let last = name.rsplit_once('.').map_or(name, |(_, last)| last);
     if digits(last) || last.strip_prefix("0x").is_some_and(is_hex) {
         return match ipv4(name) {
-            Some(a) => v4_refused(a).then(|| local(u)),
+            Some(a) if v4_refused(a) => Some(local(u)),
+            // Programs differ on every other spelling (is 010 eight or ten?): only the one they agree on is read.
+            Some(a) if host == plain(a) => None,
+            Some(_) => because("Write the numbers of the address's host plainly, as in 8.8.8.8"),
             None => because("That address's host is not a readable number"),
         };
     }
@@ -215,6 +218,10 @@ fn v4_refused(a: i64) -> bool {
     REFUSED_V4.iter().any(|b| within(a, *b))
 }
 
+fn plain(a: i64) -> String {
+    [24, 16, 8, 0].map(|bits| (a >> bits & 0xFF).to_string()).join(".")
+}
+
 fn joined(high: u16, low: u16) -> i64 {
     (i64::from(high) << 16) | i64::from(low)
 }
@@ -289,7 +296,7 @@ fn groups(s: &str) -> Option<Vec<u16>> {
         if i + 1 == pieces.len() && p.contains('.') {
             // A dotted IPv4 tail, strictly four decimal parts: two groups.
             let byte = |b: &str| {
-                let plain = (1..=3).contains(&b.len()) && b.bytes().all(|x| x.is_ascii_digit());
+                let plain = b.bytes().all(|x| x.is_ascii_digit()) && (b.len() == 1 || !b.starts_with('0'));
                 plain.then(|| b.parse::<u16>().ok()).flatten().filter(|n| *n <= 255)
             };
             let [one, two, three, four] = p.split('.').map(byte).collect::<Option<Vec<u16>>>()?.try_into().ok()?;

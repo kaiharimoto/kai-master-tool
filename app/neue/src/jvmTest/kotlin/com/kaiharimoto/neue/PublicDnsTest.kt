@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.web.UrlGuard
 import com.kaiharimoto.neue.ai.PublicDns
+import com.kaiharimoto.neue.ai.PublicSockets
 import io.ktor.client.request.get
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
@@ -46,6 +48,34 @@ class PublicDnsTest {
             assertTrue("own network" in failed?.message.orEmpty(), "$failed")
             door.soTimeout = 300
             assertFailsWith<SocketTimeoutException> { door.accept() }
+        }
+    }
+
+    @Test
+    fun aHostInNumbersIsNeverConnectedToHoweverItIsWritten() {
+        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { door ->
+            val hosts = listOf(
+                "127.0.0.1", "0127.0.0.1", "0127.00.00.01", "127.0.0.01", "127.0.0.1.", "127.1", "2130706433", "0x7f.0.0.1", "0177.0.0.1",
+                "[::ffff:127.0.0.1]", "[::ffff:0127.0.0.1]", "[::ffff:7f00:1]", "0.0.0.0", "00.0.0.0",
+            )
+            PublicDns.client(proxies = { emptySet() }) { proxy(Proxy.NO_PROXY) }.use { client ->
+                for (host in hosts) {
+                    val url = "https://$host:${door.localPort}/"
+                    // The client alone, as if the reading of the address had let it by; then the two together.
+                    assertTrue(runBlocking { runCatching { client.get(url) } }.isFailure, host)
+                    assertTrue(runBlocking { UrlGuard.get(client.config { followRedirects = false }, url) }.isFailure, host)
+                }
+            }
+            door.soTimeout = 300
+            assertFailsWith<SocketTimeoutException> { door.accept() }
+        }
+    }
+
+    @Test
+    fun aProxyOnThisNetworkIsOpened() {
+        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { door ->
+            PublicSockets { setOf("127.0.0.1") }.createSocket().use { it.connect(door.localSocketAddress, 1_000) }
+            assertFailsWith<IOException> { PublicSockets { emptySet() }.createSocket().use { it.connect(door.localSocketAddress, 1_000) } }
         }
     }
 }

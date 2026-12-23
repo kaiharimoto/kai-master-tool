@@ -19,12 +19,12 @@ import io.ktor.http.HttpHeaders
  * - not `localhost` or a name only a home or office network answers (`.local`, `.lan`,
  *   `.internal`, `.home.arpa`, `.localdomain`);
  * - no private, loopback, link-local, shared, multicast or reserved IPv4 address, in any of
- *   the forms a resolver accepts (`2130706433`, `0x7f.1`, `0177.0.0.1`);
+ *   the forms a resolver accepts (`2130706433`, `0x7f.1`, `0177.0.0.1`), and no address in numbers but one written plainly;
  * - an IPv6 address only where public pages are given one (`2000::/3`, less the blocks set
  *   aside inside it), and none that carries a refused IPv4 address (`::ffff:127.0.0.1`).
  *
  * What a string cannot see is where a name leads. Whatever opens the connection asks
- * [addressRefused] of each address the name was looked up to, and connects to no refused one.
+ * [addressRefused] of the very address it is about to open, however that was written, and opens no refused one.
  */
 object UrlGuard {
     /** Why [url] may not be read, in plain words, or null when it may. */
@@ -58,7 +58,9 @@ object UrlGuard {
         val last = name.substringAfterLast('.')
         if (last.isNotEmpty() && (last.all { it in '0'..'9' } || (last.startsWith("0x") && last.drop(2).all { it in HEX }))) {
             val v4 = ipv4(name) ?: return "That address's host is not a readable number: “$u”."
-            return ipv4Refusal(v4, u)
+            if (v4Refused(v4)) return local(u)
+            // Programs differ on every other spelling (is 010 eight or ten?): only the one they agree on is read.
+            return if (host == plain(v4)) null else "Write the numbers of the address's host plainly, as in 8.8.8.8: “$u”."
         }
         return null
     }
@@ -186,7 +188,7 @@ object UrlGuard {
         }
     }
 
-    private fun ipv4Refusal(a: Long, u: String): String? = if (v4Refused(a)) local(u) else null
+    private fun plain(a: Long): String = listOf(24, 16, 8, 0).joinToString(".") { (a shr it and 0xFF).toString() }
 
     private fun ipv6Refusal(host: String, u: String): String? {
         if ('%' in host) return "An IPv6 address with a zone is refused: “$u”."
@@ -227,7 +229,7 @@ object UrlGuard {
                 if (i == pieces.lastIndex && '.' in p) {
                     // A dotted IPv4 tail, strictly four decimal parts: two groups.
                     val bytes = p.split('.')
-                    if (bytes.size != 4 || bytes.any { b -> b.isEmpty() || b.length > 3 || !b.all { it in '0'..'9' } || b.toInt() > 255 }) return null
+                    if (bytes.size != 4 || bytes.any { b -> b.isEmpty() || b.length > 3 || !b.all { it in '0'..'9' } || (b.length > 1 && b[0] == '0') || b.toInt() > 255 }) return null
                     val v = bytes.map { it.toInt() }
                     out += (v[0] shl 8) or v[1]
                     out += (v[2] shl 8) or v[3]

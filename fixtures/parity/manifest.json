@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"ed7a878dcb8d1a50a4a67b91f352aec7f0bd92bd","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"d5414198eacb2621aacd89cc122c0c3d691af78d","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -301,7 +301,7 @@
 "train-words":{"file":"train-words.json","kotlin":"com.kaiharimoto.mastertool.core.duel.mapper: train: TrainConfig, TrainEvent, TrainCurves, Exported, HardwareProbe, HardwarePlan, MapperTrainPrefs and TrainWords","cases":79,"sha256":"b4708a09778f2e047cc905dab0f3d4cc94ab8060ecff0d75b5ec6656d3d33418"},
 "triangle-cursor":{"file":"triangle-cursor.json","kotlin":"com.kaiharimoto.mastertool.core.input.TriangleCursor: triangle, focusMark, focusAt, innermost, modeOf, pointerOf, caption, byPointer, stepped, captionAt; CursorBox, CursorTarget, CursorCaption","cases":146,"sha256":"9e87e1e94ac107971e1f2fee98516f22387a86162653689b5bddd6a61a87d363"},
 "two-finger":{"file":"two-finger.json","kotlin":"com.kaiharimoto.mastertool.core.input.TwoFinger.classify, MultiTap.classify, and their constants","cases":147,"sha256":"72d937e9b5fd28516b913262a36c2c4dba7d01809bc9d61c6ff87ca351d79997"},
-"web-guard":{"file":"web-guard.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web: UrlGuard, ReplyCache","cases":21,"sha256":"d553a42f4b31289c3b56e353170c11c79885c5771935b78af5f80afe6636ed75"},
+"web-guard":{"file":"web-guard.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web: UrlGuard, ReplyCache","cases":22,"sha256":"a98db48129081b6ec93f6d15c981a653bb437a6467520c49c65a98f2603bb31c"},
 "webs":{"file":"webs.json","kotlin":"com.kaiharimoto.mastertool.core.web.WebCodec: isWeb, read, write, share","cases":53,"sha256":"4e6f71b438f26fb4e42ece4c42a1eb8b029a100dbe23145f7d13e4be6d0c7fdd"},
 "world-address":{"file":"world-address.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk.WorldAddress; core.world.WorldPaths","cases":4,"sha256":"04d7acc718ba3f245394d7f08756cccf459e8a2627a532a88d946eba019e4951"},
 "world-api":{"file":"world-api.json","kotlin":"com.kaiharimoto.mastertool.core.world.WorldApi","cases":116,"sha256":"b93bd72a33af3a36bb05f4dd40474684afb7c3ec3f7536d2d2a5655e42271b33"},

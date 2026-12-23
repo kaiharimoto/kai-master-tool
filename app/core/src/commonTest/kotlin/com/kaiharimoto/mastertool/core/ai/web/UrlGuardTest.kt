@@ -84,7 +84,9 @@ class UrlGuardTest {
         refused("https://1.2.3.256/")
         refused("https://example.123/")
         refused("https://99999999999999/")
-        allowed("https://134744072/") // 8.8.8.8
+        // Public by one reading and not by another, or public in a spelling not everyone reads.
+        listOf("134744072", "010.8.8.8", "0127.0.0.1", "8.8.8.08", "8.8.8.8.", "8.8.2056", "0x8.8.8.8", "[::ffff:8.8.8.08]").forEach { refused("https://$it/") }
+        allowed("https://8.8.8.8/")
     }
 
     @Test

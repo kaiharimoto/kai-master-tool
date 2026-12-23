@@ -331,9 +331,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "web-guard",
         file: GUARD,
-        from: "(1..=3).contains(&b.len())",
-        to: "!b.is_empty()",
-        what: "a byte of four digits",
+        from: "(b.len() == 1 || !b.starts_with('0'))",
+        to: "b.len() < 4",
+        what: "a byte that begins with a nought",
+    },
+    Mutant {
+        lane: "web-guard",
+        file: GUARD,
+        from: "Some(a) if host == plain(a) => None,",
+        to: "Some(_) => None,\n            #[allow(unreachable_patterns)]",
+        what: "an address in a spelling programs read differently let through",
     },
     Mutant { lane: "web-guard", file: GUARD, from: ".filter(|n| *n <= 255)", to: "", what: "a byte past 255" },
     Mutant {

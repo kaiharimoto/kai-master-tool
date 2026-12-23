@@ -10,12 +10,14 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ProxySelector
+import java.net.Socket
+import java.net.SocketAddress
 import java.net.URI
+import javax.net.SocketFactory
 
 /**
- * Looks a page's name up and hands on only the addresses a public page can have ([UrlGuard.addressRefused]): a name can
- * lead to this computer or its network as easily as an address can be one. OkHttp connects to what this returns and to
- * nothing else, so the address judged is the address connected to.
+ * Looks a page's name up and hands on only the addresses a public page can have ([UrlGuard.addressRefused]). A host written
+ * in numbers is never looked up, so [PublicSockets] asks the same of every address as it is opened.
  *
  * Where the computer reaches the web through a proxy, the proxy looks the page's name up and this is asked for the
  * proxy's own name alone, which is usually on the network and is let by.
@@ -35,9 +37,33 @@ internal class PublicDns(
 
     companion object {
         /** The app's own client, looking names up here. */
-        fun client(dns: Dns = PublicDns(), more: OkHttpClient.Builder.() -> Unit = {}): HttpClient =
-            HttpClientFactory.create(OkHttp.create { config { dns(dns); more() } })
+        fun client(dns: Dns = PublicDns(), proxies: () -> Set<String> = ::proxyNames, more: OkHttpClient.Builder.() -> Unit = {}): HttpClient =
+            HttpClientFactory.create(OkHttp.create { config { dns(dns); socketFactory(PublicSockets(proxies)); more() } })
     }
+}
+
+/** Sockets that open no address of this computer's or its network's, but a proxy's: what is judged is what is opened. */
+internal class PublicSockets(private val proxies: () -> Set<String>) : SocketFactory() {
+    private inner class Judged : Socket() {
+        override fun connect(endpoint: SocketAddress?) = connect(endpoint, 0)
+
+        override fun connect(endpoint: SocketAddress?, timeout: Int) {
+            val to = endpoint as? InetSocketAddress
+            val address = to?.address ?: throw IOException("That address could not be looked up.")
+            if (UrlGuard.addressRefused(address.address) && setOf(to.hostString.lowercase(), address.hostAddress).none { it in proxies() }) {
+                throw IOException("${to.hostString} is on this computer or its own network, which Ai may not read.")
+            }
+            super.connect(endpoint, timeout)
+        }
+    }
+
+    override fun createSocket(): Socket = Judged()
+    override fun createSocket(host: String, port: Int): Socket = Judged().apply { connect(InetSocketAddress(host, port)) }
+    override fun createSocket(host: InetAddress, port: Int): Socket = Judged().apply { connect(InetSocketAddress(host, port)) }
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+        Judged().apply { bind(InetSocketAddress(localHost, localPort)); connect(InetSocketAddress(host, port)) }
+    override fun createSocket(host: InetAddress, port: Int, localHost: InetAddress, localPort: Int): Socket =
+        Judged().apply { bind(InetSocketAddress(localHost, localPort)); connect(InetSocketAddress(host, port)) }
 }
 
 /** The names of the proxies this computer sends a page through. */
