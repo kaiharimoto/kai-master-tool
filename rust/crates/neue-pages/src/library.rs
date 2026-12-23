@@ -276,6 +276,18 @@ pub fn keep_before_another(app: &mut App) {
     }
 }
 
+/// A new deck begun on the builder, the one before it kept, and said where.
+pub fn begin_another(app: &mut App) {
+    keep_before_another(app);
+    let state = &mut app.builder;
+    let kept = (state.deck_id.is_some() && !state.dirty).then(|| named(&state.name).to_string());
+    state.new_deck();
+    if let Some(name) = kept {
+        state.say_undo(format!("Started a new deck. \u{201c}{name}\u{201d} is kept in Decks."));
+    }
+    app.go(crate::shell::PageId::Builder, None);
+}
+
 /// The deck called `id` duplicated (`duplicate`): a copy after its name, with its payload, its notes, its covers and its
 /// version. Its new id.
 ///

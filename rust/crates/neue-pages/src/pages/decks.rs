@@ -144,7 +144,7 @@ impl Page for Decks {
         app.with(|library: &mut Library, _| library.finding = name == FIND);
         match name {
             FIND => {}
-            NEW => new_deck(app),
+            NEW => library::begin_another(app),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
             IMPORT => app.menu = Some(menus::desk_import_menu(drawn.below(IMPORT))),
             ALL => keep_to(app, |_| None),
@@ -207,12 +207,6 @@ fn under(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<String> {
 }
 
 // ---- what is done to a deck ------------------------------------------------------------------------------------------
-
-fn new_deck(app: &mut App) {
-    library::keep_before_another(app);
-    app.builder.new_deck();
-    app.go(PageId::Builder, None);
-}
 
 fn keep_to(app: &mut App, tag: impl FnOnce(&Library) -> Option<String>) {
     app.with(|library: &mut Library, app| {
@@ -481,7 +475,7 @@ impl Sheet<'_> {
     fn list(&self, room: (i32, i32)) -> Node {
         let Some(decks) = self.library.decks() else { return Node::space() };
         if decks.is_empty() {
-            let line = "Build a deck, or import one, and it is kept here.";
+            let line = "Build a deck and save it, or import a .ydk file, and it is kept here.";
             let style = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
             // The page's bar says it too; this one is the one to press.
             let new = self.kit.action("New deck", style).pressing(Press::new(NEW));

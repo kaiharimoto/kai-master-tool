@@ -761,7 +761,7 @@ fn import_offers_a_file_and_what_was_copied() {
     // The keys are a field's while it has them.
     shelf.click("decks:find");
     shelf.hands.dispatch(Input::Key("v", true, false, false));
-    assert!(shelf.asked().is_empty());
+    assert_eq!(shelf.asked(), [Ask::PasteWords]);
 }
 
 #[test]

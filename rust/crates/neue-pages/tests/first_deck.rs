@@ -196,6 +196,7 @@ fn a_deck_just_edited_is_kept_before_another_takes_its_place() {
     window.hands.app.builder.rename("Mine");
     window.hands.app.run(DeskAction::NewDeck);
     window.settled();
+    assert!(window.mentions("Started a new deck. \u{201c}Mine\u{201d} is kept in Decks."));
     assert_eq!(kept(&window), [("Mine".to_string(), 2), ("Pasted deck".to_string(), 1)]);
     assert_eq!(window.hands.app.builder.deck.total_cards(), 0);
     // With Auto save off nothing is written that was not asked for.
