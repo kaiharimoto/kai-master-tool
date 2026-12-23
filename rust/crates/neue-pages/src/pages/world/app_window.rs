@@ -497,7 +497,9 @@ impl Screen<'_> {
                 self.glyph("+", name(Part::Raise, "More"), most, "At the most"),
             ],
         )
-        .outside(vec![kit.flush_start()])
+        .outside(
+            vec![kit.flush_start()].into_iter().chain(named.then(|| Modifier::Describes(label.to_string()))).collect(),
+        )
     }
 
     /// `CardPicker`: the pool's own search, by a card's name.
@@ -632,7 +634,8 @@ impl Screen<'_> {
         let (kit, wide) = (self.view.kit, self.px(width));
         let Some(card) = super::boards::named(self.view.app, name) else {
             let pad = self.px(4.0);
-            return kit.nu_text(name, Role::Label, kit.colors.quiet, Some(5), TextAlign::Left).outside(vec![
+            let name = kit.nu_text(name, Role::Label, kit.colors.quiet, Some(5), TextAlign::Left);
+            return Node::stack((Bias::START, Bias::START), vec![name]).outside(vec![
                 Modifier::Width(wide),
                 Modifier::Height(self.px(width / CARD_RATIO)),
                 Modifier::Padding(pad, pad, pad, pad),

@@ -2216,3 +2216,43 @@ fn the_desktop_s_link_ai_s_cell_and_the_strip_open_what_they_name() {
     assert_eq!(front(&mut w).as_deref(), Some("browser"));
     assert!(world(&mut w, |x, _| x.desk.switching.is_none()));
 }
+
+// ---- `WorldReadabilityTest`: its rules over the files the World is drawn by ----
+
+/// Every file the World's page is drawn by, a line at a time without what is said beside it.
+fn drawn_by() -> Vec<(String, usize, String)> {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/pages/world");
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(folder).expect("the page's files") {
+        let path = entry.expect("a file").path();
+        let name = path.file_name().expect("a name").to_string_lossy().to_string();
+        let text = std::fs::read_to_string(&path).expect("text");
+        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+        let lines = code.lines().enumerate();
+        out.extend(lines.map(|(i, l)| (name.clone(), i + 1, l.split("//").next().unwrap_or_default().to_string())));
+    }
+    out
+}
+
+#[test]
+fn the_files_are_there() {
+    let files: std::collections::BTreeSet<String> = drawn_by().into_iter().map(|(name, ..)| name).collect();
+    assert!(files.len() > 15, "the test is looking in the wrong place: {files:?}");
+}
+
+/// A size of letters is on the scale: the kit's roles, and the boards' own tiers of them.
+#[test]
+fn every_size_is_on_the_scale() {
+    let sized = |l: &str| l.contains("TypeRole") || l.contains("line_height") || l.contains("font_size");
+    let off: Vec<_> = drawn_by().into_iter().filter(|(name, _, l)| name != "boards.rs" && sized(l)).collect();
+    assert!(off.is_empty(), "{off:#?}");
+}
+
+/// Faint ink is a rule's and a mark's, never a word's: no call that sets words is handed it.
+#[test]
+fn faint_ink_never_colours_words() {
+    let faint = |l: &str| ["ink25", "ink12", "ink06"].iter().any(|ink| l.contains(ink));
+    let words = |l: &str| ["nu_text", "words", "label", "title(", "typed", "Words {"].iter().any(|set| l.contains(set));
+    let off: Vec<_> = drawn_by().into_iter().filter(|(_, _, l)| faint(l) && words(l)).collect();
+    assert!(off.is_empty(), "{off:#?}");
+}

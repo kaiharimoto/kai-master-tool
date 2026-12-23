@@ -1035,3 +1035,18 @@ fn edge(canvas: &Canvas, pen: &Pen, ends: (End, End), (label, weight): (&str, f6
         words.draw(canvas, x, y);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Tier;
+
+    /// `WorldReadabilityTest.theScaleKeepsItsFloors`: 13 on a desk and 14 on a phone to read, and nothing under 11.
+    #[test]
+    fn the_scale_keeps_its_floors() {
+        for tier in [Tier::Body, Tier::Label, Tier::Micro, Tier::Mono] {
+            let (desk, phone) = (tier.role(false).size, tier.role(true).size);
+            assert!(desk >= 11.0 && phone >= desk, "{desk} on a desk and {phone} on a phone");
+        }
+        assert!(Tier::Body.role(false).size >= 13.0 && Tier::Body.role(true).size >= 14.0);
+    }
+}

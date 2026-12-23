@@ -51,7 +51,7 @@ pub(super) const HITS: &str = "scroll:world:library:hits";
 pub(super) const PARTS: &str = "scroll:world:library:parts";
 
 /// A line of ordinary prose, 72 letters of it: how wide words are read at (`readingMeasure`).
-const SAMPLE: &str = "The deck opens a starter in most hands, but only a few of those survive o";
+const SAMPLE: &str = "The deck opens a starter in most hands, but only a few of those survive ";
 
 /// One row of a document as read (`DocRow`): a heading and how deep it is, or a block of it.
 struct Part<'a> {

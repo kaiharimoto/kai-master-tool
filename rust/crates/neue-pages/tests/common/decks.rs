@@ -214,7 +214,23 @@ impl Shot {
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
             _ if self.page == "duel" => self.resting_dice(),
-            _ if self.page == "world" => self.taskbar_clock(),
+            _ if self.page == "world" => self.taskbar_clock().into_iter().chain(self.mixed_lines()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Lines of a document, or of what was found, with a medium word in them, and a combo's line on a board: they are set as an
+    /// answer of Ai's sets them, which is not here yet (R7.8b).
+    fn mixed_lines(&self) -> Vec<[i32; 4]> {
+        let across = |top: i32, foot: i32| [0, top, self.number("width", 1920.0) as i32, foot];
+        match self.name.as_str() {
+            "app-lines" => vec![across(328, 360)],
+            "app-lines-phone" => vec![across(990, 1090)],
+            "library" | "library-dark" | "library-material" | "library-window" => vec![across(414, 480)],
+            "library-tablet" => vec![across(940, 1050)],
+            "library-phone" => vec![across(1360, 1420)],
+            "library-search" => vec![across(204, 420)],
+            "library-search-phone" => vec![across(480, 1300)],
             _ => Vec::new(),
         }
     }

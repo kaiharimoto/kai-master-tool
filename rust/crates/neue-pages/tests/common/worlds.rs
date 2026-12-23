@@ -282,6 +282,17 @@ impl Shot {
         if self.arg("page") == Some("world") {
             app.update_settings(|s| s.ai.enabled = false);
         }
+        if self.arg("world-app") == Some("library") {
+            // The studio's deck is saved, and its id is another each time: the one it had in this picture.
+            let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
+            let said = std::fs::read_to_string(file).unwrap_or_default();
+            let path = said.split_once("ai/").map_or("", |(_, rest)| rest.split('.').next().unwrap_or(""));
+            let id = path.rsplit_once('/').map_or("", |(_, id)| id);
+            app.builder.deck_id =
+                Some(if id.is_empty() { "made-up0-0000-0000-0000-000000000000" } else { id }.to_string());
+            neue_pages::library::save_builder(app).expect("the deck is saved");
+            app.builder.toast = None;
+        }
         if let Some(world) = self.arg("world") {
             seed(app, world == "fresh");
         }
@@ -467,6 +478,13 @@ impl Shot {
         if which == "library" {
             self.read(framed);
         }
+        // How long the studio took to draw it decides whether the notice of the study's pages is up still.
+        let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
+        let up = |file| super::semantics_at(file).iter().any(|r| r.1.ends_with("new pages"));
+        if self.studio(&self.name).is_some() && !up(&file) {
+            framed.app.with(|w: &mut Worlds, _| w.desk.notices = w.desk.notices.dismiss());
+        }
+        settle(framed);
     }
 
     /// The Library on what the shot asks it for.
@@ -518,12 +536,6 @@ impl Shot {
         }
         if self.arg("world-app-fail") == Some("true") {
             send("nope-not-a-widget", PRESS, Element::literal("true"));
-        }
-        // How long the studio took to draw it decides whether the notice of the study's pages is up still.
-        let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
-        let up = |file| super::semantics_at(file).iter().any(|r| r.1.ends_with("new pages"));
-        if self.studio(&self.name).is_some() && !up(&file) {
-            framed.app.with(|w: &mut Worlds, _| w.desk.notices = w.desk.notices.dismiss());
         }
         settle(framed);
     }
