@@ -3,7 +3,8 @@
 Rows C, E and F of [the event and its field](../usability/event-field.md). Built on `usability/practice`, which already writes the
 event's field by name and lists it on Siding.
 
-**Built** on `improve/one-opponent`. Not yet read by a critic, nor tried by a stranger.
+**Built** on `improve/one-opponent`. Read once by critic A and tried once by a stranger, and mended
+after both ([below](#what-its-critic-and-a-stranger-found)). A second look by each is asked for.
 
 ## Now
 
@@ -34,7 +35,8 @@ tile, a menu and a second menu: **four presses**.
 5. A tile, and the event's lines, show the three cards of a deck that has only those; the tile says `Name only` for `0 · 0 · 0`.
 
 6. **The field of the event prepared for is every deck's that is in no web**, not only the one taken there. Siding then says
-   "The field of Winter Regional" over the matchups. Before, a second deck still opened on "No matchups yet".
+   "The field of Winter Regional" over the matchups, and "The event is set to …" when it is another deck. Before, a second deck still
+   opened on "No matchups yet". Once the event's day is past, its field is only the deck's that was taken there.
 
 With no event and no web a deck keeps its opponents as it does today, and nothing on the page changes for it.
 
@@ -59,6 +61,27 @@ With no event and no web a deck keeps its opponents as it does today, and nothin
   tests of Siding's own opponents now stand on a deck in no field.
 - Thirteen mistakes were planted. Six got through at first. Four have a test now; one was caught already by Siding's own
   tests; one changed nothing, and the needless line it was in is gone.
+
+- The pictures held to Kotlin's differ by this only at the event's shares and by the first action on Siding's `by-name`. What else
+  differs there is `usability/practice`'s own work.
+
+## What its critic and a stranger found
+
+| | Found | Now |
+| --- | --- | --- |
+| Critic | A second River Clock put in the field left two plans against one deck, and only the first in the file was read | It is refused, and says why. One with nothing written gives its place |
+| Critic | An opponent named as one's own deck, a mirror, was linked to the deck being sided | A mirror is a deck of its own |
+| Critic | An unrelated deck's opponent joined the field of an event long past | Not once its day is past |
+| Critic | A game against a deck known by its cards alone could miss it | The ledger knows it by the cards chosen for it |
+| Stranger | Written on Siding first, then the event, then the name on Prep: the plan came, the three cards did not | Both come, and the plan is linked to that deck |
+| Stranger | "Siding as" offered the opponents, two of them empty, and never their own other decks | Their own decks first, then those of the field that have cards |
+| Stranger | Prep said "name only" of one with two cards, and a press there did nothing | "2 cards…", and it opens where they are chosen |
+| Stranger | Siding the other deck, they feared the event had been switched | "The event is set to …" |
+
+Met on the way: a deck of the field given another name would have lost the plans that knew it by the old one. They are linked first.
+
+**Left as they are:** Siding's list shows no shares, where the stranger would have changed one; Prep's line suggests nothing as a name is
+typed; the New opponent dialog grows by a row at the first card. The first two are worth a design of their own.
 
 ## The second look at a deck with no cards
 
