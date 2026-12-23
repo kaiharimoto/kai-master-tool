@@ -237,6 +237,10 @@ class OpenAiStream(
 
     private val calls = LinkedHashMap<Int, Call>()
     private var finish: String? = null
+
+    /** Whether the server said the answer is over: `[DONE]`, after which nothing comes, though the connection may stay open. */
+    var done = false
+        private set
     private var usage: Usage? = null
 
     /** The model the server says answered, from any chunk's `model` (2026-12); empty when none says. */
@@ -260,7 +264,7 @@ class OpenAiStream(
         }
         if (!line.startsWith("data:")) return emptyList()
         val data = line.removePrefix("data:").trim()
-        if (data == "[DONE]") { pending.clear(); return emptyList() }
+        if (data == "[DONE]") { done = true; pending.clear(); return emptyList() }
         // A whole JSON on its own line wins over a stray line held before it, which a
         // server that never sends blank lines would otherwise leave in the way forever.
         if (pending.isNotEmpty()) chunk(data)?.let { pending.clear(); return it }
@@ -340,8 +344,12 @@ class OpenAiStream(
     fun finish(at: Long = 0): BackendEvent {
         error?.let { return BackendEvent.Failed(it) }
         think.flush().first.takeIf { it.isNotEmpty() }?.let { text.append(it) }
+        // Neither a `[DONE]` nor a reason to have finished: the connection closed half way through the answer.
+        val broke = !done && finish.isNullOrBlank()
+        val last = calls.values.lastOrNull()
         val uses = calls.values.filter { it.name.isNotBlank() }.map { c ->
-            val input = parseArgs(c.args.toString())
+            // A call the cut may have reached before its arguments is not one without any.
+            val input = parseArgs(c.args.toString(), cut = c === last && (broke || finish == "length"))
             Part.ToolUse(c.id ?: newId(), c.name, input, extra = c.extra, extraFrom = if (c.extra != null) dialect else "")
         }
         val parts = buildList {
@@ -350,7 +358,7 @@ class OpenAiStream(
         }
         val stop = when {
             uses.isNotEmpty() -> StopReason.TOOL_USE
-            finish == "length" -> StopReason.MAX_TOKENS
+            broke || finish == "length" -> StopReason.MAX_TOKENS
             finish == "content_filter" -> StopReason.REFUSAL
             else -> StopReason.END
         }
@@ -364,8 +372,8 @@ class OpenAiStream(
         return BackendEvent.Finished(stop, turn, usage, served = served)
     }
 
-    private fun parseArgs(raw: String): JsonObject {
-        if (raw.isBlank()) return JsonObject(emptyMap())
+    private fun parseArgs(raw: String, cut: Boolean): JsonObject {
+        if (raw.isBlank() && !cut) return JsonObject(emptyMap())
         return runCatching { OpenAiWire.json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
             // A model that answered with its arguments cut short: the app says so rather than guess.
             ?: JsonObject(mapOf(BROKEN_ARGS to JsonPrimitive(raw.take(2000))))
@@ -406,7 +414,7 @@ class OpenAiChatBackend(
                 }
                 val channel = response.bodyAsChannel()
                 val stream = OpenAiStream(dialect = endpoint.dialect)
-                while (true) {
+                while (!stream.done) {
                     val line = channel.readUTF8Line() ?: break
                     stream.line(line).forEach { emit(it) }
                 }

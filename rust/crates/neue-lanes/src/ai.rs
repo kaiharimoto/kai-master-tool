@@ -945,7 +945,7 @@ pub fn ai_wire(input: &Value) -> Value {
                     Err(_) => json!({ "throws": true }),
                 })
                 .collect();
-            json!({ "lines": lines, "finish": backend_json(&stream.finish(whole(input, "at"))) })
+            json!({ "lines": lines, "finish": backend_json(&stream.finish(whole(input, "at"))), "done": stream.done() })
         }
         "think" => {
             let mut t = ThinkSplitter::default();

@@ -2475,7 +2475,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/trace/run_trace.rs", "served", "feed and Traced::turn_event keep the model said to answer through it"),
     ("ai/trace/run_trace.rs", "retry", "feed counts every retry through it"),
     ("ai/trace/run_trace.rs", "tool_started", "feed opens every call through it"),
-    ("ai/trace/run_trace.rs", "done", "feed takes the loop's own total through it"),
     ("ai/wire/open_ai_chat.rs", "messages", "body writes the conversation through it, which ai-wire's bodies ask"),
     (
         "ai/evidence/evidence.rs",
