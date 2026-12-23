@@ -123,7 +123,7 @@ These need odd input, or are only words.
 | B93 | "Go on" given to a crew's budget after the crew is over is still written in its log. | `ai/crew/CrewEngine.kt:620` | Open in both |
 | B96 | A card put face-down in a Monster Zone counts as a Summon only when it is a monster, so the turn's count tells the other player whether it is one. | `duel/DuelTally.kt:61-62` | Open in both |
 | B97 | The app's own search is handed the number of a card on the chain even while that card is still face-down to it. | `duel/search/Seen.kt:110` | Open in both |
-| B98 | A guide that says a card has thousands of millions of copies runs the app out of memory when its book is laid out without the deck beside it: the facts deal every copy. No build writes such a number. | `ai/report/GuideFacts.kt:101`; `ai/report/book/BookFlow.kt:1711` | Open in Kotlin. Rust deals them only where the guide asks for a figure |
+| B98 | A guide that says a card has thousands of millions of copies runs the app out of memory when its book is laid out without the deck beside it: the facts deal every copy. No build writes such a number. | `ai/report/book/GuideFacts.kt:101`; `ai/report/book/BookFlow.kt:1711` | Open in Kotlin. Rust deals them only where the guide asks for a figure |
 
 ## In tests, CI and tools
 
