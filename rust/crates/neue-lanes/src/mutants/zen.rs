@@ -212,13 +212,7 @@ pub const MUTANTS: &[Mutant] = &[
         to: "group(home.group, seconds)",
         what: "a block with no flutter",
     },
-    Mutant {
-        lane: "zen",
-        file: ZEN,
-        from: "h ^= h >> 12;",
-        to: "",
-        what: "neighbours that move in step",
-    },
+    Mutant { lane: "zen", file: ZEN, from: "h ^= h >> 12;", to: "", what: "neighbours that move in step" },
     Mutant {
         lane: "zen",
         file: ZEN,

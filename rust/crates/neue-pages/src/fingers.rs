@@ -367,8 +367,11 @@ impl Fingers {
                 if blank.scrolling {
                     let dy = blank.last.1 - at.1;
                     blank.last = at;
-                    let deck = blank.section.is_some();
-                    return if deck { scroll_deck(state, view, dy) } else { scroll(state, view, dy) };
+                    return if blank.section.is_some() {
+                        scroll_deck(state, view, dy)
+                    } else {
+                        scroll(state, view, dy)
+                    };
                 }
             }
             return Outcome::default();

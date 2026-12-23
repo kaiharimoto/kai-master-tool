@@ -9,8 +9,12 @@
   Kotlin's studio, `fixtures/ui/ways/`, are matched whole (`ways_shots.rs`), and seven exceptions in other pages' are gone.
 - **The studio draws here**: `tools/rewrite/studio-setup.sh`, `ANDROID_HOME=/root/android-sdk`, one shot with the network to
   fetch its packages, then `tools/rust/page_shots.py ways --out <folder>`. New flags: `--scene-foil`, `--phone-cards`.
-- **In hand.** Piece 3, the foil: `NameInk` and its lane first.
-- **Next.** Pieces 4 to 6 of `docs/harness/briefs/r711.md`, one commit each. Then R7.2a's leftovers (the newest set's name on
+- **Piece 3, the foil, is in.** `light.rs` (each card's light, the phone's tilt, faces kept while theirs stands still), `foil.rs`
+  (Holo, the names stamped in it, the classic band), `showcase.rs` (a card full screen; `showcase::open` is for R7.13's viewer),
+  Settings' *Card names* and *Classic*. Fifteen pictures, `fixtures/ui/foil/`, on `tools/rust/foil_scene.py`'s cards. R7.13's
+  lean goes in as `Modifier::Layer` round a face and `Lights::leans` for its light, as `showcase.rs` does it.
+- **In hand.** Piece 4, zen: the arithmetic and its lanes are in (`motion/zen.rs`); the pictures are `fixtures/ui/zen/`.
+- **Next.** Pieces 5 and 6 of `docs/harness/briefs/r711.md`, one commit each. Then R7.2a's leftovers (the newest set's name on
   the deck's picture; choosing and sharing a picture on Android).
 - **Checks.** `neue-pages`' tests, run as this is pushed; clippy and the rest wait for the end of the slice.
 - **Not mine, and nobody's yet**: editing a group on its row (rename, colour, move, delete, *Edit cards*) and the questions

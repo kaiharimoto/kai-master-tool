@@ -238,7 +238,8 @@ impl Shot {
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let size = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
         let density = self.number("density", 1.0);
-        let mut app = super::scene();
+        let mut app =
+            self.arg("scene").map_or_else(super::scene, |scene| super::scene_in(std::path::Path::new(&repo(scene))));
         app.builder.form = Form::of(size.0 as f32 / density, size.1 as f32 / density, self.says("touch", "true"));
         app.version = "studio".to_string();
         app.library = Some(neue_store::open(&root).expect("the database"));
@@ -261,8 +262,11 @@ impl Shot {
             if let Some(size) = self.arg("phone-cards") {
                 (s.phone_overview, s.phone_card_size) = (false, size.to_uppercase());
             }
-            if self.says("scene-foil", "true") {
-                s.foil = "holo".to_string();
+            if let Some(foil) = self.arg("scene-foil") {
+                s.foil = if foil == "true" { "holo" } else { foil }.to_string();
+            }
+            if let Some(names) = self.arg("foil-names") {
+                s.foil_names = names.to_string();
             }
             s.scale = self.number("scale", 1.0);
             if self.says("contrast", "high") {
@@ -359,7 +363,26 @@ impl Shot {
     fn played(&self, framed: &mut Framed) -> Option<(f32, f32)> {
         let (width, height) = (framed.size.0 as f32, framed.size.1 as f32);
         let mut last = None;
-        for step in self.arg("mouse")?.split(';') {
+        if let Some(at) = self.arg("showcase") {
+            let id = framed.app.builder.deck.main[at.parse::<usize>().expect("a place")];
+            let card = framed.app.builder.cards.by_id(id).expect("a card").clone();
+            neue_pages::showcase::open(&mut framed.app, &card);
+            lit(framed);
+        }
+        if let Some((x, y)) = self.arg("hover").and_then(|at| at.split_once(',')) {
+            let at = |part: &str| part.parse::<f32>().expect("a part");
+            let (x, y) = (at(x) * width, at(y) * height);
+            // It arrives, and then moves.
+            for x in [x, x + 1.0] {
+                framed.dispatch(Input::Moved(x, y));
+                drop(framed.drawn());
+                framed.app.faces.lights().settle();
+            }
+            settle(framed);
+            lit(framed);
+            last = Some((x + 1.0, y));
+        }
+        for step in self.arg("mouse").into_iter().flat_map(|steps| steps.split(';')) {
             let (button, at) = step.split_once('@').expect("left@x,y or right@x,y");
             let button = if button == "right" { Button::Secondary } else { Button::Primary };
             let (x, y) = at.split_once(',').expect("a place");
@@ -369,6 +392,7 @@ impl Shot {
             framed.dispatch(Input::Pressed(x, y, button, false));
             framed.dispatch(Input::Released(x, y, button));
             settle(framed);
+            lit(framed);
             last = Some((x, y));
         }
         last
@@ -609,6 +633,15 @@ fn practice(app: &mut App) {
 /// A file named from the repository's own folder.
 fn repo(file: &str) -> String {
     file.replace("<repo>", concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
+}
+
+/// What is on its way there: painted, so that the pointer finds the cards, and ticked until the light and all else stand still.
+pub fn lit(framed: &mut Framed) {
+    drop(framed.drawn());
+    framed.app.faces.lights().settle();
+    for time in [1_000, 1_100, 1_300] {
+        framed.dispatch_at(Input::Tick, time);
+    }
 }
 
 /// The window laid out until nothing of it asks to be laid out again, as its first frames settle it.

@@ -5,8 +5,7 @@
 //! What it shows is gathered off the builder at once ([`Model::of`]), laid out by arithmetic in dp before anything is drawn
 //! ([`plan`]), so the picture is exactly as tall as what it holds, and drawn off any window ([`draw`]).
 //!
-//! The newest set's name under the counts, and the card names stamped in the foil, are not here: the first is asked of
-//! `YGOPRODeck`, and nothing of the second (`NameInk`) is ported yet.
+//! The newest set's name under the counts is not here: it is asked of `YGOPRODeck`.
 
 use std::rc::Rc;
 
@@ -34,7 +33,7 @@ use skia_safe::{
 use crate::builder::{Arrangement, CARD_RATIO};
 use crate::decode;
 use crate::faces::{self, Faces};
-use crate::foil;
+use crate::foil::{self, Mask, Shine};
 use crate::groups::Keying;
 use crate::library;
 use crate::markers::{self, Outlines};
@@ -76,8 +75,8 @@ pub struct Model {
     pub sections: Vec<Section>,
     /// Dark's ink and paper, else Light's.
     pub dark: bool,
-    /// The foil on the cards.
-    pub foil: bool,
+    /// The foil on the cards, and their names stamped in it.
+    pub shine: Shine,
     /// The groups' palette.
     pub palette: String,
     /// The picture's shape.
@@ -108,7 +107,7 @@ impl Model {
             date: library::day(now.saturating_add((app.zone)(now))),
             sections: sections.collect(),
             dark: settings.theme == NeueTheme::Ink,
-            foil: settings.foil != "off",
+            shine: Shine::of(&settings.foil, &settings.foil_names),
             palette: settings.group_palette.clone(),
             style: if settings.shot_style == "list" { Style::List } else { Style::Picture },
         }
@@ -647,7 +646,10 @@ fn face(kit: &Kit, model: &Model, faces: &Faces, card: &Card, at: At) -> Node {
     let mut on = Vec::new();
     match faces.best(card.id.0) {
         Some(image) => {
-            let (foiled, frame) = (model.foil, ArtFrame::of(&card.frame_type));
+            let (shine, frame) = (model.shine, ArtFrame::of(&card.frame_type));
+            let read = || Mask::read(&image, &card.frame_type);
+            let lights = faces.lights();
+            let name = shine.stamps().then(|| lights.mask(card.id.0, image.width(), read)).flatten();
             on.push(painted(Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
                 let size = (bounds.width, bounds.height);
                 let (x, y, w, h) = decode::fitted((image.width(), image.height()), size);
@@ -657,12 +659,12 @@ fn face(kit: &Kit, model: &Model, faces: &Faces, card: &Card, at: At) -> Node {
                     image.bounds().into(),
                     Rect { x: bounds.x + x, y: bounds.y + y, width: w, height: h },
                 );
-                if foiled {
-                    canvas.save();
-                    canvas.translate((bounds.x as f32, bounds.y as f32));
-                    foil::holo(canvas, (size.0 as f32, size.1 as f32), (0.0, 0.0), frame.as_ref());
-                    canvas.restore();
-                }
+                // The foil at rest: the light straight on, as a card lies on a table.
+                canvas.save();
+                canvas.translate((bounds.x as f32, bounds.y as f32));
+                let size = (size.0 as f32, size.1 as f32);
+                foil::stamp(canvas, size, Some((0.0, 0.0)), frame.as_ref(), (shine, name.as_deref()));
+                canvas.restore();
             }))));
         }
         None => on.push(nameless(kit, &card.name, at.2)),

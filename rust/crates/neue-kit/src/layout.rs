@@ -208,6 +208,9 @@ pub enum Modifier {
     /// `graphicsLayer(rotationZ, scaleX = s, scaleY = s, transformOrigin)`: what is inside drawn turned, and read where it is
     /// drawn, laid out as it was: a card lying across, a card shrinking to where it is held.
     Turned(Turned),
+    /// A `graphicsLayer` whose place is read as it is painted: what is inside is drawn through what it answers for the box,
+    /// and read there; laid out as if it were not there. For what moves by itself, a card and nothing else.
+    Layer(Layer),
     /// `verticalScroll(…)` at its top: what is inside laid out as tall as it asks, with no most height, the box no
     /// taller than what comes in allows, and clipped as [`Modifier::ScrollClip`] clips, this many pixels out either side.
     VerticalScroll(i32),
@@ -226,6 +229,23 @@ pub enum Modifier {
     /// `cursorPointer(…).muClickable(…)`: something to press, or in the way of a press. What shows no words of its own is
     /// read as its name.
     Press(Press),
+}
+
+/// Where a layer stands on the page as it is painted, given the box it is round ([`Modifier::Layer`]); none for the box's own
+/// place. In the page's own pixels, as a painter's bounds are.
+#[derive(Clone)]
+pub struct Layer(pub Rc<dyn Fn(Rect) -> Option<skia_safe::M44>>);
+
+impl PartialEq for Layer {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for Layer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Layer")
+    }
 }
 
 /// How a layer turns what is inside it.
@@ -538,6 +558,8 @@ pub struct Placed {
     pub scale: Option<f32>,
     /// How what is inside is turned.
     pub turned: Option<Turned>,
+    /// The layer it is painted through.
+    pub layer: Option<Layer>,
     /// How far a scrolling box is scrolled, and how far it may be, in pixels.
     pub scrolled: Option<(i32, i32)>,
     /// What a press on it is.
@@ -571,6 +593,28 @@ impl Drawn {
     fn turned(self, by: Turned, r: Rect) -> Drawn {
         let turn = by.degrees.to_radians();
         self.after(by.scale * turn.cos(), by.scale * turn.sin(), by.stays(r))
+    }
+
+    /// Inside a layer that draws `r` through `at`: what holds the four corners of it there, and all that is on it in its place
+    /// in that box, which is near enough to say where a card that leans stands.
+    fn within(self, at: &skia_safe::M44, r: Rect) -> Drawn {
+        let mut held = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        for (x, y) in [(r.x, r.y), (r.x + r.width, r.y), (r.x, r.y + r.height), (r.x + r.width, r.y + r.height)] {
+            let to = at.map(x as f32, y as f32, 0.0, 1.0);
+            let (x, y) = (to.x / to.w, to.y / to.w);
+            held = [held[0].min(x), held[1].min(y), held[2].max(x), held[3].max(y)];
+        }
+        let across = (held[2] - held[0]) / r.width.max(1) as f32;
+        let down = (held[3] - held[1]) / r.height.max(1) as f32;
+        let (left, top) = (held[0] - r.x as f32 * across, held[1] - r.y as f32 * down);
+        Drawn {
+            a: self.a * across,
+            e: self.e * down,
+            b: self.a * left + self.e * top + self.b,
+            f: self.f * across,
+            c: self.c * down,
+            d: self.f * left + self.c * top + self.d,
+        }
     }
 
     /// Inside a layer that takes a point `x`, `y` from `about` to `x · cos - y · sin`, `x · sin + y · cos` from it.
@@ -617,6 +661,9 @@ fn covering(r: [f32; 4]) -> Rect {
     Rect { x: left, y: top, width: r[2].ceil() as i32 - left, height: r[3].ceil() as i32 - top }
 }
 
+/// A box that scrolls round something: what it is called, where it stands, and where what is in it does.
+pub type Standing = (String, [f32; 4], [f32; 4]);
+
 impl Placed {
     fn leaf(width: i32, height: i32) -> Self {
         Placed {
@@ -634,6 +681,7 @@ impl Placed {
             reads: Vec::new(),
             scale: None,
             turned: None,
+            layer: None,
             scrolled: None,
             press: None,
             children: Vec::new(),
@@ -646,6 +694,8 @@ impl Placed {
 
     /// `drawn` inside the layers of this box.
     fn layered(&self, drawn: Drawn) -> Drawn {
+        let at = self.layer.as_ref().and_then(|Layer(place)| place(self.bounds));
+        let drawn = at.map_or(drawn, |at| drawn.within(&at, self.bounds));
         let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
         self.turned.map_or(drawn, |by| drawn.turned(by, self.bounds))
     }
@@ -796,7 +846,7 @@ impl Placed {
     /// Where the thing to press called `name` stands in every scrolling box round it whose name begins with `prefix`, from the
     /// outermost: that box's name, how it is drawn, and how the thing is, cut by neither (left, top, right and bottom). None
     /// where there is no such thing.
-    pub fn standing(&self, prefix: &str, name: &str) -> Option<Vec<(String, [f32; 4], [f32; 4])>> {
+    pub fn standing(&self, prefix: &str, name: &str) -> Option<Vec<Standing>> {
         let mut round = Vec::new();
         self.standing_within(prefix, name, Drawn::AS_LAID, &mut round)
             .map(|own| round.into_iter().map(|(list, r)| (list, r, own)).collect())
@@ -880,6 +930,13 @@ impl Placed {
             canvas.translate((-cx, -cy));
             saved
         });
+        let leaned = self.layer.as_ref().map(|Layer(place)| {
+            let saved = canvas.save();
+            if let Some(at) = place(self.bounds) {
+                canvas.concat_44(&at);
+            }
+            saved
+        });
         let turned = self.turned.map(|by| {
             let saved = canvas.save();
             let (cx, cy) = by.stays(self.bounds);
@@ -924,7 +981,7 @@ impl Placed {
         if let Some(saved) = layer {
             canvas.restore_to_count(saved);
         }
-        if let Some(saved) = turned {
+        if let Some(saved) = leaned.or(turned) {
             canvas.restore_to_count(saved);
         }
         if let Some(saved) = scaled {
@@ -1010,6 +1067,7 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         }
         Modifier::Scale(s) => wrapped(node, rest, constraints, |p| p.scale = Some(*s)),
         Modifier::Turned(by) => wrapped(node, rest, constraints, |p| p.turned = Some(*by)),
+        Modifier::Layer(layer) => wrapped(node, rest, constraints, |p| p.layer = Some(layer.clone())),
         Modifier::Press(press) => wrapped(node, rest, constraints, |p| {
             if !press.shows_words
                 && let Some(label) = &press.label

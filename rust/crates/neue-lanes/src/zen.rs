@@ -214,7 +214,12 @@ pub fn zen(input: &Value) -> Value {
             let before = line([zen::DRIFT, zen::SPIN, zen::LEAN, zen::SCALE_LEAN]);
             let turns = [zen::SCALE_PERIOD, zen::SCALE_STEP].map(kotlin::double_to_string).join(",");
             let after = line([zen::BOX_SLOP, zen::RADIUS, zen::REST_LIFT, zen::CORNER_WIDTH, zen::CORNER_HEIGHT]);
-            json!({ "measures": format!("{before},{turns},{after}"), "none": stage_words(&ZenStage::NONE) })
+            let keys = [zen::key(0, 0), zen::key(0, 999), zen::key(2, 14)];
+            json!({
+                "measures": format!("{before},{turns},{after}"),
+                "none": stage_words(&ZenStage::NONE),
+                "keys": joined(keys, ","),
+            })
         }
         "float" => floating(input),
         "shadow" => {

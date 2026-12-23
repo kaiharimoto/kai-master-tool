@@ -249,7 +249,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     let width = kit.px(CARD);
     // `aspectRatio(CARD_RATIO)`: the height that goes with the width, rounded.
     let height = kotlin_round(width as f32 / CARD_RATIO);
-    let shown = Shown { corner: state.corner(&state.marks(), card, None), ..Shown::default() };
+    let shown = Shown { corner: state.corner(&state.marks(), card, None), shines: true, ..Shown::default() };
     let face = faces::face(kit, faces, Slot::Inspector, card, width, height, shown);
     let art = state.artworks.get(&card.id.0).copied().unwrap_or_else(|| Artwork::printed(card));
     let beside = Node::column(

@@ -317,16 +317,12 @@ fn card(v: &View<'_>, f: &CardFrame, inst: &CardInst, at: Drawn, about: (f32, f3
     let selected = d.selection.contains(&f.uid) || [d.attaching, d.attacking, d.picked, d.link_target].contains(&held);
     let known = v.card(inst).filter(|_| f.look != CardLook::Back);
     let mut on: Vec<((i32, i32), Node)> = Vec::new();
-    let back = |opacity: f32| {
-        Node::space()
-            .with(Modifier::Width(w))
-            .with(Modifier::Height(h))
-            .with(Modifier::Draw(crate::card_back::back(opacity)))
-    };
+    let back = |draw| Node::space().with(Modifier::Width(w)).with(Modifier::Height(h)).with(Modifier::Draw(draw));
     match (f.look, known) {
-        (CardLook::Back, _) => on.push(((0, 0), back(1.0))),
+        (CardLook::Back, _) => on.push(((0, 0), back(faces::back(&v.app.faces, f.uid)))),
         (_, Some(card)) => {
-            let shown = Shown { selected, ..Shown::default() };
+            // A set card's own face shows through its back, and shines through nothing.
+            let shown = Shown { selected, shines: f.look != CardLook::Set, ..Shown::default() };
             let mut face = faces::face(kit, &v.app.faces, faces::Slot::Table(f.uid), card, w, h, shown);
             // A card of the table is one box, read where it is drawn: only the builder's has another round it.
             if let Some(round) =
@@ -342,7 +338,7 @@ fn card(v: &View<'_>, f: &CardFrame, inst: &CardInst, at: Drawn, about: (f32, f3
         }
     }
     if f.look == CardLook::Set {
-        on.push(((0, 0), back(SET_BACK)));
+        on.push(((0, 0), back(crate::card_back::back(SET_BACK))));
         on.push(((0, 0), marks::set_tag(kit)));
     }
     if selected && known.is_none() {

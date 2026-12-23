@@ -1061,7 +1061,7 @@ pub(crate) fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<
     let card = state.cards.by_id(carry.card)?;
     let drawn = carry.drawn(carry.pointer, kit.density);
     let (width, height) = (kotlin_round(drawn.width), kotlin_round(drawn.height));
-    let shown = Shown { corner: state.corner(&state.marks(), card, None), ..Shown::default() };
+    let shown = Shown { corner: state.corner(&state.marks(), card, None), shines: true, ..Shown::default() };
     let face = faces::face(kit, faces, Slot::Carried, card, width, height, shown);
     let at = (kotlin_round(drawn.left), kotlin_round(drawn.top));
     Some(Node::place(vec![at], vec![face]).with(Modifier::FillMaxSize))
@@ -1094,14 +1094,14 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
     // The panes the width hid, out over the deck when asked for: the deck is not fitted again, so no card jumps.
     if state.pool_out && budget.pool_layer {
         let width = px(budget.pool_layer_width());
-        let pane = pool(kit, state, faces, frame, frame.pool_card(), width, frame.height).named(POOL);
-        layers.extend(panes::layer(kit, pane, (0, width, frame.height), margin));
+        let cards = pool(kit, state, faces, frame, frame.pool_card(), width, frame.height).named(POOL);
+        layers.extend(panes::layer(kit, cards, (0, width, frame.height), margin));
     }
     if state.column_out && budget.column_layer {
         let width = px(budget.column_layer_width());
-        let pane = side_column(kit, state, faces, budget.holds, (width, frame.height));
+        let column = side_column(kit, state, faces, budget.holds, (width, frame.height));
         let left = frame.deck_left + frame.deck_width + margin - width - 2 * margin;
-        layers.extend(panes::layer(kit, pane, (left, width, frame.height), margin));
+        layers.extend(panes::layer(kit, column, (left, width, frame.height), margin));
     }
     if layers.len() == 1 {
         return layers.remove(0);
@@ -1284,7 +1284,7 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
     let shown = results.len();
     let text = "Also match the words printed on the card. Prefix name: or text: to choose one";
     let to_side = state.prefs.pool_to_side;
-    let side = if to_side {
+    let adds = if to_side {
         "Adding to the side deck. Shift adds to the main"
     } else {
         "Add to the side deck with right-click and Enter. Shift adds to the main"
@@ -1315,7 +1315,7 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
     let gap = px((grid.unit * 2) as f32);
     let switches = vec![
         panes::switch(kit, state.prefs.search_effects, "Text", panes::POOL_TEXT, text, None),
-        panes::switch(kit, to_side, sides, panes::POOL_SIDE, side, None),
+        panes::switch(kit, to_side, sides, panes::POOL_SIDE, adds, None),
     ];
     let mut line = vec![
         flow(px(apart), room, vec![all, kit.action("New list", ActionStyle::default())]),
@@ -1418,6 +1418,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
                 selected,
                 hovered: state.pointed.as_deref() == Some(name.as_str()),
                 corner: state.corner(&marks, card, None),
+                shines: true,
                 ..Shown::default()
             };
             if selected {
@@ -1794,6 +1795,7 @@ fn section_pane(
             selected,
             hovered: state.pointed.as_deref() == Some(name.as_str()),
             corner: state.corner(&marks, card, Some(section.section)),
+            shines: true,
             ..Shown::default()
         };
         let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);

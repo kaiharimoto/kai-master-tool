@@ -76,7 +76,7 @@ impl Shell {
         let at = now.and_then(|name| stops.iter().position(|press| press.name == name));
         let next = match (at, back) {
             (Some(at), false) => (at + 1) % stops.len(),
-            (Some(0), true) | (None, true) => stops.len().saturating_sub(1),
+            (Some(0) | None, true) => stops.len().saturating_sub(1),
             (Some(at), true) => at - 1,
             (None, false) => 0,
         };

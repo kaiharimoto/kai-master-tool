@@ -52,7 +52,7 @@ use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
-use neue_pages::shell::{App, Drawn, Shell};
+use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::{backups, prep, updates};
 use skia_safe::{Canvas, Image};
 
@@ -557,6 +557,9 @@ impl Host {
         if let Some(caption) = self.shell.caption(&self.app) {
             cursor::draw_caption(canvas, &laid.kit, caption, size);
         }
+        // Another card may be under a pointer that did not move.
+        self.app.faces.lights().settle();
+        self.shine();
     }
 
     /// One input to the builder's hands, against the page as it is drawn; then the page laid out again if it changed,
@@ -590,7 +593,32 @@ impl Host {
         }
         self.edited(outcome);
         self.follow();
+        self.shine();
         outcome
+    }
+
+    /// The light moved on a card's foil: the page as it is laid out is painted again.
+    fn shine(&mut self) {
+        self.redraw |= self.app.faces.lights().take_repaint();
+    }
+
+    /// Whether the light on the cards follows how the phone is held (`rememberDeviceTilt`): there is foil to light, the person
+    /// left it on, and the page on show draws a card that shines.
+    pub fn lit_by_tilt(&self) -> bool {
+        let state = &self.app.builder;
+        let bare = matches!(self.shell.on(), PageId::Settings | PageId::World);
+        self.companion.is_none()
+            && state.form.touch()
+            && state.prefs.foil_tilt
+            && state.prefs.foil
+            && (!bare || neue_pages::showcase::is_open(&self.app))
+    }
+
+    /// How the phone is tipped now, -1 to 1 each way, or none while its sensors are not listened to: the light on every card
+    /// no finger is over.
+    pub fn tipped(&mut self, tilt: Option<(f32, f32)>) {
+        self.app.faces.lights().tip(tilt);
+        self.shine();
     }
 
     /// What was asked while an input was answered that is the host's own to do; a picker and the camera are the window's

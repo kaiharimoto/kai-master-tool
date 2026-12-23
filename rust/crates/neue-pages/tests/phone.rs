@@ -42,7 +42,8 @@ fn a_thumb_drags_the_dock_and_it_goes_to_the_nearest_stop_while_the_deck_stays()
         hands.finger(0, FingerPhase::Moved, (from.0, from.1 + 80.0 * step as f32));
     }
     assert!((top(&hands) - rest - (800.0 - 21.0)).abs() < 2.0, "{} {rest}", top(&hands));
-    assert_eq!(hands.rect("card:main:0"), deck, "the deck is not fitted again under a thumb");
+    let stands = hands.rect("card:main:0").map(f32::to_bits);
+    assert_eq!(stands, deck.map(f32::to_bits), "the deck is not fitted again under a thumb");
     hands.finger(0, FingerPhase::Up, (from.0, from.1 + 800.0));
     let let_go = top(&hands);
     assert_eq!(hands.app.builder.prefs.dock, PoolStop::Peek);

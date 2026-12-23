@@ -24,6 +24,7 @@ use crate::art_crop::ArtCrop;
 use crate::builder::{BuilderState, Preferences};
 use crate::desk::{Desk, Holding};
 use crate::faces::Faces;
+use crate::foil::Shine;
 use crate::menus::Ask;
 use crate::{field, imports, offline, own_art, rules, shootout};
 
@@ -242,6 +243,17 @@ impl App {
     pub fn text_scale(&self) -> f32 {
         let form = self.builder.form;
         self.font_scale * self.settings.text_scale_on(form.touch(), form.phone())
+    }
+
+    /// How the cards that shine do: the foil and the names the settings chose, none while the builder's Foil is off.
+    pub fn shine(&self) -> Shine {
+        // On again from off is Holo (`toggleFoil`), whatever the settings still say.
+        let foil = match (self.builder.prefs.foil, self.settings.foil.as_str()) {
+            (false, _) => "off",
+            (true, "off") => "holo",
+            (true, foil) => foil,
+        };
+        Shine::of(foil, &self.settings.foil_names)
     }
 
     /// Whether the index stands beside the page: pinned, or for a finger, which cannot reach an edge for it

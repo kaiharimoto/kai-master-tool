@@ -168,6 +168,7 @@ internal object ParityZen {
         ask("the float's measures", "measures", buildJsonObject { }, buildJsonObject {
             put("measures", line(ZenFloat.DRIFT, ZenFloat.SPIN, ZenFloat.LEAN, ZenFloat.SCALE_LEAN, ZenFloat.SCALE_PERIOD, ZenFloat.SCALE_STEP, ZenPick.BOX_SLOP, ZenSnap.RADIUS, ZenShadow.REST_LIFT, ZenCorner.WIDTH, ZenCorner.HEIGHT))
             put("none", line(ZenStage.NONE.scale, ZenStage.NONE.dx, ZenStage.NONE.dy))
+            put("keys", line(ZenArrangement.key(0, 0), ZenArrangement.key(0, 999), ZenArrangement.key(2, 14)))
         })
         for (seconds in listOf(0f, 0.7f, 3.25f, 17.5f, 123.4f, 3600f)) {
             val cards = listOf(0, 1, 2, 7, 39, 59, 1_000, 2_014, -3, Int.MAX_VALUE)

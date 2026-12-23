@@ -17,7 +17,9 @@
 //! - [`fingers`]: a finger on the builder, read by `DeskTouch`'s table (`CardPointer.kt`'s `touch`, the deck's pinch).
 //! - [`companion`]: the Duel Companion, over the builder on a phone or a tablet (`neue/companion/`).
 //! - [`cursor`]: the triangle cursor and its caption, drawn over the page (`NeueCursor.kt`'s `CursorLayer`).
-//! - [`foil`]: a card's face alone, foiled and leaning with the phone (`Holo.kt`, `NeueCard`'s layer).
+//! - [`showcase`]: a card full screen, turning with the phone or the pointer (`Showcase.kt`).
+//! - [`foil`]: a card's face foiled, its name stamped, and one alone leaning with the phone (`Foil.kt`, `Holo.kt`,
+//!   `NameMasks.kt`); [`light`]: the light on it, the pointer's or the phone's.
 //! - [`ground`]: what the window stands on, a flat look's paper or Material's ground (`MaterialGround.kt`).
 //! - [`groups`]: the deck's groups as the builder reads them out: the Roles keying, counts and odds, the Main Deck's
 //!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
@@ -66,6 +68,7 @@ pub mod imports;
 pub mod inspector;
 pub mod legality;
 pub mod library;
+pub mod light;
 pub mod markers;
 pub mod menus;
 mod motion;
@@ -86,6 +89,7 @@ pub mod scene;
 pub mod shell;
 pub mod shootout;
 pub mod shot;
+pub mod showcase;
 pub mod start;
 pub mod tournaments;
 pub mod updates;

@@ -1269,6 +1269,9 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R7.11, zen.
+    ("motion/zen.rs", "snap", "ZenArrangement::drop is where it settles, which zen-cards asks"),
+    ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     // R6.7a, the rest of the harness's logic.
     ("ai/meta/field_store.rs", "day", "FieldSnapshot::archived_as names a day's file by it, which field-store asks"),
     ("ai/meta/field_store.rs", "name", "FieldSnapshot::archived_as is it, which field-store asks"),
@@ -2374,7 +2377,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "with_capacity",
         "HandCounter::probability keeps each card's states in it, sized as Kotlin's",
     ),
-    ("kotlin.rs", "round_to_long", "words::pct and mapper_report's tenths round through it"),
     ("world/hand_math.rs", "of", "starter_odds::probability counts a deck's cards through it"),
     ("world/hand_math.rs", "probability", "starter_odds::probability is it"),
     ("world/hand_math.rs", "meets", "HandCounter::probability asks every hand's counts through it"),

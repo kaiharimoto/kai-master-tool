@@ -24,7 +24,11 @@ pub struct Hands {
 impl Hands {
     /// The scene at `width` × `height` pixels and `density`, as `form`.
     pub fn new(form: Form, width: i32, height: i32, density: f32) -> Self {
-        let mut app = super::scene();
+        Self::on(super::scene(), form, (width, height), density)
+    }
+
+    /// The same with `app` in the window.
+    pub fn on(mut app: App, form: Form, (width, height): (i32, i32), density: f32) -> Self {
         app.builder.form = form;
         let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), density);
         let shell = Shell::new();

@@ -418,7 +418,7 @@ public final class NeueActivity extends GameActivity {
                         pin();
                         break;
                     case TILT:
-                        tilt.want("on".equals(first));
+                        tilt.want(!"off".equals(first), "light".equals(first));
                         break;
                     case SCREEN:
                         screen(first);

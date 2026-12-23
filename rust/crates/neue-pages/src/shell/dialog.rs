@@ -37,6 +37,8 @@ pub enum Stands {
     Right,
     /// Over the whole window, bars and all, under any that stands in its middle (`StartScreen`).
     Whole,
+    /// Over the whole window and every other, on no ground of its own (`Showcase`).
+    Over,
 }
 
 /// What the names of the parts of a dialog that are held and dragged begin with, rather than pressed.
@@ -89,6 +91,26 @@ pub trait Dialog: Any {
     /// What it holds, `room` pixels wide.
     fn body(&self, _kit: &Kit, _app: &App, _room: i32) -> Option<Node> {
         None
+    }
+
+    /// The same for one that stands over the whole window, `size` pixels.
+    fn whole(&self, kit: &Kit, app: &App, size: (i32, i32)) -> Option<Node> {
+        self.body(kit, app, size.0)
+    }
+
+    /// Whether its cards hear the pointer though a dialog is open.
+    fn shows_cards(&self) -> bool {
+        false
+    }
+
+    /// When it next wants a tick; none while nothing on it moves. `i64::MIN` is the next frame.
+    fn wakes(&self) -> Option<i64> {
+        None
+    }
+
+    /// A tick at `time`. Whether anything on it changed.
+    fn tick(&mut self, _app: &mut App, _time: i64) -> bool {
+        false
     }
 
     /// Its actions, the one to press last. Each says its name with a [`Press`].
@@ -160,11 +182,15 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
     let (over, across) = match dialog.stands() {
         Stands::Middle | Stands::Page => (middle(kit, app, dialog, &scroll(at), (width, height)), Bias::CENTER),
         Stands::Right => (right(kit, app, dialog, &scroll(at), width), Bias::END),
+        Stands::Over => {
+            let whole = dialog.whole(kit, app, (width, height)).unwrap_or_else(Node::space);
+            return whole.outside(vec![Modifier::FillMaxSize]);
+        }
         Stands::Whole => {
             // Nothing under it hears a press, and there is no veil to press.
             let ground = [Modifier::FillMaxSize, Modifier::Press(Press::hold())];
             let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
-            let whole = dialog.body(kit, app, width).unwrap_or_else(Node::space);
+            let whole = dialog.whole(kit, app, (width, height)).unwrap_or_else(Node::space);
             return whole.outside(ground.into_iter().chain([paper]).collect());
         }
     };

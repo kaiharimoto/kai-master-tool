@@ -511,13 +511,13 @@ pub fn snap_all(keys: &[i32], anchor: i32, arrangement: &ZenArrangement, homes: 
     }
     // Free: one block, the carrying card's, with every cell measured from it.
     let (lead, home) = members.iter().find(|(k, _)| *k == anchor).unwrap_or(first);
-    let led = arrangement.membership_of(*lead, home.membership);
+    let theirs = arrangement.membership_of(*lead, home.membership);
     let (ax, ay) = drawn(*lead, home, arrangement);
     let cell = |(k, h): &(i32, &ZenHome)| {
         let (kx, ky) = drawn(*k, h, arrangement);
-        let col = led.col.wrapping_add(cells(kx - ax, home.width));
-        let row = led.row.wrapping_add(cells(ky - ay, home.height));
-        (*k, ZenMembership { group: led.group, col, row })
+        let col = theirs.col.wrapping_add(cells(kx - ax, home.width));
+        let row = theirs.row.wrapping_add(cells(ky - ay, home.height));
+        (*k, ZenMembership { group: theirs.group, col, row })
     };
     SnapAll::Free(members.iter().map(cell).collect())
 }
@@ -581,11 +581,11 @@ pub fn rect_of(
     stage: &ZenStage,
     about: (f32, f32),
 ) -> Option<[f32; 4]> {
-    let h = homes.get(key)?;
-    let (x, y) = drawn(key, h, arrangement);
-    let (l, t) = stage.apply((x, y), about, 1.0);
-    let (r, b) = stage.apply((x + h.width, y + h.height), about, 1.0);
-    Some([l, t, r, b])
+    let home = homes.get(key)?;
+    let at = drawn(key, home, arrangement);
+    let first = stage.apply(at, about, 1.0);
+    let last = stage.apply((at.0 + home.width, at.1 + home.height), about, 1.0);
+    Some([first.0, first.1, last.0, last.1])
 }
 
 /// `ZenPick.at(…)`: the card drawn on top at a point, or `None` for the table.

@@ -46,6 +46,7 @@ pub use waker::Waker;
 
 use crate::builder::Form;
 use crate::desk::{Input, Outcome};
+use crate::fingers::FingerPhase;
 use crate::pages;
 use pointer::Hands;
 
@@ -185,9 +186,15 @@ impl Shell {
         self.revealed = Revealed::NONE;
     }
 
+    /// The page on show.
+    pub fn on(&self) -> PageId {
+        self.on
+    }
+
     /// The whole window, `width` × `height` pixels at the kit's density.
     pub fn draw(&self, kit: &Kit, app: &App, width: i32, height: i32) -> Node {
         // A frame: the pictures' requests made in the frames before are in Coil's memory cache now.
+        app.faces.shine(app.shine());
         app.faces.frame();
         let form = app.builder.form;
         let kit = &kit.clone().for_touch(form.touch()).with_text(app.text_scale());
@@ -266,7 +273,7 @@ impl Shell {
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
-        for (at, dialog) in standing(Stands::Middle) {
+        for (at, dialog) in standing(Stands::Middle).chain(standing(Stands::Over)) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
@@ -306,7 +313,10 @@ impl Shell {
                 Outcome::default()
             }
             Input::Tick => {
+                app.faces.lights().step(time);
                 let mut outcome = self.held_still(app, drawn, time);
+                outcome.redraw |=
+                    app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
@@ -314,6 +324,15 @@ impl Shell {
             }
         };
         self.follow(app, drawn, &mut outcome);
+        // What stands over the page is between the pointer and its cards.
+        let lit = match input {
+            Input::Finger(finger) if finger.phase == FingerPhase::Moved => Some((finger.x, finger.y)),
+            Input::Finger(_) => None,
+            _ => self.hands.pointer,
+        };
+        let lights = app.faces.lights();
+        lights.held_at(lit);
+        lights.point(lit.filter(|_| !app.covered() || app.top_dialog().is_some_and(Dialog::shows_cards)));
         outcome.redraw |= notes::tick(app, time);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
@@ -357,7 +376,19 @@ impl Shell {
         let page = self.shown();
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
+        // The light on its way across a card is a step further every frame.
+        let light = app.faces.lights().moving().then_some(i64::MIN);
+        [
+            app.notes.next(app.builder.toast.as_ref()),
+            page.wakes(app),
+            ambient,
+            menu,
+            light,
+            app.top_dialog().and_then(Dialog::wakes),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 }
 

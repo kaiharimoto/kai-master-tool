@@ -86,10 +86,11 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
     let art_h = kotlin_round(art_w as f32 * CARD_RATIO);
     let sees = v.sees(inst.uid);
     let sized = vec![Modifier::Width(art_w), Modifier::Height(art_h)];
+    let shown = Shown { shines: true, ..Shown::default() };
     let art = match v.card(inst).filter(|_| sees) {
-        Some(card) => faces::face(kit, &v.app.faces, faces::Slot::Table(-1), card, art_w, art_h, Shown::default()),
+        Some(card) => faces::face(kit, &v.app.faces, faces::Slot::Table(-1), card, art_w, art_h, shown),
         None if sees => marks::token_face(kit, &v.name(inst), inst.token, art_w as f32 / kit.density).outside(sized),
-        None => Node::space().with(Modifier::Draw(crate::card_back::back(1.0))).outside(sized),
+        None => Node::space().with(Modifier::Draw(faces::back(&v.app.faces, -1))).outside(sized),
     };
     let art = Node::place(vec![((width - art_w) / 2, 0)], vec![art])
         .outside(vec![Modifier::Width(width), Modifier::Height(art_h)]);

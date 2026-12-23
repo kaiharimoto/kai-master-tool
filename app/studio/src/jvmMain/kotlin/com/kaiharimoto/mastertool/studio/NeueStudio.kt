@@ -2919,8 +2919,10 @@ private suspend fun whoAndWhat(h: NeueHolders, deps: AppDependencies, map: Map<S
         "pool" -> h.neue.poolOut = true
         "column" -> h.neue.columnOut = true
     }
-    // --scene-foil=true: the made-up scene with the foil on its faces, which is off there unless asked for.
-    if (map["scene-foil"] == "true") h.neue.update { it.copy(foil = Foils.HOLO) }
+    // --scene-foil=true|holo|classic: the made-up scene with the foil on its faces, which is off there unless asked for;
+    // --foil-names=foil|outline|printed: how a card's name is drawn.
+    map["scene-foil"]?.let { v -> h.neue.update { it.copy(foil = if (v == "true") Foils.HOLO else v) } }
+    map["foil-names"]?.let { v -> h.neue.update { it.copy(foilNames = v) } }
     // --phone-cards=compact|standard|large: a phone's enlarged cards.
     map["phone-cards"]?.let { size -> h.neue.phoneCardSize = PhoneCardSize.valueOf(size.uppercase()) }
     // --persona=chessy: Chessy in Ai's place (her face wherever Ai's is)

@@ -52,6 +52,8 @@ use crate::{crashes, keys, platform, text};
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
 const SEED: &str = "seed";
+/// How the sensors are asked for the light on the cards alone (`Tilt.java`).
+const LIGHT: &str = "light";
 
 /// How long the loop sleeps at most with nothing owed, so a sign from Java that came without a wake is not missed.
 const IDLE: Duration = Duration::from_secs(1);
@@ -134,7 +136,7 @@ struct Shell {
     held: (String, usize),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
-    tilting: bool,
+    tilting: &'static str,
     /// The soft keyboard as Java last said it.
     keyboard: i32,
     /// The mouse button held, while one is.
@@ -231,7 +233,7 @@ pub fn run(app: &AndroidApp) {
         typing: None,
         held: (String::new(), 0),
         screen: None,
-        tilting: false,
+        tilting: "off",
         keyboard: -1,
         button: None,
         dirty: false,
@@ -747,8 +749,9 @@ impl Shell {
             self.host.open_companion();
             say(COMPANION, &format!("opened by its shortcut: {}", self.companion_said()));
         }
-        if let Some(pose) = handed::take_lean() {
-            self.host.leaned(pose);
+        if let Some(held) = handed::take_lean() {
+            self.host.leaned(held.pose);
+            self.host.tipped(held.tilt.filter(|_| self.tilting == LIGHT));
         }
         for asked in self.host.take_asked() {
             match asked {
@@ -762,13 +765,18 @@ impl Shell {
                 Ask::Decks => {}
             }
         }
-        let tilts = self.host.companion.as_ref().is_some_and(Companion::wants_tilt);
+        let tilts = if self.host.companion.as_ref().is_some_and(Companion::wants_tilt) {
+            "on"
+        } else if self.host.lit_by_tilt() {
+            LIGHT
+        } else {
+            "off"
+        };
         if tilts != self.tilting {
             self.tilting = tilts;
-            if !tilts {
-                self.host.leaned(LeanPose::REST);
-            }
-            asks::ask(&self.app, what::TILT, if tilts { "on" } else { "off" }, "");
+            self.host.leaned(LeanPose::REST);
+            self.host.tipped(None);
+            asks::ask(&self.app, what::TILT, tilts, "");
         }
         // Nothing is asked of the screen before the form is known.
         if self.target.is_some() && self.host.window().is_some() {

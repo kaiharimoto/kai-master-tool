@@ -61,7 +61,8 @@ fn a_narrow_window_brings_the_pool_out_over_the_deck_and_the_deck_stays() {
     let before = hands.rect("card:main:0");
     assert!(hands.page.targets("card:pool:").is_empty(), "the pool is away");
     choose(&mut hands, panes::SHOW_POOL);
-    assert_eq!(hands.rect("card:main:0"), before, "no card of the deck jumps");
+    let stands = hands.rect("card:main:0").map(f32::to_bits);
+    assert_eq!(stands, before.map(f32::to_bits), "no card of the deck jumps");
     let pool = roomy(&hands);
     // Its cards answer as they do beside the deck: a press picks one out, a right-click adds it.
     press(&mut hands, pool);
