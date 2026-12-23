@@ -16,6 +16,7 @@ use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::library;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, PageId};
 use neue_pages::sync::{self, Drive, Ways};
@@ -183,6 +184,9 @@ impl SyncStore for Slow {
 
 impl Ways for Test {
     fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        if folder == "falls" {
+            return Ok(Box::new(Falls));
+        }
         Ok(Box::new(Slow(FolderPlace::new(Path::new(folder)), Arc::clone(&self.held))))
     }
     fn folder_label(&self, folder: &str) -> String {
@@ -254,8 +258,10 @@ impl Device {
     }
 
     fn folder(&mut self, folder: &Path) {
+        self.app().waker.take();
         sync::folder_chosen(self.app(), folder.to_str().expect("its name"));
         self.rest();
+        assert!(self.app().waker.take(), "what a thread says wakes the window");
     }
 
     fn status(&mut self) -> String {
@@ -479,11 +485,30 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     sync::follow(desk.app());
     desk.rest();
     assert_eq!(desk.asked(), asked + 1, "{:?}", made.0.lock().expect("kept").asked.split_off(asked));
-    // A token that ran out is asked for again, once; and a device signed out is told to sign in.
+    // Another device's list is new, and all of it is looked at; what this one wrote itself is no news.
+    let mut phone = Device::new("Phone", &made);
+    phone.reached(true);
+    let kept = desk.app().folder.clone().expect("a folder").read("secrets/credentials.json").expect("kept");
+    let theirs = phone.app().folder.clone().expect("a folder");
+    theirs.create_dir("secrets").and_then(|()| theirs.write("secrets/credentials.json", &kept)).expect("kept");
+    phone.app().update_settings(|settings| settings.sync.service = "gdrive".into());
+    phone.reached(true);
+    phone.window.keep("d2", "From the phone", &[1], None);
+    sync::sync_now(phone.app());
+    phone.rest();
+    assert!(phone.names().len() == 2, "{:?} {}", phone.names(), phone.status());
+    later(20_000);
+    sync::follow(desk.app());
+    desk.rest();
+    assert_eq!(desk.names(), ["From the phone", "Lantern Parade"]);
+    // A token that ran out is asked for again, once, and kept; and a device signed out is told to sign in.
     later(3_600_000);
     sync::sync_now(desk.app());
     desk.rest();
     assert_eq!(made.0.lock().expect("kept").tokens, 2);
+    let root = desk.app().folder.clone().expect("a folder");
+    let token = Secrets::new(root, None).get("sync:gdrive").expect("kept");
+    assert!(token.contains("access-2") && token.contains("refresh"));
     later(3_600_000);
     made.0.lock().expect("kept").signed_out = true;
     sync::sync_now(desk.app());
@@ -518,6 +543,147 @@ fn what_is_said_of_a_guide_is_what_another_device_has() {
     sync::book_changed(desk.app());
     assert_eq!(said(&mut desk), "Saved here. Waiting to sync\u{2026}");
     assert!(sync::guide_recoveries(desk.app(), "d1").is_empty());
+}
+
+#[test]
+fn a_guide_written_on_both_is_one_and_its_originals_are_kept() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    let write = |device: &mut Device, title: &str| {
+        let root = device.app().folder.clone().expect("a folder");
+        root.create_dir("ai/guides").expect("made");
+        let text = format!(r#"{{"deckId":"d1","title":"{title}","chapters":[{{"id":"c","title":"{title}"}}]}}"#);
+        root.write("ai/guides/d1.book.json", text.as_bytes()).expect("written");
+        sync::book_changed(device.app());
+    };
+    write(&mut desk, "One");
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    desk.folder(folder.path());
+    phone.folder(folder.path());
+    write(&mut desk, "From the desk");
+    write(&mut phone, "From the phone");
+    for _ in 0..2 {
+        for device in [&mut desk, &mut phone] {
+            sync::sync_now(device.app());
+            device.rest();
+        }
+    }
+    for device in [&mut desk, &mut phone] {
+        let kept = sync::guide_recoveries(device.app(), "d1");
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        assert!(kept.iter().all(|path| path.starts_with("ai/guide-recovery/d1.book.json/")), "{kept:?}");
+        assert!(sync::guide_recoveries(device.app(), "d2").is_empty());
+        let root = device.app().folder.clone().expect("a folder");
+        assert!(kept.iter().all(|path| root.read(path).is_ok()));
+    }
+}
+
+#[test]
+fn another_place_is_met_with_nothing_taken_for_there() {
+    let (first, second) = (tempfile::tempdir().expect("a folder"), tempfile::tempdir().expect("a folder"));
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    desk.window.keep("d1", "Lantern Parade", &[0, 1], None);
+    desk.folder(first.path());
+    desk.folder(second.path());
+    assert!(desk.status().ends_with("No other device has synced here yet."), "{}", desk.status());
+    phone.folder(second.path());
+    assert_eq!(phone.names(), ["Lantern Parade"]);
+    // One that went wrong is forgotten with its place, and the next is looked at at once.
+    desk.folder(&first.path().join("gone"));
+    assert!(desk.status().starts_with("The sync folder is not there any more."), "{}", desk.status());
+    desk.folder(second.path());
+    assert!(desk.status().contains("With Phone."), "{}", desk.status());
+}
+
+#[test]
+fn what_came_is_on_the_page_and_in_the_builder_unless_it_was_being_edited() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    desk.folder(folder.path());
+    phone.window.go(PageId::Decks);
+    phone.folder(folder.path());
+    phone.window.settled();
+    assert!(phone.window.says("Lantern Parade"), "{:?}", phone.window.said());
+    assert!(library::load(phone.app(), "d1"));
+    let count = |device: &mut Device| device.app().builder.deck.main.len();
+    let send = |desk: &mut Device, phone: &mut Device, cards: &[usize]| {
+        later(1_000);
+        let entry = neue_store::decks::by_id(desk.app().library.as_ref().expect("a library"), "d1");
+        let mut stored = entry.expect("read").expect("there");
+        stored.entry.deck.main = cards.iter().map(|at| desk.app().builder.cards.cards()[*at].id).collect();
+        stored.entry.updated_at += 1;
+        neue_store::decks::put(desk.app().library.as_ref().expect("a library"), &stored).expect("kept");
+        for device in [desk, phone] {
+            sync::sync_now(device.app());
+            device.rest();
+        }
+    };
+    send(&mut desk, &mut phone, &[0, 1, 2]);
+    assert_eq!(count(&mut phone), 3, "{}", phone.status());
+    // With edits not saved, and not to be, it stays as the person has it.
+    phone.app().builder.prefs.auto_save = false;
+    phone.app().builder.deck.main.pop();
+    phone.app().builder.dirty = true;
+    send(&mut desk, &mut phone, &[0]);
+    assert_eq!((count(&mut phone), phone.app().builder.dirty), (2, true));
+}
+
+/// A place that ends the thread that looks at it.
+struct Falls;
+
+impl SyncStore for Falls {
+    fn label(&self) -> String {
+        "it falls".into()
+    }
+    fn list(&self, _: &str) -> Result<Vec<String>, SyncError> {
+        panic!("a made-up fault");
+    }
+    fn read(&self, _: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        Ok(None)
+    }
+    fn write(&self, _: &str, _: &[u8]) -> Result<(), SyncError> {
+        Ok(())
+    }
+    fn delete(&self, _: &str) -> Result<(), SyncError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_sync_that_falls_over_is_said_and_the_next_goes() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.folder(Path::new("falls"));
+    assert_eq!(desk.status(), "Sync could not finish. Try again.");
+    desk.folder(folder.path());
+    assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
+    // One the person asked for says what went wrong wherever they are.
+    let gone = folder.path().join("gone");
+    desk.folder(&gone);
+    desk.window.settled();
+    assert!(desk.window.said().iter().any(|said| said.starts_with("The sync folder is not there any more.")));
+}
+
+#[test]
+fn a_server_with_no_password_here_is_not_set_up() {
+    let made = Made::default();
+    let mut desk = Device::new("Desk", &made);
+    desk.app().update_settings(|settings| {
+        (settings.sync.service, settings.sync.webdav_url) = ("webdav".into(), "https://dav.example/".into());
+    });
+    desk.reached(false);
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert_eq!((desk.status().as_str(), desk.asked()), ("Not set up yet.", 0));
+    assert!(!sync::on(desk.app()) && sync::wait(desk.app()).is_none());
+    let root = desk.app().folder.clone().expect("a folder");
+    Secrets::new(root, None).put("sync:webdav", WORD).expect("kept");
+    desk.reached(false);
+    desk.rest();
+    assert!(sync::on(desk.app()) && desk.asked() > 0);
+    desk.app().update_settings(|settings| settings.sync.webdav_url = String::new());
+    assert!(!sync::on(desk.app()), "nor with no address");
 }
 
 #[test]
