@@ -108,6 +108,9 @@ internal object ParityWorldStudy {
         val foe = listOf("w1" to "Moor Stags", "w2" to "Tide Clocks", "Fen Owls" to "Fen Owls", "w3" to "Dune Foxes", "w4" to "Glass Moths", "w5" to "Never Won")[r.below(6)]
         val result = if (foe.first == "w5") TestGame.LOSS else listOf(TestGame.WIN, TestGame.WIN, TestGame.LOSS, TestGame.LOSS, TestGame.DRAW, TestGame.WIN, TestGame.WIN)[r.below(7)]
         TestGame("g$i", i.toLong(), listOf("d1", "d1", "d1", "d2", null)[r.below(5)], foe.first, foe.second, listOf("FIRST", "SECOND")[r.below(2)], 1 + r.below(3), result, if (result == TestGame.LOSS) listOf("BRICK", "TIME", null)[r.below(3)] else null)
+    } + List(21) { i ->
+        // One opponent always beaten, and one only ever drawn with.
+        TestGame("s$i", 100L + i, if (i < 20) "d1" else "d4", if (i < 20) "w6" else "w7", if (i < 20) "Tame Hares" else "Even Herons", listOf("FIRST", "SECOND")[i % 2], 1, if (i < 20) TestGame.WIN else TestGame.DRAW)
     }
 
     private val lines = listOf(
@@ -220,7 +223,7 @@ internal object ParityWorldStudy {
         "composition" to "{}", "composition" to """{"deck":"d2"}""", "composition" to """{"deck":"d4"}""", "composition" to """{"deck":"d1","out":["Reed Knight","Pond Twins","Pond Twins","Pond Gate","Pond Gate","Marsh Colossus"]}""",
     )
     private val games = listOf(
-        "matchups" to "{}", "matchups" to """{"deck":"all"}""", "matchup" to """{"deck":" ALL ","shares":{"moor stags":40,"w2":"35","Nobody":5,"Moor Stags":10}}""", "matchups" to """{"deck":"Marsh List"}""", "matchups" to """{"deck":"d3"}""", "matchups" to """{"deck":"x"}""", "matchups" to """{"deck":"open","shares":{}}""", "matchups" to """{"shares":{"w5":100,"w1":0,"w3":-4,"w4":[1]}}""", "matchups" to """{"deck":"all","shares":7}""",
+        "matchups" to "{}", "matchups" to """{"deck":"all"}""", "matchup" to """{"deck":" ALL ","shares":{"moor stags":40,"w2":"35","Nobody":5,"Moor Stags":10}}""", "matchups" to """{"deck":"Marsh List"}""", "matchups" to """{"deck":"d3"}""", "matchups" to """{"deck":"d4"}""", "matchups" to """{"deck":"x"}""", "matchups" to """{"deck":"open","shares":{}}""", "matchups" to """{"shares":{"w5":100,"w1":0,"w3":-4,"w4":[1]}}""", "matchups" to """{"deck":"all","shares":7}""",
     )
     private val goldfish = listOf(
         "goldfish" to """{"deck":"d4","target":"Two Examples","hands":2}""", "goldfish" to """{"deck":"d4","target":"t1","going":"second","hands":14,"seed":5,"budget":300}""", "goldfish" to """{"deck":"d4","target":"two examples","hands":20,"budget":150}""", "goldfish" to """{"deck":"d4","target":"t0","combo":"scout","hands":60}""", "goldfish" to """{"deck":"d4","target":"t0","combo":"nobody"}""", "goldfish" to """{"target":"t0","combo":"x"}""",

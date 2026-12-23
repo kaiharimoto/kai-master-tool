@@ -276,15 +276,41 @@ fn game(i: u64) -> TestGame {
     let game = 1 + r.below(3);
     let reason = if result == "L" { [Some("BRICK"), Some("TIME"), None][r.below(3)] } else { None };
     TestGame {
-        id: format!("g{i}"),
-        at: i64::try_from(i).expect("a time"),
+        game: i32::try_from(game).expect("a game"),
+        reason: reason.map(str::to_string),
+        ..logged((&format!("g{i}"), i), deck, (opponent, name), turn, result)
+    }
+}
+
+/// One opponent always beaten, and one only ever drawn with.
+fn settled(i: u64) -> TestGame {
+    let turn = if i.is_multiple_of(2) { "FIRST" } else { "SECOND" };
+    let id = format!("s{i}");
+    if i < 20 {
+        logged((&id, 100 + i), Some("d1"), ("w6", "Tame Hares"), turn, "W")
+    } else {
+        logged((&id, 100 + i), Some("d4"), ("w7", "Even Herons"), turn, "D")
+    }
+}
+
+/// A game one of a match, with no reason said.
+fn logged(
+    (id, at): (&str, u64),
+    deck: Option<&str>,
+    (opponent, name): (&str, &str),
+    turn: &str,
+    result: &str,
+) -> TestGame {
+    TestGame {
+        id: id.to_string(),
+        at: i64::try_from(at).expect("a time"),
         deck_id: deck.map(str::to_string),
         opponent: opponent.to_string(),
         opponent_name: name.to_string(),
         turn: turn.to_string(),
-        game: i32::try_from(game).expect("a game"),
+        game: 1,
         result: result.to_string(),
-        reason: reason.map(str::to_string),
+        reason: None,
         key_cards: Vec::new(),
         minutes: None,
         note: String::new(),
@@ -567,7 +593,7 @@ impl WorldHost for Library {
     }
 
     fn games(&self) -> Vec<TestGame> {
-        (0..64).map(game).collect()
+        (0..64).map(game).chain((0..21).map(settled)).collect()
     }
 
     fn combos(&self, deck: &str) -> Vec<Combo> {
