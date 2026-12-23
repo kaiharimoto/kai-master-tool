@@ -189,22 +189,26 @@ mod tests {
         }
     }
 
+    fn near(a: f32, b: f32) -> bool {
+        (a - b).abs() < 1e-3
+    }
+
     /// A card first drawn stands where it is; sent elsewhere it glides there on the easing and stops, and nothing asks for
     /// a frame once it has.
     #[test]
     fn a_card_glides_to_its_new_place_and_stops() {
         let mut g = Glides::default();
-        assert_eq!(g.aim(&at(10.0), false, false, None).x, 10.0);
+        assert!(near(g.aim(&at(10.0), false, false, None).x, 10.0));
         assert!(!g.moving());
-        assert_eq!(g.aim(&at(110.0), false, false, None).x, 10.0);
+        assert!(near(g.aim(&at(110.0), false, false, None).x, 10.0));
         assert!(g.moving());
         g.step(1_000);
-        assert_eq!(g.aim(&at(110.0), false, false, None).x, 10.0);
+        assert!(near(g.aim(&at(110.0), false, false, None).x, 10.0));
         g.step(1_090);
         let half = g.aim(&at(110.0), false, false, None).x;
         assert!((half - (10.0 + 100.0 * ease(0.5))).abs() < 0.001 && half > 60.0 && half < 110.0, "{half}");
         g.step(1_180);
-        assert_eq!(g.aim(&at(110.0), false, false, None).x, 110.0);
+        assert!(near(g.aim(&at(110.0), false, false, None).x, 110.0));
         assert!(!g.moving());
     }
 
@@ -213,7 +217,7 @@ mod tests {
     fn a_carried_card_never_glides() {
         let mut g = Glides::default();
         g.aim(&at(10.0), false, false, None);
-        assert_eq!(g.aim(&at(300.0), true, false, None).x, 300.0);
+        assert!(near(g.aim(&at(300.0), true, false, None).x, 300.0));
         assert!(!g.moving());
     }
 

@@ -240,8 +240,8 @@ impl Table {
     }
 
     pub fn spot(&self, spot: DuelSpot) -> (f32, f32) {
-        let slot = self.duel().layout.borrow().as_ref().and_then(|l| l.get(spot)).expect("a place of the layout");
-        self.middle(slot)
+        let place = self.duel().layout.borrow().as_ref().and_then(|l| l.get(spot)).expect("a place of the layout");
+        self.middle(place)
     }
 
     pub fn at_zone(&self, seat: i32, kind: ZoneKind, index: i32) -> (f32, f32) {
@@ -270,11 +270,6 @@ impl Table {
             FocusSlot::HandCard(seat, _) => self.at_pile(seat, PileKind::Hand),
             FocusSlot::Link(_) => self.spot(DuelSpot::Chain),
         }
-    }
-
-    /// One of a seat's Main Monster Zones.
-    pub fn zone_at(&self, seat: i32, index: i32) -> Zone {
-        Zone { seat, kind: ZoneKind::Monster, index }
     }
 
     pub fn at_pile(&self, seat: i32, kind: PileKind) -> (f32, f32) {

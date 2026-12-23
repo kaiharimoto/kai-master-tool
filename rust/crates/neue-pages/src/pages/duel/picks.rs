@@ -187,12 +187,12 @@ pub(super) fn ordering(v: &View<'_>, out: &mut Layers<'_>) {
         let Some(inst) = s.card(*uid) else { continue };
         let sees = v.sees(*uid);
         let there = i == o.cursor;
-        let inset = if there { kit.px(3.0) } else { 0 };
-        let padded = Modifier::Padding(inset, inset, inset, inset);
+        let inward = if there { kit.px(3.0) } else { 0 };
+        let padded = Modifier::Padding(inward, inward, inward, inward);
         let face = match v.card(inst).filter(|_| sees) {
             Some(card) => {
                 let slot = faces::Slot::Table(-100 - i32::try_from(i).unwrap_or(0));
-                faces::face(kit, &v.app.faces, slot, card, w - 2 * inset, h - 2 * inset, Shown::default())
+                faces::face(kit, &v.app.faces, slot, card, w - 2 * inward, h - 2 * inward, Shown::default())
                     .outside(vec![padded])
             }
             None if sees => marks::token_face(kit, &v.name(inst), true, card_w),

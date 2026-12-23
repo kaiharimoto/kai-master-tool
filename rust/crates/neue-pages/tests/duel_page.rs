@@ -229,8 +229,8 @@ fn the_log_says_each_move_and_follows_the_last() {
     let last = t.window.said().iter().rev().find(|w| w.contains("draws")).cloned();
     assert!(last.is_some(), "the newest line is in sight");
     // Scrolled up it stays where it is read.
-    let list = t.window.hands.page.whole("scroll:duel:log").expect("the list");
-    let at = (f32::midpoint(list[0], list[2]), list[1] + 60.0);
+    let lines = t.window.hands.page.whole("scroll:duel:log").expect("the list");
+    let at = (f32::midpoint(lines[0], lines[2]), lines[1] + 60.0);
     t.wheel(at, -30.0);
     assert!(t.window.says("Turn 1"));
 }
@@ -443,7 +443,8 @@ fn on_every_screen_the_chrome_is_inside_the_window() {
 
 #[test]
 fn nothing_asks_for_a_frame_while_nothing_moves() {
-    for mut t in [Table::desk(), Table::tablet(), Table::phone()] {
+    for opened in [Table::desk, Table::tablet, Table::phone] {
+        let mut t = opened();
         let wakes = |t: &Table| t.window.hands.shell.wakes(&t.window.hands.app, t.window.hands.clock);
         t.pass(10_000);
         assert_eq!(wakes(&t), None, "a dealt table rests");
@@ -481,7 +482,7 @@ fn a_cards_glide_ends_where_the_layout_has_it() {
     t.window.hands.lay_out();
     let centre = |t: &Table| {
         let r = t.window.hands.page.whole(&format!("duel:card:{uid}")).expect("the card");
-        (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]), r[2] - r[0], r[3] - r[1])
+        (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]), (r[3] - r[1]) / (r[2] - r[0]))
     };
     let mut ratios = Vec::new();
     let mut last = f32::INFINITY;
@@ -489,14 +490,14 @@ fn a_cards_glide_ends_where_the_layout_has_it() {
         t.window.hands.clock += 16;
         t.window.hands.dispatch(Input::Tick);
         t.window.hands.lay_out();
-        let (x, y, w, h) = centre(&t);
-        ratios.push(h / w);
+        let (x, y, ratio) = centre(&t);
+        ratios.push(ratio);
         let far = (x - to.0).hypot(y - to.1);
         assert!(far <= last + 1.0, "it only ever comes nearer");
         last = far;
     }
     assert!(last < 1.5, "there in the end: {last}");
     assert!((from.0 - to.0).hypot(from.1 - to.1) > 100.0, "and it had some way to go");
-    let (least, most) = ratios.iter().fold((f32::MAX, 0.0_f32), |(a, b), r| (a.min(*r), b.max(*r)));
-    assert!(most - least < 0.03, "never squashed on the way: {least} to {most}");
+    let (narrowest, widest) = ratios.iter().fold((f32::MAX, 0.0_f32), |(a, b), r| (a.min(*r), b.max(*r)));
+    assert!(widest - narrowest < 0.03, "never squashed on the way: {narrowest} to {widest}");
 }

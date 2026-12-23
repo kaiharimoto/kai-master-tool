@@ -6,8 +6,10 @@ use std::collections::BTreeSet;
 
 use common::table::{Table, onto, zone};
 use neue_core::board::board_card::DuelPhase;
+use neue_core::duel::action::Zone;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::input::desk_shortcuts::{ALL, DeskAction, DeskScope};
+use neue_core::layout::duel_focus::FocusSlot;
 use neue_pages::desk::{Button, Input};
 
 const NOT_YET: &str = "not in this version yet";
@@ -208,7 +210,7 @@ fn does_it(action: DeskAction) -> bool {
         DeskAction::DuelAttach => {
             press(&mut t, action);
             t.click_at(t.card(stands), Button::Primary);
-            t.state().card(stands).expect("a card").under.iter().copied().collect::<Vec<_>>() == [held]
+            t.state().card(stands).expect("a card").under.as_slice() == [held]
         }
         DeskAction::DuelReveal => {
             press(&mut t, action);
@@ -227,9 +229,9 @@ fn does_it(action: DeskAction) -> bool {
         DeskAction::DuelTarget => {
             on_field(&mut t);
             press(&mut t, action);
-            let aimed = t.state().arrows.iter().any(|a| a.to.iter().any(|u| *u == stands));
+            let aimed = t.state().arrows.iter().any(|a| a.to.contains(&stands));
             press(&mut t, action);
-            aimed && !t.state().arrows.iter().any(|a| a.to.iter().any(|u| *u == stands))
+            aimed && !t.state().arrows.iter().any(|a| a.to.contains(&stands))
         }
         DeskAction::DuelAttack => {
             on_field(&mut t);
@@ -305,10 +307,8 @@ fn does_it(action: DeskAction) -> bool {
             t.walk_to(held);
             press(&mut t, action);
             let up = t.duel().picked == Some(held);
-            t.walk(
-                |t| t.duel().focus() == Some(neue_core::layout::duel_focus::FocusSlot::Zone(t.zone_at(0, 1))),
-                "an empty zone",
-            );
+            let empty = FocusSlot::Zone(Zone { seat: 0, kind: ZoneKind::Monster, index: 1 });
+            t.walk(|t| t.duel().focus() == Some(empty), "an empty zone");
             t.key("enter");
             up && t.zone(0, ZoneKind::Monster, 1) == Some(held)
         }
@@ -321,8 +321,7 @@ fn does_it(action: DeskAction) -> bool {
             header.opening_roll = true;
             t.duels(|d, app| d.start(app, &header));
             press(&mut t, action);
-            let thrown = t.state().opening.as_ref().is_some_and(|o| o.dice.first().is_some_and(|d| d.len() == 2));
-            thrown
+            t.state().opening.as_ref().is_some_and(|o| o.dice.first().is_some_and(|d| d.len() == 2))
         }
         // What is not here yet says so.
         DeskAction::DuelCommand

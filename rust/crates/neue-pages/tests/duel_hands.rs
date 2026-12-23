@@ -84,7 +84,8 @@ fn a_card_let_go_off_the_table_or_off_the_window_goes_nowhere() {
 
 #[test]
 fn the_felts_last_pixel_is_still_the_felts() {
-    for mut t in [Table::desk(), Table::tablet(), Table::phone()] {
+    for opened in [Table::desk, Table::tablet, Table::phone] {
+        let mut t = opened();
         let uid = t.held(0, true, 0);
         let layout = t.duel().layout.borrow().clone().expect("a layout");
         let [left, top, right, _] = t.felt();
@@ -105,7 +106,8 @@ fn the_felts_last_pixel_is_still_the_felts() {
 
 #[test]
 fn menus_beside_a_card_stay_inside_the_window_at_every_corner() {
-    for mut t in [Table::desk(), Table::tablet(), Table::phone()] {
+    for opened in [Table::desk, Table::tablet, Table::phone] {
+        let mut t = opened();
         let touch = t.window.hands.app.builder.form.touch();
         let mut at_least = 0;
         let uids: Vec<i32> = t.hand(0);
@@ -338,7 +340,8 @@ fn a_piles_click_opens_it_and_its_cards_are_carried_out() {
 
 #[test]
 fn a_finger_reads_holds_drags_and_double_taps() {
-    for mut t in [Table::tablet(), Table::phone()] {
+    for opened in [Table::tablet, Table::phone] {
+        let mut t = opened();
         // Upright on a phone the verbs of a card in the hand lie over its neighbours, so the other card stands on the field.
         let (uid, two) = (t.held(0, true, 0), t.held(0, true, 1));
         t.put(two, zone(0, ZoneKind::Spell, 4));
