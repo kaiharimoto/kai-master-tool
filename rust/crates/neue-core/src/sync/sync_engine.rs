@@ -1,0 +1,513 @@
+//! `core/sync/SyncEngine.kt`: one sync. Every device's manifest is read, each item decided ([`sync_plan`]), contents sent
+//! before the manifest that names them, what others changed taken in, this device's manifest written, and what was agreed
+//! handed back to be remembered. One that ends early agrees nothing: the next does it again, and finds the contents
+//! already sent.
+//!
+//! Parity lane: `sync-engine`.
+#![allow(clippy::case_sensitive_file_extension_comparisons)]
+
+use std::collections::{HashMap, HashSet};
+
+use super::guide_history;
+use super::guide_merge;
+use super::hash_order::HashOrdered;
+use super::json_merge;
+use super::sha256;
+use super::sync::{
+    BLOBS, ConflictRule, DEVICES, FORMAT, GUIDE_CHANGED, GUIDE_RECOVERY, LocalItem, Manifest, SyncError, SyncLocal,
+    SyncReport, SyncState, SyncStore, Version, decode, encode,
+};
+use super::sync_merges;
+use super::sync_plan::{self, LocalMeta, Step};
+use crate::backup::paths::guide_deck;
+use crate::json::{self, Element, Object};
+use crate::kotlinx::Map;
+
+/// `ManifestCache`: the manifests read in earlier syncs with one store, each with the stamp it was read under. One with no
+/// stamp is never kept.
+#[derive(Debug, Clone, Default)]
+pub struct ManifestCache {
+    known: HashMap<String, (String, Manifest)>,
+}
+
+impl ManifestCache {
+    /// `get(name, stamp)`: the manifest `name` held when its stamp was `stamp`.
+    #[must_use]
+    pub fn get(&self, name: &str, stamp: Option<&str>) -> Option<&Manifest> {
+        let stamp = stamp?;
+        self.known.get(name).filter(|(s, _)| s == stamp).map(|(_, m)| m)
+    }
+
+    /// `put(name, stamp, manifest)`.
+    pub fn put(&mut self, name: &str, stamp: Option<&str>, manifest: Manifest) {
+        match stamp {
+            Some(stamp) => self.known.insert(name.to_string(), (stamp.to_string(), manifest)),
+            None => self.known.remove(name),
+        };
+    }
+}
+
+/// `SyncEngine`: a store, this device's side, and who it is.
+pub struct SyncEngine<'a> {
+    /// Where the devices meet.
+    pub store: &'a dyn SyncStore,
+    /// This device's side.
+    pub local: &'a dyn SyncLocal,
+    /// This device's id.
+    pub device: &'a str,
+    /// What the person calls it.
+    pub device_name: &'a str,
+    /// The time, in milliseconds.
+    pub clock: &'a dyn Fn() -> i64,
+}
+
+impl SyncEngine<'_> {
+    /// `run(state)`: one sync from what was last agreed, `known` the manifests read before; what is agreed now, and what
+    /// was done.
+    ///
+    /// # Errors
+    ///
+    /// The store or this device's files failed, or hold something that cannot be trusted. Nothing is agreed.
+    pub fn run(
+        &self,
+        state: &SyncState,
+        known: Option<&mut ManifestCache>,
+    ) -> Result<(SyncState, SyncReport), SyncError> {
+        let manifests = self.manifests(known)?;
+        let mine = manifests.iter().find(|m| m.device == self.device);
+        let snapshot = self.local.snapshot()?;
+        let metas: HashMap<String, LocalMeta> =
+            snapshot.iter().map(|(p, i)| (p.clone(), LocalMeta { hash: i.hash.clone(), at: i.at })).collect();
+        let base = guide_history::resume(&state.items, mine, &metas);
+        let remote = guide_history::peers(&manifests, &base);
+        let base_by: HashMap<String, Version> = base.0.iter().cloned().collect();
+        let steps = sync_plan::plan(&base_by, &metas, &remote);
+        let mut pass = Pass {
+            engine: self,
+            names: manifests.iter().map(|m| (m.device.as_str(), m.called())).collect(),
+            snapshot,
+            base: base_by,
+            remote,
+            listed: None,
+            agreed: HashOrdered::of(base.0),
+            report: SyncReport::default(),
+        };
+        for step in steps {
+            pass.step(step)?;
+        }
+        pass.mend()?;
+        self.local.sync_guide_art(self.store, &pass.agreed, pass.listed.as_ref())?;
+        let now = (self.clock)();
+        let agreed: Vec<(&str, &Version)> = pass.agreed.entries();
+        let items = Map(agreed.iter().map(|(p, v)| ((*p).to_string(), (*v).clone())).collect());
+        if mine.is_none_or(|m| m.name != self.device_name || !same(&m.items, &pass.agreed)) {
+            let manifest = Manifest {
+                device: self.device.to_string(),
+                name: self.device_name.to_string(),
+                at: now,
+                items: items.clone(),
+                format: FORMAT,
+            };
+            self.store.write(&format!("{DEVICES}/{}.json", self.device), encode(&manifest)?.as_bytes())?;
+        }
+        let others: Vec<&Manifest> = manifests.iter().filter(|m| m.device != self.device).collect();
+        let mut report = std::mem::take(&mut pass.report);
+        report.at = now;
+        report.devices = others.iter().map(|m| m.called().to_string()).collect();
+        report.guide_peers = guide_peers(&pass.agreed, &others);
+        Ok((SyncState { device: self.device.to_string(), items, last_sync: now }, report))
+    }
+
+    /// Every device's manifest, those whose stamp has not moved from what was read before.
+    fn manifests(&self, mut known: Option<&mut ManifestCache>) -> Result<Vec<Manifest>, SyncError> {
+        let stamps = if known.is_some() { self.store.stamps(DEVICES)? } else { None };
+        let mut out = Vec::new();
+        for name in self.store.list(DEVICES)?.into_iter().filter(|n| n.ends_with(".json")) {
+            if name.contains(['/', '\\']) {
+                return Err(SyncError::said("Invalid device filename. Check the sync folder."));
+            }
+            let stamp = stamps.as_ref().and_then(|s| s.get(&name)).map(String::as_str);
+            if let Some(held) = known.as_deref().and_then(|k| k.get(&name, stamp)) {
+                out.push(held.clone());
+                continue;
+            }
+            let bytes = self
+                .store
+                .read(&format!("{DEVICES}/{name}"))?
+                .ok_or_else(|| SyncError::said("A device list changed during sync. Try again."))?;
+            let read = std::str::from_utf8(&bytes).ok().and_then(|text| decode::<Manifest>(text).ok());
+            let m = read.ok_or_else(|| {
+                SyncError::said(format!("Could not read devices/{name}. Wait for it to finish syncing and try again."))
+            })?;
+            let bad =
+                |v: &Version| v.at == i64::MAX || if v.deleted { !v.hash.is_empty() } else { !valid_hash(&v.hash) };
+            if m.format != FORMAT || crate::kotlin::is_blank(&m.device) || m.items.0.iter().any(|(_, v)| bad(v)) {
+                return Err(SyncError::said(format!(
+                    "Invalid or unsupported device list in devices/{name}. Check the other device and sync again."
+                )));
+            }
+            if let Some(known) = known.as_deref_mut() {
+                known.put(&name, stamp, m.clone());
+            }
+            out.push(m);
+        }
+        Ok(out)
+    }
+}
+
+/// Whether a manifest lists what is agreed, in whatever order.
+fn same(items: &Map<String, Version>, agreed: &HashOrdered<Version>) -> bool {
+    items.0.len() == agreed.entries().len() && items.0.iter().all(|(p, v)| agreed.get(p) == Some(v))
+}
+
+/// Which others hold each agreed book with its marks and suggestions.
+fn guide_peers(agreed: &HashOrdered<Version>, others: &[&Manifest]) -> Vec<(String, Vec<String>)> {
+    let content = |m: &Manifest, path: &str| {
+        m.items.0.iter().find(|(p, _)| p == path).and_then(|(_, v)| v.content()).map(str::to_string)
+    };
+    let mut out = Vec::new();
+    for (path, v) in agreed.entries() {
+        let Some(prefix) = path.strip_suffix("book.json").filter(|p| p.ends_with('.')) else { continue };
+        if v.content().is_none() || guide_deck(path).is_none() {
+            continue;
+        }
+        let files = [path.to_string(), format!("{prefix}notes.json"), format!("{prefix}suggestions.json")];
+        let holds =
+            |m: &&&Manifest| files.iter().all(|f| content(m, f).as_deref() == agreed.get(f).and_then(Version::content));
+        out.push((path.to_string(), others.iter().filter(holds).map(|m| m.called().to_string()).collect()));
+    }
+    out
+}
+
+fn valid_hash(hash: &str) -> bool {
+    hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'a'..=b'f' | b'0'..=b'9'))
+}
+
+/// One sync under way.
+struct Pass<'a> {
+    engine: &'a SyncEngine<'a>,
+    /// Each device's name, by its id.
+    names: HashMap<&'a str, &'a str>,
+    snapshot: HashMap<String, LocalItem>,
+    base: HashMap<String, Version>,
+    remote: HashMap<String, Version>,
+    /// The contents the store holds, listed once and only when one is about to be sent.
+    listed: Option<HashSet<String>>,
+    agreed: HashOrdered<Version>,
+    report: SyncReport,
+}
+
+impl Pass<'_> {
+    fn now(&self) -> i64 {
+        (self.engine.clock)()
+    }
+
+    fn holds(&mut self, hash: &str) -> Result<bool, SyncError> {
+        if self.listed.is_none() {
+            self.listed = Some(self.engine.store.list(BLOBS)?.into_iter().collect());
+        }
+        Ok(self.listed.as_ref().is_some_and(|l| l.contains(hash)))
+    }
+
+    /// This device's version of an item. A clock behind another writer's must not undo an edit, or bring back what was
+    /// deleted, on the next sync: it is always later than what it follows.
+    fn version(&self, path: &str, hash: &str, at: i64, deleted: bool) -> Result<Version, SyncError> {
+        let (previous, peer) = (self.base.get(path), self.remote.get(path));
+        let parent = previous.map_or(0, |v| v.at).max(peer.map_or(0, |v| v.at));
+        if parent >= i64::MAX - 1 || at == i64::MAX {
+            return Err(SyncError::said("A sync timestamp is invalid. Check the device clocks."));
+        }
+        let guide = guide_deck(path).map(|_| guide_history::after(&[previous, peer]));
+        Ok(Version {
+            hash: hash.to_string(),
+            at: at.max(parent + 1),
+            device: self.engine.device.to_string(),
+            deleted,
+            guide,
+        })
+    }
+
+    /// An item's bytes here, which for a guide must still be those the sync began with.
+    fn current(&self, path: &str) -> Result<Vec<u8>, SyncError> {
+        let here = self.snapshot.get(path).ok_or_else(|| SyncError::Fault(format!("{path} is not here")))?;
+        let bytes = (here.bytes)()?;
+        if guide_deck(path).is_some() && sha256::hex(&bytes) != here.hash {
+            return Err(SyncError::said(GUIDE_CHANGED));
+        }
+        Ok(bytes)
+    }
+
+    fn install(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        if guide_deck(path).is_some() {
+            self.engine.local.apply_guide(path, bytes, self.snapshot.get(path).map(|i| i.hash.as_str()))
+        } else {
+            self.engine.local.apply(path, bytes)
+        }
+    }
+
+    /// Sends an item's content, unless the store has it, and agrees it as this device's.
+    fn send(&mut self, path: &str, bytes: &[u8], at: i64) -> Result<(), SyncError> {
+        let hash = sha256::hex(bytes);
+        self.put_blob(&hash, bytes)?;
+        self.report.sent += 1;
+        let version = self.version(path, &hash, at, false)?;
+        self.agreed.put(path.to_string(), version);
+        Ok(())
+    }
+
+    fn put_blob(&mut self, hash: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        if !self.holds(hash)? {
+            self.engine.store.write(&format!("{BLOBS}/{hash}"), bytes)?;
+            self.listed.get_or_insert_default().insert(hash.to_string());
+        }
+        Ok(())
+    }
+
+    fn fetch(&self, v: &Version) -> Result<Vec<u8>, SyncError> {
+        if !valid_hash(&v.hash) {
+            return Err(SyncError::said("A file has an invalid sync identifier. Check the other device."));
+        }
+        let bytes = self.engine.store.read(&format!("{BLOBS}/{}", v.hash))?.ok_or_else(|| {
+            SyncError::said(
+                "A file another device sent is missing from the store. Sync that device again, then this one.",
+            )
+        })?;
+        if sha256::hex(&bytes) != v.hash {
+            return Err(SyncError::said("A file in the store did not arrive whole. Try again in a moment."));
+        }
+        Ok(bytes)
+    }
+
+    /// Keeps a guide's original beside it, here and in the store.
+    fn recover(&mut self, path: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        let hash = sha256::hex(bytes);
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let copy = format!("{GUIDE_RECOVERY}/{name}/{hash}.json");
+        if self.report.recoveries.contains(&copy) {
+            return Ok(());
+        }
+        if self.snapshot.get(&copy).is_none_or(|i| i.hash != hash) {
+            self.engine.local.apply(&copy, Some(bytes))?;
+        }
+        if self.agreed.get(&copy).and_then(Version::content) != Some(&hash) || !self.holds(&hash)? {
+            let now = self.now();
+            self.send(&copy, bytes, now)?;
+        }
+        self.report.recoveries.push(copy);
+        Ok(())
+    }
+
+    fn take(&mut self, path: &str, v: &Version, republish: bool) -> Result<(), SyncError> {
+        let bytes = if v.content().is_some() { Some(self.fetch(v)?) } else { None };
+        let rule = self.engine.local.rule(path);
+        if let Some(theirs) = bytes.as_deref().filter(|b| rule.is_guide() && guide_merge::read(rule, b).is_none()) {
+            // A guide that does not read never takes the place of one that does.
+            let keep = if self.snapshot.contains_key(path) { Some(self.current(path)?) } else { None };
+            let Some(keep) = keep.filter(|k| guide_merge::read(rule, k).is_some()) else {
+                return Err(SyncError::said(format!(
+                    "Cannot read {path}. The original is still in the store. Check the guide on the other device."
+                )));
+            };
+            self.recover(path, theirs)?;
+            self.report.conflicts += 1;
+            let now = self.now();
+            return self.send(path, &keep, now);
+        }
+        self.install(path, bytes.as_deref())?;
+        if bytes.is_some()
+            && path.strip_prefix(GUIDE_RECOVERY).is_some_and(|p| p.starts_with('/'))
+            && path.ends_with(&format!("/{}.json", v.hash))
+        {
+            self.report.recoveries.push(path.to_string());
+        }
+        self.report.received += 1;
+        match bytes {
+            Some(bytes) if republish => {
+                let now = self.now();
+                self.send(path, &bytes, now)
+            }
+            _ => {
+                self.agreed.put(path.to_string(), v.clone());
+                Ok(())
+            }
+        }
+    }
+
+    fn step(&mut self, step: Step) -> Result<(), SyncError> {
+        match step {
+            Step::Agree { path, version } => {
+                self.agreed.put(path, version);
+                Ok(())
+            }
+            Step::Send { path, at, .. } => {
+                let bytes = self.current(&path)?;
+                let rule = self.engine.local.rule(&path);
+                if rule.is_guide() && guide_merge::read(rule, &bytes).is_none() {
+                    return Err(SyncError::said(format!(
+                        "Cannot read {path} on this device. Check the local file before syncing it."
+                    )));
+                }
+                self.send(&path, &bytes, at)
+            }
+            Step::Tombstone { path } => {
+                let version = self.version(&path, "", self.now(), true)?;
+                self.agreed.put(path, version);
+                self.report.sent += 1;
+                Ok(())
+            }
+            Step::Take { path, version, republish } => self.take(&path, &version, republish),
+            Step::Conflict { path, local, remote, base, local_wins } => {
+                self.conflict(&path, &local, &remote, base.as_ref(), local_wins)
+            }
+        }
+    }
+
+    fn conflict(
+        &mut self,
+        path: &str,
+        local: &LocalMeta,
+        remote: &Version,
+        base: Option<&Version>,
+        local_wins: bool,
+    ) -> Result<(), SyncError> {
+        self.report.conflicts += 1;
+        let mine = self.current(path)?;
+        let theirs = self.fetch(remote)?;
+        let rule = self.engine.local.rule(path);
+        match rule {
+            ConflictRule::GuideBook | ConflictRule::GuideNotes => {
+                let began = match base.filter(|b| b.content().is_some()) {
+                    Some(b) if self.holds(&b.hash)? => Some(self.fetch(b)?),
+                    _ => None,
+                };
+                let result = guide_merge::merge(rule, began.as_deref(), &mine, &theirs, local_wins)?;
+                if result.recover || (base.and_then(Version::content).is_some() && began.is_none()) {
+                    self.recover(path, &mine)?;
+                    self.recover(path, &theirs)?;
+                }
+                if result.bytes != mine {
+                    self.install(path, Some(&result.bytes))?;
+                }
+                let now = self.now();
+                self.send(path, &result.bytes, now)?;
+                self.report.merged += 1;
+                Ok(())
+            }
+            ConflictRule::KeepBoth => {
+                if local_wins {
+                    let from = self.names.get(remote.device.as_str()).copied().unwrap_or("another device");
+                    self.keep(path, &theirs, from)?;
+                    self.send(path, &mine, local.at)
+                } else {
+                    self.keep(path, &mine, self.engine.device_name)?;
+                    self.take(path, remote, false)
+                }
+            }
+            ConflictRule::Newer => self.newer(path, &mine, local, remote, local_wins),
+            _ => {
+                let began = match base.filter(|b| b.content().is_some()) {
+                    Some(b) if self.holds(&b.hash)? => self.fetch(b).ok(),
+                    _ => None,
+                };
+                match joined(rule, began.as_deref(), &mine, &theirs, local_wins)? {
+                    // One side does not read: the newer stands whole.
+                    None => self.newer(path, &mine, local, remote, local_wins),
+                    Some(result) if result == theirs => {
+                        let republish = base != self.base.get(path);
+                        self.take(path, remote, republish)
+                    }
+                    Some(result) => {
+                        self.install(path, Some(&result))?;
+                        let now = self.now();
+                        self.send(path, &result, now)?;
+                        self.report.merged += 1;
+                        Ok(())
+                    }
+                }
+            }
+        }
+    }
+
+    fn keep(&mut self, path: &str, bytes: &[u8], from: &str) -> Result<(), SyncError> {
+        if self.engine.local.keep_copy(path, bytes, from)? {
+            self.report.copies += 1;
+        }
+        Ok(())
+    }
+
+    fn newer(
+        &mut self,
+        path: &str,
+        mine: &[u8],
+        local: &LocalMeta,
+        remote: &Version,
+        local_wins: bool,
+    ) -> Result<(), SyncError> {
+        if local_wins { self.send(path, mine, local.at) } else { self.take(path, remote, false) }
+    }
+
+    /// A store put back in part can hold a right manifest that names a content it has lost: this device's guides go up again.
+    fn mend(&mut self) -> Result<(), SyncError> {
+        let agreed: Vec<(String, String)> = self
+            .agreed
+            .entries()
+            .into_iter()
+            .filter(|(path, v)| {
+                guide_deck(path).is_some()
+                    && v.content().is_some()
+                    && self.snapshot.get(*path).map(|i| i.hash.as_str()) == v.content()
+            })
+            .map(|(path, v)| (path.to_string(), v.hash.clone()))
+            .collect();
+        for (path, hash) in agreed {
+            if !self.holds(&hash)? {
+                let bytes = self.current(&path)?;
+                self.put_blob(&hash, &bytes)?;
+                self.report.sent += 1;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Two copies made one by the item's rule; none when one side does not read, which is never merged into.
+fn joined(
+    rule: ConflictRule,
+    base: Option<&[u8]>,
+    mine: &[u8],
+    theirs: &[u8],
+    mine_newer: bool,
+) -> Result<Option<Vec<u8>>, SyncError> {
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    if rule == ConflictRule::Suggestions {
+        return Ok(sync_merges::suggestions(base, mine, theirs)?);
+    }
+    let (b, m, t) = (base.map(text), text(mine), text(theirs));
+    let b = b.as_deref();
+    let out = match rule {
+        ConflictRule::Entries => Some(sync_merges::entries(b, &m, &t, mine_newer)),
+        ConflictRule::Reports => Some(sync_merges::reports(&m, &t)?),
+        ConflictRule::Predictions => Some(sync_merges::predictions(&m, &t)),
+        ConflictRule::Playbook => sync_merges::playbook(b, &m, &t),
+        ConflictRule::Ledger => sync_merges::ledger(b, &m, &t),
+        ConflictRule::Schedules => sync_merges::schedules(b, &m, &t)?,
+        ConflictRule::BrainMarks => sync_merges::brain_marks(b, &m, &t),
+        ConflictRule::BrainArchive => sync_merges::brain_archive(b, &m, &t),
+        ConflictRule::Feedback => Some(sync_merges::feedback(&m, &t)),
+        _ => settings(b, &m, &t, mine_newer)?,
+    };
+    Ok(out.map(String::into_bytes))
+}
+
+/// `SyncEngine.merge`: a document of settings, key by key.
+fn settings(base: Option<&str>, mine: &str, theirs: &str, mine_newer: bool) -> Result<Option<String>, SyncError> {
+    let object = |text: &str| -> Option<Object> {
+        match json::parse_strict(text) {
+            Ok(Element::Object(o)) => Some(o),
+            _ => None,
+        }
+    };
+    let (Some(l), Some(r)) = (object(mine), object(theirs)) else { return Ok(None) };
+    let merged = json_merge::three_way(base.and_then(object).as_ref(), &l, &r, mine_newer, json_merge::DEPTH);
+    json::write(&Element::Object(merged)).map(Some).map_err(|e| SyncError::Fault(e.to_string()))
+}

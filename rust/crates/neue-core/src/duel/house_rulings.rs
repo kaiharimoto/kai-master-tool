@@ -43,6 +43,7 @@ const JSON: Config = Config {
     coerce_input_values: false,
     pretty_print: true,
     class_discriminator: "type",
+    special_floats: false,
     tree: false,
 };
 
