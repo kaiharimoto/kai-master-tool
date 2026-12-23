@@ -533,16 +533,16 @@ pub fn controls(dir: &Path, scratch: &Path) -> Result<ControlReport, FixtureErro
         let loaded = load_lane(dir, &manifest, lane.name)?;
         for case in &loaded.cases {
             let answer = (lane.answer)(&case.input);
-            for (path, changed) in control::each_value_changed(&case.expect) {
+            control::each_value_changed(&case.expect, |path, changed| {
                 report.answers += 1;
-                if diff(&changed, &answer).is_empty() {
+                if diff(changed, &answer).is_empty() {
                     report
                         .missed
                         .push(format!("lane {}: case {:?}: a change at {path} was not noticed", lane.name, case.name));
                 } else {
                     report.answers_noticed += 1;
                 }
-            }
+            });
         }
     }
     Ok(report)
