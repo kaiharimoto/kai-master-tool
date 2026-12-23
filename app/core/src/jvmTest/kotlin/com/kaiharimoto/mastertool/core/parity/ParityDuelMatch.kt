@@ -53,6 +53,7 @@ import com.kaiharimoto.mastertool.core.duel.record.DuelResultCodec
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -736,9 +737,15 @@ internal object ParityDuelMatch {
 
     // ---- duel-records -----------------------------------------------------------------------------------------------
 
-    /** A made-up index: two passcodes to a card, and every third in it nowhere. */
-    private fun printing(id: CardId): Card? =
-        if (id.value % 3 == 0) null else Card(id = CardId(id.value - id.value % 2), name = "Made-up", type = "Effect Monster", frameType = "effect")
+    /** Decks whose cards are printed more than one way, and the pool that says so: a card and its alternate artworks. */
+    private val printings: List<Triple<String, List<SeatSetup>, List<Pair<Int, List<Int>>>>> = run {
+        val c = 900000401; val alt = 900000451; val other = 900000452; val d = 900000402; val x = 900000403; val xAlt = 900000453
+        val pool = listOf(c to listOf(alt, other), d to emptyList(), x to listOf(xAlt))
+        listOf(
+            Triple("one Deck in two printings", listOf(SeatSetup("North", main = listOf(c, c, c, d), extra = listOf(x, x)), SeatSetup("South", main = listOf(d, alt, c, other), extra = listOf(xAlt, x))), pool),
+            Triple("a card the pool does not know", listOf(SeatSetup("North", main = listOf(alt, alt, 900000499, 900000499), extra = listOf(xAlt)), SeatSetup("South", extra = listOf(xAlt))), pool),
+        )
+    }
 
     private fun records(): ParityLane = ParityLane(
         "duel-records",
@@ -753,8 +760,17 @@ internal object ParityDuelMatch {
                 add(ParityCase("a duel's record: $name", buildJsonObject { put("op", "of"); put("record", text) }, buildJsonObject {
                     put("ends", T.words(ways.map { "${DuelResults.ending(it.state)}" })); put("first", DuelResults.firstSeat(g.header, s)); put("hands", JsonArray((0..2).map { T.ints(DuelResults.openingHand(g, it)) })); put("rounds", JsonArray(DuelResults.rounds(g.played).map { T.ints(it) }))
                     put("records", W.packed(ways.map { w -> W.text(DuelResults.of(w, 50L, "r", whatIf = w !== g)?.let(DuelResultCodec::encode)) } + W.text(DuelResults.of(g, 50L, end = null to "limit")?.let(DuelResultCodec::encode))))
-                    put("byCard", T.words(DuelResults.of(g, 50L, end = null to "limit", cards = ::printing)?.seats.orEmpty().map { it.deckPrint.toString() }))
                     put("practice", JsonArray(ways.flatMap { w -> (0..1).map { me -> W.text(DuelResults.practice(w, me, "p", 9L, "opp", "Opponent", "deck".takeIf { me == 0 }, "a note", "print", "somewhere".takeIf { me == 1 })?.let { t -> "${t.turn} ${t.result} ${t.deckId} ${t.opponent} ${t.opponentName} ${t.note} ${t.deckPrint} ${t.source} ${t.id} ${t.at} ${t.game}" }) } }))
+                }))
+            }
+            for ((name, seats, pool) in printings) {
+                val g = DuelGame.of(DuelRecord(DuelHeader(id = "printed", seed = 5L, seats = seats, handSize = 0)))
+                val index = CardIndex.build(pool.map { (id, alts) -> Card(CardId(id), "Card $id", "Effect Monster", "effect", alternateIds = alts.map(::CardId)) })
+                add(ParityCase("a duel's Decks by card: $name", buildJsonObject {
+                    put("op", "printed"); put("record", ParityDuelAi.recordText(g)); put("pool", JsonArray(pool.map { (id, alts) -> T.ints(listOf(id) + alts) }))
+                }, buildJsonObject {
+                    put("with", W.text(DuelResults.of(g, 50L, end = null to "limit", cards = index::byId)?.let(DuelResultCodec::encode)))
+                    put("without", W.text(DuelResults.of(g, 50L, end = null to "limit")?.let(DuelResultCodec::encode)))
                 }))
             }
             for ((i, list) in counted.withIndex()) add(ParityCase("finished duels counted ${i + 1}", buildJsonObject { put("op", "count"); put("whatIfs", i % 2 == 1); put("results", T.words(list.map(DuelResultCodec::encode))) }, buildJsonObject {

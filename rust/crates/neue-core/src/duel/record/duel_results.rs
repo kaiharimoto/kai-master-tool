@@ -262,8 +262,8 @@ fn size(n: usize) -> i32 {
     i32::try_from(n).expect("a log of a duel")
 }
 
-/// `of(game, ended, id, whatIf, end)`: a finished duel's record; none while it is still being played. `end` is how it
-/// ended where the table does not say so, and `cards` reads a printing as its card for each seat's deck print.
+/// `of(game, ended, id, whatIf, end, cards)`: a finished duel's record; none while it is still being played. `end` is how it
+/// ended where the table does not say so; `cards` reads a printing as its card for each seat's Deck's print.
 #[must_use]
 pub fn of<'a>(
     game: &DuelGame,

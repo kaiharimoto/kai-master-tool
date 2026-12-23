@@ -773,16 +773,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-records",
         file: RESULTS,
-        from: "(Some(loser), None) => Some((Some(1_i32.wrapping_sub(loser)), LP)),",
-        to: "(Some(loser), _) => Some((Some(1_i32.wrapping_sub(loser)), LP)),",
-        what: "both down a win",
+        from: "&h.extra), cards)",
+        to: "&h.extra), cards.and(None))",
+        what: "a Deck's print by passcode",
     },
     Mutant {
         lane: "duel-records",
         file: RESULTS,
-        from: "ledger::fingerprint(&deck(&h.main, &h.extra), cards)",
-        to: "ledger::fingerprint(&deck(&h.main, &h.extra), None)",
-        what: "a deck printed by its printings",
+        from: "(Some(loser), None) => Some((Some(1_i32.wrapping_sub(loser)), LP)),",
+        to: "(Some(loser), _) => Some((Some(1_i32.wrapping_sub(loser)), LP)),",
+        what: "both down a win",
     },
     Mutant {
         lane: "duel-records",

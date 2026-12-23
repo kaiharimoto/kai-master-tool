@@ -125,6 +125,7 @@ These need odd input, or are only words.
 | B92 | Following a line, in small: a step with no verb refuses the card's own Set and then takes it as an arrival, so a Set verifies it. A line that spends a spare card in the End Phase is called leaning, where the same cost earlier in the turn is let by. | `duel/mapper/LineFollow.kt:218`, `:287-290` | Open in both |
 | B93 | "Go on" given to a crew's budget after the crew is over is still written in its log. | `ai/crew/CrewEngine.kt:620` | Open in both |
 | B96 | A card put face-down in a Monster Zone counts as a Summon only when it is a monster, so the turn's count tells the other player whether it is one. | `duel/DuelTally.kt:61-62` | Open in both |
+| B106 | A deck that holds an alternate artwork gets one name from a duel at the table and another from a duel in the Lounge or an Ai vs Ai match, so games of one deck are counted as two versions of it. | `neue/lounge/LoungeHost.kt:416`; `duel/record/DuelResults.kt` (`aiVsAi`); `prep/MatchupLedger.kt:138` | Open in both |
 | B103 | A check of a playbook decision that is stopped before its first moment says the entry's choice "does not read as a move", when nothing was read at all. | `ai/brain/DecisionCheck.kt:126` | Open in both |
 | B104 | After a concession at an Ai vs Ai table, a seat is still shown its moves, and every one it makes is refused. | `duel/match/MatchTable.kt:259` | Open in both |
 | B97 | The app's own search is handed the number of a card on the chain even while that card is still face-down to it. | `duel/search/Seen.kt:110` | Open in both |
