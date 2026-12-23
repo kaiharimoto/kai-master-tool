@@ -18,8 +18,10 @@ const REACHES: &[&str] =
 /// joins them by name when it is ported. Nothing under `ai/` ever does.
 const MAY: &[&str] = &[
     "neue-core/src/site/mod.rs",
+    "neue-core/src/site/site_commit.rs",
     "neue-core/src/site/site_head.rs",
     "neue-core/src/site/site_publish.rs",
+    "neue-core/tests/site_commit.rs",
     "neue-lanes/src/lib.rs",
     "neue-lanes/src/mutants/site.rs",
     "neue-lanes/src/site.rs",

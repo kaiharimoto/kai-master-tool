@@ -2801,6 +2801,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("crash/crash_pattern.rs", "crash_pattern", "crash_pattern.rs"),
     ("hand/look.rs", "look", "hand_looks.rs"),
     ("ai/report/book/said_again.rs", "said_again", "said_again.rs"),
+    ("site/site_commit.rs", "site_commit", "site_commit.rs"),
 ];
 
 /// Where [`OUTSIDE`]'s Kotlin tests are transcribed, from this crate.

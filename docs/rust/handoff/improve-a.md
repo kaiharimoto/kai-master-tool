@@ -32,7 +32,7 @@ page in `docs/improve/`, and not a branch of its own. The lead can cut a branch 
 
 **Checks.** On `4175522e`: every parity lane in release (319 lanes, 48,640 cases, one of `world-hands` differing on purpose) and `goal-count`'s 27 wrong ports. On `f26e509d`:
 the workspace tests, 1,399 passed, without the three slow parity tests. On `54b48447`: `:core`'s 5,147 tests and `:neue`'s 675 on the desktop, none failing. Android was not built.
-Since then each change ran its own crates' tests and clippy; the whole workspace has not run again yet.
+On `8e018588`: clippy on the whole workspace, and its tests, 1,416 passed, again without the three slow parity tests.
 Build with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`, or the disk fills.
 
 **Waiting:** 5, [a refused number is told what to write](../../improve/numbers-as-people-write-them.md): built, kept as a patch, on top of `hunt/ai`'s B403 and
@@ -41,6 +41,11 @@ B404 when they come. Leave `Numbers.kt`, `Evidence.kt` and their ports alone unt
 
 **With the reviewer:** 21 with 4, [a seminar that heard nothing](../../improve/a-seminar-that-heard-nothing.md). The warning while recording is Kotlin's alone (`01184272`, `4aa3b2b8`), for
 the second patch. Nobody has seen it on a screen or tried it with a real microphone.
+
+**With the critic:** 48, [the site in one commit](../../improve/the-site-in-one-commit.md): the logic, tested against a made-up GitHub. R7.10b makes the calls; its page says what that owes. Its SHA-1
+is written out by hand, held to git's own, since the workspace has no crate for it.
+
+**In hand, by the lead's word:** reviewing R7.14, the app's own health, on `rust-work/r68a`. No more designs until reviews have caught up.
 
 **Owed:**
 - When R7.13 (`GoalDialog`, `neue-pages/src/questions.rs`) is on the lead's branch: join it, put `look::HOW` and `look::LOOKS_AT` under the dialog's condition, and test
