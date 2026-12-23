@@ -15,7 +15,11 @@ the tablet with Duel in the tabs. I followed its steps on the Rust app at a phon
 - **A phone cannot read a card yet** on this branch: the card opened large is not drawn (R3.md says so), and the Details tab does nothing.
   `rust-work/r710a-sync` has Details; I found no branch that draws the large card. The guide's "To read a card, press and hold it" is true
   only once that is drawn.
-- With the practice session: Test hand's mend, read with a stranger on a phone.
+- Test hand's mend held up upright with a stranger (`usability/practice` at abb18c67: five jobs, 12 actions). Lying down it is the practice
+  session's, which has it in hand: leave the duel's files to it.
+- Tips and notes that lie over the pool: weighed for the lead and left. No stranger was stopped by one there. One tip still covers the last
+  reason on Legality.
+- Reviewer A has the branch, and reviewer B the three commits of B105.
 - The guide again when the phone's builder rows change (R7.11, pair B's split view). In the next merge take the lead's "held still" step
   in `walk.sh`.
 - A finger's paste into the search is the soft keyboard's own and has not been tried: a phone's owner must.
