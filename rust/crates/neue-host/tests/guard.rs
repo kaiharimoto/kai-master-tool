@@ -12,6 +12,9 @@ use neue_host::health::Memory;
 use neue_host::log::Log;
 use neue_host::{Host, builder, crash, seed};
 use neue_kit::fonts::Fonts;
+use neue_pages::backups;
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::net::Role;
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 
@@ -190,4 +193,71 @@ fn a_steady_rise_is_written_down_once_a_run() {
     let journal = desk.journal();
     assert_eq!(journal.len(), 1, "{journal:?}");
     assert_eq!(journal[0].headline, "The app's memory rose 40 MB a minute for 10 minutes: now 900 MB");
+}
+
+#[test]
+fn a_duel_with_somebody_and_a_backup_being_written_are_not_cut_short() {
+    let mut desk = desk();
+    desk.host.app.go(PageId::Duel, None);
+    desk.host.app.with::<Duels, _>(|duels, _| duels.net.role = Some(Role::Host));
+    assert_eq!(blockers(&desk.host.app), ["a duel over the network"]);
+    backups::back_up(&mut desk.host.app);
+    assert_eq!(blockers(&desk.host.app), ["a duel over the network", "a backup"]);
+    desk.left_for(10);
+    assert!(!desk.minute(9_000));
+    assert!(desk.log().contains("not restarted: a duel over the network, a backup"), "{}", desk.log());
+}
+
+/// Two in six hours are counted: not its other entries, nor a crash's, nor one from before.
+#[test]
+fn only_its_own_restarts_of_the_last_hours_are_counted() {
+    let mut desk = desk();
+    desk.left_for(10);
+    assert!(desk.minute(9_000));
+    let restarted = desk.journal().pop().expect("its entry");
+    let now = restarted.at;
+    let old = CrashEntry { at: now - 6 * 60 * MINUTE - MINUTE, ..restarted.clone() };
+    let warned = CrashEntry { id: "another".into(), ..restarted.clone() };
+    let crashed = CrashEntry { kind: "caught".into(), ..restarted.clone() };
+    for (nth, entry) in [old, warned, crashed].into_iter().enumerate() {
+        // Each at a second of its own, which is its file's name.
+        let nth = i64::try_from(nth).expect("small");
+        crash::write(&desk.root, &CrashEntry { at: entry.at - 2_000 * (nth + 1), ..entry });
+    }
+    assert_eq!(desk.journal().len(), 4);
+    let (host, guard) = run(&desk.root);
+    (desk.host, desk.guard) = (host, guard);
+    desk.left_for(10);
+    // A setting changed a moment before is kept, though the write put off for it never came.
+    let on = desk.host.app.settings().auto_save_on;
+    desk.host.app.update_settings(|s| s.auto_save_on = !s.auto_save_on);
+    desk.host.dispatch(neue_pages::desk::Input::Moved(1.0, 1.0));
+    desk.left_for(10);
+    assert!(desk.minute(9_000), "one restart is counted, not four");
+    assert_eq!(run(&desk.root).0.app.settings().auto_save_on, !on);
+}
+
+#[test]
+fn a_deck_with_nothing_unsaved_is_not_copied() {
+    let mut desk = desk();
+    desk.host.app.builder.dirty = false;
+    assert!(desk.minute(25_000), "past the ceiling");
+    assert_eq!(desk.root.files("recovered").expect("no folder"), [""; 0]);
+    let (mut host, _) = run(&desk.root);
+    host.lay_out().expect("a page");
+    host.take_redraw();
+    host.restarted(&desk.root);
+    assert!(host.take_redraw(), "what it left is said at once");
+    assert!(!host.app.notes.said().expect("said").words().contains("unsaved"));
+}
+
+#[test]
+fn the_window_is_drawn_again_only_for_what_it_says() {
+    let mut desk = desk();
+    desk.host.lay_out().expect("a page");
+    desk.host.take_redraw();
+    assert!(!desk.minute(4_096));
+    assert!(!desk.host.take_redraw(), "nothing to say, nothing to draw");
+    assert!(!desk.minute(9_000));
+    assert!(desk.host.take_redraw(), "the note is drawn");
 }

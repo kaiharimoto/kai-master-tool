@@ -338,6 +338,11 @@ mod tests {
         assert_eq!(memory.commit, Some((65_536, Some(38_912))));
         assert_eq!(memory.process(), Some(812));
         let small = Memory::of_windows(MB, MB, (gb, 16 * gb), (gb, 0));
+        assert_eq!(
+            Memory::of_windows(1_048_575, 1_048_576, (0, 0), (0, 0)).words(System::Windows),
+            "process private 0 MB, working set 1 MB"
+        );
+        assert_eq!(Memory::of_windows(0, 17_179_869_184, (0, 0), (0, 0)).resident, Some(16_384));
         assert_eq!(small.commit, Some((17_408, None)), "a small pagefile is not one that is nearly used up");
         assert_eq!(Memory::of_windows(0, 0, (0, 0), (0, 0)), Memory::default(), "a system that said nothing");
     }
@@ -395,8 +400,9 @@ mod tests {
             "{memory}"
         );
         health.minute();
-        health.drew("software");
-        health.drew("software");
+        for _ in 0..3 {
+            health.drew("software");
+        }
         health.note("study", Some("chapter 3\nof 9"));
         health.note("page", Some("Builder"));
         health.note("a", Some(" "));
@@ -408,7 +414,7 @@ mod tests {
         let said = lines(&root);
         assert_eq!(said[1], memory, "no frame yet: nothing is said of them");
         assert!(said[2].starts_with("first frame drawn, ") && said[2].ends_with(" ms after its log"), "{}", said[2]);
-        let frames = "2 frames in the last minute, software";
+        let frames = "3 frames in the last minute, software";
         assert_eq!(said[3], format!("{memory} \u{b7} {frames} \u{b7} page: Builder \u{b7} study: chapter 3 of 9"));
         assert_eq!(said[4], format!("{memory} \u{b7} {frames} \u{b7} page: {}", "\u{e9}".repeat(200)));
         assert_eq!(said[5], format!("closed \u{b7} {memory} \u{b7} {frames}"));
@@ -456,6 +462,7 @@ mod tests {
         health.minute();
         assert_eq!(span(&kept(), 0).2, 10);
         health.minute();
+        assert_eq!(span(&kept(), 0).2, 10, "and ten more until the next");
         health.closed();
         assert_eq!(span(&kept(), 0), ("1.2.3".to_string(), 1, 11));
         assert!(kept().versions[0].first > 0 && kept().versions[0].last >= kept().versions[0].first);

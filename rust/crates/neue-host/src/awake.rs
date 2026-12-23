@@ -169,16 +169,11 @@ mod tests {
         let (program, args) = asks(Desk::Windows, 7, "x");
         assert_eq!((program, args.len(), args[4].as_str()), ("powershell", 6, "-EncodedCommand"));
         assert!(args[5].starts_with("QQBkAGQALQBUAHkAcABlACAA") && args[5].len() % 4 == 0, "{}", args[5]);
-        let script = keep_awake(7);
-        assert!(
-            script.ends_with("while (Get-Process -Id 7 -ErrorAction SilentlyContinue) { Start-Sleep 30 }"),
-            "{script}"
+        // Word for word as `WinScripts.keepAwake(7)`: no one else reads it until Windows does.
+        assert_eq!(
+            keep_awake(7),
+            "Add-Type -Name P -Namespace W -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint e);'; if ([W.P]::SetThreadExecutionState([uint32]2147483649) -eq 0) { exit 1 }; Write-Output 'HELD'; [Console]::Out.Flush(); while (Get-Process -Id 7 -ErrorAction SilentlyContinue) { Start-Sleep 30 }"
         );
-        assert!(
-            script
-                .contains("'[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint e);'")
-        );
-        assert!(!script.contains('\n') && !script.contains("  "), "one line: {script}");
     }
 
     #[test]
@@ -214,5 +209,35 @@ mod tests {
         assert!(awake.held());
         assert!(awake.begin(Desk::Windows, "/bin/sh", &sh("echo no")).is_err());
         assert!(!awake.held());
+    }
+
+    /// Let go of, refused, or the app's part of it gone: the program is ended with it, or the computer never sleeps again.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn no_program_is_left_holding_it() {
+        let runs = |pid: &str| std::path::Path::new("/proc").join(pid).exists();
+        let held = |awake: &KeepAwake| awake.child.as_ref().expect("one").id().to_string();
+        let sleeps = ["-c".to_string(), "exec sleep 60".to_string()];
+        let mut awake = KeepAwake::default();
+        awake.begin(Desk::Linux, "/bin/sh", &sleeps).expect("begun");
+        let first = held(&awake);
+        assert!(runs(&first));
+        awake.begin(Desk::Linux, "/bin/sh", &sleeps).expect("begun again");
+        let second = held(&awake);
+        assert!(!runs(&first) && runs(&second));
+        awake.release();
+        assert!(!runs(&second));
+        awake.begin(Desk::Linux, "/bin/sh", &sleeps).expect("begun");
+        let third = held(&awake);
+        drop(awake);
+        assert!(!runs(&third));
+        // One that closes its words without the one waited for, and stays.
+        let dir = tempfile::tempdir().expect("a folder");
+        let pid = dir.path().join("pid");
+        let stays = format!("echo $$ > '{}'; echo no; exec sleep 60 > /dev/null", pid.display());
+        let refused = KeepAwake::default().begin(Desk::Windows, "/bin/sh", &["-c".to_string(), stays]);
+        assert!(refused.is_err());
+        let pid = std::fs::read_to_string(pid).expect("it ran");
+        assert!(!runs(neue_core::kotlin::trim(&pid)));
     }
 }

@@ -23,12 +23,17 @@ use skia_safe::{Surface, surfaces};
 use crate::memory;
 
 /// The frames of one page in one window, where nobody says how many.
-const FRAMES: u32 = 400;
-/// What a page may hold more at the end than after its first frames, in MB. Kotlin's leak at its least, 34 KB a frame, is 13 MB
+const FRAMES: u32 = 300;
+/// What a page may hold more at the end than after its first frames, in MB. Kotlin's leak at its least, 34 KB a frame, is 10 MB
 /// over the fewest frames this draws.
 const GROWS: u64 = 8;
+/// The frames of one duel. Its log grows with every move and all of it is laid out in every frame, so one duel played for a
+/// night would measure that.
+const DUEL: u32 = 1_000;
+/// How many times over a page has to grow as much to be a leak.
+const ROUNDS: usize = 3;
 /// The frames before the memory is first read: what a page makes once is made in them.
-const WARM: u32 = 200;
+const WARM: u32 = 100;
 
 /// The windows, by name: their size, their pixels a dp and whether a finger works them.
 const WINDOWS: [(&str, u32, u32, f32, bool); 3] =
@@ -114,33 +119,38 @@ fn a_night_of_frames_of_every_page_holds_no_more_memory_than_its_first() {
             host.app.go(page, None);
             host.dispatch(Input::Tick);
             draw(&mut host, &mut surface);
-            if page == PageId::Duel {
-                deal(&mut host);
-            }
             for moving in [false, true] {
                 host.app.go(page, None);
                 host.dispatch(Input::Tick);
-                let mut from = 0;
-                let began = Instant::now();
-                for n in 0..WARM + frames {
-                    if n == WARM {
-                        from = held();
-                    }
-                    if moving {
-                        moves(&mut host, n, (width, height));
-                    }
-                    draw(&mut host, &mut surface);
-                }
-                let (to, took) = (held(), began.elapsed());
                 let way = if moving { "moving" } else { "at rest" };
-                let line =
-                    format!("{name:<7} {:<9} {way:<8} {frames} frames, {from} -> {to} MB, {took:.1?}", page.title());
-                eprintln!("{line}");
-                if to > from + GROWS {
-                    grew.push(line);
+                let mut n = 0;
+                let mut run = |frames: u32| {
+                    for _ in 0..frames {
+                        if page == PageId::Duel && n % DUEL == 0 {
+                            deal(&mut host);
+                        }
+                        if moving {
+                            moves(&mut host, n, (width, height));
+                        }
+                        draw(&mut host, &mut surface);
+                        n += 1;
+                    }
+                };
+                run(WARM);
+                // What grows is drawn as many times again: a leak grows each time, and another test's memory does not.
+                let leaks = (0..ROUNDS).all(|_| {
+                    let (from, began) = (held(), Instant::now());
+                    run(frames);
+                    let (to, took) = (held(), began.elapsed());
+                    let page = page.title();
+                    eprintln!("{name:<7} {page:<9} {way:<8} {frames} frames, {from} -> {to} MB, {took:.1?}");
+                    to > from + GROWS
+                });
+                if leaks {
+                    grew.push(format!("{} {way} on a {name}", page.title()));
                 }
             }
         }
     }
-    assert!(grew.is_empty(), "these grew more than {GROWS} MB:\n{}", grew.join("\n"));
+    assert!(grew.is_empty(), "these grew more than {GROWS} MB, {ROUNDS} times over:\n{}", grew.join("\n"));
 }

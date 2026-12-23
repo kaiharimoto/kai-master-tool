@@ -151,6 +151,8 @@ mod tests {
         put(&root, "crashes/20261203-010203.json", "earlier");
         put(&root, "crashes/hs_err_pid42.log", "# Problematic frame: native-boom");
         put(&root, "crashes/other.txt", "never");
+        put(&root, "crashes/notes.log", "never");
+        put(&root, "crashes/hs_err_notes.txt", "never");
         put(&root, "ai/traces/2026-10-11.jsonl", "{}\n");
         // What must never go: a conversation, Ai's memory, a key, a deck, a puzzle, a replay, a half-written trace.
         put(&root, "ai/sessions/s1.json", r#"{"turns":[{"text":"my secret plan"}]}"#);
@@ -215,5 +217,19 @@ mod tests {
         ] {
             assert!(all.contains(said), "{said}: {all}");
         }
+    }
+
+    /// A folder somebody reaches by a link has two names, and either may be in a file.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_is_taken_out_by_its_own_name_and_by_the_one_the_system_gives_it() {
+        let (dir, _root) = root();
+        let (real, link) = (dir.path().join("ottoline"), dir.path().join("linked"));
+        std::fs::create_dir(&real).expect("a folder");
+        std::os::unix::fs::symlink(&real, &link).expect("a link");
+        let scrub = scrub_of("", " ", &[link.to_string_lossy().into_owned()], "");
+        let real = std::fs::canonicalize(&real).expect("there");
+        let said = scrub.scrub(&format!("{}/a and {}/b", link.display(), real.display()));
+        assert_eq!(said, "<home>/a and <home>/b");
     }
 }

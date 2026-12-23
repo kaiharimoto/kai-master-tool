@@ -220,3 +220,28 @@ fn recovered(app: &App, root: &Arc<DataRoot>, stamp: &str) -> Option<String> {
         .map(|name| format!("{name} {stamp}.ydkx"))
         .find(|name| root.write(&format!("{RECOVERED}/{name}"), text.as_bytes()).is_ok())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A moment as the person's clock has it, behind UTC or ahead of it and over midnight either way.
+    #[test]
+    fn a_moment_is_named_by_the_clock_on_the_wall() {
+        const HOUR: i64 = 3_600_000;
+        let at = 1_797_893_759_999;
+        for (ahead, stamp, minute) in [
+            (0, "20261221-225559", "22:55"),
+            (2 * HOUR, "20261222-005559", "00:55"),
+            (-23 * HOUR, "20261220-235559", "23:55"),
+            (5 * HOUR + HOUR / 2, "20261222-042559", "04:25"),
+        ] {
+            assert_eq!(stamps(at, ahead), (stamp.to_string(), minute.to_string()), "{ahead}");
+        }
+        assert_eq!(stamps(0, 0).0, "19700101-000000");
+        assert_eq!(stamps(86_399_999, 0), ("19700101-235959".to_string(), "23:59".to_string()));
+        assert_eq!(stamps(20_000 * 86_400_000, 0).0, "20241004-000000");
+        assert_eq!(stamps(82_800_000, 0).1, "23:00");
+        assert_eq!(stamps(3_661_000, 0), ("19700101-010101".to_string(), "01:01".to_string()));
+    }
+}
