@@ -39,7 +39,10 @@
   - Reviewed: critic A read the first part (up to `8a6e94ae9`); its five points are mended at `f9cb7ca13`, and it is asked to
     look again, and at what came after. Android's clippy is clean on both crates. No small mistakes are planted by this
     session over R6.7b's files yet: `tools/mistakes` before the slice is handed over.
-  - R7.13's session will ask for the shape of a run (send, stop, queue, events): answer it early.
+  - **The seam with Ai's panel** (R7.8b, `rust-work/r713`, `neue-pages/src/ai/run.rs`), proposed by it and answered with four
+    changes, not yet agreed: the run holds and saves the conversation and gives it whole at each change
+    (`Told::Session`); `stop` gives it back as the stop left it, at once; `Told::Over` ends a run that was not stopped;
+    `Begin` takes the settings of that moment. The queue is taken between steps and never after a stop.
   - Next: Anthropic's wire, held by an exporter of `AnthropicBackend.params` (the brief's third piece); then the command-line
     apps, the MCP server's own port, and the conversation.
   - Found in Kotlin: a redirect that names no query keeps the last address's, so what was asked of one host is sent to the
