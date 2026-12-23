@@ -82,7 +82,8 @@ you, so say so at once.
    rule**, type `main` and add it.
 
 From then on nothing can use the key unless it runs from `main` **and** you press Approve. Each Android release will wait
-for that press, and it is what keeps the key yours: anyone, or any session, that can change the repository could otherwise
+until you press it, at night too: that is the price of it, and you may choose otherwise by leaving **Required reviewers**
+off. It is what keeps the key yours: anyone, or any session, that can change the repository could otherwise
 write a step that reads it.
 
 ## 6. Put the key there
