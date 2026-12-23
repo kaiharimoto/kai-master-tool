@@ -281,6 +281,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "duel-wire",
+        file: KEEP,
+        from: "named || game",
+        to: "named && game",
+        what: "a duel of two devices known only by its name and its moves both",
+    },
+    Mutant {
+        lane: "duel-wire",
         file: PAIR,
         from: "b'I' | b'L' => b'1',",
         to: "b'I' => b'1',",
