@@ -1,0 +1,117 @@
+package com.kaiharimoto.neue.sync
+
+import com.kaiharimoto.mastertool.core.sync.LocalItem
+import com.kaiharimoto.mastertool.core.sync.SyncEngine
+import com.kaiharimoto.mastertool.core.sync.SyncLocal
+import com.kaiharimoto.mastertool.core.sync.SyncStore
+import com.kaiharimoto.neue.platform.DamagedDatabase
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** A device whose library was set aside as damaged (B519) joins its sync again as a new one would, and deletes nothing. */
+class SyncAfterDamageTest {
+    private class Store : SyncStore {
+        override val label = "Test"
+        val data = mutableMapOf<String, ByteArray>()
+        override suspend fun list(folder: String) = data.keys.filter { it.startsWith("$folder/") }.map { it.substringAfter('/') }
+        override suspend fun read(name: String) = data[name]?.copyOf()
+        override suspend fun write(name: String, bytes: ByteArray) { data[name] = bytes.copyOf() }
+        override suspend fun delete(name: String) { data.remove(name) }
+    }
+
+    /** A device: its decks stand for its database, and what it agreed is kept by the app's own [SyncMemory] in files. */
+    private class Device(folder: File, private val id: String) : SyncLocal {
+        val database = File(folder, "library.db").apply { parentFile.mkdirs(); writeText("decks") }
+        val sync = File(folder, "sync")
+        val decks = mutableMapOf<String, String>()
+        var clock = 1_000L
+        private fun aside() = database.parentFile.list().orEmpty().filter { ".damaged-" in it }.sorted()
+
+        /** One sync, the app opened anew for it. */
+        suspend fun sync(store: Store) {
+            val memory = SyncMemory(sync, ::aside)
+            val (next, _) = SyncEngine(store, this, id, id, { ++clock }).run(memory.read(PLACE) { id })
+            memory.write(next, PLACE)
+        }
+
+        /** The database found damaged: set aside by the app's own hand, and an empty one in its place. */
+        fun damaged(stamp: String) {
+            assertNotNull(DamagedDatabase.setAside(database, stamp))
+            database.writeText("empty")
+            decks.clear()
+        }
+
+        override suspend fun snapshot(): Map<String, LocalItem> =
+            decks.entries.associate { (path, deck) -> path to LocalItem.of(deck.encodeToByteArray(), clock) }
+
+        override suspend fun apply(path: String, bytes: ByteArray?) {
+            if (bytes == null) decks.remove(path) else decks[path] = bytes.decodeToString()
+        }
+    }
+
+    private val store = Store()
+    private val root = Files.createTempDirectory("sync-damage").toFile()
+    private val a = Device(File(root, "a"), "tablet")
+    private val b = Device(File(root, "b"), "desk")
+    private val everything = mapOf("decks/one.json" to "Lantern Parade", "decks/two.json" to "Marsh Choir", "decks/three.json" to "Reed Boat")
+
+    private fun agreed() = runBlocking {
+        a.decks += everything
+        a.sync(store)
+        b.sync(store)
+        a.sync(store)
+        assertEquals(everything, b.decks)
+    }
+
+    @Test
+    fun theOtherDeviceKeepsEveryDeckAndThisOneGetsThemBack() = runBlocking {
+        agreed()
+        a.damaged("20261223-180000")
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything, b.decks, "nothing is deleted there")
+        assertEquals(everything, a.decks, "and it is all back here")
+        // It is a device like any other again: what it deletes by hand is deleted.
+        a.decks.remove("decks/one.json")
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything - "decks/one.json", b.decks)
+        // And once more, the first one still lying there.
+        a.damaged("20261224-090000")
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything - "decks/one.json", b.decks)
+    }
+
+    @Test
+    fun anOlderBackupPutBackFirstDeletesNothingEither() = runBlocking {
+        agreed()
+        a.damaged("20261223-180000")
+        a.decks["decks/one.json"] = "Lantern Parade"
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything, b.decks)
+        assertEquals(everything, a.decks)
+    }
+
+    @Test
+    fun aSyncCutShortBeforeItsPlaceWasWrittenMeetsItAfresh() = runBlocking {
+        agreed()
+        a.damaged("20261223-180000")
+        // The state written, its place not: what `SyncMemory.write` leaves when the app is ended in it.
+        File(a.sync, "place.txt").writeText("")
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything, b.decks)
+        assertTrue(File(a.sync, "aside.txt").readText().contains("20261223-180000"))
+    }
+
+    private companion object {
+        const val PLACE = "folder:made-up"
+    }
+}
