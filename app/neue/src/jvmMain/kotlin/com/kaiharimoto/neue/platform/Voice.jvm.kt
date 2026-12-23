@@ -23,6 +23,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -60,32 +61,45 @@ actual object Voice {
             val target = fileOf(model)
             target.parentFile?.mkdirs()
             val part = File(target.parentFile, target.name + ".part")
-            val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS).build()
+            val http = HttpClient.newBuilder().followRedirects(REDIRECTS).build()
             val response = http.send(HttpRequest.newBuilder(URI(model.url)).header("User-Agent", "NeueMasterTool").build(), HttpResponse.BodyHandlers.ofInputStream())
             if (response.statusCode() !in 200..299) error("The download was refused (${response.statusCode()}).")
-            val digest = MessageDigest.getInstance("SHA-256")
-            var done = 0L
-            response.body().use { input ->
-                part.outputStream().use { out ->
-                    val buffer = ByteArray(1 shl 16)
-                    while (true) {
-                        if (!currentCoroutineContext().isActive) error("Stopped.")
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        digest.update(buffer, 0, n)
-                        done += n
-                        progress(done)
-                    }
-                }
-            }
-            val sha = digest.digest().joinToString("") { "%02x".format(it) }
-            if (sha != model.sha256) {
-                part.delete()
-                error("The download came out damaged; try again.")
-            }
+            val context = currentCoroutineContext()
+            keep(response.body(), part, model.bytes, model.sha256, { context.isActive }, progress)
             if (target.exists()) target.delete()
             if (!part.renameTo(target)) error("The model could not be put in place.")
+        }
+    }
+
+    /** The model's address is https, and what it leads to is asked for by https alone. */
+    internal val REDIRECTS = HttpClient.Redirect.NORMAL
+
+    /**
+     * What comes, in [part], which holds the model only if it is [bytes] long and has the sum [sha256]. As soon as more has come
+     * than the model's own size it is not the model: nothing more is written, and the part is deleted (B600).
+     */
+    internal fun keep(from: InputStream, part: File, bytes: Long, sha256: String, wanted: () -> Boolean, progress: (Long) -> Unit) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var done = 0L
+        from.use { input ->
+            part.outputStream().use { out ->
+                val buffer = ByteArray(1 shl 16)
+                while (true) {
+                    if (!wanted()) error("Stopped.")
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    done += n
+                    if (done > bytes) break
+                    out.write(buffer, 0, n)
+                    digest.update(buffer, 0, n)
+                    progress(done)
+                }
+            }
+        }
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        if (done > bytes || sha != sha256) {
+            part.delete()
+            error("The download came out damaged; try again.")
         }
     }
 
