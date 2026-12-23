@@ -58,11 +58,12 @@ case the page names. The builder still owes every lane, the workspace's tests, a
 `looks_oracle.rs` (random questions over every order of an 8-card deck) agrees. Slowest question allowed: 2.6 s for a card's
 three numbers in a debug build. Release was not timed.
 
-**24, round 1, on `cdc97bb`** (read, not run by me). Two things must change:
-- The note stands 20 seconds and is then told for a day. Keep Neue running starts the app at night with nobody there, which is
-  entry 24's own case, so kai would still hear nothing. It has to stand until it is put away, and count as told only then.
-- After an update that mends the crash, the old version's runs still count, so the first start says it keeps crashing. The
-  newest run must be of the version running now.
+**24 has held up, round 2, on `eac58bc`.** The note stands until "Got it" is pressed, and only then counts as told; a crash of an
+older version is not told. Tests of `crash_pattern`, `neue-host` and `window_ways` pass here. Of 17 planted mistakes six got
+through, sent with the cases that catch them. Nobody has seen the note in a real window.
+
+**22, its time, measured in release on `eac58bc`**: the slowest of 192 questions takes 474 ms for a card's three numbers, about
+79 ms a count, where the builder had estimated 20. The answers are right; the bound or the page's number has to change.
 
 **14 and 8** (`chapters-read-back.md`): not now. A reading that code only sees happen costs tokens, is easily met without a gain
 (AUTONOMY A2), and nothing measures whether it helps. It also waits for R6.7d.
@@ -77,4 +78,5 @@ unchecked. Which of these met the run of 4 December is not known: its log is on 
 **Asked of the lead**: to read R6.8a (`rust-work/r68a`) beside Kotlin once it is reported finished, on a branch the lead names.
 Not begun. For the design of 5, read `hunt/ai`'s newest row on how an estimate in a chapter loses its mark (`059f1e69e`).
 
-**Next**: 24's two mends, the design of 5; until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
+**Next**: the design of 5 (what I will look for is sent: a rule for odds in words, the price in false claims let through, and
+`hunt/ai`'s B403); until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
