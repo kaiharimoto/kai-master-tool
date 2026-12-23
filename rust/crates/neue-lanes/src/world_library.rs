@@ -519,7 +519,7 @@ impl WorldKnowledge for Library {
     fn search(&self, q: &str, scope: Option<&str>, limit: i32) -> Vec<KnownHit> {
         let hit = |d: KnownDoc| KnownHit { offset: d.bytes, line: format!("a line of {}", d.title), doc: d };
         let found = self.list(scope).into_iter().filter(|d| d.title.contains(q));
-        found.take(usize::try_from(limit).expect("a limit")).map(hit).collect()
+        found.take(usize::try_from(limit).unwrap_or(0)).map(hit).collect()
     }
 }
 

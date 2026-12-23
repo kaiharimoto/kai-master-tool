@@ -84,7 +84,7 @@ impl HandCounter {
         if counts.len() > MAX_SETS {
             return Err(format!("at most {MAX_SETS} roles"));
         }
-        let rest = size - counts.iter().sum::<i32>();
+        let rest = size.wrapping_sub(counts.iter().fold(0, |a, n| a.wrapping_add(*n)));
         if rest < 0 {
             return Err("the roles hold more cards than the deck".to_string());
         }
@@ -243,7 +243,7 @@ impl RoleOdds {
     /// `probability(counts, size)`: from a deck of `size` holding `counts` of each role.
     #[must_use]
     pub fn probability(&self, counts: &[i32], size: i32) -> f64 {
-        let rest = size - counts.iter().sum::<i32>();
+        let rest = size.wrapping_sub(counts.iter().fold(0, |a, n| a.wrapping_add(*n)));
         if rest < 0 || size < self.hand {
             return 0.0;
         }

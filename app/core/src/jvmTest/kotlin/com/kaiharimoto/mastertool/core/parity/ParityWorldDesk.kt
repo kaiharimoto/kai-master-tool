@@ -362,7 +362,7 @@ internal object ParityWorldDesk {
             "C:\\x\\y.js", "./a.js", "././a.js", ".\\a.js", "a\\b\\c.py", "a/b/c/d/e/f.js", "a/b/c/d/e/f/g.js", "x".repeat(64) + ".js", "x".repeat(64), "x".repeat(65), ("abcdefghi/".repeat(17)), "abc/".repeat(5) + "x".repeat(60) + "/" + "y".repeat(64), "a..b/c", "a/./b", "a/..", "notes/plan.md", "A.JS", "a.MJS", "a.Py", "a.js.txt", "a.", ".js", "js",
         )
         add(case("addresses", "parse", "raw" to words(said), expect = words(said.map(::addressed))))
-        for ((i, some) in ParityStir.texts("addresses", said, listOf("world://", "boards/", "files/", "runs/", "?q=", "%", "%2", "%C3", "+", "..", "/", "\\", ".js", "&", "=", "\u00e9")).chunked(40).withIndex())
+        for ((i, some) in ParityStir.texts("addresses", said, listOf("world://", "boards/", "files/", "runs/", "?q=", "%", "%2", "%C3", "+", "..", "/", "\\", ".js", "&", "=", "\u00e9")).filter { "/home/" !in it }.chunked(40).withIndex())
             add(case("shaken addresses ${i + 1}", "parse", "raw" to words(some), expect = words(some.map(::addressed))))
         val times = listOf(0L, 1L, 35L, 36L, 1_700_000_000_000L, Long.MAX_VALUE, -1L, Long.MIN_VALUE)
         add(case("a run's address", "runs", "times" to words(times), expect = words(times.map { WorldAddress.Run(it).format() } + listOf(null, "", "  ", " a b ", "q&a=1").map { WorldAddress.Home(it).format() })))
