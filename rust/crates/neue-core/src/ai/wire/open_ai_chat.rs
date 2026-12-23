@@ -13,6 +13,8 @@
 //!
 //! Parity lane: `ai-wire`.
 
+use std::borrow::Cow;
+
 use crate::json::{self, Element, Object};
 use crate::kotlin;
 
@@ -342,7 +344,89 @@ struct Call {
     id: Option<String>,
     name: String,
     args: String,
+    halves: Joiner,
     extra: Option<Object>,
+}
+
+/// Where the halves of a pair of `\uXXXX` escapes stand while the pair is apart: the last 2,048 private code points, which
+/// no provider writes. Kotlin's text holds half a character and joins the halves by itself; Rust's cannot hold one.
+const HALVES: u32 = 0x0010_F800;
+
+/// `data` with every `\uXXXX` escape that is half a character, its other half not beside it, kept as one of [`HALVES`].
+fn keep_halves(data: &str) -> Cow<'_, str> {
+    let unit = |at: usize| {
+        let digits = data.get(at..at + 6)?.strip_prefix("\\u")?;
+        u32::from_str_radix(digits, 16).ok().filter(|_| digits.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    let mut out = String::new();
+    let (mut at, mut from) = (0, 0);
+    while let Some(slash) = data[at..].find('\\').map(|i| at + i) {
+        // Past the escape: `\\` is one, so what follows it begins no other.
+        at = slash + 1 + data[slash + 1..].chars().next().map_or(0, char::len_utf8);
+        let Some(half @ 0xD800..0xE000) = unit(slash) else { continue };
+        at = slash + 6;
+        if half < 0xDC00 && matches!(unit(at), Some(0xDC00..0xE000)) {
+            at += 6;
+        } else if let Some(kept) = char::from_u32(HALVES + half - 0xD800) {
+            out.push_str(&data[from..slash]);
+            out.push(kept);
+            from = at;
+        }
+    }
+    if from == 0 {
+        return Cow::Borrowed(data);
+    }
+    out.push_str(&data[from..]);
+    Cow::Owned(out)
+}
+
+/// The half that `c` keeps, as [`keep_halves`] wrote it.
+fn half(c: char) -> Option<u32> {
+    u32::from(c).checked_sub(HALVES).map(|at| 0xD800 + at)
+}
+
+/// Text no more of which is to come: a half left alone is `?`, as it is written.
+fn whole(text: &str) -> String {
+    text.chars().map(|c| if half(c).is_some() { '?' } else { c }).collect()
+}
+
+/// Puts together a character that a server cut between two pieces of one text, as JavaScript cuts them.
+#[derive(Debug, Clone, Default)]
+struct Joiner {
+    held: Option<u32>,
+}
+
+impl Joiner {
+    /// `piece` with the half held before it, less a first half that ends it.
+    fn feed(&mut self, piece: &str) -> String {
+        let mut out = String::with_capacity(piece.len());
+        for c in piece.chars() {
+            let half = half(c);
+            let joined = self.held.take().map(|first| {
+                let second = half.filter(|h| *h >= 0xDC00)?;
+                char::from_u32(0x1_0000 + ((first - 0xD800) << 10) + (second - 0xDC00))
+            });
+            match (joined, half) {
+                (Some(Some(c)), _) => out.push(c),
+                (alone, half) => {
+                    if alone.is_some() {
+                        out.push('?');
+                    }
+                    match half {
+                        Some(first @ 0xD800..0xDC00) => self.held = Some(first),
+                        Some(_) => out.push('?'),
+                        None => out.push(c),
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// What is left at the end.
+    fn flush(&mut self) -> &'static str {
+        if self.held.take().is_some() { "?" } else { "" }
+    }
 }
 
 /// `ThinkSplitter`: a model's words split from its `<think>…</think>` reasoning as they stream, a possible tag's first
@@ -402,6 +486,8 @@ pub struct OpenAiStream {
     error: Option<String>,
     pending: String,
     think: ThinkSplitter,
+    said: Joiner,
+    thought: Joiner,
 }
 
 impl OpenAiStream {
@@ -421,6 +507,8 @@ impl OpenAiStream {
             error: None,
             pending: String::new(),
             think: ThinkSplitter::default(),
+            said: Joiner::default(),
+            thought: Joiner::default(),
         }
     }
 
@@ -465,17 +553,17 @@ impl OpenAiStream {
         if kotlin::is_blank(data) {
             return Ok(Some(Vec::new()));
         }
-        let Ok(Element::Object(chunk)) = json::parse_strict(data) else { return Ok(None) };
+        let Ok(Element::Object(chunk)) = json::parse_strict(&keep_halves(data)) else { return Ok(None) };
         if let Some(e) = chunk.get("error") {
             let message = match e {
                 Element::Object(o) => o.get("message").map(primitive).transpose()?.and_then(content_or_null),
                 _ => None,
             };
-            self.error = Some(message.map_or_else(|| json::to_text(e), str::to_string));
+            self.error = Some(whole(&message.map_or_else(|| json::to_text(e), str::to_string)));
             return Ok(Some(Vec::new()));
         }
         if let Some(model) = chunk.get("model").and_then(content_or_null).filter(|m| !kotlin::is_blank(m)) {
-            self.served = model.to_string();
+            self.served = whole(model);
         }
         if let Some(Element::Object(u)) = chunk.get("usage") {
             let read = |e: Option<&Element>| -> Result<i64, String> {
@@ -510,9 +598,12 @@ impl OpenAiStream {
                 .and_then(content_or_null)
                 .filter(|t| !t.is_empty())
             {
-                out.push(BackendEvent::ReasoningDelta(thought.to_string()));
+                let piece = self.thought.feed(thought);
                 if self.dialect == wire_dialect::DEEPSEEK && delta.get("reasoning_content").is_some() {
-                    self.reasoning.push_str(thought);
+                    self.reasoning.push_str(&piece);
+                }
+                if !piece.is_empty() {
+                    out.push(BackendEvent::ReasoningDelta(piece));
                 }
             }
             // The provider's own keys on the message, kept verbatim to send back to it.
@@ -523,7 +614,7 @@ impl OpenAiStream {
                 }
             }
             if let Some(content) = delta.get("content").and_then(content_or_null).filter(|c| !c.is_empty()) {
-                let (words, thought) = self.think.feed(content);
+                let (words, thought) = self.think.feed(&self.said.feed(content));
                 if !thought.is_empty() {
                     out.push(BackendEvent::ReasoningDelta(thought));
                 }
@@ -545,7 +636,7 @@ impl OpenAiStream {
                     };
                     let slot = &mut self.calls[at].1;
                     if let Some(id) = call.get("id").and_then(content_or_null).filter(|id| !kotlin::is_blank(id)) {
-                        slot.id = Some(id.to_string());
+                        slot.id = Some(whole(id));
                     }
                     // Keys beyond the standard ones (Gemini's thought signature), merged across pieces.
                     if self.dialect == wire_dialect::GEMINI {
@@ -556,11 +647,11 @@ impl OpenAiStream {
                     }
                     if let Some(Element::Object(f)) = call.get("function") {
                         if let Some(name) = f.get("name").and_then(content_or_null) {
-                            slot.name.push_str(name);
+                            slot.name.push_str(&whole(name));
                         }
                         match f.get("arguments") {
-                            Some(Element::Primitive { content, .. }) => slot.args.push_str(content),
-                            Some(a @ Element::Object(_)) => slot.args.push_str(&json::to_text(a)),
+                            Some(Element::Primitive { content, .. }) => slot.args.push_str(&slot.halves.feed(content)),
+                            Some(a @ Element::Object(_)) => slot.args.push_str(&whole(&json::to_text(a))),
                             _ => {}
                         }
                     }
@@ -577,6 +668,12 @@ impl OpenAiStream {
         }
         let (rest, _) = self.think.flush();
         self.text.push_str(&rest);
+        self.text.push_str(self.said.flush());
+        self.reasoning.push_str(self.thought.flush());
+        for (_, call) in &mut self.calls {
+            let alone = call.halves.flush();
+            call.args.push_str(alone);
+        }
         let dialect = self.dialect.clone();
         let mut uses = Vec::new();
         for (_, c) in &self.calls {
@@ -623,11 +720,26 @@ impl OpenAiStream {
 }
 
 /// An object's keys but `standard`, in their order.
+fn settled(e: &Element) -> Element {
+    match e {
+        Element::Primitive { content, is_string: true } => Element::string(whole(content)),
+        Element::Array(items) => Element::Array(items.iter().map(settled).collect()),
+        Element::Object(o) => {
+            let mut out = Object::default();
+            for (k, v) in o.entries() {
+                out.put(k, settled(v));
+            }
+            Element::Object(out)
+        }
+        other => other.clone(),
+    }
+}
+
 fn own_keys(o: &Object, standard: &[&str]) -> Object {
     let mut out = Object::default();
     for (k, v) in o.entries() {
         if !standard.contains(&k) {
-            out.put(k, v.clone());
+            out.put(k, settled(v));
         }
     }
     out
@@ -644,4 +756,50 @@ fn parse_args(raw: &str) -> Object {
     let mut o = Object::default();
     o.put(BROKEN_ARGS, Element::string(super::super::take(raw, 2000)));
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A stream of `lines`: the words shown as they came, and the turn kept.
+    fn heard(lines: &[&str]) -> (String, ChatTurn) {
+        let mut stream = OpenAiStream::new(Box::new(|| "call-1".to_string()), "");
+        let mut shown = String::new();
+        for line in lines {
+            for event in stream.line(&format!("data: {line}")).expect("read") {
+                if let BackendEvent::TextDelta(words) = event {
+                    shown.push_str(&words);
+                }
+            }
+            stream.line("").expect("an event's end");
+        }
+        let BackendEvent::Finished { turn: Some(turn), .. } = stream.finish(1) else { panic!("no turn") };
+        (shown, turn)
+    }
+
+    /// A server written in JavaScript cuts its text by UTF-16 units, so half of a character may end one piece.
+    #[test]
+    fn a_character_cut_between_two_pieces_is_put_together() {
+        let (shown, turn) = heard(&[
+            r#"{"choices":[{"delta":{"content":"a \\ud83c \ud83c"}}]}"#,
+            r#"{"choices":[{"delta":{"content":"\udccf\ud83c\udccf b"}}]}"#,
+        ]);
+        assert_eq!(shown, "a \\ud83c \u{1f0cf}\u{1f0cf} b");
+        assert_eq!(turn.text(), shown);
+        let (_, turn) = heard(&[
+            r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"find","arguments":"{\"q\":\"\ud83c"}}]}}]}"#,
+            r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\udccf\"}"}}]}}]}"#,
+        ]);
+        assert_eq!(json::to_text(&Element::Object(turn.tool_uses()[0].input.clone())), "{\"q\":\"\u{1f0cf}\"}");
+    }
+
+    #[test]
+    fn half_a_character_that_stays_alone_is_a_question_mark() {
+        let (shown, turn) = heard(&[
+            r#"{"choices":[{"delta":{"content":"\udccf \ud83c"}}]}"#,
+            r#"{"choices":[{"delta":{"content":"x \ud83c"}}]}"#,
+        ]);
+        assert_eq!((shown.as_str(), turn.text().as_str()), ("? ?x ", "? ?x ?"));
+    }
 }

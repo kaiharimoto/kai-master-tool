@@ -1318,8 +1318,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "self.error = Some(message.map_or_else(|| json::to_text(e), str::to_string));",
-        to: "self.error = Some(json::to_text(e));",
+        from: "message.map_or_else(|| json::to_text(e), str::to_string)",
+        to: "json::to_text(e)",
         what: "an error said as its JSON, not its message",
     },
     Mutant {
@@ -1395,7 +1395,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "                            Some(a @ Element::Object(_)) => slot.args.push_str(&json::to_text(a)),\n",
+        from: "                            Some(a @ Element::Object(_)) => slot.args.push_str(&whole(&json::to_text(a))),\n",
         to: "",
         what: "arguments sent as an object dropped",
     },
