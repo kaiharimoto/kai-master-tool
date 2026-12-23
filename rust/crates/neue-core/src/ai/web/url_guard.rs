@@ -87,6 +87,10 @@ pub fn refusal(url: &str) -> Option<String> {
     if name == "localhost" || LOCAL_SUFFIXES.iter().any(|s| name.ends_with(s)) {
         return Some(local(u));
     }
+    // A label in the xn-- form that ends in a hyphen codes no letter, and no page has one.
+    if name.split('.').any(|label| label.starts_with("xn--") && label.ends_with('-')) {
+        return because("That address's host is not a readable name");
+    }
     // A host whose last label is a number is an IPv4 address to every resolver, in whatever spelling.
     let last = name.rsplit_once('.').map_or(name, |(_, last)| last);
     if digits(last) || last.strip_prefix("0x").is_some_and(is_hex) {

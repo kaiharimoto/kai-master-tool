@@ -5,7 +5,9 @@ import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import okhttp3.Dns
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -19,8 +21,8 @@ import javax.net.SocketFactory
  * Looks a page's name up and hands on only the addresses a public page can have ([UrlGuard.addressRefused]). A host written
  * in numbers is never looked up, so [PublicSockets] asks the same of every address as it is opened.
  *
- * Where the computer reaches the web through a proxy, the proxy looks the page's name up and this is asked for the
- * proxy's own name alone, which is usually on the network and is let by.
+ * Where the computer reaches the web through a proxy, the proxy looks the page's name up, and these are asked for the
+ * proxy's own address alone, which is usually on the network and is let by.
  */
 internal class PublicDns(
     private val lookUp: Dns = Dns.SYSTEM,
@@ -36,9 +38,18 @@ internal class PublicDns(
     }
 
     companion object {
+        /**
+         * The address as OkHttp reads it, judged once more before anything is opened: behind a proxy its name is all that
+         * is ever sent, so there is nothing later to judge.
+         */
+        private fun judged(chain: Interceptor.Chain): Response {
+            UrlGuard.refusal(chain.request().url.toString())?.let { throw IOException(it) }
+            return chain.proceed(chain.request())
+        }
+
         /** The app's own client, looking names up here. */
         fun client(dns: Dns = PublicDns(), proxies: () -> Set<String> = ::proxyNames, more: OkHttpClient.Builder.() -> Unit = {}): HttpClient =
-            HttpClientFactory.create(OkHttp.create { config { dns(dns); socketFactory(PublicSockets(proxies)); more() } })
+            HttpClientFactory.create(OkHttp.create { config { addInterceptor(::judged); dns(dns); socketFactory(PublicSockets(proxies)); more() } })
     }
 }
 

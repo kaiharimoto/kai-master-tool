@@ -43,7 +43,7 @@ pub fn web_guard(input: &Value) -> Value {
         "redirect" => words(input, "at")
             .iter()
             .zip(words(input, "to"))
-            .map(|(at, to)| json!(url_guard::resolved(at, &to)))
+            .map(|(at, to)| json!(url_guard::resolved(at, to)))
             .collect(),
         "cache" => {
             let titled = |b: &str| b.contains("title");

@@ -122,6 +122,12 @@ fn ipv4_in_every_resolver_spelling_is_read() {
     {
         refused(&format!("https://{host}/"));
     }
+    for host in ["xn--1-", "127.0.0.xn--1-", "xn--2130706433-", "xn--localhost-", "a.xn--x-.example", "xn--.example"] {
+        refused(&format!("https://{host}/"));
+    }
+    for host in ["192.0.0.200", "203.0.113.200", "192.88.99.200", "192.168.200.1"] {
+        refused(&format!("https://{host}/"));
+    }
     allowed("https://8.8.8.8/");
 }
 

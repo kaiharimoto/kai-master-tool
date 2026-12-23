@@ -78,4 +78,29 @@ class PublicDnsTest {
             assertFailsWith<IOException> { PublicSockets { emptySet() }.createSocket().use { it.connect(door.localSocketAddress, 1_000) } }
         }
     }
+
+    @Test
+    fun aProxyIsNeverAskedForThisComputer() {
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { door ->
+            val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val answers = kotlin.concurrent.thread(isDaemon = true) {
+                while (!door.isClosed) runCatching {
+                    door.accept().use { s ->
+                        asked += s.getInputStream().bufferedReader().readLine().orEmpty()
+                        s.getOutputStream().write("HTTP/1.1 403 No\r\nContent-Length: 0\r\n\r\n".toByteArray())
+                    }
+                }
+            }
+            PublicDns.client(proxies = { setOf("127.0.0.1") }) { proxy(Proxy(Proxy.Type.HTTP, door.localSocketAddress)) }.use { client ->
+                for (host in listOf("127.0.0.xn--1-", "xn--2130706433-", "xn--localhost-", "127.0.0.1", "0127.0.0.1", "127.1", "[::1]", "localhost", "192.168.0.1", "2130706433")) {
+                    assertTrue(runBlocking { runCatching { client.get("https://$host/") } }.isFailure, host)
+                }
+                assertEquals(emptyList(), asked.toList())
+                // And it is the proxy that is asked for a public page.
+                runBlocking { runCatching { client.get("https://page.example/") } }
+            }
+            assertEquals("CONNECT page.example:443 HTTP/1.1", asked.firstOrNull())
+            door.close(); answers.join(1_000)
+        }
+    }
 }

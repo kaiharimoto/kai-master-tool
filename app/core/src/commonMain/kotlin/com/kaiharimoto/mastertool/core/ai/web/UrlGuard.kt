@@ -54,6 +54,8 @@ object UrlGuard {
         val name = host.lowercase().trimEnd('.')
         if (name.isEmpty()) return "That address has no host: “$u”."
         if (name == "localhost" || LOCAL_SUFFIXES.any { name.endsWith(it) }) return local(u)
+        // A label in the xn-- form that ends in a hyphen codes no letter, and no page has one.
+        if (name.split('.').any { it.startsWith("xn--") && it.endsWith("-") }) return "That address's host is not a readable name: “$u”."
         // A host whose last label is a number is an IPv4 address to every resolver, in whatever spelling.
         val last = name.substringAfterLast('.')
         if (last.isNotEmpty() && (last.all { it in '0'..'9' } || (last.startsWith("0x") && last.drop(2).all { it in HEX }))) {

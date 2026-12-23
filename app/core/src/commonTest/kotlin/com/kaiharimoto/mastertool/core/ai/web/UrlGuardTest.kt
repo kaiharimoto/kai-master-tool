@@ -86,6 +86,8 @@ class UrlGuardTest {
         refused("https://99999999999999/")
         // Public by one reading and not by another, or public in a spelling not everyone reads.
         listOf("134744072", "010.8.8.8", "0127.0.0.1", "8.8.8.08", "8.8.8.8.", "8.8.2056", "0x8.8.8.8", "[::ffff:8.8.8.08]").forEach { refused("https://$it/") }
+        listOf("xn--1-", "127.0.0.xn--1-", "xn--2130706433-", "xn--localhost-", "a.xn--x-.example", "xn--.example").forEach { refused("https://$it/") }
+        listOf("192.0.0.200", "203.0.113.200", "192.88.99.200", "192.168.200.1").forEach { refused("https://$it/") }
         allowed("https://8.8.8.8/")
     }
 
