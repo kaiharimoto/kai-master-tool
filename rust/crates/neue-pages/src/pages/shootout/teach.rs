@@ -14,7 +14,7 @@ use super::hands::How;
 use super::setup::READ;
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, TRUST, trust};
 use crate::shell::App;
-use crate::shootout::{NoteOn, Shootouts, View};
+use crate::shootout::{NoteOn, Shootouts, View, judge_problem};
 
 /// The note on the hand just answered.
 pub(super) const NOTE: &str = "shootout:in:note";
@@ -114,6 +114,7 @@ impl Sheet<'_> {
                 self.column(0.0, steps.collect()).with(Modifier::FillMaxWidth)
             }
         });
+        page.extend(judge_problem(self.app).map(|why| self.medium(&why, None)));
         let tell = format!("Tell {} how you judge (interview)", self.name);
         let more = vec![self.act(&tell, GOES, INTERVIEW), self.act("The rubric", OPENS, RUBRIC)];
         page.push(self.flush(self.flow_middle((16.0, 8.0), more)));

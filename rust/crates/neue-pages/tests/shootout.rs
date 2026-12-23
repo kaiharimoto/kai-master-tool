@@ -18,6 +18,7 @@ use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_core::shootout::store::shootout_log::{self, AI, PERSON, ShootoutLog, StoredTrial};
 use neue_core::shootout::store::{shootout_paths, shootout_priors};
 use neue_core::siding::deck_siding::Turn;
+use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
@@ -977,10 +978,62 @@ fn against_an_opponent_two_cards_are_weighed_in_game_one() {
 
 const NOT_HERE: &str = "is not in this version yet";
 
+/// Ai connected to `provider`, by a connection nothing here ever opens.
+fn connected(window: &mut Window, provider: &str) {
+    let connection = AiConnection {
+        id: "made-up".into(),
+        provider: provider.into(),
+        label: String::new(),
+        model: String::new(),
+        base_url: None,
+        program: None,
+        window: None,
+        ceiling: TierCeiling { write: "allow".into(), outward: "allow".into(), destructive: "allow".into() },
+        advisor: String::new(),
+    };
+    window.hands.app.update_settings(|s| s.ai.connections = vec![connection]);
+    window.settled();
+}
+
+#[test]
+fn ai_not_connected_is_said_before_anything_is_pressed() {
+    const JUDGES: &str = "Connect Ai first: Ai judges hands on a connection of yours.";
+    const READS: &str = "Connect Ai first: Ai reads the deck on a connection of yours.";
+    const DESK_ALONE: &str = "A plan's command-line app runs on the desktop app only.";
+    let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let mut window = judged(window, Some(1), &Ask::of(40, View::Setup));
+    window.is_set(&[("tm", JUDGES), ("tq", "Ask Ai to read the deck")]);
+    assert_eq!(window.why_not("shootout:read").as_deref(), Some(READS));
+    // Over the interview, under the steps.
+    let said = window.said();
+    let at = |words: &str| said.iter().position(|w| w.starts_with(words)).unwrap_or_else(|| panic!("no {words}"));
+    assert!(at("Ai judges alone") < at(JUDGES) && at(JUDGES) < at("Tell Ai how you judge"));
+    connected(&mut window, "claude-code");
+    never(&window, "Connect Ai first");
+    window.is_set(&[("t", "Ask Ai to read the deck")]);
+    assert_eq!(window.why_not("shootout:read"), None);
+    // A plan's command-line app is the desk's.
+    window.hands.app.android = true;
+    window.settled();
+    window.is_set(&[("tm", DESK_ALONE)]);
+    assert_eq!(window.why_not("shootout:read").as_deref(), Some(DESK_ALONE));
+    connected(&mut window, "anthropic");
+    never(&window, DESK_ALONE);
+    window.hands.app.android = false;
+    // An exam that nobody can sit says why.
+    window.hands.app.update_settings(|s| s.ai.connections = Vec::new());
+    let ask = Ask { teach: Some("early".into()), ..Ask::of(40, View::Setup) };
+    let mut window = judged(Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder), Some(1), &ask);
+    press(&mut window, "shootout:next");
+    assert_eq!(s(&window).view, View::Exam);
+    window.is_set(&[("tm", JUDGES)]);
+}
+
 #[test]
 fn every_press_that_would_ask_ai_says_it_is_not_here() {
     let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
     let mut window = judged(window, Some(1), &Ask::of(40, View::Setup));
+    connected(&mut window, "anthropic");
     let mut presses = vec!["shootout:read", "shootout:interview", "shootout:step:2", "shootout:step:3"];
     presses.retain(|name| window.has(name));
     assert_eq!(presses.len(), 4, "{:#?}", window.said());
@@ -1008,6 +1061,7 @@ fn every_press_that_would_ask_ai_says_it_is_not_here() {
 fn a_calibration_set_is_judged_blind_and_its_exam_waits_for_ai() {
     let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
     let mut window = judged(window, Some(1), &Ask::of(40, View::Setup));
+    connected(&mut window, "anthropic");
     says(&window, "Begin the calibration set");
     press(&mut window, "shootout:next");
     assert!(s(&window).running());

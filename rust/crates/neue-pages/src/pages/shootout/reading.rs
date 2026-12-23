@@ -13,7 +13,7 @@ use skia_safe::textlayout::TextAlign;
 use super::setup::READ;
 use super::{PLAIN, PRIMARY, Sheet};
 use crate::shell::{After, App, Dialog, Stands};
-use crate::shootout::{Shootouts, Stand};
+use crate::shootout::{Shootouts, Stand, read_problem};
 
 /// A role's lean less, more, or on and off; a pair on and off: each by its place.
 const LESS: &str = "shootout:lean:less:";
@@ -64,6 +64,8 @@ impl Sheet<'_> {
         if !self.ai && s.priors.is_none() {
             return None;
         }
+        let why = read_problem(self.app);
+        let read = |words: &str| self.act_unless(words, PLAIN, READ_IT, why.is_some(), why.as_deref());
         let mut page = vec![kit.label(&format!("{}'s reading of the deck", self.name), false)];
         let Some(p) = s.priors.as_ref().filter(|p| !p.is_empty()) else {
             let what = if stand.ungrouped() { "cards' roles" } else { "groups" };
@@ -73,7 +75,7 @@ impl Sheet<'_> {
                  there.",
                 self.name
             )));
-            page.push(self.act(&format!("Ask {} to read the deck", self.name), PLAIN, READ_IT));
+            page.push(read(&format!("Ask {} to read the deck", self.name)));
             return Some(self.held(READ, 8.0, page));
         };
         if !is_blank(&p.summary) {
@@ -110,8 +112,7 @@ impl Sheet<'_> {
             line(row)
         }));
         page.push(self.column(0.0, lines));
-        let again = self.act_unless("Read it again", PLAIN, READ_IT, !self.ai, Some("Ai is off."));
-        let does = vec![again, self.act("Put it away", PLAIN, PUT_AWAY)];
+        let does = vec![read("Read it again"), self.act("Put it away", PLAIN, PUT_AWAY)];
         page.push(self.flush(self.row(8.0, does)));
         page.push(self.quiet(
             "Where the ratings start, and only that: your answers move every number from there, and a lean that is wrong \

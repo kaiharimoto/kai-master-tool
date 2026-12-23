@@ -1463,3 +1463,15 @@ fn a_phones_tags_are_one_line_a_finger_runs_along_and_a_tap_still_keeps_to_one()
     shelf.hands.tap(shelf.at(&last));
     assert!(shelf.hands.app.held::<Library>().expect("the library").tag.is_some());
 }
+
+#[test]
+fn a_deck_changed_long_ago_is_dated_where_the_device_is() {
+    let mut shelf = Shelf::desk();
+    let says = |shelf: &Shelf, words: &str| shelf.hands.page.readings().iter().any(|r| r.value.contains(words));
+    // 14:13 by UTC.
+    assert!(says(&shelf, "2026-08-22"));
+    shelf.hands.app.zone = |_| 10 * HOUR;
+    shelf.hands.lay_out();
+    assert!(says(&shelf, "2026-08-23") && !says(&shelf, "2026-08-22"));
+    assert!(says(&shelf, "5m ago"), "how long ago is no day");
+}
