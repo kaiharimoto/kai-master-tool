@@ -47,6 +47,12 @@ pub struct View {
     now: i64,
 }
 
+/// When a frame is wanted, as the script is told: less than none for never, and at once for what is moving, whose moment is the
+/// least there is.
+pub fn when(at: Option<i64>) -> f64 {
+    at.map_or(-1.0, |at| at.max(0) as f64)
+}
+
 fn number(v: &Value, key: &str) -> f32 {
     v.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32
 }
@@ -317,7 +323,7 @@ impl View {
 
 #[cfg(test)]
 mod tests {
-    use super::View;
+    use super::{View, when};
     use serde_json::{Value, json};
 
     fn opened(v: &Value) -> View {
@@ -355,6 +361,12 @@ mod tests {
         view.told(&json!({ "is": "key", "code": "Enter", "key": "Enter" }));
         assert!(view.asks().contains(r#"{\"passcode\":\"from a phone\"}"#));
         assert!(view.frame(4).is_some());
+    }
+
+    #[test]
+    fn what_moves_is_drawn_at_once_and_what_rests_never() {
+        let told = [Some(i64::MIN), Some(70), None].map(|at| when(at).to_string());
+        assert_eq!(told, ["0", "70", "-1"]);
     }
 
     #[test]

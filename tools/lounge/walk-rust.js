@@ -50,7 +50,7 @@ const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
       await page.mouse.click(1178, 24);
       await wait(400);
     }
-    await page.mouse.click(1222, 174);
+    await page.mouse.click(1222, 162);
     await wait(800);
     return one;
   };
@@ -58,14 +58,14 @@ const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
   const rin = await comes('Rin', first), ash = await comes('Ash', second), kim = await comes('Kim');
   await rin.shot('3-room');
   // The seats, and then each friend's own deck under them.
-  await rin.page.mouse.click(1238, 270);
+  await rin.page.mouse.click(1238, 234);
   await wait(800);
-  await ash.page.mouse.click(1238, 334);
+  await ash.page.mouse.click(1238, 298);
   await wait(800);
   await rin.shot('4-seated');
-  await rin.page.mouse.click(1235, 406);
+  await rin.page.mouse.click(1235, 380);
   await wait(500);
-  await ash.page.mouse.click(1235, 406);
+  await ash.page.mouse.click(1235, 380);
   await wait(4000);
   await rin.shot('5-table');
   // Both throw; a tie is thrown again. Whoever wins goes first.
@@ -76,11 +76,15 @@ const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
     await wait(1200);
     if (rin.told.some(text => text.includes('goFirst') || /goes first/.test(text)) || i > 2) break;
   }
+  // A card drawn glides, so the watcher's page is drawn many times over.
+  await kim.page.evaluate(() => { const frame = window.Module._frame; window.frames = 0; window.Module._frame = now => { const drawn = frame(now); if (drawn) window.frames++; return drawn; }; });
   await rin.page.keyboard.press('d');
   await wait(1500);
   await rin.shot('6-drew');
   await ash.shot('6-ash');
   await kim.shot('6-kim');
+  const frames = await kim.page.evaluate(() => window.frames);
+  if (frames < 5) fail(`the card did not glide: ${frames} frames`);
   const heard = rin.told.length;
   for (const [page, door] of rin.sockets.splice(0)) { await door.close(); await page.close({ code: 1006 }).catch(() => page.close()); }
   await wait(300);

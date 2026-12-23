@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use crate::view::View;
+use crate::view::{View, when};
 
 /// What stands between two calls.
 #[derive(Default)]
@@ -83,5 +83,5 @@ pub extern "C" fn frame(now: f64) -> *const u8 {
 /// When a frame is next wanted though nothing is done, on the same clock; less than none for never.
 #[unsafe(no_mangle)]
 pub extern "C" fn wakes(now: f64) -> f64 {
-    with(|doors| doors.view.as_ref().and_then(|view| view.wakes(now as i64)).map_or(-1.0, |at| at as f64))
+    with(|doors| when(doors.view.as_ref().and_then(|view| view.wakes(now as i64))))
 }
