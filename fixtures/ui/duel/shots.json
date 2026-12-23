@@ -49,5 +49,7 @@
   {"name": "library-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-replay=true", "--duel-review=library", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "guest", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=guest"]},
   {"name": "guest-dark", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=guest", "--theme=ink"]},
-  {"name": "guest-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=guest", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+  {"name": "guest-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-net=guest", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "search", "args": ["--page=duel", "--duel=two", "--duel-search=true"]},
+  {"name": "search-phone", "args": ["--page=duel", "--duel=two", "--duel-search=true", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
 ]

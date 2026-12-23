@@ -50,7 +50,7 @@ pub fn web_guard(input: &Value) -> Value {
     }
 }
 
-fn usage(u: &Usage) -> String {
+pub(crate) fn usage(u: &Usage) -> String {
     format!(
         "Usage(input={}, output={}, cacheRead={}, cacheWrite={}, costUsd={}, advisorRead={})",
         u.input,

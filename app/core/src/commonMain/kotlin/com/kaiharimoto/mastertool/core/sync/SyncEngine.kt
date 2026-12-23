@@ -215,7 +215,12 @@ class SyncEngine(
             val files = listOf(path, "${prefix}notes.json", "${prefix}suggestions.json")
             others.filter { m -> files.all { m.items[it]?.content == agreed[it]?.content } }.map { it.name.ifBlank { "another device" } }
         }
-        val report = SyncReport(sent, received, merged, conflicts, copies, now, others.map { it.name.ifBlank { "another device" } }, recoveries, peers)
+        val presentations = agreed.filter { (path, v) -> v.content != null && path.startsWith("present/") }
+            .mapValues { (path, v) ->
+                others.filter { it.items[path]?.content == v.content }.mapTo(mutableSetOf()) { it.device }
+            }
+        val report = SyncReport(sent, received, merged, conflicts, copies, now,
+            others.map { it.name.ifBlank { "another device" } }, recoveries, peers, presentations, names - device)
         return SyncState(device, agreed, now) to report
     }
 
