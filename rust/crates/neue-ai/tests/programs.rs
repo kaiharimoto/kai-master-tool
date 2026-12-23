@@ -442,8 +442,12 @@ fn a_program_is_found_where_it_was_said_then_on_the_path_then_where_installers_p
     assert_eq!(places.find("made-up-app", None), None);
     let far = put(&format!("home/.nvm/versions/node/v20/bin/{}", name("made-up-app", "cmd")));
     assert_eq!(places.find("made-up-app", None), Some(far));
-    let newer = put(&format!("home/.nvm/versions/node/v22/bin/{}", name("made-up-app", "cmd")));
-    assert_eq!(places.find("made-up-app", None), Some(newer), "the newest node's");
+    // Made in no order, so that the order they are found in is not the one they are looked through in.
+    for version in ["v21", "v23", "v19", "v22", "v18"] {
+        put(&format!("home/.nvm/versions/node/{version}/bin/{}", name("made-up-app", "cmd")));
+    }
+    let newest = own(&format!("home/.nvm/versions/node/v23/bin/{}", name("made-up-app", "cmd")));
+    assert_eq!(places.find("made-up-app", None), Some(newest), "the newest node's");
     for at in ["local/Microsoft/WinGet/Links", "local/Programs/claude", "roaming/npm"] {
         let npm = put(&format!("{at}/{}", name("made-up-app", "cmd")));
         assert_eq!(places.find("made-up-app", None), Some(npm));
@@ -468,6 +472,8 @@ fn a_program_is_found_where_it_was_said_then_on_the_path_then_where_installers_p
     places.home = own("nobody");
     (places.app_data, places.local_app_data) = (None, None);
     assert_eq!(places.find("made-up-app", None), None);
+    #[cfg(unix)]
+    assert_eq!(places.find("env", None), Some("/usr/bin/env".into()), "the system's own folders");
 }
 
 #[cfg(unix)]

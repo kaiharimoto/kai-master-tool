@@ -203,7 +203,8 @@ fn a_server_ends_with_its_run() {
     };
     eventually("it waits", || runs.load(Ordering::SeqCst) == 1);
     let stopped = Instant::now();
-    drop(server);
+    // Stopped, though it is still held.
+    server.stop();
     let (said, let_go) = waits.join().expect("let go of");
     assert!(said.is_empty() && let_go.duration_since(stopped) < Duration::from_secs(1));
     go.send(()).expect("go on");
