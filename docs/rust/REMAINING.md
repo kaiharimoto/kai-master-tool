@@ -86,7 +86,7 @@ Then the pages.
 | ☐ | R7.3d The Shortcut window, the Spotlight, dice and coins, spoken commands and combos | `:table`, `neue/duel` | R7.3c |
 | ☐ | R7.3e Replays, records, review, solving a turn, the ladder, series, and a duel on two devices | `:table`, `neue/duel` | R7.3b, R7.3c |
 | ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |
-| ☐ | R7.4c Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
+| ☑ | [R7.4c](R7.md#r74c-shootouts-page) Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
 | ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3c, R7.10a |
 | ☐ | R7.6b World: its scripts, its desktop, Files, Editor, Terminal and the boards | `neue/world`, `JsRuntime` | R7.1a, R7.6a |
 | ☐ | R7.6c World: Browser, Library, Thoughts, Instruments and the apps Ai makes | `neue/world` | R7.6b |

@@ -85,7 +85,7 @@ pub struct Model {
 }
 
 impl Model {
-    /// The builder's deck as it stands, on the day it is `now`.
+    /// The builder's deck as it stands, on the day it is `now` where the device is.
     pub fn of(app: &App, now: i64) -> Model {
         let (state, settings) = (&app.builder, app.settings());
         // The groups are in the picture when they are on screen.
@@ -101,12 +101,11 @@ impl Model {
                 bands: if *section == DeckSection::Main { bands(app) } else { None },
             }
         });
-        let (year, month, day) = library::civil(now.div_euclid(86_400_000));
         Model {
             name: state.name.clone(),
             format: state.format,
             rules: state.rules(),
-            date: format!("{year:04}-{month:02}-{day:02}"),
+            date: library::day(now.saturating_add((app.zone)(now))),
             sections: sections.collect(),
             dark: settings.theme == NeueTheme::Ink,
             foil: settings.foil != "off",

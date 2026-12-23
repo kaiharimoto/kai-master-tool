@@ -21,7 +21,7 @@ use neue_core::model::card::Format;
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
-use crate::library::civil;
+use crate::library;
 use crate::shell::{App, Held};
 
 /// How the words at an address are got, on whatever thread asks.
@@ -52,6 +52,8 @@ pub struct BanlistCenter {
     root: Option<DataRoot>,
     fetch: Option<Fetch>,
     clock: fn() -> i64,
+    /// How far ahead of UTC the device is at a moment.
+    zone: fn(i64) -> i64,
     pause: Duration,
     /// Each region's lists, and whether they were read from the disk.
     docs: Mutex<[(bool, Option<BanlistDoc>); 2]>,
@@ -61,7 +63,13 @@ pub struct BanlistCenter {
 impl BanlistCenter {
     /// The lists kept in `root`, fetched by `fetch`, `pause` between two requests.
     pub fn new(root: Option<DataRoot>, fetch: Option<Fetch>, clock: fn() -> i64, pause: Duration) -> Self {
-        BanlistCenter { root, fetch, clock, pause, docs: Mutex::default(), one_at_a_time: Mutex::new(()) }
+        BanlistCenter { root, fetch, clock, zone: |_| 0, pause, docs: Mutex::default(), one_at_a_time: Mutex::new(()) }
+    }
+
+    /// The day it is where the device is, `yyyy-MM-dd`.
+    fn today(&self) -> String {
+        let now = (self.clock)();
+        library::day(now.saturating_add((self.zone)(now)))
     }
 
     fn read(&self, file: &str) -> Option<String> {
@@ -138,7 +146,7 @@ impl BanlistCenter {
             return Some(format!("Yugipedia lists no {name} banlists just now."));
         }
         // The pages due, a batch at a time.
-        let due = store::pages(before, &titles, &today((self.clock)()), (self.clock)());
+        let due = store::pages(before, &titles, &self.today(), (self.clock)());
         let (mut read, mut failed) = (Vec::new(), Vec::new());
         let mut problem = None;
         for batch in due.chunks(store::BATCH) {
@@ -221,12 +229,6 @@ impl BanlistCenter {
         }
         None
     }
-}
-
-/// The day at `now`, `yyyy-MM-dd`.
-fn today(now: i64) -> String {
-    let (year, month, day) = civil(now.div_euclid(86_400_000));
-    format!("{year:04}-{month:02}-{day:02}")
 }
 
 /// `cards` with the regions Yugipedia agrees they were never printed in (`CardRepository.useRegions`); none when that is no
@@ -334,7 +336,8 @@ impl Banlists {
 /// From now on the lists are fetched by `fetch`; where cards were printed is read again now, when that is due.
 pub fn fetched_by(app: &mut App, fetch: Fetch) {
     app.with(|lists: &mut Banlists, app| {
-        *lists = Banlists::over(BanlistCenter::new(app.folder.clone(), Some(fetch), now, PAUSE));
+        let center = BanlistCenter::new(app.folder.clone(), Some(fetch), now, PAUSE);
+        *lists = Banlists::over(BanlistCenter { zone: app.zone, ..center });
         if app.folder.is_none() {
             return;
         }
@@ -441,6 +444,13 @@ mod tests {
         assert_eq!(on("2026-02-01").as_deref(), Some("January 2026 Lists (TCG)"));
         assert_eq!(on("2026-04-06").as_deref(), Some("April 2026 Lists (TCG)"));
         assert_eq!(again.stored(Format::Ocg).map(|d| d.lists.len()), None);
+    }
+
+    #[test]
+    fn the_day_is_the_devices_own() {
+        let in_zone = |zone| BanlistCenter { zone, ..BanlistCenter::new(None, None, noon, Duration::ZERO) }.today();
+        assert_eq!(in_zone(|_| 0), "2026-06-21");
+        assert_eq!(in_zone(|_| -3_600_000), "2026-06-20");
     }
 
     #[test]
