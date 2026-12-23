@@ -49,6 +49,8 @@ const OUT: &str = "prep:foe:out:";
 const TIERS: [&str; 4] = ["1 \u{b7} Locals", "2 \u{b7} Regional", "3 \u{b7} YCS", "4 \u{b7} Worlds"];
 const METHODS: [(&str, &str); 3] =
     [(DECKLIST_PAPER, "Paper"), (DECKLIST_NEURON, "NEURON"), (DECKLIST_ONLINE, "Online")];
+/// Beside a date that is none.
+const NO_DATE: &str = "not a date: write it as 2027-01-31";
 /// Practising is worth naming from half a point of the range on.
 const WORTH: f64 = 0.5;
 
@@ -246,10 +248,14 @@ pub(super) fn ask(app: &mut App) {
 
 pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
     let odds = sheet.prep.odds(sheet.app, sheet.mine, sheet.web, sheet.event, ALL_VERSIONS);
-    let mut side = vec![odds_box(sheet, &odds)];
+    // Side by side the answers stand beside the questions. One over the other they would stand two screens under them, so the
+    // rounds follow the players there, and the odds the field.
+    let beside = sheet.beside(width);
+    let mut side: Vec<Node> = beside.then(|| odds_box(sheet, &odds)).into_iter().collect();
     side.extend(readings(sheet));
     side.extend([countdown(sheet), policy_box(sheet), ready(sheet)]);
-    sheet.two(width, form(sheet), sheet.column(20.0, side))
+    let between = (!beside).then(|| odds_box(sheet, &odds));
+    sheet.two(width, form(sheet, between), sheet.column(20.0, side))
 }
 
 /// The field, a deck a line: its name, what is known of it, its share; and the next one to be named.
@@ -290,9 +296,23 @@ pub(super) fn adds(name: &str) -> bool {
     name == ADD
 }
 
-fn form(sheet: &Sheet<'_>) -> Node {
+/// The rounds and the record the cut takes, once the players are said: "8 rounds of Swiss, then Top 8."
+fn rounds(sheet: &Sheet<'_>) -> Option<[Node; 2]> {
+    let e = sheet.event;
+    let swiss = (e.attendance > 0).then(|| policy::swiss(e.tier, e.attendance))?;
+    let days =
+        if swiss.two_days() { format!(" ({} on Day 1, {} on Day 2)", swiss.day1, swiss.day2) } else { String::new() };
+    let cut = if swiss.top_cut > 0 { format!(", then Top {}", swiss.top_cut) } else { String::new() };
+    let rounds = sheet.kit.words(&format!("{} rounds of Swiss{days}{cut}.", swiss.rounds), true, false);
+    Some([rounds, sheet.words(&format!("{}.", policy::cut_record(swiss, e.attendance)))])
+}
+
+/// The event's fields; `odds` among them where they stand on their own.
+fn form(sheet: &Sheet<'_>, odds: Option<Node>) -> Node {
     let (kit, e) = (sheet.kit, sheet.event);
     let days = prep_plan::days_between(Some(&sheet.today), Some(&e.date)).map(prep_plan::days_words);
+    // What follows a date is not read, and so was never said: "2027-01-062027-01-23" counted down to the sixth.
+    let dated = kotlin::is_blank(&e.date) || (days.is_some() && kotlin::trim(&e.date).len() <= 10);
     let menu = |value: &str, name: &str, what: &str| {
         let press = Press::new(name).caption(format!("Choose the {what}"));
         let says = Modifier::Describes(what.to_string());
@@ -315,14 +335,18 @@ fn form(sheet: &Sheet<'_>) -> Node {
     let mut lines = vec![
         sheet.head("Event", None),
         sheet.field(NAME, "Regional, YCS, locals\u{2026}"),
-        sheet.head("Date", Some(days.as_deref().unwrap_or("yyyy-mm-dd"))),
+        sheet.head("Date", Some(if dated { days.as_deref().unwrap_or("yyyy-mm-dd") } else { NO_DATE })),
         sheet.field(DATE, "2026-10-17"),
         sheet.head("Tier", Some("Konami's")),
         sheet.sideways("scroll:prep:tier", sheet.choice(tier, &TIERS, TIER)),
         sheet.head("Players", Some("expected")),
         sheet.field(PLAYERS, "64"),
     ];
+    if odds.is_some() {
+        lines.extend(rounds(sheet).into_iter().flatten());
+    }
     lines.extend(expected(sheet));
+    lines.extend(odds);
     // Only someone who keeps fields on Format has one to choose.
     if !sheet.webs.library().webs.is_empty() {
         lines.extend([sheet.head("Kept on Format as", None), menu(web, WEB, "field")]);
@@ -453,18 +477,10 @@ fn countdown(sheet: &Sheet<'_>) -> Node {
 }
 
 fn policy_box(sheet: &Sheet<'_>) -> Node {
-    let (kit, e) = (sheet.kit, sheet.event);
+    let kit = sheet.kit;
     let mut lines = vec![kit.label("What the policy means for it", false)];
-    if e.attendance > 0 {
-        let swiss = policy::swiss(e.tier, e.attendance);
-        let days = if swiss.two_days() {
-            format!(" ({} on Day 1, {} on Day 2)", swiss.day1, swiss.day2)
-        } else {
-            String::new()
-        };
-        let cut = if swiss.top_cut > 0 { format!(", then Top {}", swiss.top_cut) } else { String::new() };
-        lines.push(kit.words(&format!("{} rounds of Swiss{days}{cut}.", swiss.rounds), true, false));
-        lines.push(sheet.words(&format!("{}.", policy::cut_record(swiss, e.attendance))));
+    if let Some(rounds) = rounds(sheet) {
+        lines.extend(rounds);
     } else {
         let words = "Say how many players to expect, and the rounds and the record the cut needs follow.";
         lines.push(sheet.quiet(words));

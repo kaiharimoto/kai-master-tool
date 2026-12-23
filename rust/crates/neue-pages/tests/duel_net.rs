@@ -324,6 +324,11 @@ fn a_move_is_taken_back_only_when_the_other_player_gives_it_back() {
     both(&mut host, &mut guest, "the guest's", |_, guest| {
         assert!(guest.duels(|d, app| d.act(app, &[DuelAction::Move(put)], Some(1))));
     });
+    assert_eq!(host.window.why_not("duel:bar:undo").as_deref(), Some("The last move is not yours"));
+    assert_eq!(guest.window.why_not("duel:bar:undo"), None);
+    host.key("ctrl z");
+    assert_eq!(host.note(), "The last move is not yours", "nor by the key");
+    assert!(!guest.window.has("duel:net:allow"));
     guest.click("duel:bar:undo");
     until(&mut [&mut host, &mut guest], "the asking", |two| two[0].window.has("duel:net:refuse"));
     host.click("duel:net:refuse");
@@ -408,6 +413,26 @@ fn a_guest_whose_app_closed_comes_back_to_its_seat_by_its_token() {
     assert_eq!(left.hand(1).into_iter().map(|u| left.name(u)).collect::<Vec<_>>(), hand);
     assert_eq!(left.state().seat(0).expect("a seat").lp, 7_500, "what was done meanwhile is there");
     assert!(left.window.mentions("loses 500 LP"), "and the whole log: {:?}", left.window.said());
+}
+
+#[test]
+fn the_code_of_a_game_that_has_ended_says_that_it_has() {
+    let (mut host, mut guest, code) = seated();
+    comes_back(&mut host, &mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the seat again", |two| two[1].duel().shown().is_some());
+    assert!(!guest.note().contains("over"), "a game that goes on is only come back to");
+    host.played("concede");
+    until(&mut [&mut host, &mut guest], "the end", |two| two[1].state().conceded.is_some());
+    comes_back(&mut host, &mut guest, &code);
+    until(&mut [&mut host, &mut guest], "what the table says", |two| two[1].note().contains("this game is over"));
+}
+
+/// The guest leaves, the host hears of it, and the guest joins by the same code.
+fn comes_back(host: &mut Table, guest: &mut Table, code: &str) {
+    guest.click("duel:bar:table");
+    guest.choose("Leave the table");
+    until(&mut [host], "the leaving", |two| two[0].duel().net.status.as_deref().is_some_and(|s| s.contains("left")));
+    joins(guest, code);
 }
 
 /// The app gone with not a word, and another over the same folder.

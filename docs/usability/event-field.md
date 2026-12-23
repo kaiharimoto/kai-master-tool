@@ -86,11 +86,17 @@ Mended after it, with tests, and not yet seen by a stranger: a new event's name 
 "too early to say" with no games, and "under 1%" where they said 0%; a round just logged can be undone from its note; the way back
 from Siding goes to the event it came from; a hand says "Hand 2 of 3".
 
-What it found that is still so:
+**A fault of this design, found by the fifth stranger and mended.** A new event took the last event's field, so a deck written on the
+one was on the other too: they added a deck to their locals, and their regional had it. A new event now begins with a field of its
+own, and another's can still be chosen by name. With tests.
+
+What the fourth found that is still so:
 
 - Text in a field cannot be selected in Rust, by Ctrl A or a double-click (bug 12 in the note).
-- A date that is no date ("2027-01-062027-01-23") is taken without a word, and the page goes on counting to the old one.
 - The warning of an illegal deck names the card, and offers no way to it.
+- The range narrows when "Everyone else" is given a share, with no game played: from 10–91% to 34–66%. Neither the fourth nor the
+  fifth stranger believed it. Their share is reckoned as if its 50% were known.
+- The large "50%" reads as the chance of doing well at the event. It is one match, and should say so.
 - "83% sure" stands on three games, beside a line saying that under five games say little.
 
 Left as designs:
@@ -101,6 +107,10 @@ Left as designs:
 - Three fields first (name, date, your deck), the others under "More about the event…".
 - A round logged can be pressed to mend it. After a loss the page says what record is needed now: at 0–1 it still says
   "8-0 or better makes Top 8".
+
+**One opponent, wherever it is named** is improvement pair B's, on `improve/one-opponent`. A sixth stranger reached every goal there,
+but it has not held up yet: an opponent made on Siding first, and typed on Plan afterwards, kept its plan and lost its three cards.
+What they found went to pair B. "Siding as" was where they looked for their own other decks.
 
 **Known of decks that are only a name**, from improvement pair B's reading of the code: a `.ydkw` holds them, and sync carries them.
 The deck can reach another device before its field does, and until then that device lists it among its Decks.

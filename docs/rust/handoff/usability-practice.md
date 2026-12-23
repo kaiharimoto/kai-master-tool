@@ -2,8 +2,8 @@
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
-- **Done:** four strangers, one at a time: practising on 1.3.0, the redesigned test hand, preparing on 1.3.0, then both redesigns
-  together. **The test hand and the event's field have held up.** Findings in `docs/usability/`.
+- **Done:** five strangers, one at a time: practising on 1.3.0, the redesigned test hand, preparing on 1.3.0, both redesigns
+  together, then a duel with a friend. **The test hand and the event's field have held up.** Findings in `docs/usability/`.
 - **Built in Rust, on this branch:** New duel asks who you play; New, Previous and Next hand; a card's menu stays under the
   pointer; two players told apart by name; the deck stays still while siding; Shootout's answers whole on a phone; an event's
   field typed on Plan; Siding lists that field; the Decklist page says when a deck is not legal; rounds logged or removed can
@@ -11,8 +11,11 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. No
   newcomer has followed either yet. They go out with the rewrite, not before: 1.3.0 does not work this way.
 - **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
-- **Next:** a stranger on the duel with a friend, who is also given the small mends no stranger has seen; a newcomer following each
-  guide. A match between two devices is agreed with the lead as a slice of its own, after the rewrite.
+- **In hand:** a seventh stranger on the phone, with the Rust build. There is no phone preview in Rust, so the window is made by a local
+  change to `neue-app/src/main.rs` that is not pushed: `Form::Phone` set once the window has a size, the mouse's presses and moves
+  sent as `Input::Finger`, a window of 780 by 1600 and `WINIT_X11_SCALE_FACTOR=2`.
+- **Next:** a newcomer following each guide (`docs/help/`); a fresh stranger on pair B's shared opponent once it is mended (a sixth met
+  it at a290a492, and it did not hold up). The phone's tabs are for kai.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
   Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`
@@ -52,3 +55,14 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
     (`PracticePlan`, the name falls back to the key). In both; mended here in Rust.
 12. **Rust only: nothing in a field can be selected.** Ctrl A and a double-click do nothing, so a value is cleared only by holding
     Backspace. In Kotlin Ctrl A selects.
+13. Taken back: joining with an old code does not fail in silence. It leads back to the game that has ended, without a word. Mended
+    here in Rust.
+14. **The caption "Edit" stays where a field was** after the page has moved, over other words: the rounds' results on Prep's day,
+    and the note at a networked table. Seen by three strangers, in both.
+15. **Rust, on a phone: the Gestures page cannot be read.** Its three columns are kept side by side at 390 dp, so what a gesture does is
+    cut to a letter with the gesture's name over it. Not looked at in Kotlin.
+16. **A friend who joins again with the code while still seated is turned away once.** The guest leaves and dials in one press, and
+    the host, which may not have heard of the leaving yet, lets the new connection go (`net.rs`, `guest_arrived`, by the code). The
+    friend reads "The table closed. Join again with the same code", and the second press works. By the same rule a friend whose
+    network died with no goodbye would be kept out until the host notices; not tried. A token that is the seat's own could take
+    the place of the old connection.

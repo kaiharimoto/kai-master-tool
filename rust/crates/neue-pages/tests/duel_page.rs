@@ -135,13 +135,16 @@ fn a_new_hand_is_one_press_and_the_ones_before_it_are_kept_as_they_were_left() {
         left.push((t.hand(0), t.log()));
         assert_eq!((left[i].0.len(), t.state().solo), (6, true));
     }
-    assert!(!t.window.says("Next hand"));
+    let why = |t: &Table, name: &str| t.window.why_not(name);
+    assert_eq!(why(&t, "duel:bar:hand:after").as_deref(), Some("This is the last hand drawn"));
+    let place = t.window.at("duel:bar:hand:before");
     for i in [2, 1, 0] {
         t.click("duel:bar:hand:before");
         assert!(t.window.says(&format!("Hand {} of 4", i + 1)));
+        assert_eq!(t.window.at("duel:bar:hand:before"), place, "pressed twice in one place, it does one thing");
         assert_eq!((t.hand(0), t.log()), left[i]);
     }
-    assert!(!t.window.says("Previous hand") && t.window.says("Next hand"));
+    assert_eq!(why(&t, "duel:bar:hand:before").as_deref(), Some("This is the first hand"));
     t.click("duel:bar:hand:after");
     assert_eq!((t.hand(0), t.log()), left[1]);
     // A new one from the middle loses none of the others.
@@ -182,9 +185,20 @@ fn a_phone_has_the_other_hands_and_new_duel_under_table() {
     assert!(!t.window.has("duel:bar:new"));
     t.click("duel:bar:table");
     let rows = t.window.menu();
-    assert_eq!(rows[..2], ["Previous hand", "New duel\u{2026}"]);
+    assert_eq!(rows[..3], ["Previous hand", "[Next hand]", "New duel\u{2026}"]);
     t.choose("Previous hand");
     assert_eq!(t.hand(0), first);
+}
+
+#[test]
+fn a_test_hand_is_two_presses_from_a_phones_deck() {
+    let mut t = Table::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
+    t.window.go(PageId::Builder);
+    t.click("action:more");
+    t.choose("Test hand");
+    assert_eq!((t.window.hands.shell.page(), t.hand(0).len(), t.state().solo), (PageId::Duel, 5, true));
+    t.click("action:more");
+    assert!(!t.window.menu().iter().any(|row| row == "Test hand"), "New hand is on the page itself");
 }
 
 #[test]
