@@ -2,7 +2,9 @@
 
 Brief: `docs/harness/briefs/critic-a.md`. The builder is the session on `improve/a` (session_01Sk61mU96LpUd3SBkd3R9Ck).
 
-**State, 2026-12-23.** The ranking is sent; the builder has not answered yet. No design or build to read so far.
+**State, 2026-12-23.** The order agrees for the first three: 19, 22, 24. Round 1 on the design of 19 (`472d34f`) is sent:
+never cut a quoted text; refuse two full readings that count different cards; the refusal says to use quotes; bound the
+reading and test 200 pieces; the instruments follow in the same improvement. No second design round: the build is next.
 
 **Ranking.** 19 (names with commas), 22 (draws and looks), 24 with 27's table (a crash that repeats), what is left of 17
 (undo for a chapter), 13 made smaller. Not now: 3 needs a real capture of a plan limit; 2 is kai's; 28, 37 and 48 wait for
@@ -37,4 +39,4 @@ written, so it falls below 13. Worth measuring first: two copies of a book of ab
 
 **Checks run**: the probe and the oracle only. No workspace gate, no lanes, no Kotlin.
 
-**Next**: read the builder's design of 19; then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
+**Next**: check the build of 19 when it comes (its tests, the probe, mistakes planted); until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
