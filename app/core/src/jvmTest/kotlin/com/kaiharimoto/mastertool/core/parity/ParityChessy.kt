@@ -403,7 +403,7 @@ internal object ParityChessy {
         add(case("what is typed to the app", "commands", "said" to words(commands), expect = said("name" to CHESSY_NAME, "words" to words(SlashCommand.entries.map { "$it ${it.word}" }), "parsed" to words(commands.map { SlashCommand.parse(it) }))))
         val gates = listOf(true, false).flatMap { on -> listOf(true, false).flatMap { busy -> listOf("none", "seen", "x").flatMap { t -> listOf(0, 4, 5, 6).map { listOf("$on", "$busy", t, "$it") } } } }
         add(case("when she breaks in", "gate", "asked" to steps(gates), expect = said("USES" to TakeoverGate.USES, "due" to words(gates.map { (on, busy, t, n) -> TakeoverGate.due(AiPrefs(enabled = on == "true", takeover = t, uses = n.toInt()), busy == "true") }))))
-        val said = lines + ParityStir.texts("chessy-typed", lines, typed)
+        val said = lines + listOf("a\u2661", "a \u2661", "\u2661", "\u2661a") + ParityStir.texts("chessy-typed", lines, typed)
         for ((i, group) in said.chunked(40).withIndex()) {
             add(case("how her words are set ${i + 1}", "typed", "said" to words(group), expect = words(group.map { t ->
                 val l = ChessyType.layout(t)
@@ -454,7 +454,7 @@ internal object ParityChessy {
             ChessyPlace.place(b(0), b(4), w[8], w[9], taken).run { "${box(at)} $side" }
         })))
         val boxes = List(40) { List(8) { number(r, -50f, 50f) } } + listOf(listOf(0f, 0f, 1f, 1f, 1f, 0f, 2f, 1f), listOf(0f, 0f, 1f, 1f, 0f, 1f, 1f, 2f), listOf(0f, 0f, 1f, 1f, .5f, .5f, .6f, .6f))
-        add(case("boxes", "boxes", "asked" to steps(boxes), expect = words(boxes.map { w -> val a = Box(w[0], w[1], w[2], w[3]); val b = Box(w[4], w[5], w[6], w[7]); a.run { "${many(this.w, h, cx, cy, overlaps(b), b.overlaps(a))} ${box(grown(w[1]))}" } })))
+        add(case("boxes", "boxes", "asked" to steps(boxes), expect = words(boxes.map { w -> val a = Box(w[0], w[1], w[2], w[3]); val b = Box(w[4], w[5], w[6], w[7]); a.run { "${many(this.w, h, cx, cy, overlaps(b), b.overlaps(a))} ${box(grown(w[2] + 1f))}" } })))
         val nows = listOf(0L, 100L, 219L, 220L, 221L, 1000L, 3279L, 3280L, 3281L, 3400L, 3499L, 3500L, 3501L, 9000L, -5L, 3_000_000_000_000L)
         val lives = nows.flatMap { now -> listOf(listOf("$now", "0", "-"), listOf("$now", "0", "3500"), listOf("$now", "100", "3500"), listOf("$now", "1000", "1100"), listOf("$now", "-7000000000000", "-")) }
         add(case("how long a copy lives", "lives", "asked" to steps(lives), expect = words(lives.map { (now, came, goes) ->
