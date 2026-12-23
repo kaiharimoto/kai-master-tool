@@ -62,7 +62,7 @@ there is. Someone who adds a card there does it at Pool, without the deck, and g
 - **Stranger, upright, told nothing:** "Split" was the word they used for seeing both, in every job. Taking a card out took one drag.
 - **Left, and theirs:** a search takes the dock to Pool, so the deck was never seen while finding a card by its name; back from Deck the
   pool has lost its place; at Deck the cards are no larger and half the screen is white; "All cards" reads as "show all" while a search is
-  on. The first three are as the Kotlin app has them.
+  on. Whether the Kotlin app does the same was not checked.
 
 ## What it does not do
 
