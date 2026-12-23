@@ -265,3 +265,50 @@ fn place(row: &str) -> Option<Place<'_>> {
     column.parse::<u32>().ok()?;
     Some(Place { file, line: line.parse().ok()?, reading: run.is_none() })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn never() -> Stop {
+        Arc::new(|| false)
+    }
+
+    #[test]
+    fn a_script_has_so_much_and_no_more_when_nobody_says_otherwise() {
+        let most = Limits { steps: 4_000_000_000, millis: 30_000, output: 64_000, heap_mb: 256 };
+        assert_eq!(Limits::default(), most);
+        assert_eq!((STACK, SCRIPT_STACK), (16_777_216, 8_388_608));
+    }
+
+    #[test]
+    fn a_run_goes_on_to_its_last_step_and_not_one_past_it() {
+        let budget = Budget::new(Limits { steps: 5_000_000, ..Limits::default() }, never());
+        assert!(!budget.over(5_000_000));
+        assert_eq!(budget.why(), None);
+        assert!(budget.over(5_000_001));
+        let words = "Stopped: past 5 million steps. Fewer trials, or a cheaper loop.";
+        assert_eq!(budget.why().as_deref(), Some(words));
+        // What stopped it first is what is said, whatever comes after.
+        budget.let_go.store(true, Ordering::Relaxed);
+        assert!(budget.over(0));
+        assert_eq!(budget.why().as_deref(), Some(words));
+    }
+
+    #[test]
+    fn time_a_stop_and_being_given_up_on_each_end_it_alone() {
+        let late = Budget {
+            started: Instant::now().checked_sub(Duration::from_secs(9)).expect("the machine has been on that long"),
+            ..Budget::new(Limits { millis: 8_000, ..Limits::default() }, never())
+        };
+        assert_eq!(late.check(0).as_deref(), Some("Stopped: past 8 seconds."));
+        let pressed = Budget::new(Limits::default(), Arc::new(|| true));
+        assert_eq!(pressed.check(0).as_deref(), Some("Stopped."));
+        let dropped = Budget::new(Limits::default(), never());
+        assert_eq!(dropped.check(0), None);
+        dropped.let_go.store(true, Ordering::Relaxed);
+        assert_eq!(dropped.check(0).as_deref(), Some("Stopped."));
+        // Whoever holds the run holds the same one as the thread it is on.
+        assert_eq!(dropped.clone().check(0).as_deref(), Some("Stopped."));
+    }
+}

@@ -2,6 +2,7 @@
 #![allow(dead_code)] // Each test file asks for some of it.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use neue_core::cards::banlists::{BanlistHistory, LimitationList};
 use neue_core::duel::ai::combos::Combo;
@@ -36,6 +37,8 @@ pub struct Library {
     pub lists: Option<BanlistHistory>,
     pub today: Option<String>,
     pub combos: Vec<Combo>,
+    /// How long the app takes over the file `slow.md`: one call the engine cannot look up from.
+    pub slow: Duration,
 }
 
 impl WorldHost for Library {
@@ -66,6 +69,10 @@ impl WorldHost for Library {
         self.combos.clone()
     }
     fn file(&self, path: &str) -> Option<String> {
+        if path == "slow.md" {
+            std::thread::sleep(self.slow);
+            return Some("slow".to_string());
+        }
         self.files.iter().find(|(p, _)| *p == path).map(|(_, text)| text.clone())
     }
     fn banlists(&self, region: Format) -> Option<&BanlistHistory> {

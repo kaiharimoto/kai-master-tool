@@ -449,6 +449,9 @@ fn data_is_read_a_part_at_a_time_and_only_so_many() {
     assert!(many(49_999).expect_err("one more").contains("The value holds more than 50k parts."));
     assert!(many(50_000).expect_err("by its parts").contains("more than 50k parts"));
     assert!(many(50_001).expect_err("by its length").contains("An array of 50001 at l."));
+    assert_eq!(read("var b = [1]; [b, b]").as_deref(), Ok("[[1],[1]]"));
+    let round = read("var a = []; a.push(a); a").expect_err("it never ends");
+    assert!(round.contains("A cycle at [0]: the value refers back to itself."), "{round}");
     let round = read("var a = {}; a.b = [a]; a").expect_err("it never ends");
     assert!(round.contains("A cycle at b[0]: the value refers back to itself."), "{round}");
     let kinds = [("new Proxy({}, {})", "Proxy"), ("Promise.resolve(1)", "Promise"), ("Symbol('x')", "Symbol")];

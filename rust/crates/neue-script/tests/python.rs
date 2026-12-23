@@ -62,6 +62,47 @@ fn what_is_no_python_is_not_taken_for_one() {
     }
 }
 
+/// What answers as a Python might and is none: it is not waited for without end, and is not left running.
+#[cfg(unix)]
+#[test]
+fn a_program_that_only_talks_like_a_python_is_none_and_is_ended() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let folder = folder();
+    let dir = path(&folder);
+    let program = |name: &str, body: &str| {
+        let at = dir.join(name);
+        std::fs::write(&at, format!("#!/bin/sh\n{body}\n")).expect("written");
+        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).expect("it may run");
+        at.to_str().expect("text").to_string()
+    };
+    let good = program("good", "echo ' Python 3.99.1 '");
+    assert_eq!(find(&good).map(|f| f.version).as_deref(), Some("Python 3.99.1"));
+    for (name, body) in [
+        ("older", "echo 'Python 2.7.18'"),
+        ("other", "echo 'Not a Python 3'"),
+        ("wrong", "echo 'Python 3.12.1'; exit 1"),
+    ] {
+        assert_eq!(find(&program(name, body)), None, "{name}");
+    }
+    let late = |name: &str| dir.join(format!("{name}.late"));
+    let stays =
+        program("stays", &format!("echo 'Python 3.12.1'; exec >&-; sleep 3; touch {}", late("stays").display()));
+    let mute = program("mute", &format!("sleep 8; echo 'Python 3.12.1'; touch {}", late("mute").display()));
+    let began = Instant::now();
+    std::thread::scope(|all| {
+        all.spawn(|| {
+            assert_eq!(find(&stays), None);
+            assert!((900..2_500).contains(&began.elapsed().as_millis()), "{:?}", began.elapsed());
+        });
+        all.spawn(|| {
+            assert_eq!(find(&mute), None);
+            assert!((4_900..6_500).contains(&began.elapsed().as_millis()), "{:?}", began.elapsed());
+        });
+    });
+    std::thread::sleep(Duration::from_millis(9_000).saturating_sub(began.elapsed()));
+    assert!(!late("stays").exists() && !late("mute").exists(), "it was left running");
+}
+
 #[test]
 fn it_runs_in_the_world_s_folder_and_is_heard_a_line_at_a_time() {
     let Some(python) = python() else { return };
@@ -125,7 +166,7 @@ fn what_it_leaves_running_ends_with_it() {
     let code = format!("import subprocess, sys\nsubprocess.Popen([sys.executable, '-c', {late:?}])\nprint('done')");
     let (ended, heard) = go(&python, &dir, &code, 30, || false);
     assert_eq!((ended.code, out(&heard)), (Some(0), vec!["done"]));
-    std::thread::sleep(Duration::from_millis(1_800));
+    std::thread::sleep(Duration::from_millis(3_000));
     if cfg!(unix) {
         assert!(!dir.join("late").exists(), "what it left went on");
     }
