@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.web.WebLibrary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
@@ -40,6 +41,22 @@ class BusyDatabaseTest {
             other.createStatement().use { it.execute("COMMIT") }
             withTimeout(20_000) { asked.await() }
         }
+    }
+
+    @Test
+    fun aLongWaitIsSpokenOfUntilItIsOver() = runBlocking {
+        val prefs = PreferencesRepository(database, Dispatchers.IO)
+        assertFalse(databaseWaits.first())
+        DriverManager.getConnection(url).use { other ->
+            other.createStatement().use { it.execute("BEGIN EXCLUSIVE") }
+            val asked = async(Dispatchers.IO) { prefs.saveNeue(NeuePreferences.DEFAULT) }
+            delay(400)
+            assertFalse(databaseWaits.first(), "a short wait is nobody's business")
+            withTimeout(20_000) { databaseWaits.first { it } }
+            other.createStatement().use { it.execute("COMMIT") }
+            withTimeout(20_000) { asked.await() }
+        }
+        assertFalse(databaseWaits.first())
     }
 
     @Test
