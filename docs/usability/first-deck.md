@@ -23,6 +23,21 @@ Stranger 1, a player who has used deck websites. Twelve main deck cards, two ext
 
 About 67 actions, 23 of them on the lost name.
 
+## A friend's deck, on the desktop
+
+Stranger 2 has a line beginning `ydke://` from a chat, already copied. Then: is the deck legal, one card found by its level and
+type, a second deck, a picture.
+
+| Step | Actions | What happened |
+| --- | ---: | --- |
+| The code into the app | 22, gave up | Tried the setup, Import twice, pasting in five places, the command search and Ai |
+| Is it legal | 1 | "1 issue" led straight to a plain sentence |
+| A card by level and type | 10 | Found, two scrolls down a small box. "Monster type" and "Type" are separate headings |
+| A second deck, and back | 6 | Worked. Both are called "Untitled Deck", and an empty one is not listed |
+| A picture | 6 | Saved. "Show" did nothing on this machine, which has no picture viewer |
+
+"At home I would have quit after the second Import and used the website I know."
+
 ## Where someone gets stuck
 
 **Stops** means they give up or lose work. **Slows** means they go the wrong way first. **Puzzles** means they carry on
@@ -49,6 +64,8 @@ without understanding.
 | 17 | The setup names a file, `docs/LOUNGE.md`, that a person does not have | Puzzles | Point to Settings |
 | 18 | On a phone, the split view shows half of one row of cards under six rows of words | Slows | Not settled |
 | 19 | No way to rename a deck from the list of decks | Slows | Rename in the row's menu |
+| 20 | A paste that cannot be used says nothing at all | Slows | One sentence: what may be pasted |
+| 21 | "Type" and "Level" are two scrolls down the filters | Slows | Not settled |
 
 Rows 1 and 3 are faults, not designs. Their steps are in the [handoff note](../rust/handoff/usability-first-deck.md).
 

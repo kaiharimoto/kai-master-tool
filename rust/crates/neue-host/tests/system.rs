@@ -19,6 +19,7 @@ use neue_profile::DataRoot;
 struct Asked {
     said: Vec<String>,
     clipboard: Option<Result<Option<Pasted>, String>>,
+    words: Option<Result<Option<String>, String>>,
     refuses: bool,
     shown: usize,
 }
@@ -36,6 +37,9 @@ impl System for Toy {
         let mut asked = self.0.borrow_mut();
         asked.said.push(format!("copy {words}"));
         if asked.refuses { Err("it is held".into()) } else { Ok(()) }
+    }
+    fn words(&mut self) -> Result<Option<String>, String> {
+        self.0.borrow_mut().words.take().unwrap_or(Ok(None))
     }
     fn paste(&mut self) -> Result<Option<Pasted>, String> {
         self.0.borrow_mut().clipboard.take().unwrap_or(Ok(None))

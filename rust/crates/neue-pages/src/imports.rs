@@ -10,6 +10,7 @@ use neue_core::ydk::deck_qr::{DeckQrParts, Miniz, Offer};
 use neue_core::ydk::ydk_codec::{self, YdkParseResult};
 
 use crate::builder::BuilderState;
+use crate::deck_list;
 use crate::shell::{App, PageId};
 use crate::{start, webs};
 
@@ -75,6 +76,40 @@ pub fn code(state: &mut BuilderState, text: &str) -> String {
             adopt(state, found.parsed, &name)
         }
     }
+}
+
+/// A pasted list's name.
+pub const PASTED: &str = "Pasted deck";
+/// Said when what was copied is no deck.
+pub const NOTHING_PASTED: &str =
+    "What you copied is not a deck. Copy its ydke code or its list of cards, then paste again.";
+
+/// Words copied elsewhere made the builder's deck: a code or a deck file's lines as [`code`] reads them, else a list of
+/// card names ([`deck_list`]). The builder is turned to, unless the setup stands over it. What was said, for the log.
+pub fn pasted(app: &mut App, text: &str) -> String {
+    let read = deck_exports::read_codes(text, &Miniz).map(|found| (found.parsed, found.name, Vec::new()));
+    let read = read.or_else(|| {
+        let listed = deck_list::read(text, &app.builder.cards)?;
+        let mut parsed = YdkParseResult::default();
+        parsed.document.deck = listed.deck;
+        Some((parsed, None, listed.unknown))
+    });
+    let Some((parsed, name, unknown)) = read else {
+        app.note(NOTHING_PASTED);
+        return NOTHING_PASTED.to_string();
+    };
+    if !start::open(app) {
+        app.go(PageId::Builder, None);
+    }
+    let said = adopt(&mut app.builder, parsed, name.as_deref().unwrap_or(PASTED));
+    if unknown.is_empty() {
+        return said;
+    }
+    let first = unknown.iter().take(3).map(|line| format!("\u{201c}{line}\u{201d}")).collect::<Vec<_>>().join(", ");
+    let more = if unknown.len() > 3 { format!(" and {} more", unknown.len() - 3) } else { String::new() };
+    let said = format!("{said} Not found: {first}{more}.");
+    app.builder.say_undo(said.clone());
+    said
 }
 
 /// `readCode`'s parts, across the pictures a split deck takes: how many are in, of how many.
@@ -144,6 +179,55 @@ mod tests {
         assert!(is_deck("a.b.YDKX") && !is_deck("ydk") && !is_deck("a.txt"));
         assert!(document(&mut app, "w.ydkw", "#ydkw\n").ends_with("is a web of decks"));
         assert_eq!(app.builder.deck.main.len(), 1, "a web is left");
+    }
+
+    /// Three cards, one of the Extra Deck, by made-up names.
+    fn named() -> App {
+        let card = |id: i32, name: &str, frame: &str| {
+            let json =
+                format!(r#"{{"id":{id},"name":"{name}","type":"Effect Monster","frameType":"{frame}","desc":""}}"#);
+            serde_json::from_str(&json).expect("a card")
+        };
+        let cards = vec![
+            card(900_000_001, "Made-up Lantern", "effect"),
+            card(900_000_002, "7 Paper Boats", "effect"),
+            card(900_000_003, "Made-up Harbour Wyrm", "fusion"),
+        ];
+        App::new(BuilderState::new(cards, Deck::default(), "deck", StoredGroups::default(), "2026-12-21"), Faces::new())
+    }
+
+    fn held(app: &App) -> [Vec<i32>; 3] {
+        let deck = &app.builder.deck;
+        [&deck.main, &deck.extra, &deck.side].map(|ids| ids.iter().map(|id| id.0 - 900_000_000).collect())
+    }
+
+    #[test]
+    fn a_code_a_file_s_lines_or_a_list_is_pasted_and_undone() {
+        let mut app = named();
+        let code = deck_exports::ydke_encode(&Deck {
+            main: vec![neue_core::model::card::CardId(900_000_001); 2],
+            ..Deck::default()
+        });
+        assert_eq!(pasted(&mut app, &format!("my deck: {code} have fun")), "Imported 2 cards.");
+        assert_eq!((held(&app)[0].clone(), app.builder.name.as_str()), (vec![1, 1], PASTED));
+        assert_eq!(pasted(&mut app, "#main\n900000002\n"), "Imported 1 cards.");
+        assert!(app.builder.history.can_undo());
+        // As Neue writes one, a name that begins with a number and an Extra Deck card under no heading of its own included.
+        let list = "Main Deck (4)\n3 Made-up Lantern\n1x 7 Paper Boats\nMade-up Harbour Wyrm\n\nSide Deck (2)\nMade-up Lantern x2";
+        assert_eq!(pasted(&mut app, list), "Imported 7 cards.");
+        assert_eq!(held(&app), [vec![1, 1, 1, 2], vec![3], vec![1, 1]]);
+        assert_eq!(pasted(&mut app, "7 Paper Boats"), "Imported 1 cards.", "a name before a count");
+    }
+
+    #[test]
+    fn a_line_that_names_no_card_is_said_and_words_that_are_no_deck_change_nothing() {
+        let mut app = named();
+        let said = pasted(&mut app, "3 Made-up Lantern\n2 Zzyzx Qqq");
+        assert_eq!(said, "Imported 3 cards. Not found: \u{201c}2 Zzyzx Qqq\u{201d}.");
+        for words in ["", "see you on friday\nbring the mat", "ydke://broken", "https://example.com/deck"] {
+            assert_eq!(pasted(&mut app, words), NOTHING_PASTED, "{words}");
+        }
+        assert_eq!(held(&app)[0], [1, 1, 1], "the deck is as it was");
     }
 
     #[test]

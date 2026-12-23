@@ -463,6 +463,12 @@ impl BuilderState {
         (stops, issues.len() - stops)
     }
 
+    /// How many cards the Main Deck still needs, while that is all that is wrong with the deck.
+    pub fn short_by(&self) -> Option<usize> {
+        let least = DeckSection::Main.min_size();
+        (self.failing().0 == 1 && self.deck.main.len() < least).then(|| least - self.deck.main.len())
+    }
+
     /// The deck's Genesys points, while Genesys is played.
     pub fn points(&self) -> Option<i32> {
         self.rules().points(&self.deck, |id: CardId| self.cards.by_id(id)).map(|result| result.points)
@@ -472,6 +478,10 @@ impl BuilderState {
     /// (`Standing`, compact).
     pub fn standing(&self) -> (String, Option<String>) {
         let (rules, points) = (self.rules(), self.points());
+        if let Some(short) = self.short_by() {
+            let cards = if short == 1 { "card" } else { "cards" };
+            return (format!("Needs {short} more {cards}"), rules.tag(points).map(|tag| format!("\u{b7} {tag}")));
+        }
         let words = match self.failing() {
             (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
             (1, _) => "1 issue".to_string(),
@@ -1576,10 +1586,36 @@ fn section_pane(
             grid = grid.with(Modifier::Draw(painter));
         }
     }
+    if ids.is_empty() {
+        let (name, how) = empty_words(state, section.section);
+        let words = vec![kit.label(name, false), kit.words(how, false, true)];
+        let words = Node::column(kit.px(4.0), Bias::CENTER, words);
+        grid = Node::stack((Bias::CENTER, Bias::CENTER), vec![grid, words]);
+    }
     Node::stack((Bias::CENTER, Bias::START), vec![grid])
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Padding(0, kit.px(pad_top(section.section)), 0, kit.px(air())))
         .named(format!("{PANE}{word}"))
+}
+
+/// An empty section's name, and how a card gets there. Kotlin's (`emptySection`) names none of the three, and says the same
+/// words of two (`docs/usability/first-deck.md`). With cards in it a section is known on sight, and says nothing.
+fn empty_words(state: &BuilderState, section: DeckSection) -> (&'static str, &'static str) {
+    let touch = state.form.touch();
+    let to_side = state.prefs.pool_to_side;
+    let quick = if touch {
+        "Double-tap a card to add it, or drag it here"
+    } else {
+        "Double-click a card to add it, or drag it here"
+    };
+    let other = "Drag a card here";
+    match section {
+        DeckSection::Main => ("Main Deck", if to_side { other } else { quick }),
+        DeckSection::Extra => ("Extra Deck", "Fusion, Synchro, Xyz and Link monsters come here by themselves"),
+        DeckSection::Side if to_side => ("Side Deck", quick),
+        DeckSection::Side if touch => ("Side Deck", "Press and hold a card to choose the Side Deck, or drag it here"),
+        DeckSection::Side => ("Side Deck", "Shift and right-click a card, or drag it here"),
+    }
 }
 
 /// What a pointer can be over on the page, by the names its boxes are given: a card, by `card:pool:<row>` or

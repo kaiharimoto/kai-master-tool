@@ -124,6 +124,11 @@ pub trait Dialog: Any {
         false
     }
 
+    /// Whether that key was its last: it closes.
+    fn ended(&self) -> bool {
+        false
+    }
+
     /// Its field's whole text as an input method holds it now. Whether it took it.
     fn said(&mut self, _app: &mut App, _words: &str) -> bool {
         false

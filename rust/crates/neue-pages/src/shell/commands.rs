@@ -215,7 +215,10 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     let act = |key: &str, label: &str, action: DeskAction| Row::new(key, label, move |app: &mut App| app.run(action));
     let now = orientation(state);
     let mut rows = own.first;
-    rows.push(act("search", "Search cards and commands", DeskAction::Palette).hint("Search").apart(own.apart));
+    // What a deck begins and ends with, before the pages and the tools (`docs/usability/first-deck.md`).
+    rows.push(act("new", "New deck", DeskAction::NewDeck).apart(true));
+    rows.extend(menus::files(app, at));
+    rows.push(act("search", "Search cards and commands", DeskAction::Palette).hint("Search").apart(true));
     rows.push(
         Row::new("companion", "Duel Companion", |app: &mut App| app.asked.push(Ask::Companion))
             .hint("Life points, timer and cards"),
@@ -229,9 +232,7 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     rows.extend(own.then);
     rows.push(menus::save(app));
     rows.push(menus::auto_save(app));
-    rows.push(act("new", "New deck", DeskAction::NewDeck));
     rows.extend(own.last);
-    rows.extend(menus::files(app, at));
     rows.push(
         Row::new("rotate", format!("Rotate: {}", now.next().label()), |app: &mut App| app.asked.push(Ask::Rotate))
             .hint(format!("Now {}", now.label()))
