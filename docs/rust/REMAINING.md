@@ -106,7 +106,7 @@ Then the pages.
 | ☐ | R7.10c The Lounge, with its page in the browser | `neue/lounge`, `:guest` | R7.3b, R7.3e |
 | ☐ | R7.11 Zen, screen readers, the builder's last pieces, its phone layout (its rows stand about 115 px higher than Kotlin's at 1080 × 2400), and what [R7.2a](R7.md#r72a-the-decks-page) left out | `neue/zen`, `builder` | R7.1a |
 | ☐ | R7.12 Hearing and sounding: the microphone, Whisper on the desk, Android's recogniser, reading aloud and the speaker | `neue/platform` | |
-| ☐ | R7.13 The builder's search pop-out, card lists, sets of groups, the groups in numbers, the deck that leans, and the phone's preview on the desk | `neue/builder` | R7.1a |
+| ☑ | R7.13 The builder's search pop-out, card lists, sets of groups, the groups in numbers, the deck that leans, and the phone's preview on the desk | `neue/builder` | R7.1a |
 | ☐ | R7.14 The app's own health: the minute line, the report, frame times, resting, keeping awake and memory | `neue/platform`, `perf` | R7.1a |
 
 **R7's proof** is each page's tests and shots, as R3 proved the builder.
