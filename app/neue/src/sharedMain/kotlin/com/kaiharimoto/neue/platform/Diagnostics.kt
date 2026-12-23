@@ -4,12 +4,15 @@ import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.trace.TraceBook
 import com.kaiharimoto.mastertool.core.ai.trace.TraceWords
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.KeyScrub
 import com.kaiharimoto.mastertool.core.files.PathScrub
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.ai.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,16 +116,18 @@ object DiagnosticBundle {
         )
     }
 
-    /** The zip: [about] as `about.txt`, then [files], each read as text with [scrub]'s folders and addresses taken out. */
-    fun zip(dataDir: File, about: String, scrub: PathScrub = scrubFor(dataDir)): ByteArray {
+    /** The zip: [about] as `about.txt`, then [files], each read as text with [scrub]'s folders and addresses and every key of
+     * [secrets] taken out, and what [KeyScrub] leaves out. */
+    fun zip(dataDir: File, about: String, scrub: PathScrub = scrubFor(dataDir), secrets: Collection<String> = SecretStore.values()): ByteArray {
+        fun clean(text: String) = scrub.scrub(KeyScrub.scrub(Withheld.keys(text, secrets)))
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { z ->
             z.putNextEntry(ZipEntry("about.txt"))
-            z.write(scrub.scrub(about).encodeToByteArray())
+            z.write(clean(about).encodeToByteArray())
             z.closeEntry()
             files(dataDir).forEach { (name, f) ->
                 z.putNextEntry(ZipEntry(name))
-                z.write(scrub.scrub(f.readText()).encodeToByteArray())
+                z.write(clean(f.readText()).encodeToByteArray())
                 z.closeEntry()
             }
         }

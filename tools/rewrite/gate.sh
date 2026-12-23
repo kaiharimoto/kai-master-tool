@@ -41,9 +41,9 @@ cargo test -q --workspace --locked --no-fail-fast > "$L/test.log" 2>&1 || fail "
 echo "tests: $(grep -c 'test result: ok' "$L/test.log") ok"
 cargo xtask parity > "$L/parity.log" 2>&1 || fail "parity (see $L/parity.log)"
 grep -E "^parity:|negative" "$L/parity.log"
-# Ten older lanes still hold such a digit (23 December 2026). Once they are mended, a lane found here fails the gate.
-"$W/tools/rewrite/ulp.sh" > "$L/ulp.log" 2>&1
-echo "on another system's maths: $(grep -E '^parity:' "$L/ulp.log") $(grep -E '^lane .*differ' "$L/ulp.log" | cut -d: -f1 | sed 's/^lane //' | tr '\n' ' ')"
+# A lane that differs here holds a last digit that is each system's own: hold it near, or move the case off its edge.
+"$W/tools/rewrite/ulp.sh" > "$L/ulp.log" 2>&1 || { grep -E "^lane .*differ" "$L/ulp.log"; fail "on another system's maths (see $L/ulp.log)"; }
+echo "on another system's maths: $(grep -E '^parity:' "$L/ulp.log")"
 cargo xtask deps > "$L/deps.log" 2>&1 || fail "deps (see $L/deps.log)"
 tail -1 "$L/deps.log"
 { cargo run --quiet --locked --release --package neue-pages --example builder_page -- "$L/pages" && cargo xtask builder-page --candidate "$L/pages"; } > "$L/builder.log" 2>&1 || fail "builder-page (see $L/builder.log)"

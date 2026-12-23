@@ -26,7 +26,9 @@ static float nudgef(float r) {
 #define ONEF(n) float n(float x) { static float (*f)(float); if (!f) f = dlsym(RTLD_NEXT, #n); return nudgef(f(x)); }
 #define TWOF(n) float n(float x, float y) { static float (*f)(float,float); if (!f) f = dlsym(RTLD_NEXT, #n); return nudgef(f(x, y)); }
 ONE(log) ONE(log2) ONE(log10) ONE(log1p) ONE(exp) ONE(exp2) ONE(expm1) ONE(sin) ONE(cos) ONE(tan) ONE(asin) ONE(acos) ONE(atan) ONE(sinh) ONE(cosh) ONE(tanh) ONE(cbrt)
-TWO(pow) TWO(atan2) TWO(hypot)
+// A whole power of ten is the nearest double in every library, and reading a number's exponent leans on it.
+double pow(double x, double y) { static double (*f)(double,double); if (!f) f = dlsym(RTLD_NEXT, "pow"); double r = f(x, y); return x == 10.0 && y == rint(y) ? r : nudge(r); }
+TWO(atan2) TWO(hypot)
 ONEF(logf) ONEF(log2f) ONEF(log10f) ONEF(expf) ONEF(exp2f) ONEF(sinf) ONEF(cosf) ONEF(tanf) ONEF(asinf) ONEF(acosf) ONEF(atanf) ONEF(tanhf) ONEF(cbrtf)
 TWOF(powf) TWOF(atan2f) TWOF(hypotf)
 void sincos(double x, double *s, double *c) { static void (*f)(double,double*,double*); if (!f) f = dlsym(RTLD_NEXT, "sincos"); f(x, s, c); *s = nudge(*s); *c = nudge(*c); }

@@ -70,6 +70,9 @@ private class TreeStore(private val context: Context, private val tree: Uri) : S
     /** Each folder's children, by name, read once per store. */
     private val children = HashMap<String, MutableMap<String, String>>()
 
+    /** How long each document was as it was read, by its id, where its provider says. */
+    private val sizes = HashMap<String, Long>()
+
     private fun docUri(id: String) = DocumentsContract.buildDocumentUriUsingTree(tree, id)
 
     private fun rootId(): String = DocumentsContract.getTreeDocumentId(tree)
@@ -77,9 +80,12 @@ private class TreeStore(private val context: Context, private val tree: Uri) : S
     private fun childrenOf(parentId: String): MutableMap<String, String> = children.getOrPut(parentId) {
         val out = HashMap<String, String>()
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
-        val cursor = runCatching { resolver.query(uri, arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME), null, null, null) }
+        val cursor = runCatching { resolver.query(uri, arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_SIZE), null, null, null) }
             .getOrElse { throw SyncException("The sync folder can no longer be read. Choose it again in Settings › Sync.", it) }
-        cursor?.use { c -> while (c.moveToNext()) out[c.getString(1)] = c.getString(0) }
+        cursor?.use { c -> while (c.moveToNext()) {
+            out[c.getString(1)] = c.getString(0)
+            if (!c.isNull(2)) sizes[c.getString(0)] = c.getLong(2)
+        } }
         out
     }
 
@@ -102,6 +108,12 @@ private class TreeStore(private val context: Context, private val tree: Uri) : S
     override suspend fun list(folder: String): List<String> = withContext(Dispatchers.IO) {
         val id = folderId(folder.split('/').filter { it.isNotEmpty() }, make = false) ?: return@withContext emptyList()
         childrenOf(id).keys.filter { !it.startsWith(".") && !it.endsWith(".tmp") }
+    }
+
+    /** A file is written in place here, under its name from the start: one the app was closed over stands short. */
+    override suspend fun lengths(folder: String): Map<String, Long> = withContext(Dispatchers.IO) {
+        val id = folderId(folder.split('/').filter { it.isNotEmpty() }, make = false) ?: return@withContext emptyMap()
+        childrenOf(id).mapNotNull { (name, child) -> sizes[child]?.let { name to it } }.toMap()
     }
 
     override suspend fun read(name: String): ByteArray? = withContext(Dispatchers.IO) {
