@@ -239,10 +239,9 @@ impl Rope {
         let Self { link, x, y, px, py } = self;
         let g = gravity * dt * dt;
         for i in 1..x.len() {
-            let vx = (x[i] - px[i]) * damping;
-            let vy = (y[i] - py[i]) * damping;
-            px[i] = x[i];
-            py[i] = y[i];
+            let was = (std::mem::replace(&mut px[i], x[i]), std::mem::replace(&mut py[i], y[i]));
+            let vx = (x[i] - was.0) * damping;
+            let vy = (y[i] - was.1) * damping;
             x[i] += vx;
             y[i] += vy + g;
         }

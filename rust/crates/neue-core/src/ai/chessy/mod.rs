@@ -7,9 +7,11 @@
 //! Parity lanes: `chessy-amie`, `chessy-crew`, `chessy-gifts`, `chessy-moods`, `chessy-pack`, `chessy-rig`, `chessy-room`,
 //! `chessy-speech`, `chessy-takeover`, `chessy-toys`, `chessy-warp`, `chessy-words` and `traced-art`.
 
-// Short names are the ones the drawings and the physics use, and a float is asked whether it is exactly what was set.
-#![allow(clippy::many_single_char_names, clippy::float_cmp, clippy::similar_names)]
+// Short names are the ones the drawings and the physics use, a float is asked whether it is exactly what was set, and
+// the middle of two numbers is half their sum, as Kotlin works it out.
+#![allow(clippy::many_single_char_names, clippy::float_cmp, clippy::similar_names, clippy::manual_midpoint)]
 
+#[allow(clippy::module_inception)] // `chessy/Chessy.kt`
 pub mod chessy;
 pub mod chessy_amie;
 pub mod chessy_crew;

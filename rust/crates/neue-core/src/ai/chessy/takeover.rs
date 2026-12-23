@@ -676,7 +676,7 @@ pub static HEADS: LazyLock<Vec<Head>> = LazyLock::new(|| {
 #[must_use]
 pub fn head_glitching(h: &Head, t: f32) -> bool {
     let u = (t - h.born) / h.life;
-    u < 0.2 || u > 0.78
+    !(0.2..=0.78).contains(&u)
 }
 
 /// `headShown`.

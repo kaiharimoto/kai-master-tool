@@ -345,6 +345,7 @@ impl PetSounds {
         let top = k.start.max(k.peak).max(k.end) * (1.0 + k.tail) * p;
         let count = double_to_int(rate * 0.45 / top).max(1);
         let phases: Vec<f64> = (0..count).map(|_| self.rng.next_double()).collect();
+        #[allow(clippy::approx_constant)] // Kotlin's own number
         let vph = self.rng.next_double() * 6.28;
         let b0 = (len * 0.5).min(k.trill + k.hum);
         let b1 = (b0 + len * 0.3).max(len - k.nasal);

@@ -10,7 +10,7 @@
 //! Parity lanes: `sounds` and `soundtrack`.
 
 // Short names are the ones the filters' own formulas use.
-#![allow(clippy::many_single_char_names, clippy::similar_names)]
+#![allow(clippy::many_single_char_names, clippy::similar_names, clippy::manual_midpoint)]
 
 pub mod pet_sounds;
 pub mod synth;

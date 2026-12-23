@@ -1,0 +1,433 @@
+//! R7.8a's lanes for Chessy, in the shapes `ParityChessy.kt` wrote Kotlin's answers: `chessy-rig`, `chessy-speech`,
+//! `chessy-pack`, `chessy-warp`, `chessy-moods`, `chessy-words` and `chessy-crew`.
+
+use neue_core::ai::avatar::expression::Expression;
+use neue_core::ai::chessy::chessy::{self, SlashCommand, face_of_mood, takeover_due};
+use neue_core::ai::chessy::chessy_crew::{self, Rect};
+use neue_core::ai::chessy::chessy_lids;
+use neue_core::ai::chessy::chessy_line;
+use neue_core::ai::chessy::chessy_mood::{self, ChessyMarks, ChessyMood};
+use neue_core::ai::chessy::chessy_mood_blend::{self, ChessyMoodBlend};
+use neue_core::ai::chessy::chessy_pack::{self, ChessyPack, ChessyParts, HalfLid};
+use neue_core::ai::chessy::chessy_rig::{self, ChessyFrame, ChessyRig, Moment, SpeechAt, SwingGroup};
+use neue_core::ai::chessy::chessy_type;
+use neue_core::ai::chessy::chessy_voice;
+use neue_core::ai::chessy::chessy_warp;
+use neue_core::ai::chessy::speech_text::{self, SpeechText};
+use neue_core::json::{self, Element};
+use neue_core::kotlin::{float_to_string as flo, length};
+use neue_core::kotlinx::{self, Config, Failure, Typed};
+use neue_core::stored::generated::AiPrefs;
+use neue_parity::sha256_hex;
+use serde_json::{Value, json};
+
+use crate::face::{face, float, float_constants, floats, marked, now_and_then, with};
+use crate::input::{flag, text};
+use crate::world_desk::{int, long, many, name, opt, or_null, sha, steps, words};
+
+/// A long text by its SHA-256 and its length.
+pub(crate) fn held(t: &str) -> String {
+    format!("{} {}", sha256_hex(t.as_bytes()), length(t))
+}
+
+fn at(s: SpeechAt) -> String {
+    format!("{} {} {}", flo(s.open), s.stress, flo(s.u))
+}
+
+fn framed(f: &ChessyFrame) -> String {
+    format!(
+        "{} {} {} {} {} {} {} {} {} {} {}",
+        floats(&[f.yaw(), f.pitch()]),
+        floats(&f.turns()),
+        floats(&[f.roll, f.bob]),
+        floats(&f.swing_x),
+        floats(&f.swing_y),
+        floats(&[f.ear_l, f.ear_r]),
+        f.blink,
+        flo(f.blink_open),
+        name(&f.mouth),
+        flo(f.rim_mix),
+        f.lively
+    )
+}
+
+/// `chessy-rig`.
+pub fn chessy_rig(input: &Value) -> Value {
+    match text(input, "op") {
+        "constants" => {
+            let swing = |g: &SwingGroup| {
+                let s = g.swing();
+                format!("{} {} {} {}", name(g), g.ordinal(), floats(&[s.k, s.c, s.g, s.max_x, s.max_y]), s.angle)
+            };
+            with(
+                float_constants!(
+                    chessy_rig: LIVELY_TURN, MAX_STEP, PIECE, LIVELY_SWAY, YAW, PITCH, ROLL, HEAD_W, HEAD_Z, ROLL_DRIFT,
+                    ROLL_NOD, GLANCE_X, GLANCE_Y, GLANCE_MIN, GLANCE_SPAN, GLANCE_GLIDE, BREATH, BLINK_CLOSE,
+                    BLINK_HOLD_MIN, BLINK_HOLD_MAX, BLINK_OPEN, BLINK_MEDIAN, BLINK_SPREAD, GAP_MIN, GAP_MAX, TALK_BLINKS,
+                    GLANCE_BLINK, P_GLANCE_BLINK, BLINK_REST, DOUBLE, DOUBLE_MIN, DOUBLE_SPAN, EAR_FLICK, EAR_LAG, EAR_HOP,
+                    BODY_LAG, BODY_ANGLE, CARRY_SHARE, BOW_THROW,
+                ),
+                json!({
+                    "swings": SwingGroup::ENTRIES.iter().map(swing).collect::<Vec<_>>(),
+                    "speech": flo(chessy_rig::speech_length()),
+                }),
+            )
+        }
+        "curves" => {
+            let blink = |w: &Vec<&str>| flo(chessy_rig::blink_curve(float(w[0]), float(w[1])));
+            let breath = |u: &&str| flo(chessy_rig::breath_curve(float(u)));
+            let speech = |ms: &&str| at(chessy_rig::speech_at(float(ms)));
+            json!({
+                "blink": steps(input, "blink").iter().map(blink).collect::<Vec<_>>(),
+                "breath": words(input, "breath").iter().map(breath).collect::<Vec<_>>(),
+                "speech": words(input, "speech").iter().map(speech).collect::<Vec<_>>(),
+            })
+        }
+        _ => rig_run(input),
+    }
+}
+
+fn rig_run(input: &Value) -> Value {
+    let own = words(input, "rig");
+    let mut rig = ChessyRig::new(int(own[0]), own[1] == "true", float(own[2]));
+    let mut said = (own[3] == "true").then(SpeechText::default);
+    let mut fed = String::new();
+    let mut seen = Vec::new();
+    for (i, w) in steps(input, "steps").iter().enumerate() {
+        let f = |k: usize| float(w[k]);
+        match w[0] {
+            "twitch" => rig.twitch(int(w[1])),
+            "blink" => rig.blink_now(),
+            "ring" => rig.ring(f(1)),
+            "carry" => rig.carry(f(1), f(2)),
+            "feed" => {
+                fed += &"Seven cards, and then another. ".repeat(w[1].parse().expect("a count"));
+                said.as_mut().expect("words").feed(&fed);
+            }
+            _ => {
+                let m = Moment {
+                    aim: opt(w[2]).map(|x| (float(x), f(3))),
+                    talking: w[4] == "true",
+                    blinks: w[5] == "true",
+                    blink_rate: f(6),
+                    rest_x: f(7),
+                    rest_y: f(8),
+                    breath_period: f(9),
+                    breath_depth: f(10),
+                    body_x: f(11),
+                    body_y: f(12),
+                    aim_lively: w[13] == "true",
+                };
+                let f = rig.step(f(1), &m, said.as_mut());
+                let whole = now_and_then(i, 60, 30, framed(f));
+                seen.push(format!("{} {} {} {whole}", f.lively, f.blink, name(&f.mouth)));
+                continue;
+            }
+        }
+        seen.push(String::new());
+    }
+    json!({ "seen": seen, "end": framed(rig.frame()) })
+}
+
+/// `chessy-speech`.
+pub fn chessy_speech(input: &Value) -> Value {
+    match text(input, "op") {
+        "constants" => with(
+            float_constants!(speech_text: SYLLABLE, WORD_GAP, PAUSE_COMMA, PAUSE_STOP, PAUSE_LINE, LAG, HURRY),
+            json!({ "SILENT": at(speech_text::SILENT) }),
+        ),
+        "syllables" => words(input, "said").iter().map(|w| speech_text::syllables_of(w).to_string()).collect(),
+        _ => {
+            let mut s = SpeechText::default();
+            let mut one = |w: &Vec<&str>| {
+                if w[0] == "feed" {
+                    s.feed(w[1]);
+                    return flo(s.behind());
+                }
+                for _ in 0..int(w[2]) {
+                    s.advance(float(w[1]));
+                }
+                format!("{} {}", at(s.now()), flo(s.behind()))
+            };
+            steps(input, "steps").iter().map(&mut one).collect()
+        }
+    }
+}
+
+const LENIENT: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
+
+/// A document as read, written whole and as a plain `Json` writes it, with the files it names.
+fn read<T: Typed>(read: Result<T, Failure>, files: impl Fn(&T) -> Vec<&str>) -> Value {
+    let Ok(v) = read else { return json!("threw") };
+    let every = Config { encode_defaults: true, ..LENIENT };
+    let written = |config: &Config| kotlinx::encode(&v, config).expect("it writes");
+    json!({ "written": written(&every), "sparse": written(&Config::DEFAULT), "files": files(&v) })
+}
+
+/// `chessy-pack`.
+pub fn chessy_pack(input: &Value) -> Value {
+    match text(input, "op") {
+        "constants" => {
+            with(float_constants!(chessy_lids: FADE_BELOW, OPEN_FROM, PUPIL_GAP), json!({ "DIR": chessy_pack::DIR }))
+        }
+        "pack" => read(ChessyPack::read(text(input, "text")), ChessyPack::files),
+        "parts" => read(ChessyParts::read(text(input, "text")), ChessyParts::files),
+        "asked" => {
+            let pack = ChessyPack::read(text(input, "pack")).expect("a pack");
+            let parts = ChessyParts::read(text(input, "parts")).expect("her parts");
+            let layer = |id: &&str| or_null(pack.layer(id).map(|l| flo(l.z)));
+            let lid = |w: &Vec<&str>| or_null(parts.half_lid(w[0], w[1]).map(|h| h.x0));
+            json!({
+                "layers": words(input, "layers").iter().map(layer).collect::<Vec<_>>(),
+                "lids": steps(input, "lids").iter().map(lid).collect::<Vec<_>>(),
+            })
+        }
+        _ => {
+            let h: HalfLid = kotlinx::decode(text(input, "lid"), &LENIENT).expect("a lid");
+            let one = |w: &Vec<&str>| {
+                let (x, o) = (float(w[0]), float(w[1]));
+                let of = [
+                    chessy_lids::drop(&h, x, o),
+                    chessy_lids::cut(&h, x, o),
+                    chessy_lids::push(&h, o),
+                    chessy_lids::lid_fade(o),
+                ];
+                format!("{} {}", floats(&of), chessy_lids::drawn(o))
+            };
+            steps(input, "at").iter().map(one).collect()
+        }
+    }
+}
+
+/// `chessy-warp`.
+pub fn chessy_warp(input: &Value) -> Value {
+    if text(input, "op") == "tables" {
+        let one = |id: &&str| {
+            let bob = or_null(chessy_warp::bob_of(id).map(flo));
+            let group = or_null(chessy_warp::group_of(id).map(|g| name(&g)));
+            format!("{bob} {group} {}", or_null(chessy_warp::clipped_to(id)))
+        };
+        let tables: Vec<String> = words(input, "ids").iter().map(one).collect();
+        return json!({ "GROW": flo(chessy_warp::GROW), "tables": tables });
+    }
+    let pack = ChessyPack::read(text(input, "pack")).expect("a pack");
+    let v: Vec<f32> = words(input, "frame").into_iter().map(float).collect();
+    let mut f = ChessyFrame::default();
+    f.set_yaw(v[0]);
+    f.set_pitch(v[1]);
+    f.roll = v[2];
+    f.bob = v[3];
+    f.swing_x.copy_from_slice(&v[4..12]);
+    f.swing_y.copy_from_slice(&v[12..20]);
+    f.ear_l = v[20];
+    f.ear_r = v[21];
+    let points: Vec<(f32, f32)> = steps(input, "points").iter().map(|w| (float(w[0]), float(w[1]))).collect();
+    let neck = words(input, "neck");
+    let neck = (float(neck[0]), float(neck[1]));
+    let one = |w: &Vec<&str>| {
+        let (id, face) = (w[0], w[1]);
+        let pic = pack.layer(id).and_then(|l| l.pic.as_ref()).filter(|_| w[2] == "true");
+        let Ok(mut p) = chessy_warp::pose(&pack, id, pic, &f, face) else { return "threw".to_string() };
+        if id == "face" {
+            (p.size_x, p.size_k, p.size_dy) = (633.5, 0.89, -5.0);
+        }
+        let landed: Vec<f32> = points
+            .iter()
+            .flat_map(|at| <[f32; 2]>::from(chessy_warp::place(*at, &p, &f, &pack.sphere, neck)))
+            .collect();
+        let landed = floats(&landed);
+        let landed = if id == "bow-lo" || id == "bell" { landed } else { sha(&landed) };
+        let own = [p.ax, p.ay, p.swing_x, p.swing_y, p.root_start, p.root_len, p.rot, p.rcx, p.rcy, p.bob_share];
+        format!("{} {} {}|{landed}", flo(p.off), p.rigid, floats(&own))
+    };
+    let shade = |(x, y): &(f32, f32)| flo(chessy_warp::shade(*x, *y, &f, &pack.sphere));
+    json!({
+        "layers": steps(input, "layers").iter().map(one).collect::<Vec<_>>(),
+        "shade": points.iter().map(shade).collect::<Vec<_>>(),
+    })
+}
+
+fn mood(m: &ChessyMood) -> String {
+    [
+        name(&m.eye_l),
+        name(&m.eye_r),
+        name(&m.lips),
+        m.brows.to_string(),
+        floats(&[m.brow_tilt, m.brow_lift_l, m.brow_lift_r, m.ears]),
+        m.follows.to_string(),
+        floats(&[m.rest_x, m.rest_y, m.blink_rate, m.breath_period, m.breath_depth, m.open_l, m.open_r]),
+        m.blinks().to_string(),
+        m.lid_of(m.eye_l).to_string(),
+        m.lid_of(m.eye_r).to_string(),
+        face_of_mood(m).to_string(),
+    ]
+    .join(" ")
+}
+
+/// `chessy-moods`.
+pub fn chessy_moods(input: &Value) -> Value {
+    match text(input, "op") {
+        "moods" => Expression::ENTRIES.iter().map(|e| mood(&ChessyMood::of(*e))).collect(),
+        "constants" => {
+            use chessy_mood::{BLUSH_L, BLUSH_R, DOTS, EYE_L, EYE_R, HEARTS, STAR_FROM, STAR_TO};
+            let points = [EYE_L, EYE_R, BLUSH_L, BLUSH_R, STAR_FROM, STAR_TO].into_iter().chain(DOTS).chain(HEARTS);
+            let own = float_constants!(
+                chessy_mood: UNIT, MOUTH_X, MOUTH_Y, MARK_X, MARK_Y, NOTE_X, NOTE_Y, SWEAT_X, SWEAT_Y, ZZZ_X, ZZZ_Y,
+            );
+            with(
+                with(own, float_constants!(chessy_mood_blend: FADE, W, Z)),
+                json!({
+                    "points": points.map(|(x, y)| floats(&[x, y])).collect::<Vec<_>>(),
+                    "SPARKS": chessy_mood::sparks().iter().map(|s| floats(s)).collect::<Vec<_>>(),
+                }),
+            )
+        }
+        "marks" => {
+            let mut m = ChessyMarks::new(flag(input, "still"));
+            let mut one = |(i, w): (usize, &Vec<&str>)| {
+                match w[0] {
+                    "show" => m.show(face(w[1])),
+                    "still" => m.still = w[1] == "true",
+                    _ => m.step(float(w[1])),
+                }
+                let whole = format!("{}|{}|{}", floats(&m.body()), marked(m.fx()), marked(m.top()));
+                format!("{} {}", m.busy(), now_and_then(i, 40, 25, whole))
+            };
+            steps(input, "steps").iter().enumerate().map(&mut one).collect()
+        }
+        _ => {
+            let mut b = ChessyMoodBlend::new(flag(input, "still"));
+            let mut one = |(i, w): (usize, &Vec<&str>)| {
+                if w[0] == "show" {
+                    b.show(face(w[1]))
+                } else {
+                    b.step(float(w[1]))
+                }
+                let showing = or_null(b.showing().map(|e| name(&e)));
+                let own = floats(&[b.mix(), b.from_alpha(), b.to_alpha()]);
+                let whole = format!("{showing} {own} {}|{}|{}", floats(&b.stands()), mood(b.from()), mood(b.to()));
+                format!("{} {}", b.busy(), now_and_then(i, 30, 12, whole))
+            };
+            steps(input, "steps").iter().enumerate().map(&mut one).collect()
+        }
+    }
+}
+
+/// `chessy-words`.
+pub fn chessy_words(input: &Value) -> Value {
+    match text(input, "op") {
+        "commands" => {
+            let own = SlashCommand::ENTRIES.map(|c| format!("{} {}", name(&c), c.word()));
+            let parsed = |t: &&str| or_null(SlashCommand::parse(t).map(|c| name(&c)));
+            json!({
+                "name": chessy::CHESSY_NAME,
+                "words": own,
+                "parsed": words(input, "said").iter().map(parsed).collect::<Vec<_>>(),
+            })
+        }
+        "gate" => {
+            let due = |w: &Vec<&str>| {
+                let none: AiPrefs = kotlinx::constant("{}");
+                let prefs = AiPrefs { enabled: w[0] == "true", takeover: w[2].to_string(), uses: int(w[3]), ..none };
+                takeover_due(&prefs, w[1] == "true").to_string()
+            };
+            let asked = steps(input, "asked");
+            json!({ "USES": chessy::USES.to_string(), "due": asked.iter().map(due).collect::<Vec<_>>() })
+        }
+        "typed" => {
+            let one = |t: &&str| {
+                let l = chessy_type::layout(t);
+                let to = [-1, 0, 1, 3, 500].map(|n| l.typed_to(n));
+                let (ends, units) = (many(&l.ends), many(chessy_type::units(t)));
+                format!("{}|{ends}|{}|{}|{units}|{}", l.text, l.units(), many(to), chessy_type::is_kaomoji(t))
+            };
+            words(input, "said").iter().map(one).collect()
+        }
+        "line" => {
+            use chessy_line::{CARET, NAME, PROMPT, SHORT_PROMPT, SPOKEN, line, of};
+            let one = |e: Expression| [of(e).to_string(), line(e, false), line(e, true)];
+            json!({
+                "numbers": [NAME, PROMPT, SHORT_PROMPT, CARET, SPOKEN],
+                "lines": Expression::ENTRIES.into_iter().flat_map(one).collect::<Vec<_>>(),
+            })
+        }
+        _ => {
+            use chessy_voice::{AI, CAT, CHESSY, CHESSY_CAT, WHO, key, section, switched};
+            let keys = [AI, CHESSY, CHESSY_CAT, "later"];
+            let personas = ["ai", "chessy", "", "Chessy"];
+            json!({
+                "keys": personas.into_iter().flat_map(|p| [key(p, true), key(p, false)]).collect::<Vec<_>>(),
+                "sections": keys.map(|k| held(&section(k))),
+                "switched": keys
+                    .into_iter()
+                    .flat_map(|k| ["Ai", "Mochi"].map(|n| held(&switched(k, n))))
+                    .collect::<Vec<_>>(),
+                "WHO": held(WHO),
+                "CAT": held(CAT),
+            })
+        }
+    }
+}
+
+fn rect(w: &[f32]) -> Rect {
+    Rect { l: w[0], t: w[1], r: w[2], b: w[3] }
+}
+
+fn boxed(b: &Rect) -> String {
+    floats(&[b.l, b.t, b.r, b.b])
+}
+
+/// `chessy-crew`.
+pub fn chessy_crew(input: &Value) -> Value {
+    let asked = || steps(input, "asked");
+    let numbers = |w: &Vec<&str>| w.iter().map(|x| float(x)).collect::<Vec<f32>>();
+    match text(input, "op") {
+        "constants" => {
+            use chessy_crew::{BAR, BLINK_MS, DECK, EXPORT, GROUPS, IMPORT, INSPECTOR, LINGER_MS, MAX, POOL, UNDO};
+            json!({
+                "spots": [DECK, POOL, INSPECTOR, GROUPS, UNDO, IMPORT, EXPORT, BAR],
+                "plan": format!("{MAX} {LINGER_MS} {BLINK_MS}"),
+            })
+        }
+        "spots" => {
+            let one = |w: &Vec<&str>| {
+                let input = opt(w[1]).map(|t| json::parse(t).expect("JSON"));
+                many(chessy_crew::spots_for(w[0], input.as_ref().and_then(Element::as_object)))
+            };
+            asked().iter().map(one).collect()
+        }
+        "place" => {
+            let one = |w: &Vec<&str>| {
+                let w = numbers(w);
+                let taken: Vec<Rect> = w[10..].chunks(4).map(rect).collect();
+                let p = chessy_crew::place(&rect(&w), &rect(&w[4..]), w[8], w[9], &taken);
+                format!("{} {}", boxed(&p.at), name(&p.side))
+            };
+            asked().iter().map(one).collect()
+        }
+        "boxes" => {
+            let one = |w: &Vec<&str>| {
+                let w = numbers(w);
+                let (a, b) = (rect(&w), rect(&w[4..]));
+                let own = floats(&[a.w(), a.h(), a.cx(), a.cy()]);
+                format!("{own} {} {} {}", a.overlaps(&b), b.overlaps(&a), boxed(&a.grown(w[0])))
+            };
+            asked().iter().map(one).collect()
+        }
+        _ => {
+            let one = |w: &Vec<&str>| {
+                let (now, came, goes) = (long(w[0]), long(w[1]), opt(w[2]).map(long));
+                let next = |leaving: bool| or_null(chessy_crew::next_blink(now, came, goes, leaving));
+                format!(
+                    "{} {} {} {} {}",
+                    flo(chessy_crew::shown(now, came, goes)),
+                    chessy_crew::blinking(now, came, goes),
+                    next(false),
+                    next(true),
+                    chessy_crew::leaves(now)
+                )
+            };
+            asked().iter().map(one).collect()
+        }
+    }
+}

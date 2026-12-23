@@ -78,7 +78,8 @@ pub struct Biquad {
     y: [f64; 2],
 }
 
-/// The filters' ordinary Q.
+/// The filters' ordinary Q, to the four places Kotlin has it.
+#[allow(clippy::approx_constant)]
 pub const Q: f64 = 0.7071;
 
 impl Biquad {

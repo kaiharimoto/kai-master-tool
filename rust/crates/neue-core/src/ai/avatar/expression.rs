@@ -307,6 +307,7 @@ impl Expression {
         p
     }
 
+    #[allow(clippy::too_many_lines)] // a face an arm
     fn base(self, p: &mut Pose) {
         match self {
             Self::Listening => {
@@ -459,6 +460,7 @@ impl Expression {
     }
 
     /// `loop`: what plays over the base pose, `t` seconds into it.
+    #[allow(clippy::too_many_lines)] // a face an arm
     fn play(self, t: f32, p: &mut Pose) {
         match self {
             Self::Idle => {

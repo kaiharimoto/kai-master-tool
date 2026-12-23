@@ -815,8 +815,8 @@ pub fn speech_at(ms: f32) -> SpeechAt {
 /// One draw of the mockup's generator, bit for bit, so the rhythm is the one approved.
 pub(crate) fn mulberry(a: i32) -> f64 {
     let ushr = |x: i32, by: u32| (x.cast_unsigned() >> by).cast_signed();
-    let mut t = (a ^ ushr(a, 15)).wrapping_mul(1 | a);
-    t = t.wrapping_add((t ^ ushr(t, 7)).wrapping_mul(61 | t)) ^ t;
+    let mut t = (a ^ ushr(a, 15)).wrapping_mul(0x01 | a);
+    t = t.wrapping_add((t ^ ushr(t, 7)).wrapping_mul(0x3D | t)) ^ t;
     f64::from((t ^ ushr(t, 14)).cast_unsigned()) / 4_294_967_296.0
 }
 

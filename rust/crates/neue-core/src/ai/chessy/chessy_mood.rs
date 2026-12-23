@@ -118,6 +118,7 @@ fn mood(eye_l: ChessyEye, eye_r: ChessyEye, lips: ChessyLips) -> ChessyMood {
     }
 }
 
+#[allow(clippy::too_many_lines)] // a mood an arm
 fn moods(e: Expression) -> ChessyMood {
     match e {
         Expression::Idle => mood(ChessyEye::Sly, ChessyEye::Sly, ChessyLips::Smile),

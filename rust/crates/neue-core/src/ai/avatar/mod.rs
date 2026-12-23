@@ -4,8 +4,9 @@
 //!
 //! Parity lanes: `traced-art`, `avatar-faces`, `avatar-rig` and `avatar-mood`.
 
-// Short names are the ones the drawings and the physics use, and a float is asked whether it is exactly what was set.
-#![allow(clippy::many_single_char_names, clippy::float_cmp, clippy::similar_names)]
+// Short names are the ones the drawings and the physics use, a float is asked whether it is exactly what was set, and
+// the middle of two numbers is half their sum, as Kotlin works it out.
+#![allow(clippy::many_single_char_names, clippy::float_cmp, clippy::similar_names, clippy::manual_midpoint)]
 
 pub mod ai_mood;
 pub mod avatar_geometry;

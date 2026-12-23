@@ -82,6 +82,7 @@ pub struct AvatarFrame {
 /// `AvatarRig`: see the file. Its small form (`glyph`, under 40 dp) has no net and no marks, and eyes at 1.1 times;
 /// `still` is reduced motion: each face's still pose, no blinking, no drift.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct AvatarRig {
     glyph: bool,
     /// Reduced motion.

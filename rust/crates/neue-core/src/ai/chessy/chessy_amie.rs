@@ -475,9 +475,8 @@ impl ChessyAmie {
         let words = item.words.strip_suffix(" ♡").unwrap_or(&item.words);
         let line = self.pick(key).replace("{name}", &item.name).replace("{words}", words);
         let mood = match item.kind {
-            GiftKind::Heart | GiftKind::Note if brought_out => Expression::Love,
+            GiftKind::Heart | GiftKind::Note | GiftKind::Photo if brought_out => Expression::Love,
             GiftKind::Heart | GiftKind::Note => Expression::Shy,
-            GiftKind::Photo if brought_out => Expression::Love,
             GiftKind::Photo => Expression::Wink,
             GiftKind::Card | GiftKind::Cupcake => Expression::Delighted,
         };
@@ -896,6 +895,7 @@ impl AmieParticles {
             let px = x + (coin() - 0.5) * unit;
             let py = y + (coin() - 0.5) * unit * 0.5;
             let size = unit * if heart { 0.8 + coin() * 0.5 } else { 0.45 + coin() * 0.4 };
+            #[allow(clippy::approx_constant)] // Kotlin's own number
             let phase = coin() * 6.28;
             self.live.push(AmieParticle {
                 x: px,
