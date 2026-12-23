@@ -638,7 +638,9 @@ impl HomeEditor {
         if !kotlin::is_blank(&self.picks) {
             column.push(along(vec![first(kit, plain(kit, "Use defaults", "home:defaults"))]));
         }
-        column.push(self.typed_in(kit, app, CODE[1], &self.picks, "Optional JSON object"));
+        let tuner = app.folder.as_ref().is_some_and(|root| guide_art::has_tuner(root, &self.design.asset_id));
+        let hint = if tuner { "Paste tuner picks or JSON" } else { "Optional JSON object" };
+        column.push(self.typed_in(kit, app, CODE[1], &self.picks, hint));
         Node::column(0, Bias::START, column)
     }
 
