@@ -1,0 +1,237 @@
+//! Hidden stays hidden over a network: whole duels are played through a Lounge room's table, each move sent by the refs its
+//! seat was given, and after every one each viewer's message is read for what that viewer has never been shown: a card's
+//! name or passcode, its number at the table, which is its place in the deck, and the duel's seed.
+//!
+//! The same duels are played again with the cards a viewer never saw put the other way about, and the viewer is sent the
+//! same bytes; so is the answer to every move a guest may try on a card it cannot see. The words players put in the log are
+//! blanked: Kotlin passes on what a person types.
+
+mod hidden;
+
+use std::collections::HashSet;
+
+use neue_core::board::board_card::CardPosition;
+use neue_core::duel::action::{self, DuelAction, Pile, Place, Zone};
+use neue_core::duel::log::{DuelGame, DuelRecord};
+use neue_core::duel::lounge::lounge_talk;
+use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, Table};
+use neue_core::duel::lounge::room_table::{RoomTable, Viewer};
+use neue_core::duel::net::duel_host;
+use neue_core::duel::net::duel_wire::{ALWAYS, Intent, Update, Wire};
+use neue_core::duel::provenance::Provenance;
+use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
+use neue_core::duel::view::{DuelView, ViewCard};
+use neue_core::kotlin::random::Random;
+
+use hidden::{Named, counted, ever_seen, logs, swapped};
+
+/// A seed no other number of a message reads as.
+const SEED: i64 = 7_318_520_946_137;
+
+/// The made-up duels, each with a seed of its own.
+fn seeded() -> Vec<DuelRecord> {
+    let mut all = logs();
+    for (r, k) in all.iter_mut().zip(0..) {
+        r.header.seed = SEED + k;
+    }
+    all
+}
+
+/// The message as it leaves for the browser.
+fn sent(u: &Update) -> String {
+    lounge_wire::encode(&LoungeWire::Table(Table { wire: Wire::Update(u.clone()) })).expect("writes")
+}
+
+/// Every made-up passcode a text holds, alone or in a card's name.
+fn passcodes(text: &str) -> HashSet<i32> {
+    let numbers = text.split(|c: char| !c.is_ascii_digit());
+    numbers.filter_map(|n| n.parse().ok()).filter(|n| (900_000_001..900_001_000).contains(n)).collect()
+}
+
+fn refs_of(c: &ViewCard, out: &mut Vec<i32>) {
+    out.push(c.reference);
+    c.under.iter().for_each(|u| refs_of(u, out));
+}
+
+/// Every number a view gives a card.
+fn refs(v: &DuelView) -> Vec<i32> {
+    let mut out = Vec::new();
+    for s in &v.seats {
+        let piles = [&s.hand, &s.extra, &s.gy, &s.banished].into_iter().flatten();
+        let field = s.monsters.iter().chain(&s.spells).chain([&s.field]).flatten();
+        let known = s.deck_known.0.iter().map(|(_, c)| c);
+        piles.chain(field).chain(known).for_each(|c| refs_of(c, &mut out));
+    }
+    v.emz.iter().flatten().for_each(|c| refs_of(c, &mut out));
+    v.chain.iter().for_each(|l| out.extend(l.uid.iter().chain(&l.targets)));
+    v.arrows.iter().for_each(|a| out.extend(a.from.iter().chain(&a.to)));
+    v.attacks.iter().for_each(|a| out.extend([a.attacker].iter().chain(&a.target)));
+    out
+}
+
+/// The log's moves, played at a room's table; one that does not fit there any more is passed over.
+fn played(r: &DuelRecord, watch: &mut dyn FnMut(&RoomTable, usize)) {
+    let g = DuelGame::of(r).expect("a duel");
+    let mut t = RoomTable::new(DuelGame { cursor: 0, state: g.state_at(0).expect("a log"), floor: 0, ..g.clone() });
+    t.game.entries.clear();
+    t = t.set_windows(0, ALWAYS);
+    for (k, e) in g.entries.iter().enumerate() {
+        let from = t.game.cursor;
+        match (e.seat, k % 13) {
+            // A seat's own move, by the numbers it was given, past any window the table opened.
+            (Some(seat @ 0..=1), n) if n != 12 => {
+                let action = as_sent(&t, seat, &e.action);
+                let intent = Intent::new(0, vec![action], true);
+                t = t.intent(seat, &intent, 5, &Provenance::default()).expect("a table").table;
+                if n == 6 {
+                    t = t.ask_take_back(seat).answer_take_back(1 - seat, true).expect("a table").table;
+                }
+            }
+            _ => {
+                let made = t.game.act(std::slice::from_ref(&e.action), e.seat, 5, false, None, &[]).expect("a table");
+                t.game = made.game;
+            }
+        }
+        watch(&t, from);
+    }
+}
+
+/// A move as a seat's page sends it: the cards it was never shown by their veils.
+fn as_sent(t: &RoomTable, seat: i32, a: &DuelAction) -> DuelAction {
+    let s = &t.game.state;
+    let number = |uid: i32| {
+        let seen = neue_core::duel::view::DuelSight::sees(s, uid, Some(seat));
+        if seen || !s.cards.contains(uid) { uid } else { veil(t, uid) }
+    };
+    match a {
+        DuelAction::Move(m) => DuelAction::Move(action::Move { uid: number(m.uid), ..m.clone() }),
+        DuelAction::Position(p) => DuelAction::Position(action::Position { uid: number(p.uid), ..p.clone() }),
+        other => other.clone(),
+    }
+}
+
+/// The number a card goes by for whoever may not see it.
+fn veiled(s: &DuelState, secret: i64, uid: i32) -> i32 {
+    let turned = s.epoch.0.iter().find(|(u, _)| *u == uid).map_or(0, |(_, n)| *n);
+    DuelView::veil(secret, uid, turned)
+}
+
+fn veil(t: &RoomTable, uid: i32) -> i32 {
+    veiled(&t.game.state, t.secret(), uid)
+}
+
+const VIEWERS: [Viewer; 3] = [Viewer::Seat(0), Viewer::Seat(1), Viewer::Watcher { public_only: true }];
+
+#[test]
+fn no_message_tells_a_viewer_of_a_card_it_was_never_shown() {
+    let (mut read, mut hid) = (0, 0);
+    for (k, r) in seeded().iter().enumerate() {
+        let seed = r.header.seed.to_string();
+        played(r, &mut |t, from| {
+            for viewer in VIEWERS {
+                let sight = viewer.sight().expect("not everything");
+                let u = t.update(viewer, from, &Named).expect("a table");
+                let whole = t.update(viewer, 0, &Named).expect("a table");
+                let shown = ever_seen(&t.game, sight);
+                let cards = &t.game.state.cards;
+                let codes: HashSet<i32> = shown.iter().filter_map(|uid| cards.get(*uid)).map(|c| c.code).collect();
+                for text in [sent(&u), sent(&whole)] {
+                    let told = passcodes(&text);
+                    let more: Vec<&i32> = told.difference(&codes).collect();
+                    assert!(more.is_empty(), "duel {k}, {viewer:?}: told of {more:?}: {text}");
+                    assert!(!text.contains(&seed), "duel {k}, {viewer:?}: told the seed");
+                }
+                for n in refs(&u.view) {
+                    assert!(n < 0 || shown.contains(&n), "duel {k}, {viewer:?}: given card {n}, never shown");
+                }
+                read += 1;
+                hid += usize::from(shown.len() < cards.len());
+            }
+            let all = t.update(Viewer::Watcher { public_only: false }, 0, &Named).expect("a table");
+            assert!(!sent(&all).contains(&seed), "duel {k}: a watcher told the seed");
+        });
+    }
+    assert!(read > 4_000 && hid > 4_000, "{read} messages read, {hid} with something to hide");
+}
+
+/// What a viewer is sent all through a duel, and what it is told when it asks Ai.
+fn all_told(r: &DuelRecord, viewer: Viewer) -> Vec<String> {
+    let sight = viewer.sight().expect("not everything");
+    let mut out = Vec::new();
+    played(r, &mut |t, from| {
+        out.push(sent(&t.update(viewer, from, &Named).expect("a table")));
+        if from % 9 == 0 {
+            let cue = lounge_talk::cue("One", "why?", Some(&t.game), sight, &Named);
+            out.push(cue.map_or_else(|_| "threw".to_string(), |said| counted(&said)));
+        }
+    });
+    out
+}
+
+#[test]
+fn a_viewer_is_sent_the_same_whatever_it_cannot_see() {
+    let mut dealt = 0;
+    for (k, r) in seeded().iter().enumerate() {
+        for viewer in VIEWERS {
+            // What the viewer sees as this table plays it, and in the log as it was.
+            let mut shown = HashSet::new();
+            played(r, &mut |t, _| shown.extend(ever_seen(&t.game, viewer.sight().expect("not everything"))));
+            let dice = i64::try_from(k).expect("a seed");
+            let Some(other) = swapped(r, &shown, &mut Random::new(dice)) else { continue };
+            let (one, two) = (all_told(r, viewer), all_told(&other, viewer));
+            assert_eq!(one.len(), two.len());
+            for (i, (a, b)) in one.iter().zip(&two).enumerate() {
+                assert_eq!(a, b, "duel {k}, {viewer:?}, message {i}");
+            }
+            dealt += 1;
+        }
+    }
+    assert!(dealt > 90, "{dealt} duels dealt otherwise");
+}
+
+/// Everything a guest may try on a card by one number.
+fn tried(seat: i32, n: i32) -> Vec<DuelAction> {
+    let zone = Zone { seat, kind: ZoneKind::Monster, index: 4 };
+    let to = |to: Place, pos| DuelAction::Move(action::Move { uid: n, to, pos, how: None, over: false });
+    let pile = |seat, kind| Place::Pile(Pile { seat, kind, at: None });
+    let up = Some(CardPosition::FaceUpAtk);
+    vec![
+        to(Place::Zone(zone), up),
+        to(pile(seat, PileKind::Hand), None),
+        to(pile(1 - seat, PileKind::Gy), None),
+        to(pile(1 - seat, PileKind::Banished), up),
+        DuelAction::Position(action::Position { uid: n, pos: CardPosition::FaceUpAtk }),
+        DuelAction::Reveal(action::Reveal { seat, uids: vec![n], to: None }),
+        DuelAction::Target(action::Target { seat, from: None, to: vec![n], on: true }),
+        DuelAction::Attack(action::Attack { seat, attacker: n, target: Some(n) }),
+    ]
+}
+
+#[test]
+fn a_refusal_says_nothing_of_the_card_it_is_about() {
+    let mut asked = 0;
+    for (k, r) in seeded().iter().enumerate() {
+        let g = DuelGame::of(r).expect("a duel");
+        for seat in [0, 1] {
+            let shown = ever_seen(&g, seat);
+            let Some(other) = swapped(r, &shown, &mut Random::new(3)) else { continue };
+            let other = DuelGame::of(&other).expect("the same moves on other cards");
+            let secret = r.header.seed;
+            for uid in g.state.cards.values().map(|c| c.uid).filter(|uid| !shown.contains(uid)) {
+                let hidden = veiled(&g.state, secret, uid);
+                for n in [uid, hidden] {
+                    for a in tried(seat, n) {
+                        let a = [a];
+                        let one = duel_host::resolve(&g.state, seat, secret, &a);
+                        let two = duel_host::resolve(&other.state, seat, secret, &a);
+                        assert_eq!(one, two, "duel {k}, seat {seat}, {a:?}");
+                        // By its own number, a card never shown is out of reach altogether.
+                        assert!(n < 0 || one.is_err(), "duel {k}, seat {seat}, reached {a:?}");
+                        asked += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(asked > 10_000, "{asked} moves tried");
+}
