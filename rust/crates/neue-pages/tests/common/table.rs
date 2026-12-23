@@ -7,6 +7,7 @@ use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{DuelAction, Move, Pile, Place, Zone};
 use neue_core::duel::log::{DuelCodec, DuelHeader, SeatSetup};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
+use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::layout::slot::Slot;
 use neue_pages::builder::Form;
@@ -229,6 +230,21 @@ impl Table {
         });
         let (seat, kind, i) = bare.expect("a zone in sight");
         self.at_zone(seat, kind, i)
+    }
+
+    /// Where the keys' focus is.
+    pub fn spot_of_focus(&self) -> (f32, f32) {
+        match self.duel().focus().expect("a focus") {
+            FocusSlot::Zone(z) => self.at_zone(z.seat, z.kind, z.index),
+            FocusSlot::Pile(seat, kind) | FocusSlot::PileCard(seat, kind, _) => self.at_pile(seat, kind),
+            FocusSlot::HandCard(seat, _) => self.at_pile(seat, PileKind::Hand),
+            FocusSlot::Link(_) => self.spot(DuelSpot::Chain),
+        }
+    }
+
+    /// One of a seat's Main Monster Zones.
+    pub fn zone_at(&self, seat: i32, index: i32) -> Zone {
+        Zone { seat, kind: ZoneKind::Monster, index }
     }
 
     pub fn at_pile(&self, seat: i32, kind: PileKind) -> (f32, f32) {
