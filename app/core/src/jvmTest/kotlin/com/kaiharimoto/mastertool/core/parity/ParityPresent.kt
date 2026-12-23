@@ -17,6 +17,9 @@ import com.kaiharimoto.mastertool.core.present.PresentCodec
 import com.kaiharimoto.mastertool.core.present.PresentIds
 import com.kaiharimoto.mastertool.core.present.PresentPrefs
 import com.kaiharimoto.mastertool.core.present.Presentation
+import com.kaiharimoto.mastertool.core.present.PriorCannons
+import com.kaiharimoto.mastertool.core.present.ProfileOrigin
+import com.kaiharimoto.mastertool.core.present.ProfileSource
 import com.kaiharimoto.mastertool.core.present.Run
 import com.kaiharimoto.mastertool.core.present.RunStyle
 import com.kaiharimoto.mastertool.core.present.Slide
@@ -117,13 +120,16 @@ internal object ParityPresent {
         fun inElement(key: String) = slide.replace("<>", """{"id":"e","type":"SHAPE","""" + key + """":<>}""")
         val q = "\"q\""
         listOf(
-            Shape("Presentation", "<>", listOf("id" to q, "name" to q), listOf("createdAt", "updatedAt", "style", "deck", "theme", "themeOverride", "webcam", "slides", "creator", "version", "later")),
+            Shape("Presentation", "<>", listOf("id" to q, "name" to q), listOf("createdAt", "updatedAt", "style", "deck", "theme", "themeOverride", "webcam", "slides", "creator", "version", "cardMedia", "profile", "later")),
             Shape("DeckSnapshot", """{"id":"p","name":"n","deck":<>}""", emptyList(), listOf("deckId", "name", "main", "extra", "side", "groups", "assignments", "fitted", "arrangement", "arts", "palette", "takenAt")),
             Shape("SnapGroup", """{"id":"p","name":"n","deck":{"groups":[<>]}}""", listOf("id" to q, "name" to q), listOf("color", "order")),
             Shape("ThemeOverride", """{"id":"p","name":"n","themeOverride":<>}""", emptyList(), listOf("colors", "headingFont", "bodyFont", "dim", "flat")),
             Shape("WebcamZone", """{"id":"p","name":"n","webcam":<>}""", emptyList(), listOf("enabled", "preset", "size", "box", "shape", "border", "borderWidth", "mirror", "fill", "device")),
             Shape("Box", """{"id":"p","name":"n","webcam":{"box":<>}}""", listOf("x" to "1", "y" to "2", "w" to "3.5", "h" to "4"), listOf("later")),
-            Shape("Slide", """{"id":"p","name":"n","slides":[<>]}""", listOf("id" to q), listOf("title", "layout", "background", "elements", "deck", "transition", "notes", "durationMs", "camera", "hidden", "module", "section", "cameraBox")),
+            Shape("Slide", """{"id":"p","name":"n","slides":[<>]}""", listOf("id" to q), listOf("title", "layout", "background", "elements", "deck", "transition", "notes", "durationMs", "camera", "hidden", "module", "section", "cameraBox", "source")),
+            Shape("ProfileOrigin", """{"id":"p","name":"n","profile":<>}""", listOf("listStamp" to q), listOf("chapterStamps", "guideTitle", "expectedCoverage", "later")),
+            Shape("ProfileSource", """{"id":"p","name":"n","slides":[{"id":"s","source":<>}]}""", emptyList(), listOf("chapters", "topic", "credit", "zone", "focus", "copies", "total", "target", "kind", "chapterStamps", "prior", "factsStamp", "later")),
+            Shape("PriorCannons", """{"id":"p","name":"n","slides":[{"id":"s","source":{"prior":<>}}]}""", listOf("total" to "1", "target" to "2"), listOf("later")),
             Shape("DeckFocus", """{"id":"p","name":"n","slides":[{"id":"s","deck":<>}]}""", emptyList(), listOf("groups", "cards", "copies", "all", "sections", "title", "note", "notePlace")),
             Shape("Transition", """{"id":"p","name":"n","slides":[{"id":"s","transition":<>}]}""", emptyList(), listOf("kind", "durationMs", "direction")),
             Shape("ModuleRef", """{"id":"p","name":"n","slides":[{"id":"s","module":<>}]}""", listOf("type" to q), listOf("params", "generatedAt")),
@@ -169,6 +175,12 @@ internal object ParityPresent {
         )
     }
 
+    /** One made from a guide: what it rests on, on the whole of it and on each slide, and the prints it carries. */
+    private fun profiled() = full().let { p ->
+        val source = ProfileSource(listOf("c1", "c2"), "s1", "Brook", "M", 900000001, 3, 12, 8, "card", mapOf("c1" to "x1", "c2" to "x2"), PriorCannons(12, 8), "f1")
+        p.copy(cardMedia = mapOf(900000001 to "one.png", 900000101 to "two.png"), profile = ProfileOrigin("l1", mapOf("c1" to "x1"), "How to lead", true), slides = p.slides.map { it.copy(source = source) })
+    }
+
     /** Files older builds wrote (OldDataTest's, by the release that wrote them), their names made up. */
     private val older = listOf(
         "1.0.70" to """{"id":"pabc","name":"Parade profile","style":"BUILD_UP","theme":"arena",
@@ -204,6 +216,8 @@ internal object ParityPresent {
             "one bad element" to p("""{"id":"s","title":"t","elements":[$good,{"id":"bad"},{"id":"f","type":"CARD","cards":["x"]},$good]}"""),
             "a bad element and a bad camera" to p("""{"id":"s","camera":[],"elements":[$good,7]},{"id":"s2","notes":"n","elements":[7]}"""),
             "an element past a float" to p("""{"id":"s","elements":[{"id":"e","type":"TEXT","x":1e40},$good]}"""),
+            "a source with a key of a later build" to p("""{"id":"s","source":{"zone":"M","focus":900000001,"later":{"a":1},"prior":{"total":1,"target":2,"when":3}}}""", ""","profile":{"listStamp":"l","later":[1]},"cardMedia":{"900000001":"a.png"}"""),
+            "a source that is no source" to p("""{"id":"s","title":"kept","source":7,"elements":[$good]},{"id":"t","title":"kept too","source":{"prior":{"total":1}}},{"id":"u","source":{"zone":"S"}}"""), "an origin with no stamp" to p("""{"id":"s","title":"t"}""", ""","profile":{"guideTitle":"g"}"""), "prints by no number" to p("""{"id":"s","title":"t"}""", ""","cardMedia":{"one":"a.png"}"""),
             "slides that are no slides" to p("""7,null,[],{},{"id":"s"},{"title":"no id"}"""), "slides that are an object" to """{"id":"p","name":"n","slides":{"id":"s"}}""",
             "elements that are an object" to p("""{"id":"s","elements":{"id":"e"}},{"id":"t"}"""), "slides that are null" to """{"id":"p","name":"n","slides":null}""",
             "a key given twice, the first bad" to """{"id":"p","name":"n","theme":[],"theme":"ink","slides":[{"id":"s","title":[],"title":"t","elements":[{"id":"e","type":7,"type":"TEXT"}]}]}""",
@@ -234,7 +248,7 @@ internal object ParityPresent {
                 put("read", buildJsonArray { values.forEach { add(reread(file.replace("<>", it))) } })
             }))
         }
-        val whole = listOf("a full one" to doc(full()), "with nothing" to doc(Presentation("p", "n"))) + older.map { "from ${it.first}" to it.second }
+        val whole = listOf("a full one" to doc(full()), "made from a guide" to doc(profiled()), "with nothing" to doc(Presentation("p", "n"))) + older.map { "from ${it.first}" to it.second }
         for ((name, text) in whole + broken + ParityStir.documents("presentations", (whole + broken).mapNotNull { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }) add(ParityCase(name, ask("decode") { put("text", text) }, buildJsonObject {
             put("read", reread(text))
             put("pretty", PresentCodec.decode(text)?.let { JsonPrimitive(PresentCodec.encode(it)) } ?: JsonNull)
@@ -299,8 +313,8 @@ internal object ParityPresent {
     // ---- present-themes -----------------------------------------------------------------------------------------------
 
     private val themeConstants = listOf(
-        Theme.HIGHLIGHT_GLOW, Theme.HIGHLIGHT_OUTLINE, Theme.HIGHLIGHT_LIFT, Theme.TOKENS.joinToString(), Themes.PAPER, Themes.INK, Themes.ARENA, Themes.NEON, Themes.DUEL, Themes.CLEAN,
-        Themes.MASTER, Themes.MASTER_DARK, SlideFonts.INTER, SlideFonts.MONO, SlideFonts.BEBAS, SlideFonts.OSWALD, SlideFonts.PLAYFAIR, SlideFonts.MARKER, SlideFonts.all.joinToString(),
+        Theme.HIGHLIGHT_GLOW, Theme.HIGHLIGHT_OUTLINE, Theme.HIGHLIGHT_LIFT, Theme.TOKENS.joinToString(), Themes.NEUE, Themes.NEUE_INK, Themes.PAPER, Themes.INK, Themes.ARENA, Themes.NEON, Themes.DUEL, Themes.CLEAN,
+        Themes.MASTER, Themes.MASTER_DARK, SlideFonts.INSTRUMENT, SlideFonts.INTER, SlideFonts.MONO, SlideFonts.BEBAS, SlideFonts.OSWALD, SlideFonts.PLAYFAIR, SlideFonts.MARKER, SlideFonts.all.joinToString(),
         ChartInks.MIN_CONTRAST.toString(), ChartInks.MIN_DISTANCE.toString(), ChartInks.MIN_ON_BACKGROUND.toString(),
     )
 
@@ -312,7 +326,7 @@ internal object ParityPresent {
         add(ParityCase("constants", ask("constants"), strings(themeConstants)))
         add(ParityCase("every theme", ask("all"), strings(Themes.all.map(::line))))
         val names = Themes.all.map { it.id } + Themes.all.map { it.name } + listOf(
-            "MASTER", " master ui ", "Master_UI", "masterui", "master-light", "Master UI Light", "master dark", "MASTERUI-DARK", "Arena\u00a0", "ARENA", "neon ", "duels", "", "clean-", "\u0130NK", "Clean Up",
+            "NEUE UI", "neue_paper", "Neue Light", "neue dark", "neue-ui-dark", "Neue_Ink", "neue-", "MASTER", " master ui ", "Master_UI", "masterui", "master-light", "Master UI Light", "master dark", "MASTERUI-DARK", "Arena\u00a0", "ARENA", "neon ", "duels", "", "clean-", "\u0130NK", "Clean Up",
         )
         add(ParityCase("themes by name", ask("named") { put("names", strings(names)) }, buildJsonObject {
             put("named", strings(names.map { Themes.named(it)?.id }))

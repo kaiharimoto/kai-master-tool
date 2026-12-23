@@ -141,6 +141,7 @@ internal object ParityLanes {
         { ParityPresentStage.lanes() },
         { ParityPresentEdits.lanes() },
         { ParityPresentMade.lanes() },
+        { ParityProfiles.lanes() },
         { ParityTakes.lanes() },
         { ParityLearning.lanes() },
         { ParitySync.lanes() + ParitySyncEngine.lanes() + ParitySyncCloud.lanes() + ParitySite.lanes() + ParityTrain.lanes() },
@@ -169,6 +170,8 @@ internal object ParityLanes {
         { ParityTables.light(ParityLounge.lanes()) },
         { ParityAiOutside.lanes() },
         { ParityFieldWords.lanes() },
+        { ParityAiServers.lanes() },
+        { ParityEval.lanes() },
         { ParitySettings.lanes() },
         { ParityTables.light(ParityDuelTable.lanes()) },
     ).flatMap { it() }

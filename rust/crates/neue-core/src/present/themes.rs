@@ -84,6 +84,10 @@ impl Theme {
     }
 }
 
+/// `NEUE`: what a new presentation starts in.
+pub const NEUE: &str = "neue";
+/// `NEUE_INK`: what it starts in when the app is dark.
+pub const NEUE_INK: &str = "neue-ink";
 /// `PAPER`: Master UI. The id is what presentations store.
 pub const PAPER: &str = "paper";
 /// `INK`: Master UI Dark.
@@ -96,9 +100,9 @@ pub const NEON: &str = "neon";
 pub const DUEL: &str = "duel";
 /// `CLEAN`.
 pub const CLEAN: &str = "clean";
-/// `MASTER`: what a new presentation starts in.
+/// `MASTER`: the original look, light.
 pub const MASTER: &str = PAPER;
-/// `MASTER_DARK`: what it starts in when the app is dark.
+/// `MASTER_DARK`: the original look, dark.
 pub const MASTER_DARK: &str = INK;
 
 /// A theme's colours in [`TOKENS`]' order, and Kotlin's defaults for the rest.
@@ -120,7 +124,31 @@ fn theme(id: &str, name: &str, colors: [&str; 9], heading: &str) -> Theme {
 static ALL: LazyLock<Vec<Theme>> = LazyLock::new(|| {
     let outline = || HIGHLIGHT_OUTLINE.to_string();
     let to = |c: &str| Some(c.to_string());
+    let instrument = || slide_fonts::INSTRUMENT.to_string();
     vec![
+        Theme {
+            body_font: instrument(),
+            highlight: outline(),
+            flat: true,
+            ..theme(
+                NEUE,
+                "Neue",
+                ["#FFFFFF", "#F9F8F6", "#101010", "#515151", "#101010", "#484848", "#303030", "#666666", "#C9C8C5"],
+                slide_fonts::INSTRUMENT,
+            )
+        },
+        Theme {
+            body_font: instrument(),
+            dim: 0.22,
+            highlight: outline(),
+            flat: true,
+            ..theme(
+                NEUE_INK,
+                "Neue Ink",
+                ["#111111", "#202020", "#FAF9F7", "#BDBDBD", "#FAF9F7", "#CCCCCC", "#ECECEC", "#A5A5A5", "#484848"],
+                slide_fonts::INSTRUMENT,
+            )
+        },
         Theme {
             highlight: outline(),
             flat: true,
@@ -203,6 +231,8 @@ pub fn of(id: &str) -> Theme {
 pub fn named(name: &str) -> Option<Theme> {
     let n = kotlin::lowercase(kotlin::trim(name)).replace(['_', ' '], "-");
     match n.as_str() {
+        "neue-ui" | "neue-paper" | "neue-light" => Some(of(NEUE)),
+        "neue-dark" | "neue-ui-dark" => Some(of(NEUE_INK)),
         "master" | "master-ui" | "masterui" | "master-light" | "master-ui-light" => Some(of(MASTER)),
         "master-dark" | "master-ui-dark" | "masterui-dark" => Some(of(MASTER_DARK)),
         _ => ALL.iter().find(|t| t.id == n || kotlin::lowercase(&t.name).replace(' ', "-") == n).cloned(),
@@ -217,6 +247,8 @@ pub fn of_presentation(p: &Presentation) -> Theme {
 
 /// `SlideFonts`: the faces slides may be set in.
 pub mod slide_fonts {
+    /// `INSTRUMENT`.
+    pub const INSTRUMENT: &str = "instrument";
     /// `INTER`.
     pub const INTER: &str = "inter";
     /// `MONO`.
@@ -230,12 +262,13 @@ pub mod slide_fonts {
     /// `MARKER`.
     pub const MARKER: &str = "marker";
     /// `all`, in the order they are offered.
-    pub const ALL: [&str; 6] = [INTER, BEBAS, OSWALD, PLAYFAIR, MARKER, MONO];
+    pub const ALL: [&str; 7] = [INSTRUMENT, INTER, BEBAS, OSWALD, PLAYFAIR, MARKER, MONO];
 
     /// `name(id)`.
     #[must_use]
     pub fn name(id: &str) -> &'static str {
         match id {
+            INSTRUMENT => "Instrument Sans",
             MONO => "JetBrains Mono",
             BEBAS => "Bebas Neue",
             OSWALD => "Oswald",

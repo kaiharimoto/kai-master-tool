@@ -40,6 +40,7 @@ on:
       # The guide's lines rust/crates/neue-pages/tests/guide_pins.rs holds the Rust guide to: the cover's pulse, its
       # ready signal and the sandboxes round the artwork (pull request 22). GuideHome.kt is under app/core.
       - 'app/neue/src/commonMain/composeResources/files/guide/home.html'
+      - 'app/neue/src/commonMain/composeResources/files/guide/navigation.js'
       - 'app/neue/src/commonMain/composeResources/files/guide/component.js'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideComponent.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideHomePage.kt'
@@ -149,6 +150,7 @@ on:
       # The guide's lines rust/crates/neue-pages/tests/guide_pins.rs holds the Rust guide to: the cover's pulse, its
       # ready signal and the sandboxes round the artwork (pull request 22). GuideHome.kt is under app/core.
       - 'app/neue/src/commonMain/composeResources/files/guide/home.html'
+      - 'app/neue/src/commonMain/composeResources/files/guide/navigation.js'
       - 'app/neue/src/commonMain/composeResources/files/guide/component.js'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideComponent.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideHomePage.kt'
