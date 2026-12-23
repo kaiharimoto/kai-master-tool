@@ -524,14 +524,18 @@ impl Compiler {
 enum Way {
     /// On from a step, at a place.
     Step(usize, usize),
-    /// A [`Op::Span`]'s next length, up to its last, from where it began; then on from the step after it.
-    Length { at: usize, from: usize, next: usize, last: usize },
+    /// Fewer characters of a greedy [`Op::Span`] at a step, from where it began, and then on.
+    Less { at: usize, from: usize, taken: usize },
+    /// One more character than those taken by one that takes as few as it may.
+    More { at: usize, from: usize, taken: usize },
 }
 
 /// One attempt at a match: what its slots hold (each group's two ends first), and what they held before, to put back.
 struct Attempt {
     slots: Vec<usize>,
     before: Vec<(usize, usize)>,
+    /// A list of places to try again, empty and kept for the next match, so that a search asks for no memory at each place.
+    spare: Vec<(Way, usize)>,
 }
 
 impl Attempt {
@@ -653,7 +657,48 @@ impl Run<'_> {
 
     /// Where a match of `ops` from `pos` ends, at `until` when it must end there; what it noted stays in `now`.
     fn go(&self, ops: &[Op], pos: usize, until: Option<usize>, now: &mut Attempt) -> Option<usize> {
-        let mut ways: Vec<(Way, usize)> = Vec::new();
+        let mut ways = std::mem::take(&mut now.spare);
+        let end = self.steps(ops, pos, until, now, &mut ways);
+        ways.clear();
+        now.spare = ways;
+        end
+    }
+
+    /// The step and the place of the last way that goes on, and what was noted since put back; none when all are tried.
+    fn back(&self, ops: &[Op], now: &mut Attempt, ways: &mut Vec<(Way, usize)>) -> Option<(usize, usize)> {
+        loop {
+            let (way, held) = ways.pop()?;
+            now.put_back(held);
+            match way {
+                Way::Step(step, place) => return Some((step, place)),
+                Way::Less { at, from, taken } => {
+                    if matches!(ops.get(at), Some(Op::Span(_, min, ..)) if taken > *min) {
+                        ways.push((Way::Less { at, from, taken: taken - 1 }, held));
+                    }
+                    return Some((at + 1, from + taken));
+                }
+                Way::More { at, from, taken } => {
+                    let Some(Op::Span(n, _, max, _)) = ops.get(at) else { continue };
+                    if self.text.get(from + taken).is_some_and(|c| self.one(n, u32::from(*c))) {
+                        if taken + 1 < *max {
+                            ways.push((Way::More { at, from, taken: taken + 1 }, held));
+                        }
+                        return Some((at + 1, from + taken + 1));
+                    }
+                }
+            }
+        }
+    }
+
+    /// [`Self::go`], with `ways` for the places still to try.
+    fn steps(
+        &self,
+        ops: &[Op],
+        pos: usize,
+        until: Option<usize>,
+        now: &mut Attempt,
+        ways: &mut Vec<(Way, usize)>,
+    ) -> Option<usize> {
         let (mut at, mut pos) = (0, pos);
         loop {
             let on = match ops.get(at) {
@@ -665,17 +710,18 @@ impl Run<'_> {
                     taken
                 }
                 Some(Op::Span(n, min, max, greedy)) => {
-                    let rest = self.text[pos..].iter().take(*max);
-                    let most = rest.take_while(|c| self.one(n, u32::from(**c))).count();
-                    if most < *min {
+                    // As few as may be asks for no more than the least; one more is tried when what follows fails.
+                    let most = if *greedy { *max } else { *min };
+                    let taken = self.text[pos..].iter().take(most).take_while(|c| self.one(n, u32::from(**c))).count();
+                    if taken < *min {
                         false
                     } else {
-                        let (next, last) = if *greedy { (most, *min) } else { (*min, most) };
-                        if next != last {
-                            let next = if *greedy { next - 1 } else { next + 1 };
-                            ways.push((Way::Length { at, from: pos, next, last }, now.before.len()));
+                        if *greedy && taken > *min {
+                            ways.push((Way::Less { at, from: pos, taken: taken - 1 }, now.before.len()));
+                        } else if !*greedy && taken < *max {
+                            ways.push((Way::More { at, from: pos, taken }, now.before.len()));
                         }
-                        pos += next;
+                        pos += taken;
                         true
                     }
                 }
@@ -739,18 +785,7 @@ impl Run<'_> {
                 at += 1;
                 continue;
             }
-            let (way, held) = ways.pop()?;
-            now.put_back(held);
-            match way {
-                Way::Step(step, place) => (at, pos) = (step, place),
-                Way::Length { at: span, from, next, last } => {
-                    if next != last {
-                        let after = if next > last { next - 1 } else { next + 1 };
-                        ways.push((Way::Length { at: span, from, next: after, last }, held));
-                    }
-                    (at, pos) = (span + 1, from + next);
-                }
-            }
+            (at, pos) = self.back(ops, now, ways)?;
         }
     }
 }
@@ -771,11 +806,18 @@ impl Regex {
         Self { ops, slots: compiler.slots, groups, icase: ignore_case, ascii, multiline }
     }
 
-    /// The match that starts at code point `start`, ending the text when it must be `whole`.
-    fn at(&self, text: &[char], start: usize, whole: bool) -> Option<Found> {
+    fn attempt(&self) -> Attempt {
+        Attempt { slots: vec![NOWHERE; self.slots], before: Vec::new(), spare: Vec::new() }
+    }
+
+    /// The match that starts at code point `start`, ending the text when it must be `whole`. `now` is as it was made, and
+    /// is so again when there is no match.
+    fn at(&self, text: &[char], start: usize, whole: bool, now: &mut Attempt) -> Option<Found> {
         let run = Run { text, icase: self.icase, ascii: self.ascii, multiline: self.multiline };
-        let mut now = Attempt { slots: vec![NOWHERE; self.slots], before: Vec::new() };
-        let end = run.go(&self.ops, start, whole.then_some(text.len()), &mut now)?;
+        let Some(end) = run.go(&self.ops, start, whole.then_some(text.len()), now) else {
+            now.put_back(0);
+            return None;
+        };
         (now.slots[0], now.slots[1]) = (start, end);
         let group = |i: usize| {
             let (a, b) = (now.slots[2 * i], now.slots[2 * i + 1]);
@@ -786,7 +828,8 @@ impl Regex {
 
     /// `find(text, from)`: the first match at or after code point `from`.
     pub(crate) fn find_in(&self, text: &[char], from: usize) -> Option<Found> {
-        (from..=text.len()).find_map(|s| self.at(text, s, false))
+        let mut now = self.attempt();
+        (from..=text.len()).find_map(|s| self.at(text, s, false, &mut now))
     }
 
     /// `find(text)`.
@@ -821,12 +864,12 @@ impl Regex {
     /// `matchEntire(text)`: the whole text as one match, with its groups.
     pub(crate) fn match_entire(&self, text: &str) -> Option<Found> {
         let chars: Vec<char> = text.chars().collect();
-        self.at(&chars, 0, true)
+        self.at(&chars, 0, true, &mut self.attempt())
     }
 
     /// `matchAt(text, at) != null`: whether a match starts at code point `at`.
     pub(crate) fn matches_at(&self, text: &[char], at: usize) -> bool {
-        self.at(text, at, false).is_some()
+        self.at(text, at, false, &mut self.attempt()).is_some()
     }
 
     /// `replace(text, replacement)`: every match replaced, `$n` in `replacement` its group's text.
@@ -905,6 +948,20 @@ mod tests {
             assert_eq!(number.find(&many).map(|f| f.end), Some(199_999));
         });
         small.expect("a thread").join().expect("read to its end");
+    }
+
+    /// A page of many short references was counted to its end at each one.
+    #[test]
+    fn what_takes_as_few_as_it_may_looks_no_further() {
+        let reference = Regex::new(r"<ref\b[^>]*>[\s\S]*?</ref\s*>", true);
+        let page = "a<ref name=\"q\">s</ref>\n".repeat(20_000);
+        let from = std::time::Instant::now();
+        assert_eq!(reference.find_all(&page).len(), 20_000);
+        assert!(from.elapsed().as_secs() < 20, "{:?}", from.elapsed());
+        let groups = |pattern: &str, text: &str| Regex::new(pattern, false).find(text).map(|f| f.groups.join("|"));
+        assert_eq!(groups("(a+?)(a{2,3}?)b", "aaaaaab").as_deref(), Some("aaaaaab|aaa|aaa"));
+        assert_eq!(groups("x(.??)(.{1,2}?)$", "xab").as_deref(), Some("xab||ab"));
+        assert_eq!(groups("x(.{2,3}?)y", "xay"), None);
     }
 
     #[test]
