@@ -7,7 +7,8 @@ package com.kaiharimoto.mastertool.core.ai.seminar
  *
  * A voice is told from the room by its shape, never by one fixed loudness: it rises over the room's own hum and stays up for a
  * syllable at a time, and there is most of a second of it. A hiss or a fan never rises over itself; a knock is over too
- * soon; a cough is one syllable. Typing next to the microphone can pass for a voice, which only means the microphone works.
+ * soon; a cough is one syllable; and a microphone that turns its own gain up over a hiss rises once and stays, where a voice
+ * comes down again. Typing next to the microphone can pass for a voice, which only means the microphone works.
  * Measured on made sounds: `docs/improve/a-seminar-that-heard-nothing.md`.
  */
 class SeminarVoice {
@@ -27,7 +28,7 @@ class SeminarVoice {
     var silent = false
         private set
 
-    /** One [level] of the microphone, about every [EVERY_MS], at [at] ms of the seminar's clock; nothing is fed while paused. */
+    /** One [level] of the microphone, about every [EVERY_MS], [at] ms after it opened, pauses left out: nothing is fed then. */
     fun feed(level: Float, at: Long): Boolean {
         val i = fed % WINDOW
         if (voiced[i]) voicedNow--
@@ -35,9 +36,13 @@ class SeminarVoice {
         levels[i] = level
         if (fed % FLOOR_EVERY == 0) floor = quietest(minOf(fed + 1, WINDOW))
         fed++
-        run = if (level > maxOf(LEAST, floor * OVER)) run + 1 else 0
-        // The start of a syllable counts once it has lasted.
-        if (run == SYLLABLE) for (k in 0 until SYLLABLE) voice((fed - 1 - k).mod(WINDOW)) else if (run > SYLLABLE) voice(i)
+        if (level > maxOf(LEAST, floor * OVER)) {
+            run++
+        } else {
+            // Judged once it is over: too short is a knock, too long is the room or the microphone's own gain.
+            if (run in SYLLABLE..STRETCH) for (k in 1..run) voice((fed - 1 - k).mod(WINDOW))
+            run = 0
+        }
         if (voicedNow >= ENOUGH) {
             heard = true
             last = at
@@ -75,6 +80,9 @@ class SeminarVoice {
 
         /** Under this nothing is a voice, however still the room. The meter's scale: four times the sound's loudness. */
         private const val LEAST = 0.006f
+
+        /** The most levels in a row that are a voice (3 s): the longest a drawn-out one was measured with no dip is 1.8 s. */
+        private const val STRETCH = 75
 
         /** Levels in a row that make a syllable (160 ms), and how many in the window make a voice (0.8 s: more than two coughs). */
         private const val SYLLABLE = 4

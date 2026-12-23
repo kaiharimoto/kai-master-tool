@@ -101,6 +101,8 @@ class SeminarVoiceTest {
                 "loud hiss" to hiss(r, 0.02),
                 "a fan" to fan(r, r.nextDouble(0.005, 0.03)),
                 "knocks in hiss" to (1..9).fold(hiss(r, 0.003)) { x, _ -> x.with(r.nextDouble(1.0, 60.0), knock(r, r.nextDouble(0.05, 0.5))) },
+                // The microphone's own gain, turned up over four seconds since it hears nothing.
+                "hiss under a rising gain" to hiss(r, 0.002).let { x -> DoubleArray(x.size) { i -> x[i] * (1 + 7 * ((i.toDouble() / rate - 5) / 4).coerceIn(0.0, 1.0)) } },
                 "a cough now and then" to listOf(4.0, 24.0, 44.0).fold(hiss(r, 0.003)) { x, at -> x.with(at, cough(r)) },
             )
             sounds.forEach { (what, x) -> assertEquals(listOf(20 to true), changes(x), "$what, seed $seed") }
@@ -117,6 +119,7 @@ class SeminarVoiceTest {
                 "a voice across a still room" to voice(r, 0.003) + hiss(r, 0.001),
                 "a voice over a fan" to voice(r, 0.015) + fan(r, 0.01),
                 "a voice with long pauses for thought" to voice(r, 0.02, pause = 8.0) + hiss(r, 0.003),
+                "a voice under a rising gain" to (voice(r, 0.01) + hiss(r, 0.002)).let { x -> DoubleArray(x.size) { i -> x[i] * (1 + 7 * ((i.toDouble() / rate - 5) / 4).coerceIn(0.0, 1.0)) } },
                 "a voice that hardly pauses" to voice(r, 0.05, pause = 0.1) + hiss(r, 0.002),
             )
             sounds.forEach { (what, x) -> assertEquals(emptyList(), changes(x), "$what, seed $seed") }
@@ -138,8 +141,8 @@ class SeminarVoiceTest {
     @Test
     fun theClockItIsGivenIsTheSeminarSoThatAPauseIsNoSilence() {
         val v = SeminarVoice()
+        // Ten minutes may pass on the wall while it is paused: nothing is fed, and the time it is given stands still.
         for (i in 0 until 400) assertFalse(v.feed(0f, i * 40L))
-        // Ten minutes paused: nothing is fed, and the seminar's clock stood still.
         for (i in 400 until 499) assertFalse(v.feed(0f, i * 40L))
         assertTrue(v.feed(0f, 20_000))
         assertFalse(v.heard)

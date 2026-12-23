@@ -153,7 +153,10 @@ class Seminars(private val h: NeueHolders) {
         DiagnosticLog.event("A seminar began ($id)")
     }
 
-    /** The microphone opened and writing [r]'s sound; said at once, in a note and on the bar, when it cannot be. */
+    /**
+     * The microphone opened and writing [r]'s sound; said at once, in a note and on the bar, when it cannot be. Once it is, this
+     * returns only when the seminar stops: [watchVoice] listens until then.
+     */
     private suspend fun openMic(r: SeminarRecorder, id: String) {
         val raw = SeminarAudio.rawOf(File(dataDir, SeminarPaths.audio(deck, id)))
         var m: LiveMic? = null
@@ -179,22 +182,22 @@ class Seminars(private val h: NeueHolders) {
             h.neue.note = Note("The seminar's sound could not be written: it is recording without your voice")
         } else {
             r.soundFrom = from
-            watchVoice(r, m)
+            watchVoice(r, m, from)
         }
     }
 
     /**
      * Says so while [r] records and [m] gives no voice (IMPROVEMENTS 4, 21): on the bar until one comes, and once in a note when
-     * none has come since the seminar began, which is the wrong microphone or a muted one. It changes nothing of what is kept.
+     * none has come since it opened, [from] on the seminar's clock: the wrong microphone, or a muted one. What is kept is the same.
      */
-    private suspend fun watchVoice(r: SeminarRecorder, m: LiveMic) = withContext(Dispatchers.Default) {
+    private suspend fun watchVoice(r: SeminarRecorder, m: LiveMic, from: Long) = withContext(Dispatchers.Default) {
         val voice = SeminarVoice()
         // not ambient: off the frame thread: the microphone's level read while a seminar records; the bar is told only of a change
         while (recorder === r) {
             delay(SeminarVoice.EVERY_MS)
             if (r.paused) continue
             val was = voice.silent
-            val silent = voice.feed(m.level.value, r.elapsed)
+            val silent = voice.feed(m.level.value, r.elapsed - from)
             if (silent == was) continue
             withContext(Dispatchers.Main) {
                 if (recorder !== r) return@withContext

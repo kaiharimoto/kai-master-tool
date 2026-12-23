@@ -77,7 +77,7 @@ fun SeminarBar(h: NeueHolders, modifier: Modifier = Modifier) {
         if (trouble != null) {
             Words("Without your voice", medium = true, maxLines = 1)
         } else if (unheard != null) {
-            Tip("“$unheard” hears no voice. What you do is still recorded") { Words("No voice heard", medium = true, maxLines = 1) }
+            Tip("“$unheard” hears no voice. Check that it is the right microphone and is not muted. What you do is still recorded") { Words("No voice heard", medium = true, maxLines = 1) }
         } else {
             Label("Seminar", quiet = true)
         }
