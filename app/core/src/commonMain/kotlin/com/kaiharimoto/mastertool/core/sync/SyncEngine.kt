@@ -43,7 +43,11 @@ class SyncEngine(
 
         // One inventory per pass, shared by sends, merges, active guide repairs and artwork.
         var listed: HashSet<String>? = null
-        suspend fun blobs(): HashSet<String> = listed ?: store.list(Sync.BLOBS).toHashSet().also { listed = it }
+        val lengths = HashMap<String, Long>()
+        suspend fun blobs(): HashSet<String> = listed ?: store.list(Sync.BLOBS).toHashSet().also {
+            listed = it
+            lengths += store.lengths(Sync.BLOBS).orEmpty()
+        }
         val agreed = HashMap(baseItems)
         var sent = 0
         var received = 0
@@ -79,9 +83,11 @@ class SyncEngine(
         suspend fun send(path: String, bytes: ByteArray, at: Long): Version {
             val hash = Sha256.hex(bytes)
             val there = blobs()
-            if (hash !in there) {
+            // One that stands there short was cut off as it was sent: it is sent again.
+            if (hash !in there || (lengths[hash] ?: bytes.size.toLong()) != bytes.size.toLong()) {
                 store.write("${Sync.BLOBS}/$hash", bytes)
                 there += hash
+                lengths[hash] = bytes.size.toLong()
             }
             sent++
             return version(path, hash, at)

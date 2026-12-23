@@ -87,6 +87,13 @@ interface SyncStore {
      */
     suspend fun stamps(folder: String): Map<String, String>? = null
 
+    /**
+     * How long each file directly in [folder] was as [list] last found it, or null when the store does not say; a file missing
+     * from the map is not known. It asks nothing of the store. A write that was cut off can leave a file short, under the name
+     * of a whole one: a content is sent again where this says so.
+     */
+    suspend fun lengths(folder: String): Map<String, Long>? = null
+
     suspend fun read(name: String): ByteArray?
     suspend fun write(name: String, bytes: ByteArray)
     suspend fun delete(name: String)
