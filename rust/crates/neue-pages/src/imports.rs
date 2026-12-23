@@ -130,7 +130,12 @@ pub fn pasted(app: &mut App, text: &str) -> String {
     library::keep_before_another(app);
     let name = name.unwrap_or_else(|| free_name(app));
     let said = adopt(&mut app.builder, parsed, &name);
+    let setting_up = start::open(app);
     if unknown.is_empty() {
+        // The setup says it in its own words, and a note there would stand over its way on.
+        if setting_up {
+            app.builder.toast = None;
+        }
         return said;
     }
     let first = unknown.iter().take(3).map(|line| format!("\u{201c}{line}\u{201d}")).collect::<Vec<_>>().join(", ");

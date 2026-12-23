@@ -1645,7 +1645,7 @@ fn empty_words(state: &BuilderState, section: DeckSection) -> (&'static str, &'s
         DeckSection::Extra if touch => ("Extra Deck", "Its monsters come here by themselves"),
         DeckSection::Extra => ("Extra Deck", "Fusion, Synchro, Xyz and Link monsters come here by themselves"),
         DeckSection::Side if to_side => ("Side Deck", quick),
-        DeckSection::Side if touch => ("Side Deck", "Turn on Side below, then double-tap a card"),
+        DeckSection::Side if touch => ("Side Deck", "Turn on Side, then double-tap a card"),
         DeckSection::Side => ("Side Deck", "Shift and right-click a card, or drag it here"),
     }
 }

@@ -222,18 +222,17 @@ const TABS: [PageId; 7] =
 /// How tall a phone's tabs are along its bottom, in dp.
 pub(super) const TABS_DP: i32 = pane_budget::PHONE_TABS;
 
-/// One tab: its numeral over its name, or lying down its numeral alone.
+/// One tab: its numeral over its name, or lying down its name alone, since a numeral by itself said nothing to someone new
+/// (`docs/usability/first-deck.md`).
 fn tab(kit: &Kit, page: PageId, active: bool, compact: bool) -> Node {
     let mut said = Vec::new();
-    match page.numeral() {
+    match page.numeral().filter(|_| !compact) {
         Some(numeral) => said.push(kit.label(numeral, !active)),
         // An empty line in its place keeps every name on one line along the bottom.
         None if !compact => said.push(Node::space().with(Modifier::Height(kit.px(16.0)))),
         None => {}
     }
-    if !compact || page.numeral().is_none() {
-        said.push(kit.label(page.title(), !active));
-    }
+    said.push(kit.label(page.title(), !active));
     Node::column_along(0, Along::At(Bias::CENTER), Bias::CENTER, said)
 }
 
@@ -263,7 +262,7 @@ pub(super) fn tabs(kit: &Kit, on: PageId) -> Node {
     ])
 }
 
-/// The same lying down, along the left: the numerals, which scroll, and Search, which stays put.
+/// The same lying down, along the left: the names, which scroll, and Search, which stays put.
 pub(super) fn side_tabs(kit: &Kit, app: &App, on: PageId) -> Node {
     let grid = tokens().grid;
     let row = |node: Node, press: Press| {

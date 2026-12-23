@@ -34,12 +34,23 @@ const NAME: &str = "action:name";
 /// What a deck is called until it is given a name.
 const UNNAMED: &str = "Untitled Deck";
 
+/// What a deck is called by the name being written: none is Untitled Deck.
+fn called(writing: &Writing) -> &str {
+    let written = writing.field.text();
+    if kotlin::is_blank(written) { UNNAMED } else { written }
+}
+
 impl Builder {
     /// The name as it is written so far, given to the deck.
     fn named(&self, app: &mut App) {
         let Some(writing) = &self.naming else { return };
-        let written = writing.field.text();
-        app.builder.rename(if kotlin::is_blank(written) { UNNAMED } else { written });
+        app.builder.rename(called(writing));
+    }
+
+    /// The name being written, while the deck it was begun for is still the one here: another deck brought to the builder
+    /// has a name of its own, and the last one's is neither shown over it nor given to it.
+    fn naming(&self, app: &App) -> Option<&Writing> {
+        self.naming.as_ref().filter(|writing| called(writing) == app.builder.name)
     }
 }
 
@@ -83,13 +94,13 @@ impl Page for Builder {
         Bar::Own {
             // The deck's name stands on the deck's own edge (NEUE-UI §7).
             edge: Some(room.left + app.builder.frame().map_or(0, |frame| frame.deck_left + frame.inset)),
-            items: Box::new(move |room| bar(kit, app, self.naming.as_ref(), room)),
+            items: Box::new(move |room| bar(kit, app, self.naming(app), room)),
             switches: true,
         }
     }
 
     fn phone_bar(&self, kit: &Kit, app: &App, room: f32) -> Option<Node> {
-        Some(phone_bar(kit, app, self.naming.as_ref(), room / kit.text_scale.max(1.0)))
+        Some(phone_bar(kit, app, self.naming(app), room / kit.text_scale.max(1.0)))
     }
 
     fn count(&self, app: &App) -> Option<String> {
@@ -175,6 +186,9 @@ impl Page for Builder {
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        if self.naming(app).is_none() {
+            self.naming = None;
+        }
         if let Some(writing) = &mut self.naming {
             match writing.takes(&input) {
                 Wrote::Nothing if matches!(input, Input::Pressed(..) | Input::Finger(_)) => self.naming = None,
@@ -208,7 +222,7 @@ impl Page for Builder {
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
-        let naming = self.naming.as_ref().map(|writing| writing.field.text());
+        let naming = self.naming(app).map(|writing| writing.field.text());
         naming.or_else(|| app.builder.search_focused.then_some(app.builder.query.as_str()))
     }
 
@@ -217,7 +231,7 @@ impl Page for Builder {
     }
 
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
-        flags.focus = app.builder.search_focused || self.naming.is_some();
+        flags.focus = app.builder.search_focused || self.naming(app).is_some();
         flags.selection = app.builder.selection.is_some();
     }
 

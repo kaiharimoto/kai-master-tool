@@ -216,7 +216,7 @@ fn side_sends_the_quick_add_to_the_side_deck() {
         window.hands.app.builder.new_deck();
         window.settled();
         let touch = form.touch();
-        assert!(!touch || window.mentions("Turn on Side below, then double-tap a card"));
+        assert!(!touch || window.mentions("Turn on Side, then double-tap a card"));
         let press = |window: &mut Window| if touch { window.tap("pool:to-side") } else { window.click("pool:to-side") };
         press(&mut window);
         assert!(window.hands.app.builder.prefs.pool_to_side, "{form:?}");
@@ -265,4 +265,29 @@ fn the_index_says_what_each_page_is_for() {
     let mut phone = Window::over(Form::Phone { tall: true }, (390, 780), 1.0, PageId::Builder);
     phone.tap("action:more");
     assert!(phone.mentions("draw a practice hand"), "{:?}", phone.said());
+}
+
+/// The name being written is one deck's: another that takes its place keeps its own, however it came.
+#[test]
+fn a_name_being_written_is_not_the_next_deck_s() {
+    let mut window = desk();
+    window.hands.app.builder.rename("Mine");
+    window.settled();
+    window.click("action:name");
+    typed(&mut window, "s");
+    window.hands.app.run(DeskAction::NewDeck);
+    window.settled();
+    assert!(window.says("Untitled Deck") && !window.says("Mines"), "{:?}", window.said());
+    typed(&mut window, "x");
+    assert_eq!(window.hands.app.builder.name, "Untitled Deck");
+    assert!(window.hands.app.builder.query.is_empty());
+}
+
+/// Lying down, a phone's pages are listed by their names.
+#[test]
+fn a_phone_lying_down_names_its_pages() {
+    let window = Window::over(Form::Phone { tall: false }, (780, 390), 1.0, PageId::Builder);
+    for name in ["Builder", "Decks", "Siding", "Format", "Prep", "Shootout"] {
+        assert!(window.says(name), "{name}: {:?}", window.said());
+    }
 }
