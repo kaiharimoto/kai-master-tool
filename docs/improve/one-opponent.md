@@ -88,6 +88,9 @@ With no event and no web a deck keeps its opponents as it does today, and nothin
 | Third stranger | The deck in use came first in "Siding as", so the others moved | One order, whichever is sided |
 | Third stranger | An empty Out or In said "Nothing yet", with the cards below the screen | On a phone it says "tap a card below" |
 | Third stranger | "Name only" on a tile that shows cards | "Known by 3 cards" |
+| Newcomer with the guide | Another deck sided, then the first opened from Decks: Siding still sided the other, since the builder had had the first all along | A deck opened, by whatever way, is the one sided |
+| Newcomer with the guide | An opponent given another name kept the old one in Drills | It is called what its deck is called |
+| Newcomer with the guide | A name typed as New opponent opened went nowhere | At a desk its field has the keys. On a phone it is asked for, or the keyboard would lie over the suggestions |
 
 Seven mistakes were planted in the second stranger's round. Three got through and have a test now.
 
