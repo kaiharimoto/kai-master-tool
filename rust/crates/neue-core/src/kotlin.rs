@@ -310,6 +310,20 @@ pub fn trim_indent(text: &str) -> String {
         .join("\n")
 }
 
+/// `String.trimMargin()`: each line cut to what follows its first `|` when nothing but white space stands before that, and
+/// left as it is otherwise; a blank first or last line dropped; joined with `\n`.
+#[must_use]
+pub fn trim_margin(text: &str) -> String {
+    let all = lines(text);
+    let last = all.len() - 1;
+    all.iter()
+        .enumerate()
+        .filter(|(at, line)| !((*at == 0 || *at == last) && is_blank(line)))
+        .map(|(_, line)| trim_start(line).strip_prefix('|').unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// `String.compareTo(other)`: the order of the UTF-16 units.
 ///
 /// Not `str::cmp`, which orders by code point: U+E000 sorts after an emoji in Kotlin (0xE000 is above the emoji's

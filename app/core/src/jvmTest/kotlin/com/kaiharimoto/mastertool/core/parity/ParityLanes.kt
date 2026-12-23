@@ -169,6 +169,8 @@ internal object ParityLanes {
         { ParityTables.light(ParityLounge.lanes()) },
         { ParityAiOutside.lanes() },
         { ParityFieldWords.lanes() },
+        { ParityOperatorDesk.lanes() },
+        { ParityOperator.lanes() },
         { ParityAiServers.lanes() },
         { ParityEval.lanes() },
         { ParitySettings.lanes() },

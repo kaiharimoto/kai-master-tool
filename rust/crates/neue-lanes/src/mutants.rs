@@ -60,6 +60,7 @@ mod learn_sleep;
 mod library;
 mod lounge;
 mod mapper;
+mod operator;
 mod phone;
 mod pool;
 mod prep;
@@ -155,6 +156,7 @@ pub const SETS: &[&[Mutant]] = &[
     remote::MUTANTS,
     prep_kept::MUTANTS,
     ai_outside::MUTANTS,
+    operator::MUTANTS,
     ai_servers::MUTANTS,
     eval::MUTANTS,
     world_desk::MUTANTS,
@@ -2667,9 +2669,9 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "stored-docs",
-        file: SANITISE,
-        from: "let h = kotlin::lowercase(bare.split('/').next().unwrap_or(\"\"));",
-        to: "let h = bare.split('/').next().unwrap_or(\"\").to_string();",
+        file: "crates/neue-core/src/operator/operator_door.rs",
+        from: "let h = kotlin::lowercase(bare.split('/').next().unwrap_or_default());",
+        to: "let h = bare.split('/').next().unwrap_or_default().to_string();",
         what: "the operator's host name kept in its own case",
     },
     Mutant {
