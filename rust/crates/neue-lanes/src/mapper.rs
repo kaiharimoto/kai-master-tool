@@ -180,7 +180,7 @@ thread_local! {
 }
 
 /// The bench's kit less the scripts of `withheld`.
-fn kit_of(withheld: &[i32]) -> Rc<GoldfishKit> {
+pub fn kit_of(withheld: &[i32]) -> Rc<GoldfishKit> {
     let mut key = withheld.to_vec();
     key.sort_unstable();
     KITS.with(|k| {
@@ -590,7 +590,8 @@ fn preset_of(v: &Value) -> BoardPreset {
             let a = w.as_array().expect("a weight");
             (a[0].as_str().expect("a head").to_string(), double(&a[1]))
         })
-        .collect();
+        .collect::<Vec<_>>();
+    let weights = neue_core::kotlinx::Map(weights);
     BoardPreset {
         id: text(v, "id").to_string(),
         name: text(v, "name").to_string(),
@@ -672,7 +673,7 @@ fn query_case(input: &Value) -> Value {
         .iter()
         .map(|p| lib.boards.iter().filter(|b| board_query::passes(b, p)).map(|b| b.key.clone()).collect())
         .collect();
-    let pareto: Vec<Vec<String>> = presets.iter().map(|p| board_query::pareto(&lib.boards, &p.weights)).collect();
+    let pareto: Vec<Vec<String>> = presets.iter().map(|p| board_query::pareto(&lib.boards, &p.weights.0)).collect();
     let judged: Vec<Vec<f64>> = lib.boards.iter().map(|b| board_library::judged(&b.cards, &b.traits)).collect();
     let filters: Vec<String> = presets
         .iter()
@@ -1943,7 +1944,7 @@ fn moment_case() -> Value {
                 "{}:{}:{}",
                 p.id,
                 p.name,
-                p.weights.iter().map(|(h, w)| format!("{h}={}", hex(*w))).collect::<Vec<_>>().join(",")
+                p.weights.0.iter().map(|(h, w)| format!("{h}={}", hex(*w))).collect::<Vec<_>>().join(",")
             )
         })
         .collect();
@@ -2018,18 +2019,18 @@ fn view_case(input: &Value) -> Value {
                 out.insert(n.to_string(), json!(ordered.iter().map(|x| x.entry.key.clone()).collect::<Vec<_>>()));
                 out.insert(
                     format!("{n} sections"),
-                    json!(sections_text(&mapper_view::sections(&ordered, o, &p.weights, false, &share_of))),
+                    json!(sections_text(&mapper_view::sections(&ordered, o, &p.weights.0, false, &share_of))),
                 );
                 out.insert(
                     format!("{n} coarse"),
-                    json!(sections_text(&mapper_view::sections(&ordered, o, &p.weights, true, &share_of))),
+                    json!(sections_text(&mapper_view::sections(&ordered, o, &p.weights.0, true, &share_of))),
                 );
             }
             let leads: Vec<String> = ranked
                 .iter()
                 .map(|x| {
-                    let l = mapper_view::leads(&x.entry.traits, &p.weights, 3);
-                    let two = mapper_view::leads(&x.entry.traits, &p.weights, 2);
+                    let l = mapper_view::leads(&x.entry.traits, &p.weights.0, 3);
+                    let two = mapper_view::leads(&x.entry.traits, &p.weights.0, 2);
                     format!(
                         "{}|{}",
                         l.iter().map(|y| format!("{}={}:{}", y.head, y.value, y.asked)).collect::<Vec<_>>().join(";"),
@@ -2040,10 +2041,10 @@ fn view_case(input: &Value) -> Value {
             out.insert("leads".to_string(), json!(leads));
             let versus: Vec<String> = ranked
                 .iter()
-                .map(|x| mapper_view::versus(&x.entry.traits, &ranked[0].entry.traits, &p.weights).join(";"))
+                .map(|x| mapper_view::versus(&x.entry.traits, &ranked[0].entry.traits, &p.weights.0).join(";"))
                 .collect();
             out.insert("versus".to_string(), json!(versus));
-            out.insert("askOf".to_string(), json!(mapper_view::ask_of(&p.weights).map_or("-".to_string(), |a| a.id)));
+            out.insert("askOf".to_string(), json!(mapper_view::ask_of(&p.weights.0).map_or("-".to_string(), |a| a.id)));
             let share = run.share_of(p);
             out.insert("share".to_string(), json!(format!("{}/{}", share.hits, share.of)));
             out.insert("report".to_string(), json!(mapper_report::library(&lib, Some(&run), p, 3, &name_of)));

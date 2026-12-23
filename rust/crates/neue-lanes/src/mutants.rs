@@ -68,9 +68,14 @@ mod shootout;
 mod shootout_bench;
 mod shootout_teach;
 mod siding;
+mod site;
 mod swarm;
 mod swarm_keep;
+mod sync;
+mod sync_cloud;
+mod sync_engine;
 mod takes;
+mod train;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
 /// `mutants/`, so work on two areas at once adds to two files.
@@ -135,6 +140,11 @@ pub const SETS: &[&[Mutant]] = &[
     remote::MUTANTS,
     prep_kept::MUTANTS,
     settings::MUTANTS,
+    sync::MUTANTS,
+    sync_engine::MUTANTS,
+    sync_cloud::MUTANTS,
+    site::MUTANTS,
+    train::MUTANTS,
 ];
 
 /// Every wrong port, set after set.
@@ -2384,8 +2394,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sha256",
         file: SHA256,
-        from: "    let digest = Sha256::digest(bytes);",
-        to: "    let digest = Sha256::digest(&bytes[..bytes.len().min(1 << 20)]);",
+        from: "    Sha256::digest(bytes).into()",
+        to: "    Sha256::digest(&bytes[..bytes.len().min(1 << 20)]).into()",
         what: "only the first mebibyte hashed",
     },
     Mutant {

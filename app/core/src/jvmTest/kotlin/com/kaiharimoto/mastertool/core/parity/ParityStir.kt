@@ -26,7 +26,7 @@ internal object ParityStir {
      * reads as an address, a decimal outside a text.
      */
     fun lanes(): Sequence<ParityLane> = sequenceOf<() -> List<ParityLane>>(
-        ParityLanes::exchanged, ParitySearch::lanes, { listOf(ParityBackup.lane()) }, { listOf(ParitySyncMerges.lane()) }, ParityStored::lanes, ParityCrash::lanes,
+        ParityLanes::exchanged, ParitySearch::lanes, { listOf(ParityBackup.lane()) }, { listOf(ParitySyncMerges.lane()) }, ParitySync::lanes, ParitySyncEngine::lanes, ParitySyncCloud::lanes, ParitySite::lanes, ParityTrain::lanes, ParityStored::lanes, ParityCrash::lanes,
         { ParityDuel.lanes().take(1) }, { ParityEffects.lanes().take(1) }, { ParityAiSession.lanes().take(1) }, ParityAiWire::lanes, { ParityAiTrace.lanes().take(1) }, ParityAiSeminar::lanes, ParityAiLab::lanes,
         ParityAiText::lanes, ParityAiMemory::lanes, ParityAiEvidence::lanes, ParityAiCourse::lanes, ParityAiCourseStudy::lanes, ParityAiExam::lanes,
         { listOf(ParityAiRules.lane(), ParityAiLineRead.lane(), ParityAiPlaybook.lane(), ParityAiSleep.lane()) },
@@ -37,7 +37,10 @@ internal object ParityStir {
         ParityPresent::lanes, ParityPresentMade::lanes, ParityPrep::lanes, ParityShootoutBench::lanes, ParityShootoutTeach::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) }, ParityField::stirred, ParitySiding::stirred, ParityPrepKept::lanes, ParitySettings::stirred,
         { ParityTables.light(ParityDuelTable.lanes()) },
         { ParityTables.light(ParityDuelAi.lanes() + ParityDuelMatch.lanes() + ParityDuelSeries.lanes() + ParityCoach.lanes()) },
-    ).flatMap { it() }.map { l -> ParityLane(l.name, l.kotlin, l.cases.filter { whole(it.input) && whole(it.expect) }.distinctBy { it.name }) }
+    ).flatMap { it() }.map(::cleaned)
+
+    /** A lane less the cases no fixture may hold. */
+    fun cleaned(l: ParityLane) = ParityLane(l.name, l.kotlin, l.cases.filter { whole(it.input) && whole(it.expect) }.distinctBy { it.name })
 
     /** As many of a group as a stirred run asks for, each made from a source of its own; none in an ordinary run. */
     fun drawn(group: String, make: (SplitMix) -> String): List<String> =

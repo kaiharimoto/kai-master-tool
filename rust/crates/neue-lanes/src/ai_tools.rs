@@ -242,7 +242,7 @@ fn base_preset() -> BoardPreset {
         id: "p".to_string(),
         name: "base".to_string(),
         filters: vec![BoardFilter { head: "negates".to_string(), min: Some(1.0), max: None }],
-        weights: vec![("bodies".to_string(), 2.0)],
+        weights: neue_core::kotlinx::Map(vec![("bodies".to_string(), 2.0)]),
         uses: vec![11],
         avoids: vec![12],
         stale: true,
@@ -312,7 +312,7 @@ pub fn ai_catalogue(input: &Value) -> Value {
                 "filters": p.filters.iter().map(|f| json!({
                     "head": f.head, "min": opt_double(f.min), "max": opt_double(f.max),
                 })).collect::<Vec<_>>(),
-                "weights": p.weights.iter().map(|(h, x)| json!([h, double_json(*x)])).collect::<Vec<_>>(),
+                "weights": p.weights.0.iter().map(|(h, x)| json!([h, double_json(*x)])).collect::<Vec<_>>(),
                 "uses": p.uses,
                 "avoids": p.avoids,
                 "rest": [p.id, p.name, p.stale.to_string(), p.by, p.why],

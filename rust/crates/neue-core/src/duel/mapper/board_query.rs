@@ -9,19 +9,22 @@
 
 use crate::duel::search::regret::jcompare;
 use crate::kotlin;
+use crate::kotlinx_class;
 
 use super::board_library::BoardEntry;
 use super::board_read::{BoardTraits, MORE_IS_BETTER, THROUGH};
 
-/// `BoardFilter`: a bound on one trait; a trait not measured never passes.
-#[derive(Debug, Clone, PartialEq)]
-pub struct BoardFilter {
-    /// `head`.
-    pub head: String,
-    /// `min`.
-    pub min: Option<f64>,
-    /// `max`.
-    pub max: Option<f64>,
+kotlinx_class! {
+    /// `BoardFilter`: a bound on one trait; a trait not measured never passes.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BoardFilter {
+        /// `head`.
+        "head" => pub head: String,
+        /// `min`.
+        "min" => pub min: Option<f64> = None,
+        /// `max`.
+        "max" => pub max: Option<f64> = None,
+    }
 }
 
 impl BoardFilter {
@@ -38,42 +41,37 @@ pub const PERSON: &str = "person";
 /// `BoardPreset.AI`.
 pub const AI: &str = "ai";
 
-/// `BoardPreset`: what the person wants of a board.
-#[derive(Debug, Clone, PartialEq)]
-pub struct BoardPreset {
-    /// `id`.
-    pub id: String,
-    /// `name`.
-    pub name: String,
-    /// `filters`.
-    pub filters: Vec<BoardFilter>,
-    /// `weights`, in the order given.
-    pub weights: Vec<(String, f64)>,
-    /// `uses`.
-    pub uses: Vec<i32>,
-    /// `avoids`.
-    pub avoids: Vec<i32>,
-    /// `stale`: boards stale since the deck changed are left out unless asked for.
-    pub stale: bool,
-    /// `by`.
-    pub by: String,
-    /// `why`.
-    pub why: String,
+kotlinx_class! {
+    /// `BoardPreset`: what the person wants of a board.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BoardPreset {
+        /// `id`.
+        "id" => pub id: String = String::new(),
+        /// `name`.
+        "name" => pub name: String = String::new(),
+        /// `filters`.
+        "filters" => pub filters: Vec<BoardFilter> = Vec::new(),
+        /// `weights`, in the order given.
+        "weights" => pub weights: Weights = Weights::default(),
+        /// `uses`.
+        "uses" => pub uses: Vec<i32> = Vec::new(),
+        /// `avoids`.
+        "avoids" => pub avoids: Vec<i32> = Vec::new(),
+        /// `stale`: boards stale since the deck changed are left out unless asked for.
+        "stale" => pub stale: bool = false,
+        /// `by`.
+        "by" => pub by: String = PERSON.to_string(),
+        /// `why`.
+        "why" => pub why: String = String::new(),
+    }
 }
+
+/// A preset's weights by trait, in the order given.
+pub type Weights = crate::kotlinx::Map<String, f64>;
 
 impl Default for BoardPreset {
     fn default() -> Self {
-        Self {
-            id: String::new(),
-            name: String::new(),
-            filters: Vec::new(),
-            weights: Vec::new(),
-            uses: Vec::new(),
-            avoids: Vec::new(),
-            stale: false,
-            by: PERSON.to_string(),
-            why: String::new(),
-        }
+        crate::kotlinx::constant("{}")
     }
 }
 
@@ -84,7 +82,7 @@ impl BoardPreset {
         Self {
             id: "default".to_string(),
             name: "Interruptions".to_string(),
-            weights: vec![("interruptions".to_string(), 1.0)],
+            weights: crate::kotlinx::Map(vec![("interruptions".to_string(), 1.0)]),
             ..Self::default()
         }
     }
@@ -109,7 +107,7 @@ pub struct Ranked {
 #[must_use]
 pub fn rank(boards: &[BoardEntry], preset: &BoardPreset) -> Vec<Ranked> {
     let pass: Vec<&BoardEntry> = boards.iter().filter(|e| passes(e, preset)).collect();
-    let heads = weighted(&preset.weights);
+    let heads = weighted(&preset.weights.0);
     let scale: Vec<f64> = heads
         .iter()
         .map(|(h, _)| {
@@ -122,7 +120,7 @@ pub fn rank(boards: &[BoardEntry], preset: &BoardPreset) -> Vec<Ranked> {
         })
         .collect();
     let owned: Vec<BoardEntry> = pass.iter().map(|e| (*e).clone()).collect();
-    let front = pareto(&owned, &preset.weights);
+    let front = pareto(&owned, &preset.weights.0);
     let mut out: Vec<Ranked> = owned
         .into_iter()
         .map(|e| {
