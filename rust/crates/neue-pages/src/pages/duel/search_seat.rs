@@ -1,0 +1,617 @@
+//! The app's own search in Ai's seat at a person's table (`SearchSeat.kt`, `TableDoor`): every change to the table asks
+//! whether anything waits on that seat, its turn, a chain it has priority on or an ask, and the search makes its move.
+//!
+//! It thinks on a thread of its own, over a copy of the duel: a move it chooses is sent here, made on the table as the
+//! table makes every other, and the table that came of it sent back. A table that moved meanwhile is sent back instead,
+//! and the move made again on that. What it is handed to think with is [`Seen`]: what its seat has seen and nothing else.
+//!
+//! A choice one of its moves puts to the person is the Shortcut window's to ask (R7.3d), which is not here yet: [`ask_the_person`]
+//! is where the two meet, and until then the move is left unmade and that is said.
+//!
+//! It sits at no networked table and in no replay, and stops as the page is left.
+
+use std::rc::Rc;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::time::{Duration, Instant};
+
+use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::ai::{brief, combos};
+use neue_core::duel::battle::DuelBattle;
+use neue_core::duel::effects::card_script::FxTag;
+use neue_core::duel::effects::fx_engine::{self, CANCEL, Chooser, Decision, FxMove, FxPlay};
+use neue_core::duel::effects::fx_fold;
+use neue_core::duel::effects::fx_state::FxTable;
+use neue_core::duel::effects::goldfish::kit::GoldfishKit;
+use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelRecord};
+use neue_core::duel::opening::Opening;
+use neue_core::duel::record::duel_results;
+use neue_core::duel::search::deciders;
+use neue_core::duel::search::search_player::{SearchPlayer, Strength};
+use neue_core::duel::search::search_version::SearchVersion;
+use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
+use neue_core::duel::search::seen::Seen;
+use neue_core::duel::search::table_cue;
+use neue_core::duel::search::worlds::Prior;
+use neue_core::duel::state::DuelState;
+use neue_core::duel::text::{Eyes, spotlight};
+use neue_core::duel::view::DuelSight;
+use neue_core::model::card::Card;
+use neue_profile::DataRoot;
+
+use super::duels::{Acting, Duels};
+use super::reviews::{field_of, prior_of, version_in_use};
+use crate::effects;
+use crate::shell::App;
+use crate::work::{Asked, Came, Tell, Work};
+
+/// `DuelPrefs.SEARCH`: the player that is the app's own search.
+pub(super) const SEARCH: &str = "search";
+/// How long after the duel is dealt the dice of its seat are thrown, and after the last lands it chooses, in milliseconds.
+const THROW_MS: i64 = 1_200;
+const CHOOSE_MS: i64 = 3_200;
+/// How often a thread that waits looks whether it was asked to stop.
+const LOOK: Duration = Duration::from_millis(20);
+/// A move is made again on a table that moved under it, so many times.
+const AGAIN: usize = 8;
+
+const STOPPED: &str = "The search was stopped.";
+const UNASKED: &str = "Search's move puts a choice to you, which the Shortcut window asks: it is not in this version yet, so \
+                       the move is left unmade.";
+
+/// What the thread tells the window.
+enum Told {
+    /// Something waits on the seat, and it is being thought about.
+    Thinking,
+    /// Moves to make, as a record of nothing else, on the table whose log stood here.
+    Moves { at: usize, moves: String },
+    /// A choice of the person's stands inside a move.
+    Unasked,
+}
+
+/// What the window answers a move with.
+enum Answer {
+    /// Made, and the duel as it then stands.
+    Made(String),
+    /// Refused by the table, and why.
+    Refused(String),
+    /// The table had moved: the duel as it stands, for the move to be made again on.
+    Moved(String),
+    /// The seat is no longer the search's.
+    Gone,
+}
+
+/// A cue being answered.
+struct Cue {
+    work: Work<Told>,
+    answers: Sender<Answer>,
+    /// The duel and where its log stood when it was cued.
+    at: (String, usize),
+    /// Which search it is, stamped on its moves.
+    engine: String,
+}
+
+/// What a seat was last cued on: the log's turn, the seat, and how it is played.
+type Looked = (u64, i32, bool, String, String);
+
+/// `SearchSeat`: the search at the table.
+#[derive(Default)]
+pub struct SearchSeat {
+    cue: Option<Cue>,
+    /// It is thinking on its seat.
+    pub thinking: bool,
+    /// Where a cue made no move: not cued again until the table moves.
+    still: Option<(String, usize)>,
+    looked: Option<Looked>,
+    /// The opening roll as it last stood, and when its seat does its part of it.
+    roll: Option<(Opening, i64)>,
+}
+
+impl SearchSeat {
+    /// Whether a cue is being answered.
+    pub fn busy(&self) -> bool {
+        self.cue.is_some()
+    }
+}
+
+/// Everything a cue is answered from, handed to its thread.
+struct Input {
+    record: String,
+    seat: i32,
+    cards: Vec<Card>,
+    root: Option<DataRoot>,
+    version: SearchVersion,
+    strength: Strength,
+    /// What its seat may see: its own eyes' view, or everything.
+    knows: &'static str,
+    /// The other seat's list, where it may see everything; else what the field plays.
+    list: Option<Vec<i32>>,
+    field: Vec<(i32, f64)>,
+    pace: Duration,
+}
+
+fn read(record: &str) -> Option<DuelGame> {
+    DuelGame::of(&DuelCodec::decode(record)?).ok()
+}
+
+fn written(game: &DuelGame) -> String {
+    DuelCodec::encode(&game.record("", None, None, 0)).unwrap_or_default()
+}
+
+/// The cue answered, on its thread.
+fn answer(input: Input, asked: &Asked, tell: &Tell<Told>, answers: &Receiver<Answer>) {
+    let game = read(&input.record).unwrap_or_else(|| panic!("the duel does not read"));
+    let (kit, _) = effects::kit(input.root.as_ref(), input.cards);
+    let Some(kind) = table_cue::of(&table(&game, &kit), input.seat) else { return };
+    tell.say(Told::Thinking);
+    let (list, field) = (input.list, input.field);
+    let prior = move |_: &Seen| match list.clone() {
+        Some(main) => Prior::Decklist { main, extra: Vec::new() },
+        None => prior_of(field.clone()),
+    };
+    let stop = asked.clone();
+    let cancelled = Rc::new(move || stop.stopped());
+    let mut player = SearchPlayer::new(Rc::new(prior), input.strength, cancelled, input.version, Box::new(|_, _| {}));
+    let mut door = Door {
+        game,
+        seat: input.seat,
+        kind,
+        kit,
+        knows: input.knows,
+        pace: input.pace,
+        over: false,
+        asked,
+        tell,
+        answers,
+    };
+    player.cue(&mut door);
+}
+
+fn table(game: &DuelGame, kit: &GoldfishKit) -> FxTable {
+    let fx = fx_fold::fold(&game.header, game.played(), &kit.book, &kit.facts, &game.state);
+    let (book, facts) = (kit.book.clone(), kit.facts.clone());
+    FxTable { state: game.state.clone(), fx: Rc::new(fx), book, facts, seed: game.header.seed }.current()
+}
+
+/// Why a move was not made.
+enum Unmade {
+    /// The table moved under it: [`Door::game`] is the table as it is.
+    Moved,
+    No(String),
+}
+
+/// `TableDoor`: the door over the person's own duel.
+struct Door<'a> {
+    /// The duel as it was last sent here.
+    game: DuelGame,
+    seat: i32,
+    kind: CueKind,
+    kit: GoldfishKit,
+    knows: &'static str,
+    pace: Duration,
+    /// Nothing more is made: it was stopped, or the seat is another's.
+    over: bool,
+    asked: &'a Asked,
+    tell: &'a Tell<Told>,
+    answers: &'a Receiver<Answer>,
+}
+
+impl Door<'_> {
+    /// Moves made on the person's table, as one group of the seat's.
+    fn commit(&mut self, actions: &[DuelAction], tags: &[FxTag]) -> Result<(), Unmade> {
+        let stopped = || Err(Unmade::No(STOPPED.into()));
+        if self.over || self.asked.stopped() {
+            self.over = true;
+            return stopped();
+        }
+        let entry = |(i, action): (usize, &DuelAction)| DuelEntry {
+            i: i32::try_from(i).unwrap_or(i32::MAX),
+            at: 0,
+            seat: Some(self.seat),
+            group: 0,
+            action: action.clone(),
+            by: None,
+            fx: tags.get(i).cloned(),
+        };
+        let entries: Vec<DuelEntry> = actions.iter().enumerate().map(entry).collect();
+        let cursor = i32::try_from(entries.len()).unwrap_or(i32::MAX);
+        let moves = DuelRecord { entries, cursor, ..self.game.record("", None, None, 0) };
+        let Ok(moves) = DuelCodec::encode(&moves) else { return Err(Unmade::No("It does not write.".into())) };
+        self.tell.say(Told::Moves { at: self.game.cursor, moves });
+        loop {
+            match self.answers.recv_timeout(LOOK) {
+                Err(RecvTimeoutError::Timeout) if !self.asked.stopped() => {}
+                Ok(Answer::Refused(why)) => return Err(Unmade::No(why)),
+                Ok(Answer::Made(record)) => {
+                    self.stands(&record);
+                    return Ok(());
+                }
+                Ok(Answer::Moved(record)) => {
+                    self.stands(&record);
+                    return Err(Unmade::Moved);
+                }
+                Ok(Answer::Gone) | Err(_) => {
+                    self.over = true;
+                    return stopped();
+                }
+            }
+        }
+    }
+
+    fn stands(&mut self, record: &str) {
+        match read(record) {
+            Some(game) => self.game = game,
+            None => self.over = true,
+        }
+    }
+
+    /// The table left as it is for as long as the person wants to see it.
+    fn wait(&self) {
+        let until = Instant::now() + self.pace;
+        while !self.asked.stopped() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            std::thread::sleep(left.min(LOOK));
+        }
+    }
+
+    /// An engine move made once on the table as it is, each choice of the person's asked.
+    fn make(&mut self, m: &FxMove, choose: &mut dyn Choose) -> Result<(), Unmade> {
+        let mut given: Vec<Vec<i32>> = Vec::new();
+        loop {
+            let t = table(&self.game, &self.kit);
+            choose.rewind();
+            let mut ask = Asker { s: &self.game.state, seat: self.seat, choose, given: &given, k: 0, question: None };
+            let played = fx_engine::play(&t, self.seat, m, &mut ask);
+            if let Some(question) = ask.question {
+                let Some(answer) = ask_the_person(self.tell, &question) else {
+                    return Err(Unmade::No(UNASKED.into()));
+                };
+                given.push(answer);
+                continue;
+            }
+            return match played {
+                FxPlay::Done(done) => self.commit(&done.actions, &done.tags),
+                FxPlay::Refused(why) => Err(Unmade::No(why)),
+                FxPlay::Cancelled => Err(Unmade::No("It was not made.".into())),
+            };
+        }
+    }
+
+    /// Typed moves made as Ai's lines are, held to what a player may do to a card they cannot see (`playOut`, guarded).
+    fn play_out(&mut self, ops: &[String]) -> Result<(), Unmade> {
+        let (s, seat) = (self.game.state.clone(), self.seat);
+        let no = |why: neue_core::duel::Thrown| Unmade::No(why.what.to_string());
+        let catalog = self.kit.catalog.clone();
+        let with = combos::Playing { catalog: &catalog, secret: self.game.header.seed, shortcuts: None, guess: None };
+        let plan = combos::plan(&s, seat, ops, with).map_err(no)?;
+        if let Some(why) = &plan.problem {
+            return Err(Unmade::No(format!("Nothing was played. {why}")));
+        }
+        let plan = combos::redacted(&s, seat, &plan, &catalog).map_err(no)?;
+        if let Some(why) = combos::reach(&s, seat, &plan).map_err(no)? {
+            let words = "a player does not do that to a card they cannot see.";
+            return Err(Unmade::No(format!("Nothing was played. {why}: {words}")));
+        }
+        for (i, (_, actions)) in plan.steps.iter().enumerate() {
+            if i > 0 {
+                self.wait();
+            }
+            match self.commit(actions, &[]) {
+                // Once a step stands the rest are what they were, on the table as it is.
+                Err(Unmade::Moved) if i > 0 => self.commit(actions, &[])?,
+                made => made?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Made, and made again where the table moved under it; why not, when not.
+    fn until_it_stands(&mut self, mut does: impl FnMut(&mut Self) -> Result<(), Unmade>) -> Option<String> {
+        for _ in 0..AGAIN {
+            match does(self) {
+                Ok(()) => return None,
+                Err(Unmade::No(why)) => return Some(why),
+                Err(Unmade::Moved) => {}
+            }
+        }
+        Some("The table does not stand still.".into())
+    }
+}
+
+/// `shortcutPart.askFor(q, chooser)`: a choice of the person's inside a move of the search's. The Shortcut window asks it
+/// (R7.3d), and an answer let go of there is the first the effect allows ([`deciders::first`]); until it is here none can be
+/// given, which is said, and names nothing of what the choice is among.
+fn ask_the_person(tell: &Tell<Told>, _question: &Decision) -> Option<Vec<i32>> {
+    tell.say(Told::Unasked);
+    None
+}
+
+impl SeatDoor for Door<'_> {
+    fn seat(&self) -> i32 {
+        self.seat
+    }
+
+    fn kind(&self) -> CueKind {
+        self.kind
+    }
+
+    fn kit(&self) -> &GoldfishKit {
+        &self.kit
+    }
+
+    fn waits_on_other(&self) -> bool {
+        self.game.state.window.as_ref().is_some_and(|w| w.opener == self.seat)
+    }
+
+    fn seen(&mut self) -> Seen {
+        Seen::of(&self.game, self.seat, &self.kit, self.knows)
+    }
+
+    fn engine(&mut self, m: &FxMove, choose: &mut dyn Choose) -> Option<String> {
+        let why = self.until_it_stands(|door| door.make(m, choose));
+        if why.is_none() {
+            self.wait();
+        }
+        why
+    }
+
+    fn ops(&mut self, ops: &[&str]) -> (String, bool) {
+        // The engine keeps the chain's priority at this table: a pass is the engine's.
+        if ops == ["pass"] {
+            let why = self.engine(&FxMove::Pass, &mut FirstChoice);
+            let refused = why.is_some();
+            return (why.unwrap_or_else(|| "passed".into()), refused);
+        }
+        let ops: Vec<String> = ops.iter().map(ToString::to_string).collect();
+        let why = self.until_it_stands(|door| door.play_out(&ops));
+        let refused = why.is_some();
+        (why.unwrap_or_else(|| "played".into()), refused)
+    }
+
+    fn settle(&mut self) -> bool {
+        let owed = DuelBattle::owed(&self.game, &self.kit.catalog).filter(|o| o.attack.seat == self.seat);
+        let line = owed.and_then(|o| {
+            let eyes = Eyes { seat: self.seat, catalog: &self.kit.catalog, secret: self.game.header.seed };
+            spotlight::battle_line(&self.game.state, &o, eyes)
+        });
+        let Some(line) = line else { return false };
+        let steps: Vec<&str> = line.split(';').map(neue_core::kotlin::trim).collect();
+        !self.ops(&steps).1
+    }
+}
+
+/// `Asker`: the search's own choices by its own chooser, the person's from those given in order; the first not given yet
+/// stops the move.
+struct Asker<'a> {
+    s: &'a DuelState,
+    seat: i32,
+    choose: &'a mut dyn Choose,
+    given: &'a [Vec<i32>],
+    k: usize,
+    question: Option<Decision>,
+}
+
+impl Asker<'_> {
+    /// What the search may know of the cards offered.
+    fn codes(&self, d: &Decision) -> Vec<Option<i32>> {
+        let Decision::Cards(cards) = d else { return Vec::new() };
+        let code = |uid: &i32| {
+            let c = self.s.card(*uid)?;
+            let sees = c.token || DuelSight::sees(self.s, *uid, Some(self.seat));
+            (sees || (cards.hidden && c.owner == self.seat)).then_some(c.code)
+        };
+        cards.among.iter().map(code).collect()
+    }
+}
+
+impl Chooser for Asker<'_> {
+    fn choose(&mut self, d: &Decision) -> Vec<i32> {
+        if self.question.is_some() {
+            return CANCEL.to_vec();
+        }
+        if deciders::of(d, self.s, self.seat) == self.seat {
+            let codes = self.codes(d);
+            return self.choose.choose(d, &codes);
+        }
+        let given = self.given.get(self.k).cloned();
+        self.k += 1;
+        given.unwrap_or_else(|| {
+            self.question = Some(d.clone());
+            CANCEL.to_vec()
+        })
+    }
+}
+
+impl Duels {
+    /// `on(force)`: whether the search plays Ai's seat at this table now; `force`: asked to play this turn, its turns not
+    /// taken by itself.
+    fn search_on(&self, app: &App, force: bool) -> bool {
+        let settings = app.settings();
+        settings.duel.ai_player == SEARCH
+            && (settings.duel.ai_plays || force)
+            && settings.ai.enabled
+            && !self.networked()
+            && self.replay.is_none()
+            && self.game.as_ref().is_some_and(|g| !g.state.solo)
+    }
+
+    /// `aiEngaged`: the seat the search holds, whose hand is its own, while it takes that seat's turns.
+    pub(super) fn searched_seat(&self, app: &App) -> Option<i32> {
+        let settings = app.settings();
+        let sits = settings.ai.enabled && settings.duel.ai_plays && settings.duel.ai_player == SEARCH;
+        let two = self.game.as_ref().is_some_and(|g| !g.state.solo);
+        (sits && two && !self.networked()).then_some(settings.duel.ai_seat)
+    }
+
+    /// `poke(force)`: the table changed. Where something may wait on the seat and the search is not at it already, it is cued.
+    pub(super) fn poke_the_search(&mut self, app: &App, force: bool) {
+        if !self.search_on(app, force) {
+            // Turned off, or another table shown: what it was thinking of is no longer asked.
+            if self.search.cue.is_some() && !self.search_on(app, true) {
+                self.stop_the_search();
+            }
+            return;
+        }
+        if self.search.cue.is_some() {
+            return;
+        }
+        let prefs = &app.settings().duel;
+        let looked =
+            (self.turn(), prefs.ai_seat, prefs.ai_plays, prefs.ai_strength.clone(), prefs.ai_knowledge.clone());
+        if !force && self.search.looked.as_ref() == Some(&looked) {
+            return;
+        }
+        self.search.looked = Some(looked);
+        let seat = prefs.ai_seat;
+        let Some(g) = self.game.as_ref().filter(|g| may_wait(&g.state, seat)) else { return };
+        let at = (g.header.id.clone(), g.cursor);
+        if !force && self.search.still.as_ref() == Some(&at) {
+            return;
+        }
+        let all = prefs.ai_knowledge == brief::FULL;
+        let other = usize::try_from(1 - seat).ok().and_then(|i| g.header.seats.get(i)).map(|s| s.main.clone());
+        let version = version_in_use(&self.store);
+        let engine = version.name();
+        let input = Input {
+            record: written(g),
+            seat,
+            cards: app.builder.cards.cards().to_vec(),
+            root: app.folder.clone(),
+            version,
+            strength: Strength::of(&prefs.ai_strength),
+            knows: if all { brief::FULL } else { brief::SELF },
+            list: other.filter(|main| all && !main.is_empty()),
+            field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
+            pace: Duration::from_millis(u64::try_from(prefs.ai_pace).unwrap_or(0)),
+        };
+        let (answers, heard) = channel();
+        let begun = Work::begin("the search seat", app.waker.clone(), move |asked, tell| {
+            answer(input, asked, tell, &heard);
+        });
+        match begun {
+            Ok(work) => self.search.cue = Some(Cue { work, answers, at, engine }),
+            Err(why) => self.problem = Some(format!("The search could not be asked: {why}")),
+        }
+    }
+
+    /// `stop()`: the search stopped where it stands.
+    pub fn stop_the_search(&mut self) {
+        self.search.cue = None;
+        self.search.thinking = false;
+        self.search.looked = None;
+    }
+
+    /// What the search has told since it was last asked. Whether anything drawn changed.
+    pub(super) fn hear_the_search(&mut self, app: &App) -> bool {
+        let mut heard = false;
+        while let Some(came) = self.search.cue.as_ref().and_then(|c| c.work.next()) {
+            heard = true;
+            match came {
+                Came::Found(Told::Thinking) => self.search.thinking = true,
+                Came::Found(Told::Unasked) => self.unsaid.push(UNASKED.into()),
+                Came::Found(Told::Moves { at, moves }) => {
+                    let answer = self.moved_by_the_search(app, at, &moves);
+                    if let Some(cue) = &self.search.cue {
+                        let _ = cue.answers.send(answer);
+                    }
+                }
+                Came::Died(why) => self.unsaid.push(format!("The search failed: {why}")),
+                Came::Over => {
+                    let was = self.search.cue.take().map(|c| c.at);
+                    self.search.thinking = false;
+                    // Nothing made: the same table is not cued again until it moves.
+                    let now = self.game.as_ref().map(|g| (g.header.id.clone(), g.cursor));
+                    self.search.still = now.filter(|now| was.as_ref() == Some(now));
+                    self.search.looked = None;
+                }
+            }
+        }
+        heard
+    }
+
+    /// A move of the search's made on the table, as Ai's, the search that made it stamped on it.
+    fn moved_by_the_search(&mut self, app: &App, at: usize, moves: &str) -> Answer {
+        let Some(g) = self.game.as_ref().filter(|_| self.search_on(app, true)) else { return Answer::Gone };
+        let cue = self.search.cue.as_ref();
+        if cue.is_none_or(|c| c.at.0 != g.header.id) {
+            return Answer::Gone;
+        }
+        if g.cursor != at {
+            return Answer::Moved(written(g));
+        }
+        let Some(moves) = DuelCodec::decode(moves) else { return Answer::Refused("It does not read.".into()) };
+        let engine = cue.map(|c| c.engine.clone()).unwrap_or_default();
+        let seat = moves.entries.first().and_then(|e| e.seat);
+        let (actions, tags): (Vec<DuelAction>, Vec<Option<FxTag>>) =
+            moves.entries.into_iter().map(|e| (e.action, e.fx)).unzip();
+        // Insert here is the person's next move, never one of the search's.
+        let past = self.insert_after.take();
+        self.acting = Some(Acting::Engine(engine));
+        let made = self.act_tagged(app, &actions, seat, &tags);
+        self.acting = None;
+        self.insert_after = past;
+        match &self.game {
+            Some(g) if made => Answer::Made(written(g)),
+            _ => Answer::Refused(self.problem.clone().unwrap_or_else(|| "The table refused it.".into())),
+        }
+    }
+
+    /// `aiOpening`: the dice of its seat thrown a moment after the duel is dealt, and who goes first chosen once both have
+    /// landed. Whether it did either.
+    pub(super) fn roll_for_the_search(&mut self, app: &App) -> bool {
+        let seat = self.searched_seat(app).filter(|_| self.replay.is_none());
+        let opening = self.game.as_ref().and_then(|g| g.state.opening.clone());
+        let waits = seat.zip(opening).and_then(|(seat, o)| {
+            let after = if o.waits_on(seat) {
+                THROW_MS
+            } else if o.winner == Some(seat) && !o.decided() {
+                CHOOSE_MS
+            } else {
+                return None;
+            };
+            Some((seat, o, after))
+        });
+        let Some((seat, opening, after)) = waits else {
+            self.search.roll = None;
+            return false;
+        };
+        let now = self.now();
+        let due = match &self.search.roll {
+            Some((was, due)) if *was == opening => *due,
+            _ => now + after,
+        };
+        self.search.roll = Some((opening.clone(), due));
+        if now < due {
+            return false;
+        }
+        self.search.roll = None;
+        self.acting = Some(Acting::Hand);
+        let did = if opening.waits_on(seat) {
+            self.throw_dice(app, seat)
+        } else {
+            self.act(app, &[DuelAction::GoFirst(action::GoFirst { seat, first: true })], Some(seat))
+        };
+        self.acting = None;
+        did
+    }
+
+    /// When it does its part of the opening roll, on the wall's clock.
+    pub(super) fn rolls_at(&self) -> Option<i64> {
+        self.search.roll.as_ref().map(|(_, due)| *due)
+    }
+}
+
+/// Whether anything can wait on a seat, by the table alone: which of two has priority on a chain is the engine's to say
+/// ([`table_cue::of`]).
+fn may_wait(s: &DuelState, seat: i32) -> bool {
+    if s.solo || s.before_turn_one() || duel_results::ending(s).is_some() {
+        return false;
+    }
+    match (&s.proposal, &s.window) {
+        (Some(p), _) => p.seat != seat,
+        (None, Some(w)) => w.responder == seat,
+        (None, None) => !s.chain.is_empty() || s.active == seat,
+    }
+}

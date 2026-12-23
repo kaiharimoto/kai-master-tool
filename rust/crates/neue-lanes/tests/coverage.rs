@@ -605,6 +605,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/search/seat_door.rs", "CueKind"),
     ("duel/search/seen.rs", "seen"),
     ("duel/search/seen.rs", "Seen"),
+    ("duel/search/table_cue.rs", "table_cue"),
     ("duel/search/turn_line.rs", "turn_line"),
     ("duel/search/turn_search.rs", "TurnSearch"),
     ("duel/search/turn_value.rs", "TurnValue"),

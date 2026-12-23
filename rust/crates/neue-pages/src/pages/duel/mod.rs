@@ -47,6 +47,8 @@ mod replay_bar;
 pub mod replays;
 pub mod reviews;
 mod scene;
+pub mod search_seat;
+mod seat_dialog;
 mod setup;
 pub mod solve;
 pub mod store;
@@ -182,6 +184,9 @@ impl Duel {
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
         duels.look_at_the_end(app);
+        if self.on {
+            duels.poke_the_search(app, false);
+        }
         for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
             app.note(words);
         }
@@ -521,7 +526,7 @@ impl Duel {
                     app.menu = Some(bar::table_menu(app, duels, &s, drawn.below(name)));
                 }
             }
-            bar::SEAT => duels.swap(),
+            bar::SEAT => duels.swap(app),
             bar::UNDO => duels.undo(app),
             bar::REDO => duels.redo(),
             bar::COMMAND => app.missing(SPOTLIGHT),
@@ -795,6 +800,7 @@ impl Page for Duel {
             duels.close_solver();
             duels.stop_review();
             duels.waits_no_more();
+            duels.stop_the_search();
         });
         app.desk.caption = None;
         self.glides.get_mut().forget();

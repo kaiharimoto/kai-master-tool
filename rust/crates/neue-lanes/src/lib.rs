@@ -325,6 +325,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "search-value", at_least: 88, answer: duel_search::search_value },
     LaneRunner { name: "search-versions", at_least: 34, answer: duel_search::search_versions },
     LaneRunner { name: "search-words", at_least: 12, answer: duel_search::search_words },
+    LaneRunner { name: "table-cue", at_least: 163, answer: duel_search::table_cues },
     LaneRunner { name: "search-worlds", at_least: 148, answer: duel_search::search_worlds },
     LaneRunner { name: "decks", at_least: 6, answer: runners::decks },
     LaneRunner { name: "desk-menu-bar", at_least: 52, answer: cursor::desk_menu_bar },

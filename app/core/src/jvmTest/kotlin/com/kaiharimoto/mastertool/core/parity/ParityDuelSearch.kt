@@ -59,6 +59,7 @@ import com.kaiharimoto.mastertool.core.duel.search.SearchVersion
 import com.kaiharimoto.mastertool.core.duel.search.SearchVersions
 import com.kaiharimoto.mastertool.core.duel.search.SearchWords
 import com.kaiharimoto.mastertool.core.duel.search.Seen
+import com.kaiharimoto.mastertool.core.duel.search.TableCue
 import com.kaiharimoto.mastertool.core.duel.search.TurnLine
 import com.kaiharimoto.mastertool.core.duel.search.TurnOption
 import com.kaiharimoto.mastertool.core.duel.search.TurnSearch
@@ -112,7 +113,7 @@ import kotlin.math.abs
  * written whose value lies within twice that tolerance of the line it is judged against.
  */
 internal object ParityDuelSearch {
-    fun lanes(): List<ParityLane> = listOf(moves(), value(), battle(), turn(), worlds(), versions(), words(), ladder(), ratings()).map { l ->
+    fun lanes(): List<ParityLane> = listOf(moves(), value(), battle(), turn(), worlds(), versions(), words(), cues(), ladder(), ratings()).map { l ->
         ParityLane(l.name, l.kotlin, l.cases.map { c -> ParityCase(c.name, c.input, packed(c.expect), c.note) })
     }
 
@@ -1024,6 +1025,66 @@ internal object ParityDuelSearch {
             s.seats.map { Root.Move(FxMove.Activate(it.deck.firstOrNull() ?: 9_999, "e1")) }
         return moves + fixed + sets + attacks + odd
     }
+
+    // ---- table-cue ----------------------------------------------------------------------------------------------
+
+    /** The table after each of: a seat asking to move on, one conceding, life points gone; an engine move, and the passes on it. */
+    private fun cued(l: Laid): List<Laid> = buildList {
+        add(l)
+        val g = l.game
+        fun then(name: String, seat: Int, a: DuelAction) { val r = g.act(listOf(a), seat); if (r.problem == null) add(Laid("${l.name}, $name", r.game)) }
+        for (seat in 0..1) {
+            then("$seat asks to move on", seat, DuelAction.Propose(seat, end = true))
+            then("$seat concedes", seat, DuelAction.Concede(seat))
+            then("$seat has no life points", seat, DuelAction.Lp(seat, 0, set = 0))
+        }
+        // The first move of the turn player's that leaves a link, then the passes on it.
+        val moves = FxEngine.moves(l.t.current(), g.state.active)
+        val linked = moves.firstNotNullOfOrNull { m -> made(g, m)?.takeIf { it.state.chain.size > g.state.chain.size } }
+        var on = linked ?: g.takeIf { it.state.chain.isNotEmpty() } ?: return@buildList
+        if (linked != null) add(Laid("${l.name}, a link", linked))
+        repeat(2) { n ->
+            val passed = made(on, FxMove.Pass) ?: return@buildList
+            add(Laid("${l.name}, passed ${n + 1}", passed))
+            on = passed
+        }
+    }
+
+    /** [m] made by whoever has it to make, each choice its first answer; null when it is not one. */
+    private fun made(g: DuelGame, m: FxMove): DuelGame? {
+        val t = tableOf(g).current()
+        val seat = if (g.state.chain.isEmpty()) g.state.active else FxEngine.next(t)
+        val p = runCatching { FxEngine.play(t, seat, m, Chooser { d -> Deciders.first(d) }) }.getOrNull() as? FxPlay.Done ?: return null
+        return g.act(p.actions, seat, fx = p.tags).takeIf { it.problem == null }?.game
+    }
+
+    private fun cues(): ParityLane = ParityLane(
+        "table-cue",
+        "core/duel/search/TableCue.kt",
+        buildList {
+            fun ask(name: String, l: Laid, window: ResponseWindow? = null, solo: Boolean = false) {
+                val s = l.game.state.copy(window = window, solo = solo || l.game.state.solo)
+                val t = l.t.copy(state = s)
+                add(ParityCase(
+                    name,
+                    buildJsonObject {
+                        put("record", l.input().getValue("record"))
+                        put("window", window?.let { ints(listOf(it.opener, it.responder)) } ?: JsonNull)
+                        put("solo", solo)
+                    },
+                    strs((0..1).map { TableCue.of(t, it)?.name ?: "-" }),
+                ))
+            }
+            for (l in tables) for (c in cued(l)) ask(c.name, c)
+            val open = tables.first()
+            for (seat in 0..1) ask("a window waits on $seat", open, ResponseWindow(1 - seat, seat, 0))
+            val asked = Laid("asked", open.game.act(listOf(DuelAction.Propose(1, end = true)), 1).game)
+            ask("an ask stands before a window", asked, ResponseWindow(0, 1, 0))
+            ask("one player's table", open, solo = true)
+            val header = open.game.header
+            ask("before the roll is thrown", Laid("roll", DuelGame.start(header.copy(id = "roll", solo = false, openingRoll = true, start = null))))
+        },
+    )
 
     private fun words(): ParityLane = ParityLane(
         "search-words",
