@@ -1,8 +1,10 @@
 # hunt/pages: bugs in the pages
 
 - **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B318.
-- **Mended here, each with its test**: B300, B303, B304, B307, B308, B316. All six touch shared code (`neue-profile`, `neue-kit`,
-  the shell, the builder's hands), so they need a review.
+- **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
+  `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
+- **Next, by the lead's word**: review `hunt/platform`; B309 with R7.11's builder; B315; the menus of choices as wide as the
+  window (`NuKit.kt:324`) looked at in Rust.
 - **Listed and open**: B301, B302, B310 to B314 and B317 in both apps; B305, B306, B309 and B315 in Rust alone, pieces of the builder and
   of text fields that no slice's brief names. The lead has been told of B300, B305, B306 and B314.
 - **Looked at**: about 4,100 random runs of 80 to 150 steps over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
@@ -21,5 +23,4 @@
   temporary folder, seeded with `neue_host::seed::seed`.
 - **Kotlin's studio runs here** with an Android SDK (`platforms;android-36`), `tools/shoot.sh` tried again while Maven
   answers 429, and `--scene=fixtures/ui/builder` with every page, or its cards are unknown.
-- **Decided**: a second start waits and leaves without a word on the screen, as Kotlin's does (B24 is about that silence).
-  The system's fonts are asked only in the app's own windows, so no compared picture depends on a machine's fonts.
+- **Decided**: the system's fonts are asked only in the app's own windows, so no compared picture depends on a machine's fonts.
