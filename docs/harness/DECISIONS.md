@@ -617,3 +617,8 @@ decisions are at the top of each section, each with its date (UTC).
   here, and all four were the tests' own: two replays of one moment stood in the order the disk lists them; two tests wrote
   "Shift D" and "Enter" where a Mac shows its signs; one pressed Stop on a review a fast Mac had already finished. Mended in
   `64e914838` and `62d478bbd`; the last is held still by the window's waker, not by a longer wait.
+- **kai's word on two things** (2026-12-23, through kai's other chat, with kai's Allow). Android's signing key is changed for a
+  private one by Android's own rotation, in a Kotlin release of its own, after a rehearsal with a throwaway key has worked. kai
+  makes the key on kai's own computer, adds it to GitHub and keeps a copy offline; no session makes, sees or asks for it. And in
+  the Rust version Duel takes Shootout's place in the phone's bottom tabs, with Shootout under More. Neither covers registering
+  with Google, an account or a payment.
