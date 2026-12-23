@@ -48,7 +48,7 @@ this session may not read) or walked, anything on a real Windows, Mac or phone.
 
 # R7.7b, Present's page, its slides and the show (the same branch)
 
-The brief: `docs/harness/briefs/r77b.md`. Reviewer A. R7.12 ends at `af069df14`; what follows it here is R7.7b.
+The brief: `docs/harness/briefs/r77b.md`. Reviewer improve-a, by the lead's word. R7.12 ends at `af069df14`; what follows it here is R7.7b.
 
 **Done**
 1. A slide drawn: `neue-pages/src/present/paint/`, `pictures.rs`, `type_check.rs`. Held to Kotlin's own pictures of a made-up
@@ -87,6 +87,9 @@ chapter, sync's word on another device.
 - An amount steps and is typed; Kotlin's scrub by dragging its number is not here.
 - What an empty place on a slide is called is in the theme's face; Kotlin's is in whatever the system falls back on.
 - A zip with a name twice is read by its directory's order.
+- A picture added is measured by its head and refused in words over 16 MB, 8,192 pixels a side or 24 megapixels, which is what
+  a talk may travel with; Kotlin takes any. It is decoded on a thread, so it is seen a moment after its frame is.
+- A talk that could not be written is tried again when another's own write goes, and when the app closes; it is said once.
 
 **Faults of Kotlin's**, not ported
 - `Presentations.kt`, `Playing.moveTo` and `toggleOverview`: `since = now`, and `now` is the last frame drawn
