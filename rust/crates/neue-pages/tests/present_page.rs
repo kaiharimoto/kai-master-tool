@@ -250,6 +250,33 @@ fn a_handle_resizes_and_the_round_one_turns() {
 }
 
 #[test]
+fn the_arrows_nudge_what_is_picked_and_shift_goes_ten_times_as_far() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    click_on(&mut window, (1_350.0, 700.0));
+    let mut at = (1_200.0_f32, 600.0_f32);
+    for (far, by) in [(false, 2.0), (true, 20.0)] {
+        for (key, x, y) in [("left", -1.0, 0.0), ("up", 0.0, -1.0), ("right", 1.0, 0.0), ("down", 0.0, 1.0)] {
+            window.hands.dispatch(Input::Key(key, false, far, false));
+            at = (at.0 + x * by, at.1 + y * by);
+            let e = element(&window, "s");
+            assert_eq!((e.x.to_bits(), e.y.to_bits()), (at.0.to_bits(), at.1.to_bits()), "{key}, far: {far}");
+        }
+    }
+    assert_eq!(element(&window, "t").x.to_bits(), 200_f32.to_bits());
+}
+
+#[test]
+fn shift_puts_a_thing_in_what_is_picked_and_out_of_it() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    click_on(&mut window, (500.0, 280.0));
+    holding(&mut window, Holding { shift: true, ..Holding::default() });
+    click_on(&mut window, (1_350.0, 700.0));
+    assert_eq!(present(&window).selection, ["t", "s"]);
+    click_on(&mut window, (500.0, 280.0));
+    assert_eq!(present(&window).selection, ["s"]);
+}
+
+#[test]
 fn a_right_click_opens_the_menu_of_what_it_is_on() {
     let mut window = blank(Form::Desk, (1920, 1080), 1.0);
     let at = place(&window, (500.0, 280.0));
@@ -350,6 +377,40 @@ fn a_slide_is_opened_picked_with_others_and_carried_to_another_place() {
     assert_eq!(window.menu()[0], "New slide after");
     window.click("menu:listed:delete");
     assert!(!order(&window).contains(&ids[0]));
+}
+
+#[test]
+fn a_slide_is_copied_from_the_list_whichever_is_in_view() {
+    let mut window = edited(Form::Desk, (1920, 1080), 1.0);
+    let ids = order(&window);
+    let named = opened(&window).slides[2].title.clone();
+    window.click(&row(&ids[0]));
+    window.right_click(&row(&ids[2]));
+    window.click("menu:listed:copy");
+    assert_eq!(slide(&window).id, ids[2]);
+    window.hands.dispatch(Input::Key("v", true, false, false));
+    let after = opened(&window);
+    assert_eq!((after.slides.len(), &after.slides[3].title), (ids.len() + 1, &named));
+}
+
+#[test]
+fn a_long_library_is_searched() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    let p = opened(&window);
+    window.hands.app.with(|present: &mut Presentations, _| {
+        for _ in 0..3 {
+            present.duplicate(&p);
+        }
+        present.edit("Test", None, |p, _| Presentation { name: "Made-up lighthouse".into(), ..p });
+    });
+    window.click("present:bar:back");
+    let tiles = |window: &Window| window.said().iter().filter(|words| *words == "OBS").count();
+    assert_eq!(tiles(&window), 4);
+    window.click("present:find");
+    window.hands.dispatch(Input::Query("lighthouse"));
+    assert!(tiles(&window) == 1 && window.says("Made-up lighthouse"), "{:?}", window.said());
+    window.hands.dispatch(Input::Query("nothing like it"));
+    assert!(tiles(&window) == 0 && window.says("No matching presentations."));
 }
 
 #[test]

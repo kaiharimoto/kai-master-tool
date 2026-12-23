@@ -94,6 +94,10 @@ pub(super) enum Wide {
     Rest,
 }
 
+/// Why an amount is neither less nor more than it is (`Amount`).
+pub(super) const AT_THE_LEAST: &str = "At the least";
+pub(super) const AT_THE_MOST: &str = "At the most";
+
 /// One line or block of a part.
 pub(super) enum Hold {
     Say(String, Voice),
@@ -605,11 +609,14 @@ impl Sheet<'_> {
                 kit.toggle(*on, name, false).pressing(press).outside(vec![kit.flush_start()])
             }
             Hold::Step { name, shown, ends, acts } => {
-                let step = |glyph: &str, end: bool, act: usize, label: &str| {
+                let step = |glyph: &str, end: bool, act: usize, label: &str, why: &str| {
                     let press = Press::labelled(self.name_of(act), format!("{label} {name}")).caption(label);
-                    kit.glyph(glyph, end, false).pressing(press.unless(end, None))
+                    kit.glyph(glyph, end, false).pressing(press.unless(end, Some(why)))
                 };
-                let steps = [step("\u{2212}", ends.0, acts.0, "Less"), step("+", ends.1, acts.1, "More")];
+                let steps = [
+                    step("\u{2212}", ends.0, acts.0, "Less", AT_THE_LEAST),
+                    step("+", ends.1, acts.1, "More", AT_THE_MOST),
+                ];
                 Node::row(
                     0,
                     Bias::CENTER,

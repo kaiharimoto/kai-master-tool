@@ -328,6 +328,19 @@ fn a_finger_goes_on_from_the_right_half_back_from_the_left_and_points_while_held
     window.hands.finger(1, FingerPhase::Up, (1_282.0, 800.0));
     assert!(!playing(&window).laser);
     assert_eq!(at(&window), (0, 1), "a hold is not a tap");
+    // The halves meet in the middle.
+    tap(&mut window, (1_300.0, 500.0));
+    assert_eq!(at(&window), (1, 0));
+    tap(&mut window, (1_260.0, 500.0));
+    assert_eq!(at(&window), (0, 1));
+}
+
+#[test]
+fn another_page_turned_to_ends_the_show() {
+    let mut window = shown();
+    window.go(PageId::Decks);
+    window.go(PageId::Present);
+    assert!(present(&window).playing.is_none());
 }
 
 #[test]

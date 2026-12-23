@@ -12,7 +12,7 @@ use neue_kit::text::Words;
 use neue_kit::tokens::{TypeRole, tokens};
 use skia_safe::textlayout::TextAlign;
 
-use super::form::amount;
+use super::form::{AT_THE_LEAST, AT_THE_MOST, amount};
 use super::show::{clock, cue, on, scroll, stop, titled, unsaid};
 use crate::desk::{Button, Input};
 use crate::fingers::{FingerPhase, SLOP_DP};
@@ -271,11 +271,14 @@ fn read_from_afar(kit: &Kit, said: &str, size: f32, quiet: bool) -> Node {
 
 /// How large they are, and smaller or larger.
 fn size_of(kit: &Kit, size: f32) -> Node {
-    let step = |glyph: &str, end: bool, name: &str, words: &str| {
-        let press = Press::labelled(name, format!("{words} Text size")).caption(words).unless(end, None);
+    let step = |glyph: &str, end: bool, name: &str, words: &str, why: &str| {
+        let press = Press::labelled(name, format!("{words} Text size")).caption(words).unless(end, Some(why));
         kit.glyph(glyph, end, false).pressing(press)
     };
-    let steps = [step("\u{2212}", size <= SIZES.0, LESS, "Less"), step("+", size >= SIZES.1, MORE, "More")];
+    let steps = [
+        step("\u{2212}", size <= SIZES.0, LESS, "Less", AT_THE_LEAST),
+        step("+", size >= SIZES.1, MORE, "More", AT_THE_MOST),
+    ];
     amount(kit, "Text size", &(size as i32).to_string(), steps)
 }
 
