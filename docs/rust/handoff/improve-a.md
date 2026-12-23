@@ -36,7 +36,7 @@ ports and the workspace tests. The disk of a session fills: build with `CARGO_IN
 B404 when they come. Leave `Numbers.kt`, `Evidence.kt` and their ports alone until then. 17 waits for the store of a book's earlier chapters.
 13 waits until the fact-check is ported. 8 may follow as a list code makes; 14's [design](../../improve/chapters-read-back.md) is put off.
 
-**In hand:** 21 with 4, a seminar that heard nothing. The lead's word: the warning while recording is built in Kotlin first, a commit that touches Kotlin
+**In hand:** 21 with 4, [a seminar that heard nothing](../../improve/a-seminar-that-heard-nothing.md). The warning while recording is built in Kotlin, and its `:neue` lines are not compiled yet. The lead's word: that commit touches Kotlin
 alone; the rest in Rust. No stretch is ever dropped without saying so and keeping its sound.
 
 **Kotlin builds here** need the lead's `tools/rewrite/maven.sh` first. The parity run took 16 minutes.
