@@ -1924,17 +1924,88 @@ fn another_deck_takes_with_it_what_was_read_of_the_last() {
     assert!(s(&window).running() && !window.has("shootout:note:on"), "no hand of this deck was answered");
 }
 
+/// Ticks given as the waker asks for them until `there`: the window is drawn again by the one that brings it.
+fn woken(window: &mut Window, wakes: &std::sync::mpsc::Receiver<()>, there: impl Fn(&Shootouts) -> bool) {
+    while !there(s(window)) {
+        wakes.recv_timeout(std::time::Duration::from_secs(59)).expect("nobody woke the window");
+        window.hands.app.waker.take();
+        let outcome = window.hands.dispatch(Input::Tick);
+        assert!(outcome.redraw || !there(s(window)), "it is here and is not drawn");
+        window.hands.lay_out();
+    }
+}
+
 #[test]
-fn the_window_is_woken_when_the_hands_are_read() {
+fn the_window_is_woken_when_the_hands_are_read_and_drawn_again() {
     let mut window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
-    let (woken, wakes) = std::sync::mpsc::channel();
+    let (wake, wakes) = std::sync::mpsc::channel();
     window.hands.app.waker.bind(move || {
-        let _ = woken.send(());
+        let _ = wake.send(());
     });
     let deck = window.ids()[0].clone();
+    window.go(PageId::Shootout);
+    window.settled();
     window.hands.app.waker.take();
     window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some(deck), None));
-    assert!(wakes.recv_timeout(std::time::Duration::from_secs(59)).is_ok(), "nobody woke the window");
+    window.settled();
+    woken(&mut window, &wakes, |s| s.stand.is_some());
+    window.click("shootout:compare");
+    let card = called(&window, "versus:card:")[3].clone();
+    window.click(&card);
+    window.click("versus:substitute");
+    let take = called(&window, "chooser:take:")[0].clone();
+    window.click(&take);
+    window.click("versus:begin");
+    woken(&mut window, &wakes, Shootouts::compares);
+    says(&window, "Your hand");
+}
+
+#[test]
+fn a_deck_s_steps_count_the_hands_of_every_matchup_once() {
+    let mut window = desk(Some(1));
+    run(&mut window, DeskAction::ShootoutStart);
+    for i in 0..3 {
+        answered(&mut window, i);
+    }
+    assert_eq!(kept(&window, Some(1)).trials.len(), 3, "answered");
+    key(&mut window, "escape");
+    let ids = window.ids();
+    window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some(ids[0].clone()), None));
+    wait(&mut window);
+    assert_eq!(s(&window).tally().hands, 3, "the other matchup's");
+    run(&mut window, DeskAction::ShootoutStart);
+    answered(&mut window, 0);
+    key(&mut window, "escape");
+    window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some(ids[0].clone()), None));
+    wait(&mut window);
+    assert_eq!(s(&window).tally().hands, 4, "each once");
+}
+
+#[test]
+fn a_reading_that_cannot_be_written_is_said() {
+    let mut window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let ids = window.ids();
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
+    made_up::priors(&window.hands.app, &ids[0], None);
+    let mut window = on(window, None);
+    let path = data(&window, &shootout_paths::priors(&ids[0], None));
+    fs::remove_file(&path).expect("there");
+    // A folder, and something in it, where the file would be.
+    fs::create_dir_all(path.join("held")).expect("made");
+    window.click("shootout:lean:less:0");
+    assert!(note(&window).starts_with("The reading could not be written: "), "{}", note(&window));
+}
+
+#[test]
+fn the_cards_hands_brick_with_most_are_named_first() {
+    let window = results(120);
+    let bricks = &s(&window).reasons.bricks;
+    assert!(!bricks.is_empty());
+    for stratum in Stratum::ENTRIES {
+        let gap = |b: &neue_core::shootout::bench::shootout_reasons::Bricks| b.with_share() - b.without_share();
+        let gaps: Vec<f64> = bricks.iter().filter(|(of, ..)| *of == stratum).map(|(.., b)| gap(b)).collect();
+        assert!(gaps.windows(2).all(|two| two[0] >= two[1]) && gaps.iter().all(|gap| *gap > 0.0), "{gaps:?}");
+    }
 }
 
 #[test]
