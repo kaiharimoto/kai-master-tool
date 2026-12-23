@@ -132,6 +132,7 @@ impl Page for Builder {
             inspector::HIDE => app.builder.prefs.inspector_visible = false,
             STANDING => app.run(DeskAction::Issues),
             SETS => app.menu = Some(sets::menu(app, drawn.below(SETS))),
+            builder::SHOW_POOL | builder::SHOW_COLUMN => shows(app, name),
             GROUPS => app.run(DeskAction::ToggleKeys),
             FOIL => app.builder.prefs.foil = !app.builder.prefs.foil,
             EXTRA => app.builder.prefs.extra_visible = !app.builder.prefs.extra_visible,
@@ -343,6 +344,21 @@ fn pool(app: &mut App, name: &str) -> bool {
         }
     }
     true
+}
+
+/// `showPool` and `showColumn`: a pane put away brought back. One the width has no room for comes out over the deck, which
+/// is not here yet.
+fn shows(app: &mut App, name: &str) {
+    let Some(budget) = app.builder.frame().map(|frame| frame.budget) else { return };
+    let prefs = &mut app.builder.prefs;
+    let (layer, shown, words) = if name == builder::SHOW_POOL {
+        (budget.pool_layer, &mut prefs.pool_visible, "The pool over the deck")
+    } else {
+        (budget.column_layer, &mut prefs.inspector_visible, "The side column over the deck")
+    };
+    if std::mem::replace(shown, true) && layer {
+        app.missing(words);
+    }
 }
 
 /// How the groups stand chosen: with them put away it brings them out (`arrange`).

@@ -8,7 +8,7 @@ Brief: `docs/harness/briefs/r713.md`. Branch `rust-work/r713`. All seven pieces 
   `neue-host` holds the two windows over one state. `neue-core`: `deck/group_sets`, `deck/group_stats`,
   `settings/card_lists`, `layout/text_first`, `motion/desk_lean`, and what `hand/hand_goal` lacked.
 - **Held by**: seven lanes (`group-sets`, `group-stats`, `group-cards`, `hand-goals`, `card-lists`, `text-first`,
-  `desk-lean`); `neue-lanes/tests/builder_pins.rs`; 31 studio pictures in `fixtures/ui/building/`; `neue-pages/tests/`
+  `desk-lean`); `neue-lanes/tests/builder_pins.rs`; 33 studio pictures in `fixtures/ui/building/`; `neue-pages/tests/`
   `sets`, `slides`, `lists`, `studio`, `viewer`, `lean`, `card_menus`, `builder_words`, and `deck_ways`, which holds
   `BuilderDragTest`, `CarryCancelTest`, `DeckAspectTest`, `HoverFrameTest` and `PoolSearchTargetTest`; `neue-host`'s
   `preview`. `BuilderChatGroupsTest` needs Ai's panel in both its tests: nothing of it is here.
@@ -23,6 +23,10 @@ Brief: `docs/harness/briefs/r713.md`. Branch `rust-work/r713`. All seven pieces 
 - **Kotlin's own faults, followed**: beside the last copy of a card that a question names, the question's row vanishes
   (`GoalCount.steps` throws for the cut); a question written now says nothing of the first edit after it; `LeanPose`'s
   comment has the tilt's sign the wrong way round; a list's tip offers a rename that nothing does.
+- **Every press answers** (B305, B306): `tests/every_press.rs` presses every target of the builder on a desk, a tablet and
+  a phone. A pane put away comes back by its word on the deck's row. Open: a pane the width has no room for comes out over
+  the deck in Kotlin (`BuilderPage.kt`, `PaneLayer`); here its word says it is not here yet. A phone's Groups and Details
+  tabs are R7.11's.
 - **Small mistakes planted**: over the slice's `neue-core` files, 353 of 386 caught by the lanes, and the 33 left change no
   answer that can be reached. Over 25 files of `neue-pages`, a random 600 of 2,938: 424 caught. Of the 176 left, 24 are
   words `builder_words` holds and 6 are the second window's, which `neue-host`'s `preview` holds; the rest were read one by

@@ -25,7 +25,7 @@ use neue_core::layout::deck_zoom;
 use neue_core::layout::form_factor;
 use neue_core::layout::group_bands::BandLayout;
 use neue_core::layout::group_pieces::{self, PieceLayout};
-use neue_core::layout::pane_budget::{self, Choices, Holds};
+use neue_core::layout::pane_budget::{self, Choices, Holds, Panes};
 use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::card_identity;
 use neue_core::model::deck::{Deck, DeckSection};
@@ -1667,7 +1667,7 @@ pub(crate) fn aspect_height(width: i32) -> i32 {
 /// mode in the middle of it.
 fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     let fit = &frame.fit.fit;
-    let row = lens_row(kit, state, frame.deck_width, frame.inset);
+    let row = lens_row(kit, state, &frame.budget, frame.deck_width, frame.inset);
     let content_width = frame.round_trip(fit.content_width);
     let mut panes_of = Vec::new();
     let mut tall = 0;
@@ -1705,12 +1705,16 @@ pub const FOIL: &str = "deck:foil";
 pub const EXTRA: &str = "deck:extra";
 /// The Side Deck.
 pub const SIDE: &str = "deck:side";
+/// The pool brought back, and the side column.
+pub const SHOW_POOL: &str = "deck:show-cards";
+/// The side column.
+pub const SHOW_COLUMN: &str = "deck:show-column";
 /// How the groups stand; each of the three is this and its words, `deck:arrange:as-is`.
 pub const ARRANGE: &str = "deck:arrange";
 
 /// The deck's row (`LensRow`): Groups and its set, Foil, Extra and Side, the counts in the room left, and the
 /// arrangement.
-fn lens_row(kit: &Kit, state: &BuilderState, width: i32, inset: i32) -> Node {
+fn lens_row(kit: &Kit, state: &BuilderState, budget: &Panes, width: i32, inset: i32) -> Node {
     let px = |dp: f32| kit.px(dp);
     let deck = &state.deck;
     let on = state.groups_on;
@@ -1739,13 +1743,26 @@ fn lens_row(kit: &Kit, state: &BuilderState, width: i32, inset: i32) -> Node {
     let (extra, side) = (state.prefs.extra_visible, state.prefs.side_visible);
     let shows = |shown: bool, what: &str| format!("{} the {what} deck", if shown { "Hide" } else { "Show" });
     let (extra_words, side_words) = if tight { ("Ex", "Si") } else { ("Extra", "Side") };
-    let before = vec![
+    // A pane hidden, or a layer, is brought out by a word on this row: the pool's at its start, the column's at its end.
+    let beside = !state.form.phone();
+    let plain = |words: &str, name: &str, caption: &str, key| {
+        let press = Press::new(name).caption(caption).tip(caption, keys(key).as_deref());
+        kit.action(words, ActionStyle::default()).pressing(press)
+    };
+    let cards = (beside && (budget.pool_layer || !state.prefs.pool_visible))
+        .then(|| plain("Show cards", SHOW_POOL, "The pool", DeskAction::TogglePool));
+    let column = budget.column_layer || (budget.holds == Holds::None && !state.prefs.inspector_visible);
+    let column = (beside && column).then(|| {
+        plain(if on { "Show groups" } else { "Show card" }, SHOW_COLUMN, "The side column", DeskAction::ToggleInspector)
+    });
+    let mut before = Vec::from_iter(cards);
+    before.extend([
         toggle(GROUPS, on, "Groups", groups, keys(DeskAction::ToggleKeys).as_deref()),
         sets::button(kit, state, set_width),
         toggle(FOIL, state.prefs.foil, "Foil", foil, None),
         toggle(EXTRA, extra, extra_words, &shows(extra, "extra"), None),
         toggle(SIDE, side, side_words, &shows(side, "side"), None),
-    ];
+    ]);
     // On a row too tight for the three words, one button and the three in its menu (`ArrangementMenu`).
     let after = if tight {
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
@@ -1768,7 +1785,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, width: i32, inset: i32) -> Node {
         // Kotlin's hangs a tip on words that are no control.
         kit.label(&words, true).pressing(Press::new(ASKED).caption("").tip(tip, None))
     });
-    let after: Vec<Node> = asked.into_iter().chain(after).collect();
+    let after: Vec<Node> = asked.into_iter().chain(after).chain(column).collect();
     // The counts have the room the rest of the row leaves (`CountLine`'s weight).
     let taken: i32 =
         before.iter().chain(&after).map(|n| measure(n, Constraints::up_to(INFINITY, INFINITY)).bounds.width).sum();

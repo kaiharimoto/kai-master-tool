@@ -110,11 +110,13 @@ fn amount(kit: &Kit, name: &str, count: usize, max: usize) -> Node {
         0,
         Bias::CENTER,
         vec![
-            kit.glyph("\u{2212}", count == 0, false)
-                .pressing(Press::labelled(format!("{name}:less"), "Remove one").unless(count == 0, None)),
+            kit.glyph("\u{2212}", count == 0, false).pressing(
+                Press::labelled(format!("{name}:less"), "Remove one").unless(count == 0, Some("None to remove")),
+            ),
             value.with(Modifier::WidthIn(line, INFINITY)),
-            kit.glyph("+", count >= max, false)
-                .pressing(Press::labelled(format!("{name}:more"), "Add one").unless(count >= max, None)),
+            kit.glyph("+", count >= max, false).pressing(
+                Press::labelled(format!("{name}:more"), "Add one").unless(count >= max, Some("No more allowed")),
+            ),
         ],
     )
 }

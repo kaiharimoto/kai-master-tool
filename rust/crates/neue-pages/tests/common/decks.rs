@@ -634,6 +634,12 @@ impl Shot {
             app.update_settings(|s| s.card_lists[0].ids = ids);
             lists::show(app, Some(id));
         }
+        if self.says("nopool", "true") {
+            app.builder.prefs.pool_visible = false;
+        }
+        if self.says("noinspector", "true") {
+            app.builder.prefs.inspector_visible = false;
+        }
         if self.says("filters", "true") {
             app.builder.prefs.filters_open = true;
         }

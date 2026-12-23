@@ -1,4 +1,6 @@
 [
+  {"name": "panes-away", "args": ["--nopool=true", "--noinspector=true"]},
+  {"name": "panes-narrow", "args": ["--groups=true", "--width=1152", "--height=800"]},
   {"name": "list", "args": ["--list=5"]},
   {"name": "list-empty", "args": ["--list=0"]},
   {"name": "list-dark", "args": ["--list=5", "--theme=ink"]},
