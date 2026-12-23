@@ -192,6 +192,7 @@ These need odd input, or are only words.
 | B100 | A stored Lounge passcode whose hash part is empty lets every passcode in, and a hash written with signs or with another script's digits is read as if it were right. The app never writes one so: the file would have to be damaged or changed on this computer. | `duel/lounge/LoungeAuth.kt:22-33`, `:65-70` | Open in both |
 | B101 | Moving a row in an empty list of who decides stops with an error. No button can ask for it today. | `ai/swarm/StartOrders.kt:27` | Open in Kotlin. Rust gives the list back as it is |
 | B405 | Two agents of a crew may both hold one file of a World for writing: one claims the World, the other the file inside it. The board compares the two names whole, while the check of each write lets both through. | `ai/crew/ClaimBoard.kt:66`; `ai/crew/ClaimScope.kt` (`writeRefusal`) | Open in both |
+| B418 | A schedule that ran while the computer's clock was set ahead does not run again until that time is reached, even once the clock is right. Read from the code. | `ai/crew/Schedules.kt` (`nextAt`, `due`) | Open in both |
 | B408 | An emoji that a server cuts in two between pieces of its answer became "??". Kotlin puts the halves together. | `rust/crates/neue-core/src/ai/wire/open_ai_chat.rs` | Rust only. Mended on hunt/ai |
 
 ## In tests, CI and tools
