@@ -1,0 +1,860 @@
+//! The duel on the Duel page for as long as the app is open (`Duels.kt`): the game, which is its log and the table it folds
+//! to; who sits at the bottom; what is selected, pointed at and open. Every change to the table goes through [`Duels::act`],
+//! one group to the log, so undo, the log in words and what comes later all see the same thing.
+//!
+//! The duel in play is kept in `duel/current.json` after every change, so closing the window in the middle of one loses
+//! nothing. A file this version cannot read is left alone ([`super::store`]).
+//!
+//! Its parts are beside it, as Kotlin's are: [`super::focus`] (the arrows), [`super::picking`] (several cards),
+//! [`super::opening`] (how a turn opens), [`super::line`] (a typed line). What is not here yet: the Shortcut window, the
+//! Spotlight, the dice drawn, combos (R7.3d), replays and what is read from them (R7.3e), Ai at the table (R7.8).
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use neue_core::board::board_card::DuelPhase;
+use neue_core::duel::Thrown;
+use neue_core::duel::action::{self, DuelAction, Place, Zone};
+use neue_core::duel::house_rulings::{self, HouseRuling, HouseRulingBook};
+use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
+use neue_core::duel::provenance::Provenance;
+use neue_core::duel::replay::{past, replays};
+use neue_core::duel::rules;
+use neue_core::duel::seats::KNOW_SEAT;
+use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
+use neue_core::duel::tally::{DuelTally, Tally};
+use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With};
+use neue_core::layout::duel_focus::{Eyes, FocusSlot};
+use neue_core::layout::duel_layout::DuelLayout;
+use neue_core::model::card::CardId;
+use neue_core::search::card_index::CardIndex;
+
+use super::store::{CURRENT, Kept, Store};
+use crate::library::now;
+use crate::shell::{App, Held};
+
+/// `Duels.SHUFFLE_OFFER_MS`: how long "Shuffle Deck" stands by a deck after it was looked through.
+pub const SHUFFLE_OFFER_MS: i64 = 6_000;
+/// `Duels.PLACED_MS`: how long a number moves the card just placed to the zone meant.
+pub const PLACED_MS: i64 = 2_500;
+
+/// What the pool says of the cards the table asks about.
+type Known = Rc<RefCell<HashMap<i32, Option<DuelCardInfo>>>>;
+
+/// The pool as the table reads it (`Duels.useIndex`): each card read off it once.
+pub struct Pool<'a> {
+    cards: &'a CardIndex,
+    known: Known,
+}
+
+impl DuelCatalog for Pool<'_> {
+    fn info(&self, code: i32) -> Option<DuelCardInfo> {
+        if let Some(info) = self.known.borrow().get(&code) {
+            return info.clone();
+        }
+        let info = self.cards.by_id(CardId(code)).map(DuelCardInfo::of);
+        self.known.borrow_mut().insert(code, info.clone());
+        info
+    }
+}
+
+/// `Placed`: a card just put in a zone by a key or a click: for a moment a number moves it to another zone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placed {
+    /// The card.
+    pub uid: i32,
+    /// The kind of zone it went to, an Extra Monster Zone as a Monster Zone.
+    pub kind: ZoneKind,
+    /// Whose.
+    pub seat: i32,
+    /// Until when, on the wall's clock.
+    pub until: i64,
+}
+
+/// `Duels.Ordering`: the ordering strip, the cards top first, where they go, and the one the arrows have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ordering {
+    /// The cards, top first.
+    pub order: Vec<i32>,
+    /// To the Deck's bottom.
+    pub bottom: bool,
+    /// The one the arrows have.
+    pub cursor: usize,
+}
+
+/// On a narrow window, the rail shown as a drawer (`Duels.drawer`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drawer {
+    /// The card read.
+    Card,
+    /// The log.
+    Log,
+}
+
+/// Where a verb is aimed, each what [`Duels::verb`] takes by name with a default in Kotlin.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Aim {
+    /// The zone it goes to.
+    pub zone: Option<Zone>,
+    /// The card it goes under, or the monster it attacks.
+    pub host: Option<i32>,
+    /// The seat that makes it, when not the card's own.
+    pub seat: Option<i32>,
+    /// An attack made directly.
+    pub direct: bool,
+}
+
+/// The duel's holder.
+#[allow(clippy::struct_excessive_bools)] // Kotlin's own flags, each read alone.
+pub struct Duels {
+    /// The duel in play.
+    pub game: Option<DuelGame>,
+    /// The seat drawn at the bottom of the table: the one acting, at one screen for two.
+    pub bottom: i32,
+    /// The cards selected, in the order they were picked.
+    pub selection: Vec<i32>,
+    /// The card under the pointer, which the keys act on.
+    pub hovered: Option<i32>,
+    /// The card read: the last clicked.
+    pub inspected: Option<i32>,
+    /// The pile laid open over the field.
+    pub strip: Option<(i32, PileKind)>,
+    /// The first row of a long open pile in view.
+    pub strip_row: i32,
+    /// A card is being carried across the table.
+    pub carrying: bool,
+    /// A deck looked through and closed: "Shuffle Deck" stands by it until this time.
+    pub offer_shuffle: Option<(i32, i64)>,
+    /// A card waiting for the card it goes under.
+    pub attaching: Option<i32>,
+    /// A monster waiting for what it attacks.
+    pub attacking: Option<i32>,
+    /// The card just placed.
+    pub placed: Option<Placed>,
+    /// What the table refused, said once.
+    pub problem: Option<String>,
+    /// The seat whose life points are being changed.
+    pub lp_pad: Option<i32>,
+    /// What is typed in the life points' pad.
+    pub lp_typed: String,
+    /// What is typed in the log's box.
+    pub chat: String,
+    /// The rail shown as a drawer.
+    pub drawer: Option<Drawer>,
+    /// The verbs beside the card read are shown.
+    verb_strip: bool,
+    /// The verb the arrows have in them, once Enter gave them the keys.
+    pub verb_cursor: Option<usize>,
+    /// Where the arrows stand.
+    pub(super) focus: Option<FocusSlot>,
+    /// The card the focus was put on, which it goes with.
+    pub(super) focus_card: Option<i32>,
+    /// The keys moved last, not the pointer (`lastInput`).
+    pub keys_last: bool,
+    /// A card picked up by the keys, put down where Enter is pressed next.
+    pub picked: Option<i32>,
+    /// Lines of the log picked, by their entries.
+    pub log_pick: Vec<i32>,
+    /// The next move goes into the log after this entry, not at its end.
+    pub insert_after: Option<i32>,
+    /// The link, from 0, whose menu is open in the chain's well.
+    pub chain_menu: Option<usize>,
+    /// The item the arrows have in it.
+    pub chain_cursor: usize,
+    /// It was opened by a finger's hold, and offers Clear the chain too.
+    pub chain_menu_by_hold: bool,
+    /// A link's card waiting for what it targets.
+    pub link_target: Option<i32>,
+    /// A finger's select mode.
+    pub selecting: bool,
+    /// The ordering strip.
+    pub ordering: Option<Ordering>,
+    /// The verb the arrows have in the selection's bar.
+    pub sel_cursor: Option<usize>,
+    /// The rulings agreed at this table.
+    pub rulings: HouseRulingBook,
+    /// The last answer to a question asked on a line.
+    pub answer: Option<String>,
+    /// Something asked for that is not in this version yet: the page says so.
+    pub later: Option<&'static str>,
+    /// The opening's group in the log: its steps are one gesture.
+    pub(super) auto_group: Option<i32>,
+    /// A step of a turn's opening is being made.
+    pub(super) auto_acting: bool,
+    /// The table as last drawn: the focus's grid is read off its shape.
+    pub layout: RefCell<Option<Rc<DuelLayout>>>,
+    /// Changed with everything the log or the table is: what is worked out from them is kept against it.
+    turn: Cell<u64>,
+    tally: RefCell<Option<(u64, Option<i32>, Rc<Tally>)>>,
+    known: RefCell<(usize, Known)>,
+    /// Where a what-if branched from: carried from the file to the file.
+    origin: Option<(String, i32)>,
+    store: Store,
+    /// The files that are there and cannot be read, which are never written.
+    unread: Vec<&'static str>,
+    /// What of that is still to be said.
+    pub unsaid: Vec<String>,
+}
+
+impl Held for Duels {
+    /// The duel left in play and the rulings, read from their files (`Duels.load`).
+    fn make(app: &App) -> Self {
+        let mut duels = Duels::new(Store::new(app.folder.clone()));
+        match duels.store.read(house_rulings::PATH, HouseRulingBook::read) {
+            Kept::Read(book) => duels.rulings = book,
+            Kept::None => {}
+            Kept::Unread => duels.leave(house_rulings::PATH, "The table's house rulings"),
+        }
+        let read = |text: &str| -> Option<(DuelGame, DuelRecord)> {
+            let record = DuelCodec::decode(text)?;
+            Some((DuelGame::of(&record).ok()?, record))
+        };
+        match duels.store.read(CURRENT, read) {
+            Kept::Read((game, record)) => {
+                duels.origin = record.parent.map(|id| (id, record.parent_at.unwrap_or(0)));
+                duels.game = Some(game);
+            }
+            Kept::None => {}
+            Kept::Unread => duels.leave(CURRENT, "The duel left in play"),
+        }
+        duels
+    }
+}
+
+impl Duels {
+    /// A table with nothing on it.
+    pub fn new(store: Store) -> Self {
+        Duels {
+            game: None,
+            bottom: 0,
+            selection: Vec::new(),
+            hovered: None,
+            inspected: None,
+            strip: None,
+            strip_row: 0,
+            carrying: false,
+            offer_shuffle: None,
+            attaching: None,
+            attacking: None,
+            placed: None,
+            problem: None,
+            lp_pad: None,
+            lp_typed: String::new(),
+            chat: String::new(),
+            drawer: None,
+            verb_strip: false,
+            verb_cursor: None,
+            focus: None,
+            focus_card: None,
+            keys_last: false,
+            picked: None,
+            log_pick: Vec::new(),
+            insert_after: None,
+            chain_menu: None,
+            chain_cursor: 0,
+            chain_menu_by_hold: false,
+            link_target: None,
+            selecting: false,
+            ordering: None,
+            sel_cursor: None,
+            rulings: HouseRulingBook::default(),
+            answer: None,
+            later: None,
+            auto_group: None,
+            auto_acting: false,
+            layout: RefCell::default(),
+            turn: Cell::new(0),
+            tally: RefCell::default(),
+            known: RefCell::default(),
+            origin: None,
+            store,
+            unread: Vec::new(),
+            unsaid: Vec::new(),
+        }
+    }
+
+    fn leave(&mut self, file: &'static str, what: &str) {
+        self.unread.push(file);
+        self.unsaid.push(format!("{what} cannot be read by this version. The file is left as it is, in duel/{file}."));
+    }
+
+    /// The cards, as the table reads them.
+    pub fn pool<'a>(&self, app: &'a App) -> Pool<'a> {
+        let cards = &app.builder.cards;
+        let at = cards.cards().as_ptr() as usize;
+        let mut known = self.known.borrow_mut();
+        // A new pool is a new catalogue: a miss kept from before it would hide its names.
+        if known.0 != at {
+            *known = (at, Known::default());
+        }
+        Pool { cards, known: known.1.clone() }
+    }
+
+    /// The table shown.
+    pub fn state(&self) -> Option<&Rc<DuelState>> {
+        self.game.as_ref().map(|g| &g.state)
+    }
+
+    /// The duel's secret, which orders a hidden hand.
+    pub fn secret(&self) -> i64 {
+        self.game.as_ref().map_or(0, |g| g.header.seed)
+    }
+
+    /// Whatever changes with the log or the table is kept against this.
+    pub fn turn(&self) -> u64 {
+        self.turn.get()
+    }
+
+    fn changed(&mut self, game: DuelGame) {
+        self.game = Some(game);
+        self.turn.set(self.turn.get().wrapping_add(1));
+    }
+
+    /// `Duels.verbStrip`: the verbs beside the card read are shown.
+    pub fn verbs_shown(&self) -> bool {
+        self.verb_strip
+    }
+
+    /// Shown or put away, their keyboard cursor goes.
+    pub fn show_verbs(&mut self, on: bool) {
+        self.verb_strip = on;
+        self.verb_cursor = None;
+    }
+
+    /// `Duels.start(header)`: a new duel.
+    pub fn start(&mut self, app: &App, header: &DuelHeader) {
+        let game = match DuelGame::start(header, now()) {
+            Ok(game) => game,
+            Err(thrown) => return self.refuse(thrown.what),
+        };
+        self.changed(game);
+        self.origin = None;
+        self.bottom = 0;
+        self.clear_selection();
+        self.chain_menu = None;
+        self.link_target = None;
+        self.strip = None;
+        self.attaching = None;
+        self.attacking = None;
+        self.placed = None;
+        self.problem = None;
+        self.inspected = None;
+        self.log_pick.clear();
+        self.insert_after = None;
+        if self.unread.contains(&CURRENT) {
+            self.unsaid.push(format!(
+                "This duel is not kept: duel/{CURRENT} holds one this version cannot read, and is left as it is."
+            ));
+        }
+        self.save();
+        // Turn 1 opens by itself too.
+        self.begin_turn(app);
+    }
+
+    fn refuse(&mut self, why: impl Into<String>) {
+        self.problem = Some(why.into());
+    }
+
+    /// `seatFor(uid)`: the seat acting on a card: its controller on the field, its owner anywhere else.
+    pub fn seat_for(&self, uid: i32) -> i32 {
+        let Some(s) = self.state() else { return self.bottom };
+        let Some(card) = s.card(uid) else { return self.bottom };
+        if matches!(s.place_of(uid), Some(Place::Zone(_))) { card.controller } else { card.owner }
+    }
+
+    /// `provenance()`: who is making the move and how the table is set, for the log.
+    fn provenance(&self, app: &App) -> Provenance {
+        let who = if self.auto_acting { Provenance::TABLE } else { Provenance::PERSON };
+        let eyes = Some(app.settings().duel.knowledge.clone());
+        Provenance { by: who.to_string(), eyes, ..Provenance::default() }
+    }
+
+    /// `act(actions, seat)`: one group by `seat`. False, and the reason said, when the table refuses.
+    pub fn act(&mut self, app: &App, actions: &[DuelAction], seat: Option<i32>) -> bool {
+        // Insert here takes the person's next move only.
+        if let Some(at) = self.insert_after
+            && actions.iter().any(|a| !a.social())
+        {
+            self.insert_after = None;
+            return self.insert_past(app, at, actions, seat);
+        }
+        let Some(g) = &self.game else { return false };
+        if actions.is_empty() {
+            return false;
+        }
+        let last = g.cursor.checked_sub(1).and_then(|k| g.entries.get(k)).map(|e| e.group);
+        let join = self.auto_acting && self.auto_group.is_some() && last == self.auto_group;
+        let acted = match g.act(actions, seat, now(), join, Some(&self.provenance(app)), &[]) {
+            Ok(acted) => acted,
+            Err(thrown) => {
+                self.refuse(thrown.what);
+                return false;
+            }
+        };
+        if let Some(why) = acted.problem {
+            self.refuse(why);
+            return false;
+        }
+        self.changed(acted.game);
+        self.problem = None;
+        if self.auto_acting && self.auto_group.is_none() {
+            self.auto_group =
+                self.game.as_ref().and_then(|g| g.entries.get(g.cursor.checked_sub(1)?)).map(|e| e.group);
+        }
+        // An attack armed and never made ends with its phase.
+        if actions.iter().any(|a| matches!(a, DuelAction::Phase(_) | DuelAction::EndTurn)) {
+            self.attacking = None;
+        }
+        // Something moved: a pending Attach and the verbs beside the last card are done with.
+        if actions.iter().any(|a| !a.social() && !matches!(a, DuelAction::Counter(_))) {
+            self.show_verbs(false);
+            if !actions.iter().any(|a| matches!(a, DuelAction::Move(m) if matches!(m.to, Place::Under(_)))) {
+                self.attaching = None;
+            }
+        }
+        self.save();
+        // The turn passed: the next one opens by itself. So does turn 1, once the opening roll's winner has chosen.
+        if actions.iter().any(|a| matches!(a, DuelAction::EndTurn | DuelAction::GoFirst(_))) {
+            self.begin_turn(app);
+        }
+        true
+    }
+
+    /// [`Duels::act`] with one action, by the seat at the bottom.
+    pub fn do_one(&mut self, app: &App, action: DuelAction) -> bool {
+        let seat = Some(self.bottom);
+        self.act(app, &[action], seat)
+    }
+
+    /// `DuelReplays.insertPast(at, actions, seat)`: a move put into a phase gone by. It never re-deals what was dealt since.
+    pub fn insert_past(&mut self, app: &App, at: i32, actions: &[DuelAction], seat: Option<i32>) -> bool {
+        match self.past(app, at, actions, seat) {
+            Ok(Ok(game)) => {
+                self.changed(game);
+                self.problem = None;
+                self.save();
+                true
+            }
+            Ok(Err(why)) => {
+                self.problem = why;
+                false
+            }
+            Err(thrown) => {
+                self.refuse(thrown.what);
+                false
+            }
+        }
+    }
+
+    fn past(
+        &self,
+        app: &App,
+        at: i32,
+        actions: &[DuelAction],
+        seat: Option<i32>,
+    ) -> Result<Result<DuelGame, Option<String>>, Thrown> {
+        let Some(g) = &self.game else { return Ok(Err(self.problem.clone())) };
+        let int = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+        let k = at.max(int(g.floor)).min(int(g.cursor));
+        let stamped = past::stamp(&g.header, g.played(), k, actions);
+        let before = g.state_at(usize::try_from(k).unwrap_or(0))?;
+        if let Err(why) = rules::apply_all(&before, &stamped, seat)? {
+            return Ok(Err(Some(why)));
+        }
+        if let Some(why) = past::redeals(&g.header, g.played(), k, &stamped, seat)? {
+            return Ok(Err(Some(why)));
+        }
+        let record = DuelRecord { entries: g.played().to_vec(), ..g.record("", None, None, 0) };
+        let inserted = replays::insert(&record, k, &stamped, seat, now(), Some(&self.provenance(app)))?;
+        DuelGame::of(&inserted).map(Ok)
+    }
+
+    /// `verb(uid, verb, …)` on a card, or on the whole selection when it is part of it. A verb that puts a card in a zone
+    /// remembers it for a moment, so the number keys can move it to the zone meant.
+    pub fn verb(&mut self, app: &App, uid: i32, verb: DuelVerb, aim: Aim) -> bool {
+        let Some(g) = &self.game else { return false };
+        // Any verb puts a waiting attack away; an attack arms it again below.
+        self.attacking = None;
+        let actor = aim.seat.unwrap_or_else(|| self.seat_for(uid));
+        if verb == DuelVerb::Shortcut {
+            self.later = Some("Shortcut");
+            return false;
+        }
+        let before = g.state.clone();
+        if self.selection.len() > 1 && self.selection.contains(&uid) && verb != DuelVerb::Attack {
+            return self.verb_all(app, verb, aim.host);
+        }
+        let pool = self.pool(app);
+        let with = With { zone: aim.zone, host: aim.host, direct: aim.direct, ..With::default() };
+        let r = match verbs::actions(&before, actor, uid, verb, &pool, &with, &mut Cancels) {
+            Ok(r) => r,
+            Err(thrown) => {
+                self.refuse(thrown.what);
+                return false;
+            }
+        };
+        if r.needs_host {
+            self.attaching = Some(uid);
+            self.problem = None;
+            return false;
+        }
+        if r.needs_target {
+            self.attacking = Some(uid);
+            self.attaching = None;
+            self.inspected = Some(uid);
+            self.show_verbs(false);
+            self.problem = None;
+            return false;
+        }
+        if let Some(why) = r.problem {
+            self.refuse(why);
+            return false;
+        }
+        let ok = self.act(app, &r.actions, Some(actor));
+        if !ok {
+            return false;
+        }
+        // A finger's select mode ends with the move it led to.
+        if self.selecting {
+            self.clear_selection();
+        }
+        let was_zoned = matches!(before.place_of(uid), Some(Place::Zone(_)));
+        self.placed = match self.state().and_then(|s| s.place_of(uid)) {
+            Some(Place::Zone(z)) if aim.zone.is_none() && !was_zoned && z.kind != ZoneKind::Field => {
+                Some(Placed { uid, kind: monster(z.kind), seat: z.seat, until: now() + PLACED_MS })
+            }
+            _ => None,
+        };
+        true
+    }
+
+    /// `resolveAll()`: the whole chain, newest link first, as one group.
+    pub fn resolve_all(&mut self, app: &App) -> bool {
+        let Some(s) = self.state().cloned() else { return false };
+        if s.chain.is_empty() {
+            self.refuse("There is no chain to resolve");
+            return false;
+        }
+        self.chain_menu = None;
+        match verbs::resolve_all(&s, &self.pool(app)) {
+            Ok(actions) => self.act(app, &actions, Some(self.bottom)),
+            Err(thrown) => {
+                self.refuse(thrown.what);
+                false
+            }
+        }
+    }
+
+    /// `negate(link)`: a link, from 1, negated: it stays and resolves doing nothing.
+    pub fn negate(&mut self, app: &App, link: i32) -> bool {
+        let Some(s) = self.state().cloned() else { return false };
+        let r = verbs::negate(&s, self.bottom, link, &self.pool(app));
+        if let Some(why) = r.problem {
+            self.refuse(why);
+            return false;
+        }
+        self.chain_menu = None;
+        self.act(app, &r.actions, Some(self.bottom))
+    }
+
+    /// `targetFromLink(uid)`: the link's card's arrow to a card.
+    pub fn target_from_link(&mut self, app: &App, uid: i32) -> bool {
+        let Some(from) = self.link_target.take() else { return false };
+        if from == uid {
+            return false;
+        }
+        let target = action::Target { seat: self.bottom, from: Some(from), to: vec![uid], on: true };
+        self.do_one(app, DuelAction::Target(target))
+    }
+
+    /// `pass()`: No response, while a chain stands or a window waits.
+    pub fn pass(&mut self, app: &App) -> bool {
+        let Some(s) = self.state() else { return false };
+        if s.chain.is_empty() && s.window.is_none() {
+            self.refuse("Nothing to pass on: no chain stands");
+            return false;
+        }
+        let seat = self.bottom;
+        self.do_one(app, DuelAction::Answer(action::Answer { seat, respond: false }))
+    }
+
+    /// `attack(target)`: the waiting attack declared, on a monster, or directly.
+    pub fn attack(&mut self, app: &App, target: Option<i32>) -> bool {
+        let Some(attacker) = self.attacking.take() else { return false };
+        let aim = Aim { host: target, direct: target.is_none(), ..Aim::default() };
+        let ok = self.verb(app, attacker, DuelVerb::Attack, aim);
+        if ok {
+            self.inspected = Some(attacker);
+        }
+        ok
+    }
+
+    /// `replace(kind, index)`: a number just after a card was placed: the same placement, in the zone meant instead, undone
+    /// and done again, so the log keeps one entry.
+    pub fn replace(&mut self, kind: ZoneKind, index: i32) -> bool {
+        let Some(p) = self.placed.filter(|p| now() < p.until) else { return false };
+        let Some(g) = &self.game else { return false };
+        let Some(last) = g.cursor.checked_sub(1).and_then(|k| g.entries.get(k)) else { return false };
+        let group: Vec<&DuelAction> =
+            g.entries.iter().filter(|e| e.group == last.group).map(|e| &e.action).collect();
+        let places = |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == p.uid && matches!(m.to, Place::Zone(_)));
+        // Only the placement itself.
+        if last.by.as_ref().is_some_and(Provenance::by_ai) || !group.iter().any(|a| places(a)) {
+            return false;
+        }
+        let zone = Place::zone(p.seat, kind, index);
+        let moved: Vec<DuelAction> = group
+            .into_iter()
+            .map(|a| match a {
+                DuelAction::Move(m) if places(a) => DuelAction::Move(action::Move { to: zone, ..m.clone() }),
+                other => other.clone(),
+            })
+            .collect();
+        let again = g.undo().and_then(|undone| undone.act(&moved, last.seat, now(), false, last.by.as_ref(), &[]));
+        let acted = match again {
+            Ok(acted) => acted,
+            Err(thrown) => {
+                self.refuse(thrown.what);
+                return false;
+            }
+        };
+        if let Some(why) = acted.problem {
+            self.refuse(why);
+            return false;
+        }
+        self.changed(acted.game);
+        self.placed = Some(Placed { kind: monster(kind), until: now() + PLACED_MS, ..p });
+        self.save();
+        true
+    }
+
+    /// `say(text)`: a word across the table.
+    pub fn say(&mut self, app: &App, text: &str) {
+        let text = text.trim();
+        if text.is_empty() {
+            return;
+        }
+        let chat = action::Chat { seat: self.bottom, text: text.to_string() };
+        if self.do_one(app, DuelAction::Chat(chat)) {
+            self.chat.clear();
+        }
+    }
+
+    /// `undo()`: the last move taken back; talk stays.
+    pub fn undo(&mut self) {
+        let Some(g) = &self.game else { return };
+        if !g.can_undo() {
+            return;
+        }
+        let next = match g.undo_move() {
+            Ok(next) => next,
+            Err(thrown) => return self.refuse(thrown.what),
+        };
+        // Talk moved to before the move taken back: lines picked by number would now be other lines.
+        if next.entries != g.entries {
+            self.log_pick.clear();
+            self.insert_after = None;
+        }
+        self.changed(next);
+        self.placed = None;
+        self.problem = None;
+        self.attacking = None;
+        self.save();
+    }
+
+    /// `redo()`.
+    pub fn redo(&mut self) {
+        let Some(g) = &self.game else { return };
+        if !g.can_redo() {
+            return;
+        }
+        match g.redo_move() {
+            Ok(next) => self.changed(next),
+            Err(thrown) => return self.refuse(thrown.what),
+        }
+        self.placed = None;
+        self.attacking = None;
+        self.save();
+    }
+
+    /// `swap()`: sit at the other seat.
+    pub fn swap(&mut self) {
+        if self.state().is_none_or(|s| s.solo) {
+            return;
+        }
+        self.attacking = None;
+        self.bottom = 1 - self.bottom;
+        self.strip = None;
+    }
+
+    /// `openPile(seat, kind)`: a pile laid open, or shut when it was.
+    pub fn open_pile(&mut self, seat: i32, kind: PileKind) {
+        if self.strip == Some((seat, kind)) {
+            self.close_strip();
+        } else {
+            self.strip = Some((seat, kind));
+            self.strip_row = 0;
+        }
+    }
+
+    /// `closeStrip()`: a Deck looked through leaves "Shuffle Deck" standing by it for a few seconds.
+    pub fn close_strip(&mut self) {
+        let Some((seat, kind)) = self.strip.take() else { return };
+        self.pile_shut();
+        if kind == PileKind::Deck {
+            self.offer_shuffle = Some((seat, now() + SHUFFLE_OFFER_MS));
+        }
+    }
+
+    /// What a moment that has passed leaves: whether anything drawn went, and how long until the next does.
+    pub fn moments(&mut self) -> (bool, Option<i64>) {
+        let now = now();
+        let mut went = false;
+        if self.offer_shuffle.is_some_and(|(_, until)| until <= now) {
+            self.offer_shuffle = None;
+            went = true;
+        }
+        if self.placed.is_some_and(|p| p.until <= now) {
+            self.placed = None;
+            went = true;
+        }
+        let next = [self.offer_shuffle.map(|(_, until)| until), self.placed.map(|p| p.until)];
+        (went, next.into_iter().flatten().min().map(|until| until - now))
+    }
+
+    /// The duel in play written to its file. One this version could not read is never written over.
+    fn save(&mut self) {
+        let Some(g) = &self.game else { return };
+        if self.unread.contains(&CURRENT) {
+            return;
+        }
+        let parent = self.origin.as_ref().map(|(id, _)| id.as_str());
+        let record = g.record("", parent, self.origin.as_ref().map(|(_, at)| *at), 0);
+        let written = DuelCodec::encode(&record).map_err(|_| "its log does not write".to_string());
+        if let Err(why) = written.and_then(|text| self.store.write(CURRENT, &text)) {
+            self.unsaid.push(format!("The duel could not be kept: {why}"));
+        }
+    }
+
+    /// `keepRuling(code, card, text)`: a ruling agreed at the table.
+    pub fn keep_ruling(&mut self, code: Option<i32>, card: Option<String>, text: &str) -> HouseRuling {
+        let at = now();
+        let ruling = HouseRuling { id: format!("r{at}"), text: text.to_string(), code, card, at };
+        self.rulings = self.rulings.add(ruling.clone());
+        self.write_rulings();
+        ruling
+    }
+
+    /// `forgetRuling(id)`.
+    pub fn forget_ruling(&mut self, id: &str) -> bool {
+        if !self.rulings.rulings.iter().any(|r| r.id == id) {
+            return false;
+        }
+        self.rulings = self.rulings.remove(id);
+        self.write_rulings();
+        true
+    }
+
+    fn write_rulings(&mut self) {
+        if self.unread.contains(&house_rulings::PATH) {
+            return;
+        }
+        if let Err(why) = self.store.write(house_rulings::PATH, &self.rulings.encode()) {
+            self.unsaid.push(format!("The rulings could not be kept: {why}"));
+        }
+    }
+
+    /// `tally(viewer)`: this turn's counts and locks, as `viewer` may read them.
+    pub fn tally(&self, app: &App, viewer: Option<i32>) -> Option<Rc<Tally>> {
+        let g = self.game.as_ref()?;
+        let turn = self.turn.get();
+        if let Some((of, whose, tally)) = &*self.tally.borrow()
+            && *of == turn
+            && *whose == viewer
+        {
+            return Some(tally.clone());
+        }
+        let tally = Rc::new(DuelTally::of(g, &self.pool(app), viewer).ok()?);
+        *self.tally.borrow_mut() = Some((turn, viewer, tally.clone()));
+        Some(tally)
+    }
+
+    /// `goPhase(phase, end)`: the phase moved on, or the turn ended, by the turn player.
+    pub fn go_phase(&mut self, app: &App, phase: Option<DuelPhase>, end: bool) -> bool {
+        let Some(seat) = self.state().map(|s| s.active) else { return false };
+        match phase {
+            _ if end => self.act(app, &[DuelAction::EndTurn], Some(seat)),
+            Some(phase) => self.act(app, &[DuelAction::Phase(action::Phase { phase })], Some(seat)),
+            None => false,
+        }
+    }
+
+    /// `answerProposal(yes)`: the turn player's answer to an ask.
+    pub fn answer_proposal(&mut self, app: &App, yes: bool) -> bool {
+        let Some(s) = self.state() else { return false };
+        let Some(p) = s.proposal.clone() else { return false };
+        let (seat, phase) = (s.active, s.phase);
+        let action = if !yes {
+            DuelAction::Decline(action::Decline { seat })
+        } else if p.end {
+            DuelAction::EndTurn
+        } else {
+            DuelAction::Phase(action::Phase { phase: p.phase.unwrap_or(phase) })
+        };
+        self.act(app, &[action], Some(seat))
+    }
+
+    /// `resolveChain(keep)`: the newest link: a Normal Spell or Trap goes to the GY with it, unless `keep`.
+    pub fn resolve_chain(&mut self, app: &App, keep: bool) -> bool {
+        let Some(s) = self.state().cloned() else { return false };
+        if s.chain.is_empty() {
+            return false;
+        }
+        let actions = verbs::resolve(&s, &self.pool(app), keep);
+        self.act(app, &actions, Some(self.bottom))
+    }
+
+    /// `pickLine(i)`: a line of the log picked or let go; two at most, for a span.
+    pub fn pick_line(&mut self, i: i32) {
+        if self.log_pick.contains(&i) {
+            self.log_pick.retain(|p| *p != i);
+        } else {
+            self.log_pick.push(i);
+            if self.log_pick.len() > 2 {
+                self.log_pick.remove(0);
+            }
+        }
+        if self.log_pick.len() != 1 {
+            self.insert_after = None;
+        }
+    }
+
+    /// `viewers(prefs)`: whose eyes the table is drawn through: both seats', or the bottom seat's alone.
+    pub fn viewers(&self, app: &App) -> Vec<i32> {
+        if self.state().is_some_and(|s| s.solo) {
+            vec![0]
+        } else if app.settings().duel.knowledge == KNOW_SEAT {
+            vec![self.bottom]
+        } else {
+            vec![0, 1]
+        }
+    }
+
+    /// The same as the focus and a hidden hand's order read them (`Duels.eyes`).
+    pub fn eyes<'a>(&self, viewers: &'a [i32]) -> Eyes<'a> {
+        Eyes { viewers, secret: self.secret(), viewer: Some(self.bottom) }
+    }
+
+    /// Whether the table's eyes see a card.
+    pub fn sees(&self, app: &App, uid: i32) -> bool {
+        use neue_core::duel::view::DuelSight;
+        let viewers = self.viewers(app);
+        self.state().is_some_and(|s| viewers.iter().any(|v| DuelSight::sees(s, uid, Some(*v))))
+    }
+}
+
+/// An Extra Monster Zone's kind as the numbers count it.
+fn monster(kind: ZoneKind) -> ZoneKind {
+    if kind == ZoneKind::Emz { ZoneKind::Monster } else { kind }
+}

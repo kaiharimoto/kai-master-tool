@@ -363,8 +363,8 @@ pub const MUTANTS: &[Mutant] = &[
     wrong(
         "duel-drop",
         DROP,
-        "matches!(self.kind, CardKind::Spell | CardKind::Trap) || self.from_pile(PileKind::Hand)",
-        "self.from_pile(PileKind::Hand)",
+        "matches!(self.kind, CardKind::Spell | CardKind::Trap) || self.in_pile(PileKind::Hand)",
+        "self.in_pile(PileKind::Hand)",
         "a Spell Special Summoned from the GY",
     ),
     wrong(

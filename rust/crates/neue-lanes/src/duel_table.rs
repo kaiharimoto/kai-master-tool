@@ -341,12 +341,16 @@ fn every_slot(s: &DuelState) -> Result<Vec<Option<FocusSlot>>, Thrown> {
     let below = |n: usize| 0..i32::try_from(n).expect("a count");
     for seat in [0, 1] {
         for kind in [ZoneKind::Monster, ZoneKind::Spell] {
-            (0..5).for_each(|i| put(duel_focus::zone(seat, kind, i)));
+            for i in 0..5 {
+                put(duel_focus::zone(seat, kind, i));
+            }
         }
         put(duel_focus::zone(seat, ZoneKind::Field, 0));
         for kind in PileKind::ENTRIES.iter().copied().filter(|k| *k != PileKind::Hand) {
             put(FocusSlot::Pile(seat, kind));
-            [-2, 0, 1, 3, 4, 7, 40].iter().for_each(|i| put(FocusSlot::PileCard(seat, kind, *i)));
+            for i in [-2, 0, 1, 3, 4, 7, 40] {
+                put(FocusSlot::PileCard(seat, kind, i));
+            }
         }
         let hand = below(s.seat(seat)?.hand.len());
         [-1].into_iter().chain(hand).chain([9]).for_each(|i| put(FocusSlot::HandCard(seat, i)));

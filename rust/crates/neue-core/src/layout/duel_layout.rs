@@ -80,6 +80,7 @@ pub struct PhaseBox {
 
 /// `DuelLayout`: a table solved for a window of `width` by `height`.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // Kotlin's own fields.
 pub struct DuelLayout {
     /// `width`.
     pub width: f32,
@@ -257,7 +258,7 @@ fn largest(cap: f32, fits: impl Fn(f32) -> bool) -> f32 {
         return lo;
     }
     for _ in 0..40 {
-        let mid = (lo + hi) / 2.0;
+        let mid = f32::midpoint(lo, hi);
         if fits(mid) {
             lo = mid;
         } else {
@@ -397,7 +398,7 @@ fn field_zone(seat: i32) -> DuelSpot {
 
 /// `DuelLayouter.solve(…)`.
 #[must_use]
-#[allow(clippy::similar_names)]
+#[allow(clippy::similar_names, clippy::many_single_char_names, clippy::too_many_lines)] // One table laid from top to foot.
 pub fn solve(asked: &Asked) -> DuelLayout {
     let Asked { width, height, two_sided, bottom, .. } = *asked;
     let margin = asked.margin();

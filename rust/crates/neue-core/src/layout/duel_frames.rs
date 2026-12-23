@@ -407,6 +407,7 @@ pub fn fan(n: usize, band: Slot, w: f32) -> Vec<Slot> {
 /// `held(n, band, w, at, fromTop)`: a hand as it is held, each card a little over the one before. The card `at` rises
 /// whole in front of the rest, and its neighbours part round it. `from_top` is the far hand, dropping from the top edge.
 #[must_use]
+#[allow(clippy::many_single_char_names)] // A box is its x, y and w.
 pub fn held(n: usize, band: Slot, w: f32, at: Option<usize>, from_top: bool) -> Vec<(Slot, f32)> {
     let n = i32::try_from(n).unwrap_or(i32::MAX);
     let h = w * CARD_RATIO;

@@ -5,6 +5,7 @@
 mod board;
 mod builder;
 mod decks;
+pub mod duel;
 mod format;
 mod prep;
 mod settings;

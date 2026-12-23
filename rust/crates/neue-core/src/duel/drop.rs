@@ -143,7 +143,7 @@ pub fn intent(
 }
 
 impl Carried<'_> {
-    fn from_pile(&self, kind: PileKind) -> bool {
+    fn in_pile(&self, kind: PileKind) -> bool {
         self.from.is_pile(kind)
     }
 
@@ -185,7 +185,7 @@ impl Carried<'_> {
 
     fn on_chain(&self) -> Result<Intent, Thrown> {
         // From the hand, activated as the verb would: a hand trap goes to the GY and onto the chain.
-        if self.from_pile(PileKind::Hand) {
+        if self.in_pile(PileKind::Hand) {
             let r = verbs::actions(
                 self.s,
                 self.seat,
@@ -260,7 +260,7 @@ impl Carried<'_> {
         } else if alt {
             Some("set")
         } else if monsters {
-            let summoned = matches!(self.kind, CardKind::Spell | CardKind::Trap) || self.from_pile(PileKind::Hand);
+            let summoned = matches!(self.kind, CardKind::Spell | CardKind::Trap) || self.in_pile(PileKind::Hand);
             (!summoned).then_some("special")
         } else if z.kind == ZoneKind::Spell && self.pendulum() && (z.index == 0 || z.index == 4) {
             Some("pendulum")
@@ -290,7 +290,7 @@ impl Carried<'_> {
     }
 
     fn on_pile(&self, target: PileKind, part: Option<DeckPart>) -> Intent {
-        if self.from_pile(target) && target != PileKind::Deck {
+        if self.in_pile(target) && target != PileKind::Deck {
             return Intent::default();
         }
         // A Main Deck card is no Extra Deck's but as a face-up Pendulum Monster: no target, no highlight.
@@ -308,7 +308,7 @@ impl Carried<'_> {
         if target == PileKind::Deck && part == DeckPart::Shuffle {
             // One gesture, so the card's place is never seen.
             let shuffle = DuelAction::Shuffle(action::Shuffle { seat: owner, pile: PileKind::Deck, salt: 0 });
-            if self.from_pile(PileKind::Deck) {
+            if self.in_pile(PileKind::Deck) {
                 return Intent::of(vec![shuffle], "Shuffle the Deck");
             }
             let onto = self.moved(Place::pile(owner, PileKind::Deck, Some(Place::TOP)), None, Some("shuffle"), false);
@@ -328,7 +328,7 @@ impl Carried<'_> {
             PileKind::Gy if matches!(self.from, Place::Under(_)) => "detach",
             PileKind::Gy => "send",
             PileKind::Banished => "banish",
-            PileKind::Hand if self.from_pile(PileKind::Deck) => "search",
+            PileKind::Hand if self.in_pile(PileKind::Deck) => "search",
             _ => "return",
         };
         let mut actions = vec![self.moved(Place::pile(owner, target, at), pos, Some(how), false)];
@@ -365,7 +365,7 @@ impl Carried<'_> {
             let along = self.moved(Place::pile(owner, PileKind::Hand, Some(index)), None, None, false);
             return Intent::of(vec![along], "Move in the hand");
         }
-        let how = if self.from_pile(PileKind::Deck) { "search" } else { "return" };
+        let how = if self.in_pile(PileKind::Deck) { "search" } else { "return" };
         let at = (to == owner).then_some(index);
         let mut actions = vec![self.moved(Place::pile(owner, PileKind::Hand, at), None, Some(how), false)];
         actions.extend(self.searched(how));
