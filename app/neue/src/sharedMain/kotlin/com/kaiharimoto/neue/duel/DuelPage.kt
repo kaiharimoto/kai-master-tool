@@ -142,7 +142,7 @@ internal fun DuelPage(h: NeueHolders) {
     }
     // A duel that ends against a known deck is a practice game on Prep (1.0.80).
     // Every finished duel is a result too (Phase C): written as it ends, taken away if Undo takes the end back.
-    LaunchedEffect(live?.state?.conceded, live?.state?.seats?.map { it.lp }) {
+    LaunchedEffect(live?.header?.id, live?.state?.conceded, live?.state?.seats?.map { it.lp }, h.prep.loaded) {
         logFinishedDuel(h)
         duels.noteResult()
     }
