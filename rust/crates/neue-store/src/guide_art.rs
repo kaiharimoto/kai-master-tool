@@ -154,11 +154,21 @@ fn wrap(name: &str, bytes: &[u8]) -> Said<Vec<u8>> {
 
 /// The names in a pack and the bytes of those `wanted` by the end of their path. What is thrown away is counted too, and
 /// the folder a computer compressed is taken off the front.
+/// How many entries the end of a ZIP says it has.
+fn entries(bytes: &[u8]) -> Option<usize> {
+    let end = bytes.windows(4).rposition(|four| four == b"PK\x05\x06")?;
+    let count = bytes.get(end + 10..end + 12)?;
+    Some(usize::from(u16::from_le_bytes([count[0], count[1]])))
+}
+
 fn unpack(bytes: &[u8], wanted: &dyn Fn(&str) -> bool) -> Said<Files> {
     const COMPLETE: &str = "Choose a complete art pack with at least one file.";
     let broken = |_: zip::result::ZipError| COMPLETE.to_string();
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(broken)?;
     holds((1..=ENTRY_LIMIT).contains(&archive.len()), "An art pack holds up to 128 entries.")?;
+    // Two entries of one name are read as one: the pack's own count tells.
+    let once = entries(bytes) == Some(archive.len());
+    holds(once, "Too many files or repeated names in the art pack.")?;
     let (mut names, mut files, mut room) = (BTreeSet::new(), Files::new(), DECODED_LIMIT);
     let mut order = Vec::new();
     for i in 0..archive.len() {

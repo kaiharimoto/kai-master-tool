@@ -1,6 +1,8 @@
 //! The reader's editors (`GuideTextEditor.kt`, `KeyTaglineEditor.kt`, `GuideHomeEditor.kt`): each keeps its own draft while
 //! it is open. A guide saved elsewhere meanwhile changes what the draft is compared with, never the draft.
 
+use std::cell::RefCell;
+
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::report::book::guide_facts::GuideFacts;
 use neue_core::ai::report::book::guide_home::{self, GuideHome};
@@ -15,8 +17,8 @@ use neue_store::guide_art;
 use skia_safe::textlayout::TextAlign;
 
 use super::editing::{self, Draft, Edit};
+use super::exports::{self, Doing, Exports};
 use super::shelf::{self, Books};
-use super::tools;
 use crate::desk::Input;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
@@ -513,6 +515,9 @@ pub struct HomeEditor {
     feedback: Option<String>,
     pack: Option<String>,
     writing: Option<Writing>,
+    /// The pack last looked into, whether it is on this device, and whether it has a tuner.
+    known: RefCell<Option<(String, bool, bool)>>,
+    version: u64,
 }
 
 impl HomeEditor {
@@ -529,6 +534,8 @@ impl HomeEditor {
             feedback: None,
             pack: None,
             writing: None,
+            known: RefCell::new(None),
+            version: 0,
         }
     }
 
@@ -540,15 +547,40 @@ impl HomeEditor {
         self.draft().map_or_else(Some, |home| home.problem())
     }
 
-    /// Whether the home is drawn with artwork of its own, and whether that is on this device.
-    fn art(&self, app: &App) -> (bool, bool) {
+    /// Whether the home is drawn with artwork of its own, whether that is on this device, and whether it has a tuner. The
+    /// pack is read once for each: checking one reads all of it.
+    fn art(&self, app: &App) -> (bool, bool, bool) {
         let custom = self.design.enabled && self.design.artwork == "custom";
-        let here = app.folder.as_ref().is_some_and(|root| guide_art::installed(root, &self.design.asset_id));
-        (custom, here)
+        let id = &self.design.asset_id;
+        if !custom || kotlin::is_blank(id) {
+            return (custom, false, false);
+        }
+        let mut known = self.known.borrow_mut();
+        if known.as_ref().is_none_or(|(of, ..)| of != id) {
+            let here = app.folder.as_ref().is_some_and(|root| guide_art::installed(root, id));
+            let tuner = here && app.folder.as_ref().is_some_and(|root| guide_art::has_tuner(root, id));
+            *known = Some((id.clone(), here, tuner));
+        }
+        let (here, tuner) = known.as_ref().map_or((false, false), |(_, here, tuner)| (*here, *tuner));
+        (custom, here, tuner)
+    }
+
+    /// What it is waiting for, in which its own controls wait too.
+    fn busy(app: &App) -> Option<&'static str> {
+        exports::opening(app).map(|what| match what {
+            Doing::Preview(true) => "Opening tuner\u{2026}",
+            _ => "Opening guide\u{2026}",
+        })
+    }
+
+    fn preview(&mut self, app: &mut App, tuner: bool) {
+        if let Ok(home) = self.draft() {
+            self.feedback = exports::open(app, &self.deck, Some(home), tuner).err();
+        }
     }
 
     fn preview_problem(&self, app: &App) -> Option<String> {
-        let (custom, here) = self.art(app);
+        let (custom, here, _) = self.art(app);
         if custom && !kotlin::is_blank(&self.design.asset_id) && !here {
             return Some("Import the missing artwork or detach it to use code alone.".into());
         }
@@ -635,10 +667,20 @@ impl HomeEditor {
 
     fn settings(&self, kit: &Kit, app: &App) -> Node {
         let mut column = vec![kit.label("Artwork settings", false)];
-        if !kotlin::is_blank(&self.picks) {
-            column.push(along(vec![first(kit, plain(kit, "Use defaults", "home:defaults"))]));
+        let (.., tuner) = self.art(app);
+        let mut row = Vec::new();
+        if tuner {
+            let problem = self.preview_problem(app);
+            let off = problem.is_some() || Self::busy(app).is_some();
+            let style = ActionStyle { disabled: off, ..ActionStyle::default() };
+            row.push(first(kit, act(kit, "Open tuner", "home:tuner", style, problem.as_deref())));
         }
-        let tuner = app.folder.as_ref().is_some_and(|root| guide_art::has_tuner(root, &self.design.asset_id));
+        if !kotlin::is_blank(&self.picks) {
+            row.push(plain(kit, "Use defaults", "home:defaults"));
+        }
+        if !row.is_empty() {
+            column.push(along(row));
+        }
         let hint = if tuner { "Paste tuner picks or JSON" } else { "Optional JSON object" };
         column.push(self.typed_in(kit, app, CODE[1], &self.picks, hint));
         Node::column(0, Bias::START, column)
@@ -653,6 +695,7 @@ impl HomeEditor {
         self.pack = Some(match guide_art::install(root, bytes, name) {
             Ok(id) => {
                 self.design.asset_id = id;
+                self.known = RefCell::new(None);
                 self.feedback = None;
                 format!("Using {name} in this draft.")
             }
@@ -686,6 +729,9 @@ impl Dialog for HomeEditor {
     }
 
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
+        if let Some(busy) = Self::busy(app) {
+            return Some(kit.words(busy, false, false));
+        }
         let design = &self.design;
         let quiet = |words: &str| kit.words(words, false, true);
         let on = |on: bool| ActionStyle { toggled: Some(on), ..ActionStyle::default() };
@@ -703,7 +749,7 @@ impl Dialog for HomeEditor {
         }
         let mut column = vec![Node::column(0, Bias::START, home)];
         if design.enabled {
-            let (custom, here) = self.art(app);
+            let (custom, here, _) = self.art(app);
             let art = [("cover", "Deck art"), ("custom", "Custom art"), ("none", "None")];
             column.push(Self::choices(kit, "Artwork", &design.artwork, "artwork", &art));
             if custom {
@@ -760,14 +806,15 @@ impl Dialog for HomeEditor {
     }
 
     fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
-        let mut row = vec![plain(kit, "Cancel", CANCEL)];
+        let busy = Self::busy(app).is_some();
+        let mut row = vec![act(kit, "Cancel", CANCEL, ActionStyle { disabled: busy, ..ActionStyle::default() }, None)];
         if self.design.enabled {
             let problem = self.preview_problem(app);
-            let preview = ActionStyle { disabled: problem.is_some(), ..ActionStyle::default() };
+            let preview = ActionStyle { disabled: busy || problem.is_some(), ..ActionStyle::default() };
             row.push(act(kit, "Preview", "home:preview", preview, problem.as_deref()));
         }
         let problem = self.problem();
-        let save = ActionStyle { primary: true, disabled: problem.is_some(), ..ActionStyle::default() };
+        let save = ActionStyle { primary: true, disabled: busy || problem.is_some(), ..ActionStyle::default() };
         row.push(act(kit, "Save", SAVE, save, problem.as_deref()));
         row
     }
@@ -816,19 +863,14 @@ impl Dialog for HomeEditor {
             }
             "home:importing" => self.importing = !self.importing,
             "home:apply" => self.apply(),
-            "home:preview" => {
-                if let Ok(home) = self.draft()
-                    && let Err(why) = tools::open_guide(app, &self.deck, Some(home))
-                {
-                    self.feedback = Some(why);
-                }
-            }
+            "home:preview" => self.preview(app, false),
+            "home:tuner" => self.preview(app, true),
             SAVE => {
                 let saved = self.draft().and_then(|home| editing::save_home(app, &self.deck, &self.original, &home));
                 match saved {
                     Ok(()) => {
                         shelf::changed(app);
-                        app.with(|books: &mut Books, _| books.jump = Some("cover/head".into()));
+                        app.with(|books: &mut Books, _| books.asked = Some(super::page::DESIGNED.into()));
                         return After::Closes;
                     }
                     Err(why) => self.feedback = Some(why),
@@ -855,8 +897,21 @@ impl Dialog for HomeEditor {
         self.writing.as_ref().map(|w| w.field.text())
     }
 
+    fn back(&mut self, app: &mut App) -> bool {
+        // It stands until what it asked for is opened.
+        Self::busy(app).is_some()
+    }
+
     fn settle(&mut self, app: &mut App, _: &crate::shell::Drawn<'_>) -> bool {
-        let Some((name, bytes)) = app.with(|books: &mut Books, _| books.picked.take()) else { return false };
+        let version = app.held::<Books>().map_or(0, |b| b.version);
+        if std::mem::replace(&mut self.version, version) != version {
+            self.known = RefCell::new(None);
+        }
+        let refused = app.held::<Exports>().is_some_and(|exports| exports.refused.is_some());
+        if refused {
+            self.feedback = app.with(|exports: &mut Exports, _| exports.refused.take());
+        }
+        let Some((name, bytes)) = app.with(|books: &mut Books, _| books.picked.take()) else { return refused };
         self.import(app, &name, &bytes);
         true
     }

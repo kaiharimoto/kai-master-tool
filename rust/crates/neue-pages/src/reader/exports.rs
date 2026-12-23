@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ops::Deref;
 use std::rc::Rc;
 
 use neue_core::ai::report::book::book_flow::Decks as Zones;
@@ -19,17 +20,20 @@ use neue_core::ai::report::book::pdf_ink::Pictures;
 use neue_core::ai::report::book::{book_notes::BookNotes, book_slides};
 use neue_core::ai::swarm::swarm_book;
 use neue_core::kotlin;
-use neue_core::model::card::Card;
+use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::pdf::pdf_document::PdfImage;
+use neue_core::search::card_index::CardIndex;
 use neue_core::ydk::deck_exports::base64;
 use neue_core::ydk::deck_qr::Miniz;
 use neue_kit::fonts::{FILES, FOR_BOOKS};
+use neue_profile::DataRoot;
 use neue_store::guide_art::{self, Files};
 use skia_safe::{
     AlphaType, ColorType, CubicResampler, EncodedImageFormat, Image, ImageInfo, Paint, Rect, SamplingOptions, surfaces,
 };
 
+use super::contents::Decks;
 use super::fitted::FittedDeck;
 use super::home_page::{self, Home};
 use super::list::{letter, stats};
@@ -37,9 +41,10 @@ use super::page::Reader;
 use super::{books_type, shelf};
 use crate::card_back;
 use crate::library;
-use crate::markers;
+use crate::markers::{self, Palette};
 use crate::menus::Ask;
-use crate::shell::App;
+use crate::shell::{App, Held};
+use crate::work::{Came, Work};
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -87,15 +92,39 @@ fn jpeg(image: &Image, width: i32, quality: u32) -> Option<(i32, i32, Vec<u8>)> 
 /// A card's picture as a print holds it, by the card and the width asked for.
 type Prints = HashMap<(String, i32), Option<Rc<PdfImage>>>;
 
-/// A guide, its deck and its cards' pictures, ready to be written out.
-struct Making<'a> {
-    app: &'a App,
-    reader: Reader,
+/// A guide, its deck and its cards' pictures as they are now, ready to be taken away from the window.
+struct Goods {
     book: GuideBook,
     notes: BookNotes,
+    /// Whether its deck is the one on the builder.
     live: bool,
+    /// The day the guide was last changed.
+    updated: String,
+    decks: Decks,
+    covers: HashMap<String, String>,
+    cards: CardIndex,
+    /// The most copies of each card the rules in force allow.
+    limits: HashMap<CardId, usize>,
+    /// The picture each card is drawn with.
+    faces: HashMap<CardId, Image>,
+    fitted: Option<FittedDeck>,
+    palette: &'static Palette,
+    folder: Option<DataRoot>,
+}
+
+/// The same while they are written out, each picture made once.
+struct Making {
+    goods: Goods,
     pictures: RefCell<Prints>,
     addresses: RefCell<HashMap<(String, i32), Option<String>>>,
+}
+
+impl Deref for Making {
+    type Target = Goods;
+
+    fn deref(&self) -> &Goods {
+        &self.goods
+    }
 }
 
 /// The deck by name, its zones as a page or a print is told of them.
@@ -111,35 +140,50 @@ impl Lists {
     }
 }
 
-impl<'a> Making<'a> {
-    fn new(app: &'a App, deck: &str) -> Option<Self> {
+impl Goods {
+    /// The guide of `deck` with all it is made from, taken from the app: what is made of it asks the app nothing more.
+    fn new(app: &App, deck: &str) -> Option<Self> {
         let reader = Reader::new(app, deck.to_string());
         let book = reader.book.as_deref().cloned()?;
-        let (notes, live) = (shelf::marks(app, deck), reader.on_builder(app));
-        let (pictures, addresses) = Default::default();
-        Some(Making { app, reader, book, notes, live, pictures, addresses })
+        let (state, rules) = (&app.builder, app.builder.rules());
+        let source = reader.source.as_ref();
+        let all = || state.cards.cards().iter();
+        let face = |card: &Card| Some((card.id, app.faces.best(app.faces.worn(card.id.0))?));
+        Some(Goods {
+            notes: shelf::marks(app, deck),
+            live: reader.on_builder(app),
+            updated: date(app, if book.updated_at > 0 { book.updated_at } else { shelf::now() }),
+            decks: reader.decks(),
+            covers: source.map(|source| source.covers.clone()).unwrap_or_default(),
+            cards: state.cards.clone(),
+            limits: all().map(|card| (card.id, rules.copy_limit(card))).collect(),
+            faces: all().filter_map(face).collect(),
+            fitted: reader.fitted.clone(),
+            palette: markers::palette(&state.prefs.group_palette),
+            folder: app.folder.clone(),
+            book,
+        })
+    }
+}
+
+impl Making {
+    fn of(goods: Goods) -> Self {
+        Making { goods, pictures: RefCell::default(), addresses: RefCell::default() }
     }
 
     fn card(&self, name: &str) -> Option<Card> {
-        self.app.builder.cards.by_name(name).cloned()
-    }
-
-    /// The day the guide was last changed.
-    fn updated(&self) -> String {
-        date(self.app, if self.book.updated_at > 0 { self.book.updated_at } else { shelf::now() })
+        self.cards.by_name(name).cloned()
     }
 
     /// The deck's names; its Extra and Side Decks only where they are known, as Kotlin's print has them.
     fn lists(&self, all: bool) -> Lists {
-        let decks = self.reader.decks();
-        let known = all || self.live;
+        let (decks, known) = (&self.decks, all || self.live);
         let of = |names: &Option<Vec<String>>| names.clone().filter(|_| known);
         Lists { main: decks.main.clone(), extra: of(&decks.extra), side: of(&decks.side) }
     }
 
     fn face(&self, name: &str) -> Option<Image> {
-        let faces = &self.app.faces;
-        faces.best(faces.worn(self.card(name)?.id.0))
+        self.faces.get(&self.cards.by_name(name)?.id).cloned()
     }
 
     fn print(&self, name: &str, width: i32) -> Option<Rc<PdfImage>> {
@@ -165,11 +209,10 @@ impl<'a> Making<'a> {
 
     /// Who the names in the words are, handed to `with`.
     fn marked<R>(&self, with: impl FnOnce(BookMarks<'_>) -> R) -> R {
-        let rules = self.app.builder.rules();
         let name = |n: &str| self.card(n).map(|c| c.name);
-        let deck = |n: &str| self.reader.cover_of(kotlin::trim(n));
+        let deck = |n: &str| self.covers.get(&kotlin::lowercase(kotlin::trim(n))).cloned();
         let frame = |n: &str| self.card(n).map(|c| c.frame_type);
-        let stats = |n: &str| self.card(n).map(|c| stats(&c, rules.copy_limit(&c)));
+        let stats = |n: &str| self.card(n).map(|c| stats(&c, self.limits.get(&c.id).copied().unwrap_or(3)));
         with(BookMarks {
             card: Some(&name),
             deck: Some(&deck),
@@ -184,7 +227,7 @@ impl<'a> Making<'a> {
     fn paper(&self, slides: bool) -> Option<Vec<u8>> {
         let back = card_back::picture().and_then(|image| jpeg(&image, image.width(), 85));
         let back = back.map(|(w, h, bytes)| Rc::new(PdfImage::jpeg(w, h, bytes)));
-        let (lists, updated, family) = (self.lists(false), self.updated(), books_type());
+        let (lists, family) = (self.lists(false), books_type());
         let art = |name: &str| self.print(name, 240);
         let hero = |name: &str| self.print(name, 600).or_else(|| self.print(name, 240));
         let kind = |name: &str| self.card(name).as_ref().and_then(letter);
@@ -192,7 +235,7 @@ impl<'a> Making<'a> {
             let print = Print {
                 pictures: Pictures { art: &art, hero: &hero, back },
                 zlib: Some(Rc::new(Miniz)),
-                updated: &updated,
+                updated: &self.updated,
                 decks: lists.zones(),
                 kind: Some(Rc::new(kind)),
                 notes: &self.notes,
@@ -213,8 +256,8 @@ impl<'a> Making<'a> {
         if !self.book.home.enabled || !blocks.into_iter().any(overview) {
             return None;
         }
-        let FittedDeck { deck, groups, shown } = self.reader.fitted.as_ref()?;
-        let cards = &self.app.builder.cards;
+        let FittedDeck { deck, groups, shown } = self.fitted.as_ref()?;
+        let (cards, palette) = (&self.cards, self.palette);
         let Deck { main, extra, side } = deck;
         let mut ids: Vec<(String, i32)> = Vec::new();
         for id in main.iter().chain(extra).chain(side) {
@@ -225,7 +268,6 @@ impl<'a> Making<'a> {
                 None => ids.push((card.name.clone(), id.0)),
             }
         }
-        let palette = markers::palette(&self.app.builder.prefs.group_palette);
         let colour = |index: i32| {
             let at = usize::try_from(index.rem_euclid(palette.colors.len() as i32)).unwrap_or(0);
             palette.colors[at].cast_signed()
@@ -274,7 +316,7 @@ impl<'a> Making<'a> {
                 return home_page::render(book, &Home { reading, pack: &pack, cover, preview });
             }
             let links = GuideCardLinks::new(&shared, &named, &|name| self.card(name)).map_err(failed)?;
-            let (faces, updated) = (super::type_of_books(), self.updated());
+            let faces = super::type_of_books();
             let fonts = [(Weight::Regular, FILES[0].1), (Weight::Medium, FILES[1].1)];
             let spare = [(Weight::Regular, FOR_BOOKS[0]), (Weight::Medium, FOR_BOOKS[1])];
             let page = Page {
@@ -283,7 +325,7 @@ impl<'a> Making<'a> {
                 art: &art,
                 hero: &large,
                 back: back.as_deref(),
-                updated: &updated,
+                updated: &self.updated,
                 decks: lists.zones(),
                 kind,
                 marks,
@@ -297,7 +339,7 @@ impl<'a> Making<'a> {
     }
 
     fn pack(&self, home: &GuideHome) -> Result<Files, String> {
-        match &self.app.folder {
+        match &self.folder {
             Some(root) if home.artwork == "custom" => guide_art::files(root, &home.asset_id),
             _ => Ok(Files::new()),
         }
@@ -321,39 +363,175 @@ pub enum Kind {
     Json,
 }
 
-/// The guide of `deck` made into `kind` and offered to be kept (`deliverBook` and its like).
-pub fn deliver(app: &mut App, deck: &str, kind: Kind) {
-    let made = Making::new(app, deck).and_then(|making| {
-        let title = safe(&making.book.title);
-        let (name, bytes) = match kind {
-            Kind::Pdf => (format!("{title} \u{b7} player's guide.pdf"), making.paper(false)),
-            Kind::Slides => (format!("{title} \u{b7} slides.pdf"), making.paper(true)),
-            Kind::Html => {
-                let page = making.page(&swarm_book::shared(&making.book), false);
-                (format!("{title} \u{b7} player's guide.html"), page.ok().map(String::into_bytes))
-            }
-            Kind::Json => {
-                let book = guide_book::write(&swarm_book::shared(&making.book));
-                (format!("{title} \u{b7} player's guide.json"), book.ok().map(String::into_bytes))
-            }
-        };
-        Some((name, bytes?))
-    });
-    match made {
-        Some((name, bytes)) => app.asked.push(Ask::KeepDocument { name, bytes }),
-        None if kind == Kind::Slides => app.note("The slides could not be made"),
-        None => app.note("The guide could not be made"),
+impl Kind {
+    /// Every one, with what it is called and what it is for.
+    pub const ALL: [(Kind, &'static str, &'static str); 4] = [
+        (Kind::Pdf, "PDF", "Printable guide"),
+        (Kind::Slides, "Slide PDF", "Fixed pages. For an editable presentation, choose Make a deck profile."),
+        (Kind::Html, "HTML", "Interactive guide for offline reading"),
+        (Kind::Json, "JSON", "Guide data"),
+    ];
+}
+
+/// What is being made of a guide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doing {
+    /// A file to keep.
+    File(Kind),
+    /// Its own page, asked for from the reader.
+    Guide,
+    /// The same asked for from the home's editor, or the artwork's tuner.
+    Preview(bool),
+}
+
+/// What came of it.
+enum Made {
+    File(String, Vec<u8>),
+    Page { html: String, finish: Option<String>, tuner: bool },
+    Failed(String),
+}
+
+/// What is made of guides away from the window: one file at a time, and one page.
+#[derive(Default)]
+pub struct Exports {
+    under_way: Vec<(Doing, Work<Made>)>,
+    /// Why the last preview could not be made, for the editor that asked.
+    pub refused: Option<String>,
+}
+
+impl Held for Exports {
+    fn make(_: &App) -> Self {
+        Self::default()
     }
 }
 
-/// `openGuideHome`: the guide's own page opened in the browser, with `home` in the place of the one saved.
+fn under_way(app: &App, is: impl Fn(&Doing) -> bool) -> Option<Doing> {
+    app.held::<Exports>()?.under_way.iter().map(|(what, _)| *what).find(is)
+}
+
+/// The file being made now.
+pub fn making(app: &App) -> Option<Kind> {
+    under_way(app, |what| matches!(what, Doing::File(_))).and_then(|what| match what {
+        Doing::File(kind) => Some(kind),
+        _ => None,
+    })
+}
+
+/// The page being made to be opened.
+pub fn opening(app: &App) -> Option<Doing> {
+    under_way(app, |what| !matches!(what, Doing::File(_)))
+}
+
+/// What is being made for the reader let go of, as it closes: a file half made is never offered.
+pub fn forget(app: &mut App) {
+    if app.held::<Exports>().is_some() {
+        app.with(|exports: &mut Exports, _| exports.under_way = Vec::new());
+    }
+}
+
+fn begin(app: &mut App, what: Doing, does: impl FnOnce() -> Made + Send + 'static) {
+    let begun = Work::begin("guide export", app.waker.clone(), move |_, tell| tell.say(does()));
+    match begun {
+        Ok(work) => app.with(|exports: &mut Exports, _| {
+            exports.under_way.push((what, work));
+            exports.refused = None;
+        }),
+        Err(why) => app.note(why),
+    }
+}
+
+/// What came of it, once it has. Whether anything is another thing to look at.
+pub(crate) fn hear(app: &mut App) -> bool {
+    if under_way(app, |_| true).is_none() {
+        return false;
+    }
+    let next = |exports: &mut Exports, _: &mut App| {
+        exports.under_way.iter().find_map(|(what, work)| Some((*what, work.next()?)))
+    };
+    let mut changed = false;
+    while let Some((what, came)) = app.with(next) {
+        changed = true;
+        match came {
+            Came::Found(Made::File(name, bytes)) => app.asked.push(Ask::KeepDocument { name, bytes }),
+            Came::Found(Made::Page { html, finish, tuner }) => app.asked.push(Ask::OpenGuide { html, finish, tuner }),
+            Came::Found(Made::Failed(why)) => failed(app, what, why),
+            Came::Died(_) => failed(app, what, unmade(what).to_string()),
+            Came::Over => app.with(|exports: &mut Exports, _| exports.under_way.retain(|(of, _)| *of != what)),
+        }
+    }
+    changed
+}
+
+fn failed(app: &mut App, what: Doing, why: String) {
+    if matches!(what, Doing::Preview(_)) {
+        app.with(|exports: &mut Exports, _| exports.refused = Some(why));
+    } else {
+        app.note(why);
+    }
+}
+
+/// What is said where `what` could not be made.
+fn unmade(what: Doing) -> &'static str {
+    match what {
+        Doing::File(Kind::Slides) => "The slides could not be made",
+        Doing::File(_) => "The guide could not be made",
+        _ => "The guide could not be opened.",
+    }
+}
+
+/// The guide of `deck` made into `kind` and offered to be kept (`deliverBook` and its like), unless something is being made.
+pub fn deliver(app: &mut App, deck: &str, kind: Kind) {
+    if making(app).is_some() {
+        return;
+    }
+    let what = Doing::File(kind);
+    let Some(goods) = Goods::new(app, deck) else {
+        app.note(unmade(what));
+        return;
+    };
+    begin(app, what, move || Making::of(goods).file(kind).unwrap_or_else(|| Made::Failed(unmade(what).into())));
+}
+
+impl Making {
+    fn file(&self, kind: Kind) -> Option<Made> {
+        let title = safe(&self.book.title);
+        let (name, bytes) = match kind {
+            Kind::Pdf => (format!("{title} \u{b7} player's guide.pdf"), self.paper(false)),
+            Kind::Slides => (format!("{title} \u{b7} slides.pdf"), self.paper(true)),
+            Kind::Html => {
+                let page = self.page(&swarm_book::shared(&self.book), false);
+                (format!("{title} \u{b7} player's guide.html"), page.ok().map(String::into_bytes))
+            }
+            Kind::Json => {
+                let book = guide_book::write(&swarm_book::shared(&self.book));
+                (format!("{title} \u{b7} player's guide.json"), book.ok().map(String::into_bytes))
+            }
+        };
+        Some(Made::File(name, bytes?))
+    }
+
+    /// The page of `book`, and its artwork's tuner beside it where its pack has one.
+    fn opened(&self, book: &GuideBook, tuner: bool) -> Result<Made, String> {
+        let html = self.page(book, true)?;
+        let pack = self.pack(&book.home)?;
+        let finish = pack.contains_key("tuner.html").then(|| home_page::tuner(&book.home, &pack)).transpose()?;
+        Ok(Made::Page { html, finish, tuner })
+    }
+}
+
+/// `openGuideHome`: the guide's own page opened in the browser, with `home` in the place of the one saved; or its artwork's
+/// tuner. Asked for again while something is made, it is not heard.
 ///
 /// # Errors
 ///
-/// It has no page of its own, or that cannot be made: in the words said to the person.
-pub fn open(app: &mut App, deck: &str, home: Option<GuideHome>) -> Result<(), String> {
-    let making = Making::new(app, deck).ok_or("The guide could not be opened.")?;
-    let mut book = making.book.clone();
+/// It has no page of its own: in the words said to the person.
+pub fn open(app: &mut App, deck: &str, home: Option<GuideHome>, tuner: bool) -> Result<(), String> {
+    if opening(app).is_some() {
+        return Ok(());
+    }
+    let what = if home.is_some() { Doing::Preview(tuner) } else { Doing::Guide };
+    let goods = Goods::new(app, deck).ok_or("The guide could not be opened.")?;
+    let mut book = goods.book.clone();
     book.home = home.unwrap_or(book.home);
     if !book.home.enabled {
         return Err("Enable Custom in Guide design first.".to_string());
@@ -361,7 +539,6 @@ pub fn open(app: &mut App, deck: &str, home: Option<GuideHome>) -> Result<(), St
     if let Some(problem) = book.home.problem() {
         return Err(problem);
     }
-    let html = making.page(&book, true)?;
-    app.asked.push(Ask::OpenGuide { html });
+    begin(app, what, move || Making::of(goods).opened(&book, tuner).unwrap_or_else(Made::Failed));
     Ok(())
 }

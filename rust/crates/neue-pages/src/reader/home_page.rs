@@ -123,7 +123,7 @@ pub fn render(source: &GuideBook, with: &Home<'_>) -> Result<String, String> {
     let (mut script, mut tuner) = (String::new(), String::new());
     let image = match (home.artwork.as_str(), &with.cover) {
         ("custom", _) => {
-            script = component(home, with.pack)?;
+            script = component(home, with.pack, false)?;
             if with.preview && with.pack.contains_key("tuner.html") {
                 tuner =
                     r#"<div class="dialog-foot"><a id="tune-art" href="tuner.html">Fine-tune artwork</a></div>"#.into();
@@ -198,6 +198,28 @@ pub fn render(source: &GuideBook, with: &Home<'_>) -> Result<String, String> {
     page.ok_or_else(|| "The guide could not be opened.".to_string())
 }
 
+/// The artwork's own tuner on a page of its own (`GuideComponent.fullPage`), in the same frame as the artwork.
+///
+/// # Errors
+///
+/// The design is not one, or its pack has no tuner: in the words said to the person.
+pub fn tuner(home: &GuideHome, pack: &Files) -> Result<String, String> {
+    if !home.enabled || home.problem().is_some() {
+        return Err("Check the guide design before rendering.".to_string());
+    }
+    if !pack.contains_key("tuner.html") {
+        return Err("No tuner in this design.".to_string());
+    }
+    Ok(FULL.replace("__SCRIPT__", &component(home, pack, true)?))
+}
+
+const FULL: &str = r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' about:; img-src data: blob:; connect-src data: blob:; media-src data: blob:; worker-src blob:; font-src data:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline' data: blob:; base-uri 'none'; form-action 'none'">
+<title>Guide artwork</title><style>*{margin:0;border:0}iframe{display:block;width:100%;height:100dvh}</style></head>
+<body><iframe class="guide-art" id="guide-component" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Artwork settings"></iframe><script>__SCRIPT__</script></body></html>"#;
+
 /// What a file of a pack is served as.
 fn kind(path: &str) -> String {
     let small = kotlin::lowercase(path);
@@ -237,14 +259,20 @@ fn markup(home: &GuideHome, files: &Files) -> Result<String, String> {
 
 /// The author's component as data for the page's own script: none of its words are ever part of a script here, and a
 /// closing tag among them stays inside the data.
-fn component(home: &GuideHome, files: &Files) -> Result<String, String> {
+fn component(home: &GuideHome, files: &Files, tuner: bool) -> Result<String, String> {
     let mut packed = Object::default();
     for (path, bytes) in files.iter().filter(|(path, _)| !["index.html", "tuner.html"].contains(&path.as_str())) {
         packed.put(path.clone(), Element::string(data(&kind(path), bytes)));
     }
     let mut payload = Object::default();
-    payload.put("html", Element::string(markup(home, files)?));
-    payload.put("tuner", Element::literal("false"));
+    payload.put(
+        "html",
+        Element::string(match files.get("tuner.html").filter(|_| tuner) {
+            Some(page) => String::from_utf8_lossy(page).into_owned(),
+            None => markup(home, files)?,
+        }),
+    );
+    payload.put("tuner", Element::literal(tuner.to_string()));
     payload.put("finish", Element::Object(home.finish.clone().unwrap_or_default()));
     payload.put("files", Element::Object(packed));
     let quoted = json::to_text(&Element::string(json::to_text(&Element::Object(payload)))).replace('<', "\\u003c");

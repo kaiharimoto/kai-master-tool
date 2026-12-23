@@ -19,7 +19,7 @@ use skia_safe::textlayout::TextAlign;
 use super::editing::{self, Place};
 use super::editors::{TextEditor, act, along, first, lines, one, plain, spaced};
 use super::list::first_at;
-use super::page::{NUMBERS, PASS, REMINDER, Reader};
+use super::page::{NUMBERS, PASS, REMINDER, Reader, reminder_path};
 use super::reviewing::{self, Change, Checked, Filter, label};
 use super::shelf::{self, Books};
 use super::{cut, tools};
@@ -69,6 +69,8 @@ pub struct Update {
     status: Status,
     print: Option<String>,
     dismissed: bool,
+    /// What a reminder put away is put away for.
+    key: String,
     numbers: bool,
     on_builder: bool,
     ai: String,
@@ -88,6 +90,7 @@ impl Update {
             status,
             print: reader.print.clone(),
             dismissed: reader.dismissed,
+            key: reader.reminder(),
             numbers: reader.flag_numbers,
             on_builder: reader.on_builder(app),
             ai: reader.assistant(app),
@@ -211,8 +214,13 @@ impl Dialog for Update {
                 }
             }
             REMINDER => {
-                app.with(|books: &mut Books, _| books.asked = Some(name.to_string()));
-                self.dismissed = !self.dismissed;
+                let said = if self.dismissed { "" } else { &self.key };
+                if shelf::write(app, &reminder_path(&self.deck), said).is_ok() {
+                    self.dismissed = !self.dismissed;
+                    app.with(|books: &mut Books, _| books.asked = Some(name.to_string()));
+                } else {
+                    app.note("Could not save the reminder setting.");
+                }
             }
             NUMBERS | PASS => {
                 app.with(|books: &mut Books, _| books.asked = Some(name.to_string()));

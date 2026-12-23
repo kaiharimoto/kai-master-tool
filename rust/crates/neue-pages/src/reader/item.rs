@@ -13,11 +13,14 @@ use neue_core::ai::report::book::guide_book::{Block, Hands, LineBlock, Odds, Ste
 use neue_core::ai::report::book::ink::Drawing;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-use super::drawing::{Look, Moving};
+use skia_safe::textlayout::TextAlign;
+
+use super::drawing::{Look, Moving, link_mark};
+use super::exports;
 use super::fitted;
 use super::home;
 use super::list::{Flows, List, beside};
@@ -424,7 +427,11 @@ impl Page<'_, '_> {
         };
         let mut row = Vec::new();
         if self.list.hierarchy {
-            row.push(act("Open guide", OPEN, primary));
+            let opening = exports::opening(self.app).is_some();
+            let style = ActionStyle { disabled: opening, ..primary };
+            let press = Press::new(OPEN).unless(opening, None);
+            let open = kit.action(if opening { "Opening\u{2026}" } else { "Open guide" }, style).pressing(press);
+            row.push(open.outside(vec![kit.flush_start()]));
         }
         row.extend([act("Guide design", DESIGN, opens), act("Edit key tagline", TAGLINE, opens)]);
         Node::flow(self.px(16.0), Along::At(Bias::START), 0, row)
@@ -444,6 +451,23 @@ impl Page<'_, '_> {
         let go = ActionStyle { goes: true, ..ActionStyle::default() };
         let links = text.links.iter().enumerate().filter(|(_, link)| link.safe()).map(|(i, link)| {
             let press = Press::new(format!("{BROWSE}{i}/{block}")).caption(&link.url);
+            if let Some(mark) = link.youtube_mark() {
+                // The mark shares the label's place to press, and says nothing of its own.
+                let label = self.kit.words_line(&link.label, false, TextAlign::Left);
+                let mut row = vec![link_mark(self.kit, mark), label.with(Modifier::Padding(self.px(6.0), 0, 0, 0))];
+                if !link.label.ends_with('\u{2192}') {
+                    let arrow = self.kit.words_line(" \u{2192}", false, TextAlign::Left);
+                    row.push(arrow.outside(vec![Modifier::Silent]));
+                }
+                let least = if self.kit.touch { 48.0 } else { tokens().grid.line as f32 };
+                let side = self.px(8.0);
+                return Node::row(0, Bias::CENTER, row).outside(vec![
+                    self.kit.flush_start(),
+                    Modifier::Press(press),
+                    Modifier::HeightIn(self.px(least), INFINITY),
+                    Modifier::Padding(side, 0, side, 0),
+                ]);
+            }
             let words = self.kit.action(&link.label, go);
             words.pressing(press).outside(vec![self.kit.flush_start()])
         });

@@ -175,7 +175,7 @@ impl Host {
                 Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
                     self.export(&name, &bytes);
                 }
-                Ask::OpenGuide { html } => self.export("guide.html", html.as_bytes()),
+                Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
                 Ask::ImportFile
                 | Ask::ChoosePicture
                 | Ask::ChooseBackup
@@ -210,7 +210,7 @@ impl Host {
             Ask::ChooseBackup => self.opening(system, Opens::Backup),
             Ask::ChooseArt => self.opening(system, Opens::Art),
             Ask::ChooseFindings => self.opening(system, Opens::Findings),
-            Ask::OpenGuide { html } => self.show_guide(system, &html),
+            Ask::OpenGuide { html, finish, tuner } => self.show_guide(system, &html, finish.as_deref(), tuner),
             Ask::DataFolder => {
                 let shown = self.app.folder.as_ref().map(|folder| system.reveal(folder));
                 if let Some(Err(why)) = shown {
@@ -261,16 +261,22 @@ impl Host {
         system.open(what);
     }
 
-    /// A guide's page written to the preview's own folder and opened in the browser. The one before it goes.
-    fn show_guide(&mut self, system: &mut dyn System, html: &str) {
+    /// A guide's page written to the preview's own folder with its artwork's tuner beside it, and one of them opened in the
+    /// browser. The last few have a folder each, so a later one never takes the tuner an open page links to.
+    fn show_guide(&mut self, system: &mut dyn System, html: &str, finish: Option<&str>, tuner: bool) {
         const FOLDER: &str = "guide-preview";
+        const KEPT: usize = 8;
         let Some(root) = self.app.folder.clone() else {
             self.app.note("This window keeps nothing, so there is no page to open");
             return;
         };
-        let page = format!("{FOLDER}/guide.html");
-        let written = root.create_dir(FOLDER).and_then(|()| root.write(&page, html.as_bytes()));
-        let shown = written.map_err(|why| why.to_string()).and_then(|()| system.show(&root, &page));
+        let folder = format!("{FOLDER}/{}", self.guides % KEPT);
+        self.guides += 1;
+        let (page, studio) = (format!("{folder}/guide.html"), format!("{folder}/tuner.html"));
+        let written = root.create_dir(&folder).and_then(|()| root.write(&page, html.as_bytes()));
+        let written = written.and_then(|()| finish.map_or(Ok(()), |finish| root.write(&studio, finish.as_bytes())));
+        let opened = if tuner && finish.is_some() { &studio } else { &page };
+        let shown = written.map_err(|why| why.to_string()).and_then(|()| system.show(&root, opened));
         if let Err(why) = shown {
             self.app.note(format!("The guide could not be opened: {why}"));
         }

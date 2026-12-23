@@ -33,12 +33,12 @@ pub fn mark_reviewed(app: &App, deck: &str, chapter: &Chapter, print: &str) -> R
     let mut same = book.chapters.iter().enumerate().filter(|(_, c)| c.id == chapter.id);
     let found = same.next().filter(|_| same.next().is_none()).filter(|(_, c)| *c == chapter);
     let (index, _) = found.ok_or("This chapter changed. Check the latest text before marking it reviewed.")?;
-    let Ok(Element::Object(mut fields)) = json::parse_strict(&raw) else { return Err(unsaved.into()) };
+    let Ok(Element::Object(mut fields)) = json::parse(&raw) else { return Err(unsaved.into()) };
     let Some(Element::Array(mut chapters)) = fields.get("chapters").cloned() else { return Err(unsaved.into()) };
     let Some(Element::Object(one)) = chapters.get_mut(index) else { return Err(unsaved.into()) };
     one.put("deckPrint", Element::string(print));
     fields.put("chapters", Element::Array(chapters));
-    fields.put("updatedAt", Element::literal(shelf::now().max(book.updated_at + 1).to_string()));
+    fields.put("updatedAt", Element::literal(shelf::now().max(book.updated_at.wrapping_add(1)).to_string()));
     let text = json::write_pretty(&Element::Object(fields)).map_err(|_| unsaved)?;
     let wanted = Chapter { deck_print: print.into(), ..chapter.clone() };
     let kept = guide_book::read(Some(&text)).map(|b| b.with_ids()).and_then(|b| b.chapters.get(index).cloned());

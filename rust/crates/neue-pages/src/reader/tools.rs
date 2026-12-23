@@ -1,6 +1,5 @@
 //! `Guide tools`, the reader's More (`BookReader.kt`): what can be done with a guide besides reading it.
 
-use neue_core::ai::report::book::guide_home::GuideHome;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -22,13 +21,13 @@ pub fn publish(app: &mut App) {
     app.missing("Your site");
 }
 
-/// `openGuideHome`, from the reader or the home's editor.
+/// `openGuideHome`, from the reader.
 ///
 /// # Errors
 ///
 /// There is no page to open, in the words said to the person.
-pub fn open_guide(app: &mut App, deck: &str, home: Option<GuideHome>) -> Result<(), String> {
-    exports::open(app, deck, home)
+pub fn open_guide(app: &mut App, deck: &str) -> Result<(), String> {
+    exports::open(app, deck, None, false)
 }
 
 const CLOSE: &str = "tools:close";
@@ -100,17 +99,26 @@ impl Dialog for Tools {
         }
         let mut column = vec![group("Writing", writing)];
         if self.book {
-            let primary = ActionStyle { primary: true, ..plain };
+            let opening = exports::opening(app).is_some();
+            let primary = ActionStyle { primary: true, disabled: opening, ..plain };
+            let open = Press::new(OPEN).unless(opening, None);
+            let open = kit.action(if opening { "Opening\u{2026}" } else { "Open guide" }, primary).pressing(open);
             column.push(group(
                 "Cover",
-                vec![
-                    act("Open guide", OPEN, primary),
-                    act("Guide design", DESIGN, opens),
-                    act("Edit key tagline", TAGLINE, opens),
-                ],
+                vec![open, act("Guide design", DESIGN, opens), act("Edit key tagline", TAGLINE, opens)],
             ));
-            let mut export: Vec<Node> =
-                KINDS.iter().map(|(words, _)| act(words, &format!("{KEEP}{words}"), plain)).collect();
+            let making = exports::making(app);
+            let called = Kind::ALL.iter().find(|(kind, ..)| Some(*kind) == making).map(|(_, words, _)| *words);
+            let why = called.map(|words| format!("Preparing {words}"));
+            let file = |(kind, words, about): &(Kind, &str, &str)| {
+                let style = ActionStyle { disabled: making.is_some(), opens: Some(*kind) == making, ..plain };
+                let press = Press::new(format!("{KEEP}{words}")).caption(*about);
+                kit.action(words, style).pressing(press.unless(making.is_some(), why.as_deref()))
+            };
+            let mut export: Vec<Node> = Kind::ALL.iter().map(file).collect();
+            if self.pages {
+                export.push(act("Make a deck profile", PROFILE, opens));
+            }
             if self.compact {
                 export.push(act("Publish", PUBLISH, opens));
             }
@@ -125,10 +133,13 @@ impl Dialog for Tools {
     }
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
-        let kept = name.strip_prefix(KEEP).and_then(|words| KINDS.iter().find(|(of, _)| *of == words));
-        if let Some((_, kind)) = kept {
+        let kept = name.strip_prefix(KEEP).and_then(|words| Kind::ALL.iter().find(|(_, of, _)| *of == words));
+        if let Some((kind, ..)) = kept {
             exports::deliver(app, &self.deck, *kind);
             return After::Stays;
+        }
+        if name == PROFILE {
+            app.missing("Present");
         }
         if ASKS.contains(&name) || name == DESIGN || name == TAGLINE {
             app.with(|books: &mut Books, _| books.asked = Some(name.to_string()));
@@ -138,7 +149,6 @@ impl Dialog for Tools {
 }
 
 const KEEP: &str = "tools:keep:";
-const KINDS: [(&str, Kind); 4] =
-    [("PDF", Kind::Pdf), ("Slides", Kind::Slides), ("HTML", Kind::Html), ("JSON", Kind::Json)];
+const PROFILE: &str = "tools:profile";
 /// `GuideSync` while nothing is synced, which nothing is here yet.
 pub const SYNC: &str = "On this device. Connect both devices in Settings \u{203a} Sync.";

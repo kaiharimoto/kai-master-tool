@@ -108,6 +108,10 @@ pub enum Ask {
     OpenGuide {
         /// The page.
         html: String,
+        /// Its artwork's tuner, a page beside it.
+        finish: Option<String>,
+        /// Whether the tuner is the one opened.
+        tuner: bool,
     },
     /// The app's own folder shown in the system's file manager (`Platform.openFolder`): a desk's alone.
     DataFolder,

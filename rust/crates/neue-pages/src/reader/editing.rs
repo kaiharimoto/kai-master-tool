@@ -277,7 +277,7 @@ pub fn save_edits(app: &App, deck: &str, edits: &[(Edit, Draft)], chapter: Optio
             return Err("This chapter changed during the review. Run a new pass on the latest text.".to_string());
         }
     }
-    let original = json::parse_strict(&raw).map_err(|_| UNVERIFIED)?;
+    let original = json::parse(&raw).map_err(|_| UNVERIFIED)?;
     let mut updated = original.clone();
     let mut any = false;
     for (base, draft) in edits {
@@ -339,7 +339,7 @@ fn patched(source: &Element, book: &GuideBook, base: &Edit, draft: &Draft) -> Re
 
 /// `updatedAt`: now, and always later than it was.
 fn stamp(root: &mut Object, book: &GuideBook) {
-    root.put("updatedAt", Element::literal(shelf::now().max(book.updated_at + 1).to_string()));
+    root.put("updatedAt", Element::literal(shelf::now().max(book.updated_at.wrapping_add(1)).to_string()));
 }
 
 /// The changes put into `node`, the rest of `path` away.
@@ -395,7 +395,7 @@ fn latest(app: &App, deck: &str) -> Result<(GuideBook, Object), String> {
     let text = shelf::read(app, &path).ok_or("The guide could not be read. Reopen it to try again.")?;
     let unread = "The saved guide could not be read. Reopen it to try again.";
     let book = guide_book::read(Some(&text)).ok_or(unread)?;
-    match json::parse_strict(&text) {
+    match json::parse(&text) {
         Ok(Element::Object(fields)) => Ok((book, fields)),
         _ => Err(unread.to_string()),
     }
@@ -442,7 +442,7 @@ pub fn save_home(app: &App, deck: &str, original: &GuideHome, next: &GuideHome) 
     }
     let unverified = "The design could not be verified.";
     let written = guide_home::write(next).map_err(|_| unverified)?;
-    let Ok(Element::Object(written)) = json::parse_strict(&written) else { return Err(unverified.to_string()) };
+    let Ok(Element::Object(written)) = json::parse(&written) else { return Err(unverified.to_string()) };
     let mut home = fields.get("home").and_then(Element::as_object).cloned().unwrap_or_default();
     for (key, value) in written.entries() {
         home.put(key, value.clone());

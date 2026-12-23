@@ -128,7 +128,9 @@ pub fn save_marks(app: &App, deck: &str, base: &BookNotes, next: &BookNotes) -> 
     if changed.is_empty() {
         return Ok(());
     }
-    if !changed.iter().map(|b| (b, of(&latest, b))).all(|(b, now)| now == of(base, b) || now == of(next, b)) {
+    // The file's own first mark on a passage is the one it is known by (`latest.of`).
+    let first = |block: &str| latest.marks.iter().find(|m| m.mark.block == block).cloned();
+    if !changed.iter().map(|b| (b, first(b))).all(|(b, now)| now == of(base, b) || now == of(next, b)) {
         return Err("A mark on this passage changed. Check the latest note and try again.".to_string());
     }
     let apart = |notes: &BookNotes, mine: bool| {

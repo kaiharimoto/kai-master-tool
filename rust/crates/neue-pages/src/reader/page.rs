@@ -42,7 +42,7 @@ use super::shelf::{self, Books};
 use super::suggesting::Marks;
 use super::suggestions::{self, Suggestions};
 use super::trail::{Place, Trail, Visit};
-use super::{card, chrome, cut, editing, tools, type_of_books};
+use super::{card, chrome, cut, editing, exports, tools, type_of_books};
 use crate::builder::Arrangement;
 use crate::desk::Input;
 use crate::faces;
@@ -93,6 +93,8 @@ pub(super) const REVIEWS: &str = "reader:reviews";
 pub(super) const PASS: &str = "reader:pass";
 /// The mark that the guide is older than its deck put away on this device, or shown again.
 pub(super) const REMINDER: &str = "reader:reminder";
+/// The home's design was saved: the cover is gone to, unless the guide is being marked up.
+pub(super) const DESIGNED: &str = "reader:designed";
 /// Older chapters' numbers said to be older, or not.
 pub(super) const NUMBERS: &str = "reader:numbers";
 pub(super) const TEACHING: &str = "reader:teaching";
@@ -198,7 +200,7 @@ pub struct Reader {
     /// The person's marks on it.
     pub notes: BookNotes,
     /// What it is laid out from.
-    source: Option<Source>,
+    pub(super) source: Option<Source>,
     /// The deck as it is now.
     pub current: Option<Deck>,
     /// The deck's print, for whether the guide is of it as it is.
@@ -226,6 +228,8 @@ pub struct Reader {
     owed: Cell<Option<i32>>,
     /// The row at the top and how far it has gone under: what is kept when the layout changes.
     place: RefCell<(String, i32)>,
+    /// Where it was asked to open, until it is first laid out; one it does not have leaves the place kept.
+    landing: RefCell<Option<String>>,
     size: Cell<(i32, i32)>,
     /// The kit it was last drawn with.
     kit: RefCell<Option<Kit>>,
@@ -239,6 +243,8 @@ pub struct Reader {
     pub finding: bool,
     /// The row of the contents last brought into sight.
     followed: Option<String>,
+    /// What `dismissed` was last read for.
+    judged: Option<String>,
     /// Whether the person said not to be told that the guide is older than its deck.
     pub dismissed: bool,
     /// Where following references went.
@@ -318,6 +324,7 @@ impl Reader {
             sheet: RefCell::new(None),
             owed: Cell::new(None),
             place: RefCell::new(place),
+            landing: RefCell::new(None),
             size: Cell::new((0, 0)),
             kit: RefCell::new(None),
             contents: false,
@@ -325,6 +332,7 @@ impl Reader {
             query: Writing::new(FIND, "", false),
             finding: false,
             followed: None,
+            judged: None,
             dismissed: false,
             trail: Trail::default(),
             answered: HashMap::new(),
@@ -341,9 +349,7 @@ impl Reader {
             others: Vec::new(),
         };
         reader.read(app);
-        if let Some(landing) = books.and_then(|b| b.landing.get(&reader.deck)) {
-            *reader.place.borrow_mut() = (landing.clone(), i32::MIN);
-        }
+        *reader.landing.borrow_mut() = books.and_then(|b| b.landing.get(&reader.deck)).cloned();
         reader
     }
 
@@ -366,7 +372,21 @@ impl Reader {
         self.notes = shelf::marks(app, &self.deck);
         self.notes_hash = shelf::notes_hash(app, &self.deck);
         self.read_deck(app);
-        self.dismissed = shelf::read(app, &reminder_path(&self.deck)).as_deref() == Some(&*self.reminder());
+    }
+
+    /// How the guide stands to its deck and to what is taught of it. What was put away, and the numbers said to be older,
+    /// last until either changes.
+    fn judge(&mut self, app: &App) {
+        let also: Vec<String> = self.current.iter().map(ledger::fingerprint_v1).collect();
+        let of =
+            |book: &Rc<GuideBook>| book_freshness::of(book, self.print.as_deref(), self.notes_hash.as_deref(), &also);
+        self.fresh = self.book.as_ref().map(of);
+        let key = self.reminder();
+        if self.judged.as_ref() != Some(&key) {
+            self.dismissed = shelf::read(app, &reminder_path(&self.deck)).as_deref() == Some(&*key);
+            self.flag_numbers = false;
+            self.judged = Some(key);
+        }
     }
 
     /// `reminderKey(print, notesHash)`: what the guide was last seen to be older than.
@@ -386,11 +406,7 @@ impl Reader {
         };
         let find = |id: CardId| cards.by_id(id);
         self.print = self.current.as_ref().map(|deck| ledger::fingerprint(deck, Some(&find)));
-        let also: Vec<String> = self.current.iter().map(ledger::fingerprint_v1).collect();
-        self.fresh = self
-            .book
-            .as_ref()
-            .map(|book| book_freshness::of(book, self.print.as_deref(), self.notes_hash.as_deref(), &also));
+        self.judge(app);
         // An empty Main Deck is still a deck; only a missing one falls back to the guide's own roles.
         let names = |ids: &[CardId]| ids.iter().filter_map(|id| cards.by_id(*id)).map(|c| c.name.clone()).collect();
         let some = |ids: &[CardId]| Some(names(ids)).filter(|n: &Vec<String>| !n.is_empty());
@@ -672,9 +688,13 @@ impl Reader {
         }
         let list = Rc::new(list);
         *self.list.borrow_mut() = Some((key, Rc::clone(&list)));
+        let found = |row: &str| self.book.as_ref().and_then(|book| rows::row_of(&list.rows, book, row, None));
+        if let Some(landing) = self.landing.take().filter(|id| found(id).is_some()) {
+            *self.place.borrow_mut() = (landing, i32::MIN);
+        }
         let (row, into) = self.place.borrow().clone();
         if !row.is_empty() {
-            let at = self.book.as_ref().and_then(|book| rows::row_of(&list.rows, book, &row, None)).unwrap_or(0);
+            let at = found(&row).unwrap_or(0);
             let tops = self.tops(kit, app, &list, width);
             // One asked for stands under the running head; one kept, where it stood.
             let down = if into == i32::MIN { self.under(kit, &list, at) } else { into };
@@ -1339,6 +1359,7 @@ impl Dialog for Reader {
     fn put_away(&mut self, app: &mut App) {
         let (deck, place) = (self.deck.clone(), self.place.borrow().clone());
         app.with(|books: &mut Books, _| books.places.insert(deck, place));
+        exports::forget(app);
         app.scrolls.remove(LIST);
         app.scrolls.remove(SHEET);
         app.scrolls.remove(CONTENTS);
@@ -1472,6 +1493,12 @@ impl Dialog for Reader {
             let book = guide_book::read(shelf::read(app, &path).as_deref()).map(|book| book.with_ids());
             if book.as_ref() == self.book.as_deref() {
                 self.read_marks(app);
+                let hash = shelf::notes_hash(app, &self.deck);
+                if hash != self.notes_hash {
+                    self.notes_hash = hash;
+                    self.judge(app);
+                    self.forget_layout();
+                }
             } else {
                 self.read(app);
             }
@@ -1562,7 +1589,7 @@ impl Reader {
     fn asked(&mut self, app: &mut App, name: &str) {
         match name {
             item::OPEN => {
-                if let Err(why) = tools::open_guide(app, &self.deck, None) {
+                if let Err(why) = tools::open_guide(app, &self.deck) {
                     app.note(why);
                 }
             }
@@ -1622,11 +1649,14 @@ impl Reader {
                 }
             }
             REMINDER => {
-                let said = if self.dismissed { String::new() } else { self.reminder() };
-                match shelf::write(app, &reminder_path(&self.deck), &said) {
-                    Ok(()) => self.dismissed = !self.dismissed,
-                    Err(_) => app.note("Could not save the reminder setting."),
-                }
+                self.judged = None;
+                let flagged = self.flag_numbers;
+                self.judge(app);
+                self.flag_numbers = flagged;
+            }
+            DESIGNED if !self.suggesting => {
+                self.contents = false;
+                self.scroll_to(app, 0);
             }
             NUMBERS => {
                 self.flag_numbers = !self.flag_numbers;

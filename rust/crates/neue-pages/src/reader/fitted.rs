@@ -23,6 +23,7 @@ use crate::markers::{self, Outlines};
 const LIMIT: f32 = 460.0;
 
 /// A deck and its groups, as they are now.
+#[derive(Clone)]
 pub struct FittedDeck {
     /// The deck.
     pub deck: Deck,

@@ -144,6 +144,8 @@ pub struct Host {
     owed: (bool, bool),
     /// The format played and whether a search reads the cards' text, as the classic row keeps them.
     classic: (Format, bool),
+    /// How many guides' pages were opened in the browser.
+    guides: usize,
     /// When the host started: the hands' clock.
     started: Instant,
     /// Whether something drawn changed since the window last asked.
@@ -189,6 +191,7 @@ impl Host {
             keep_at: None,
             owed: (false, false),
             classic,
+            guides: 0,
             started: Instant::now(),
             redraw: true,
             say,

@@ -303,17 +303,26 @@ fn words_with_nothing_to_say_are_copied_in_silence() {
 }
 
 #[test]
-fn a_guide_s_page_is_written_to_the_preview_s_folder_and_opened_from_there() {
+fn a_guide_s_page_is_written_to_the_preview_s_folder_with_its_tuner_and_one_of_them_opened() {
     let (mut host, asked) = scene();
-    ask(&mut host, Ask::OpenGuide { html: "<p>One</p>".into() });
+    let page =
+        |html: &str, tuner: bool| Ask::OpenGuide { html: html.into(), finish: Some("<p>Tune</p>".into()), tuner };
+    ask(&mut host, page("<p>One</p>", false));
     assert!(asked.borrow().said.is_empty());
     assert!(says(&mut host, "This window keeps nothing, so there is no page to open"));
     let dir = tempfile::tempdir().expect("a folder");
-    host.app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
-    for words in ["<p>One</p>", "<p>Two</p>"] {
-        ask(&mut host, Ask::OpenGuide { html: words.into() });
-        let last = asked.borrow().said.last().cloned();
-        assert_eq!(last, Some(format!("show guide-preview/guide.html: {words}")));
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    host.app.folder = Some(root.clone());
+    ask(&mut host, page("<p>One</p>", false));
+    ask(&mut host, page("<p>Two</p>", true));
+    ask(&mut host, Ask::OpenGuide { html: "<p>Three</p>".into(), finish: None, tuner: true });
+    let shown = ["0/guide.html: <p>One</p>", "1/tuner.html: <p>Tune</p>", "2/guide.html: <p>Three</p>"];
+    assert_eq!(asked.borrow().said, shown.map(|page| format!("show guide-preview/{page}")));
+    // Both are there, and a later one took nothing from an earlier.
+    for (file, words) in
+        [("0/guide.html", "<p>One</p>"), ("0/tuner.html", "<p>Tune</p>"), ("1/guide.html", "<p>Two</p>")]
+    {
+        assert_eq!(root.read(&format!("guide-preview/{file}")).expect("the page"), words.as_bytes(), "{file}");
     }
 }
 
