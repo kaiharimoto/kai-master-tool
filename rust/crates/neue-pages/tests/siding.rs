@@ -63,20 +63,35 @@ fn card(window: &Window, section: &str, at: usize) -> CardId {
     cards[at]
 }
 
-#[test]
-fn an_upright_tablet_shows_the_whole_of_every_card_of_the_side_deck() {
-    let window = over(Form::Tablet, (1600, 2560), 2.0, 1);
-    let wide = |section: &str, i: usize| {
-        let at = window.hands.page.press_at(&format!("siding:card:{section}:{i}"))?;
-        Some(at[2] - at[0])
-    };
-    let side: Vec<f32> = (0..15).map_while(|i| wide("side", i)).collect();
-    let main = wide("main", 0).expect("a card");
-    assert!(!side.is_empty() && side.iter().all(|w| (w - main).abs() < 1.5), "{main}: {side:?}");
-    for name in ["groups", "arranged:0", "arranged:1", "arranged:2", "extra"] {
-        let at = window.hands.page.press_at(&format!("siding:{name}")).expect(name);
-        assert!(at[3] - at[1] > 40.0 && at[2] < 1_600.0, "{name} at {at:?}");
+/// What is wrong with the board on a tablet `wide` by `tall` dp: a Side Deck card cut, or a switch short, off the window or
+/// over the cards.
+fn board_faults(wide: i32, tall: i32) -> Vec<String> {
+    let window = over(Form::Tablet, (wide * 2, tall * 2), 2.0, 1);
+    let at = |name: &str| window.hands.page.press_at(name).unwrap_or_default().map(|v| v / 2.0);
+    let first = at("siding:card:main:0");
+    let mut out = Vec::new();
+    for i in 0..15 {
+        let card = at(&format!("siding:card:side:{i}"));
+        if (card[2] - card[0] - (first[2] - first[0])).abs() > 1.0 || card[2] > wide as f32 {
+            out.push(format!(
+                "{wide} x {tall}: card {i} of the Side Deck at {card:?}, one of the Main Deck at {first:?}"
+            ));
+        }
     }
+    for name in ["groups", "arranged:0", "arranged:1", "arranged:2", "extra"] {
+        let switch = at(&format!("siding:{name}"));
+        if switch[3] - switch[1] < 27.5 || switch[2] > wide as f32 || switch[3] > first[1] + 0.5 {
+            out.push(format!("{wide} x {tall}: {name} at {switch:?}, the first card at {first:?}"));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_tablet_s_board_shows_the_whole_side_deck_and_its_switches_clear_of_the_cards_at_every_width() {
+    let sizes = (760..=1_320).step_by(20).flat_map(|wide| [(wide, 800), (wide, 1_280)]);
+    let out: Vec<String> = sizes.flat_map(|(wide, tall)| board_faults(wide, tall)).collect();
+    assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
 }
 
 #[test]

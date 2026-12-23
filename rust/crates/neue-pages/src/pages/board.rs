@@ -39,8 +39,10 @@ const EXTRA: &str = "siding:extra";
 const GAP: f32 = 4.0;
 const SECTION_GAP: f32 = 16.0;
 const HEADER: f32 = 28.0;
-/// The board's width, in dp, under which its switches have a line of their own.
+/// The board's width, in dp, under which it is a phone's, its sections one under another.
 const NARROW: f32 = 600.0;
+/// The width, in dp, under which the switches of a board with its Side Deck beside it have a line of their own.
+const SWITCHES: f32 = 720.0;
 const PIECE_GAP: f32 = 20.0;
 const FRAME: f32 = 3.0;
 const MOST: f32 = 150.0;
@@ -425,8 +427,8 @@ fn count(n: usize) -> i32 {
 /// The board fitted whole to `room` pixels, the Side Deck beside the Main Deck.
 pub(super) fn fitted(on: &Siding<'_>, room: (i32, i32)) -> Node {
     let b = Drawing::of(on);
-    // An upright tablet's heading has no room for the switches, which wrapped out of its one line: they stand over the board.
-    if (room.0 as f32) < on.kit.density * NARROW {
+    // A tablet's heading has no room for the switches, which wrapped out of its one line: they stand over the board.
+    if (room.0 as f32) < on.kit.density * SWITCHES {
         let controls = b.controls();
         let taken = measure(&controls, Constraints::up_to(room.0, INFINITY)).bounds.height;
         let under = beside(on, &b, (room.0, (room.1 - taken).max(0)), None);
