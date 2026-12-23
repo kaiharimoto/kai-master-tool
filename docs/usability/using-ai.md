@@ -26,7 +26,7 @@ counted.
 | 5 | Open the key page | Good: numbered, and it opens the right page. |
 | 6 | Paste the key | Good. |
 | 7 | Try the key | A wrong key answers "HTTP 400". |
-| 8 | Next | Ten model names. [The one chosen is not among those in view](pictures/now-models.png). |
+| 8 | Next | Ten model names. The one chosen is not among those in view. |
 | 9 | Next | What it may do on its own. |
 | 10 | Start chatting | No chat: the welcome's step 6 of 11 comes back. |
 | 11 | Later | The chat, at last. |
@@ -77,14 +77,15 @@ Compact, Swarm.
 | ![Now: three grey ways](pictures/now-connect.png) | ![Proposed: four ways by who you are](pictures/new-connect.png) |
 
 1. **Which of these is you?** Four ways, each an action in ink with an arrow, and what it costs under it in quiet. Google first.
-2. **Connect.** What a key is, in one sentence. The page that makes it, three numbered lines, one field, one button. A key
+2. **[Connect](pictures/new-key.png).** What a key is, in one sentence. The page that makes it, three numbered lines, one field, one button. A key
    that is wrong is answered in words: "Those begin with AIza. Copy the whole of it again."
-3. **Ready.** The app has already asked the model something and heard back. What it costs, and what it may do, said here with
+3. **[Ready](pictures/new-ready.png).** The app has already asked the model something and heard back. What it costs, and what it may do, said here with
    the defaults chosen. The model, the name and the permissions are in Settings › Assistant, where they are today.
 4. **The chat opens.** Its suggestions stay as they are: pressing one fills the box and sends nothing.
-5. **Cost…** in the panel's head opens "What Ai has cost": this conversation in money, at whose prices and of which month,
+5. **[Cost…](pictures/new-cost.png)** in the panel's head opens "What Ai has cost": this conversation in money, at whose prices and of which month,
    and a link to the provider's own page. How much it reads is one press further, for those who want it.
 6. **Undo on the change's line** in the chat, as well as in the bar.
+7. **[The free limit](pictures/new-limit.png)** said in words, with what to do.
 
 **For the person who knows the app.** Setting up another connection loses two steps. The model is chosen on the last page or
 in Settings, no longer on the way. "47k" moves one press away: under Cost…, How much it reads…. Nothing that is stored changes.
@@ -118,8 +119,8 @@ kai or someone with a Google account.
 Found on the way, for the hunters' list. Seen in Kotlin 1.3.0; Rust ports the same tables.
 
 1. **The wizard picks a live voice model for Google.** `Providers.recommended` (`core/ai/providers/Providers.kt:259`) takes the
-   first name in descending order that holds `gemini-3`, and `NOT_CHAT` does not leave out names with `live`. Given the names on
-   Google's pricing page of 23 December 2026 it chooses `gemini-3.8-live-extended-thinking`. Steps: set up Google with a server
+   last name in alphabetical order among those it prefers, and `NOT_CHAT` does not leave out names with `live`. Given the names on
+   Google's pricing page of 23 December 2026 it chooses a live voice one. Steps: set up Google with a server
    that lists them; the model step has it filled in. Not known: whether Google's list call returns that name to a new key.
 2. **"Deleted deck · 55cf" for a deck that is open.** `label` in `neue/ai/MemoryDialog.kt` takes `.md` off a path to find the
    deck, and a guide's file ends in `.book.json`. Steps: have Ai write a guide, press Finish….

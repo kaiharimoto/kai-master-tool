@@ -52,3 +52,58 @@ stand under every paragraph, so marking is easier there than on the desktop. Bac
 Words nobody new understood: repository, owner/name, branch, token, pass, block, Review Center, release checks, Fine Tuning,
 Refactor, HTML, JSON, Heavy Swarm, the brain.
 
+## The redesign
+
+| Now | Proposed |
+| --- | --- |
+| ![Now: Ai alone may write](pictures/now-noguide.png) | ![Proposed: write it myself, or have Ai write it](pictures/new-noguide.png) |
+| ![Now: Publish cannot be finished](pictures/now-publish.png) | ![Proposed: share the guide](pictures/new-share.png) |
+
+1. **No guide yet** says what a guide is and offers two ways: **Write it myself** and **Have Ai write it**. The first opens one
+   dialog: a chapter's name, already filled in, and a first paragraph. The second starts the writing at once, at Standard;
+   Quick and Deep, and the ways to teach Ai, stay under Teach in Ai's panel.
+2. **[Editing](pictures/new-edit.png)** is a state with its own bar: Undo, Redo, Done editing. "+ Add a paragraph" stands under
+   each chapter and "+ Add a chapter" at the end. Every save says "Saved" with Undo beside it, and Ctrl Z does the same.
+3. **[Marking](pictures/new-mark.png)**: press a sentence while reading, and Mark this sentence, Add a note… and Change the words…
+   stand under its paragraph. Contents lists what is marked.
+4. **Share…** in the bar takes the place of Publish… and of the exports under More…. A file to send, a PDF, and
+   [a link that anyone can open](pictures/new-link.png). Slides and JSON are one press further.
+5. **The link** is four steps, each with the button that opens the right page already filled in. The app works out the
+   repository, the branch and the address from the key; Settings › Your site keeps them for whoever wants to change them.
+6. **On the phone** the bar is ×, the name, Edit…, Share… and More…. Contents and the marks go under More….
+
+**For the person who knows the app.** Publish is one press further, through Share…. Update and Suggest move into More…, with the
+Review Center and the writing passes beside them. Nobody has to use Undo or the new words. A guide that has been published
+stays published, from the same repository.
+
+**For the builder** (R7.9a, R7.10b).
+- Adding a paragraph or a chapter is new: `GuideTextEdit` only changes what is there. It writes through the same path, under
+  the deck's `BookLocks`, with stable ids and unknown JSON kept, and a hand-made chapter is an ordinary one with `text` blocks.
+- Undo keeps the book's earlier text for as long as the guide is open. It must refuse, in words, when Ai or another device
+  has changed that chapter since.
+- `BookNotes.Mark` marks a whole block. A sentence needs a new field with a default, so that an older build still shows the
+  block as marked; its shape goes into `OldDataTest`. If that is not wanted, mark the paragraph and say "Mark this paragraph".
+- `SiteLawTest` stands as it is: only the person's press on "Put the guide on the web" writes anything. Asking GitHub which
+  repository a key opens is a read.
+
+## The strangers
+
+Each was a fresh agent given the screen, a mouse and keyboard, a goal in a player's words and nothing else. One at a time.
+
+| Goal | Release 1.3.0 | The redesign |
+| --- | --- | --- |
+| Write the first paragraph myself | Failed after 11 | 5 |
+| Have Ai write it | 3 | not needed |
+| Read it | 1 | 1 |
+| Change a sentence | 5 | 5 |
+| The old sentence back | 15, by typing it again | 1 |
+| Mark a sentence | 8, by luck, and the whole paragraph | 3 |
+| A copy for a friend | 4 | 2 |
+| On the web | Failed after 11 | 8, with GitHub's pages described and not shown |
+
+The second reached all eight goals with no wrong turn. **The link is the one part that is not proven.** That stranger said a real
+Robin would probably stop at GitHub's own page for a key, and send the file. Two changes came of it: the steps now use GitHub's own
+words for what is on its pages, and they say which repository to choose. **What would mend it for good** is "Sign in with GitHub",
+which gives the app a key with no page of settings to read. It needs the app to be registered with GitHub, so it is kai's to
+decide.
+

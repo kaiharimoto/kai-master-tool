@@ -24,3 +24,4 @@ input,textarea{font:400 14px/20px IS;border:0;outline:0;width:100%;resize:none;b
 @media(max-width:600px){.set .steps{display:none}.set .body{left:16px;right:16px;width:auto;top:64px}#pool,#cont{display:none}#deck{left:16px;right:16px;width:auto}
  body:not(.chat) #ai{display:none}body.chat #ai{left:16px;right:16px;top:56px;background:#fff}body.chat #deck{display:none}.a{padding:14px 8px}.way{padding:12px 0}#bar{left:16px;right:8px}.desk{display:none!important}}
 @media(min-width:601px){.phone{display:none!important}}
+.pick{background:rgba(0,0,0,.18)}
