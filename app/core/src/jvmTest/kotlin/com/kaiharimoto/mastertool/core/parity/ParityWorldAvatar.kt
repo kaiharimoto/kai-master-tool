@@ -170,6 +170,9 @@ internal object ParityWorldAvatar {
 
     // ---- world-status -------------------------------------------------------------------------------------------------
 
+    /** Whether a name reads as one of a file. */
+    private val fileLike: (String) -> Boolean = AvatarStatus::looksLikeFile
+
     private fun full(s: AvatarStatus?): String = if (s == null) "null" else "$s ${s.expression.id} ${s.sign} ${s.text} ${s.pulses} ${s.speaksUp} ${AvatarStatus.hold(s)}"
 
     private fun status(): List<ParityCase> = buildList {
@@ -215,13 +218,13 @@ internal object ParityWorldAvatar {
 
         val named = listOf("matchup-kettle-lantern-v2.js", "deck-odds.js", "averyveryverylongfilenamewithnoparts.js", "a.b.c.d.e.f.g.h.i.j.k.js", "one two three four five", "one_two-three.four five six.python3", "noending-but-many-parts-in-it", ".hidden-file-with-long-name.md", "x-averyveryverylongpartindeed.js", "long-ending.abcdefghijklmnop", "notes-of-many-long-words.plans", "notes-of-many-long-words.planes", "\ud83d\ude00-smile-and-more-words-here.js", "-lead-and-trail-and-more-.js", "trailing-dash-name-long-.js", "\u00e9t\u00e9-en-ville-et-ailleurs.js")
         val asks = named.flatMap { n -> listOf(0, 12, 13, 16, 18, 20, 24, 40).map { listOf(n, it) } }
-        add(case("short names", "names", "asked" to steps(asks), expect = words(asks.map { (n, room) -> AvatarStatus.shortName("$n", room as Int) } + named.map { AvatarStatus.looksLikeFile(it) })))
+        add(case("short names", "names", "asked" to steps(asks), expect = words(asks.map { (n, room) -> AvatarStatus.shortName("$n", room as Int) } + named.map { fileLike(it) })))
         val files = listOf("a.js", "a.b.js", ".js", "a.", "a", "a.jsjsjs", "a.jsjsj", "a b.js", "a/b.js", "\u00e9.js", "a.\u00e9", "a.js\n", "-_.x", "..", "...a")
-        add(case("what looks like a file", "files", "of" to words(files), expect = words(files.map { AvatarStatus.looksLikeFile(it) })))
+        add(case("what looks like a file", "files", "of" to words(files), expect = words(files.map { fileLike(it) })))
         val captions = doings.flatMap { d -> listOf(5, 20, 26, 34).map { listOf("$it") + d } } + listOf(listOf("20", "write", "x/matchup-kettle-lantern-v2.js"), listOf("26", "show", "t", "What each lantern is worth to Openers"), listOf("22", "show", "t", "What each lantern is worth to Openers"))
         add(case("captions", "words", "asked" to steps(captions), expect = words(captions.map { w -> AvatarStatus.of(does(w.drop(1)))?.words(w[0].toInt())?.let { "$it ${it.text}" } })))
         for ((i, some) in ParityStir.texts("file names", named, listOf("-", "_", ".", " ", ".js", "a", "\u00e9")).chunked(30).withIndex())
-            add(case("shaken names ${i + 1}", "names", "asked" to steps(some.flatMap { listOf(listOf(it, 14), listOf(it, 22)) }), expect = words(some.flatMap { n -> listOf(14, 22).map { AvatarStatus.shortName(n, it) } } + some.flatMap { listOf(AvatarStatus.looksLikeFile(it), AvatarStatus.looksLikeFile(it)) }.filterIndexed { k, _ -> k % 2 == 0 })))
+            add(case("shaken names ${i + 1}", "names", "asked" to steps(some.flatMap { listOf(listOf(it, 14), listOf(it, 22)) }), expect = words(some.flatMap { n -> listOf(14, 22).map { AvatarStatus.shortName(n, it) } } + some.flatMap { listOf(fileLike(it), fileLike(it)) }.filterIndexed { k, _ -> k % 2 == 0 })))
         val counted = listOf(0L, 5L, 999L, 1_000L, 50_000L, 1_234_567L, -1_000L, -12L, Long.MAX_VALUE, Long.MIN_VALUE)
         add(case("numbers in threes", "grouped", "of" to words(counted), expect = words(counted.map { AvatarStatus.grouped(it) })))
         val told = listOf(listOf("openings", "-"), listOf("openings", """{"trials":2000}"""), listOf(" OPENINGS ", """{"trials":"2e3"}"""), listOf("openings", """{"trials":"1500.7"}"""), listOf("openings", """{"trials":0}"""), listOf("openings", """{"trials":-4}"""), listOf("openings", """{"trials":null}"""), listOf("openings", """{"trials":[1]}"""), listOf("openings", """{"trials":"many"}"""), listOf("openings", """{"trials":" 7 "}"""), listOf("openings", """{"trials":1e30}"""), listOf("card-web", "-"), listOf("Side_Plan", "{}"))

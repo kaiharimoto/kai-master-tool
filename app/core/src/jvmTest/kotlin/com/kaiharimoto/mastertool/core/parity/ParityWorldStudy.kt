@@ -105,7 +105,7 @@ internal object ParityWorldStudy {
 
     private val played = List(64) { i ->
         val r = SplitMix(9_100L + i)
-        val foe = listOf("w1" to "Moor Stags", "w2" to "Tide Clocks", "Fen Owls" to "Fen Owls", "w3" to "Dune Foxes", "w4" to "Glass Moths", "w5" to "Never Won")[r.below(6)]
+        val foe = listOf("w1" to "Moor Stags", "w2" to "Tide Bells", "Fen Owls" to "Fen Owls", "w3" to "Dune Foxes", "w4" to "Glass Moths", "w5" to "Never Won")[r.below(6)]
         val result = if (foe.first == "w5") TestGame.LOSS else listOf(TestGame.WIN, TestGame.WIN, TestGame.LOSS, TestGame.LOSS, TestGame.DRAW, TestGame.WIN, TestGame.WIN)[r.below(7)]
         TestGame("g$i", i.toLong(), listOf("d1", "d1", "d1", "d2", null)[r.below(5)], foe.first, foe.second, listOf("FIRST", "SECOND")[r.below(2)], 1 + r.below(3), result, if (result == TestGame.LOSS) listOf("BRICK", "TIME", null)[r.below(3)] else null)
     } + List(21) { i ->

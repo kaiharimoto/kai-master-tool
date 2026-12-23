@@ -262,7 +262,7 @@ impl SplitMix {
 fn game(i: u64) -> TestGame {
     const FOES: [(&str, &str); 6] = [
         ("w1", "Moor Stags"),
-        ("w2", "Tide Clocks"),
+        ("w2", "Tide Bells"),
         ("Fen Owls", "Fen Owls"),
         ("w3", "Dune Foxes"),
         ("w4", "Glass Moths"),
