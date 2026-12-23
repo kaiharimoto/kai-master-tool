@@ -762,3 +762,21 @@ fn a_phones_hand_stands_whole_in_the_height_left_over_and_no_card_is_smaller_for
         assert!(now.field.top >= 0.0 && now.field.bottom() <= now.get(DuelSpot::Hand(0)).expect("a hand").top);
     }
 }
+
+#[test]
+fn what_is_said_in_the_log_is_typed_over_a_phones_keyboard() {
+    let mut t = Table::phone();
+    let card = t.duel().layout.borrow().as_ref().expect("a table").card;
+    t.tap("duel:bar:log");
+    t.tap("duel:say");
+    t.window.hands.app.ime = 900;
+    t.window.settled();
+    let foot = t.window.hands.page.press_at("duel:say").expect("the field")[3];
+    assert!(foot <= 1_500.0, "it ends at {foot}");
+    t.window.typed("hello");
+    t.key("enter");
+    t.key("escape");
+    t.window.hands.app.ime = 0;
+    t.tap("duel:drawer:close");
+    assert!((t.duel().layout.borrow().as_ref().expect("a table").card - card).abs() < 0.01, "the table as it was");
+}

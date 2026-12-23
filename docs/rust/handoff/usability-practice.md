@@ -17,15 +17,16 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **B189** (a test hand does not say which deck it is, and its foot is cut): mended here. The deck's name stands where "Player 1" did.
   On a phone the hand stands whole in the height that is left over (`Asked.whole_hand`, not Kotlin's). At a desk a fifth of the hand
   stays under the window's foot, on purpose and the same in Kotlin (`DuelLayout.kt`, `HAND_CUT`); Kotlin says "Player 1" too.
-- **One join to make by hand:** `usability/first-deck` and this branch both change the phone's More… (`shell/commands.rs`) and the empty
-  Duel page's words (`around.rs`). Keep both sides' rows, and first-deck's words.
+- **Joined** with `usability/first-deck` at c2a8ba18 (its walk passed) and the lead's branch at 32886761. First-deck's later 3c8ceee2
+  (Duel in the phone's tabs) is to be taken in by itself, and the guides' phone pictures shot after it.
+- **Meant to differ from Kotlin:** the last section of `docs/usability/phone.md`.
 - **The soft keyboard** (Android), read in the code and mended; **no emulator or phone has shown it yet** (`walk.sh` step 8b does):
   - A page's own field was taken for the Builder's search, so the keyboard's Enter did nothing on Prep, Siding, Format, Shootout, Settings
     and Duel: a deck expected could not be put down. Now it is Enter (`Keys::Page` in `neue-android/src/shell.rs`), a new line in a note,
     and the keyboard put away lets the field go.
   - No page but the Companion moved for the keyboard. Now `App.ime` is taken from the page's foot where the page names its field
-    (`Page::typing`: Prep, Format, Siding, Shootout, Settings), the field is scrolled into sight, and dialogs, the palette and the notes
-    stand clear. Not done: the Duel page's log.
+    (`Page::typing`: Prep, Format, Siding, Shootout, Settings, and the duel's log), the field is scrolled into sight, and dialogs, the palette and the notes
+    stand clear.
   - Checked: neue-android's clippy for x86_64 with the NDK r27d, clean. No APK was built.
 - **Next:** pair B's one opponent on a phone with a stranger, once "Siding as" no longer opens an empty list (a ninth met it on the
   desktop at 27d982fc: nine of nine goals, one trap); the join with `usability/first-deck` once its walk on the emulator has passed,

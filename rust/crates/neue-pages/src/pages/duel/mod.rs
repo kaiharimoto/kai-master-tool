@@ -759,6 +759,11 @@ impl Page for Duel {
         moving.into_iter().chain(moment).chain(self.hands.due()).min()
     }
 
+    // The log's alone: it stands at the foot, over a table that is put behind it. Any other keeps the table its size.
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str()).filter(|name| *name == log::SAY)
+    }
+
     fn many_lines(&self) -> bool {
         self.writing.as_ref().is_some_and(Writing::many_lines)
     }

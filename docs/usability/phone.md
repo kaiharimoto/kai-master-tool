@@ -79,7 +79,7 @@ nothing of where things are.
 | "8-0 or better", of eight rounds | "8-0" |
 | "50%", with nothing said of what | "50% to win a match" |
 | Table… showed computer keys | Not on a phone |
-| The page did not move for a field low on the screen. The test draws no keyboard; read in the code, nothing did but the Companion | On Prep, Format, Siding, Shootout and Settings the page ends at the keyboard and the field comes into sight. Dialogs and the palette stand clear of it too |
+| The page did not move for a field low on the screen. The test draws no keyboard; read in the code, nothing did but the Companion | On Prep, Format, Siding, Shootout, Settings and in the duel's log the page ends at the keyboard and the field comes into sight. Dialogs and the palette stand clear of it too |
 
 Only Test hand's row, and the rounds and odds where they are now, were there for the second stranger. No stranger has seen the
 rest yet; the next one on a phone meets them.
@@ -91,10 +91,23 @@ laid out and worded, not for typing.
 
 ### Left
 
-- On the Duel page a field at the foot of the log is still under the keyboard.
 - Prep opens where it was left, so Practice and The day can be out of sight above.
 - On the day, the rounds stand under the whole packing list.
 - After a game is logged, the same table stands twice and pushes "Log a game" down.
 - "Won" and "Lost" have reasons above them ("Bricked, Interrupted…") that do not say they are optional.
 - "points of width", "sided games" and "Coverage 15 dead" were not understood.
 - More… begins with other rows on the Builder, so a row is not where it was.
+
+## Where the Rust version is meant to differ from Kotlin
+
+For the reviewer: these are choices, not faults of the port.
+
+- **The soft keyboard.** The page ends where it begins and the field is brought into sight, as the field takes the keys and as the
+  keyboard comes up, and never after, so the page can be read away from it. The Builder keeps its height, as in Kotlin, or every card
+  would jump. A tap where nothing is to press puts the keyboard away.
+- **A date or a figure on Prep is written again from nothing** when it is pressed (Date, Players, a share, Everyone else, Decklist due,
+  minutes). What stood there is read in quiet until the first key, and stays if nothing is typed. The first Backspace takes it out.
+- **The hand at a table for one** stands whole on a phone where there is height left over. At a desk a fifth is under the foot, as in Kotlin.
+- **A table for one** says the deck's name where Kotlin says "Player 1".
+- **Reading a card on a phone** puts its verbs away. Its keys' list is not shown there.
+- **Wording:** "8-0 makes Top 8" where nothing is better; "to win a match" beside the odds; "odds said" beside a round.
