@@ -66,7 +66,7 @@ First the logic of the pages, which needs no window and which Ai's tools answer 
 | | Slice | Kotlin | Needs |
 | --- | --- | --- | --- |
 | ☑ | R7.3a The duel's words: typed commands, notation, completion, preview, questions, help and speech | `core/duel/text`, `voice` | |
-| ☐ | R7.3b The duel's records, replays, two players and the Lounge's rooms | `core/duel/record`, `replay`, `net`, `lounge` | R7.3a |
+| ☑ | [R7.3b](R7.md#r73b-replays-two-players-and-the-lounges-rooms) The duel's records, replays, two players and the Lounge's rooms | `core/duel/record`, `replay`, `net`, `lounge` | R7.3a |
 | ☑ | R7.4a Prep and Shootout: the event, drills, the ledger; the bench, the picker, teaching and versus | `core/prep`, `core/shootout` | |
 | ☐ | R7.6a World: its boards, desk, maths and instruments | `core/world` | R6.6a, R7.4a |
 | ☐ | R7.8a Ai's face and Chessy: the rigs, the moods, petting, the toys, the gifts, the takeover and every sound made in code | `core/ai/avatar`, `chessy`, `core/audio` | R6.1b |
