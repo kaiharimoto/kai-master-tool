@@ -17,6 +17,8 @@
 //! - `exchange --write <folder> | --read <folder>`: a database written for the Kotlin app to read, or the ones it
 //!   wrote read back, each held to `fixtures/exchange/store.json`.
 //! - `stored [--check]`: the stored documents' types written into the port from Kotlin's serializers, or checked.
+//! - `stores [--check]`: every store the Kotlin app keeps, found in its source, and what the Rust app does with each,
+//!   written to `docs/release/STORES.md`, or checked.
 //! - `copy-check <folder>`: a copy of a data folder read, written back and compared, and its backups restored.
 //! - `backup-out <folder>`: the Kotlin app's backup restored and backed up again by the preview, for Kotlin to restore.
 //! - `kit-page --candidate <folder>`: the Rust kit's own page against the studio's, held to the raster bound.
@@ -44,6 +46,7 @@ mod packaging;
 mod parity;
 mod specimen;
 mod stored;
+mod stores;
 mod switched;
 mod tables;
 mod trace;
@@ -79,6 +82,7 @@ cargo xtask mutants [--lane <name>[,<name>...]] [--shard <i>/<n>]
 cargo xtask tables [--check]
 cargo xtask exchange --write <folder> | --read <folder>
 cargo xtask stored [--check] [--from <folder>]
+cargo xtask stores [--check]
 cargo xtask copy-check <a copy of a data folder>
 cargo xtask backup-out <folder>
 cargo xtask kit-page --candidate <folder>
@@ -98,6 +102,7 @@ fn main() -> ExitCode {
         Some("tables") => tables::run(&args[1..]),
         Some("exchange") => exchange::run(&args[1..]),
         Some("stored") => stored::run(&args[1..]),
+        Some("stores") => stores::run(&args[1..]),
         Some("copy-check") => copy_check::run(&args[1..]),
         Some("backup-out") => copy_check::backup_out(&args[1..]),
         Some("kit-page") => kit_page::run(&args[1..]),

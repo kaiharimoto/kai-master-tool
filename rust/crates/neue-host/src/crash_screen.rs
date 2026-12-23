@@ -14,7 +14,7 @@ pub const TITLE: &str = "Neue (Rust preview)";
 pub const SIZE: (f64, f64) = (900.0, 640.0);
 
 const HEADING: &str = "Neue (Rust preview) closed unexpectedly last time.";
-const WORDS: &str = "This is what it was doing. Copy it, or report it with the version already filled in.";
+const WORDS: &str = "This is all a report holds. Report opens it on GitHub, where you read it and send it, or do not.";
 
 /// Its padding, the room between its parts and the trace's own room above and below, in dp.
 const PADDING: f32 = 32.0;

@@ -62,6 +62,8 @@ pub enum Ask {
         /// How many of its cards had no picture to put in it.
         missing: usize,
     },
+    /// An installer fetched and checked, `<data>/updates/`'s of this name, opened by the system.
+    OpenInstaller(String),
     /// A file kept where the person says (`exportDeck`), called `name` until they say otherwise.
     Keep {
         /// Its name.
