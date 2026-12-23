@@ -1,5 +1,7 @@
 # Meeting Chessy: a choice for kai
 
+**Decided on 23 December 2026**: the takeover starts by itself, as it does today. What follows is the page kai chose from.
+
 ## What happens now
 
 A second and a half after Ai's fifth finished answer, the takeover plays by itself, once, for 44 seconds, with its sound on.
