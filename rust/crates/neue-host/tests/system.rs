@@ -10,6 +10,7 @@ use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::menus::{Ask, From};
+use neue_pages::reader::shelf::Books;
 use neue_pages::shell::PageId;
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
@@ -44,6 +45,11 @@ impl System for Toy {
         let mut asked = self.0.borrow_mut();
         asked.said.push(format!("browse {url}"));
         if asked.refuses { Err("there is no browser".into()) } else { Ok(()) }
+    }
+    fn show(&mut self, folder: &DataRoot, file: &str) -> Result<(), String> {
+        let page = folder.read(file).map_err(|why| why.to_string())?;
+        self.0.borrow_mut().said.push(format!("show {file}: {}", String::from_utf8_lossy(&page)));
+        Ok(())
     }
     fn reveal(&mut self, _folder: &DataRoot) -> Result<(), String> {
         let mut asked = self.0.borrow_mut();
@@ -294,4 +300,30 @@ fn words_with_nothing_to_say_are_copied_in_silence() {
     ask(&mut host, Ask::Copy { text: "a trace".into(), said: String::new() });
     assert_eq!(asked.borrow().said, ["copy a trace"]);
     assert_eq!(host.lay_out().expect("laid out").placed.readings().len(), before, "no note stands");
+}
+
+#[test]
+fn a_guide_s_page_is_written_to_the_preview_s_folder_and_opened_from_there() {
+    let (mut host, asked) = scene();
+    ask(&mut host, Ask::OpenGuide { html: "<p>One</p>".into() });
+    assert!(asked.borrow().said.is_empty());
+    assert!(says(&mut host, "This window keeps nothing, so there is no page to open"));
+    let dir = tempfile::tempdir().expect("a folder");
+    host.app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+    for words in ["<p>One</p>", "<p>Two</p>"] {
+        ask(&mut host, Ask::OpenGuide { html: words.into() });
+        let last = asked.borrow().said.last().cloned();
+        assert_eq!(last, Some(format!("show guide-preview/guide.html: {words}")));
+    }
+}
+
+#[test]
+fn artwork_is_chosen_by_its_kinds_and_handed_to_the_editor_that_asked() {
+    let (mut host, asked) = scene();
+    ask(&mut host, Ask::ChooseArt);
+    let kinds = r#"["png", "webp", "jpg", "jpeg", "html", "zip"]"#;
+    assert_eq!(asked.borrow().said, [format!("open Art: Choose artwork, HTML or an art pack {kinds}")]);
+    host.answered(Answer::Opened(Opens::Art, "dusk.png".into(), Ok(vec![1, 2, 3])));
+    let picked = host.app.with(|books: &mut Books, _| books.picked.take());
+    assert_eq!(picked, Some(("dusk.png".to_string(), vec![1, 2, 3])));
 }

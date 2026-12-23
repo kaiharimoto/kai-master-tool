@@ -13,13 +13,15 @@ use neue_core::ai::report::book::guide_book::{Block, Hands, LineBlock, Odds, Ste
 use neue_core::ai::report::book::ink::Drawing;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use super::drawing::{Look, Moving};
+use super::fitted;
+use super::home;
 use super::list::{Flows, List, beside};
-use super::page::Reader;
+use super::page::{DESIGN, Reader, TAGLINE, WORDS};
 use super::rows::{self, At, Laid, ORPHANS, Row, SOURCES};
 use crate::parts;
 use crate::shell::App;
@@ -45,6 +47,7 @@ pub(super) const HAD: &str = "reader:had:";
 pub(super) const MISSED: &str = "reader:missed:";
 pub(super) const AGAIN: &str = "reader:again:";
 pub(super) const BROWSE: &str = "reader:browse:";
+pub(super) const OPEN: &str = "reader:open-guide";
 pub(super) const WRITE: &str = "reader:write";
 /// A block's marks, in the box the pointer passes over to bring them out.
 pub(super) const MARKS: &str = "reader:marks:";
@@ -67,6 +70,17 @@ pub struct Page<'a, 'f> {
     pub bare: bool,
     /// A sheet over the list, which is not written in.
     pub sheet: bool,
+}
+
+/// How an item stands to the margin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Beside {
+    /// It is on its own.
+    Nothing,
+    /// It is what stands in the margin.
+    Aside,
+    /// Its photograph stands in the margin, and is not drawn over its words again.
+    Photo,
 }
 
 /// A row of a hand, `block/hand`.
@@ -191,6 +205,14 @@ impl Page<'_, '_> {
             _ if row.id == ORPHANS => self.orphans(),
             _ if row.cover => self.cover(row, self.reader.cover_scale(self.list)),
             None => self.pictures(&row.pieces, scale, Some(&row.id)),
+            Some(item) if item.side.is_none() && self.portrait(item).is_some() => {
+                let side = self.px(lay.side);
+                let words = self.item(&row.id, item, row.part, row, Beside::Photo);
+                let words = words.outside(vec![Modifier::Width(self.px(lay.words * scale))]);
+                let photo = self.portrait(item).and_then(|text| self.photo(text, side)).unwrap_or_else(Node::space);
+                let photo = photo.outside(vec![Modifier::Width(side)]);
+                Node::row(self.px(lay.gutter), Bias::START, vec![words, photo])
+            }
             Some(item) => {
                 let Some(side) = item.side.as_deref() else { return self.unwritten(row, self.plain(row)) };
                 // The margin: a note or a formula's words beside the block, on its first line.
@@ -202,7 +224,7 @@ impl Page<'_, '_> {
                 }
                 let words =
                     Node::column(0, Bias::START, words).outside(vec![Modifier::Width(self.px(lay.words * scale))]);
-                let note = self.item(&beside(&row.id, side), side, 0, row, true);
+                let note = self.item(&beside(&row.id, side), side, 0, row, Beside::Aside);
                 let note = note.outside(vec![Modifier::Width(self.px(lay.side))]);
                 Node::row(self.px(lay.gutter), Bias::START, vec![words, note])
             }
@@ -224,7 +246,16 @@ impl Page<'_, '_> {
 
     /// The cover's own rows. Its contents go to their chapters, and a card on it opens.
     fn cover(&self, row: &Row, scale: f32) -> Node {
+        if self.list.hierarchy
+            && row.id == "cover"
+            && let Some(cover) = self.home_cover(scale)
+        {
+            return cover;
+        }
         let mut column = Vec::new();
+        if self.reader.authoring() && row.id == (if self.list.hierarchy { "cover/head" } else { "cover/contents" }) {
+            column.push(self.cover_actions());
+        }
         if row.id == "cover/contents" {
             column.push(Node::space().with(Modifier::Height(self.px(tokens().grid.line as f32))));
         }
@@ -232,16 +263,56 @@ impl Page<'_, '_> {
         Node::column(0, Bias::START, column)
     }
 
+    /// A custom home's cover: its art over the room its words leave for it, which opens the guide in the browser.
+    fn home_cover(&self, scale: f32) -> Option<Node> {
+        let home = &self.reader.book.as_ref()?.home;
+        let art = home::has_pack(home).then(|| self.reader.art(self.app, None)).flatten();
+        let make = || Some(home::cover(self.flows.cover()?, art.is_some(), self.list.shape.cover));
+        let cover = self.list.home(art.is_some(), make)?;
+        let words = self.picture(&cover.drawing, scale, Some("cover"), None);
+        let Some(art) = art else { return Some(words) };
+        let size = (self.px(cover.art.0 * scale), self.px(cover.art.1 * scale));
+        let art = home::picture(art, size, Some("Guide cover artwork"));
+        let art = art.pressing(Press::labelled(OPEN, "Open guide"));
+        let node = Node::place(vec![(0, 0), (self.px(cover.art_x * scale), 0)], vec![words, art]);
+        let tall = self.px(cover.drawing.height * scale);
+        Some(node.outside(vec![Modifier::FillMaxWidth, Modifier::Height(tall)]))
+    }
+
+    /// The photograph that belongs to a paragraph, in `room` pixels; none where its pack is not here.
+    fn photo(&self, text: &Text, room: i32) -> Option<Node> {
+        let home = &self.reader.book.as_ref()?.home;
+        let name = text.image_name()?;
+        if !home.enabled || !home::has_pack(home) || home.problem().is_some() {
+            return None;
+        }
+        Some(home::photo(self.kit, self.reader.art(self.app, Some(name))?, room, &text.image_alt))
+    }
+
+    /// The paragraph with a photograph of its own that the row draws, where there is a margin to stand it in.
+    fn portrait(&self, item: &Laid) -> Option<&Text> {
+        let (block, _) = self.block(item)?;
+        let Block::Text(text) = block else { return None };
+        let own = self.list.shape.lay.desktop && !kotlin::is_blank(&text.image_asset) && item.id == text.id;
+        own.then_some(text)
+    }
+
     fn plain(&self, row: &Row) -> Node {
         match &row.item {
-            Some(item) => self.item(&row.id, item, row.part, row, false),
+            Some(item) => self.item(&row.id, item, row.part, row, Beside::Nothing),
             None => self.pictures(&row.pieces, self.scale(), Some(&row.id)),
         }
     }
 
-    /// `ItemView`: one item of a block, called `id`; `aside` where it stands in the margin.
-    fn item(&self, id: &str, laid: &Laid, part: usize, row: &Row, aside: bool) -> Node {
+    /// `ItemView`: one item of a block, called `id`; `beside` is how it stands to the margin.
+    fn item(&self, id: &str, laid: &Laid, part: usize, row: &Row, beside: Beside) -> Node {
         let (scale, column) = (self.scale(), &mut Vec::new());
+        if self.reader.authoring()
+            && !self.sheet
+            && let Some(written) = self.written(id, laid)
+        {
+            return written;
+        }
         let Some((block, at)) = self.block(laid) else { return self.pictures(&laid.pieces, scale, Some(id)) };
         let own = block.id();
         let head = laid.id == own;
@@ -249,11 +320,21 @@ impl Page<'_, '_> {
         if mark.is_some_and(|m| m.highlight) {
             column.push(self.pictures(&self.label("Highlighted"), scale, None));
         }
+        if let Block::Text(text) = block
+            && head
+            && beside != Beside::Photo
+            && !kotlin::is_blank(&text.image_asset)
+        {
+            let from = self.px(self.body_x());
+            let room = self.px(self.list.shape.lay.words * scale) - from;
+            column.extend(self.photo(text, room).map(|p| p.outside(vec![Modifier::Padding(from, 0, 0, 0)])));
+        }
         let ticks = |mark: Option<&Mark>| -> Vec<usize> {
             mark.iter().flat_map(|m| &m.ticks).filter_map(|i| usize::try_from(*i).ok()).collect()
         };
         let marked = self.reader.notes.of(&own);
         column.push(match block {
+            Block::Cells(b) if row.fitted => self.fitted(id, b.overview).unwrap_or_else(Node::space),
             Block::Checklist(_) | Block::Objectives(_) => {
                 let ticks = ticks(marked);
                 let made = self.made(format!("check/{own}/{ticks:?}"), |f| match at.of(f.book)? {
@@ -274,7 +355,7 @@ impl Page<'_, '_> {
         {
             column.extend(self.links(b, &own));
         }
-        let older = !aside && self.reader.on_older_deck(row.chapter);
+        let older = beside != Beside::Aside && self.reader.on_older_deck(row.chapter);
         if head && older {
             column.extend(self.typed_on_older(block));
         }
@@ -282,6 +363,58 @@ impl Page<'_, '_> {
             column.push(self.marked(&own, mark));
         }
         Node::column(0, Bias::START, std::mem::take(column)).with(Modifier::FillMaxWidth)
+    }
+
+    /// `EditableItem`: a row with its passages to write in, and none of its places to touch: the whole of it when it has
+    /// one, a word under it for each when it has several.
+    fn written(&self, id: &str, laid: &Laid) -> Option<Node> {
+        let edits = self.reader.passages_of(id);
+        let kit = self.kit;
+        let mut column = vec![self.pictures(&laid.pieces, self.scale(), None)];
+        if let [one] = &edits[..] {
+            let name = format!("Edit {}", kotlin::lowercase(&one.title));
+            column.push(kit.label(&name, true).with(Modifier::Padding(0, self.px(8.0), 0, 0)));
+            let press = Press::labelled(format!("{WORDS}{id}/0"), name.clone()).caption(name);
+            let node = Node::column(0, Bias::START, column).with(Modifier::FillMaxWidth);
+            return Some(node.outside(vec![Modifier::Press(press)]));
+        }
+        for (i, edit) in edits.iter().enumerate() {
+            let named = match edit.title.as_str() {
+                _ if !kotlin::is_blank(&edit.place.card) => edit.place.card.clone(),
+                "Endnote" => format!("endnote {}", i + 1),
+                title => kotlin::lowercase(title),
+            };
+            let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+            let edit = kit.action(&format!("Edit {named}"), opens).pressing(Press::new(format!("{WORDS}{id}/{i}")));
+            column.push(edit.outside(vec![kit.flush_start()]));
+        }
+        (!edits.is_empty()).then(|| Node::column(0, Bias::START, column).with(Modifier::FillMaxWidth))
+    }
+
+    /// `CoverActions`: what can be done with the cover, over it while the guide is written in.
+    fn cover_actions(&self) -> Node {
+        let kit = self.kit;
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        let primary = ActionStyle { primary: true, ..ActionStyle::default() };
+        let act = |words: &str, name: &str, style| {
+            kit.action(words, style).pressing(Press::new(name)).outside(vec![kit.flush_start()])
+        };
+        let mut row = Vec::new();
+        if self.list.hierarchy {
+            row.push(act("Open guide", OPEN, primary));
+        }
+        row.extend([act("Guide design", DESIGN, opens), act("Edit key tagline", TAGLINE, opens)]);
+        Node::flow(self.px(16.0), Along::At(Bias::START), 0, row)
+    }
+
+    /// The deck in the builder's own grid, as wide as the words' column has room.
+    fn fitted(&self, id: &str, overview: bool) -> Option<Node> {
+        let lay = &self.list.shape.lay;
+        let wide = self.px(if self.sheet { lay.words * lay.scale } else { lay.column * lay.scale });
+        let grids = self.reader.grids(self.app, wide as f32 / self.kit.density, overview)?;
+        let deck = self.reader.fitted.as_ref()?;
+        let palette = self.app.builder.prefs.group_palette.as_str();
+        Some(fitted::view((deck, &grids), self.look, &self.reader.pictures, id, (palette, overview)))
     }
 
     fn links(&self, text: &Text, block: &str) -> Option<Node> {
@@ -293,7 +426,7 @@ impl Page<'_, '_> {
         });
         let links: Vec<Node> = links.collect();
         (!links.is_empty()).then(|| {
-            let line = Node::flow(self.px(16.0), neue_kit::layout::Along::At(Bias::START), 0, links);
+            let line = Node::flow(self.px(16.0), Along::At(Bias::START), 0, links);
             self.inset(line, 8.0)
         })
     }

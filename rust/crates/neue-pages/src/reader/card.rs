@@ -13,14 +13,13 @@ use skia_safe::textlayout::TextAlign;
 
 use super::passages::{Passage, Topic};
 use super::shelf::Books;
+use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::shell::{After, App, Dialog, Stands};
 
 const CLOSE: &str = "opened:close";
 const PASSAGE: &str = "opened:passage:";
 const SCROLL: &str = "scroll:dialog:opened";
-/// A card's width for its height (`CARD_RATIO`).
-const RATIO: f32 = 59.0 / 86.0;
 
 /// A card or an archetype, opened from the guide.
 pub struct Opened {
@@ -73,8 +72,9 @@ impl Opened {
         let text = kit.words(&self.topic.description, false, false);
         let (wide, tall) = (width as f32 / kit.density, height as f32 / kit.density);
         let shown = Shown { corner: app.builder.corner(&app.builder.marks(), card, None), ..Shown::default() };
-        let art =
-            |high: f32| faces::face(kit, &app.faces, Slot::Reader, card, kit.px(high * RATIO), kit.px(high), shown);
+        let art = |high: f32| {
+            faces::face(kit, &app.faces, Slot::Reader, card, kit.px(high * CARD_RATIO), kit.px(high), shown)
+        };
         let scrolled = |column: Vec<Node>, gap: f32| {
             Node::column(kit.px(gap), Bias::START, column)
                 .with(Modifier::FillMaxWidth)
@@ -89,7 +89,7 @@ impl Opened {
             ])
         };
         if tall > wide {
-            let high = ((wide - 64.0) / RATIO).min(tall * 0.5);
+            let high = ((wide - 64.0) / CARD_RATIO).min(tall * 0.5);
             let middle = Node::stack((Bias::CENTER, Bias::START), vec![art(high)]).with(Modifier::FillMaxWidth);
             let mut column = vec![Self::head(kit, app, card), middle, text];
             column.extend(self.places(kit));
@@ -99,7 +99,7 @@ impl Opened {
             return paper(sheet, 16.0).outside(vec![Modifier::Padding(around, around, around, around)]);
         }
         let details = (wide * 0.4).min(480.0);
-        let high = (tall * 0.88 - 64.0).min((wide * 0.94 - details - 96.0) / RATIO);
+        let high = (tall * 0.88 - 64.0).min((wide * 0.94 - details - 96.0) / CARD_RATIO);
         let mut column = vec![Self::head(kit, app, card), text];
         column.extend(self.places(kit));
         let side = scrolled(column, 20.0)

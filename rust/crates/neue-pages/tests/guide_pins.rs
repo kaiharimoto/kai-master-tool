@@ -1,8 +1,8 @@
-//! The Kotlin lines the Rust guide must carry, held to the Kotlin source until it is ported.
+//! The Kotlin lines the Rust guide must carry, held to the Kotlin source.
 //!
-//! The guide's custom home is rendered by `:neue` (`GuideHomePage`, `GuideComponent`) from `home.html` and
-//! `component.js`. No Rust page draws it yet, so these lines are pinned as text. When one changes, this fails, and the
-//! change is made in the Rust port and here as well.
+//! The guide's custom home is rendered by `:neue` (`GuideHomePage`, `GuideComponent`) and here (`reader/home_page.rs`)
+//! from the same `home.html` and `component.js`; what comes of them is held by `guide_edits.rs`. When a line here changes,
+//! this fails, and the change is made in the Rust port and here as well.
 //!
 //! Every way a custom home leaves the app goes through that renderer: the preview (`openGuideHome`), the HTML export
 //! (`deliverBookHtml`) and publishing (`SitePublisher`, which only adds `SiteHead`'s tags). So the Rust port keeps them

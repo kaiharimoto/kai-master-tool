@@ -446,8 +446,12 @@ impl App {
         self.menu.take().is_some()
             || self.desk.viewing.take().is_some()
             || self.palette.take().is_some()
-            || self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true)
-            || self.close_dialog()
+            || self.back_or_close()
+    }
+
+    /// What is inside the newest dialog put away, else the dialog. Whether there was one.
+    pub(super) fn back_or_close(&mut self) -> bool {
+        self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
     }
 
     /// The page asked for since this was last asked.

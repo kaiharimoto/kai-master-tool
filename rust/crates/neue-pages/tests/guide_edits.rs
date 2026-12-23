@@ -1,0 +1,510 @@
+//! What a hand's own edit of a guide writes, and what it leaves alone, by Kotlin's tests' own names: `GuideTextEditTest`,
+//! `KeyTaglineSaveTest`, `GuideHomeSaveTest` and `GuideHomePageTest`. Every card and guide here is made up.
+
+mod common;
+
+use neue_core::ai::report::book::book_flow::{BookFlow, Decks, Known, Scroll};
+use neue_core::ai::report::book::book_grid;
+use neue_core::ai::report::book::book_marks::BookMarks;
+use neue_core::ai::report::book::book_notes::{self, BookNotes};
+use neue_core::ai::report::book::guide_book::{self, Block, GuideBook};
+use neue_core::ai::report::book::guide_home::{self, GuideHome};
+use neue_core::ai::report::book::guide_reading_html::Reading;
+use neue_core::ai::report::book::ink::Op;
+use neue_core::ai::report::book::key_tagline::{self, KeyTagline};
+use neue_core::json::{self, Element};
+use neue_core::kotlinx::constant;
+use neue_pages::reader::editing::{self, Edit, Place};
+use neue_pages::reader::layout::cover_grid;
+use neue_pages::reader::{home, home_page, shelf, type_of_books};
+use neue_pages::shell::App;
+use neue_profile::DataRoot;
+use neue_store::guide_art::Files;
+use tempfile::TempDir;
+
+const RAW: &str = r#"{
+    "title":"Guide", "futureRoot":true, "updatedAt":50,
+    "chapters":[{"title":"Chapter","sections":[{"title":"Section","blocks":[
+      {"type":"text","id":"words","text":"Old paragraph","futureValue":"Keep"},
+      {"type":"callout","id":"aside","kind":"note","text":"An aside"},
+      {"type":"cards","id":"notes","cards":[{"card":"One","copies":3,"note":"Old note"},{"card":"Two"}]},
+      {"type":"future","data":{"new":true}}
+    ]}]}]
+}"#;
+
+/// The app over a data folder of its own.
+struct Desk {
+    app: App,
+    _dir: TempDir,
+}
+
+impl Desk {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut app = common::scene();
+        app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+        let desk = Desk { app, _dir: dir };
+        desk.write(RAW);
+        desk
+    }
+
+    fn path(&self) -> String {
+        guide_book::path("deck")
+    }
+
+    fn write(&self, text: &str) {
+        shelf::write(&self.app, &self.path(), text).expect("written");
+    }
+
+    fn raw(&self) -> String {
+        shelf::read(&self.app, &self.path()).expect("the guide's file")
+    }
+
+    fn book(&self) -> GuideBook {
+        guide_book::read(Some(&self.raw())).expect("a guide").with_ids()
+    }
+
+    fn edit(&self, place: &Place) -> Edit {
+        editing::edit_at(&self.book(), place).expect("words to write in")
+    }
+
+    fn save(&self, edit: &Edit, draft: &[(&str, &str)]) -> Result<(), String> {
+        let draft = draft.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
+        editing::save_text(&self.app, "deck", edit, &draft)
+    }
+
+    fn blocks(&self) -> Vec<Block> {
+        self.book().chapters[0].sections[0].blocks.0.clone()
+    }
+}
+
+fn at(block: &str) -> Place {
+    Place { chapter: "chapter".into(), section: "chapter/section".into(), block: block.into(), ..Place::default() }
+}
+
+fn root(text: &str) -> json::Object {
+    json::parse_strict(text).expect("JSON").as_object().expect("an object").clone()
+}
+
+#[test]
+fn a_first_draft_can_start_with_style_but_never_replace_an_unreadable_guide() {
+    let desk = Desk::new();
+    let path = guide_book::path("new");
+    let style = Place { style: true, ..Place::default() };
+    let mut fresh = editing::edit_at(&constant(r#"{"title":"New"}"#), &style).expect("a style to write");
+    fresh.begins = Some("New".into());
+    let voice = vec![("writingStyle".to_string(), "Explain my play.".to_string())];
+    editing::save_text(&desk.app, "new", &fresh, &voice).expect("saved");
+    let saved = guide_book::read(shelf::read(&desk.app, &path).as_deref()).expect("a guide");
+    assert!(saved.chapters.is_empty());
+    assert_eq!((saved.title.as_str(), saved.writing_style.as_str()), ("New", "Explain my play."));
+    shelf::write(&desk.app, &path, "{broken").expect("written");
+    assert!(editing::save_text(&desk.app, "new", &fresh, &voice).is_err());
+    assert_eq!(shelf::read(&desk.app, &path).as_deref(), Some("{broken"));
+}
+
+#[test]
+fn writing_style_is_private_to_the_book_and_concurrent_edits_need_review() {
+    let desk = Desk::new();
+    let place = Place { style: true, ..Place::default() };
+    let original = desk.edit(&place);
+    desk.save(&original, &[("writingStyle", "Pilot first.")]).expect("saved");
+    assert_eq!((desk.book().writing_style.as_str(), desk.book().title.as_str()), ("Pilot first.", "Guide"));
+    assert!(desk.save(&original, &[("writingStyle", "Different voice")]).is_err());
+    let long = "Keep the opening personal.\n".repeat(700) + "End with the original line.";
+    desk.save(&desk.edit(&place), &[("writingStyle", &long)]).expect("saved");
+    assert_eq!(desk.book().writing_style, long);
+    assert_eq!(desk.edit(&place).parts[0].value, long);
+    desk.save(&desk.edit(&place), &[("writingStyle", "")]).expect("saved");
+    assert_eq!(desk.book().writing_style, "");
+    assert!(desk.raw().contains("futureValue"));
+}
+
+#[test]
+fn editing_a_paragraph_keeps_the_other_device_s_label_and_unknown_data() {
+    let desk = Desk::new();
+    let base = desk.edit(&at("words"));
+    desk.save(&base, &[("label", "Elsewhere")]).expect("saved");
+    desk.save(&base, &[("text", "First.\n\n**Then** [[One]]."), ("label", "")]).expect("saved");
+    assert!(desk.book().updated_at > 50);
+    let blocks = desk.blocks();
+    let Block::Text(words) = &blocks[0] else { panic!("not words: {:?}", blocks[0]) };
+    assert_eq!((words.text.as_str(), words.label.as_str()), ("First.\n\n**Then** [[One]].", "Elsewhere"));
+    assert!(matches!(blocks.last(), Some(Block::Unknown(_))));
+    let raw = desk.raw();
+    assert!(["futureRoot", "futureValue", "\"data\""].iter().all(|kept| raw.contains(kept)), "{raw}");
+}
+
+#[test]
+fn title_changes_persist_implicit_ids_and_keep_other_open_editors_valid() {
+    let desk = Desk::new();
+    let chapter = desk.edit(&Place { chapter: "chapter".into(), ..Place::default() });
+    let section = desk.edit(&at(""));
+    let callout = desk.edit(&at("aside"));
+    desk.save(&chapter, &[("title", "New chapter"), ("summary", "A summary")]).expect("saved");
+    desk.save(&section, &[("title", "New section")]).expect("saved");
+    desk.save(&callout, &[("text", "New note")]).expect("saved");
+    let book = desk.book();
+    let kept = &book.chapters[0];
+    assert_eq!([&kept.id, &kept.title, &kept.summary], ["chapter", "New chapter", "A summary"]);
+    assert_eq!([&kept.sections[0].id, &kept.sections[0].title], ["chapter/section", "New section"]);
+    let Block::Callout(aside) = &kept.sections[0].blocks.0[1] else { panic!("not a callout") };
+    assert_eq!([&aside.text, &aside.kind, &aside.id], ["New note", "note", "aside"]);
+}
+
+#[test]
+fn concurrent_replacement_deletion_and_unparseable_data_are_never_overwritten() {
+    let desk = Desk::new();
+    let base = desk.edit(&at("words"));
+    let elsewhere = [
+        RAW.replace("Old paragraph", "Another device"),
+        RAW.replace("words", "new-id"),
+        RAW.replace("\"type\":\"text\"", "\"type\":\"callout\""),
+        "not a guide".to_string(),
+    ];
+    for incoming in elsewhere {
+        desk.write(&incoming);
+        assert!(desk.save(&base, &[("text", "Own text")]).is_err(), "{incoming}");
+        assert_eq!(desk.raw(), incoming);
+    }
+    desk.write(RAW);
+    assert!(desk.save(&base, &[("text", "  ")]).is_err());
+    assert_eq!(desk.raw(), RAW);
+}
+
+#[test]
+fn a_card_s_note_follows_its_card_after_reordering_and_never_changes_the_count() {
+    let desk = Desk::new();
+    let base = desk.edit(&Place { card: "One".into(), ..at("notes") });
+    desk.write(&RAW.replace(
+        r#"{"card":"One","copies":3,"note":"Old note"},{"card":"Two"}"#,
+        r#"{"card":"Two","note":"Saved elsewhere"},{"card":"One","copies":2,"note":"Old note"}"#,
+    ));
+    desk.save(&base, &[("note", "New note"), ("copies", "1")]).expect("saved");
+    let blocks = desk.blocks();
+    let Block::CardNotes(notes) = &blocks[2] else { panic!("not notes: {:?}", blocks[2]) };
+    let said: Vec<&str> = notes.cards.iter().map(|c| c.note.as_str()).collect();
+    assert_eq!(said, ["Saved elsewhere", "New note"]);
+    assert_eq!(notes.cards[1].copies, 2);
+    assert!(editing::edit_at(&desk.book(), &Place { card: "Gone".into(), ..at("notes") }).is_none());
+}
+
+#[test]
+fn checklist_items_keep_their_order_and_independent_changes() {
+    let desk = Desk::new();
+    desk.write(&RAW.replace(
+        r#"{"type":"callout","id":"aside","kind":"note","text":"An aside"}"#,
+        r#"{"type":"checklist","id":"todo","items":["Read","Plan"]}"#,
+    ));
+    let todo = desk.edit(&at("todo"));
+    desk.save(&todo, &[("items.0", "Draw")]).expect("saved");
+    desk.save(&todo, &[("items.1", "Set"), ("title", "First turn")]).expect("saved");
+    let blocks = desk.blocks();
+    let Block::Checklist(list) = &blocks[1] else { panic!("not a checklist") };
+    assert_eq!(list.title, "First turn");
+    assert_eq!(list.items, ["Draw", "Set"]);
+}
+
+#[test]
+fn reader_marks_keep_independent_changes_and_detect_same_block_conflicts() {
+    let desk = Desk::new();
+    let path = book_notes::path("deck");
+    let none = book_notes::read(None);
+    let incoming = none.note("words", "From desk", 1);
+    shelf::write(&desk.app, &path, &book_notes::write(&incoming).expect("written")).expect("written");
+    let save = |base: &BookNotes, next: &BookNotes| shelf::save_marks(&desk.app, "deck", base, next);
+    save(&none, &none.highlight("aside", true, 2)).expect("saved");
+    let now = shelf::marks(&desk.app, "deck");
+    assert_eq!(now.of("words").map(|m| m.note.as_str()), Some("From desk"));
+    assert_eq!(now.of("aside").map(|m| m.highlight), Some(true));
+    assert!(save(&none, &none.note("words", "From phone", 3)).is_err());
+    assert_eq!(shelf::marks(&desk.app, "deck"), now);
+    shelf::write(&desk.app, &path, "Unreadable").expect("written");
+    assert!(save(&none, &none.highlight("aside", true, 4)).is_err());
+    assert_eq!(shelf::read(&desk.app, &path).as_deref(), Some("Unreadable"));
+}
+
+#[test]
+fn an_edit_of_the_key_line_merges_with_newer_chapters_but_refuses_a_conflicting_cover() {
+    let desk = Desk::new();
+    let original: KeyTagline = constant("{}");
+    let custom =
+        KeyTagline { template: key_tagline::CUSTOM.into(), text: "Hands with an answer".into(), value: "50%".into() };
+    let newer = r#"{"title":"Test","chapters":[{"id":"first","title":"Newest chapter"}],"newField":{"schema":7}}"#;
+    desk.write(newer);
+    editing::save_tagline(&desk.app, "deck", &original, &custom).expect("saved");
+    let saved = desk.raw();
+    let book = desk.book();
+    assert_eq!(book.key_tagline, custom);
+    assert_eq!(book.chapters[0].title, "Newest chapter");
+    assert_eq!(root(&saved).get("newField"), root(newer).get("newField"));
+    assert!(book.updated_at > 0);
+    editing::save_tagline(&desk.app, "deck", &original, &custom).expect("the same again");
+    assert_eq!(desk.raw(), saved);
+    let none = KeyTagline { template: key_tagline::NONE.into(), ..original.clone() };
+    assert!(editing::save_tagline(&desk.app, "deck", &original, &none).is_err());
+    assert_eq!(desk.raw(), saved);
+}
+
+// ---- the home ----------------------------------------------------------------------------------------------------------
+
+fn design(more: &str) -> GuideHome {
+    constant(&format!(r#"{{"enabled":true,"artwork":"custom"{more}}}"#))
+}
+
+/// A home with a pack.
+fn packed() -> GuideHome {
+    design(&format!(
+        r#","assetId":"{}","css":".home-extras .caption {{ font-weight: 500 }}","elements":"<p class=\"caption\">Board notes</p>""#,
+        "a".repeat(64)
+    ))
+}
+
+#[test]
+fn a_tuner_s_import_round_trips_and_saving_merges_the_latest_chapters_and_tagline() {
+    let desk = Desk::new();
+    desk.write(
+        r#"{"title":"Test","chapters":[{"id":"first","title":"Latest"}],"home":{"future":true},"experimental":1}"#,
+    );
+    let plain: KeyTagline = constant("{}");
+    let tagline = KeyTagline { template: key_tagline::CUSTOM.into(), text: "An answer".into(), value: "42%".into() };
+    editing::save_tagline(&desk.app, "deck", &plain, &tagline).expect("saved");
+    let home = packed();
+    let picks = "Art picks v2\r\n{\"prism\":72,\"motionMode\":\"follow\",\"custom\":{\"layers\":[1,2]}}";
+    let finished = editing::with_picks(&home, picks).expect("picks");
+    assert_eq!(finished.problem(), None);
+    assert_eq!(guide_home::parse(&guide_home::write(&finished).expect("written")).as_ref(), Some(&finished));
+    assert!(editing::with_picks(&home, "Art picks v2\n[1, 2]").is_err());
+    let none: GuideHome = constant("{}");
+    let deep = editing::with_picks(&home, r#"{"depth":161}"#).expect("an object");
+    assert!(editing::save_home(&desk.app, "deck", &none, &deep).is_err());
+    editing::save_home(&desk.app, "deck", &none, &finished).expect("saved");
+    let (saved, now) = (desk.raw(), desk.book());
+    assert_eq!((&now.home, &now.key_tagline), (&finished, &tagline));
+    assert_eq!(now.chapters[0].title, "Latest");
+    assert!(now.updated_at > 0);
+    let kept = root(&saved);
+    assert_eq!(kept.get("experimental"), root(r#"{"experimental":1}"#).get("experimental"));
+    let future = kept.get("home").and_then(Element::as_object).and_then(|home| home.get("future").cloned());
+    assert_eq!(future, root(r#"{"future":true}"#).get("future").cloned());
+    editing::save_home(&desk.app, "deck", &none, &finished).expect("the same again");
+    assert!(editing::save_home(&desk.app, "deck", &none, &home).is_err());
+    assert_eq!(desk.raw(), saved);
+    let bare = editing::with_picks(&finished, "").expect("none");
+    editing::save_home(&desk.app, "deck", &finished, &bare).expect("saved");
+    assert_eq!(desk.book().home, home);
+}
+
+fn many(home: GuideHome) -> GuideBook {
+    let chapters: Vec<String> = (0..16)
+        .map(|i| {
+            format!(
+                r#"{{"id":"chapter-{i}","title":"Rulings that change a play","summary":"Summary","sections":[
+                {{"id":"section-{i}","title":"The one-lantern limit","blocks":[
+                {{"type":"text","id":"topic-{i}","text":"**Their plan:** Grind.\n\n**Our plan:** Answer."}},
+                {{"type":"callout","id":"ruling-{i}","text":"A new ruling","kind":"ruling","card":"Paper Lantern"}}]}}]}}"#
+            )
+        })
+        .collect();
+    let mut book: GuideBook = constant(&format!(
+        r#"{{"title":"A deck","bigIdea":"The guide starts here.","keyTagline":{{"template":"custom",
+        "text":"See a response on turn zero","value":"50%"}},"chapters":[{}]}}"#,
+        chapters.join(",")
+    ));
+    book.home = home;
+    book
+}
+
+/// The home's cover in a room `width` dp wide, of a deck of `main`.
+fn covered<T>(
+    book: &GuideBook,
+    width: f32,
+    main: Option<&[String]>,
+    poster: bool,
+    look: impl Fn(home::HomeCover) -> T,
+) -> T {
+    let faces = type_of_books();
+    let known = Known::of(book, Decks { main, ..Decks::default() }, None, BookMarks::NONE);
+    let (grid, scroll) = cover_grid(width, true);
+    let flow = BookFlow::new(&faces, book, known, grid, false, Some(scroll)).expect("a flow");
+    look(home::cover(&flow, poster, grid))
+}
+
+#[test]
+fn the_native_cover_keeps_every_target_and_only_counts_the_main_deck() {
+    let (book, deck) = (many(packed()), vec!["A".to_string(); 41]);
+    for width in [360.0, 1000.0, 1920.0] {
+        covered(&book, width, Some(&deck), true, |cover| {
+            let tags = cover.drawing.tags();
+            let named: Vec<&str> = tags.iter().map(|t| t.0).collect();
+            let tags: Vec<_> = tags.iter().map(|t| t.1).collect();
+            let all: Vec<String> = book.chapters.iter().map(|c| format!("chapter:{}", c.id)).collect();
+            assert_eq!(named, all);
+            assert!(
+                tags.iter()
+                    .all(|t| t.w > 0.0 && t.x + t.w <= cover.drawing.width && t.top + t.h <= cover.drawing.height)
+            );
+            assert!(tags.windows(2).all(|two| two[0].top + two[0].h <= two[1].top));
+            if width < 600.0 {
+                assert!(cover.art_x > 0.0 && tags[0].top > cover.art.1);
+            } else {
+                assert!(tags[0].x > cover.art.0);
+            }
+            let said = cover.drawing.flat().into_iter().filter_map(|op| match op {
+                Op::Text(words) => Some(words.text.as_str()),
+                _ => None,
+            });
+            let words = said.collect::<Vec<_>>().join(" ");
+            assert!(words.contains("41 cards in the Main Deck") && words.contains("50%"), "{words}");
+        });
+    }
+}
+
+#[test]
+fn a_component_of_code_alone_needs_no_pack_nor_an_empty_column_for_a_poster() {
+    let inline =
+        design(r#","component":"<canvas></canvas><script>document.querySelector('canvas').width=250</script>""#);
+    assert_eq!(inline.problem(), None);
+    assert_eq!(guide_home::parse(&guide_home::write(&inline).expect("written")).as_ref(), Some(&inline));
+    let book = many(inline);
+    covered(&book, 1000.0, None, false, |cover| {
+        assert!(cover.art.0 == 0.0 && cover.drawing.tags()[0].1.x == 0.0);
+        assert_eq!(cover.drawing.tags().len(), book.chapters.len());
+    });
+}
+
+/// What the page itself may do.
+const POLICY: &str = "default-src 'none'; frame-src 'self' about:; img-src data: blob:; connect-src data: blob:; \
+                      media-src data: blob:; worker-src blob:; font-src data:; style-src 'unsafe-inline' data:; \
+                      script-src 'unsafe-inline' data: blob:; base-uri 'none'; form-action 'none'";
+
+/// `book`'s own page.
+fn page(book: &GuideBook, main: Option<&[String]>, notes: &BookNotes, preview: bool) -> Result<String, String> {
+    let reading = Reading { decks: Decks { main, ..Decks::default() }, ..Reading::plain(notes) };
+    home_page::render(book, &home_page::Home { reading, pack: &Files::new(), cover: None, preview })
+}
+
+fn component(more: &str) -> GuideHome {
+    design(&format!(
+        r#","component":"<canvas></canvas><script>window.paint()</script>","elements":"<p class=\"caption\">First question</p>",
+        "finish":{{"prism":98,"lightTravel":"fixed"}}{more}"#
+    ))
+}
+
+fn small(home: GuideHome) -> GuideBook {
+    let mut book: GuideBook = constant(
+        r#"{"title":"<One> __TITLE__","bigIdea":"Read me.","keyTagline":{"template":"deck-size"},"chapters":[
+        {"id":"closed","title":"Private outline"},
+        {"id":"start","title":"New & old","part":"Play & learn","sections":[{"id":"now","title":"An example","blocks":[
+        {"type":"text","text":"**Their plan:** The first move."}]}]}]}"#,
+    );
+    book.key_tagline.template = key_tagline::DECK_SIZE.into();
+    book.home = home;
+    book
+}
+
+#[test]
+fn a_custom_design_uses_this_book_and_its_live_deck() {
+    let styled = component(r#","css":".caption { font-weight: 500 }""#);
+    let (book, deck, none) = (small(styled.clone()), vec!["A".to_string(); 43], book_notes::read(None));
+    let page = page(&book, Some(&deck), &none, false).expect("a page");
+    for there in [
+        "&lt;One&gt; __TITLE__",
+        r#"id="tag-value" >43</p>"#,
+        "#chapter-1",
+        "#d-now",
+        "cg-reader new b",
+        "New &amp; old",
+        r#"id="passage-search""#,
+        r#"class="guide-part">Play &amp; learn</div>"#,
+        r#"class="cue""#,
+        "@scope (#landing)",
+        styled.elements.as_str(),
+        styled.css.as_str(),
+        r#"sandbox="allow-scripts""#,
+        "window.paint()",
+    ] {
+        assert!(page.contains(there), "{there} is missing");
+    }
+    for gone in
+        ["guide-methodology", "Private outline", "allow-same-origin", "<script>window.paint()", r#"id="tune-art""#]
+    {
+        assert!(!page.contains(gone), "{gone} is there");
+    }
+}
+
+#[test]
+fn custom_contents_link_to_the_public_disclosure_outside_the_chapter_list() {
+    let mut book = small(component(""));
+    book.methodology = "Our review <script>alert(1)</script>".into();
+    book.writing_style = "Private instructions".into();
+    let notes = book_notes::read(Some(
+        r#"{"reviews":{"methodology":{"revision":"r","status":"testing","reviewer":"Private reviewer"}},"reviewScope":"Private scope"}"#,
+    ));
+    let page = page(&book, None, &notes, false).expect("a page");
+    let (_, cover) = page.split_once(r#"id="cover-contents""#).expect("the contents");
+    let cover = &cover[..cover.find("</nav>").expect("their end")];
+    assert!(cover[cover.find("</ol>").expect("the chapters")..].contains(r##"href="#guide-methodology""##));
+    assert_eq!(page.matches(r#"id="guide-methodology""#).count(), 1);
+    assert!(page.contains("Our review &lt;script&gt;alert(1)&lt;/script&gt;"));
+    for gone in ["Private instructions", "Private reviewer", "Private scope", "<script>alert(1)</script>"] {
+        assert!(!page.contains(gone), "{gone} is there");
+    }
+}
+
+#[test]
+fn the_cover_s_pulse_reaches_a_page_opened_here_and_one_exported() {
+    let css = ".illustration::before { animation:guide-cover-pulse 4s infinite }";
+    let book = small(component(&format!(r#","css":"{css}""#)));
+    let none = book_notes::read(None);
+    for preview in [false, true] {
+        let page = page(&book, None, &none, preview).expect("a page");
+        let head = &page[..page.find("</head>").expect("a head")];
+        let pulse = head.find("@keyframes guide-cover-pulse").expect("the pulse");
+        let scope = head.find("@scope (#landing)").expect("the design's own");
+        assert!(pulse < scope && head[scope..].contains(css) && head.contains(POLICY));
+        for there in [
+            r#"id="guide-component" sandbox="allow-scripts" referrerpolicy="no-referrer""#,
+            r#"window.guideArtworkReady = () => parent.postMessage({type:"guide-artwork-ready"},"*");"#,
+            r#"if (event.source !== frame.contentWindow || event.data?.type !== "guide-artwork-ready") return;"#,
+            r#"window.removeEventListener("message", artworkReady);"#,
+            "data-art-painted",
+        ] {
+            assert!(page.contains(there), "{there} is missing");
+        }
+        assert!(!page.contains("allow-same-origin"));
+    }
+    let own = small(component(r#","css":"@keyframes arbitrary { to { opacity:0 } }""#));
+    assert!(page(&own, None, &none, false).is_err());
+}
+
+#[test]
+fn no_art_carries_no_textures_and_a_design_is_checked_again() {
+    let none = book_notes::read(None);
+    let mut bare = component("");
+    bare.artwork = "none".into();
+    let page_of = page(&small(bare), None, &none, false).expect("a page");
+    assert!(!page_of.contains("data:image/") && page_of.contains(r#"class="no-art""#));
+    assert!(page(&small(component(r#","css":"</style>""#)), None, &none, false).is_err());
+}
+
+#[test]
+fn a_home_changes_its_reading_s_type_and_no_page_of_paper_s() {
+    let book = many(packed());
+    let standard = many(constant("{}"));
+    let faces = type_of_books();
+    let first = |book: &GuideBook, scroll| {
+        let known = Known::of(book, Decks::default(), None, BookMarks::NONE);
+        let flow = BookFlow::new(&faces, book, known, book_grid::DESK, false, scroll).expect("a flow");
+        let chapters = flow.chapters();
+        let heading = &chapters[0].sections[0].items[0].pieces[0].drawing;
+        let size = heading.flat().into_iter().find_map(|op| match op {
+            Op::Text(words) => Some(words.size),
+            _ => None,
+        });
+        size.expect("words")
+    };
+    assert_eq!(first(&book, Some(Scroll::DESK)), 16.0);
+    assert_eq!(first(&book, None), 24.0);
+    assert_eq!(first(&standard, Some(Scroll::DESK)), 24.0);
+}

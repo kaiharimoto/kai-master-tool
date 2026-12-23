@@ -3,12 +3,11 @@
 
 use std::rc::Rc;
 
-use neue_core::ai::report::book::book_freshness::Status;
 use neue_core::ai::report::book::book_grid;
 use neue_core::kotlin;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
@@ -18,9 +17,10 @@ use super::contents::{Title, rail_opacity};
 use super::item::{Page, WRITE};
 use super::list::{List, first_at};
 use super::page::{
-    CLEAR, CLOSE, CONTENTS, COVER, DRAWER, EDIT, FIND, GO, INDEX, LIST, OTHER, PUBLISH, RETURN, Reader, SHEET,
-    SHEET_BACK, SHEET_CLOSE, SHEET_GO, STILL, SUGGEST, TOOLS, UPDATE,
+    CLEAR, CLOSE, CONTENTS, COVER, DRAWER, EDIT, FIND, GO, HEADING, INDEX, LIST, OTHER, PUBLISH, RETURN, Reader, SHEET,
+    SHEET_BACK, SHEET_CLOSE, SHEET_GO, STILL, STYLE, SUGGEST, TOOLS, UPDATE,
 };
+use super::tools;
 use crate::parts;
 use crate::shell::App;
 
@@ -29,16 +29,18 @@ const BAR: f32 = 48.0;
 
 /// The reader over a window `size` pixels.
 pub fn window(reader: &Reader, kit: &Kit, app: &App, size: (i32, i32)) -> Node {
+    let strip = strip(reader, kit, size.0);
     let bar = kit.px(BAR);
-    let tall = (size.1 - bar).max(0);
+    let tall = list_tall(reader, kit, size);
     let mut layers = Vec::new();
     let list = reader.has_pages().then(|| reader.list(kit, app, size.0)).flatten();
     let view = list.as_ref().map(|list| View::of(reader, kit, app, list, (size.0, tall)));
     layers.push(((0, 0), top(reader, kit, size.0, view.as_ref())));
     match &view {
-        Some(view) => layers.push(((0, bar), view.page())),
+        Some(view) => layers.push(((0, size.1 - tall), view.page())),
         None => layers.push(((0, bar), empty(reader, kit, app, (size.0, tall)))),
     }
+    layers.extend(strip.map(|strip| ((0, bar), strip)));
     if let Some(view) = &view {
         layers.extend(view.sheet(size));
         layers.extend(view.drawer(size));
@@ -48,9 +50,29 @@ pub fn window(reader: &Reader, kit: &Kit, app: &App, size: (i32, i32)) -> Node {
     Node::place(at, nodes).with(Modifier::FillMaxSize)
 }
 
-/// How tall the list is in a window `height` pixels tall.
-pub fn list_tall(_: &Reader, kit: &Kit, height: i32) -> i32 {
-    (height - kit.px(BAR)).max(0)
+/// How tall the list is in a window `width` by `height` pixels.
+pub fn list_tall(reader: &Reader, kit: &Kit, (width, height): (i32, i32)) -> i32 {
+    let strip =
+        strip(reader, kit, width).map_or(0, |strip| measure(&strip, Constraints::up_to(width, INFINITY)).bounds.height);
+    (height - kit.px(BAR) - strip).max(0)
+}
+
+/// What stands under the bar while the guide is written in by hand.
+fn strip(reader: &Reader, kit: &Kit, width: i32) -> Option<Node> {
+    if !reader.authoring() {
+        return None;
+    }
+    let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+    let mut row = vec![
+        kit.words("Choose a heading or passage to edit.", false, true).weighted(1.0, true),
+        kit.action("Edit title", opens).pressing(Press::new(HEADING)),
+    ];
+    if width as f32 / kit.density >= 620.0 {
+        row.push(kit.action("Writing style", opens).pressing(Press::new(STYLE)));
+    }
+    let side = kit.px(16.0);
+    let row = Node::row(0, Bias::CENTER, row);
+    Some(row.outside(vec![Modifier::Width(width), Modifier::Padding(side, 0, side, 0)]))
 }
 
 fn two(n: usize) -> String {
@@ -78,7 +100,7 @@ fn top(reader: &Reader, kit: &Kit, width: i32, view: Option<&View<'_>>) -> Node 
         named.push(kit.nu_text(title, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left));
     }
     row.push(Node::column(0, Bias::START, named).weighted(1.0, true));
-    let stale = reader.fresh.as_ref().is_some_and(Status::stale) && !reader.dismissed;
+    let stale = reader.stale();
     if let (true, Some(book)) = (pages, &reader.book) {
         match (reader.trail.previous(), view.and_then(|v| v.here.0)) {
             (Some(before), _) => {
@@ -394,7 +416,7 @@ fn scrolled(kit: &Kit, inside: Node, size: (i32, i32), by: i32, name: &str) -> N
 
 /// `GuideSync` while nothing is synced, which nothing is here yet.
 fn sync_status(kit: &Kit) -> Node {
-    kit.words("On this device. Connect both devices in Settings \u{203a} Sync.", false, true)
+    kit.words(tools::SYNC, false, true)
 }
 
 /// What a name rested on is, at the side of the window it is not on.

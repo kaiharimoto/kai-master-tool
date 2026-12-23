@@ -633,7 +633,7 @@ impl Shell {
         match name {
             VEIL => {
                 if app.palette.take().is_none() {
-                    app.close_dialog();
+                    app.back_or_close();
                 }
             }
             PLACE if app.index_pinned() => self.go(app, PageId::Builder, None),

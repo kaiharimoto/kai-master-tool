@@ -1,0 +1,367 @@
+//! What a guide is kept as (`AiDocs.kt`, `GuideHtmlDeck.kt`): its PDF, its slides, its page and the book itself, each made
+//! by the core from the guide and the deck as they are now, with every card in the picture the person has of it.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use neue_core::ai::report::book::book_flow::Decks as Zones;
+use neue_core::ai::report::book::book_html::{self, Page};
+use neue_core::ai::report::book::book_marks::BookMarks;
+use neue_core::ai::report::book::book_pdf::{self, Print};
+use neue_core::ai::report::book::guide_book::{self, Block, GuideBook};
+use neue_core::ai::report::book::guide_card_links::GuideCardLinks;
+use neue_core::ai::report::book::guide_deck_fit::GuideDeckFit;
+use neue_core::ai::report::book::guide_home::GuideHome;
+use neue_core::ai::report::book::guide_reading_html::Reading;
+use neue_core::ai::report::book::ink::Weight;
+use neue_core::ai::report::book::pdf_ink::Pictures;
+use neue_core::ai::report::book::{book_notes::BookNotes, book_slides};
+use neue_core::ai::swarm::swarm_book;
+use neue_core::kotlin;
+use neue_core::model::card::Card;
+use neue_core::model::deck::Deck;
+use neue_core::pdf::pdf_document::PdfImage;
+use neue_core::ydk::deck_exports::base64;
+use neue_core::ydk::deck_qr::Miniz;
+use neue_kit::fonts::{FILES, FOR_BOOKS};
+use neue_store::guide_art::{self, Files};
+use skia_safe::{
+    AlphaType, ColorType, CubicResampler, EncodedImageFormat, Image, ImageInfo, Paint, Rect, SamplingOptions, surfaces,
+};
+
+use super::fitted::FittedDeck;
+use super::home_page::{self, Home};
+use super::list::{letter, stats};
+use super::page::Reader;
+use super::{books_type, shelf};
+use crate::card_back;
+use crate::library;
+use crate::markers;
+use crate::menus::Ask;
+use crate::shell::App;
+
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// `AiDocs.date(at)`: the day in words, by the device's own clock.
+fn date(app: &App, at: i64) -> String {
+    let (year, month, day) = library::civil((at + (app.zone)(at)).div_euclid(86_400_000));
+    let month = usize::try_from(month - 1).ok().and_then(|m| MONTHS.get(m)).copied().unwrap_or_default();
+    format!("{day} {month} {year}")
+}
+
+/// `safe(name)`: a guide's title as a file's name.
+fn safe(name: &str) -> String {
+    let safe = name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "-");
+    let safe = kotlin::trim(&safe);
+    if safe.is_empty() { "Deck".into() } else { safe.into() }
+}
+
+/// `image` as a JPEG `width` pixels wide, its own shape kept: small enough to send in a chat.
+fn jpeg(image: &Image, width: i32, quality: u32) -> Option<(i32, i32, Vec<u8>)> {
+    let height = ((width as f32 * image.height() as f32 / image.width().max(1) as f32) as i32).max(1);
+    let info = ImageInfo::new((width, height), ColorType::N32, AlphaType::Premul, None);
+    let mut surface = surfaces::raster(&info, None, None)?;
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    let to = Rect::from_wh(width as f32, height as f32);
+    let sampling = SamplingOptions::from(CubicResampler::mitchell());
+    surface.canvas().draw_image_rect_with_sampling_options(image, None, to, sampling, &paint);
+    let bytes = surface.image_snapshot().encode(None, EncodedImageFormat::JPEG, quality)?;
+    Some((width, height, bytes.as_bytes().to_vec()))
+}
+
+/// A card's picture as a print holds it, by the card and the width asked for.
+type Prints = HashMap<(String, i32), Option<Rc<PdfImage>>>;
+
+/// A guide, its deck and its cards' pictures, ready to be written out.
+struct Making<'a> {
+    app: &'a App,
+    reader: Reader,
+    book: GuideBook,
+    notes: BookNotes,
+    live: bool,
+    pictures: RefCell<Prints>,
+    addresses: RefCell<HashMap<(String, i32), Option<String>>>,
+}
+
+/// The deck by name, its zones as a page or a print is told of them.
+struct Lists {
+    main: Option<Vec<String>>,
+    extra: Option<Vec<String>>,
+    side: Option<Vec<String>>,
+}
+
+impl Lists {
+    fn zones(&self) -> Zones<'_> {
+        Zones { main: self.main.as_deref(), extra: self.extra.as_deref(), side: self.side.as_deref() }
+    }
+}
+
+impl<'a> Making<'a> {
+    fn new(app: &'a App, deck: &str) -> Option<Self> {
+        let reader = Reader::new(app, deck.to_string());
+        let book = reader.book.as_deref().cloned()?;
+        let (notes, live) = (shelf::marks(app, deck), reader.on_builder(app));
+        let (pictures, addresses) = Default::default();
+        Some(Making { app, reader, book, notes, live, pictures, addresses })
+    }
+
+    fn card(&self, name: &str) -> Option<Card> {
+        self.app.builder.cards.by_name(name).cloned()
+    }
+
+    /// The day the guide was last changed.
+    fn updated(&self) -> String {
+        date(self.app, if self.book.updated_at > 0 { self.book.updated_at } else { shelf::now() })
+    }
+
+    /// The deck's names; its Extra and Side Decks only where they are known, as Kotlin's print has them.
+    fn lists(&self, all: bool) -> Lists {
+        let decks = self.reader.decks();
+        let known = all || self.live;
+        let of = |names: &Option<Vec<String>>| names.clone().filter(|_| known);
+        Lists { main: decks.main.clone(), extra: of(&decks.extra), side: of(&decks.side) }
+    }
+
+    fn face(&self, name: &str) -> Option<Image> {
+        let faces = &self.app.faces;
+        faces.best(faces.worn(self.card(name)?.id.0))
+    }
+
+    fn print(&self, name: &str, width: i32) -> Option<Rc<PdfImage>> {
+        let of = (name.to_string(), width);
+        if let Some(kept) = self.pictures.borrow().get(&of) {
+            return kept.clone();
+        }
+        let made = self.face(name).and_then(|image| jpeg(&image, width, 82));
+        let made = made.map(|(w, h, bytes)| Rc::new(PdfImage::jpeg(w, h, bytes)));
+        self.pictures.borrow_mut().insert(of, made.clone());
+        made
+    }
+
+    fn address(&self, name: &str, width: i32) -> Option<String> {
+        let of = (name.to_string(), width);
+        if let Some(kept) = self.addresses.borrow().get(&of) {
+            return kept.clone();
+        }
+        let made = self.face(name).and_then(|image| jpeg(&image, width, 82)).map(|(.., bytes)| data(&bytes));
+        self.addresses.borrow_mut().insert(of, made.clone());
+        made
+    }
+
+    /// Who the names in the words are, handed to `with`.
+    fn marked<R>(&self, with: impl FnOnce(BookMarks<'_>) -> R) -> R {
+        let rules = self.app.builder.rules();
+        let name = |n: &str| self.card(n).map(|c| c.name);
+        let deck = |n: &str| self.reader.cover_of(kotlin::trim(n));
+        let frame = |n: &str| self.card(n).map(|c| c.frame_type);
+        let stats = |n: &str| self.card(n).map(|c| stats(&c, rules.copy_limit(&c)));
+        with(BookMarks {
+            card: Some(&name),
+            deck: Some(&deck),
+            terms: false,
+            frame: Some(&frame),
+            stats: Some(&stats),
+            refs: None,
+        })
+    }
+
+    /// The guide on paper, or on slides, which are never written on.
+    fn paper(&self, slides: bool) -> Option<Vec<u8>> {
+        let back = card_back::picture().and_then(|image| jpeg(&image, image.width(), 85));
+        let back = back.map(|(w, h, bytes)| Rc::new(PdfImage::jpeg(w, h, bytes)));
+        let (lists, updated, family) = (self.lists(false), self.updated(), books_type());
+        let art = |name: &str| self.print(name, 240);
+        let hero = |name: &str| self.print(name, 600).or_else(|| self.print(name, 240));
+        let kind = |name: &str| self.card(name).as_ref().and_then(letter);
+        self.marked(|marks| {
+            let print = Print {
+                pictures: Pictures { art: &art, hero: &hero, back },
+                zlib: Some(Rc::new(Miniz)),
+                updated: &updated,
+                decks: lists.zones(),
+                kind: Some(Rc::new(kind)),
+                notes: &self.notes,
+                marks,
+            };
+            if slides {
+                book_slides::render(&self.book, &family, &print, &guide_book::kept).ok()
+            } else {
+                book_pdf::render(&swarm_book::shared(&self.book), &family, &print, &guide_book::kept).ok()
+            }
+        })
+    }
+
+    /// The deck laid out in its groups for the page, where the guide shows it that way.
+    fn fit(&self) -> Option<GuideDeckFit> {
+        let overview = |b: &Block| matches!(b, Block::Cells(cells) if cells.overview);
+        let blocks = self.book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
+        if !self.book.home.enabled || !blocks.into_iter().any(overview) {
+            return None;
+        }
+        let FittedDeck { deck, groups, shown } = self.reader.fitted.as_ref()?;
+        let cards = &self.app.builder.cards;
+        let Deck { main, extra, side } = deck;
+        let mut ids: Vec<(String, i32)> = Vec::new();
+        for id in main.iter().chain(extra).chain(side) {
+            let Some(card) = cards.by_id(*id) else { continue };
+            // Two printings share a name: the last is the one the name goes by.
+            match ids.iter_mut().find(|(name, _)| *name == card.name) {
+                Some((_, was)) => *was = id.0,
+                None => ids.push((card.name.clone(), id.0)),
+            }
+        }
+        let palette = markers::palette(&self.app.builder.prefs.group_palette);
+        let colour = |index: i32| {
+            let at = usize::try_from(index.rem_euclid(palette.colors.len() as i32)).unwrap_or(0);
+            palette.colors[at].cast_signed()
+        };
+        let named = main
+            .iter()
+            .all(|id| cards.by_id(*id).is_some_and(|c| ids.iter().any(|(name, of)| *name == c.name && *of == id.0)));
+        let shown = shown.clone().filter(|_| named);
+        let shown_ids = if shown.is_some() { main.iter().map(|id| id.0).collect() } else { Vec::new() };
+        let palette = groups.groups.iter().map(|g| (g.color, colour(g.color))).collect();
+        Some(GuideDeckFit { groups: groups.clone(), ids, palette, shown, shown_ids })
+    }
+
+    /// The guide as one page for a browser, everything it shows inside it.
+    fn page(&self, book: &GuideBook, preview: bool) -> Result<String, String> {
+        let failed = |_| "The guide could not be made".to_string();
+        let lists = self.lists(true);
+        let hero = book_pdf::hero(book);
+        let art = |name: &str| self.address(name, 480);
+        let large = |name: &str| self.address(name, 600).or_else(|| self.address(name, 480));
+        let back = card_back::picture().and_then(|image| jpeg(&image, image.width(), 85)).map(|(.., b)| data(&b));
+        let kind = |name: &str| self.card(name).as_ref().and_then(letter);
+        let kind = Some(Rc::new(kind) as _);
+        let shared = guide_book::for_export(book, guide_book::kept);
+        let named: Vec<String> =
+            [&lists.main, &lists.extra, &lists.side].into_iter().flatten().flatten().cloned().collect();
+        self.marked(|marks| {
+            if book.home.enabled && book.home.problem().is_none() {
+                let shared = shared.with_ids();
+                let links = GuideCardLinks::new(&shared, &named, &|name| self.card(name)).map_err(failed)?;
+                let pack = self.pack(&book.home)?;
+                let image = |name: &str| guide_art::illustration_in(&pack, name);
+                let fit = self.fit();
+                let reading = Reading {
+                    decks: lists.zones(),
+                    art: &art,
+                    back: back.as_deref(),
+                    marks,
+                    kind,
+                    links: Some(&links),
+                    image: &image,
+                    fit: fit.as_ref(),
+                    ..Reading::plain(&self.notes)
+                };
+                let cover = hero.as_deref().filter(|_| book.home.artwork == "cover").and_then(large);
+                return home_page::render(book, &Home { reading, pack: &pack, cover, preview });
+            }
+            let links = GuideCardLinks::new(&shared, &named, &|name| self.card(name)).map_err(failed)?;
+            let (faces, updated) = (super::type_of_books(), self.updated());
+            let fonts = [(Weight::Regular, FILES[0].1), (Weight::Medium, FILES[1].1)];
+            let spare = [(Weight::Regular, FOR_BOOKS[0]), (Weight::Medium, FOR_BOOKS[1])];
+            let page = Page {
+                fonts: &fonts,
+                fallback: &spare,
+                art: &art,
+                hero: &large,
+                back: back.as_deref(),
+                updated: &updated,
+                decks: lists.zones(),
+                kind,
+                marks,
+                links: Some(&links),
+                card_css: home_page::CARD_CSS,
+                card_js: home_page::CARD_JS,
+                ..Page::plain(&faces, &self.notes)
+            };
+            book_html::render(book, &page, &guide_book::kept).map_err(failed)
+        })
+    }
+
+    fn pack(&self, home: &GuideHome) -> Result<Files, String> {
+        match &self.app.folder {
+            Some(root) if home.artwork == "custom" => guide_art::files(root, &home.asset_id),
+            _ => Ok(Files::new()),
+        }
+    }
+}
+
+fn data(jpeg: &[u8]) -> String {
+    format!("data:image/jpeg;base64,{}", base64(jpeg))
+}
+
+/// What a guide may be kept as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Pages to print or send.
+    Pdf,
+    /// Wide pages to present from.
+    Slides,
+    /// One page for a browser.
+    Html,
+    /// The book itself, for another copy of the app.
+    Json,
+}
+
+/// The guide of `deck` made into `kind` and offered to be kept (`deliverBook` and its like).
+pub fn deliver(app: &mut App, deck: &str, kind: Kind) {
+    let made = Making::new(app, deck).and_then(|making| {
+        let title = safe(&making.book.title);
+        let (name, bytes) = match kind {
+            Kind::Pdf => (format!("{title} \u{b7} player's guide.pdf"), making.paper(false)),
+            Kind::Slides => (format!("{title} \u{b7} slides.pdf"), making.paper(true)),
+            Kind::Html => {
+                let page = making.page(&swarm_book::shared(&making.book), false);
+                (format!("{title} \u{b7} player's guide.html"), page.ok().map(String::into_bytes))
+            }
+            Kind::Json => {
+                let book = guide_book::write(&swarm_book::shared(&making.book));
+                (format!("{title} \u{b7} player's guide.json"), book.ok().map(String::into_bytes))
+            }
+        };
+        Some((name, bytes?))
+    });
+    match made {
+        Some((name, bytes)) => app.asked.push(Ask::KeepDocument { name, bytes }),
+        None if kind == Kind::Slides => app.note("The slides could not be made"),
+        None => app.note("The guide could not be made"),
+    }
+}
+
+/// `openGuideHome`: the guide's own page opened in the browser, with `home` in the place of the one saved.
+///
+/// # Errors
+///
+/// It has no page of its own, or that cannot be made: in the words said to the person.
+pub fn open(app: &mut App, deck: &str, home: Option<GuideHome>) -> Result<(), String> {
+    let making = Making::new(app, deck).ok_or("The guide could not be opened.")?;
+    let mut book = making.book.clone();
+    book.home = home.unwrap_or(book.home);
+    if !book.home.enabled {
+        return Err("Enable Custom in Guide design first.".to_string());
+    }
+    if let Some(problem) = book.home.problem() {
+        return Err(problem);
+    }
+    let html = making.page(&book, true)?;
+    app.asked.push(Ask::OpenGuide { html });
+    Ok(())
+}

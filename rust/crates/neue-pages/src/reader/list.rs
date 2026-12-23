@@ -17,6 +17,7 @@ use neue_core::kotlin;
 use neue_core::model::card::{Card, CardCategory};
 
 use super::contents::Decks;
+use super::home::HomeCover;
 use super::layout::ReaderLayout;
 use super::rows::{self, At, Laid, Row};
 
@@ -86,7 +87,7 @@ pub fn stats(card: &Card, limit: usize) -> CardStats {
 }
 
 /// `AiDocs.kind`: a card's letter.
-fn letter(card: &Card) -> Option<char> {
+pub fn letter(card: &Card) -> Option<char> {
     match card.category() {
         CardCategory::Monster => Some('M'),
         CardCategory::Spell => Some('S'),
@@ -142,6 +143,8 @@ pub struct List {
     tops: RefCell<Rc<Vec<i32>>>,
     /// Pictures made as they are first shown: a running head, a note, a board after a step.
     made: RefCell<HashMap<String, Option<Rc<Drawing>>>>,
+    /// A custom home's cover, and whether it was made with its art.
+    home: RefCell<Option<(bool, Rc<HomeCover>)>>,
 }
 
 impl List {
@@ -164,6 +167,7 @@ impl List {
             tall: RefCell::new(vec![None; rows.len()]),
             tops: RefCell::default(),
             made: RefCell::default(),
+            home: RefCell::default(),
             rows,
         })
     }
@@ -221,6 +225,15 @@ impl List {
         let new = make().map(Rc::new);
         self.made.borrow_mut().insert(name, new.clone());
         new
+    }
+
+    /// A custom home's cover, made once for whether its art is here.
+    pub fn home(&self, art: bool, make: impl FnOnce() -> Option<HomeCover>) -> Option<Rc<HomeCover>> {
+        let mut kept = self.home.borrow_mut();
+        if kept.as_ref().is_none_or(|(of, _)| *of != art) {
+            *kept = make().map(|cover| (art, Rc::new(cover)));
+        }
+        kept.as_ref().map(|(_, cover)| Rc::clone(cover))
     }
 
     /// The item of the row, or of what stands in its margin or beside it, called `id`.

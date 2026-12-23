@@ -11,29 +11,38 @@ use neue_core::ai::report::book::book_freshness::{self, Status};
 use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::guide_book::{self, Block, GuideBook};
 use neue_core::ai::report::book::guide_card_index::{self, GuideCardMention, GuideNames};
+use neue_core::ai::report::book::guide_facts;
+use neue_core::ai::report::book::ink::Op;
 use neue_core::ai::report::book::pen::Faces;
 use neue_core::deck::deck_groups_codec;
 use neue_core::kotlin;
 use neue_core::library::deck_library::deck_covers;
-use neue_core::model::card::Card;
-use neue_core::model::card::CardId;
-use neue_core::model::deck::Deck;
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::card_identity;
+use neue_core::model::deck::{Deck, DeckSection};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, INFINITY, Node, measure};
 use neue_kit::tokens::{Look as Theme, tokens};
 use neue_store::decks::{self, StoredDeck};
+use neue_store::guide_art;
+use skia_safe::Image;
 
 use super::contents::{Decks, Search, Title, rail_opacity};
 use super::drawing::{Look, Pictures, TAG, card_places};
+use super::editors::{HomeEditor, TaglineEditor, TextEditor};
+use super::fitted::{FittedDeck, Grid};
 use super::item::{self, Page, board_drawing};
 use super::layout::{ReaderLayout, cover_grid};
-use super::list::{Flows, List, Shape, Source, first_at, flowing};
+use super::list::{Flows, List, Shape, Source, beside, first_at, flowing};
 use super::passages::{self, Topic};
-use super::rows::{self, IN_GLOSSARY, IN_SOURCES, ORPHANS, Row, SOURCES};
+use super::rows::{self, IN_GLOSSARY, IN_SOURCES, Laid, ORPHANS, Row, SOURCES};
 use super::shelf::{self, Books};
 use super::trail::{Place, Trail, Visit};
-use super::{card, chrome, tools, type_of_books};
+use super::{card, chrome, editing, tools, type_of_books};
+use crate::builder::Arrangement;
 use crate::desk::Input;
+use crate::faces;
+use crate::groups;
 use crate::library;
 use crate::menus::Ask;
 use crate::pages::duel::glide::ease;
@@ -50,14 +59,19 @@ pub const CONTENTS: &str = "scroll:dialog:reader-contents";
 pub const SHEET: &str = "scroll:dialog:reader-sheet";
 
 /// What is pressed on the window round the guide.
-pub(super) const CLOSE: &str = "reader:close";
-pub(super) const INDEX: &str = "reader:contents";
-pub(super) const RETURN: &str = "reader:back";
+/// One of the bar's and the sheet's own controls.
+pub const CLOSE: &str = "reader:close";
+/// One of the bar's and the sheet's own controls.
+pub const INDEX: &str = "reader:contents";
+/// One of the bar's and the sheet's own controls.
+pub const RETURN: &str = "reader:back";
 pub(super) const EDIT: &str = "reader:edit";
 pub(super) const SUGGEST: &str = "reader:suggest";
 pub(super) const PUBLISH: &str = "reader:publish";
-pub(super) const UPDATE: &str = "reader:update";
-pub(super) const TOOLS: &str = "reader:tools";
+/// One of the bar's and the sheet's own controls.
+pub const UPDATE: &str = "reader:update";
+/// One of the bar's and the sheet's own controls.
+pub const TOOLS: &str = "reader:tools";
 pub(super) const GO: &str = "reader:go:";
 pub(super) const FIND: &str = "reader:find";
 pub(super) const CLEAR: &str = "reader:clear";
@@ -65,7 +79,17 @@ pub(super) const COVER: &str = "reader:cover";
 pub(super) const DRAWER: &str = "reader:drawer";
 pub(super) const SHEET_CLOSE: &str = "reader:sheet-close";
 pub(super) const SHEET_BACK: &str = "reader:sheet-back";
-pub(super) const SHEET_GO: &str = "reader:sheet-go";
+/// One of the bar's and the sheet's own controls.
+pub const SHEET_GO: &str = "reader:sheet-go";
+pub(super) const STYLE: &str = "reader:style";
+pub(super) const HEADING: &str = "reader:title";
+pub(super) const DESIGN: &str = "reader:design";
+pub(super) const TAGLINE: &str = "reader:tagline";
+pub(super) const REVIEWS: &str = "reader:reviews";
+pub(super) const PASS: &str = "reader:pass";
+pub(super) const TEACHING: &str = "reader:teaching";
+/// A passage's own words opened to be written in: the row, then which of its passages.
+pub(super) const WORDS: &str = "reader:words:";
 pub(super) const OTHER: &str = "reader:other:";
 
 /// How long the pointer rests on a name before what it is comes out, in milliseconds.
@@ -140,6 +164,9 @@ struct Sheet {
     list: Rc<List>,
 }
 
+/// The deck's grids as they were laid out, and for what.
+type Gridded = ((u32, bool), Rc<Vec<Grid>>);
+
 /// What the list was laid out for: again when any of it changes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Key {
@@ -172,6 +199,12 @@ pub struct Reader {
     pub notes_hash: Option<String>,
     /// How the guide stands to the deck.
     pub fresh: Option<Status>,
+    /// The pictures of its pack, by their names, the cover's empty.
+    art: RefCell<HashMap<String, Option<Image>>>,
+    /// The deck as the builder lays it out.
+    pub fitted: Option<FittedDeck>,
+    /// Its grids, by their width and whether they are an overview.
+    grids: RefCell<Vec<Gridded>>,
     /// Its names.
     pub names: Option<GuideNames>,
     mentions: Vec<GuideCardMention>,
@@ -244,7 +277,8 @@ pub fn reminder_path(deck: &str) -> String {
 }
 
 impl Reader {
-    fn new(app: &App, deck: String) -> Self {
+    /// The guide of `deck`, read.
+    pub fn new(app: &App, deck: String) -> Self {
         let books = app.held::<Books>();
         let place = books.and_then(|b| b.places.get(&deck)).cloned().unwrap_or_default();
         let mut reader = Reader {
@@ -258,6 +292,9 @@ impl Reader {
             print: None,
             notes_hash: None,
             fresh: None,
+            art: RefCell::default(),
+            fitted: None,
+            grids: RefCell::default(),
             names: None,
             mentions: Vec::new(),
             search: None,
@@ -309,6 +346,7 @@ impl Reader {
     /// Everything read again: the guide, the marks on it, and the deck it is of.
     fn read(&mut self, app: &App) {
         let book = guide_book::read(shelf::read(app, &guide_book::path(&self.deck)).as_deref());
+        *self.art.borrow_mut() = HashMap::new();
         self.book = book.map(|book| Rc::new(book.with_ids()));
         self.unreadable = self.book.is_none() && shelf::there(app, &guide_book::path(&self.deck));
         self.notes = shelf::marks(app, &self.deck);
@@ -366,6 +404,7 @@ impl Reader {
             (Some(index.into_names()), mentions)
         });
         (self.names, self.mentions) = (names, mentions);
+        self.read_fitted(app);
         self.search = Some(Search::new(Rc::clone(&book), decks.clone()));
         self.source = Some(Source { book, decks, covers: covers(app) });
         self.forget_layout();
@@ -388,15 +427,51 @@ impl Reader {
         out
     }
 
-    /// Whether the deck has groups with a card in it, where the builder's grid is drawn.
-    fn has_groups(&self, app: &App) -> Option<bool> {
-        let deck = self.current.as_ref().filter(|deck| deck.total_cards() > 0)?;
-        let groups = if self.on_builder(app) {
+    /// `FittedGuideDeck`: the deck and its groups as the builder has them, for a guide that shows its list that way.
+    fn read_fitted(&mut self, app: &App) {
+        *self.grids.borrow_mut() = Vec::new();
+        self.fitted = None;
+        let wants = self.book.iter().flat_map(|b| &b.chapters).flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
+        let mut wants = wants.filter(|b| rows::uses_builder_grid(Some(b), true, 0));
+        let Some(deck) = self.current.clone().filter(|deck| deck.total_cards() > 0 && wants.next().is_some()) else {
+            return;
+        };
+        let cards = &app.builder.cards;
+        let on_builder = self.on_builder(app);
+        let groups = if on_builder {
             app.builder.groups.groups.clone()
         } else {
-            deck_groups_codec::read(self.stored(app)?.extended.as_ref()).groups
+            let stored = self.stored(app).and_then(|stored| stored.extended);
+            let all: Vec<CardId> = deck.main.iter().chain(&deck.extra).chain(&deck.side).copied().collect();
+            let canonical = |id| card_identity::canonical(id, |id| cards.by_id(id));
+            deck_groups_codec::read(stored.as_ref()).groups.projected_onto(&all, canonical)
         };
-        Some(deck.main.iter().chain(&deck.extra).chain(&deck.side).any(|id| groups.group_of(*id).is_some()))
+        let fitted = app.builder.prefs.arrangement == Arrangement::Fitted;
+        let shown = app.builder.frame().filter(|_| on_builder && fitted).and_then(|frame| {
+            let pieces = &frame.pieces;
+            let main = pieces.sections.iter().find(|s| s.section == DeckSection::Main)?;
+            let keying = groups::roles(&deck.main, &groups);
+            pieces.bands.clone().filter(|b| b.row.len() == deck.main.len() && main.keying == keying)
+        });
+        self.fitted = Some(FittedDeck { deck, groups, shown });
+    }
+
+    /// The deck's grids `width` dp wide, laid out once.
+    pub fn grids(&self, app: &App, width: f32, overview: bool) -> Option<Rc<Vec<Grid>>> {
+        let fitted = self.fitted.as_ref()?;
+        let of = (width.to_bits(), overview);
+        if let Some((_, grids)) = self.grids.borrow().iter().find(|(was, _)| *was == of) {
+            return Some(Rc::clone(grids));
+        }
+        let name = |id: CardId| app.builder.cards.by_id(id).map(|c| c.name.clone());
+        let grids = Rc::new(fitted.grids(width, overview, &name));
+        self.grids.borrow_mut().push((of, Rc::clone(&grids)));
+        Some(grids)
+    }
+
+    /// Whether the deck has groups with a card in it; none for a guide that shows no list the builder's way.
+    fn has_groups(&self) -> Option<bool> {
+        self.fitted.as_ref().map(FittedDeck::has_groups)
     }
 
     /// Who a name in the guide is: by the guide's own names first.
@@ -473,6 +548,24 @@ impl Reader {
         }
     }
 
+    /// A picture of the guide's own pack: its cover, or the one called `name`; read once, and again after a save where it
+    /// was not here.
+    pub fn art(&self, app: &App, name: Option<&str>) -> Option<Image> {
+        let of = name.unwrap_or_default().to_string();
+        if let Some(kept) = self.art.borrow().get(&of) {
+            return kept.clone();
+        }
+        let id = &self.book.as_ref()?.home.asset_id;
+        let root = app.folder.as_ref()?;
+        let bytes = match name {
+            None => guide_art::poster(root, id).ok(),
+            Some(name) => guide_art::illustration(root, id, name),
+        };
+        let image = bytes.and_then(|bytes| faces::decode(0, &bytes).ok());
+        self.art.borrow_mut().insert(of, image.clone());
+        image
+    }
+
     /// Whether a reference is followed on a sheet.
     pub fn previewing(&self) -> bool {
         self.trail.current().is_some()
@@ -486,6 +579,21 @@ impl Reader {
     /// Whether there is anything to read.
     pub fn has_pages(&self) -> bool {
         self.book.as_ref().is_some_and(|book| !book.chapters.is_empty())
+    }
+
+    /// Whether the guide is older than its deck, and the person has not said to be left alone about it.
+    pub fn stale(&self) -> bool {
+        self.fresh.as_ref().is_some_and(Status::stale) && !self.dismissed
+    }
+
+    /// The deck as it is now, by name.
+    pub fn decks(&self) -> Decks {
+        self.source.as_ref().map(|source| source.decks.clone()).unwrap_or_default()
+    }
+
+    /// The card whose art stands for the kept deck called `name`.
+    pub fn cover_of(&self, name: &str) -> Option<String> {
+        self.source.as_ref()?.covers.get(&kotlin::lowercase(name)).cloned()
     }
 
     /// The kit in the guide's own look, which may be another than the app's.
@@ -539,7 +647,7 @@ impl Reader {
             return Some(Rc::clone(list));
         }
         let shape = self.shape(width as f32 / kit.density);
-        let fitted = self.has_groups(app);
+        let fitted = self.has_groups();
         let knows = |name: &str| self.card(app, name).is_some();
         let mut list = self.flowing(app, &shape, |flows| List::new(flows, fitted, &knows, None))??;
         let gone = self.book.as_ref().is_some_and(|book| !self.notes.orphans(book).is_empty());
@@ -569,6 +677,11 @@ impl Reader {
             suggesting: self.suggesting,
             touch: kit.touch,
         }
+    }
+
+    /// How tall the list was last drawn.
+    fn tall(&self) -> i32 {
+        self.kit.borrow().as_ref().map_or(0, |kit| chrome::list_tall(self, kit, self.size.get()))
     }
 
     /// Each row's top as the list was last drawn, those not known measured again.
@@ -669,7 +782,7 @@ impl Reader {
         let target = main.rows.get(rows::row_of(&main.rows, book, &visit.id, None)?)?;
         let lay = ReaderLayout::new(width as f32 / kit.density);
         let shape = Shape { lay, cover: lay.grid, scroll: lay.scroll };
-        let fitted = self.has_groups(app);
+        let fitted = self.has_groups();
         let knows = |name: &str| self.card(app, name).is_some();
         let mut list = self.flowing(app, &shape, |flows| List::new(flows, fitted, &knows, Some(target.chapter)))??;
         let mut own = std::mem::take(&mut list.rows);
@@ -771,13 +884,13 @@ impl Reader {
 
     /// Goes to the row at `at`, where it was kept to come back to.
     fn follow(&mut self, app: &mut App, kit: &Kit, at: usize) {
-        self.note_place(app, self.size.get().1);
+        self.note_place(app, self.tall());
         let (row, offset) = self.place.borrow().clone();
         let chapter = self.laid().and_then(|list| {
             let tops = self.tops_now(app, &list)?;
-            let by = self.down(app, &tops, self.size.get().1);
+            let by = self.down(app, &tops, self.tall());
             let end = self.end_room(app);
-            self.here(&list, &tops, (by, self.size.get().1, self.head(kit, &list)), end).0
+            self.here(&list, &tops, (by, self.tall(), self.head(kit, &list)), end).0
         });
         let title = chapter.and_then(|i| self.book.as_ref()?.chapters.get(i)).map(|c| c.title.clone());
         self.trail.follow(Place { row, offset, title: title.unwrap_or_else(|| "previous page".into()) });
@@ -1166,9 +1279,7 @@ impl Dialog for Reader {
                 }
             }
             TOOLS => app.open_dialog(tools::Tools::new(self, drawn)),
-            item::WRITE => tools::not_here(app, "Writing the guide"),
-            PUBLISH => tools::publish(app),
-            _ => {}
+            name => self.asked(app, name),
         }
         After::Stays
     }
@@ -1221,14 +1332,18 @@ impl Dialog for Reader {
 
     fn pointed(&mut self, app: &mut App, drawn: &Drawn<'_>, at: Option<(f32, f32)>, time: i64) -> bool {
         let at = at.filter(|_| !app.builder.form.touch());
-        let on = |(x, y): (f32, f32)| {
+        let over = |r: &[f32; 4], (x, y): (f32, f32)| x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
+        // Only a sheet's own are passed over while one is open, and none under the contents.
+        let sheet = drawn.placed.targets(SHEET).into_iter().next().map(|(_, r)| r);
+        let on = |at: (f32, f32)| {
             let marks = drawn.placed.targets(item::MARKS);
-            let over = |r: &[f32; 4]| x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
-            marks.into_iter().rev().find(|(_, r)| over(r)).map(|(name, _)| name[item::MARKS.len()..].to_string())
+            let mine = |r: &[f32; 4]| !self.previewing() || sheet.is_some_and(|s| over(&s, at) && r[0] >= s[0]);
+            let found = marks.into_iter().rev().find(|(_, r)| over(r, at) && mine(r));
+            found.map(|(name, _)| name[item::MARKS.len()..].to_string())
         };
-        // What is under something in the way is not passed over.
+        let own = |name: &str| name.is_empty() || name.starts_with(item::HERE);
         let clear =
-            at.filter(|at| drawn.placed.pressed(at.0, at.1).is_none_or(|(p, _)| p.name.starts_with(item::HERE)));
+            at.filter(|at| !self.drawer() && drawn.placed.pressed(at.0, at.1).is_none_or(|(p, _)| own(&p.name)));
         let passed = clear.and_then(on);
         let mut changed = std::mem::replace(&mut self.passed, passed.clone()) != passed;
         let name = at.and_then(|at| drawn.placed.pressed(at.0, at.1));
@@ -1277,6 +1392,10 @@ impl Dialog for Reader {
             books.landing.remove(&self.deck);
             (books.jump.take(), books.passage.take())
         });
+        if let Some(asked) = app.with(|books: &mut Books, _| books.asked.take()) {
+            self.asked(app, &asked);
+            changed = true;
+        }
         let Some(list) = self.list(&kit, app, drawn.size.0) else { return changed };
         if let Some(id) = landing {
             self.jump(app, &kit, &id);
@@ -1290,7 +1409,7 @@ impl Dialog for Reader {
             app.scrolls.insert(LIST.to_string(), owed as f32);
         }
         // Rows measured again under the place kept: it stays where it is.
-        let tall = chrome::list_tall(self, &kit, drawn.size.1);
+        let tall = chrome::list_tall(self, &kit, drawn.size);
         let tops = self.tops(&kit, app, &list, drawn.size.0);
         let by = self.down(app, &tops, tall);
         let reading = rail_opacity(self.rail_top(&list, &tops, by, tall), tall) > 0.0;
@@ -1337,6 +1456,122 @@ impl Dialog for Reader {
 }
 
 impl Reader {
+    /// One of the things done with a guide rather than in it, asked of the bar or of its tools.
+    fn asked(&mut self, app: &mut App, name: &str) {
+        match name {
+            item::OPEN => {
+                if let Err(why) = tools::open_guide(app, &self.deck, None) {
+                    app.note(why);
+                }
+            }
+            EDIT => {
+                self.editing = !self.authoring();
+                self.leave_note();
+                if self.drawer() {
+                    self.contents = false;
+                }
+                if let Some(list) = self.laid() {
+                    self.touch(&list, None);
+                }
+            }
+            STYLE => {
+                let named = if self.on_builder(app) { Some(app.builder.name.clone()) } else { None };
+                let named = named.or_else(|| self.stored(app).map(|d| d.entry.name)).unwrap_or_default();
+                let title = if kotlin::is_blank(&named) { "Player's guide".to_string() } else { named };
+                let place = editing::Place { style: true, ..editing::Place::default() };
+                let begun = GuideBook { title: title.clone(), ..neue_core::kotlinx::constant(r#"{"title":""}"#) };
+                let begins = self.book.is_none().then_some(title);
+                if let Some(mut edit) = editing::edit_at(self.book.as_deref().unwrap_or(&begun), &place) {
+                    edit.begins = begins;
+                    app.open_dialog(TextEditor::new(app, &self.deck, edit));
+                }
+            }
+            HEADING => {
+                let edit = self.book.as_ref().and_then(|book| editing::edit_at(book, &editing::Place::default()));
+                if let Some(edit) = edit {
+                    app.open_dialog(TextEditor::new(app, &self.deck, edit));
+                }
+            }
+            DESIGN => {
+                if let Some(book) = &self.book {
+                    app.open_dialog(HomeEditor::new(&self.deck, book.home.clone()));
+                }
+            }
+            TAGLINE => {
+                if let Some(book) = &self.book {
+                    let main = self.decks().main;
+                    let facts = guide_facts::of(&book.roles, main.as_deref(), &[], guide_facts::SEED);
+                    app.open_dialog(TaglineEditor::new(&self.deck, book.key_tagline.clone(), facts));
+                }
+            }
+            item::WRITE => tools::not_here(app, "Writing the guide"),
+            PASS => tools::not_here(app, "A writing pass"),
+            TEACHING => tools::not_here(app, "Teaching notes"),
+            PUBLISH => tools::publish(app),
+            _ => {
+                let Some((row, at)) = name.strip_prefix(WORDS).and_then(|rest| rest.rsplit_once('/')) else { return };
+                let edits = self.passages_of(row);
+                if let Some(edit) = at.parse::<usize>().ok().and_then(|at| edits.into_iter().nth(at)) {
+                    app.open_dialog(TextEditor::new(app, &self.deck, edit));
+                }
+            }
+        }
+    }
+
+    /// `editChoices`: the passages the row called `row` draws that somebody wrote: its own words, and the section's title
+    /// where that stands in it.
+    pub fn passages_of(&self, row: &str) -> Vec<editing::Edit> {
+        fn of<'r>(rows: &'r [Row], id: &str) -> Option<(&'r Row, Option<&'r Laid>)> {
+            rows.iter().find_map(|row| {
+                if row.id == id && row.passages.is_empty() {
+                    return Some((row, row.item.as_ref()));
+                }
+                let side = row.item.as_ref().and_then(|item| item.side.as_deref());
+                let side = side.filter(|side| beside(&row.id, side) == id);
+                side.map(|side| (row, Some(side))).or_else(|| of(&row.passages, id))
+            })
+        }
+        let (Some(book), Some(list)) = (&self.book, self.laid()) else { return Vec::new() };
+        let Some((row, item)) = of(&list.rows, row) else { return Vec::new() };
+        // What stands in the margin is its own passage alone.
+        let aside = item.zip(row.item.as_ref()).is_some_and(|(a, b)| a.id != b.id);
+        let chapter = usize::try_from(row.chapter).ok().and_then(|i| book.chapters.get(i));
+        let Some(chapter) = chapter.filter(|c| !guide_book::is_view(c)) else { return Vec::new() };
+        let place = editing::Place { chapter: chapter.id.clone(), ..editing::Place::default() };
+        let mut places = Vec::new();
+        if row.id == chapter.id && !aside {
+            places.push(place.clone());
+        }
+        let drawn = item.and_then(|item| item.block);
+        let index = usize::try_from(row.chapter).unwrap_or(usize::MAX);
+        for (si, section) in chapter.sections.iter().enumerate() {
+            let at = editing::Place { section: section.id.clone(), ..place.clone() };
+            if !aside && (section.id == row.id || row.aliases.contains(&section.id)) {
+                places.push(at.clone());
+            }
+            for (bi, block) in section.blocks.0.iter().enumerate() {
+                let here = editing::Place { block: block.id(), ..at.clone() };
+                if !aside && matches!(block, Block::Note(_)) && row.aliases.contains(&here.block) {
+                    places.push(here.clone());
+                }
+                if drawn != Some(rows::At { chapter: index, section: si, block: bi }) {
+                    continue;
+                }
+                if let Block::CardNotes(_) = block {
+                    let drawn = item.iter().flat_map(|item| &item.pieces).flat_map(|d| d.flat());
+                    let cards = drawn.filter_map(|op| match op {
+                        Op::Artwork { name, .. } => Some(name.clone()),
+                        _ => None,
+                    });
+                    places.extend(cards.map(|card| editing::Place { card, ..here.clone() }));
+                } else if aside || row.part == 0 {
+                    places.push(here);
+                }
+            }
+        }
+        places.iter().filter_map(|place| editing::edit_at(book, place)).collect()
+    }
+
     /// The contents kept with the reading: the row of the section at the top brought into their list, once each.
     fn follow_contents(&mut self, app: &mut App, drawn: &Drawn<'_>, list: &List, at: (&[i32], i32, i32)) -> bool {
         let (tops, by, tall) = at;

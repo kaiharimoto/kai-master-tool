@@ -33,6 +33,10 @@ pub struct Books {
     pub frames: HashMap<String, usize>,
     /// Where a dialog over the reader asked it to go.
     pub jump: Option<String>,
+    /// Something asked of the reader by a dialog over it, by the name of the reader's own control for it.
+    pub asked: Option<String>,
+    /// A file chosen as artwork for a guide's home: its name, and what it holds.
+    pub picked: Option<(String, Vec<u8>)>,
     /// The passage a card's own page asked it to go to: the block, its section, and the card.
     pub passage: Option<(String, String, i32)>,
 }

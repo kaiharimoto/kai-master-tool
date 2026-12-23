@@ -126,6 +126,11 @@ pub trait Dialog: Any {
         false
     }
 
+    /// Ctrl S, or Command S, while it is the newest, and whether it stands after it; none where it was not its.
+    fn saves(&mut self, _app: &mut App) -> Option<After> {
+        None
+    }
+
     /// Its field's whole text as an input method holds it now. Whether it took it.
     fn said(&mut self, _app: &mut App, _words: &str) -> bool {
         false
