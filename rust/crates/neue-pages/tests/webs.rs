@@ -354,7 +354,9 @@ fn the_matchups_say_what_is_written_and_open_the_siding_editor_on_one() {
     says(&window, &format!("{written} of 8 plans written"));
     says(&window, "Not sided yet");
     says(&window, "30% of the field");
-    // The other of the person's decks has a matchups' table of its own.
+    // The other of the person's decks has a matchups' table of its own, and no deck of anybody else's has.
+    let own = |at: usize| window.has(&format!("format:own:{}", ids[at]));
+    assert_eq!([0, 1, 2, 3, 4].map(own), [true, false, false, true, false]);
     window.click(&format!("format:own:{}", ids[3]));
     says(&window, "0 of 8 plans written");
     assert!(!window.has(&format!("format:side:{}", ids[3])), "not against itself");
