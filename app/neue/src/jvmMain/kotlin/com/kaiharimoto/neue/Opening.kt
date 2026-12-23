@@ -24,6 +24,7 @@ internal class Opening<T : Any, R : Any>(private val make: () -> T, private val 
 
     /** Opened, however long something else holds the file. Any other failure to make it is thrown, and one to read it is told. */
     suspend fun patiently(): Opened<T, R> {
+        // not ambient: the start's wait for a library another program holds: it asks for no frame, and ends once that lets go
         while (true) {
             try {
                 val library = made ?: make().also { made = it }
