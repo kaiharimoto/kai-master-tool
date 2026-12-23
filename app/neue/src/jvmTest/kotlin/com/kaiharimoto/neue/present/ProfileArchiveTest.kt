@@ -60,6 +60,20 @@ class ProfileArchiveTest {
         cardMedia = mapOf(1 to artName),
     )
 
+    @Test fun choosingThePrintedArtOnlyChangesTheSelectedPictureInThePresentation() {
+        val list = requireNotNull(doc.deck).copy(main = listOf(1, 1, 2, 4), arts = mapOf(1 to -1, 2 to -2, 4 to 5))
+        val before = doc.copy(deck = list, cardMedia = mapOf(1 to artName, 2 to pageName, 4 to pageName))
+        val next = before.forDefaultPrint(1)
+        assertEquals(mapOf(2 to -2, 4 to 5), next.deck?.arts)
+        assertEquals(mapOf(2 to pageName, 4 to pageName), next.cardMedia)
+        assertEquals(list.main, next.deck?.main)
+        assertEquals(before.slides, next.slides)
+        assertEquals(-1, before.deck?.arts?.get(1))
+        assertEquals(artName, before.cardMedia[1])
+        kotlin.test.assertFailsWith<IllegalArgumentException> { before.forDefaultPrint(4) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { before.forDefaultPrint(3) }
+    }
+
     private fun archive(vararg items: Pair<String, ByteArray>): ByteArray = ByteArrayOutputStream().also { out ->
         ZipOutputStream(out).use { zip ->
             items.forEach { (name, bytes) ->

@@ -38,6 +38,24 @@ class ProfilePlanTest {
     private val data = ProfileInputs(deck, guide, ::card)
     private fun plan(vararg slides: ProfilePage) = ProfilePlan(deckId = "owned", name = "Talk", pages = slides.toList())
 
+    @Test fun savedSetOrderExpandsCopiesAndKeepsUnlistedCards() {
+        val d = deck.copy(main = listOf(2, 1, 1, 3, 2, 8, 8), fitted = listOf(8, 3, 3, 42))
+        val inputs = ProfileInputs(d, guide, ::card)
+        val expected = listOf(3, 1, 1, 8, 8, 2, 2)
+        assertEquals(expected, GuideProfile.readingOrder(d, "M"))
+        assertEquals(expected, GuideProfile.readingOrder(d.copy(arrangement = "SEPARATE"), "M"))
+        assertEquals(d.main, GuideProfile.readingOrder(d.copy(arrangement = "AS_IS"), "M"))
+        assertEquals(d.extra, GuideProfile.readingOrder(d, "E"))
+        assertEquals(d.side, GuideProfile.readingOrder(d, "S"))
+        val plain = d.copy(groups = emptyList(), fitted = emptyList(), main = listOf(1, 2, 1))
+        assertEquals(plain.main, GuideProfile.readingOrder(plain, "M"))
+        val p = inputs.compile(GuideProfile.outline(inputs, "My groups"), "p", 1)
+        val cards = p.slides.drop(1).first().elements.flatMap { it.cards }
+        assertEquals(expected, cards)
+        assertEquals(expected.distinct(), p.slides.mapNotNull { it.source?.takeIf { s -> s.zone == "M" }?.focus })
+        assertEquals(d.main, p.deck?.main)
+    }
+
     @Test fun groupsAndRatiosComeFromTheThreeSavedPilesNotGuideCopy() {
         val outline = GuideProfile.outline(data, "Talk", chapterIds = listOf("c"))
         val p = data.compile(ProfilePlan.read(ProfilePlan.write(outline)), "p", 12)
