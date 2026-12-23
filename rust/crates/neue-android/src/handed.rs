@@ -19,6 +19,20 @@ pub static PINNABLE: AtomicBool = AtomicBool::new(false);
 /// The sensors' readings, and how the face leans since the app's thread last looked.
 static LEAN: Mutex<(Option<Lean>, Option<LeanPose>)> = Mutex::new((None, None));
 
+/// The system's text size and the device's name, since the app's thread last looked.
+static DEVICE: Mutex<Option<(f32, String)>> = Mutex::new(None);
+
+/// `Rust.device(fontScale, name)`.
+pub fn device(font_scale: f32, name: String) {
+    *DEVICE.lock().unwrap_or_else(PoisonError::into_inner) = Some((font_scale, name));
+    platform::wake();
+}
+
+/// The system's text size and the device's name, when Java said them since this was last asked.
+pub fn take_device() -> Option<(f32, String)> {
+    DEVICE.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
+
 /// `Rust.companion()`.
 pub fn companion() {
     COMPANION.store(true, Ordering::SeqCst);

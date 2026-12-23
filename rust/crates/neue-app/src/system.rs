@@ -1,17 +1,17 @@
 //! The desk's own file dialogs (rfd) and clipboard (arboard), as `neue_host::system` asks for them.
 //!
 //! A dialog is asked for on the window's thread, which macOS wants, and waited for on one of its own: what was chosen is
-//! read, or written, there too, and how it ended goes back to the window as an event.
+//! read, or written, there too, and how it ended goes back to the window as an event. A page and a folder are opened by the
+//! system's own opener, a program of its own handed the address as one argument: no shell reads it.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::thread;
 
 use neue_host::system::{Answer, Opens, Pasted, Saves, System};
+use neue_profile::DataRoot;
 use rfd::{AsyncFileDialog, FileHandle};
-
-/// The most a file that is opened may hold: no deck and no picture is as large.
-const MOST: u64 = 64 * 1024 * 1024;
 
 type Tell = Arc<dyn Fn(Answer) + Send + Sync>;
 
@@ -60,13 +60,45 @@ fn name_of(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// What the file at `path` holds, or why it is not read.
-pub fn read(path: &Path) -> Result<Vec<u8>, String> {
+/// `program` started with `arguments`, and waited for on a thread of its own so nothing of it is left behind.
+fn start(program: &str, arguments: &[&str]) -> Result<(), String> {
+    let mut started = Command::new(program).args(arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
+    let wait = move || {
+        let _ = started.wait();
+    };
+    thread::Builder::new().name("opener".into()).spawn(wait).map(|_| ()).map_err(|why| why.to_string())
+}
+
+/// What this system opens a page and a folder with.
+fn opener(what: &str) -> (&'static str, Vec<&str>) {
+    if cfg!(target_os = "windows") {
+        // The registered browser, or the file manager: `explorer` opens either and is handed no command line of its own.
+        if what.starts_with("https://") {
+            ("rundll32", vec!["url.dll,FileProtocolHandler", what])
+        } else {
+            ("explorer", vec![what])
+        }
+    } else if cfg!(target_os = "macos") {
+        ("open", vec![what])
+    } else {
+        ("xdg-open", vec![what])
+    }
+}
+
+/// What this computer is called (`SyncPlatform.deviceName`).
+pub fn device_name() -> String {
+    let named = gethostname::gethostname().to_string_lossy().into_owned();
+    let named = named.strip_suffix(".local").unwrap_or(&named);
+    if neue_core::kotlin::is_blank(named) { "This computer".to_string() } else { named.to_string() }
+}
+
+/// What the file at `path` holds, or why it is not read: one of more than `most` bytes is not.
+pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, String> {
     let file = std::fs::metadata(path).map_err(|why| why.to_string())?;
     if !file.is_file() {
         return Err("it is not a file".into());
     }
-    if file.len() > MOST {
+    if file.len() > most {
         return Err("it is too large".into());
     }
     std::fs::read(path).map_err(|why| why.to_string())
@@ -77,9 +109,11 @@ impl System for Desk {
         let words = match &what {
             Opens::Deck | Opens::Web(_) => "Decks",
             Opens::Picture => "Pictures",
+            Opens::Backup => "Backups",
         };
+        let most = what.most();
         let dialog = AsyncFileDialog::new().set_title(what.title()).add_filter(words, what.kinds()).pick_file();
-        self.wait(dialog, move |path| Answer::Opened(what, name_of(&path), read(&path)));
+        self.wait(dialog, move |path| Answer::Opened(what, name_of(&path), read(&path, most)));
     }
 
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>) {
@@ -106,13 +140,24 @@ impl System for Desk {
             kind.is_some_and(|kind| Opens::Picture.kinds().contains(&&*kind))
         };
         if let Some(file) = files.iter().find(picture) {
-            return read(file).map(|bytes| Some(Pasted::File(bytes)));
+            return read(file, Opens::Picture.most()).map(|bytes| Some(Pasted::File(bytes)));
         }
         match clipboard.get_image() {
             Ok(image) => Ok(Some(Pasted::Pixels(image.width, image.height, image.bytes.into_owned()))),
             Err(ContentNotAvailable) => Ok(None),
             Err(why) => Err(why.to_string()),
         }
+    }
+
+    fn browse(&mut self, url: &str) -> Result<(), String> {
+        let (program, arguments) = opener(url);
+        start(program, &arguments)
+    }
+
+    fn reveal(&mut self, folder: &DataRoot) -> Result<(), String> {
+        let folder = folder.describe();
+        let (program, arguments) = opener(&folder);
+        start(program, &arguments)
     }
 }
 
@@ -123,9 +168,28 @@ mod tests {
     #[test]
     fn a_folder_and_what_is_not_there_are_not_read_and_a_file_is() {
         let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-        assert_eq!(read(here), Err("it is not a file".into()));
-        assert!(read(&here.join("nothing")).is_err());
-        assert!(read(&here.join("Cargo.toml")).is_ok_and(|bytes| bytes.starts_with(b"[package]")));
+        let most = Opens::Deck.most();
+        assert_eq!(read(here, most), Err("it is not a file".into()));
+        assert!(read(&here.join("nothing"), most).is_err());
+        assert!(read(&here.join("Cargo.toml"), most).is_ok_and(|bytes| bytes.starts_with(b"[package]")));
+        assert_eq!(read(&here.join("Cargo.toml"), 3), Err("it is too large".into()));
+        assert!(Opens::Backup.most() > most, "a backup holds every picture there is");
+    }
+
+    #[test]
+    fn this_computer_has_a_name() {
+        let name = device_name();
+        assert!(!name.is_empty() && !name.ends_with(".local"));
+    }
+
+    #[test]
+    fn what_opens_a_page_is_handed_it_whole_as_one_argument() {
+        let page = "https://example.com/issues/new?title=a%20b&body=c";
+        let (program, arguments) = opener(page);
+        assert!(!program.contains("cmd") && !program.contains("sh"), "no shell reads it: {program}");
+        assert_eq!(arguments.last(), Some(&page));
+        assert_eq!(opener("/a folder").1, ["/a folder"]);
+        assert!(start("no-such-program-anywhere", &[]).is_err());
     }
 
     /// Another holder of the clipboard is given what was copied, and what it copies is pasted. Windows has a clipboard

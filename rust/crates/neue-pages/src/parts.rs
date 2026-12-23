@@ -24,13 +24,16 @@ pub(crate) fn headed(kit: &Kit, app: &App, room: Room) -> bool {
     app.builder.form.phone() || (room.width as f32 / kit.density) < HEADED
 }
 
-/// `PageHeader` where no bar has it: its subject, then its actions, wrapping.
-pub(crate) fn head(kit: &Kit, subject: &str, actions: Vec<Node>) -> Node {
+/// `PageHeader` where no bar has it: its subject, its detail, then its actions, wrapping.
+pub(crate) fn head(kit: &Kit, subject: &str, detail: Option<&str>, actions: Vec<Node>) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
     let (margin, down, between) = (px(grid.phone_margin), px(grid.unit * 3), px(grid.unit * 2));
     let actions = Node::flow(px(grid.phone_gutter), Along::Start, between, actions);
-    Node::column(between, Bias::START, vec![kit.words(subject, false, true), actions])
+    let mut said = vec![kit.words(subject, false, true)];
+    said.extend(detail.map(|detail| kit.label(detail, true)));
+    said.push(actions);
+    Node::column(between, Bias::START, said)
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Padding(margin, down, margin, down))
 }

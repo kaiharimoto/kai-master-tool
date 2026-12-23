@@ -41,6 +41,8 @@ pub mod what {
     pub const TILT: i32 = 9;
     /// How the screen may turn, its bars' ink and whether it stays on ([`crate::handed::Screen::words`]).
     pub const SCREEN: i32 = 10;
+    /// A page in the browser.
+    pub const BROWSE: i32 = 11;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -164,14 +166,27 @@ impl Asks {
                     host.invalidate();
                 }
                 // A picture's bytes have no way through Java yet: words alone do.
-                Ask::ChoosePicture | Ask::PastePicture | Ask::KeepPicture { .. } | Ask::KeepDocument { .. } => {
-                    host.app.missing(match asked {
+                Ask::ChoosePicture
+                | Ask::PastePicture
+                | Ask::KeepPicture { .. }
+                | Ask::KeepDocument { .. }
+                | Ask::ChooseBackup => {
+                    host.app.missing(match &asked {
                         Ask::KeepPicture { .. } => "Sharing the deck's picture",
+                        Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
+                            "Saving a backup elsewhere"
+                        }
                         Ask::KeepDocument { .. } => "Saving the decklist",
+                        Ask::ChooseBackup => "Choosing a backup's file",
                         _ => "Choosing a picture",
                     });
                     host.invalidate();
                 }
+                // An address of the app's own making: no other is opened.
+                Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
+                Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
+                // The app's own files, which no file manager here may show: Settings has no such row on Android.
+                Ask::DataFolder => {}
                 // The host's own, done as they were asked.
                 Ask::Companion | Ask::Rotate | Ask::Web { .. } => {}
             }
@@ -281,6 +296,7 @@ fn source(what: i32) -> &'static str {
         what::PIN => "shortcut",
         what::TILT => "tilt",
         what::SCREEN => "screen",
+        what::BROWSE => "page",
         _ => "an ask",
     }
 }

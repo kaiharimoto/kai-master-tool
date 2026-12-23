@@ -200,7 +200,8 @@ pub enum Modifier {
     /// A text field's value, read as its `EditableText`.
     Editable(String),
     /// `graphicsLayer(scaleX = s, scaleY = s)`: what is inside drawn this many times its size about the box's centre,
-    /// and read where it is drawn; laid out at its own size, so nothing round it moves.
+    /// and read where it is drawn; laid out at its own size, so nothing round it moves. -1 is half a turn
+    /// (`rotate(180f)`).
     Scale(f32),
     /// `verticalScroll(…)` at its top: what is inside laid out as tall as it asks, with no most height, the box no
     /// taller than what comes in allows, and clipped as [`Modifier::ScrollClip`] clips, this many pixels out either side.
@@ -530,14 +531,11 @@ impl Drawn {
         Drawn { a: self.a * s, b: self.a * cx * (1.0 - s) + self.b, c: self.c * s, d: self.c * cy * (1.0 - s) + self.d }
     }
 
-    /// `r` where it is drawn: left, top, right and bottom.
+    /// `r` where it is drawn: left, top, right and bottom, also in a layer turned over.
     fn rect(self, r: Rect) -> [f32; 4] {
-        [
-            r.x as f32 * self.a + self.b,
-            r.y as f32 * self.c + self.d,
-            (r.x + r.width) as f32 * self.a + self.b,
-            (r.y + r.height) as f32 * self.c + self.d,
-        ]
+        let across = [r.x as f32 * self.a + self.b, (r.x + r.width) as f32 * self.a + self.b];
+        let down = [r.y as f32 * self.c + self.d, (r.y + r.height) as f32 * self.c + self.d];
+        [across[0].min(across[1]), down[0].min(down[1]), across[0].max(across[1]), down[0].max(down[1])]
     }
 }
 
@@ -618,6 +616,20 @@ impl Placed {
         for child in &self.children {
             child.targets_within(prefix, inner, drawn, out);
         }
+    }
+
+    /// Where the first box or press called `name` is drawn, all of it: past the clips round it too, so that a list can be
+    /// scrolled to what it does not show.
+    pub fn whole(&self, name: &str) -> Option<[f32; 4]> {
+        self.whole_within(name, Drawn::AS_LAID)
+    }
+
+    fn whole_within(&self, name: &str, drawn: Drawn) -> Option<[f32; 4]> {
+        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        if self.name.as_deref() == Some(name) || self.press.as_ref().is_some_and(|press| press.name == name) {
+            return Some(drawn.rect(self.bounds));
+        }
+        self.children.iter().find_map(|child| child.whole_within(name, drawn))
     }
 
     /// The named box starting with `prefix` that a pointer at `x`, `y` is over: the one painted last of those whose
@@ -1044,7 +1056,8 @@ fn flow(
 }
 
 /// `BasicText`: laid out at the words' intrinsic width rounded up and held within the constraints, or at the fixed
-/// width they give; its size the paragraph's, rounded up and held within them.
+/// width they give; its size the paragraph's, rounded up and held within them, and cut there where there is no room for all
+/// of it.
 fn text(words: &Words, constraints: Constraints) -> Placed {
     let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);
@@ -1055,9 +1068,11 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     };
     paragraph.layout(width as f32);
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
-    let size_h = constraints.constrain_height(words.tall(&paragraph));
+    let tall = words.tall(&paragraph);
+    let size_h = constraints.constrain_height(tall);
     Placed {
         caret: crate::text::caret(words, &paragraph),
+        clip: tall > size_h,
         paragraph: Some((paragraph, words.nudge(), 0.0)),
         text: Some(words.text.clone()),
         ..Placed::leaf(size_w, size_h)

@@ -5,6 +5,7 @@
 //! A failure is reported, never thrown, and never clears the pool: an outdated pool beats no pool at a tournament
 //! table.
 
+pub use neue_core::data::pool_sync::PoolCheck;
 use neue_core::data::pool_sync::{self, PoolProgress, PoolVersion};
 use neue_core::model::card::Card;
 use neue_core::stored::generated::PoolRecord;
@@ -47,38 +48,6 @@ pub enum SyncResult {
         why: String,
         /// The cards still kept.
         cards: i64,
-    },
-}
-
-/// `PoolCheck`: the answer to "is the pool current?", asked without fetching it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PoolCheck {
-    /// Nothing newer than what is here.
-    Current {
-        /// The version the pool is at.
-        version: Option<String>,
-        /// The cards kept.
-        cards: i64,
-        /// When it was asked, epoch milliseconds.
-        checked_at: i64,
-    },
-    /// The database has moved on; `local` is `None` when the pool's version vouches for nothing.
-    Behind {
-        /// The pool's version, when it can be trusted.
-        local: Option<String>,
-        /// The database's.
-        remote: String,
-        /// The cards kept.
-        cards: i64,
-        /// When it was asked.
-        checked_at: i64,
-    },
-    /// The source did not answer.
-    Unreachable {
-        /// The cards kept.
-        cards: i64,
-        /// When it was asked.
-        checked_at: i64,
     },
 }
 

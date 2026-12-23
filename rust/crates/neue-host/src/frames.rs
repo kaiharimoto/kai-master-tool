@@ -86,9 +86,15 @@ fn outside(text: &str, what: &str) -> Option<usize> {
 /// A backtrace's functions of the app's own, the innermost first, from `std::backtrace`'s words (`  12: <name>`). The
 /// crash reporter's own, which every panic goes through on its way to be written down, are left out where they lead.
 pub fn of_backtrace(backtrace: &str) -> Vec<String> {
-    let reporter = ["panics.trace", "crashes.panicked", "log.", "frames."];
+    let reporter = [
+        "neue_host.panics.trace",
+        "neue_host.frames.",
+        "neue_android.crashes.panicked",
+        "neue_android.log.",
+        "neue_app.crashes.",
+    ];
     let within = |frame: &str| {
-        let rest = frame.strip_prefix(crash_fingerprint::OURS).and_then(|f| f.strip_prefix("rs.neue_android."));
+        let rest = frame.strip_prefix(crash_fingerprint::OURS).and_then(|f| f.strip_prefix("rs."));
         rest.is_some_and(|f| reporter.iter().any(|module| f.starts_with(module)))
     };
     let numbered = |line: &str| {
@@ -168,13 +174,15 @@ mod tests {
 
     #[test]
     fn a_panics_backtrace_gives_its_own_frames_from_where_it_was_thrown() {
-        let backtrace = "   0: neue_android::panics::trace\n   1: neue_android::crashes::panicked\n   \
+        let backtrace = "   0: neue_host::panics::trace\n   1: neue_android::crashes::panicked\n   \
                          2: <unknown>\n   3: <neue_android::shell::Shell>::after_events\n             \
                          at ./src/shell.rs:4:5\n   4: neue_android::shell::run\n   5: <unknown>\n";
         assert_eq!(
             of_backtrace(backtrace),
             ["com.kaiharimoto.rs.neue_android.shell.Shell.after_events", "com.kaiharimoto.rs.neue_android.shell.run"]
         );
+        let desk = "   0: neue_host::panics::trace\n   1: neue_app::crashes::panicked\n   2: neue_app::main\n";
+        assert_eq!(of_backtrace(desk), ["com.kaiharimoto.rs.neue_app.main"], "the desk's own reporter too");
     }
 
     #[test]

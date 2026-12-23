@@ -1,0 +1,671 @@
+//! Every topic's settings (`SettingsPage.kt`'s `SettingRow`s): which there are on this device, how each is drawn, and what
+//! choosing it does.
+//!
+//! A setting stands in the page's order with Kotlin's own words. One whose part has not been brought over keeps its place
+//! and its words, and says in its control's place that it is not here, with nothing to press.
+
+use neue_core::data::pool_sync::PoolCheck;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::touch_metrics::SETTING_ROW;
+use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
+use neue_core::offline::{ArtCount, pool_line, readiness};
+use neue_core::settings::settings_catalog::{self as catalog, SettingsTopic};
+use neue_core::stored::generated::{NeuePreferences, NeueTheme};
+use neue_core::stored::in_force::{SCALES, TEXT_SCALES};
+use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+
+use super::ROW;
+use crate::desk::Outcome;
+use crate::shell::{App, Drawn, Menu, Row, keys};
+use crate::{backups, offline, start, updates};
+
+/// Said in the place of a control whose part is not here yet.
+const ABSENT: &str = "Not in this version yet. The app you have now has it.";
+/// Why one of several choices cannot be chosen, for the same reason.
+const ABSENT_CHOICE: &str = "Not in this version yet";
+
+/// The choices of a setting, each called by this and its place, and the settings with one thing to press.
+const LOOK: &str = "settings:look:";
+const SCREEN: &str = "settings:screen:";
+const CONTRAST: &str = "settings:contrast:";
+const TEXT: &str = "settings:text:";
+const FOIL: &str = "settings:foil:";
+const INDEX: &str = "settings:pinned:";
+const SHOT: &str = "settings:shot:";
+const SCALE: &str = "settings:scale";
+const COLUMNS: &str = "settings:columns";
+const CHECK_POOL: &str = "settings:pool:check";
+const UPDATE_POOL: &str = "settings:pool:update";
+const BACK_UP: &str = "settings:backup";
+const EXPORT: &str = "settings:backup:export";
+const RESTORE: &str = "settings:backup:restore";
+const CHECK_UPDATES: &str = "settings:updates:check";
+const SETUP: &str = "settings:setup";
+const REPORT: &str = "settings:report";
+const DATA: &str = "settings:data";
+
+/// How wide a page is that has room for a setting's control beside its words, in dp.
+const BESIDE: f32 = 600.0;
+
+/// The pool's columns to choose from; none for as wide as the deck's cards.
+const POOL_COLUMNS: [i32; 6] = [0, 3, 4, 5, 6, 8];
+
+/// The looks, by their stored words, and what each is called.
+const LOOKS: [(&str, &str); 3] = [("light", "Light"), ("dark", "Dark"), ("material", "Material")];
+const CONTRASTS: [(&str, &str); 2] = [("standard", "Standard"), ("high", "High")];
+const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"), ("off", "Off")];
+const SHOTS: [(&str, &str); 2] = [("picture", "Picture"), ("list", "List")];
+
+/// A setting that is on or off: what it is called, and how it is read and written.
+struct Switch {
+    /// What its two words are called, each with `on` or `off` after it, and its whole row alone.
+    name: &'static str,
+    read: fn(&App) -> bool,
+    write: fn(&mut App, bool),
+}
+
+const TILT: Switch = Switch {
+    name: "settings:tilt:",
+    read: |app| app.settings().foil_tilt,
+    write: |app, on| app.update_settings(|s| s.foil_tilt = on),
+};
+const MARKS: Switch = Switch {
+    name: "settings:marks:",
+    read: |app| app.settings().limit_marks,
+    write: |app, on| app.update_settings(|s| s.limit_marks = on),
+};
+const EFFECTS: Switch = Switch {
+    name: "settings:effects:",
+    read: |app| app.builder.prefs.search_effects,
+    // The classic row's, which the app keeps beside its own settings (`onSearchEffectsChange`).
+    write: |app, on| app.builder.prefs.search_effects = on,
+};
+const SWITCHES: [Switch; 3] = [TILT, MARKS, EFFECTS];
+
+/// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
+pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
+    match topic {
+        SettingsTopic::Permissions | SettingsTopic::Teaching | SettingsTopic::Memory => ai_on(app),
+        // With Ai off, only for a setting that stays without it.
+        SettingsTopic::Runs => ai_on(app) || catalog::rows(topic).any(|row| shows(app, topic, row)),
+        // A picture is written out by a desk; a phone's and a tablet's is shared from the deck.
+        SettingsTopic::Pictures | SettingsTopic::Lounge | SettingsTopic::Operator => desk(app),
+        _ => true,
+    }
+}
+
+/// When a setting is on a device's page (`settingsRowAvailable`), as far as what is here can say: its topic, its names in the
+/// index, and what it takes. No names are the rest of a topic's; one that is not here at all always is.
+type When = (SettingsTopic, &'static [&'static str], fn(&App) -> bool);
+
+const WHEN: &[When] = &[
+    (SettingsTopic::Display, &["Motion"], |app| app.look_word() == "material"),
+    (SettingsTopic::Display, &["Screen"], touch),
+    (SettingsTopic::CardTreatment, &["Foil follows the tilt"], touch),
+    (SettingsTopic::Navigation, &["Index"], |app| !touch(app)),
+    (SettingsTopic::Connections, &["Assistant"], |_| true),
+    (SettingsTopic::Connections, &["Thinking", "Advisor on connection"], connected),
+    (SettingsTopic::Connections, &[], ai_on),
+    (SettingsTopic::Permissions, &["Limit on connection"], connected),
+    (SettingsTopic::Teaching, &["Cat mode", "Petting sounds"], |app| app.settings().ai.persona == "chessy"),
+    (
+        SettingsTopic::Teaching,
+        &["Seminars", "Seminar speech model", "Seminar language", "Keep a seminar's sound"],
+        desk,
+    ),
+    (SettingsTopic::Memory, &["Studies as swarms", "Heavy Swarm"], desk),
+    (
+        SettingsTopic::Memory,
+        &["Study a line", "Campaigns", "Keep the computer awake", "Start when you log in", "The advisor's journal"],
+        |app| desk(app) && app.settings().ai.heavy_swarm,
+    ),
+    // A desk's door, and a phone's own keys to one, stay while Ai is off.
+    (SettingsTopic::Runs, &["Remote"], |_| true),
+    (SettingsTopic::Runs, &["The harness lab", "Allow trials", "Its budget"], desk),
+    (SettingsTopic::Runs, &["Agents' models", "Schedules", "Python in Ai World"], |app| ai_on(app) && desk(app)),
+    (SettingsTopic::Runs, &["Python to run"], |app| ai_on(app) && desk(app) && app.settings().world.python),
+    (SettingsTopic::Runs, &["Sleep"], connected),
+    (SettingsTopic::Runs, &[], ai_on),
+    (SettingsTopic::Sync, &["Folder"], |app| app.settings().sync.service == "folder"),
+    (SettingsTopic::Sync, &["WebDAV"], |app| app.settings().sync.service == "webdav"),
+    (SettingsTopic::Sync, &["This device", "Status"], |app| app.settings().sync.service != "off"),
+    (SettingsTopic::Diagnostics, &["Phone preview", "Drawing", "Memory at rest"], desk),
+];
+
+fn desk(app: &App) -> bool {
+    !app.android
+}
+
+fn touch(app: &App) -> bool {
+    app.builder.form.touch()
+}
+
+fn ai_on(app: &App) -> bool {
+    app.settings().ai.enabled
+}
+
+/// Whether Ai is on and has a connection to answer through.
+fn connected(app: &App) -> bool {
+    ai_on(app) && app.settings().ai.connection().is_some()
+}
+
+/// Whether the setting of `topic` the index calls `row` is on this device's page.
+pub(super) fn shows(app: &App, topic: SettingsTopic, row: &str) -> bool {
+    let when = WHEN.iter().find(|(of, rows, _)| *of == topic && (rows.is_empty() || rows.contains(&row)));
+    when.is_none_or(|(_, _, takes)| takes(app))
+}
+
+/// A topic's settings, and whether one asked for is not among them.
+pub(super) struct Listed {
+    /// The settings, down the page.
+    pub rows: Vec<Node>,
+    /// Whether the one asked for is missing (`requestedRow`).
+    pub missing: bool,
+}
+
+/// One topic being drawn.
+struct Sheet<'a> {
+    kit: &'a Kit,
+    app: &'a App,
+    /// How wide the settings are, in pixels.
+    width: i32,
+    rows: Vec<Node>,
+    /// What each is called, for the one asked for.
+    labels: Vec<&'static str>,
+}
+
+/// `topic`'s settings in `width` pixels, and whether `asked`, the one a search opened, is not here.
+pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, asked: Option<&str>) -> Listed {
+    let mut sheet = Sheet { kit, app, width, rows: Vec::new(), labels: Vec::new() };
+    match topic {
+        SettingsTopic::Display => sheet.display(),
+        SettingsTopic::CardTreatment => sheet.cards(),
+        SettingsTopic::Navigation => sheet.navigation(),
+        SettingsTopic::Pool => sheet.pool(),
+        SettingsTopic::Pictures => sheet.pictures(),
+        SettingsTopic::Backups => sheet.backups(),
+        SettingsTopic::Offline => sheet.offline(),
+        SettingsTopic::Updates => sheet.updates(),
+        SettingsTopic::Diagnostics => sheet.diagnostics(),
+        SettingsTopic::Licences => sheet.licences(),
+        _ => sheet.absent(topic),
+    }
+    let missing = asked.is_some_and(|asked| !sheet.labels.iter().any(|shown| catalog::matches_row(asked, shown)));
+    Listed { rows: sheet.rows, missing }
+}
+
+/// A key's own words, for a sentence that names it.
+fn chord(action: DeskAction) -> String {
+    keys(action).unwrap_or_default()
+}
+
+/// A share of one as it is read: `115%`.
+fn percent(scale: f32) -> String {
+    format!("{}%", (scale * 100.0).round_ties_even() as i32)
+}
+
+impl Sheet<'_> {
+    fn px(&self, dp: f32) -> i32 {
+        self.kit.px(dp)
+    }
+
+    fn touch(&self) -> bool {
+        touch(self.app)
+    }
+
+    /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
+    /// there is no room.
+    fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
+        let (kit, grid) = (self.kit, tokens().grid);
+        let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
+        let pad = self.px((grid.unit * 2) as f32);
+        let padded = Modifier::Padding(0, pad, 0, pad);
+        let node = if (self.width as f32 / kit.density) < BESIDE {
+            Node::column(self.px(8.0), Bias::START, vec![said, control]).with(padded)
+        } else {
+            let three = self.px((3 * grid.module + 2 * grid.gutter) as f32);
+            let said = said.outside(vec![Modifier::Width(three)]);
+            // The control has the room that is left and is as wide as it is in it.
+            let room = Node::stack((Bias::START, Bias::START), vec![control]).weighted(1.0, true);
+            let row = vec![said, room];
+            Node::row(self.px(grid.gutter as f32), Bias::START, row).with(padded)
+        };
+        let mut outside = vec![Modifier::FillMaxWidth];
+        // A finger's switch is its whole row.
+        if let Some(switch) = whole.filter(|_| self.touch()) {
+            outside.push(Modifier::HeightIn(self.px(SETTING_ROW as f32), INFINITY));
+            outside.push(Modifier::Press(Press::new(switch.name)));
+        }
+        self.labels.push(label);
+        self.rows.push(node.outside(outside).named(format!("{ROW}{label}")));
+    }
+
+    /// One whose part is not here yet: the line that says so stands as tall as its control would.
+    fn not_here(&mut self, label: &'static str, help: &str) {
+        let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
+        self.row(label, help, None, words);
+    }
+
+    /// One of several words, each called `prefix` and its place (`Choice.row`); `never`, those that cannot be chosen here.
+    fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>, never: Option<usize>) -> Node {
+        let one = |(at, word): (usize, &&str)| {
+            let on = chosen == Some(at);
+            let press = Press::new(format!("{prefix}{at}")).unless(never == Some(at), Some(ABSENT_CHOICE));
+            self.kit.chosen_word(word, on, on).pressing(press)
+        };
+        Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect())
+    }
+
+    /// A value with its choices a press away (`Choice.menu`): `name` is what a press is called, `what` what is chosen.
+    fn menu(&self, name: &str, value: &str, what: &str) -> Node {
+        let press = Press::new(name).caption(format!("Choose the {what}"));
+        self.kit.choice_menu(value).outside(vec![Modifier::Describes(what.to_string()), Modifier::Press(press)])
+    }
+
+    /// `On` and `Off`, each a press of its own (`Toggle`).
+    fn toggle(&self, switch: &Switch) -> Node {
+        let on = (switch.read)(self.app);
+        let ways =
+            [(true, "On", "on", "Turn on"), (false, "Off", "off", "Turn off")].map(|(state, word, way, does)| {
+                let chosen = state == on;
+                let press = Press::new(format!("{}{way}", switch.name));
+                self.kit.chosen_word(word, chosen, chosen).pressing(if chosen { press } else { press.caption(does) })
+            });
+        Node::row(0, Bias::CENTER, ways.into()).with(Modifier::HeightIn(self.kit.line(), INFINITY))
+    }
+
+    /// An action called `name`, which cannot be pressed while `off`, for that reason.
+    fn action(&self, name: &str, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
+        let style = ActionStyle { disabled: off.is_some(), ..style };
+        self.kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
+    }
+
+    fn display(&mut self) {
+        let (settings, touch, phone) = (self.app.settings(), self.touch(), self.app.builder.form.phone());
+        let look = self.app.look_word();
+        let at = |list: &[(&str, &str)], word: &str| list.iter().position(|(stored, _)| *stored == word);
+        let looks = self.choice(LOOK, &LOOKS.map(|(_, said)| said), at(&LOOKS, look), None);
+        self.row(
+            "Look",
+            "Light is the default. Dark is its exact inversion. Material is a coloured ground of slowly moving pixels \
+             between the two.",
+            None,
+            looks,
+        );
+        if look == "material" {
+            self.not_here(
+                "Motion",
+                "Material's ground drifts and answers the pointer. Off, it holds one still picture. This device only.",
+            );
+        }
+        if touch {
+            let now = orientation(self.app);
+            let ways: Vec<&str> = ScreenOrientation::ENTRIES.iter().map(|way| way.label()).collect();
+            let chosen = ScreenOrientation::ENTRIES.iter().position(|way| *way == now);
+            let ways = self.choice(SCREEN, &ways, chosen, None);
+            self.row(
+                "Screen",
+                "Portrait stands the phone up, Landscape lays it down, Auto follows how it is held. The rotation lock is \
+                 respected.",
+                None,
+                ways,
+            );
+        }
+        let contrasts =
+            self.choice(CONTRAST, &CONTRASTS.map(|(_, said)| said), at(&CONTRASTS, &settings.contrast), None);
+        self.row("Contrast", "High increases the contrast of quiet text against the ground.", None, contrasts);
+        let help = if touch {
+            "Everything, text and cards alike. For larger text alone, use Text size.".to_string()
+        } else {
+            let (larger, smaller) = (chord(DeskAction::ZoomIn), chord(DeskAction::ZoomOut));
+            format!("Everything, text and cards alike. {larger} and {smaller} step through it from anywhere.")
+        };
+        let scale = self.menu(SCALE, &percent(settings.scale), "interface scale");
+        self.row("Interface scale", &help, None, scale);
+        let now = settings.text_scale_on(touch, phone);
+        let sizes = TEXT_SCALES.map(percent);
+        let sizes: Vec<&str> = sizes.iter().map(String::as_str).collect();
+        let sizes = self.choice(TEXT, &sizes, TEXT_SCALES.iter().position(|size| *size == now), None);
+        self.row("Text size", "The type alone; the panes and the cards keep their size.", None, sizes);
+    }
+
+    fn cards(&mut self) {
+        let touch = self.touch();
+        let foil = &self.app.settings().foil;
+        let foils =
+            self.choice(FOIL, &FOILS.map(|(_, said)| said), FOILS.iter().position(|(id, _)| id == foil), Some(1));
+        let help = if touch {
+            "The light on a card's face."
+        } else {
+            "The light on a card's face. It follows the pointer across the card."
+        };
+        self.row("Foil", help, None, foils);
+        if touch {
+            let tilt = self.toggle(&TILT);
+            self.row(
+                "Foil follows the tilt",
+                "Turn the phone and the light on every card moves with it, as a real foil catches a lamp. Held still, it \
+                 settles in the middle.",
+                Some(&TILT),
+                tilt,
+            );
+        }
+        self.not_here(
+            "Card names",
+            "The name printed across the top of a card, stamped in the same foil as its border. Holographic foil only.",
+        );
+        let marks = self.toggle(&MARKS);
+        self.row(
+            "Limit marks",
+            "A 1 or 2 in the corner of Limited and Semi-Limited cards. A Forbidden card's 0 always shows.",
+            Some(&MARKS),
+            marks,
+        );
+    }
+
+    fn navigation(&mut self) {
+        let zen = format!(
+            "In immersive mode, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with {}.",
+            chord(DeskAction::Zen)
+        );
+        self.not_here("Zen by itself", &zen);
+        if !self.touch() {
+            let pinned = usize::from(self.app.settings().rail_pinned);
+            let ways = self.choice(INDEX, &["Auto-hide", "Pinned"], Some(pinned), None);
+            let help = format!(
+                "Folded away until the pointer reaches the window's left edge, or always out. {} to {} reach the pages \
+                 either way.",
+                chord(DeskAction::GoBuilder),
+                chord(DeskAction::GoDuel)
+            );
+            self.row("Index", &help, None, ways);
+        }
+    }
+
+    fn pool(&mut self) {
+        let columns = self.menu(COLUMNS, &columns_said(self.app.settings().pool_columns), "pool columns");
+        self.row("Pool columns", "Auto draws the pool's cards the size of the main deck's.", None, columns);
+        let effects = self.toggle(&EFFECTS);
+        self.row(
+            "Search card text",
+            "Match the words printed on a card as well as its name. name: and text: in a search choose one.",
+            Some(&EFFECTS),
+            effects,
+        );
+    }
+
+    fn pictures(&mut self) {
+        let style = &self.app.settings().shot_style;
+        let shots = self.choice(SHOT, &SHOTS.map(|(_, said)| said), SHOTS.iter().position(|(id, _)| id == style), None);
+        self.row(
+            "Screenshot",
+            "Picture is the deck as the builder draws it, groups and all. List is a decklist, each card once with its count \
+             and name, made to be read on a phone.",
+            None,
+            shots,
+        );
+    }
+
+    fn backups(&mut self) {
+        let working = backups::working(self.app);
+        let off = working.map(|_| "Working");
+        let asks = ActionStyle::default();
+        let does = vec![
+            self.action(BACK_UP, working.unwrap_or("Back up now"), asks, off),
+            self.action(EXPORT, "Export", asks, off),
+            self.action(RESTORE, "Restore", asks, off),
+        ];
+        let does = Node::row(self.px(8.0), Bias::CENTER, does);
+        self.row("Backups", &backups::help(self.app), None, does);
+    }
+
+    fn offline(&mut self) {
+        let (kit, app) = (self.kit, self.app);
+        let check = app.pool.check.as_ref();
+        let updating = offline::updating(app);
+        let clock = check.map(|check| app.clock(check.checked_at()));
+        let cards = i32::try_from(app.builder.cards.size()).unwrap_or(i32::MAX);
+        let line = pool_line(check, cards, clock.as_deref(), updating.as_ref());
+        let does = if let Some(step) = &updating {
+            let at = format!("{}%", (step.fraction() * 100.0) as i32);
+            vec![kit.working("Downloading", Some(&at))]
+        } else {
+            let asking = app.pool.checking;
+            let words = if asking { "Checking" } else { "Check for updates" };
+            let behind = matches!(check, Some(PoolCheck::Behind { .. }));
+            vec![
+                self.action(CHECK_POOL, words, ActionStyle::default(), asking.then_some("Asking YGOPRODeck")),
+                // Behind, it is the one to press.
+                self.action(UPDATE_POOL, "Update now", ActionStyle { primary: behind, ..ActionStyle::default() }, None),
+            ]
+        };
+        let does = Node::flow(self.px(12.0), Along::Start, self.px(8.0), does);
+        self.row("Card pool", &line, None, does);
+        self.not_here(
+            "High-resolution art",
+            "Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading \
+             first.",
+        );
+        // Never ready yet: the library of every card's picture is not here.
+        let ready = readiness(check, cards, &ArtCount::default(), false);
+        let said = Node::row(self.px(8.0), Bias::CENTER, vec![kit.words("Not yet", false, true)]);
+        self.row("Ready for offline", &format!("{}.", ready.words), None, said);
+    }
+
+    fn updates(&mut self) {
+        let (kit, app) = (self.kit, self.app);
+        let checking = updates::checking(app);
+        let mut said = vec![kit.words(&app.version, false, false)];
+        if checking {
+            said.push(kit.working("Checking", None));
+        }
+        said.push(self.action(CHECK_UPDATES, "Check now", ActionStyle::default(), checking.then_some("Checking")));
+        let said = Node::row(self.px(12.0), Bias::CENTER, said);
+        self.row("Version", &updates::status(app), None, said);
+        let goes = ActionStyle { goes: true, ..ActionStyle::default() };
+        let again = self.action(SETUP, "Show again", goes, None);
+        self.row(
+            "Setup",
+            "The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Done ones \
+             are left out.",
+            None,
+            again,
+        );
+        let report = self.action(REPORT, "Report", goes, None);
+        self.row(
+            "Report an issue",
+            "Opens a new issue on GitHub with the version and the system filled in.",
+            None,
+            report,
+        );
+    }
+
+    fn diagnostics(&mut self) {
+        self.not_here(
+            "Diagnostics",
+            "One file to send when something goes wrong: the app's log, a crash it caught, and two weeks of Ai's runs \u{2014} \
+             rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
+        );
+        if desk(self.app) {
+            self.not_here(
+                "Phone preview",
+                "Open the touch layout beside this window. Both windows edit the same deck and guides.",
+            );
+            self.not_here(
+                "Drawing",
+                "What draws the window. Automatic is the system's best; change it only to compare. Takes effect the next \
+                 time the app starts.",
+            );
+            self.not_here(
+                "Memory at rest",
+                "Two minutes into a rest the app hands memory it is not using back to the system, and takes it again at \
+                 the next key or click. Off keeps it all. This device only.",
+            );
+            let folder = self.app.folder.as_ref().map_or_else(String::new, |root| root.describe());
+            let open = self.action(DATA, "Open", ActionStyle::default(), None);
+            self.row("Data folder", &folder, None, open);
+        } else {
+            self.not_here("Data folder", "In the Files app as Neue Master Tool, read only. Your keys are never in it.");
+        }
+    }
+
+    fn licences(&mut self) {
+        let words = "Instrument Sans, Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from \
+                     YGOPRODeck. Neue Master Tool is not affiliated with Konami.";
+        self.labels.push("Licences");
+        self.rows.push(self.kit.words(words, false, true).named(format!("{ROW}Licences")));
+    }
+
+    /// A topic whose part is not here at all: its settings by their names.
+    fn absent(&mut self, topic: SettingsTopic) {
+        for label in catalog::rows(topic) {
+            if shows(self.app, topic, label) {
+                self.not_here(label, "");
+            }
+        }
+    }
+}
+
+/// How the pool's columns are said.
+fn columns_said(n: i32) -> String {
+    if n == 0 { "Auto".to_string() } else { n.to_string() }
+}
+
+/// How the screen may turn (`NeueState.orientation`): what was chosen, else the form's own way.
+fn orientation(app: &App) -> ScreenOrientation {
+    let form = if app.builder.form.phone() { FormFactor::Phone } else { FormFactor::Tablet };
+    ScreenOrientation::resolve(app.settings().orientation.as_deref(), form, false)
+}
+
+/// The place of the choice `name` is, among those called `prefix` and their place.
+fn at(name: &str, prefix: &str) -> Option<usize> {
+    name.strip_prefix(prefix).and_then(|at| at.parse().ok())
+}
+
+/// The settings with a look of `word` (`SettingsPage.kt`'s `Look`): Material's words are drawn on ink's.
+fn wear(settings: &mut NeuePreferences, word: &str) {
+    let (look, theme) = match word {
+        "material" => (Some("material".to_string()), NeueTheme::Ink),
+        "dark" => (None, NeueTheme::Ink),
+        _ => (None, NeueTheme::Paper),
+    };
+    (settings.look, settings.theme) = (look, theme);
+}
+
+/// The settings changed, if that changes them: a press on the choice in force does nothing.
+fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
+    let mut next = app.settings().clone();
+    change(&mut next);
+    if next != *app.settings() {
+        app.update_settings(|s| *s = next);
+    }
+}
+
+/// What pressing `name` does.
+pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    for switch in &SWITCHES {
+        let on = match name.strip_prefix(switch.name) {
+            None => continue,
+            Some("on") => true,
+            Some("off") => false,
+            // The whole row, under a finger.
+            Some(_) => !(switch.read)(app),
+        };
+        if (switch.read)(app) != on {
+            (switch.write)(app, on);
+        }
+        return Outcome::done();
+    }
+    if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {
+        if app.look_word() != *word {
+            app.update_settings(|s| wear(s, word));
+        }
+    } else if let Some(way) = at(name, SCREEN).and_then(|at| ScreenOrientation::ENTRIES.get(at)) {
+        if orientation(app) != *way {
+            app.update_settings(|s| s.orientation = Some(way.key().to_string()));
+        }
+    } else if let Some(size) = at(name, TEXT).and_then(|at| TEXT_SCALES.get(at)) {
+        let form = app.builder.form;
+        if app.settings().text_scale_on(form.touch(), form.phone()) != *size {
+            app.update_settings(|s| s.text_scale = Some(*size));
+        }
+    } else if let Some((word, _)) = at(name, CONTRAST).and_then(|at| CONTRASTS.get(at)) {
+        set(app, |s| s.contrast = (*word).to_string());
+    } else if let Some((id, _)) = at(name, FOIL).and_then(|at| FOILS.get(at)) {
+        set(app, |s| s.foil = (*id).to_string());
+    } else if let Some(at) = at(name, INDEX) {
+        set(app, |s| s.rail_pinned = at == 1);
+    } else if let Some((id, _)) = at(name, SHOT).and_then(|at| SHOTS.get(at)) {
+        set(app, |s| s.shot_style = (*id).to_string());
+    } else {
+        match name {
+            SCALE => app.menu = Some(scale_menu(app, drawn.under_choice(SCALE))),
+            COLUMNS => app.menu = Some(columns_menu(app, drawn.under_choice(COLUMNS))),
+            CHECK_POOL => offline::check(app),
+            UPDATE_POOL => offline::update(app),
+            BACK_UP => backups::back_up(app),
+            EXPORT => backups::export(app),
+            RESTORE => backups::ask(app),
+            CHECK_UPDATES => updates::check(app, true),
+            SETUP => start::offer(app, true),
+            REPORT => updates::report(app),
+            DATA => app.asked.push(crate::menus::Ask::DataFolder),
+            _ => return Outcome::default(),
+        }
+    }
+    Outcome::done()
+}
+
+fn scale_menu(app: &App, at: (f32, f32)) -> Menu {
+    let now = app.settings().scale;
+    let row = |scale: f32| {
+        let words = percent(scale);
+        Row::new(words.trim_end_matches('%'), words.as_str(), move |app: &mut App| {
+            app.update_settings(|s| s.scale = scale);
+        })
+        .chosen(scale == now)
+    };
+    Menu::new("scale", at, SCALES.into_iter().map(row).collect())
+}
+
+fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
+    let now = app.settings().pool_columns;
+    let row = |n: i32| {
+        Row::new(n.to_string(), columns_said(n), move |app: &mut App| app.update_settings(|s| s.pool_columns = n))
+            .chosen(n == now)
+    };
+    Menu::new("columns", at, POOL_COLUMNS.into_iter().map(row).collect())
+}
+
+/// The page opened: what it shows of files is read again.
+pub(super) fn opened(app: &mut App) {
+    backups::reread(app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_setting_named_here_is_one_of_the_index_s() {
+        let mut told: Vec<(SettingsTopic, &str)> = Vec::new();
+        for (topic, rows, _) in WHEN {
+            for row in *rows {
+                assert!(catalog::rows(*topic).any(|label| label == *row), "{} has no {row:?}", topic.title());
+                assert!(!told.contains(&(*topic, *row)), "{row:?} is told of twice");
+                told.push((*topic, *row));
+            }
+            // What is said of the rest of a topic comes after what is said of any by name.
+            let rest = rows.is_empty();
+            let later = WHEN.iter().skip_while(|(of, names, _)| (of, names.len()) != (topic, rows.len())).skip(1);
+            assert!(
+                !rest || later.clone().all(|(of, _, _)| of != topic),
+                "{} is told of after its rest",
+                topic.title()
+            );
+        }
+    }
+}

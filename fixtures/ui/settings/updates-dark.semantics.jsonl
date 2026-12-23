@@ -1,0 +1,64 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":23,"parent":3,"owner":0,"bounds":[24.0,14.0,78.0,34.0],"props":{"ContentDescription":"[Settings: Open the index]","Focused":"false","Role":"Button"}}
+{"id":25,"parent":23,"owner":0,"bounds":[24.0,14.0,78.0,34.0],"props":{"Text":"[Settings]"}}
+{"id":839,"parent":3,"owner":0,"bounds":[400.0,10.0,476.0,38.0],"props":{"Text":"[Settings]"}}
+{"id":840,"parent":3,"owner":0,"bounds":[488.0,16.0,671.0,32.0],"props":{"Text":"[Stored on this computer · vstudio]"}}
+{"id":33,"parent":3,"owner":0,"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
+{"id":34,"parent":33,"owner":0,"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"id":715,"parent":3,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{}}
+{"id":726,"parent":715,"owner":0,"bounds":[144.0,64.0,220.0,80.0],"props":{"Text":"[Find a setting]"}}
+{"id":727,"parent":715,"owner":0,"bounds":[144.0,80.0,368.0,108.0],"props":{}}
+{"id":728,"parent":727,"owner":0,"bounds":[144.0,84.0,229.0,104.0],"props":{"Text":"[Name or task]"}}
+{"id":729,"parent":727,"owner":0,"bounds":[144.0,80.0,368.0,108.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"","Focused":"false","ImeAction":"Done","InputText":"","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":732,"parent":729,"owner":0,"bounds":[144.0,84.0,248.0,105.0],"props":{"Shape":"RectangleShape"}}
+{"id":734,"parent":715,"owner":0,"bounds":[24.0,132.0,346.0,1064.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@2a426d37","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":736,"parent":734,"owner":0,"bounds":[24.0,136.0,128.0,152.0],"props":{"Text":"[01]"}}
+{"id":737,"parent":734,"owner":0,"bounds":[136.0,132.0,283.0,156.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":739,"parent":737,"owner":0,"bounds":[144.0,134.0,275.0,154.0],"props":{"Text":"[Appearance & input]"}}
+{"id":753,"parent":734,"owner":0,"bounds":[24.0,160.0,128.0,176.0],"props":{"Text":"[02]"}}
+{"id":754,"parent":734,"owner":0,"bounds":[136.0,156.0,242.0,180.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":756,"parent":754,"owner":0,"bounds":[144.0,158.0,234.0,178.0],"props":{"Text":"[Deck building]"}}
+{"id":758,"parent":734,"owner":0,"bounds":[24.0,184.0,128.0,200.0],"props":{"Text":"[03]"}}
+{"id":759,"parent":734,"owner":0,"bounds":[136.0,180.0,213.0,204.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":761,"parent":759,"owner":0,"bounds":[144.0,182.0,205.0,202.0],"props":{"Text":"[Assistant]"}}
+{"id":763,"parent":734,"owner":0,"bounds":[24.0,208.0,128.0,224.0],"props":{"Text":"[04]"}}
+{"id":764,"parent":734,"owner":0,"bounds":[136.0,204.0,241.0,228.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":766,"parent":764,"owner":0,"bounds":[144.0,206.0,233.0,226.0],"props":{"Text":"[Data & offline]"}}
+{"id":768,"parent":734,"owner":0,"bounds":[24.0,232.0,128.0,248.0],"props":{"Text":"[05]"}}
+{"id":769,"parent":734,"owner":0,"bounds":[136.0,228.0,298.0,252.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":771,"parent":769,"owner":0,"bounds":[144.0,230.0,290.0,250.0],"props":{"Text":"[Sharing & integrations]"}}
+{"id":773,"parent":734,"owner":0,"bounds":[24.0,256.0,128.0,272.0],"props":{"Text":"[06]"}}
+{"id":774,"parent":734,"owner":0,"bounds":[136.0,252.0,248.0,276.0],"props":{"Focused":"false","Role":"Button","Selected":"true"}}
+{"id":776,"parent":774,"owner":0,"bounds":[144.0,254.0,240.0,274.0],"props":{"Text":"[App & support]"}}
+{"id":843,"parent":734,"owner":0,"bounds":[136.0,276.0,260.0,300.0],"props":{"Focused":"false","Role":"Button","Selected":"true"}}
+{"id":845,"parent":843,"owner":0,"bounds":[144.0,278.0,252.0,298.0],"props":{"Text":"[Updates & setup]"}}
+{"id":847,"parent":734,"owner":0,"bounds":[136.0,300.0,346.0,324.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":849,"parent":847,"owner":0,"bounds":[144.0,302.0,323.0,322.0],"props":{"Text":"[Diagnostics & performance]"}}
+{"id":850,"parent":847,"owner":0,"bounds":[323.0,302.0,338.0,322.0],"props":{}}
+{"id":851,"parent":734,"owner":0,"bounds":[136.0,324.0,225.0,348.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":853,"parent":851,"owner":0,"bounds":[144.0,326.0,202.0,346.0],"props":{"Text":"[Licences]"}}
+{"id":854,"parent":851,"owner":0,"bounds":[202.0,326.0,217.0,346.0],"props":{}}
+{"id":857,"parent":715,"owner":0,"bounds":[936.0,64.0,1896.0,1064.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@2a426d37","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":859,"parent":857,"owner":0,"bounds":[936.0,64.0,1056.0,80.0],"props":{"Text":"[06]"}}
+{"id":861,"parent":857,"owner":0,"bounds":[1056.0,64.0,1138.0,80.0],"props":{"Text":"[App & support]"}}
+{"id":862,"parent":857,"owner":0,"bounds":[1056.0,80.0,1206.0,108.0],"props":{"Focused":"true","Heading":"kotlin.Unit","Text":"[Updates & setup]"}}
+{"id":872,"parent":857,"owner":0,"bounds":[1056.0,140.0,1105.0,160.0],"props":{"Text":"[Version]"}}
+{"id":873,"parent":857,"owner":0,"bounds":[1056.0,160.0,1161.0,180.0],"props":{"Text":"[Not checked yet]"}}
+{"id":876,"parent":857,"owner":0,"bounds":[1416.0,142.0,1457.0,162.0],"props":{"Text":"[studio]"}}
+{"id":877,"parent":857,"owner":0,"bounds":[1469.0,140.0,1557.0,164.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":879,"parent":877,"owner":0,"bounds":[1477.0,142.0,1549.0,162.0],"props":{"Text":"[Check now]"}}
+{"id":883,"parent":857,"owner":0,"bounds":[1056.0,196.0,1095.0,216.0],"props":{"Text":"[Setup]"}}
+{"id":884,"parent":857,"owner":0,"bounds":[1056.0,216.0,1400.0,276.0],"props":{"Text":"[The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Done ones are left out.]"}}
+{"id":886,"parent":857,"owner":0,"bounds":[1416.0,196.0,1521.0,220.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":888,"parent":886,"owner":0,"bounds":[1424.0,198.0,1498.0,218.0],"props":{"Text":"[Show again]"}}
+{"id":889,"parent":886,"owner":0,"bounds":[1498.0,198.0,1513.0,218.0],"props":{}}
+{"id":893,"parent":857,"owner":0,"bounds":[1056.0,292.0,1155.0,312.0],"props":{"Text":"[Report an issue]"}}
+{"id":894,"parent":857,"owner":0,"bounds":[1056.0,312.0,1400.0,352.0],"props":{"Text":"[Opens a new issue on GitHub with the version and the system filled in.]"}}
+{"id":896,"parent":857,"owner":0,"bounds":[1416.0,292.0,1492.0,316.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":898,"parent":896,"owner":0,"bounds":[1424.0,294.0,1469.0,314.0],"props":{"Text":"[Report]"}}
+{"id":899,"parent":896,"owner":0,"bounds":[1469.0,294.0,1484.0,314.0],"props":{}}
+{"id":867,"parent":715,"owner":0,"bounds":[1888.0,64.0,1896.0,1064.0],"props":{}}
+{"id":868,"parent":867,"owner":0,"bounds":[1888.0,64.0,1896.0,1064.0],"props":{"Shape":"RectangleShape"}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}

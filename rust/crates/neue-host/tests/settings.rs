@@ -1,0 +1,238 @@
+//! What Settings, setup and immersive mode ask of the window that hosts them: the page laid out once as the window changes
+//! size, where the window stood kept, the pool asked after and told of, what a crash last time said, and a scene that asks
+//! nothing.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use neue_core::data::pool_sync::PoolCheck;
+use neue_core::input::desk_shortcuts::{self, DeskAction};
+use neue_core::stored::generated::{PrepDoc, PrepProfile, WindowBounds};
+use neue_host::pool::Ended;
+use neue_host::{Host, builder, crash, seed};
+use neue_kit::fonts::Fonts;
+use neue_pages::desk::Input;
+use neue_pages::menus::Ask;
+use neue_pages::offline::{self, Job};
+use neue_pages::prep::Prep;
+use neue_pages::shell::{App, PageId};
+use neue_pages::webs::Webs;
+use neue_pages::{backups, start, updates};
+use neue_profile::DataRoot;
+use neue_store::{backup, prefs};
+
+const WINDOW: (u32, u32) = (1600, 900);
+const SCREEN: (u32, u32) = (1920, 1080);
+
+fn root() -> (tempfile::TempDir, DataRoot) {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
+    (dir, root)
+}
+
+fn open(root: &DataRoot) -> Host {
+    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+    host.set_window(WINDOW.0, WINDOW.1, 1.0);
+    host
+}
+
+fn says(host: &mut Host, words: &str) -> bool {
+    host.lay_out().expect("a page").placed.readings().iter().any(|r| r.value.contains(words))
+}
+
+/// The chord that does `action`, pressed; a moment after the last, since one press arriving twice is one (`ActionEcho`).
+fn press(host: &mut Host, action: DeskAction) {
+    std::thread::sleep(Duration::from_millis(30));
+    let chord = desk_shortcuts::chord_for(action).expect("it has keys");
+    assert!(host.dispatch(Input::Key(chord.key, chord.ctrl, chord.shift, chord.alt)).handled, "{chord:?}");
+}
+
+#[test]
+fn the_window_filling_the_screen_lays_the_page_out_once_at_the_screens_size() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.lay_out();
+    let full = [(true, SCREEN), (false, WINDOW)];
+    for (immersive, size) in full {
+        press(&mut host, DeskAction::Immersive);
+        assert_eq!(host.app.immersive(), immersive);
+        assert!(host.laid().is_none(), "nothing is laid out at the size the window is about to lose");
+        assert!(host.take_redraw(), "and a frame is owed");
+        host.set_window(size.0, size.1, 1.0);
+        assert_eq!(host.lay_out().expect("a page").size, size);
+    }
+}
+
+#[test]
+fn a_window_taken_out_of_the_screen_by_something_else_leaves_immersive_mode() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.left_full_screen();
+    host.lay_out();
+    host.take_redraw();
+    host.left_full_screen();
+    assert!(!host.take_redraw(), "it was not in it");
+    press(&mut host, DeskAction::Immersive);
+    host.left_full_screen();
+    assert!(!host.app.immersive());
+    assert!(host.take_redraw());
+    press(&mut host, DeskAction::Immersive);
+    assert!(host.app.immersive(), "and the next press enters it again");
+}
+
+#[test]
+fn where_the_window_stood_is_kept_and_nothing_is_drawn_for_it() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.lay_out();
+    host.take_redraw();
+    let bounds = WindowBounds { x: 40.0, y: 60.0, width: 1300.0, height: 800.0, maximised: false };
+    host.stands(bounds.clone());
+    assert!(!host.take_redraw());
+    assert!(host.tick().expect("it is owed") <= Instant::now() + neue_host::KEEP_SETTINGS);
+    std::thread::sleep(neue_host::KEEP_SETTINGS + Duration::from_millis(20));
+    assert_eq!(host.tick(), None);
+    host.stands(bounds.clone());
+    assert_eq!(host.tick(), None, "it stands where it stood");
+    drop(host);
+    assert_eq!(open(&root).app.settings().window, Some(bounds));
+}
+
+#[test]
+fn the_pool_is_asked_after_and_fetched_from_settings_and_how_it_went_is_told_there() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let heard = Arc::clone(&asked);
+    offline::worked_by(&mut host.app, Arc::new(move |job| heard.lock().expect("heard").push(job)));
+    offline::check(&mut host.app);
+    offline::check(&mut host.app);
+    assert_eq!(*asked.lock().expect("heard"), [Job::Check], "once while it is under way");
+    host.pool_checked(Some(PoolCheck::Current { version: None, cards: 60, checked_at: 1 }));
+    assert_eq!(host.app.pool.check, Some(PoolCheck::Current { version: None, cards: 60, checked_at: 1 }));
+    offline::update(&mut host.app);
+    assert_eq!(asked.lock().expect("heard").last(), Some(&Job::Update));
+    host.pool_ended(&Ended::failed("no network".into()));
+    offline::check(&mut host.app);
+    assert_eq!(asked.lock().expect("heard").len(), 3, "it is over, and may be asked again");
+    host.pool_checked(None);
+    offline::check(&mut host.app);
+    assert_eq!(asked.lock().expect("heard").len(), 4, "a check with no answer is over too");
+}
+
+#[test]
+fn a_crash_last_time_is_said_in_a_note_with_its_trace_to_copy() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let long = format!("{}\u{1f0cf}", "x".repeat(159));
+    let trace = format!("  Neue (Rust preview) 0.0.1 \u{b7} linux\n\n  {long} and more\n\tat a::b\n");
+    host.app.notes.say(crash::note(&trace));
+    let page = host.lay_out().expect("a page").placed.readings();
+    let said = page.iter().find(|r| r.value.contains("closed after an error")).expect("the note").value.clone();
+    // A pair cut in half is no letter: what fits before it is said.
+    assert!(said.contains(&"x".repeat(159)) && !said.contains("and more"), "{said}");
+    assert!(said.starts_with("Neue closed after an error last time: x") && said.contains("last-crash.txt"), "{said}");
+    let copy = page.iter().find(|r| r.value == "Copy trace").expect("its action").bounds;
+    let (x, y) = (copy.x as f32 + 4.0, copy.y as f32 + 4.0);
+    host.dispatch(Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
+    host.dispatch(Input::Released(x, y, neue_pages::desk::Button::Primary));
+    let copied = host.take_window_asks();
+    assert!(matches!(&copied[..], [Ask::Copy { text, said }] if *text == trace && said.is_empty()), "{copied:?}");
+    assert!(!says(&mut host, "closed after an error"), "and the note goes");
+    host.app.notes.say(crash::note("only one line"));
+    host.invalidate();
+    assert!(says(&mut host, "last time: an error. The trace"));
+}
+
+/// The settings, the search, a web's name and Prep's own name made `n`'s, the last as it is typed.
+fn made(app: &mut App, n: u8) {
+    app.update_settings(|s| (s.scale, s.pool_columns) = (1.0 + f32::from(n) / 10.0, i32::from(n)));
+    app.builder.prefs.search_effects = n.is_multiple_of(2);
+    app.with(|webs: &mut Webs, app| {
+        let id = webs.library().webs.first().map(|web| web.id.clone()).unwrap_or_else(|| webs.create(app, "Made-up"));
+        webs.rename(app, &id, &format!("Field {n}"));
+    });
+    let doc = PrepDoc { profile: PrepProfile { name: format!("Player {n}"), ..prep_doc().profile }, ..prep_doc() };
+    app.with(|prep: &mut Prep, app| prep.commit(app, doc, true));
+}
+
+fn prep_doc() -> PrepDoc {
+    neue_core::kotlinx::constant("{}")
+}
+
+/// What [`made`] made, as the app holds it.
+fn held(app: &App) -> (f32, i32, bool, String, String) {
+    let (settings, webs) = (app.settings(), app.held::<Webs>().expect("the webs"));
+    let prep = app.held::<Prep>().expect("Prep").doc().profile.name.clone();
+    let web = webs.library().webs.first().expect("a web").name.clone();
+    (settings.scale, settings.pool_columns, app.builder.prefs.search_effects, web, prep)
+}
+
+/// The same, as the store keeps it.
+fn stored(root: &DataRoot) -> (f32, i32, bool, String, String) {
+    let db = neue_store::open(root).expect("the store");
+    let settings = prefs::neue_ui(&db).expect("the settings").value;
+    let effects = prefs::classic_ui(&db).expect("the classic row").value.search_effects;
+    let web = prefs::webs(&db).expect("the webs").value.webs.first().expect("a web").name.clone();
+    (settings.scale, settings.pool_columns, effects, web, prefs::prep(&db).expect("Prep").value.profile.name)
+}
+
+#[test]
+fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let (ended, over) = std::sync::mpsc::channel();
+    host.app.waker.bind(move || {
+        let _ = ended.send(());
+    });
+    made(&mut host.app, 3);
+    host.dispatch(Input::Tick);
+    host.keep_settings();
+    let backed = held(&host.app);
+    assert_eq!(stored(&root), backed);
+    let (by, db) = ("By hand", neue_store::open(&root).expect("the store"));
+    let of = backup::Made { version: "0.0.1", reason: by, device: "made-up", at: 1_797_893_759_000 };
+    let bytes = backup::write(&db, &root, &of).expect("a backup");
+
+    // A change still owed as the restore begins, more while it runs, and where the window stands, which is this device's own.
+    made(&mut host.app, 6);
+    host.dispatch(Input::Tick);
+    assert!(host.tick().is_some(), "it is owed");
+    backups::restore(&mut host.app, bytes);
+    over.recv_timeout(Duration::from_secs(60)).expect("its thread ended");
+    made(&mut host.app, 8);
+    let bounds = WindowBounds { x: 40.0, y: 60.0, width: 1300.0, height: 800.0, maximised: false };
+    host.stands(bounds.clone());
+    // The owed save falls due before the window has heard of the restore.
+    host.keep_settings();
+    made(&mut host.app, 10);
+    host.tick();
+    assert_eq!(held(&host.app), backed, "in the app");
+    assert_eq!(stored(&root), backed, "and in the store");
+    let said = host.lay_out().expect("a page").placed.readings();
+    assert!(said.iter().any(|r| r.value.starts_with("Restored 1 decks from ")), "{said:?}");
+    // Whatever was still owed after it writes nothing else.
+    std::thread::sleep(neue_host::KEEP_SETTINGS + Duration::from_millis(20));
+    host.tick();
+    host.keep_settings();
+    assert_eq!((held(&host.app), stored(&root)), (backed.clone(), backed));
+    assert_eq!(host.app.settings().window, Some(bounds), "this device's own stays as it is now");
+}
+
+#[test]
+fn a_seeded_scene_opens_on_its_page_and_asks_nothing_of_anyone() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.version = "0.0.1".into();
+    start::offer(&mut host.app, false);
+    assert!(!start::open(&host.app), "it is not somebody new");
+    updates::check(&mut host.app, false);
+    host.lay_out();
+    host.take_redraw();
+    assert_eq!(host.tick(), None);
+    assert!(!host.take_redraw());
+    assert_eq!(host.shell.page(), PageId::Builder);
+}

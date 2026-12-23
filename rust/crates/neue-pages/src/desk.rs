@@ -62,6 +62,9 @@ pub enum Input<'a> {
     Query(&'a str),
     /// The wheel turned, where the pointer is.
     Wheel(Wheel),
+    /// An action chosen from the system's own menu bar (a Mac's): another way to press its key, so it does what the key would
+    /// where the window stands, and nothing where the key would not.
+    Chosen(DeskAction),
     /// Time passed, for a press held still.
     Tick,
     /// A finger on a touch screen ([`crate::fingers`]): read by `DeskTouch`'s table, never the mouse's.
@@ -300,7 +303,8 @@ impl Desk {
             Input::Query(words) if state.search_focused && words != state.query => {
                 set_query(state, view, words.to_string())
             }
-            Input::Query(_) => Outcome::default(),
+            // An action of the system's menu is the window's own to answer.
+            Input::Query(_) | Input::Chosen(_) => Outcome::default(),
             Input::Wheel(wheel) => self.wheel(state, view, wheel),
             Input::Tick => {
                 let mut outcome = self.tick(state, time);

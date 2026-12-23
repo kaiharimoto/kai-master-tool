@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use neue_host::system::{Answer, Opens, Pasted, Saves, System};
+use neue_host::system::{Answer, Opens, Pasted, Saves, System, is_page};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
@@ -20,6 +20,7 @@ struct Asked {
     said: Vec<String>,
     clipboard: Option<Result<Option<Pasted>, String>>,
     refuses: bool,
+    shown: usize,
 }
 
 struct Toy(Rc<RefCell<Asked>>);
@@ -38,6 +39,16 @@ impl System for Toy {
     }
     fn paste(&mut self) -> Result<Option<Pasted>, String> {
         self.0.borrow_mut().clipboard.take().unwrap_or(Ok(None))
+    }
+    fn browse(&mut self, url: &str) -> Result<(), String> {
+        let mut asked = self.0.borrow_mut();
+        asked.said.push(format!("browse {url}"));
+        if asked.refuses { Err("there is no browser".into()) } else { Ok(()) }
+    }
+    fn reveal(&mut self, _folder: &DataRoot) -> Result<(), String> {
+        let mut asked = self.0.borrow_mut();
+        asked.shown += 1;
+        if asked.refuses { Err("there is no file manager".into()) } else { Ok(()) }
     }
 }
 
@@ -216,4 +227,71 @@ fn a_document_is_kept_where_the_person_says_and_keeps_its_kind() {
     let named = |chosen: &str| Saves::Document.named("a.pdf", chosen);
     assert_eq!((named("mine"), named("mine.PDF")), ("mine.pdf".to_string(), "mine.PDF".to_string()));
     assert_eq!(Saves::Document.named("a", "mine"), "mine");
+}
+
+#[test]
+fn a_page_is_opened_in_the_browser_and_nothing_else_an_address_may_name_is() {
+    let (mut host, asked) = scene();
+    ask(&mut host, Ask::Browse("https://example.com/releases/tag/a?b=c%20d#e".into()));
+    assert_eq!(asked.borrow().said, ["browse https://example.com/releases/tag/a?b=c%20d#e"]);
+    for no in [
+        "http://example.com",
+        "https://",
+        "file:///etc/hosts",
+        "javascript:alert(1)",
+        "-https://example.com",
+        " https://example.com",
+        "https://example.com/a b",
+        "https://example.com/\u{a0}",
+        "https://example.com/\"&calc",
+        "https://example.com\\a",
+        "HTTPS://example.com",
+        "",
+    ] {
+        assert!(!is_page(no), "{no:?}");
+        ask(&mut host, Ask::Browse(no.into()));
+    }
+    assert_eq!(asked.borrow().said.len(), 1, "none of them reached the system");
+    assert!(says(&mut host, "The page could not be opened: it is no web page"));
+    asked.borrow_mut().refuses = true;
+    ask(&mut host, Ask::Browse("https://example.com".into()));
+    assert!(says(&mut host, "The page could not be opened: there is no browser"));
+}
+
+#[test]
+fn the_data_folder_is_shown_where_there_is_one() {
+    let (mut host, asked) = scene();
+    ask(&mut host, Ask::DataFolder);
+    assert_eq!(asked.borrow().shown, 0, "a scene has none");
+    let dir = tempfile::tempdir().expect("a folder");
+    host.app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+    ask(&mut host, Ask::DataFolder);
+    assert_eq!(asked.borrow().shown, 1);
+    asked.borrow_mut().refuses = true;
+    ask(&mut host, Ask::DataFolder);
+    assert!(says(&mut host, "The data folder could not be opened: there is no file manager"));
+}
+
+#[test]
+fn a_backups_file_is_asked_for_by_its_kind_and_one_that_is_none_is_said() {
+    let (mut host, asked) = scene();
+    let dir = tempfile::tempdir().expect("a folder");
+    host.app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+    ask(&mut host, Ask::ChooseBackup);
+    ask(&mut host, Ask::ChooseBackup);
+    assert_eq!(asked.borrow().said, [r#"open Backup: Choose a backup to restore ["nmtbackup", "zip"]"#]);
+    assert!(Opens::Backup.most() > Opens::Deck.most(), "it holds every picture there is");
+    host.answered(Answer::Opened(Opens::Backup, "a.nmtbackup".into(), Err("it is too large".into())));
+    assert!(says(&mut host, "a.nmtbackup could not be read: it is too large"));
+    ask(&mut host, Ask::ChooseBackup);
+    assert_eq!(asked.borrow().said.len(), 2, "and it may be chosen again");
+}
+
+#[test]
+fn words_with_nothing_to_say_are_copied_in_silence() {
+    let (mut host, asked) = scene();
+    let before = host.lay_out().expect("laid out").placed.readings().len();
+    ask(&mut host, Ask::Copy { text: "a trace".into(), said: String::new() });
+    assert_eq!(asked.borrow().said, ["copy a trace"]);
+    assert_eq!(host.lay_out().expect("laid out").placed.readings().len(), before, "no note stands");
 }
