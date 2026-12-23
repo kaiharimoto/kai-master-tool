@@ -1104,6 +1104,9 @@ fn a_reading_of_the_deck_is_the_person_s_to_change_line_by_line() {
     press(&mut window, "shootout:lean:turn:1");
     assert_eq!(step(&window, &roles[1]), Some((0, false)));
     says(&window, "off");
+    // A role the reading said nothing of leans from neither, and is on.
+    press(&mut window, "shootout:lean:more:4");
+    assert_eq!(step(&window, &roles[4]), Some((1, true)));
     press(&mut window, "shootout:pair:turn:0");
     assert!(!read(&window).pairs[0].on);
     press(&mut window, "shootout:read:away");
@@ -1138,4 +1141,605 @@ fn a_right_click_reads_no_card() {
     pages::list_hands(&mut window.hands.app, Behind::All);
     wait(&mut window);
     says(&window, "Every hand");
+}
+
+// ---- where things stand and how they are set -------------------------------------------------------------------------
+
+/// Every box called `name`, in the page's order.
+fn boxes(window: &Window, name: &str) -> Vec<[f32; 4]> {
+    window.hands.page.presses().into_iter().filter(|(press, _)| press.name == name).map(|(_, at)| at).collect()
+}
+
+/// The window's pixels: how dark a point is, from ink at 0 to paper at 255.
+struct Drawn {
+    pixels: Vec<u8>,
+    width: usize,
+}
+
+impl Drawn {
+    fn of(window: &Window) -> Self {
+        Drawn { pixels: window.picture(), width: usize::try_from(window.hands.size.0).expect("a width") }
+    }
+
+    fn at(&self, x: f32, y: f32) -> u8 {
+        self.pixels[(y as usize * self.width + x as usize) * 4]
+    }
+
+    fn darkest(&self, x: f32, y: f32) -> u8 {
+        let near = [-1.0, 0.0, 1.0];
+        near.iter().flat_map(|dx| near.map(|dy| self.at(x + dx, y + dy))).min().unwrap_or(255)
+    }
+}
+
+const INK: u8 = 40;
+const PAPER: u8 = 250;
+
+#[test]
+fn every_card_stands_on_one_axis_its_ranges_round_it_and_the_rule_at_zero_unbroken() {
+    let window = results(60);
+    let r = s(&window).results.clone().expect("results");
+    // The widest value or 80 % range end any shown card, draw or pair reaches, rounded up to five, ten at least.
+    let cells = r.cards.iter().flat_map(|c| c.cells.iter().chain(&c.drawn)).filter(|(_, c)| c.trials > 0);
+    let shown = cells.map(|(_, c)| c.estimate).chain(r.pairs.iter().map(|p| p.estimate));
+    let reach =
+        shown.fold(10.0_f64, |most, e| most.max(e.value.abs()).max(e.range80().0.abs()).max(e.range80().1.abs()));
+    let half = (reach / 5.0).ceil() * 5.0;
+    let drawn = Drawn::of(&window);
+    let (mut lefts, mut checked) = (Vec::new(), 0);
+    for (i, stratum) in r.strata.iter().enumerate() {
+        for row in &r.cards {
+            let (_, cell) = row.cells.iter().find(|(s, _)| s == stratum).expect("a cell");
+            if cell.trials == 0 {
+                continue;
+            }
+            let name = format!("shootout:behind:card:{}:{}", stratum.ordinal(), row.card);
+            let [number, plot] = boxes(&window, &name)[..] else { panic!("a number and a plot for {name}") };
+            let draw = row.drawn.iter().find(|(s, c)| s == stratum && c.trials > 0).map(|(_, c)| c.estimate);
+            let tall = if draw.is_some() { (plot[3] - plot[1]) * 2.0 } else { plot[3] - plot[1] };
+            assert_eq!(tall.round() as i32, 26, "{name}");
+            // The name, 240; its number to 52; 8; the plot; 8; one more copy's 48; 16 between two situations.
+            let wide = (1856.0 - 240.0 - 16.0) / 2.0;
+            let left = 32.0 + 240.0 + i as f32 * (wide + 16.0) + 60.0;
+            assert_eq!((plot[0].round(), (plot[2] - plot[0]).round()), (left, wide - 116.0), "{name}");
+            assert!((number[2] - (left - 8.0)).abs() < 0.51, "{name}: to the right of its column");
+            lefts.push(plot[0]);
+            let x = |v: f64| plot[0] + ((v / half).clamp(-1.0, 1.0) * 0.5 + 0.5) as f32 * (plot[2] - plot[0]);
+            let y = plot[1] + if draw.is_some() { 26.0 * 0.36 } else { 13.0 };
+            let e = cell.estimate;
+            assert!(drawn.darkest(x(e.value), y) < INK, "{name}: its square");
+            for (near, far) in [(e.range80().0, e.range95().0), (e.range80().1, e.range95().1)] {
+                let inside = f64::midpoint(near, e.value);
+                assert!(drawn.darkest(x(inside), y) < INK, "{name}: its 80 % range");
+                // Three pixels tall inside, one past it.
+                assert!(drawn.at(x(inside), y - 1.0) < 200 && drawn.at(x(inside), y + 0.9) < 200, "{name}");
+                if far.abs() < half && x(far) - x(near) != 0.0 {
+                    let thin = f64::midpoint(near, far);
+                    let tone = drawn.darkest(x(thin), y);
+                    let crosses = (x(thin) - x(0.0)).abs() < 3.0;
+                    assert!(crosses || (INK..230).contains(&tone), "{name}: its 95 % range, quiet: {tone}");
+                }
+            }
+            if let Some(e) = draw {
+                let name = format!("shootout:behind:drawn:{}:{}", stratum.ordinal(), row.card);
+                let [under] = boxes(&window, &name)[..] else { panic!("{name}") };
+                assert_eq!((under[0], under[1]), (plot[0], plot[3]), "{name}");
+                let y = plot[1] + 26.0 * 0.74;
+                assert!(drawn.at(x(e.value), y) > PAPER, "{name}: hollow");
+                assert!(drawn.darkest(x(e.value) - 3.5, y) < 100, "{name}: its edge");
+            }
+            if (x(e.range95().0)..x(e.range95().1)).contains(&x(0.0)) {
+                continue;
+            }
+            assert!((INK..230).contains(&drawn.darkest(x(0.0), plot[1] + 3.0)), "{name}: the rule at zero");
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+    lefts.dedup();
+    assert_eq!(lefts.len(), 2, "one column a situation");
+}
+
+#[test]
+fn a_situation_s_rate_stands_on_nought_to_a_hundred_with_a_tick_at_half() {
+    let window = results(60);
+    let r = s(&window).results.clone().expect("results");
+    let drawn = Drawn::of(&window);
+    // Four situations across, two of them waiting, a gutter apart.
+    let each = (1856.0 - 3.0 * 16.0) / 4.0;
+    for (i, stratum) in r.strata.iter().enumerate() {
+        let e = r.win_rates.iter().find(|(s, _)| s == stratum).expect("a rate").1;
+        let [number] = boxes(&window, &format!("shootout:behind:rate:{}", stratum.ordinal()))[..] else {
+            panic!("one number")
+        };
+        let left = 32.0 + i as f32 * (each + 16.0);
+        assert!((number[0] - left).abs() < 0.01, "{number:?} at {left}");
+        // The bar is ten tall, four under the number.
+        let y = number[3] + 4.0 + 5.0;
+        let x = |v: f64| left + (v / 100.0) as f32 * each;
+        assert!(drawn.darkest(x(e.value), y) < INK && drawn.darkest(x(e.range80().0) + 2.0, y) < INK);
+        assert!((INK..230).contains(&drawn.darkest(x(50.0), y - 4.0)), "the tick at half");
+        assert!(drawn.at(x(20.0), y) > PAPER && drawn.at(x(98.0), y) > PAPER);
+    }
+    window.is_set(&[
+        ("l", "G1 first"),
+        ("tq", "Waiting"),
+        ("t", "Waiting for Marsh Choir's plan going second."),
+        ("lq", "1 more"),
+        ("lq", "Card"),
+        ("lq", "×3"),
+        ("l", "Made-up openers"),
+        ("l", "How many of each group the hand opens"),
+        ("t", "Decided it:"),
+    ]);
+}
+
+#[test]
+fn a_hand_s_cards_are_as_large_as_their_room() {
+    let mut window = desk(Some(1));
+    press(&mut window, "shootout:hands:1");
+    press(&mut window, "shootout:begin");
+    let sizes = |window: &Window, which: &str| -> Vec<(i32, i32)> {
+        let cards = called(window, which);
+        cards.iter().map(|name| boxes(window, name)[0]).map(|b| ((b[2] - b[0]) as i32, (b[3] - b[1]) as i32)).collect()
+    };
+    let (mine, theirs) = (sizes(&window, "shootout:card:0:"), sizes(&window, "shootout:card:1:"));
+    assert_eq!((mine.len(), theirs.len()), (5, 6), "going first: they have drawn");
+    // From theirs' head down to the question, less the reading strip, both heads and what parts them.
+    let hands = boxes(&window, "shootout:draw:theirs")[0][1];
+    let asked =
+        window.hands.page.readings().into_iter().find(|r| r.value == "How does this game go for you?").expect("asked");
+    let room = asked.exact[1] - 12.0 - 56.0 - 12.0 - hands - 28.0 * 2.0 - 12.0 * 3.0;
+    let ratio = neue_pages::builder::CARD_RATIO;
+    let want = |share: f32, role: f32, n: f32| {
+        let width = ((room * share - role) * ratio).min((1856.0 - 12.0 * (n - 1.0)) / n);
+        ((width + 0.5) as i32, (width / ratio + 0.5) as i32)
+    };
+    // A last card may lose a pixel or two to the row's rounding.
+    let close = |a: (i32, i32), b: (i32, i32)| (a.0 - b.0).abs() <= 2 && (a.1 - b.1).abs() <= 1;
+    assert!(theirs.iter().all(|size| close(*size, want(0.38, 0.0, 6.0))), "{theirs:?} {:?}", want(0.38, 0.0, 6.0));
+    assert!(mine.iter().all(|size| close(*size, want(0.62, 16.0, 5.0))), "{mine:?} {:?}", want(0.62, 16.0, 5.0));
+    // In the middle, twelve apart, and theirs over yours.
+    let at = |which: &str| called(&window, which).iter().map(|n| boxes(&window, n)[0]).collect::<Vec<_>>();
+    let row = at("shootout:card:0:");
+    assert!(row.windows(2).all(|two| (two[1][0] - two[0][2] - 12.0).abs() < 1.1), "{row:?}");
+    assert!((row[0][0] + row[4][2] - 1920.0).abs() < 2.0);
+    assert!(at("shootout:card:1:")[0][3] < row[0][1]);
+    window.is_set(&[
+        ("l", "Their hand · 6 cards · the 6th is their draw"),
+        ("tq", "Made-up openers"),
+        ("l", "Why, if you like"),
+        ("lq", "answer"),
+    ]);
+    says(&window, "Shift D");
+}
+
+/// The page on a comparison, dealt from the studio's answers.
+fn compares(mut window: Window, against: Option<usize>) -> Window {
+    for answers in 20..90 {
+        window = judged(window, against, &Ask::of(answers, View::Trial));
+        if s(&window).dealt.as_ref().is_some_and(|dealt| !dealt.rates()) {
+            window.hands.app.notes = neue_pages::shell::Notes::default();
+            window.hands.lay_out();
+            return window;
+        }
+    }
+    panic!("no comparison dealt")
+}
+
+#[test]
+fn two_hands_stand_side_by_side_and_a_press_on_either_opens_with_it() {
+    let desk = || Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut window = compares(desk(), Some(1));
+    says(&window, "Which would you rather open with?");
+    window.is_set(&[("l", "This hand"), ("l", "Or this hand"), ("lq", "choose")]);
+    never(&window, "How does this game go for you?");
+    never(&window, "Why, if you like");
+    let [left, _] = boxes(&window, "shootout:choose:l")[..] else { panic!("the hand and its words") };
+    let [right, _] = boxes(&window, "shootout:choose:r")[..] else { panic!("the hand and its words") };
+    assert_eq!((left[0], left[1], right[2]), (32.0, right[1], 1888.0));
+    assert_eq!((right[0] - left[2], left[2] - left[0]), (24.0, right[2] - right[0]));
+    // Each card as wide as half the page lets five of them be, or six.
+    for which in ["shootout:card:2:", "shootout:card:3:"] {
+        let cards = called(&window, which);
+        assert!(cards.len() >= 5);
+        let n = cards.len() as f32;
+        let one = boxes(&window, &cards[0])[0];
+        let wide = (1856.0 / 2.0 - 24.0 - 24.0 - 6.0 * (n - 1.0)) / n;
+        assert!(one[2] - one[0] <= wide + 1.0 && one[2] - one[0] > wide * 0.5, "{one:?} of {wide}");
+    }
+    // A card says which hand it is of.
+    let card = called(&window, "shootout:card:3:")[2].clone();
+    let shown =
+        s(&window).dealt.as_ref().expect("two hands").pair().map(|(_, right)| right.opening.clone()).expect("two");
+    window.key("1");
+    assert!(s(&window).dealt.as_ref().is_some_and(|d| !d.rates()), "a number is no answer to it");
+    press(&mut window, &card);
+    let kept = kept(&window, Some(1)).trials.pop().expect("an answer");
+    assert_eq!((kept.kind.as_str(), kept.prefer.as_deref()), ("compare", Some("right")));
+    let mut held = kept.right.clone();
+    for id in shown {
+        let at = held.iter().position(|x| *x == id).expect("the hand on the right");
+        held.remove(at);
+    }
+    // One under the other where there is no room beside.
+    let narrow = compares(Window::over(Form::Desk, (900, 1400), 1.0, PageId::Builder), None);
+    let (left, right) = (boxes(&narrow, "shootout:choose:l")[0], boxes(&narrow, "shootout:choose:r")[0]);
+    assert!((left[0] - right[0]).abs() < 0.01 && left[3] < right[1], "{left:?} {right:?}");
+    let mut arrows = compares(desk(), None);
+    key(&mut arrows, "left");
+    assert_eq!(log(&arrows).trials.last().and_then(|t| t.prefer.clone()).as_deref(), Some("left"));
+    // The note on it shows the two again.
+    window.click("shootout:note:on");
+    says(&window, "Or this hand");
+    assert!(called(&window, "shootout:card:8:").len() >= 5);
+}
+
+#[test]
+fn both_decks_plans_written_are_dealt_and_compared() {
+    use neue_core::siding::deck_siding::{DeckSiding, Matchup, SidePlan};
+    let mut window = Window::over(Form::Desk, (1920, 7000), 1.0, PageId::Builder);
+    let ids = window.ids();
+    let decks = [window.deck(&ids[0]), window.deck(&ids[1])];
+    for (of, against) in [(0, 1), (1, 0)] {
+        let deck = &decks[of].entry.deck;
+        let plan = |k: usize| SidePlan {
+            out: vec![deck.main[k], deck.main[k + 1]],
+            into: deck.side.iter().take(2).copied().collect(),
+            ..SidePlan::default()
+        };
+        let matchup = Matchup {
+            id: format!("m{of}"),
+            name: decks[against].entry.name.clone(),
+            deck_id: Some(ids[against].clone()),
+            first: plan(0),
+            second: plan(5),
+            ..Matchup::default()
+        };
+        let siding = DeckSiding::default().with_matchup(matchup);
+        window.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, &ids[of], &siding)).expect("kept");
+    }
+    window.hands.app.with(|webs: &mut Webs, app| webs.reread(app));
+    let window = judged(window, Some(1), &Ask::of(80, View::Results));
+    never(&window, "Waiting for");
+    says(&window, "Your plan:");
+    says(&window, "Marsh Choir's plan:");
+    says(&window, "on the hands it leaves you, against keeping game one's deck");
+    says(&window, "on your win rate, against their game one's deck");
+    let r = s(&window).results.as_ref().expect("results");
+    assert_eq!((r.strata.len(), r.plans.len()), (4, 2));
+    for plan in &r.plans {
+        let e = plan.yours.expect("it moves cards");
+        let points = neue_core::shootout::bench::shootout_words::points;
+        says(&window, &format!("{} points", points(e.value)));
+        says(&window, &format!("95 %: {} to {}", points(e.range95().0), points(e.range95().1)));
+        let names: Vec<String> = called(&window, &format!("shootout:behind:plan:{}:", plan.stratum.ordinal()));
+        assert_eq!(names.len(), 2);
+    }
+}
+
+#[test]
+fn what_is_put_down_as_a_question_or_a_page_is_left() {
+    let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut window = judged(window, None, &Ask { why: Some("ask".into()), ..Ask::of(60, View::Trial) });
+    let asked = s(&window).asking.clone().expect("a question");
+    let before = log(&window);
+    says(&window, "They had a trap for my only starter");
+    // Esc is Skip: nothing of it is kept, though it was written.
+    key(&mut window, "escape");
+    assert!(s(&window).asking.is_none() && s(&window).running());
+    assert_eq!(log(&window), before);
+    assert!(asked.decisive.is_some());
+    // A field being written in when the page is turned from is let go.
+    key(&mut window, "3");
+    window.click("shootout:note:on");
+    window.click("shootout:in:note");
+    window.typed("Half a");
+    window.go(PageId::Builder);
+    window.go(PageId::Shootout);
+    says(&window, "Half a");
+    window.key("escape");
+    assert!(s(&window).teach.note.is_none(), "no field had the keys");
+}
+
+#[test]
+fn a_comparison_that_surprised_is_asked_about_in_names() {
+    let mut window = compares(Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder), None);
+    key(&mut window, "left");
+    let trial = log(&window).trials.pop().expect("a comparison");
+    window.hands.app.with(|s: &mut Shootouts, _| {
+        s.asking = Some(neue_pages::shootout::WhyAsk {
+            trial: trial.clone(),
+            question: "Why?".into(),
+            tags: Vec::new(),
+            decisive: None,
+            note: String::new(),
+        });
+    });
+    window.settled();
+    says(&window, "You chose the first hand.");
+    let named = |ids: &[i32]| {
+        let cards = &window.hands.app.builder.cards;
+        let name = |id: &i32| cards.by_id(neue_core::model::card::CardId(*id)).expect("a card").name.clone();
+        ids.iter().map(name).collect::<Vec<_>>().join(", ")
+    };
+    says(&window, &format!("First: {}", named(&trial.left)));
+    says(&window, &format!("Second: {}", named(&trial.right)));
+    never(&window, "Why, if you like");
+    window.key("b");
+    assert!(s(&window).asking.as_ref().expect("still").tags.is_empty(), "a reason is a rating's");
+}
+
+#[test]
+fn the_exam_kept_from_another_version_is_read_as_it_was_sat() {
+    let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut window = judged(window, Some(1), &Ask { teach: Some("exam".into()), ..Ask::of(60, View::Trial) });
+    let exam = s(&window).teach.exam.clone().expect("an exam");
+    assert!(exam.of > 20 && exam.agreed <= exam.of && exam.problem.is_none());
+    let share = (exam.agreed as f64 / exam.of as f64 * 100.0).round_ties_even();
+    window.is_set(&[("T", &format!("{} of {} · {share}%", exam.agreed, exam.of)), ("T", "The first exam")]);
+    let counted: usize = exam.by_kind.iter().map(|(.., n)| n).sum();
+    assert_eq!(counted, exam.of);
+    assert!(exam.by_kind.windows(2).all(|two| two[0].2 >= two[1].2), "the commonest first");
+    for (_, agreed, n) in &exam.by_kind {
+        says(&window, &format!("{agreed} of {n}"));
+    }
+    window.click("shootout:trust");
+    says(&window, "Which kinds of hand Ai may judge for you");
+    window.key("escape");
+    key(&mut window, "escape");
+    assert_eq!(s(&window).view, View::Setup);
+}
+
+#[test]
+fn a_first_visit_s_words_are_set_as_kotlin_sets_them() {
+    let window = desk(None);
+    window.is_set(&[
+        ("T", "The deck alone"),
+        ("l", "A hand looks like this"),
+        ("l", "Which hands"),
+        ("tm", "Mixed (recommended)"),
+        ("tq", "Going first"),
+        ("l", "Ai's reading of the deck"),
+        ("tm", "Begin a session"),
+        ("lq", "Enter"),
+        ("l", "Card against card"),
+        ("t", "Compare two cards"),
+    ]);
+    says(&window, "About ten minutes is a session.");
+    says(&window, &neue_core::shootout::teach::teach_steps::line(s(&window).tally(), "Ai"));
+    let waiting = desk(Some(1));
+    waiting.is_set(&[
+        ("l", "Waiting"),
+        ("t", "Sided · going first"),
+        ("tq", "Waiting for Marsh Choir's plan going second."),
+    ]);
+}
+
+#[test]
+fn a_page_with_ai_on_and_the_deck_unread_offers_what_ai_would_do_in_the_deck_s_own_terms() {
+    // The builder's own deck has groups; one that has none is asked for its cards' roles.
+    says(&desk(None), "which of the deck's groups likely help a hand");
+    let mut window = Window::bare(Form::Desk, (1920, 1400), 1.0);
+    window.keep("plain", "Plain", &(0..40).map(|i| i % 14).collect::<Vec<_>>(), None);
+    window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some("plain".into()), None));
+    window.go(PageId::Shootout);
+    wait(&mut window);
+    says(&window, "which of the deck's cards' roles likely help a hand");
+    run(&mut window, DeskAction::ShootoutStart);
+    key(&mut window, "3");
+    key(&mut window, "r");
+    says(&window, "Cards");
+}
+
+#[test]
+fn a_list_of_hands_says_whose_answer_each_is_and_what_explains_it() {
+    let tall = || Window::over(Form::Desk, (1920, 9000), 1.0, PageId::Builder);
+    let mut window = judged(tall(), Some(1), &Ask { teach: Some("solo".into()), ..Ask::of(60, View::Setup) });
+    pages::list_hands(&mut window.hands.app, Behind::All);
+    wait(&mut window);
+    window.is_set(&[
+        ("T", "Every hand"),
+        ("l", "Clear win"),
+        ("tq", "Ai · audit"),
+        ("t", "sure · “Reads as the examples nearest it.”"),
+        ("t", "Erase"),
+    ]);
+    let set = window.set();
+    assert!(
+        set.iter().any(|w| w.starts_with("t Yours: Made-up "))
+            && set.iter().any(|w| w.starts_with("tq Theirs: Made-up "))
+    );
+    never(&window, "Why: ");
+    never(&window, "First: ");
+    never(&window, " older.");
+    let noted = window.hands.page.readings().iter().filter(|r| r.value == "Note: The trap again").count();
+    assert_eq!(noted, 1);
+    // Only a reason, a card or a surprise is a why; two hands are listed as two.
+    let mut window = judged(tall(), Some(1), &Ask { why: Some("reasons".into()), ..Ask::of(230, View::Results) });
+    pages::list_hands(&mut window.hands.app, Behind::All);
+    wait(&mut window);
+    let set = window.set();
+    assert!(set.iter().any(|w| w.starts_with("t Why: ")) && set.contains(&"t Change answer".to_string()));
+    let compared = log(&window).trials.iter().rev().take(200).filter(|t| t.kind == "compare").count();
+    let firsts = window.hands.page.readings().iter().filter(|r| r.value.starts_with("First: ")).count();
+    assert!(compared > 0 && firsts == compared, "{firsts} of {compared}");
+    let older = window.hands.page.readings().iter().any(|r| r.value == "And 30 older.");
+    assert!(older, "two hundred are listed");
+    never(&window, "fairly sure");
+}
+
+#[test]
+fn a_note_shows_the_hand_it_goes_with() {
+    let mut window = desk(Some(1));
+    for _ in 0..3 {
+        run(&mut window, DeskAction::ShootoutStart);
+        key(&mut window, "3");
+    }
+    window.click("shootout:note:on");
+    let trial = log(&window).trials.pop().expect("a hand");
+    window.is_set(&[
+        ("l", "A note on the hand you just answered"),
+        ("l", "Their hand"),
+        ("l", "Your hand"),
+        ("tq", "What decided it"),
+        ("tmq", "Keep"),
+    ]);
+    assert!(!window.has("shootout:note:on"), "one note at a time");
+    assert_eq!(window.why_not("shootout:note:keep").as_deref(), Some("Write a line first"));
+    // Their hand's strip, then yours; the turn's draw last of its hand and marked.
+    for (which, hand, draw) in
+        [(6, trial.opponent.as_ref().expect("theirs"), trial.their_turn_draw), (7, &trial.hand, trial.turn_draw)]
+    {
+        let cards = called(&window, &format!("shootout:card:{which}:"));
+        assert_eq!(cards.len(), hand.len());
+        let held: Vec<i32> =
+            cards.iter().map(|c| c.rsplit(':').next().and_then(|id| id.parse().ok()).expect("a card")).collect();
+        let mut want = hand.clone();
+        if let Some(draw) = draw {
+            let at = want.iter().position(|id| *id == draw).expect("held");
+            want.remove(at);
+            want.push(draw);
+        }
+        assert_eq!(held, want);
+        let one = boxes(&window, &cards[0])[0];
+        assert_eq!((one[2] - one[0]).round() as i32, 44);
+    }
+    assert_eq!(window.said().iter().filter(|w| *w == "Draw").count(), 1, "one side has drawn");
+}
+
+#[test]
+fn the_four_steps_are_told_by_how_far_each_has_come() {
+    let ask = Ask { teach: Some("solo".into()), ..Ask::of(60, View::Setup) };
+    let mut window = judged(Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder), Some(1), &ask);
+    window.is_set(&[
+        ("lq", "01"),
+        ("t", "Calibration set"),
+        ("l", "Done"),
+        ("t", "New set"),
+        ("l", "02"),
+        ("tm", "Apprentice"),
+        ("l", "Next"),
+        ("t", "23 of 40 hands · no questions yet"),
+        ("l", "In progress"),
+        ("t", "Begin a session"),
+        ("tm", "Begin an apprentice session"),
+        ("l", "Waiting"),
+    ]);
+    says(&window, "Before the first hand, Ai can read the cards");
+    window.click("shootout:rubric");
+    window.is_set(&[("tm", "“trap” · 3 hands"), ("tq", "A trap on the starter"), ("tq", "The trap again")]);
+    never(&window, "Bricked");
+    window.key("escape");
+    key(&mut window, "t");
+    window.click("trust:details");
+    window.is_set(&[("lq", "50%"), ("lq", "100%"), ("l", "your bar"), ("t", "97% of 31"), ("tq", "7 judged alone")]);
+    // The bar's word stands under its own place on the scale, 85 % of half to whole.
+    let at = |words: &str| {
+        let all = window.hands.page.readings();
+        all.into_iter().rfind(|r| r.value == words).unwrap_or_else(|| panic!("no {words}")).exact
+    };
+    let (half, whole, bar) = (at("50%")[0], at("100%")[2], at("your bar"));
+    let middle = bar[0] + 32.0;
+    let want = half + (whole - half) * 0.7;
+    assert!((middle - want).abs() < 14.0, "{middle} for {want}");
+    // A press the panel's field does not take goes on to the panel.
+    window.key("escape");
+    assert!(!window.hands.app.dialog_open());
+    // A deck never judged is not told of steps; one whose first set waits for its exam is offered it.
+    let ask = Ask { teach: Some("early".into()), ..Ask::of(40, View::Setup) };
+    let early = judged(Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder), Some(1), &ask);
+    early.is_set(&[
+        ("l", "01"),
+        ("tm", "Calibration set"),
+        ("t", "12 hands judged · Ai has not sat its exam"),
+        ("lq", "02"),
+        ("t", "Apprentice"),
+        ("tm", "Start the exam"),
+    ]);
+}
+
+#[test]
+fn an_exam_nothing_was_judged_for_says_so() {
+    let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut window = judged(window, Some(1), &Ask { teach: Some("exam".into()), ..Ask::of(60, View::Trial) });
+    window.hands.app.with(|s: &mut Shootouts, _| {
+        let exam = s.teach.exam.as_mut().expect("an exam");
+        (exam.of, exam.agreed) = (0, 0);
+        exam.by_kind.clear();
+    });
+    window.settled();
+    window.is_set(&[("tm", "No hand was judged.")]);
+    never(&window, "hands agreed with you");
+}
+
+#[test]
+fn a_reading_and_the_guide_s_lines_are_set_line_by_line() {
+    let mut window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let ids = window.ids();
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
+    made_up::priors(&window.hands.app, &ids[0], None);
+    let mut window = on(window, None);
+    let read = s(&window).priors.clone().expect("a reading");
+    let roles = &s(&window).stand.as_ref().expect("a deck").roles;
+    let leans = read.leans.iter().filter(|l| roles.contains(&l.role)).map(|l| &l.why);
+    let whys: Vec<&String> = leans.chain(read.pairs.iter().map(|p| &p.why)).collect();
+    assert_eq!(whys.len(), 6);
+    for why in whys {
+        window.is_set(&[("tq", why)]);
+    }
+    window.is_set(&[("tmq", "−"), ("t", "+"), ("t", "helps a lot"), ("tq", "off")]);
+    let both = window.set().into_iter().find(|w| w.starts_with("t Made-up ") && w.contains(" + ")).expect("a pair");
+    press(&mut window, "shootout:pair:turn:0");
+    assert!(window.set().contains(&both.replacen("t ", "tq ", 1)), "off is quiet");
+    let mut window = results(120);
+    press(&mut window, "shootout:write-up");
+    let set = window.set();
+    assert!(set.contains(&"tm Write 4 lines".to_string()), "{set:#?}");
+    assert!(set.iter().any(|w| w.starts_with("t Card roles: [[Made-up Lantern]]")));
+    assert!(set.iter().any(|w| w.starts_with("tq Proof: Shootout · ")));
+    press(&mut window, "writeup:line:0");
+    says(&window, "Write 3 lines");
+    let before = log(&window);
+    press(&mut window, "writeup:cancel");
+    assert!(!window.hands.app.dialog_open() && log(&window) == before);
+}
+
+#[test]
+fn the_results_say_what_else_is_called_and_where() {
+    // Enough hands that a card is called in more than one situation, or more cards than are told apart.
+    let window = results(240);
+    let set = window.set();
+    let also = set.iter().find(|w| w.starts_with("tq Also called: ")).expect("others");
+    assert!(also.ends_with(". A called card's name is set heavier below."), "{also}");
+    let r = s(&window).results.as_ref().expect("results");
+    let one = r.pairs.iter().find(|p| p.trials > 0);
+    if let Some(p) = one {
+        let points = neue_core::shootout::bench::shootout_words::points(p.estimate.value);
+        window.is_set(&[("t", &points)]);
+    }
+    // The page's own numbers are in ink, a count of hands beside them quiet.
+    let settled = &r.settled;
+    says(&window, &format!("{} of {} cards known within", settled.known, settled.of));
+    for check in r.checks.iter().filter(|k| k.plain_trials >= 2 && r.win_rates.iter().any(|(s, _)| *s == k.stratum)) {
+        window.is_set(&[("tq", &neue_core::shootout::bench::shootout_words::random_check(check))]);
+    }
+    assert!(set.iter().filter(|w| w.starts_with("lq ") && w.ends_with(" hands")).count() >= 2);
+    let few = judged(Window::over(Form::Desk, (1920, 6000), 1.0, PageId::Builder), None, &Ask::of(1, View::Results));
+    if s(&few).results.as_ref().expect("results").patterns.is_empty() {
+        few.is_set(&[("tq", "No pattern is common enough to read yet.")]);
+    }
+}
+
+#[test]
+fn turning_from_the_page_and_back_keeps_the_session_and_its_place() {
+    let mut window = desk(None);
+    key(&mut window, "enter");
+    key(&mut window, "3");
+    window.is_set(&[("lq", "Lantern Parade · The deck alone · 1 hand judged"), ("t", "Stop the session")]);
+    window.click("shootout:note:on");
+    window.is_set(&[("l", "A note on the hand you just answered")]);
+    window.go(PageId::Decks);
+    window.go(PageId::Shootout);
+    wait(&mut window);
+    assert!(s(&window).running() && s(&window).judged() == 1);
 }
