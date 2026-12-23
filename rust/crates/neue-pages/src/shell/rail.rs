@@ -215,9 +215,11 @@ fn tone(kit: &Kit, active: bool) -> skia_safe::Color {
     if active { kit.colors.ink } else { kit.colors.quiet }
 }
 
-/// The pages a phone's tabs hold, in the index's order (`TABS`): Present, Duel, the World and the Mapper are in More.
+/// The pages a phone's tabs hold, in the index's order (`TABS`): Present, the World, Shootout and the Mapper are in More.
+/// Apart from Kotlin on purpose: Duel has Shootout's place (kai, 23 December 2026; `docs/usability/first-deck.md`). Duel stays
+/// in More as well, where what it is for is said beside it.
 const TABS: [PageId; 7] =
-    [PageId::Builder, PageId::Decks, PageId::Siding, PageId::Format, PageId::Prep, PageId::Shootout, PageId::Settings];
+    [PageId::Builder, PageId::Decks, PageId::Siding, PageId::Format, PageId::Prep, PageId::Duel, PageId::Settings];
 
 /// How tall a phone's tabs are along its bottom, in dp.
 pub(super) const TABS_DP: i32 = pane_budget::PHONE_TABS;
