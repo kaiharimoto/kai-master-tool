@@ -38,6 +38,23 @@ type, a second deck, a picture.
 
 "At home I would have quit after the second Import and used the website I know."
 
+## On a phone
+
+Stranger 6, on Kotlin 1.3.0's Phone preview. The preview is driven by a mouse, so its double-click stood for a double-tap. What was
+found of gestures on a card in the deck (a double-tap did not remove it) is therefore the preview's, and is not counted here. Nor is
+the camera's part of Import, which only Android has.
+
+| Step | Actions | What happened |
+| --- | ---: | --- |
+| A friend's code in | 20, gave up | Import, twenty rows down More, takes a file. Pasted in the search: "No matches" |
+| A deck of six cards | 22 | Double-tap worked at once. "Press and hold … for the side deck" opened the card's page instead |
+| The whole deck, and one card's text | 3 | Clear, though the cards are small with room left under them |
+| A card out | 7 | "Remove this copy" is the last of about eight rows on the card's page |
+| Named, and found in Decks | 19 | No caret showed. The list kept the old name until a card was changed |
+| Out to a chat | 5 | More, Export, YDKe code |
+
+The setup was not walked on a phone: the preview opens past it.
+
 ## Where someone gets stuck
 
 **Stops** means they give up or lose work. **Slows** means they go the wrong way first. **Puzzles** means they carry on
@@ -66,6 +83,11 @@ without understanding.
 | 19 | No way to rename a deck from the list of decks | Slows | Rename in the row's menu |
 | 20 | A paste that cannot be used says nothing at all | Slows | One sentence: what may be pasted |
 | 21 | "Type" and "Level" are two scrolls down the filters | Slows | Not settled |
+| 22 | On a phone, "Press and hold a card in the pool for the side deck" opens the card's page, where the row is out of sight | Slows | Name the row: "Add to side deck" |
+| 23 | On a phone, the card page's × scrolls away with the page | Slows | Keep it in place |
+| 24 | On a phone, "Gestures" opens a table cut to single letters, printed over each other | Stops | Lay it out for a phone. A fault |
+| 25 | On a phone, rows of the menu and the help say "Right-click", "Ctrl 1" and "Esc" | Puzzles | Say the finger's words |
+| 26 | A forbidden card, double-tapped, was refused with no words seen | Slows | Say why, as the desktop does. To be checked |
 
 Rows 1 and 3 are faults, not designs. Their steps are in the [handoff note](../rust/handoff/usability-first-deck.md).
 
@@ -130,7 +152,10 @@ builder's and Decks' pages. The Rust search takes a click and Ctrl A only here; 
 - **"Ex", "Si", "Set 1…", "Fitted…", "Text", "Side", "New list".** No stranger could say what they do. They are one row's worth
   of design and belong with the pool's and the deck's own rows.
 - **A new deck from the builder itself.** It is only on the Decks page and a key.
-- **On a phone**, pasting a deck needs the clipboard read through Android's own code, and the split view shows half a row of cards.
+- **Pasting a deck on a phone.** The page's half is done: `Ask::PasteDeck` and `imports::pasted`. What is missing is Android's:
+  read the clipboard's words in the Java layer, as `OPEN_DOCUMENT` reads a file, hand them to `imports::pasted`, and add the row
+  "Paste a deck" to `menus::import_menu` and to the setup's third step. No SDK was on the machine this was written on.
+- **The phone's split view** shows half a row of cards.
 - **What is being fetched** ("Card art 2%") should give up its room before Import does.
 
 ## What already works, and must not be lost

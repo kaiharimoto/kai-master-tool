@@ -4,17 +4,18 @@ The first hour: first launch, and importing or building a deck. Brief: `docs/har
 
 **Done.** First use written before reading (`docs/usability/first-impressions.md`). Findings, counts, the redesign and its rounds
 (`docs/usability/first-deck.md`). The redesign is built in `neue-pages` and held by `tests/first_deck.rs` and `tests/start.rs`.
-Four strangers have finished.
+Six strangers have finished. **The desktop's redesign has held up**: the fifth got
+through all seven jobs without help. Its guide is `docs/help/first-deck.md`. The sixth walked the phone's layout as it is in Kotlin.
 
-**In hand.** Stranger 5, on the third round of the redesign.
+**Next.**
+- A stranger with "open your other deck", when improvement pair B says `improve/your-decks` is built. Then the guide's "Find it
+  again" changes.
+- Pasting a deck on Android, for a machine with the SDK (`docs/usability/first-deck.md`, "Left for later"). Then a phone stranger
+  on the redesign, and the phone's setup, which nobody has walked.
 
-**Next.** Mend what stops stranger 5 and send another, until one gets through without help. Then a stranger on the phone's
-layout (Kotlin's Phone preview). Then the user guide, `docs/help/first-deck.md`. Improvement pair B asked for a stranger with "open
-your other deck" once `improve/your-decks` is built.
-
-**Checks.** `first_deck`, `start`, `decks`, `rules` and neue-host's `system` pass. Clippy was clean before the last two commits and is
-to be run again. **Failing on purpose**: `tests/frame.rs`, shot `phone-menu`, because the phone's More has New deck, Import and Export
-first. Not run: Kotlin, parity, a build of `neue-android` (two match arms were added in `asks.rs`).
+**Checks.** neue-pages and neue-host were run whole. **These fail on purpose, do not mend them**: `tests/frame.rs`, two tests, shot
+`phone-menu` (New deck, Import and Export come first), and `tests/settings_shots.rs`, one test, shots `start…` (the setup's words and
+Next's place). Not run: Kotlin, parity, a build of `neue-android` (match arms were added in `asks.rs`).
 
 **How to run it here.** `Xvfb`, `openbox`, `xdotool`, `libxkbcommon-x11-0`; make `~/.local/share` first (bug 4).
 
@@ -31,5 +32,7 @@ first. Not run: Kotlin, parity, a build of `neue-android` (two match arms were a
    (`library::keep_before_another`). Kotlin reads the same way; one try there did not show it.
 4. *A new Linux account keeps nothing* (Rust). With no `~/.local`, the first launch refuses its own folder (`neue-profile`). Not mended.
 5. *At 1500 px Import and Export go into More, at 1440 they do not* (Kotlin), while "Card art 2%" is shown in words.
+
+6. *On a phone's width the Gestures page is not readable* (Kotlin, Phone preview): More, Gestures; the table is cut to single letters.
 
 **Decided.** The strangers may use the real card pool on this machine; no picture or name from it is pushed.
