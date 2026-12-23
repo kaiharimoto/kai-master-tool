@@ -5,16 +5,18 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use neue_core::ai::chat::{Activity, AiSession, SESSION_JSON};
+use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Part, Role, SESSION_JSON, ToolResult};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::run::{Answer, Asked, Begin, Problem, Run, Told};
 use neue_pages::ai::{AiState, Standing, hands};
+use neue_pages::builder::Form;
 use neue_pages::shell::App;
 use serde_json::Value;
 
 use super::decks::Shot;
+use super::window::Window;
 
 /// A run of nobody's: what it is begun with and answered is kept, and it tells what it is given to tell.
 #[derive(Clone, Default)]
@@ -154,4 +156,126 @@ pub fn put(talk: &Value, app: &mut App) {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
+}
+
+pub const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
+
+pub fn connection(id: &str) -> AiConnection {
+    let text = format!(r#"{{"id":"{id}","provider":"compatible","label":"Paper Lamp","model":"paper-lamp-2"}}"#);
+    kotlinx::constant(&text)
+}
+
+/// A window with a connection made, Ai put away, and what answers it.
+pub fn window((form, size, density): (Form, (i32, i32), f32)) -> (Window, Made) {
+    let mut w = Window::bare(form, size, density);
+    let made = Made::default();
+    w.hands.app.update_settings(|s| {
+        s.ai.connections = vec![connection("one")];
+        s.ai.active = Some("one".into());
+    });
+    let run = made.clone();
+    w.hands.app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(run)));
+    w.settled();
+    (w, made)
+}
+
+/// The same with the panel open and its box ready.
+pub fn open(at: (Form, (i32, i32), f32)) -> (Window, Made) {
+    let (mut w, made) = window(at);
+    hands::set_open(&mut w.hands.app, true);
+    w.settled();
+    (w, made)
+}
+
+pub fn ai(w: &Window) -> &AiState {
+    w.hands.app.held().expect("Ai's")
+}
+
+/// What the message box says.
+pub fn draft(w: &Window) -> String {
+    let named = |r: &neue_kit::layout::Reading| r.property == neue_kit::layout::Property::EditableText;
+    w.hands.page.readings().into_iter().rev().find(named).map(|r| r.value).expect("the box")
+}
+
+pub fn send(w: &mut Window, words: &str) {
+    w.click("ai:box");
+    w.typed(words);
+    w.key("enter");
+}
+
+pub fn queued(w: &Window) -> Vec<String> {
+    ai(w).waiting().into_iter().map(|m| m.text).collect()
+}
+
+/// The run tells `tells`, and the window hears it.
+pub fn tell(w: &mut Window, made: &Made, tells: impl IntoIterator<Item = Told>) {
+    made.0.borrow_mut().tells.extend(tells);
+    w.settled();
+}
+
+/// What can be pressed whose name begins with `lead`, in order.
+pub fn called(w: &Window, lead: &str) -> Vec<String> {
+    let all = w.hands.page.presses().into_iter().map(|(press, _)| press.name.clone());
+    all.filter(|name| name.starts_with(lead)).collect()
+}
+
+/// A turn of a tool's result, the person's `words` read with it.
+pub fn results(words: &[&str]) -> ChatTurn {
+    let mut result = ToolResult::new("c1", "calculate", "2");
+    result.summary = "Worked it out".into();
+    result.queued = words.iter().map(ToString::to_string).collect();
+    ChatTurn::new(Role::User, vec![Part::ToolResult(result)], 0)
+}
+
+/// A conversation of `turns` messages and as many answers.
+pub fn long(turns: usize) -> AiSession {
+    let mut s = AiSession::new("long");
+    s.connection = Some("one".into());
+    for i in 0..turns {
+        s.turns.push(ChatTurn::user(&format!("Question {i}"), None, 0, Vec::new()));
+        s.turns.push(ChatTurn::assistant(&format!("Answer {i}: bring in [[Made-up Heron]], and keep two back."), 0));
+    }
+    s
+}
+
+pub fn show(w: &mut Window, s: AiSession) {
+    w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(s)));
+    w.settled();
+}
+
+/// The made-up conversation in `name`'s file, put in the panel.
+pub fn put_on(w: &mut Window, name: &str) {
+    let file = super::folder().join(format!("../ai/{name}.talk.json"));
+    let talk = serde_json::from_slice(&std::fs::read(file).expect("the talk")).expect("json");
+    put(&talk, &mut w.hands.app);
+    w.settled();
+}
+
+/// The conversations looked through on their own thread, waited for.
+pub fn found(w: &mut Window, words: &str) {
+    for _ in 0..400 {
+        w.settled();
+        if w.mentions(words) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("never found {words}: {:?}", w.said());
+}
+
+pub fn kept(w: &Window, id: &str, title: &str, words: &str) {
+    let mut s = AiSession::new(id);
+    s.title = title.into();
+    s.connection = Some("one".into());
+    s.turns = vec![ChatTurn::user(words, None, 0, Vec::new()), ChatTurn::assistant("So it is.", 0)];
+    keep(w, &s);
+}
+
+/// `s` among the conversations kept.
+pub fn keep(w: &Window, s: &AiSession) {
+    let id = &s.id;
+    let text = kotlinx::encode(s, &SESSION_JSON).expect("written");
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    root.create_dir("ai/sessions").expect("a folder");
+    root.write(&format!("ai/sessions/{id}.json"), text.as_bytes()).expect("kept");
 }

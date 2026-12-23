@@ -96,6 +96,10 @@ pub fn window(shot: &Shot) -> Vec<String> {
     wrong.extend(
         words.filter_map(|r| past(&theirs, &drawn, covering(r.2), false)).map(|w| format!("{}: {w}", shot.name)),
     );
+    let panel = asides.iter().map(|a| a[0]).filter(|left| *left > size.0 / 2).min().unwrap_or(0);
+    if shot.page == "ai" {
+        wrong.extend(bands(shot, &theirs, &with_aside(&theirs, &drawn, &asides), [panel, HEAD, size.0, size.1]));
+    }
     wrong
 }
 
@@ -138,12 +142,28 @@ pub fn panel(shot: &Shot) -> Vec<String> {
     let area = if area[0] > 0 { [area[0], 48 * size.0 / 1_280, area[2], area[3]] } else { area };
     let drawn = with_aside(&theirs, &drawn, &asides);
     wrong.extend(past(&theirs, &drawn, area, true).map(|why| format!("{}: {why}", shot.name)));
+    wrong.extend(bands(shot, &theirs, &drawn, area));
     let words = kotlin.iter().filter(|r| r.0 == "Text").filter(unplaced);
     wrong.extend(
         words.filter_map(|r| past(&theirs, &drawn, covering(r.2), false)).map(|w| format!("{}: {w}", shot.name)),
     );
     wrong
 }
+
+/// A chart's marks and the words among them are drawn and never read, so each band of the panel a line tall is held as a word is.
+fn bands(shot: &Shot, theirs: &Picture, drawn: &Picture, [left, top, right, bottom]: [i32; 4]) -> Vec<String> {
+    if !shot.name.starts_with("charts") {
+        return Vec::new();
+    }
+    let tall = (LINE * shot.number("density", 1.0)) as usize;
+    let band = |y: i32| past(theirs, drawn, [left, y, right, (y + tall as i32).min(bottom)], false);
+    (top..bottom).step_by(tall).filter_map(band).map(|why| format!("{}: a band at {why}", shot.name)).collect()
+}
+
+/// Where the conversation begins on a desk, under the head and what teaches.
+const HEAD: i32 = 128;
+/// How tall a band is, in dp.
+const LINE: f32 = 20.0;
 
 /// Whether `outer` holds the whole of `inner`.
 fn holds(outer: [i64; 4], inner: [i64; 4]) -> bool {

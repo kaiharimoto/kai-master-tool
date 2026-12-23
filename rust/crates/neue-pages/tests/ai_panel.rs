@@ -3,10 +3,13 @@
 
 mod common;
 
-use common::ai::Made;
+use common::ai::{
+    DESK, Made, ai, called, connection, draft, found, kept, long, open, put_on, queued, results, send, show, tell,
+    window,
+};
 use common::window::Window;
 use neue_core::ai::agent_loop::AgentEvent;
-use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolResult, Usage};
+use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
@@ -16,67 +19,6 @@ use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel};
 use neue_pages::shell::PageId;
-
-const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
-
-fn connection(id: &str) -> AiConnection {
-    let text = format!(r#"{{"id":"{id}","provider":"compatible","label":"Paper Lamp","model":"paper-lamp-2"}}"#);
-    neue_core::kotlinx::constant(&text)
-}
-
-/// A window with a connection made, Ai put away, and what answers it.
-fn window((form, size, density): (Form, (i32, i32), f32)) -> (Window, Made) {
-    let mut w = Window::bare(form, size, density);
-    let made = Made::default();
-    w.hands.app.update_settings(|s| {
-        s.ai.connections = vec![connection("one")];
-        s.ai.active = Some("one".into());
-    });
-    let run = made.clone();
-    w.hands.app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(run)));
-    w.settled();
-    (w, made)
-}
-
-/// The same with the panel open and its box ready.
-fn open(at: (Form, (i32, i32), f32)) -> (Window, Made) {
-    let (mut w, made) = window(at);
-    hands::set_open(&mut w.hands.app, true);
-    w.settled();
-    (w, made)
-}
-
-fn ai(w: &Window) -> &AiState {
-    w.hands.app.held().expect("Ai's")
-}
-
-/// What the message box says.
-fn draft(w: &Window) -> String {
-    let named = |r: &neue_kit::layout::Reading| r.property == neue_kit::layout::Property::EditableText;
-    w.hands.page.readings().into_iter().rev().find(named).map(|r| r.value).expect("the box")
-}
-
-fn send(w: &mut Window, words: &str) {
-    w.click("ai:box");
-    w.typed(words);
-    w.key("enter");
-}
-
-fn queued(w: &Window) -> Vec<String> {
-    ai(w).waiting().into_iter().map(|m| m.text).collect()
-}
-
-/// The run tells `tells`, and the window hears it.
-fn tell(w: &mut Window, made: &Made, tells: impl IntoIterator<Item = Told>) {
-    made.0.borrow_mut().tells.extend(tells);
-    w.settled();
-}
-
-/// What can be pressed whose name begins with `lead`, in order.
-fn called(w: &Window, lead: &str) -> Vec<String> {
-    let all = w.hands.page.presses().into_iter().map(|(press, _)| press.name.clone());
-    all.filter(|name| name.starts_with(lead)).collect()
-}
 
 /// The conversation as it was last begun, with `turns` after it.
 fn grown(made: &Made, turns: Vec<ChatTurn>) -> AiSession {
@@ -90,14 +32,6 @@ fn session(of: AiSession) -> Told {
 }
 
 const OVER: Told = Told::Over { problem: None, out_of_steps: false };
-
-/// A turn of a tool's result, the person's `words` read with it.
-fn results(words: &[&str]) -> ChatTurn {
-    let mut result = ToolResult::new("c1", "calculate", "2");
-    result.summary = "Worked it out".into();
-    result.queued = words.iter().map(ToString::to_string).collect();
-    ChatTurn::new(Role::User, vec![Part::ToolResult(result)], 0)
-}
 
 #[test]
 fn a_message_sent_while_it_works_is_queued_and_read_with_the_next_results() {
@@ -307,20 +241,38 @@ fn words_arrive_as_they_are_written_and_go_when_the_turn_is_kept() {
     assert!(!ai(&w).running(), "nothing is heard of a run that is over");
 }
 
-/// A conversation of `turns` messages and as many answers.
-fn long(turns: usize) -> AiSession {
-    let mut s = AiSession::new("long");
-    s.connection = Some("one".into());
-    for i in 0..turns {
-        s.turns.push(ChatTurn::user(&format!("Question {i}"), None, 0, Vec::new()));
-        s.turns.push(ChatTurn::assistant(&format!("Answer {i}: bring in [[Made-up Heron]], and keep two back."), 0));
-    }
-    s
-}
-
-fn show(w: &mut Window, s: AiSession) {
-    w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(s)));
+#[test]
+fn the_plan_and_what_it_does_are_said_as_it_works() {
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Go");
+    let happens = Told::Event;
+    let call = |name: &str, input: &str| {
+        let text = format!(r#"{{"id":"c1","name":"{name}","input":{input}}}"#);
+        AgentEvent::ToolRunning(neue_core::kotlinx::constant::<ToolUse>(&text))
+    };
+    tell(&mut w, &made, [happens(AgentEvent::Status("Asking once more".into()))]);
+    assert!(w.mentions("asking once more"), "{:?}", w.said());
+    tell(&mut w, &made, [happens(call("hand_odds", "{}"))]);
+    assert!(w.mentions("hand odds") && !w.mentions("asking once more"), "{:?}", w.said());
+    let steps = r#"{"items":["[x] Read the deck","[>] Work out the odds","[ ] Suggest cuts"]}"#;
+    let seen = AgentEvent::ToolSeen { name: "field".into(), summary: "Read 12 lists".into() };
+    let done = AgentEvent::ToolDone(ToolResult::new("c1", "hand_odds", "2"));
+    tell(&mut w, &made, [happens(done), happens(call("mcp__neue__todo_write", steps)), happens(seen)]);
+    assert!(w.says("Plan \u{b7} 1 of 3 done") && w.says("Work out the odds") && w.says("Read 12 lists"));
+    let served =
+        |served: &str| happens(AgentEvent::Round { usage: Usage::default(), measured: true, served: served.into() });
+    tell(&mut w, &made, [served("")]);
+    assert_eq!(ai(&w).answered_by(), None, "a round that does not say leaves it unsaid");
+    tell(&mut w, &made, [served("paper-lamp-2-mini")]);
+    assert_eq!(ai(&w).answered_by(), Some("paper-lamp-2-mini"));
+    // The results land and the turn's own line says what was done; the plan stays once it is over.
+    let turn = results(&[]);
+    tell(&mut w, &made, [happens(AgentEvent::Appended(turn.clone())), session(grown(&made, vec![turn])), OVER]);
+    assert!(!w.says("Read 12 lists") && w.says("Worked it out") && w.says("Plan \u{b7} 1 of 3 done"));
+    w.hands.app.with(|ai: &mut AiState, _| ai.show(None));
+    hands::new_chat(&mut w.hands.app);
     w.settled();
+    assert!(!w.mentions("Plan \u{b7}"), "a fresh conversation has no plan");
 }
 
 fn wheel(w: &mut Window, notches: f32) {
@@ -383,7 +335,7 @@ fn a_long_conversation_lays_out_only_what_is_on_show_and_stands_where_it_is_left
 #[test]
 fn a_thought_a_check_and_a_summary_open_and_stay_so() {
     let (mut w, _) = open(DESK);
-    put(&mut w, "steps");
+    put_on(&mut w, "steps");
     let name = called(&w, "ai:thought:")[0].clone();
     // Folded, its first two lines, cut where they run out of room.
     let tall = |w: &Window| {
@@ -398,7 +350,7 @@ fn a_thought_a_check_and_a_summary_open_and_stay_so() {
     w.hands.app.update_settings(|s| s.ai.show_reasoning = "hidden".into());
     w.settled();
     assert!(!w.says("How it thought"));
-    put(&mut w, "checked");
+    put_on(&mut w, "checked");
     let line = "1 of 3 claims was wrong \u{2014} corrected below";
     assert!(w.says(&format!("{line}\u{2026}")), "{:?}", w.said());
     let name = called(&w, "ai:opens:")[0].clone();
@@ -407,18 +359,10 @@ fn a_thought_a_check_and_a_summary_open_and_stay_so() {
     assert!(w.says("Right") && w.says("Wrong") && w.says("Could not be confirmed"));
 }
 
-/// The made-up conversation in `name`'s file, put in the panel.
-fn put(w: &mut Window, name: &str) {
-    let file = common::folder().join(format!("../ai/{name}.talk.json"));
-    let talk = serde_json::from_slice(&std::fs::read(file).expect("the talk")).expect("json");
-    common::ai::put(&talk, &mut w.hands.app);
-    w.settled();
-}
-
 #[test]
 fn effects_offered_are_written_by_the_person_s_own_press_or_not_now() {
     let (mut w, made) = open(DESK);
-    put(&mut w, "offered");
+    put_on(&mut w, "offered");
     assert!(w.says("The starters of this deck") && w.says("Write these 4"), "{:?}", w.said());
     assert!(w.says("1 Normal Monster has no effect to write."));
     let (write, not_now) = (called(&w, "ai:write:")[0].clone(), called(&w, "ai:notnow:")[0].clone());
@@ -438,14 +382,14 @@ fn effects_offered_are_written_by_the_person_s_own_press_or_not_now() {
 fn an_offer_and_a_proposal_wait_while_it_answers() {
     for (name, lead) in [("offered", "ai:write:"), ("proposed", "ai:apply:")] {
         let (mut w, _) = open(DESK);
-        put(&mut w, name);
+        put_on(&mut w, name);
         let goes = called(&w, lead)[0].clone();
         assert_eq!(w.why_not(&goes), None, "{name}");
         send(&mut w, "And another thing");
         assert_eq!(w.why_not(&goes).as_deref(), Some("Ai is still answering: Stop it first, or wait"), "{name}");
     }
     let (mut w, _) = open(DESK);
-    put(&mut w, "proposed");
+    put_on(&mut w, "proposed");
     let not_now = called(&w, "ai:decline:")[0].clone();
     w.click(&not_now);
     assert!(w.says("Not now: the deck was left as it was.") && called(&w, "ai:apply:").is_empty());
@@ -459,7 +403,7 @@ fn effects_asked_for_already_say_how_far_they_are() {
     let asked = r#"{"asks":[{"card":900000001,"state":"written","tokens":21000},{"card":900000002,"tokens":3000}],
         "requests":[{"id":"made-up-offer","cards":[900000001,900000002,900000003,900000004]}]}"#;
     root.write("effects/asked.json", asked.as_bytes()).expect("kept");
-    put(&mut w, "offered");
+    put_on(&mut w, "offered");
     let line = "Asked \u{b7} 1 of 4 written \u{b7} 24,000 tokens so far";
     assert!(w.says(line) && called(&w, "ai:write:").is_empty(), "{:?}", w.said());
 }
@@ -555,29 +499,6 @@ fn its_name_is_changed_where_it_stands() {
     w.typed("s");
     w.click("ai:chat");
     assert_eq!(w.hands.app.settings().ai.name, "Ai Lamps", "a press elsewhere keeps it");
-}
-
-/// The conversations looked through on their own thread, waited for.
-fn found(w: &mut Window, words: &str) {
-    for _ in 0..400 {
-        w.settled();
-        if w.mentions(words) {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    panic!("never found {words}: {:?}", w.said());
-}
-
-fn kept(w: &Window, id: &str, title: &str, words: &str) {
-    let mut s = AiSession::new(id);
-    s.title = title.into();
-    s.connection = Some("one".into());
-    s.turns = vec![ChatTurn::user(words, None, 0, Vec::new()), ChatTurn::assistant("So it is.", 0)];
-    let text = neue_core::kotlinx::encode(&s, &neue_core::ai::chat::SESSION_JSON).expect("written");
-    let root = w.hands.app.folder.as_ref().expect("a folder");
-    root.create_dir("ai/sessions").expect("a folder");
-    root.write(&format!("ai/sessions/{id}.json"), text.as_bytes()).expect("kept");
 }
 
 #[test]

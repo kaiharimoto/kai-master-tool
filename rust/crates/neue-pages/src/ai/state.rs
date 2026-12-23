@@ -220,6 +220,11 @@ impl AiState {
             Some("Old tool results are sent cut short from now on; the conversation keeps them whole.".to_string());
     }
 
+    /// The model the provider last said answered.
+    pub fn answered_by(&self) -> Option<&str> {
+        self.served.as_ref().map(|(_, _, served)| served.as_str())
+    }
+
     /// The proposal at `row` as the person decided it.
     pub(super) fn decided(&mut self, row: usize, state: &str) {
         let mut rows = self.rows.to_vec();

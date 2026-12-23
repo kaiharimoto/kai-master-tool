@@ -115,7 +115,7 @@ impl Shot {
         super::semantics_at(&file).iter().any(|r| r.1 == words)
     }
 
-    fn number(&self, name: &str, or: f32) -> f32 {
+    pub fn number(&self, name: &str, or: f32) -> f32 {
         self.arg(name).map_or(or, |v| v.parse().expect("a number"))
     }
 
@@ -199,11 +199,8 @@ impl Shot {
             "library" if self.page == "duel" => dialog(&[[656, 282, 1264, 860]], -24),
             "library-phone" if self.page == "duel" => dialog(&[[0, 290, 1080, 2090]], -1),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
-            // With Ai on, its badge in the bar moves what stands beside it (R7.8).
-            "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
-                Some(vec![still([0, 48, 1920, 1080])])
-            }
-            "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
+            // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
+            "ai-steps" => Some(vec![still([0, 48, 1920, 1080])]),
             // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
             // down as the window goes without the tabs.
             "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),
@@ -233,9 +230,8 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
-            _ if self.arg("duel-search").is_some() => self.faces(),
+            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
             _ if self.page == "duel" => self.resting_dice(),
-            _ if self.page == "ai" => self.faces(),
             _ => Vec::new(),
         }
     }
