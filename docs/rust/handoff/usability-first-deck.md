@@ -4,7 +4,7 @@ The first hour: first launch, and importing or building a deck. Brief: `docs/har
 
 **Done.** First use written before reading (`docs/usability/first-impressions.md`). Findings, counts, the redesign and its rounds
 (`docs/usability/first-deck.md`). The redesign is built in `neue-pages` and held by `tests/first_deck.rs` and `tests/start.rs`.
-Fifteen strangers have finished. **The desktop and the
+Seventeen strangers have finished. **The desktop and the
 phone, upright and lying down, have held up**: strangers 5, 8 and 14 got through every job without help. The guide is `docs/help/first-deck.md`, for the
 desktop. The ninth tried pair B's `Decks…`: 2 clicks to another deck.
 
@@ -14,6 +14,10 @@ desktop. The ninth tried pair B's `Decks…`: 2 clicks to another deck.
   code, Paste a deck, words by Ctrl V in the search and in the name), and has not run yet. A finger cannot paste words with the app's
   own buttons: touching one takes the keys from the field. The soft keyboard's paste does it, without the app's Java.
 - When `Decks…` is merged, the guide's "Find it again" says so.
+
+**Duel in the phone's tabs** (kai, 23 December 2026; `shell/rail.rs`, `TABS`), and Shootout lying down mended (B105; `pages/shootout/trial.rs`,
+`beside`). Both are apart from Kotlin on purpose. The practice session changes `trial.rs` and `hands.rs` too: its taller answers are for the
+row a phone upright has, and lying down there is no such row.
 
 **Checks.** neue-pages and neue-host were run whole at 126924a5: 43 suites pass and 5 fail.
 **These fail on purpose, do not mend them**: `tests/frame.rs`, two tests, shots `phone-menu` (New deck, Import and Export come first, and
