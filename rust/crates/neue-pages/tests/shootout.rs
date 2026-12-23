@@ -836,15 +836,40 @@ fn the_results_are_written_into_the_guide_with_their_proof_and_taken_back() {
     assert_eq!(note(&window), "1 line written into the guide of Lantern Parade, each with its proof.");
     let text = fs::read_to_string(&guide).expect("a guide");
     assert_eq!(text.lines().filter(|l| l.starts_with("- ")).count(), 1, "{text}");
-    let proofs = fs::read_to_string(data(&window, &format!("ai/evidence/{}.json", window.ids()[0]))).expect("proofs");
+    let ledger = data(&window, &format!("ai/evidence/{}.json", window.ids()[0]));
+    let proofs = fs::read_to_string(&ledger).expect("proofs");
     assert!(proofs.contains("\"shootout\""), "{proofs}");
     // Again, and the lines it wrote before are replaced.
     window.click("shootout:write-up");
     window.click("writeup:write");
     let again = fs::read_to_string(&guide).expect("a guide");
     assert_eq!(again.lines().filter(|l| l.starts_with("- ")).count(), lines);
+    assert_ne!(fs::read_to_string(&ledger).expect("proofs"), proofs);
     window.click("shell:note");
     assert_eq!(fs::read_to_string(&guide).expect("a guide"), text);
+    assert_eq!(fs::read_to_string(&ledger).expect("proofs"), proofs);
+    assert_eq!(note(&window), "The guide is as it was.");
+}
+
+#[test]
+fn a_write_up_whose_proofs_cannot_be_kept_leaves_the_guide_as_it_was() {
+    let mut window = results(120);
+    let guide = data(&window, &format!("ai/guides/{}.md", window.ids()[0]));
+    let ledger = data(&window, &format!("ai/evidence/{}.json", window.ids()[0]));
+    fs::create_dir_all(guide.parent().expect("a folder")).expect("made");
+    fs::write(&guide, "# A guide\n\n- A line of the person's\n").expect("kept");
+    // A folder, and something in it, where the proofs would be.
+    fs::create_dir_all(ledger.join("held")).expect("made");
+    window.click("shootout:write-up");
+    window.click("writeup:write");
+    assert!(note(&window).starts_with("The guide could not be written: "), "{}", note(&window));
+    assert_eq!(fs::read_to_string(&guide).expect("a guide"), "# A guide\n\n- A line of the person's\n");
+    assert!(ledger.join("held").is_dir());
+    // One that was never there is not left behind.
+    fs::remove_file(&guide).expect("there");
+    window.click("shootout:write-up");
+    window.click("writeup:write");
+    assert!(!guide.exists());
 }
 
 // ---- card against card -----------------------------------------------------------------------------------------------
@@ -2127,4 +2152,48 @@ fn the_key_that_opened_the_trust_panel_closes_it_and_no_other_reaches_the_page()
     assert!(window.hands.app.dialog_open() && s(&window).view == View::Trial);
     window.key("escape");
     assert!(!window.hands.app.dialog_open());
+}
+
+#[test]
+fn a_hand_is_dated_where_the_device_is() {
+    let mut window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    window.hands.app.zone = |_| 5 * 3_600_000 + 1_800_000;
+    let mut window = judged(window, None, &Ask::of(3, View::Results));
+    pages::list_hands(&mut window.hands.app, Behind::All);
+    wait(&mut window);
+    // 08:53 by UTC.
+    window.is_set(&[("lq", "9 Oct, 14:23")]);
+}
+
+#[test]
+fn a_comparison_that_cannot_begin_says_why_and_one_stopped_is_over() {
+    let mut window = desk(Some(1));
+    press(&mut window, "shootout:compare");
+    let card = called(&window, "versus:card:")[3].clone();
+    window.click(&card);
+    window.click("versus:substitute");
+    let take = called(&window, "chooser:take:")[0].clone();
+    window.click(&take);
+    // A situation its bench does not hold: the page offers none.
+    window.hands.app.with(|s: &mut Shootouts, _| s.versus.pinned = Some(Stratum::AloneFirst));
+    key(&mut window, "enter");
+    assert!(note(&window).starts_with("The comparison could not begin: "), "{}", note(&window));
+    assert!(!s(&window).versus.thinking && !s(&window).compares());
+    assert_eq!(s(&window).versus.phase, Phase::Setup);
+    window.hands.app.with(|s: &mut Shootouts, _| s.versus.pinned = None);
+    key(&mut window, "enter");
+    assert!(s(&window).compares());
+    key(&mut window, "3");
+    press(&mut window, "versus:stop");
+    assert!(s(&window).versus.dealt.is_none(), "nothing is still being dealt");
+    // Opened again it is where it was left: its results stay, and a hand with no session behind it does not.
+    let open = |window: &mut Window, phase: Phase| {
+        window.hands.app.with(|s: &mut Shootouts, app| {
+            (s.view, s.versus.phase) = (View::Setup, phase);
+            s.open_versus(app);
+        });
+        (s(window).view, s(window).versus.phase)
+    };
+    assert_eq!(open(&mut window, Phase::Results), (View::Versus, Phase::Results));
+    assert_eq!(open(&mut window, Phase::Trial), (View::Versus, Phase::Setup));
 }
