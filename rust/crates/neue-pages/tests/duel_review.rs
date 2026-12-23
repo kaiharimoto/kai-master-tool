@@ -336,3 +336,190 @@ fn a_phone_has_room_for_all_of_it() {
         }
     }
 }
+
+// ---- what a review is kept with
+
+/// The field as it was last read, of lists like the second seat's deck.
+fn field_read(t: &mut Table) {
+    use neue_core::ai::meta::field_store::{self, FieldSnapshot, StoredList};
+    let deck = &neue_core::duel::search::ladder::bench::decks()[1];
+    let one: StoredList =
+        neue_core::kotlinx::constant(r#"{"number":1,"name":"Tin Harbour","event":"Demo","placement":"1st"}"#);
+    let lists =
+        (0..4).map(|n| StoredList { number: n, main: deck.main.clone(), extra: deck.extra.clone(), ..one.clone() });
+    let snapshot =
+        FieldSnapshot { read_at: MOMENT, format: "TCG".into(), tier: 2, days: 45, as_of: None, lists: lists.collect() };
+    std::fs::create_dir_all(data(t).join("field")).expect("a folder");
+    std::fs::write(data(t).join("field").join("latest.json"), field_store::encode(&snapshot).expect("text"))
+        .expect("written");
+    neue_pages::field::load(&mut t.window.hands.app);
+}
+
+#[test]
+fn a_review_says_what_it_was_made_of() {
+    let mut t = short(8);
+    field_read(&mut t);
+    // An older review of the same replay gives its place up, and another replay's keeps its own.
+    let other = r#"{"replay": "another", "version": "search-v0", "decisions": [{"at": 1, "seat": 0}]}"#;
+    let old = format!(r#"{{"replay": "r{MOMENT}", "version": "search-v0", "steps": 1, "decisions": []}}"#);
+    std::fs::create_dir_all(book_file(&t).parent().expect("a folder")).expect("a folder");
+    std::fs::write(book_file(&t).with_file_name("another.json"), other).expect("written");
+    std::fs::write(book_file(&t), old).expect("written");
+    let folder = t.window.hands.app.folder.clone();
+    let cards = std::mem::take(&mut t.window.hands.app.builder.cards);
+    let mut hands = common::hands::Hands::new(Form::Desk, 1920, 1080, 1.0);
+    hands.app.folder = folder;
+    hands.app.builder.cards = cards;
+    t.window.hands = hands;
+    neue_pages::field::load(&mut t.window.hands.app);
+    t.window.go(PageId::Duel);
+    t.duels(|d, _| d.clock = || MOMENT + 5);
+    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(usize::MAX))));
+    assert!(t.window.says("Review again"), "{:?}", t.window.said());
+    t.click("duel:replay:review");
+    let begun = t.window.said().iter().any(|w| w == "Reviewing");
+    assert!(begun);
+    until(&mut t, "the review", |t| !t.duel().reviewing());
+    let book = on_disk(&t);
+    let record = t.duel().replay.as_ref().expect("a replay").record.clone();
+    assert_eq!((book.duel.as_str(), book.played, book.at), ("bench", record.header.created, MOMENT + 5));
+    assert_eq!(t.duel().reviews.books.len(), 2, "one a replay");
+    assert_eq!(t.duel().review_of(&format!("r{MOMENT}")), Some(&book));
+    assert!(t.duel().review_of("another").is_some());
+    assert!(!t.window.mentions("Reviewing"));
+    if book.prior == "blank" {
+        assert_eq!((book.prior_print.as_str(), book.prior_day), ("", None));
+    } else {
+        assert_eq!((book.prior.as_str(), book.prior_day.as_deref()), ("interaction", Some("2027-01-15")));
+        assert!(!book.prior_print.is_empty());
+    }
+}
+
+/// How far a review is, as it goes, and its words cut where they grow long.
+#[test]
+fn a_review_says_how_far_it_is() {
+    let mut t = bench::desk(8);
+    t.duels(|d, app| d.act(app, &[DuelAction::EndTurn], Some(0)));
+    t.duels(|d, app| d.act(app, &[DuelAction::EndTurn], Some(1)));
+    t.duels(|d, app| d.act(app, &[DuelAction::EndTurn], Some(0)));
+    watched(&mut t);
+    let of = decisions::of(t.duel().replay.as_ref().expect("a replay").game()).len();
+    assert!(of >= 3);
+    t.click("duel:replay:review");
+    let mut seen: Vec<String> = Vec::new();
+    until(&mut t, "the review", |t| {
+        !t.duel().reviewing() || { t.window.said().iter().any(|w| w.ends_with(&format!(" of {of}"))) }
+    });
+    while t.duel().reviewing() {
+        t.window.settled();
+        let said = t.window.said().into_iter().find(|w| w.ends_with(&format!(" of {of}")));
+        if let Some(said) = said.filter(|s| seen.last() != Some(s)) {
+            seen.push(said);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let figures: Vec<usize> = seen.iter().filter_map(|s| s.split(' ').next()?.parse().ok()).collect();
+    assert!(figures.first().is_some_and(|n| *n < of) && figures.is_sorted(), "{seen:?}");
+    let book = on_disk(&t);
+    assert!(book.complete && book.decisions.iter().all(|j| j.line.len() <= 8), "{book:?}");
+    // The month is the zone's own, and one with nothing judged is none.
+    assert!(t.duel().misplays(&t.window.hands.app).iter().all(|m| m.decisions > 0));
+}
+
+#[test]
+fn a_month_is_the_persons_own_and_empty_ones_are_none() {
+    let edge = 1_801_440_000_000_i64; // 2027-02-01T00:00Z
+    let book = |id: &str, played: i64, more: &str| {
+        format!(r#"{{"replay": "{id}", "version": "search-v0", "played": {played}, "decisions": [{more}]}}"#)
+    };
+    let one = r#"{"at": 1, "seat": 0, "by": "person", "mark": "MISTAKE"}"#;
+    let ais = r#"{"at": 1, "seat": 0, "by": "ai", "mark": "MISTAKE"}"#;
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    std::fs::create_dir_all(book_file(&t).parent().expect("a folder")).expect("a folder");
+    for (id, at, more) in [("a", edge - 1, one), ("b", edge, one), ("c", 1_790_000_000_000, ais)] {
+        std::fs::write(book_file(&t).with_file_name(format!("{id}.json")), book(id, at, more)).expect("written");
+    }
+    t.duels(|d, _| d.load_reviews());
+    let months = |t: &Table| {
+        t.duel().misplays(&t.window.hands.app).iter().map(|m| (m.month.clone(), m.decisions)).collect::<Vec<_>>()
+    };
+    t.window.hands.app.zone = |_| 0;
+    assert_eq!(months(&t), [("2027-01".to_string(), 1), ("2027-02".to_string(), 1)]);
+    t.window.hands.app.zone = |_| -3_600_000;
+    assert_eq!(months(&t), [("2027-01".to_string(), 2)]);
+    t.window.hands.app.zone = |_| 3_600_000;
+    assert_eq!(months(&t), [("2027-02".to_string(), 2)]);
+}
+
+/// A review the folder does not take is said, and read for as long as the app is open.
+#[test]
+fn a_review_that_cannot_be_kept_is_said() {
+    let mut t = short(8);
+    std::fs::write(data(&t).join("duel").join("coach"), "a file where the folder goes").expect("written");
+    t.click("duel:replay:review");
+    until(&mut t, "the review", |t| !t.duel().reviewing());
+    assert!(t.note().starts_with("The review could not be kept: "), "{}", t.note());
+    assert!(t.window.says("Review again"));
+}
+
+/// The marks stand over their own steps on the timeline, and a decision of no mark has none.
+#[test]
+fn each_mark_stands_over_its_step() {
+    let marks = [(6, "BLUNDER"), (7, ""), (9, "MISTAKE"), (11, "INACCURACY")];
+    let all: Vec<String> = marks.iter().map(|(at, mark)| one(*at, 0, "person", mark, "")).collect();
+    let mut t = desk(&all.join(", "));
+    t.duels(|d, _| d.seek(0));
+    let n = t.duel().replay.as_ref().expect("a replay").record.entries.len();
+    let [left, top, right, _] = t.window.hands.page.whole("duel:replay:timeline").expect("a timeline");
+    let step = (right - left) / n as f32;
+    let (drawn, width) = (t.window.picture(), t.window.hands.size.0);
+    let dark = |x: f32, y: f32| drawn[((y.round() as i32 * width + x.round() as i32) * 4) as usize] < 200;
+    let turns: Vec<usize> = t.duel().replay.as_ref().expect("a replay").marks.iter().map(|m| m.at).collect();
+    for i in 1..n {
+        let x = left + (i as f32 + 0.5) * step;
+        let mark = marks.iter().find(|(at, _)| *at == i).map_or("", |(_, mark)| mark);
+        let (middle, edge) = (dark(x, top + 3.0), [-3.0, -2.5, -2.0].iter().any(|by| dark(x + by, top + 3.0)));
+        let want = match mark {
+            "BLUNDER" => (true, true),
+            "MISTAKE" => (false, true),
+            "INACCURACY" => (true, false),
+            _ => (false, false),
+        };
+        assert_eq!((middle, edge), want, "step {i}, {mark:?} of marks at {turns:?}");
+    }
+}
+
+/// Lessons are of the replay on the table alone, and of the deck Ai played.
+#[test]
+fn a_lesson_says_whose_deck_it_was_against() {
+    let mut t = desk(&of_ais());
+    t.click("duel:replay:teach");
+    assert!(t.window.mentions("against Paper Comet"), "{:?}", t.window.said());
+    t.window
+        .is_set(&[("tq", &t.window.said().into_iter().find(|w| w.contains("against Paper Comet")).expect("there"))]);
+    // Two kept at once are two entries, and the words beside the playbook are of them both.
+    t.click("duel:lessons:all");
+    assert!(
+        t.window.mentions("Kept decision-1, decision-2") || t.window.mentions("decision-2"),
+        "{:?}",
+        t.window.said()
+    );
+    let text = std::fs::read_to_string(playbook(&t, "json")).expect("the playbook");
+    let book = neue_core::ai::playbook::playbook::read(Some(&text), "b").expect("a playbook");
+    assert_eq!(book.entries.len(), 2);
+    assert_eq!(book.entries[0].against_id, "a");
+    let words = std::fs::read_to_string(playbook(&t, "md")).expect("in words beside it");
+    assert!(words.starts_with("# Playbook \u{b7} this deck\n\n## Decisions\n\n"), "{words}");
+    assert_eq!(words.matches("\n## ").count(), 1, "a heading for each kind there is, and no other");
+    assert!(words.contains("Tall One") && words.contains("Quiet Door"));
+    t.click("duel:lessons:close");
+    t.duels(|d, _| d.close_replay());
+    // The deck on the builder is named by its name.
+    let mut t = desk(&of_ais());
+    t.window.hands.app.builder.deck_id = Some("b".into());
+    t.window.hands.app.builder.name = "Tin Harbour".into();
+    t.click("duel:replay:teach");
+    t.click("duel:lessons:all");
+    let words = std::fs::read_to_string(playbook(&t, "md")).expect("in words beside it");
+    assert!(words.starts_with("# Playbook \u{b7} Tin Harbour\n"), "{words}");
+}

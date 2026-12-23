@@ -196,3 +196,133 @@ fn nothing_is_logged_of_a_table_for_one_an_unknown_deck_or_with_the_setting_off(
     assert!(games(&mut t).is_empty());
     assert_eq!(files(&t), ["made-up.json"], "its result is kept all the same");
 }
+
+/// Two decks known, and what the person's side of a finished duel tells Prep.
+#[test]
+fn a_practice_game_says_what_was_played_and_when() {
+    use neue_core::ai::evidence::ledger;
+    use neue_core::model::card::CardId;
+    use neue_core::model::deck::Deck;
+    let print = |t: &Table, seat: usize| {
+        let cards = &t.window.hands.app.builder.cards;
+        let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+        let seats = &t.duel().game.as_ref().expect("a duel").header.seats;
+        let deck = Deck { main: ids(&seats[seat].main), extra: ids(&seats[seat].extra), ..Deck::default() };
+        ledger::fingerprint(&deck, Some(&|id| cards.by_id(id)))
+    };
+    let mut t = known();
+    t.pass(1_000);
+    concede(&mut t, 1);
+    let game = games(&mut t).remove(0);
+    assert_eq!((game.at, game.opponent_name.as_str()), (MOMENT + 1_000, "Tin Harbour"));
+    assert_eq!(game.deck_print, Some(print(&t, 0)));
+    // The search in the first seat: the person is in the other, and the game is one against Ai.
+    let mut t = known();
+    t.window.hands.app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.duel.ai_player = "search".into();
+        s.duel.ai_plays = true;
+        s.duel.ai_seat = 0;
+    });
+    concede(&mut t, 0);
+    let game = games(&mut t).remove(0);
+    assert_eq!((game.result.as_str(), game.opponent.as_str(), game.source.as_deref()), ("W", "a", Some("ai")));
+    assert_eq!((game.deck_id.as_deref(), &game.deck_print), (Some("b"), &Some(print(&t, 1))));
+    // A deck of no list has no print, and a hand never dealt is none.
+    let mut t = known();
+    let mut header = t.duel().game.as_ref().expect("a duel").header.clone();
+    header.id = "listless".into();
+    (header.seats[0].main, header.seats[0].extra) = (Vec::new(), Vec::new());
+    t.duels(|d, app| d.start(app, &header));
+    concede(&mut t, 1);
+    let game = games(&mut t).remove(0);
+    assert_eq!((game.deck_print, game.opening), (None, None));
+    // Nor is a table for one, or one with another player, anybody's practice.
+    let mut t = known();
+    let mut header = t.duel().game.as_ref().expect("a duel").header.clone();
+    (header.id, header.solo) = ("alone".into(), true);
+    t.duels(|d, app| d.start(app, &header));
+    concede(&mut t, 0);
+    assert!(games(&mut t).is_empty());
+    let mut t = known();
+    t.duels(|d, _| d.net.role = Some(neue_pages::pages::duel::net::Role::Host));
+    t.duels(|d, app| d.act(app, &[DuelAction::Concede(action::Concede { seat: 0 })], Some(0)));
+    assert!(games(&mut t).is_empty());
+}
+
+/// What two sessions of Ai made of a duel is theirs: the table's own reading of it never stands in its place.
+#[test]
+fn a_match_of_ais_keeps_its_own_record() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let theirs = DuelResult {
+        id: "made-up".into(),
+        kind: Some(duel_results::AI_VS_AI.into()),
+        said: Some("the judge's own".into()),
+        ..against_ai(1, "Robin", Some(0))
+    };
+    put(&t, &theirs);
+    let dealt = header(&t.window);
+    t.duels(|d, app| d.start(app, &dealt));
+    assert_eq!(on_disk(&t, "made-up.json"), theirs, "a duel still going takes nothing back of it");
+    concede(&mut t, 0);
+    assert_eq!(on_disk(&t, "made-up.json"), theirs);
+    assert_eq!(t.duel().records.results, [theirs]);
+}
+
+/// One result a duel, whatever its end becomes, and what ended last before what ended first.
+#[test]
+fn an_end_that_changes_is_still_one_result() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    // A winner past the last seat is no result that can be counted; the last seat is.
+    put(&t, &against_ai(1, "Robin", Some(2)));
+    put(&t, &against_ai(2, "Robin", Some(1)));
+    put(&t, &against_ai(4, "Robin", Some(0)));
+    put(&t, &against_ai(3, "Robin", Some(1)));
+    let dealt = header(&t.window);
+    t.duels(|d, app| d.start(app, &dealt));
+    t.pass(1_000);
+    hurt(&mut t, 0, -8000);
+    let ids = |t: &Table| t.duel().records.results.iter().map(|r| r.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&t), ["made-up", "d4", "d3", "d2"]);
+    assert_eq!(t.duel().records.unread(), 1);
+    assert_eq!(on_disk(&t, "made-up.json").winner, Some(1));
+    hurt(&mut t, 1, -8000);
+    assert_eq!(on_disk(&t, "made-up.json").winner, None, "both at nothing");
+    assert_eq!(ids(&t), ["made-up", "d4", "d3", "d2"]);
+}
+
+#[test]
+fn a_result_the_folder_does_not_take_is_said() {
+    let mut t = Table::desk();
+    std::fs::write(folder(&t), "a file where the folder goes").expect("written");
+    concede(&mut t, 1);
+    assert!(t.note().starts_with("The duel's result could not be kept: "), "{}", t.note());
+    assert_eq!(t.duel().records.results.len(), 1, "it is counted for as long as the app is open");
+}
+
+/// The tallies as they are set: what is counted in ink, the rest quiet, and only the tables there are games for.
+#[test]
+fn the_tallies_stand_in_their_columns() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let moved = DuelResult { ai: None, ..against_ai(3, "Robin", Some(1)) };
+    put(&t, &against_ai(1, "Robin", Some(1)));
+    put(&t, &moved);
+    t.click("duel:bar:replays");
+    assert!(!t.window.says("Ai vs Ai"));
+    t.window.is_set(&[("t", "Robin"), ("tq", "Won 1 of 1"), ("l", "Against"), ("l", "Result")]);
+    let left = |t: &Table, words: &str| {
+        let page = &t.window.hands.page;
+        page.readings().into_iter().find(|r| r.value == words).unwrap_or_else(|| panic!("{words}")).exact[0]
+    };
+    for (head, cell) in [("Against", "Robin"), ("Result", "Won 1 of 1")] {
+        assert!((left(&t, head) - left(&t, cell)).abs() < 1.0, "{cell} stands under {head}");
+    }
+    t.key("escape");
+    // Only matches of Ai's own: no table of people, and a name over it still.
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let mut own = DuelResult { kind: Some(duel_results::AI_VS_AI.into()), ..against_ai(1, "Ai", Some(1)) };
+    own.seats[0].player = "ai".into();
+    put(&t, &own);
+    t.click("duel:bar:replays");
+    assert!(t.window.says("Ai vs Ai") && !t.window.says("Against"), "{:?}", t.window.said());
+}
