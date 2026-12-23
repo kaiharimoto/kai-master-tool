@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.present.play.CompiledShow
 import com.kaiharimoto.mastertool.core.present.record.Chapters
+import com.kaiharimoto.mastertool.core.present.ai.PresentWriter
 import com.kaiharimoto.mastertool.core.present.record.TakeEvent
 import com.kaiharimoto.mastertool.core.present.stage.DeckStage
 import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
@@ -56,6 +57,39 @@ class ProfilePlanTest {
         assertEquals(p, PresentCodec.decode(encoded))
         assertTrue(ProfileReview.check(p, data).any { it.message.startsWith("No speaker") })
         assertEquals(listOf("M" to 1), ProfileReview.uncovered(p.copy(slides = p.slides.map { if (it == focus) it.copy(hidden = true) else it })))
+    }
+
+    @Test fun choicesStayPrivateUntilAnsweredAndRespectPileAndUserFormatting() {
+        val p = data.compile(GuideProfile.outline(data, "Talk"), "p", 1)
+        val choices = ProfileReasons.choices(p)
+        val a = choices.first { it.id == 2 && it.zone == "M" }
+        val b = choices.first { it.id == 2 && it.zone == "S" }
+        assertNotEquals(a.question, b.question)
+        assertTrue(a.empty && b.empty)
+        assertFalse(PresentCodec.encode(p).contains(a.question))
+        val answer = "The set card can cover a second push."
+        val updated = ProfileReasons.answer(a.slide, answer, "Private card choice")
+        val e = updated.elements.single { it.name == "Explanation" }
+        assertEquals(answer, e.plainText)
+        assertEquals(e.id, a.field?.id)
+        assertEquals("Private card choice", updated.notes)
+        assertEquals(updated, ProfileReasons.answer(updated, answer, updated.notes))
+        assertEquals(updated.source?.factsStamp, updated.elements.profileFacts("card"))
+        val locked = updated.copy(elements = updated.elements.map { if (it.id == e.id) it.copy(locked = true) else it })
+        assertFailsWith<IllegalArgumentException> { ProfileReasons.answer(locked, "replace", "No") }
+        assertEquals("Allowed", ProfileReasons.answer(locked, answer, "Allowed").notes)
+        val hidden = p.copy(slides = p.slides.map { if (it.id == b.slide.id) it.copy(hidden = true) else it })
+        assertEquals(choices - b, ProfileReasons.choices(hidden))
+
+        val ctx = PresentWriter.Context(card = { null })
+        val op = Json.parseToJsonElement("""{"action":"edit_slide","slide":"${a.slide.id}","notes":"Private card choice","slots":{"body":"$answer"}}""").jsonObject
+        val result = PresentWriter.apply(p, listOf(op), ctx)
+        assertTrue(result.ok, result.lines.toString())
+        assertEquals(updated, result.presentation.slides[a.index])
+        assertEquals(b.slide, result.presentation.slides[b.index])
+        val lockedP = p.copy(slides = p.slides.map { if (it.id == locked.id) locked else it })
+        val bad = Json.parseToJsonElement("""{"action":"edit_slide","slide":"${a.slide.id}","slots":{"body":"replace"}}""").jsonObject
+        assertFalse(PresentWriter.apply(lockedP, listOf(bad), ctx).ok)
     }
 
     @Test fun shorthandIsLocalToTheGuideAndCannotDisguiseAnotherPrint() {

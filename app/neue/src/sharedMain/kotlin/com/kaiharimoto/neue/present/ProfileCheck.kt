@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.present.GuideProfile
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.ProfileInputs
 import com.kaiharimoto.mastertool.core.present.ProfileReview
+import com.kaiharimoto.mastertool.core.present.ProfileReasons
 import com.kaiharimoto.mastertool.core.present.edit.PresentEdits
 import com.kaiharimoto.mastertool.core.present.pictureCards
 import com.kaiharimoto.neue.NeueHolders
@@ -54,6 +55,17 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
     var missing by remember(p) { mutableStateOf(emptySet<String>()) }
     var filter by remember { mutableStateOf("") }
     var pane by remember { mutableStateOf("Review") }
+    var edit by remember(p.id) { mutableStateOf<String?>(null) }
+    var unanswered by remember(p.id) { mutableStateOf(false) }
+    val choices = remember(p) { ProfileReasons.choices(p) }
+    val editing = choices.firstOrNull { it.slide.id == edit }
+    if (editing != null) {
+        val next = choices.firstOrNull { it.index > editing.index && (!unanswered || it.empty) }
+        CardReasonEditor(h, p, editing, next != null) { advance ->
+            edit = if (advance) next?.slide?.id else null
+        }
+        return
+    }
     val slide = present.slide
     val visible = p.slides.filterNot { it.hidden }
     val cards = remember(p) { p.pictureCards() }
@@ -127,8 +139,10 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
             for (item in listOf("Review", "Outline", "Guide")) {
                 Action(item, { pane = item }, toggled = item == pane)
             }
+            if (choices.isNotEmpty()) Action("Card choices", { pane = "Card choices" }, toggled = pane == "Card choices")
         }
         when (pane) {
+            "Card choices" -> ReasonList(choices, unanswered, { unanswered = it }, { edit = it })
             "Outline" -> {
                 Field(filter, { filter = it }, Modifier.fillMaxWidth(), placeholder = "Find a slide, chapter or speaker cue")
                 var section = ""
@@ -218,6 +232,11 @@ internal fun ProfileCheckDialog(h: NeueHolders, p: Presentation) {
                         Action("Present for OBS", { close(); present.present(forObs = true) },
                             Modifier.flushStart(), caption = "From the start with a private presenter window")
                     }
+                }
+                val blanks = choices.count { it.empty }
+                if (blanks > 0) {
+                    Action(if (blanks == 1) "Explain one card choice" else "Explain $blanks card choices",
+                        { pane = "Card choices"; unanswered = true }, Modifier.flushStart(), goes = true)
                 }
                 Words("On another device", Modifier.padding(top = 20.dp, bottom = 4.dp), medium = true)
                 Words(h.sync.presentationStatus(p))

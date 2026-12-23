@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.present
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.ImageBitmap
+import com.kaiharimoto.neue.platform.recentSlidePixelBudget
 import java.lang.ref.WeakReference
 
 /**
@@ -11,7 +12,7 @@ import java.lang.ref.WeakReference
  * and finishing a card download must not recompose unrelated slides. Called on the UI thread.
  */
 internal class SlidePictures(
-    private val pixelBudget: Long = minOf(48_000_000L, Runtime.getRuntime().maxMemory() / 24),
+    private val pixelBudget: Long = recentSlidePixelBudget(),
 ) {
     private val slots = HashMap<String, MutableState<WeakReference<ImageBitmap>?>>()
     private val recent = LinkedHashMap<String, ImageBitmap>(16, .75f, true)

@@ -12,6 +12,12 @@ Save the playing list first. In **Player’s guide → More → Make a deck prof
 6. Use **Check → Outline** to find a slide by title, words, section, source credit or private cue. **Check → Review** covers missing art, slide text, coverage, changed numbers, camera collisions, linked chapters and the copy on other devices. It cannot establish that a ruling, matchup judgment or strategy is right.
 7. Open **Ways to present → Rehearse timings** for an optional timed rehearsal. End the show to keep recorded slide timings. The speaker still controls every click.
 
+### Explain the counts
+
+In **Check → Card choices**, look through every visible card slide or choose **Unanswered**. The same card can have separate jobs in Main and Side. Pick **Add reason**, answer the question in the player’s words and give a short example in the private notes. Preview the actual slide, then **Save and next**. One save is one step of Undo. A custom text box stays in the editor if it is locked, removed or has mixed formatting.
+
+**Unanswered** means both the answer and the speaker notes are empty. A text entry, a cleared warning or a cited source cannot establish that a personal reason is correct. For a guide without first-hand notes, ask the player which opening hand or matchup changed the count.
+
 ### A cue for each click
 
 A normal note remains visible on every build. To change it with the slide, separate blocks with `---` alone on a line. Write one block for arrival and one for each subsequent click. For a two-state picture, the note might be
@@ -76,6 +82,19 @@ In a presentation linked to a saved deck, choose **Export → Assistant brief**.
     "guide_chapters": ["<chapter ID>"],
     "theme": "neue",
     "webcam": {"enabled":true, "preset":"BOTTOM_RIGHT"}
+  }]
+}
+```
+
+On a card slide the connector can fill the same answer and note in one edit. Use the slide ID from the outline. If there is no approved reason yet, leave it blank. The outline identifies each pile separately. On a group or a calculation, use a specific element ID. The first text object can be a calculated number.
+
+```json
+{
+  "ops": [{
+    "action": "edit_slide",
+    "slide": "<slide ID>",
+    "slots": {"body":"<approved on-screen reason>"},
+    "notes":"<private example>"
   }]
 }
 ```

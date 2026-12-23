@@ -87,7 +87,9 @@ object EditorialSlides {
             medium: Boolean = false, quiet: Boolean = false, role: String = Element.ROLE_BODY,
             align: String = Para.ALIGN_LEFT,
         ) {
-            if (words.isBlank()) return
+            // An empty answer is still an editable slot. Prompts never become slide content.
+            val answer = name == "Explanation" && (page.layout == "card" || page.layout == "slot")
+            if (words.isBlank() && !answer) return
             val style = RunStyle(size = size * scale, weight = if (medium) 500 else 400,
                 color = if (quiet) "@muted" else "@text", tracking = when {
                     size >= 80f -> -0.045f
@@ -422,7 +424,7 @@ object EditorialSlides {
                 if (!compact && !miss) {
                     val width = min(128f, (cell - 56f) / 3)
                     val height = width / 0.684f
-                    (example!!.pair + example.fusion).forEachIndexed { j, print ->
+                    (example.pair + example.fusion).forEachIndexed { j, print ->
                         cards(listOf(print), x + j * (width + 4f), y + 143f + (195f - height) / 2,
                             width, height, "Payment at $value")
                     }

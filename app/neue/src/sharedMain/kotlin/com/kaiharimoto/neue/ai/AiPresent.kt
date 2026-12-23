@@ -28,6 +28,7 @@ import com.kaiharimoto.neue.present.ProfileService
 import com.kaiharimoto.mastertool.core.present.GuideProfile
 import com.kaiharimoto.mastertool.core.present.ProfileInputs
 import com.kaiharimoto.mastertool.core.present.ProfilePlan
+import com.kaiharimoto.mastertool.core.present.ProfileReasons
 import com.kaiharimoto.mastertool.core.present.ProfileReview
 import com.kaiharimoto.mastertool.core.present.pictureCards
 import kotlinx.coroutines.CancellationException
@@ -110,6 +111,11 @@ internal class AiPresent(private val h: NeueHolders) {
             return ok(buildString {
                 appendLine("${p.slides.count { !it.hidden }} visible. ${p.cardMedia.size}/${p.pictureCards().size} prints attached.")
                 if (live == null) appendLine("Saved list unavailable. Snapshot checks only.")
+                val open = ProfileReasons.choices(p).filter { it.empty }
+                if (open.isNotEmpty()) {
+                    appendLine("Ask the player for missing reasons. Set edit_slide slots.body for the audience and notes for the speaker.")
+                    open.forEach { appendLine("Slide ${it.index + 1}    ${it.label}    ${it.question}") }
+                }
                 if (checks.isEmpty()) appendLine("No automatic issues found. Verify strategic claims separately.")
                 checks.forEach { appendLine((it.slide?.let { i -> "Slide ${i + 1}. " } ?: "") + it.message) }
             }, "Checked ${p.name}")

@@ -15,9 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import com.kaiharimoto.neue.theme.Nu
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -74,6 +72,7 @@ internal fun PictureDetailDialog(h: NeueHolders, p: Presentation, id: String) {
             val ratio = image.width.toFloat() / image.height
             BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val width = minOf(maxWidth, 355.dp * ratio)
+                val colors = Nu.colors
                 Canvas(Modifier.size(width, width / ratio).pointerInput(image) {
                     var fixed = Offset.Zero
                     fun at(point: Offset) = Offset(
@@ -113,17 +112,7 @@ internal fun PictureDetailDialog(h: NeueHolders, p: Presentation, id: String) {
                     val y = h * crop[1]
                     val r = w * crop[2]
                     val b = h * crop[3]
-                    val dim = Color.Black.copy(alpha = .52f)
-                    drawRect(dim, size = Size(w, y))
-                    drawRect(dim, Offset(0f, b), Size(w, h - b))
-                    drawRect(dim, Offset(0f, y), Size(x, b - y))
-                    drawRect(dim, Offset(r, y), Size(w - r, b - y))
-                    drawRect(Color.Black, Offset(x, y), Size(r - x, b - y), style = Stroke(2.dp.toPx()))
-                    drawRect(Color.White, Offset(x, y), Size(r - x, b - y), style = Stroke(1.dp.toPx()))
-                    for (point in listOf(Offset(x, y), Offset(r, y), Offset(r, b), Offset(x, b))) {
-                        drawCircle(Color.Black, 5.dp.toPx(), point)
-                        drawCircle(Color.White, 3.dp.toPx(), point)
-                    }
+                    pictureSelection(SlideMarks(colors.ink, colors.paper, 1f), x, y, r, b)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {

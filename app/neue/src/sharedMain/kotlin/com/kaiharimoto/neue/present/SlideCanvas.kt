@@ -609,12 +609,12 @@ private fun CanvasHeader(h: NeueHolders, slide: Slide, zone: CanvasBox?, dropOve
     val click = if (touch) "Tap" else "Click"
     val hint = when {
         dropOver -> "Drop the picture to add it to this slide"
-        present.cameraPicked -> "The camera on this slide: drag it or its corners. Delete hides it here; the Slide tab puts it back."
-        present.editingText != null -> "Typing on the slide. Esc when done."
-        slide.deck != null && present.selection.isEmpty() -> "$click a card to talk about it on this slide, or not. Drag across the slide to select."
-        present.selection.isNotEmpty() -> if (touch) "Drag to move it; double-tap words to edit them; hold for the menu." else "Drag to move it; double-click words to edit them; right-click for the menu."
-        zone != null -> "$click something to change it. The camera stands in its frame: ${click.lowercase()} it to move it on this slide."
-        else -> "$click something to change it, or drag a box round several."
+        present.cameraPicked -> "Drag the frame or a corner. Delete hides it."
+        present.editingText != null -> "Press Esc to finish editing."
+        slide.deck != null && present.selection.isEmpty() -> "$click a card to focus on it."
+        present.selection.isNotEmpty() -> if (touch) "Drag to move. Hold for more." else "Drag to move. Right-click for more."
+        zone != null -> "$click the camera frame to move it."
+        else -> "$click to edit or drag to select."
     }
     // On a phone the hint had no width and the zoom fell off the row: there the controls scroll sideways, and a
     // finger's zoom is a finger's 48 (the kit's glyphs; the red team, 2026-10).

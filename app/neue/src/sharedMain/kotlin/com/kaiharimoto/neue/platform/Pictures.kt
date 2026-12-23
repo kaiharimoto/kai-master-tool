@@ -89,3 +89,6 @@ private const val MAX_FETCH = 25 * 1024 * 1024
 fun imageSource(html: String): String? =
     Regex("""<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)
         ?.replace("&amp;", "&")
+
+/** Keep room for the renderer, the live guide and transient full-size decodes. */
+internal expect fun recentSlidePixelBudget(): Long

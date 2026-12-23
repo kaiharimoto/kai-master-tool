@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.present.ProfileReasons
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.neue.TestHolders
@@ -73,7 +74,13 @@ object ProfileStudioProof {
                                 NuTheme(NuLook.LIGHT) {
                                     Box(Modifier.fillMaxSize().background(Nu.colors.paper)) {
                                         if (console) PresenterConsole(h, rememberSlideContext(h, profile))
-                                        else PresentPage(h)
+                                        else {
+                                            PresentPage(h)
+                                            if (name == "reason") {
+                                                val choices = ProfileReasons.choices(profile)
+                                                CardReasonEditor(h, profile, choices.first(), choices.size > 1) {}
+                                            }
+                                        }
                                         OverlayLayer(h.overlays)
                                     }
                                 }
@@ -93,6 +100,7 @@ object ProfileStudioProof {
                 app.reviewing = true
                 proof("check", 1160, 682)
                 app.reviewing = false
+                if (ProfileReasons.choices(profile).isNotEmpty()) proof("reason", 1160, 682)
                 app.composingProfile = true
                 proof("compose", 1160, 682)
                 app.composingProfile = false

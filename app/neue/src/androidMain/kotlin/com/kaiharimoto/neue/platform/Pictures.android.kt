@@ -103,3 +103,6 @@ private fun pictureIn(clip: ClipData): PickedFile? {
 }
 
 actual fun pictureFonts(): FontFamily.Resolver = createFontFamilyResolver(Platform.context)
+
+internal actual fun recentSlidePixelBudget(): Long =
+    minOf(48_000_000L, Runtime.getRuntime().maxMemory() / 24)

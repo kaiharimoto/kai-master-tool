@@ -218,7 +218,7 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
     fun widthOf(t: BarTool): Float = action(actionWords(t.label, opens = t.opens), false)
 
     BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp)) {
-        val nameWidth = if (phone || maxWidth < 1100.dp) 140f else 220f
+        val nameWidth = if (phone) 140f else (maxWidth.value * .235f).coerceIn(140f, 292f)
         val gap = 4f
         val back = if (touch) 48f else 24f
         // Back, the name and the space after it; Export, Ways to present and Present. More is ToolFold's.
@@ -246,7 +246,9 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
             horizontalArrangement = Arrangement.spacedBy(gap.dp),
         ) {
             Tip("All presentations") { Glyph("←", { present.close() }, label = "All presentations") }
-            Field(p.name, { present.rename(it) }, Modifier.width(nameWidth.dp), dense = true, placeholder = "Untitled presentation")
+            Tip(p.name.ifBlank { "Untitled presentation" }) {
+                Field(p.name, { present.rename(it) }, Modifier.width(nameWidth.dp), dense = true, placeholder = "Untitled presentation")
+            }
             Box(Modifier.width(8.dp))
             tools.forEachIndexed { i, t -> if (i in fit.shown) BarButton(h, t, below) }
             Box(Modifier.weight(1f))

@@ -110,3 +110,6 @@ private fun pictureIn(t: Transferable?): PickedFile? {
 }
 
 actual fun pictureFonts(): FontFamily.Resolver = createFontFamilyResolver()
+
+internal actual fun recentSlidePixelBudget(): Long =
+    minOf(48_000_000L, Runtime.getRuntime().maxMemory() / 24)
