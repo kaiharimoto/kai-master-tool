@@ -74,4 +74,7 @@ unchecked. Which of these met the run of 4 December is not known: its log is on 
 
 **Checks run on my own branch**: the probe and the oracle only.
 
+**Asked of the lead**: to read R6.8a (`rust-work/r68a`) beside Kotlin once it is reported finished, on a branch the lead names.
+Not begun. For the design of 5, read `hunt/ai`'s newest row on how an estimate in a chapter loses its mark (`059f1e69e`).
+
 **Next**: 24's two mends, the design of 5; until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
