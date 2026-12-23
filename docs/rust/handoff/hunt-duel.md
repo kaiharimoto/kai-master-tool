@@ -21,4 +21,9 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   match's score, the records and the ledger, the simulated series and their reading.
 - **Next.** The Spotlight, the chain and the battle on the page, once Rust's page has them; a duel of two devices where the
   network drops mid-move.
-- **Decided.** Maven refuses many requests at once (429): run Gradle again until it has all it needs.
+- **Checked on the last tree.** The workspace's tests (1,353, none failing), clippy, `deps`, `stored --check`, the committed
+  fixtures both ways, and every lane that takes random inputs, 0-199 (92,759 cases). Not run: Kotlin's `:core` tests outside
+  the parity folder, which this branch does not touch, `cargo mutants`, and the workflows.
+- **Stopped.** The last pass, over the twins' differences, brought nothing new.
+- **Decided.** Maven refuses many requests at once (429): run Gradle again until it has all it needs. A debug build of the
+  workspace's tests fills the container's disk: build with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0`.
