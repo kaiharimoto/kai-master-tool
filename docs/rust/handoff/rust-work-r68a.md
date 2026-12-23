@@ -22,13 +22,25 @@ Brief: `docs/harness/briefs/r714.md`.
   `NEUE_SOAK_FRAMES=100000 NEUE_SOAK_WINDOW=desk cargo test --release -p neue-app soak -- --nocapture --test-threads=1`.
   Measured here on Linux, as it ships, 100,000 frames of each of 11 pages, at rest and moving: 6.6 million frames. No page
   grew by more than 1 MB. The process's own memory went from 3 to 15 MB on the desk, 3 to 15 on the tablet and 2 to 15 on
-  the phone, over all the pages one after another, and most of that is what a page makes once. Each window took 18 to 20 minutes.
+  the phone, over all the pages one after another. Each window took 18 to 20 minutes.
   The pages are laid out and painted whole, on a picture scaled down to 256 by 256. A duel is dealt afresh every thousand
   frames. A leak of 34 KB a frame planted in the host fails every page.
 - **What this does not say**: that the leak of 7 December is mended. Kotlin's was on Windows with a graphics card; this draws by
   the processor, and five flat hours on kai's PC have not been measured.
 - **Checks run**:
-@CHECKS@
+  - Lane `frame-stats`: 51 cases, none differing, also with `ulp.sh`. Its ten wrong ports are caught.
+  - Small mistakes planted by a script over `frame_stats.rs`, `health.rs`, `log.rs`, `guard.rs`, `awake.rs`, the lines of the
+    host's `lib.rs`, both `diagnostics.rs`, `meter.rs`, `ambient.rs` and `place.rs`: what changes an answer is caught. What
+    got through at first and has a case now: the script Windows is asked with, a duel over the network and a backup as
+    reasons not to start again, which of its restarts the guard counts, settings owed as it starts again, a program left
+    holding the computer awake, a window uncovered with nothing changed, the diagnostics file's clock and slowest tools, and
+    a place on a screen of two pixels a dp. What still gets through is a limit one off, a pad a pixel wider, and what this
+    system never compiles.
+  - All tests of `neue-host`, `neue-store`, `neue-pages` and `neue-app`; clippy on every target and for Android; the kit's
+    law, `deps`, `coverage`, `stale`. `memory.rs` for Windows and the Mac was compiled and linted here, never run: its test
+    runs in CI.
+  - `neue-host/tests/planted.rs` plants a deck's name, typed words, a conversation, a key and a folder, uses the app, fails
+    its saves and kills it, and finds none of them in anything sent.
 - **Decided**:
   - The log leaves out the computer's folders as it is written, and whatever stands in quotes: Rust's errors quote the very
     text they went wrong on. The crash journal's panics too.
