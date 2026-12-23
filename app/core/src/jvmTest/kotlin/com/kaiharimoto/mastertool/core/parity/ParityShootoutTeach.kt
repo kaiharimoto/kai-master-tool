@@ -228,8 +228,9 @@ internal object ParityShootoutTeach {
         plans.forEachIndexed { i, p -> add(case("print/$i", "print", { put("out", ints(p.out.map { it.value })); put("into", ints(p.into.map { it.value })); put("from", c(7)); put("to", c(1)) }, buildJsonObject {
             put("own", PlanPrint.of(p)); put("canonical", PlanPrint.of(p) { CardId(canon[it.value] ?: it.value) })
         })) }
-        for (p in ParityStir.texts("plan prints", listOf("-3x2 +11x3 -3", "="), listOf("+", "-", "x", " ", "x2", "+4", "-7x3", "=", "99999999999", "\u2212", "\u0663")) + listOf("=", "", "-3 +11", "-3x2 +11x3 -3", "-x2", "+4x", "+4x2x3", "+4xx2", "-", "+ 5", "3 -4", "-5 +5", "+99999999999", "-7x-2", "++5", "-3  +4", "\u22123 +1"))
-            add(case("delta/$p", "delta", { put("print", p) }, buildJsonArray { PlanPrint.delta(p).toSortedMap().forEach { (k, v) -> add(ints(listOf(k, v))) } }))
+        (ParityStir.texts("plan prints", listOf("-3x2 +11x3 -3", "="), listOf("+", "-", "x", " ", "x2", "+4", "-7x3", "=", "99999999999", "\u2212", "\u0663")) + listOf("=", "", "-3 +11", "-3x2 +11x3 -3", "-x2", "+4x", "+4x2x3", "+4xx2", "-", "+ 5", "3 -4", "-5 +5", "+99999999999", "-7x-2", "++5", "-3  +4", "\u22123 +1")).forEachIndexed { i, p ->
+            add(case("delta/$i $p", "delta", { put("print", p) }, buildJsonArray { PlanPrint.delta(p).toSortedMap().forEach { (k, v) -> add(ints(listOf(k, v))) } }))
+        }
     }
 
     // ---- what Ai is taught with -------------------------------------------------------------------------------------

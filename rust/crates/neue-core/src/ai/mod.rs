@@ -25,6 +25,7 @@ pub mod agent_loop;
 pub mod ai_modes;
 pub mod ai_settings;
 pub mod ai_tools;
+pub mod avatar;
 pub mod blind_work;
 pub mod brain;
 pub mod brain_tools;

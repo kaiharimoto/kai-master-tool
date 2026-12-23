@@ -34,6 +34,8 @@ pub struct Config {
     pub pretty_print: bool,
     /// `classDiscriminator`: the key that names a sealed class's subclass.
     pub class_discriminator: &'static str,
+    /// `allowSpecialFloatingPointValues`: a number that is not finite is read and written, as `NaN` or `Infinity`.
+    pub special_floats: bool,
     /// Read from a tree (`decodeFromJsonElement`, see [`from_tree`]), not from the text: a whole number may have white
     /// space round it in its quotes, and an enum's name needs none.
     pub tree: bool,
@@ -49,6 +51,7 @@ impl Config {
         coerce_input_values: false,
         pretty_print: false,
         class_discriminator: "type",
+        special_floats: false,
         tree: false,
     };
 }
@@ -143,6 +146,9 @@ pub fn constant<T: Typed>(text: &str) -> T {
 /// A float that is not finite.
 pub fn encode<T: Typed>(value: &T, config: &Config) -> Result<String, Failure> {
     let element = value.write(config)?;
+    if config.special_floats {
+        return Ok(json::to_text(&element));
+    }
     let text = if config.pretty_print { json::write_pretty(&element) } else { json::write(&element) };
     text.map_err(|error| Failure::new(error.to_string()))
 }
@@ -253,13 +259,17 @@ impl Typed for i32 {
 }
 
 impl Typed for f64 {
-    fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
         let value = kotlin::to_double_or_null(token(element)?).ok_or_else(|| Failure::new("not a number"))?;
-        if value.is_finite() { Ok(value) } else { Err(Failure::new("a number that is not finite")) }
+        if value.is_finite() || config.special_floats {
+            Ok(value)
+        } else {
+            Err(Failure::new("a number that is not finite"))
+        }
     }
 
-    fn write(&self, _: &Config) -> Result<Element, Failure> {
-        if self.is_finite() {
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        if self.is_finite() || config.special_floats {
             Ok(Element::literal(kotlin::double_to_string(*self)))
         } else {
             Err(Failure::new("a number that is not finite cannot be written"))

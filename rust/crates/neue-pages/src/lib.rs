@@ -78,6 +78,7 @@ pub mod qr_dialog;
 pub(crate) mod rules;
 pub mod scene;
 pub mod shell;
+pub mod shootout;
 pub mod shot;
 pub mod start;
 pub mod tournaments;

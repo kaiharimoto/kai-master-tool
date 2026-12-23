@@ -222,7 +222,7 @@ pub fn query(input: &Object, base: &BoardPreset, card: impl Fn(&str) -> Option<i
         _ => None,
     };
     let weights = match input.get("weights") {
-        Some(Element::Object(o)) => Some(
+        Some(Element::Object(o)) => Some(crate::kotlinx::Map(
             o.entries()
                 .filter_map(|(h, v)| {
                     if !known(h) {
@@ -242,7 +242,7 @@ pub fn query(input: &Object, base: &BoardPreset, card: impl Fn(&str) -> Option<i
                     }
                 })
                 .collect(),
-        ),
+        )),
         _ => None,
     };
     let mut cards = |key: &str| -> Option<Vec<i32>> {

@@ -1,0 +1,414 @@
+//! `core/sync/Sync.kt`: the files two devices meet through and what is in them. `blobs/<sha-256>` is one item's content at
+//! one moment, named by its hash and never rewritten; `devices/<device>.json` is one device's [`Manifest`], written by it
+//! alone. The newest version of an item is the newest over every manifest.
+//!
+//! A store and a device's own side are interfaces the app fills ([`SyncStore`], [`SyncLocal`]). Kotlin suspends in them;
+//! here a sync holds the thread it is run on, which is never the window's.
+//!
+//! Parity lanes: `sync-plan`, `sync-merges`, `sync-engine`.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::rc::Rc;
+
+use super::guide_history::GuideHistory;
+use super::hash_order::HashOrdered;
+use super::sha256;
+use crate::ai::crew::schedules;
+use crate::ai::feedback;
+use crate::ai::predict::predictions;
+use crate::backup::paths::guide_deck;
+use crate::kotlin;
+use crate::kotlinx::{self, Config, Failure, Map};
+use crate::kotlinx_class;
+
+/// `Sync.json`.
+pub(crate) const JSON: Config =
+    Config { ignore_unknown_keys: true, encode_defaults: true, explicit_nulls: false, ..Config::DEFAULT };
+
+/// `Sync.DEVICES`: the folder of the devices' manifests.
+pub const DEVICES: &str = "devices";
+/// `Sync.BLOBS`: the folder of the items' contents.
+pub const BLOBS: &str = "blobs";
+/// `Sync.GUIDE_RECOVERY`: where the originals of a guide two edits met in are kept.
+pub const GUIDE_RECOVERY: &str = "ai/guide-recovery";
+/// `Manifest.FORMAT`.
+pub const FORMAT: i32 = 1;
+
+kotlinx_class! {
+    /// `Version`: one item as one device published it.
+    #[derive(Debug, Clone, PartialEq, Eq, Default)]
+    pub struct Version {
+        /// The content's SHA-256; empty for a deletion.
+        "hash" => pub hash: String = String::new(),
+        /// When it was made, by its device's clock.
+        "at" => pub at: i64 = 0,
+        /// Who made it.
+        "device" => pub device: String = String::new(),
+        /// Taken out.
+        "deleted" => pub deleted: bool = false,
+        /// On a guide's edit only: what it already holds of the others'.
+        "guide" => pub guide: Option<GuideHistory> = None,
+    }
+}
+
+impl Version {
+    /// `newerThan(o)`: later by time, then by device, so every device picks the same newest.
+    #[must_use]
+    pub fn newer_than(&self, o: &Self) -> bool {
+        self.at > o.at || (self.at == o.at && kotlin::compare(&self.device, &o.device).is_gt())
+    }
+
+    /// `content`: its hash, or none when the item is gone.
+    #[must_use]
+    pub fn content(&self) -> Option<&str> {
+        (!self.deleted && !self.hash.is_empty()).then_some(self.hash.as_str())
+    }
+}
+
+kotlinx_class! {
+    /// `Manifest`: which version of every item a device holds.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Manifest {
+        /// The device.
+        "device" => pub device: String,
+        /// What the person calls it.
+        "name" => pub name: String = String::new(),
+        /// When it was written.
+        "at" => pub at: i64 = 0,
+        /// Its items, by path.
+        "items" => pub items: Map<String, Version> = Map::default(),
+        /// The shape's version.
+        "format" => pub format: i32 = FORMAT,
+    }
+}
+
+impl Manifest {
+    /// Its name, or what stands for one that has none.
+    #[must_use]
+    pub fn called(&self) -> &str {
+        if kotlin::is_blank(&self.name) { "another device" } else { &self.name }
+    }
+}
+
+kotlinx_class! {
+    /// `SyncState`: what this device last agreed with the store, kept here and never synced.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct SyncState {
+        /// This device.
+        "device" => pub device: String,
+        /// Its items as last agreed.
+        "items" => pub items: Map<String, Version> = Map::default(),
+        /// When.
+        "lastSync" => pub last_sync: i64 = 0,
+    }
+}
+
+impl SyncState {
+    /// `SyncState(device)`: nothing agreed yet.
+    #[must_use]
+    pub fn new(device: &str) -> Self {
+        Self { device: device.to_string(), items: Map::default(), last_sync: 0 }
+    }
+}
+
+/// A manifest or a state as `Sync.json` reads it.
+///
+/// # Errors
+///
+/// It is not one.
+pub fn decode<T: kotlinx::Typed>(text: &str) -> Result<T, Failure> {
+    kotlinx::decode(text, &JSON)
+}
+
+/// A manifest or a state as `Sync.json` writes it.
+///
+/// # Errors
+///
+/// Never for these: neither holds a decimal.
+pub fn encode<T: kotlinx::Typed>(of: &T) -> Result<String, Failure> {
+    kotlinx::encode(of, &JSON)
+}
+
+/// Why a sync ended early. Nothing it had done is remembered as agreed, and the next one does it again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SyncError {
+    /// `SyncException`: worded for the person.
+    Said(String),
+    /// Anything else Kotlin would have thrown there.
+    Fault(String),
+}
+
+impl SyncError {
+    /// `SyncException(message)`.
+    pub fn said(message: impl Into<String>) -> Self {
+        Self::Said(message.into())
+    }
+}
+
+impl fmt::Display for SyncError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (Self::Said(what) | Self::Fault(what)) = self;
+        f.write_str(what)
+    }
+}
+
+impl std::error::Error for SyncError {}
+
+impl From<Failure> for SyncError {
+    fn from(failure: Failure) -> Self {
+        Self::Fault(failure.what)
+    }
+}
+
+/// What gives an item's bytes when they are asked for.
+pub type Bytes = Rc<dyn Fn() -> Result<Vec<u8>, SyncError>>;
+
+/// `LocalItem`: an item as it is on this device: its hash, when it last changed, and its bytes when asked.
+#[derive(Clone)]
+pub struct LocalItem {
+    /// Its content's hash.
+    pub hash: String,
+    /// When it changed.
+    pub at: i64,
+    /// Its bytes.
+    pub bytes: Bytes,
+}
+
+impl LocalItem {
+    /// `LocalItem.of(bytes, at)`.
+    #[must_use]
+    pub fn of(bytes: Vec<u8>, at: i64) -> Self {
+        Self { hash: sha256::hex(&bytes), at, bytes: Rc::new(move || Ok(bytes.clone())) }
+    }
+}
+
+/// `SyncStore`: where the files meet. Names are relative (`devices/x.json`, `blobs/<hash>`).
+pub trait SyncStore {
+    /// `label`: shown to the person.
+    fn label(&self) -> String;
+
+    /// `list(folder)`: the names directly in a folder, without its own.
+    ///
+    /// # Errors
+    ///
+    /// The store could not be read.
+    fn list(&self, folder: &str) -> Result<Vec<String>, SyncError>;
+
+    /// `stamps(folder)`: a stamp for each file that moves whenever its content does, or none when the store can promise
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// The store could not be read.
+    fn stamps(&self, _folder: &str) -> Result<Option<HashMap<String, String>>, SyncError> {
+        Ok(None)
+    }
+
+    /// `read(name)`: a file, or none when it is not there.
+    ///
+    /// # Errors
+    ///
+    /// The store could not be read.
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError>;
+
+    /// `write(name, bytes)`.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be written.
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError>;
+
+    /// `delete(name)`.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be deleted.
+    fn delete(&self, name: &str) -> Result<(), SyncError>;
+}
+
+/// `SyncLocal`: this device's side of a sync.
+pub trait SyncLocal {
+    /// `snapshot()`: every item this device holds, by path.
+    ///
+    /// # Errors
+    ///
+    /// The device's own files could not be read.
+    fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError>;
+
+    /// `apply(path, bytes)`: writes the item, or deletes it for none.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError>;
+
+    /// `applyGuide(path, bytes, expectedHash)`: [`SyncLocal::apply`], unless the person edited the guide since the sync
+    /// began. Who owns the files looks again under its own lock.
+    ///
+    /// # Errors
+    ///
+    /// The guide changed, or could not be written.
+    fn apply_guide(&self, path: &str, bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(), SyncError> {
+        if self.snapshot()?.get(path).map(|i| i.hash.as_str()) != expected {
+            return Err(SyncError::said(GUIDE_CHANGED));
+        }
+        self.apply(path, bytes)
+    }
+
+    /// `syncGuideArt(store, agreed, knownBlobs)`: the agreed books' art made ready before the manifest names them.
+    ///
+    /// # Errors
+    ///
+    /// The art could not be sent or kept.
+    fn sync_guide_art(
+        &self,
+        _store: &dyn SyncStore,
+        _agreed: &HashOrdered<Version>,
+        _known: Option<&HashSet<String>>,
+    ) -> Result<(), SyncError> {
+        Ok(())
+    }
+
+    /// `keepCopy(path, bytes, from)`: the losing side kept beside the winner; false where there is no such thing.
+    ///
+    /// # Errors
+    ///
+    /// The copy could not be written.
+    fn keep_copy(&self, _path: &str, _bytes: &[u8], _from: &str) -> Result<bool, SyncError> {
+        Ok(false)
+    }
+
+    /// `rule(path)`.
+    fn rule(&self, path: &str) -> ConflictRule {
+        rule(path)
+    }
+}
+
+pub(super) const GUIDE_CHANGED: &str = "The guide changed during sync. Sync again to include the edit.";
+
+/// `ConflictRule`: how a disagreement over one item is settled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConflictRule {
+    /// `KEEP_BOTH`: the newer wins and the other is kept as a copy beside it (a deck).
+    KeepBoth,
+    /// `MERGE`: a JSON document, key by key.
+    Merge,
+    /// `NEWER`: the newer wins.
+    Newer,
+    /// `ENTRIES`: a memory file of Ai's, entry by entry.
+    Entries,
+    /// `REPORTS`: a deck's session reports, both sides'.
+    Reports,
+    /// `PREDICTIONS`.
+    Predictions,
+    /// `PLAYBOOK`.
+    Playbook,
+    /// `LEDGER`: a deck's evidence.
+    Ledger,
+    /// `SCHEDULES`.
+    Schedules,
+    /// `BRAIN_MARKS`.
+    BrainMarks,
+    /// `BRAIN_ARCHIVE`.
+    BrainArchive,
+    /// `FEEDBACK`.
+    Feedback,
+    /// `SUGGESTIONS`: a guide's Editor Suggestions.
+    Suggestions,
+    /// `GUIDE_BOOK`.
+    GuideBook,
+    /// `GUIDE_NOTES`: the reader's marks in a guide.
+    GuideNotes,
+}
+
+impl ConflictRule {
+    /// A guide's own file, whose originals are kept when two edits meet.
+    #[must_use]
+    pub fn is_guide(self) -> bool {
+        matches!(self, Self::GuideBook | Self::GuideNotes)
+    }
+}
+
+/// `Sync.rule(path)`.
+#[must_use]
+pub fn rule(path: &str) -> ConflictRule {
+    let within = |dir: &str, end: &str| path.starts_with(dir) && path.ends_with(end);
+    let ai = path.strip_prefix("ai/");
+    if path.starts_with("decks/") {
+        ConflictRule::KeepBoth
+    } else if path.starts_with("prefs/") {
+        ConflictRule::Merge
+    } else if within("ai/", ".md") && !path.starts_with("ai/skills/") && path != "ai/SOUL.md" {
+        // Ai's memory. Its voice and its skills stay whole.
+        ConflictRule::Entries
+    } else if within("ai/reports/", ".json") {
+        ConflictRule::Reports
+    } else if ai == Some(predictions::PATH) {
+        ConflictRule::Predictions
+    } else if within("ai/playbooks/", ".json") {
+        ConflictRule::Playbook
+    } else if within("ai/evidence/", ".json") {
+        ConflictRule::Ledger
+    } else if ai == Some(schedules::PATH) {
+        ConflictRule::Schedules
+    } else if ai == Some(feedback::FILE) {
+        ConflictRule::Feedback
+    } else if path.ends_with(".book.json") && guide_deck(path).is_some() {
+        ConflictRule::GuideBook
+    } else if path.ends_with(".notes.json") && guide_deck(path).is_some() {
+        ConflictRule::GuideNotes
+    } else if within("ai/guides/", ".suggestions.json") {
+        ConflictRule::Suggestions
+    } else if within("ai/brain/", "/items.json") {
+        ConflictRule::BrainMarks
+    } else if within("ai/brain/", "/archive.json") {
+        ConflictRule::BrainArchive
+    } else {
+        // The remote's letters too: each is one device's alone, so the newer is the one.
+        ConflictRule::Newer
+    }
+}
+
+/// `Sync.latest(manifests)`: the newest version of every item.
+#[must_use]
+pub fn latest(manifests: &[Manifest]) -> HashMap<String, Version> {
+    let mut out: HashMap<String, Version> = HashMap::new();
+    for (path, v) in manifests.iter().flat_map(|m| &m.items.0) {
+        if out.get(path).is_none_or(|held| v.newer_than(held)) {
+            out.insert(path.clone(), v.clone());
+        }
+    }
+    out
+}
+
+/// `SyncReport`: what one sync did, for the line under Sync now.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SyncReport {
+    /// Items sent.
+    pub sent: i32,
+    /// Items taken in.
+    pub received: i32,
+    /// Items made of both sides.
+    pub merged: i32,
+    /// Items both sides changed.
+    pub conflicts: i32,
+    /// Of those, how many were kept beside the winner.
+    pub copies: i32,
+    /// When.
+    pub at: i64,
+    /// The other devices that have synced, by name.
+    pub devices: Vec<String>,
+    /// The originals kept of a guide two edits met in.
+    pub recoveries: Vec<String>,
+    /// The other devices that hold the agreed book, marks and suggestions, by the book's path.
+    pub guide_peers: Vec<(String, Vec<String>)>,
+}
+
+impl SyncReport {
+    /// `nothing`: whether nothing moved.
+    #[must_use]
+    pub fn nothing(&self) -> bool {
+        [self.received, self.merged, self.conflicts].into_iter().fold(self.sent, i32::wrapping_add) == 0
+    }
+}

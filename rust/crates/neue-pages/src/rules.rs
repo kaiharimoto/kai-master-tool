@@ -97,6 +97,12 @@ impl BuilderState {
         banlist_words::line(&history.history_of_card(card, Some(&|name: &str| self.cards.by_name(name))))
     }
 
+    /// What `card` wears by the pool's own list of the format played, and nothing else in force (`NeueCard(format = …)`).
+    pub(crate) fn listed(&self, card: &Card) -> Option<Corner> {
+        let rules = DeckRules { format: self.format, ..DeckRules::default() };
+        self.corner(&CardMarks { rules, failures: CardFailures::default() }, card, None)
+    }
+
     /// What `card` wears by `marks`, in `section` of the deck or anywhere else.
     pub(crate) fn corner(&self, marks: &CardMarks, card: &Card, section: Option<DeckSection>) -> Option<Corner> {
         Corner::of(marks.of(card, section, self.checks.limit_marks))

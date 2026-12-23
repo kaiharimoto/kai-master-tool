@@ -11,18 +11,21 @@ use crate::duel::effects::fx_state::{FxState, FxTable};
 use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::log::{DuelGame, DuelHeader, DuelSetup, SeatSetup};
 use crate::duel::rules::DuelRandom;
+use crate::kotlinx_class;
 
-/// `MapDeal`: `hand` on top of the Main Deck (canonical passcodes, in hand order), `fodder` beside it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct MapDeal {
-    /// `hand`.
-    pub hand: Vec<i32>,
-    /// `first`.
-    pub first: bool,
-    /// `seed`.
-    pub seed: i64,
-    /// `fodder`: the deck's cards that do nothing, dealt with the hand.
-    pub fodder: Vec<i32>,
+kotlinx_class! {
+    /// `MapDeal`: `hand` on top of the Main Deck (canonical passcodes, in hand order), `fodder` beside it.
+    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+    pub struct MapDeal {
+        /// `hand`.
+        "hand" => pub hand: Vec<i32>,
+        /// `first`.
+        "first" => pub first: bool = true,
+        /// `seed`.
+        "seed" => pub seed: i64 = 1,
+        /// `fodder`: the deck's cards that do nothing, dealt with the hand.
+        "fodder" => pub fodder: Vec<i32> = Vec::new(),
+    }
 }
 
 impl MapDeal {

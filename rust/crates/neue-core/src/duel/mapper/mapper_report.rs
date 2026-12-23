@@ -141,7 +141,7 @@ pub fn library(
 #[must_use]
 pub fn query(preset: &BoardPreset, name: &dyn Fn(i32) -> String) -> String {
     let mut parts: Vec<String> = Vec::new();
-    let w: Vec<&(String, f64)> = preset.weights.iter().filter(|(_, x)| *x != 0.0 && x.is_finite()).collect();
+    let w: Vec<&(String, f64)> = preset.weights.0.iter().filter(|(_, x)| *x != 0.0 && x.is_finite()).collect();
     if w.is_empty() {
         parts.push("no weights (the front reads interruptions, negates, removal and hand traps kept)".to_string());
     } else {

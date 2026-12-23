@@ -291,8 +291,8 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
     Ok(copy)
 }
 
-/// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version. Shootout's trials, the
-/// goldfish's runs, the Mapper's library, the combos and what Ai learned go too in Kotlin; each joins here with its page.
+/// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
+/// Shootout's hands. The goldfish's runs, the Mapper's library, the combos and what Ai learned go too in Kotlin; each joins here with its page.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let by_id = |id: &str| decks::by_id(library, id).ok().flatten();
@@ -307,6 +307,7 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let print = source.map(|s| neue_core::ai::evidence::ledger::fingerprint(&s.entry.deck, cards));
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     record(root, &saved, cards);
+    crate::shootout::carry(app, from, to);
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).
@@ -358,14 +359,27 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything kept for a deck deleted with it: its versions. What Ai learned about it goes through one list in Kotlin
-/// (`DeckLearning`, R6.4a), with Shootout's trials, the goldfish's, the Mapper's and its guide on the site; that list is
+/// Everything kept for a deck deleted with it: its versions and its Shootout's hands. What Ai learned about it goes through
+/// one list in Kotlin (`DeckLearning`, R6.4a), with the goldfish's, the Mapper's and its guide on the site; that list is
 /// called from here once it is brought over.
-fn forget(app: &App, id: &str) {
+fn forget(app: &mut App, id: &str) {
+    crate::shootout::forget(app, id);
     let Some(root) = &app.folder else { return };
     for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
+    }
+}
+
+/// A number as `Long.toString(36)` writes one that is not negative.
+pub(crate) fn base36(mut n: u64) -> String {
+    let mut out = Vec::new();
+    loop {
+        out.push(char::from_digit((n % 36) as u32, 36).unwrap_or('0'));
+        n /= 36;
+        if n == 0 {
+            return out.iter().rev().collect();
+        }
     }
 }
 
@@ -493,15 +507,15 @@ pub fn day(ms: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// How long ago (`ago`): `just now`, `5m ago`, `3h ago`, `2d ago`, then the day, which is Kotlin's in the system's own time
-/// zone and here in UTC.
-pub fn ago(at: i64, now: i64) -> String {
+/// How long ago (`ago`): `just now`, `5m ago`, `3h ago`, `2d ago`, then the day where the
+/// device is; `zone` says how far that is ahead of UTC at a moment.
+pub fn ago(at: i64, now: i64, zone: fn(i64) -> i64) -> String {
     match (now - at) / 1000 {
         s if s < 60 => "just now".to_string(),
         s if s < 3600 => format!("{}m ago", s / 60),
         s if s < 86_400 => format!("{}h ago", s / 3600),
         s if s < 86_400 * 14 => format!("{}d ago", s / 86_400),
-        _ => day(at),
+        _ => day(at.saturating_add(zone(at))),
     }
 }
 
@@ -531,10 +545,15 @@ mod tests {
     #[test]
     fn how_long_ago_turns_at_the_minute_the_hour_the_day_and_the_fortnight() {
         let now = 1_800_000_000_000;
-        let said = |seconds: i64| ago(now - seconds * 1000, now);
+        let said = |seconds: i64| ago(now - seconds * 1000, now, |_| 0);
         assert_eq!([said(-5), said(0), said(59)], ["just now"; 3]);
         assert_eq!([said(60), said(3599), said(3600)], ["1m ago", "59m ago", "1h ago"]);
         assert_eq!([said(86_399), said(86_400), said(86_400 * 14 - 1)], ["23h ago", "1d ago", "13d ago"]);
         assert_eq!(said(86_400 * 14), "2027-01-01");
+        // The day is the device's at that moment: past midnight ahead of UTC, the day before behind it.
+        let late = 1_797_975_000_000; // 21:30 on the 22nd.
+        assert_eq!(ago(late, now * 2, |_| 3 * 3_600_000), "2026-12-23");
+        assert_eq!(ago(late, now * 2, |_| -22 * 3_600_000), "2026-12-21");
+        assert_eq!(ago(late, late + 1000, |_| 3 * 3_600_000), "just now");
     }
 }

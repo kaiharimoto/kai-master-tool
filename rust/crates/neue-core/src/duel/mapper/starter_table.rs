@@ -2,7 +2,7 @@
 //! cards that do nothing, the library's beginning and the answer to which cards start the deck.
 //!
 //! `runOn` spreads the same maps over workers; one thread maps them here in order, the same rows and library by the
-//! same rule ([`super::map_work`]). Its file (`StarterRun`) is the Mapper's store, R7's.
+//! same rule ([`super::map_work`]). Its file is [`super::mapper_files::StarterRun`].
 //!
 //! Parity lane: `mapper-library`.
 
@@ -14,6 +14,7 @@ use crate::duel::effects::goldfish::end_board;
 use crate::duel::effects::goldfish::hands;
 use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::hand::{self, HandConstraint, HandQuery};
+use crate::kotlinx_class;
 
 use super::board_library::BoardLibrary;
 use super::board_read::BoardCards;
@@ -24,25 +25,27 @@ use super::map_work::{self, MapDone, MapPlan};
 /// `StarterTable.ORDER_SEEDS`: deck orders a starter is mapped over when a script reads the order.
 pub const ORDER_SEEDS: i32 = 3;
 
-/// `StarterTable.Row`: one starter mapped.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Row {
-    /// `cards`, sorted.
-    pub cards: Vec<i32>,
-    /// `ends`: the boards it reaches, by key, in the order met.
-    pub ends: Vec<String>,
-    /// `complete`.
-    pub complete: bool,
-    /// `moves`.
-    pub moves: i32,
-    /// `odds`: the chance of opening it.
-    pub odds: f64,
-    /// `together`: for a pair, the boards neither card reaches alone.
-    pub together: Vec<String>,
-    /// `fodder`.
-    pub fodder: Vec<i32>,
-    /// `seeds`: the deck orders it was mapped over.
-    pub seeds: i32,
+kotlinx_class! {
+    /// `StarterTable.Row`: one starter mapped.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Row {
+        /// `cards`, sorted.
+        "cards" => pub cards: Vec<i32> = Vec::new(),
+        /// `ends`: the boards it reaches, by key, in the order met.
+        "ends" => pub ends: Vec<String> = Vec::new(),
+        /// `complete`.
+        "complete" => pub complete: bool = true,
+        /// `moves`.
+        "moves" => pub moves: i32 = 0,
+        /// `odds`: the chance of opening it.
+        "odds" => pub odds: f64 = 0.0,
+        /// `together`: for a pair, the boards neither card reaches alone.
+        "together" => pub together: Vec<String> = Vec::new(),
+        /// `fodder`.
+        "fodder" => pub fodder: Vec<i32> = Vec::new(),
+        /// `seeds`: the deck orders it was mapped over.
+        "seeds" => pub seeds: i32 = 1,
+    }
 }
 
 /// `StarterTable.Result`: the table and the library it grew.

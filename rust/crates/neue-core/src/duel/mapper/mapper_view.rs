@@ -373,7 +373,7 @@ pub fn asks() -> Vec<BoardPreset> {
     let ask = |id: &str, name: &str, weights: Vec<(String, f64)>| BoardPreset {
         id: id.to_string(),
         name: name.to_string(),
-        weights,
+        weights: crate::kotlinx::Map(weights),
         ..BoardPreset::default()
     };
     vec![
@@ -393,7 +393,7 @@ pub fn ask_of(weights: &[(String, f64)]) -> Option<BoardPreset> {
     let same = |a: &[(String, f64)]| {
         a.len() == w.len() && a.iter().all(|(h, x)| w.iter().any(|(k, y)| k == h && same_double(*x, *y)))
     };
-    asks().into_iter().find(|p| same(&p.weights))
+    asks().into_iter().find(|p| same(&p.weights.0))
 }
 
 /// `Double.equals`: by bits, NaN equal to itself.
