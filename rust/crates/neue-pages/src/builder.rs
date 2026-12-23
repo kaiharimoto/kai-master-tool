@@ -486,6 +486,11 @@ impl BuilderState {
         }
     }
 
+    /// Whether an upright phone's pool stands beside its deck, each with some of the screen.
+    pub(crate) fn split(&self) -> bool {
+        self.form == (Form::Phone { tall: true }) && !self.search_focused && self.prefs.dock == PoolStop::Half
+    }
+
     /// The part of a phone's pool on show: never the groups' while they are in.
     pub fn dock_pane(&self) -> DockPane {
         if self.dock_pane == DockPane::Groups && !self.groups_on { DockPane::Cards } else { self.dock_pane }
@@ -908,7 +913,9 @@ pub struct Dock {
 
 impl Dock {
     /// The dock for an upright phone `width` × `under` pixels (the window under its bar) at `density`.
-    fn of(state: &BuilderState, width: i32, under: i32, density: f32) -> Self {
+    /// `deck` is how tall the deck is with room for all of it, in pixels, when the pool may have what is left under it.
+    /// Kotlin's never says: its Split leaves that room empty (`docs/improve/phone-split.md`).
+    fn of(state: &BuilderState, width: i32, under: i32, density: f32, deck: Option<f32>) -> Self {
         let available = (width as f32 / density - (phone::MARGIN_DP * 2) as f32).max(1.0);
         let columns = state.prefs.cards.pool_columns(available, state.prefs.pool_columns);
         let card = available / columns as f32 * CARD_TALL;
@@ -919,14 +926,23 @@ impl Dock {
         let metrics = DockMetrics {
             window_height: under as f32,
             chrome: metrics.chrome * density,
-            min_deck: metrics.min_deck * density,
-            half_results: metrics.half_results * density,
-            deck: None,
+            min_deck: deck.map_or(metrics.min_deck * density, |deck| (metrics.min_deck * density).min(deck)),
+            // The dock's tabs stand beside its stops, and need no row of their own.
+            half_results: metrics.half_results * density - metrics.chrome * density,
+            deck,
         };
         let height = kotlin_round(phone::height(stop, &metrics));
         let deck = kotlin_round(phone::deck_height(stop, &metrics));
         Dock { stop, height, deck, shown: state.dock.height(height), metrics }
     }
+}
+
+/// How tall an upright phone's deck is, its row over it, fitted to the `width` alone and never past the `most` there is.
+fn whole_deck(state: &BuilderState, width: i32, most: i32, density: f32) -> f32 {
+    let mut pieces = Pieces::of(state, width as f32, most as f32, density);
+    let (fit, _) = pieces.fitted(state, width as f32, most as f32, density);
+    let sections: f32 = fit.fit.sections.iter().map(|s| s.pane_height + 1.0).sum();
+    (row_dp(state) as f32 * density + sections).ceil().min(most as f32)
 }
 
 /// `physical(w).roundToPx()`: a pane's length, the same whatever size the interface is drawn at.
@@ -983,8 +999,10 @@ impl Frame {
             }
             // A phone upright (`TallBuilder`): the deck over the pool's dock, the phone's margins either side.
             Form::Phone { tall: true } => {
-                let dock = Dock::of(state, width, under, density);
                 let margin = kotlin_round(phone::MARGIN_DP as f32 * density);
+                let split = state.prefs.cards == PhoneCardSize::Overview && state.split();
+                let whole = split.then(|| whole_deck(state, width - 2 * margin, under, density));
+                let dock = Dock::of(state, width, under, density, whole);
                 (nothing, margin, width - 2 * margin, dock.deck, Some(dock))
             }
         };
@@ -1160,6 +1178,18 @@ fn tabs(kit: &Kit, tabs: Vec<(String, &str, Option<usize>, bool)>, side: i32, ga
 /// A phone's pool (`PhonePool`): its tabs (Cards, Groups while the groups are out, Details), and the one in use, `width` ×
 /// `height` pixels.
 fn phone_pool(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, width: i32, height: i32) -> Node {
+    let row = tabs(kit, pool_tabs(state), kit.px(12.0), kit.px(8.0));
+    let pane = phone_pane(kit, state, faces, frame, width, height - kit.px(phone::ROW_DP as f32));
+    Node::column(0, Bias::START, vec![row, pane.weighted(1.0, true)])
+        .with(Modifier::Width(width))
+        .with(Modifier::FillMaxHeight)
+}
+
+/// A tab: its name, its words, its count when it has one, and whether it is in use.
+type Tab = (String, &'static str, Option<usize>, bool);
+
+/// The tabs of a phone's pool.
+fn pool_tabs(state: &BuilderState) -> Vec<Tab> {
     let on = state.dock_pane();
     let tab = |name: &str| format!("{}{name}", panes::DOCK_PANE);
     let mut shown = vec![(tab("cards"), "Cards", None, on == DockPane::Cards)];
@@ -1167,9 +1197,12 @@ fn phone_pool(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, wid
         shown.push((tab("groups"), "Groups", Some(state.groups.groups.groups.len()), on == DockPane::Groups));
     }
     shown.push((tab("details"), "Details", None, on == DockPane::Details));
-    let row = tabs(kit, shown, kit.px(12.0), kit.px(8.0));
-    let tall = height - kit.px(phone::ROW_DP as f32);
-    let pane = match on {
+    shown
+}
+
+/// The one in use, `width` × `tall` pixels.
+fn phone_pane(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, width: i32, tall: i32) -> Node {
+    match state.dock_pane() {
         DockPane::Cards => pool(kit, state, faces, frame, frame.pool_card(), width, tall).named(POOL),
         DockPane::Groups => panel::groups_tab(kit, state, width, tall),
         DockPane::Details => {
@@ -1177,10 +1210,31 @@ fn phone_pool(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, wid
             inspector::card_part(kit, state, faces, width - 2 * across, false)
                 .outside(vec![Modifier::FillMaxSize, Modifier::Padding(across, down, across, down)])
         }
+    }
+}
+
+/// An upright phone's dock's one row: what the pool shows at its start, and how much of the screen it takes at its end, each
+/// as wide as its words and a finger at least. Kotlin's are two rows (`docs/improve/phone-split.md`).
+fn dock_row(kit: &Kit, state: &BuilderState, stop: PoolStop, side: i32) -> Node {
+    let cell = |(name, words, count, active): Tab| {
+        let words = count.map_or(words.to_string(), |count| format!("{words} {count}"));
+        // Its room is its words' in medium, so choosing one moves none of the others.
+        let wide = (kit.width_of(&words, Role::TextMedium) + kit.px(8.0)).max(kit.px(phone::ROW_DP as f32));
+        Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.words(&words, active, !active)])
+            .with(Modifier::Width(wide))
+            .with(Modifier::FillMaxHeight)
+            .pressing(Press::new(name.clone()))
+            .named(name)
     };
-    Node::column(0, Bias::START, vec![row, pane.weighted(1.0, true)])
-        .with(Modifier::Width(width))
-        .with(Modifier::FillMaxHeight)
+    let stops =
+        PoolStop::ENTRIES.iter().map(|s| (format!("{DOCK}{}", s.name()), phone::stop_words(*s), None, *s == stop));
+    let mut row: Vec<Node> = pool_tabs(state).into_iter().map(cell).collect();
+    row.push(Node::space().weighted(1.0, true));
+    row.extend(stops.map(cell));
+    Node::row(0, Bias::CENTER, row)
+        .with(Modifier::FillMaxWidth)
+        .with(Modifier::Height(kit.px(phone::ROW_DP as f32)))
+        .with(Modifier::Padding(side, 0, side, 0))
 }
 
 /// A phone lying down (`BuilderPage`'s phone branch): the pool at its share of the width, a rule's paper, and the deck.
@@ -1210,15 +1264,12 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
     }
     .outside(vec![Modifier::Padding(margin, 0, margin, 0), Modifier::FillMaxWidth]);
     let Some(dock) = &frame.dock else { return top };
-    let stops = PoolStop::ENTRIES
-        .iter()
-        .map(|stop| (format!("{DOCK}{}", stop.name()), phone::stop_words(*stop), None, *stop == dock.stop))
-        .collect();
     let width = frame.deck_width + 2 * margin;
     let below = dock.shown - kit.px(phone::ROW_DP as f32);
-    let mut parts = vec![tabs(kit, stops, margin, 0).named(dock::GRAB)];
+    // The words at its ends start and end where the page's do, inside the room a finger has round them.
+    let mut parts = vec![dock_row(kit, state, dock.stop, margin - kit.px(4.0)).named(dock::GRAB)];
     if below > 0 {
-        parts.push(phone_pool(kit, state, faces, frame, width, below).weighted(1.0, true));
+        parts.push(phone_pane(kit, state, faces, frame, width, below).weighted(1.0, true));
     }
     // Only what the dock's height holds is laid out: at Deck, its stops alone. Its paper stands over the deck, as
     // `TallBuilder`'s dock is held (`.hold()`), so a raised card at the deck's foot goes under it.
@@ -1326,8 +1377,22 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
     if tablet {
         line.extend(under.take());
     }
-    let mut said = vec![search_line(kit, state, &placeholder, room), flow(gap, room, line)];
-    said.extend(under);
+    let search = search_line(kit, state, &placeholder, room);
+    let said = if state.split() {
+        // Beside the deck the pool says only what is not as it was: a switch turned, or fewer cards than there are. All of
+        // it is at Pool. What a card let go of here does is said in the search's own place, so no card moves for it.
+        let tall = measure(&search, Constraints::up_to(room, INFINITY)).bounds.height;
+        let over = state.carry.as_ref().is_some_and(Carry::over_pool);
+        let hint = || Node::stack((Bias::START, Bias::CENTER), vec![kit.label("Let go to remove", false)]);
+        let mut said = vec![if over { hint().with(Modifier::Height(tall)) } else { search }];
+        said.extend((to_side || !state.prefs.search_effects).then(|| flow(gap, room, line)));
+        said.extend(under.filter(|_| matched != size && !over));
+        said
+    } else {
+        let mut said = vec![search, flow(gap, room, line)];
+        said.extend(under);
+        said
+    };
     let below = px((grid.unit * 3) as f32);
     Node::column(px(grid.unit as f32), Bias::START, said).with(Modifier::Padding(px(across), px(top), px(end), below))
 }

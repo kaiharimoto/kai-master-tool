@@ -10,7 +10,7 @@ use neue_kit::press::Press;
 
 use crate::builder::{Arrangement, BuilderState, DOCK, DockPane};
 use crate::panel;
-use crate::phone::{self, PhoneCardSize};
+use crate::phone::{self, PhoneCardSize, PoolStop};
 use crate::shell::{App, Drawn, Menu, Row, keys};
 
 /// What the deck's row and the panes' own words are called.
@@ -231,6 +231,10 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
             state.dock_to(phone::stop_of(&name[DOCK.len()..]));
         }
         name if name.starts_with(DOCK_PANE) => {
+            // At Deck the dock is its one row: a tab pressed there brings up what it names.
+            if state.prefs.dock == PoolStop::Peek {
+                state.dock_to(PoolStop::Half);
+            }
             state.dock_pane = match &name[DOCK_PANE.len()..] {
                 "groups" => DockPane::Groups,
                 "details" => DockPane::Details,
