@@ -14,7 +14,7 @@ pub const TITLE: &str = "Neue (Rust preview)";
 pub const SIZE: (f64, f64) = (900.0, 640.0);
 
 const HEADING: &str = "Neue (Rust preview) closed unexpectedly last time.";
-const WORDS: &str = "This is what it was doing. Copy it, or report it with the version already filled in.";
+const WORDS: &str = "This is all a report holds. Report opens it on GitHub, where you read it and send it, or do not.";
 
 /// Its padding, the room between its parts and the trace's own room above and below, in dp.
 const PADDING: f32 = 32.0;
@@ -70,7 +70,10 @@ impl CrashScreen {
     fn set(&self, words: &str, families: &[&str], size: f32, width: f32) -> Paragraph {
         let mut style = TextStyle::new();
         style.set_color(Color::BLACK).set_font_size(size).set_font_families(families);
-        let mut builder = ParagraphBuilder::new(&ParagraphStyle::new(), self.fonts.clone());
+        let mut lines = ParagraphStyle::new();
+        // No face has a glyph for the tab a trace's lines begin with.
+        lines.set_replace_tab_characters(true);
+        let mut builder = ParagraphBuilder::new(&lines, self.fonts.clone());
         builder.push_style(&style);
         builder.add_text(words);
         let mut set = builder.build();
@@ -193,6 +196,16 @@ mod tests {
             screen.down(between.0, between.1);
             assert_eq!(screen.up(between.0, between.1), None);
         }
+    }
+
+    /// A trace's lines begin with a tab, which no face has a glyph for.
+    #[test]
+    fn a_tab_in_a_trace_is_a_space_and_never_an_empty_box() {
+        let pixels = |words: &str| {
+            let mut surface = drawn(&mut CrashScreen::new(words.into()), SIZE, 1.0);
+            surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec()
+        };
+        assert!(pixels("\tat a line") == pixels(" at a line"), "a tab is drawn otherwise than a space");
     }
 
     #[test]

@@ -4,10 +4,12 @@
 //! releases ([`releases`]), and nothing else. On Android the system's trust is
 //! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
-//! person's cloud: sync is R6's, behind its own gate.
+//! person's cloud: sync is R6's, behind its own gate. An installer alone is asked of a host outside that list, where GitHub sends
+//! a request for one of the preview's own on to ([`releases::installer`]).
 //!
 //! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
 
+pub mod live;
 pub mod releases;
 pub mod table;
 
@@ -19,6 +21,7 @@ use neue_core::ai::wire::unreachable::{self, Fault};
 use neue_core::data::pool_sync::PoolVersion;
 use neue_core::model::card::Card;
 use neue_core::remote::card_dto;
+use neue_core::update::download;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
@@ -46,6 +49,10 @@ pub enum NetError {
     Status(u16),
     /// The answer did not read as what was asked for.
     Unreadable(String),
+    /// The server sent the request on to another address, which was not asked.
+    Moved(String),
+    /// What was done with the answer could not go on: why.
+    Stopped(String),
 }
 
 impl std::fmt::Display for NetError {
@@ -55,6 +62,8 @@ impl std::fmt::Display for NetError {
             NetError::Failed(why) => write!(f, "the request failed: {why}"),
             NetError::Status(code) => write!(f, "the request failed: http status: {code}"),
             NetError::Unreadable(why) => write!(f, "the answer did not read: {why}"),
+            NetError::Moved(_) => write!(f, "the server sent the request on to another address"),
+            NetError::Stopped(why) => write!(f, "{why}"),
         }
     }
 }
@@ -66,25 +75,36 @@ pub fn allowed(url: &str) -> bool {
     if authority == releases::HOST { releases::allowed(url) } else { HOSTS.contains(&authority) }
 }
 
+/// Who is trusted: rustls on aws-lc, by the system's own roots.
+fn trust() -> TlsConfig {
+    TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        .build()
+}
+
 /// The one agent every request goes through: rustls on aws-lc, the system's own roots, a generous timeout for the pool's
 /// answer (tens of megabytes), and no redirect away from what [`allowed`] judged.
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::Rustls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-            .build();
         Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(trust())
             .max_redirects(0)
             .timeout_global(Some(Duration::from_mins(5)))
+            .timeout_resolve(Some(REACH))
+            .timeout_connect(Some(REACH))
             .user_agent(USER_AGENT)
             .build()
             .into()
     })
 }
+
+/// How long a server is looked for (`HttpClientFactory.CONNECT_TIMEOUT_MS`): a network that swallows what is sent, as one does
+/// that wants a page of its own clicked first, would otherwise hold a request, and the picture behind it, for the whole five
+/// minutes.
+const REACH: Duration = Duration::from_secs(30);
 
 /// The most an answer may be: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.
 const MOST: u64 = 200 * 1024 * 1024;
@@ -111,31 +131,61 @@ pub struct Answer {
     pub bytes: Vec<u8>,
 }
 
-/// The status and the bytes at `url`, if it is allowed, with how many bytes have arrived told after each piece read:
-/// the one request every other is made through.
+/// Takes each piece of an answer with the byte of the file it begins at; an error, in its own words, ends the request.
+pub type OnPiece<'a> = &'a mut dyn FnMut(u64, &[u8]) -> Result<(), String>;
+
+/// The status and the bytes at `url`, if it is allowed, with how many bytes have arrived told after each piece read.
 pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetError> {
     if !allowed(url) {
         return Err(NetError::Refused(url.to_string()));
     }
-    let response = agent().get(url).call().map_err(|e| match e {
+    let mut bytes = Vec::new();
+    let status = asked(url, None, &mut |_, piece| {
+        bytes.extend_from_slice(piece);
+        on_bytes(i64::try_from(bytes.len()).unwrap_or(i64::MAX));
+        Ok(())
+    })?;
+    Ok(Answer { status, bytes })
+}
+
+/// The one request every other is made through, of an address its caller has judged ([`allowed`], [`releases::installer`]):
+/// each piece of the answer handed to `on_piece` with the byte of the file it begins at. `from`: an installer's, and asked
+/// for from that byte on.
+fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
+    let mut request = agent().get(url);
+    if let Some(from) = from.filter(|from| *from > 0) {
+        request = request.header("Range", format!("bytes={from}-"));
+    }
+    let response = request.call().map_err(|e| match e {
         ureq::Error::StatusCode(code) => NetError::Status(code),
         other => NetError::Failed(other.to_string()),
     })?;
+    let status = response.status().as_u16();
+    let header = |name: &str| response.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_string);
+    if response.status().is_redirection()
+        && let Some(to) = header("location")
+    {
+        return Err(NetError::Moved(to));
+    }
     // ureq answers an error status as an error already; said here too, so nothing reads a page of an error as a pool.
     if !response.status().is_success() {
-        return Err(NetError::Status(response.status().as_u16()));
+        return Err(NetError::Status(status));
     }
-    let status = response.status().as_u16();
-    let mut reader = response.into_body().into_with_config().limit(MOST).reader();
-    let mut bytes = Vec::new();
+    let mut at = match from {
+        None => 0,
+        Some(from) => download::begins(from, status, header("content-range").as_deref())
+            .ok_or_else(|| NetError::Unreadable("another part of the file came than was asked for".to_string()))?,
+    };
+    let most = if from.is_some() { download::MOST } else { MOST };
+    let mut reader = response.into_body().into_with_config().limit(most).reader();
     let mut chunk = vec![0; CHUNK];
     loop {
         let n = reader.read(&mut chunk).map_err(|e| NetError::Failed(e.to_string()))?;
         if n == 0 {
-            return Ok(Answer { status, bytes });
+            return Ok(status);
         }
-        bytes.extend_from_slice(&chunk[..n]);
-        on_bytes(i64::try_from(bytes.len()).unwrap_or(i64::MAX));
+        on_piece(at, &chunk[..n]).map_err(NetError::Stopped)?;
+        at += n as u64;
     }
 }
 
@@ -149,7 +199,7 @@ pub fn text(url: &str) -> Result<String, Fault> {
                 let words = format!("{} answered {code} {}", unreachable::host(url), reason.unwrap_or_default());
                 (neue_core::kotlin::trim(&words).to_string(), true)
             }
-            NetError::Refused(_) => (why.to_string(), true),
+            NetError::Refused(_) | NetError::Moved(_) | NetError::Stopped(_) => (why.to_string(), true),
             NetError::Failed(why) | NetError::Unreadable(why) => (why, false),
         };
         let kind = if answered { "IllegalStateException" } else { "IOException" };
@@ -231,6 +281,13 @@ mod tests {
             assert!(!allowed(refused), "{refused}");
             assert!(matches!(get(refused), Err(NetError::Refused(_))), "{refused}");
         }
+    }
+
+    #[test]
+    fn a_server_that_is_not_there_is_looked_for_half_a_minute() {
+        let timeouts = agent().config().timeouts();
+        assert_eq!((timeouts.resolve, timeouts.connect), (Some(REACH), Some(REACH)));
+        assert_eq!(timeouts.global, Some(Duration::from_mins(5)));
     }
 
     #[test]

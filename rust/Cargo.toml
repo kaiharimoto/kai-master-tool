@@ -18,6 +18,7 @@ publish = false
 repository = "https://github.com/kaiharimoto/kai-master-tool"
 
 [workspace.dependencies]
+neue-ai = { path = "crates/neue-ai" }
 neue-core = { path = "crates/neue-core" }
 neue-host = { path = "crates/neue-host" }
 neue-kit = { path = "crates/neue-kit" }
@@ -46,6 +47,8 @@ subtle = "2.6"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
 tempfile = "3"
+# A record lock (neue-profile's `lock`), as the window's own libraries bring it in already.
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 # The toolkit: Skia, at the version whose prebuilt archive exists for these features (docs/rust/R3.md).
 skia-safe = { version = "=0.93.1", features = ["textlayout"] }
 

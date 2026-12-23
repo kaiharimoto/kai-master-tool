@@ -391,7 +391,7 @@ impl Dialog for ArtCrop {
         true
     }
 
-    fn gripped(&mut self, app: &mut App, grip: Grip, density: f32) -> bool {
+    fn gripped(&mut self, app: &mut App, _: &str, grip: Grip, density: f32) -> bool {
         let (Some(crop), Some(fit)) = (self.crop, self.fit()) else { return false };
         let image = self.picture.as_ref().map_or((1.0, 1.0), |(image, _)| size(image));
         let reach = density * if app.builder.form.touch() { 24.0 } else { 12.0 };

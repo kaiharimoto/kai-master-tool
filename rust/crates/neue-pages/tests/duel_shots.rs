@@ -1,6 +1,6 @@
 //! The duel's table against the studio's (`fixtures/ui/duel/`): each shot's whole window and every word of it, within the
-//! bounds the frame's are held to. The dice and the coin that rest beside each field are not here yet (R7.3d), and only there
-//! is a shot set aside ([`common::decks::Shot::aside`]). Linux only: the references are Linux's text.
+//! bounds the frame's are held to, but for a caret that blinks in the studio's window ([`common::decks::Shot::aside`]).
+//! Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
 mod common;
@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 use common::compare;
 use common::decks::{Shot, shots_of};
+use neue_pages::pages::duel::duels::Duels;
 
 fn shots() -> Vec<Shot> {
     shots_of("duel")
@@ -33,3 +34,30 @@ fn every_shot_of_the_list_is_a_state_of_its_own() {
         assert!(seen.insert(shot.scene().drawn().sha256()), "{} is drawn as another is", shot.name);
     }
 }
+
+/// The dice are a few hundred pixels of a window, lost in how much of it differs, and one in another place would be too: each
+/// is held to where the studio drew it, turned as it was and reading the same.
+#[test]
+fn every_die_and_coin_is_where_the_studio_throws_it() {
+    let mut wrong = Vec::new();
+    for shot in shots().iter().filter(|s| s.name.starts_with("dice") || s.name.starts_with("chance")) {
+        let (Some(theirs), scene) = (shot.studio(&shot.name), shot.scene()) else { continue };
+        let felt = scene.framed.lay_out().whole("duel:table").expect("a table").map(|v| v as u32);
+        let ours = scene.drawn();
+        let raster = neue_specimen::page::compare_within(&theirs, &ours, felt).expect("compared");
+        let stray = if scene.framed.app.held::<Duels>().is_some_and(|d| d.state().is_some_and(|s| s.chain.is_empty())) {
+            STRAY
+        } else {
+            STRAY_UNDER_AN_ARROW
+        };
+        if raster.over64 > stray {
+            wrong.push(format!("{}: {raster:?}", shot.name));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// How many pixels of the table may be far from the studio's: the edges of a letter here and there, and those of the slanted
+/// arrow from a link to its target, with a coin in the air a part of a millisecond on. A die is two thousand.
+const STRAY: u64 = 60;
+const STRAY_UNDER_AN_ARROW: u64 = 1_500;

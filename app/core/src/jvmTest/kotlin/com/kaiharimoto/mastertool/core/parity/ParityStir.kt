@@ -35,11 +35,13 @@ internal object ParityStir {
         ParityCrewEngine::lanes, ParityCrew::lanes, ParitySwarm::lanes, ParitySwarmKeep::lanes, ParityRemote::lanes,
         ParityEffectsLibrary::lanes, ParityGoldfish::kept,
         ParityPresent::lanes, ParityPresentMade::lanes, ParityProfiles::lanes, ParityPrep::lanes, ParityShootoutBench::lanes, ParityShootoutTeach::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) }, ParityField::stirred, ParitySiding::stirred, ParityPrepKept::lanes, ParitySettings::stirred,
-        { ParityTables.light(ParityDuelTable.lanes()) },
+        { ParityTables.light(ParityDuelTable.lanes()) }, { ParityTables.light(ParityDuelDice.lanes()) },
         { ParityTables.light(ParityDuelAi.lanes() + ParityDuelMatch.lanes() + ParityDuelSeries.lanes() + ParityCoach.lanes()) },
         { ParityTables.light(ParityDuelNet.lanes() + ParityLounge.lanes()) },
         ParityWorldDesk::lanes, ParityWorldAvatar::lanes, ParityWorldPages::lanes, ParityWorldStudy::lanes,
         ParityAiOutside::lanes, ParityFieldWords::lanes, ParityAiServers::lanes, ParityEval::lanes,
+        ParityOperatorDesk::lanes, ParityOperator::lanes,
+        ParityAiReach::lanes,
     ).flatMap { it() }.map(::cleaned)
 
     /** A lane less the cases no fixture may hold. */

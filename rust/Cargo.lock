@@ -1136,6 +1136,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "neue-ai"
+version = "0.0.0"
+dependencies = [
+ "neue-core",
+ "neue-net",
+ "tempfile",
+]
+
+[[package]]
 name = "neue-android"
 version = "0.0.0"
 dependencies = [
@@ -1247,6 +1256,7 @@ dependencies = [
  "neue-specimen",
  "neue-store",
  "serde_json",
+ "sha2",
  "skia-safe",
  "tempfile",
 ]
@@ -1265,6 +1275,7 @@ dependencies = [
 name = "neue-profile"
 version = "0.0.0"
 dependencies = [
+ "rustix 1.1.6",
  "tempfile",
 ]
 

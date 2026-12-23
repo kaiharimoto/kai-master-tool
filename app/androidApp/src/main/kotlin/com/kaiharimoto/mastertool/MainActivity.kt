@@ -5,6 +5,7 @@ import com.kaiharimoto.neue.onKey
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -62,6 +63,7 @@ import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.platform.MAX_PICTURE_SIDE
 import com.kaiharimoto.neue.platform.PickedFile
 import com.kaiharimoto.neue.platform.DamagedDatabase
+import com.kaiharimoto.neue.platform.KeptExport
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.sharedFile
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
@@ -169,6 +171,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     private var pendingImport: CompletableDeferred<ImportedFile?>? = null
     private var pendingExport: CompletableDeferred<Boolean>? = null
     private var pendingExportContent: String? = null
+    private val keptExport by lazy { KeptExport(File(cacheDir, "asked-export.txt")) }
     private var pendingPick: CompletableDeferred<PickedFile?>? = null
 
     /** A deck file handed to the app from another (VIEW), waiting for the builder to ask for it. */
@@ -241,17 +244,22 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     private val createDocument =
         registerForActivityResult(ActivityResultContracts.CreateDocument(MIME_TYPE)) { uri ->
             val deferred = pendingExport
-            val content = pendingExportContent
+            val here = pendingExportContent
             pendingExport = null
             pendingExportContent = null
 
             asking.launch(Dispatchers.IO) {
-                val written = if (uri != null && content != null) {
-                    runCatching {
-                        contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
-                    }.isSuccess
-                } else {
-                    false
+                // The activity that asked may be gone, and this one made for the answer: what it was to write was kept (B521).
+                val kept = keptExport.take()
+                val content = here ?: kept
+                val written = uri != null && content != null && runCatching {
+                    checkNotNull(contentResolver.openOutputStream(uri)).use { it.write(content.toByteArray()) }
+                }.isSuccess
+                // The file is there by now, and empty. Where nobody waits for the answer, nobody else would say so.
+                if (deferred == null && uri != null && !written) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(this@MainActivity, "The file is empty: the export was cut short. Export the deck again.", Toast.LENGTH_LONG).show()
+                    }
                 }
                 deferred?.complete(written)
             }
@@ -606,6 +614,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         val deferred = CompletableDeferred<Boolean>()
         pendingExport = deferred
         pendingExportContent = content
+        withContext(Dispatchers.IO) { keptExport.keep(content) }
         createDocument.launch(suggestedName)
         return deferred.await()
     }

@@ -5,7 +5,8 @@
 //! Each face is made by Skia's `FreeType` font manager with no system font in it (`FontMgr::custom_empty`), or by the
 //! system's own where Skia has no such manager (Windows, the Mac), and kept in a
 //! provider under its file's name, which is the family a style asks for; the collection has that provider and no
-//! fallback, so nothing is ever drawn from a system font by accident.
+//! fallback, so nothing a test compares is ever drawn from a system font by accident. The app's own windows ask the system
+//! for what the family has no letter for, as Compose does ([`Fonts::for_a_person`]): a name in Greek, Japanese or Arabic.
 
 use std::collections::BTreeMap;
 
@@ -61,6 +62,15 @@ impl Fonts {
         collection.set_asset_font_manager(FontMgr::from(provider));
         collection.disable_font_fallback();
         Ok(Fonts { faces, collection })
+    }
+
+    /// The same, with the system's fonts for a letter the family lacks, as Compose's `FontCache` falls back to them: what a
+    /// person reads names in. Whatever the family has is drawn from it, as [`Fonts::new`]'s is.
+    pub fn for_a_person() -> Result<Self, String> {
+        let mut fonts = Self::new()?;
+        fonts.collection.set_default_font_manager(FontMgr::new(), None);
+        fonts.collection.enable_font_fallback();
+        Ok(fonts)
     }
 
     /// The collection, for a paragraph to be built in.

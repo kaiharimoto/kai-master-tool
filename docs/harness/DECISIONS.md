@@ -633,6 +633,23 @@ decisions are at the top of each section, each with its date (UTC).
   read again by the lead). Mended in Kotlin for the second patch. The Kotlin release that holds it has to be on every device of
   kai's before a Rust version syncs with them; that goes into `docs/rust/R8.md` as a condition of the switch.
 - **The duel's hunter becomes the Lounge's builder.** Its last pass over the duel brought nothing new, and R7.10c was waiting.
+- **The rehearsal of Android's new key passed on its second run** (`51421526117`, 20:01 UTC; Android 8.0, 9, 10, 13 and 15, a
+  throwaway key). The first run was refused by Android 10, 13 and 15, for one thing the old key had not been allowed. Every
+  device kept its deck in both. kai makes the real key now; the check of it goes to `main` with the second patch, and the
+  key's own release waits for four more Androids and for two readings of the change to `release.yml`.
+- **One planted mistake that could not be built held the first patch's release** (`51419463079`, 20:02 UTC): the group's other
+  620 were caught, and so were all of the other eleven groups', but `ai-providers`' link-local mistake named something the
+  code no longer has, so it checked nothing. The mend is reviewer B's line, caught when run here. The release still waits
+  for a whole green run on the commit that has it (`9e72a9a54`, runs `51428426707` and `51428426680`), since `main` takes
+  only what the checks passed; nothing under `app/` differs from `745f4731a`.
+- **The second patch's damaged library is tried on Android**: `aDamagedDatabaseIsSetAsideAndNeverDeleted` passed on the
+  phone's emulator and on the tablet's (`51422871525`), read by its name in the results. Until then no device had run it.
+- **Android's new key, tried on every version asked for** (`51426376825`, 20:20 UTC): 8.0 and 9 to 16. Each took the release
+  and kept its deck; 9 to 16 show the new certificate and refuse an app signed with the old key alone; 8.0 cannot learn it.
+  The change to `release.yml` is read by the lead and right: the key is opened in one job, which runs from `main` alone
+  after kai's Approve. Its actions are pinned to commits, and a pushed tag no longer starts a release. A second reader has it.
+- **The updater is mended before the key's release and not with it**: the walk of the app's own update found that Android may
+  offer Neue as the app to open the update with (B607). A mend only helps the update after the one that carries it.
 - **The patch is `neue-v1.3.2`, not 1.3.1** (21:10 UTC). kai's own release `neue-v1.3.1` came out at 19:07 UTC, built from `main`
   as pull request 25 left it. A number once published is spent, so the first patch takes the next one, and the second is 1.3.3.
   The APK's numbers stand: v1.5.8 for the first, which brings pull request 25 to Android too, and v1.5.9 for the second.

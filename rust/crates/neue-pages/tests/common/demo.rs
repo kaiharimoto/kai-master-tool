@@ -3,6 +3,7 @@
 
 use neue_core::ai::meta::field_store::{self, FieldSnapshot, StoredList};
 use neue_core::deck::deck_versions::Saved;
+use neue_core::hand::hand_goal::{Ask, HandGoal};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -25,6 +26,18 @@ const LOOSE: &str = "Paper Comet";
 /// A game with nothing said of it.
 pub fn bare() -> TestGame {
     kotlinx::constant(r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#)
+}
+
+/// Two questions of the deck's groups (`--questions=demo`).
+pub fn questions(app: &mut App) {
+    let groups: Vec<(String, String)> =
+        app.builder.groups.groups.ordered().iter().map(|g| (g.id.clone(), g.name.clone())).collect();
+    let opens = HandGoal { name: "Opens".into(), ..HandGoal::blank("q-1") }.with(&groups[0].0, Ask::AtLeast1);
+    let condition = format!("\"{}\">=1 | \"{}\">=1 & Ungrouped<=2", groups[0].1, groups[1].1);
+    let brick = HandGoal { name: "No brick".into(), condition, ..HandGoal::blank("q-2") };
+    for goal in [opens, brick] {
+        app.builder.ask(&goal);
+    }
 }
 
 /// The web's decks by id and name, the person's first deck apart.

@@ -13,17 +13,26 @@ use neue_core::ai::eval::puzzles::{self, Puzzle, PuzzleGoal};
 use neue_core::ai::eval::trials::{self, Arm};
 use neue_core::ai::eval::trust_words::{self, Bars};
 use neue_core::ai::eval::{self, EvalItem, EvalRun, EvalSet, Graded, Grader, ItemOutcome};
+use neue_core::ai::proposals::proposals;
+use neue_core::board::board_card::DuelPhase;
+use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_facts::FxCard;
 use neue_core::duel::log::{DuelCodec, DuelRecord};
 use neue_core::duel::mapper::puzzle::board_goal::BoardGoal;
+use neue_core::duel::rules;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin::double_to_string as dec;
 use neue_core::kotlin::length;
+use neue_core::kotlinx;
 use neue_parity::{Within, near};
 use serde_json::{Value, json};
+use std::rc::Rc;
 
 use crate::input::text;
 use crate::world_desk::{int, long, many, name, opt, or_null, real, sha, steps, words};
+
+/// What a logarithm's number is held to.
+const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
 
 fn held(t: &str) -> String {
     format!("{} {}", length(t), sha(t))
@@ -302,6 +311,7 @@ pub fn ai_trials(input: &Value) -> Value {
                 pair(r.range.1),
                 r.only.0.to_string(),
                 r.only.1.to_string(),
+                String::new(),
                 or_null(r.per_pass.0.map(dec)),
                 or_null(r.per_pass.1.map(dec)),
                 r.asked.to_string(),
@@ -311,7 +321,10 @@ pub fn ai_trials(input: &Value) -> Value {
                 format!("{} {}", r.over.0, r.over.1),
             ];
             let said = head.into_iter().chain(r.advised_words("The advised", "the other")).chain(r.crew_words());
-            said.map(Value::String).chain([near(r.p, NEAR)]).collect()
+            let mut said: Vec<Value> = said.map(Value::from).collect();
+            // A sign test's is a logarithm's.
+            said[7] = near(r.p, NEAR);
+            json!(said)
         }
         "held" => {
             let o = ItemOutcome {
@@ -382,6 +395,42 @@ fn puzzle(input: &Value) -> &'static Puzzle {
 
 fn record(r: &DuelRecord) -> String {
     held(&DuelCodec::encode(r).expect("a record"))
+}
+
+fn line(all: &[DuelAction]) -> String {
+    let each = all.iter().map(|a| kotlinx::encode(a, &DuelCodec::JSON).expect("writes"));
+    format!("[{}]", each.collect::<Vec<_>>().join(","))
+}
+
+fn actions(t: &str) -> Vec<DuelAction> {
+    let Ok(Element::Array(all)) = json::parse_strict(t) else { panic!("no line of actions: {t}") };
+    all.iter().map(|a| kotlinx::decode(&json::to_text(a), &DuelCodec::JSON).expect("an action")).collect()
+}
+
+/// Moves put to the referee as they are.
+fn refereed(input: &Value) -> Vec<String> {
+    let whole = puzzles::start(puzzle(input), 1).expect("a table").state;
+    let laid = rules::apply_all(&whole, &actions(text(input, "turned")), None).expect("a table").expect("turned");
+    let mut state = (*laid).clone();
+    state.phase = *DuelPhase::ENTRIES.iter().find(|p| p.serial_name() == text(input, "phase")).expect("a phase");
+    state.active = int(text(input, "active"));
+    let state = Rc::new(state);
+    let sets = steps(input, "sets");
+    let held_in = |i: usize| sets[i].iter().map(|u| int(u)).collect();
+    let now = PuzzleTurn {
+        normal_used: text(input, "used") == "true",
+        summoned: held_in(0),
+        changed: held_in(1),
+        attacked: held_in(2),
+        tributes: int(text(input, "tributes")),
+        moves: int(text(input, "moves")),
+    };
+    let (seat, budget) = (int(text(input, "seat")), int(text(input, "budget")));
+    let one = |t: &&str| match puzzle_table::admit(&state, &now, seat, &actions(t), budget) {
+        Err(why) => format!("no {}", held(&why)),
+        Ok(made) => format!("yes {} {} {}", held(&line(&made.actions)), turn(&made.turn), made.fx.len()),
+    };
+    words(input, "asks").iter().map(one).collect()
 }
 
 /// Ops played one call at a time, and how the table stands after them.
@@ -517,6 +566,7 @@ pub fn ai_puzzles(input: &Value) -> Value {
             let p = puzzle(input);
             json!(played(p, if text(input, "line") == "solution" { p.solution } else { p.wrong }))
         }
+        "referee" => json!(refereed(input)),
         "play" => json!(played(puzzle(input), &words(input, "ops"))),
         "tools" => {
             let mut t = PuzzleTable::new(puzzle(input)).expect("a table");
@@ -587,8 +637,10 @@ pub fn ai_optimize(input: &Value) -> Value {
             }
             out.push(held_grade(&t.grade()));
             let proposed = t.proposed.iter();
-            let proposed =
-                proposed.map(|p| format!("{} {} {} {} {}", p.id, p.deck_id, p.at, p.ops.len(), p.expect.len()));
+            let proposed = proposed.map(|p| {
+                let whole = held(&proposals::embed(p).expect("a proposal is written"));
+                format!("{} {} {} {} {} {whole}", p.id, p.deck_id, p.at, p.ops.len(), p.expect.len())
+            });
             out.push(format!("{} {} {}", t.sources.len(), many(proposed), many(t.refused.iter().map(|r| held(r)))));
             json!(out)
         }

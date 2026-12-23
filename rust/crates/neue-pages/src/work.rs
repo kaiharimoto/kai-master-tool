@@ -160,4 +160,31 @@ mod tests {
         drop(work);
         went.recv_timeout(std::time::Duration::from_secs(20)).expect("it ends by itself");
     }
+
+    /// The window is woken for each thing found and for the end, so it can sleep in between.
+    #[test]
+    fn it_wakes_the_window_for_what_it_finds_and_for_its_end() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let (woke, woken) = channel();
+        let waker = Waker::default();
+        waker.bind(move || {
+            let _ = woke.send(());
+        });
+        let (go, wait) = channel::<()>();
+        let work = Work::begin("waking", waker.clone(), move |_, tell| {
+            let _ = wait.recv();
+            tell.say(1);
+            let _ = wait.recv();
+        });
+        let work = work.expect("begun");
+        let long = Duration::from_secs(20);
+        go.send(()).expect("it waits");
+        woken.recv_timeout(long).expect("woken for what it found");
+        waker.take();
+        assert_eq!(work.next(), Some(Came::Found(1)));
+        go.send(()).expect("it waits");
+        woken.recv_timeout(long).expect("woken for its end");
+        assert_eq!(work.next(), Some(Came::Over));
+    }
 }

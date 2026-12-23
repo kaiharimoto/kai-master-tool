@@ -22,7 +22,8 @@ use crate::faces::{self, Shown, Slot};
 use crate::library::{self, Library};
 use crate::menus::{self, Ask};
 use crate::parts;
-use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Menu, Page, PageId, Room, Row};
+use crate::reader;
+use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Field, Menu, Page, PageId, Room, Row};
 use crate::versions::Versions;
 
 /// The library's page.
@@ -49,6 +50,7 @@ const COPY: &str = "decks:copy:";
 const EXPORT: &str = "decks:export:";
 const DEFAULT: &str = "decks:default:";
 const VERSIONS: &str = "decks:versions:";
+const GUIDE: &str = "decks:guide:";
 const DELETE: &str = "decks:delete:";
 const MORE: &str = "decks:more:";
 
@@ -67,7 +69,9 @@ impl Page for Decks {
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let Some(library) = app.held::<Library>() else { return Node::space().with(Modifier::FillMaxSize) };
         let page = Sheet { kit, app, library, phone: app.builder.form.phone(), touch: app.builder.form.touch() };
-        page.draw(room)
+        // The decks found end where the soft keyboard begins, or the last of them could not be read (`imePadding`).
+        let covered = if library.finding { app.ime.clamp(0, (room.height - kit.px(96.0)).max(0)) } else { 0 };
+        page.draw(Room { height: room.height - covered, ..room })
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
@@ -90,6 +94,15 @@ impl Page for Decks {
             library.finding = false;
             library.hovered = None;
         });
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        app.with(|library: &mut Library, _| {
+            if library.finding {
+                change(&mut library.filter);
+            }
+            library.finding
+        })
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
@@ -180,6 +193,8 @@ fn row_chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         turn_default(app, id);
     } else if let Some(id) = of(VERSIONS) {
         versions(app, id);
+    } else if let Some(id) = of(GUIDE) {
+        reader::page::open(app, Some(id));
     } else if let Some(id) = of(DELETE) {
         ask_delete(app, id);
     } else if let Some(id) = of(MORE) {
@@ -212,8 +227,8 @@ fn under(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<String> {
 // ---- what is done to a deck ------------------------------------------------------------------------------------------
 
 fn new_deck(app: &mut App) {
-    library::keep_before_another(app);
-    app.builder.new_deck();
+    // Kept or not, what stands on the builder is there to be seen, and the note says which.
+    library::begin_new(app);
     app.go(PageId::Builder, None);
 }
 
@@ -338,7 +353,7 @@ fn row_menu(app: &App, id: &str, at: (f32, f32)) -> Option<Menu> {
     };
     let rows = vec![
         does("open", "Open", open_deck),
-        does("guide", "Player's guide", |app, _| app.missing("The player\u{2019}s guide")),
+        does("guide", "Player's guide", |app, id| reader::page::open(app, Some(id))),
         does("copy", "Duplicate", duplicate),
         does("versions", "Versions\u{2026}", versions),
         does("default", if default { "Not default" } else { "Make default" }, turn_default),
@@ -593,6 +608,13 @@ impl Sheet<'_> {
             if !self.library.tags(at).is_empty() {
                 said.push(self.tags(at, None));
             }
+        }
+        if let Some(chapters) = self.library.guide(&entry.id) {
+            let s = if chapters == 1 { "" } else { "s" };
+            let go = ActionStyle { goes: true, ..ActionStyle::default() };
+            let guide = kit.action(&format!("Guide \u{b7} {chapters} chapter{s}"), go);
+            let press = Press::new(format!("{GUIDE}{}", entry.id));
+            said.push(guide.pressing(press).outside(vec![kit.flush_start()]));
         }
         if !cards.is_empty() {
             let more = cards.len().saturating_sub(NAMED);

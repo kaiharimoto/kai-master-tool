@@ -76,6 +76,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/reader/drawing.rs", &["no boxes or lines", "no colour but the tokens", "two weights"]),
     // The guide's own type (`ReaderLayout.kt`): what its pictures measure their words by.
     ("../neue-pages/src/reader/layout.rs", &["two weights"]),
+    // A guide kept as a file (`AiDocs.kt`, content): its fonts by the weights its document has.
+    ("../neue-pages/src/reader/exports.rs", &["two weights"]),
     // Shootout's charts (`ShootoutCharts.kt`, content): the rule at zero, an estimate's ranges and squares, and the agreement
     // bar, in the two inks words have.
     ("../neue-pages/src/pages/shootout/charts.rs", &["no boxes or lines"]),
@@ -87,6 +89,9 @@ const NAMED: &[(&str, &[&str])] = &[
     // What stands on the cards of the duel's table (`CardMarks.kt`, content): the plate of a monster's numbers, a token's
     // face and the word on a set card; the zones' outlines, the arrows between cards and the ring on what the keys are at.
     ("../neue-pages/src/pages/duel/marks.rs", &["no boxes or lines"]),
+    // The dice and the coins of the duel's table (`OpeningDice.kt`, `TableChance.kt`, content): each a small solid in paper,
+    // its edges, pips and rings in ink.
+    ("../neue-pages/src/pages/duel/dice.rs", &["no boxes or lines"]),
     // A replay's timeline and the misplays by month (`ReplayCharts.kt`, content): ticks, marks and bars in ink and quiet.
     ("../neue-pages/src/pages/duel/charts.rs", &["no boxes or lines"]),
     // The triangle cursor (`NeueCursor.kt`'s `CursorLayer`, NEUE-UI §8): the pointer's triangle, paper edged in ink, drawn
@@ -95,6 +100,9 @@ const NAMED: &[(&str, &[&str])] = &[
     // The window's pointer (`CursorImages`): the triangle's pixels handed to the system by `CustomCursor::from_rgba`,
     // whose name holds the law's word for a colour literal; no colour is made here.
     ("../neue-app/src/pointer.rs", &["no colour but the tokens"]),
+    // The window's icon (`WindowIcons.kt`): the app's own picture, read from the folder Kotlin keeps it in, and handed to the
+    // system by `Icon::from_rgba`, whose name holds the law's word as the pointer's does.
+    ("../neue-app/src/icon.rs", &["no colour but the tokens", "one family"]),
     // The Mac's menu bar (`MacChrome.kt`): a key is told to the system by its code, `KeyA` for the table's `a`. No word
     // anybody reads is put in capitals.
     ("../neue-app/src/menu.rs", &["no capitals for emphasis"]),

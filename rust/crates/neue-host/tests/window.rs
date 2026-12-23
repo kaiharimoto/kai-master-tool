@@ -11,6 +11,9 @@ use neue_kit::fonts::Fonts;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::voice::{Heard, Speech};
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 
@@ -191,4 +194,110 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     host.dispatch(Input::Typed("?"));
     host.keep_settings();
     assert_eq!(stored().events[0].name, "New event!!?");
+}
+
+/// What holds the microphone in a window's test: it hears nothing.
+struct Deaf;
+
+impl Speech for Deaf {
+    fn hears(&self) -> bool {
+        true
+    }
+
+    fn listen(&mut self, _turn: u64, _hints: &str) {}
+
+    fn stop(&mut self) {}
+
+    fn forget(&mut self) {}
+
+    fn told(&mut self) -> Vec<(u64, Heard)> {
+        Vec::new()
+    }
+
+    fn say(&mut self, _words: &str, _rate: f32) {}
+
+    fn hush(&mut self) {}
+}
+
+#[test]
+fn a_key_held_is_let_go_of_as_the_window_loses_the_keyboard() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    press(&mut host, DeskAction::GoDuel);
+    host.app.with(|duels: &mut Duels, _| duels.voice.given(Box::new(Deaf)));
+    let held = |host: &Host| host.app.held::<Duels>().expect("a table").voice.held;
+    // On screen, and with the window put away before its page hears of it.
+    for (width, height) in [(1600, 900), (0, 0)] {
+        key(&mut host, "m", false);
+        assert!(held(&host));
+        host.set_window(width, height, 1.0);
+        host.set_focused(false);
+        assert!(!held(&host), "{width} by {height}");
+        host.set_window(1600, 900, 1.0);
+        host.set_focused(true);
+    }
+    // The key itself, come up.
+    key(&mut host, "m", false);
+    assert!(host.dispatch(Input::LetGo(Some("m"))).handled && !held(&host));
+    assert!(!host.dispatch(Input::LetGo(Some("m"))).handled, "it is up already");
+}
+
+/// `B186`: the page may change by itself, as when the window is made smaller or the other player moves.
+#[test]
+fn the_pointers_caption_goes_with_a_page_that_changes_under_it() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let mut stood = 0;
+    for page in ["1", "2", "4", "5"] {
+        host.set_window(1600, 900, 1.0);
+        key(&mut host, page, true);
+        let places: Vec<(f32, f32)> = {
+            let page = &host.lay_out().expect("a page").placed;
+            page.presses().iter().map(|(_, r)| (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]))).collect()
+        };
+        for (x, y) in places {
+            host.set_window(1600, 900, 1.0);
+            host.dispatch(Input::Moved(x, y));
+            let before = host.shell.caption(&host.app).cloned();
+            host.set_window(1180, 760, 1.0);
+            let under = host.lay_out().expect("a page").placed.pressed(x, y).map(|(_, bounds)| bounds);
+            let after = host.shell.caption(&host.app).cloned();
+            if let Some(foot) = after.as_ref().and_then(|caption| caption.foot) {
+                assert_eq!(Some(foot), under, "at {x}, {y}: {after:?}");
+            }
+            stood += usize::from(before != after);
+        }
+    }
+    assert!(stood > 3, "some of them moved, went or came: {stood}");
+}
+
+/// The keyboard comes up a moment after the field takes the keys, with no input of its own.
+#[test]
+fn a_field_low_on_a_phone_is_brought_over_the_keyboard_as_it_comes_up() {
+    use neue_pages::prep::Prep;
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.form = Form::Phone { tall: true };
+    host.set_window(1080, 2400, 2.625);
+    host.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    host.app.go(PageId::Prep, None);
+    host.dispatch(Input::Tick);
+    let field = "prep:in:check-in";
+    let whole = |host: &mut Host| host.lay_out().expect("a page").placed.whole(field).expect("the field");
+    let top = whole(&mut host)[1];
+    host.app.scrolls.insert("scroll:prep".into(), (top - 1_900.0).max(0.0));
+    host.invalidate();
+    let [left, top, right, foot] = whole(&mut host);
+    assert!(foot > 1_500.0 && foot < 2_250.0, "low on the page: {top} to {foot}");
+    let (x, y) = (f32::midpoint(left, right), f32::midpoint(top, foot));
+    for phase in [FingerPhase::Down, FingerPhase::Up] {
+        let time = i64::from(phase == FingerPhase::Up) * 40;
+        host.dispatch(Input::Finger(Finger { id: 0, phase, x, y, time }));
+    }
+    assert!(host.shell.field(&host.app).is_some());
+    host.set_ime(900);
+    let [_, top, _, foot] = whole(&mut host);
+    assert!(top > 0.0 && foot <= 1_500.0, "over it: {top} to {foot}");
+    // Put away by its own key, the field lets go and the page has its height again.
+    assert!(host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_none());
 }
