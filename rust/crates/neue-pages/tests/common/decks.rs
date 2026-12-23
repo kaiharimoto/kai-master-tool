@@ -19,6 +19,7 @@ use neue_pages::menus;
 use neue_pages::pages;
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, Drawn, PageId, Shell};
+use neue_pages::shootout::Shootouts;
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::versions::Versions;
 use neue_pages::webs::{self, View, Webs};
@@ -28,6 +29,7 @@ use tempfile::TempDir;
 
 use super::demo::{self, bare};
 use super::frame::Framed;
+use super::shootout as made_up;
 
 /// The day the pictures are said to be of; the studio's say the day they are shot.
 pub const DAY: i64 = 1_797_300_000_000;
@@ -205,12 +207,19 @@ impl Shot {
             Some("format") => Some(PageId::Format),
             Some("siding") => Some(PageId::Siding),
             Some("prep") => Some(PageId::Prep),
+            Some("shootout") => Some(PageId::Shootout),
             _ => None,
         };
+        if self.says("shootout", "demo") {
+            self.judged(&mut framed.app);
+        }
         if let Some(page) = page {
             framed.app.go(page, None);
         }
         framed.dispatch(Input::Tick);
+        if self.says("shootout", "demo") {
+            self.over_hands(&mut framed);
+        }
         if let Some(name) = self.arg("opponent") {
             pages::new_opponent(&mut framed.app, name);
         }
@@ -274,6 +283,76 @@ impl Shot {
         }
         if self.says("event", "true") {
             app.with(|webs: &mut Webs, _| webs.view = View::Event);
+        }
+    }
+
+    /// Shootout's hands, answered as the studio's judge answers them, and the view asked for.
+    fn judged(&self, app: &mut App) {
+        if app.builder.deck_id.is_none() {
+            library::save_builder(app).expect("the deck is saved");
+            app.builder.toast = None;
+        }
+        let own = app.builder.deck_id.clone();
+        let (deck, against) = if let Some(path) = self.arg("shootout-web") {
+            let text = fs::read_to_string(repo(path)).expect("the web");
+            let web = app.with(|webs: &mut Webs, app| {
+                webs.open(app, &text).expect("kept").expect("a web");
+                webs.selected().expect("the web").clone()
+            });
+            let at = self.arg("shootout-against").map_or(1, |n| n.parse::<usize>().expect("a place"));
+            let mine = web.entries.iter().find(|e| e.mine).expect("the person's deck").deck_id.clone();
+            (mine, Some(web.entries[at].deck_id.clone()))
+        } else {
+            (own.expect("a saved deck"), None)
+        };
+        if self.says("shootout-priors", "demo") {
+            made_up::priors(app, &deck, against.as_deref());
+        }
+        let show = match self.arg("shootout-view") {
+            Some("results") => neue_pages::shootout::View::Results,
+            Some("setup") => neue_pages::shootout::View::Setup,
+            _ => neue_pages::shootout::View::Trial,
+        };
+        let ask = made_up::Ask {
+            answers: self.arg("shootout-answers").map_or(60, |n| n.parse().expect("a number")),
+            show,
+            teach: self.arg("shootout-teach").map(String::from),
+            why: self.arg("shootout-why").map(String::from),
+        };
+        made_up::demo(app, &deck, against.as_deref(), &ask);
+    }
+
+    /// What of Shootout stands over its page, or is done on it once it is there.
+    fn over_hands(&self, framed: &mut Framed) {
+        let app = &mut framed.app;
+        app.with(|s: &mut Shootouts, app| {
+            if let Some((mine, theirs)) = self.arg("shootout-draws").and_then(|n| n.split_once(',')) {
+                let many = |n: &str| n.parse::<usize>().expect("a number");
+                (0..many(mine)).for_each(|_| s.draw(false));
+                (0..many(theirs)).for_each(|_| s.draw(true));
+            }
+            if self.arg("shootout-versus").is_some() {
+                s.open_versus(app);
+                let first = s.deck_cards()[0].0;
+                s.compare_card(first);
+                s.versus.substitute = s.side_cards().first().copied();
+            }
+        });
+        if self.says("shootout-behind", "all") {
+            pages::list_hands(app, neue_core::shootout::bench::shootout_results::Behind::All);
+        }
+        if self.says("shootout-versus", "choose") {
+            pages::choose_substitute(app);
+        }
+        if self.says("shootout-writeup", "true") {
+            pages::offer_write_up(app);
+        }
+        if self.says("shootout-teach", "trust") {
+            framed.run(DeskAction::ShootoutTrust);
+        }
+        framed.app.with(|s: &mut Shootouts, app| s.settle(app));
+        if let Some(down) = self.arg("shootout-scroll") {
+            framed.app.scrolls.insert("scroll:shootout".to_string(), down.parse().expect("pixels"));
         }
     }
 

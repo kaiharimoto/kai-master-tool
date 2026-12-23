@@ -1,5 +1,5 @@
 //! The Format, Siding and Prep pages and the rules a deck is judged by, against the studio's (`fixtures/ui/format/`,
-//! `siding/`, `prep/` and `rules/`): each shot's whole window and every word of it, within the bounds the frame's are held
+//! `siding/`, `prep/`, `rules/` and `shootout/`): each shot's whole window and every word of it, within the bounds the frame's are held
 //! to. What of a window is judged, where that is not the whole of it, is said by [`common::decks::Shot::parts`]. A shot the
 //! studio has yet to draw is named in [`NOT_DRAWN`]. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
@@ -12,10 +12,49 @@ use common::compare;
 use common::decks::shots_of;
 
 /// The pages.
-const PAGES: [&str; 4] = ["format", "siding", "prep", "rules"];
+const PAGES: [&str; 5] = ["format", "siding", "prep", "rules", "shootout"];
 
 /// The shots the studio has yet to draw, by their page; one drawn since fails until its name is taken off.
-const NOT_DRAWN: [(&str, &[&str]); 0] = [];
+const NOT_DRAWN: [(&str, &[&str]); 1] = [(
+    "shootout",
+    &[
+        "setup-first",
+        "setup-first-phone",
+        "setup",
+        "setup-dark",
+        "setup-early",
+        "setup-reading",
+        "trial",
+        "trial-dark",
+        "trial-against",
+        "trial-against-phone",
+        "trial-phone",
+        "trial-lying",
+        "trial-tablet",
+        "trial-draws",
+        "trial-marks",
+        "trial-ask",
+        "trial-fatigue",
+        "trial-calibration",
+        "results",
+        "results-dark",
+        "results-material",
+        "results-against",
+        "results-below",
+        "results-phone",
+        "results-phone-below",
+        "write-up",
+        "hands",
+        "hands-phone",
+        "exam",
+        "trust",
+        "trust-phone",
+        "versus",
+        "versus-dark",
+        "versus-phone",
+        "versus-choose",
+    ],
+)];
 
 #[test]
 fn the_studio_has_drawn_every_shot() {

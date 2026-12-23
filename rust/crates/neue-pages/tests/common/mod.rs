@@ -9,6 +9,7 @@ pub mod demo;
 pub mod frame;
 pub mod gestures;
 pub mod hands;
+pub mod shootout;
 pub mod window;
 
 use std::collections::BTreeSet;
