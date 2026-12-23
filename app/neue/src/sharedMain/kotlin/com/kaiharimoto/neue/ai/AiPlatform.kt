@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.mcp.McpReply
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +16,9 @@ expect object SecretStore {
     fun get(key: String): String?
     fun put(key: String, value: String)
     fun remove(key: String)
+
+    /** Every value kept: none may stand in what the app writes down or shows ([Withheld]). None when they cannot be read. */
+    fun values(): Collection<String>
 }
 
 /** A finished command: its exit code and what it printed. */

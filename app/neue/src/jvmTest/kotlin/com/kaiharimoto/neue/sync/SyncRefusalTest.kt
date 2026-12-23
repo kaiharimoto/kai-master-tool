@@ -1,0 +1,193 @@
+package com.kaiharimoto.neue.sync
+
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.prefs.NeueTheme
+import com.kaiharimoto.mastertool.core.prep.PrepCodec
+import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.sync.LocalItem
+import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncEngine
+import com.kaiharimoto.mastertool.core.sync.SyncLocal
+import com.kaiharimoto.mastertool.core.sync.SyncState
+import com.kaiharimoto.mastertool.core.sync.SyncStore
+import com.kaiharimoto.mastertool.core.sync.SyncedDeck
+import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
+import com.kaiharimoto.mastertool.core.web.DeckWeb
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.TestHolders
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The app's own side of a sync against a made-up newer device (B198, B199): what this build cannot place or read is left alone. */
+class SyncRefusalTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private class Store : SyncStore {
+        override val label = "Test"
+        val data = mutableMapOf<String, ByteArray>()
+        override suspend fun list(folder: String) = data.keys.filter { it.startsWith("$folder/") }.map { it.substringAfter('/') }
+        override suspend fun read(name: String) = data[name]?.copyOf()
+        override suspend fun write(name: String, bytes: ByteArray) { data[name] = bytes.copyOf() }
+        override suspend fun delete(name: String) { data -= name }
+    }
+
+    private var now = 10_000_000_000_000L
+
+    /** The newer device: it places everything. */
+    private inner class Newer(val store: Store) : SyncLocal {
+        val items = mutableMapOf<String, Pair<ByteArray, Long>>()
+        var state = SyncState("newer")
+        fun put(path: String, text: String) { items[path] = text.encodeToByteArray() to now++ }
+        fun text(path: String) = items[path]?.first?.decodeToString()
+        override suspend fun snapshot() = items.mapValues { LocalItem.of(it.value.first, it.value.second) }
+        override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
+            if (bytes == null) items -= path else items[path] = bytes to now++
+            return true
+        }
+        suspend fun sync() { state = SyncEngine(store, this, "newer", "newer", { now++ }).run(state).first }
+    }
+
+    private inner class Here(val h: NeueHolders, val store: Store) {
+        private val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
+        var state = SyncState("here")
+        suspend fun sync() { state = SyncEngine(store, NeueSyncLocal(h, seen), "here", "here", { now++ }).run(state).first }
+    }
+
+    private suspend fun holders(): NeueHolders {
+        val h = TestHolders.make(scope)
+        h.prep.load()
+        withTimeout(10_000) { while (!h.webs.loaded || !h.prep.loaded) delay(10) }
+        return h
+    }
+
+    /** Three rounds in each order: [path] stays on the newer device as it was. */
+    private suspend fun stays(path: String, here: Here, newer: Newer) {
+        val was = assertNotNull(newer.text(path))
+        repeat(3) {
+            here.sync(); newer.sync()
+            assertEquals(was, newer.text(path), path)
+        }
+        repeat(3) {
+            newer.sync(); here.sync()
+            assertEquals(was, newer.text(path), path)
+        }
+        newer.sync()
+        assertEquals(was, newer.text(path), path)
+    }
+
+    @Test
+    fun aPathThisBuildHasNoPlaceForIsNotDeletedOnTheNewerDevice() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val unknown = listOf(
+            "seeds/one.json", "prefs/new.json", "decks/a/b.json", "webs/a.bin", "ai/courses/c/course.json", "deckversions/d/new.bin",
+            "present/p/takes/t/camera.mkv", "world/w/.py/ygo.py", "world/w/half.tmp", "effects/cache/new.bin", "duel/current.json",
+        ).filter { !NeueSyncLocal.known(it) }
+        assertTrue(unknown.size >= 9, "$unknown")
+        unknown.forEach { newer.put(it, "made up") }
+        newer.sync()
+        unknown.forEach { stays(it, here, newer) }
+        assertTrue(here.state.items.keys.none { it in unknown })
+    }
+
+    @Test
+    fun aDeckThatDoesNotReadIsNeitherAgreedNorDeleted() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        newer.put("decks/fox.json", """{"name":{"text":"Fox"},"main":"new"}""")
+        newer.sync()
+        stays("decks/fox.json", here, newer)
+        assertNull(here.h.deps.deckRepository.byId("fox"))
+        newer.items["decks/fox.json"] = SyncedDeck("Fox", listOf(14558127), emptyList(), emptyList()).bytes() to now++
+        newer.sync()
+        here.sync()
+        assertEquals("Fox", here.h.deps.deckRepository.byId("fox")?.entry?.name)
+    }
+
+    @Test
+    fun aWebThatDoesNotReadLeavesThePersonsAsItIs() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        here.h.webs.adopt(DeckWeb("w", "Mine", updatedAtEpochMs = 5))
+        here.sync()
+        newer.sync()
+        newer.put("webs/w.json", """{"id":"w","name":["new"]}""")
+        newer.sync()
+        stays("webs/w.json", here, newer)
+        assertEquals("Mine", here.h.webs.library.byId("w")?.name)
+        // One that says it is another web is not that web's either.
+        newer.put("webs/w.json", Sync.json.encodeToString(DeckWeb.serializer(), DeckWeb("other", "Other")))
+        newer.sync()
+        stays("webs/w.json", here, newer)
+        assertNull(here.h.webs.library.byId("other"))
+        newer.items -= "webs/w.json"
+        newer.sync()
+        here.sync()
+        assertNull(here.h.webs.library.byId("w"), "a deletion is still a deletion")
+    }
+
+    @Test
+    fun aPrepOrSettingsThatDoNotReadAreNeverSavedOverThePersons() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val mine = PrepDoc(active = "event")
+        here.h.prep.commit(mine)
+        here.h.neue.update { it.copy(theme = NeueTheme.INK) }
+        here.sync()
+        newer.sync()
+        newer.put(NeueSyncLocal.PREP, """{"active":{"new":1}}""")
+        newer.put(SyncedPrefs.PATH, """{"theme":{"new":1}}""")
+        newer.sync()
+        stays(NeueSyncLocal.PREP, here, newer)
+        stays(SyncedPrefs.PATH, here, newer)
+        assertEquals(mine, here.h.prep.doc)
+        assertEquals(NeueTheme.INK, here.h.neue.prefs.theme)
+        newer.put(NeueSyncLocal.PREP, PrepCodec.encode(PrepDoc(active = "theirs")))
+        newer.sync()
+        here.sync()
+        assertEquals("theirs", here.h.prep.doc.active)
+    }
+
+    @Test
+    fun theOpenDecksUnsavedEditsHoldTheOtherVersionUntilTheyAreSaved() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val h = here.h
+        h.deps.deckRepository.save("fox", "Fox", Deck(main = listOf(CardId(14558127))))
+        here.sync()
+        newer.sync()
+        h.builder.load("fox")
+        withTimeout(10_000) { while (h.builder.deckId != "fox") delay(10) }
+        h.builder.rename("Fox, edited")
+        assertTrue(h.builder.dirty)
+        newer.items["decks/fox.json"] = SyncedDeck("Theirs", listOf(27204311), emptyList(), emptyList()).bytes() to now++
+        newer.sync()
+        stays("decks/fox.json", here, newer)
+        assertEquals(1, h.deps.deckRepository.all().size, "no copy a sync")
+        h.builder.save(quiet = true)
+        withTimeout(10_000) { while (h.builder.dirty) delay(10) }
+        here.sync()
+        newer.sync()
+        val names = h.deps.deckRepository.all().map { it.entry.name }
+        assertTrue(names.any { "Fox, edited" in it } && names.any { "Theirs" in it }, "both are kept: $names")
+        assertFalse(newer.state.items.values.any { it.deleted })
+    }
+}

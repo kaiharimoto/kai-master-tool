@@ -3,6 +3,7 @@
 //!
 //! Parity lane: `ai-wire`.
 
+use crate::ai::withheld;
 use crate::kotlin;
 
 const LOOKUP: &[&str] = &[
@@ -63,13 +64,11 @@ pub fn unreadable(service: &str, failure: &Fault) -> String {
     format!("The app could not read {service}'s answer: {said}")
 }
 
-/// `Unreachable.host(url)`: the host of `url`, or the url itself.
+/// `Unreachable.host(url)`: the host of `url` ([`withheld::host`]), never the rest of it, which may hold a key.
 #[must_use]
-pub fn host(url: &str) -> &str {
-    let after = url.find("://").map_or(url, |at| &url[at + 3..]);
-    let host = after.split('/').next().unwrap_or_default();
-    let host = host.split(':').next().unwrap_or_default();
-    if kotlin::is_blank(host) { url } else { host }
+pub fn host(url: &str) -> String {
+    let host = withheld::host(url);
+    if kotlin::is_blank(&host) { "the address".to_string() } else { host }
 }
 
 /// `Unreachable.of(url, failure)`: the app's own refusal in its words, anything else as a failure to reach the service.
@@ -95,6 +94,6 @@ pub fn say(url: &str, message: Option<&str>, kind: Option<&str>) -> String {
     } else if OFFLINE.iter().any(|w| low.contains(w)) {
         format!("Could not connect to {name}: the network did not answer. Check the connection and try again.")
     } else {
-        format!("Could not reach {url}: {}", if raw.is_empty() { "no answer" } else { raw })
+        format!("Could not reach {name}: {}", if raw.is_empty() { "no answer" } else { raw })
     }
 }
