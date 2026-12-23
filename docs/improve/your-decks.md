@@ -1,10 +1,14 @@
 # Your decks from the builder's bar
 
-Rows 6 of [the first hour](../usability/first-deck.md) ("The list of decks is behind the word Builder"), step 1 of
+Row 6 of [the first hour](../usability/first-deck.md) ("The list of decks is behind the word Builder"), step 1 of
 [a game against the app](../usability/duel-against-the-app.md) ("Nothing says that the title is the menu"), and the first line of
 [practising](../usability/practice-first-impressions.md).
 
+**Built** on `improve/your-decks`. Not yet read by a critic, nor tried by a stranger.
+
 ## Now
+
+![Now: the title opens the index over the pool, and Decks is its second line](pictures/your-decks-now.png)
 
 To put another deck on the builder: press `01 Builder`, press Decks, press the deck. **Three presses and two pages**, or two
 with Ctrl 2 for someone who knows it. The builder leaves the screen and comes back.
@@ -13,6 +17,8 @@ with Ctrl 2 for someone who knows it. The builder leaves the screen and comes ba
 sessions wrote that down before anything else, and one guessed it only "because nothing else was left".
 
 ## Then
+
+![Then: Decks before the deck's name opens the last eight decks changed](pictures/your-decks-then.png)
 
 ```
 01 Builder…                    Decks…  Lantern Parade   Legal in TCG              Guide   Undo Redo …
@@ -37,8 +43,25 @@ sessions wrote that down before anything else, and one guessed it only "because 
   ages; an unsaved deck is asked about; a deck of a web is left to its web's own switch; none of it runs into the name at any
   width from 700 to 1920; under 900 it is in More.
 - The deck's name starts where it did wherever there is room for both, measured at five widths.
-- Opening the menu over 300 decks costs less than a frame, or is said here.
+- Opening the menu over 300 decks costs less than a frame: 0.11 ms in a release build. It was 39 ms while
+  the menu read every deck's cards, so it now reads their names alone (`neue_store::decks::names`).
 - A stranger, asked to "open your other deck", from the session of the first hour.
+
+## What building it showed
+
+- **A change could be lost.** With Auto save on, opening another deck within a second and a half of a change drops the change,
+  in Kotlin and in Rust, and undo cannot reach it. Two presses are quicker than that wait, so this path saves first. The Decks
+  page still has the fault, for the list of bugs; its mend is a call to `library::keep`.
+- **The name stands where it did from 1,440 px up.** At 1,280 it moves right by 21 px, and by up to 92 at 1,024, where it
+  used to follow the title closely. **Import, Export, Picture and History are in the bar from 1,188 px, where it was 1,096**;
+  under that they are in More, as they were.
+- **What moved in the compared pictures**, each reading of the seven tests that now differ from Kotlin's (`bounds`, `frame`,
+  `gestures`, and the shots of Decks, Settings, the duel and the webs): the title 10 px wider, `Decks` added on the builder, and
+  what follows the title in the same bar moved along by 10 px or more. Under the bar only the
+  duel's Table menu moved, by the same 10 px, since it opens under its word.
+  These are red on this branch until it is merged, when their lists take the difference in.
+- Eleven mistakes were planted, among them a deck opened without saving, the wrong eight, and a title cut short at a narrow
+  width. One got through, and has its test now.
 
 ## What it does not do
 
