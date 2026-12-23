@@ -5,7 +5,14 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **R7.3e's later commits** (`rust-work/r62-book` to `b3915b445`, and the test mended in `4e0c5ca4`): read beside Kotlin and
   merged. The ten new pictures laid beside ours say the same words, all of them made up. 34 mistakes planted, five not
   noticed: three have a test now, two change nothing. The record is in [R7](../R7.md).
-- **Next**: R7.13 or R7.8a, whichever the lead sends first.
+- **`release-prep/installs` to `950e7730f`**, with `5afa0b6e1` picked by itself: merged, and the whole gate passed at
+  `d73c6a836`. Mended here: an installer's part file opened to append, which Windows does not let be cut; the Android trial,
+  which took the real app off any device; nine new names in `stores.txt`. Open with its builder: `adopt.rs` keeps no second
+  copy for somebody who went back to the Kotlin app and comes forward again. Its mistakes are being planted.
+- **R7.10b** (`release-prep/installs` to `d8b4be504`): read, not merged, no test run by me. Six findings are with its builder,
+  the first two of which can lose work: settings not saved here but agreed, and an edit written over from the shelf. No test
+  is deleted there; its base is older than R7.3e.
+- **The Android key**: `e0b3e4c37` on `release-prep/security` read and agreed to, for the signing files alone.
 - **How the mistakes were planted fast**: `neue-pages` alone at `opt-level=0` and 256 units
   (`--config profile.dev.package.neue-pages.opt-level=0`), half a minute each where it was two and a half. Run `--lib` too:
   the slice's own unit tests caught two that its test programs did not.
