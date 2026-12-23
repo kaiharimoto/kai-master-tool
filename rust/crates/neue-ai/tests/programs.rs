@@ -43,7 +43,8 @@ fn every_line_comes_whole_in_order_and_then_its_end() {
     let plan = (0..700).fold(String::new(), |plan, n| plan + &format!("out {n}\n"));
     let one = StandIn::new(&plan);
     let mut lines = programs::lines(&launch(&one.program, &[]), false, &Stop::new());
-    std::thread::sleep(Duration::from_millis(300));
+    // Longer than what is left behind has: whoever reads slowly loses nothing for it.
+    std::thread::sleep(Duration::from_millis(4500));
     let want: Vec<String> = (0..700).map(|n| n.to_string()).collect();
     assert_eq!(all(&mut lines).0, want);
     assert!(matches!(lines.next(None), Next::Exit { code: 0, .. }), "its end again");
@@ -259,6 +260,64 @@ fn what_a_program_leaves_behind_does_not_hold_its_end() {
     eventually("gone", || !alive(&one.read("child")));
 }
 
+/// One that left the group on purpose is out of reach, and does not hold the program's end all the same.
+#[cfg(target_os = "linux")]
+#[test]
+fn what_left_the_group_does_not_hold_its_end() {
+    let script = "setsid sh -c 'echo $$; exec sleep 25' & sleep 0.3; echo done";
+    let ask = Launch { args: ["/bin/sh", "-c", script].map(String::from).to_vec(), ..Launch::default() };
+    let began = Instant::now();
+    let (said, code, _) = all(&mut programs::lines(&ask, false, &Stop::new()));
+    assert_eq!((said.len(), said[1].as_str(), code), (2, "done", 0));
+    assert!(began.elapsed() < Duration::from_secs(12), "{:?}", began.elapsed());
+    assert!(alive(&said[0]));
+    let ran = programs::run(&ask, SOON, &Stop::new());
+    assert!(ran.ok() && ran.out.contains("done"), "{ran:?}");
+}
+
+/// The app of the test below, whose login shell never answers.
+#[cfg(unix)]
+#[test]
+#[ignore = "run by the test below, in a process of its own"]
+fn an_app_whose_login_shell_is_silent() {
+    let one = StandIn::new("out here");
+    let stop = Stop::new();
+    let stopping = {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            stop.stop();
+        })
+    };
+    let began = Instant::now();
+    let ask = launch(&one.program, &[]);
+    assert_eq!(programs::lines(&ask, false, &stop).next(None), Next::Stopped);
+    assert_eq!(programs::run(&ask, SOON, &stop).err, "Stopped");
+    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    stopping.join().expect("stopped");
+    // Nobody's stop is the answer for the next: it waits for the shell's time to be over, and runs with the app's own PATH.
+    assert_eq!(all(&mut programs::lines(&ask, false, &Stop::new())).0, ["here"]);
+    assert!((4..15).contains(&began.elapsed().as_secs()), "{:?}", began.elapsed());
+    let began = Instant::now();
+    assert!(programs::run(&ask, SOON, &Stop::new()).ok() && began.elapsed() < Duration::from_secs(4), "asked once");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stop_while_the_login_shell_is_asked_is_answered_at_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir().expect("a folder");
+    let shell = folder.path().join("shell");
+    fs::write(&shell, "#!/bin/sh\nsleep 100\n").expect("written");
+    fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).expect("set");
+    let ran = std::process::Command::new(std::env::current_exe().expect("this test"))
+        .args(["--exact", "an_app_whose_login_shell_is_silent", "--ignored"])
+        .env("SHELL", &shell)
+        .output()
+        .expect("the app");
+    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stdout));
+}
+
 #[test]
 fn a_line_with_no_end_ends_the_program_and_says_why() {
     let one = StandIn::new("pid pid\nflood");
@@ -393,7 +452,7 @@ fn a_file_nobody_may_run_is_no_program() {
 
 #[test]
 fn this_computers_own_places_hold_its_path() {
-    let here = Places::here();
+    let here = Places::here(&Stop::new());
     let own = std::env::var_os("PATH").expect("a PATH");
     let all: Vec<_> = std::env::split_paths(&here.path).collect();
     assert!(std::env::split_paths(&own).filter(|p| !p.as_os_str().is_empty()).all(|p| all.contains(&p)));

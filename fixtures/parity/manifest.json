@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"8a6e94ae990d0b52d47cf50b7da4857c70486ff2","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"272cc9aa57d53662a9cf061c7321b6538793b9f7","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -40,6 +40,8 @@
 "ai-wire":{"file":"ai-wire.json","kotlin":"com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable","cases":152,"sha256":"ba7f2f497c2badd1dbf838c2b9b5c4fd530184bd3094bad4e710297429a7366c"},
 "ai-words":{"file":"ai-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.CardWords, WorkNotice, DeckLearning","cases":27,"sha256":"cf9b39c2610dabd1117dfbd3f9c4740e6086515ed48575f137578eab2353362f"},
 "ai-writes":{"file":"ai-writes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.LatestWrites","cases":24,"sha256":"0a2dd35a92f3d725c164032f5732d48c5d4530dfa63988b96cfc73a5569df83f"},
+"anthropic-request":{"file":"anthropic-request.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: params, advisorParams, messages, blocks","cases":114,"sha256":"40690c54c38acc020ecc5a7e50e68a4cde918eb7ca100aecb8a29a77493079c6"},
+"anthropic-stream":{"file":"anthropic-stream.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models","cases":935,"sha256":"ff2362ad676a28e358b919db7e675789e37dd582371981e345e9943922043ff2"},
 "app-version":{"file":"app-version.json","kotlin":"com.kaiharimoto.mastertool.core.update.AppVersion","cases":145,"sha256":"ca1f9e2f811e22026795da59bc12eee5d39d4631a00b2f3fb2f4a0903528e137"},
 "art-crop":{"file":"art-crop.json","kotlin":"com.kaiharimoto.mastertool.core.layout: ArtWindow, ArtCrop, ContentBounds","cases":60,"sha256":"2be59b8c62707c87069a8feb500929344c84934507519b3520b6ee20f49f6b54"},
 "art-frame":{"file":"art-frame.json","kotlin":"com.kaiharimoto.mastertool.core.layout.ArtFrame (of, width, height, LINK_CORNER, LINK_EDGE_HALF)","cases":33,"sha256":"e0f6b695418931dbf0da629637bc3151bd00b5ceeb07a113b0b6dde2eccdf0ce"},

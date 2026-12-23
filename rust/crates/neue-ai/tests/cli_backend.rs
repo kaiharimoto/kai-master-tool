@@ -133,6 +133,29 @@ fn a_program_that_ends_with_no_result_ends_the_run_though_its_input_was_open() {
     assert_eq!(events[0], BackendEvent::Session("s1".into()));
 }
 
+/// What the person queued is not taken by one that never begins: a conversation it has lost, a sign-in that is gone. Kotlin
+/// says it was delivered, and nobody hears it.
+#[test]
+fn a_queue_is_left_alone_until_the_app_has_begun() {
+    let queue = || {
+        let mut there = vec![Queued { text: "And the side deck".into() }];
+        move || std::mem::take(&mut there)
+    };
+    let gone = ["sleep 700", "err Please run /login", "exit 1"];
+    let mut inbox = queue();
+    let events = One::claude(&gone).fed(&request("x"), Some(&mut inbox));
+    assert_eq!((events.len(), failed(&events).1, inbox().len()), (1, true, 1));
+
+    let lost = "resumed No conversation found with session ID: x";
+    let mut one = One::claude(&["sleep 700", lost, "line first", INIT, "line second", NOTED, DONE]);
+    let mut asks = request("Read the field");
+    asks.resume = Some("x".into());
+    let events = one.fed(&asks, Some(&mut queue()));
+    assert_eq!(events.iter().filter(|e| matches!(e, BackendEvent::Delivered(_))).count(), 1);
+    assert_eq!(finished(&events).0, "Noted.");
+    assert!(one.app.read("second").contains("And the side deck"));
+}
+
 /// `withNoInboxTheProgramGetsPlainWordsOnAClosedStdinAsBefore`.
 #[test]
 fn with_no_inbox_the_program_gets_plain_words_on_a_closed_input_as_before() {

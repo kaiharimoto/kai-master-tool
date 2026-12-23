@@ -18,13 +18,14 @@ use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::kotlin;
-use neue_net::live::{Stop, Telling};
+use neue_net::live::{Also, Stop};
 use tree::{Pipes, Tree};
 
 /// `AiDesk.canRunCli`: whether this device can start a program at all.
@@ -32,6 +33,8 @@ pub const CAN_RUN: bool = cfg!(not(target_os = "android"));
 
 /// The longest line read of a program: a whole answer with its pictures is far under it.
 pub const LONGEST: usize = 32 * 1024 * 1024;
+/// What a program that was stopped says of itself.
+const STOPPED: &str = "Stopped";
 /// How many of its last lines of errors are kept, and how much of each.
 const ERRORS: usize = 20;
 const ERROR: usize = 8 * 1024;
@@ -119,7 +122,8 @@ fn begin(launch: &Launch, path: &OsStr) -> Result<(Tree, Pipes), String> {
 /// told of a stop.
 #[must_use]
 pub fn run(launch: &Launch, within: Duration, stop: &Stop) -> Ran {
-    run_with(launch, find::login_path(), within, stop)
+    let Some(path) = find::login_path(stop) else { return Ran { exit: -1, out: String::new(), err: STOPPED.into() } };
+    run_with(launch, path, within, stop)
 }
 
 /// [`run`], with `path` for its PATH: how the login shell itself is asked for one.
@@ -127,7 +131,7 @@ fn run_with(launch: &Launch, path: &OsStr, within: Duration, stop: &Stop) -> Ran
     let until = Instant::now() + within;
     let not = |out: String, err: String| Ran { exit: -1, out, err };
     if stop.stopped() {
-        return not(String::new(), "Stopped".to_string());
+        return not(String::new(), STOPPED.to_string());
     }
     let (tree, pipes) = match begin(launch, path) {
         Ok(begun) => begun,
@@ -135,7 +139,7 @@ fn run_with(launch: &Launch, path: &OsStr, within: Duration, stop: &Stop) -> Ran
     };
     let (ended, told) = sync_channel(2);
     let stopping = ended.clone();
-    let _telling = stop.tells(move || {
+    let _also = stop.also(move || {
         let _ = stopping.try_send(None);
     });
     let said: [Arc<Mutex<Vec<u8>>>; 2] = [Arc::default(), Arc::default()];
@@ -158,7 +162,7 @@ fn run_with(launch: &Launch, path: &OsStr, within: Duration, stop: &Stop) -> Ran
         Ok(Some(exit)) => Ran { exit, out: words(0), err: words(1) },
         Ok(None) => {
             tree.kill();
-            not(words(0), "Stopped".to_string())
+            not(words(0), STOPPED.to_string())
         }
         Err(_) => {
             tree.kill();
@@ -208,7 +212,7 @@ pub struct Lines {
     feed: Option<Sender<String>>,
     tree: Option<Tree>,
     stop: Stop,
-    _telling: Telling,
+    _also: Also,
     over: Option<Next>,
 }
 
@@ -218,16 +222,15 @@ pub struct Lines {
 pub fn lines(launch: &Launch, fed: bool, stop: &Stop) -> Lines {
     let (send, come) = sync_channel(WAITING);
     let waking = send.clone();
-    let telling = stop.tells(move || {
+    let also = stop.also(move || {
         // One whose lines are full has something to read, and finds the stop behind it.
         let _ = waking.try_send(Next::Stopped);
     });
-    let mut made = Lines { come, feed: None, tree: None, stop: stop.clone(), _telling: telling, over: None };
-    if stop.stopped() {
-        return made;
-    }
+    let mut made = Lines { come, feed: None, tree: None, stop: stop.clone(), _also: also, over: None };
+    // Stopped already, or while the login shell was asked.
+    let Some(path) = find::login_path(stop).filter(|_| !stop.stopped()) else { return made };
     let never = |errors: String| Some(Next::Exit { code: -1, errors });
-    match begin(launch, find::login_path()) {
+    match begin(launch, path) {
         Err(why) => made.over = never(why),
         Ok((tree, pipes)) => {
             let (more, given) = channel();
@@ -270,11 +273,19 @@ fn listen(
     })?;
     let (came, whole) = (send.clone(), Arc::new(Mutex::new(None)));
     let broke = Arc::clone(&whole);
+    // A line is waiting for whoever reads slowly.
+    let full = Arc::new(AtomicBool::new(false));
+    let fills = Arc::clone(&full);
     let ending = tree.clone();
     named("a command-line app's output", move || {
         let _reading = reading;
         // Every line, in order, none dropped: an app prints a line for each word or two.
-        if !each(&mut *out, LONGEST, true, &mut |line| came.send(Next::Line(line)).is_ok()) {
+        if !each(&mut *out, LONGEST, true, &mut |line| {
+            fills.store(true, Ordering::SeqCst);
+            let taken = came.send(Next::Line(line)).is_ok();
+            fills.store(false, Ordering::SeqCst);
+            taken
+        }) {
             *broke.lock().unwrap_or_else(PoisonError::into_inner) =
                 Some("It printed a line longer than the app reads.".to_string());
             ending.kill();
@@ -283,8 +294,9 @@ fn listen(
     let tree = tree.clone();
     named("a command-line app's end", move || {
         let code = tree.wait(&read);
-        // Whoever reads slowly is waited for: its end comes after its last line.
-        let _ = read.recv();
+        // Whoever reads slowly is waited for: its end comes after its last line. What left its group on purpose and holds
+        // its output open is not, once it says nothing.
+        while read.recv_timeout(tree::LEFT) == Err(RecvTimeoutError::Timeout) && full.load(Ordering::SeqCst) {}
         let broke = whole.lock().unwrap_or_else(PoisonError::into_inner).take();
         let errors = broke.unwrap_or_else(|| {
             let tail = tail.lock().unwrap_or_else(PoisonError::into_inner);

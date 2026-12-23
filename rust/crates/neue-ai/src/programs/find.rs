@@ -3,7 +3,8 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use neue_core::kotlin;
@@ -22,21 +23,64 @@ const SHELL: Duration = Duration::from_secs(5);
 /// What stands before it, among whatever else a person's own files print.
 const MARK: &str = "__PATH__";
 
+/// The login shell's PATH: asked for once a launch, by whoever needs it first.
+#[derive(Default)]
+struct Login {
+    asked: bool,
+    path: Option<&'static OsStr>,
+    waiting: Vec<SyncSender<()>>,
+}
+
 /// `loginPath`: an app opened from the Finder or a desktop's menu is handed a bare PATH, without the folders Homebrew, npm
 /// and nvm install into, so it is read once from the login shell, as editors do. A shell that never answers is ended, where
-/// Kotlin waits for it for ever.
+/// Kotlin waits for it for ever; and whoever is stopped meanwhile is answered none, while the shell goes on for the next.
 #[must_use]
-pub fn login_path() -> &'static OsStr {
-    static PATH: OnceLock<OsString> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let own = env::var_os("PATH").unwrap_or_default();
-        if cfg!(windows) || !super::CAN_RUN {
-            return own;
+pub fn login_path(stop: &Stop) -> Option<&'static OsStr> {
+    static LOGIN: LazyLock<Mutex<Login>> = LazyLock::new(Mutex::default);
+    let held = || LOGIN.lock().unwrap_or_else(PoisonError::into_inner);
+    let (told, tell) = sync_channel(2);
+    let first = {
+        let mut login = held();
+        if login.path.is_some() {
+            return login.path;
         }
-        let shell = env::var("SHELL").ok().filter(|s| runs(Path::new(s)));
-        let said = asked(shell.as_deref().unwrap_or("/bin/bash"), &own);
-        joined(said.as_deref().map(OsStr::new).into_iter().chain([own.as_os_str()]))
-    })
+        login.waiting.push(told.clone());
+        !std::mem::replace(&mut login.asked, true)
+    };
+    let _also = stop.also(move || {
+        let _ = told.try_send(());
+    });
+    if first {
+        let ask = move || {
+            let found = asked_here();
+            let mut login = held();
+            login.path = Some(Box::leak(found.into_boxed_os_str()));
+            for waits in login.waiting.drain(..) {
+                let _ = waits.try_send(());
+            }
+        };
+        if super::named("the login shell's PATH", ask).is_err() {
+            held().path = Some(Box::leak(env::var_os("PATH").unwrap_or_default().into_boxed_os_str()));
+        }
+    }
+    loop {
+        if let Some(path) = held().path {
+            return Some(path);
+        }
+        if stop.stopped() || tell.recv().is_err() {
+            return None;
+        }
+    }
+}
+
+fn asked_here() -> OsString {
+    let own = env::var_os("PATH").unwrap_or_default();
+    if cfg!(windows) || !super::CAN_RUN {
+        return own;
+    }
+    let shell = env::var("SHELL").ok().filter(|s| runs(Path::new(s)));
+    let said = asked(shell.as_deref().unwrap_or("/bin/bash"), &own);
+    joined(said.as_deref().map(OsStr::new).into_iter().chain([own.as_os_str()]))
 }
 
 /// What `shell` says its PATH is, with `own` to begin from.
@@ -47,10 +91,10 @@ fn asked(shell: &str, own: &OsStr) -> Option<String> {
     said(&ran.out).or_else(|| said(&ran.err))
 }
 
-/// The PATH in what a login shell printed.
+/// The PATH in what a login shell printed. One shell (fish) keeps it as a list, and says the mark again before each folder.
 fn said(out: &str) -> Option<String> {
     let line = kotlin::lines(out).into_iter().find_map(|line| line.strip_prefix(MARK))?;
-    Some(kotlin::trim(line).to_string())
+    Some(kotlin::trim(line).replace(&format!(" {MARK}"), ":"))
 }
 
 /// Several PATHs as one, each folder once and none empty.
@@ -95,12 +139,12 @@ pub struct Places {
 }
 
 impl Places {
-    /// This computer's own.
+    /// This computer's own; without a PATH when it was stopped.
     #[must_use]
-    pub fn here() -> Self {
+    pub fn here(stop: &Stop) -> Self {
         let folder = |name| env::var_os(name).map(PathBuf::from).filter(|_| cfg!(windows));
         Self {
-            path: login_path().to_os_string(),
+            path: login_path(stop).unwrap_or_default().to_os_string(),
             home: env::home_dir().unwrap_or_default(),
             app_data: folder("APPDATA"),
             local_app_data: folder("LOCALAPPDATA"),
@@ -157,6 +201,11 @@ mod tests {
     fn a_shells_path_is_found_among_whatever_else_it_prints() {
         assert_eq!(said("Welcome\r\nx __PATH__/no\n__PATH__/a:/b \n__PATH__/c\n").as_deref(), Some("/a:/b"));
         assert_eq!(said("no path here"), None);
+        assert_eq!(
+            said("__PATH__/a b __PATH__/c __PATH__/d\n").as_deref(),
+            Some("/a b:/c:/d"),
+            "a shell that keeps a list"
+        );
     }
 
     #[cfg(unix)]

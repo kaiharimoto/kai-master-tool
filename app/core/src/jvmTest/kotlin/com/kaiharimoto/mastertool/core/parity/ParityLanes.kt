@@ -170,6 +170,7 @@ internal object ParityLanes {
         { ParityAiServers.lanes() },
         { ParityEval.lanes() },
         { ParityAiReach.lanes() },
+        { ParityAnthropic.lanes() },
         { ParityTables.light(ParityDuelNet.lanes()) },
         { ParityTables.light(ParityLounge.lanes()) },
         { ParitySettings.lanes() },

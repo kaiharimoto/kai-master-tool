@@ -9,11 +9,15 @@
 //! app's handle to it closes, which a crash does too.
 
 use std::io::{Read, Write};
+use std::time::Duration;
 
 #[cfg(not(target_os = "android"))]
 pub(super) use desk::{Tree, begin};
 #[cfg(target_os = "android")]
 pub(super) use none::{Tree, begin};
+
+/// How long what a program left running behind it may go on writing once it has ended itself.
+pub(super) const LEFT: Duration = Duration::from_secs(2);
 
 /// What a program is spoken with.
 pub(super) struct Pipes {
@@ -60,11 +64,8 @@ mod desk {
 
     use process_wrap::std::{ChildWrapper, CommandWrap};
 
-    use super::Pipes;
+    use super::{LEFT, Pipes};
     use crate::programs::Launch;
-
-    /// How long what a program left running behind it may go on writing once it has ended itself.
-    const LEFT: Duration = Duration::from_secs(2);
 
     /// How long a program asked to end has to do it.
     #[cfg(unix)]

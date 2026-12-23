@@ -23,6 +23,27 @@ const PINS: &[(&str, &[&str])] = &[
             "val f = File(dir, \"$stem-${UUID.randomUUID()}.$extension\")",
         ],
     ),
+    // What `AnthropicBackend.kt` sends and reads is held by the lanes `anthropic-request` and `anthropic-stream`, which
+    // compile it; these are how it asks.
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AnthropicBackend.kt",
+        &[
+            ".timeout(Duration.ofMinutes(15))",
+            ".maxRetries(0)",
+            "if (!baseUrl.isNullOrBlank()) baseUrl(baseUrl)",
+            "client.models().list().autoPager().map { it.id() }.toList()",
+        ],
+    ),
+    ("app/gradle/libs.versions.toml", &["anthropic = \"2.66.0\""]),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/AnthropicAdvisorTest.kt",
+        &[
+            "fun theRequestOffersTheAdvisorAndReplaysItsBlocksAsTheyCame() {",
+            "fun thePlainWireNeverReplaysTheAdvisorsBlocks() {",
+            "fun anAdvisorIterationIsPricedAtTheAdvisorsModel() {",
+            "fun aPausedAdvisorCallIsCarriedOnTheBetaWireWithTheToolStillOffered() {",
+        ],
+    ),
     (
         "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/PrivateFoldersTest.kt",
         &[
@@ -81,6 +102,7 @@ const PINS: &[(&str, &[&str])] = &[
             "\"${File(program).name} stopped (exit ${exit?.code ?: \"?\"}).\"",
             "auth = exit?.errTail?.let { ClaudeStream.looksLikeAuth(it) } == true,",
             "if (it is BackendEvent.TextDelta || it is BackendEvent.ToolSeen || it is BackendEvent.ReasoningDelta) spoke = true",
+            "val feed = if (inbox != null && wire == Wire.CLAUDE_CLI) Channel<String>(Channel.UNLIMITED) else null",
             "if (feed != null && claude.finished != null && !feed.isClosedForSend) {",
             "send(BackendEvent.Delivered(QueuedWords.turn(taken, System.currentTimeMillis())))",
             "const val QUEUE_LOOK_MS = 300L",

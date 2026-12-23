@@ -212,9 +212,11 @@ impl CliBackend {
             CliApp::Codex => Stream::Codex(Box::default()),
         };
         let mut spoke = false;
-        // Its queue is looked at until its result: a message written in that very moment is a turn of its own, whose result
+        // Its queue is looked at from its first line, by which it has begun, its conversation found and somebody signed in:
+        // what is written to one that never began is told as delivered and heard by nobody, which Kotlin's is. And until its
+        // result: a message written in that very moment is a turn of its own, whose result
         // is read too. What is taken and cannot be written is not said to be delivered, and the panel gives it back.
-        let mut look = fed.then(Instant::now);
+        let mut look = None;
         loop {
             if look.is_some_and(|at| at <= Instant::now()) {
                 look = Some(Instant::now() + QUEUE_LOOK);
@@ -244,9 +246,11 @@ impl CliBackend {
                 }
                 Next::Exit { code, errors } => return Some(Run { finished: stream.finished(), code, errors, spoke }),
             }
-            if look.is_some() && stream.finished().is_some() {
+            if fed && stream.finished().is_some() {
                 look = None;
                 lines.close();
+            } else if fed && look.is_none() {
+                look = Some(Instant::now());
             }
         }
     }

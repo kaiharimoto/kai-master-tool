@@ -127,29 +127,26 @@ pub struct Stop(Arc<Mutex<Stopping>>);
 struct Stopping {
     stopped: bool,
     under_way: Vec<UnderWay>,
-    told: Vec<Told>,
+    also: Vec<(Arc<()>, End)>,
 }
 
-/// Something else that a stop ends: which it is, and how it is told.
-struct Told(Arc<()>, Box<dyn FnOnce() + Send>);
+/// How something that is no request is ended.
+struct End(Box<dyn FnOnce() + Send>);
 
-impl std::fmt::Debug for Told {
+impl std::fmt::Debug for End {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Told")
+        f.write_str("End")
     }
 }
 
-/// While it is held, what [`Stop::tells`] was given hears of a stop.
+/// Something a [`Stop`] ends too, until this is let go of.
 #[derive(Debug)]
-pub struct Telling {
-    its: Arc<()>,
-    stop: Stop,
-}
+pub struct Also(Arc<()>, Stop);
 
-impl Drop for Telling {
+impl Drop for Also {
     fn drop(&mut self) {
-        let mut held = self.stop.0.lock().unwrap_or_else(PoisonError::into_inner);
-        held.told.retain(|t| !Arc::ptr_eq(&t.0, &self.its));
+        let mut held = self.1.0.lock().unwrap_or_else(PoisonError::into_inner);
+        held.also.retain(|(its, _)| !Arc::ptr_eq(its, &self.0));
     }
 }
 
@@ -170,41 +167,51 @@ impl Stop {
 
     /// Ends the request under way, and every one that would begin.
     pub fn stop(&self) {
-        let (under_way, told) = {
+        let (under_way, also) = {
             let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
             held.stopped = true;
-            (std::mem::take(&mut held.under_way), std::mem::take(&mut held.told))
+            (std::mem::take(&mut held.under_way), std::mem::take(&mut held.also))
         };
-        for Told(_, tell) in told {
-            tell();
-        }
         for UnderWay { agent, waiting, .. } in under_way {
             agent.shutdown();
             // Whoever waits is told now, though the name is still being looked up. One not told for its lines are full has
             // something to read, and finds the stop behind it.
             let _ = waiting.try_send(Got::Stopped);
         }
+        for (_, End(end)) in also {
+            end();
+        }
+    }
+
+    /// `end` is called when it is stopped, and at once when it was already: how a program, a tool or a wait is ended with
+    /// the requests. It is called on the thread that stops, so it only says that it is over and waits for nothing.
+    #[must_use]
+    pub fn also(&self, end: impl FnOnce() + Send + 'static) -> Also {
+        let also = Also(Arc::new(()), self.clone());
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.stopped {
+            drop(held);
+            end();
+        } else {
+            held.also.push((also.0.clone(), End(Box::new(end))));
+        }
+        also
+    }
+
+    /// Waits for `time`, or until it is stopped: whether it was.
+    #[must_use]
+    pub fn wait(&self, time: Duration) -> bool {
+        let (told, stopped) = sync_channel(1);
+        let _also = self.also(move || {
+            let _ = told.try_send(());
+        });
+        stopped.recv_timeout(time).is_ok()
     }
 
     /// Whether it was stopped.
     #[must_use]
     pub fn stopped(&self) -> bool {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).stopped
-    }
-
-    /// `tell` is called once, by whoever stops it, or now when it is stopped already: for what is no request and has to
-    /// end with one, a command-line app. It must not wait for anything.
-    #[must_use]
-    pub fn tells(&self, tell: impl FnOnce() + Send + 'static) -> Telling {
-        let telling = Telling { its: Arc::new(()), stop: self.clone() };
-        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if held.stopped {
-            drop(held);
-            tell();
-        } else {
-            held.told.push(Told(telling.its.clone(), Box::new(tell)));
-        }
-        telling
     }
 
     fn begin(&self, its: &Arc<()>, agent: &Agent, waiting: &SyncSender<Got>) -> bool {
@@ -375,7 +382,11 @@ fn asked(ask: &Ask, its: &Its, send: &SyncSender<Got>) -> Got {
 
 /// Every line of `from`, however it ends (`\n`, `\r\n` or `\r`), and what is left after the last end; whether whoever reads
 /// them stayed to the end.
-fn lines(
+///
+/// # Errors
+///
+/// It broke off, or was longer than `longest` in a line or `most` in all.
+pub fn lines(
     from: &mut dyn Read,
     (longest, most): (usize, usize),
     line: &mut dyn FnMut(String) -> bool,
@@ -682,6 +693,27 @@ mod tests {
             come.recv_timeout(Duration::from_secs(1))
                 .is_err_and(|e| e == std::sync::mpsc::RecvTimeoutError::Disconnected)
         );
+    }
+
+    #[test]
+    fn a_stop_ends_what_is_no_request_too() {
+        let stop = Stop::new();
+        let (told, heard) = sync_channel(4);
+        let end = |n: u8| {
+            let told = told.clone();
+            move || told.send(n).expect("heard")
+        };
+        let _kept = stop.also(end(1));
+        drop(stop.also(end(2)));
+        let waits = stop.clone();
+        let waiting = thread::spawn(move || waits.wait(Duration::from_mins(1)));
+        assert!(!stop.wait(Duration::from_millis(30)));
+        stop.stop();
+        stop.stop();
+        assert!(waiting.join().expect("waited"));
+        assert!(stop.wait(Duration::from_mins(1)), "one stopped waits for nothing");
+        let _late = stop.also(end(3));
+        assert_eq!(heard.try_iter().collect::<Vec<_>>(), [1, 3]);
     }
 
     #[test]
