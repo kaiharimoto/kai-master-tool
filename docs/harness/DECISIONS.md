@@ -601,3 +601,9 @@ decisions are at the top of each section, each with its date (UTC).
   checked, and no other mirror. `tools/rewrite/maven.sh` does it on a session's machine. The build files, CI and releases do
   not change. The sums are those of the files this machine had from Maven Central: 1,092 of them, and a build of the core
   from an empty cache then asks the network for nothing.
+- **One more patch of the Kotlin app before the switch** (2026-12-23, the lead, on kai's word that what ships and when is the
+  lead's to decide). People use that app today, and the fleet found faults in it that should not wait for the rewrite: some
+  lose work or close the app. Each is mended in Kotlin, its fixture and Rust in one commit, so the two stay alike, and
+  read by a reviewer. It carries nothing else, and no other Kotlin release is planned before the switch.
+- **Every session draws its own reference pictures** (2026-12-23). `tools/rewrite/studio-setup.sh` takes the three parts of the
+  Android SDK that Kotlin's studio needs, each held to its sum, and `tools/rust/page_shots.py` draws a page's list.
