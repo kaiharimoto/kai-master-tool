@@ -214,7 +214,7 @@ These need odd input, or are only words.
 | B187 | Joining a duel again with its code after the game is over puts the friend back at the ended game without saying so; a second game needs the table opened anew and a new code. | `neue/duel/DuelOnline.kt`, `DuelNetTable.kt`; Rust the same | Open in Kotlin; a note says so in Rust on `usability/practice` |
 | B188 | On the duel's table a hand card slides down under the pointer while its own menu is open, so the menu stands over nothing. | `neue/duel/DuelTable.kt`, `DuelChrome.kt` (`VerbStrip`) | Open in Kotlin; mended in Rust, on purpose apart |
 | B189 | Test hand does not say which deck it deals, and the hand is cut off by the window's foot at 1440 by 900 and by the tabs on a phone. | Rust; Kotlin to be looked at | Open; on `usability/practice`'s list |
-| B190 | The app's own player at the table knows a table by how far its log has come and nothing else, so a move it worked out for one duel can be tried on another that stands at the same step. | `neue/duel/SearchSeat.kt:94`, `:112` | Open in Kotlin; found porting it to Rust |
+| B190 | The app's own player at the table knows a table it has already looked at by its duel and how far the log has come. Take a move back and make another in its place, and the log is as long as before: the player takes it for the table it had nothing to do at, and is not asked about the new move. | `neue/duel/SearchSeat.kt:94`, `:112` | Open in Kotlin, by reading; found porting it to Rust |
 | B179 | The release notes and the README told Mac users to right-click the app and choose Open, which macOS 15 no longer allows. | `release-neue.yml`, `README.md` | Mended |
 
 ## In tests, CI and tools
