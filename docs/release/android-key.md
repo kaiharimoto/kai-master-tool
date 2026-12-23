@@ -86,6 +86,9 @@ until you press it, at night too: that is the price of it, and you may choose ot
 off. It is what keeps the key yours: anyone, or any session, that can change the repository could otherwise
 write a step that reads it.
 
+Approve says that you want this release out. It does not vouch for what is in the app: the APK is built by the repository's
+code and the libraries it fetches, and whatever they made is what gets signed. So approve only a release you were told of.
+
 ## 6. Put the key there
 
 This copies the file, written as text, to the clipboard:
