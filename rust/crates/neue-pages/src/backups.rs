@@ -28,6 +28,7 @@ use neue_store::prefs;
 use crate::library::{self, civil};
 use crate::menus::Ask;
 use crate::own_art;
+use crate::pages::duel::duels::Duels;
 use crate::prep;
 use crate::shell::{After, App, Dialog, Held, Waker};
 use crate::webs::{self, Webs};
@@ -40,6 +41,7 @@ const KEPT: usize = 10;
 /// Its kind to the system (`deliverFile`).
 const BACKING_UP: &str = "Backing up";
 const RESTORING: &str = "Restoring";
+const LEAVE_FIRST: &str = "Leave the table first: a backup is not put back while a duel is open to another device";
 const NOT_MADE: &str = "The backup could not be made";
 
 /// The dialog's own names.
@@ -385,13 +387,29 @@ pub fn ask(app: &mut App) {
     app.open_dialog(Restoring);
 }
 
+/// Whether a duel is open to another device, which a backup would take off the table while the other plays on (B318). The
+/// person is told to leave it first.
+fn at_a_table(app: &mut App) -> bool {
+    let open = app.held::<Duels>().is_some_and(|duels| duels.net.role.is_some());
+    if open {
+        app.note(LEAVE_FIRST);
+    }
+    open
+}
+
 /// The backup in `bytes`, a file the person chose, put back.
 pub fn restore(app: &mut App, bytes: Vec<u8>) {
+    if at_a_table(app) {
+        return;
+    }
     begin(app, Some(RESTORING), move |work| work.restore(&bytes));
 }
 
 /// The one in the folder called `file` put back.
 fn restore_kept(app: &mut App, file: String) {
+    if at_a_table(app) {
+        return;
+    }
     begin(app, Some(RESTORING), move |work| match work.root.read(&format!("{DIR}/{file}")) {
         Ok(bytes) => work.restore(&bytes),
         Err(why) => {
