@@ -29,6 +29,12 @@ pub const FILES: [(&str, &[u8]); 2] = [
     ),
 ];
 
+/// Inter, regular then medium: what a guide's pages measure and embed for a letter the family lacks. Chrome never draws it.
+pub const FOR_BOOKS: [&[u8]; 2] = [
+    include_bytes!("../../../../app/table/src/commonMain/composeResources/font/inter_regular.ttf"),
+    include_bytes!("../../../../app/table/src/commonMain/composeResources/font/inter_medium.ttf"),
+];
+
 /// The kit's fonts: a typeface for each file, and the collection `SkParagraph` finds them in. A clone shares them.
 #[derive(Clone)]
 pub struct Fonts {

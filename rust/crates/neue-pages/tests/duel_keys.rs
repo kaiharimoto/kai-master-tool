@@ -323,12 +323,12 @@ fn does_it(action: DeskAction) -> bool {
             press(&mut t, action);
             t.state().opening.as_ref().is_some_and(|o| o.dice.first().is_some_and(|d| d.len() == 2))
         }
+        DeskAction::DuelSolve => {
+            press(&mut t, action);
+            t.window.says("Solve this turn")
+        }
         // What is not here yet says so.
-        DeskAction::DuelCommand
-        | DeskAction::DuelShortcut
-        | DeskAction::DuelVoice
-        | DeskAction::DuelStow
-        | DeskAction::DuelSolve => {
+        DeskAction::DuelCommand | DeskAction::DuelShortcut | DeskAction::DuelVoice | DeskAction::DuelStow => {
             press(&mut t, action);
             t.note().contains(NOT_YET)
         }

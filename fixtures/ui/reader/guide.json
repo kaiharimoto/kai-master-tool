@@ -1,0 +1,529 @@
+{
+  "title": "Lantern Parade",
+  "subtitle": "A made-up deck for the reader's pictures",
+  "bigIdea": "One [[Made-up Lantern]] is a whole turn. Protect it and the rest follows.",
+  "roles": [
+    {
+      "name": "Openers",
+      "cards": [
+        {
+          "card": "Made-up Lantern",
+          "note": "Starts everything alone.",
+          "copies": 3
+        },
+        {
+          "card": "Made-up Heron",
+          "note": "Finds the Lantern.",
+          "copies": 3
+        },
+        {
+          "card": "Made-up Kettle",
+          "note": "Goes on from a stopped Lantern.",
+          "copies": 2
+        }
+      ]
+    },
+    {
+      "name": "Answers",
+      "cards": [
+        {
+          "card": "Made-up Abacus",
+          "note": "Stops the first play.",
+          "copies": 2
+        },
+        {
+          "card": "Made-up Bobbin",
+          "note": "Waits for the last.",
+          "copies": 1
+        }
+      ]
+    }
+  ],
+  "keyTagline": {
+    "template": "custom",
+    "value": "",
+    "text": "Light one lantern a turn."
+  },
+  "cardAliases": {
+    "the Lantern": "Made-up Lantern"
+  },
+  "archetypes": {
+    "Parade": "The family of lamps this deck is made of."
+  },
+  "chapters": [
+    {
+      "id": "start",
+      "title": "Start here",
+      "part": "The deck",
+      "summary": "What the deck does and what to remember of it.",
+      "sections": [
+        {
+          "id": "start/idea",
+          "title": "The idea",
+          "blocks": [
+            {
+              "type": "abstract",
+              "id": "start/abstract",
+              "text": "A small deck that opens on one card and wins the turn after. This guide teaches its lines and where they break."
+            },
+            {
+              "type": "text",
+              "id": "start/why",
+              "label": "Why",
+              "text": "[[Made-up Lantern]] is the **starter**. It finds [[Made-up Heron]], and the Heron finds the rest of the Parade.",
+              "representativeCard": "Made-up Lantern",
+              "links": [
+                {
+                  "label": "More about lamps",
+                  "url": "https://example.com/lamps"
+                }
+              ]
+            },
+            {
+              "type": "callout",
+              "id": "start/tip",
+              "kind": "tip",
+              "card": "Made-up Heron",
+              "text": "Hold the Heron when the Lantern is in hand already."
+            },
+            {
+              "type": "text",
+              "id": "start/after",
+              "text": "Everything after that is order: which card goes first, and which waits. See [[#start/shape]]."
+            },
+            {
+              "type": "lesson",
+              "id": "start/lesson",
+              "maxim": "Light one lantern a turn",
+              "card": "Made-up Lantern",
+              "number": "1",
+              "label": "Remember"
+            },
+            {
+              "type": "objectives",
+              "id": "start/able",
+              "title": "After this chapter",
+              "items": [
+                "Name the three openers",
+                "Say what stops the first of them"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "start/deck",
+          "title": "The deck list",
+          "blocks": [
+            {
+              "type": "cells",
+              "id": "start/cells",
+              "overview": true,
+              "captions": {
+                "Openers": "Any of these begins the turn.",
+                "Answers": "One of these is enough."
+              }
+            },
+            {
+              "type": "cards",
+              "id": "start/notes",
+              "cards": [
+                {
+                  "card": "Made-up Lantern",
+                  "note": "Summon it first, before anything else is shown."
+                },
+                {
+                  "card": "Made-up Abacus",
+                  "note": "Keep it for the play the other side cannot do without."
+                }
+              ]
+            },
+            {
+              "type": "engine",
+              "id": "start/shape",
+              "edges": [
+                {
+                  "from": "Made-up Lantern",
+                  "to": "Made-up Heron",
+                  "verb": "finds"
+                },
+                {
+                  "from": "Made-up Heron",
+                  "to": "Made-up Kettle",
+                  "verb": "adds"
+                },
+                {
+                  "from": "Made-up Lantern",
+                  "to": "Made-up Pergola",
+                  "verb": "sets"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lines",
+      "title": "The lines",
+      "part": "The deck",
+      "summary": "Every play in order, with the board after each.",
+      "sections": [
+        {
+          "id": "lines/one",
+          "title": "One card",
+          "blocks": [
+            {
+              "type": "line",
+              "id": "lines/first",
+              "line": {
+                "name": "Lantern alone",
+                "note": "With nothing else in hand.",
+                "steps": [
+                  {
+                    "card": "Made-up Lantern",
+                    "action": "Normal Summon it",
+                    "phase": "Main Phase 1",
+                    "stoppedBy": [
+                      "Made-up Abacus"
+                    ],
+                    "ifStopped": "Set the Pergola and pass."
+                  },
+                  {
+                    "card": "Made-up Heron",
+                    "action": "Special Summon it from the Deck"
+                  },
+                  {
+                    "card": "Made-up Quarry",
+                    "action": "Link Summon it with both"
+                  }
+                ],
+                "endBoard": [
+                  "Made-up Quarry"
+                ],
+                "endSet": [
+                  "Made-up Bobbin"
+                ]
+              }
+            },
+            {
+              "type": "lanes",
+              "id": "lines/lanes",
+              "line": {
+                "name": "Where it breaks",
+                "steps": [
+                  {
+                    "card": "Made-up Lantern",
+                    "action": "Summon",
+                    "stoppedBy": [
+                      "Made-up Abacus"
+                    ],
+                    "ifStopped": "Go on with the Kettle"
+                  },
+                  {
+                    "card": "Made-up Heron",
+                    "action": "Search"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "board",
+              "id": "lines/board",
+              "up": [
+                "Made-up Quarry",
+                "Made-up Heron"
+              ],
+              "down": [
+                "Made-up Bobbin"
+              ],
+              "caption": "What the turn leaves."
+            },
+            {
+              "type": "stepper",
+              "id": "lines/stepper",
+              "title": "The same, a frame at a time",
+              "position": {
+                "you": {
+                  "hand": 5
+                },
+                "them": {
+                  "hand": 5
+                }
+              },
+              "frames": [
+                {
+                  "words": "Before anything.",
+                  "you": {
+                    "hand": 5
+                  }
+                },
+                {
+                  "words": "The Lantern is up.",
+                  "you": {
+                    "hand": 4,
+                    "monsters": [
+                      "Made-up Lantern"
+                    ]
+                  },
+                  "lit": [
+                    "Made-up Lantern"
+                  ]
+                },
+                {
+                  "words": "The Heron joins it.",
+                  "you": {
+                    "hand": 4,
+                    "monsters": [
+                      "Made-up Lantern",
+                      "Made-up Heron"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "lines/numbers",
+          "title": "How often",
+          "blocks": [
+            {
+              "type": "odds",
+              "id": "lines/odds",
+              "title": "Opening an opener",
+              "rows": [
+                {
+                  "label": "Any opener",
+                  "role": "Openers"
+                },
+                {
+                  "label": "The Lantern itself",
+                  "cards": [
+                    "Made-up Lantern"
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "chart",
+              "id": "lines/chart",
+              "kind": "copies",
+              "title": "Copies against the chance to open one",
+              "role": "Openers"
+            },
+            {
+              "type": "worked",
+              "id": "lines/worked",
+              "compute": "at-least-one",
+              "title": "By hand",
+              "role": "Openers"
+            },
+            {
+              "type": "formula",
+              "id": "lines/formula",
+              "math": "P = 1 - C(32,5)/C(40,5)",
+              "words": "The chance of at least one opener in five cards.",
+              "ref": "opens"
+            },
+            {
+              "type": "caption",
+              "id": "lines/caption",
+              "text": "Eight openers in forty cards.",
+              "ref": "lines/chart"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "against",
+      "title": "Against other decks",
+      "part": "The table",
+      "sections": [
+        {
+          "id": "against/marsh",
+          "title": "Marsh Choir",
+          "blocks": [
+            {
+              "type": "ledger",
+              "id": "against/ledger",
+              "side": {
+                "matchup": "Marsh Choir",
+                "sideIn": [
+                  "Made-up Chisel",
+                  "Made-up Dowel"
+                ],
+                "sideOut": [
+                  "Made-up Kettle",
+                  "Made-up Bobbin"
+                ],
+                "why": "They answer on your turn.",
+                "theirChoke": "Their second summon.",
+                "plan": "Go second when you may."
+              }
+            },
+            {
+              "type": "matrix",
+              "id": "against/matrix",
+              "title": "What to keep",
+              "rows": {
+                "label": "Your hand",
+                "heads": [
+                  "Lantern",
+                  "No opener"
+                ]
+              },
+              "cols": {
+                "label": "Their field",
+                "heads": [
+                  "Empty",
+                  "One card"
+                ]
+              },
+              "cells": [
+                [
+                  "Play it",
+                  "Play it late"
+                ],
+                [
+                  "Pass",
+                  "Set and pass"
+                ]
+              ]
+            },
+            {
+              "type": "table",
+              "id": "against/table",
+              "header": [
+                "Card",
+                "What it stops"
+              ],
+              "rows": [
+                [
+                  "Made-up Chisel",
+                  "The search"
+                ],
+                [
+                  "Made-up Dowel",
+                  "The summon"
+                ]
+              ]
+            },
+            {
+              "type": "claim",
+              "id": "against/claim",
+              "kind": "weakness",
+              "claim": "The deck folds to two answers",
+              "mechanism": "There is one search a turn.",
+              "evidence": "Eleven of twenty made-up games.",
+              "consequence": "Side in the second Dowel."
+            },
+            {
+              "type": "choice",
+              "id": "against/choice",
+              "card": "Made-up Abacus",
+              "copies": 2,
+              "why": "One is drawn too late, three crowd the hand.",
+              "instead": [
+                "Made-up Chisel"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "against/drill",
+          "title": "Hands to solve",
+          "blocks": [
+            {
+              "type": "hands",
+              "id": "against/hands",
+              "hands": [
+                {
+                  "cards": [
+                    "Made-up Lantern",
+                    "Made-up Abacus",
+                    "Made-up Bobbin",
+                    "Made-up Pergola",
+                    "Made-up Kettle"
+                  ],
+                  "verdict": "Keep",
+                  "answer": "Lantern first, then set both."
+                },
+                {
+                  "cards": [
+                    "Made-up Abacus",
+                    "Made-up Abacus",
+                    "Made-up Bobbin",
+                    "Made-up Pergola",
+                    "Made-up Quill"
+                  ],
+                  "verdict": "Pass",
+                  "answer": "Set two and wait."
+                }
+              ]
+            },
+            {
+              "type": "checklist",
+              "id": "against/check",
+              "title": "Before the round",
+              "items": [
+                "Count the Side Deck",
+                "Shuffle well",
+                "Say hello"
+              ]
+            },
+            {
+              "type": "callout",
+              "id": "against/ruling",
+              "kind": "ruling",
+              "text": "A made-up ruling, for the picture."
+            },
+            {
+              "type": "term",
+              "id": "against/term",
+              "term": "Opener",
+              "definition": "A card that begins the turn by itself.",
+              "also": [
+                "starter"
+              ]
+            },
+            {
+              "type": "text",
+              "id": "against/noted",
+              "text": "The count above is from a table of games.[[^source]]"
+            },
+            {
+              "type": "note",
+              "id": "against/note",
+              "ref": "source",
+              "text": "Twenty made-up games.",
+              "source": "Nobody"
+            },
+            {
+              "type": "lookup",
+              "id": "against/lookup",
+              "of": "cannons",
+              "title": "Totals"
+            },
+            {
+              "type": "neverheard",
+              "id": "against/unknown",
+              "words": "A kind this version does not know."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "later",
+      "title": "Not written yet",
+      "summary": "What comes next.",
+      "sections": []
+    }
+  ],
+  "sources": [
+    "A made-up game log",
+    "A made-up friend"
+  ],
+  "updatedAt": 1790000000000
+}

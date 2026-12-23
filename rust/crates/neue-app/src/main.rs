@@ -30,6 +30,7 @@ use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
+use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, offline, start, updates};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -453,6 +454,9 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
     neue_pages::field::fetched_by(app, Arc::new(neue_net::text));
+    // A duel with somebody on the same network, once the person opens or joins a table.
+    let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
+    neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
