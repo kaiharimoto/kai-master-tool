@@ -44,8 +44,10 @@ fn a_sound_is_played_from_where_it_is_asked_and_to_its_end() {
     let expected: Vec<i32> = (401..=600).chain(std::iter::repeat_n(0, 100)).collect();
     assert_eq!((rest, more), (expected, false));
     assert!(!playing.over(), "what the device holds is still to be heard");
+    assert!(playing.heard() < Duration::from_micros(400 * 125), "{:?}", playing.heard());
     device.shuts();
     assert!(playing.over());
+    assert_eq!(playing.heard(), Duration::from_micros(500 * 125), "to its end, once the device has played it");
     assert!(play(&device, counting(5), 8_000, 5).is_none() && play(&device, counting(5), 8_000, 99).is_none());
 }
 
@@ -172,6 +174,18 @@ mod aloud {
         let begun = Instant::now();
         aloud.speak("x", 1.0, &|| begun.elapsed() < Duration::from_millis(60));
         assert!(begun.elapsed() < Duration::from_millis(60) + AT_ONCE, "nobody wants it any more");
+    }
+
+    #[test]
+    fn a_reading_that_comes_late_does_not_end_the_one_in_its_place() {
+        let aloud = by("sleep", &["30"]);
+        let now = reading(&aloud);
+        thread::sleep(Duration::from_millis(100));
+        aloud.speak("late", 1.0, &|| false);
+        thread::sleep(Duration::from_millis(100));
+        assert!(!now.is_finished(), "it was cut off");
+        aloud.stop();
+        now.join().expect("read");
     }
 
     /// A program that leaves `file` behind once it has run for `seconds`.

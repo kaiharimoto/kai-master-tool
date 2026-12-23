@@ -10,11 +10,10 @@ use neue_core::ai::voice::speech_gate::{self, SpeechGate, State};
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::ai::voice::{command_clip, hints, pcm};
 use neue_core::duel::voice::duel_speech;
-use neue_profile::DataRoot;
 
 use crate::aloud::Aloud;
 use crate::mic::{Asked, Turn};
-use crate::models::{Fetch, Models};
+use crate::models::Models;
 use crate::source::{Microphones, Sound};
 use crate::waits::LOOK_UP;
 use crate::{Ask, Heard, NOTHING_SAID, Voice};
@@ -92,18 +91,17 @@ enum Listened {
 }
 
 impl DeskVoice {
-    /// A voice whose models are in `data`, fetched by `fetch`.
+    /// A voice that writes speech out with `models`.
     pub fn new(
-        data: DataRoot,
-        fetch: Fetch,
+        models: Models,
         microphones: Box<dyn Microphones>,
         transcriber: Arc<dyn Transcriber>,
         aloud: Aloud,
     ) -> Self {
-        DeskVoice { models: Models::new(data, fetch), microphones, transcriber, aloud }
+        DeskVoice { models, microphones, transcriber, aloud }
     }
 
-    /// The models, for a seminar's own reading (`modelFile`).
+    /// The models, for a seminar's own reading, which asks for one by [`Models::whole`] (`modelFile`).
     pub fn models(&self) -> &Models {
         &self.models
     }
@@ -144,7 +142,13 @@ impl DeskVoice {
                 }
                 Some(Sound::Samples(some)) => {
                     open = true;
-                    last_heard = Instant::now();
+                    // An empty piece is nothing heard.
+                    if !some.is_empty() {
+                        last_heard = Instant::now();
+                    } else if last_heard.elapsed() >= SILENT {
+                        stalled = true;
+                        break;
+                    }
                     kept.extend_from_slice(&some);
                 }
                 Some(Sound::Gone(_)) => {
@@ -197,8 +201,11 @@ impl DeskVoice {
         transcribing();
         let clip = Clip { samples, hints: &ask.hints, command: ask.command };
         let any = ask.model == VoiceModel::Base;
-        let file = self.models.file(ask.model);
-        let written = match file.and_then(|file| self.transcriber.write_out(&file, any, clip, asked)) {
+        let file = match self.models.whole(ask.model) {
+            Ok(file) => file,
+            Err(why) => return Heard::Failed(why),
+        };
+        let written = match self.transcriber.write_out(&file, any, clip, asked) {
             Ok(written) => written,
             Err(why) => return Heard::Failed(format!("The speech model failed: {why}")),
         };
@@ -261,8 +268,8 @@ impl Voice for DeskVoice {
         let silence = vec![0.0; pcm::RATE / 2];
         let clip = Clip { samples: &silence, hints: "", command: true };
         let any = model == VoiceModel::Base;
-        let file = self.models.file(model);
-        let _ = file.and_then(|file| self.transcriber.write_out(&file, any, clip, &Asked::default()));
+        let _ =
+            self.models.whole(model).and_then(|file| self.transcriber.write_out(&file, any, clip, &Asked::default()));
     }
 
     fn can_speak(&self) -> bool {

@@ -58,6 +58,7 @@ fn started(speaker: &dyn Speaker, rate: u32, fill: Fill) -> Playing {
         around: None,
         between: 0.0,
         given: 0,
+        ran_out: false,
     };
     speaker.open(feed);
     Playing(shared)
@@ -113,6 +114,8 @@ pub struct Feed {
     between: f64,
     /// Samples of the sound's own handed over.
     given: u64,
+    /// The last of it has been handed over.
+    ran_out: bool,
 }
 
 impl std::fmt::Debug for Feed {
@@ -175,7 +178,10 @@ impl Feed {
                 self.between -= 1.0;
             }
             self.around = Some(around);
-            let Some(last) = around[0].map(f64::from) else { return false };
+            let Some(last) = around[0].map(f64::from) else {
+                self.ran_out = true;
+                return false;
+            };
             let next = around[1].map_or(0.0, f64::from);
             let value = (last + (next - last) * self.between) / 32_768.0;
             frame.fill(value as f32);
@@ -183,15 +189,14 @@ impl Feed {
         }
         true
     }
-
-    /// All that was handed over is heard: the device has played what it held.
-    pub fn drained(&self) {
-        self.shared.heard.store(self.given, Ordering::SeqCst);
-    }
 }
 
 impl Drop for Feed {
     fn drop(&mut self) {
+        // The device lets go of it once it has played what it held.
+        if self.ran_out {
+            self.shared.heard.store(self.given, Ordering::SeqCst);
+        }
         self.shared.over.done();
     }
 }

@@ -24,6 +24,11 @@ The brief: `docs/harness/briefs/r712.md`. Reviewer B.
   its words. Whoever takes the microphone waits for everyone who has not shut it, not only for the one before.
 - A download that does not end well leaves no part behind; Kotlin leaves it, unless it came wrong. In both, more than the model's
   own size is not the model, and is stopped at once (B600).
+- whisper.cpp ends the app at a damaged model. One is read only once it has its length and, looked at once while the app runs, its
+  sum; one that has not is needed again. Kotlin looks at the length alone, and hands a cut one over.
+- `Mic::stop` never stops a seminar: that is its own hold's. A download has a part of its own while another still has the first.
+- Not mended: a speaker that opens and never asks for a sample is never over, so a page that follows `Playing::heard` keeps a
+  clock of its own beside it.
 - For the pages: `Voice::can_listen` asks the system for its devices, so never in a draw, and `stop_speaking` may take 50 ms on a
   Linux desk.
 - What only the app's thread may ask Java waits for it (`voice.rs`): the activity's pointer is that thread's.

@@ -14,7 +14,7 @@ use neue_profile::{DataRoot, Scratch};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::{Clip, DeskVoice, Transcriber};
 use neue_sound::mic::{Asked, Hold, Mic, Owner};
-use neue_sound::models::Unfetched;
+use neue_sound::models::{Looks, Models, Unfetched};
 use neue_sound::source::{Microphones, Sound, Source};
 use neue_sound::{Ask, Heard, NOTHING_SAID, Voice};
 
@@ -125,13 +125,22 @@ struct Table {
 }
 
 fn table(plays: Plays, writer: Writer) -> Table {
+    looked_at(plays, writer, |_, _| Ok(true))
+}
+
+fn looked_at(plays: Plays, writer: Writer, looks: Looks) -> Table {
     let data = DataRoot::scratch().expect("a folder");
     let opened = Arc::new(AtomicUsize::new(0));
     let writer = Arc::new(writer);
     let microphones = Box::new(MadeUp { plays, opened: Arc::clone(&opened) });
     let transcriber: Arc<dyn Transcriber> = Arc::clone(&writer) as _;
     let refused = |_: &str, _: &mut dyn FnMut(&[u8]) -> bool| Err(Unfetched::Status(404));
-    let voice = DeskVoice::new(data.root().clone(), refused, microphones, transcriber, Aloud::by(None));
+    // As long as the real one, with nothing in it, and said to be whole.
+    data.root().create_dir("voice").expect("a folder");
+    let model = data.root().file_path("voice/ggml-base.en.bin").expect("a place");
+    std::fs::File::create(model).expect("a file").set_len(VoiceModel::BaseEn.bytes()).expect("a length");
+    let models = Models::looked_at(data.root().clone(), refused, looks);
+    let voice = DeskVoice::new(models, microphones, transcriber, Aloud::by(None));
     Table { voice: Arc::new(voice), writer, opened, mic: Mic::default(), _data: data }
 }
 
@@ -389,6 +398,59 @@ fn a_command_a_device_stops_in_the_middle_of_is_none() {
 }
 
 #[test]
+fn empty_pieces_of_sound_hold_no_turn_open() {
+    let empty: Plays = Arc::new(|to| {
+        let _ = to.send(Sound::Open);
+        while to.send(Sound::Samples(Vec::new())).is_ok() {
+            thread::sleep(Duration::from_millis(5));
+        }
+    });
+    let begun = Instant::now();
+    let heard = table(empty, Writer::default()).listen(Owner::Ai, false).end();
+    assert!(
+        matches!(&heard[..], [Heard::Failed(why)] if why.starts_with("The microphone heard nothing at all.")),
+        "{heard:?}"
+    );
+    assert!((8..12).contains(&begun.elapsed().as_secs()), "{:?}", begun.elapsed());
+}
+
+#[test]
+fn a_model_that_is_not_whole_is_never_handed_over() {
+    let why = "The speech model is damaged. Download it again.";
+    let heard = |t: &Table| t.listen(Owner::Ai, false).end();
+    let runs = || at_once(&[(ROOM, 5), (VOICE, 5), (ROOM, 20)]);
+    // As long as it should be, and another sum.
+    let t = looked_at(runs(), Writer::default(), |_, _| Ok(false));
+    assert!(!t.voice.needs_model(VoiceModel::BaseEn), "nothing is known of it yet");
+    assert_eq!(heard(&t).last(), Some(&Heard::Failed(why.into())));
+    assert!(t.voice.needs_model(VoiceModel::BaseEn), "it is asked for again");
+    t.voice.prewarm(VoiceModel::BaseEn);
+    assert!(t.handed().is_empty());
+    // Cut short, and gone.
+    let t = table(runs(), Writer::default());
+    let place = t.voice.models().file(VoiceModel::BaseEn).expect("a place");
+    std::fs::File::options().write(true).open(&place).expect("it").set_len(5_000).expect("cut");
+    assert_eq!(heard(&t).last(), Some(&Heard::Failed(why.into())));
+    std::fs::remove_file(place).expect("gone");
+    assert_eq!(heard(&t).last(), Some(&Heard::Failed(why.into())));
+    assert!(t.handed().is_empty());
+}
+
+#[test]
+fn a_model_is_looked_at_once_while_the_app_runs() {
+    static LOOKED: AtomicUsize = AtomicUsize::new(0);
+    let t = looked_at(at_once(&[(ROOM, 5), (VOICE, 5), (ROOM, 20)]), Writer::default(), |_, _| {
+        LOOKED.fetch_add(1, Ordering::SeqCst);
+        Ok(true)
+    });
+    t.voice.prewarm(VoiceModel::BaseEn);
+    for _ in 0..2 {
+        assert_eq!(t.listen(Owner::Ai, false).end(), said("some words"));
+    }
+    assert_eq!((LOOKED.load(Ordering::SeqCst), t.handed().len()), (1, 3));
+}
+
+#[test]
 fn a_message_a_device_stops_in_the_middle_of_keeps_its_words() {
     let t = table(at_once(&[(ROOM, 5), (VOICE, 9)]), Writer::default());
     assert_eq!(t.listen(Owner::Ai, false).end(), said("some words"));
@@ -541,7 +603,10 @@ fn a_seminar_keeps_the_microphone() {
     records.wait();
     assert!((390..900).contains(&begun.elapsed().as_millis()), "{:?}", begun.elapsed());
     drop(listens);
+    // Whatever talk mode ends or a take begins with, it records on; it stops by its own hold.
     mic.stop();
+    assert!(!records.asked().stopped());
+    seminar.stop();
     assert!(records.asked().stopped() && !records.asked().gone());
     let (second, still) = mic.take(Owner::Seminar).expect("its own");
     assert!(records.asked().gone() && seminar.taken_by().is_none());

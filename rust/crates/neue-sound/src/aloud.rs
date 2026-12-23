@@ -229,10 +229,11 @@ impl Aloud {
         let start = start(text, rate);
         let number = {
             let mut reading = self.reading();
-            reading.end();
+            // Asked first: one that is late must not end the reading that took its place.
             if reading.closed || !wanted() {
                 return;
             }
+            reading.end();
             let input = if start.input.is_some() { Stdio::piped() } else { Stdio::null() };
             let Ok(mut child) = quiet(Command::new(start.program).args(&start.arguments)).stdin(input).spawn() else {
                 return;

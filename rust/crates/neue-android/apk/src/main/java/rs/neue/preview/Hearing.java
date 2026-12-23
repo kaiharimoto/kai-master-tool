@@ -161,7 +161,8 @@ final class Hearing {
 
     /** The app is out of sight: nobody holds the microphone from there. */
     void away() {
-        if (recognizer != null) {
+        // One whose microphone is still being asked for waits as well.
+        if (current != 0) {
             tell(current, ERROR, SpeechRecognizer.ERROR_NO_MATCH, "");
             end();
         }

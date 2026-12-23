@@ -175,9 +175,10 @@ impl Mic {
         Ok((Hold(asked.clone()), Turn { asked, before }))
     }
 
-    /// Whoever listens stops, and what they heard is written out (`Voice.stopListening`).
+    /// Whoever listens stops, and what they heard is written out (`Voice.stopListening`). Never a seminar, which stops by its own
+    /// [`Hold`] alone: talk mode's end and a take's beginning ask this of whatever may be listening.
     pub fn stop(&self) {
-        if let Some((_, asked)) = self.held().by.as_ref() {
+        if let Some((Owner::Ai | Owner::Duel, asked)) = self.held().by.as_ref() {
             asked.ask(STOPPED);
         }
     }

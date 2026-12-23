@@ -38,7 +38,7 @@ use neue_pages::shell::{PageId, Pointer};
 use neue_pages::{backups, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
-use neue_sound::models::Unfetched;
+use neue_sound::models::{Models, Unfetched};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
@@ -544,7 +544,7 @@ fn sounding(app: &mut neue_pages::shell::App) {
         })
     };
     let microphones = Box::new(SystemMicrophones);
-    let voice = DeskVoice::new(data, fetch, microphones, Arc::new(Whisper::default()), Aloud::here());
+    let voice = DeskVoice::new(Models::new(data, fetch), microphones, Arc::new(Whisper::default()), Aloud::here());
     neue_pages::sound::sound_over(app, Arc::new(voice), Arc::new(SystemSpeaker));
 }
 
