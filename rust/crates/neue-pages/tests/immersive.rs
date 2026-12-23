@@ -8,7 +8,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
-use neue_pages::shell::PageId;
+use neue_pages::shell::{App, Menu, PageId, Row};
 
 const FULL: &str = "shell:full";
 const DECKS: &str = "shell:go:decks";
@@ -365,4 +365,27 @@ fn a_phone_folds_its_tabs_and_its_bar() {
     window.settled();
     assert!(!immersive(&window) && window.hands.page.press_at(DECKS).is_some());
     assert_eq!(placed(&window, "shell:"), tabs);
+}
+
+#[test]
+fn the_wheel_moves_nothing_that_stands_under_an_open_menu() {
+    let mut window = Window::over(Form::Desk, (1920, 600), 1.0, PageId::Settings);
+    window.click("settings:family:3");
+    window.click("settings:family:5");
+    window.click("settings:topic:17");
+    let detail = "scroll:settings:detail";
+    let turned = |window: &mut Window| {
+        window.point((1000.0, 300.0));
+        let wheel = Wheel { notches: 3.0, shift: false, system: WheelSystem::Windows, lines: 3.0 };
+        window.hands.dispatch(Input::Wheel(wheel));
+        window.hands.lay_out();
+        window.hands.app.scrolled(detail)
+    };
+    let row = Row::new("one", "One", |_: &mut App| ());
+    window.hands.app.menu = Some(Menu::new("toy", (1300.0, 100.0), vec![row]));
+    window.hands.lay_out();
+    assert_eq!(turned(&mut window), 0);
+    window.hands.app.menu = None;
+    window.hands.lay_out();
+    assert!(turned(&mut window) > 0, "with the menu away it is the page's again");
 }

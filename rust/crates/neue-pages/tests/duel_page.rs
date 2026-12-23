@@ -81,6 +81,24 @@ fn a_duel_is_set_up_with_two_decks_and_two_names() {
 }
 
 #[test]
+fn the_old_you_and_opponent_are_never_a_seat_s_names() {
+    for (kept, named) in [(["You", "OPPONENT"], ["Player 1", "Player 2"]), (["Ash", " "], ["Ash", "Player 2"])] {
+        let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+        t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
+        t.window.hands.app.update_settings(|s| s.duel.names = kept.map(String::from).into());
+        t.click("duel:bar:new");
+        for seat in ["duel:setup:mine", "duel:setup:theirs"] {
+            t.click(seat);
+            t.choose("Made-up One");
+        }
+        t.click("duel:setup:deal");
+        let game = t.duel().game.as_ref().expect("a duel");
+        let names: Vec<&str> = game.header.seats.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, named);
+    }
+}
+
+#[test]
 fn cancel_and_esc_leave_the_table_as_it_was() {
     let mut t = Table::desk();
     let log = t.log();
