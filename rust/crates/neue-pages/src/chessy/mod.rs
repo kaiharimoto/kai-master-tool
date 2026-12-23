@@ -212,3 +212,99 @@ impl LiveChessy {
         Shown { frame: self.rig.frame().clone(), body: self.body.clone(), blend: self.blend.clone(), light }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::ai::chessy::chessy_mood::ChessyMood;
+
+    /// The ticks she asks for from `from` for `ms`, given each as it falls due, as the window gives them.
+    fn asked(her: &mut LiveChessy, ambient: &Ambient, worn: Expression, from: i64, ms: i64) -> Vec<i64> {
+        let mut at = Vec::new();
+        let mut now = from;
+        while now < from + ms {
+            assert!(her.tick(now, ambient, worn, None), "a tick she asked for is a step, at {now}");
+            at.push(now);
+            let next = Some(her.due()).filter(|due| ambient.awake(*due)).or_else(|| her.settles(ambient));
+            let Some(next) = next else { break };
+            assert!(next > now, "never the same moment twice");
+            now = next;
+        }
+        at
+    }
+
+    #[test]
+    fn she_steps_calmly_unless_she_is_lively_in_every_mood() {
+        for worn in Expression::ENTRIES {
+            let mut her = LiveChessy::new(132.0, 5, false);
+            let ambient = Ambient::default();
+            asked(&mut her, &ambient, worn, 0, 4_000);
+            let from = her.due();
+            let steps = asked(&mut her, &ambient, worn, from, 20_000).len();
+            // Every frame for twenty seconds is about 1,180 of them, and never a calm one about 300.
+            // In a mood whose eyes do not blink, Kotlin's rig waits for a blink that never comes (`ChessyRig.blinkSoon`) and
+            // calls her lively for good, asleep too. That is Kotlin's fault and is ported; it is told to the lead for BUGS.md,
+            // and when it is mended there and in the port this line goes.
+            let most = if ChessyMood::of(worn).blinks() { 600 } else { 1_180 };
+            assert!(steps <= most, "{worn:?}: {steps} in twenty seconds");
+            assert!(!her.tick(her.due() - 1, &ambient, worn, None), "a tick too soon steps nothing");
+        }
+    }
+
+    #[test]
+    fn talking_she_steps_every_frame_and_her_mouth_moves_and_then_it_is_her_own() {
+        use neue_core::ai::chessy::chessy_rig::ChessyMouth;
+        let (mut her, ambient) = (LiveChessy::new(132.0, 5, false), Ambient::default());
+        her.says(Some("So you want to take the second turn, and here is why. "));
+        let mut open = 0;
+        for i in 0..200 {
+            her.tick(i * FRAME_MS, &ambient, Expression::Speaking, None);
+            assert_eq!(her.due(), (i + 1) * FRAME_MS);
+            open += i32::from(her.rig.frame().mouth == ChessyMouth::Open);
+        }
+        assert!((20..180).contains(&open), "open and shut: {open} of 200");
+        her.says(None);
+        her.tick(200 * FRAME_MS, &ambient, Expression::Speaking, None);
+        assert_eq!(her.rig.frame().mouth, ChessyMouth::Own);
+    }
+
+    #[test]
+    fn with_nobody_there_she_settles_and_asks_for_nothing() {
+        for worn in Expression::ENTRIES {
+            let mut her = LiveChessy::new(132.0, 9, false);
+            let mut ambient = Ambient::default();
+            ambient.input(1_000);
+            asked(&mut her, &ambient, Expression::Idle, 1_000, 2_000);
+            ambient.rest();
+            let steps = asked(&mut her, &ambient, worn, 3_100, 60_000);
+            let last = *steps.last().expect("she takes on the new mood");
+            assert!(last - 3_100 <= REST_SETTLE_MS, "{worn:?} still moved at {last}");
+            assert_eq!(her.settles(&ambient), None, "{worn:?}");
+        }
+    }
+
+    #[test]
+    fn she_looks_at_the_pointer_in_a_mood_that_follows_it_and_not_in_one_turned_inward() {
+        let turned = |worn: Expression, x: f32| {
+            let mut her = LiveChessy::new(132.0, 3, true);
+            her.stands(Rect { x: 200, y: 200, width: 132, height: 132 });
+            for i in 0..90 {
+                her.tick(i * FRAME_MS, &Ambient::default(), worn, Some((x, 260.0)));
+            }
+            her.rig.frame().yaw()
+        };
+        assert!(turned(Expression::Idle, 900.0) - turned(Expression::Idle, -400.0) > 0.3);
+        assert!((turned(Expression::Thinking, 900.0) - turned(Expression::Thinking, -400.0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn until_her_pictures_are_here_her_place_is_kept() {
+        use neue_kit::fonts::Fonts;
+        use neue_kit::layout::{Constraints, measure};
+        use neue_kit::tokens::{Look, tokens};
+        let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 1.0);
+        let placed = measure(&LiveChessy::new(132.0, 1, false).node(&kit, None), Constraints::fixed(132, 132));
+        let read = placed.readings();
+        assert_eq!((read.len(), read[0].value.as_str()), (1, "Chessy"));
+    }
+}

@@ -1,14 +1,18 @@
-# R7.8a: Ai's face, Chessy, and the sounds made in code
+# R7.8a (what moves and sounds) and R7.8e (what is drawn): Ai's face and Chessy
 
-Branch `rust-work/r78a`. The brief is `docs/harness/briefs/r78a.md`.
+Branch `rust-work/r78a` for both, by the lead's word. The briefs are `docs/harness/briefs/r78a.md` and `r78e.md`.
 
-- **Done:** the port of `ai/avatar`, `ai/chessy` (toys and gifts too) and `audio` into `neue-core`; `cargo xtask traced`,
-  which writes `avatar_geometry.rs` and `chessy_ears.rs` from the `traced-art` lane; eighteen lanes (`ParityFace.kt`,
-  `ParityChessy.kt`, `ParityPetting.kt`, `ParitySounds.kt`), the wrong ports of each, the random groups of five, and the
-  takeover's safety tests whole (`neue-core/tests/takeover.rs`).
-- **Left out:** everything drawn and everything played. `chessy-room` is the slow lane, forty seconds in a debug build.
-- **Decided:** a float is held as Kotlin writes it, since one through `sin` and its kind is a double's answer cut to a float,
-  which takes the last place off. A double through them (a turn, a solid's corners, a sample) is held `near`, at R4's ceiling
-  (relative 1e-9, absolute 1e-12), set before any lane ran. A long run is held by a digest a step, and whole now and then.
-- **Dice** in the exporters are `DuelRandom.forEntry`, since a lane's source may not name Kotlin's own.
-- **Untouched by any case, as in Kotlin:** a voice that ends on an "n" and one with no purr; no sound has either.
+- **R7.8a is with reviewer B**, from 77d8b8fd. Mended after it: `chessy-rig` is 0.45 MB and `chessy-room` 1.1 MB (a script of
+  steps, a digest for ten of them), and three small gaps have a case and a wrong port each.
+- **R7.8e, in hand:** Ai's face and its mark (`neue-pages/src/ai_face.rs`); Chessy as bent meshes, her lids, moods and marks in
+  foil (`neue-pages/src/chessy/`). Kotlin's pictures of both come from the studio's two new modes, `--chessy=marks` and
+  `--chessy=stills`, which are the same every time; they go to `fixtures/ui/ai/`.
+- **Next:** hold both to those pictures; one type for whichever of them is the assistant; her copies; petting; the gifts; the
+  takeover.
+- **Decided:** a picture may differ by 1 level on average and by more than 32 in half a per cent of its points, stated before the
+  first comparison. A live face starts from a seed of the moment, so what is compared is still.
+- **Decided:** her pictures are WebP, which the Skia built here does not read; `image-webp` (Rust alone, MIT or Apache) does.
+- **For `BUGS.md`, both Kotlin's and both ported:**
+  - `ChessyRig.kt:371`, `blinkSoon`: in a mood whose eyes do not blink (asleep, laughing, winking, shy, crying) the next blink
+    stays in the past, so she is lively for good and steps about 59 times a second where her calm step is 8 to 15.
+  - `GiftPlay.open` and `takeOut`: with three gifts held, the one returned can have gone back into the chest already.

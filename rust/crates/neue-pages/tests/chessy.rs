@@ -145,3 +145,31 @@ fn her_marks_are_kotlins() {
     }
     holds("chessy-marks.png", cells);
 }
+
+/// `ChessyMeshLeakTest`: what this process holds of the machine's memory, in kilobytes.
+fn held() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").expect("this process");
+    let line = status.lines().find(|l| l.starts_with("VmRSS:")).expect("what it holds");
+    line.split_whitespace().nth(1).and_then(|n| n.parse().ok()).expect("a number")
+}
+
+#[test]
+fn ten_thousand_frames_of_her_leave_nothing_behind() {
+    let all = Assets::read().expect("her pictures");
+    let mut rig = ChessyRig::new(2, false, 1.0);
+    let info = ImageInfo::new((33, 44), ColorType::RGBA8888, AlphaType::Premul, None);
+    let mut surface = surfaces::raster(&info, None, None).expect("a surface");
+    let mut frames = |n: i32| {
+        for i in 0..n {
+            let frame = rig.step(16.0, &Moment::default(), None).clone();
+            let worn = Expression::ENTRIES[i as usize / 7 % 20];
+            figure::draw(surface.canvas(), (33.0, 44.0), &all, &figure(&frame, worn));
+        }
+    };
+    frames(1_000);
+    let before = held();
+    frames(10_000);
+    let after = held();
+    // Kotlin lost some two hundred bytes an index a frame before it was mended, which here would be hundreds of megabytes.
+    assert!(after < before + 8_192, "{before} KB, then {after} KB");
+}
