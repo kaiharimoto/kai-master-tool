@@ -560,3 +560,5 @@ decisions are at the top of each section, each with its date (UTC).
 - **Workers wait for the review** (2026-12-23, kai, through another of their chats). The workers are kept busy as they
   finish. If finished slices start waiting on the lead's review, no new ones are handed out until it has caught up. A
   question only kai can settle is written down with a recommendation, its step is left undone, and other work goes on.
+  The fourth cloud session started the same morning, on kai's own word in this session: sync, Your site and the Mapper's
+  training (R7.10a).
