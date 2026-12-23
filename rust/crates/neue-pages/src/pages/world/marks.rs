@@ -47,8 +47,9 @@ pub(super) fn snap(ink: Color, density: f32) -> Modifier {
     })))
 }
 
-/// The plate's border, `Modifier.border(1.dp)`: a dp of ink inside its own edge.
+/// The plate's border, `Modifier.border(1.dp)`: a dp of ink inside its own edge, in whole pixels, as Compose makes it.
 pub(super) fn border(ink: Color, density: f32) -> Modifier {
+    let density = density.ceil();
     Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
         canvas.draw_rect(round(r, -density / 2.0), &stroke(ink, density));
     })))

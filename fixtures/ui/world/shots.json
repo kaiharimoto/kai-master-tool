@@ -94,7 +94,7 @@
   {"name": "tray-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=several", "--world-over=tray", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "new-file", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=fresh", "--world-over=new"]},
   {"name": "rename", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=fresh", "--world-over=rename"]},
-  {"name": "rename-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=fresh", "--world-over=rename", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "delete-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=fresh", "--world-over=delete", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "delete", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=fresh", "--world-over=delete"]},
   {"name": "apps-switcher-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-desk=several", "--world-over=switcher", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
 ]

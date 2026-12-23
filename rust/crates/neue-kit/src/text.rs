@@ -201,6 +201,16 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
         }
         Some(r) => [r.right, r.top, thick, r.height()],
     };
+    if words.field && !broken && unit > 0 {
+        // A one-line field's words are cut at their own width, and the caret after the last of them with them.
+        // It is so many whole pixels wide, and its middle on one of them or between two (`cursor` in Compose).
+        let thick = thick.floor();
+        let middle = place[0] + thick / 2.0;
+        let middle = if thick % 2.0 >= 1.0 { middle.floor() + 0.5 } else { middle.round() };
+        let left = middle - thick / 2.0;
+        let shown = (paragraph.max_width() - left).clamp((thick / 2.0).floor().max(1.0), thick);
+        return Some(([left, place[1], shown, place[3]], colour));
+    }
     // A caret at the end of a full line stays inside the field (`BasicTextField` keeps it whole).
     let most = (paragraph.max_width() - thick).max(0.0);
     Some(([place[0].min(most), place[1], place[2], place[3]], colour))

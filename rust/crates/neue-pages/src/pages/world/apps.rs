@@ -63,7 +63,7 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Browser) => format!("{} tabs", worlds.desk.desk.tabs.tabs.len()),
             AppRef::BuiltIn(BuiltInApp::Library) => "Everything Ai knows".into(),
             AppRef::BuiltIn(BuiltInApp::Instruments) => "Engineered studies, as forms".into(),
-            AppRef::BuiltIn(BuiltInApp::Thoughts | BuiltInApp::Effects) => String::new(),
+            AppRef::BuiltIn(BuiltInApp::Thoughts | BuiltInApp::Effects) => not_here(&worlds.desk.title(&app.key())),
             AppRef::Made(slug) => {
                 worlds.desk.apps.iter().find(|a| a.slug == *slug).map(|a| a.description.clone()).unwrap_or_default()
             }

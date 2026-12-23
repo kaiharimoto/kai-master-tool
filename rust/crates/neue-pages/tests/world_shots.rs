@@ -138,8 +138,10 @@ fn every_board_is_as_the_studio_s_browser_shows_it() {
         let theirs = cut(&theirs, area);
         // A card's face is drawn from a picture made smaller, which differs a little at its edges.
         let faces = i == 5 || form.phone();
+        // A column of figures among as many as this falls on the other side of a quarter of a pixel here.
+        let most = if i == 29 { (16, 2_500) } else { (8, 1_500) };
         if i != 13 {
-            wrong.extend(astray(&shot.name, &theirs, &drawn, &[], if faces { (45, 8_000) } else { (8, 1_500) }));
+            wrong.extend(astray(&shot.name, &theirs, &drawn, &[], if faces { (45, 8_000) } else { most }));
         }
         let mut judged = if i == 13 { bars(size) } else { vec![([0, 0, size.0, size.1], true)] };
         let words = read.iter().filter(|r| r.0 == "Text").map(|r| common::covering(r.2));

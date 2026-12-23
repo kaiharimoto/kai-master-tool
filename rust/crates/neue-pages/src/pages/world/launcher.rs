@@ -16,7 +16,7 @@ use skia_safe::textlayout::TextAlign;
 use super::view::View;
 use super::{ALL_WORLDS, ASK_FIELD, CLEAR, FOUND, NAMED, NEW, OPEN, SEARCH, SETTINGS, SHOW, TOAST, VEIL, WALKED};
 use crate::cursor;
-use crate::shell::{After, App, Dialog, Field, WALL};
+use crate::shell::{After, App, Dialog, Field, Stands, WALL};
 use crate::world::desk::STRIP_AFTER_MS;
 use crate::world::{Worlds, Written, on_worlds};
 
@@ -415,6 +415,10 @@ impl Name {
 }
 
 impl Dialog for Name {
+    fn stands(&self) -> Stands {
+        Stands::Page
+    }
+
     fn title(&self, _: &App) -> String {
         match &self.of {
             Naming::New => "New file".into(),
@@ -484,6 +488,10 @@ pub fn delete(app: &mut App, path: &str) {
 struct Delete(String);
 
 impl Dialog for Delete {
+    fn stands(&self) -> Stands {
+        Stands::Page
+    }
+
     fn title(&self, _: &App) -> String {
         format!("Delete {}?", last_part(&self.0))
     }

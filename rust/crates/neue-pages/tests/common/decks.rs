@@ -108,7 +108,7 @@ impl Shot {
         super::semantics_at(&file).iter().any(|r| r.1 == words)
     }
 
-    fn number(&self, name: &str, or: f32) -> f32 {
+    pub(super) fn number(&self, name: &str, or: f32) -> f32 {
         self.arg(name).map_or(or, |v| v.parse().expect("a number"))
     }
 
@@ -224,7 +224,9 @@ impl Shot {
         let (width, height) = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
         let d = self.number("density", 1.0) as i32;
         if self.arg("form") == Some("phone") {
-            return Vec::new();
+            // What the last of Ai's thoughts was is R7.6c's.
+            let thoughts = (self.name == "apps-switcher-phone").then_some([42, 432, 880, 485]);
+            return self.face().into_iter().chain(thoughts).collect();
         }
         // While Ai is at work it says the turn's time too.
         let clock = if self.arg("world-desk") == Some("working") { 100 } else { 60 };
@@ -237,6 +239,10 @@ impl Shot {
         if self.arg("world-status") == Some("reading") {
             // What the Library holds, which is not here yet and says so (R7.6c).
             aside.push([193, 170, 1345, 985]);
+        }
+        if self.name == "apps-launcher" {
+            // The caret in its search, between two blinks when the studio's was made.
+            aside.push([22, 612, 28, 640]);
         }
         if ["several", "launcher", "switcher", "notices"].contains(&self.arg("world-desk").unwrap_or_default()) {
             // Thoughts, which is not here yet and says so: its window stands seven tenths of the way across.

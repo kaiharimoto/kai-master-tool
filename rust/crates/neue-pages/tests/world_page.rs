@@ -1048,3 +1048,246 @@ fn the_ring_breathes_while_ai_waits_on_the_person_and_somebody_is_there() {
     w.hands.app.ambient.input(w.hands.clock);
     assert!(frames(&mut w, 1_000) >= 5);
 }
+
+// ---- What is pressed, one by one ----
+
+/// The palette's rows that `words` finds, as they are in sight.
+fn found(w: &mut Window, words: &str) -> Vec<String> {
+    ctrl(w, "k");
+    w.typed(words);
+    let said = w.said();
+    w.key("escape");
+    said
+}
+
+#[test]
+fn the_palette_has_the_world_s_own_rows_and_two_of_them_anywhere() {
+    let mut w = desk();
+    let rows = [
+        ("run the file", "Run the file in the editor"),
+        ("stop the run", "Stop the run"),
+        ("skip ahead", "Skip ahead: Ai's typing and travel finish at once"),
+        ("the launcher", "The launcher: apps and worlds"),
+        ("world files", "Files"),
+        ("world editor", "Editor"),
+        ("world terminal", "Terminal"),
+        ("world browser", "Browser"),
+        ("world thoughts", "Thoughts"),
+        ("world instruments", "Instruments"),
+        ("everything ai knows", "Library: everything Ai knows"),
+        ("asking for more", "Effects: the written effects, and asking for more"),
+        ("the next window", "The next window"),
+        ("close the tab", "Close the tab, else the window"),
+        ("minimise", "Minimise the window"),
+        ("maximise", "Maximise the window, or restore it"),
+        ("snap the window l", "Snap the window left"),
+        ("snap the window r", "Snap the window right"),
+    ];
+    let new = ("new world", "New world");
+    let goldfish = ("goldfish", "Goldfish: how often the open deck reaches an end board");
+    for (typed, row) in rows.into_iter().chain([new, goldfish]) {
+        assert!(found(&mut w, typed).iter().any(|said| said == row), "{row}");
+    }
+    let follow = |w: &mut Window, on: bool| {
+        w.hands.app.update_settings(|s| s.world.follow = on);
+        let said = found(w, "following ai").into_iter().chain(found(w, "follow ai"));
+        said.filter(|s| s.starts_with("Stay put") || s.starts_with("Follow Ai to")).collect::<Vec<_>>()
+    };
+    assert_eq!(follow(&mut w, true), ["Stay put: stop following Ai"]);
+    assert_eq!(follow(&mut w, false), ["Follow Ai to the window it works in"]);
+    // Away from the World, a new one and the goldfish are still a word away, and what only its desktop does is not.
+    w.go(PageId::Decks);
+    assert!(found(&mut w, "goldfish").iter().any(|said| said == goldfish.1));
+    assert!(!found(&mut w, "stop the run").iter().any(|said| said == "Stop the run"));
+    let many = world(&mut w, |x, _| x.list.len());
+    ctrl(&mut w, "k");
+    w.typed("new world");
+    w.key("enter");
+    assert_eq!(world(&mut w, |x, _| x.list.len()), many + 1);
+    assert_eq!(w.hands.shell.page(), PageId::World);
+}
+
+#[test]
+fn the_launcher_shows_five_worlds_then_all_and_opens_what_is_pressed() {
+    let mut w = desk();
+    world(&mut w, |x, app| {
+        for i in 1..=8 {
+            x.create(app, &format!("w{i}"), None, YOU);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        x.open_in_editor(app, "README.md");
+        x.person_edited("mine".into());
+    });
+    w.click("world:apps");
+    assert!(w.has("world:worlds:all") && !w.has("world:show:wstudio"));
+    w.click("world:worlds:all");
+    assert!(!w.has("world:worlds:all"));
+    let was = world(&mut w, |x, _| x.open.clone().expect("open").id);
+    w.click("world:show:wstudio");
+    assert!(!w.has("world:field:search"), "it closes behind what it opened");
+    assert_eq!(world(&mut w, |x, _| x.open.clone().expect("open").id), "wstudio");
+    world(&mut w, |x, app| {
+        x.open_world(app, &was);
+        assert_eq!(x.peek("README.md").as_deref(), Some("mine"), "what was typed was kept first");
+        x.open_world(app, "wstudio");
+    });
+    w.click("world:apps");
+    assert!(w.has("world:worlds:all"), "it is folded again next time");
+    // Another of what is found, by a press.
+    w.typed("hands.js");
+    w.click("world:found:0");
+    assert!(!w.has("world:field:search"));
+    assert_eq!(world(&mut w, |x, _| x.editor_path.clone()).as_deref(), Some("lib/hands.js"));
+    w.click("world:apps");
+    w.click("world:open:apps:files");
+    assert!(!w.has("world:field:search"));
+    assert_eq!(front(&mut w).as_deref(), Some("files"));
+    w.click("world:apps");
+    w.click("world:settings");
+    assert_eq!(w.hands.shell.page(), PageId::Settings);
+    w.go(PageId::World);
+    assert!(!w.has("world:field:search"));
+}
+
+#[test]
+fn the_editor_s_own_words_save_run_open_and_list_the_files() {
+    let mut w = desk();
+    world(&mut w, |x, app| {
+        x.write(app, "a.js", "print('ran a')\n", YOU).expect("a file");
+        x.open_in_editor(app, "a.js");
+        x.person_edited("print('ran b')\n".into());
+    });
+    w.click("world:editor:save");
+    assert_eq!(world(&mut w, |x, _| x.peek("a.js")).as_deref(), Some("print('ran b')\n"));
+    w.click("world:editor:run");
+    heard(&mut w);
+    assert!(world(&mut w, |x, _| x.terminal.iter().any(|line| line.text == "ran b")));
+    open(&mut w, &[BuiltInApp::Editor]);
+    w.click("world:editor:files");
+    let menu = w.menu();
+    assert!(menu.contains(&"[a.js]".to_string()) && menu.contains(&"lib/hands.js".to_string()), "{menu:?}");
+    assert_eq!(menu.len(), world(&mut w, |x, _| x.files.len()));
+    w.click("menu:files:lib/hands.js");
+    assert_eq!(world(&mut w, |x, _| x.editor_path.clone()).as_deref(), Some("lib/hands.js"));
+    // One too long to be written in here is read, and opened as a page.
+    world(&mut w, |x, app| {
+        x.write(app, "big.txt", &"a line of it\n".repeat(90_000), YOU).expect("a file");
+        x.open_in_editor(app, "big.txt");
+    });
+    assert!(w.says("Over a megabyte: read-only here."));
+    w.click("world:editor:page");
+    let shown = world(&mut w, |x, _| x.desk.desk.tabs.tabs.iter().any(|t| t.address.contains("big.txt")));
+    assert!(shown, "a tab of the Browser's");
+    assert_eq!(front(&mut w).as_deref(), Some("browser"));
+    open(&mut w, &[BuiltInApp::Terminal]);
+    w.click("world:terminal:clear");
+    assert!(world(&mut w, |x, _| x.terminal.is_empty()));
+}
+
+#[test]
+fn the_taskbar_s_words_follow_skip_clear_and_say_what_ran() {
+    let mut w = desk();
+    let was = w.hands.app.settings().world.follow;
+    world(&mut w, |x, app| {
+        app.update_settings(|s| s.world.typing = 1);
+        x.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("b.js".into()));
+        x.write(app, "b.js", &"x".repeat(5_000), AI).expect("begun");
+    });
+    if w.has("world:follow") {
+        w.click("world:follow");
+        assert_eq!(w.hands.app.settings().world.follow, !was);
+    }
+    w.click("world:skip");
+    assert!(world(&mut w, |x, _| !x.is_typing()));
+    world(&mut w, |x, _| x.desk.notify(Some(world_notices::waiting())));
+    w.click("world:notices");
+    w.click("world:tray:clear");
+    assert!(world(&mut w, |x, _| x.desk.notices.tray.is_empty() && !x.desk.tray_open));
+    world(&mut w, |x, app| {
+        x.write(app, "a.js", "for (;;) {}", YOU).expect("a file");
+        x.show_file(Some("a.js".into()));
+        x.run_editor(app);
+        x.desk.close("terminal");
+    });
+    w.click("world:stop");
+    w.click("world:ran");
+    heard(&mut w);
+    assert_eq!(front(&mut w).as_deref(), Some("terminal"));
+}
+
+#[test]
+fn turned_from_the_page_lets_everything_go_and_keeps_the_desktop() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Editor]);
+    std::thread::sleep(Duration::from_millis(2));
+    open(&mut w, &[BuiltInApp::Files]);
+    // In the middle of a walk through the windows, with the pointer down on a bar.
+    holding(&mut w, true);
+    act(&mut w, DeskAction::WorldNextWindow);
+    assert!(world(&mut w, |x, _| x.desk.switching.is_some()));
+    w.go(PageId::Decks);
+    assert!(world(&mut w, |x, _| x.desk.switching.is_none() && !x.desk.avatar.shown));
+    holding(&mut w, false);
+    w.go(PageId::World);
+    assert!(world(&mut w, |x, _| x.desk.avatar.shown));
+    // What was typed is saved as the page is turned, its keys with it.
+    open(&mut w, &[BuiltInApp::Editor]);
+    let r = w.hands.page.press_at("world:field:code").expect("the code");
+    w.click_at((r[0] + 1.0, r[1] + 10.0), Button::Primary);
+    w.typed("// kept ");
+    w.go(PageId::Decks);
+    assert!(world(&mut w, |x, _| x.peek("openings.js").expect("the file").starts_with("// kept ")));
+    w.go(PageId::World);
+    assert_eq!(w.hands.shell.field(&w.hands.app), None);
+    // A window half carried stays where it was let go of.
+    open(&mut w, &[BuiltInApp::Files]);
+    let bar = w.at("world:title:files");
+    hold(&mut w, bar, (bar.0 + 80.0, bar.1 + 40.0));
+    let at = rect(&mut w, "files");
+    w.go(PageId::Decks);
+    w.go(PageId::World);
+    w.hands.dispatch(Input::Moved(300.0, 300.0));
+    assert_eq!(rect(&mut w, "files"), at);
+}
+
+#[test]
+fn a_window_put_away_is_read_from_its_top_again() {
+    let mut w = desk();
+    long(&mut w);
+    open(&mut w, &[BuiltInApp::Editor]);
+    let at = |w: &Window| w.hands.page.scroll("scroll:world:code").map(|(at, _)| at);
+    let r = rect(&mut w, "editor");
+    w.point((r.center().x as f32, r.center().y as f32 + 48.0));
+    wheel(&mut w, 5.0);
+    let read = at(&w).expect("its lines");
+    assert!(read > 0);
+    // Another in front of it leaves it where it was.
+    open(&mut w, &[BuiltInApp::Files]);
+    open(&mut w, &[BuiltInApp::Editor]);
+    assert_eq!(at(&w), Some(read));
+    world(&mut w, |x, _| x.desk.close("editor"));
+    w.settled();
+    open(&mut w, &[BuiltInApp::Editor]);
+    assert_eq!(at(&w), Some(0));
+}
+
+#[test]
+fn while_ai_types_its_last_line_is_kept_in_sight() {
+    let mut w = desk();
+    w.hands.app.update_settings(|s| s.world.typing = 90);
+    let text = (0..300).map(|i| format!("print({i});\n")).collect::<String>();
+    world(&mut w, |x, app| {
+        x.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("slow.js".into()));
+        x.write(app, "slow.js", &text, AI).expect("typing");
+    });
+    w.settled();
+    let until = Instant::now() + Duration::from_secs(20);
+    while world(&mut w, |x, _| x.editor_text.lines().count() < 80) {
+        assert!(Instant::now() < until, "it never typed that far");
+        std::thread::sleep(Duration::from_millis(5));
+        w.hands.dispatch(Input::Tick);
+    }
+    w.settled();
+    let (at, most) = w.hands.page.scroll("scroll:world:code").expect("its lines");
+    assert!(most > 0 && most - at <= 60, "{at} of {most}");
+}

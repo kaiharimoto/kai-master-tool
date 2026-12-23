@@ -272,6 +272,9 @@ fn open(w: &mut Worlds, app: BuiltInApp) {
 impl Shot {
     /// `studioWorld`, before the page is turned to.
     pub(super) fn world_seeded(&self, app: &mut App) {
+        if self.arg("page") == Some("world") {
+            app.update_settings(|s| s.ai.enabled = false);
+        }
         if let Some(world) = self.arg("world") {
             seed(app, world == "fresh");
         }
@@ -296,6 +299,9 @@ impl Shot {
                     let code = b"app.view = function () { return []; };\n";
                     root.write(&format!("{at}/main.js"), code).expect("written");
                 }
+                root.create_dir(&format!("world/{id}/files/out")).expect("made");
+                let saved = picture().encode().expect("a picture");
+                root.write(&format!("world/{id}/files/out/hands.png"), &saved).expect("written");
                 w.desk.refresh_apps();
                 w.refresh(app);
                 w.desk.selected_icon = Some("editor".into());
@@ -321,12 +327,17 @@ impl Shot {
                 }
             }
             "several" | "launcher" | "switcher" | "notices" => {
-                for (app, at) in [
+                let mut windows = [
                     (BuiltInApp::Files, (0.09, 0.03, 0.2, 0.6)),
                     (BuiltInApp::Thoughts, (0.7, 0.04, 0.28, 0.88)),
                     (BuiltInApp::Terminal, (0.3, 0.6, 0.5, 0.36)),
                     (BuiltInApp::Editor, (0.16, 0.06, 0.5, 0.62)),
-                ] {
+                ];
+                if self.name == "apps-switcher-phone" {
+                    // The studio opened these two in one millisecond, and they are listed as they were opened.
+                    windows.swap(1, 2);
+                }
+                for (app, at) in windows {
                     open(w, app);
                     place(w, app, at);
                 }
@@ -420,6 +431,13 @@ impl Shot {
             });
             settle(framed);
         }
+        // On a phone nothing of the Terminal is in sight, and the studio stands Ai where its typing had got to.
+        let caret =
+            (self.arg("form") == Some("phone")).then(|| self.face()).flatten().map(|[left, top, right, bottom]| {
+                let (d, page) = (self.number("density", 1.0), framed.lay_out().targets("world:page")[0].1);
+                let dp = |a: i32, b: i32, corner: f32| (f64::from(a + b) / 2.0 - f64::from(corner)) / f64::from(d);
+                DeskPoint::new(dp(left, right, page[0]), dp(top, bottom, page[1]))
+            });
         framed.app.with(|w: &mut Worlds, _| {
             let at = |w: &Worlds, app: BuiltInApp, anchor| {
                 w.desk.avatar.targets.rect(Some(app.id()), anchor, None).map(|r| stand(&r, anchor, 28.0))
@@ -429,6 +447,7 @@ impl Shot {
             let icon = at(w, BuiltInApp::Editor, Anchor::Icon).unwrap_or(home);
             let line = at(w, BuiltInApp::Terminal, Anchor::Line)
                 .or_else(|| at(w, BuiltInApp::Terminal, Anchor::Title))
+                .or(caret)
                 .unwrap_or(icon);
             let does = |does| avatar_status::of(&does);
             let writing = does(AiDoes::Write("openings.js".into()));

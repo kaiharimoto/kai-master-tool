@@ -173,8 +173,7 @@ impl View<'_> {
                 .nu_text(&(i + 1).to_string(), Role::Text, kit.colors.quiet, Some(1), TextAlign::Right)
                 .outside(vec![Modifier::Width(self.px(64.0)), Modifier::Padding(0, 0, self.px(14.0), 0)]);
             let line = kit.nu_text(line, Role::Text, kit.colors.ink, Some(1), TextAlign::Left);
-            Node::row(0, Bias::START, vec![number, line.weighted(1.0, true)])
-                .outside(vec![Modifier::Width(width), Modifier::Height(tall)])
+            Node::row(0, Bias::START, vec![number, line]).outside(vec![Modifier::Width(width), Modifier::Height(tall)])
         });
         let rows = Node::column(0, Bias::START, rows.collect());
         let list = Node::place(vec![(0, from * tall)], vec![rows])
