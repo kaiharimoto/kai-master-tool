@@ -56,7 +56,9 @@ pub fn decode(s: &str) -> String {
             continue;
         }
         let after = &rest[1..];
-        let decoded = after.find(';').and_then(|semi| {
+        // No farther than a reference is long: a letter is one unit or two.
+        let semi = after.char_indices().take(REACH).find(|(_, c)| *c == ';');
+        let decoded = semi.and_then(|(semi, _)| {
             let reference = &after[..semi];
             // Kotlin counts the distance in units, the `&` included.
             if 1 + kotlin::length(reference) > REACH {
@@ -90,4 +92,20 @@ fn numeric(reference: &str) -> Option<String> {
     // Nothing at or below zero, past U+10FFFF or half of a pair: `char::from_u32` refuses the last two.
     let code = u32::try_from(code).ok().filter(|code| *code > 0)?;
     char::from_u32(code).map(String::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `aPageOfSignsWithNoEndIsReadAtOnce`.
+    #[test]
+    fn a_page_of_signs_with_no_end_is_read_at_once() {
+        let page = "&".repeat(1_000_000);
+        let begun = std::time::Instant::now();
+        assert_eq!(decode(&page), page);
+        assert!(begun.elapsed().as_secs() < 10, "{:?}", begun.elapsed());
+        assert_eq!(decode("&12345678901; &#000008212;"), "&12345678901; \u{2014}");
+        assert_eq!(decode("&#00000008212;"), "&#00000008212;");
+    }
 }
