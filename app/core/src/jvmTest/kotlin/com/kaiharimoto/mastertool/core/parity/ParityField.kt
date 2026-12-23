@@ -200,7 +200,8 @@ internal object ParityField {
         val sets = listOf(
             Triple("none", emptyList(), of(listOf(1, 1, 2))), Triple("one list", listOf(list(1, listOf(1, 1, 1, 2, 9), listOf(41), listOf(51, 51))), of(listOf(1, 1001, 3), listOf(42), listOf(51))),
             Triple("two counts as common", listOf(list(1, listOf(1, 1, 1, 2)), list(2, listOf(1, 1, 2, 2))), of(listOf(1, 2, 2, 2))), Triple("a printing of its own", listOf(list(1, listOf(1, 1001, 2)), list(2, listOf(1001, 1002, 1002))), of(listOf(1001, 1, 1, 2))),
-            Triple("half the lists", listOf(list(1, listOf(1, 2, 2)), list(2, listOf(1, 3))), of(listOf(2, 4))), Triple("a tenth of the lists", (1..10).map { list(it, listOf(1, 1) + if (it == 4) listOf(7) else emptyList()) }, of(listOf(7, 1), emptyList(), listOf(8))),
+            // Events of four: their weight is the least there is, no logarithm's, so one list in ten is a tenth on every system.
+            Triple("half the lists", listOf(list(1, listOf(1, 2, 2)), list(2, listOf(1, 3))), of(listOf(2, 4))), Triple("a tenth of the lists", (1..10).map { list(it, listOf(1, 1) + if (it == 4) listOf(7) else emptyList(), players = 4) }, of(listOf(7, 1), emptyList(), listOf(8))),
             Triple("results weigh", listOf(list(1, listOf(1, 1, 5), placement = "Winner", players = 900), list(2, listOf(1, 6)), list(3, listOf(1, 6), placement = "Top 64", players = 8)), of(listOf(1, 5, 6))),
             Triple("a whole Main Deck", listOf(list(1, whole, (41..50) + (41..45), (51..55).flatMap { listOf(it, it, it) }), list(2, whole.take(45), (41..48).toList(), whole.take(12))), of(whole.take(40))),
             Triple("more than one of a section's cards elsewhere", List(3) { list(it, listOf(1, 1, 2, 2, 2, 3), emptyList(), listOf(1, 1, 2, 3, 3, 3)) }, of(listOf(1, 1, 1), emptyList(), listOf(2))),
