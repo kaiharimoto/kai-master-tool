@@ -118,6 +118,7 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.AiDocs
 import com.kaiharimoto.neue.ai.GuideArtwork
@@ -689,6 +690,16 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                         Label(if (publishInBar) "Export" else "Export and publish", quiet = true)
                         FlowRow(Modifier.fillMaxWidth()) {
                             Exports(h, deckId, book, deck, scope)
+                            if (hasPages) Action("Make a deck profile", {
+                                more = false
+                                h.present.flushNow()
+                                if (h.present.saveProblem == null) {
+                                    h.present.guideStart = deckId
+                                    h.neue.reading = null
+                                    h.neue.go(Page.PRESENT)
+                                    h.present.creating = true
+                                }
+                            }, opens = true)
                             if (!publishInBar) Action("Publish", publish, opens = true)
                         }
                     }
@@ -1345,22 +1356,24 @@ private fun Orphans(marks: List<BookNotes.Mark>, remove: (String) -> Unit) {
 
 @Composable
 private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, scope: kotlinx.coroutines.CoroutineScope) {
-    var making by remember { mutableStateOf(false) }
-    fun make(what: suspend () -> Unit) {
-        making = true
-        scope.launch {
-            try {
-                what()
-            } finally {
-                making = false
+    var making by remember { mutableStateOf<String?>(null) }
+    @Composable
+    fun file(label: String, caption: String, write: suspend () -> Unit) {
+        Action(if (making == label) "$label…" else label, {
+            if (making == null) {
+                making = label
+                scope.launch {
+                    try { write() } finally { making = null }
+                }
             }
-        }
+        }, enabled = making == null, reason = making?.let { "Preparing $it" }, caption = caption)
     }
-    Action(if (making) "Making…" else "PDF", { make { AiDocs.deliverBook(h, deckId, book, deck) } }, enabled = !making, reason = "The PDF is being made")
-    // The slides: kept chapters on 16 : 9 pages, to present from a desk.
-    Action("Slides", { make { AiDocs.deliverBookSlides(h, deckId, book, deck) } }, enabled = !making, reason = "A file is being made")
-    Action("HTML", { make { AiDocs.deliverBookHtml(h, deckId, book, deck) } }, enabled = !making, reason = "A file is being made")
-    Action("JSON", { scope.launch { AiDocs.deliverBookJson(h, book) } })
+    file("PDF", "Printable guide") { AiDocs.deliverBook(h, deckId, book, deck) }
+    file("Slide PDF", "Fixed pages. For an editable presentation, choose Make a deck profile.") {
+        AiDocs.deliverBookSlides(h, deckId, book, deck)
+    }
+    file("HTML", "Interactive guide for offline reading") { AiDocs.deliverBookHtml(h, deckId, book, deck) }
+    file("JSON", "Guide data") { AiDocs.deliverBookJson(h, book) }
 }
 
 @Composable
