@@ -1706,8 +1706,10 @@ fn a_finger_on_a_row_that_goes_across_still_draws_the_page_up() {
     let most = window.hands.page.scroll("scroll:prep").expect("the page scrolls").1;
     let across: Vec<_> = window.hands.page.targets("scroll:across:").into_iter().collect();
     assert!(across.len() > 1);
-    for start in [0, 300, 546, 700, most - 250] {
-        for y in (300..1900).step_by(90) {
+    // A short note is a box of its own that has nowhere to go.
+    let note = window.hands.page.whole("prep:in:notes").expect("the note")[1] as i32;
+    for start in [0, 300, 546, 700, note - 900, most - 250] {
+        for y in (300..1900).step_by(40) {
             window.hands.app.scrolls.insert("scroll:prep".into(), start as f32);
             window.settled();
             for (phase, y) in [

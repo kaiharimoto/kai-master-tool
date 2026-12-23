@@ -687,18 +687,24 @@ last_push() {
     function size(v) { return v < 0 ? -v : v }
     { if (NR > 1 && (size($2) > size(x) + 0.2 || size($3) > size(y) + 0.2)) at = $1; x = $2; y = $3 } END { print at + 0 }'
 }
+# Four seconds the emulator moved the phone in are not four seconds held still: they are counted again, twice at the most,
+# and the last count stands whatever it is.
 at_rest=$n
-pushed=$(last_push)
-still=$SECONDS
-end=$((SECONDS + 60))
-while [ $((SECONDS - still)) -lt 14 ] && [ "$SECONDS" -lt "$end" ]; do
-  sleep 1
-  if [ "$(last_push)" != "$pushed" ]; then pushed=$(last_push); still=$SECONDS; fi
+for count in 1 2 3; do
+  pushed=$(last_push)
+  still=$SECONDS
+  end=$((SECONDS + 60))
+  while [ $((SECONDS - still)) -lt 14 ] && [ "$SECONDS" -lt "$end" ]; do
+    sleep 1
+    if [ "$(last_push)" != "$pushed" ]; then pushed=$(last_push); still=$SECONDS; fi
+  done
+  n=$(frames)
+  sleep 4
+  drew=$(( $(frames) - n ))
+  moved=$(last_push)
+  [ "$moved" = "$pushed" ] && break
+  note "- the emulator moved the phone again while it was held still, at ${pushed} ms and then ${moved} ms (count $count of 3)"
 done
-n=$(frames)
-sleep 4
-drew=$(( $(frames) - n ))
-[ "$(last_push)" = "$pushed" ] || note "- the emulator moved the phone again while it was held still, at ${pushed} ms and then $(last_push) ms"
 if [ "$drew" -le 1 ]; then pass "held still, the face draws nothing: $drew frames in four seconds"; else fail "held still, the face still drew $drew frames in four seconds"; fi
 adb emu sensor set acceleration 0:9.81:0 > /dev/null 2>&1
 nt=$(count NeueTilt)

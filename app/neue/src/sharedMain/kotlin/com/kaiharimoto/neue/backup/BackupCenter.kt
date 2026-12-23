@@ -12,7 +12,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.backup.BackupDeck
 import com.kaiharimoto.mastertool.core.backup.BackupManifest
+import com.kaiharimoto.mastertool.core.backup.BackupRoom
 import com.kaiharimoto.mastertool.core.backup.Backups
+import com.kaiharimoto.mastertool.core.backup.Restores
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
@@ -34,7 +36,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import com.kaiharimoto.mastertool.core.text.Dates
 import java.time.Instant
 import java.time.ZoneId
@@ -171,7 +175,7 @@ class BackupCenter(private val h: NeueHolders) {
                         h.deps.deckRepository.save(d.id, d.name, Deck(d.main.map(::CardId), d.extra.map(::CardId), d.side.map(::CardId)), d.extended, d.notes)
                         decks++
                     }
-                    name.startsWith("ai/") && safe(name) -> put(File(h.ai.files.root, name.removePrefix("ai/")), data)
+                    name.startsWith("ai/") && safe(name) -> put(File(h.ai.files.root, name.removePrefix("ai/")), Restores.file(name, data))
                     // Heavy Swarm's record (Phase X, X.md §5.7): a campaign, its log, its journal and its gates, by name.
                     name.startsWith("ai/") && InboundPath.restorable(name) != null -> {
                         put(File(h.ai.files.root, name.removePrefix("ai/")), data)
@@ -199,19 +203,8 @@ class BackupCenter(private val h: NeueHolders) {
             val prep = entries[PREP]?.let { PrepCodec.decode(it.decodeToString()) }
             withContext(Dispatchers.Main) {
                 // This device's own sync and setup stay: a backup from another device must not move them.
-                // So do Heavy Swarm's three switches: this device's own, never turned on (or its login entry claimed) by a backup.
-                // And Claude at your desk (Phase K, law 1): only the person's click turns the operator or its door on.
-                // So with every switch that runs the person's Python, opens this computer or names its camera and microphone:
-                // Ai World's Python, the Lounge's door, Mapper training, recording (K.1's review: a restore turned them on).
-                neue?.let { restored ->
-                    h.neue.update {
-                        restored.copy(
-                            sync = it.sync, start = it.start, window = it.window, operator = it.operator,
-                            world = it.world, lounge = it.lounge, mapperTrain = it.mapperTrain, record = it.record,
-                            ai = restored.ai.copy(heavySwarm = it.ai.heavySwarm, swarmKeepAwake = it.ai.swarmKeepAwake, swarmLoginStart = it.ai.swarmLoginStart),
-                        )
-                    }
-                }
+                // So does all that opens this computer, runs a program on it or says what Ai may do by itself (`Restores`).
+                neue?.let { restored -> h.neue.update { Restores.settings(restored, it) } }
                 ui?.let { restored ->
                     h.layout.update { restored }
                     h.setFormat(restored.format)
@@ -232,7 +225,8 @@ class BackupCenter(private val h: NeueHolders) {
                 h.duel.reload()
                 h.duel.reloadRulings()
                 h.duel.reloadResults()
-                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}")
+                val connect = if (Restores.toConnect(neue, h.neue.prefs)) ". Connect Ai again in Settings: a backup does not bring that" else ""
+                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}$connect")
             }
         } catch (e: Exception) {
             h.neue.note = Note("The backup could not be restored: ${e.message ?: e::class.simpleName}")
@@ -324,11 +318,27 @@ class BackupCenter(private val h: NeueHolders) {
             .filter { it.isFile && !it.name.startsWith(".") && !it.name.endsWith(".tmp") }
             .map { it.relativeTo(root).invariantSeparatorsPath to it }.toList()
 
+    /** What is left of the stream, [most] bytes of it at the most (`readNBytes` is not on every Android the APK runs on). */
+    private fun InputStream.upTo(most: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val chunk = ByteArray(64 * 1024)
+        while (out.size() < most) {
+            val n = read(chunk, 0, minOf(chunk.size, most - out.size()))
+            if (n < 0) break
+            out.write(chunk, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    /** Every entry of a backup, within what one of its size may hold ([BackupRoom]). */
     private fun unzip(bytes: ByteArray): Map<String, ByteArray> = buildMap {
+        val room = BackupRoom(bytes.size.toLong())
         ZipInputStream(bytes.inputStream()).use { zip ->
             while (true) {
                 val e = zip.nextEntry ?: break
-                if (!e.isDirectory) put(e.name, zip.readBytes())
+                val data = zip.upTo(room.next.toInt() + 1)
+                room.take(data.size.toLong())
+                if (!e.isDirectory) put(e.name, data)
             }
         }
     }
@@ -339,12 +349,12 @@ class BackupCenter(private val h: NeueHolders) {
      * read is walked as before.
      */
     private fun readManifest(f: File): BackupManifest? = runCatching {
-        ZipFile(f).use { zip -> zip.getEntry(BackupManifest.NAME)?.let { e -> zip.getInputStream(e).use { readManifest(it.readBytes()) } } }
+        ZipFile(f).use { zip -> zip.getEntry(BackupManifest.NAME)?.let { e -> zip.getInputStream(e).use { readManifest(it.upTo(MANIFEST_MOST)) } } }
     }.getOrElse { walkManifest(f) }
 
     private fun walkManifest(f: File): BackupManifest? = runCatching {
         ZipInputStream(f.inputStream()).use { zip ->
-            generateSequence { zip.nextEntry }.firstOrNull { it.name == BackupManifest.NAME }?.let { readManifest(zip.readBytes()) }
+            generateSequence { zip.nextEntry }.firstOrNull { it.name == BackupManifest.NAME }?.let { readManifest(zip.upTo(MANIFEST_MOST)) }
         }
     }.getOrNull()
 
@@ -361,6 +371,8 @@ class BackupCenter(private val h: NeueHolders) {
 
     companion object {
         private const val LEAVE_FIRST = "Leave the table first: a backup is not put back while a duel is open to another device"
+        /** A manifest is a few lines. */
+        private const val MANIFEST_MOST = 1024 * 1024
         private const val NEUE = "prefs/neue.ui.json"
         private const val LAYOUT = "prefs/deckbuilder.ui.json"
         private const val WEBS = "prefs/neue.webs.json"
