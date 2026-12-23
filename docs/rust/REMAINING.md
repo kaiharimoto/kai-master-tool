@@ -76,7 +76,7 @@ First the logic of the pages, which needs no window and which Ai's tools answer 
 | ☐ | R7.8a Ai's face and Chessy: the rigs, the moods, petting, the toys, the gifts, the takeover and every sound made in code | `core/ai/avatar`, `chessy`, `core/audio` | R6.1b |
 | ☑ | [R7.10a](R7.md#r710a-sync-your-site-and-the-mappers-training) Sync, Your site and the Mapper's training | `core/sync`, `core/site`, `core/duel/mapper/train` | R6.4a, R6.6a |
 | ☑ | R7.7a Present: presentations, their stage, edits, modules and takes | `core/present` | |
-| ☐ | R7.7c Pull request 24, deck profiles built from the guide: its Kotlin taken into the reference, its logic ported. Its pages go with R7.7b | `core/present`, `core/sync` | R7.7a, R7.10a |
+| ☑ | [R7.7c](R7.md#r77c-deck-profiles-from-the-guide-and-the-guides-reading-order) Pull request 24, deck profiles built from the guide: its Kotlin taken into the reference, its logic ported. Its pages go with R7.7b | `core/present`, `core/sync` | R7.7a, R7.10a |
 
 Then the pages.
 
@@ -87,7 +87,7 @@ Then the pages.
 | ☑ | R7.2a Decks, with versions, History, own art, pictures and QR codes | `neue/pages`, `shot`, `art`, `qr` | R7.1a |
 | ☑ | [R7.2b](R7.md#r72b-format-siding-and-the-rules) Format, Siding, the rules in force and banlists by date. Hides a web's decks from Decks | `neue/pages`, `web`, `core/cards` | R7.2a |
 | ☑ | [R7.3c](R7.md#r73c-the-duels-table) The duel's table: a duel alone and at one screen for two, by mouse, keys, typing and finger, its log, its look | `:table`, `neue/duel`, `core/layout` | R7.1a, R7.3a |
-| ☐ | R7.3d The Shortcut window, the Spotlight, dice and coins, spoken commands and combos | `:table`, `neue/duel` | R7.3c |
+| ☑ | [R7.3d](R7.md#r73d-the-spotlight-the-dice-the-shortcut-window-and-combos) The Shortcut window, the Spotlight, dice and coins, spoken commands and combos | `:table`, `neue/duel` | R7.3c |
 | ☑ | [R7.3e](R7.md#r73e-replays-records-the-review-two-devices-and-the-search-at-the-table) Replays, records, review, solving a turn, a duel on two devices, and the app's own search at the table. The ladder's runs are R7.8's and series R7.5's | `:table`, `neue/duel` | R7.3b, R7.3c |
 | ☐ | R7.3f Ai at the table and Ai against Ai, watched, with the series between two versions of a deck | `neue/duel` | R6.7c, R7.3d, R7.3e |
 | ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |
