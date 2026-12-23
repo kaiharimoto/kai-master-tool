@@ -136,10 +136,10 @@ impl Pattern {
         match self.newest().entry.kind.as_str() {
             // One fingerprint covers every such end, the PC switched off with the app open among them.
             UNCLEAN => format!(
-                "Neue has ended without closing {often}. If you did not switch the computer off, something is ending it. To have it looked at, press Report an issue in Settings and give it this number: {id}."
+                "Neue has ended without closing {often}. If you did not switch the computer off, something is ending it. To have it looked at, press Report an issue in Settings and give it this number alone, since that page is public: {id}."
             ),
             _ => format!(
-                "Neue has crashed the same way {often}. To have it looked at, press Report an issue in Settings and give it this number: {id}."
+                "Neue has crashed the same way {often}. To have it looked at, press Report an issue in Settings and give it this number alone, since that page is public: {id}."
             ),
         }
     }

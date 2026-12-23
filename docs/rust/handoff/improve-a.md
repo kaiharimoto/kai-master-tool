@@ -30,18 +30,24 @@ page in `docs/improve/`, and not a branch of its own. The lead can cut a branch 
 `coverage.rs` has a list, `OWN`, of files that are Rust's own: their own tests must name all they offer, as lanes do for the rest.
 
 **Checks.** On `4175522e`: every parity lane in release (319 lanes, 48,640 cases, one of `world-hands` differing on purpose) and `goal-count`'s 27 wrong ports. On `f26e509d`:
-the workspace tests, 1,399 passed, without the three slow parity tests. Since then only 21's Rust was added: its tests, clippy on `neue-core` and
-`neue-lanes`, `coverage`, `stale` and the lane `seminars` pass. Build with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`, or the disk fills.
+the workspace tests, 1,399 passed, without the three slow parity tests. On `54b48447`: `:core`'s 5,147 tests and `:neue`'s 675 on the desktop, none failing. Android was not built.
+Since then each change ran its own crates' tests and clippy; the whole workspace has not run again yet.
+Build with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`, or the disk fills.
 
 **Waiting:** 5, [a refused number is told what to write](../../improve/numbers-as-people-write-them.md): built, kept as a patch, on top of `hunt/ai`'s B403 and
 B404 when they come. Leave `Numbers.kt`, `Evidence.kt` and their ports alone until then. 17 waits for the store of a book's earlier chapters.
-13 waits until the fact-check is ported. 8 may follow as a list code makes; 14's [design](../../improve/chapters-read-back.md) is put off.
+13 waits until the fact-check is ported. 14's [design](../../improve/chapters-read-back.md) is put off.
 
-**In hand:** 21 with 4, [a seminar that heard nothing](../../improve/a-seminar-that-heard-nothing.md), all built, with the critic. The warning while recording is Kotlin's
-alone (`01184272`, `4aa3b2b8`), for the second patch: its `:neue` lines have never been compiled, and its Rust port and lane are owed when it goes in. The rest is
-Rust's.
+**With the reviewer:** 21 with 4, [a seminar that heard nothing](../../improve/a-seminar-that-heard-nothing.md). The warning while recording is Kotlin's alone (`01184272`, `4aa3b2b8`), for
+the second patch. Nobody has seen it on a screen or tried it with a real microphone.
 
-**Next:** 8 as a list made by code: repeated passages, and chapters on cards the groups mark as minor. The critic's condition: measure on a real-sized
-made-up guide how many of its findings a reader would call right.
+**With the critic:** 8, [what a guide says again](../../improve/what-a-guide-says-again.md) (`841f0834`), a list code makes. Nothing shows it to a person yet. The critic measures it on chapters of
+its own. Also `97d00a98`, the mends a stranger asked for in 19, 22 and 24.
 
-**Kotlin builds here** need the lead's `tools/rewrite/maven.sh` first. The parity run took 16 minutes.
+**Owed:**
+- When R7.13 (`GoalDialog`, `neue-pages/src/questions.rs`) is on the lead's branch: join it, put `look::HOW` and `look::LOOKS_AT` under the dialog's condition, and test
+  the dialog drawn at 360 dp.
+- When 21's Kotlin goes into the patch: the Rust port of `SeminarVoice` and its lane, and a case of a drawn-out voice that holds `STRETCH`.
+- 5's patch goes in after `hunt/ai` is merged.
+
+**Kotlin builds here** need the lead's `tools/rewrite/maven.sh` first. The parity run took 16 minutes. `:neue`'s desktop build needs no Android SDK: `./gradlew -Pmastertool.android=true -Pmastertool.web=false :neue:jvmTest`.

@@ -122,7 +122,7 @@ fn entries_that_name_no_launch_are_each_a_run() {
     let words = read(&three)[0].words();
     assert_eq!(
         words,
-        "Neue has crashed the same way 3 times. To have it looked at, press Report an issue in Settings and give it this number: n."
+        "Neue has crashed the same way 3 times. To have it looked at, press Report an issue in Settings and give it this number alone, since that page is public: n."
     );
 }
 
