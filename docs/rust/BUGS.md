@@ -220,6 +220,8 @@ These need odd input, or are only words.
 | B192 | On a plan's command-line app, the end of an answer is lost when the app's last line gives its cost or its error mark in another shape than a number or a yes and no. | `core/ai/cli/Cli.kt` (`ClaudeStream.line`) | Open in Kotlin, by reading. Rust passes the field by |
 | B193 | Reading a decklist from a model's answer in Test scores stops on a count too large for a number. | `core/ai/eval/Eval.kt` (`decklist`) | Open in Kotlin. Rust passes the line by |
 | B194 | A search of the notes on a very long line can find a word where only its end stands, and misses words that stand far apart on it. | `core/ai/library/LibrarySearch.kt` (`walkOne`) | Open in both |
+| B196 | A message for Claude that is sent twice is kept twice when it is longer than 600 characters or its subject has a line break: it is cut before it is kept and compared uncut. | `core/operator/OperatorInbox.kt:136` | Open in both |
+| B197 | A settings change that names the operator's switch as the word "false" in quotes is taken for turning it off by the lock, and refused a step later. Nothing is let through. | `core/operator/OperatorLock.kt:202` | Open in both |
 | B179 | The release notes and the README told Mac users to right-click the app and choose Open, which macOS 15 no longer allows. | `release-neue.yml`, `README.md` | Mended |
 
 ## In tests, CI and tools
