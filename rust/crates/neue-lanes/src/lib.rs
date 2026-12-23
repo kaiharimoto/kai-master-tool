@@ -31,6 +31,7 @@ mod deck;
 mod duel;
 mod duel_ai;
 mod duel_match;
+mod duel_net;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
@@ -72,6 +73,7 @@ mod learn_rules;
 mod learn_skills;
 mod learn_sleep;
 mod library;
+mod lounge;
 mod mapper;
 pub mod mutants;
 mod pdf;
@@ -196,6 +198,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-codec", at_least: 2860, answer: duel::duel_codec },
     LaneRunner { name: "duel-brief", at_least: 94, answer: |i| effects::packed(duel_ai::duel_brief(i)) },
     LaneRunner { name: "duel-combos", at_least: 39, answer: |i| effects::packed(duel_ai::duel_combos(i)) },
+    LaneRunner { name: "duel-host", at_least: 53, answer: |i| effects::packed(duel_net::duel_host(i)) },
     LaneRunner { name: "duel-moves", at_least: 40, answer: |i| effects::packed(duel_ai::duel_menu(i)) },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },
     LaneRunner { name: "world-desk", at_least: 99, answer: |i| effects::packed(world_desk::world_desk(i)) },
@@ -225,9 +228,15 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "world-api", at_least: 116, answer: |i| effects::packed(world_study::world_api(i)) },
     LaneRunner { name: "world-table", at_least: 13, answer: |i| effects::packed(world_study::world_api(i)) },
     LaneRunner { name: "duel-records", at_least: 58, answer: |i| effects::packed(duel_match::duel_records(i)) },
+    LaneRunner { name: "duel-replays", at_least: 87, answer: |i| effects::packed(duel_net::duel_replays(i)) },
     LaneRunner { name: "duel-secrets", at_least: 14, answer: |i| effects::packed(duel_ai::duel_secrets(i)) },
     LaneRunner { name: "duel-table", at_least: 20, answer: |i| effects::packed(duel_ai::duel_table(i)) },
     LaneRunner { name: "duel-triggers", at_least: 20, answer: |i| effects::packed(duel_ai::duel_triggers(i)) },
+    LaneRunner { name: "duel-wire", at_least: 97, answer: |i| effects::packed(duel_net::duel_wire(i)) },
+    LaneRunner { name: "lounge-gate", at_least: 16, answer: |i| effects::packed(lounge::lounge_gate(i)) },
+    LaneRunner { name: "lounge-rules", at_least: 39, answer: |i| effects::packed(lounge::lounge_rules(i)) },
+    LaneRunner { name: "lounge-table", at_least: 105, answer: |i| effects::packed(lounge::lounge_table(i)) },
+    LaneRunner { name: "lounge-wire", at_least: 125, answer: |i| effects::packed(lounge::lounge_wire(i)) },
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
     LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
     LaneRunner { name: "duel-drop", at_least: 12, answer: |i| effects::packed(duel_table::duel_drop(i)) },

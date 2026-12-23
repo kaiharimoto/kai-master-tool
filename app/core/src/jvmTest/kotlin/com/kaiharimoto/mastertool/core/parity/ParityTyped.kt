@@ -131,6 +131,8 @@ internal object ParityTyped {
         """{"required":"r" "said":null}""", """{"required":"r""said":null}""", base(",\"inner\":{\"name\":\"n\" \"size\":4}"),
         base(",\"byName\":{\"a\":1 \"b\":2}"), base(",\"list\":[1 2]"), base(",\"extra\":{\"a\":1 \"b\":2}"), """{"required":"r" said:null}""",
         """{"required":"r" :null}""", """{"required":"r" ]""", """{"required":"r" """,
+        // A key that is the word null: refused wherever a class or a map reads its keys, and text in a tree.
+        """{"required":"r",null:1,"said":null}""", base(",\"null\":1"), base(",\"inner\":{\"name\":\"n\",null:4}"), base(",\"byName\":{null:1}"), base(",\"byName\":{\"null\":1}"), base(",nullable:1"),
     )
 
     private val drawings: List<String> = listOf(
@@ -142,6 +144,7 @@ internal object ParityTyped {
         """{"main":{"type":"circle","label":7}}""", """{"main":{"type":"circle","label":seven}}""", """{"main":{"type":"circle","type":"square","side":1}}""",
         """{"shapes":[{"t":"square","side":4}],"title":"t"}""",
         """{"main":{"type":"square" "side":1 "on":true}}""", """{"main":{"side":1 "type":"square"}}""",
+        """{"main":{"type":"square","side":1,null:2}}""", """{"main":{"side":1,"type":"square",null:2}}""", """{"main":{null:2,"type":"square","side":1}}""",
     )
 
     private fun outcome(read: () -> String): JsonObject = try {
