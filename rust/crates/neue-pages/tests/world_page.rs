@@ -1474,3 +1474,202 @@ fn with_ai_on_the_desktop_offers_what_it_could_be_asked() {
     world(&mut w, |x, _| x.desk.close("thoughts"));
     assert!(!w.has("world:field:plate") && !w.has("world:what") && !w.has("world:ai"));
 }
+
+#[test]
+fn a_file_s_name_is_typed_trimmed_and_may_be_let_go_of() {
+    let mut w = desk();
+    let named = |w: &Window| w.hands.shell.field(&w.hands.app).map(str::to_string);
+    open(&mut w, &[BuiltInApp::Files]);
+    let many = world(&mut w, |x, _| x.files.len());
+    w.click("world:files:new");
+    w.key("enter");
+    assert_eq!(named(&w).as_deref(), Some(""), "it waits for a name");
+    w.typed("  ");
+    w.key("enter");
+    assert_eq!(named(&w).as_deref(), Some("  "));
+    w.click("world:dialog:cancel");
+    assert_eq!(named(&w), None);
+    w.click("world:files:new");
+    // What an input method or a paste puts in it is one line.
+    w.hands.dispatch(Input::Query("a\nb"));
+    assert_eq!(named(&w).as_deref(), Some("a b"));
+    for _ in 0..3 {
+        w.key("backspace");
+    }
+    w.typed(" new.js ");
+    assert_eq!(world(&mut w, |x, _| x.files.len()), many, "and no key of it makes anything");
+    w.key("enter");
+    assert_eq!(world(&mut w, |x, _| x.editor_path.clone()).as_deref(), Some("new.js"));
+    open(&mut w, &[BuiltInApp::Files]);
+    w.right_click("world:file:new.js");
+    w.click("menu:world:delete");
+    w.click("world:dialog:cancel");
+    assert_eq!(world(&mut w, |x, _| x.files.len()), many + 1);
+}
+
+#[test]
+fn a_notice_s_word_opens_what_it_is_about() {
+    let mut w = desk();
+    world(&mut w, |x, _| x.desk.tray_open = true);
+    assert!(w.says("Nothing new."));
+    let board = WorldAddress::Board("b2".into()).format();
+    let notices = [
+        (world_notices::new_pages(1, false, Some(&board)), "browser", Some("b2")),
+        (Some(world_notices::ai_is_in("files", "Files")), "files", None),
+        (Some(world_notices::waiting()), "thoughts", None),
+        (Some(world_notices::app_made("Lamp", "lamp")), "app:lamp", None),
+        (Some(world_notices::run_failed("a.js", "no", 0)), "terminal", None),
+    ];
+    for (notice, app, page) in notices {
+        std::thread::sleep(Duration::from_millis(2));
+        let id = world(&mut w, |x, _| {
+            x.desk.notices = WorldNotices::default();
+            x.desk.notify(notice);
+            x.desk.tray_open = true;
+            x.desk.notices.tray[0].id
+        });
+        w.click(&format!("world:notice:tray:{id}"));
+        assert_eq!(front(&mut w).as_deref(), Some(app));
+        assert!(!world(&mut w, |x, _| x.desk.tray_open));
+        if page.is_some() {
+            assert_eq!(world(&mut w, |x, _| x.selected_board.clone()).as_deref(), page);
+        }
+    }
+}
+
+#[test]
+fn a_world_and_a_page_are_found_and_opened() {
+    let mut w = desk();
+    world(&mut w, |x, app| {
+        x.create(app, "Second lamp", None, YOU);
+        x.open_in_editor(app, "README.md");
+        x.person_edited("mine".into());
+    });
+    let made = world(&mut w, |x, _| x.open.clone().expect("a world").id);
+    w.alt("0");
+    w.typed("deck openings");
+    assert!(w.says("World"));
+    w.key("enter");
+    assert_eq!(world(&mut w, |x, _| x.open.clone().expect("a world").id), "wstudio");
+    let kept = w.hands.app.folder.as_ref().and_then(|f| f.read(&format!("world/{made}/files/README.md")).ok());
+    assert_eq!(kept.as_deref(), Some(&b"mine"[..]));
+    w.alt("0");
+    w.typed("  who FINDS ");
+    assert!(w.says("Page"));
+    w.click("world:found:0");
+    assert_eq!(front(&mut w).as_deref(), Some("browser"));
+    assert_eq!(world(&mut w, |x, _| x.selected_board.clone()).as_deref(), Some("b5"));
+}
+
+#[test]
+fn whatever_the_hand_does_says_the_person_is_at_work() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Files]);
+    let asks = |does: &str, w: &mut Window, act: &dyn Fn(&mut Window)| {
+        world(w, |x, _| x.desk.last_input = 0);
+        act(w);
+        assert!(world(w, |x, _| x.desk.last_input) > 0, "{does}");
+    };
+    asks("a press on the desktop", &mut w, &|w| w.click_at((700.0, 640.0), Button::Primary));
+    asks("a press on an icon", &mut w, &|w| w.click("world:icon:library"));
+    asks("the launcher", &mut w, &|w| w.click("world:apps"));
+    w.key("escape");
+    asks("a window's word", &mut w, &|w| w.click("world:maximise:files"));
+    asks("a double-click on its bar", &mut w, &|w| double(w, "world:title:files"));
+    asks("its cell", &mut w, &|w| w.click("world:cell:files"));
+    asks("and again", &mut w, &|w| w.click("world:cell:files"));
+}
+
+#[test]
+fn what_is_asked_of_ai_waits_in_its_field_until_ai_is_here() {
+    let mut w = desk();
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    w.settled();
+    let said = |w: &Window| w.hands.app.notes.said().is_some();
+    w.click("world:field:plate");
+    w.typed("  ");
+    w.key("enter");
+    assert!(!said(&w), "nothing was asked");
+    w.typed("hello");
+    w.key("enter");
+    assert!(said(&w));
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some("  hello"));
+    // Each field keeps its own words.
+    w.alt("0");
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some(""));
+    w.click("world:field:ask");
+    w.typed("later");
+    w.key("escape");
+    w.click("world:field:plate");
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some("  hello"));
+}
+
+#[test]
+fn what_is_typed_while_ai_types_is_nobody_s() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Editor]);
+    let r = w.hands.page.press_at("world:field:code").expect("the code");
+    w.click_at((r[0] + 1.0, r[1] + 10.0), Button::Primary);
+    w.hands.app.update_settings(|s| s.world.typing = 1);
+    world(&mut w, |x, app| x.write(app, "slow.js", &"x".repeat(5_000), AI)).expect("typing");
+    w.typed("mine");
+    assert!(world(&mut w, |x, _| x.is_typing() && !x.editor_text.contains("mine") && !x.edited));
+    act(&mut w, DeskAction::WorldSkip);
+    assert_eq!(world(&mut w, |x, _| x.editor_text.len()), 5_000);
+}
+
+#[test]
+fn the_caret_stays_in_sight_as_the_editor_is_walked() {
+    let mut w = desk();
+    long(&mut w);
+    open(&mut w, &[BuiltInApp::Editor]);
+    let r = w.hands.page.press_at("world:field:code").expect("the code");
+    w.click_at((r[0] + 1.0, r[1] + 10.0), Button::Primary);
+    let at = |w: &Window| w.hands.page.scroll("scroll:world:code").expect("its lines").0;
+    assert_eq!(at(&w), 0);
+    for _ in 0..60 {
+        w.key("down");
+    }
+    let room = w.hands.page.targets("scroll:world:code")[0].1;
+    let tall = (room[3] - room[1]) as i32;
+    assert_eq!(at(&w), 61 * 20 + 20 - tall, "the line, and the edge round the text");
+    for _ in 0..10 {
+        w.key("up");
+    }
+    assert_eq!(at(&w), 61 * 20 + 20 - tall, "still in sight");
+    for _ in 0..40 {
+        w.key("up");
+    }
+    assert_eq!(at(&w), 10 * 20);
+}
+
+#[test]
+fn a_phone_s_back_puts_away_one_thing_at_a_time_and_its_dock_is_swiped_both_ways() {
+    let mut w = phone();
+    for app in [BuiltInApp::Files, BuiltInApp::Editor, BuiltInApp::Terminal] {
+        std::thread::sleep(Duration::from_millis(2));
+        open(&mut w, &[app]);
+    }
+    let dock = w.at("world:dock:switch");
+    let swipe = |w: &mut Window, by: f32| {
+        w.hands.drag(dock, (dock.0 + by, dock.1), 8);
+        w.hands.clock += 1_000;
+        front(w).expect("one")
+    };
+    assert_eq!(swipe(&mut w, -300.0), "files", "past the last is the first");
+    assert_eq!(swipe(&mut w, 300.0), "terminal");
+    // They stand in the order they last came forward: the one before this is the one just left.
+    assert_eq!(swipe(&mut w, 300.0), "files");
+    assert_eq!(swipe(&mut w, 100.0), "files", "not far enough");
+    world(&mut w, |x, _| (x.desk.launcher_open, x.desk.phone_switcher) = (true, true));
+    let over = |w: &mut Window| world(w, |x, _| (x.desk.launcher_open, x.desk.phone_switcher));
+    assert!(w.hands.shell.back(&mut w.hands.app));
+    assert_eq!(over(&mut w), (false, true));
+    assert!(w.hands.shell.back(&mut w.hands.app));
+    assert_eq!(over(&mut w), (false, false));
+    assert!(front(&mut w).is_some());
+    // The launcher stands where the switcher stood.
+    world(&mut w, |x, _| x.desk.phone_switcher = true);
+    act(&mut w, DeskAction::WorldLauncher);
+    assert_eq!(over(&mut w), (true, false));
+}
