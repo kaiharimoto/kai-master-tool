@@ -42,10 +42,15 @@ B404 when they come. Leave `Numbers.kt`, `Evidence.kt` and their ports alone unt
 **With the reviewer:** 21 with 4, [a seminar that heard nothing](../../improve/a-seminar-that-heard-nothing.md). The warning while recording is Kotlin's alone (`01184272`, `4aa3b2b8`), for
 the second patch. Nobody has seen it on a screen or tried it with a real microphone.
 
-**With the critic:** 48, [the site in one commit](../../improve/the-site-in-one-commit.md): the logic, tested against a made-up GitHub. R7.10b makes the calls; its page says what that owes. Its SHA-1
+**Mended after the critic's first round:** 48, [the site in one commit](../../improve/the-site-in-one-commit.md): the logic, tested against a made-up GitHub. R7.10b makes the calls; its page says what that owes. Its SHA-1
 is written out by hand, held to git's own, since the workspace has no crate for it.
 
-**In hand, by the lead's word:** reviewing R7.14, the app's own health, on `rust-work/r68a`. No more designs until reviews have caught up.
+**In hand, by the lead's word:** reviews. No more designs until they have caught up.
+- R7.14, the app's own health (`rust-work/r68a`, read at `2d4d27dd`): not yet a yes. Its builder was sent two faults of the memory guard (an idle restart loses a deck Auto save could not write;
+  minutes that waited together count as two restarts) and what `rest_law.rs` and `neue-app`'s tests let past. Its lane, its wrong ports and clippy pass; the workspace's tests were running. The log on a
+  phone, in its drawer, is still to be tried.
+- R7.7b, Present's page (`rust-work/r712`, read at `62061172`): the files alone are read. Its builder was sent four faults of `holder.rs`. The page, the show and the painting are to be read from the commit
+  it reports.
 
 **Owed:**
 - When R7.13 (`GoalDialog`, `neue-pages/src/questions.rs`) is on the lead's branch: join it, put `look::HOW` and `look::LOOKS_AT` under the dialog's condition, and test
