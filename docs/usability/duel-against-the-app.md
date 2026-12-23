@@ -1,0 +1,88 @@
+# A game against the app
+
+**The goal in a player's words:** "I have a deck and nobody to play. Let me play the computer." No account, no money.
+
+Walked in Neue 1.3.0 for Linux, 1600 by 1000, from the Builder with a deck open. **A stranger does not get through.**
+
+## The steps today
+
+| # | Step | What a stranger sees |
+| --- | --- | --- |
+| 1 | Press `01 Builder` | Nothing says that the title is the menu |
+| 2 | Duel | |
+| 3 | New duel… | "Where: On this screen, Host on the network, Join a table, The Lounge". The computer is not among them |
+| 4 | Shuffle and draw | The other seat already has your own deck |
+| 5 | Table… | Twenty rows, most of them about how the table looks |
+| 6 | Ai and combos… | |
+| 7 | Player: Search | The other choice is Ai, which needs an account. "Search" does not say "an opponent" |
+| 8 | Takes its seat's turns by itself: On | Off at first, so the opponent sits still |
+| 9 | Esc | |
+| 10 | Table…, Only this seat's eyes (two presses) | Until then the opponent's hand is face-up |
+| 11 | Throw the dice | |
+
+Twelve presses for someone who knows all of it. My own first walk took about twenty-five, and I knew there was an answer.
+
+## Where someone gets stuck
+
+| | What happens | How bad |
+| --- | --- | --- |
+| A | New duel never offers the computer. It offers "Or watch Ai play Ai", which is another thing | Stops them |
+| B | The setting is on the table, after the duel has begun, under a name about combos. At a one-player table the row for it is not there at all | Stops them |
+| C | "Search" names how it works, not what it is. The words under it (engine moves, guesses, a decision) are for its maker | Stops them |
+| D | **The opponent's hand is face-up**, because one screen starts as two people sharing it | Spoils the game |
+| E | **With a modern deck it hardly plays.** Only cards whose effects have been written as code are used, and writing them needs Ai. In a deck of mostly effect cards it passed both turns I watched. With a deck of plain monsters it summoned one a turn | Spoils the game |
+| F | Nothing says E before the duel or during it. A passed turn looks like a fault | Stops them |
+| G | Its moves are logged with "(Shortcut, unverified)" | Small |
+
+E is not a matter of layout. **It decides whether this can be offered to the public at all**, so it goes to kai (below).
+
+## The least change
+
+1. **New duel asks who you play, first.** Four words in one row: `Test hand  Both sides  The app  A friend`.
+2. **The app** shows two decks and one more line, worked out from the deck chosen for it:
+   - every card can be used: "The app can play every card in this deck."
+   - some can: "The app can use 12 of the 40 cards in this deck. It summons and attacks with the other monsters, and leaves
+     the other Spells and Traps alone."
+   - none can: "The app can only summon and attack with this deck. For a real game, pick another one."
+3. **Choosing it sets what it needs**: the app sits across from you, takes its own turns, throws its own dice, and its hand
+   is face-down. Nothing on the table has to be found.
+4. **At the table** the seat is named "The app". When it ends a turn without a move, the log says "The app has nothing it can
+   play", never nothing.
+5. *Ai and combos* keeps its settings for the person who wants them. "Search" there becomes "The app itself, no account".
+
+```
+New duel
+
+Who you play
+Test hand   Both sides   The app   A friend
+
+Your deck                                Its deck
+Made-up Lanterns…                        Made-up Herons…
+
+The app can use 12 of the 40 cards in this deck. It summons and
+attacks with the other monsters, and leaves the other Spells and
+Traps alone.
+
+How hard it thinks
+Quick   Strong
+
+                                         Cancel   Shuffle and draw
+```
+
+Steps then: title, Duel, New duel…, The app, Shuffle and draw, the dice. **Six, from twelve.**
+
+**For the person who knows the app:** hosting and joining stand one press deeper, under A friend. The last choice is
+remembered, so someone who always hosts finds it as they left it.
+
+## For kai to decide
+
+**Should the public version offer a game against the app before it can play real decks?** Recommended: offer it only with
+the line in 2, and ship two or three simple decks whose every card is written, so that a newcomer's first game is a real
+one. The other way is to leave it out until the library of effects is larger. It should not ship as it is: a stranger's first
+game would be against an opponent that passes.
+
+## Where it stands
+
+- The four words, the test hand, both sides and a friend can be built in Rust now ([a test hand](test-hand.md)).
+- The app's own seat is not in Rust yet (R7.8). Until it is, "The app" is left out of the row there.
+- Not yet tried by a second stranger.
