@@ -1563,12 +1563,19 @@ fn a_term_opens_on_a_sheet_of_its_own_entry_alone() {
 fn the_words_stay_where_they_are_when_what_is_over_them_grows() {
     let mut reading = Reading::desk();
     reading.go("start/why");
-    reading.wheel(1.0);
-    let place = |reading: &Reading| reading.hands.page.whole("reader:marks:start/why").expect("its marks")[3];
+    let place = |reading: &Reading| {
+        let app = &reading.hands.app;
+        let dialog = app.top_dialog().expect("the reader") as &dyn std::any::Any;
+        let reader = dialog.downcast_ref::<page::Reader>().expect("the reader");
+        let (kit, wide) = (&reading.hands.kit, reading.hands.size.0);
+        let list = reader.list(kit, app, wide).expect("its list");
+        let at = list.rows.iter().position(|row| row.id == "start/idea").expect("the first row");
+        reader.tops(kit, app, &list, wide)[at] - reading.down()
+    };
     let (stood, down) = (place(&reading), reading.down());
     reading.click("reader:edit");
     assert!(reading.down() > down, "the cover and the headings are taller with their words to edit");
-    assert!((place(&reading) - stood).abs() < 80.0, "{stood} and then {}", place(&reading));
+    assert_eq!(place(&reading), stood);
     let (stood, down) = (place(&reading), reading.down());
     reading.wheel(1.0);
     assert!(reading.down() > down && place(&reading) < stood, "a turn of the wheel still turns the page");
