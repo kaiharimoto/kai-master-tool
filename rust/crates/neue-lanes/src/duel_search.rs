@@ -670,7 +670,7 @@ fn root_of(v: &Value) -> Root {
     }
 }
 
-fn move_of(v: &Value) -> FxMove {
+pub(crate) fn move_of(v: &Value) -> FxMove {
     match text(v, "t") {
         "activate" => FxMove::Activate { uid: int(v, "uid"), effect: text(v, "effect").into() },
         "normal" => FxMove::NormalSummon { uid: int(v, "uid"), set: flag(v, "set") },
@@ -1157,7 +1157,7 @@ impl SeatDoor for Replay<'_> {
     }
 }
 
-fn decision_text(d: &regret::Decision) -> String {
+pub(crate) fn decision_text(d: &regret::Decision) -> String {
     format!(
         "decide {} all {} lines {} moves {} complete {}",
         d.choice.as_ref().map_or_else(|| "none".to_string(), weighed_el),

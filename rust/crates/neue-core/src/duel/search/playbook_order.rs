@@ -40,8 +40,10 @@ pub struct PlaybookOrder {
 pub fn of(hints: &[LineHint], seat: i32, canonical: &Canonical) -> Rc<dyn MovePrior> {
     let mut ranks: Vec<(i32, usize)> = Vec::new();
     for h in hints {
+        // Every step of a proved line before any of another's.
+        let kind = if h.sure { 0 } else { STEPS };
         for (i, card) in h.cards.iter().enumerate() {
-            let key = if h.sure { 0 } else { STEPS } + i.min(STEPS - 1);
+            let key = kind + i.min(STEPS - 1);
             let card = canonical(*card);
             match ranks.iter_mut().find(|(c, _)| *c == card) {
                 Some((_, rank)) => *rank = key.min(*rank),

@@ -2,7 +2,7 @@
 //! players on one deck, and the lines a search is handed of its own playbook. The shapes are `ParityDuelSeries.kt`'s.
 //! The decks are the ladder's bench, and a match is played whole here as Kotlin played it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt::Write as _;
 use std::rc::Rc;
 
@@ -12,10 +12,13 @@ use neue_core::duel::effects::fx_engine::{self, FxMove};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::fx_state::FxTable;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
-use neue_core::duel::log::{DuelCodec, DuelGame};
+use neue_core::duel::log::{DuelCodec, DuelGame, SeatSetup};
 use neue_core::duel::mapper::compare::version_compare::DeckChange;
 use neue_core::duel::mapper::map_search::MovePrior;
 use neue_core::duel::mapper::train::train_gate;
+use neue_core::duel::matches::match_door::MatchDoor;
+use neue_core::duel::matches::match_referee::MatchRules;
+use neue_core::duel::matches::match_table::{MatchTable, Reaches};
 use neue_core::duel::matches::series::match_series::{self, Lines, Rig, SeriesDeck, SeriesGame};
 use neue_core::duel::matches::series::playbook_series_record::{self as record, PlaybookSeriesRecord};
 use neue_core::duel::matches::series::player_series::{self, Deal, Opponent, Paired, Plan, Seats, Verdict};
@@ -25,7 +28,7 @@ use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
 use neue_core::duel::search::playbook_order::{self, Canonical, LineHint};
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version;
-use neue_core::duel::search::seat_door::{DoorPlayer, SeatDoor};
+use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::search::seen::Seen;
 use neue_core::duel::search::worlds::Prior;
 use neue_core::kotlin;
@@ -36,6 +39,7 @@ use neue_core::siding::deck_siding::SidePlan;
 use serde_json::{Map, Value, json};
 
 use crate::duel::{field, int, sha, text};
+use crate::duel_search::root;
 use crate::duel_tables::{or, words};
 use crate::prep::bits;
 
@@ -143,7 +147,17 @@ impl DoorPlayer for Told {
         let lines: Vec<String> = seen.lines.iter().map(hint_text).collect();
         let line =
             format!("{} {} {} {} [{}]", door.seat(), door.kind().name(), seen.view().turn, seen.seed, lines.join(", "));
-        self.heard.borrow_mut().push(line);
+        let mut heard = self.heard.borrow_mut();
+        let sat = format!("sat {} ", door.seat());
+        if !heard.iter().any(|h| h.starts_with(&sat)) {
+            let h = &seen.source.header;
+            let one = |s: &SeatSetup| format!("{} {} {}", s.name, or_null(s.deck_id.as_ref()), s.deck_name);
+            let seats: Vec<String> = h.seats.iter().map(one).collect();
+            let seats = seats.join(", ");
+            heard.push(format!("{sat}{} {} {} {} [{seats}]", h.id, h.created, h.first, h.opening_roll));
+        }
+        heard.push(line);
+        drop(heard);
         self.inner.cue(door);
     }
 }
@@ -263,12 +277,7 @@ fn decks(input: &Value) -> Value {
 
 fn runner(input: &Value) -> Result<Value, Thrown> {
     let versions: Vec<SeriesDeck> = list(input, "versions").iter().map(series_deck).collect();
-    let field_of = |f: &Value| SeriesOpponent {
-        deck: series_deck(field(f, "deck")),
-        share: 0.0,
-        plans: list(f, "plans").iter().map(|p| (plan_of(&p[0]), plan_of(&p[1]))).collect(),
-    };
-    let field_decks: Vec<SeriesOpponent> = list(input, "field").iter().map(field_of).collect();
+    let field_decks: Vec<SeriesOpponent> = list(input, "field").iter().map(series_opponent).collect();
     let begun = series_compare::decode(text(input, "run")).expect("a run");
     let most = usize::try_from(int(input, "most")).expect("a count");
     let kit = kit();
@@ -294,6 +303,39 @@ fn runner(input: &Value) -> Result<Value, Thrown> {
         "whole": series_compare::encode(&whole),
         "kept": first.into_iter().chain(rest).collect::<Vec<_>>(),
     }))
+}
+
+/// A comparison told to stop at the nth time it asks.
+fn stopped(input: &Value) -> Result<Value, Thrown> {
+    let versions: Vec<SeriesDeck> = list(input, "versions").iter().map(series_deck).collect();
+    let field_decks: Vec<SeriesOpponent> = list(input, "field").iter().map(series_opponent).collect();
+    let run = series_compare::decode(text(input, "run")).expect("a run");
+    let calls = int(input, "calls");
+    let kit = kit();
+    let rig = Rig { kit: &kit, is_extra: &is_extra, turns: match_series::TURNS };
+    let asked = Cell::new(0);
+    let stop = || {
+        asked.set(asked.get() + 1);
+        asked.get() >= calls
+    };
+    let out = series_compare::run(
+        &run,
+        [&versions[0], &versions[1]],
+        &field_decks,
+        &rig,
+        &mut |_, _| Box::new(GreedyPlayer),
+        &stop,
+        &mut |_| {},
+    )?;
+    Ok(json!(series_compare::encode(&out)))
+}
+
+fn series_opponent(f: &Value) -> SeriesOpponent {
+    SeriesOpponent {
+        deck: series_deck(field(f, "deck")),
+        share: 0.0,
+        plans: list(f, "plans").iter().map(|p| (plan_of(&p[0]), plan_of(&p[1]))).collect(),
+    }
 }
 
 fn read(input: &Value) -> Value {
@@ -394,7 +436,12 @@ fn players(input: &Value) -> Result<Value, Thrown> {
     };
     let (base, candidate, theirs) = (made("base"), made("candidate"), made("field"));
     let seats = Seats { base: &base, candidate: &candidate, field: &theirs };
-    let (paired, judged) = player_series::run(&plan, &mine, &field_of, &rig, &seats, &own, &mut |_| false)?;
+    let (paired, judged) = player_series::run(&plan, &mine, &field_of, &rig, &seats, &own, &mut |dealt| {
+        if let Some(p) = dealt {
+            heard.borrow_mut().push(format!("dealt {}", p.deal.opener));
+        }
+        false
+    })?;
     let told = heard.borrow().join("\n");
     let stopped = player_series::run(&plan, &mine, &field_of, &rig, &seats, &[], &mut |p| p.is_none())?;
     let one = |p: &Paired| format!("{} {} {} {}", p.deal.seed, p.deal.opener, or_null(p.base), or_null(p.candidate));
@@ -447,6 +494,7 @@ pub fn match_series(input: &Value) -> Value {
         "winner" => winners(input),
         "decks" => decks(input),
         "runner" => or(runner(input)),
+        "counted" => or(stopped(input)),
         "read" => read(input),
         "safe" => {
             json!(words(input, "ids").iter().map(|id| i32::from(series_compare::safe_id(id))).collect::<Vec<_>>())
@@ -475,6 +523,30 @@ fn move_text(m: &FxMove) -> String {
 /// `search-lines`.
 pub fn search_lines(input: &Value) -> Value {
     let hints = hints(field(input, "hints"));
+    if text(input, "op") == "search" {
+        let made: Rc<RefCell<Vec<String>>> = Rc::default();
+        let noted = made.clone();
+        let search = SearchPlayer::new(
+            Rc::new(|_: &Seen| Prior::Blank),
+            Strength::Fast,
+            Rc::new(|| false),
+            search_version::v0(),
+            Box::new(move |d, _| {
+                let all: Vec<String> = d.all.iter().map(|w| format!("{} {}", root(&w.root), w.worlds)).collect();
+                let choice = or_null(d.choice.as_ref().map(|c| root(&c.root)));
+                noted.borrow_mut().push(format!("{} {} {choice} {}", d.moves, d.complete, all.join(", ")));
+            }),
+        );
+        let mut search = if field(input, "reads") == &json!(true) { search.reading_lines() } else { search };
+        let kit = kit();
+        let reaches = Reaches { lines: Box::new(move |_| hints.clone()), ..Reaches::default() };
+        let catalog = Rc::new(kit.catalog.clone());
+        let mut t = MatchTable::new(fx_ref::full(7).0, catalog, MatchRules::default(), reaches);
+        t.begin_cue(0, Some(CueKind::Chain));
+        search.cue(&mut MatchDoor::new(&mut t, 0, CueKind::Chain, kit));
+        let made = made.borrow();
+        return json!(made.iter().take(1).cloned().chain([made.len().to_string()]).collect::<Vec<_>>());
+    }
     if text(input, "op") == "seen" {
         let kit = kit();
         let mut out = Vec::new();

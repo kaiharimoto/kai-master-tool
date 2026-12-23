@@ -6,6 +6,7 @@ const LAW: &str = "crates/neue-core/src/duel/matches/match_law.rs";
 const REFEREE: &str = "crates/neue-core/src/duel/matches/match_referee.rs";
 const PROMPT: &str = "crates/neue-core/src/duel/matches/match_prompt.rs";
 const TABLE: &str = "crates/neue-core/src/duel/matches/match_table.rs";
+const DOOR: &str = "crates/neue-core/src/duel/matches/match_door.rs";
 const MATCH: &str = "crates/neue-core/src/duel/matches/ai_match.rs";
 const RESULTS: &str = "crates/neue-core/src/duel/record/duel_results.rs";
 const SCORES: &str = "crates/neue-core/src/duel/record/duel_scores.rs";
@@ -922,5 +923,75 @@ pub const MUTANTS: &[Mutant] = &[
         from: "fn clean(&self) -> bool {\n        self.for_other == 0 && self.helped == 0",
         to: "fn clean(&self) -> bool {\n        self.for_other == 0",
         what: "a seat the person helped clean",
+    },
+    Mutant {
+        lane: "match-door",
+        file: TABLE,
+        from: "if self.cue.seat != Some(seat) {\n            return Ok(Some(",
+        to: "if false {\n            return Ok(Some(",
+        what: "the engine played out of its cue",
+    },
+    Mutant {
+        lane: "match-door",
+        file: TABLE,
+        from: "if deciders::of(d, &self.s, self.seat) == self.seat {",
+        to: "if self.seat >= 0 {",
+        what: "the other seat's choice made for it",
+    },
+    Mutant {
+        lane: "match-door",
+        file: TABLE,
+        from: "|| (d.hidden && c.owner == seat)",
+        to: "",
+        what: "a seat's own Deck hidden from its search",
+    },
+    Mutant {
+        lane: "match-door",
+        file: TABLE,
+        from: "let known = c.token || DuelSight::sees(s, *u, Some(seat))",
+        to: "let known = c.token || DuelSight::sees(s, *u, None)",
+        what: "every card of a choice seen",
+    },
+    Mutant {
+        lane: "match-door",
+        file: TABLE,
+        from: "return Ok(Some(format!(\"This cue's {} moves are spent.\", self.rules.cue_moves)));",
+        to: "return Ok(None);",
+        what: "a move past the cue's said to be made",
+    },
+    Mutant {
+        lane: "match-door",
+        file: TABLE,
+        from: "if theirs > 0 {",
+        to: "if theirs > 1 {",
+        what: "one choice of the other's made and not said",
+    },
+    Mutant {
+        lane: "match-door",
+        file: TABLE,
+        from: "FxPlay::Cancelled => return Ok(Some(\"It was not made.\".to_string())),",
+        to: "FxPlay::Cancelled => return Ok(None),",
+        what: "a move called off said to be made",
+    },
+    Mutant {
+        lane: "match-door",
+        file: DOOR,
+        from: "is_some_and(|w| w.opener == self.seat)",
+        to: "is_some_and(|w| w.responder == self.seat)",
+        what: "a seat waits on itself",
+    },
+    Mutant {
+        lane: "match-door",
+        file: DOOR,
+        from: ".filter(|o| o.attack.seat == self.seat)",
+        to: "",
+        what: "the other's battle settled",
+    },
+    Mutant {
+        lane: "match-door",
+        file: DOOR,
+        from: "!self.ops(&[&line]).1",
+        to: "self.ops(&[&line]).1",
+        what: "a battle settled said to be refused",
     },
 ];

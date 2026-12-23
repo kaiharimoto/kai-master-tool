@@ -16,23 +16,27 @@ use neue_core::ai::providers::prices::Price;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::duel::Thrown;
+use neue_core::duel::effects::fx_engine::{CANCEL, Decision};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader};
 use neue_core::duel::matches::ai_match::{
     self, AgentPlayer, AiMatch, Asking, CueResult, Cut, MatchEnd, MatchPlayer, Player,
 };
+use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_law;
 use neue_core::duel::matches::match_prompt::{self, Playing};
 use neue_core::duel::matches::match_referee::{self, Cued, Does, MatchMemo, MatchRules, Next};
 use neue_core::duel::matches::match_table::{self, MatchSeat, MatchTable, Reaches};
 use neue_core::duel::record::duel_results::{self, DuelResult, Engine};
 use neue_core::duel::record::duel_scores::{self, Practised};
+use neue_core::duel::search::deciders;
 use neue_core::duel::search::ladder::bench;
-use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, SeatDoor};
+use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::state::{DuelState, ResponseWindow};
 use neue_core::json::{Element, Object, to_text};
 use serde_json::{Map, Value, json};
 
 use crate::duel::{field, int, read, record_text, sha, text, text_of};
+use crate::duel_search::move_of;
 use crate::duel_tables::{Cards, actions_in, at_table, or, packed, words};
 use crate::prep::bits;
 
@@ -174,6 +178,23 @@ fn next_text(n: &Next) -> String {
 
 /// `match-referee`.
 pub fn match_referee(input: &Value) -> Value {
+    if text(input, "op") == "numbers" {
+        let r = MatchRules::default();
+        return json!([
+            r.turn_cap.to_string(),
+            r.cue_moves.to_string(),
+            r.cue_millis.to_string(),
+            r.play_cues.to_string(),
+            r.stalls.to_string(),
+            r.failures.to_string(),
+            r.windows,
+            r.max_cues.to_string(),
+            r.token_cap.to_string(),
+            r.strict.to_string(),
+            r.turn_cues.to_string(),
+            r.pace_ms.to_string(),
+        ]);
+    }
     let all_rules: Vec<MatchRules> = list(input, "rules").iter().map(rules).collect();
     let memos: Vec<MatchMemo> = list(input, "memos").iter().map(memo).collect();
     if text(input, "op") == "next" {
@@ -414,6 +435,69 @@ pub fn match_table(input: &Value) -> Value {
     Value::Object(out)
 }
 
+// ---- match-door -----------------------------------------------------------------------------------------------------
+
+/// What a seat answers the engine: the first its effect allows, or nothing at all; and the cards it was shown.
+struct Answers {
+    cancel: bool,
+    asked: Vec<String>,
+}
+
+impl Choose for Answers {
+    fn choose(&mut self, d: &Decision, cards: &[Option<i32>]) -> Vec<i32> {
+        let shown: Vec<String> = cards.iter().map(|c| or_null(c.as_ref())).collect();
+        self.asked.push(format!("[{}]", shown.join(", ")));
+        if self.cancel { CANCEL.to_vec() } else { deciders::first(d) }
+    }
+}
+
+/// `match-door`.
+pub fn match_door(input: &Value) -> Value {
+    let kit = bench::kit();
+    let reaches = Reaches { now: Box::new(|| 77), ..Reaches::default() };
+    let catalog = Rc::new(kit.catalog.clone());
+    let mut t = MatchTable::new(game(field(input, "game")), catalog, rules(field(input, "rules")), reaches);
+    let mut said = Vec::new();
+    for s in list(input, "steps") {
+        let seat = int(s, "seat");
+        let kind = kind_of(s).expect("a kind");
+        if text(s, "do") == "begin" {
+            t.begin_cue(seat, Some(kind));
+        }
+        let mut door = MatchDoor::new(&mut t, seat, kind, kit.clone());
+        said.push(match text(s, "do") {
+            "begin" => json!(format!("{} {} {}", door.waits_on_other(), door.kind().name(), door.seat())),
+            "ops" => {
+                let ops = words(s, "ops");
+                let (text, no) = door.ops(&ops.iter().map(String::as_str).collect::<Vec<_>>());
+                json!(format!("{no} {}", text.split("The table now").next().unwrap_or_default()))
+            }
+            "settle" => json!(door.settle()),
+            _ => {
+                let mut answers = Answers { cancel: text(s, "answers") == "cancel", asked: Vec::new() };
+                let no = door.engine(&move_of(field(s, "move")), &mut answers);
+                let waits = door.waits_on_other();
+                let last = t.game.played().last().and_then(|e| {
+                    if let neue_core::duel::action::DuelAction::Note(n) = &e.action {
+                        Some(n.text.clone())
+                    } else {
+                        None
+                    }
+                });
+                json!({
+                    "said": no,
+                    "asked": answers.asked,
+                    "cursor": t.game.cursor,
+                    "window": t.state().window.is_some(),
+                    "waits": waits,
+                    "last": last,
+                })
+            }
+        });
+    }
+    json!({ "said": said, "record": sha(&record_text(&t.game)) })
+}
+
 // ---- match-run ------------------------------------------------------------------------------------------------------
 
 /// `ParityDuelMatch.Bot`: a scripted player, and every word it was told.
@@ -464,7 +548,8 @@ impl MatchPlayer for Bot {
             };
             self.calls += 1;
             let said = tools.run(&call).map_err(|t| Cut::Threw(t.message.unwrap_or(t.kind)))?;
-            self.heard.borrow_mut().push(said.content);
+            let no = if said.is_error { "! " } else { "" };
+            self.heard.borrow_mut().push(format!("{no}{}", said.content));
         }
         match self.script["fails"].get(self.cues.to_string()).and_then(Value::as_str) {
             None => {
@@ -848,7 +933,7 @@ fn recorded(input: &Value) -> Value {
                 deck_id: (me == 0).then_some("deck"),
                 note: "a note",
                 deck_print: Some("print"),
-                source: None,
+                source: (me == 1).then_some("somewhere"),
             };
             practice.push(json!(duel_scores::practice(w, me, &with).map(|t| {
                 format!(
@@ -881,7 +966,7 @@ fn recorded(input: &Value) -> Value {
 fn counted(input: &Value) -> Value {
     let all: Vec<DuelResult> =
         words(input, "results").iter().map(|r| duel_results::decode(r).expect("a record")).collect();
-    let what_ifs = all.len() == 8;
+    let what_ifs = field(input, "whatIfs") == &json!(true);
     let scores = duel_scores::ai_against(&all, None, what_ifs);
     let score = |s: &duel_scores::Score| {
         let x = &s.settings;

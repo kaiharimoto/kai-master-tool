@@ -356,6 +356,9 @@ internal object ParityDuelSearch {
 
     private val tables: List<Laid> by lazy { layouts + snapshots + made }
 
+    /** The same tables for a match's own door, which plays the engine's moves on them. */
+    fun games(): List<Pair<String, DuelGame>> = tables.map { it.name to it.game }
+
     // ---- search-moves -------------------------------------------------------------------------------------------
 
     /** Every move's choices, made with each first answer as the search's tape makes them: each decision's answers. */
