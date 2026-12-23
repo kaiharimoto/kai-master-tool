@@ -1864,6 +1864,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "changes",
         "the sync centre watches the library by it, and neue-pages' tests/sync.rs presses that",
     ),
+    ("ai/report/book/guide_book.rs", "blocks", "what every part of a guide is found by, from hero to its review"),
+    ("ydk/deck_exports.rs", "base64", "ydke_encode writes every section through it"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
         "store/pool.rs",
@@ -2869,6 +2871,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("store/secrets.rs", "Secrets", "../neue-store/tests/secrets.rs"),
     ("store/tree_place.rs", "tree_place", "../neue-store/tests/tree_place.rs"),
     ("store/tree_place.rs", "TreePlace", "../neue-store/tests/tree_place.rs"),
+    ("site/git_blob.rs", "git_blob", "../neue-core/tests/git_blob.rs"),
+    ("site/git_blob.rs", "sha", "../neue-core/tests/git_blob.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
 ];

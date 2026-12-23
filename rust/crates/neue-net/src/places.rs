@@ -1,9 +1,10 @@
-//! What carries a sync's requests to the place the person chose: their own `WebDAV` server, or Google Drive. What is asked and
+//! What carries a sync's requests to the place the person chose: their own `WebDAV` server, or Google Drive; and what carries
+//! the person's guide to the GitHub repository their site is built from. What is asked and
 //! what is made of the answer is `neue-core`'s (`sync/web_dav_store.rs`, `sync/cloud_stores.rs`); this opens the connection.
 //!
 //! Held to, before each request and at each step of one sent on:
 //!
-//! - **Where.** One place alone: the server whose address the person typed, or Google's own two hosts. No other host is asked
+//! - **Where.** One place alone: the server whose address the person typed, Google's own two hosts, or GitHub's one. No other host is asked
 //!   anything, but that a `GET` sent on may be followed to one, without the password or the token.
 //! - **How.** `https`, and plain `http` only on this computer or the local network, where a home's own server is.
 //! - **How much and how long.** An answer is read to [`MOST`] bytes and no further, whatever it says of its own length; a
@@ -30,6 +31,9 @@ pub const HOPS: usize = 5;
 
 /// Google's: Drive's files, and where a code becomes a token.
 const GOOGLE: [&str; 2] = ["www.googleapis.com", "oauth2.googleapis.com"];
+
+/// GitHub's: a repository's files.
+const GITHUB: &str = "api.github.com";
 
 /// A scheme, a host and a port.
 type Origin = (String, String, u16);
@@ -67,6 +71,12 @@ impl Carrier {
     #[must_use]
     pub fn drive() -> Self {
         Self::to(GOOGLE.iter().map(|host| ("https".to_string(), (*host).to_string(), 443)).collect())
+    }
+
+    /// The way to a repository's files on GitHub.
+    #[must_use]
+    pub fn github() -> Self {
+        Self::to(vec![("https".to_string(), GITHUB.to_string(), 443)])
     }
 
     /// The same way with another time for each request.
@@ -210,6 +220,18 @@ mod tests {
             ["https://example.org/", "https://www.googleapis.com:8443/", "http://www.googleapis.com/", "not one"]
         {
             assert_eq!(Carrier::drive().send(&Request::new("GET", refused.to_string())), Err(Unreached), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_guide_goes_to_github_and_nowhere_else() {
+        let github = Carrier::github();
+        let may = |url: &str| github.may(&url.parse().expect("an address"));
+        assert!(may("https://api.github.com/repos/rowan/site/contents/index.html"));
+        for other in
+            ["http://api.github.com/", "https://api.github.com:8443/", "https://github.com/", "https://example.org/"]
+        {
+            assert!(!may(other), "{other}");
         }
     }
 

@@ -5,7 +5,9 @@ use neue_core::sync::http::Http;
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_net::places::Carrier;
 use neue_net::sign_in;
+use neue_pages::site::Reach;
 use neue_pages::sync::{Drive, Ways};
+use neue_profile::DataRoot;
 use neue_store::secrets::Seal;
 use neue_store::tree_place::{self, Document, Documents, TreePlace};
 
@@ -78,6 +80,19 @@ impl Ways for Device {
 
     fn random(&self, length: usize) -> Result<String, SyncError> {
         sign_in::random(length).map_err(SyncError::Said)
+    }
+}
+
+/// The way a guide goes up on the person's own site: GitHub, and the pictures it names.
+pub struct ToSite(pub DataRoot);
+
+impl Reach for ToSite {
+    fn github(&self) -> Box<dyn Http + Send> {
+        Box::new(Carrier::github())
+    }
+
+    fn picture(&self, url: &str) -> Option<Vec<u8>> {
+        neue_host::kept::picture(&self.0, url, &|url| neue_net::get(url).ok())
     }
 }
 

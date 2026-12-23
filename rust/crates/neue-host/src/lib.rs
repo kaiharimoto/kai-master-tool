@@ -711,7 +711,9 @@ impl Host {
         if open && woken {
             // What the threads of the backups and of the updates ended with; either may ask the window for something.
             let (backed_up, checked) = (backups::follow(&mut self.app), updates::follow(&mut self.app));
-            if backed_up || checked {
+            // A guide went up, came down or did not.
+            let sited = neue_pages::site::follow(&mut self.app);
+            if backed_up || checked || sited {
                 self.follow();
                 self.invalidate();
             }

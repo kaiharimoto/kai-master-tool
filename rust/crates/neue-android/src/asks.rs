@@ -190,7 +190,13 @@ impl Asks {
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
                 // Settings has no such row on Android. Nor does the app fetch an installer here yet.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::OpenInstaller(_) => {}
+                // The soft keyboard pastes by itself.
+                Ask::Companion
+                | Ask::Rotate
+                | Ask::Web { .. }
+                | Ask::DataFolder
+                | Ask::OpenInstaller(_)
+                | Ask::PasteWords => {}
             }
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));

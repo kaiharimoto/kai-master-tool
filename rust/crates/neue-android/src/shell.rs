@@ -260,7 +260,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
         // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
         let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
-        neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets);
+        neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone());
+        // Nothing goes to the person's site but by their own click.
+        neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets);
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.

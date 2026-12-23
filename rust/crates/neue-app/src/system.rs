@@ -159,6 +159,14 @@ impl System for Desk {
         }
     }
 
+    fn words(&mut self) -> Result<Option<String>, String> {
+        match self.clipboard()?.get_text() {
+            Ok(words) => Ok(Some(words)),
+            Err(arboard::Error::ContentNotAvailable) => Ok(None),
+            Err(why) => Err(why.to_string()),
+        }
+    }
+
     fn browse(&mut self, url: &str) -> Result<(), String> {
         let (program, arguments) = opener(url);
         start(program, &arguments)
