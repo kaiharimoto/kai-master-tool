@@ -168,6 +168,8 @@ impl Asks {
                 // A picture's bytes have no way through Java yet: words alone do.
                 Ask::ChoosePicture
                 | Ask::PastePicture
+                | Ask::PasteDeck
+                | Ask::PasteWords
                 | Ask::KeepPicture { .. }
                 | Ask::KeepDocument { .. }
                 | Ask::ChooseBackup => {
@@ -178,6 +180,8 @@ impl Asks {
                         }
                         Ask::KeepDocument { .. } => "Saving the decklist",
                         Ask::ChooseBackup => "Choosing a backup's file",
+                        Ask::PasteDeck => "Pasting a deck",
+                        Ask::PasteWords => "Pasting words",
                         _ => "Choosing a picture",
                     });
                     host.invalidate();

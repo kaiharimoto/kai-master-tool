@@ -38,6 +38,15 @@ const IMPORT: &str = "start:import";
 const THEME: &str = "start:theme:";
 const FOIL: &str = "start:foil:";
 const PLAY: &str = "start:play:";
+const PASTE: &str = "start:paste";
+/// A step of the list beside it, by its place.
+const TO: &str = "start:to:";
+
+/// What someone new is asked before they have seen anything: enough to check a deck and to have one. The rest waits in
+/// Settings, which offers every step not done (`docs/usability/first-deck.md`).
+const FIRST: [StartStep; 3] = [StartStep::Look, StartStep::Play, StartStep::Decks];
+/// How tall a step's own part stands at least, in dp, so that the way on stays in one place from step to step.
+const BODY_TALL: f32 = 300.0;
 
 /// How wide a window is that lists the steps beside the one in hand, in dp.
 const WIDE: f32 = 840.0;
@@ -91,7 +100,10 @@ fn nothing_seen() -> StartPrefs {
 pub fn offer(app: &mut App, again: bool) {
     let (state, kept) = (state(app), if again { nothing_seen() } else { app.settings().start.clone() });
     // A version nobody could have written is no reason not to open.
-    let due = steps::pending_in(&app.version, &kept, &state, arrived).unwrap_or_default();
+    let mut due = steps::pending_in(&app.version, &kept, &state, arrived).unwrap_or_default();
+    if !again && steps::is_new(&app.settings().start, &state) {
+        due.retain(|step| FIRST.contains(step));
+    }
     if due.is_empty() {
         seen(app);
     } else {
@@ -108,7 +120,7 @@ pub fn show(app: &mut App, steps: Vec<StartStep>, at: usize) {
     app.scrolls.remove(BODY);
     let cap = app.settings().genesys_cap.to_string();
     let at = at.min(steps.len() - 1);
-    app.open_dialog(Setup { steps, at, fresh, past: false, cap, writing: None });
+    app.open_dialog(Setup { steps, at, fresh, past: false, cap, writing: None, ended: false });
 }
 
 /// Whether it is up.
@@ -136,14 +148,16 @@ struct Setup {
     /// The Genesys cap as it is typed.
     cap: String,
     writing: Option<Writing>,
+    /// Whether Enter took the last step.
+    ended: bool,
 }
 
 /// A step's words in the list beside it, and over it.
 fn said(step: StartStep, name: &str) -> (String, String) {
     let (short, title) = match step {
-        StartStep::Look => ("Paper or ink", "Paper or ink"),
+        StartStep::Look => ("Light or dark", "Light or dark"),
         StartStep::Play => ("What you play", "What do you play?"),
-        StartStep::Decks => ("Your decks", "Bring your decks"),
+        StartStep::Decks => ("Your first deck", "Your first deck"),
         StartStep::Sync => ("Every device", "Your decks on every device"),
         StartStep::Ai => return (name.to_string(), format!("Meet {name}")),
         StartStep::Art => ("Offline art", "Every card's picture, offline"),
@@ -289,7 +303,8 @@ impl Sheet<'_> {
             let unit = self.px(tokens().grid.unit as f32);
             rows.push(
                 Node::row(self.px(12.0), Bias::CENTER, row)
-                    .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, unit, 0, unit)]),
+                    .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, unit, 0, unit)])
+                    .pressing(Press::new(format!("{TO}{i}")).caption(format!("Go to {words}"))),
             );
         }
         let pad = self.px(24.0);
@@ -311,18 +326,34 @@ impl Sheet<'_> {
             parts.push(self.ink("A few choices before you start. Each one can be changed later in Settings."));
         }
         parts.push(title(&said(setup.step(), &self.app.settings().ai.name).1, 3));
-        parts.push(self.body(setup.step()));
+        let mut body = self.body(setup.step());
+        if setup.fresh && self.wide {
+            // The first step says two lines more over its own.
+            let tall = if setup.at == 0 { BODY_TALL - 88.0 } else { BODY_TALL };
+            body = body.outside(vec![Modifier::HeightIn(self.px(tall), INFINITY)]);
+        }
+        parts.push(body);
         let mut ways = Vec::new();
         if setup.at > 0 {
             ways.push(self.action(BACK, "Back", false).outside(vec![kit.flush_start()]));
         }
         ways.push(Node::space().weighted(1.0, true));
-        if setup.step() != StartStep::Look {
+        if setup.step() != StartStep::Look && !setup.fresh {
             ways.push(self.action(SKIP, "Skip", false));
         }
         let last = setup.at + 1 == setup.steps.len();
         let on = ActionStyle { primary: true, goes: !last, ..ActionStyle::default() };
-        ways.push(kit.action(if last { "Done" } else { "Next" }, on).pressing(Press::new(NEXT)));
+        ways.push(
+            kit.action(
+                match (last, setup.fresh) {
+                    (true, true) => "Start building",
+                    (true, false) => "Done",
+                    _ => "Next",
+                },
+                on,
+            )
+            .pressing(Press::new(NEXT)),
+        );
         let ways = Node::row(self.px(8.0), Bias::CENTER, ways);
         parts.push(ways.outside(vec![Modifier::Padding(0, self.px(grid.line as f32 / 2.0), 0, 0)]));
         let (across, down) = if self.wide { (48.0, 48.0) } else { (16.0, 24.0) };
@@ -339,17 +370,36 @@ impl Sheet<'_> {
             StartStep::Look => self.look(),
             StartStep::Play => self.play(),
             StartStep::Decks => {
-                let scans = if self.app.android { ", or scan a deck's QR code from Import." } else { "." };
-                self.column(
-                    16.0,
-                    vec![
-                        self.ink(&format!(
-                            "Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck{scans}"
-                        )),
-                        self.ink("Coming from another device? Set up sync next, and your decks arrive by themselves."),
-                        self.actions(vec![self.action(IMPORT, "Import a deck file", false)]),
-                    ],
-                )
+                let held = &self.app.builder.deck;
+                let mut parts = vec![if held.total_cards() == 0 {
+                    self.ink("Have a deck already? Bring it in now. If not, start with an empty one.")
+                } else {
+                    self.ink(&format!(
+                        "\u{201c}{}\u{201d} is here: {} cards.",
+                        self.app.builder.name,
+                        held.total_cards()
+                    ))
+                }];
+                let mut ways = vec![self.action(IMPORT, "Open a deck file\u{2026}", false)];
+                if self.app.android {
+                    parts.push(
+                        self.quiet("A .ydk file from another app or website. Import can also scan a deck's QR code."),
+                    );
+                } else {
+                    ways.push(self.action(PASTE, "Paste a deck", false));
+                    parts.push(self.quiet(
+                        "A .ydk file from another app or website. Or copy a deck's ydke code or its list of cards, then \
+                         paste it here.",
+                    ));
+                }
+                parts.push(self.actions(ways));
+                if self.setup.fresh {
+                    parts.push(self.quiet(&format!(
+                        "Sync between devices, {} the assistant and the rest are in Settings, whenever you want them.",
+                        self.app.settings().ai.name
+                    )));
+                }
+                self.column(16.0, parts)
             }
             step => {
                 let mut said = self.told(step);
@@ -367,8 +417,8 @@ impl Sheet<'_> {
         self.column(
             16.0,
             vec![
-                self.ink("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room."),
-                self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme), None),
+                self.ink("Black on white, or white on black for a dark room."),
+                self.choice("Look", THEME, &["Light", "Dark"], Some(theme), None),
                 self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil, Some(CLASSIC)),
                 self.quiet("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone."),
             ],
@@ -493,6 +543,8 @@ impl Dialog for Setup {
             if app.settings().theme != theme {
                 app.update_settings(|s| s.theme = theme);
             }
+        } else if let Some(to) = at(name, TO) {
+            self.at = to.min(self.steps.len() - 1);
         } else if let Some((id, _)) = at(name, FOIL).and_then(|at| FOILS.get(at)) {
             if app.settings().foil != *id {
                 app.update_settings(|s| s.foil = (*id).to_string());
@@ -514,6 +566,7 @@ impl Dialog for Setup {
                     return self.next(app);
                 }
                 IMPORT => app.asked.push(Ask::ImportFile),
+                PASTE => app.asked.push(Ask::PasteDeck),
                 legality::CAP => self.writing = Some(Writing::new(legality::CAP, &self.cap, false)),
                 _ => {}
             }
@@ -531,7 +584,21 @@ impl Dialog for Setup {
     }
 
     fn key(&mut self, app: &mut App, key: &str) -> bool {
+        if self.writing.is_none() && key == "enter" {
+            self.ended = self.next(app) == After::Closes;
+            return true;
+        }
         self.took(app, &Input::Key(key, false, false, false))
+    }
+
+    fn ended(&self) -> bool {
+        self.ended
+    }
+
+    /// A deck pasted is brought in from any step.
+    fn pastes(&mut self, app: &mut App) -> bool {
+        app.asked.push(Ask::PasteDeck);
+        true
     }
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {

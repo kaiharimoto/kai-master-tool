@@ -6,7 +6,7 @@
 use neue_core::ai::meta::strategy_ratios;
 use neue_core::input::desk_words;
 use neue_core::kotlin;
-use neue_core::model::card::{Attribute, Card, CardCategory};
+use neue_core::model::card::{Attribute, Card, CardCategory, CardId};
 use neue_core::model::card_identity;
 use neue_core::model::deck::DeckSection;
 use neue_core::shootout::model::ratings::Estimate;
@@ -17,7 +17,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::builder::{BuilderState, CARD_RATIO, SCROLL_REACH, flow};
+use crate::builder::{BuilderState, CARD_RATIO, SCROLL_REACH, flow, section_word};
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups;
 use crate::own_art::Artwork;
@@ -88,17 +88,52 @@ fn fold(kit: &Kit, title: &str, content: Node) -> Node {
     Node::column(0, Bias::START, vec![head, body]).with(Modifier::FillMaxWidth)
 }
 
+/// A copy fewer, or another, in the section whose word follows.
+pub const FEWER: &str = "copies:fewer:";
+/// See [`FEWER`].
+pub const ANOTHER: &str = "copies:another:";
+
+/// What [`FEWER`] and [`ANOTHER`] do to the card being read. Whether `name` was one of them.
+pub fn stepped(state: &mut BuilderState, name: &str) -> bool {
+    let read = |prefix: &str| {
+        let word = name.strip_prefix(prefix)?;
+        DeckSection::ENTRIES.into_iter().find(|section| section_word(*section) == word)
+    };
+    let (section, more) = match (read(FEWER), read(ANOTHER)) {
+        (Some(section), _) => (section, false),
+        (_, Some(section)) => (section, true),
+        _ => return false,
+    };
+    let Some(card) = state.inspected().cloned() else { return true };
+    if more {
+        state.add_card(&card, section);
+        return true;
+    }
+    let canonical = card_identity::canonical(card.id, |id| state.cards.by_id(id));
+    let same = |id: &CardId| card_identity::canonical(*id, |id| state.cards.by_id(id)) == canonical;
+    if let Some(last) = state.deck.section(section).iter().rposition(same) {
+        state.remove_at(&card, section, last as i32);
+    }
+    true
+}
+
 /// `Amount`: `−  3  +` for a count of copies, each glyph read by what it does.
-fn amount(kit: &Kit, count: usize, max: usize) -> Node {
+fn amount(kit: &Kit, section: DeckSection, count: usize, max: usize) -> Node {
     let line = kit.px(tokens().grid.line as f32);
+    let word = section_word(section);
     let value = kit.nu_text(&count.to_string(), Role::Text, kit.colors.ink, Some(1), TextAlign::Center);
     Node::row(
         0,
         Bias::CENTER,
         vec![
-            kit.glyph("\u{2212}", count == 0, false).with(Modifier::Describes("Remove one".into())),
+            kit.glyph("\u{2212}", count == 0, false).pressing(
+                Press::labelled(format!("{FEWER}{word}"), "Remove one").unless(count == 0, Some("None here to remove")),
+            ),
             value.with(Modifier::WidthIn(line, INFINITY)),
-            kit.glyph("+", count >= max, false).with(Modifier::Describes("Add one".into())),
+            kit.glyph("+", count >= max, false).pressing(
+                Press::labelled(format!("{ANOTHER}{word}"), "Add one")
+                    .unless(count >= max, Some("No more copies allowed")),
+            ),
         ],
     )
 }
@@ -138,7 +173,7 @@ fn copies(kit: &Kit, state: &BuilderState, card: &Card) -> Node {
             Bias::CENTER,
             vec![
                 kit.words(&format!("{} deck", section.display_name()), false, false).weighted(1.0, true),
-                amount(kit, count, max),
+                amount(kit, section, count, max),
             ],
         ));
     }

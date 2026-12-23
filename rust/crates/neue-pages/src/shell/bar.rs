@@ -28,17 +28,12 @@ pub(super) struct Index {
     pub stands: bool,
 }
 
-/// Where you are (`Place`): the page's numeral and name, which open the index, and say so as a value alone does (`…`,
-/// NEUE-UI §6.5). With the index pinned a press opens nothing. Kotlin's never says it (`docs/improve/your-decks.md`).
+/// Where you are (`Place`): the page's numeral and name, which open the index.
 fn place(kit: &Kit, page: PageId, index: Index) -> Node {
     let grid = tokens().grid;
     let mut said = Vec::new();
     said.extend(page.numeral().map(|numeral| kit.label(numeral, false)));
-    let mut name = vec![kit.words_line(page.title(), false, TextAlign::Left)];
-    if !index.pinned {
-        name.push(kit.words_line("\u{2026}", false, TextAlign::Left).with(Modifier::Silent));
-    }
-    said.push(Node::row(0, Bias::CENTER, name));
+    said.push(kit.words_line(page.title(), false, TextAlign::Left));
     let (caption, does) = match index {
         Index { pinned: true, .. } => ("Builder \u{2192}", "Go to the Builder"),
         Index { held: true, .. } => ("Fold the index", "Fold the index"),

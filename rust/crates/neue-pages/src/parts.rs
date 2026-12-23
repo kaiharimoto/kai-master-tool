@@ -139,6 +139,10 @@ impl Writing {
             }
             Input::Key("enter", false, _, false) => return Wrote::Done,
             Input::Key(key, false, _, false) | Input::Again(key, false, _, false) => self.field.key(key),
+            Input::Key("a", true, false, false) => {
+                self.field.mark();
+                true
+            }
             Input::Typed(words) => self.field.typed(words),
             Input::Query(words) => {
                 self.field = Field::new(if self.lines { words.to_string() } else { words.replace('\n', " ") });

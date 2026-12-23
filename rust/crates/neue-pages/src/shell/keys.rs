@@ -16,6 +16,7 @@ use super::palette::{self, Palette};
 use super::rail::turned_by;
 use super::{Shell, not_here};
 use crate::desk::{Input, Outcome};
+use crate::menus::Ask;
 
 impl Shell {
     /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
@@ -53,12 +54,27 @@ impl Shell {
             if paste && dialog.field().is_none() { dialog.pastes(app) } else { dialog.key(app, key) }
         };
         if app.menu.is_none()
-            && let Some(took) = app.with_dialog(|dialog, app| (After::Stays, keyed(dialog, app)))
+            && let Some(took) = app.with_dialog(|dialog, app| {
+                let took = keyed(dialog, app);
+                (if dialog.ended() { After::Closes } else { After::Stays }, took)
+            })
         {
             return if took { Outcome::done() } else { Outcome::default() };
         }
         if app.overlaid() {
             return Outcome::default();
+        }
+        // A deck copied elsewhere is brought in where decks are, unless the keys are a field's.
+        if paste
+            && matches!(self.on, PageId::Builder | PageId::Decks)
+            && (self.field(app).is_none() || app.builder.search_focused)
+        {
+            app.asked.push(Ask::PasteDeck);
+            return Outcome::done();
+        }
+        if paste && self.field(app).is_some() {
+            app.asked.push(Ask::PasteWords);
+            return Outcome::done();
         }
         self.shown_mut().input(app, drawn, input, time)
     }

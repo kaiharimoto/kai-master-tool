@@ -90,6 +90,13 @@ fn main() {
     for (i, width) in [1920, 1600, 1440, 1280, 1024].into_iter().enumerate() {
         let mut hands = window(&kept.path().join(i.to_string()), (width, 900), 1.0);
         write(&mut hands, &out.join(format!("bar-{width}.png")));
+        // The most the bar says: a long name, and a deck with everything still to come.
+        let (name, main) = (hands.app.builder.name.clone(), std::mem::take(&mut hands.app.builder.deck.main));
+        hands.app.builder.name = "Paper Harbour going second".into();
+        hands.lay_out();
+        write(&mut hands, &out.join(format!("short-{width}.png")));
+        (hands.app.builder.name, hands.app.builder.deck.main) = (name, main);
+        hands.lay_out();
         for (does, name) in [("shell:place", "index"), ("action:decks", "decks")] {
             if press(&mut hands, does) {
                 write(&mut hands, &out.join(format!("{name}-{width}.png")));

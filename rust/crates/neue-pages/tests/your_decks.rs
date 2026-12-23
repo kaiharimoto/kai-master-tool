@@ -1,5 +1,5 @@
-//! The person's decks from the builder's own bar, and the title that says it opens (`docs/improve/your-decks.md`). Neither is
-//! Kotlin's, so nothing here is held to it.
+//! The person's decks from the builder's own bar (`docs/improve/your-decks.md`). It is not Kotlin's, so nothing here is held
+//! to it.
 
 mod common;
 
@@ -215,6 +215,41 @@ fn with_auto_save_off_it_asks_what_the_decks_page_asks() {
     assert_eq!((desk.on(), desk.kept().len()), (Some("d2"), 3));
 }
 
+/// The deck already on the builder is no other deck: a press on it, here or on the Decks page, loses nothing not saved yet.
+#[test]
+fn a_press_on_the_deck_that_is_open_keeps_what_was_changed() {
+    for auto in [true, false] {
+        for from_page in [false, true] {
+            let mut desk = Desk::new(1600, 3);
+            desk.auto_save(auto);
+            desk.edit();
+            if from_page {
+                desk.hands.app.go(PageId::Decks, None);
+                desk.hands.dispatch(Input::Tick);
+                desk.hands.lay_out();
+                desk.click("decks:row:d0");
+            } else {
+                desk.click(DECKS);
+                desk.click("menu:decks:deck-d0");
+            }
+            assert_eq!((desk.on(), desk.hands.shell.page()), (Some("d0"), PageId::Builder));
+            assert_eq!(desk.hands.app.builder.deck.main.len(), 2, "Auto save {auto}, from the page {from_page}");
+        }
+    }
+}
+
+/// The same edit, not come to by Auto save, kept on the way through the Decks page too.
+#[test]
+fn the_decks_page_keeps_it_too() {
+    let mut desk = Desk::new(1600, 3);
+    desk.edit();
+    desk.hands.app.go(PageId::Decks, None);
+    desk.hands.dispatch(Input::Tick);
+    desk.hands.lay_out();
+    desk.click("decks:row:d1");
+    assert_eq!((desk.on(), desk.cards_of("d0")), (Some("d1"), 2));
+}
+
 #[test]
 fn a_deck_gone_since_the_menu_opened_leaves_the_builder_as_it_was() {
     let mut desk = Desk::new(1600, 3);
@@ -266,23 +301,6 @@ fn more_does_not_say_again_what_the_bar_has() {
     assert!(desk.at(DECKS).is_some());
     desk.click("action:more");
     assert!(!desk.words().iter().any(|words| words.starts_with("Decks")), "{:?}", desk.words());
-}
-
-#[test]
-fn the_title_says_it_opens_unless_the_index_is_pinned() {
-    let mut desk = Desk::new(1600, 3);
-    let wide = |desk: &Desk| {
-        let at = desk.at("shell:place").expect("the title");
-        at[2] - at[0]
-    };
-    let opens = wide(&desk);
-    desk.click("shell:place");
-    assert_eq!(wide(&desk).to_bits(), opens.to_bits(), "held open it is as wide, so nothing moves");
-    desk.click("shell:place");
-    desk.hands.app.update_settings(|s| s.rail_pinned = true);
-    desk.hands.lay_out();
-    let tail = desk.hands.kit.width_of("\u{2026}", neue_kit::kit::Role::Text) as f32;
-    assert!((opens - wide(&desk) - tail).abs() < 1.0, "{opens} {} {tail}", wide(&desk));
 }
 
 #[test]

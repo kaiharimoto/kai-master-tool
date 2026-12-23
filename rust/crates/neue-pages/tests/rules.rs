@@ -104,6 +104,26 @@ fn what_is_played_is_chosen_in_the_bar_and_genesys_is_tcg_cards_by_points() {
     assert!(!window.hands.app.settings().genesys && window.hands.app.builder.rules().is_default());
 }
 
+/// A deck being built is not at fault for being short: it says how far it is, and each empty deck its name.
+#[test]
+fn a_new_deck_says_what_it_needs_and_which_deck_is_which() {
+    let mut window = desk();
+    let first = card(&window, 0);
+    window.hands.app.builder.new_deck();
+    window.settled();
+    for said in
+        ["Needs 40 more", "Main Deck", "Extra Deck", "Side Deck", "Shift and right-click a card, or drag it here"]
+    {
+        says(&window, said);
+    }
+    assert!(window.hands.app.builder.add_card(&first, first.required_section()));
+    window.settled();
+    assert!(!window.says("1 issue"));
+    let main = window.hands.app.builder.deck.main.len();
+    says(&window, &format!("Needs {} more", 40 - main));
+    assert_eq!(window.says("Main Deck"), main == 0, "a deck with cards in it is known on sight");
+}
+
 #[test]
 fn genesys_set_elsewhere_settles_the_region_to_the_tcg() {
     let mut window = desk();

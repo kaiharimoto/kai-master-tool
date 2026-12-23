@@ -20,7 +20,7 @@ use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome};
 use crate::faces::{self, Shown, Slot};
 use crate::library::{self, Library};
-use crate::menus::{self, Ask};
+use crate::menus;
 use crate::parts;
 use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Menu, Page, PageId, Room, Row};
 use crate::versions::Versions;
@@ -144,12 +144,9 @@ impl Page for Decks {
         app.with(|library: &mut Library, _| library.finding = name == FIND);
         match name {
             FIND => {}
-            NEW => new_deck(app),
+            NEW => library::begin_another(app),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
-            IMPORT => {
-                app.asked.push(Ask::ImportFile);
-                app.go(PageId::Builder, None);
-            }
+            IMPORT => app.menu = Some(menus::desk_import_menu(drawn.below(IMPORT))),
             ALL => keep_to(app, |_| None),
             _ => return row_chose(app, drawn, name),
         }
@@ -211,11 +208,6 @@ fn under(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<String> {
 
 // ---- what is done to a deck ------------------------------------------------------------------------------------------
 
-pub(super) fn new_deck(app: &mut App) {
-    app.builder.new_deck();
-    app.go(PageId::Builder, None);
-}
-
 fn keep_to(app: &mut App, tag: impl FnOnce(&Library) -> Option<String>) {
     app.with(|library: &mut Library, app| {
         let tag = tag(library);
@@ -233,19 +225,20 @@ fn failed(app: &mut App, what: &str, why: &str) {
     app.note(format!("{what}: {why}"));
 }
 
-/// Opening a deck replaces the one on the builder (`openDeck`): with Auto save off, one saved before is saved first, and one
-/// never saved is asked about.
+/// Opening a deck replaces the one on the builder (`openDeck`): what is there and not saved yet is saved first, and with Auto
+/// save off a deck never saved is asked about. Kotlin's loses an edit Auto save has not come to, and every unsaved edit when
+/// the deck opened is the one already there (`docs/improve/your-decks.md`).
 pub(super) fn open_deck(app: &mut App, id: &str) {
     let state = &app.builder;
-    if state.deck_id.as_deref() == Some(id) || !state.dirty || state.prefs.auto_save {
+    if state.deck_id.as_deref() == Some(id) {
+        app.go(PageId::Builder, None);
+    } else if !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
         go(app, id);
-    } else if state.deck_id.is_some() {
+    } else if state.deck_id.is_some() || state.prefs.auto_save {
         match library::save_builder(app) {
             Ok(()) => go(app, id),
             Err(why) => failed(app, "The deck was not saved", &why),
         }
-    } else if state.deck.total_cards() == 0 {
-        go(app, id);
     } else {
         app.open_dialog(Unsaved(id.to_string()));
     }
