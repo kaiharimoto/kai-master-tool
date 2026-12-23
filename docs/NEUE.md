@@ -5391,7 +5391,10 @@ reloaded after either), and **deleted with the deck** (the library's Delete and 
   opponent are locked for the session. The situation, the progress line ("6 of 24 cards known within ±5 points · 14 hands
   this session · 6 min", or "Hand 12 of 32 · calibration" during a set — read at each answer, no clock ticking), their
   hand smaller above yours, both as **`NeueCard` art with the foil**, sized to the room with no cap (three to a row on a
-  phone, two rows of four with draws); a card is read below the hands on hover (a finger holds it). **The turn's draw** is
+  phone, two rows of four with draws); a card is read below the hands on hover (a finger holds it, and draws its words up to
+  their end). **A phone lying down** has the hands on the left, each in one row, and what is asked of them on the right, an
+  answer a line (`ShootoutLying.kt`; B105): under the hands it took all their height, and answers were given to cards nobody
+  saw. `ShootoutLyingTest` holds every hand asked about to be on show at 2400 by 1080. **The turn's draw** is
   marked `Draw` and named by its place ("6 cards · the 6th is their draw"); **cards drawn by effects** (`D`, `Shift D`,
   `TrialDraws`) stand apart after a hairline under "Drawn by effects · not rated", marked +1, +2…; the cards' limit marks
   are left off here, since the deck's legality is not the question and Forbidden's "0" read as a draw tag. **The marked
