@@ -94,8 +94,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "present-codec",
         file: KOTLINX,
-        from: "T::read(&as_tree(element), &Config { tree: true, ..*config })",
-        to: "T::read(&as_tree(element), config)",
+        from: "T::read(&as_tree(element)?, &Config { tree: true, ..*config })",
+        to: "T::read(&as_tree(element)?, config)",
         what: "a quoted number with spaces round it refused in a file read by pieces",
     },
     Mutant {

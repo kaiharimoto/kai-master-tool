@@ -1554,7 +1554,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/effects/goldfish/deck.rs", "toward", "a run reduces its hands toward its target"),
     ("duel/effects/goldfish/goldfish.rs", "hands_per_second", "browse::progress_words says it"),
     ("duel/effects/goldfish/goldfish.rs", "hand", "a replay searches its hand by it"),
-    ("duel/effects/goldfish/goldfish_plan.rs", "play", "a run with a combo plays every hand by it"),
     ("duel/effects/goldfish/goldfish_plan.rs", "needs_inert", "a run with a combo asks it what the combo needs"),
     ("duel/effects/goldfish/goldfish_search.rs", "new", "a run searches every hand by it"),
     ("duel/effects/goldfish/target_draft.rs", "EXTRA_FRAMES", "NeedKind::filter reads it"),
