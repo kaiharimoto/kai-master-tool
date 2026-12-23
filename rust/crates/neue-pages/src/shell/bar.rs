@@ -28,12 +28,17 @@ pub(super) struct Index {
     pub stands: bool,
 }
 
-/// Where you are (`Place`): the page's numeral and name, which open the index.
+/// Where you are (`Place`): the page's numeral and name, which open the index, and say so as a value alone does (`…`,
+/// NEUE-UI §6.5). With the index pinned a press opens nothing. Kotlin's never says it (`docs/improve/your-decks.md`).
 fn place(kit: &Kit, page: PageId, index: Index) -> Node {
     let grid = tokens().grid;
     let mut said = Vec::new();
     said.extend(page.numeral().map(|numeral| kit.label(numeral, false)));
-    said.push(kit.words_line(page.title(), false, TextAlign::Left));
+    let mut name = vec![kit.words_line(page.title(), false, TextAlign::Left)];
+    if !index.pinned {
+        name.push(kit.words_line("\u{2026}", false, TextAlign::Left).with(Modifier::Silent));
+    }
+    said.push(Node::row(0, Bias::CENTER, name));
     let (caption, does) = match index {
         Index { pinned: true, .. } => ("Builder \u{2192}", "Go to the Builder"),
         Index { held: true, .. } => ("Fold the index", "Fold the index"),
@@ -49,7 +54,7 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
     let window = width as f32 / kit.density;
-    let bar = page.bar(kit, app, room);
+    let mut bar = page.bar(kit, app, room);
     let own = matches!(bar, Bar::Own { .. });
     let narrow = window < NARROW;
     let (edge, switches) = match &bar {
@@ -68,7 +73,16 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
     let (margin, between) = if tight { (grid.phone_margin, grid.phone_gutter) } else { (grid.margin, grid.gutter) };
     // `toEdge`: widened so the page's subject starts on the page's edge, capped to keep the actions in view.
     let limit = if edged { (window / 3.0).min(window - ACTIONS) } else { window / 3.0 };
-    let place = place(kit, page.id(), index);
+    let mut place = place(kit, page.id(), index);
+    let before = if let Bar::Own { before, .. } = &mut bar { before.take().filter(|_| !tight) } else { None };
+    if let Some(before) = before {
+        // At the end of what is widened, beside the subject it stands before.
+        let least = Constraints::up_to(width, px(grid.bar));
+        let both = measure(&place, least).bounds.width + px(between) + measure(&before, least).bounds.width;
+        let edge = edge.map_or(0, |edge| (edge - px(grid.margin) - px(grid.gutter)).min(kit.px(limit)));
+        place = Node::row(0, Bias::CENTER, vec![place, Node::space().weighted(1.0, true), before])
+            .with(Modifier::Width(both.max(edge)));
+    }
     let place = match edge.map(|edge| (edge - px(grid.margin) - px(grid.gutter)).min(kit.px(limit)).max(0)) {
         Some(want) => Node::stack((Bias::START, Bias::START), vec![place]).with(Modifier::WidthIn(want, INFINITY)),
         None => place,

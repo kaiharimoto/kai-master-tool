@@ -211,7 +211,7 @@ fn under(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<String> {
 
 // ---- what is done to a deck ------------------------------------------------------------------------------------------
 
-fn new_deck(app: &mut App) {
+pub(super) fn new_deck(app: &mut App) {
     app.builder.new_deck();
     app.go(PageId::Builder, None);
 }
@@ -235,7 +235,7 @@ fn failed(app: &mut App, what: &str, why: &str) {
 
 /// Opening a deck replaces the one on the builder (`openDeck`): with Auto save off, one saved before is saved first, and one
 /// never saved is asked about.
-fn open_deck(app: &mut App, id: &str) {
+pub(super) fn open_deck(app: &mut App, id: &str) {
     let state = &app.builder;
     if state.deck_id.as_deref() == Some(id) || !state.dirty || state.prefs.auto_save {
         go(app, id);

@@ -243,17 +243,26 @@ pub fn open_kept(app: &mut App, id: &str) {
     step_to(app, id);
 }
 
-/// The same with the page left as it is. Whether the deck is on the builder now.
-pub fn step_to(app: &mut App, id: &str) -> bool {
+/// What is on the builder saved before another deck takes its place, when it changed and there is anything of it to keep.
+/// Whether nothing of it would be lost now.
+pub fn keep(app: &mut App) -> bool {
     let state = &app.builder;
-    if state.deck_id.as_deref() == Some(id) {
-        return true;
-    }
     if state.dirty
         && (state.deck_id.is_some() || state.deck.total_cards() > 0)
         && let Err(why) = save_builder(app)
     {
         app.note(format!("The deck was not saved: {why}"));
+        return false;
+    }
+    true
+}
+
+/// The same with the page left as it is. Whether the deck is on the builder now.
+pub fn step_to(app: &mut App, id: &str) -> bool {
+    if app.builder.deck_id.as_deref() == Some(id) {
+        return true;
+    }
+    if !keep(app) {
         return false;
     }
     let there = load(app, id);

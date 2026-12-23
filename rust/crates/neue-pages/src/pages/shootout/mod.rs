@@ -114,7 +114,7 @@ impl Page for Shootout {
                 row.extend(sheet.session_actions(narrow));
                 Node::row(sheet.px(tokens().grid.gutter as f32), Bias::CENTER, row)
             };
-            return Bar::Own { edge: None, items: Box::new(items), switches: true };
+            return Bar::Own { edge: None, before: None, items: Box::new(items), switches: true };
         }
         if parts::headed(kit, app, room) {
             return Bar::Claim(Claim::default());

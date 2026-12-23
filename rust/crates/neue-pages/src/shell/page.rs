@@ -141,6 +141,8 @@ pub enum Bar<'a> {
     Own {
         /// Where the page's subject starts, in the window's pixels, when the items start with one (`barEdge`).
         edge: Option<i32>,
+        /// What stands before that subject, beside where you are: left out of a window too narrow for it.
+        before: Option<Node>,
         /// The items.
         items: Items<'a>,
         /// Whether the bar keeps Full screen at its end; a page whose own row carries it leaves it out.

@@ -14,7 +14,9 @@ use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
 use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
 use crate::legality::{self, Legality, STANDING};
+use crate::library::Library;
 use crate::menus::{self, Ask, IMPORT, MORE};
+use crate::pages::decks::{new_deck, open_deck};
 use crate::rules;
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
@@ -33,6 +35,7 @@ const EXPORT: &str = "action:export";
 const PICTURE: &str = "action:picture";
 const AUTO: &str = "action:auto-save";
 const SAVE: &str = "action:save";
+const DECKS: &str = "action:decks";
 const WEB: &str = "action:web";
 const WEB_BEFORE: &str = "action:web-previous";
 const WEB_AFTER: &str = "action:web-next";
@@ -63,6 +66,7 @@ impl Page for Builder {
         Bar::Own {
             // The deck's name stands on the deck's own edge (NEUE-UI §7).
             edge: Some(room.left + app.builder.frame().map_or(0, |frame| frame.deck_left + frame.inset)),
+            before: Some(decks(kit)),
             items: Box::new(move |room| bar(kit, app, room)),
             switches: true,
         }
@@ -110,12 +114,17 @@ impl Page for Builder {
             PICTURE => app.run(DeskAction::Screenshot),
             AUTO => app.update_settings(|s| s.auto_save_on = !s.auto_save_on),
             SAVE => app.run(DeskAction::Save),
+            DECKS => app.menu = Some(decks_menu(app, drawn.below(DECKS))),
             WEB => app.menu = web_menu(app, drawn.below(WEB)),
             WEB_BEFORE => step_web(app, -1),
             WEB_AFTER => step_web(app, 1),
             MORE => {
                 let least = drawn.placed.press_at(UNDO).is_none();
-                app.menu = Some(menus::builder_more(app, drawn.below(MORE), least));
+                let mut more = menus::builder_more(app, drawn.below(MORE), least);
+                if drawn.placed.press_at(DECKS).is_none() {
+                    more.rows.insert(0, decks_row(more.at));
+                }
+                app.menu = Some(more);
             }
             ART_BACK | ART_ON | ART_REMOVE | ART_OWN => {
                 let Some(card) = app.builder.inspected().cloned() else { return Outcome::default() };
@@ -248,6 +257,67 @@ fn guide(kit: &Kit, app: &App) -> Node {
         "Save the deck first to open its guide".to_string()
     };
     action(kit, "Guide", ActionStyle::default(), Press::new(GUIDE).tip(&tip, None))
+}
+
+/// How many of the decks last changed the bar's Decks offers. The rest are the page's, which can also find one by a word.
+const LATELY: usize = 8;
+
+/// The person's decks, one press from the one on the builder. Kotlin's builder has no way to them but the index
+/// (`docs/improve/your-decks.md`).
+fn decks(kit: &Kit) -> Node {
+    let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+    action(kit, "Decks", opens, Press::new(DECKS).tip("Your decks: open another, or begin a new one", None))
+}
+
+/// The same in a narrow bar's More, opening `at` the same place.
+fn decks_row(at: (f32, f32)) -> Row {
+    Row::new("decks", "Decks\u{2026}", move |app: &mut App| app.menu = Some(decks_menu(app, at))).hint("Open another")
+}
+
+/// Another deck put on the builder from its own bar. With Auto save on, what it has not saved yet is saved now: it waits a
+/// moment after an edit, and these two presses can be over before it. With it off, as the Decks page asks.
+fn open_another(app: &mut App, id: &str) {
+    if app.builder.prefs.auto_save { library::open_kept(app, id) } else { open_deck(app, id) }
+}
+
+/// The decks last changed, each opened as the Decks page opens it with the builder left where it is; then a new one, and
+/// all of them on their page. A web's decks are its own switch's.
+fn decks_menu(app: &mut App, at: (f32, f32)) -> Menu {
+    library::reread(app);
+    let library = app.held::<Library>();
+    let all = library.and_then(Library::decks).unwrap_or_default();
+    let now = library.map_or(0, Library::read_at);
+    let on = app.builder.deck_id.as_deref();
+    let mut rows: Vec<Row> = all
+        .iter()
+        .take(LATELY)
+        .map(|stored| {
+            let entry = &stored.entry;
+            let id = entry.id.clone();
+            Row::new(format!("deck-{id}"), library::named(&entry.name), move |app: &mut App| open_another(app, &id))
+                .hint(library::ago(entry.updated_at, now, app.zone))
+                .chosen(on == Some(entry.id.as_str()))
+        })
+        .collect();
+    // An edit Auto save has not come to yet is kept first: this is quicker than it is.
+    let new = |app: &mut App| {
+        if !app.builder.prefs.auto_save || library::keep(app) {
+            new_deck(app);
+        }
+    };
+    let new = Row::new("new", "New deck", new).apart(!rows.is_empty());
+    rows.push(match keys(DeskAction::NewDeck) {
+        Some(key) => new.hint(key),
+        None => new,
+    });
+    let every =
+        if all.len() > LATELY { format!("All {} decks \u{2192}", all.len()) } else { "All decks \u{2192}".into() };
+    let every = Row::new("all", every, |app: &mut App| app.go(PageId::Decks, None));
+    rows.push(match keys(DeskAction::GoDecks) {
+        Some(key) => every.hint(key),
+        None => every,
+    });
+    Menu::new("decks", at, rows)
 }
 
 /// The deck so many along in the web of the deck on the builder (`stepWeb`); nothing for a deck in none, or alone in it.

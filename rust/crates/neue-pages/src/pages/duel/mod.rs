@@ -604,7 +604,7 @@ impl Page for Duel {
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
         let narrow = ((room.left + room.width) as f32) / kit.density < NARROW;
         let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), narrow));
-        Bar::Own { edge: None, items, switches: false }
+        Bar::Own { edge: None, before: None, items, switches: false }
     }
 
     fn commands(&self, _app: &App, _here: bool) -> Vec<Command> {
