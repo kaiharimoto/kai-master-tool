@@ -53,6 +53,7 @@ import com.kaiharimoto.mastertool.core.ydk.YdkDocument
 import com.kaiharimoto.mastertool.core.ydk.YdkParseResult
 import com.kaiharimoto.mastertool.core.ydk.Zlib
 import com.kaiharimoto.mastertool.ui.AppDependencies
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1173,32 +1174,80 @@ class DeckBuilderState(
 
     // ---- persistence -------------------------------------------------------
 
-    /** Whether a changed deck is saved by itself after a moment (Neue's Auto save): what is owed then is saved before another deck comes. */
+    /** Whether a changed deck is saved by itself after a moment (Neue's Auto save): a deck never saved is then saved before another comes, and not asked about. */
     var savesByItself: () -> Boolean = { false }
 
     /** A deck as it stands, taken at once, so what the builder does next is never written under its id. */
     private class Standing(val id: String, val name: String, val deck: Deck, val extended: JsonObject?, val serial: Long, val first: ((String) -> Unit)?)
 
-    /** What must be saved before another deck takes the builder's place (B162); null when nothing is owed. */
-    private fun owed(keep: KeepFirst): Standing? {
-        val saves = keep == KeepFirst.ALWAYS || (keep == KeepFirst.AUTO_SAVE && savesByItself())
-        if (!saves || !dirty || (deckId == null && deck.totalCards == 0)) return null
-        val first = afterFirstSave.takeIf { deckId == null }
-        afterFirstSave = null
-        val id = deckId ?: deps.newDeckId().also { deckId = it }
-        return Standing(id, deckName.ifBlank { "Untitled Deck" }, deck, extendedForWrite(), editSerial, first)
+    /** Whether the deck here holds anything that is not saved: an empty one never saved has nothing to lose. */
+    private fun unkept() = dirty && (deckId != null || deck.totalCards > 0)
+
+    /** The question of a deck never saved, while another waits to take its place; the app's dialog reads it (Neue's `KeepUnsaved`). */
+    var asking: Asking? by mutableStateOf(null)
+        private set
+
+    /** [name] has never been saved, and [by] would replace it. */
+    class Asking internal constructor(val name: String, val by: String, internal val then: () -> Unit)
+
+    /** The question answered: the deck saved first, or let go; then the one that waited takes its place. */
+    fun answer(save: Boolean) {
+        val asked = asking ?: return
+        asking = null
+        if (save) scope.launch { if (keepStanding()) asked.then() } else asked.then()
+    }
+
+    /** The question put away: the deck stays, and nothing takes its place. */
+    fun stay() {
+        asking = null
+    }
+
+    /**
+     * The one way another deck takes the builder's place (B162, B624): what is here and not saved is saved first, and a deck
+     * never saved is asked about unless Auto save is on. [then] puts the other one here, at once when nothing is owed, and
+     * never when the save fails. Undo is no way back from it: the next deck opened clears it.
+     */
+    private fun replace(keep: KeepFirst, by: String, then: () -> Unit) {
+        when {
+            keep == KeepFirst.NEVER || !unkept() -> then()
+            keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { "Untitled Deck" }, by, then)
+            else -> scope.launch { if (keepStanding()) then() }
+        }
+    }
+
+    /**
+     * What stands here saved, whatever Auto save says, an edit made meanwhile included. False when it could not be, which is
+     * said: then nothing may take its place.
+     */
+    suspend fun keepStanding(): Boolean {
+        while (unkept()) {
+            val fresh = deckId == null
+            val id = deckId ?: deps.newDeckId().also { deckId = it }
+            val kept = Standing(id, deckName.ifBlank { "Untitled Deck" }, deck, extendedForWrite(), editSerial, afterFirstSave.takeIf { fresh })
+            try {
+                write(kept)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (fresh && deckId == id) deckId = null
+                showToast("The deck was not saved: ${e.message ?: "the library could not be written"}")
+                return false
+            }
+        }
+        return true
     }
 
     private suspend fun write(kept: Standing) {
         deps.deckRepository.save(kept.id, kept.name, kept.deck, kept.extended)
+        if (kept.first != null) afterFirstSave = null
         kept.first?.invoke(kept.id)
         afterEverySave?.invoke(kept.id, kept.name, kept.deck)
-        if (editSerial == kept.serial) dirty = false
+        // A new name is no step of its own, and is compared.
+        if (editSerial == kept.serial && deckName.ifBlank { "Untitled Deck" } == kept.name) dirty = false
     }
 
     /** An empty deck begun; [keep] says what becomes of the changes not saved yet. */
-    fun newDeck(keep: KeepFirst = KeepFirst.AUTO_SAVE) {
-        owed(keep)?.let { kept -> scope.launch { write(kept) } }
+    fun newDeck(keep: KeepFirst = KeepFirst.ASK) = replace(keep, "A new deck") {
         afterFirstSave = null
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
         deck = Deck.EMPTY
@@ -1238,10 +1287,12 @@ class DeckBuilderState(
         }
     }
 
-    /** The saved deck [id] put on the builder, once what stands there is saved as [keep] says: a load leaves no undo. */
-    fun load(id: String, keep: KeepFirst = KeepFirst.AUTO_SAVE) {
+    /**
+     * The saved deck [id] put on the builder, once what stands there is saved as [keep] says: a load leaves no undo.
+     * [loaded] hears that it is there.
+     */
+    fun load(id: String, keep: KeepFirst = KeepFirst.ASK, loaded: () -> Unit = {}) = replace(keep, "Opening another deck") {
         scope.launch {
-            owed(keep)?.let { write(it) }
             val stored = deps.deckRepository.byId(id) ?: return@launch
             afterFirstSave = null
             deck = stored.entry.deck
@@ -1253,6 +1304,7 @@ class DeckBuilderState(
             redoStack.clear()
             stamp()
             dirty = false
+            loaded()
         }
     }
 
@@ -1280,7 +1332,7 @@ class DeckBuilderState(
      * Neue's own code, the whole `.ydkx` with its name and covers ([DeckQr]), a
      * `ydke://` code, or a deck file's lines ([DeckCodes]). [read] fetches it (a
      * scan, which may take a while); null is a scan put away, and says nothing.
-     * Like a file, it replaces the deck, with Undo on the toast. The name is the
+     * Like a file, it replaces the deck once that is kept ([replace]), with Undo on the toast. The name is the
      * code's, else [fallbackName]; [onFirstSave] hears the deck's id when it is
      * first saved, with what was read — the covers are kept by the deck's id.
      */
@@ -1296,8 +1348,7 @@ class DeckBuilderState(
             if (found == null) {
                 showToast("That code holds no deck.")
             } else {
-                adopt(found.parsed, found.name ?: fallbackName)
-                afterFirstSave = { id -> onFirstSave(id, found) }
+                adopt(found.parsed, found.name ?: fallbackName) { id -> onFirstSave(id, found) }
             }
         }
     }
@@ -1315,7 +1366,7 @@ class DeckBuilderState(
 
     /**
      * A whole new deck, unsaved, as one step of undo — cards, name and payload, as an
-     * import is (Ai's new deck, 1.0.43).
+     * import is (Ai's new deck, 1.0.43). Ai saves what stands here first ([keepStanding]), so nothing is asked in its place.
      */
     fun adoptDeck(next: Deck, name: String, extended: JsonObject? = null) =
         adopt(YdkParseResult(YdkDocument(next, extended = extended)), name)
@@ -1323,9 +1374,8 @@ class DeckBuilderState(
     /** What a deck read from a code still owes once it has an id: its covers (1.0.31). */
     private var afterFirstSave: ((String) -> Unit)? = null
 
-    private fun adopt(parsed: YdkParseResult, name: String) {
-        owed(KeepFirst.AUTO_SAVE)?.let { kept -> scope.launch { write(kept) } }
-        afterFirstSave = null
+    private fun adopt(parsed: YdkParseResult, name: String, first: ((String) -> Unit)? = null) = replace(KeepFirst.ASK, "Importing a deck") {
+        afterFirstSave = first
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
         deck = parsed.document.deck
         deckName = name
@@ -1435,8 +1485,8 @@ class DeckBuilderState(
 
 /** What becomes of a deck's unsaved changes when another takes its place on the builder. */
 enum class KeepFirst {
-    /** Saved while Auto save is on, which owes them; else whoever asks has settled it. */
-    AUTO_SAVE,
+    /** Saved; a deck never saved is asked about first, unless Auto save is on. */
+    ASK,
 
     /** Saved whatever Auto save says, a deck never saved included. */
     ALWAYS,

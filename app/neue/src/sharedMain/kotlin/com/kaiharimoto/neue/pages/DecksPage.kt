@@ -170,25 +170,11 @@ fun DecksPage(
     }
 
     /**
-     * Opening a deck replaces the one on the builder, and used to throw its unsaved
-     * edits away without a word (touch swarm, rec 5). With auto save off, a deck
-     * that has been saved before is saved first; a new one asks.
+     * Opening a deck replaces the one on the builder, and used to throw its unsaved edits away without a word (touch swarm,
+     * rec 5): the builder saves them first, or asks. The one there already is never read again over changes not saved yet.
      */
-    var unsavedBeforeOpen by remember { mutableStateOf<String?>(null) }
     fun openDeck(id: String) {
-        fun go() {
-            state.load(id)
-            neue.go(Page.BUILDER)
-        }
-        when {
-            // On the builder already: as it stands there, never read again over changes not saved yet.
-            id == state.deckId -> neue.go(Page.BUILDER)
-            // What Auto save still owes is saved by the load itself.
-            !state.dirty || neue.prefs.autoSave -> go()
-            state.deckId != null -> state.save(quiet = true) { go() }
-            state.deck.totalCards == 0 -> go()
-            else -> unsavedBeforeOpen = id
-        }
+        if (id == state.deckId) neue.go(Page.BUILDER) else state.load(id) { neue.go(Page.BUILDER) }
     }
 
     fun exportMenu(stored: StoredDeck, at: Offset) {
@@ -345,27 +331,6 @@ fun DecksPage(
         }
     }
     neue.coverPicking?.let { stored -> CoverPicker(stored, state, neue) { neue.coverPicking = null } }
-    unsavedBeforeOpen?.let { id ->
-        NuDialog(
-            title = "Keep the unsaved deck?",
-            onDismiss = { unsavedBeforeOpen = null },
-            description = "“${state.deckName.ifBlank { "Untitled Deck" }}” has never been saved. Opening another deck replaces it on the builder.",
-            footer = {
-                Action("Discard it", {
-                    unsavedBeforeOpen = null
-                    state.load(id)
-                    neue.go(Page.BUILDER)
-                })
-                Action("Save it", {
-                    unsavedBeforeOpen = null
-                    state.save(quiet = true) {
-                        state.load(id)
-                        neue.go(Page.BUILDER)
-                    }
-                }, primary = true)
-            },
-        ) {}
-    }
 }
 
 /**
