@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"4b420ae18cd5ce9baa0d9f114e3d24e860482eb0","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"fa26a6c0721df5e206f58a805cc8ee95b2fbd610","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -194,6 +194,7 @@
 "misplay-drills":{"file":"misplay-drills.json","kotlin":"com.kaiharimoto.mastertool.core.duel.coach: MisplayDrills, ReviewCodec, ReviewBook.fits, Mark (sign, words)","cases":13,"sha256":"016cc0889bd6c43154a20f7c5ed483be18085a3a18c0b48c6e7c240a42f125bc"},
 "misplay-review":{"file":"misplay-review.json","kotlin":"Decisions.of; DecisionRoots.matches; WinChance.of; Mark.of; Review.judge; Regret.Weighed.expected; DecisionCheck.moments, choiceAt, outcome, run","cases":39,"sha256":"f72846708309a1c1f5e478a03dd38da3b130b848ddd01399175a8f7ae768fd9c"},
 "misplay-words":{"file":"misplay-words.json","kotlin":"MisplayRate.byMonth; Month.rate, label, range; MarkCount; ReviewWords.list, replay; PriorPrint; ReviewBook.under; AiBesideYou; MisplayLessons; ReportMeasures.of","cases":43,"sha256":"aad48176286db103825912808513b92e0d762d4bbfbf4d9eb6dd5440bc5133a6"},
+"name-ink":{"file":"name-ink.json","kotlin":"com.kaiharimoto.mastertool.core.layout.NameInk (lightText, mask, erode, the bar)","cases":37,"sha256":"392ee1d7d8d5ee969407c038b8579cb3785ac01d306ac75993760c89da8289ad"},
 "offline-words":{"file":"offline-words.json","kotlin":"com.kaiharimoto.mastertool.core.offline: ArtCount, Offline (poolLine, artLine, eta, readiness, readout), data.PoolCheck","cases":467,"sha256":"dcf9554b3ff79d248ab039f0338aad2b8e6c87df6fbf5b265dcea981186e991b"},
 "opponent-guess":{"file":"opponent-guess.json","kotlin":"com.kaiharimoto.mastertool.core.siding.OpponentGuess","cases":6,"sha256":"08ae7167ec9a3d273ba7814472021d65369a486de7ff367d31397a5402801752"},
 "page-gestures":{"file":"page-gestures.json","kotlin":"com.kaiharimoto.mastertool.core.input: DuelMouse, DuelTouch, PresentMouse, PresentTouch, ShootoutMouse, ShootoutTouch, MapperMouse, MapperTouch","cases":200,"sha256":"1f764c975925d99f61bc7a3606664e28fb61b6fc688803e1e66ee7db3c00f394"},
@@ -256,6 +257,7 @@
 "shootout-versus":{"file":"shootout-versus.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.versus","cases":8,"sha256":"f693dd18c4a6160839f7b75ede77a660f1c22266c79adf06b3a3b4557a060987"},
 "shootout-words":{"file":"shootout-words.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords","cases":288,"sha256":"31075795e331eb79c8ed3e2e928e34f0a28cdc459199e30a3a9820919f432d08"},
 "short-dates":{"file":"short-dates.json","kotlin":"com.kaiharimoto.mastertool.core.text.Dates.short","cases":450,"sha256":"ce3d3a469c80ad0957a9e4e82f78e538154d47947cf7f1bf0a40d16d8c57c414"},
+"showcase":{"file":"showcase.json","kotlin":"com.kaiharimoto.mastertool.core.layout.Showcase (card, art)","cases":34,"sha256":"11ef1085334fbedd19bf1a2fc591893f22e3c026a89ec61ddcacf6f456cf608e"},
 "side-chooser":{"file":"side-chooser.json","kotlin":"com.kaiharimoto.mastertool.core.siding: SideChooser, SideWorth.fromGames","cases":60,"sha256":"6bfda010f7fb097dd8f9a7f7ab2fadc7e440ed33d5d9b36d57caa083defccb31"},
 "side-coverage":{"file":"side-coverage.json","kotlin":"com.kaiharimoto.mastertool.core.siding.SideCoverage","cases":41,"sha256":"b77c212e2f6e1d9da80179003bb71947d9258e80d50b8a3e0ca77ebf99268d1e"},
 "siding":{"file":"siding.json","kotlin":"com.kaiharimoto.mastertool.core.siding: SidingCodec, SidingMath, SidingMarks","cases":23,"sha256":"21b105be0bf81963f3d1de5cb81142ac9b42b5f0454159ad46af9d4b6c09f788"},
@@ -321,5 +323,8 @@
 "world-text":{"file":"world-text.json","kotlin":"com.kaiharimoto.mastertool.core.world.CardText","cases":64,"sha256":"439f706805291eed8fc1fb4b9f947f276ec806a04e3e490ffd6f45dde237e47a"},
 "world-ui":{"file":"world-ui.json","kotlin":"com.kaiharimoto.mastertool.core.world.apps: UiTree, UiNode, AppLinks","cases":110,"sha256":"9a2a661b17865421b82e78d2613fd65e2944589c4de8b1ac50f68fabcc2c9bce"},
 "ydk":{"file":"ydk.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.YdkCodec: parse, write","cases":83,"sha256":"05426466c73d2989289d908c499b6173c02334048ccdbf560c618411eafcaab8"},
-"ydke":{"file":"ydke.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.YdkeCodec: encode, decode","cases":44,"sha256":"8cd9a02c8830b0282b3455f4ce4a6abe7ddb3dd29345b972ac4ed3310d6b261f"}
+"ydke":{"file":"ydke.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.YdkeCodec: encode, decode","cases":44,"sha256":"8cd9a02c8830b0282b3455f4ce4a6abe7ddb3dd29345b972ac4ed3310d6b261f"},
+"zen":{"file":"zen.json","kotlin":"com.kaiharimoto.mastertool.core.motion: the idle phases, ZenStage, ZenFloat, ZenShadow, ZenCorner, ZenGestures, ZenPick (combine, toggle)","cases":39,"sha256":"eca0911efa1b05ec590ede23817fe79694941e636131845f372ac36d09fd17e2"},
+"zen-cards":{"file":"zen-cards.json","kotlin":"com.kaiharimoto.mastertool.core.motion: ZenArrangement, ZenSnap, ZenPick (rectOf, at, within)","cases":43,"sha256":"f2de77dd87573996075cefa3f27902d50d4683f8f6d903adb4ff5f110438f757"},
+"zen-labels":{"file":"zen-labels.json","kotlin":"com.kaiharimoto.mastertool.core.motion.ZenLabels (edge, tab)","cases":14,"sha256":"9df5ff6dd1f9dd8f75e88cb52c64e9503079d620a69842cd3b784c3783b874f3"}
 }}

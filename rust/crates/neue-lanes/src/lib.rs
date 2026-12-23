@@ -114,6 +114,7 @@ mod world_desk;
 mod world_library;
 mod world_pages;
 mod world_study;
+mod zen;
 
 pub use effects::laid as reference_table;
 
@@ -457,6 +458,11 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "triangle-cursor", at_least: 146, answer: cursor::triangle_cursor },
     LaneRunner { name: "two-finger", at_least: 147, answer: cursor::two_finger },
     LaneRunner { name: "webs", at_least: 53, answer: runners::webs },
+    LaneRunner { name: "name-ink", at_least: 37, answer: zen::name_ink },
+    LaneRunner { name: "showcase", at_least: 34, answer: zen::showcase },
+    LaneRunner { name: "zen", at_least: 39, answer: zen::zen },
+    LaneRunner { name: "zen-cards", at_least: 43, answer: zen::zen_cards },
+    LaneRunner { name: "zen-labels", at_least: 14, answer: zen::zen_labels },
     LaneRunner { name: "ydk", at_least: 83, answer: runners::ydk },
     LaneRunner { name: "ydke", at_least: 44, answer: runners::ydke },
 ];

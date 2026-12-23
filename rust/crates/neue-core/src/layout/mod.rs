@@ -15,7 +15,7 @@
 //! the functions below, written out, since the crate takes no `as`.
 //!
 //! Parity lanes: `art-frame`, `deck-fit`, `deck-reorder`, `duel-focus`, `duel-frames`, `duel-layout`, `grid`, `group-bands`,
-//! `group-pieces`, `panes`, `phone-deck` and `pool-dock`.
+//! `group-pieces`, `name-ink`, `panes`, `phone-deck`, `pool-dock` and `showcase`.
 
 use std::cmp::Ordering;
 
@@ -40,9 +40,11 @@ pub mod grid_step;
 pub mod group_bands;
 pub mod group_pieces;
 pub mod group_rows;
+pub mod name_ink;
 pub mod pane_budget;
 pub mod phone_deck;
 pub mod pool_dock;
+pub mod showcase;
 pub mod slot;
 
 /// What Kotlin throws where a layout function returns this instead.
