@@ -231,6 +231,8 @@ fn a_narrow_windows_filters_come_up_over_the_results() {
 #[test]
 fn a_tablet_opens_it_from_advanced_with_no_keyboard_up() {
     let mut w = over(TABLET);
+    // A tablet's stands under Filters.
+    w.tap("pool:filters");
     w.tap("pool:advanced");
     assert!(w.has(studio::QUERY) && field(&w).is_none());
     let count = rows(&w);

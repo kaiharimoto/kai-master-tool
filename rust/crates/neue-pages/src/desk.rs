@@ -276,6 +276,8 @@ impl Desk {
         (self.caption, state.hovered, state.pointed) = (None, None, None);
         self.motion = Motion::default();
         state.lean.lie_flat();
+        // Its card has left the page: a card in the air goes home (`CarryCancelTest`).
+        state.carry = None;
     }
 
     /// Where the pointer is, if it is over the window.

@@ -1233,6 +1233,16 @@ fn pool(
     let mut header_height = measure(&header, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
     let mut parts = vec![header];
     if state.prefs.filters_open {
+        if frame.form == Form::Tablet {
+            // The search pop-out, with every filter and the card read large.
+            let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+            let action = kit.clone().for_touch(true).action("Advanced", opens);
+            let advanced = action
+                .pressing(Press::new(ADVANCED).caption("Advanced search"))
+                .outside(vec![Modifier::Padding(px(16.0), 0, 0, 0)]);
+            header_height += measure(&advanced, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
+            parts.push(advanced);
+        }
         let rules = state.rules();
         let panel = Panel {
             kit,
@@ -1326,7 +1336,13 @@ fn gutter(state: &BuilderState, form: Form) -> f32 {
 }
 
 /// The pool's header (`PoolPane`), `width` pixels wide: its search, its lists and switches, and its count.
+///
+/// A finger's is drawn at a finger's lines (`PoolSearchTargetTest`), and a tablet's, 224 dp across, keeps no inset at its
+/// end and says its count beside Text and Side.
 fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node {
+    let touch = state.form.touch();
+    let tablet = touch && !phone;
+    let kit = &kit.clone().for_touch(touch);
     let grid = tokens().grid;
     let px = |dp: f32| kit.px(dp);
     let answer = state.answer();
@@ -1335,48 +1351,57 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
     let placeholder =
         if size > 0 { format!("Search {} cards", pool_sync::grouped(size as i64)) } else { "Search cards".into() };
     let mut meta = if shown < matched {
-        format!("{shown} of {}", pool_sync::grouped(matched as i64))
+        format!("{shown}{}{}", if tablet { " / " } else { " of " }, pool_sync::grouped(matched as i64))
     } else {
         pool_sync::grouped(matched as i64)
     };
     if state.prefs.search_effects && answer.by_text > 0 {
         meta.push_str(&format!(" \u{b7} {} by text", answer.by_text));
     }
+    let (effects, to_side) = (state.prefs.search_effects, state.prefs.pool_to_side);
+    if touch && to_side {
+        meta.push_str(" \u{b7} double-tap adds to side");
+    }
     let (across, top) = if phone { (12.0, 4.0) } else { (16.0, 12.0) };
+    let end = if tablet { 0.0 } else { across };
     let switch = |name: &str, on: bool, words: &str, tip: &str| {
         let press = Press::new(name).caption(if on { "Turn off" } else { "Turn on" }).tip(tip, None);
         kit.toggle(on, words, true).pressing(press)
     };
-    let (effects, to_side) = (state.prefs.search_effects, state.prefs.pool_to_side);
     let text = "Also match the words printed on the card. Prefix name: or text: to choose one";
     let aside = if to_side {
         "Adding to the side deck. Shift adds to the main"
     } else {
         "Add to the side deck with right-click and Enter. Shift adds to the main"
     };
+    let side = if touch && to_side { "To side" } else { "Side" };
     // The header's room: the pool less its own padding either side.
-    let room = width - 2 * px(across);
-    Node::column(
-        px(grid.unit as f32),
-        Bias::START,
-        vec![
-            search_line(kit, state, &placeholder, room),
-            flow(
-                px((grid.unit * 2) as f32),
-                room,
-                vec![
-                    lists::row(kit, state, room),
-                    Node::row(
-                        px((grid.unit * 2) as f32),
-                        Bias::CENTER,
-                        vec![switch(TEXT, effects, "Text", text), switch(TO_SIDE, to_side, "Side", aside)],
-                    ),
-                ],
-            ),
-            kit.label(&meta, true),
-        ],
-    )
-    .with(Modifier::Padding(px(across), px(top), px(across), px((grid.unit * 3) as f32)))
+    let room = width - px(across) - px(end);
+    // A deck card held over the pool leaves the deck if it is let go.
+    let over = state.carry.as_ref().is_some_and(|c| c.from.is_some() && c.hover.is_some_and(|h| h.section.is_none()));
+    let count = if over { kit.label("Let go to remove", false) } else { kit.label(&meta, true) };
+    let mut lists = vec![
+        lists::row(kit, state, room),
+        Node::row(
+            px((grid.unit * 2) as f32),
+            Bias::CENTER,
+            vec![switch(TEXT, effects, "Text", text), switch(TO_SIDE, to_side, side, aside)],
+        ),
+    ];
+    let under = if tablet {
+        lists.push(count);
+        None
+    } else {
+        Some(count)
+    };
+    let mut lines = vec![search_line(kit, state, &placeholder, room), flow(px((grid.unit * 2) as f32), room, lists)];
+    lines.extend(under);
+    Node::column(px(grid.unit as f32), Bias::START, lines).with(Modifier::Padding(
+        px(across),
+        px(top),
+        px(end),
+        px((grid.unit * 3) as f32),
+    ))
 }
 
 /// The pool's search line (`PoolSearchLine`, `SearchLine`): the field with `/`, `Filters…`, `Advanced…` and `Hide` on
@@ -1396,12 +1421,16 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
         let hide =
             Press::new(HIDE).caption("Hide the pool").tip("Hide the pool", keys(DeskAction::TogglePool).as_deref());
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-        let said = vec![
-            kit.keys("/"),
-            kit.action(&filters_words, filters).pressing(Press::new(FILTERS).caption(filters_does)),
-            kit.action("Advanced", opens).pressing(advanced),
-            kit.action("Hide", ActionStyle::default()).pressing(hide),
-        ];
+        let hide = kit.action("Hide", ActionStyle::default()).pressing(hide);
+        let filters = kit.action(&filters_words, filters).pressing(Press::new(FILTERS).caption(filters_does));
+        let mut said = vec![kit.keys("/"), filters];
+        // A tablet's Hide is the first of the words and its Advanced is under Filters; a phone's dock is put away by its
+        // grabber, not hidden.
+        match state.form {
+            Form::Tablet => said.insert(0, hide),
+            Form::Phone { .. } => said.push(kit.action("Advanced", opens).pressing(advanced)),
+            Form::Desk => said.extend([kit.action("Advanced", opens).pressing(advanced), hide]),
+        }
         flow(gap, width, said)
     };
     // Named so a finger's tap gives it the keys; an input method's composing span is drawn underlined.
@@ -1995,6 +2024,22 @@ mod tests {
         assert!((main.card_width - 112.0).abs() < 1e-3, "{main:?}");
         assert_eq!(frame.round_trip(main.grid_height), 653);
         assert_eq!(frame.round_trip(frame.fit.fit.sections[1].grid_height), 109);
+    }
+
+    /// `PoolSearchTargetTest` at its own widths: the desk's search keeps its line, and a narrow tablet's field has its own.
+    #[test]
+    fn the_search_line_breaks_where_the_field_would_have_no_room() {
+        let fonts = neue_kit::fonts::Fonts::new().expect("the fonts");
+        let kit = Kit::new(fonts, *tokens().colors(neue_kit::tokens::Look::Light, false), 1.0);
+        let mut state = scene();
+        let mut tall = |form: Form, width: i32| {
+            state.form = form;
+            let line = search_line(&kit.clone().for_touch(form.touch()), &state, "Search 14,711 cards", width);
+            measure(&line, Constraints::up_to(width, INFINITY)).bounds.height
+        };
+        assert_eq!(tall(Form::Desk, 372), 28);
+        assert_eq!((tall(Form::Tablet, 240), tall(Form::Tablet, 256)), (48 + 8 + 48, 48 + 8 + 48));
+        assert!(tall(Form::Phone { tall: true }, 336) >= 48);
     }
 
     #[test]
