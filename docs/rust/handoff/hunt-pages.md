@@ -24,6 +24,8 @@
   a device; the Mac and Windows. The random runs and the scripted camera were tests of this session's own and are not kept.
 - **The emulator walk**: run 51451282114 on `79f5a868e` was red in step 8b alone, on the soft keyboard's own key: B322. It has not
   been run since.
+- **B624** is here with critic A's points answered: Rust's from `improve/keep-before-rust` with three more tests, and Kotlin's three
+  commits (`ece2aa7e9`, `9648200ca`, `5d9e491d1`), of which only the last is new; it goes on top of `improve/keep-before`.
 - **Next**: the duel's Spotlight keeps a line and a caret of its own, so B309's keys do nothing in it (the lead's). It is mended
   here once the lead's branch has it.
 - **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.
