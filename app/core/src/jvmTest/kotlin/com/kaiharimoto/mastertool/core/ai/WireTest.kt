@@ -31,6 +31,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -339,5 +340,16 @@ class WireTest {
         val backend = OpenAiChatBackend(HttpClientFactory.create(engine), OpenAiEndpoint("https://example.test/v1"))
         val events = withTimeout(20_000) { backend.turn(TurnRequest("s", listOf(ChatTurn.user("x")), emptyList())).toList() }
         assertEquals("Hello", assertIs<BackendEvent.Finished>(events.last()).turn!!.text)
+    }
+
+    /** A name counted from the start at each launch stood twice in a conversation carried on after a restart. */
+    @Test
+    fun aCallThatCameWithoutANameIsNamedOnceForGood() {
+        val line = """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"app_state","arguments":"{}"}}]}}]}"""
+        val ids = List(50) { finished(line, "data: [DONE]").turn!!.toolUses.single().id }
+        assertEquals(50, ids.toSet().size)
+        assertTrue(ids.all { Regex("[A-Za-z0-9_-]{1,40}").matches(it) }, ids.first())
+        assertNotEquals(OpenAiStream.callId("a", 1), OpenAiStream.callId("b", 1))
+        assertTrue(ids.none { it == "call_1" })
     }
 }
