@@ -1293,7 +1293,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/record/duel_scores.rs", "player", "each seat of `ai_vs_ai`"),
     ("duel/record/duel_scores.rs", "match_words", "a line of `summary`"),
     ("duel/seats.rs", "KNOW_SEAT", "what a match's seat knows, stamped by `by`"),
-    ("world/world_stats.rs", "wilson", "the ranges of `duel_scores::words`"),
     ("world/world_stats.rs", "Z95", "the ranges of `duel_scores::words`"),
     ("duel/ai/brief.rs", "priority", "a line of `describe`, at every table"),
     ("duel/ai/brief.rs", "facts", "a card's in `describe`, at its first mention"),

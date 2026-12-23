@@ -774,3 +774,28 @@ fn refusal(s: &DuelState, seat: i32, actions: &[DuelAction]) -> Option<&'static 
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::seen_codes;
+    use crate::duel::effects::fx_engine::{Cards, Decision};
+    use crate::duel::effects::fx_ref;
+    use crate::duel::state::SEAT_UIDS;
+
+    /// A choice's cards as the search is shown them: its own hand by name, the other's as cards there and no more, and
+    /// its own Deck's only in a search of it. No card of the bench chooses among hidden ones, so no lane asks this.
+    #[test]
+    fn a_choice_never_names_a_card_its_seat_cannot_see() {
+        let (_, t) = fx_ref::full(7);
+        let s = &t.state;
+        let (mine, theirs) = (s.seats[0].hand[0], s.seats[1].hand[0]);
+        let (own_deck, their_deck) = (s.seats[0].deck[0], s.seats[1].deck[0]);
+        let code = |uid: i32| s.card(uid).map(|c| c.code);
+        let mut choice = Cards::new("choose", vec![mine, theirs, own_deck, their_deck, 9 * SEAT_UIDS], 1, 1);
+        assert_eq!(seen_codes(&Decision::Cards(choice.clone()), s, 0), [code(mine), None, None, None, None]);
+        assert_eq!(seen_codes(&Decision::Cards(choice.clone()), s, 1), [None, code(theirs), None, None, None]);
+        choice.hidden = true;
+        assert_eq!(seen_codes(&Decision::Cards(choice.clone()), s, 0), [code(mine), None, code(own_deck), None, None]);
+        assert_eq!(seen_codes(&Decision::Cards(choice), s, 1), [None, code(theirs), None, code(their_deck), None]);
+    }
+}
