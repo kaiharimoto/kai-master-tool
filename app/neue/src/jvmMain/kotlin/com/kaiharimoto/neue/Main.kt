@@ -78,7 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -131,9 +131,12 @@ fun main() {
             if (!f.renameTo(kept)) f.delete()
         }
     }
-    val deps = buildDependencies()
+    // The library opened and the settings read, waited for a few seconds and no longer (B156): past them a window says so.
+    val opening = Opening({ buildDependencies() }) { it.preferencesRepository.loadNeue() }
+    val opened = opening.within(Opening.LIMIT_MS)
+    if (opened == null) DiagnosticLog.event("the library is held by another program: the window waits for it")
     // What draws the window, the person's choice (docs/PERFORMANCE.md §1), set before the first window: Skiko reads it once.
-    val renderer = runCatching { runBlocking { deps.preferencesRepository.loadNeue() }.renderer }.getOrDefault(Renderer.AUTO)
+    val renderer = opened?.read?.renderer ?: Renderer.AUTO
     Renderer.properties(renderer, Platform.os).forEach { (key, value) -> System.setProperty(key, value) }
     DiagnosticLog.event("renderer: ${Renderer.label(renderer)} asked for")
     // A locked session, a sleeping system or screen: at rest at once (docs/PERFORMANCE.md §1). AWT offers these on the Mac
@@ -161,12 +164,19 @@ fun main() {
             },
         ) {
             val shown = report
+            var library by remember { mutableStateOf(opened) }
+            val here = library
             if (shown != null) {
                 Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(900.dp, 640.dp))) {
                     CrashReport(shown) { report = null }
                 }
+            } else if (here == null) {
+                Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(720.dp, 320.dp))) {
+                    LibraryHeld(Platform.dataDir.absolutePath)
+                }
+                LaunchedEffect(Unit) { library = withContext(Dispatchers.IO) { opening.patiently() } }
             } else {
-                MainWindow(deps, previousCrash.takeIf { loop == null }, quit)
+                MainWindow(here.made, previousCrash.takeIf { loop == null }, quit)
             }
         }
     }

@@ -98,6 +98,11 @@ class NeueHolders(
     /** Only the desktop preview has a parent. Its navigation, gestures and focus belong to its own window. */
     internal val desktop: NeueHolders? = null,
 ) {
+    init {
+        // What Auto save still owes is saved before another deck takes the builder's place (B162).
+        builder.savesByItself = { neue.prefs.autoSave }
+    }
+
     internal val phoneView: NeueHolders by lazy {
         check(desktop == null)
         NeueHolders(deps, builder, layout, neue.phoneState(), NeueDrag(builder), updates, art, shots, webs, prep, this)
