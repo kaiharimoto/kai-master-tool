@@ -158,6 +158,13 @@ impl<'a> BookFlow<'a> {
         guide_facts::percent(guide_facts::odds(n, self.known.facts.deck_size, o.hand))
     }
 
+    /// The odds `whole` asks for, worked out again for a hand of `hand` cards; none for another block.
+    #[must_use]
+    pub fn odds_of(&self, whole: &'a Block, hand: i32) -> Option<Item<'a>> {
+        let Block::Odds(odds) = whole else { return None };
+        Some(self.odds(&Odds { hand, ..odds.clone() }).of(whole))
+    }
+
     /// Odds: each row its label and its cards' thumbnails, its percentage right, "Computed" under.
     #[allow(clippy::many_single_char_names)] // Kotlin's own short names.
     fn odds(&self, o: &Odds) -> Item<'a> {

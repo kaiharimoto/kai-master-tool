@@ -1,0 +1,333 @@
+[
+ {
+  "name": "cover",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true"
+  ]
+ },
+ {
+  "name": "cover-dark",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--theme=ink"
+  ]
+ },
+ {
+  "name": "cover-material",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--look=material"
+  ]
+ },
+ {
+  "name": "cover-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--touch=true",
+   "--form=phone",
+   "--width=1080",
+   "--height=2400",
+   "--density=2.625",
+   "--save=true"
+  ]
+ },
+ {
+  "name": "cover-phone-360",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--save=true"
+  ]
+ },
+ {
+  "name": "cover-lying",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--touch=true",
+   "--form=phone",
+   "--width=2400",
+   "--height=1080",
+   "--density=2.625",
+   "--save=true"
+  ]
+ },
+ {
+  "name": "at-abstract",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=abstract"
+  ]
+ },
+ {
+  "name": "at-text",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=text"
+  ]
+ },
+ {
+  "name": "at-callout",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=callout"
+  ]
+ },
+ {
+  "name": "at-lesson",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=lesson"
+  ]
+ },
+ {
+  "name": "at-objectives",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=objectives"
+  ]
+ },
+ {
+  "name": "at-cells",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=cells"
+  ]
+ },
+ {
+  "name": "at-cards",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=cards"
+  ]
+ },
+ {
+  "name": "at-engine",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=engine"
+  ]
+ },
+ {
+  "name": "at-line",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=line"
+  ]
+ },
+ {
+  "name": "at-lanes",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=lanes"
+  ]
+ },
+ {
+  "name": "at-board",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=board"
+  ]
+ },
+ {
+  "name": "at-stepper",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=stepper"
+  ]
+ },
+ {
+  "name": "at-odds",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=odds"
+  ]
+ },
+ {
+  "name": "at-chart",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=chart"
+  ]
+ },
+ {
+  "name": "at-worked",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=worked"
+  ]
+ },
+ {
+  "name": "at-formula",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=formula"
+  ]
+ },
+ {
+  "name": "at-ledger",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=ledger"
+  ]
+ },
+ {
+  "name": "at-matrix",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=matrix"
+  ]
+ },
+ {
+  "name": "at-table",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=table"
+  ]
+ },
+ {
+  "name": "at-claim",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=claim"
+  ]
+ },
+ {
+  "name": "at-choice",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=choice"
+  ]
+ },
+ {
+  "name": "at-hands",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=hands"
+  ]
+ },
+ {
+  "name": "at-checklist",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=checklist"
+  ]
+ },
+ {
+  "name": "at-term",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=term"
+  ]
+ },
+ {
+  "name": "at-note",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=note"
+  ]
+ },
+ {
+  "name": "at-lookup",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=lookup"
+  ]
+ }
+]

@@ -262,8 +262,10 @@ impl Shell {
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
-        for (at, dialog) in standing(Stands::Middle) {
-            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
+        for (at, dialog) in app.dialogs().enumerate() {
+            if matches!(dialog.stands(), Stands::Middle | Stands::Own) {
+                layers.push(dialog::draw(kit, app, dialog, at, (width, height)));
+            }
         }
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
@@ -303,6 +305,7 @@ impl Shell {
             }
             Input::Tick => {
                 let mut outcome = self.held_still(app, drawn, time);
+                outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.tick(app, time))) == Some(true);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
@@ -342,7 +345,8 @@ impl Shell {
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let caption = self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
-        self.shown_mut().settle(app, drawn) || caption || dressed
+        let over = app.settle_dialogs(drawn);
+        self.shown_mut().settle(app, drawn) || caption || dressed || over
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
@@ -351,7 +355,8 @@ impl Shell {
         let page = self.shown();
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
+        let over = app.top_dialog().and_then(Dialog::wakes);
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu, over].into_iter().flatten().min()
     }
 }
 

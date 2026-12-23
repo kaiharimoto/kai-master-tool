@@ -1,11 +1,18 @@
 //! The guide's reader (`neue/ai/reader/`): a deck's book over the whole window, laid out once for the room it has and drawn a
 //! row at a time.
 
+pub mod card;
+pub mod chrome;
 pub mod contents;
 pub mod drawing;
+pub mod item;
 pub mod layout;
+pub mod list;
+pub mod page;
 pub mod passages;
 pub mod rows;
+pub mod shelf;
+pub mod tools;
 pub mod trail;
 
 use std::rc::Rc;

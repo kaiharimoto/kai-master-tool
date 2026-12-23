@@ -37,6 +37,8 @@ pub enum Stands {
     Right,
     /// Over the whole window, bars and all, under any that stands in its middle (`StartScreen`).
     Whole,
+    /// In the middle of the window on the veil, in a shape of its own ([`Dialog::whole`]): a card opened large.
+    Own,
 }
 
 /// What the names of the parts of a dialog that are held and dragged begin with, rather than pressed.
@@ -144,6 +146,36 @@ pub trait Dialog: Any {
         false
     }
 
+    /// The whole of it in a window `window` pixels, for one that stands over all of it.
+    fn whole(&self, kit: &Kit, app: &App, window: (i32, i32)) -> Node {
+        self.body(kit, app, window.0).unwrap_or_else(Node::space)
+    }
+
+    /// Esc or Back, before it is put away: whether there was something inside it to put away instead.
+    fn back(&mut self, _app: &mut App) -> bool {
+        false
+    }
+
+    /// The pointer at `at`, or gone, while it is the newest. Whether that changes what is drawn.
+    fn pointed(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _at: Option<(f32, f32)>, _time: i64) -> bool {
+        false
+    }
+
+    /// After the window is laid out again. Whether that changes what is drawn.
+    fn settle(&mut self, _app: &mut App, _drawn: &Drawn<'_>) -> bool {
+        false
+    }
+
+    /// When it next wants [`Dialog::tick`], on the clock the inputs are on; none while nothing of it moves.
+    fn wakes(&self) -> Option<i64> {
+        None
+    }
+
+    /// The time it asked for has come. Whether that changes what is drawn.
+    fn tick(&mut self, _app: &mut App, _time: i64) -> bool {
+        false
+    }
+
     /// What its field that has the keys says; none while none has them.
     fn field(&self) -> Option<&str> {
         None
@@ -160,12 +192,12 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
     let (over, across) = match dialog.stands() {
         Stands::Middle | Stands::Page => (middle(kit, app, dialog, &scroll(at), (width, height)), Bias::CENTER),
         Stands::Right => (right(kit, app, dialog, &scroll(at), width), Bias::END),
+        Stands::Own => (dialog.whole(kit, app, (width, height)), Bias::CENTER),
         Stands::Whole => {
             // Nothing under it hears a press, and there is no veil to press.
             let ground = [Modifier::FillMaxSize, Modifier::Press(Press::hold())];
             let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
-            let whole = dialog.body(kit, app, width).unwrap_or_else(Node::space);
-            return whole.outside(ground.into_iter().chain([paper]).collect());
+            return dialog.whole(kit, app, (width, height)).outside(ground.into_iter().chain([paper]).collect());
         }
     };
     Node::stack((across, Bias::CENTER), vec![over])

@@ -29,7 +29,7 @@ mod bar;
 mod chrome;
 pub mod duels;
 mod focus;
-mod glide;
+pub(crate) mod glide;
 mod hands;
 pub mod line;
 mod log;

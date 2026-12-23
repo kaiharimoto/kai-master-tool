@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use neue_core::ai::report::book::guide_book::{self, Block};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
@@ -19,6 +20,8 @@ use neue_pages::library;
 use neue_pages::menus;
 use neue_pages::pages;
 use neue_pages::prep::Prep;
+use neue_pages::reader::page;
+use neue_pages::reader::shelf::{self, Books};
 use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shootout::Shootouts;
 use neue_pages::shot::{self, Model, Style};
@@ -309,6 +312,7 @@ impl Shot {
         }
         self.duelled(&mut framed);
         self.set(&mut framed);
+        self.read_by(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
         let pointer = self.played(&mut framed);
@@ -404,6 +408,21 @@ impl Shot {
         if self.says("event", "true") {
             app.with(|webs: &mut Webs, _| webs.view = View::Event);
         }
+    }
+
+    /// The deck's guide put in its place and opened, as `--ai=reader` does.
+    fn read_by(&self, framed: &mut Framed) {
+        if !self.says("ai", "reader") {
+            return;
+        }
+        let deck = framed.app.builder.deck_id.clone().expect("a deck of the library's");
+        let text = fs::read_to_string(folder_of("reader").join("guide.json")).expect("the made-up guide");
+        shelf::write(&framed.app, &guide_book::path(&deck), &text).expect("the guide is written");
+        let book = guide_book::read(Some(&text)).expect("a guide").with_ids();
+        let blocks = book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
+        let at = self.arg("reader-at").and_then(|kind| blocks.filter(|b| b.kind() == kind).map(Block::id).next());
+        framed.app.with(|books: &mut Books, _| books.landing.extend(at.map(|at| (deck.clone(), at))));
+        page::open(&mut framed.app, Some(&deck));
     }
 
     /// Shootout's hands, answered as the studio's judge answers them, and the view asked for.
