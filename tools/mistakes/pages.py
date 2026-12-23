@@ -114,15 +114,18 @@ def build(paths, since):
     sys.exit('it still does not compile')
 
 
-def ask(program, name, mistake=None, reached=None):
-    """Whether one test passes, with a mistake on; or, with none, what it reaches."""
+def ask(program, *names, mistake=None, reached=None):
+    """The first of these tests of one program to fail, none where they pass, with a mistake on; or, with none, what it reaches."""
     env = {k: v for k, v in os.environ.items() if k not in ('MISTAKE', 'REACHED')}
     env.update({'MISTAKE': str(mistake)} if mistake else {}, **({'REACHED': reached} if reached else {}))
     try:
-        r = subprocess.run([program, '--exact', name, '-q'], cwd=COPY + '/crates/neue-pages', env=env, capture_output=True, timeout=60)
-        return r.returncode == 0
+        r = subprocess.run([program, '--exact', *names, '--test-threads=1'], cwd=COPY + '/crates/neue-pages', env=env, capture_output=True, text=True, errors='replace', timeout=60 + len(names))
     except subprocess.TimeoutExpired:
-        return False
+        return 'no end'
+    if r.returncode == 0:
+        return None
+    failed = run.re.findall(r'^test (\S+) \.\.\. FAILED', r.stdout, run.re.M)
+    return failed[0] if failed else 'the program stopped'
 
 
 def reach():
@@ -134,7 +137,7 @@ def reach():
         listed = subprocess.run([program, '--list'], cwd=COPY + '/crates/neue-pages', capture_output=True, text=True).stdout
         tests += [(program, line[:-6]) for line in listed.splitlines() if line.endswith(': test')]
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-        fine = list(pool.map(lambda t: ask(*t[1], reached=f'{OUT}/reach/{t[0]}'), enumerate(tests)))
+        fine = list(pool.map(lambda t: ask(*t[1], reached=f'{OUT}/reach/{t[0]}') is None, enumerate(tests)))
     with open(OUT + '/reached', 'w') as f:
         for i, (program, name) in enumerate(tests):
             if not fine[i]:
@@ -149,16 +152,17 @@ def attempt(of, seed, ids):
     # The tests that come by the fewest places are the ones about them: they are asked first.
     for program, name, hits in sorted((line.rstrip('\n').split('\t') for line in open(OUT + '/reached')), key=lambda r: len(r[2])):
         for i in hits.split():
-            by.setdefault(int(i), []).append((program, name))
+            by.setdefault(int(i), {}).setdefault(program, []).append(name)
     skip = set(map(int, open(OUT + '/skip').read().split()))
     table = {int(r[0]): r[1:] for r in (line.rstrip('\n').split('\t') for line in open(OUT + '/table'))}
     every = [i for i in table if i not in skip]
     chosen = list(map(int, ids)) or sorted(random.Random(seed).sample(every, min(of, len(every))))
 
     def one(i):
-        for program, name in by.get(i, []):
-            if not ask(program, name, i):
-                return i, 'K', name
+        for program, names in by.get(i, {}).items():
+            noticed = ask(program, *names, mistake=i)
+            if noticed:
+                return i, 'K', noticed
         return i, 'S' if i in by else 'U', ''
 
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool, open(OUT + '/out', 'w') as f:
