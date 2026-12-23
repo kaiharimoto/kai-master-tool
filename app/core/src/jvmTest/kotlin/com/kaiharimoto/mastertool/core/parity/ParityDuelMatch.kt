@@ -581,7 +581,7 @@ internal object ParityDuelMatch {
         },
     )
 
-    private fun result(r: SplitMix, id: Int): DuelResult {
+    fun result(r: SplitMix, id: Int): DuelResult {
         fun <X> pick(vararg xs: X): X = xs[r.below(xs.size)]
         val kind = pick(null, null, null, DuelResult.AI_VS_AI, DuelResult.AI_VS_AI, DuelResult.LOUNGE, DuelResult.SELF_PLAY)
         val seats = List(if (r.below(12) == 0) 1 + r.below(3) else 2) { i ->

@@ -21,6 +21,7 @@ use serde_json::Value;
 
 mod ai;
 mod ai_tools;
+mod coach;
 mod course;
 mod crash;
 mod cursor;
@@ -228,6 +229,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
+    LaneRunner { name: "misplay-review", at_least: 1, answer: |i| effects::packed(coach::misplay_review(i)) },
+    LaneRunner { name: "misplay-words", at_least: 1, answer: |i| effects::packed(coach::misplay_words(i)) },
     LaneRunner { name: "match-law", at_least: 1, answer: |i| effects::packed(duel_match::match_law(i)) },
     LaneRunner { name: "match-prompt", at_least: 1, answer: |i| effects::packed(duel_match::match_prompt(i)) },
     LaneRunner { name: "match-referee", at_least: 1, answer: |i| effects::packed(duel_match::match_referee(i)) },

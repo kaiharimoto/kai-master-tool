@@ -14,6 +14,7 @@
 
 mod ai;
 mod ai_tools;
+mod coach;
 mod course;
 mod crash;
 mod deck;
@@ -84,6 +85,7 @@ pub const SETS: &[&[Mutant]] = &[
     siding::MUTANTS,
     effects::MUTANTS,
     duel_ai::MUTANTS,
+    coach::MUTANTS,
     duel_match::MUTANTS,
     duel_series::MUTANTS,
     duel_search::MUTANTS,

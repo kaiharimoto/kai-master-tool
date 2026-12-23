@@ -165,7 +165,7 @@ fn step(s: &TurnStep) -> String {
     }
 }
 
-fn root(r: &Root) -> String {
+pub(crate) fn root(r: &Root) -> String {
     match r {
         Root::Move(m) => format!("m:{}", mv(m)),
         Root::End(sets) => format!("e:{}", join(sets, ",")),
@@ -597,7 +597,7 @@ fn search_turn_whole(input: &Value) -> Value {
 
 // ---- search-worlds ------------------------------------------------------------------------------------------------
 
-fn prior_of(v: &Value) -> Prior {
+pub(crate) fn prior_of(v: &Value) -> Prior {
     match v {
         Value::String(s) if s == "blank" => Prior::Blank,
         Value::Array(strategies) => Prior::Field(
