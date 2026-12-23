@@ -1,5 +1,5 @@
 import numpy as np
-W,FE,OVER,LEAST,SYL,EN=500,25,1.6,.006,4,20
+W,FE,OVER,LEAST,SYL,EN,STRETCH=500,25,1.6,.006,4,20,75
 def run(levels,first=20000,later=60000,start=0):
     lv=np.zeros(W);vo=np.zeros(W,bool);floor=0;r=0;now=0;last=0;heard=False;silent=False;out=[]
     for fed,l in enumerate(levels):
@@ -9,8 +9,11 @@ def run(levels,first=20000,later=60000,start=0):
         vo[i]=False;lv[i]=l
         if fed%FE==0:
             n=min(fed+1,W);floor=np.sort(lv[:n])[n//10]
-        r=r+1 if l>max(LEAST,floor*OVER) else 0
-        idx=[(fed-k)%W for k in range(SYL)] if r==SYL else [i] if r>SYL else []
+        idx=[]
+        if l>max(LEAST,floor*OVER): r+=1
+        else:
+            if SYL<=r<=STRETCH: idx=[(fed-k)%W for k in range(1,r+1)]
+            r=0
         for j in idx:
             if not vo[j]: now+=1;vo[j]=True
         if now>=EN: heard=True;last=at

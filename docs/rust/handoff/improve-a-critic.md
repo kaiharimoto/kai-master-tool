@@ -118,5 +118,11 @@ and keeping its sound.
 a record asks must say it is an estimate: `tools/improve/cut_oracle.py` plays whole events, and "makes Top N already" is wrong up to
 11% of the time, "is short of" up to 7%. No second round once the words change.
 
-**Next**: 21, when its builder has mended the Kotlin; pair B's `improve/one-opponent` 6d637c5d (what changed since 27d982fc), then
-`improve/filters` 01a58224, then `improve/phone-split` 6adf32c5; then entry 8.
+**21, the warning, has held up on `15d5b5b5b`**: given to reviewer B (`01184272`, `4aa3b2b88`) for the second patch. `:neue` is not
+compiled by anyone. Parts 2 and 3, in Rust, are the builder's now.
+
+**Pair B, `improve/one-opponent` on `6d637c5d`**: one thing to mend: a deck marked Mine with no cards yet is taken for an opponent, by its
+tile and by Siding. With that and its test it has held up.
+
+**Next**: pair B's `improve/filters` 01a58224 (read; its tests and two tries of mine running: a filter in use that cannot apply, and a
+line opened below an open one on a phone), then `improve/phone-split` 6adf32c5; then 21's parts 2 and 3; then entry 8.
