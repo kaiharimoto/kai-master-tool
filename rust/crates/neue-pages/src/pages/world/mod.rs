@@ -178,6 +178,9 @@ pub(super) struct World {
     chase: bool,
     /// How wide the editor's last line is, in pixels: where Ai's own caret stands.
     caret: Cell<i32>,
+    /// Where in the editor's text the lines laid out begin, and how wide a long text is, with which text that was.
+    code_from: Cell<usize>,
+    code_wide: Cell<(u64, i32)>,
     /// What the widgets of the apps Ai made hold.
     held: app_hands::Held,
     /// The pictures of the world's boards.
@@ -214,6 +217,8 @@ impl Default for World {
             typed: 0,
             chase: false,
             caret: Cell::new(0),
+            code_from: Cell::new(0),
+            code_wide: Cell::new((0, 0)),
             held: app_hands::Held::default(),
             pictures: boards::Pictures::default(),
             lazy: lazy::Lazy::default(),
@@ -472,6 +477,7 @@ impl World {
         };
         let Some(mut writing) = writing else { return false };
         if let Some(at) = drawn.placed.caret_at(name, self.at.0, self.at.1) {
+            let at = if name == CODE { self.code_from.get() + at } else { at };
             writing.field.put(at);
         }
         self.write(app, w, Some(writing));

@@ -445,7 +445,7 @@ impl Shot {
             let study = neue_core::json::parse(r#"{"trials":5000}"#).expect("json");
             w.tool(app, "openings", study.as_object().expect("an object"), YOU).expect("it begins");
         });
-        let end = Instant::now() + Duration::from_secs(60);
+        let end = Instant::now() + Duration::from_mins(1);
         while framed.app.held::<Worlds>().is_some_and(|w| w.running().is_some()) {
             assert!(Instant::now() < end, "the study never ended");
             std::thread::sleep(Duration::from_millis(2));

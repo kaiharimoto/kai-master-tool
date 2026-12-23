@@ -829,6 +829,22 @@ fn a_long_log_is_read_to_its_end() {
     assert_eq!(last, Some(18_000));
 }
 
+/// A pool read again is another one to a script, though it is as large and may stand where the last did.
+#[test]
+fn a_script_reads_the_pool_as_it_was_read_last() {
+    let mut w = made("Pool");
+    let first = w.hands.app.builder.cards.cards()[0].clone();
+    for name in ["Paper Lantern", "Quiet Spring", "Jar of Wishes"] {
+        let mut cards = w.hands.app.builder.cards.cards().to_vec();
+        cards[0].name = name.into();
+        let loads = w.hands.app.builder.loads;
+        w.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+        assert_eq!(w.hands.app.builder.loads, loads + 1);
+        js(&mut w, &format!("print(ygo.card({}).name)", first.id.0)).expect("it runs");
+        assert!(says(&mut w, LineKind::Out, name), "{name}: {:?}", terminal(&mut w));
+    }
+}
+
 /// A picture a run saved is the same picture under another name, and a file past what the editor reads is all there.
 #[test]
 fn a_file_that_is_not_text_is_renamed_byte_for_byte() {
