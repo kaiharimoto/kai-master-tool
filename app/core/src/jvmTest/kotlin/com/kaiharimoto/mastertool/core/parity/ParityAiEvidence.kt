@@ -66,7 +66,7 @@ internal object ParityAiEvidence {
         "\u0661\u0662%", "\uff11 in 4", "50% (estimate)", "It is 33.3% per Joe", "7% \u2014 3 out of 4 \u2014 0.25",
         "50% (ESTIMATE)", "4 in 4", "Estimate: 3%",
         "96.4 percent", "96.4 per cent of hands", "96.4\u00a0%", "96.4\u202f\u200b%", "**96.4**%", "**96.4** percent", "`96`\uff05", "7 pct", "7 pcts", "96 percentile", "96 PerCent", "96 per-cent",
-        "96 per century", "5 percentage points", "5 percents", "74.2percent", "a5 percent", "_96_%", "9/10 hands", "9 / 10 opening hands", "3/3 copies", "10/9 games", "2/3 of it", "**9/10** hands", "12/23/2026 games", "1-in-4 chance", "**3** in **4**",
+        "96 per century", "96         %", "5 percentage points", "5 percents", "74.2percent", "a5 percent", "_96_%", "9/10 hands", "9 / 10 opening hands", "3/3 copies", "10/9 games", "2/3 of it", "**9/10** hands", "12/23/2026 games", "1-in-4 chance", "**3** in **4**",
         "It is 3 in 4.", "13 out of 14.", "The chance is 0.742.", "0.42 %", "0.42 percent", "70\u201375 %", "0.9\u201311.4 percent", "70 to 75%", "70%\u201375%", "from 1 to 4", "3 in 4.5.", "0.7421x", "3  out  of  10",
     )
 

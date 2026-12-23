@@ -726,8 +726,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-evidence",
         file: EVIDENCE,
-        from: "            !(opinions.contains(&s.tool) || unadmitted)",
-        to: "            !unadmitted",
+        from: "!computed(s) && !quoted(s) && !opinions().contains(&s.tool)",
+        to: "!computed(s) && !quoted(s)",
         what: "an advisor's or an agent's word taken as a source",
     },
     Mutant {
