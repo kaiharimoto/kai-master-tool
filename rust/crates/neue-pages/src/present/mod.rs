@@ -3,7 +3,10 @@
 pub mod actions;
 pub mod files;
 pub mod holder;
+pub mod marks;
 pub mod module_data;
 pub mod paint;
 pub mod pictures;
+pub mod service;
+pub mod stand;
 pub mod type_check;

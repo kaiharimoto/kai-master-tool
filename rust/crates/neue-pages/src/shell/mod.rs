@@ -40,7 +40,7 @@ pub use menu::{Deed, MENU, Menu, Row};
 pub use notes::{Note, Notes};
 pub use page::{Bar, Claim, Drawn, Items, More, Page, PageId, Room};
 pub use palette::{Command, keys};
-pub(crate) use pointer::SWIPE;
+pub(crate) use pointer::{MOUSE_SLOP, SWIPE};
 pub use waker::Waker;
 
 use crate::builder::Form;
@@ -262,7 +262,8 @@ impl Shell {
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
-        for (at, dialog) in standing(Stands::Middle) {
+        let over = |stands: Stands| matches!(stands, Stands::Middle | Stands::By(..));
+        for (at, dialog) in app.dialogs.iter().enumerate().filter(|(_, dialog)| over(dialog.stands())) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
@@ -402,6 +403,7 @@ mod tests {
                 PageId::Format,
                 PageId::Siding,
                 PageId::Prep,
+                PageId::Present,
                 PageId::Shootout,
                 PageId::Duel,
                 PageId::Settings,

@@ -1,0 +1,433 @@
+//! The Present page pressed as a window presses it: the library, a new profile, and the editor.
+
+mod common;
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use common::window::Window;
+use neue_core::present::present_model::{Element, Para, Presentation, RunStyle, Slide};
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Holding, Input};
+use neue_pages::fingers::FingerPhase;
+use neue_pages::present::holder::Presentations;
+use neue_pages::shell::PageId;
+
+/// Threads heard out: what they are at is done, and the window laid out over it.
+fn waited(window: &mut Window) {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        window.hands.app.follow_rules();
+        window.settled();
+        let present = window.hands.app.held::<Presentations>().expect("Present");
+        if present.loaded && present.job.is_none() && present.made.is_none() {
+            break;
+        }
+        assert!(Instant::now() < until, "Present never ended what it was at");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    window.settled();
+}
+
+fn on(form: Form, size: (i32, i32), density: f32) -> Window {
+    let mut window = Window::over(form, size, density, PageId::Present);
+    waited(&mut window);
+    window
+}
+
+fn desk() -> Window {
+    on(Form::Desk, (1920, 1080), 1.0)
+}
+
+fn present(window: &Window) -> &Presentations {
+    window.hands.app.held::<Presentations>().expect("Present")
+}
+
+fn opened(window: &Window) -> Arc<Presentation> {
+    Arc::clone(present(window).open().expect("one open"))
+}
+
+fn says(window: &Window, words: &str) {
+    assert!(window.mentions(words), "{words:?} is not in {:#?}", window.said());
+}
+
+/// Where `NEUE_SHOTS` names a folder, the window as it stands is written there.
+fn seen(window: &mut Window, name: &str) {
+    let Ok(dir) = std::env::var("NEUE_SHOTS") else { return };
+    let (width, height) = window.hands.size;
+    let mut surface = skia_safe::surfaces::raster_n32_premul((width, height)).expect("a surface");
+    surface.canvas().clear(window.hands.kit.colors.paper);
+    window.hands.page.paint(surface.canvas());
+    let image = surface.image_snapshot();
+    let png = image.encode(None, skia_safe::EncodedImageFormat::PNG, None).expect("a png");
+    std::fs::write(format!("{dir}/{name}.png"), png.as_bytes()).expect("written");
+}
+
+#[test]
+fn an_empty_library_says_what_to_begin_with() {
+    let mut window = desk();
+    says(&window, "No presentations yet.");
+    seen(&mut window, "empty");
+    window.click("present:new");
+    says(&window, "The deck stays as saved. Every slide is editable.");
+    seen(&mut window, "new");
+}
+
+#[test]
+fn a_guide_profile_is_made_of_the_deck_and_opened() {
+    let mut window = desk();
+    window.click("present:new");
+    window.click("presentnew:name");
+    window.hands.dispatch(Input::Query("Regional talk"));
+    window.click("presentnew:make");
+    waited(&mut window);
+    let made = opened(&window);
+    assert_eq!(made.name, "Regional talk");
+    assert!(made.profile.is_some() && made.slides.len() > 5, "{} slides", made.slides.len());
+    assert!(!window.hands.app.dialog_open(), "both dialogs are gone");
+    assert_eq!(window.hands.app.settings().present.open.as_deref(), Some(made.id.as_str()));
+}
+
+#[test]
+fn an_animated_deck_and_a_blank_one_are_made_at_once_and_the_choices_kept() {
+    let mut window = desk();
+    window.click("present:new");
+    window.click("presentnew:structure");
+    window.click("menu:presentnew:structure:false");
+    window.click("presentnew:style:BUILD_UP");
+    seen(&mut window, "animated");
+    window.click("presentnew:make");
+    waited(&mut window);
+    let made = opened(&window);
+    assert_eq!((made.style.as_str(), made.profile.is_some()), ("BUILD_UP", false));
+    let kept = &window.hands.app.settings().present;
+    assert_eq!((kept.style.as_str(), kept.guide_profile, kept.theme_chosen), ("BUILD_UP", false, false));
+}
+
+/// The editor over a guide profile of the builder's deck.
+fn edited(form: Form, size: (i32, i32), density: f32) -> Window {
+    let mut window = on(form, size, density);
+    window.click("present:new");
+    window.click("presentnew:make");
+    waited(&mut window);
+    window
+}
+
+#[test]
+fn the_editor_opens_over_what_was_made() {
+    let mut window = edited(Form::Desk, (1920, 1080), 1.0);
+    seen(&mut window, "editor");
+    says(&window, "Click to edit or drag to select.");
+}
+
+#[test]
+fn each_tab_of_the_panel_is_drawn() {
+    let mut window = edited(Form::Desk, (1920, 1600), 1.0);
+    for (i, tab) in ["slide", "item", "builds", "deck", "theme"].into_iter().enumerate() {
+        window.click(&format!("present:tab:{i}"));
+        seen(&mut window, &format!("tab-{tab}"));
+    }
+}
+
+// ---- the slide being made ----------------------------------------------------------------------------------------------
+
+/// A blank presentation with one box of words and one shape on its slide, each where it is known to stand.
+fn blank(form: Form, size: (i32, i32), density: f32) -> Window {
+    let mut window = on(form, size, density);
+    window.click("present:new");
+    window.click("presentnew:blank");
+    window.hands.app.with(|present: &mut Presentations, _| {
+        present.edit("Test", None, |mut p, _| {
+            let words = Para::of("One two", RunStyle::new(), Para::ALIGN_LEFT);
+            let text =
+                Element { paras: vec![words], ..Element::placed("t", Element::TEXT, 200.0, 200.0, 600.0, 160.0) };
+            let shape = Element::placed("s", Element::SHAPE, 1_200.0, 600.0, 300.0, 200.0);
+            p.slides[0].elements = vec![text, shape];
+            p
+        });
+        present.seal();
+    });
+    window.settled();
+    window
+}
+
+fn slide(window: &Window) -> Slide {
+    present(window).slide().expect("a slide").clone()
+}
+
+fn element(window: &Window, id: &str) -> Element {
+    slide(window).element(id).expect("it stands").clone()
+}
+
+/// Where a place on the slide is in the window.
+fn place(window: &Window, (x, y): (f32, f32)) -> (f32, f32) {
+    let r = window.hands.page.whole("present:canvas").expect("the canvas");
+    let present = present(window);
+    let (w, h) = present.view;
+    let s = present.zoom.scale(w, h);
+    (r[0] + present.zoom.origin_x(w, h) + x * s, r[1] + present.zoom.origin_y(w, h) + y * s)
+}
+
+fn click_on(window: &mut Window, at: (f32, f32)) {
+    let at = place(window, at);
+    window.click_at(at, Button::Primary);
+}
+
+/// A drag from one place on the slide to another, in a few moves.
+fn drag(window: &mut Window, from: (f32, f32), to: (f32, f32)) {
+    let (from, to) = (place(window, from), place(window, to));
+    pull(window, from, to);
+}
+
+fn pull(window: &mut Window, from: (f32, f32), to: (f32, f32)) {
+    window.point(from);
+    window.hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+    for i in 1..=6_u8 {
+        let t = f32::from(i) / 6.0;
+        window.point((from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t));
+    }
+    window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    window.hands.clock += 1_000;
+    window.settled();
+}
+
+fn holding(window: &mut Window, held: Holding) {
+    window.hands.dispatch(Input::Holding(held));
+}
+
+fn near(a: f32, b: f32) {
+    assert!((a - b).abs() < 2.0, "{a} is not near {b}");
+}
+
+#[test]
+fn a_press_selects_what_is_under_it_and_a_drag_carries_it_in_one_step() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    click_on(&mut window, (500.0, 280.0));
+    assert_eq!(present(&window).selection, ["t"]);
+    says(&window, "Drag to move. Right-click for more.");
+    // Ctrl held, so that nothing catches it.
+    holding(&mut window, Holding { ctrl: true, ..Holding::default() });
+    holding(&mut window, Holding::default());
+    let before = element(&window, "t");
+    drag(&mut window, (500.0, 280.0), (633.0, 391.0));
+    let after = element(&window, "t");
+    near(after.x - before.x, 133.0);
+    near(after.y - before.y, 111.0);
+    window.hands.dispatch(Input::Key("z", true, false, false));
+    assert_eq!(element(&window, "t"), before, "one step of Undo");
+    click_on(&mut window, (30.0, 1_000.0));
+    assert!(present(&window).selection.is_empty(), "the slide's own paper lets go");
+}
+
+#[test]
+fn alt_leaves_a_copy_and_a_box_picks_what_it_touches() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    holding(&mut window, Holding { alt: true, ..Holding::default() });
+    drag(&mut window, (1_350.0, 700.0), (1_100.0, 400.0));
+    holding(&mut window, Holding::default());
+    let slide = slide(&window);
+    assert_eq!(slide.elements.len(), 3);
+    assert_eq!(element(&window, "s").x.to_bits(), 1_200_f32.to_bits(), "the one it was stays");
+    assert!(!present(&window).selection.contains(&"s".to_string()), "the copy is what is carried");
+    drag(&mut window, (100.0, 100.0), (700.0, 300.0));
+    assert_eq!(present(&window).selection, ["t"]);
+}
+
+#[test]
+fn a_handle_resizes_and_the_round_one_turns() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    click_on(&mut window, (1_350.0, 700.0));
+    drag(&mut window, (1_500.0, 800.0), (1_600.0, 850.0));
+    let shape = element(&window, "s");
+    near(shape.w, 400.0);
+    near(shape.h, 250.0);
+    // The knob stands 30 pixels over its top.
+    let s = present(&window).zoom.scale(present(&window).view.0, present(&window).view.1);
+    let knob = (1_400.0, 600.0 - 30.0 / s);
+    drag(&mut window, knob, (2_000.0, 725.0));
+    near(element(&window, "s").rotation, 90.0);
+}
+
+#[test]
+fn a_right_click_opens_the_menu_of_what_it_is_on() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    let at = place(&window, (500.0, 280.0));
+    window.click_at(at, Button::Secondary);
+    assert_eq!(present(&window).selection, ["t"]);
+    let menu = window.menu();
+    assert_eq!(menu[0], "Edit words");
+    assert!(menu.contains(&"[Group]".to_string()) && menu.contains(&"[Ungroup]".to_string()), "{menu:?}");
+    window.click("menu:slidething:delete");
+    assert!(slide(&window).element("t").is_none());
+    let at = place(&window, (30.0, 1_000.0));
+    window.click_at(at, Button::Secondary);
+    assert!(window.menu().contains(&"[Fit the slide in the window]".to_string()));
+}
+
+#[test]
+fn words_are_written_where_they_stand() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    let at = place(&window, (500.0, 280.0));
+    window.point(at);
+    for _ in 0..2 {
+        window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+        window.hands.clock += 40;
+        window.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+        window.hands.clock += 100;
+    }
+    assert_eq!(present(&window).writing.as_deref(), Some("t"));
+    seen(&mut window, "writing");
+    // All of them are picked, so that typing takes their place.
+    window.typed("New");
+    window.key("enter");
+    window.typed("words");
+    assert_eq!(element(&window, "t").plain_text(), "New\nwords");
+    window.hands.dispatch(Input::Key("left", true, true, false));
+    window.hands.dispatch(Input::Key("b", true, false, false));
+    let text = element(&window, "t");
+    assert_eq!(text.paras[1].runs[0].style.weight, Some(700), "Bold is put on what is picked");
+    assert_ne!(text.paras[0].runs[0].style.weight, Some(700));
+    window.key("up");
+    window.key("end");
+    window.typed("!");
+    assert_eq!(element(&window, "t").plain_text(), "New!\nwords");
+    window.key("escape");
+    assert_eq!(present(&window).writing, None);
+    window.key("escape");
+    assert!(present(&window).selection.is_empty());
+}
+
+#[test]
+fn two_fingers_zoom_the_slide_and_one_held_opens_the_menu() {
+    let mut window = blank(Form::Tablet, (1920, 1200), 1.0);
+    let (a, b) = (place(&window, (800.0, 500.0)), place(&window, (1_000.0, 500.0)));
+    window.hands.finger(0, FingerPhase::Down, a);
+    window.hands.finger(1, FingerPhase::Down, b);
+    window.hands.finger(1, FingerPhase::Moved, (b.0 + 200.0, b.1));
+    assert!(present(&window).zoom.zoom > 1.5);
+    window.hands.finger(1, FingerPhase::Up, (b.0 + 200.0, b.1));
+    window.hands.finger(0, FingerPhase::Up, a);
+    assert!(present(&window).selection.is_empty() && present(&window).marquee.is_none());
+    window.click("present:zoom:fit");
+    let at = place(&window, (500.0, 280.0));
+    window.hands.finger(0, FingerPhase::Down, at);
+    window.hands.wait(700);
+    assert_eq!(window.menu()[0], "Edit words");
+    window.hands.finger(0, FingerPhase::Up, at);
+}
+
+// ---- the slides down the left --------------------------------------------------------------------------------------------
+
+fn order(window: &Window) -> Vec<String> {
+    opened(window).slides.iter().map(|slide| slide.id.clone()).collect()
+}
+
+fn row(id: &str) -> String {
+    format!("present:row:{id}")
+}
+
+#[test]
+fn a_slide_is_opened_picked_with_others_and_carried_to_another_place() {
+    let mut window = edited(Form::Desk, (1920, 1080), 1.0);
+    let ids = order(&window);
+    window.click(&row(&ids[2]));
+    assert_eq!(slide(&window).id, ids[2]);
+    holding(&mut window, Holding { shift: true, ..Holding::default() });
+    window.click(&row(&ids[4]));
+    holding(&mut window, Holding::default());
+    assert_eq!(present(&window).picked_slides(), ids[2..=4]);
+    says(&window, "2 of 3");
+    window.key("escape");
+    window.click(&row(&ids[0]));
+    // Two rows down, as Kotlin counts them: by a row and the room after it, whatever headings stand between.
+    let (from, r) = (window.at(&row(&ids[0])), window.hands.rect("present:canvas"));
+    assert!(r[0] > from.0, "the list stands to the left of the slide");
+    pull(&mut window, from, (from.0, from.1 + 2.0 * 94.0));
+    let moved = order(&window);
+    assert_eq!((&moved[0], &moved[1], &moved[2]), (&ids[1], &ids[2], &ids[0]));
+    window.right_click(&row(&ids[0]));
+    assert_eq!(window.menu()[0], "New slide after");
+    window.click("menu:listed:delete");
+    assert!(!order(&window).contains(&ids[0]));
+}
+
+#[test]
+fn the_slide_turned_to_is_brought_into_the_list() {
+    let mut window = edited(Form::Desk, (1920, 1080), 1.0);
+    let ids = order(&window);
+    let last = ids.last().expect("slides").clone();
+    window.hands.app.with(|present: &mut Presentations, _| present.turn_to(Some(&last)));
+    window.settled();
+    window.settled();
+    let r = window.hands.page.whole(&row(&last)).expect("its row");
+    assert!(r[1] > 0.0 && r[3] <= 1080.0, "{r:?}");
+}
+
+// ---- the panel ---------------------------------------------------------------------------------------------------------
+
+/// The name of the thing in the panel that reads `label`, counted from the first so read.
+fn prop(window: &Window, label: &str) -> String {
+    let page = &window.hands.page;
+    let read = page.readings().into_iter().filter(|r| r.value == label).map(|r| r.exact);
+    let mut on = read.flat_map(|r| {
+        page.presses()
+            .into_iter()
+            .filter(move |(_, b)| b[0] <= r[0] + 1.0 && b[1] <= r[1] + 1.0 && b[2] >= r[2] - 1.0 && b[3] >= r[3] - 1.0)
+    });
+    let found = on.find(|(press, _)| press.name.starts_with("present:prop:"));
+    found.unwrap_or_else(|| panic!("nothing of the panel reads {label:?}")).0.name.clone()
+}
+
+#[test]
+fn a_number_is_read_once_it_is_let_go_of() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    click_on(&mut window, (1_350.0, 700.0));
+    seen(&mut window, "shape");
+    let width = prop(&window, "300");
+    window.click(&width);
+    window.hands.dispatch(Input::Query("5"));
+    assert_eq!(element(&window, "s").w.to_bits(), 300_f32.to_bits(), "not while it is typed");
+    window.hands.dispatch(Input::Query("500"));
+    window.key("enter");
+    assert_eq!(element(&window, "s").w.to_bits(), 500_f32.to_bits());
+}
+
+#[test]
+fn a_colour_is_chosen_and_seen_as_it_is() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    click_on(&mut window, (500.0, 280.0));
+    seen(&mut window, "words");
+    let text = prop(&window, "Text");
+    window.click(&text);
+    seen(&mut window, "colours");
+    window.click("colour:ready:#E5383B");
+    let colour = |window: &Window| element(window, "t").paras[0].runs[0].style.color.clone();
+    assert_eq!(colour(&window).as_deref(), Some("#E5383B"));
+    let r = window.hands.page.press_at("grip:colour").expect("the shades");
+    // Its bottom left is black, and its line of hues is under it.
+    pull(&mut window, (r[2] - 1.0, r[1] + 1.0), (r[0] + 1.0, r[1] + 118.0));
+    let black = colour(&window).expect("a colour");
+    assert!(black.starts_with("#0"), "{black}");
+    window.click("colour:done");
+    assert!(!window.hands.app.dialog_open());
+}
+
+#[test]
+fn builds_are_added_moved_and_taken_away() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    window.click("present:tab:2");
+    click_on(&mut window, (500.0, 280.0));
+    window.click(&prop(&window, "Come in"));
+    click_on(&mut window, (1_350.0, 700.0));
+    window.click(&prop(&window, "Go"));
+    seen(&mut window, "builds");
+    let kinds = |window: &Window| {
+        let of = |id: &str| element(window, id).animations.first().map(|a| (a.kind.clone(), a.order));
+        (of("t"), of("s"))
+    };
+    assert_eq!(kinds(&window), (Some(("ENTRANCE".into(), 0)), Some(("EXIT".into(), 1))));
+    window.click(&prop(&window, "\u{2193}"));
+    assert_eq!(kinds(&window), (Some(("ENTRANCE".into(), 1)), Some(("EXIT".into(), 0))));
+    window.click(&prop(&window, "\u{d7}"));
+    assert_eq!(kinds(&window), (Some(("ENTRANCE".into(), 1)), None));
+}

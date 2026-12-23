@@ -37,6 +37,9 @@ pub enum Stands {
     Right,
     /// Over the whole window, bars and all, under any that stands in its middle (`StartScreen`).
     Whole,
+    /// By what opened it, its corner at a place in the window's pixels and kept inside it, with no title, no actions and no
+    /// veil: what it changes is seen as it does (`Overlays.show`).
+    By(i32, i32),
 }
 
 /// What the names of the parts of a dialog that are held and dragged begin with, rather than pressed.
@@ -166,6 +169,22 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
             let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
             let whole = dialog.body(kit, app, width).unwrap_or_else(Node::space);
             return whole.outside(ground.into_iter().chain([paper]).collect());
+        }
+        Stands::By(x, y) => {
+            let wide = kit.px(dialog.width()).min(width);
+            let own = [
+                Modifier::Width(wide),
+                Modifier::HeightIn(0, height),
+                Modifier::Press(Press::hold()),
+                Modifier::Ground(Ground::Over(kit.colors.paper)),
+                Modifier::VerticalScrolled(0, app.scrolled(&scroll(at))),
+            ];
+            let own = dialog.body(kit, app, wide).unwrap_or_else(Node::space).outside(own.into()).named(scroll(at));
+            let size = neue_kit::layout::measure(&own, neue_kit::layout::Constraints::up_to(width, height)).bounds;
+            let corner = (x.clamp(0, (width - size.width).max(0)), y.clamp(0, (height - size.height).max(0)));
+            return Node::place(vec![corner], vec![own])
+                .with(Modifier::FillMaxSize)
+                .outside(vec![Modifier::Press(Press::new(VEIL))]);
         }
     };
     Node::stack((across, Bias::CENTER), vec![over])

@@ -10,6 +10,7 @@ pub mod camera;
 pub mod cards;
 pub mod faces;
 pub mod figures;
+pub mod looks;
 pub mod pictures;
 pub mod shapes;
 pub mod words;

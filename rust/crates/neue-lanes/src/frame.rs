@@ -1,15 +1,16 @@
 //! R7.1a's lanes, the window's frame, in the shapes `ParityFrame.kt` wrote Kotlin's answers: `page-gestures`,
-//! `command-help`, `follow-scroll`, `settings-in-force` and `material-ground`. A float is its raw bits in hexadecimal.
+//! `command-help`, `follow-scroll`, `settings-in-force`, `material-ground` and `hsb`. A float is its raw bits in hexadecimal.
 
 use neue_core::duel::text::command_help;
 use neue_core::input::desk_shortcuts;
 use neue_core::input::duel_input::{self, DuelInputAction, DuelTarget};
 use neue_core::input::mapper_input::{self, MapperAction, MapperTarget};
-use neue_core::input::present_input::{self, PresentAction, PresentTarget};
+use neue_core::input::present_input::{self, PresentAction, PresentPress, PresentTarget};
 use neue_core::input::shootout_input::{self, ShootoutAction, ShootoutTarget};
 use neue_core::layout::follow_scroll::FollowScroll;
 use neue_core::look::material::tables;
 use neue_core::look::material::tile::{self, Hold, MaterialTile, Window};
+use neue_core::model::hsb;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{MaterialSettings, NeuePreferences, NeueTheme};
 use neue_core::stored::in_force;
@@ -75,8 +76,45 @@ macro_rules! page {
     }};
 }
 
-/// `page-gestures`: the mouse's and the finger's tables of the pages with their own, row by row.
+/// A press on a slide, by the words of what is not its default.
+fn present_press(target: &str, facts: &str) -> PresentPress {
+    let target = PresentTarget::ENTRIES.iter().find(|t| t.name() == target).expect("a target");
+    let mut p = PresentPress::new(*target);
+    for fact in facts.split_whitespace() {
+        match fact {
+            "finger" => p.finger = true,
+            "secondary" => p.secondary = true,
+            "shift" => p.shift = true,
+            "ctrl" => p.ctrl = true,
+            "alt" => p.alt = true,
+            "double" => p.taps = 2,
+            "held" => p.held = true,
+            "moved" => p.moved = true,
+            "two" => p.fingers = 2,
+            "spread" => p.spread = true,
+            "wheel" => p.wheel = true,
+            "round" => p.round_handle = true,
+            "corner" => p.corner = true,
+            "several" => p.select_several = true,
+            "keep" => p.keep_shape = true,
+            "duplicated" => p.after_duplicate = true,
+            "grip" => p.on_grip = true,
+            "laser" => p.laser = true,
+            "left" => p.left_half = true,
+            other => panic!("a press is never {other}"),
+        }
+    }
+    p
+}
+
+/// `page-gestures`: the mouse's and the finger's tables of the pages with their own, row by row, and what every press on a
+/// slide is.
 pub fn page_gestures(input: &Value) -> Value {
+    if text(input, "op") == "press" {
+        let facts = input["facts"].as_array().expect("the facts").iter();
+        let press = |facts: &Value| present_press(text(input, "target"), facts.as_str().expect("words"));
+        return facts.map(|facts| json!(present_input::classify(press(facts)).map(PresentAction::name))).collect();
+    }
     match text(input, "page") {
         "duel" => page!(input, DuelTarget, DuelInputAction, duel_input::MOUSE, duel_input::TOUCH),
         "present" => page!(input, PresentTarget, PresentAction, present_input::MOUSE, present_input::TOUCH),
@@ -235,4 +273,30 @@ fn ground(input: &Value) -> Value {
         "rows": ground.rows,
         "steps": steps,
     })
+}
+
+// ---- hsb ------------------------------------------------------------------------------------------------------------
+
+/// `hsb`: a row of colours one way or the other.
+pub fn hsb(input: &Value) -> Value {
+    let float_of = |value: &Value| {
+        let bits = value.as_str().and_then(|text| u32::from_str_radix(text, 16).ok());
+        f32::from_bits(bits.unwrap_or_else(|| panic!("{value} is not a float's bits")))
+    };
+    let list = |key: &str| field(input, key).as_array().expect("a list").iter();
+    match text(input, "op") {
+        "from" => list("rgb")
+            .map(|rgb| {
+                let [_, r, g, b] = u32::try_from(rgb.as_u64().expect("a colour")).expect("a colour").to_be_bytes();
+                Value::from_iter(hsb::of_colour(r, g, b).map(float_bits))
+            })
+            .collect(),
+        "to" => list("shades")
+            .map(|shade| {
+                let rgb = hsb::colour_of(float_of(&input["hue"]), float_of(&shade[0]), float_of(&shade[1]));
+                Value::from(format!("{rgb:08x}"))
+            })
+            .collect(),
+        other => panic!("hsb has no {other}"),
+    }
 }

@@ -384,6 +384,12 @@ impl App {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 
+    /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.
+    pub(crate) fn shut<T: Dialog>(&mut self) {
+        self.dialogs.retain(|dialog| !(dialog.as_ref() as &dyn Any).is::<T>());
+        self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
+    }
+
     /// Where a menu was scrolled to, forgotten once it is not the one open: the next opens at its top.
     pub(super) fn forget_menus(&mut self) {
         let open = self.menu.as_ref().map(Menu::scroll);

@@ -8,6 +8,7 @@ mod decks;
 pub mod duel;
 mod format;
 mod prep;
+mod present;
 mod settings;
 mod shootout;
 mod siding;
@@ -31,7 +32,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::<prep::Prep>::default(),
         //
-        Box::new(Unported(PageId::Present)),
+        Box::<present::Present>::default(),
         //
         Box::<duel::Duel>::default(),
         //

@@ -47,6 +47,12 @@ pub fn choices(app: &App, card: &Card) -> Vec<i32> {
     card_art::arts(card).into_iter().map(|id| id.0).chain(own).collect()
 }
 
+/// The file of the person's own picture `choice` (-1, -2 and on) of `card`.
+pub(crate) fn file(app: &App, card: i32, choice: i32) -> Option<String> {
+    let at = usize::try_from(choice.checked_neg()?).ok()?.checked_sub(1)?;
+    app.held::<OwnArt>()?.0.get(&card)?.get(at).cloned()
+}
+
 /// The artwork chosen for `card`, one of `all`; its own when none is.
 pub fn chosen(app: &App, card: &Card, all: &[i32]) -> i32 {
     let arts = &app.settings().arts.0;

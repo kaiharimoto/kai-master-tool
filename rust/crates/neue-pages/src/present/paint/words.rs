@@ -7,8 +7,8 @@ use neue_core::present::themes::{Theme, slide_fonts};
 use neue_kit::text::{Raster, asked};
 use skia_safe::font_style::{FontStyle, Slant, Weight, Width};
 use skia_safe::textlayout::{
-    LineMetrics, Paragraph, ParagraphBuilder, ParagraphStyle, StrutStyle, TextAlign, TextDecoration,
-    TextHeightBehavior, TextStyle,
+    LineMetrics, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle, StrutStyle, TextAlign,
+    TextDecoration, TextHeightBehavior, TextStyle,
 };
 use skia_safe::{Canvas, Color, Rect};
 
@@ -167,7 +167,7 @@ impl Setting<'_> {
             style.set_text_style(&self.span(first, &look, fit, line));
             style.set_strut_style(strut(line, true));
             let mut made = ParagraphBuilder::new(&style, self.faces.collection());
-            let (mut said, mut empty) = (String::new(), true);
+            let (mut said, mut empty, mut before) = (String::new(), true, 0);
             let mut add = |style: &RunStyle, words: &str| {
                 said.push_str(words);
                 made.push_style(&self.span(style, &look, fit, line));
@@ -180,7 +180,9 @@ impl Setting<'_> {
             } else if !text.is_empty() {
                 number += 1;
                 add(first, &"    ".repeat(usize::try_from(p.indent.clamp(0, 4)).unwrap_or(0)));
-                add(first, &if p.list == Para::LIST_NUMBER { format!("{number}.  ") } else { "\u{2022}  ".into() });
+                let mark = if p.list == Para::LIST_NUMBER { format!("{number}.  ") } else { "\u{2022}  ".into() };
+                add(first, &mark);
+                before = 4 * usize::try_from(p.indent.clamp(0, 4)).unwrap_or(0) + kotlin::length(&mark);
                 empty = false;
             }
             for run in &p.runs {
@@ -204,7 +206,7 @@ impl Setting<'_> {
             // set against its box's right or in its middle does not show.
             let size = held(first.size.unwrap_or(look.size) * fit, 0.01);
             let right = if p.align == Para::ALIGN_LEFT { tracking(first, &look) * size / -2.0 } else { 0.0 };
-            Set::new(paragraph, said, right)
+            Set { before, own: kotlin::length(&text), ..Set::new(paragraph, said, right) }
         });
         Laid(laid.collect())
     }
@@ -375,12 +377,21 @@ struct Set {
     /// How far right and down of its box's corner.
     at: (f32, f32),
     h: f32,
+    /// How many units of a list's mark stand before its own words, and how many are its own.
+    before: usize,
+    own: usize,
 }
 
 /// The style under a paragraph's words at rest: how far its letters rise over their line and fall under it.
 const REST: (f32, f32) = (13.0, 3.3);
 
 impl Set {
+    /// The boxes of some of its units, as tall as their lines.
+    fn boxes(&self, units: std::ops::Range<usize>) -> Vec<Rect> {
+        let boxes = self.paragraph.get_rects_for_range(units, RectHeightStyle::Max, RectWidthStyle::Tight);
+        boxes.into_iter().map(|one| one.rect).collect()
+    }
+
     /// `right` is how far right of its box it is painted. A paragraph's first line is never less than the line under it is at
     /// rest, which is seen of words smaller than any slide should have.
     fn new(paragraph: Paragraph, words: String, right: f32) -> Self {
@@ -388,7 +399,7 @@ impl Set {
         let more = ((REST.0 + REST.1).round() - line).max(0.0);
         let down = if more > 0.0 { (REST.0 - paragraph.alphabetic_baseline().round()).max(0.0) } else { 0.0 };
         let h = paragraph.height() + more;
-        Set { paragraph, words, at: (right, down), h }
+        Set { paragraph, words, at: (right, down), h, before: 0, own: 0 }
     }
 
     /// One whose first line begins where its letters do and whose last ends there (`LineHeightStyle.Trim.Both`), in a font that
@@ -411,7 +422,7 @@ impl Set {
             _ => (rise + below).round() + (lines - 2) as f32 * (over + below).round() + (over + fall).round(),
         };
         let down = rise.round() - paragraph.alphabetic_baseline().round();
-        Set { paragraph, words: String::new(), at: (0.0, down), h }
+        Set { paragraph, words: String::new(), at: (0.0, down), h, before: 0, own: 0 }
     }
 }
 
@@ -436,6 +447,51 @@ impl Laid {
             lines.iter().map(cut).collect::<Vec<_>>()
         };
         self.0.iter().flat_map(of).collect()
+    }
+
+    /// Each paragraph with how far down it stands, and the place its words have among all of them, a unit between two.
+    fn each(&self) -> impl Iterator<Item = (&Set, f32, usize)> {
+        let (mut top, mut from) = (0.0, 0);
+        self.0.iter().map(move |set| {
+            let one = (set, top, from);
+            (top, from) = (top + set.h, from + set.own + 1);
+            one
+        })
+    }
+
+    /// Where the caret stands before the unit `at` of the words, their paragraphs joined by line ends.
+    pub fn caret(&self, at: usize) -> Rect {
+        let Some((set, top, from)) = self.each().filter(|(.., from)| *from <= at).last() else {
+            return Rect::default();
+        };
+        let unit = (at - from).min(set.own);
+        let ends = |from: usize, to: usize| set.boxes(from..to);
+        let (x, r) = match (unit, ends(set.before + unit, set.before + unit + 1).first()) {
+            (unit, Some(r)) if unit < set.own || set.own == 0 => (r.left, *r),
+            _ => {
+                let last = ends((set.before + unit).saturating_sub(1), set.before + unit).last().copied();
+                let r = last.unwrap_or_default();
+                (r.right, r)
+            }
+        };
+        Rect::new(x, r.top, x, r.bottom).with_offset((set.at.0, top + set.at.1))
+    }
+
+    /// The boxes behind the units `from` to `to` of the words, a line each.
+    pub fn picked(&self, from: usize, to: usize) -> Vec<Rect> {
+        let of = |(set, top, first): (&Set, f32, usize)| {
+            let within = |unit: usize| set.before + unit.saturating_sub(first).min(set.own);
+            let boxes = if to > first && from < first + set.own { set.boxes(within(from)..within(to)) } else { vec![] };
+            boxes.into_iter().map(|r| r.with_offset((set.at.0, top + set.at.1))).collect::<Vec<_>>()
+        };
+        self.each().flat_map(of).collect()
+    }
+
+    /// The unit of the words nearest `x`, `y`.
+    pub fn unit_at(&self, x: f32, y: f32) -> usize {
+        let Some((set, top, from)) = self.each().filter(|(_, top, _)| *top <= y.max(0.0)).last() else { return 0 };
+        let at = set.paragraph.get_glyph_position_at_coordinate((x - set.at.0, y - top - set.at.1)).position;
+        from + usize::try_from(at).unwrap_or(0).saturating_sub(set.before).min(set.own)
     }
 
     /// Drawn from `x`, `y` down.
@@ -488,6 +544,25 @@ pub fn block(canvas: &Canvas, set: Setting<'_>, e: &Element, (w, h): (f32, f32),
     }
 }
 
+/// An element's words as they stand whole in their box, and how far down it they begin.
+pub fn standing(set: Setting<'_>, e: &Element, (w, h): (f32, f32), padding: f32) -> (Laid, f32) {
+    let (width, height) = (inside(w, padding, 1), inside(h, padding, 0));
+    let build = |fit: f32| set.text(&e.paras, &e.role, fit, 1.0, width);
+    let laid = fitted(build, height, e.fit == Element::FIT_SHRINK).1;
+    let top = down(e, h, padding, laid.height());
+    (laid, top)
+}
+
+/// How far down a box `h` tall words `tall` begin.
+fn down(e: &Element, h: f32, padding: f32, tall: f32) -> f32 {
+    let top = match e.v_align.as_str() {
+        Element::V_MIDDLE => (h - tall) / 2.0,
+        Element::V_BOTTOM => h - padding - tall,
+        _ => padding,
+    };
+    top.max(0.0)
+}
+
 /// An element's words alone, `padding` in from its box's sides.
 pub fn words(canvas: &Canvas, set: Setting<'_>, e: &Element, (w, h): (f32, f32), padding: f32, reveal: f32) {
     let (width, height) = (inside(w, padding, 1), inside(h, padding, 0));
@@ -495,12 +570,7 @@ pub fn words(canvas: &Canvas, set: Setting<'_>, e: &Element, (w, h): (f32, f32),
     let (fit, whole) = fitted(build, height, e.fit == Element::FIT_SHRINK);
     // Fitted whole, so that words being typed out never change their size.
     let laid = if reveal >= 1.0 { whole } else { set.text(&e.paras, &e.role, fit, reveal, width) };
-    let top = match e.v_align.as_str() {
-        Element::V_MIDDLE => (h - laid.height()) / 2.0,
-        Element::V_BOTTOM => h - padding - laid.height(),
-        _ => padding,
-    };
-    laid.paint(canvas, padding, top.max(0.0));
+    laid.paint(canvas, padding, down(e, h, padding, laid.height()));
 }
 
 #[cfg(test)]

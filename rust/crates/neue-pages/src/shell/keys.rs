@@ -239,7 +239,11 @@ impl Shell {
             Unwind::Top => {
                 app.dismiss_top();
             }
-            Unwind::ToBuilder => self.go(app, PageId::Builder, None),
+            Unwind::ToBuilder => {
+                if !self.shown_mut().leaves(app) {
+                    self.go(app, PageId::Builder, None);
+                }
+            }
             what => self.shown_mut().unwind(app, what),
         }
     }

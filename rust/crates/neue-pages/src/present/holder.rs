@@ -22,7 +22,10 @@ use neue_core::present::themes;
 use skia_safe::{Data, Image};
 
 use super::files::{Files, Read, media_name, valid_media};
+use super::paint::faces::SlideFaces;
 use super::pictures::{SHELF, SlidePictures};
+use super::service::Made;
+use super::stand::Stands;
 use crate::library::now;
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
@@ -73,6 +76,8 @@ enum Done {
     Kept(String, Result<(), String>),
     /// A picture decoded; none when it cannot be.
     Decoded(String, Option<Image>),
+    /// The job is over ([`Presentations::job`]).
+    Did(u64, Result<Made, String>),
 }
 
 /// An edit not written yet.
@@ -135,13 +140,21 @@ pub struct Presentations {
     pub naming_section: Option<String>,
     /// As it looked before a restyle.
     pub restyle_before: Option<Arc<Presentation>>,
+    /// What the job under way is called.
+    pub job: Option<&'static str>,
+    /// What came of the last one, for the page to take.
+    pub made: Option<Result<Made, String>>,
     /// Why the last write failed, while it has not been made good.
     pub save_problem: Option<String>,
+    jobs: u64,
     turn: i64,
     pending: Option<Pending>,
     /// What threads are at.
     busy: Vec<Work<Done>>,
     pictures: SlidePictures,
+    /// Slides painted for the page.
+    pub stands: Stands,
+    faces: SlideFaces,
     wanted: RefCell<Vec<String>>,
     decoding: HashSet<String>,
     /// Pictures that could not be decoded, or are not here yet.
@@ -184,11 +197,16 @@ impl Presentations {
             just_duplicated: false,
             naming_section: None,
             restyle_before: None,
+            job: None,
+            made: None,
             save_problem: None,
+            jobs: 0,
             turn: 0,
             pending: None,
             busy: Vec::new(),
             pictures: SlidePictures::new(SHELF),
+            stands: Stands::default(),
+            faces: SlideFaces::embedded(),
             wanted: RefCell::default(),
             decoding: HashSet::new(),
             without: HashSet::new(),
@@ -198,6 +216,11 @@ impl Presentations {
     /// Where its files are.
     pub fn files(&self) -> &Files {
         &self.files
+    }
+
+    /// The faces slides are set in.
+    pub fn faces(&self) -> &SlideFaces {
+        &self.faces
     }
 
     /// Fresh ids are drawn from it.
@@ -249,6 +272,21 @@ impl Presentations {
             Ok(work) => self.busy.push(work),
             Err(why) => self.save_problem = Some(why),
         }
+    }
+
+    /// A job done away from the window, called `title` while it is at it. One at a time: another asked for meanwhile is not begun.
+    pub fn job(&mut self, title: &'static str, does: impl FnOnce() -> Result<Made, String> + Send + 'static) {
+        if self.job.is_none() {
+            self.job = Some(title);
+            self.jobs += 1;
+            let turn = self.jobs;
+            self.begin("present: job", move || Done::Did(turn, does()));
+        }
+    }
+
+    /// The job is given up: what comes of it is let go of.
+    pub fn give_up(&mut self) {
+        self.job = None;
     }
 
     // ---- the library
@@ -545,7 +583,10 @@ impl Presentations {
                         changed = true;
                         said.extend(self.did(done));
                     }
-                    Came::Died(why) => said.push(format!("Something of Present's ended early: {why}")),
+                    Came::Died(why) => {
+                        self.job = None;
+                        said.push(format!("Something of Present's ended early: {why}"));
+                    }
                     Came::Over => {
                         over = true;
                         break;
@@ -573,6 +614,13 @@ impl Presentations {
             Done::Kept(name, result) => {
                 self.without.remove(&name);
                 result.err().map(|why| format!("The picture could not be kept. {why}"))
+            }
+            Done::Did(turn, made) => {
+                // One given up may end after the next began.
+                if turn == self.jobs && self.job.take().is_some() {
+                    self.made = Some(made);
+                }
+                None
             }
             Done::Decoded(name, picture) => {
                 self.decoding.remove(&name);

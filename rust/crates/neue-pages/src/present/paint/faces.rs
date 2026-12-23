@@ -59,6 +59,15 @@ impl SlideFaces {
         Ok(SlideFaces(collection))
     }
 
+    /// Every face; the system's own in their place where they cannot be made, which a test holds never to be.
+    pub fn embedded() -> Self {
+        Self::new().unwrap_or_else(|_| {
+            let mut collection = FontCollection::new();
+            collection.set_default_font_manager(FontMgr::default(), None);
+            SlideFaces(collection)
+        })
+    }
+
     /// Where a paragraph finds them.
     pub fn collection(&self) -> FontCollection {
         self.0.clone()

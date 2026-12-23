@@ -86,6 +86,14 @@ const NAMED: &[(&str, &[&str])] = &[
         &["no boxes or lines", "no radius", "no shadow or blur", "no gradient", "no colour but the tokens"],
     ),
     ("../neue-pages/src/present/paint/faces.rs", &["one family"]),
+    // Colours and looks to choose from (`SlideColors.kt`, `StyleDiagram`, content): a swatch, a theme in small, the shades of a
+    // hue, and a style as blocks.
+    ("../neue-pages/src/present/paint/looks.rs", &["no boxes or lines", "no gradient", "no colour but the tokens"]),
+    // The editor's marks over a slide (`SlideMarks.kt`, content): its edge, what is selected with its handles, the guides and
+    // the caret, in ink and paper.
+    ("../neue-pages/src/present/marks.rs", &["no boxes or lines"]),
+    // It draws none: "Radial gradient" is what a slide's own ground is called.
+    ("../neue-pages/src/pages/present/props/slide.rs", &["no gradient"]),
     ("../neue-pages/src/present/paint/pictures.rs", &["no boxes or lines"]),
     ("../neue-pages/src/present/paint/cards.rs", &["no boxes or lines", "no colour but the tokens"]),
     ("../neue-pages/src/present/paint/figures.rs", &["no boxes or lines", "no colour but the tokens"]),
@@ -131,10 +139,11 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// A file's shipped code: everything before its tests, with comments taken out, so a law's word in a sentence about
-/// it does not count.
+/// it does not count; and with lists emptied taken out, which a canvas never is without a colour.
 fn shipped(text: &str) -> String {
     let code = text.split("#[cfg(test)]").next().unwrap_or_default();
-    code.lines().map(|line| line.split("//").next().unwrap_or_default()).collect::<Vec<_>>().join("\n")
+    let code = code.lines().map(|line| line.split("//").next().unwrap_or_default()).collect::<Vec<_>>().join("\n");
+    code.replace(".clear()", "")
 }
 
 #[test]
@@ -219,6 +228,8 @@ fn a_law_is_noticed_where_it_is_broken() {
         LAWS.iter().filter(|law| law.refuses.iter().any(|word| code.contains(word))).map(|law| law.name).collect();
     assert_eq!(broken, ["no boxes or lines", "no colour but the tokens"]);
     assert!(!shipped("// draw_rect( in a comment").contains("draw_rect("));
+    assert!(shipped("canvas.clear(paper); list.clear();").contains(".clear("));
+    assert!(!shipped("list.clear();").contains(".clear("));
     assert!(!shipped("fn f() {}\n#[cfg(test)]\nmod tests { fn t() { draw_rect(); } }").contains("draw_rect("));
 }
 

@@ -11,7 +11,9 @@ import com.kaiharimoto.mastertool.core.input.MapperMouse
 import com.kaiharimoto.mastertool.core.input.MapperTarget
 import com.kaiharimoto.mastertool.core.input.MapperTouch
 import com.kaiharimoto.mastertool.core.input.PresentAction
+import com.kaiharimoto.mastertool.core.input.PresentGestures
 import com.kaiharimoto.mastertool.core.input.PresentMouse
+import com.kaiharimoto.mastertool.core.input.PresentPress
 import com.kaiharimoto.mastertool.core.input.PresentTarget
 import com.kaiharimoto.mastertool.core.input.PresentTouch
 import com.kaiharimoto.mastertool.core.input.ShootoutAction
@@ -22,9 +24,11 @@ import com.kaiharimoto.mastertool.core.layout.FollowScroll
 import com.kaiharimoto.mastertool.core.look.material.MaterialSettings
 import com.kaiharimoto.mastertool.core.look.material.MaterialTables
 import com.kaiharimoto.mastertool.core.look.material.MaterialTile
+import com.kaiharimoto.mastertool.core.model.Hsb
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -45,7 +49,7 @@ import kotlinx.serialization.json.putJsonArray
  * `CommandHelp.SPOKEN` names a real card among its made-up phrases, so its rows are held by SHA-256 (UTF-8) and length.
  */
 internal object ParityFrame {
-    fun lanes(): List<ParityLane> = listOf(pageGestures(), commandHelp(), followScroll(), settingsInForce(), materialGround())
+    fun lanes(): List<ParityLane> = listOf(pageGestures(), commandHelp(), followScroll(), settingsInForce(), materialGround(), hsb())
 
     private fun op(name: String, more: Map<String, JsonElement> = emptyMap()): JsonObject = JsonObject(mapOf("op" to JsonPrimitive(name)) + more)
 
@@ -83,8 +87,38 @@ internal object ParityFrame {
         ),
     )
 
+    /** What a press on a slide is described by, each word one of [PresentPress]' fields away from its default. */
+    private val facts: List<Pair<String, (PresentPress) -> PresentPress>> = listOf(
+        "finger" to { p -> p.copy(finger = true) }, "secondary" to { p -> p.copy(secondary = true) },
+        "shift" to { p -> p.copy(shift = true) }, "ctrl" to { p -> p.copy(ctrl = true) }, "alt" to { p -> p.copy(alt = true) },
+        "double" to { p -> p.copy(taps = 2) }, "held" to { p -> p.copy(held = true) }, "moved" to { p -> p.copy(moved = true) },
+        "two" to { p -> p.copy(fingers = 2) }, "spread" to { p -> p.copy(spread = true) }, "wheel" to { p -> p.copy(wheel = true) },
+        "round" to { p -> p.copy(roundHandle = true) }, "corner" to { p -> p.copy(corner = true) },
+        "several" to { p -> p.copy(selectSeveral = true) }, "keep" to { p -> p.copy(keepShape = true) },
+        "duplicated" to { p -> p.copy(afterDuplicate = true) }, "grip" to { p -> p.copy(onGrip = true) },
+        "laser" to { p -> p.copy(laser = true) }, "left" to { p -> p.copy(leftHalf = true) },
+    )
+
+    /** Every target under every two and three facts at once, a case a target and a first fact: what each press is, or null. */
+    private fun presses(): List<ParityCase> = PresentTarget.entries.flatMap { target ->
+        facts.mapIndexed { i, (first, change) ->
+            val asked = facts.drop(i).flatMapIndexed { k, (second, also) ->
+                facts.drop(i + k).map { (third, too) -> listOf(first, second, third) to too(also(change(PresentPress(target)))) }
+            }
+            ParityCase(
+                "present: a press on ${target.name}, $first",
+                op("press", mapOf("page" to JsonPrimitive("present"), "target" to JsonPrimitive(target.name), "facts" to JsonArray(asked.map { (names, _) -> JsonPrimitive(names.distinct().joinToString(" ")) }))),
+                JsonArray(asked.map { (_, press) -> JsonPrimitive(PresentGestures.classify(press)?.name) }),
+            )
+        } + ParityCase(
+            "present: a plain press on ${target.name}",
+            op("press", mapOf("page" to JsonPrimitive("present"), "target" to JsonPrimitive(target.name), "facts" to JsonArray(listOf(JsonPrimitive(""))))),
+            JsonArray(listOf(JsonPrimitive(PresentGestures.classify(PresentPress(target))?.name))),
+        )
+    }
+
     private fun pageGestures(): ParityLane = ParityLane(
-        "page-gestures", "com.kaiharimoto.mastertool.core.input: DuelMouse, DuelTouch, PresentMouse, PresentTouch, ShootoutMouse, ShootoutTouch, MapperMouse, MapperTouch",
+        "page-gestures", "com.kaiharimoto.mastertool.core.input: DuelMouse, DuelTouch, PresentMouse, PresentTouch, PresentGestures, ShootoutMouse, ShootoutTouch, MapperMouse, MapperTouch",
         buildList {
             for (page in pages()) {
                 val named = mapOf("page" to JsonPrimitive(page.name))
@@ -104,6 +138,36 @@ internal object ParityFrame {
                         }))
                     }
                 }
+            }
+            addAll(presses())
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Hsb (core/model/Hsb.kt): what a slide's colour picker turns a colour by.
+    // ---------------------------------------------------------------------------------------------------------
+
+    /** A row of colours each way: every step of green and blue beside a red, and every shade of a hue, one past either end too. */
+    private fun hsb(): ParityLane = ParityLane(
+        "hsb", "com.kaiharimoto.mastertool.core.model.Hsb: fromRgb, toRgb",
+        buildList {
+            val steps = listOf(0, 1, 37, 64, 127, 128, 200, 254, 255)
+            for (r in steps) {
+                val asked = steps.flatMap { g -> steps.map { b -> Triple(r, g, b) } }
+                add(ParityCase(
+                    "from: red $r",
+                    op("from", mapOf("rgb" to buildJsonArray { asked.forEach { (r, g, b) -> add((r shl 16) or (g shl 8) or b) } })),
+                    buildJsonArray { asked.forEach { (r, g, b) -> add(buildJsonArray { Hsb.fromRgb(r, g, b).forEach { add(bits(it)) } }) } },
+                ))
+            }
+            val parts = listOf(0f, 0.001f, 0.25f, 0.5f, 0.73f, 0.999f, 1f)
+            for (hue in (0..24).map { it / 24f } + listOf(0.999f, -0.2f, 1.37f)) {
+                val asked = parts.flatMap { s -> parts.map { b -> s to b } }
+                add(ParityCase(
+                    "to: hue $hue",
+                    op("to", mapOf("hue" to JsonPrimitive(bits(hue)), "shades" to buildJsonArray { asked.forEach { (s, b) -> add(buildJsonArray { add(bits(s)); add(bits(b)) }) } })),
+                    buildJsonArray { asked.forEach { (s, b) -> add("%08x".format(Hsb.toRgb(hue, s, b))) } },
+                ))
             }
         },
     )

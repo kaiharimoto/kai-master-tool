@@ -1,0 +1,312 @@
+//! `06 Present` (`PresentPage.kt`): the library of presentations, or the one open in the editor.
+//!
+//! What it holds is [`Presentations`]'; this folder is how it is looked at and worked.
+
+mod ask;
+mod bar;
+mod canvas;
+mod cards;
+mod colour;
+mod editor;
+mod export;
+mod form;
+mod library;
+mod menus;
+mod module;
+mod new;
+mod picture;
+mod profile_slide;
+mod props;
+mod review;
+mod sorter;
+mod words;
+
+use std::sync::Arc;
+
+use neue_core::input::back_chain::{BackFlags, Unwind};
+use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::present::present_model::Presentation;
+use neue_kit::kit::Kit;
+use neue_kit::layout::{Modifier, Node};
+
+use crate::desk::{Input, Outcome};
+use crate::fingers::FingerPhase;
+use crate::menus::Ask;
+use crate::parts::{Writing, Wrote};
+use crate::present::holder::Presentations;
+use crate::present::service::Made;
+use crate::shell::{App, Drawn, Page, PageId, Room, Row};
+use editor::Editor;
+
+/// How a show is begun.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Start {
+    /// The slide it opens at.
+    pub at: usize,
+    /// Whether each slide's time is kept.
+    pub rehearse: bool,
+    /// In a window of its own for a recorder, the notes on this one.
+    pub recorder: bool,
+}
+
+/// The page.
+#[derive(Default)]
+pub(super) struct Present {
+    /// What the library is searched for.
+    query: String,
+    /// The field that has the keys, the library's or the editor's.
+    writing: Option<Writing>,
+    editor: Editor,
+    /// Whether it is the page on show.
+    shown: bool,
+}
+
+/// What a picture is asked of the system's picker for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Picks {
+    /// The slide's background.
+    Background,
+    /// Another for the one selected.
+    Replace,
+}
+
+/// A picture asked for, to be put where `what` says once it comes.
+fn ask_picture(app: &mut App, _what: Picks) {
+    app.asked.push(Ask::ChoosePicture);
+}
+
+/// Ways to present that go to a window or a program of their own.
+fn output_rows(_present: &Presentations) -> Vec<Row> {
+    Vec::new()
+}
+
+/// Shows the presentation open.
+fn present(app: &mut App, _start: Start) {
+    app.missing("Showing a presentation");
+}
+
+/// An outline or a travel copy, from the system's picker.
+fn import(app: &mut App) {
+    app.missing("Importing an outline or a travel copy");
+}
+
+/// A travel copy of `p`, for the person to keep.
+fn travel(app: &mut App, _p: &Arc<Presentation>) {
+    app.missing("A travel copy");
+}
+
+fn profile_slide(app: &mut App) {
+    profile_slide::open(app);
+}
+
+/// What came of a job, once it is over. Whether anything did.
+fn made(app: &mut App) -> bool {
+    let busy = app.held::<Presentations>().is_some_and(|present| present.job.is_some());
+    let made = app.with(|present: &mut Presentations, _| present.made.take());
+    if !busy && app.dialog_is::<ask::Busy>() {
+        app.shut::<ask::Busy>();
+    }
+    match made {
+        None => return false,
+        Some(Err(why)) => app.open_dialog(ask::Wrong(why)),
+        Some(Ok(Made::New(p))) => {
+            let id = p.id.clone();
+            app.with(|present: &mut Presentations, _| present.create(*p));
+            app.shut::<new::New>();
+            app.update_settings(|s| s.present.open = Some(id));
+        }
+        Some(Ok(Made::Changed(from, next, label, said))) => {
+            let same = |present: &Presentations| present.open().is_some_and(|open| Arc::ptr_eq(open, &from));
+            let took = app.with(|present: &mut Presentations, _| {
+                let same = same(present);
+                if same {
+                    present.commit(*next, label, None);
+                }
+                same
+            });
+            let changed = "The presentation changed meanwhile, so nothing was done to it. Try again.";
+            if let Some(words) = if took { said } else { Some(changed.to_string()) } {
+                app.note(words);
+            }
+        }
+        Some(Ok(Made::File(name, bytes))) => app.asked.push(Ask::KeepDocument { name, bytes }),
+    }
+    true
+}
+
+impl Present {
+    /// The field that has the keys lets go of them: what is said in it once it is done with is said now.
+    fn let_go(&mut self, app: &mut App) -> bool {
+        let Some(writing) = self.writing.take() else { return false };
+        editor::put(app, &writing.name, writing.field.text(), true);
+        app.with(|present: &mut Presentations, _| {
+            if writing.name == sorter::NAMING {
+                present.naming_section = None;
+            }
+            present.seal();
+        });
+        true
+    }
+
+    /// The keys put in the field called `name`, when it is one.
+    fn write(&mut self, app: &App, name: &str) -> bool {
+        let of = |present: &Presentations| editor::field(app, present, name);
+        let field = match name {
+            library::FIND => Some((self.query.clone(), false)),
+            _ => app.held::<Presentations>().and_then(of),
+        };
+        self.writing = field.map(|(text, lines)| Writing::new(name, &text, lines));
+        self.writing.is_some()
+    }
+
+    /// A key or words for the field that has the keys. Whether it took them.
+    fn takes(&mut self, app: &mut App, input: &Input<'_>) -> bool {
+        let Some(writing) = &mut self.writing else { return false };
+        match writing.takes(input) {
+            Wrote::Nothing => return false,
+            Wrote::Moved => {}
+            Wrote::Done => _ = self.let_go(app),
+            Wrote::Changed => {
+                let (name, text) = (writing.name.clone(), writing.field.text().to_string());
+                if name == library::FIND {
+                    self.query = text;
+                } else if name.starts_with(form::PROP) {
+                    editor::put(app, &name, &text, false);
+                } else {
+                    app.with(|present: &mut Presentations, _| editor::wrote(present, &name, &text));
+                }
+            }
+        }
+        true
+    }
+}
+
+/// Whether a presentation is in the editor.
+fn editing(app: &App) -> bool {
+    app.held::<Presentations>().is_some_and(|present| present.open().is_some())
+}
+
+impl Page for Present {
+    fn id(&self) -> PageId {
+        PageId::Present
+    }
+
+    fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
+        let Some(present) = app.held::<Presentations>() else { return Node::space().with(Modifier::FillMaxSize) };
+        let writing = self.writing.as_ref();
+        match present.open() {
+            Some(open) => editor::body(kit, (app, present, open), (&self.editor, writing), room),
+            None => library::body(kit, app, present, room, (&self.query, writing)),
+        }
+    }
+
+    fn over(&self, kit: &Kit, app: &App, _window: (i32, i32)) -> Vec<Node> {
+        self.editor.over(kit, app)
+    }
+
+    fn open(&mut self, app: &mut App, about: Option<&str>) {
+        self.shown = true;
+        app.with(|present: &mut Presentations, _| present.load());
+        if let Some(deck) = about {
+            new::open(app, Some(deck));
+        }
+    }
+
+    fn close(&mut self, app: &mut App) {
+        self.shown = false;
+        self.let_go(app);
+        self.editor.put_down(app);
+        app.with(|present: &mut Presentations, _| {
+            present.writing = None;
+            present.flush();
+        });
+    }
+
+    fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        if let Some(writing) = &self.writing {
+            return Some(writing.field.text());
+        }
+        app.held::<Presentations>()?.writing.as_ref()?;
+        self.editor.writes()
+    }
+
+    fn scope(&self, app: &App, context: &mut DeskContext) {
+        context.on_present = editing(app);
+    }
+
+    fn unwinds(&self, app: &App, flags: &mut BackFlags) {
+        flags.focus = self.field(app).is_some();
+        flags.selection =
+            app.held::<Presentations>().is_some_and(|present| present.open().is_some() && editor::selected(present));
+    }
+
+    fn unwind(&mut self, app: &mut App, what: Unwind) {
+        if what == Unwind::Focus && !self.let_go(app) {
+            app.with(|present: &mut Presentations, _| {
+                present.writing = None;
+                present.seal();
+                self.editor.follow(present);
+            });
+        } else if what == Unwind::Selection {
+            app.with(|present: &mut Presentations, _| editor::unselect(present));
+        }
+    }
+
+    fn leaves(&mut self, app: &mut App) -> bool {
+        let open = editing(app);
+        if open {
+            app.with(|present: &mut Presentations, _| present.close());
+        }
+        open
+    }
+
+    fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        app.with(|present: &mut Presentations, _| present.fetch());
+        // A section begun is named at once.
+        let naming = app.held::<Presentations>().is_some_and(|present| present.naming_section.is_some());
+        let begun = naming && self.writing.is_none() && self.write(app, sorter::NAMING);
+        let settled = editing(app) && self.editor.settle(app, drawn);
+        made(app) || begun || settled
+    }
+
+    fn wakes(&self, app: &App) -> Option<i64> {
+        let saves = app.held::<Presentations>().and_then(Presentations::wakes);
+        [saves, self.editor.wakes()].into_iter().flatten().min()
+    }
+
+    fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        app.with(|present: &mut Presentations, _| present.tick(time));
+        let down = matches!(input, Input::Pressed(..))
+            || matches!(input, Input::Finger(finger) if finger.phase == FingerPhase::Down);
+        let let_go = down && self.let_go(app);
+        if self.takes(app, &input) || editing(app) && self.editor.input(app, drawn, input, time) {
+            return Outcome::done();
+        }
+        Outcome { redraw: let_go, ..Outcome::default() }
+    }
+
+    fn menu(&mut self, app: &mut App, _drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
+        if Editor::menu(app, name, at) { Outcome::done() } else { Outcome::default() }
+    }
+
+    fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        self.let_go(app);
+        if self.write(app, name) {
+            app.with(|present: &mut Presentations, _| present.writing = None);
+            return Outcome::done();
+        }
+        if editing(app) {
+            return if editor::chose(app, drawn, name) { Outcome::done() } else { Outcome::default() };
+        }
+        library::chose(app, drawn, name)
+    }
+
+    fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        // Undo is the builder's anywhere but here.
+        let elsewhere = [DeskAction::Undo, DeskAction::Redo, DeskAction::RemoveSelected].contains(&action);
+        if editing(app) && (self.shown || !elsewhere) && self.editor.run(app, action) {
+            return Outcome::done();
+        }
+        Outcome::default()
+    }
+}

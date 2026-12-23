@@ -11,6 +11,7 @@ const FOLLOW: &str = "crates/neue-core/src/layout/follow_scroll.rs";
 const FORCE: &str = "crates/neue-core/src/stored/in_force.rs";
 const TABLES: &str = "crates/neue-core/src/look/material/tables.rs";
 const FIELD: &str = "crates/neue-core/src/look/material/field.rs";
+const HSB: &str = "crates/neue-core/src/model/hsb.rs";
 const TILE: &str = "crates/neue-core/src/look/material/tile.rs";
 
 /// The frame's wrong ports, lane by lane.
@@ -57,6 +58,41 @@ pub const MUTANTS: &[Mutant] = &[
         from: "pub static TOUCH: &[PresentBinding] = &[",
         to: "pub static TOUCH: &[PresentBinding] = MOUSE;\n#[allow(dead_code)]\nstatic FINGER: &[PresentBinding] = &[",
         what: "Present's finger given the mouse's rows",
+    },
+    Mutant {
+        lane: "page-gestures",
+        file: PRESENT,
+        from: "p.moved && (p.alt || p.after_duplicate)",
+        to: "p.moved && p.alt",
+        what: "a copy just made left behind by the drag",
+    },
+    Mutant {
+        lane: "page-gestures",
+        file: PRESENT,
+        from: "self.finger && self.held && !self.moved",
+        to: "self.held && !self.moved",
+        what: "a mouse held still opening the menu",
+    },
+    Mutant {
+        lane: "page-gestures",
+        file: PRESENT,
+        from: "} else if !p.finger || p.on_grip {",
+        to: "} else if !p.finger {",
+        what: "a finger that cannot move a slide by its number",
+    },
+    Mutant {
+        lane: "page-gestures",
+        file: PRESENT,
+        from: "p.shift || p.finger && p.keep_shape && p.corner",
+        to: "p.shift || p.finger && p.keep_shape",
+        what: "an edge that keeps the shape as a corner does",
+    },
+    Mutant {
+        lane: "page-gestures",
+        file: PRESENT,
+        from: "p.laser && p.moved || p.finger && p.held",
+        to: "p.laser || p.finger && p.held",
+        what: "a click with the laser on that turns no slide",
     },
     // command-help: the help's lists on Command mode.
     Mutant {
@@ -371,5 +407,34 @@ pub const MUTANTS: &[Mutant] = &[
         from: "                if h < chance {",
         to: "                {",
         what: "a speck drawn wherever a cell might hold one",
+    },
+    // hsb: the colour picker's arithmetic.
+    Mutant {
+        lane: "hsb",
+        file: HSB,
+        from: "if hue < 0.0 { hue + 1.0 } else { hue }",
+        to: "hue.max(0.0)",
+        what: "a red leaning blue read as plain red",
+    },
+    Mutant {
+        lane: "hsb",
+        file: HSB,
+        from: "v * 255.0 + 0.5",
+        to: "v * 255.0",
+        what: "a part of a colour cut down, never rounded",
+    },
+    Mutant {
+        lane: "hsb",
+        file: HSB,
+        from: "t if t < 3.0 => of(low, brightness, rising)",
+        to: "t if t < 3.0 => of(low, brightness, falling)",
+        what: "green to cyan run backwards",
+    },
+    Mutant {
+        lane: "hsb",
+        file: HSB,
+        from: "hue - hue.floor()",
+        to: "hue",
+        what: "a hue past a whole turn drawn black",
     },
 ];

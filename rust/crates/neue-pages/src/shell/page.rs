@@ -271,6 +271,12 @@ pub trait Page {
     /// Puts away `what`, which it said was there to put away.
     fn unwind(&mut self, _app: &mut App, _what: Unwind) {}
 
+    /// Back would turn to the builder: the page puts away something inside it instead, an editor back to its library. Whether
+    /// it did. Esc never asks.
+    fn leaves(&mut self, _app: &mut App) -> bool {
+        false
+    }
+
     /// One of the desk's actions the window does not answer itself (`run(action)`), and whether it was its
     /// ([`Outcome::handled`]). The page on show is asked first, then the others in the index's order; one that answers from
     /// elsewhere and wants to be seen turns to itself with [`App::go`].
