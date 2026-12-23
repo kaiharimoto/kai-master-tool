@@ -38,6 +38,7 @@ use neue_core::duel::search::search_version::{self, GateRecord, SearchVersion};
 use neue_core::duel::search::search_words;
 use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::search::seen::{self, Seen};
+use neue_core::duel::search::table_cue;
 use neue_core::duel::search::turn_line;
 use neue_core::duel::search::turn_search::{Root, Settings, TurnOption, TurnSearch, TurnStep};
 use neue_core::duel::search::turn_value::{Parts, TurnValue, ValueWeights};
@@ -1002,6 +1003,26 @@ pub fn search_words(input: &Value) -> Value {
         out.insert(format!("seat {seat}, no kit"), said(None, &kit, 0));
     }
     packed(Value::Object(out))
+}
+
+// ---- table-cue ----------------------------------------------------------------------------------------------------
+
+/// `table-cue`: what waits on each seat, by its Kotlin name.
+pub fn table_cues(input: &Value) -> Value {
+    let kit = kit();
+    let t = table_of(&game_of(text(input, "record")), &kit);
+    let mut s = (*t.state).clone();
+    let window = list_or_none(input, "window");
+    s.window = window.map(|w| ResponseWindow { opener: w[0], responder: w[1], entry: 0, what: String::new() });
+    s.solo |= flag(input, "solo");
+    let t = FxTable { state: Rc::new(s), ..t };
+    (0..2).map(|seat| table_cue::of(&t, seat).map_or("-", CueKind::name)).collect()
+}
+
+/// Whole numbers, where there are any.
+fn list_or_none(v: &Value, key: &str) -> Option<Vec<i32>> {
+    let held = field(v, key).as_array()?;
+    Some(held.iter().map(|n| i32::try_from(n.as_i64().expect("a number")).expect("an Int")).collect())
 }
 
 // ---- search-ladder ------------------------------------------------------------------------------------------------

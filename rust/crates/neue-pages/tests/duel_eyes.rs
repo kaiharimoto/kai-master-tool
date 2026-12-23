@@ -118,7 +118,7 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
         silent(&t, theirs, line);
     }
     // From the other chair it is the near seat that is hidden, in the log's old lines too.
-    t.duels(|d, _| d.swap());
+    t.duels(|d, app| d.swap(app));
     t.window.hands.app.notes = neue_pages::shell::Notes::default();
     t.duels(|d, _| {
         d.clear_selection();
@@ -289,5 +289,31 @@ fn a_guests_table_names_nothing_the_host_has_not_shown() {
         t.window.hands.app.update_settings(|s| s.duel.two_sided = false);
         t.duels(|_, _| ());
         silent(&t, &hosts, "one side of the table");
+    }
+}
+
+/// The app's own search playing the far seat: neither its moves, its thinking nor its notes name what that seat holds.
+#[test]
+fn the_search_across_the_table_names_nothing_of_its_hand() {
+    let (mut t, theirs, _) = apart(Form::Desk, (1920, 1080), 1.0);
+    t.window.hands.app.update_settings(|s| {
+        s.ai.enabled = true;
+        (s.duel.ai_player, s.duel.ai_plays) = ("search".into(), true);
+        (s.duel.ai_strength, s.duel.ai_pace) = ("fast".into(), 0);
+    });
+    t.duels(|d, app| d.act(app, &[DuelAction::EndTurn], Some(0)));
+    let begun = std::time::Instant::now();
+    while t.state().turn == 2 {
+        assert!(begun.elapsed().as_secs() < 60, "its turn has no end");
+        t.window.hands.dispatch(Input::Tick);
+        t.window.hands.lay_out();
+        // What it puts face-up on the table is everyone's to read.
+        let s = t.state();
+        if s.on_field().iter().all(|uid| s.card(*uid).is_some_and(|c| c.controller == 0 || !c.face_up())) {
+            silent(&t, &theirs, "while it plays");
+        } else {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }

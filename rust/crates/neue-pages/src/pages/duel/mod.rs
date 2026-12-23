@@ -47,6 +47,8 @@ mod replay_bar;
 pub mod replays;
 pub mod reviews;
 mod scene;
+pub mod search_seat;
+mod seat_dialog;
 mod setup;
 pub mod solve;
 pub mod store;
@@ -119,9 +121,13 @@ impl Duel {
                 _ => None,
             };
         }
-        let uid = if self.hands.finger_last { duels.inspected } else { duels.hovered }?;
-        let in_hand = duels.state()?.seats.iter().any(|seat| seat.hand.contains(&uid));
-        in_hand.then_some(uid)
+        // A card whose verbs stand open keeps its place while the pointer goes to them: they hang from it, and would
+        // slide away from the pointer with it.
+        let state = duels.state()?;
+        let in_hand = |uid: &i32| state.seats.iter().any(|seat| seat.hand.contains(uid));
+        let opened = duels.inspected.filter(|_| duels.verbs_shown()).filter(in_hand);
+        let read = if self.hands.finger_last { duels.inspected } else { duels.hovered };
+        opened.or(read).filter(in_hand)
     }
 
     /// The table as it was last drawn.
@@ -182,6 +188,9 @@ impl Duel {
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
         duels.look_at_the_end(app);
+        if self.on {
+            duels.poke_the_search(app, false);
+        }
         for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
             app.note(words);
         }
@@ -521,7 +530,7 @@ impl Duel {
                     app.menu = Some(bar::table_menu(app, duels, &s, drawn.below(name)));
                 }
             }
-            bar::SEAT => duels.swap(),
+            bar::SEAT => duels.swap(app),
             bar::UNDO => duels.undo(app),
             bar::REDO => duels.redo(),
             bar::COMMAND => app.missing(SPOTLIGHT),
@@ -795,6 +804,7 @@ impl Page for Duel {
             duels.close_solver();
             duels.stop_review();
             duels.waits_no_more();
+            duels.stop_the_search();
         });
         app.desk.caption = None;
         self.glides.get_mut().forget();

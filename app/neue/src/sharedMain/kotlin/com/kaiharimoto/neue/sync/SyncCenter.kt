@@ -36,6 +36,7 @@ import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import com.kaiharimoto.mastertool.core.present.pictureNames
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kaiharimoto.neue.ai.recheckMatchups
@@ -95,6 +96,23 @@ class SyncCenter(private val h: NeueHolders) {
     }
 
     fun update(change: (SyncPrefs) -> SyncPrefs) = h.neue.update { it.copy(sync = change(it.sync)) }
+
+    private var checkedPresent = -1
+
+    /** A completed transfer is different from a second device seeing the document and every pinned file. */
+    fun presentationStatus(p: com.kaiharimoto.mastertool.core.present.Presentation): String {
+        if (h.presentStarted && h.present.saving) return h.present.saveProblem ?: "Saving here…"
+        if (!on) return "On this device. Connect both devices in Settings › Sync or export a travel copy."
+        if (running) return "Checking presentations…"
+        problem?.let { return it }
+        val report = last?.takeIf { checkedPlace == place(prefs) && checkedPresent == h.presentChanges.value }
+            ?: return if (prefs.auto) "Waiting for sync." else "Saved here. Tap Sync now."
+        val files = p.pictureNames().map { "present/media/$it" } + "present/${p.id}.json"
+        if (files.any { it !in report.presentationPeers }) return "Some files have not synced. Check pictures and sync again."
+        val peers = files.map { report.presentationPeers.getValue(it) }.reduce { a, b -> a intersect b }
+        return if (peers.isEmpty()) "Synced ${clock(report.at)}. No other device has confirmed this copy yet."
+            else "Matched ${peers.mapNotNull { report.peerNames[it] }.joinToString()} at ${clock(report.at)}."
+    }
 
     fun openGuide(deckId: String) {
         activeGuide = deckId
@@ -171,7 +189,7 @@ class SyncCenter(private val h: NeueHolders) {
      * off it (1.0.92): a pinch changes the settings on every event, and none of that travels.
      */
     suspend fun followChanges() {
-        snapshotFlow { Watched(h.decksReload, h.neue.prefs, h.layout.preferences.format, h.webs.revision, h.prep.doc, h.ai.bookVersion, h.customArt.version) }
+        snapshotFlow { Watched(h.decksReload, h.neue.prefs, h.layout.preferences.format, h.webs.revision, h.prep.doc, h.ai.bookVersion, h.customArt.version, h.presentChanges.value) }
             .conflate()
             .map { w -> withContext(Dispatchers.Default) { w.key() } }
             .distinctUntilChanged()
@@ -191,8 +209,9 @@ class SyncCenter(private val h: NeueHolders) {
         val prep: PrepDoc,
         val book: Int,
         val art: Int,
+        val presentations: Int,
     ) {
-        fun key(): List<Any?> = listOf(decks, SyncedPrefs.extract(prefs).contentHashCode(), format, webs, prep.hashCode(), book, art)
+        fun key(): List<Any?> = listOf(decks, SyncedPrefs.extract(prefs).contentHashCode(), format, webs, prep.hashCode(), book, art, presentations)
     }
 
     /** The other devices' manifests as last read from [manifestsAt], for the app's lifetime: never stored. */
@@ -226,6 +245,11 @@ class SyncCenter(private val h: NeueHolders) {
             }
             running = true
             settleOpenDeck()
+            val presentVersion = withContext(Dispatchers.Main) {
+                h.flushPresent()
+                if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }
+                h.presentChanges.value
+            }
             val state = readState(where)
             val version = h.ai.bookVersion
             val files = NeueSyncLocal(h, seen)
@@ -244,6 +268,7 @@ class SyncCenter(private val h: NeueHolders) {
                 reloaded = true
                 reload(files.changed)
                 if (unedited) checkedVersion = h.ai.bookVersion
+                checkedPresent = presentVersion
                 checkedPlace = where
                 recoveryFiles = originals
                 guideArt = GuideArtTransfers(guideArt.sent + files.guideArt.sent, guideArt.received + files.guideArt.received, files.guideArt.failed)

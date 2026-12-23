@@ -47,11 +47,19 @@ impl DuelReach {
                         Place::Under(_) => true,
                         Place::Void => false,
                     };
+                // Laid on top (`over`): the card there becomes a material of this one, as if it were put beneath it.
+                let covers = m.over
+                    && match &m.to {
+                        Place::Zone(z) => {
+                            s.at(z).ok().flatten().is_some_and(|there| there != m.uid && Self::hidden(s, there, seat))
+                        }
+                        _ => false,
+                    };
                 // Onto the field it is turned up as it lands: that shows a hidden card as surely as a flip does.
                 let shows = Self::hidden(s, m.uid, seat)
                     && matches!(m.to, Place::Zone(_))
                     && m.pos.is_none_or(CardPosition::face_up);
-                if takes {
+                if takes || covers {
                     Some(Self::TAKE)
                 } else if shows {
                     Some(Self::FLIP)

@@ -138,11 +138,11 @@ fn it_says_why_a_turn_cannot_be_solved() {
     // With only one seat's eyes, the seat across is not solved for: its line would say what it holds.
     let mut t = desk(7);
     t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
-    t.duels(|d, _| d.swap());
+    t.duels(|d, app| d.swap(app));
     t.key("alt s");
     assert!(t.window.says("It is Robin's turn, and its hand is its own."), "{:?}", t.window.said());
     t.key("escape");
-    t.duels(|d, _| d.swap());
+    t.duels(|d, app| d.swap(app));
     solved(&mut t);
     assert!(t.duel().solver.found.is_some());
 }
