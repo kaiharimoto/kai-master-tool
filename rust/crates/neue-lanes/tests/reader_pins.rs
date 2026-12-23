@@ -422,12 +422,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "else -> FontWeight.Normal",
         ],
     ),
-    (
-        "reader/drawing",
-        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideInk.kt",
-        &[
-        ],
-    ),
+    ("reader/drawing", "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideInk.kt", &[]),
     (
         "reader/{layout,rows}",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/ReaderLayout.kt",
@@ -541,9 +536,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
     (
         "reader/page",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideArt.kt",
-        &[
-            "internal const val GUIDE_ART_DESCRIPTION = \"Guide cover artwork\"",
-        ],
+        &["internal const val GUIDE_ART_DESCRIPTION = \"Guide cover artwork\""],
     ),
     (
         "reader/contents",
