@@ -32,7 +32,8 @@ pub struct Bounds {
     pub body: usize,
     /// How long all of it may take to arrive, and an answer to be taken.
     pub within: Duration,
-    /// The most connections at once: one more is told to come back.
+    /// The most connections at once. One more takes the place of whoever has been there longest without being let in, and
+    /// when everybody was, it is told to come back.
     pub at_once: usize,
 }
 
@@ -176,7 +177,17 @@ pub struct Door {
 struct Held {
     shut: bool,
     next: u64,
-    within: Vec<(u64, TcpStream)>,
+    /// The longest there first.
+    within: Vec<Within>,
+}
+
+/// A connection there now.
+#[derive(Debug)]
+struct Within {
+    its: u64,
+    socket: TcpStream,
+    /// It was judged, and may stay for as long as its answer takes.
+    let_in: bool,
 }
 
 fn held(lock: &Mutex<Held>) -> MutexGuard<'_, Held> {
@@ -217,6 +228,12 @@ fn begin<S: Secures, T: Serves>(socket: TcpStream, bounds: Bounds, all: &Arc<Mut
     let Ok(copy) = socket.try_clone() else { return };
     let its = {
         let mut held = held(all);
+        // Somebody who says nothing, or was not yet let in, never keeps out whoever comes after.
+        if held.within.len() >= bounds.at_once
+            && let Some(at) = held.within.iter().position(|w| !w.let_in)
+        {
+            let _ = held.within.remove(at).socket.shutdown(Shutdown::Both);
+        }
         // Asked again: it may have been shut since this one came.
         if held.shut || held.within.len() >= bounds.at_once {
             drop(held);
@@ -227,28 +244,35 @@ fn begin<S: Secures, T: Serves>(socket: TcpStream, bounds: Bounds, all: &Arc<Mut
         }
         held.next += 1;
         let its = held.next;
-        held.within.push((its, copy));
+        held.within.push(Within { its, socket: copy, let_in: false });
         its
     };
     let its = Its(its, Arc::clone(all));
     let both = Arc::clone(both);
     // A thread that cannot be had lets go of the connection with what it was given.
     let _ = named("a request to the app", move || {
-        let _its = its;
-        one(socket, bounds, &both.0, &both.1);
+        one(socket, bounds, &both.0, &both.1, &its);
     });
 }
 
 /// A connection among those held, until it is done with.
 struct Its(u64, Arc<Mutex<Held>>);
 
-impl Drop for Its {
-    fn drop(&mut self) {
-        held(&self.1).within.retain(|(n, _)| *n != self.0);
+impl Its {
+    fn let_in(&self) {
+        if let Some(its) = held(&self.1).within.iter_mut().find(|w| w.its == self.0) {
+            its.let_in = true;
+        }
     }
 }
 
-fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl Serves) {
+impl Drop for Its {
+    fn drop(&mut self) {
+        held(&self.1).within.retain(|w| w.its != self.0);
+    }
+}
+
+fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl Serves, its: &Its) {
     let _ = socket.set_nodelay(true);
     let mut clock = Clock { until: Instant::now() + bounds.within };
     let Ok(ends) = socket.try_clone() else { return };
@@ -256,7 +280,7 @@ fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl 
         return;
     }
     let Ok(Secured { mut speaks, peer }) = secures.secure(socket) else { return };
-    let (answer, whole) = match asked(&mut *speaks, &mut clock, bounds, peer, serves) {
+    let (answer, whole) = match asked(&mut *speaks, &mut clock, (bounds, its), peer, serves) {
         Ok(answered) => answered,
         Err(Wrong::Said(status)) => (Answer::only(status), false),
         Err(Wrong::Gone) => return,
@@ -328,7 +352,7 @@ impl From<io::Error> for Wrong {
 fn asked(
     speaks: &mut dyn Speaks,
     clock: &mut Clock,
-    bounds: Bounds,
+    (bounds, its): (Bounds, &Its),
     peer: Option<Vec<u8>>,
     serves: &impl Serves,
 ) -> Result<(Answer, bool), Wrong> {
@@ -352,6 +376,7 @@ fn asked(
     if let Some(refused) = sure(|| serves.judge(&head))? {
         return Ok((refused, false));
     }
+    its.let_in();
     if let Length::Known(n) = length
         && n > bounds.body
     {
@@ -560,8 +585,8 @@ impl Door {
             }
             std::mem::take(&mut held.within)
         };
-        for (_, socket) in within {
-            let _ = socket.shutdown(Shutdown::Both);
+        for w in within {
+            let _ = w.socket.shutdown(Shutdown::Both);
         }
         // It waits for somebody and hears nothing else: one last knock from here, and it goes.
         let mut at = self.at;

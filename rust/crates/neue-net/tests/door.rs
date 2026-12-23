@@ -251,6 +251,7 @@ fn only_so_many_are_heard_at_once_and_none_waits_for_another() {
     std::thread::sleep(Duration::from_millis(900));
     let quick = format!("GET / HTTP/1.1\r\n{KEY}\r\n");
     assert_eq!(status(&ask(&one.door, quick.as_bytes())), "200");
+    one.asked.recv_timeout(SOON).expect("heard");
     // The place of one just answered is free as soon as it is let go of, which may be a moment after its answer.
     let until = Instant::now() + Duration::from_millis(400);
     let third = loop {
@@ -275,6 +276,28 @@ fn only_so_many_are_heard_at_once_and_none_waits_for_another() {
     while status(&ask(&one.door, quick.as_bytes())) != "200" {
         assert!(Instant::now() < until);
     }
+}
+
+/// Callers who say nothing, or are not known, never keep out one who is.
+#[test]
+fn a_silent_caller_gives_its_place_to_whoever_comes() {
+    // Long enough that no silence ends by itself here.
+    let one = open(Bounds { within: SOON, ..small() });
+    let waits = format!("GET /waits HTTP/1.1\r\n{KEY}\r\n");
+    let mut known = connect(&one.door);
+    known.write_all(waits.as_bytes()).expect("asked");
+    one.asked.recv_timeout(SOON).expect("heard");
+    let mut silent: Vec<TcpStream> = (0..2).map(|_| connect(&one.door)).collect();
+    silent[1].write_all(b"POST / HTTP/1.1\r\nX-Key: ma").expect("begun");
+    std::thread::sleep(Duration::from_millis(100));
+    let began = Instant::now();
+    for _ in 0..4 {
+        assert_eq!(status(&ask(&one.door, format!("GET / HTTP/1.1\r\n{KEY}\r\n").as_bytes())), "200");
+    }
+    assert!(began.elapsed() < Duration::from_secs(5));
+    assert!(rest(&mut silent[0]).is_empty(), "the one there longest is let go of");
+    one.go.send(()).expect("go on");
+    assert_eq!(status(&rest(&mut known)), "200", "one that was let in stays");
 }
 
 #[test]

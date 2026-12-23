@@ -17,7 +17,7 @@ On `rust-work/r67b-apps`, from `rust-work/r64b-studying` and the lead's branch. 
     longer holds a run's end.
   - The first session had built this piece too (`bb3d015d3`) and gave it over: its files are gone here, its `Stop::also` kept.
   - The queue is looked at only from the app's first line, so nothing is told as delivered that nobody hears (B422, in Kotlin
-    too). A picture's name that leads out of Ai's folder is no picture.
+    too).
   - The login shell has five seconds in all: Kotlin waits for ever for one that never ends.
   - A line longer than 32 MB ends the program. A folder is no program, where Kotlin takes one as a hint.
   - On Windows a sign-in's window is asked of the system, not of `start`.
@@ -38,7 +38,5 @@ On `rust-work/r67b-apps`, from `rust-work/r64b-studying` and the lead's branch. 
 - **For whoever wires it** (R6.7b's conversation): hold the `McpHandle` for as long as the run, and hand `CliBackend` its
   `reaches()`. `ToolRunner`s are made one a call, on the call's own thread.
   **A tool that waits for the person is not told when the run or the server ends**: its runner must hold the run's `Stop`.
-- **Known and left**: a program already on this computer can hold all 64 places for 30 s each by saying nothing; Ai's own
-  calls are then told 503.
 - **Pins**: `neue-ai/tests/kotlin_pins.rs` follows `AiPlatform.jvm.kt`, `CliBackend.kt`, `AiConnections.kt`, `CliQueueTest.kt`
   and `AiEndToEndTest.kt` under `app/neue`.
