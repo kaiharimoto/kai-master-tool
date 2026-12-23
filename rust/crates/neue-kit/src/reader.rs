@@ -77,6 +77,11 @@ impl Is {
         }
     }
 
+    /// Whether it is what other things stand in.
+    fn holds(&self) -> bool {
+        matches!(self.what, What::List | What::Dialog | What::Menu | What::Note)
+    }
+
     /// The same, on or off.
     #[must_use]
     pub fn on(mut self, on: bool) -> Self {
@@ -283,6 +288,10 @@ impl Placed {
                 return;
             }
         }
+        if let Some(control) = self.marked(&way).filter(|_| !away) {
+            out.push(control);
+            return;
+        }
         if let Some(said) = self.is.as_deref().filter(|_| !away).map(|is| self.thing(is, &way, at, out.len())) {
             // Words nobody is to hear are no heading either.
             if !(said.name.is_empty() && said.inside.is_empty() && said.does == Does::Nothing) {
@@ -347,6 +356,16 @@ impl Placed {
         Some(control)
     }
 
+    /// The one control in this box, when what it is was said round it and not in it.
+    fn marked(&self, way: &Way<'_>) -> Option<Said> {
+        let is = self.is.as_deref().filter(|is| is.hands.is_none() && is.pressed() == is.what && !is.holds())?;
+        let mut inside = Vec::new();
+        self.children.iter().for_each(|child| child.say(way, &mut inside));
+        let control = inside.pop().filter(|said| inside.is_empty() && matches!(said.does, Does::Press(_)))?;
+        let name = is.name.clone().unwrap_or(control.name);
+        Some(Said { what: is.what, name, on: is.on.or(control.on), place: is.place.or(control.place), ..control })
+    }
+
     /// The name the page's hands know this box by, when it is one of their controls.
     fn tapped(&self, taps: Option<&str>) -> Option<&str> {
         let keeps = self.is.as_ref().is_some_and(|is| matches!(is.what, What::Dialog | What::Menu));
@@ -362,7 +381,7 @@ impl Placed {
     /// A box that says what it is: words that are a heading or a note, a card, or what other things stand in.
     fn thing<'a>(&'a self, is: &'a Is, way: &Way<'a>, at: [f32; 4], index: usize) -> Said {
         let told = Told::of(self, way.taps);
-        let holds = matches!(is.what, What::List | What::Dialog | What::Menu | What::Note);
+        let holds = is.holds();
         let key = is.hands.as_ref().or(is.scrolled.as_ref().map(|(name, ..)| name));
         let id = key.map_or_else(|| number(way.parent, &format!("{:?} {index}", is.what)), |key| number(0, key));
         let mut inside = Vec::new();

@@ -366,3 +366,32 @@ fn a_card_in_the_air_says_where_it_would_land() {
     hands.lay_out();
     assert!(says(&hands, "Shift right-click a card in the pool, or drag it here"));
 }
+
+#[test]
+fn a_panes_key_and_its_word_do_what_the_width_makes_of_it() {
+    // Beside the deck a pane is hidden and shown; where the width made it a layer, it comes out over the deck and goes.
+    let is = |hands: &Hands| {
+        let b = &hands.app.builder;
+        [(b.prefs.pool_visible, b.pool_out), (b.prefs.inspector_visible, b.column_out)]
+    };
+    let mut wide = Hands::new(Form::Desk, 1920, 1080, 1.0);
+    let mut tight = narrower();
+    assert!(tight.frame().budget.pool_layer && tight.frame().budget.column_layer);
+    let both = |hands: &mut Hands, does: fn(&mut neue_pages::builder::BuilderState)| {
+        does(&mut hands.app.builder);
+        hands.lay_out();
+        is(hands)
+    };
+    for expected in [[(false, false), (false, false)], [(true, false), (true, false)]] {
+        let now = both(&mut wide, |b| (b.toggle_pool(), b.toggle_column()).0);
+        assert_eq!(now, expected);
+    }
+    assert_eq!(both(&mut wide, |b| (b.show_pool(), b.show_column()).0), [(true, false); 2], "there already");
+    assert_eq!(both(&mut wide, |b| (b.hide_pool(), b.hide_column()).0), [(false, false); 2]);
+    assert_eq!(both(&mut wide, |b| (b.show_pool(), b.show_column()).0), [(true, false); 2]);
+    assert_eq!(both(&mut tight, |b| b.toggle_pool()), [(true, true), (true, false)]);
+    assert_eq!(both(&mut tight, |b| b.toggle_pool()), [(true, false); 2]);
+    assert_eq!(both(&mut tight, |b| b.show_column()), [(true, false), (true, true)]);
+    assert_eq!(both(&mut tight, |b| b.toggle_column()), [(true, false); 2]);
+    assert_eq!(both(&mut tight, |b| b.show_pool()), [(true, true), (true, false)]);
+}

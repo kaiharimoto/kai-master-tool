@@ -394,6 +394,10 @@ fn a_finger_carries_a_card_picks_one_out_and_opens_the_groups_with_two() {
     hands.wait(1_000);
     assert!(hands.app.zen.layer.stage().1.scale < scale);
     assert!(hands.app.zen.deep() && hands.app.builder.deck == deck);
+    // Both lifted, the next is one finger's again.
+    let at = card(&hands, 9);
+    hands.drag(at, (at.0, 1_500.0), 6);
+    assert!(hands.app.zen.layer.is_moved(9));
     let out = hands.page.press_at("zen:full-screen").expect("the way out");
     hands.tap((f32::midpoint(out[0], out[2]), f32::midpoint(out[1], out[3])));
     assert!(!hands.app.immersive() && !hands.app.zen.deep());
@@ -456,4 +460,79 @@ fn where_nothing_is_to_move_zen_is_there_at_once_and_holds_still() {
     ticks(&mut hands, 1_000);
     assert_eq!(ticks(&mut hands, 1_000), 0);
     neue_pages::motion::stand_still(false);
+}
+
+#[test]
+fn every_zen_begins_with_the_cards_in_their_slots_and_none_picked_out() {
+    let mut hands = deep();
+    let (two, one) = (card(&hands, 12), card(&hands, 0));
+    drag(&mut hands, one, (150.0, 950.0));
+    click(&mut hands, two, true);
+    assert!(hands.app.zen.layer.is_moved(0) && hands.app.zen.layer.is_selected(12));
+    key(&mut hands, "escape");
+    assert!(hands.app.zen.layer.selection().is_empty(), "nothing is picked out of a deck that is being built");
+    assert!(hands.app.zen.layer.is_moved(0), "it goes back with the deck, not at once");
+    hands.wait(3_000);
+    key(&mut hands, "z");
+    hands.wait(100);
+    assert!(!hands.app.zen.layer.is_moved(0) && hands.app.zen.layer.put(0) == (0.0, 0.0));
+    // A pointer that stood on a card as it came is on none of the page's any more.
+    let mut hands = full_screen();
+    let at = card(&hands, 3);
+    mouse(&mut hands, at);
+    assert!(hands.app.builder.hovered.is_some());
+    key(&mut hands, "z");
+    hands.wait(100);
+    assert!(hands.app.builder.hovered.is_none());
+}
+
+#[test]
+fn the_groups_that_were_open_stay_open_and_the_wheel_opens_shut_ones_by_a_turn_up_alone() {
+    let mut hands = full_screen();
+    hands.app.builder.groups_on = true;
+    hands.lay_out();
+    painted(&mut hands);
+    key(&mut hands, "z");
+    hands.wait(3_000);
+    // In hundredths: how far the groups are open, and their names seen.
+    let glow = |hands: &Hands| {
+        let (groups, names) = hands.app.zen.layer.glow();
+        ((groups * 100.0).round() as i32, (names * 100.0).round() as i32)
+    };
+    assert_eq!(glow(&hands).0, 100);
+    let names = if hands.app.settings().zen_labels { 100 } else { 0 };
+    assert_eq!(glow(&hands).1, names);
+    corner(&mut hands, "zen:labels");
+    hands.wait(1_000);
+    assert_eq!(glow(&hands).1, 100 - names, "they come, or go, where the switch says");
+    corner(&mut hands, "zen:groups");
+    hands.wait(1_500);
+    assert_eq!(glow(&hands).0, 0);
+    let turn = |hands: &mut Hands, notches: f32| {
+        hands.dispatch(Input::Wheel(Wheel { notches, shift: false, system: WheelSystem::Linux, lines: 1.0 }));
+        hands.wait(1_500);
+        glow(hands).0
+    };
+    assert_eq!((turn(&mut hands, 1.0), turn(&mut hands, -1.0)), (0, 100));
+}
+
+#[test]
+fn the_deck_floats_by_the_clock_and_a_carried_card_is_over_every_other() {
+    let mut hands = deep();
+    let from = hands.app.zen.layer.time();
+    hands.wait(2_000);
+    let floated = hands.app.zen.layer.time() - from;
+    assert!((1.9..2.1).contains(&floated), "{floated}");
+    let (put, held) = (card(&hands, 11), card(&hands, 0));
+    let there = (200.0, 900.0);
+    drag(&mut hands, put, there);
+    assert!(hands.app.zen.layer.is_moved(11));
+    press(&mut hands, held, false);
+    for part in [0.2, 0.5, 1.0] {
+        mouse(&mut hands, (held.0 + (there.0 - held.0) * part, held.1 + (there.1 - held.1) * part));
+    }
+    hands.lay_out();
+    painted(&mut hands);
+    assert_eq!(hands.app.zen.layer.carrying(), [0]);
+    assert_eq!(hands.page.hit("card:main:", there.0, there.1).as_deref(), Some("card:main:0"));
 }

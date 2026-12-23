@@ -184,3 +184,29 @@ fn a_card_carried_to_the_deck_s_edge_scrolls_it_and_stops_when_it_is_let_go() {
     assert!((hands.app.builder.deck_scroll - at).abs() < f32::EPSILON);
     assert_eq!(hands.shell.wakes(&hands.app, hands.clock), None);
 }
+
+#[test]
+fn the_dock_glides_to_its_stop_and_a_throw_carries_it_further_than_a_push() {
+    let mut hands = upright();
+    let rest = top(&hands);
+    // The same short way down, thrown and pushed.
+    let go = |hands: &mut Hands, each: i64| {
+        let from = hands.middle("dock:HALF");
+        hands.finger(0, FingerPhase::Down, from);
+        for step in 1..=5 {
+            hands.clock += each;
+            hands.finger(0, FingerPhase::Moved, (from.0, from.1 + 64.0 * step as f32));
+        }
+        hands.finger(0, FingerPhase::Up, (from.0, from.1 + 320.0));
+        hands.app.builder.prefs.dock
+    };
+    assert_eq!(go(&mut hands, 400), PoolStop::Half, "pushed, it comes back");
+    let let_go = top(&hands);
+    assert!(let_go - rest > 150.0);
+    hands.wait(60);
+    let between = top(&hands);
+    assert!(rest < between && between < let_go, "on its way: {rest} {between} {let_go}");
+    hands.wait(1_000);
+    assert!((top(&hands) - rest).abs() < 1.0);
+    assert_eq!(go(&mut hands, 16), PoolStop::Peek, "thrown, it goes on");
+}

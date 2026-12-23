@@ -295,12 +295,13 @@ impl ZenLayer {
         self.deep.get()
     }
 
-    pub(crate) fn time(&self) -> f32 {
+    /// How long the cards have floated, in seconds.
+    pub fn time(&self) -> f32 {
         self.time.get()
     }
 
     /// How much of the pieces' glow is seen, and how much of their names.
-    pub(crate) fn glow(&self) -> (f32, f32) {
+    pub fn glow(&self) -> (f32, f32) {
         let glow = self.groups_amount.get() * self.deep.get();
         (glow, glow * self.labels_amount.get())
     }

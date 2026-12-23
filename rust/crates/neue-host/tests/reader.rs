@@ -82,6 +82,10 @@ fn a_card_a_switch_a_field_and_a_list_are_said_and_answer() {
     assert!(first.supports_action(Action::CustomAction) && !first.custom_actions()[0].description.is_empty());
     let cards = |host: &Host| host.app.builder.deck.main.len() + host.app.builder.deck.extra.len();
     let had = cards(&host);
+    // Looked at, a card is not picked out: only a press does that.
+    assert!(!first.supports_action(Action::ScrollIntoView));
+    ask(&mut host, node.children()[0], Action::Focus, None);
+    assert!(host.app.builder.selection.is_none() && host.app.builder.inspected().is_none());
     ask(&mut host, node.children()[0], Action::CustomAction, Some(ActionData::CustomAction(9)));
     assert_eq!(cards(&host), had, "no such action");
     ask(&mut host, node.children()[0], Action::CustomAction, Some(ActionData::CustomAction(1)));
@@ -95,7 +99,8 @@ fn a_card_a_switch_a_field_and_a_list_are_said_and_answer() {
     let node = host.tell().nodes.into_iter().find(|(id, _)| *id == list).expect("the list").1;
     assert_eq!(node.scroll_y(), Some(0.0));
 
-    let (field, _) = found(&moved, Role::TextInput, "Search");
+    let (field, node) = found(&moved, Role::TextInput, "Search");
+    assert!(node.supports_action(Action::SetValue));
     ask(&mut host, field, Action::SetValue, Some(ActionData::Value("zzzz".into())));
     assert_eq!(host.app.builder.query, "zzzz");
     let page = host.tell();
@@ -112,7 +117,8 @@ fn a_menu_stands_alone_and_what_is_off_is_not_done() {
     let mut host = scene();
     host.listens(true);
     let (export, node) = found(&host.telling().expect("the page"), Role::Button, "Export");
-    assert!(node.has_popup().is_some());
+    assert!(node.has_popup().is_some() && !node.is_disabled());
+    assert!(node.supports_action(Action::ScrollIntoView) && !node.supports_action(Action::SetValue));
     ask(&mut host, export, Action::Click, None);
     let page = host.tell();
     let menu = page.nodes.iter().find(|(_, node)| node.role() == Role::Menu).expect("a menu");
@@ -123,7 +129,8 @@ fn a_menu_stands_alone_and_what_is_off_is_not_done() {
     host.dispatch(Input::Key("escape", false, false, false));
     host.lay_out();
     let page = host.tell();
-    let (id, off) = page.nodes.iter().find(|(_, node)| node.is_disabled()).expect("something that is off").clone();
+    let (id, off) = found(&page, Role::Button, "Redo");
+    assert!(off.is_disabled(), "nothing was undone yet");
     assert!(!off.supports_action(Action::Click), "{:?}", off.label());
     let was = host.app.builder.deck.clone();
     ask(&mut host, id, Action::Click, None);

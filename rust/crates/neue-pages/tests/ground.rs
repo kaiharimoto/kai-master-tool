@@ -189,8 +189,14 @@ fn on_a_thread_it_takes_the_same_steps_a_moment_later() {
     assert!(here.drawn() == there.drawn(), "the same picture");
     // Something opened over it while a step is away is in the picture once it is back.
     there.ground.tick(wall + STEP + 1, true);
-    there.ground.tick(wall + STEP + 2, false);
-    assert!(there.ground.due(wall + STEP + 2, false).is_some(), "it waits for what is away");
+    let at = wall + STEP + 2;
+    let begun = std::time::Instant::now();
+    while !there.ground.tick(at, false) {
+        assert!(there.ground.due(at, false).is_some(), "it waits for what is away");
+        assert!(begun.elapsed().as_secs() < 20, "the step never came");
+        std::thread::yield_now();
+    }
+    assert_eq!(there.ground.due(at, false), None, "and for nothing after it");
 }
 
 #[test]
@@ -201,4 +207,25 @@ fn a_ground_a_dialog_recedes_runs_at_two_fifths_of_its_speed() {
     assert_eq!(tile.rate().to_bits(), 1.0_f64.to_bits());
     tile.set_recede(true);
     assert_eq!(tile.rate().to_bits(), 0.4_f64.to_bits());
+}
+
+#[test]
+fn it_recedes_under_a_dialog_and_comes_back_after_it() {
+    use neue_kit::grounds::Ground;
+    use neue_kit::layout::Modifier;
+    let mut window = Window::new();
+    window.runs(5, 4);
+    let sum = |pixels: &[u8]| pixels.iter().map(|p| u64::from(*p)).sum::<u64>();
+    let before = window.drawn();
+    // A veil of no colour of its own: what differs is the ground.
+    let veil = Modifier::Ground(Ground::Veil(skia_safe::Color::from_argb(0, 0, 0, 0)));
+    let page = Node::space().outside(vec![Modifier::FillMaxSize, veil]);
+    let bare = std::mem::replace(&mut window.page, measure(&page, Constraints::fixed(SIZE.0, SIZE.1)));
+    let under = window.drawn();
+    assert!(sum(&under) < sum(&before), "darker, and its layers fainter");
+    window.page = bare;
+    let after = window.drawn();
+    let apart = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    // All but the few dots that keep the size they had last, which is what a step does with a dot at the bound of two.
+    assert!(apart * 50 < before.len(), "the same moment as it was: {apart} of {}", before.len());
 }

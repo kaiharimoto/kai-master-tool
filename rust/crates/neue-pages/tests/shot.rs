@@ -384,3 +384,29 @@ fn a_picture_is_taken_without_the_sets_when_they_do_not_come_and_they_are_asked_
     assert_eq!(pictures(&mut app), 1);
     assert!(begun.elapsed() < Duration::from_secs(3), "{:?}", begun.elapsed());
 }
+
+#[test]
+fn groups_apart_are_apart_in_the_picture_and_both_shapes_are_some_three_thousand_pixels_wide() {
+    let mut app = app();
+    app.builder.groups_on = true;
+    let laid = |app: &mut App, how: Arrangement| {
+        app.builder.prefs.arrangement = how;
+        cards(&shot::plan(&model(app, Style::Picture)))
+    };
+    let (fitted, apart) = (laid(&mut app, Arrangement::Fitted), laid(&mut app, Arrangement::Separate));
+    assert_ne!(fitted, apart);
+    // Each group on rows of its own: no card stands beside one of another group.
+    let keying = app.builder.keying(DeckSection::Main);
+    let main = app.builder.deck.main.len();
+    let row = |at: &At| (at.1 * 10.0).round() as i32;
+    for (i, (a, _)) in apart[..main].iter().enumerate() {
+        for (j, (b, _)) in apart[..main].iter().enumerate() {
+            assert!(row(a) != row(b) || keying.of_cell[i] == keying.of_cell[j], "{i} beside {j}");
+        }
+    }
+    for (style, wide) in [(Style::Picture, 3_200), (Style::List, 3_240)] {
+        let fonts = Fonts::new().expect("the fonts");
+        let (png, _) = shot::draw(&fonts, &model(&app, style), &app.faces).expect("a picture");
+        assert_eq!(Image::from_encoded(Data::new_copy(&png)).expect("a PNG").width(), wide);
+    }
+}
