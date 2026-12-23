@@ -40,6 +40,37 @@ fn a_click_reads_a_card_and_a_verb_over_another_presses_only_itself() {
 }
 
 #[test]
+fn a_hand_cards_verbs_stay_where_they_are_as_the_pointer_goes_to_them() {
+    let mut t = Table::desk();
+    for uid in t.hand(0) {
+        t.click_at(t.card(uid), Button::Primary);
+        let set = t.verb("Point at it");
+        let stood = t.window.at(&set);
+        // The pointer leaves the card for the menu.
+        t.window.hands.dispatch(Input::Moved(stood.0, stood.1));
+        t.still();
+        assert_eq!(t.window.at(&t.verb("Point at it")), stood, "the menu does not slide from under the pointer");
+        t.key("escape");
+    }
+}
+
+#[test]
+fn a_hand_card_still_rises_under_the_pointer_while_a_field_card_s_verbs_are_open() {
+    let (mut t, mine, _) = fought(Table::desk());
+    let uid = t.hand(0)[0];
+    let lying = t.card(uid);
+    t.window.hands.dispatch(Input::Moved(lying.0, lying.1));
+    t.still();
+    let risen = t.card(uid);
+    assert_ne!(risen, lying, "it rises to be read");
+    t.click_at(t.card(mine), Button::Primary);
+    assert!(t.duel().verbs_shown());
+    t.window.hands.dispatch(Input::Moved(lying.0, lying.1));
+    t.still();
+    assert_eq!(t.card(uid), risen);
+}
+
+#[test]
 fn a_phase_a_name_and_a_score_are_pressed_without_the_felt_hearing() {
     let mut t = Table::desk();
     let uid = t.held(0, true, 0);

@@ -288,6 +288,14 @@ class AiToolsTest {
         assertTrue(Providers.plainHttpAllowed("https://api.example.com/v1"))
         assertFalse(Providers.plainHttpAllowed("http://api.example.com/v1"))
         assertFalse(Providers.plainHttpAllowed("http://8.8.8.8/v1"))
+        assertTrue(Providers.plainHttpAllowed("http://[::1]:8080/v1"))
+        // The host is the one a client connects to, however the address is written.
+        listOf(
+            "http://localhost@example.com/v1", "http://localhost:1@example.com/v1", "http://example.com?.local", "http://example.com#.lan", "http://example.com\\.local/v1",
+            "http://10.1.1.1.example.com/v1", "http://10.0.0.1.5.example/v1", "http://010.0.0.1/v1", "http://10.0.0.256/v1", "http://[10.0.0.1]/v1", "http://example.com%2f.local/v1",
+        ).forEach { assertFalse(Providers.plainHttpAllowed(it), it) }
+        assertTrue(Providers.isThisDevice("http://127.0.0.1:11434/v1") && Providers.isThisDevice("http://[::1]/v1"))
+        listOf("http://127.example.com/v1", "http://localhost@example.com/v1").forEach { assertFalse(Providers.isThisDevice(it), it) }
         assertTrue(Providers.keyProblem(Providers.anthropic, "sk-proj-abc")!!.contains("sk-ant-"))
         assertNull(Providers.keyProblem(Providers.anthropic, "sk-ant-abc"))
     }

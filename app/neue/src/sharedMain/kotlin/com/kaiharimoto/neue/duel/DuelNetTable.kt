@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.duel.net.PairCode
 import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.neue.duel.Duels.NetRole
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -100,17 +101,37 @@ internal class DuelNet(private val d: Duels) : TableNet {
     private fun guestArrived(socket: java.net.Socket) {
         if (link != null) { runCatching { socket.close() }; return }
         linkFrom = socket.inetAddress?.hostAddress.orEmpty()
+        greeted = false
         val l = DuelLink(socket, ::hostHears) { _ ->
             link = null
-            netStatus = "${peer ?: "The other player"} left. They can join again with the same code."
+            if (greeted) netStatus = "${peer ?: "The other player"} left. They can join again with the same code."
+            greeted = false
         }
         link = l
         l.start()
+        // The one seat is not held by a device that never says who it is.
+        d.scope.launch {
+            delay(HELLO_MS)
+            if (link === l && !greeted) turnAway("The table heard nothing. Join again with its code.")
+        }
     }
+
+    /** Whoever is on [link] gave the table's code: until then nothing is sent there, and nothing it asks is done. */
+    private var greeted = false
+
+    private fun turnAway(why: String) {
+        link?.run { send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected(why)); close() }
+        link = null
+        greeted = false
+    }
+
+    /** Whether the duel on the table is the one the guest sits in: no other of the host's is the guest's to see or to move in. */
+    private fun guests(g: DuelGame): Boolean = greeted && g.header.id == guestDuel
 
     private fun hostHears(w: com.kaiharimoto.mastertool.core.duel.net.Wire) {
         val l = link ?: return
         val h = hosting ?: return
+        if (!greeted && w !is com.kaiharimoto.mastertool.core.duel.net.Wire.Hello) { turnAway("The code is not this table's."); return }
         when (w) {
             is com.kaiharimoto.mastertool.core.duel.net.Wire.Hello -> {
                 helloGate.judge(w, h.secret, linkFrom, Duels.now())?.let { why ->
@@ -123,6 +144,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 if (seated && !back) {
                     l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected("A duel is in play at this table.")); l.close(); link = null; return
                 }
+                greeted = true
                 guestWindows = w.windows
                 if (!back) {
                     val mine = hostSeat ?: return
@@ -149,6 +171,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
             }
             is com.kaiharimoto.mastertool.core.duel.net.Wire.Intent -> {
                 val g = d.game ?: return
+                if (!guests(g)) { l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(w.seq, "The host has put another duel on the table")); return }
                 val (resolved, why) = DuelHost.resolve(g.state, 1, g.header.seed, w.actions)
                 if (resolved == null) { l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(w.seq, why ?: "No")); return }
                 // The guest's own move, written as the guest's (Phase C): the host's log keeps whose seat was whose.
@@ -190,7 +213,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
     }
 
     private fun sendUpdate(takeBackFrom: Int? = null) {
-        val g = d.game ?: return
+        val g = d.game?.takeIf(::guests) ?: return
         val l = link ?: return
         sentTo = minOf(sentTo, g.cursor)
         l.send(DuelHost.update(g, 1, sentTo, g.header.seed, d.catalog, takeBackFrom, folds = d.folds(g)))
@@ -307,5 +330,10 @@ internal class DuelNet(private val d: Duels) : TableNet {
         d.attacking = null
         hostAskedTakeBack = false
         d.aiWatch.forgetTriggers(clearWatches = false)
+    }
+
+    companion object {
+        /** How long a device that found the table has to give its code. */
+        const val HELLO_MS = 10_000L
     }
 }

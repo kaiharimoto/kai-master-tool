@@ -94,7 +94,7 @@ struct Input {
 }
 
 /// `searchPrior(read)`: what a seat's unseen cards are guessed from: the field's hand traps as last read; none before.
-fn field_of(app: &App) -> Option<(Vec<(i32, f64)>, String)> {
+pub(super) fn field_of(app: &App) -> Option<(Vec<(i32, f64)>, String)> {
     let read = app.held::<Field>()?.read()?;
     let cards = read.profile.interaction();
     let chances = cards.iter().map(|c| (c.card.0, (c.share * c.mean / DECK).clamp(0.0, 1.0)));

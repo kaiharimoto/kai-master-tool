@@ -62,6 +62,7 @@ import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.platform.MAX_PICTURE_SIDE
 import com.kaiharimoto.neue.platform.PickedFile
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.sharedFile
 import com.kaiharimoto.neue.platform.QrScan
 import com.kaiharimoto.neue.makeHolders
 import com.kaiharimoto.neue.update.NeueUpdates
@@ -565,8 +566,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     override suspend fun shareDeck(suggestedName: String, content: String) {
         val uri = withContext(Dispatchers.IO) {
-            val shareDir = File(cacheDir, "shared").apply { mkdirs() }
-            val file = File(shareDir, suggestedName).apply { writeText(content) }
+            val file = sharedFile(File(cacheDir, "shared"), suggestedName).apply { writeText(content) }
             FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
         }
 
