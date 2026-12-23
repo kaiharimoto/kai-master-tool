@@ -30,6 +30,12 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 - **Read whole:** `sync`, `remote` and `neue-net`'s one way out: B420 and B421 came of it.
 - **R6.7b, read and run against made-up servers and programs**: `rust-work/r64b-studying` at `272cc9aa` and
   `rust-work/r67b-apps` at `0805c115`. B422 to B425 are Kotlin's too; what is Rust's alone went to the two builders.
-  Not there yet when read: Anthropic's wire, the conversation, the app's own MCP server.
-- **Next:** those three as they are pushed.
+  Since read, and nothing serious found: Anthropic's wire, the conversation, the app's own MCP server.
+- **Mended since, for the patch after 1.3.3**, oldest first: `c3984401`, `8743abd9` (B422), `bce1470d` (B423, B424) with
+  `881d5130`, `bc23615b` (B632), `116cec60` (B631), and the one that names calls (B425). B424 and
+  `c3984401` are in Rust too; the rest of Rust's is with the builders of R6.7b, who follow
+  `core/ai/wire/FallbackBlocks.kt`.
+- **Checks of these.** `:core:jvmTest` whole, before B425 alone; `WireTest` after it. 75 of 75 wrong ports of `ai-wire` and
+  `html-text`. The takeover and the overload against a server of the test's own, on both of Anthropic's wires.
+- **Next:** R6.7b as it grows.
 - **Decided:** Kotlin's own faults are listed and copied, not mended, but for those the lead asked for.

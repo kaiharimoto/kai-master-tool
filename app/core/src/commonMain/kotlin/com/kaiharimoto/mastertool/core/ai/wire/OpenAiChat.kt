@@ -38,6 +38,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kotlin.random.Random
 
 /**
  * Where an OpenAI-compatible Chat Completions endpoint is: OpenAI itself, Google's
@@ -222,7 +223,7 @@ object OpenAiWire {
  * the tool calls — which arrive in pieces, keyed by index — back together.
  */
 class OpenAiStream(
-    private val newId: () -> String = { "call_" + (idCounter++).toString(36) },
+    private val newId: () -> String = { callId(LAUNCH, idCounter++) },
     /** Which provider is answering ([WireDialect]): what of its own fields the answer keeps to send back. */
     private val dialect: String = "",
 ) {
@@ -383,6 +384,12 @@ class OpenAiStream(
         /** The key a tool's input carries when its arguments did not arrive as JSON. */
         const val BROKEN_ARGS = "__unreadable_arguments"
         private var idCounter = 1L
+
+        /** This launch's own mark: a conversation carried on after a restart never holds one name twice. */
+        private val LAUNCH = Random.nextLong().toULong().toString(36)
+
+        /** The name of a call that came without one. */
+        internal fun callId(launch: String, n: Long): String = "call_${launch}_${n.toString(36)}"
     }
 }
 
