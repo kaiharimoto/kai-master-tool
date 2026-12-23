@@ -634,7 +634,9 @@ fn the_end_of_a_range_beside_the_one_typed_is_kept_as_it_reads() {
     assert_eq!((reads(&mut w, "high"), reads(&mut w, "low")), ("2000".into(), "1500".into()));
     w.typed("0");
     // The far end was never typed, only read off the filter; it stays.
-    assert_eq!(w.hands.app.builder.filter.atk_range, Some(15_000..=2_000));
+    // The near end stands past the far one while it is typed.
+    let range = w.hands.app.builder.filter.atk_range.clone().expect("a range");
+    assert_eq!((*range.start(), *range.end()), (15_000, 2_000));
     for _ in 0..5 {
         w.key("backspace");
     }
