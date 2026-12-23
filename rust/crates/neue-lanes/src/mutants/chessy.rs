@@ -12,6 +12,7 @@ const CHESSY_MOOD_BLEND: &str = "crates/neue-core/src/ai/chessy/chessy_mood_blen
 const CHESSY_TYPE: &str = "crates/neue-core/src/ai/chessy/chessy_type.rs";
 const CHESSY_VOICE: &str = "crates/neue-core/src/ai/chessy/chessy_voice.rs";
 const CHESSY_CREW: &str = "crates/neue-core/src/ai/chessy/chessy_crew.rs";
+const CHESSY_WARP: &str = "crates/neue-core/src/ai/chessy/chessy_warp.rs";
 
 /// The wrong ports.
 pub const MUTANTS: &[Mutant] = &[
@@ -329,5 +330,54 @@ pub const MUTANTS: &[Mutant] = &[
         from: "self.l < o.r && o.l < self.r",
         to: "self.l <= o.r && o.l <= self.r",
         what: "copies that only touch kept apart",
+    },
+    Mutant {
+        lane: "chessy-warp",
+        file: CHESSY_WARP,
+        from: "(px, py) = turned((px, py), (p.rcx, p.rcy), p.rot);",
+        to: "(px, py) = turned((px, py), (p.ax, p.ay), p.rot);",
+        what: "the bell swung about its anchor",
+    },
+    Mutant {
+        lane: "chessy-warp",
+        file: CHESSY_WARP,
+        from: "px += p.swing_x * w * w;",
+        to: "px += p.swing_x * w;",
+        what: "hair stiff to its roots",
+    },
+    Mutant {
+        lane: "chessy-warp",
+        file: CHESSY_WARP,
+        from: "if p.rigid { disp(p.ax, p.ay, p.off, f, s) } else { disp(px, py, p.off, f, s) }",
+        to: "disp(px, py, p.off, f, s)",
+        what: "a rigid piece bent with the head",
+    },
+    Mutant {
+        lane: "chessy-warp",
+        file: CHESSY_WARP,
+        from: "z *= 1.0 + off * t;",
+        to: "z *= 1.0 + off;",
+        what: "the crown moved as far as the face",
+    },
+    Mutant {
+        lane: "chessy-warp",
+        file: CHESSY_WARP,
+        from: "q = turned(q, neck, f.roll);",
+        to: "q = turned(q, (s.cx, s.cy), f.roll);",
+        what: "her tilt about her head's middle",
+    },
+    Mutant {
+        lane: "chessy-warp",
+        file: CHESSY_WARP,
+        from: "out.rot = -f.ear_l;",
+        to: "out.rot = f.ear_l;",
+        what: "both ears turned one way",
+    },
+    Mutant {
+        lane: "chessy-warp",
+        file: CHESSY_WARP,
+        from: "if x1 >= 0.0 { 1.0 } else { 0.0 }",
+        to: "1.0",
+        what: "a rim of shade on both sides",
     },
 ];
