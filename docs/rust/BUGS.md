@@ -40,6 +40,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| B105 | On a phone lying down, Shootout against an opponent shows neither hand: the words above and the answers below take the whole height, and the question is asked of cards nobody can see. Seen in a picture the studio drew, `fixtures/ui/shootout/trial-lying.png`. | `neue/shootout/ShootoutPage.kt` (`TrialView`, `RateHands`) | Open in both |
 | B12 | One wrong colour, group or fill in Ai's edit of a presentation throws the whole batch away without telling Ai why. | `present/ai/PresentWriter.kt:68`, `:96`, `:273`, `:291` (entry 99) | Open in both |
 | B13 | The search's players forget that a hidden card was Set this turn, so they may plan for it to be used at once. | `duel/search/Seen.kt:95-103` (entry 95) | Open in both |
 | B14 | Some damaged duel moves crash instead of being refused: a token sent to a seat that is not there, a card that is its own material, a card with no owner. A token numbered at the largest whole number blocks the next one. | `duel/DuelRules.kt:157`, `:357`; `duel/DuelView.kt:89-91` (entry 94) | Open in both |
