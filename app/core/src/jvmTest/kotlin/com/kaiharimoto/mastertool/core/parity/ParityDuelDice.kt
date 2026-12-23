@@ -265,6 +265,8 @@ internal object ParityDuelDice {
         DiceRuns.clear()
         val before = DiceRuns.simulated
         val first = asked.map { DiceRuns.of(throws[it]) to DiceRuns.simulated - before }
+        // Nothing clears [TossRuns], and it keeps what the case before this one asked: six throws nothing asks for push that out.
+        repeat(6) { i -> TossRuns.of(DiceSim.Shape.DIE, Toss.die(V3(10.0, 6.0), square, V3(i - 4.0, -30.0), 0.0)) }
         val second = asked.map { TossRuns.of(DiceSim.Shape.entries[it % 2], tosses[it]) }
         return ParityCase(
             name,
