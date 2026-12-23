@@ -173,6 +173,11 @@ impl Scene {
         }
     }
 
+    /// The zone at a point.
+    pub fn zone_at(&self, x: f32, y: f32) -> Option<Zone> {
+        if let Some(DuelSpot::Zone(z)) = self.layout.spot_at(x, y) { Some(z) } else { None }
+    }
+
     /// A Deck is three places: its upper third the top, the middle shuffled in, the lower third the bottom.
     fn pile_spot(&self, seat: i32, kind: PileKind, y: f32) -> DropSpot {
         let slot = self.layout.pile(seat, kind).filter(|_| kind == PileKind::Deck);

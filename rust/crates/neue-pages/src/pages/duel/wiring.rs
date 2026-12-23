@@ -15,7 +15,7 @@ use neue_core::layout::duel_focus::{Dir, FocusSlot};
 use super::chrome::{VerbMenu, verb_menu};
 use super::duels::{Aim, Duels};
 use super::hands::attack_of;
-use super::picks::{link_items, run_link_item, selection_verbs};
+use super::picks::{open_items, run_link_item, selection_verbs};
 use super::scene::plays_both;
 use crate::shell::App;
 
@@ -41,8 +41,10 @@ fn zone_of(action: DeskAction) -> Option<(ZoneKind, i32)> {
 
 /// The verb a key is.
 fn verb_of(action: DeskAction) -> Option<DuelVerb> {
-    if action == DeskAction::DuelDefault {
-        return Some(DuelVerb::Default);
+    match action {
+        DeskAction::DuelDefault => return Some(DuelVerb::Default),
+        DeskAction::DuelShortcut => return Some(DuelVerb::Shortcut),
+        _ => {}
     }
     letters::keys().into_iter().find(|(_, key)| *key == action).map(|(verb, _)| verb)
 }
@@ -58,9 +60,18 @@ pub(super) enum Asked {
     Chat,
 }
 
-/// Whether an action is one of the duel's own.
+/// Whether an action is one of the duel's own, or of the Shortcut window's over it.
 pub(super) fn answers(action: DeskAction) -> bool {
-    desk_shortcuts::ALL.iter().any(|row| row.action == action && row.scope == DeskScope::Duel)
+    window_key(action) || in_scope(action, DeskScope::Duel)
+}
+
+fn in_scope(action: DeskAction, scope: DeskScope) -> bool {
+    desk_shortcuts::ALL.iter().any(|row| row.action == action && row.scope == scope)
+}
+
+/// `DuelShortcuts.ACTIONS`: one of the Shortcut window's own keys. Its Undo is the table's, which takes a choice back.
+fn window_key(action: DeskAction) -> bool {
+    action != DeskAction::Undo && in_scope(action, DeskScope::ShortcutWindow)
 }
 
 /// `runDuel`: one of the duel's keys, on the table.
@@ -69,6 +80,25 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
         return Asked::Setup;
     }
     let Some(s) = duels.state().cloned() else { return Asked::Nothing };
+    // The Shortcut window has its own keys while it asks.
+    if window_key(action) {
+        duels.choice_key(app, action);
+        return Asked::Nothing;
+    }
+    // Shift Q's strip: Enter resolves by hand, U by Shortcut, and any other key puts it away and does what it does.
+    if duels.choice.resolve_strip {
+        match action {
+            DeskAction::DuelFocusAct | DeskAction::DuelResolveAll => {
+                duels.resolve_by_hand(app);
+                return Asked::Nothing;
+            }
+            DeskAction::DuelShortcut => {
+                duels.resolve_by_shortcut(app, true);
+                return Asked::Nothing;
+            }
+            _ => duels.choice.resolve_strip = false,
+        }
+    }
     if duels.ordering.is_some() && ordering(app, duels, action) {
         return Asked::Nothing;
     }
@@ -136,7 +166,6 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
         DeskAction::DuelStow => {
             duels.stow_chance(app, duels.bottom, None);
         }
-        DeskAction::DuelShortcut => duels.later = Some(super::SHORTCUTS),
         DeskAction::DuelSolve => duels.later = Some(super::SOLVING),
         DeskAction::DuelVoice => duels.later = Some(super::SPEAKING),
         _ => {}
@@ -166,11 +195,19 @@ fn verb_key(app: &App, duels: &mut Duels, verb: DuelVerb) {
 }
 
 /// `dismissDuel`: one layer put away, from the top. Whether there was one.
-pub(super) fn dismiss(duels: &mut Duels) -> bool {
+pub(super) fn dismiss(app: &App, duels: &mut Duels) -> bool {
     let d = duels;
     // The Spotlight stands over everything on the table.
     if d.spot.open.is_some() {
         d.close_spotlight();
+        return true;
+    }
+    // The Shortcut window: its field, then an open pile, then one choice back, then the whole use let go.
+    if d.choosing().is_some() {
+        d.choice_back(app);
+        return true;
+    }
+    if std::mem::take(&mut d.choice.resolve_strip) {
         return true;
     }
     if d.lp_pad.take().is_some()
@@ -204,6 +241,8 @@ pub(super) fn dismiss(duels: &mut Duels) -> bool {
 /// Whether Esc or Back would put anything of the table away.
 pub(super) fn dismisses(d: &Duels) -> bool {
     d.spot.open.is_some()
+        || d.choosing().is_some()
+        || d.choice.resolve_strip
         || d.lp_pad.is_some()
         || d.ordering.is_some()
         || d.chain_menu.is_some()
@@ -229,9 +268,8 @@ fn focus(app: &mut App, d: &mut Duels, action: DeskAction) -> Option<Asked> {
     let up = action == DeskAction::DuelFocusUp;
     let down = action == DeskAction::DuelFocusDown;
     let across = matches!(action, DeskAction::DuelFocusLeft | DeskAction::DuelFocusRight);
-    let s = d.state()?.clone();
     if up || down {
-        let items = d.chain_menu.map(|i| link_items(&s, i, d.chain_menu_by_hold)).unwrap_or_default();
+        let items = open_items(d).map(|(_, items)| items).unwrap_or_default();
         if !items.is_empty() {
             d.chain_cursor = moved(d.chain_cursor, up, items.len());
             return Some(Asked::Nothing);
@@ -288,8 +326,8 @@ pub(super) fn spot_of(d: &Duels, slot: FocusSlot, uid: i32) -> DropSpot {
 #[allow(clippy::too_many_lines)] // Kotlin's one `when`, in its order.
 fn enter(app: &mut App, d: &mut Duels) -> Asked {
     let Some(s) = d.state().cloned() else { return Asked::Nothing };
-    if let Some(i) = d.chain_menu {
-        match link_items(&s, i, d.chain_menu_by_hold).get(d.chain_cursor) {
+    if let Some((i, items)) = open_items(d) {
+        match items.get(d.chain_cursor) {
             Some(item) => run_link_item(app, d, i, *item),
             None => d.chain_menu = None,
         }
@@ -437,7 +475,7 @@ fn place_by_key(app: &mut App, d: &mut Duels, uid: i32, kind: ZoneKind, index: i
         return;
     }
     let pool = d.pool(app);
-    let wants = verbs::zone_kind(&s, seat, uid, verbs::default_verb(&s, seat, uid, &pool), &pool);
+    let wants = verbs::zone_kind(&s, seat, uid, d.default_verb(app, uid, seat), &pool);
     let spell = kind == ZoneKind::Monster && wants == Some(ZoneKind::Spell);
     let zone = Some(Zone { seat, kind: if spell { ZoneKind::Spell } else { kind }, index });
     d.verb(app, uid, DuelVerb::Default, Aim { zone, ..Aim::default() });

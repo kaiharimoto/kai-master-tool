@@ -7,7 +7,7 @@ use neue_core::duel::action::{self, DuelAction, Place};
 use neue_core::duel::drop::{self, DeckPart, DropSpot, Held, Intent};
 use neue_core::duel::state::PileKind;
 use neue_core::duel::text::spotlight::Mode;
-use neue_core::duel::verbs::{self, DuelVerb};
+use neue_core::duel::verbs::DuelVerb;
 use neue_core::input::{desk_mouse, desk_touch};
 use neue_core::layout::duel_frames::{self, CardFrame, StripGrid};
 use neue_core::layout::slot::Slot;
@@ -84,6 +84,10 @@ enum Stage {
     Stowing {
         seat: i32,
         coin: bool,
+    },
+    /// The Shortcut window asks: the table answers it where it was pressed, and does nothing else.
+    Choosing {
+        secondary: bool,
     },
     /// The gesture has done what it does; what is left of it means nothing.
     Spent,
@@ -244,7 +248,9 @@ impl Hands {
             }
         }
         let mut stage = Stage::Waiting;
-        if secondary {
+        if duels.choosing().is_some() {
+            stage = Stage::Choosing { secondary };
+        } else if secondary {
             right_click(app, duels, scene, &hit, x);
             stage = Stage::Spent;
         } else {
@@ -438,6 +444,7 @@ impl Hands {
             Stage::Stowing { seat, coin } => {
                 duels.stow_chance(app, seat, Some(coin));
             }
+            Stage::Choosing { secondary } => answers(app, duels, scene, &down, secondary),
             Stage::Card | Stage::Spent => {}
         }
         true
@@ -549,6 +556,25 @@ fn look_at_pile(app: &App, duels: &mut Duels, seat: i32, kind: PileKind) {
     duels.do_one(app, DuelAction::Ping(seen));
 }
 
+/// `shortcutPress`: a press on the table while the Shortcut window asks: a card it lights is picked or let go, a zone takes the
+/// card being placed, a pile holding some opens as a row; the right button reads the card.
+fn answers(app: &App, duels: &mut Duels, scene: &Scene, down: &Down, secondary: bool) {
+    match &down.hit {
+        Hit::Card(f) if secondary => duels.inspected = Some(f.uid),
+        Hit::Card(f) => duels.choose_card(f.uid),
+        Hit::Pile(seat, kind) => {
+            if !duels.choose_pile(*seat, *kind) {
+                duels.inspected = None;
+            }
+        }
+        _ => {
+            if let Some(zone) = scene.zone_at(down.at.0, down.at.1) {
+                duels.choose_zone(app, zone);
+            }
+        }
+    }
+}
+
 /// The right button on something: what it does by itself, and first of all that a waiting attack is put away.
 fn right_click(app: &App, duels: &mut Duels, scene: &Scene, hit: &Hit, x: f32) {
     if duels.attacking.take().is_some() {
@@ -558,7 +584,7 @@ fn right_click(app: &App, duels: &mut Duels, scene: &Scene, hit: &Hit, x: f32) {
         Hit::Card(f) => {
             let seat = duels.seat_for(f.uid);
             if scene.plays(duels, f.uid, f.in_strip) {
-                let verb = verbs::default_verb(&scene.state, seat, f.uid, &duels.pool(app));
+                let verb = duels.default_verb(app, f.uid, seat);
                 let zone = scene.zone_near(app, duels, f.uid, verb, x);
                 duels.verb(app, f.uid, DuelVerb::Default, Aim { zone, ..Aim::default() });
             } else {

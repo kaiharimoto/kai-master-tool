@@ -110,7 +110,7 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
     t.duels(|d, _| (d.chain_menu, d.link_target) = (None, None));
     // Undone, put back and asked about.
     for _ in 0..3 {
-        t.duels(|d, _| d.undo());
+        t.duels(|d, app| d.undo(app));
         silent(&t, theirs, "taken back");
     }
     t.duels(|d, _| d.redo());

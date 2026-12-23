@@ -56,5 +56,17 @@
   {"name": "chance-far", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=far"]},
   {"name": "chance-home", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=home"]},
   {"name": "chance-carried", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=carried"]},
-  {"name": "chance-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=landed", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+  {"name": "chance-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-chance=landed", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "shortcut-which", "args": ["--page=duel", "--duel=two", "--duel-shortcut=which"]},
+  {"name": "shortcut-pick", "args": ["--page=duel", "--duel=two", "--duel-shortcut=pick"]},
+  {"name": "shortcut-pick2", "args": ["--page=duel", "--duel=two", "--duel-shortcut=pick2"]},
+  {"name": "shortcut-place", "args": ["--page=duel", "--duel=two", "--duel-shortcut=place"]},
+  {"name": "shortcut-extra", "args": ["--page=duel", "--duel=two", "--duel-shortcut=extra"]},
+  {"name": "shortcut-target", "args": ["--page=duel", "--duel=two", "--duel-shortcut=target"]},
+  {"name": "shortcut-order", "args": ["--page=duel", "--duel=two", "--duel-shortcut=order"]},
+  {"name": "shortcut-declare", "args": ["--page=duel", "--duel=two", "--duel-shortcut=declare"]},
+  {"name": "shortcut-dark", "args": ["--page=duel", "--duel=two", "--duel-shortcut=pick2", "--theme=ink"]},
+  {"name": "shortcut-phone-pick2", "args": ["--page=duel", "--duel=two", "--duel-shortcut=pick2", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "shortcut-phone-place", "args": ["--page=duel", "--duel=two", "--duel-shortcut=place", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "shortcut-phone-target", "args": ["--page=duel", "--duel=two", "--duel-shortcut=target", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
 ]

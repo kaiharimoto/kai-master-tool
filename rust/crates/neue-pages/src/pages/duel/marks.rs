@@ -3,11 +3,13 @@
 
 use std::rc::Rc;
 
+use neue_core::board::board_card::CardPosition;
+use neue_core::duel::text::position_glyphs;
 use neue_core::layout::slot::Slot;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node, Painter, Rect};
 use skia_safe::textlayout::TextAlign;
-use skia_safe::{Canvas, ClipOp, Color, Paint, PaintStyle, PathBuilder, PathEffect};
+use skia_safe::{Canvas, ClipOp, Color, Paint, PaintCap, PaintStyle, PathBuilder, PathEffect};
 
 use crate::faces::skia_rect;
 
@@ -139,6 +141,88 @@ pub(super) fn spot_dim(kit: &Kit, lit: Vec<Slot>, dest: Vec<Slot>) -> Painter {
             canvas.draw_rect(grown(density, at, slot, 3.0), &line);
         }
     }))
+}
+
+/// How the edge of a zone that is closed to a question is broken.
+const DOTS: [f32; 2] = [2.0, 3.0];
+
+/// What a question of the Shortcut window lights on the table (`Lit`), in the table's dp.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Lit {
+    pub cards: Vec<Slot>,
+    pub piles: Vec<Slot>,
+    pub zones: Vec<Slot>,
+    /// Zones it cannot take.
+    pub closed: Vec<Slot>,
+    /// The card using the effect.
+    pub source: Option<Slot>,
+    /// The zone the keys stand on.
+    pub focused: Option<Slot>,
+    /// The cards picked, each with a line to it from the source.
+    pub aimed: Vec<Slot>,
+    /// The zones of the cards placed so far.
+    pub placed: Vec<Slot>,
+}
+
+impl Lit {
+    /// All that shows through the veil.
+    pub fn all(&self) -> Vec<Slot> {
+        self.cards.iter().chain(&self.zones).chain(&self.piles).chain(&self.source).copied().collect()
+    }
+}
+
+/// `shortcutMarks`: the table dimmed but for what a question lights: its cards each with the selected card's line, a pile
+/// holding some framed, a zone open to it on paper with a dashed edge (the keys' one solid), a closed one dotted; the card
+/// using the effect ringed, with a line to each target picked; and the zones of the cards placed so far dashed.
+pub(super) fn shortcut_marks(kit: &Kit, lit: Lit) -> Painter {
+    let (c, density) = (&kit.colors, kit.density);
+    let (ink, paper, quiet, veil) = (c.ink, c.paper, c.quiet, c.veil);
+    let holes = lit.all();
+    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+        veiled(canvas, (veil, density), at, &holes);
+        let ring = |slot: &Slot, by: f32, line: &Paint| {
+            canvas.draw_rect(grown(density, at, slot, by), line);
+        };
+        let line = stroke(ink, 2.0 * density);
+        lit.cards.iter().for_each(|slot| ring(slot, 5.0, &line));
+        lit.piles.iter().for_each(|slot| ring(slot, 3.0, &line));
+        let broken = dashed(line.clone(), DASHES, density);
+        let mut ground = Paint::default();
+        ground.set_anti_alias(true);
+        ground.set_color(paper);
+        for slot in &lit.zones {
+            ring(slot, 2.0, &ground);
+            ring(slot, 2.0, if lit.focused == Some(*slot) { &line } else { &broken });
+        }
+        let dots = dashed(stroke(quiet, density), DOTS, density);
+        lit.closed.iter().for_each(|slot| ring(slot, 0.0, &dots));
+        if let Some(source) = &lit.source {
+            ring(source, 6.0, &stroke(ink, density));
+            let mut shaft = line.clone();
+            shaft.set_stroke_cap(PaintCap::Square);
+            let centre = |s: &Slot| (at.x as f32 + s.center_x() * density, at.y as f32 + s.center_y() * density);
+            lit.aimed.iter().for_each(|to| {
+                canvas.draw_line(centre(source), centre(to), &shaft);
+            });
+        }
+        let thin = dashed(stroke(ink, 1.5 * density), DASHES, density);
+        lit.placed.iter().for_each(|slot| ring(slot, 1.0, &thin));
+    }))
+}
+
+/// `PositionGlyph`: a battle position as a line drawing, `size` dp, on the pixel grid.
+pub(super) fn position_glyph(kit: &Kit, position: CardPosition, size: f32, colour: Color) -> Node {
+    let px = kit.px(size);
+    let draw = Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true);
+        paint.set_color(colour);
+        for m in position_glyphs::pixels(position, px as f32) {
+            let (x, y) = (at.x as f32, at.y as f32);
+            canvas.draw_rect(skia_safe::Rect::new(x + m.l, y + m.t, x + m.r, y + m.b), &paint);
+        }
+    }));
+    Node::space().with(Modifier::Width(px)).with(Modifier::Height(px)).with(Modifier::Draw(draw))
 }
 
 /// A monster's battle numbers as the table shows them, and whether the second battles.

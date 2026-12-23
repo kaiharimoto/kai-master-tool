@@ -56,8 +56,8 @@ impl DuelCatalog for Cards {
     }
 }
 
-/// What they were read of: the duel by its id, its seed and when it was made; the eyes; and the pool.
-type Of = ((String, i64, i64), Option<i32>, usize);
+/// What they were read of: the duel by its id, its seed and when it was made; the eyes; the pool; and the written effects.
+type Of = ((String, i64, i64), Option<i32>, (usize, u64));
 
 /// The log's words, read once an entry and kept (`logFolds`): a move reads one entry, an undo or a redo none.
 #[derive(Default)]
@@ -70,15 +70,17 @@ pub(super) struct Kept {
 impl Kept {
     fn reads(&mut self, app: &App, duels: &Duels, game: &DuelGame, viewer: Option<i32>) -> Vec<Read> {
         let pool = duels.pool(app);
-        let cards = app.builder.cards.cards().as_ptr() as usize;
+        let cards = (app.builder.cards.cards().as_ptr() as usize, duels.effects.revision());
         let of = (game.header.id.clone(), game.header.seed, game.header.created);
         let same = self.of.as_ref().is_some_and(|(h, v, c)| *h == of && *v == viewer && *c == cards);
         if !same {
             self.of = Some((of, viewer, cards));
             self.known = Known::default();
             let catalog = Cards(self.known.clone());
-            let read =
-                move |e: &_, before: &_, after: &_, applied| read_of(e, (before, after), viewer, &catalog, applied);
+            let book = duels.effects.written().map_or_else(|| Rc::new(ScriptBook::empty()), |sc| sc.book.clone());
+            let read = move |e: &_, before: &_, after: &_, applied| {
+                read_of(e, (before, after), viewer, (&catalog, &book), applied)
+            };
             self.folds = Some(DuelFolds::new(&game.header, Some(Box::new(read))));
         }
         let mut codes: Vec<i32> =
@@ -103,13 +105,13 @@ fn read_of(
     e: &neue_core::duel::log::DuelEntry,
     (before, after): (&neue_core::duel::state::DuelState, &neue_core::duel::state::DuelState),
     viewer: Option<i32>,
-    catalog: &dyn DuelCatalog,
+    (catalog, book): (&dyn DuelCatalog, &ScriptBook),
     applied: bool,
 ) -> Read {
     let text = if e.action == DuelAction::EndTurn {
         format!("Turn {} \u{b7} {}", after.turn, words::seat_name(after, after.active))
     } else {
-        words::say(before, after, e, viewer, catalog, &ScriptBook::empty()).unwrap_or_default()
+        words::say(before, after, e, viewer, catalog, book).unwrap_or_default()
     };
     Read { text, applied }
 }

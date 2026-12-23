@@ -4,6 +4,7 @@
 
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::ai::cue::AiCue;
+use neue_core::duel::shortcut_asking::ShortcutAsking;
 use neue_core::duel::text::answer;
 use neue_core::duel::text::command::{self, Moves, Parsed, Ui, UiKind};
 
@@ -82,9 +83,13 @@ impl Duels {
                 }
             }
             Parsed::Many { parts, lines } => self.many(app, &parts, &lines),
-            Parsed::Shortcut { .. } => {
-                self.later = Some(super::SHORTCUTS);
-                Ran::Chrome
+            // A Shortcut with its answers on the line: made, or the window asks for the first it does not give.
+            Parsed::Shortcut { ask, .. } => {
+                if self.ask(app, ShortcutAsking::new(ask, bottom)) {
+                    Ran::Moved
+                } else {
+                    self.refused()
+                }
             }
             Parsed::Ruling { code, card, text } => {
                 let r = self.keep_ruling(code, card, &text);
@@ -143,7 +148,7 @@ impl Duels {
                 }
             }
             UiKind::Swap => self.swap(),
-            UiKind::Undo => self.undo(),
+            UiKind::Undo => self.undo(app),
             UiKind::Redo => self.redo(),
         }
         None

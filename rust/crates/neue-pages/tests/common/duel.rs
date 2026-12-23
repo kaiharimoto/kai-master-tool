@@ -198,6 +198,9 @@ impl Shot {
             self.on_table(app, d);
             self.by_keys(app, d);
             self.typed_in(app, d);
+            if let Some(question) = self.arg("duel-shortcut") {
+                super::shortcut::stand_at(app, d, question);
+            }
             if !waits {
                 d.clock = later;
             }

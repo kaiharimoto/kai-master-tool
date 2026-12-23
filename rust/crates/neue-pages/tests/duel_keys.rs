@@ -334,8 +334,14 @@ fn does_it(action: DeskAction) -> bool {
             press(&mut t, action);
             t.duel().spot.open.is_some()
         }
+        DeskAction::DuelShortcut => {
+            t.duels(|d, app| common::shortcut::dealt(app, d, false));
+            t.walk_to(neue_core::duel::effects::fx_samples::uid::HERALD);
+            press(&mut t, action);
+            t.duel().choosing().is_some_and(|c| c.which)
+        }
         // What is not here yet says so.
-        DeskAction::DuelShortcut | DeskAction::DuelVoice | DeskAction::DuelSolve => {
+        DeskAction::DuelVoice | DeskAction::DuelSolve => {
             press(&mut t, action);
             t.note().contains(NOT_YET)
         }

@@ -2,9 +2,8 @@
 //! somebody moved it: the table knows where cards may lie and never what they say. The duel is its log, so a move is an entry
 //! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
 //!
-//! Not here yet, and said so where a press would open one: spoken commands, combos, dice and coins and the Shortcut window
-//! (R7.3d); replays, records, the review, solving a turn, the ladder and two devices (R7.3e); Ai at
-//! the table (R7.8).
+//! Not here yet, and said so where a press would open one: spoken commands and combos (R7.3d); replays, records, the review,
+//! solving a turn, the ladder and two devices (R7.3e); Ai at the table (R7.8).
 
 use std::cell::RefCell;
 
@@ -30,6 +29,7 @@ mod bar;
 mod chrome;
 pub mod dice;
 pub mod duels;
+pub mod effects;
 mod focus;
 mod glide;
 mod hands;
@@ -42,6 +42,8 @@ mod picks;
 mod rails;
 mod scene;
 mod setup;
+mod shortcut_window;
+pub mod shortcuts;
 pub mod spotlight;
 pub mod store;
 mod table;
@@ -56,7 +58,6 @@ use table::{Layers, View};
 
 /// What is asked for and is not in this version yet, as the note says it.
 const COMBOS: &str = "Combos";
-const SHORTCUTS: &str = "The Shortcut window";
 const REPLAYS: &str = "Replays";
 const SOLVING: &str = "Solving a turn";
 const SPEAKING: &str = "Speaking a command";
@@ -90,6 +91,8 @@ pub(super) struct Duel {
     ahead: Option<i64>,
     /// How many lines the log had when it was last laid out.
     read: Option<i32>,
+    /// The Shortcut window's field the keys were last given to, and how many answers stood then.
+    fielded: Option<(&'static str, usize)>,
     /// The seat whose life points' pad was open last.
     pad: Option<i32>,
     /// The duel last drawn: another is dealt, never slid into place.
@@ -188,7 +191,7 @@ impl Duel {
 
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
-        for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
+        for words in duels.unsaid.drain(..).chain(duels.effects.unsaid.drain(..)).chain(duels.problem.take()) {
             app.note(words);
         }
         if let Some(what) = duels.later.take() {
@@ -198,6 +201,7 @@ impl Duel {
         if duels.spot.open.is_some() {
             self.writing = None;
         }
+        self.fields(duels);
         let dealt = duels.game.as_ref().map(|g| (g.header.id.clone(), g.header.seed));
         if self.dealt != dealt {
             self.dealt = dealt;
@@ -218,6 +222,35 @@ impl Duel {
         }
     }
 
+    /// The Shortcut window's own field has the keys as it opens (`RequestFocusOnce`), and holds what the window does.
+    fn fields(&mut self, duels: &Duels) {
+        let choosing = duels.choosing();
+        let kept = choosing.and_then(|c| c.typed.as_deref()).unwrap_or_default();
+        let wants = choosing.and_then(|c| {
+            let answered = c.asking.given.len();
+            if c.declares_name() {
+                Some((shortcut_window::NAME, answered))
+            } else {
+                c.typed.as_ref().filter(|_| !c.declares()).map(|_| (shortcut_window::TYPE, answered))
+            }
+        });
+        if self.fielded != wants {
+            self.fielded = wants;
+            if let Some((name, _)) = wants {
+                self.writing = Some(Writing::new(name, kept, false));
+            } else if self.in_window() {
+                self.writing = None;
+            }
+        } else if self.in_window() && self.writing.as_ref().is_some_and(|w| w.field.text() != kept) {
+            self.writing = wants.map(|(name, _)| Writing::new(name, kept, false));
+        }
+    }
+
+    /// The Shortcut window's field has the keys.
+    fn in_window(&self) -> bool {
+        self.writes(shortcut_window::TYPE) || self.writes(shortcut_window::NAME)
+    }
+
     fn writes(&self, name: &str) -> bool {
         self.writing.as_ref().is_some_and(|w| w.name == name)
     }
@@ -228,6 +261,20 @@ impl Duel {
             let duels = app.held::<Duels>().filter(|d| d.spot.open.is_none())?;
             let scene = self.scene(app, duels, drawn)?;
             let (x, y) = scene.point(at.0, at.1);
+            let d = scene.density;
+            let on_page = |b: &neue_core::layout::slot::Slot| CursorBox {
+                x: scene.at.0 as f32 + b.left * d,
+                y: scene.at.1 as f32 + b.top * d,
+                w: b.width * d,
+                h: b.height * d,
+            };
+            if duels.choosing().is_some() && over_window(drawn, at) {
+                return None;
+            }
+            if let Some((name, slot, target)) = shortcut_window::pointed(duels, &scene, (x, y)) {
+                let target = CursorTarget { bounds: on_page(&slot), ..target };
+                return cursor::caption(app.desk.caption.as_ref(), (&name, Some(&target)), None, at, drawn.density);
+            }
             // The dice lie over the cards.
             let piece = scene.piece_words(duels, (x, y)).filter(|_| scene.covers(x, y));
             let emphasis = piece.is_none();
@@ -238,13 +285,7 @@ impl Duel {
                 let words = table::caption(app, duels, &scene, frame)?;
                 (format!("duel:card:{}", frame.uid), scene::seen_box(frame), words)
             };
-            let d = scene.density;
-            let bounds = CursorBox {
-                x: scene.at.0 as f32 + seen.left * d,
-                y: scene.at.1 as f32 + seen.top * d,
-                w: seen.width * d,
-                h: seen.height * d,
-            };
+            let bounds = on_page(&seen);
             let target =
                 CursorTarget { caption: Some(words), emphasis, ..CursorTarget::new(CursorMode::Pointer, bounds) };
             cursor::caption(app.desk.caption.as_ref(), (&name, Some(&target)), None, at, drawn.density)
@@ -265,7 +306,9 @@ impl Duel {
             let moved = if page.hands.busy() {
                 page.hands.moved(app, duels, &scene, Who::Mouse, (x, y), held)
             } else if scene.covers(x, y) && duels.spot.open.is_none() {
-                page.hands.hover(duels, &scene, (x, y))
+                // While the Shortcut window asks for a zone, the one under the pointer is the one Enter takes.
+                let zone = scene.zone_at(x, y).filter(|_| !over_window(drawn, at));
+                duels.hover_zone(zone) | page.hands.hover(duels, &scene, (x, y))
             } else {
                 Hands::leave(duels)
             };
@@ -369,18 +412,33 @@ impl Duel {
 
     /// What is typed in the field that has the keys. None where it was not for it.
     fn typed(&mut self, app: &mut App, input: &Input<'_>) -> Option<Outcome> {
+        // The arrows walk the names under a declaration's field.
+        if let Input::Key(key @ ("up" | "down"), false, false, false) | Input::Again(key @ ("up" | "down"), ..) = *input
+            && self.writes(shortcut_window::NAME)
+        {
+            self.on_table(app, |_, app, duels| duels.walk_declared(app, key == "down"));
+            return Some(Outcome::done());
+        }
         let writing = self.writing.as_mut()?;
         match writing.takes(input) {
             Wrote::Nothing => return None,
             Wrote::Moved => {}
             Wrote::Changed => {
                 let (name, text) = (writing.name.clone(), writing.field.text().to_string());
-                app.with(|duels: &mut Duels, _| {
-                    if name == chrome::LP_FIELD {
-                        duels.lp_typed = text;
-                    } else {
-                        duels.chat = text;
-                    }
+                app.with(|duels: &mut Duels, _| match name.as_str() {
+                    chrome::LP_FIELD => duels.lp_typed = text,
+                    shortcut_window::TYPE | shortcut_window::NAME => duels.write_in_choice(&text),
+                    _ => duels.chat = text,
+                });
+            }
+            Wrote::Done if writing.name == shortcut_window::TYPE => {
+                let said = writing.field.text().to_string();
+                self.on_table(app, |_, app, duels| duels.typed_answer(app, &said));
+            }
+            Wrote::Done if writing.name == shortcut_window::NAME => {
+                self.on_table(app, |_, app, duels| {
+                    let row = duels.choosing().map_or(0, |c| c.cursor);
+                    duels.declare(app, row);
                 });
             }
             Wrote::Done if writing.name == log::SAY => self.on_table(app, |page, app, duels| {
@@ -469,6 +527,10 @@ impl Duel {
             }
             around::SHUT | around::VEIL => duels.drawer = None,
             log::SAY => self.writing = Some(Writing::new(log::SAY, &duels.chat, false)),
+            shortcut_window::TYPE | shortcut_window::NAME => {
+                let typed = duels.choosing().and_then(|c| c.typed.clone()).unwrap_or_default();
+                self.writing = Some(Writing::new(name, &typed, false));
+            }
             spotlight::AWAY | spotlight::SHUT => duels.close_spotlight(),
             spotlight::FIELD => {}
             _ => {
@@ -479,7 +541,10 @@ impl Duel {
                 } else if let Some(at) = name.strip_prefix(spotlight::RECENT).and_then(|n| n.parse().ok()) {
                     duels.spot_recent(app, at);
                 } else {
-                    return picks::chose(app, duels, name) || rails::chose(app, duels, name) || log::chose(duels, name);
+                    return picks::chose(app, duels, name)
+                        || rails::chose(app, duels, name)
+                        || log::chose(duels, name)
+                        || shortcut_window::chose(app, duels, name);
                 }
             }
         }
@@ -497,7 +562,7 @@ impl Duel {
                 }
             }
             bar::SEAT => duels.swap(),
-            bar::UNDO => duels.undo(),
+            bar::UNDO => duels.undo(app),
             bar::REDO => duels.redo(),
             bar::COMMAND => duels.open_spotlight("", Mode::Typing),
             bar::SPEAK => app.missing(SPEAKING),
@@ -531,6 +596,12 @@ fn change_lp(app: &App, duels: &mut Duels, change: &str) {
     if duels.run_line(app, &format!("lp {whose}{change}")).ok() {
         duels.lp_pad = None;
     }
+}
+
+/// Whether a point of the page is over the Shortcut window.
+fn over_window(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> bool {
+    let at = drawn.placed.whole("duel:shortcut");
+    at.is_some_and(|[left, top, right, bottom]| (left..right).contains(&x) && (top..bottom).contains(&y))
 }
 
 impl Page for Duel {
@@ -630,7 +701,12 @@ impl Page for Duel {
                 let letter = name.len() == 1 && name.starts_with(|c: char| c.is_ascii_lowercase());
                 let on = letter && app.held::<Duels>().is_some_and(|d| d.game.is_some());
                 if on {
-                    self.on_table(app, |_, _, duels| duels.open_spotlight(name, Mode::Typing));
+                    self.on_table(app, |_, _, duels| {
+                        // While the Shortcut window asks, a letter types its answer, never a command.
+                        if !duels.type_in_choice(name) {
+                            duels.open_spotlight(name, Mode::Typing);
+                        }
+                    });
                     // The letter is in the box: what the same key types is not typed into it again.
                     return Outcome::done();
                 }
@@ -646,6 +722,10 @@ impl Page for Duel {
             return false;
         }
         let mut changed = log::follow(app, drawn, &mut self.read);
+        changed |= self.on_table(app, |_, app, duels| {
+            duels.effects.look(app);
+            duels.effects.read_on()
+        });
         changed |= self.on_table(app, |page, app, duels| {
             let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));
             let now = shape.map(|shape| (duels.turn(), shape));
@@ -673,7 +753,9 @@ impl Page for Duel {
         let duels = app.held::<Duels>().filter(|_| self.on)?;
         let moving = (self.glides.borrow().moving() || self.dice.borrow().moving()).then_some(i64::MIN);
         let moment = duels.next_moment().map(|at| self.ahead.map_or(i64::MIN, |ahead| at + ahead));
-        moving.into_iter().chain(moment).chain(self.hands.due()).min()
+        // The written effects are read a few at a time.
+        let reading = duels.effects.reading().then_some(i64::MIN);
+        moving.into_iter().chain(reading).chain(moment).chain(self.hands.due()).min()
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
@@ -681,12 +763,14 @@ impl Page for Duel {
         self.writing.as_ref().map(|w| w.field.text()).or_else(spot)
     }
 
-    fn scope(&self, _app: &App, context: &mut DeskContext) {
+    fn scope(&self, app: &App, context: &mut DeskContext) {
         context.on_duel = true;
+        context.choosing = app.held::<Duels>().is_some_and(|d| d.choosing().is_some());
     }
 
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
-        flags.focus = self.writing.is_some();
+        // Esc in the Shortcut window's own field shuts it at once: what is typed goes first of all.
+        flags.focus = self.writing.is_some() && !self.in_window();
         flags.siding = app.held::<Duels>().is_some_and(wiring::dismisses);
     }
 
@@ -694,7 +778,7 @@ impl Page for Duel {
         match what {
             Unwind::Focus => self.writing = None,
             _ => {
-                self.on_table(app, |_, _, duels| wiring::dismiss(duels));
+                self.on_table(app, |_, app, duels| wiring::dismiss(app, duels));
             }
         }
     }
@@ -704,7 +788,7 @@ impl Page for Duel {
             return Outcome::default();
         }
         match action {
-            DeskAction::Undo => self.on_table(app, |_, _, duels| duels.undo()),
+            DeskAction::Undo => self.on_table(app, |_, app, duels| duels.undo(app)),
             DeskAction::Redo => self.on_table(app, |_, _, duels| duels.redo()),
             action if wiring::answers(action) => {
                 let asked = self.on_table(app, |_, app, duels| wiring::run(app, duels, action));
