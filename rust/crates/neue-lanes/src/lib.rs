@@ -376,7 +376,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },
     LaneRunner { name: "sync-cloud", at_least: 164, answer: sync_cloud::sync_cloud },
-    LaneRunner { name: "sync-engine", at_least: 196, answer: sync_engine::sync_engine },
+    LaneRunner { name: "sync-engine", at_least: 197, answer: sync_engine::sync_engine },
     LaneRunner { name: "sync-files", at_least: 136, answer: sync::sync_files },
     LaneRunner { name: "sync-guide-merge", at_least: 290, answer: sync::sync_guide_merge },
     LaneRunner { name: "sync-items", at_least: 80, answer: sync::sync_items },

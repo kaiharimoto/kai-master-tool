@@ -95,13 +95,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-json-merge",
         file: JSON,
-        from: "pub const DEPTH: i32 = 2;",
-        to: "pub const DEPTH: i32 = 3;",
-        what: "settings merged a level deeper than Kotlin does",
-    },
-    Mutant {
-        lane: "sync-json-merge",
-        file: JSON,
         from: "(depth > 1, l, r)",
         to: "(depth > 1 && b.is_some(), l, r)",
         what: "a group of settings new on both sides taken whole from one",

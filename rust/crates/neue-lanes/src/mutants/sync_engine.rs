@@ -3,6 +3,7 @@
 
 use super::Mutant;
 
+const JSON: &str = "crates/neue-core/src/sync/json_merge.rs";
 const ENGINE: &str = "crates/neue-core/src/sync/sync_engine.rs";
 const HASHED: &str = "crates/neue-core/src/sync/hash_order.rs";
 const HISTORY: &str = "crates/neue-core/src/sync/guide_history.rs";
@@ -122,6 +123,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "let republish = base != self.base.get(path);\n                        self.take(path, remote, republish)",
         to: "self.take(path, remote, false)",
         what: "what two devices agreed on not published as the one after both",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: JSON,
+        from: "pub const DEPTH: i32 = 2;",
+        to: "pub const DEPTH: i32 = 3;",
+        what: "settings merged a level deeper than Kotlin does",
     },
     Mutant {
         lane: "sync-engine",
