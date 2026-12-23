@@ -1,6 +1,6 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B213**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B216**.
 
 - **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
@@ -21,9 +21,9 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   match's score, the records and the ledger, the simulated series and their reading.
 - **Mended since, a commit each, Kotlin and Rust:** B205, B207, B200, B208, and the host's own Deck laid open at a table of two,
   which the log now says and which is shuffled after. A table that was left, and lines of several moves, are with reviewer B.
-- **Next.** R7.10c, the Lounge (`docs/harness/briefs/r710c.md`). Its browser trial works: Skia and Rust in WebAssembly, 2.0 MB sent,
-  0.24 s to the first picture. It needs the target `wasm32-unknown-emscripten`, emsdk 4.0.23, and a linker script that drops
-  `-fwasm-exceptions`, adds `-sSUPPORT_LONGJMP=emscripten` and an object naming `__cpp_exception`, with `panic = "abort"`.
+- **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is on this branch: the door, the tunnel, the desk's side and the page.
+  `docs/rust/LOUNGE-PAGE.md` has how the page is built, what CI has to do, what is left out and what was decided.
+  B209 and B210 are mended in both; B211 in Rust alone; B213 to B215 are Kotlin's.
 - **Checked on the last tree.** The workspace's tests (1,353, none failing), clippy, `deps`, `stored --check`, the committed
   fixtures both ways, and every lane that takes random inputs, 0-199 (92,759 cases). Not run: Kotlin's `:core` tests outside
   the parity folder, which this branch does not touch, `cargo mutants`, and the workflows.
