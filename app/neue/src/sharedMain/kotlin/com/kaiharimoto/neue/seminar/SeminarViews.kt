@@ -73,7 +73,14 @@ fun SeminarBar(h: NeueHolders, modifier: Modifier = Modifier) {
         Words(if (s.paused) "Paused" else "Recording", medium = !s.paused, quiet = s.paused, maxLines = 1)
         Words(Seminars.clock(shown), maxLines = 1)
         val trouble = s.soundTrouble
-        if (trouble != null) Words("Without your voice", medium = true, maxLines = 1) else Label("Seminar", quiet = true)
+        val unheard = s.noVoice
+        if (trouble != null) {
+            Words("Without your voice", medium = true, maxLines = 1)
+        } else if (unheard != null) {
+            Tip("“$unheard” hears no voice. What you do is still recorded") { Words("No voice heard", medium = true, maxLines = 1) }
+        } else {
+            Label("Seminar", quiet = true)
+        }
         Tip(if (s.paused) "Carry on recording" else "Pause: nothing is recorded until you carry on") {
             Action(if (s.paused) "Carry on" else "Pause", { if (s.paused) s.resume() else s.pause() })
         }

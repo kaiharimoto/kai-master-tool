@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.seminar.SeminarListening
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarRecorder
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarRecovery
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarVoice
 import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
 import com.kaiharimoto.mastertool.core.async.Background
@@ -88,6 +89,10 @@ class Seminars(private val h: NeueHolders) {
     var soundTrouble by mutableStateOf<String?>(null)
         private set
 
+    /** The microphone that has given no voice for a while, by name, until one comes ([SeminarVoice]); read by the bar. */
+    var noVoice by mutableStateOf<String?>(null)
+        private set
+
     /** The start dialog, open. */
     var asking by mutableStateOf(false)
 
@@ -128,6 +133,7 @@ class Seminars(private val h: NeueHolders) {
         recorder = r
         paused = false
         soundTrouble = null
+        noVoice = null
         // A working copy at once, so a crash in the first seconds leaves a seminar to recover, not a sound with no seminar.
         saveWorking(r.finish())
         // The microphone is the seminar's until it stops: whoever listened is stopped and told, and it is opened only once they
@@ -173,6 +179,28 @@ class Seminars(private val h: NeueHolders) {
             h.neue.note = Note("The seminar's sound could not be written: it is recording without your voice")
         } else {
             r.soundFrom = from
+            watchVoice(r, m)
+        }
+    }
+
+    /**
+     * Says so while [r] records and [m] gives no voice (IMPROVEMENTS 4, 21): on the bar until one comes, and once in a note when
+     * none has come since the seminar began, which is the wrong microphone or a muted one. It changes nothing of what is kept.
+     */
+    private suspend fun watchVoice(r: SeminarRecorder, m: LiveMic) = withContext(Dispatchers.Default) {
+        val voice = SeminarVoice()
+        // not ambient: off the frame thread: the microphone's level read while a seminar records; the bar is told only of a change
+        while (recorder === r) {
+            delay(SeminarVoice.EVERY_MS)
+            if (r.paused) continue
+            val was = voice.silent
+            val silent = voice.feed(m.level.value, r.elapsed)
+            if (silent == was) continue
+            withContext(Dispatchers.Main) {
+                if (recorder !== r) return@withContext
+                noVoice = if (silent) m.name else null
+                if (silent && !voice.heard) h.neue.note = Note("No voice heard yet: check that “${m.name}” is your microphone and is not muted")
+            }
         }
     }
 
