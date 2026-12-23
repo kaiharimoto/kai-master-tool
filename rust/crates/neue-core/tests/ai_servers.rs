@@ -140,8 +140,8 @@ fn a_document_splits_at_its_headings_into_blocks_at_paragraph_breaks() {
     assert!(s[3].blocks.is_empty());
     assert_eq!(library_sections::split("#hashtag")[0].blocks[0].text, "#hashtag", "no space, no heading");
 
-    let para = "word ".repeat(60);
-    let text = (1..=200).map(|n| format!("{n} {}", para.trim())).collect::<Vec<_>>().join("\n\n");
+    let para = ["word"; 60].join(" ");
+    let text = (1..=200).map(|n| format!("{n} {para}")).collect::<Vec<_>>().join("\n\n");
     let sections = library_sections::split(&text);
     let [only] = sections.as_slice() else { panic!("one section") };
     assert!(only.blocks.len() > 1);
