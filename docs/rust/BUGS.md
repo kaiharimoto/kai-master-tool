@@ -46,6 +46,7 @@ These can lose work, show what should stay hidden, send a key in the clear, or s
 | B9 | On Android, a deck opened from another app is opened again when the system remakes the app, over the deck on the builder. The companion's shortcut does the same. | `MainActivity.kt:284`, `:317-319` (entry 97) | Open in Kotlin. Right in Rust. |
 | B10 | The course study may press buttons it should not: "Buying", "Add to bag", "Enroll", "Publish", "Confirm", or any word that is not English. It also misses some login pages and reads them as lessons. | `ai/course/BrowseGuard.kt:89-131`, `:146`, `:149` (entry 100) | Open in both |
 | B11 | A course link whose host hides another one (`https://evil.example%2f.courses.example/`) passes the study's check. Whether a browser would follow it to the wrong site was not checked. | `ai/course/BrowseGuard.kt:43-55` | Open in both |
+| B105 | On a phone lying down, Shootout never shows the hand it asks about, with the deck alone, with two hands to choose from, or against an opponent: the words above and the answers below take the whole height. Two people who had never seen the app gave answers blind, and the app kept them; an answer moves a card's rating. First seen in a picture the studio drew, `fixtures/ui/shootout/trial-lying.png`. | `neue/shootout/ShootoutPage.kt` (`TrialView`, `RateHands`) | Mended in Rust on `usability/first-deck` (`9f70dee6`), waiting for its review; the same is asked for in Kotlin. Until then, turn the phone upright to rate hands |
 
 ## Middling
 
@@ -57,7 +58,6 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B108 | One release whose number is too long to read stops the whole look for a newer version, so no update is offered at all. | `core/update/NeueReleaseTrack.kt:73-84` | Open in both |
 | B116 | The backup made before a new version changes anything can fail without a word, and the version is still marked as backed up, so it is not tried again. | `neue/backup/BackupCenter.kt:95-97`; `neue-pages/src/backups.rs` (`opened`) | Open in both |
 | B109 | "Backed up" is said without asking whether the file took its name. Two backups for one reason in one minute share a name, and where a file cannot take a name already used, the second is not kept. | `neue/backup/BackupCenter.kt:300` | Open in Kotlin |
-| B105 | On a phone lying down, Shootout against an opponent shows neither hand: the words above and the answers below take the whole height, and the question is asked of cards nobody can see. Seen in a picture the studio drew, `fixtures/ui/shootout/trial-lying.png`. | `neue/shootout/ShootoutPage.kt` (`TrialView`, `RateHands`) | Open in both |
 | B127 | With Shootout following the builder's deck (no deck chosen by hand), "Try +1" and "Try −1" do nothing when pressed, "Side it out" is not offered, and the card column in the builder shows none of Shootout's numbers. | `neue/shootout/Shootouts.kt:815-839`; `neue/builder/CardWorth.kt` | Open in both |
 | B128 | A deck chosen by hand in Shootout is not read again after its cards or its siding plans change, so hands go on being dealt from the old list until another deck is chosen. | `neue/shootout/ShootoutPage.kt:97-99` | Open in both |
 | B142 | The app's day turns at midnight UTC, not yours. West of Greenwich the evening already counts as tomorrow: Prep's countdown says a day too few, and a card or a list that starts tomorrow counts as legal tonight. East of it the morning still counts as yesterday. The days beside a deck's versions are out in the same way. Read from the code, not run. | `neue/prep/Prep.kt:90`; `ui/deckbuilder/DeckBuilderState.kt:411` (in `:builder`); `neue/versions/VersionsDialog.kt:110`; `neue/builder/BuilderPage.kt:640` | Open in both |
@@ -128,6 +128,8 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B181 | Once the app has been set to play the other seat, it plays it again in a later duel meant for two people, and nothing says so. Seen in Neue 1.3.0. | `DuelPrefs.aiPlayer` | Open in both |
 | B173 | At a table of two devices, a guest who opens a replay of their own has their moves swallowed by it; a guest never tells the host of a change to when they are asked; and a guest's seat at one host is offered to the next. | `neue/duel/DuelNetTable.kt` | Open in Kotlin |
 | B174 | A duel's review never judges ending a turn while a card could still be Set. | `core/duel/coach/Review.kt` | Open in both |
+| B601 | On the builder, a question about the deck ("at least so many of these in the opening hand") vanishes from the panel when the last copy of a card in it leaves the deck. | `GoalCount.steps` in `:core` throws | Open in both; Rust follows Kotlin |
+| B602 | A question just made on the builder says nothing of the first change to the deck after it, only of those that follow. | `neue/builder/…/Questions.kt` | Open in both |
 
 ## Small
 
@@ -225,6 +227,10 @@ These need odd input, or are only words.
 | B196 | A message for Claude that is sent twice is kept twice when it is longer than 600 characters or its subject has a line break: it is cut before it is kept and compared uncut. | `core/operator/OperatorInbox.kt:136` | Open in both |
 | B197 | A settings change that names the operator's switch as the word "false" in quotes is taken for turning it off by the lock, and refused a step later. Nothing is let through. | `core/operator/OperatorLock.kt:202` | Open in both |
 | B179 | The release notes and the README told Mac users to right-click the app and choose Open, which macOS 15 no longer allows. | `release-neue.yml`, `README.md` | Mended |
+| B603 | The tip on a list of cards in the pool offers to rename it, and nothing there does. | `PoolPane.kt` | Open in both |
+| B604 | Searching in the search pop-out raises the first card of the pool behind it. | `neue.searchFocused` | Open in both |
+| B605 | The comment on which way a leaning card tilts has the sign the wrong way round; the drawing is right. | `LeanPose` in `:core` | Open in Kotlin, words alone |
+| B606 | In what Claude is shown of the window, a control whose name holds a carriage return or a Unicode line break is drawn over two lines, so its second half reads as a control of its own. | `SightTree.line` in `core/operator` replaces `\n` alone | Open in both |
 
 ## In tests, CI and tools
 
