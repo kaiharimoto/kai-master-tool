@@ -148,6 +148,11 @@ impl Opponent {
         Opponent { start, of, name, covers, query, writing, suggested, found }
     }
 
+    /// The same with the keys in its name.
+    pub(super) fn named(self) -> Self {
+        Opponent { writing: Some(Writing::new(NAME, &self.name, false)), ..self }
+    }
+
     /// The field's `deck`, known by its name and by `covers`.
     pub(super) fn of_deck(deck: &StoredDeck, covers: Vec<CardId>) -> Self {
         let name = deck.entry.name.as_str();

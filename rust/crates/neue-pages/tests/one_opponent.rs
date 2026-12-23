@@ -721,3 +721,65 @@ fn the_person_s_decks_keep_their_order_and_a_phone_says_which_the_event_is_set_t
     says(&window, "The event is set to One of mine.");
     assert_eq!(decks(&mut window), before);
 }
+
+/// A newcomer's: another deck sided, then the first opened from Decks again. It was on the builder all along, and Siding went on
+/// siding the other.
+#[test]
+fn a_deck_opened_is_the_one_sided_even_where_the_builder_had_it() {
+    let mut window = Window::desk(PageId::Format);
+    let web = window.web().id;
+    event(&mut window, "2120-01-04", Some(&web));
+    library::load(&mut window.hands.app, "one");
+    window.go(PageId::Siding);
+    window.click("siding:as");
+    window.click("menu:sideas:two");
+    window.settled();
+    says(&window, "The event is set to One of mine.");
+    // Turned away from and back to, it is kept; a deck opened ends it.
+    window.go(PageId::Prep);
+    window.go(PageId::Siding);
+    says(&window, "The event is set to One of mine.");
+    library::load(&mut window.hands.app, "one");
+    window.go(PageId::Siding);
+    assert!(!window.mentions("The event is set to"), "{:?}", window.said());
+    window.click("siding:as");
+    window.click("menu:sideas:two");
+    window.settled();
+    library::open_kept(&mut window.hands.app, "one");
+    window.go(PageId::Siding);
+    assert!(!window.mentions("The event is set to"), "{:?}", window.said());
+}
+
+#[test]
+fn an_opponent_given_another_name_is_drilled_by_it() {
+    let mut window = Window::desk(PageId::Format);
+    let web = window.web().id;
+    event(&mut window, "2120-01-04", Some(&web));
+    side(&mut window, "one");
+    add(&mut window, "Copper Kettles");
+    window.click("siding:card:main:0");
+    let id = window.ids().last().cloned().expect("it");
+    window.hands.app.with(|webs: &mut Webs, app| webs.rename_deck(app, &id, "Tin Kettles")).expect("renamed");
+    window.hands.app.with(|prep: &mut Prep, _| prep.tab = Tab::Drills);
+    window.go(PageId::Prep);
+    says(&window, "vs Tin Kettles");
+    assert!(!window.mentions("Copper Kettles"), "{:?}", window.said());
+}
+
+#[test]
+fn a_new_opponent_s_name_is_typed_at_once_at_a_desk_and_asked_for_on_a_phone() {
+    for desk in [true, false] {
+        let mut window = if desk { Window::desk(PageId::Format) } else { Window::phone(PageId::Format) };
+        let first = first_of(&window);
+        side(&mut window, &first);
+        window.click("siding:new");
+        let field = window.hands.shell.field(&window.hands.app).map(str::to_string);
+        assert_eq!(field.as_deref(), desk.then_some(""));
+        if desk {
+            window.typed("Copper Kettles");
+            window.click("opponent:done");
+            window.settled();
+            says(&window, "vs Copper Kettles");
+        }
+    }
+}

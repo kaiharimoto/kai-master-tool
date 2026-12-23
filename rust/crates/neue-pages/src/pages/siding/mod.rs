@@ -213,7 +213,7 @@ impl Page for Siding {
             AS => app.menu = as_menu(app, drawn.below(AS)),
             GUIDE => app.missing("The siding guide"),
             THEIRS => app.update_settings(|s| s.siding_theirs = !s.siding_theirs),
-            NEW => app.open_dialog(opponent::Opponent::new(None, "")),
+            NEW => new_opponent(app, ""),
             EDIT => {
                 if let Some(deck) = read(app, |m| m.name_only().cloned()) {
                     name_and_cards(app, &deck);
@@ -409,7 +409,9 @@ pub fn choose_side(app: &mut App) {
 
 /// A new opponent begun for the deck being sided, `typed` in its name already (`Webs.newOpponent`).
 pub fn new_opponent(app: &mut App, typed: &str) {
-    app.open_dialog(opponent::Opponent::new(None, typed));
+    let new = opponent::Opponent::new(None, typed);
+    // At a desk its name is typed at once. A finger asks for the field, or the keyboard would lie over what it suggests.
+    app.open_dialog(if app.builder.form.touch() { new } else { new.named() });
 }
 
 /// The name and the three cards of a deck of a field that is known by them alone, to be changed.

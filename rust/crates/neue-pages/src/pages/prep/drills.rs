@@ -68,9 +68,14 @@ struct Drilled {
 }
 
 fn plans(app: &App, mine: &StoredDeck) -> Vec<Drilled> {
+    // An opponent of the field is called what its deck is called now, as everywhere else.
+    let called = |m: &neue_core::siding::deck_siding::Matchup| {
+        let deck = m.deck_id.as_deref().and_then(|id| app.held::<Webs>()?.deck(id));
+        deck.map_or_else(|| m.name.clone(), |deck| deck.entry.name.clone())
+    };
     let one = |m: &neue_core::siding::deck_siding::Matchup, turn: Turn| {
         let named = if turn == Turn::First { "FIRST" } else { "SECOND" };
-        Drilled { key: drill::key(&m.id, named), name: m.name.clone(), turn, plan: m.plan(turn).clone() }
+        Drilled { key: drill::key(&m.id, named), name: called(m), turn, plan: m.plan(turn).clone() }
     };
     let siding = webs::siding_of(app, mine);
     let all = siding.matchups.iter().flat_map(|m| Turn::ENTRIES.map(|turn| one(m, turn)));

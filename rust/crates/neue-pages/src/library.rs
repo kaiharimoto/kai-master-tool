@@ -22,7 +22,7 @@ use neue_store::decks::{self, StoredDeck};
 
 use crate::builder::BuilderState;
 use crate::shell::{App, Field, Held};
-use crate::webs::Webs;
+use crate::webs::{Asked, Webs};
 
 /// `DeckBuilderState`'s first name, a deck saved with no name of its own.
 pub const UNTITLED: &str = "Untitled Deck";
@@ -233,7 +233,16 @@ pub fn load(app: &mut App, id: &str) -> bool {
     let stored = app.library.as_ref().and_then(|library| decks::by_id(library, id).ok().flatten());
     let Some(stored) = stored else { return false };
     app.builder.load(stored);
+    chosen(app);
     true
+}
+
+/// A deck was opened, by whatever way: Siding sides it from now on, and not one chosen there before, even where the deck
+/// opened is the one the builder had already.
+fn chosen(app: &mut App) {
+    if app.held::<Webs>().is_some() {
+        app.with(|webs: &mut Webs, _| webs.asked = Asked::default());
+    }
 }
 
 /// A deck of a web put on the builder, and the builder turned to (`openDeck`): a web's decks are gone through without a
@@ -247,6 +256,7 @@ pub fn open_kept(app: &mut App, id: &str) {
 pub fn step_to(app: &mut App, id: &str) -> bool {
     let state = &app.builder;
     if state.deck_id.as_deref() == Some(id) {
+        chosen(app);
         return true;
     }
     if state.dirty
