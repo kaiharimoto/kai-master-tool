@@ -14,6 +14,7 @@ mod decks;
 mod edits;
 mod files;
 mod policy;
+mod seminars;
 mod settings;
 mod webs;
 
@@ -242,6 +243,16 @@ pub(crate) fn name(app: &App) -> String {
     if prefs.persona == "chessy" { CHESSY.to_string() } else { prefs.name.clone() }
 }
 
+/// `learningDeck(study)`: the deck Ai learns of now: a study's, at the table its own seat's, else the builder's.
+fn learning_deck(desk: &Desk<'_>) -> Option<String> {
+    if let Some(study) = &desk.caller.study {
+        return Some(study.deck.clone());
+    }
+    let duels = desk.mode() == Some(neue_core::ai::chat::MODE_DUEL);
+    let at_table = if duels { crate::pages::duel::ais_deck(desk.app) } else { None };
+    at_table.or_else(|| desk.app.builder.deck_id.clone())
+}
+
 /// A call on its way to the window.
 struct Sent {
     call: ToolUse,
@@ -398,6 +409,7 @@ impl Held for Host {
             Box::new(edits::Edits),
             Box::new(settings::Settings),
             Box::new(webs::WebTools),
+            Box::new(seminars::Seminars),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();

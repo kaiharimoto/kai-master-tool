@@ -165,8 +165,6 @@ const NOT_YET: &[&str] = &[
     "code_admit",
     "code_list",
     "code_apply",
-    "seminar_search",
-    "seminar_read",
     "tell_claude",
 ];
 

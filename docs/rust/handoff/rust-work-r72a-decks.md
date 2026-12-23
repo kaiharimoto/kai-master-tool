@@ -34,3 +34,14 @@ A card set face down shows its front in the reader, for Kotlin measures its back
 **Reviewed: R7.8a, Chessy's logic** (024b462cc, read again to 13a10ad6e). No fault found. Of 9,272 mistakes planted 8,592 were
 noticed, 661 were not and 19 were never reached; the ten gaps worth a case went to its builder. Not looked at: the drawing, and
 what came after 13a10ad6e.
+
+**In hand: R6.7c from the end of its table** (`docs/rust/handoff/rust-work-r67c.md`), `rust-work/r67c` merged in at 305ceee1b.
+
+| Tools | State |
+| --- | --- |
+| `seminar_search`, `seminar_read` (`AiSeminarTools`) | answered (`tools/seminars.rs`, `tests/tools_seminars.rs`); **not yet held to Kotlin** |
+| Learning, the playbook and courses, the brain, code, sleep, usage, crews, schedules, a word to Claude, videos | not begun |
+
+This session cannot write a fixture (no Android SDK). Whoever can: in `ToolsFixtureTest.kt` add
+`@Test fun theSeminars() = held("seminars") { play(DeckToolScenes.cards, SeminarToolScenes.scenes, whole) }`, write it, and hold it
+in `tests/tools.rs` with `held("seminars")`. The Kotlin scenes were not compiled here.

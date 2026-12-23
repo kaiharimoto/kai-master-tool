@@ -5,7 +5,6 @@
 use std::collections::{HashMap, HashSet};
 
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
-use neue_core::ai::playbook::playbook;
 use neue_core::ai::report::book::book_notes::{self, BookNotes, Kept};
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::report::reader_guide;
