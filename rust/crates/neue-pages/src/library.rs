@@ -292,7 +292,8 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
 }
 
 /// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
-/// Shootout's hands. The goldfish's runs, the Mapper's library, the combos and what Ai learned go too in Kotlin; each joins here with its page.
+/// Shootout's hands and, while Ai is on, what Ai learned of it. The goldfish's runs, the Mapper's library and the combos go too in
+/// Kotlin; each joins here with its page.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let by_id = |id: &str| decks::by_id(library, id).ok().flatten();
@@ -308,6 +309,9 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     record(root, &saved, cards);
     crate::shootout::carry(app, from, to);
+    if app.settings().ai.enabled {
+        crate::tools::carry_learning(app, from, to);
+    }
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).

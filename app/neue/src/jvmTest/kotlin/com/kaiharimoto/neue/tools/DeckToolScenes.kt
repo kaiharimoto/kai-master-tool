@@ -31,7 +31,7 @@ import com.kaiharimoto.neue.Page
 
 /** The made-up pool, decks and app the tools for decks, cards and the app are asked in, and what the policy in front is asked. */
 object DeckToolScenes {
-    private fun id(n: Int) = CardId(900_000_000 + n)
+    internal fun id(n: Int) = CardId(900_000_000 + n)
 
     private fun monster(n: Int, name: String, text: String, level: Int, atk: Int, def: Int, attribute: Attribute = Attribute.DARK, race: String = "Spellcaster", archetype: String? = "Lantern") =
         Card(id(n), name, "Effect Monster", "effect", text, race, attribute, atk, def, level, archetype = archetype, alternateIds = listOf(id(n)))
@@ -63,14 +63,14 @@ object DeckToolScenes {
         monster(14, "Ash of Lanterns", "Gain 1000 LP.", 2, 200, 200, Attribute.FIRE, "Zombie"),
     )
 
-    private fun codes(vararg n: Int) = n.map(::id)
+    internal fun codes(vararg n: Int) = n.map(::id)
 
     private val lanterns = Deck(
         main = codes(1, 1, 1, 2, 2, 3, 103, 4, 6, 6, 7, 14, 14, 14),
         extra = codes(8, 9, 10),
         side = codes(7, 7, 4),
     )
-    private val grouped = DeckGroupsCodec.write(
+    internal val grouped = DeckGroupsCodec.write(
         null,
         StoredGroups(
             DeckGroups(
@@ -81,27 +81,27 @@ object DeckToolScenes {
         ),
     )
 
-    private const val BEGAN = 1_700_000_000_000L
-    private const val DAY = 86_400_000L
+    internal const val BEGAN = 1_700_000_000_000L
+    internal const val DAY = 86_400_000L
 
-    private val decks = listOf(
+    internal val decks = listOf(
         Kept("deck-lanterns", "Lanterns", lanterns, grouped, BEGAN),
         Kept("deck-tide", "Tide", Deck(codes(4, 7, 7, 5) + CardId(912_345_678), codes(9), emptyList()), null, BEGAN + DAY),
         Kept("deck-field", "Embers of the field", Deck(codes(3, 3, 3), emptyList(), emptyList()), null, BEGAN + 2 * DAY),
     )
-    private val webs = WebLibrary(
+    internal val webs = WebLibrary(
         listOf(DeckWeb("web-1", "The regional", entries = listOf(WebEntry("deck-lanterns", mine = true), WebEntry("deck-field", share = 20)))),
     )
 
-    private fun chat(mode: String = AiSession.MODE_CHAT, said: String = "Look at my deck.", deck: String? = null, turns: List<ChatTurn> = listOf(ChatTurn.user(said))) =
+    internal fun chat(mode: String = AiSession.MODE_CHAT, said: String = "Look at my deck.", deck: String? = null, turns: List<ChatTurn> = listOf(ChatTurn.user(said))) =
         AiSession("conv-1", mode = mode, turns = turns, deckId = deck, deckName = deck?.let { "Lanterns" })
 
-    private fun ai(change: (AiPrefs) -> AiPrefs) = NeuePreferences().let { it.copy(ai = change(it.ai)) }
+    internal fun ai(change: (AiPrefs) -> AiPrefs) = NeuePreferences().let { it.copy(ai = change(it.ai)) }
 
-    private fun call(tool: String, vararg pairs: Pair<String, Any?>, by: By = By.Panel, says: List<Any> = emptyList()) = Call(tool, input(*pairs), by, says)
+    internal fun call(tool: String, vararg pairs: Pair<String, Any?>, by: By = By.Panel, says: List<Any> = emptyList()) = Call(tool, input(*pairs), by, says)
 
     /** A tool asked with nothing, with a field nobody knows, and, where it takes any, with one of the wrong kind. */
-    private fun badly(tool: String, wrong: Pair<String, Any?>? = null) =
+    internal fun badly(tool: String, wrong: Pair<String, Any?>? = null) =
         listOf(call(tool), call(tool, "nonsense" to 1)) + listOfNotNull(wrong?.let { call(tool, it) })
 
     private val looking = Scene(

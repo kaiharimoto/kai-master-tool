@@ -196,6 +196,10 @@ fn made(text: &str) -> Option<(usize, bool)> {
     if text.starts_with("g-") && b.len() >= 10 && b[2..10].iter().all(hex) {
         return Some((10, false));
     }
+    if text.starts_with("m-") {
+        let tail = b[2..].iter().take_while(|b| small(b)).count();
+        return (tail >= 7).then_some((2 + tail, false));
+    }
     if text.starts_with("prop-") && b.len() > 14 && b[5..13].iter().all(small) && b[13] == b'-' {
         let tail = b[14..].iter().take_while(|b| small(b)).count();
         return (1..=3).contains(&tail).then_some((14 + tail, false));
@@ -496,7 +500,10 @@ fn held(name: &str) {
         }
     }
     assert!(asked > 0);
-    assert!(waiting.iter().eq(NOT_YET), "a tool that is here now is asked with the rest: {waiting:?}");
+    assert!(
+        name != "decks" || waiting.iter().eq(NOT_YET),
+        "a tool that is here now is asked with the rest: {waiting:?}"
+    );
     assert!(wrong.is_empty(), "{} of {asked} calls differ:\n{}", wrong.len(), wrong.join("\n\n"));
 }
 
@@ -525,4 +532,9 @@ fn input_of(line: &str) -> String {
 #[test]
 fn the_decks_the_cards_and_the_app_answer_as_kotlins_do() {
     held("decks");
+}
+
+#[test]
+fn the_webs_and_siding_answer_as_kotlins_do() {
+    held("webs");
 }

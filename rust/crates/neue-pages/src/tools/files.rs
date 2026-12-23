@@ -3,6 +3,8 @@
 
 use neue_core::ai::deck_learning;
 use neue_core::ai::exam::author_exam;
+use neue_core::ai::playbook::playbook::{self, Playbook};
+use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar;
 use neue_core::duel::effects::goldfish::goldfish_result;
 use neue_core::duel::mapper::mapper_files;
@@ -37,9 +39,44 @@ pub(super) fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
     written.map_err(|why| why.to_string())
 }
 
+/// `files.delete(path)`; nothing where it is not there.
+pub(crate) fn delete(app: &App, path: &str) {
+    if let Some(root) = &app.folder {
+        let _ = root.remove_file(&format!("{FOLDER}/{path}"));
+    }
+}
+
 /// What every `.json` of a folder of Ai's says, in their names' order.
 pub(super) fn all(app: &App, dir: &str) -> Vec<String> {
     crate::prep::files(app, &format!("{FOLDER}/{dir}")).into_iter().map(|(_, text)| text).collect()
+}
+
+/// `carryLearning(from, to)`: a deck copied takes what Ai learned of it, its guide, its reader's guide and its reports, where
+/// the copy has none of its own; what names its deck is written for the copy.
+pub(crate) fn carry_learning(app: &App, from: &str, to: &str) {
+    if from == to {
+        return;
+    }
+    for (was, is) in deck_learning::carried(from, to) {
+        let Some(text) = read(app, &was) else { continue };
+        if read(app, &is).is_some() {
+            continue;
+        }
+        let text = if was == session_report::path(from) {
+            let mut reports = session_report::read(Some(&text));
+            for report in &mut reports {
+                report.deck_id = to.to_string();
+            }
+            session_report::write(&reports).unwrap_or(text)
+        } else if was == playbook::path(from) {
+            let renamed = playbook::read(Some(&text), to).map(|book| Playbook { deck_id: to.to_string(), ..book });
+            renamed.and_then(|book| playbook::write(&book).ok()).unwrap_or(text)
+        } else {
+            text
+        };
+        // One that cannot be written is learned again: the copy is a deck all the same.
+        let _ = write(app, &is, &text);
+    }
 }
 
 /// `forgetDeckLearning`, with the goldfish's runs and the Mapper's library (`Effects.forgetDeck`, `Mappers.forgetDeck`):

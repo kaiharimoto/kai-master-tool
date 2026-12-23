@@ -23,8 +23,8 @@
 | --- | --- |
 | The policy | done |
 | Decks, cards, the app, proposals (`AiDeckTools`) | done, but `run_instrument` (with the World), `context_status` and `compact` (with memory) |
-| Webs and siding (`AiWebs`) | next |
-| Memory, skills, sessions, recall, the guide (`AiMemoryTools`) | |
+| Webs and siding (`AiWebs`) | done |
+| Memory, skills, sessions, recall, the guide (`AiMemoryTools`) | next |
 | The harness, the web, rulings, banlists, the meta (`AiHarness`, `AiBanlist`, `AiMeta`) | |
 | Prep, predictions, Shootout, the Mapper | |
 | Effects, the goldfish, training | |

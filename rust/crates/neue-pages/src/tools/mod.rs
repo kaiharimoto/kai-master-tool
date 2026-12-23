@@ -15,10 +15,11 @@ mod edits;
 mod files;
 mod policy;
 mod settings;
+mod webs;
 
 pub(crate) use decks::within;
 pub use edits::apply_proposal;
-pub(crate) use files::forget_deck;
+pub(crate) use files::{carry_learning, delete, forget_deck};
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -391,7 +392,12 @@ pub struct Host {
 
 impl Held for Host {
     fn make(app: &App) -> Self {
-        let mut host = Host::new(vec![Box::new(decks::Decks), Box::new(edits::Edits), Box::new(settings::Settings)]);
+        let mut host = Host::new(vec![
+            Box::new(decks::Decks),
+            Box::new(edits::Edits),
+            Box::new(settings::Settings),
+            Box::new(webs::WebTools),
+        ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();
         host

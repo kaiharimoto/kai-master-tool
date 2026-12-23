@@ -132,7 +132,7 @@ private class Said(private val whole: File?) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|g-[0-9a-f]{8}|prop-[0-9a-z]{8}-[0-9a-z]{1,3})\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|g-[0-9a-f]{8}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
