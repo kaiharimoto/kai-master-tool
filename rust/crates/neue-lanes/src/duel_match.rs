@@ -26,7 +26,8 @@ use neue_core::duel::matches::match_referee::{self, Cued, Does, MatchMemo, Match
 use neue_core::duel::matches::match_table::{self, MatchSeat, MatchTable, Reaches};
 use neue_core::duel::record::duel_results::{self, DuelResult, Engine};
 use neue_core::duel::record::duel_scores::{self, Practised};
-use neue_core::duel::search::seat_door::CueKind;
+use neue_core::duel::search::ladder::bench;
+use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::state::{DuelState, ResponseWindow};
 use neue_core::json::{Element, Object, to_text};
 use serde_json::{Map, Value, json};
@@ -571,6 +572,63 @@ fn matched(input: &Value) -> Value {
     out
 }
 
+/// `ParityDuelMatch.Walker`: a seat the app plays, still thinking at some of its cues when its time runs out.
+struct Walker {
+    by: Value,
+    late: Vec<i64>,
+    cues: i64,
+    over: Rc<Cell<bool>>,
+}
+
+impl DoorPlayer for Walker {
+    fn engine(&self) -> String {
+        "made-up-walker".to_string()
+    }
+
+    fn cue(&mut self, door: &mut dyn SeatDoor) {
+        self.cues += 1;
+        let moves = self.by.get(door.kind().name().to_lowercase()).and_then(Value::as_array).cloned();
+        for op in moves.unwrap_or_default() {
+            door.ops(&[op.as_str().expect("an op")]);
+        }
+        self.over.set(self.late.contains(&self.cues));
+    }
+}
+
+fn walked(input: &Value) -> Value {
+    let g = DuelGame::start(&read(field(input, "header")), 0).expect("a duel");
+    let t = table(g, input, rules(field(input, "rules")), 77);
+    let heard: Rc<RefCell<Vec<String>>> = Rc::default();
+    let over: Rc<Cell<bool>> = Rc::default();
+    let late = list(input, "late").iter().filter_map(Value::as_i64).collect();
+    let walker = Walker { by: field(input, "by").clone(), late, cues: 0, over: over.clone() };
+    let bot = Bot::new(field(input, "a"), heard.clone());
+    let engine = |connection: &str, model: &str, no_brain| Engine {
+        connection: connection.to_string(),
+        model: model.to_string(),
+        no_brain,
+    };
+    let engines = vec![engine("A Provider", "made-up-one", false), engine("Another", "made-up-two", true)];
+    let status: Rc<RefCell<Vec<String>>> = Rc::default();
+    let said = status.clone();
+    let listens = Rc::new(RefCell::new(move |w: &str| said.borrow_mut().push(w.to_string())));
+    let players = vec![Player::Told(Box::new(bot)), Player::Door(Box::new(walker))];
+    let mut m = AiMatch::new(t, players, engines, listens, Some(bench::kit()));
+    m.now = Box::new(|| 99);
+    m.cut = Box::new(move || over.take().then_some(Cut::TimedOut));
+    let end = m.run().expect("a table that holds").expect("nobody stopped it");
+    let heard: Vec<String> = heard.borrow().iter().map(|w| digest(w)[..16].to_string()).collect();
+    let status = status.borrow().clone();
+    json!({
+        "heard": heard,
+        "status": status,
+        "memo": memo_text(&m.memo),
+        "words": end.words,
+        "result": end.result.as_ref().map(duel_results::encode),
+        "record": sha(&record_text(&m.table.game)),
+    })
+}
+
 /// `ParityDuelMatch.agent`'s scripted model.
 struct Model {
     says: Vec<Value>,
@@ -742,6 +800,7 @@ pub fn match_run(input: &Value) -> Value {
     match text(input, "op") {
         "match" => matched(input),
         "agent" => agent(input),
+        "walk" => walked(input),
         _ => costs(input),
     }
 }

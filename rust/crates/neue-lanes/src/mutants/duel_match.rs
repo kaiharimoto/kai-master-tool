@@ -596,6 +596,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-run",
         file: MATCH,
+        from: "(self.cut)().map_or_else(|| Ok(CueResult::default()), |cut| Err((cut, CueResult::default())))",
+        to: "Ok(CueResult::default())",
+        what: "a seat the app plays never out of time",
+    },
+    Mutant {
+        lane: "match-run",
+        file: MATCH,
         from: "let r = match heard {",
         to: "self.table.adopt(before.clone());\n        let r = match heard {",
         what: "a cue's moves undone",

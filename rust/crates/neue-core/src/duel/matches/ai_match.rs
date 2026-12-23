@@ -297,6 +297,10 @@ pub struct AiMatch {
     /// `used(usage)`: each seat's, after each cue.
     pub used: Uses,
     kit: Option<GoldfishKit>,
+    /// Kotlin's cancellation and its limit on a cue, for the seats the app plays: asked before every cue and after a cue
+    /// through a door. The clock is the caller's, who began it at the last `status`; the same answer is what ends the
+    /// search a door's player is thinking with. A told player asks for itself ([`AgentPlayer::cut`]).
+    pub cut: Box<dyn FnMut() -> Option<Cut>>,
     /// `memo`.
     pub memo: MatchMemo,
     /// `usage`: each seat's.
@@ -337,6 +341,7 @@ impl AiMatch {
             spent: Box::new(|_| {}),
             used: Box::new(|_| {}),
             kit,
+            cut: Box::new(|| None),
             memo: MatchMemo::default(),
             usage,
         }
@@ -364,6 +369,9 @@ impl AiMatch {
                     }
                 }
                 Next::Cue { seat, kind } => {
+                    if let Some(Cut::Stopped) = (self.cut)() {
+                        return Ok(None);
+                    }
                     let s = self.table.state();
                     if kind == CueKind::Resolve && s.chain.last().is_some_and(|l| l.negated) {
                         // A negated link does nothing: the table resolves it, without a cue.
@@ -393,7 +401,8 @@ impl AiMatch {
         let heard = match (&mut self.players[i], &self.kit) {
             (Player::Door(p), Some(kit)) => {
                 p.cue(&mut MatchDoor::new(&mut self.table, seat, kind, kit.clone()));
-                Ok(CueResult::default())
+                // Its moves stand; what it answered past its time does not count as an answer.
+                (self.cut)().map_or_else(|| Ok(CueResult::default()), |cut| Err((cut, CueResult::default())))
             }
             (Player::Door(_), None) => {
                 let why = "a seat the app plays is cued through its door";

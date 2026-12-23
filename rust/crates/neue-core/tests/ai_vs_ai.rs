@@ -22,7 +22,8 @@ use neue_core::duel::matches::match_table::{self, MatchSeat, MatchTable, Reaches
 use neue_core::duel::net::duel_wire;
 use neue_core::duel::reach::DuelReach;
 use neue_core::duel::record::duel_results::{Engine, LIMIT};
-use neue_core::duel::search::seat_door::CueKind;
+use neue_core::duel::search::ladder::bench;
+use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::state::{ChainLink, DuelState, ZoneKind};
 use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
 use neue_core::json::{Element, Object, to_text};
@@ -565,4 +566,64 @@ fn the_tools_are_described_as_this_table_answers_them() {
     names.sort_unstable();
     expected.sort_unstable();
     assert_eq!(names, expected);
+}
+
+// ---- the app's own players, out of time and stopped -----------------------------------------------------------------
+
+/// A seat the app plays that ends each of its turns; how its nth cue is cut is the case's.
+struct Ends {
+    cues: Rc<RefCell<i32>>,
+}
+
+impl DoorPlayer for Ends {
+    fn engine(&self) -> String {
+        "made-up-walker".to_string()
+    }
+
+    fn cue(&mut self, door: &mut dyn SeatDoor) {
+        *self.cues.borrow_mut() += 1;
+        let op = if door.kind() == CueKind::Choose { "go first" } else { "end" };
+        door.ops(&[op]);
+    }
+}
+
+/// Two seats the app plays, `cut` asked with how many cues they have had between them.
+fn doors(cut: impl Fn(i32) -> Option<Cut> + 'static) -> (AiMatch, Rc<RefCell<i32>>) {
+    let cues: Rc<RefCell<i32>> = Rc::default();
+    let seat = || Player::Door(Box::new(Ends { cues: cues.clone() }));
+    let quiet = Rc::new(RefCell::new(|_: &str| {}));
+    let table = table(MatchRules { turn_cap: 4, ..rules() });
+    let mut m = AiMatch::new(table, vec![seat(), seat()], engines(), quiet, Some(bench::kit()));
+    let had = cues.clone();
+    m.cut = Box::new(move || cut(*had.borrow()));
+    (m, cues)
+}
+
+fn notes(m: &AiMatch) -> Vec<String> {
+    let said = m.table.game.played().iter();
+    said.filter_map(|e| if let DuelAction::Note(n) = &e.action { Some(n.text.clone()) } else { None }).collect()
+}
+
+#[test]
+fn a_cue_through_a_door_that_runs_out_of_time_has_failed() {
+    let (mut m, _) = doors(|cues| (cues == 2).then_some(Cut::TimedOut));
+    let end = m.run().expect("a table that holds").expect("the match goes on");
+    assert!(end.result.is_some());
+    let late = notes(&m).iter().filter(|n| n.contains("session failed this cue: no answer in")).count();
+    assert_eq!(late, 1, "{:?}", notes(&m));
+
+    // Out of time at every cue, a seat forfeits as a session does.
+    let (mut m, _) = doors(|_| Some(Cut::TimedOut));
+    let end = m.run().expect("a table that holds").expect("the match is over");
+    assert!(end.words.contains("times in a row"), "{}", end.words);
+}
+
+#[test]
+fn a_match_the_app_plays_is_stopped_with_no_result() {
+    for at in [0, 1, 3] {
+        let (mut m, cues) = doors(move |cues| (cues >= at).then_some(Cut::Stopped));
+        assert!(m.run().expect("a table that holds").is_none(), "stopped at cue {at}");
+        assert_eq!(*cues.borrow(), at, "no cue after the stop");
+        assert!(notes(&m).iter().all(|n| !n.contains("failed")), "a stop is no failure");
+    }
 }

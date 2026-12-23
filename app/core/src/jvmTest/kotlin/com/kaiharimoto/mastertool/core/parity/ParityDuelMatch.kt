@@ -473,6 +473,32 @@ internal object ParityDuelMatch {
         })
     }
 
+    /** A seat the app plays, its moves written by the cue's kind; at the cues in [late] it is still thinking when its time runs out. */
+    private class Walker(val by: Map<String, List<String>>, val late: Set<Int>) : com.kaiharimoto.mastertool.core.duel.match.DoorPlayer {
+        private var n = 0
+        override val engine = "made-up-walker"
+        override suspend fun cue(door: com.kaiharimoto.mastertool.core.duel.match.SeatDoor): CueResult {
+            n++
+            by[door.kind.name.lowercase()]?.forEach { door.ops(it) }
+            if (n in late) delay(1_000_000_000L)
+            return CueResult()
+        }
+    }
+
+    private fun walked(name: String, a: Script, by: Map<String, List<String>>, late: Set<Int>, rules: MatchRules, header: DuelHeader): ParityCase {
+        val t = matchTable(DuelGame.start(header), rules, aBook)
+        val bot = Bot(a)
+        val status = mutableListOf<String>()
+        val m = AiMatch(t, listOf(bot, Walker(by, late)), engines, now = { 99L }, status = { status += it }, kit = com.kaiharimoto.mastertool.core.duel.search.ladder.Bench.kit)
+        val end = one { m.run() }
+        return ParityCase(name, buildJsonObject {
+            put("op", "walk"); put("header", json.encodeToString(DuelHeader.serializer(), header)); put("catalog", T.catalogJson(A.rich)); put("book", PlaybookCodec.write(aBook)); put("rules", rulesJson(rules)); put("a", scriptJson(a))
+            put("by", JsonObject(by.mapValues { (_, v) -> T.words(v) })); put("late", T.ints(late.toList()))
+        }, buildJsonObject {
+            put("heard", T.words(bot.heard.map { sha(it).take(16) })); put("status", T.words(status)); put("memo", memoText(m.memo)); put("words", end.words); put("result", end.result?.let { JsonPrimitive(DuelResultCodec.encode(it)) } ?: JsonNull); put("record", sha(ParityDuelAi.recordText(m.table.game)))
+        })
+    }
+
     private fun run(): ParityLane = ParityLane(
         "match-run",
         "AiMatch.run, usage, memo; AgentPlayer.cue, sent, NEW_PAGE; AiMatch.cost, dollars, budgetFor, stopsAt; DuelResults.aiVsAi",
@@ -504,6 +530,10 @@ internal object ParityDuelMatch {
             add(played("won on life points", Script(mapOf(choose, "play" to listOf(listOf("m1 + s h1 m1 + end"), listOf("bp + a m1 direct + lp opp -9000 + end")))), Script(mapOf(choose, end)), MatchRules(), h(20L)))
             add(played("a Deck run out", Script(mapOf(choose, end)), Script(mapOf(choose, end)), MatchRules(turnCap = 40), h(21L, MONSTERS.take(6), OTHERS)))
             add(played("ahead when the turns run out", Script(mapOf(choose, "play" to listOf(listOf("lp me -1000 + end"), listOf("end")))), Script(mapOf(choose, end)), MatchRules(turnCap = 2), h(22L)))
+            val walks = mapOf("choose" to listOf("go first"), "play" to listOf("m1", "s h1", "end"))
+            add(walked("a seat the app plays, in time", Script(mapOf(choose, end)), walks, emptySet(), MatchRules(turnCap = 4), h(23L)))
+            add(walked("one cue of the app's own out of time", Script(mapOf(choose, end)), walks - "play" + ("play" to listOf("m1", "s h1")), setOf(2, 4), MatchRules(turnCap = 4, cueMillis = 61_900), h(24L)))
+            add(walked("the app's own forfeits, out of time three times in a row", Script(mapOf(choose, end)), mapOf("choose" to listOf("go first")), setOf(1, 2, 3, 4, 5), MatchRules(turnCap = 9), h(25L)))
             for ((i, c) in asked.withIndex()) add(agent("a session's own conversation ${i + 1}", c))
             val rules = (listOf(0, 1, 3, 6, 12, 20, 40, 100).flatMap { t -> listOf(250_000L, 500_000L, 2_000_000L).map { MatchRules(turnCap = t, tokenCap = it) } }) + MatchRules(turnCap = 100, maxCues = 7)
             add(ParityCase("what a match may cost", buildJsonObject { put("op", "cost"); put("rules", JsonArray(rules.map(::rulesJson))) }, buildJsonObject {
