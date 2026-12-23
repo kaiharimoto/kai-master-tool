@@ -15,11 +15,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   the first two of which can lose work: settings not saved here but agreed, and an edit written over from the shelf. No test
   is deleted there; its base is older than R7.3e.
 - **The Android key**: `07a8340e7` on `release-prep/security` agreed to, for `release-yml.patch` and `sign-rotated.sh` alone.
-- **R7.6b** (`rust-work/r76b`, up to `be42bf4d`; what follows is R7.6c): read whole, no gate run. Nine findings with its
-  builder; the merge waits for four: a script's data has no bound at the door nor in a result read as data, so it can end
-  the app by memory; Rename ruins a file that is not text (Kotlin's too); only one copy of an unreadable file is kept.
-  About 55 hostile scripts found no other way out. 44 mistakes planted in `neue-script`, 9 not noticed; 38 in the page
-  being tried.
+- **R7.6b** (`rust-work/r76b` to `be42bf4d`, and its builder's mends picked out of `869c36c55`, `c50ddbb9a` and `76e206b52`,
+  which hold half of R7.6c as well): merged onto `1804a222c`. The record is in [R7](../R7.md). The whole gate is running.
 - **How the mistakes were planted fast**: `neue-pages` alone at `opt-level=0` and 256 units
   (`--config profile.dev.package.neue-pages.opt-level=0`), half a minute each where it was two and a half. Run `--lib` too:
   the slice's own unit tests caught two that its test programs did not.
