@@ -14,6 +14,11 @@ import com.kaiharimoto.mastertool.core.world.desk.DeskRect
 import com.kaiharimoto.mastertool.core.world.desk.DeskWindow
 import com.kaiharimoto.mastertool.core.world.desk.FocusDecision
 import com.kaiharimoto.neue.world.Worlds
+import kotlinx.serialization.json.jsonObject
+import com.kaiharimoto.neue.world.system.runLineOn
+import com.kaiharimoto.mastertool.core.model.DeckEntry
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.world.WorldHost
 import java.io.File
 import java.nio.file.Files
 import java.util.Locale
@@ -160,7 +165,20 @@ class WorldDeskFixtureTest {
     /** The world's files, its editor and its boards, by the calls the pages and Ai's tools make. */
     private suspend fun holder(steps: List<String>): List<String> {
         val dir = Files.createTempDirectory("holder").toFile()
-        val fresh = { Worlds(dir).also { w -> w.prefs = { WorldPrefs(typing = 0, follow = false) } } }
+        val nobody = object : WorldHost {
+            override fun cardById(id: Int) = null
+            override fun cardNamed(name: String) = null
+            override fun search(query: String, limit: Int) = emptyList<Card>()
+            override fun deck(id: String?) = null
+            override fun decks() = emptyList<DeckEntry>()
+            override fun groups(deckId: String) = emptyMap<String, List<Int>>()
+        }
+        val fresh = {
+            Worlds(dir).also { w ->
+                w.host = { nobody }
+                w.prefs = { WorldPrefs(typing = 0, follow = false) }
+            }
+        }
         var w = fresh()
         val lines = mutableListOf<String>()
         for (step in steps) {
@@ -180,6 +198,10 @@ class WorldDeskFixtureTest {
                 "board" -> w.putBoard(a[1].ifEmpty { null }, a[2], a[3], a[6], a[4].ifEmpty { null }, a[5], tab = false).map { it.title }
                 "down" -> w.removeBoard(a[1], a[2])
                 "leave" -> Result.success(w.leave()).map { "" }
+                "run" -> w.run(a[1].ifEmpty { null }, a[2].ifEmpty { null }, a[3].ifEmpty { null }, 20, a[4]).map { it.words(a[5].toInt()) }
+                "tool" -> w.tool(a[1], Json.parseToJsonElement(a[2]).jsonObject, a[3]).map { it.words(200) }
+                "go" -> Result.success(w.runEditor()).map { "" }
+                "line" -> Result.success(runLineOn(w, a[1]) { at -> lines += "  opens ${at.format()}" }).map { "" }
                 "again" -> {
                     w = fresh()
                     w.load()
@@ -188,7 +210,7 @@ class WorldDeskFixtureTest {
                 }
                 else -> error(step)
             }
-            delay(30)
+            do delay(30) while (w.running != null)
             lines += step
             lines += "  answer " + answer.fold({ "$it" }, { "no: ${it.message}" }).replace("\n", "\\n")
             val o = w.open
@@ -197,9 +219,14 @@ class WorldDeskFixtureTest {
             lines += "  worlds ${w.list.map { "${it.title} of ${it.scope ?: "-"}" }} picked ${(w.selectedBoard ?: "none").substringBefore('-')}"
             lines += "  boards " + o?.boards.orEmpty().joinToString(" ") { "[${it.id.substringBefore('-')} ${it.kind} ${it.title} ${it.x},${it.y} ${it.w}x${it.h} from ${it.source ?: "-"} ${it.note} ${it.payload.length}]" }
             lines += "  told ${w.activity.size}: " + w.activity.lastOrNull()?.let { "${word(it.kind)} by ${it.by} ${it.path ?: "-"} ${it.board?.substringBefore('-') ?: "-"} ${it.text}" }
-            lines += "  terminal " + w.terminal.joinToString(" / ") { "${word(it.kind)} ${it.text}" }
+            lines += "  terminal ${w.terminal.size}: " + w.terminal.takeLast(12).joinToString(" / ") { "${word(it.kind)} ${it.text.replace("\n", "\\n")}" }
+            val d = w.desk
+            lines += "  windows ${d.desk.windows.map { it.app }} toast ${d.notices.toast?.let { "${it.title} / ${it.text}" } ?: "-"} said ${d.avatar.outcome?.text ?: "-"} pages ${d.desk.tabs.tabs.map { it.address }}"
         }
-        return lines
+        // How long a thing took, and what is named after when it ended.
+        val timed = Regex("[0-9.]+ (ms|s)\\b")
+        val named = Regex("out/[^ /]+\\.log")
+        return lines.map { named.replace(timed.replace(it, "N $1"), "out/N.log") }
     }
 
     private fun said(d: WorldDeskState, forward: Boolean): List<String> {
@@ -318,11 +345,28 @@ class WorldDeskFixtureTest {
         "worlds" to listOf("new|One||you", "write|main.py|you|print(1)", "write|a.txt|you|a", "new|${"Lamp ".repeat(20)}|deck:none|ai", "write|a.txt|you|b", "again|One", "write|a.js|you|1", "file|a.txt", "again|One", "new|Two||you"),
     )
 
+    private val runs = linkedMapOf(
+        "scripts" to listOf(
+            "run||print(1)|js|ai|99", "new|Runs||you", "write|a.js|you|print('one'); 41 + 1", "run|a.js|||ai|8000", "run|../a.js|||ai|99", "run|none.js|||ai|99", "write|a.txt|you|x", "run|a.txt|||you|99", "run||||ai|99", "run|| |js|you|99",
+            "run||print('two')|js|you|8000", "run||throw new Error('no')|js|ai|8000", "run||print(1); throw new Error('no')|js|you|8000", "run||for (var i = 0; i < 300; i++) print('line ' + i)|js|you|101", "run||for (var i = 0; i < 9000; i++) print('line ' + i)|js|ai|100",
+            "run||4|rb|you|99", "run||1|py|ai|99", "run||new Array(1500).join('ab')|js|you|99", "write|b.js|ai|ygo.show.stat({value: '1', label: 'x'}, {id: 'p1', title: 'One'}); ygo.show.stat({value: '2', label: 'x'}, {id: 'p2', title: 'Two'}); 'shown'", "run|b.js|||ai|99", "run|b.js|||you|99", "leave",
+            "tool|nonsense|{}|ai", "tool|nonsense|{}|you",
+        ),
+        "the editor's run" to listOf(
+            "go", "new|Runs||you", "go", "write|a.js|you|print('one')", "file|a.js", "go", "edit|print('two')", "go", "file|", "go",
+        ),
+        "typed at the terminal" to listOf(
+            "new|Runs||you", "line| ", "line|  ls  ", "line|help", "clear", "line|nonsense it is", "write|lib/a.js|you|1\\n2", "write|b.js|you|3", "line|ls lib/", "line|ls none", "line|cat lib/a.js", "line|cat none", "line|js 1 + 2",
+            "line|run b.js", "line|run none.js", "line|py print(1)", "line|open b.js", "line|clear", "line|tool nonsense {}", "delete|b.js|you", "delete|README.md|you", "delete|lib/a.js|you", "line|ls", "write|long.txt|you|${(1..450).joinToString("\\\\n")}", "line|cat long.txt",
+            "write|even.txt|you|${(1..400).joinToString("\\\\n")}", "line|cat even.txt",
+        ).filter { it != "clear" },
+    )
+
     @Test
     fun theDeskAnswersWhatIsWritten() = runBlocking {
         val told = withContext(Dispatchers.Main) {
             walks.map { (name, steps) -> Triple("walk: $name", steps, walk(steps)) } + desks.map { (name, steps) -> Triple("desk: $name", steps, desk(steps)) } +
-                holders.map { (name, steps) -> Triple("holder: $name", steps, holder(steps)) }
+                (holders + runs).map { (name, steps) -> Triple("holder: $name", steps, holder(steps)) }
         }
         val texts = { all: List<String> -> JsonArray(all.map(::JsonPrimitive)) }
         val now = JsonArray(told.map { (name, steps, lines) -> JsonObject(mapOf("name" to JsonPrimitive(name), "steps" to texts(steps), "lines" to texts(lines))) })

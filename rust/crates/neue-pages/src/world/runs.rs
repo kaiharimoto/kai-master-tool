@@ -218,26 +218,29 @@ impl Worlds {
             (None, Some(code)) => code.to_string(),
             (None, None) => return Err("Give a path to run, or code.".to_string()),
         };
+        let asked = language;
         let language = match &path {
             Some(p) => lang(p).ok_or_else(|| format!("{p} is not code: .js or .py"))?,
-            None if language == Some(LANG_PY) => LANG_PY,
+            None if asked == Some(LANG_PY) => LANG_PY,
             None => LANG_JS,
         };
-        let label = path.clone().unwrap_or_else(|| format!("snippet.{language}"));
+        // A snippet is called after the language it was said to be in, whatever it is run as.
+        let label = path.clone().unwrap_or_else(|| format!("snippet.{}", asked.unwrap_or(LANG_JS)));
         if by == AI {
             self.arrive(app, BuiltInApp::Terminal, &AiDoes::Run(label.clone()));
         }
+        let command = format!("{} {label}", if language == LANG_PY { "python" } else { "js" });
         let python = match (language == LANG_PY).then(|| self.snake(app, id, path.clone())) {
             None => None,
             Some(Ok(python)) => Some(python),
             Some(Err(why)) => {
+                self.line(LineKind::Command, command);
                 self.never_began(&label, &why, by);
                 return Err(why);
             }
         };
         let host = self.host_now(app);
         let seconds = u32::try_from(seconds.clamp(1, world_limits::RUN_SECONDS_MAX)).unwrap_or(1);
-        let command = format!("{} {label}", if language == LANG_PY { "python" } else { "js" });
         let task = Task { language, label: label.clone(), source, seconds, host, python };
         self.begin(app, command, label, path, by, false, move |asked, say| task.run(asked, say))
     }

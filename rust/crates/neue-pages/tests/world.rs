@@ -454,7 +454,7 @@ fn the_terminal_runs_what_is_typed_as_the_person() {
         x.type_line(app, "help");
         assert!(x.terminal.iter().filter(|l| l.kind == LineKind::Note).count() > 5);
         x.type_line(app, "clear");
-        assert!(x.terminal.is_empty());
+        assert_eq!(x.terminal.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["clear"]);
     });
 }
 

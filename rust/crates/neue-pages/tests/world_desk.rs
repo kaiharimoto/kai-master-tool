@@ -5,9 +5,10 @@ mod common;
 
 use std::fmt::Write as _;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::json::{self, Element};
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::desk::avatar_target::Anchor;
@@ -16,14 +17,14 @@ use neue_core::world::desk::desk_model::Desk;
 use neue_core::world::desk::focus_policy::FocusDecision;
 use neue_core::world::desk::geometry::{DeskPoint, DeskRect};
 use neue_core::world::desk::world_notices;
-use neue_core::world::terminal_command::TerminalHistory;
+use neue_core::world::terminal_command::{self, TerminalCommand, TerminalHistory};
 use neue_core::world::world::{AI, Board, BoardKind, YOU};
 use neue_core::world::world_api::Shown;
 use neue_core::world::world_codec;
 use neue_pages::builder::Form;
 use neue_pages::shell::{App, PageId};
 use neue_pages::world::desk::Avatar;
-use neue_pages::world::{WorldDesk, Worlds, Written};
+use neue_pages::world::{LineKind, TermLine, WorldDesk, Worlds, Written};
 use serde_json::Value;
 
 /// A length to a thousandth, as Kotlin's half writes it.
@@ -282,6 +283,9 @@ fn holder(steps: &[String]) -> Vec<String> {
             w = next;
         }
         std::thread::sleep(Duration::from_millis(2));
+        let mut opened = None;
+        let mut limit = 200;
+        let mut waits = false;
         let answer = w.hands.app.with(|x: &mut Worlds, app| {
             let quiet = Ok(String::new());
             let none = || "nothing".to_string();
@@ -330,6 +334,33 @@ fn holder(steps: &[String]) -> Vec<String> {
                     x.leave();
                     quiet
                 }
+                "run" | "tool" => {
+                    let some = |at: usize| Some(a[at]).filter(|t| !t.is_empty());
+                    let begun = if a[0] == "run" {
+                        limit = a[5].parse().expect("so many");
+                        x.run(app, some(1), some(2), some(3), 20, a[4])
+                    } else {
+                        let Ok(Element::Object(args)) = json::parse(a[2]) else { panic!("{step}") };
+                        x.tool(app, a[1], &args, a[3])
+                    };
+                    waits = begun.is_ok();
+                    begun.map(|()| String::new())
+                }
+                "go" => {
+                    x.run_editor(app);
+                    quiet
+                }
+                "line" => {
+                    // The other half says where it would go: here it goes there.
+                    match terminal_command::parse(a[1]) {
+                        TerminalCommand::Open(at) => {
+                            opened = Some(format!("  opens {}", at.format()));
+                            x.line(LineKind::Command, a[1].trim());
+                        }
+                        _ => x.type_line(app, a[1]),
+                    }
+                    quiet
+                }
                 "again" => {
                     let id = x.list.iter().find(|w| w.title == a[1]).expect("it was kept").id.clone();
                     assert!(x.open_world(app, &id));
@@ -338,11 +369,51 @@ fn holder(steps: &[String]) -> Vec<String> {
                 _ => panic!("{step}"),
             }
         });
+        let until = Instant::now() + Duration::from_secs(20);
+        let mut outcome = None;
+        while on(&mut w, |x, app| {
+            x.hear(app);
+            outcome = x.outcome.take().or(outcome.take());
+            x.running().is_some()
+        }) {
+            assert!(Instant::now() < until, "{step} never ended");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let answer = if waits { outcome.expect("an end").map(|o| o.words(limit)) } else { answer };
+        lines.extend(opened);
         lines.push(step.clone());
         lines.push(format!("  answer {}", answer.unwrap_or_else(|why| format!("no: {why}")).replace('\n', "\\n")));
         lines.extend(w.hands.app.with(|x: &mut Worlds, _| held(x)));
     }
-    lines
+    lines.iter().map(|line| untimed(line)).collect()
+}
+
+/// `line` with how long a thing took, and what is named after when it ended, left out of it.
+fn untimed(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(at) = rest.find(|c: char| c.is_ascii_digit() || c == '.' || c == 'o') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let number = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.').len();
+        let ends = |unit: &str| {
+            rest[number..].strip_prefix(unit).is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric()))
+        };
+        if number > 0 && (ends(" ms") || ends(" s")) {
+            out.push('N');
+            rest = &rest[number..];
+        } else if let Some(name) = rest.strip_prefix("out/").and_then(|r| r.split([' ', '/']).next())
+            && let Some(end) = name.find(".log")
+        {
+            out.push_str("out/N.log");
+            rest = &rest["out/".len() + end + ".log".len()..];
+        } else {
+            let one = number.max(1);
+            out.push_str(&rest[..one]);
+            rest = &rest[one..];
+        }
+    }
+    out + rest
 }
 
 fn held(x: &Worlds) -> Vec<String> {
@@ -361,7 +432,12 @@ fn held(x: &Worlds) -> Vec<String> {
         let board = e.board.as_deref().map_or("-".into(), short);
         format!("{} by {} {} {board} {}", word(e.kind), e.by, or_dash(e.path.as_ref()), e.text)
     });
-    let terminal: Vec<String> = x.terminal.iter().map(|l| format!("{} {}", word(l.kind), l.text)).collect();
+    let from = x.terminal.len().saturating_sub(12);
+    let line = |l: &TermLine| format!("{} {}", word(l.kind), l.text.replace('\n', "\\n"));
+    let terminal: Vec<String> = x.terminal[from..].iter().map(line).collect();
+    let apps: Vec<String> = x.desk.desk.windows.iter().map(|w| w.app.clone()).collect();
+    let pages: Vec<String> = x.desk.desk.tabs.tabs.iter().map(|t| t.address.clone()).collect();
+    let toast = x.desk.notices.toast.as_ref().map_or("-".into(), |n| format!("{} / {}", n.title, n.text));
     vec![
         format!(
             "  files {} open {} editor {} edited {} runs {}",
@@ -375,7 +451,13 @@ fn held(x: &Worlds) -> Vec<String> {
         format!("  worlds {} picked {}", list(&worlds), x.selected_board.as_deref().map_or("none".into(), short)),
         format!("  boards {}", boards.join(" ")),
         format!("  told {}: {last}", x.activity.len()),
-        format!("  terminal {}", terminal.join(" / ")),
+        format!("  terminal {}: {}", x.terminal.len(), terminal.join(" / ")),
+        format!(
+            "  windows {} toast {toast} said {} pages {}",
+            list(&apps),
+            x.desk.avatar.outcome.as_ref().map_or("-".into(), |o| o.text()),
+            list(&pages)
+        ),
     ]
 }
 

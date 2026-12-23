@@ -74,7 +74,8 @@ impl Worlds {
             TerminalCommand::Blank => Ok(()),
             TerminalCommand::Wrong(why) => Err(why),
             TerminalCommand::Clear => {
-                self.terminal = Vec::new();
+                // What was typed comes after, there as here.
+                self.terminal.drain(..self.terminal.len() - 1);
                 Ok(())
             }
             TerminalCommand::Help => {
