@@ -114,12 +114,13 @@ fn list(sheet: &Sheet<'_>) -> Node {
     let mut lines = vec![kit.label("Bring and do", false)];
     for (id, words) in prep_plan::checklist(sheet.event) {
         let done = sheet.event.checked.iter().any(|c| c == id);
-        let ways =
-            [(true, "On", "on", "Turn on"), (false, "Off", "off", "Turn off")].map(|(state, word, way, does)| {
+        let ways = [(true, "Done", "on", "It is done"), (false, "To do", "off", "It is still to do")].map(
+            |(state, word, way, does)| {
                 let chosen = state == done;
                 let press = Press::new(format!("{DONE}{way}:{id}"));
                 kit.chosen_word(word, chosen, chosen).pressing(if chosen { press } else { press.caption(does) })
-            });
+            },
+        );
         let switch = Node::row(0, Bias::CENTER, ways.into()).outside(vec![
             Modifier::HeightIn(kit.line(), neue_kit::layout::INFINITY),
             Modifier::Describes(words.into()),

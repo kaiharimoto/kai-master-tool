@@ -5,12 +5,12 @@ mod common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{DuelAction, OpeningRoll};
+use neue_core::duel::action::{Draw, DuelAction, OpeningRoll};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
-use neue_pages::pages::duel::duels::Drawer;
+use neue_pages::pages::duel::duels::{Drawer, Duels};
 use neue_pages::shell::PageId;
 
 const NOT_YET: &str = "not in this version yet";
@@ -117,20 +117,69 @@ fn both_sides_are_remembered_and_a_friend_is_on_another_device() {
 }
 
 #[test]
-fn a_new_hand_is_one_press_and_the_last_one_comes_back() {
+fn a_new_hand_is_one_press_and_the_ones_before_it_are_kept_as_they_were_left() {
     let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
     t.click("duel:test");
-    t.line("draw");
-    let (first, log) = (t.hand(0), t.log());
-    let id = t.duel().game.as_ref().expect("a hand").header.id.clone();
-    t.pass(5);
+    assert!(!t.window.says("Previous hand"), "nothing to go back to yet");
+    let mut left = Vec::new();
+    for i in 0..4 {
+        if i > 0 {
+            t.pass(50);
+            t.click("duel:bar:hand");
+        }
+        let draw = Draw { seat: 0, n: 1 };
+        t.duels(|d, app| assert!(d.act(app, &[DuelAction::Draw(draw)], Some(0))));
+        left.push((t.hand(0), t.log()));
+        assert_eq!((left[i].0.len(), t.state().solo), (6, true));
+    }
+    assert!(!t.window.says("Next hand"));
+    for i in [2, 1, 0] {
+        t.click("duel:bar:hand:before");
+        assert_eq!((t.hand(0), t.log()), left[i]);
+    }
+    assert!(!t.window.says("Previous hand") && t.window.says("Next hand"));
+    t.click("duel:bar:hand:after");
+    assert_eq!((t.hand(0), t.log()), left[1]);
+    // A new one from the middle loses none of the others.
     t.click("duel:bar:hand");
-    assert_eq!((t.hand(0).len(), t.state().solo), (5, true));
-    assert_ne!(t.log(), log);
-    assert_eq!(t.note(), "A new hand.");
-    t.click("shell:note");
-    assert_eq!((t.hand(0), t.log()), (first, log));
-    assert_eq!(t.duel().game.as_ref().expect("a hand").header.id, id);
+    for i in [3, 2, 1, 0] {
+        t.click("duel:bar:hand:before");
+        assert_eq!((t.hand(0), t.log()), left[i]);
+    }
+    // Another duel is another matter.
+    t.click("duel:bar:new");
+    t.click("duel:setup:deal");
+    assert!(!t.window.says("Previous hand") && !t.window.says("Next hand"));
+}
+
+#[test]
+fn a_duel_begun_from_a_dialog_is_drawn_again_where_its_cards_are() {
+    use neue_pages::shell::Drawn;
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.click("duel:test");
+    t.still();
+    let dealt = header(&t.window);
+    // As a dialog does it: behind the page's back.
+    t.window.hands.app.with(|d: &mut Duels, app| d.start(app, &dealt));
+    let hands = &mut t.window.hands;
+    let page = hands.shell.lay_out(&hands.kit, &hands.app, 1920, 1080);
+    let drawn = Drawn { placed: &page, size: hands.size, density: 1.0 };
+    assert!(hands.shell.settle(&mut hands.app, &drawn), "the cards still stand where the last duel's were");
+}
+
+#[test]
+fn a_phone_has_the_other_hands_and_new_duel_under_table() {
+    let mut t = Table::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
+    t.click("duel:test");
+    let first = t.hand(0);
+    t.pass(50);
+    t.click("duel:bar:hand");
+    assert!(!t.window.has("duel:bar:new"));
+    t.click("duel:bar:table");
+    let rows = t.window.menu();
+    assert_eq!(rows[..2], ["Previous hand", "New duel\u{2026}"]);
+    t.choose("Previous hand");
+    assert_eq!(t.hand(0), first);
 }
 
 #[test]

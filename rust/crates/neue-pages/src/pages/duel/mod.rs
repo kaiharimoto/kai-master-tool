@@ -519,6 +519,8 @@ impl Duel {
         match name {
             bar::NEW => setup::open(app),
             bar::HAND => setup::new_hand(app, duels),
+            bar::HAND_BEFORE => duels.turn_to_hand(true),
+            bar::HAND_AFTER => duels.turn_to_hand(false),
             bar::REPLAYS => library::open(app, duels),
             bar::TABLE => {
                 if let Some(s) = duels.state().cloned() {
@@ -699,6 +701,7 @@ impl Page for Duel {
         if !self.on || app.held::<Duels>().is_none() {
             return false;
         }
+        let dealt = self.dealt.clone();
         let mut changed = log::follow(app, drawn, &mut self.ended);
         changed |= self.on_table(app, |page, app, duels| {
             let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));
@@ -719,6 +722,9 @@ impl Page for Duel {
             }
             moved
         });
+        // A duel begun from a dialog or a note: its cards were laid out on their way from the last one's places, and where
+        // they were has just been forgotten, so nothing else would ask for them to be drawn where they are.
+        changed |= dealt != self.dealt;
         changed | self.point(app, drawn)
     }
 

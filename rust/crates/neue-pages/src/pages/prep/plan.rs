@@ -228,7 +228,7 @@ fn form(sheet: &Sheet<'_>) -> Node {
         sheet.head("Decklist", Some(required)),
         sheet.choice(Some(method), &METHODS.map(|(_, words)| words), METHOD),
         sheet.head("Decklist due", Some("as the organiser wrote it")),
-        sheet.field(DUE, "2026-10-15"),
+        sheet.field(DUE, "yyyy-mm-dd, from the event's page"),
         sheet.head("Check-in", None),
         sheet.field(CHECK_IN, "Saturday 9:00, closes 9:45"),
         sheet.head("Notes", None),

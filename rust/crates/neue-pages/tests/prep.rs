@@ -261,7 +261,7 @@ fn an_empty_event_s_fields_say_what_they_want() {
         ("tq", "2026-10-17"),
         ("tq", "64"),
         ("tq", "0"),
-        ("tq", "2026-10-15"),
+        ("tq", "yyyy-mm-dd, from the event's page"),
         ("tq", "Saturday 9:00, closes 9:45"),
         ("tq", "The venue, the prize support, who you are going with."),
         ("lq", "not required at Tier 1"),
@@ -1098,14 +1098,17 @@ fn the_checklist_is_ticked_a_line_at_a_time() {
         ("l", "Bring and do"),
         ("t", "Tokens, clearly labelled"),
         ("tq", "A die, a coin and counters"),
-        ("tm", "On"),
-        ("tq", "On"),
-        ("tm", "Off"),
-        ("tq", "Off"),
+        ("tm", "Done"),
+        ("tq", "Done"),
+        ("tm", "To do"),
+        ("tq", "To do"),
     ]);
-    stand(&window, &[("Bring and do", 272.0), ("Rounds", 1096.0)], &[("Off", 1064.0), ("said 70%", 1872.0)]);
+    stand(&window, &[("Bring and do", 272.0), ("Rounds", 1096.0)], &[("To do", 1064.0), ("said 70%", 1872.0)]);
     let told = |of: &str| caption(&window, &format!("prep:tick:{of}"));
-    assert_eq!([told("on:tokens"), told("off:tokens"), told("on:id"), told("off:id")], ["Turn on", "", "", "Turn off"]);
+    assert_eq!(
+        [told("on:tokens"), told("off:tokens"), told("on:id"), told("off:id")],
+        ["It is done", "", "", "It is still to do"]
+    );
     window.click("prep:tick:on:tokens");
     assert_eq!(kept(&window).events[0].checked, ["id", "dice", "tokens"]);
     window.click("prep:tick:off:id");

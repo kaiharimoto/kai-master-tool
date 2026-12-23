@@ -18,7 +18,7 @@ use super::online;
 use crate::desk::Input;
 use crate::library::now;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Note, Row};
+use crate::shell::{After, App, Dialog, Drawn, Menu, Row};
 use neue_store::decks;
 
 /// What no one across the table is kept as.
@@ -109,7 +109,7 @@ pub(super) fn test_hand(app: &mut App, duels: &mut Duels) {
 }
 
 /// Another hand from the deck on a table for one, shuffled afresh: as the builder has the deck now, where it is the one
-/// open there, so a card changed is a card drawn. The hand before it comes back from the note.
+/// open there, so a card changed is a card drawn. The hands before it are kept.
 pub(super) fn new_hand(app: &mut App, duels: &mut Duels) {
     let Some(mut dealt) = duels.game.as_ref().map(|g| g.header.clone()).filter(|h| h.solo) else { return };
     let b = &app.builder;
@@ -119,13 +119,7 @@ pub(super) fn new_hand(app: &mut App, duels: &mut Duels) {
     {
         *mine = seat(&mine.name, &b.deck, b.deck_id.clone(), &b.name);
     }
-    let before = duels.game.clone();
-    duels.start(app, &header(dealt.seats, true, false));
-    let back = move |app: &mut App| {
-        let Some(game) = before.clone() else { return };
-        app.with(|duels: &mut Duels, _| duels.put_back(game));
-    };
-    app.notes.say(Note::new("A new hand.").with("The last one", back));
+    duels.next_deal(app, &header(dealt.seats, true, false));
 }
 
 /// Something done to the table from the dialog, and what it has to say said over it.
@@ -283,6 +277,17 @@ impl Setup {
                 seated.theirs = (who == BOTH).then_some(seated.last);
             }
         }
+        drop(seated);
+        self.call_me(self.place == JOIN);
+    }
+
+    /// Two who never typed a name were both "Player 1", and neither could tell whose move it was: the one who joins is
+    /// "Player 2".
+    fn call_me(&mut self, joining: bool) {
+        let (from, to) = if joining { ("Player 1", "Player 2") } else { ("Player 2", "Player 1") };
+        if self.names[0] == from {
+            self.names[0] = to.to_string();
+        }
     }
 
     /// The person's own seat at a table over the network.
@@ -337,7 +342,7 @@ impl Dialog for Setup {
                 "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Sit at the other \
                  seat from Table."
             }
-            _ => "A duel on two devices. One of you opens a table and gives the other its code.",
+            _ => "A duel on two devices on the same Wi-Fi. One of you opens a table and gives the other its code.",
         };
         Some(words.into())
     }
@@ -404,6 +409,7 @@ impl Dialog for Setup {
         } else if let Some(i) = name.strip_prefix(PLACE).and_then(|i| i.parse::<usize>().ok()) {
             if i <= JOIN {
                 self.place = i;
+                self.call_me(i == JOIN);
             } else {
                 app.missing(&format!("\u{201c}{}\u{201d}", WHERE[i]));
             }

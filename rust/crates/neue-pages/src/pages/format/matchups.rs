@@ -40,8 +40,8 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
     let (kit, app) = (sheet.kit, sheet.app);
     let gutter = sheet.gutter();
     let Some(me) = own(sheet.webs, sheet.page.own.as_deref()).and_then(|id| sheet.webs.deck(&id)) else {
-        let line = "Star the decks you play \u{2014} the \u{2606} on a tile \u{2014} and how each sides against the \
-                    field is listed here.";
+        let line =
+            "Press Mine on the tiles of the decks you play, and how each sides against the field is listed here.";
         return parts::empty(kit, "None of these decks is marked as yours.", line, None);
     };
     let siding = webs::siding_of(app, me);

@@ -619,7 +619,7 @@ impl Sheet<'_> {
                 View::Field if web.total_share() > 0 => {
                     format!("Shares written down add up to {}%.", web.total_share())
                 }
-                View::Field => "Star the decks you play; click one to open it in the builder.".into(),
+                View::Field => "Press Mine on the decks you play; click one to open it in the builder.".into(),
             };
             line.push(kit.words(&said, false, true));
         }

@@ -198,7 +198,7 @@ fn a_share_is_chosen_from_the_menu_where_the_tile_s_stood() {
         choose(&mut window, "tile", "share");
         choose(&mut window, "share", "unknown");
     }
-    says(&window, "Star the decks you play; click one to open it in the builder.");
+    says(&window, "Press Mine on the decks you play; click one to open it in the builder.");
 }
 
 #[test]

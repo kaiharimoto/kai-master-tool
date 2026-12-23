@@ -70,7 +70,8 @@ renamed in what is stored or in a `.ydkw`.
 
 ## Where it stands
 
-- Points 4 and 6, and D's wording, are small and can be built in Rust now.
+- **Built in Rust on this branch**: point 6 and D's wording ("Press Mine on the decks you play").
+- Point 4 is small and can be built in Rust now.
 - Points 1 and 2 change what an event's field may hold (a deck with no list), which is stored and synced. They need a
   design of their own beside Kotlin's documents, after the rewrite.
 - Not yet tried by a stranger. The counts are mine.

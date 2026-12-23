@@ -15,6 +15,8 @@ use crate::shell::{App, Menu, Row};
 
 pub(super) const NEW: &str = "duel:bar:new";
 pub(super) const HAND: &str = "duel:bar:hand";
+pub(super) const HAND_BEFORE: &str = "duel:bar:hand:before";
+pub(super) const HAND_AFTER: &str = "duel:bar:hand:after";
 pub(super) const REPLAYS: &str = "duel:bar:replays";
 pub(super) const TABLE: &str = "duel:bar:table";
 pub(super) const SEAT: &str = "duel:bar:seat";
@@ -55,6 +57,14 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
     if alone {
         let tip = Press::new(HAND).tip("Shuffle the deck again and draw five", None);
         row.push(action(kit, "New hand", ActionStyle::default(), tip));
+        // Only once there is one to go to; a phone has them under Table.
+        let (before, after) = duels.map(Duels::other_hands).unwrap_or_default();
+        if before && !phone {
+            row.push(action(kit, "Previous hand", ActionStyle::default(), Press::new(HAND_BEFORE)));
+        }
+        if after && !phone {
+            row.push(action(kit, "Next hand", ActionStyle::default(), Press::new(HAND_AFTER)));
+        }
     }
     if !(alone && phone) {
         row.push(action(kit, new, opens(), tip));
@@ -198,6 +208,14 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     let online = duels.networked();
     let mut rows = Vec::new();
     if phone && s.solo {
+        let turn = |key: &str, words: &str, back: bool| {
+            Row::new(key, words, move |app: &mut App| {
+                app.with(|duels: &mut Duels, _| duels.turn_to_hand(back));
+            })
+        };
+        let (before, after) = duels.other_hands();
+        rows.extend(before.then(|| turn("before", "Previous hand", true)));
+        rows.extend(after.then(|| turn("after", "Next hand", false)));
         rows.push(Row::new("new", "New duel\u{2026}", super::setup::open));
     }
     if !s.solo && !online {

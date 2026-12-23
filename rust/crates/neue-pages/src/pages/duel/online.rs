@@ -167,7 +167,7 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
     }
     let (said, caret) = written(with.writing, CODE, with.code);
     let field = kit
-        .field_typed(said, Some("The table's code"), "K7Q2-M9XA-3FBCP", caret, None)
+        .field_typed(said, Some("The table's code"), "The code on the other device", caret, None)
         .outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(CODE))])
         .named(CODE);
     let none = pair_code::decode(with.code).is_none();

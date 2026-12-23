@@ -221,6 +221,8 @@ pub struct Duels {
     known: RefCell<(usize, Known)>,
     /// Where a what-if branched from: carried from the file to the file.
     pub(super) origin: Option<(String, i32)>,
+    /// The test hands before the one on the table, the latest last, and those after it, the next last.
+    hands: (Vec<DuelGame>, Vec<DuelGame>),
     pub(super) store: Store,
     /// The files that are there and cannot be read, which are never written.
     unread: Vec<&'static str>,
@@ -256,6 +258,9 @@ impl Held for Duels {
         duels
     }
 }
+
+/// How many test hands are kept to go back to.
+const HANDS_KEPT: usize = 50;
 
 impl Duels {
     /// A table with nothing on it.
@@ -309,6 +314,7 @@ impl Duels {
             tally: RefCell::default(),
             known: RefCell::default(),
             origin: None,
+            hands: (Vec::new(), Vec::new()),
             store,
             unread: Vec::new(),
             unsaid: Vec::new(),
@@ -390,6 +396,7 @@ impl Duels {
         };
         self.replay = None;
         self.changed(game);
+        self.hands = (Vec::new(), Vec::new());
         self.origin = None;
         self.bottom = 0;
         self.clear_selection();
@@ -409,13 +416,36 @@ impl Duels {
         self.begin_turn(app);
     }
 
-    /// A duel that was on the table a moment ago, back as it was.
-    pub(super) fn put_back(&mut self, game: DuelGame) {
+    /// Another hand from `header`, the one on the table and those round it kept, as they were left, until another duel is
+    /// begun or the app closes.
+    pub(super) fn next_deal(&mut self, app: &App, header: &DuelHeader) {
+        let (mut before, after) = std::mem::take(&mut self.hands);
+        before.extend(self.game.clone());
+        before.extend(after.into_iter().rev());
+        let over = before.len().saturating_sub(HANDS_KEPT);
+        before.drain(..over);
+        self.start(app, header);
+        self.hands = (before, Vec::new());
+    }
+
+    /// Whether there is a hand before the one on the table, and one after it.
+    pub fn other_hands(&self) -> (bool, bool) {
+        (!self.hands.0.is_empty(), !self.hands.1.is_empty())
+    }
+
+    /// The hand before the one on the table, or the one after it, as it was left.
+    pub(super) fn turn_to_hand(&mut self, back: bool) {
+        let (before, after) = &mut self.hands;
+        let (from, to) = if back { (before, after) } else { (after, before) };
+        let Some(game) = from.pop() else { return };
+        to.extend(self.game.take());
         self.changed(game);
         self.clear_selection();
         self.chain_menu = None;
         self.strip = None;
         self.placed = None;
+        self.inspected = None;
+        self.show_verbs(false);
         self.save();
     }
 

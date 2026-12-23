@@ -80,4 +80,4 @@ First hand 3, each hand after it **1**. Four hands: 6, from 12.
 
 - Each of the changes has a test that presses the page. The menu's test fails without the change.
 - `duel_shots`, which lays the page beside Kotlin's picture, differs in two pictures on purpose: `alone` (New hand is in the bar)
-  and `setup`. Those two move when this is merged. No parity lane moves.
+  and `setup`. Those two move when this is merged. No parity lane should move; that was not run.

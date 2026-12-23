@@ -1,0 +1,38 @@
+# Siding against each deck, and drilling it
+
+**The goal in a player's words:** "Work out what I take out and bring in against each deck, and learn it by heart."
+
+Walked in Neue 1.3.0 for Linux by me. It is the best of the preparing pages, and most of it needs nothing.
+
+## The steps today
+
+| | Steps |
+| --- | --- |
+| The first opponent, from the Builder | 5: the title, Siding, New opponent, its name, Add the opponent. Its cards come by themselves |
+| A plan for one turn, two cards out and two in | 4: a click a card |
+| The other turn | 1, and a click a card |
+| To the drill | 3: the title, Prep, Drills |
+
+## Where someone gets stuck
+
+| | What happens | How bad |
+| --- | --- | --- |
+| A | **The deck moves down after the first card**, by the height of the row the card appears in. My second click fell in the wrong place | Slows them, every plan |
+| B | Opponents belong to the deck being sided. Open another deck in the Builder and the page is empty | Reads as lost work |
+| C | The page does not say how to side another of your decks | Slows them |
+| D | "15 dead" beside Side Deck coverage, "How they side", and the marks `– – · •` need a second reading | Small |
+| E | Going second starts empty. Most plans share most of their cards with going first | Work done twice |
+| F | A drill needs an event, though it needs nothing from it | Slows them |
+
+## The least change
+
+- **A**: the room for the first row of cards is kept from the start. **Built in Rust on this branch, with a test.** A sixth card one
+  way still opens a second row.
+- **B**: opponents are shared by all your decks ([the event and its field](event-field.md), point 2). Until then the empty page
+  says "None for this deck. You have 3 for Made-up Lanterns…" with that deck one press away.
+- **C**: the deck's name after "Siding as" opens the list of your decks.
+- **D**: "15 not used yet". The marks become words: `first: planned`, `second: not yet`.
+- **E**: an empty turn offers "Start from going first".
+- **F**: Siding offers "Drill this…" beside the plan.
+
+**For the person who knows the app:** nothing moves but the deck, which stands a row lower before the first card.
