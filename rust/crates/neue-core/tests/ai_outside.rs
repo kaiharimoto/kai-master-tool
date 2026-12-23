@@ -647,3 +647,51 @@ fn a_save_waits_for_the_one_being_written() {
     w.written();
     assert!(w.settled() && w.take_next().is_none());
 }
+
+/// `HtmlTextTest.scriptsStylesAndCommentsAreDropped`.
+#[test]
+fn scripts_styles_and_comments_are_dropped() {
+    use neue_core::ai::web::html_text;
+    let html = r#"<html><head><title>Rulings &amp; more</title><style>body { color: red }</style>
+<script>var x = "<p>not text</p>";</script></head>
+<body><header>Site</header><!-- a comment <p>hidden</p> -->
+<script type="text/javascript">
+  document.write('<div>gone</div>');
+</script>
+<noscript>Enable JavaScript</noscript>
+<svg viewBox="0 0 10 10"><title>icon</title><path d="M0 0"/></svg>
+<p>Kept.</p></body></html>"#;
+    assert_eq!(html_text::text(html, 12_000), "Rulings & more\n\nSite\n\nKept.");
+}
+
+/// `HtmlTextTest.listsHeadingsAndTables`, `titleIsReadOrNull` and `brokenMarkupNeverThrows`.
+#[test]
+fn a_page_keeps_its_shape_and_its_title() {
+    use neue_core::ai::web::html_text::{text, title};
+    const MOST: usize = 12_000;
+    let html = "<body>\n<h1>Pond</h1>\n<p>A   theme of\n   Level 1 monsters.<br>Second line.</p>\n<h2>Key <em>cards</em></h2>\n<ul>\n  <li>Pond Newt</li>\n  <li><a href=\"/oak\">Pond Heron</a></li>\n</ul>\n<h3>Ratios</h3>\n<table>\n  <tr><th>Card</th><th>Copies</th></tr>\n  <tr><td>Newt</td><td>3</td></tr>\n</table>\n<h4>Small heading</h4>\n<div>Footer</div>\n</body>";
+    let wanted = "# Pond\n\nA theme of Level 1 monsters.\nSecond line.\n\n## Key cards\n\n- Pond Newt\n- Pond Heron\n\n### Ratios\n\nCard | Copies\nNewt | 3\n\nSmall heading\n\nFooter";
+    assert_eq!(text(html, MOST), wanted);
+    let named = title("<head><title>\n  Pond &mdash; a wiki\n</title></head>");
+    assert_eq!(named.as_deref(), Some("Pond \u{2014} a wiki"));
+    assert_eq!([title("<p>No title</p>"), title("<title>  </title>")], [None, None]);
+    assert_eq!(text("<title>Deck</title><h1>Deck</h1><p>Body</p>", MOST), "# Deck\n\nBody");
+    assert_eq!(text("a < b <i>and</i> c", MOST), "a < b and c");
+    assert_eq!(text("<p>open<script>never closed", MOST), "open");
+    assert_eq!(text("<div class=\"a>b\">x</div", MOST), "x");
+}
+
+/// `HtmlTextTest.longPagesKeepHeadAndTail`.
+#[test]
+fn a_long_page_keeps_its_head_and_its_tail() {
+    use neue_core::ai::web::html_text::text;
+    let words = (1..=3000).map(|n| format!("word{n}")).collect::<Vec<_>>().join(" ");
+    let said = text(&format!("<p>{words}</p>"), 2000);
+    assert!(said.chars().count() <= 2000 && said.starts_with("word1 word2 ") && said.ends_with("word3000"));
+    let (head, rest) = said.split_once("\n\n[\u{2026} ").expect("a mark");
+    let (cut, tail) = rest.split_once(" characters cut \u{2026}]\n\n").expect("a mark");
+    assert!(head.split(' ').chain(tail.split(' ')).all(|w| w[4..].parse::<u32>().is_ok()), "every word is whole");
+    assert_eq!(words.len() - cut.parse::<usize>().expect("a count"), head.len() + tail.len());
+    assert!((200..=300).contains(&tail.len()));
+    assert_eq!(text("<p>short</p>", 2000), "short");
+}

@@ -3,3 +3,4 @@
 
 pub mod open_ai;
 pub mod private_folders;
+pub mod web;

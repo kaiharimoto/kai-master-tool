@@ -29,6 +29,13 @@
     and its network alone, by the address and not only by the name, which Kotlin does not ask.
   - Done: `OpenAiChatBackend` over it (`neue-ai/src/open_ai.rs`), with the models read live. A server that says a key back
     has it taken out of what is shown. A list of models that sends elsewhere is an error here, where Kotlin follows it.
+  - Done: a page as the words on it (`ai/web/html_text.rs`, lane `web-text`) and the web half of `AiHarness`
+    (`neue-ai/src/web.rs`): a page read through its redirects, each place judged, and a search with the wiki behind it. A
+    redirect takes no query with it, unlike Kotlin's (the lead decided); the lane `web-hops` still holds Kotlin's old way
+    and moves with the mend in Kotlin. The three web lanes: 215 cases, 74 wrong ports, 250 random inputs of each kind.
+  - Found in Kotlin: `HtmlText` looks a tag up in the page's small letters by its place there, so a letter that grows as it
+    is made small (a Turkish capital I with a dot) shifts every place after it: a title loses a letter, and near the page's
+    end it throws. Rust does the same but never throws.
   - Next: Anthropic's wire, held by an exporter of `AnthropicBackend.params` (the brief's third piece); then the command-line
     apps, the MCP server's own port, and the conversation.
   - Found in Kotlin: a redirect that names no query keeps the last address's, so what was asked of one host is sent to the

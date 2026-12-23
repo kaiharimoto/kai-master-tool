@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.ai.web.HtmlText
 import com.kaiharimoto.mastertool.core.ai.web.SearchResults
 import com.kaiharimoto.mastertool.core.ai.web.UrlGuard
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.case
@@ -9,12 +10,14 @@ import io.ktor.http.takeFrom
 import kotlinx.serialization.json.JsonPrimitive
 
 /*
- * R6.7b's lanes of what is logic in reaching the web. `web-search`: DuckDuckGo's page read (`SearchResults`). `web-hops`:
+ * R6.7b's lanes of what is logic in reaching the web. `web-search`: DuckDuckGo's page read (`SearchResults`). `web-text`:
+ * a page as the words on it (`HtmlText`). `web-hops`:
  * where a redirect leads, which `UrlGuard.get` works out before it asks `refusal` of it. Every page and address is made up.
  */
 internal object ParityAiReach {
     fun lanes(): List<ParityLane> = ParityTables.light(listOf(
         ParityLane("web-search", "com.kaiharimoto.mastertool.core.ai.web.SearchResults", search()),
+        ParityLane("web-text", "com.kaiharimoto.mastertool.core.ai.web.HtmlText: text, title, truncate", texts()),
         ParityLane("web-hops", "com.kaiharimoto.mastertool.core.ai.web.UrlGuard: get's next address", hops()),
     ))
 
@@ -68,6 +71,39 @@ internal object ParityAiReach {
         val escaped = listOf("https%3A%2F%2Fa.b%2Fc%20d%3Fe%3Df%26g", "%E8%9B%87%E7%9C%BC", "100% a+b %zz", "", "%", "%4", "%41", "%4\u00e9", "\u00e9%41", "\ud835\udd52", "\ud835\udd52%41", "%E8%9B", "%ff%fe", "%F0%9D%95%92", "%ED%A0%80", "%C0%80", "a%2", "%%41", "%2541", "%aF", "%\uff11\uff11")
         val hrefsToo = hrefs + escaped + ParityStir.texts("an escaped address", escaped + hrefs, listOf("%", "%2F", "%E8", "%9B", "%87", "a", "+", "\u00e9", "&", "?", "//", "uddg=", "duckduckgo.com/l/"))
         for ((i, some) in hrefsToo.chunked(60).withIndex()) add(case("addresses alone $i", "addresses", "of" to words(some), expect = words(some.flatMap { listOf(SearchResults.resolve(it), SearchResults.percentDecode(it)) })))
+    }
+
+    // ---- A page's words ------------------------------------------------------------------------------------------------
+
+    private val marks = listOf(
+        "<p>", "</p>", "<br>", "<br/>", "<li>", "</li>", "<h1>", "</h1>", "<h2 class=\"a>b\">", "</h2>", "<h3>", "<h4>", "</h4>", "<tr>", "</tr>", "<td>", "</td>", "<th>", "<td></td>", "<div>", "</div>", "<DIV>", "<header>", "<b>", "</b>", "<a href='x>y'>", "</a>", "<table>", "</table>", "<ul>", "</ul>", "<hr>", "<span", "<", ">", "</", "< p>", "<1>", "<!doctype html>", "<?xml?>", "<\u00e9l>",
+        "<!-- a <p>hidden</p> -->", "<!--", "-->", "<script>var x = '<p>no</p>';</script>", "<script", "</script>", "<SCRIPT src=x>gone</SCRIPT >", "<style>a{}</style>", "<noscript>on</noscript>", "<svg><title>icon</title></svg>", "<svg><text>drawn</text></svg>", "<title>A page &amp; more</title>", "<title lang=\"en\">Pond</title>", "<title> </title>", "<titles>", "<head><meta><title>In the head</title></head>", "<head/>", "<header>top</header>", "<template>t</template>", "<iframe>", "</iframe>", "<object data=x>o</object>", "<thead>",
+        "Pond", " Newt ", "\n  \n", "\t", "&amp;", "&lt;p&gt;", "&nbsp;", "caf\u00e9", "\ud835\udd52", "\u2003", "a  b", "-", "#", "##", "|", " | ", "\u0001", "word word word", "&#10;", "\u0130",
+    )
+
+    private fun words(r: SplitMix): String = List(3 + r.below(24)) { marks[r.below(marks.size)] }.joinToString("")
+
+    private fun texts(): List<ParityCase> = buildList {
+        val r = SplitMix(67_603)
+        // Kotlin throws where a letter that grows as it is made small moves a tag's place past the page's end: such a page is not asked.
+        fun read(page: String, most: Int): List<Any?>? = runCatching { listOf<Any?>(HtmlText.text(page, most), HtmlText.title(page)) }.getOrNull()
+        fun pages(name: String, some: List<String>, most: Int = 12_000) {
+            for ((i, part) in some.filter { read(it, most) != null }.chunked(20).withIndex()) add(case("$name $i", "pages", "of" to words(part), "most" to p(most), expect = words(part.flatMap { read(it, most)!! })))
+        }
+        pages("one mark", marks.map { "one${it}two" } + marks + marks.map { "$it<p>after</p>" })
+        val whole = listOf(
+            "<html><head><title>Rulings &amp; more</title><style>body { color: red }</style>\n<script>var x = \"<p>not text</p>\";</script></head>\n<body><header>Site</header><!-- a comment <p>hidden</p> -->\n<script type=\"text/javascript\">document.write('<div>gone</div>');</script>\n<noscript>Enable JavaScript</noscript>\n<svg viewBox=\"0 0 10 10\"><title>icon</title><path d=\"M0 0\"/></svg>\n<p>Kept.</p></body></html>",
+            "<h1>Pond</h1><p>A   theme of\n  Level 1 monsters.<br>Second line.</p><h2>Key <em>cards</em></h2><ul>\n<li>Pond Newt</li>\n<li><a href=\"/x\">Pond Heron</a></li></ul><h3>Ratios</h3><table><tr><th>Card</th><th>Copies</th></tr>\n<tr><td>Newt</td><td>3</td></tr><tr><td></td><td>x</td><td></td></tr></table><h4>Small</h4><div>Footer</div>",
+            "<title>Pond</title><h1>Pond</h1><p>Body</p>", "<title>Pond</title>" + "x ".repeat(149) + "Pond", "<title>Pond</title>" + "x ".repeat(153) + "Pond", "a < b <i>and</i> c", "<p>open<script>never closed", "<div class=\"a>b\">x</div", "<li></li><li>-</li><h1></h1><p>#</p>end", "<td>a<td>b<tr><td><td>c", "\u0130<script>x</script> after \u0130<p>b", "<title>\n a  page \t of\n\nwords </title><P>x<LI>y</P>", "\u0130\u0130<title>T\u0130tle</title>", "", " ", "<", "<p", "&", "x<!-- a --><!-- b",
+        )
+        pages("a page", whole)
+        pages("made up", List(120) { words(r) })
+        pages("shaken pages", ParityStir.texts("a page's words", whole + marks, marks))
+        pages("drawn pages", ParityStir.drawn("a page drawn") { words(it) })
+        val long = listOf("a".repeat(1500) + " " + "b".repeat(2000), "word ".repeat(700), "x".repeat(3000), "a ${"y".repeat(400)} ".repeat(8), "\ud835\udd52b ".repeat(500), "z".repeat(1700) + " " + "z".repeat(1300), "\u0130 ".repeat(1200), "ab\n".repeat(1000))
+        for (most in listOf(2000, 1000, 100, 49, 48, 7, 6, 1, 0)) add(case("cut to $most", "cut", "of" to words(long), "most" to p(most), expect = words(long.map { HtmlText.truncate(it, most).encodeToByteArray().decodeToString() })))
+        for (n in listOf(2999, 3000, 3001)) add(case("cut to just $n", "cut", "of" to words(long), "most" to p(n), expect = words(long.map { HtmlText.truncate(it, n).encodeToByteArray().decodeToString() })))
+        pages("a page cut", listOf("<title>Pond</title>" + "<p>a line of words</p>".repeat(60)), 300)
     }
 
     // ---- A page through its redirects --------------------------------------------------------------------------------

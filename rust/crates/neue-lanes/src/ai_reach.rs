@@ -1,7 +1,7 @@
 //! R6.7b's lanes of what is logic in reaching the web, in the shapes `ParityAiReach.kt` wrote Kotlin's answers:
-//! `web-search` and `web-hops`.
+//! `web-search`, `web-text` and `web-hops`.
 
-use neue_core::ai::web::{redirect, search_results, url_guard};
+use neue_core::ai::web::{html_text, redirect, search_results, url_guard};
 use serde_json::{Value, json};
 
 use crate::input::text;
@@ -22,6 +22,17 @@ pub fn web_search(input: &Value) -> Value {
             .iter()
             .flat_map(|a| [or_null(search_results::resolve(a)), search_results::percent_decode(a)])
             .collect(),
+        op => panic!("no such question {op}"),
+    }
+}
+
+/// `web-text`.
+pub fn web_text(input: &Value) -> Value {
+    let most = usize::try_from(int(text(input, "most"))).expect("so many");
+    let of = words(input, "of");
+    match text(input, "op") {
+        "pages" => of.iter().flat_map(|p| [html_text::text(p, most), or_null(html_text::title(p))]).collect(),
+        "cut" => of.iter().map(|t| html_text::truncate(t, most)).collect(),
         op => panic!("no such question {op}"),
     }
 }

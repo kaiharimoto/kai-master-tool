@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"3528584f9688f25f767e1328a9bbacaf24ff4b21","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"8a6e94ae990d0b52d47cf50b7da4857c70486ff2","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -304,6 +304,7 @@
 "web-guard":{"file":"web-guard.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web: UrlGuard, ReplyCache","cases":18,"sha256":"4218628bb4caed537756a3df3931350d5704f5dab161d0691d0c1a85d73fb29f"},
 "web-hops":{"file":"web-hops.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web.UrlGuard: get's next address","cases":42,"sha256":"1aaa02d11f238f51436abab9af4142f1a8091f3dcabfc5f04894427e7c6cf6a3"},
 "web-search":{"file":"web-search.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web.SearchResults","cases":140,"sha256":"8e5ff1b4687b1fdbff2f59a65e627f077eaa593ecd89b6e53085c56095f7c86c"},
+"web-text":{"file":"web-text.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web.HtmlText: text, title, truncate","cases":33,"sha256":"bf013f82e60a06d8fa1ebcea4ffca694a8c6098e3a766a3192db504635c26802"},
 "webs":{"file":"webs.json","kotlin":"com.kaiharimoto.mastertool.core.web.WebCodec: isWeb, read, write, share","cases":53,"sha256":"4e6f71b438f26fb4e42ece4c42a1eb8b029a100dbe23145f7d13e4be6d0c7fdd"},
 "world-address":{"file":"world-address.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk.WorldAddress; core.world.WorldPaths","cases":4,"sha256":"04d7acc718ba3f245394d7f08756cccf459e8a2627a532a88d946eba019e4951"},
 "world-api":{"file":"world-api.json","kotlin":"com.kaiharimoto.mastertool.core.world.WorldApi","cases":116,"sha256":"b93bd72a33af3a36bb05f4dd40474684afb7c3ec3f7536d2d2a5655e42271b33"},

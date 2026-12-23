@@ -223,6 +223,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-puzzles", at_least: 548, answer: |i| effects::packed(eval::ai_puzzles(i)) },
     LaneRunner { name: "ai-optimize", at_least: 49, answer: |i| effects::packed(eval::ai_optimize(i)) },
     LaneRunner { name: "web-search", at_least: 140, answer: |i| effects::packed(ai_reach::web_search(i)) },
+    LaneRunner { name: "web-text", at_least: 33, answer: |i| effects::packed(ai_reach::web_text(i)) },
     LaneRunner { name: "web-hops", at_least: 42, answer: |i| effects::packed(ai_reach::web_hops(i)) },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },
     LaneRunner { name: "world-desk", at_least: 99, answer: |i| effects::packed(world_desk::world_desk(i)) },
