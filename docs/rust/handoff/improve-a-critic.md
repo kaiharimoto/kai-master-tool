@@ -169,7 +169,18 @@ it. Asked of its session (session_01Sk61mS49shPiyP6E96VUZB) in both apps, with a
 
 **R6.8a**: the two cases are in, `f48436b1b`; the lane agrees here and the port is unchanged. Done.
 
-**Next, in the lead's order**: `bb3d015d3` on `rust-work/r64b-studying` (starting the command-line apps, the first piece of `rust-work/r67b-apps`,
-session_01Sk61mTFxaL2GEg4cRXqETm): what starts a program, what a stop leaves alive, where a token can be read, what an Origin or a Host lets past. Then Anthropic's wire,
-`8422e761c`: the block tables, Jackson's reading of a text cut short. Then R6.7b's two owed things, 48 and 5 of pair A.
+**B624** (a changed deck lost by way of *New deck*): Kotlin `089f7a8c9` holds but for two things, with the hunter of the pages (session_01Sk61mTJvfjmtyi29o9mqSF): an edit
+made while the other deck is being read, and an old question that throws away a newer deck. The tests are `tools/improve/AttackB624Test.kt`; `TestHolders.make` needs an `io`
+dispatcher for its deck repository first. Rust `1e1f2ab92` has neither; owed there, a test for *Save it* when the save fails and one for a step through a web when it fails.
+
+**hunt/platform** (session_01Sk61mS49shPiyP6E96VUZB): B525 at 720 dp passes at every width here in Rust; B621 read, nothing to change. My yes to the lead waits for its whole `:neue` run.
+The log's mend is still in hand there; what I found is in a message to it and not here.
+
+**R6.7b, the command-line apps** `688571725`: no fault; 37 mistakes planted, 7 got through; two tests asked for (the server on loopback alone, the work folder its owner's alone).
+**R6.7b, the conversation** `1b75e54d8`: two faults shown (a tool call given an older call's answer after a stop when a provider uses an id twice; a title of the same length not read
+again), 31 planted, 17 got through, five of them asked for as tests. **Anthropic's wire** on the same commit: its lanes agree (1,049 cases); mistakes in `neue-ai/src/anthropic.rs` next.
+
+**48** on `8e496fb2d`: round one sent. A lost last answer followed by a newer page is taken for a stranger's; a yes is held by name and not by hash.
+
+**Next, in the lead's order**: what comes back on the above, then R6.7c on `rust-work/r67c` when it reports; 5 of pair A when it is merged with `hunt/ai`; R6.7b's owed web items.
 The disk here fills: delete `rust/target/debug/incremental` of the worktrees, and build with `CARGO_INCREMENTAL=0`.
