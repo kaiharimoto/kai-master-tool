@@ -8,6 +8,7 @@
 //! - `$` is the end, or before one line terminator that ends the text; `(?m)` makes `^` and `$` each line's.
 //! - `IGNORE_CASE` is Kotlin's, which adds `UNICODE_CASE`: two characters are one when their simple upper case's lower
 //!   case is the same (`ſ` is `s`, `K` (Kelvin) is `k`, `ı` and `İ` are `i`).
+//! - `(?i)` at a pattern's start is Java's own: the ASCII letters alone, `K` (Kelvin) no `k`.
 //! - Greedy and lazy `?`, `*`, `+` and `{m,n}`; groups, `(?:…)`, `|`, `(?=…)`, `(?!…)`, `(?<=…)`, `(?<!…)` of bounded
 //!   length, `\Q…\E`, and classes with ranges, negation and the escapes above.
 //!
@@ -47,6 +48,7 @@ pub(crate) struct Regex {
     node: Node,
     groups: usize,
     icase: bool,
+    ascii: bool,
     multiline: bool,
 }
 
@@ -416,6 +418,7 @@ fn width(n: &Node) -> Option<(usize, usize)> {
 struct Run<'a> {
     text: &'a [char],
     icase: bool,
+    ascii: bool,
     multiline: bool,
 }
 
@@ -425,13 +428,22 @@ impl Run<'_> {
             Node::Ch(x) => {
                 if self.icase {
                     fold(u32::from(*x)) == fold(c)
+                } else if self.ascii {
+                    char::from_u32(c).is_some_and(|c| c.eq_ignore_ascii_case(x))
                 } else {
                     u32::from(*x) == c
                 }
             }
             Node::Any => !ascii(c, is_terminator),
             Node::Class(negated, items) => {
-                let inside = items.iter().any(|i| if self.icase { i.has_folded(c) } else { i.has(c) });
+                let either = |i: &Item| {
+                    let both = char::from_u32(c).filter(|_| self.ascii);
+                    i.has(c)
+                        || both.is_some_and(|c| {
+                            i.has(c.to_ascii_lowercase().into()) || i.has(c.to_ascii_uppercase().into())
+                        })
+                };
+                let inside = items.iter().any(|i| if self.icase { i.has_folded(c) } else { either(i) });
                 inside != *negated
             }
             _ => false,
@@ -601,15 +613,16 @@ impl Regex {
     /// `Regex(pattern)`, and with `IGNORE_CASE` (Kotlin's, so Unicode case too).
     pub(crate) fn new(pattern: &str, ignore_case: bool) -> Self {
         let mut multiline = false;
+        let (pattern, ascii) = pattern.strip_prefix("(?i)").map_or((pattern, false), |rest| (rest, true));
         let mut parser = Parser { chars: pattern.chars().collect(), at: 0, groups: 0, multiline: &mut multiline };
         let node = parser.alt();
         assert!(parser.at == parser.chars.len(), "the pattern {pattern:?} was not read to its end");
         let groups = parser.groups;
-        Self { node, groups, icase: ignore_case, multiline }
+        Self { node, groups, icase: ignore_case, ascii, multiline }
     }
 
     fn at(&self, text: &[char], start: usize) -> Option<Found> {
-        let run = Run { text, icase: self.icase, multiline: self.multiline };
+        let run = Run { text, icase: self.icase, ascii: self.ascii, multiline: self.multiline };
         let mut caps: Caps = vec![None; self.groups + 1];
         let mut end = None;
         let mut taken: Caps = Vec::new();
@@ -660,7 +673,7 @@ impl Regex {
     /// `matches(text)`: the whole text one match.
     pub(crate) fn matches(&self, text: &str) -> bool {
         let chars: Vec<char> = text.chars().collect();
-        let run = Run { text: &chars, icase: self.icase, multiline: self.multiline };
+        let run = Run { text: &chars, icase: self.icase, ascii: self.ascii, multiline: self.multiline };
         let mut caps: Caps = vec![None; self.groups + 1];
         run.go(&self.node, 0, &mut caps, &mut |p, _| p == chars.len())
     }
@@ -668,7 +681,7 @@ impl Regex {
     /// `matchEntire(text)`: the whole text as one match, with its groups.
     pub(crate) fn match_entire(&self, text: &str) -> Option<Found> {
         let chars: Vec<char> = text.chars().collect();
-        let run = Run { text: &chars, icase: self.icase, multiline: self.multiline };
+        let run = Run { text: &chars, icase: self.icase, ascii: self.ascii, multiline: self.multiline };
         let mut caps: Caps = vec![None; self.groups + 1];
         let mut taken: Caps = Vec::new();
         if !run.go(&self.node, 0, &mut caps, &mut |p, c| {

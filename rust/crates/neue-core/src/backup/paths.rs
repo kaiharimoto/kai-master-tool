@@ -4,6 +4,8 @@
 //! Names are compared case for case, as Kotlin compares them: `x.JSON` is not `x.json` to the app.
 #![allow(clippy::case_sensitive_file_extension_comparisons)]
 
+use crate::ai::swarm::swarm_paths;
+
 /// `InboundPath.DEVICE_FOLDERS`: the data folder's folders that are a device's own, never taken from outside.
 pub const DEVICE_FOLDERS: &[&str] = &[
     "secrets",
@@ -76,14 +78,10 @@ pub fn safe(path: &str) -> Option<&str> {
     Some(path)
 }
 
-/// `SwarmPaths.BACKED_UP`: a Heavy Swarm campaign's record, carried by a backup by name.
-const SWARM_BACKED_UP: &[&str] = &["campaign.json", "log.jsonl", "journal.jsonl", "gates.jsonl"];
-
 /// `SwarmPaths.backedUp`: whether `rel`, below Ai's folder, is a campaign's record.
 #[must_use]
 pub fn swarm_backed_up(rel: &str) -> bool {
-    let parts: Vec<&str> = rel.split('/').collect();
-    parts.len() == 3 && parts[0] == "swarm" && !parts[1].is_empty() && SWARM_BACKED_UP.contains(&parts[2])
+    swarm_paths::backed_up(rel)
 }
 
 /// `InboundPath.restorable`: [`safe`], or a Heavy Swarm campaign's record, which a backup alone carries.

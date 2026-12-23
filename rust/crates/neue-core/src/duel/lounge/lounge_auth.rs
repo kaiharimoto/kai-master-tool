@@ -1,0 +1,209 @@
+//! `core/duel/lounge/LoungeAuth.kt`: the Lounge's passcode, kept as PBKDF2-HMAC-SHA256 of it, salted, never as itself; and
+//! the address that keeps guessing made to wait ([`Lockout`], [`Lockouts`]).
+//!
+//! Kotlin writes the two functions out by hand, because `:core` has no platform to borrow one from. These are the `hmac`
+//! and `pbkdf2` crates', beside `sha2`: the lane holds the two to the same bytes, which also checks Kotlin's against
+//! audited ones. Secrets are compared by `subtle`.
+//!
+//! Parity lane: `lounge-auth`.
+
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::Sha256;
+use subtle::ConstantTimeEq;
+
+use crate::kotlin::{self, java_hash_map::bucket};
+
+/// `LoungeAuth.ITERATIONS`.
+pub const ITERATIONS: u32 = 60_000;
+/// `LoungeAuth.MIN_LENGTH`: the shortest passcode the Lounge takes.
+pub const MIN_LENGTH: usize = 8;
+const PREFIX: &str = "pbkdf2-sha256";
+const MOST_ITERATIONS: u32 = 10_000_000;
+
+/// Whether two secrets are the same, in a time that does not depend on where they differ.
+pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
+    a.ct_eq(b).into()
+}
+
+/// `LoungeAuth.hash(passcode, salt, iterations)`: `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`.
+#[must_use]
+pub fn hash(passcode: &str, salt: &[u8], iterations: u32) -> String {
+    let made = pbkdf2(passcode.as_bytes(), salt, iterations, 32);
+    format!("{PREFIX}${iterations}${}${}", hex(salt), hex(&made))
+}
+
+/// `LoungeAuth.verify(passcode, stored)`: whether `passcode` is the one `stored` was made from.
+#[must_use]
+pub fn verify(passcode: &str, stored: &str) -> bool {
+    let parts: Vec<&str> = stored.split('$').collect();
+    let [PREFIX, iterations, salt, want] = parts[..] else { return false };
+    let iterations = kotlin::to_int_or_null(iterations).and_then(|n| u32::try_from(n).ok());
+    let Some(iterations) = iterations.filter(|n| (1..=MOST_ITERATIONS).contains(n)) else { return false };
+    let (Some(salt), Some(want)) = (unhex(salt), unhex(want)) else { return false };
+    same(&want, &pbkdf2(passcode.as_bytes(), &salt, iterations, want.len()))
+}
+
+/// `LoungeAuth.hmacSha256(key, message)`.
+#[must_use]
+pub fn hmac_sha256(key: &[u8], message: &[u8]) -> Vec<u8> {
+    // HMAC takes a key of any length, so this never refuses one.
+    Hmac::<Sha256>::new_from_slice(key)
+        .map(|mac| mac.chain_update(message).finalize().into_bytes().to_vec())
+        .unwrap_or_default()
+}
+
+/// `LoungeAuth.pbkdf2(password, salt, iterations, length)`: RFC 8018's, with HMAC-SHA256.
+#[must_use]
+pub fn pbkdf2(password: &[u8], salt: &[u8], iterations: u32, length: usize) -> Vec<u8> {
+    let mut out = vec![0; length];
+    pbkdf2::pbkdf2_hmac::<Sha256>(password, salt, iterations, &mut out);
+    out
+}
+
+/// Bytes in lower case hex.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    let digit = |n: u8| char::from_digit(n.into(), 16).unwrap_or('0');
+    bytes.iter().flat_map(|b| [digit(b >> 4), digit(b & 0xf)]).collect()
+}
+
+/// `Character.digit(c, 16)`: a digit of any script, and the letters of ASCII and of full width.
+fn hex_digit(unit: u16) -> Option<u32> {
+    kotlin::digit(unit).or_else(|| {
+        let ascii = match unit {
+            0xff21..=0xff26 | 0xff41..=0xff46 => unit - 0xfee0,
+            _ => unit,
+        };
+        char::from_u32(ascii.into())?.to_digit(16)
+    })
+}
+
+/// Two units of hex as `toIntOrNull(16)?.toByte()` reads them, a sign among them.
+fn hex_byte(first: u16, second: u16) -> Option<u8> {
+    let low = hex_digit(second)?;
+    let signed = match u8::try_from(first) {
+        Ok(b'-') => 0u32.wrapping_sub(low),
+        Ok(b'+') => low,
+        _ => hex_digit(first)? * 16 + low,
+    };
+    Some(signed.to_le_bytes()[0])
+}
+
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let (pairs, []) = units.as_chunks::<2>() else { return None };
+    pairs.iter().map(|[a, b]| hex_byte(*a, *b)).collect()
+}
+
+/// `Lockout`: the wrong passcodes from one address, and until when it waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Lockout {
+    /// How many.
+    pub failures: i32,
+    /// When it may try again.
+    pub until: i64,
+}
+
+/// `Lockout.FREE`: tries that cost nothing.
+pub const FREE: i32 = 5;
+/// `Lockout.FIRST_WAIT_MS`.
+pub const FIRST_WAIT_MS: i64 = 30_000;
+/// `Lockout.MAX_WAIT_MS`.
+pub const MAX_WAIT_MS: i64 = 60 * 60_000;
+/// `Lockouts.CAP`: the addresses kept at once.
+pub const CAP: usize = 4096;
+
+impl Lockout {
+    /// `waiting(now)`.
+    #[must_use]
+    pub fn waiting(self, now: i64) -> bool {
+        now < self.until
+    }
+
+    /// `failed(now, free, firstWaitMs, maxWaitMs)`: one more wrong try, its wait twice the last, up to the most.
+    #[must_use]
+    pub fn failed(self, now: i64, free: i32, first_wait_ms: i64, max_wait_ms: i64) -> Self {
+        let failures = self.failures.wrapping_add(1);
+        let wait = if failures <= free {
+            0
+        } else {
+            let doubled = u32::try_from((failures - free - 1).min(12)).unwrap_or(0);
+            max_wait_ms.min(first_wait_ms.wrapping_shl(doubled))
+        };
+        Self { failures, until: if wait > 0 { now.wrapping_add(wait) } else { 0 } }
+    }
+}
+
+/// `Lockouts`: a [`Lockout`] for each address, kept to so many of them: past it, those no longer made to wait are let go
+/// first, then those whose wait ends soonest.
+///
+/// Of two whose waits end at the same moment the one Java's hash table holds first goes, as in Kotlin: by its bucket, then
+/// the older. Nothing here panics on addresses chosen to share a bucket, whose order Java itself changes past eight.
+#[derive(Debug, Clone)]
+pub struct Lockouts {
+    free: i32,
+    first_wait_ms: i64,
+    max_wait_ms: i64,
+    cap: usize,
+    by: Vec<(String, Lockout)>,
+    /// How many buckets Java's table has by now: it doubles past three quarters full and never shrinks.
+    buckets: usize,
+}
+
+impl Default for Lockouts {
+    fn default() -> Self {
+        Self::new(FREE, FIRST_WAIT_MS, MAX_WAIT_MS, CAP)
+    }
+}
+
+impl Lockouts {
+    /// `Lockouts(free, firstWaitMs, maxWaitMs, cap)`.
+    #[must_use]
+    pub fn new(free: i32, first_wait_ms: i64, max_wait_ms: i64, cap: usize) -> Self {
+        Self { free, first_wait_ms, max_wait_ms, cap, by: Vec::new(), buckets: 16 }
+    }
+
+    /// `size`.
+    #[must_use]
+    pub fn size(&self) -> usize {
+        self.by.len()
+    }
+
+    /// `waitMs(address, now)`: how long it still waits; 0 when it may try.
+    #[must_use]
+    pub fn wait_ms(&self, address: &str, now: i64) -> i64 {
+        self.by.iter().find(|(a, _)| a == address).map_or(0, |(_, l)| l.until.wrapping_sub(now).max(0))
+    }
+
+    /// `failed(address, now)`: a wrong try, and the lockout it leaves.
+    pub fn failed(&mut self, address: &str, now: i64) -> Lockout {
+        let at = self.by.iter().position(|(a, _)| a == address);
+        let was = at.map_or_else(Lockout::default, |i| self.by[i].1);
+        let next = was.failed(now, self.free, self.first_wait_ms, self.max_wait_ms);
+        match at {
+            Some(i) => self.by[i].1 = next,
+            None => self.by.push((address.to_string(), next)),
+        }
+        if self.by.len() > self.buckets / 4 * 3 {
+            self.buckets *= 2;
+        }
+        if self.by.len() > self.cap {
+            self.trim(now);
+        }
+        next
+    }
+
+    /// `passed(address)`: a right one: it starts afresh.
+    pub fn passed(&mut self, address: &str) {
+        self.by.retain(|(a, _)| a != address);
+    }
+
+    fn trim(&mut self, now: i64) {
+        self.by.retain(|(_, l)| l.waiting(now));
+        let over = self.by.len().saturating_sub(self.cap);
+        let place = |a: &String, l: &Lockout| (l.until, bucket(a.as_str(), self.buckets), a.clone());
+        let mut soonest: Vec<(i64, usize, String)> = self.by.iter().map(|(a, l)| place(a, l)).collect();
+        soonest.sort_by_key(|(until, at, _)| (*until, *at));
+        soonest.truncate(over);
+        self.by.retain(|(a, _)| !soonest.iter().any(|(_, _, gone)| gone == a));
+    }
+}
