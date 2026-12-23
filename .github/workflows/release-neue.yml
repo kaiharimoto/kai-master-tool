@@ -263,10 +263,10 @@ jobs:
 
           NOTES=$(mktemp)
           {
-            echo "Neue Master Tool $NAME — the deck builder for the desktop, in Master UI."
+            echo "Neue Master Tool $NAME — the deck builder for the desktop."
             echo
             echo "- **Windows:** \`neue-master-tool-$NAME.msi\`. Installs for your user, no administrator needed. Windows may warn that the publisher is unknown; the installer is not code-signed yet."
-            echo "- **macOS:** \`neue-master-tool-$NAME-arm64.dmg\` for Apple silicon (M1 and later), \`neue-master-tool-$NAME-x64.dmg\` for an Intel Mac. Drag it into Applications. The first time, right-click the app and choose Open, because it is not notarised. After that, updates install themselves."
+            echo "- **macOS:** \`neue-master-tool-$NAME-arm64.dmg\` for Apple silicon (M1 and later), \`neue-master-tool-$NAME-x64.dmg\` for an Intel Mac. Drag it into Applications. It is not notarised, so macOS stops it the first time. Open it once, choose Done, then go to System Settings, Privacy & Security, and press Open Anyway (on macOS 14 or older: right-click the app and choose Open). After that, updates install themselves."
             echo "- **Linux:** \`neue-master-tool-$NAME.deb\`."
             echo
             echo "Once installed, Neue checks here on launch and offers the next version itself."
