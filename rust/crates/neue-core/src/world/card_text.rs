@@ -91,7 +91,7 @@ impl Filter {
             Some(Kind::Monster) => monster,
             Some(Kind::Spell) => c.category() == CardCategory::Spell,
             Some(Kind::Trap) => c.category() == CardCategory::Trap,
-            Some(Kind::SpellTrap) => !monster,
+            Some(Kind::SpellTrap) => matches!(c.category(), CardCategory::Spell | CardCategory::Trap),
             Some(Kind::Card) | None => true,
         };
         let subtype = |s: &&str| match *s {

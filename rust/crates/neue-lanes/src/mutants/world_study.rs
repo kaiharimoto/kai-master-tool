@@ -356,6 +356,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "world-forms",
+        file: INSTR,
+        from: "let differs = d.partial_cmp(&round(d)) != Some(std::cmp::Ordering::Equal);",
+        to: "let differs = !d.is_nan() && d.partial_cmp(&round(d)) != Some(std::cmp::Ordering::Equal);",
+        what: "no number a nought",
+    },
+    Mutant {
+        lane: "world-forms",
         file: FORM,
         from: "n > i64::from(self.max)",
         to: "n >= i64::from(self.max)",

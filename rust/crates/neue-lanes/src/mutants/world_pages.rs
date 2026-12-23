@@ -550,9 +550,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-text",
         file: TEXT,
-        from: "Kind::SpellTrap) => !monster",
+        from: "Kind::SpellTrap) => matches!(c.category(), CardCategory::Spell | CardCategory::Trap)",
         to: "Kind::SpellTrap) => c.category() == CardCategory::Spell",
         what: "a Trap no Spell/Trap",
+    },
+    Mutant {
+        lane: "world-text",
+        file: TEXT,
+        from: "Kind::SpellTrap) => matches!(c.category(), CardCategory::Spell | CardCategory::Trap)",
+        to: "Kind::SpellTrap) => !monster",
+        what: "a token a Spell or a Trap",
     },
     Mutant {
         lane: "world-text",

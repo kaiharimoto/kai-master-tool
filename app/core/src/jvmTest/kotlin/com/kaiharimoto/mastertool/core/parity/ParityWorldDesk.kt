@@ -299,7 +299,7 @@ internal object ParityWorldDesk {
             for (typing in listOf(true, false)) for (overlay in listOf(true, false)) for (closed in listOf(true, false)) for (follow in listOf(true, false))
                 for ((last, now) in listOf(0L to 0L, 0L to 1_000L, 1L to 2L, 1_000L to 4_999L, 1_000L to 5_000L, 1_000L to 5_001L, -5L to -1L, 9_000L to 1_000L)) add(listOf(typing, overlay, closed, follow, last, now))
         }
-        add(case("arrivals", "arrive", "asked" to steps(asked), expect = words(asked.map { (t, o, c, f, l, n) ->
+        for ((i, some) in asked.chunked(32).withIndex()) add(case("arrivals ${i + 1}", "arrive", "asked" to steps(some), expect = words(some.map { (t, o, c, f, l, n) ->
             val p = PersonState(t as Boolean, l as Long, o as Boolean, n as Long)
             "${p.busy} ${FocusPolicy.decide(FocusArrival("editor", c as Boolean), p, f as Boolean)}"
         })))
@@ -361,7 +361,7 @@ internal object ParityWorldDesk {
             "http://somewhere.example/x", "//x", "a://b", "boards/b1?q=x", "boards/b1#x", "?", "/", "/homely", " world://home ", "world:/homely", "%41", "%", "%4", "%+5", "%-1", "%-80", "a%20b", "100%", "a~b_c.d-e", "\u2003home\u2003",
             "C:\\x\\y.js", "./a.js", "././a.js", ".\\a.js", "a\\b\\c.py", "a/b/c/d/e/f.js", "a/b/c/d/e/f/g.js", "x".repeat(64) + ".js", "x".repeat(64), "x".repeat(65), ("abcdefghi/".repeat(17)), "abc/".repeat(5) + "x".repeat(60) + "/" + "y".repeat(64), "a..b/c", "a/./b", "a/..", "notes/plan.md", "A.JS", "a.MJS", "a.Py", "a.js.txt", "a.", ".js", "js",
         )
-        add(case("addresses", "parse", "raw" to words(said), expect = words(said.map(::addressed))))
+        for ((i, some) in said.chunked(40).withIndex()) add(case("addresses ${i + 1}", "parse", "raw" to words(some), expect = words(some.map(::addressed))))
         for ((i, some) in ParityStir.texts("addresses", said, listOf("world://", "boards/", "files/", "runs/", "?q=", "%", "%2", "%C3", "+", "..", "/", "\\", ".js", "&", "=", "\u00e9")).filter { "/home/" !in it }.chunked(40).withIndex())
             add(case("shaken addresses ${i + 1}", "parse", "raw" to words(some), expect = words(some.map(::addressed))))
         val times = listOf(0L, 1L, 35L, 36L, 1_700_000_000_000L, Long.MAX_VALUE, -1L, Long.MIN_VALUE)
