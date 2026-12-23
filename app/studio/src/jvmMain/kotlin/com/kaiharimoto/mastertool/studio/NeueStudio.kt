@@ -338,7 +338,8 @@ fun neueMain(args: Array<String>) {
                     id = "studio",
                     seed = seed,
                     seats = listOf(
-                        SeatSetup("Kai", main, extra),
+                        // The made-up scene names nobody and no real card.
+                        SeatSetup(if (sceneDir != null) "You" else "Kai", main, extra),
                         if (solo) SeatSetup("Rival") else SeatSetup("Rival", main, extra),
                     ),
                     solo = solo,
@@ -352,7 +353,7 @@ fun neueMain(args: Array<String>) {
                     g.state.opening?.winner == 0
                 }
                 h.duel.start(header(seed))
-                if (map["duel-play"] == "true") studioDuelMoves(h)
+                if (map["duel-play"] == "true") studioDuelMoves(h, if (sceneDir != null) "Anything on that?" else "Ash on that?")
                 // --duel-search=true: Search in Ai's seat at kai's table (Phase E, E.3b) — the top seat, its turn begun; the shot
                 // once it has played it.
                 if (map["duel-search"] == "true") {
@@ -400,6 +401,9 @@ fun neueMain(args: Array<String>) {
                     }
                     println("[neue-studio] attack: ${how} with $mine at $theirs; attacking ${d.attacking}; chip ${d.game?.let { com.kaiharimoto.mastertool.core.duel.DuelBattle.pending(it, d.catalog) }}")
                 }
+                // --duel-setup=true: the setup dialog over the duel; --duel-over=true: the far seat has conceded.
+                if (map["duel-setup"] == "true") h.duel.setupOpen = true
+                if (map["duel-over"] == "true") h.duel.act(DuelAction.Concede(1), 1)
                 // --duel-defense=true: the near seat's first face-up Attack Position monster turned to Defense
                 // (1.0.87), for the ATK / DEF plate on a card lying across.
                 if (map["duel-defense"] == "true") {
@@ -2476,7 +2480,7 @@ private fun studioAi155(h: com.kaiharimoto.neue.NeueHolders, mode: String) {
  * runs: the first cards of each hand played as they would be by default, an Extra Deck monster with a
  * material under it, a mill, a chain link with a target, life points paid, a ping.
  */
-private fun studioDuelMoves(h: com.kaiharimoto.neue.NeueHolders) {
+private fun studioDuelMoves(h: com.kaiharimoto.neue.NeueHolders, asked: String) {
     val d = h.duel
     fun state() = d.game!!.state
     d.act(DuelAction.Phase(DuelPhase.MAIN1), 0)
@@ -2500,7 +2504,7 @@ private fun studioDuelMoves(h: com.kaiharimoto.neue.NeueHolders) {
     }
     d.act(DuelAction.Lp(1, delta = -1500), 1)
     d.act(DuelAction.Thinking(1, true), 1)
-    d.act(DuelAction.Chat(0, "Ash on that?"), 0)
+    d.act(DuelAction.Chat(0, asked), 0)
     // 1.0.79: a lock written down, a token with stats, and the other seat asking to move on.
     d.run("lock Synchro Monsters only from the Extra Deck")
     d.run("token sheep atk 0 def 0 def")

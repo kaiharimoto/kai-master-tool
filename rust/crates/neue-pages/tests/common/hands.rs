@@ -64,11 +64,11 @@ impl Hands {
         self.dispatch(Input::Finger(Finger { id, phase, x, y, time }))
     }
 
-    /// Time passing, ticked only when the page said, as a window sleeps.
+    /// Time passing, ticked only when the page said, as a window sleeps; what is on its way is ticked a frame at a time.
     pub fn wait(&mut self, ms: i64) {
         let end = self.clock + ms;
         while let Some(at) = self.shell.wakes(&self.app, self.clock).filter(|at| *at <= end) {
-            self.clock = self.clock.max(at);
+            self.clock = if at == i64::MIN { self.clock + 16 } else { self.clock.max(at) };
             self.dispatch(Input::Tick);
         }
         self.clock = end;

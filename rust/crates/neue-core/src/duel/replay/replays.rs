@@ -2,7 +2,7 @@
 //! entry taken out, moves put in, a note, and a "what if" played on from any point. An entry that no longer fits the table
 //! after an edit is struck through, never refused.
 //!
-//! Parity lane: `duel-replays`.
+//! Parity lanes: `duel-replays`, `duel-past`.
 
 use crate::duel::Thrown;
 use crate::duel::action::{self, DuelAction};

@@ -1,7 +1,7 @@
 //! `core/duel/replay/Past.kt`: where in the log a move made "in turn 2's End Phase" belongs, its chance taken from dice of
 //! its own, and whether it would deal a later card again.
 //!
-//! Parity lane: `duel-replays`.
+//! Parity lanes: `duel-replays`, `duel-past`.
 
 use std::rc::Rc;
 use std::sync::LazyLock;

@@ -29,7 +29,7 @@ use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::cursor;
-use neue_pages::desk::{Button, Input, Outcome, Wheel, WheelSystem};
+use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::{backups, offline, start, updates};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -261,7 +261,12 @@ impl App {
             }
             WindowEvent::Focused(focused) => self.host.set_focused(focused),
             WindowEvent::RedrawRequested => self.draw(),
-            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            WindowEvent::ModifiersChanged(modifiers) => {
+                let m = modifiers.state();
+                self.modifiers = m;
+                let ctrl = m.control_key() || m.super_key();
+                self.dispatch(Input::Holding(Holding { ctrl, shift: m.shift_key(), alt: m.alt_key() }));
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 self.dispatch(Input::Moved(position.x as f32, position.y as f32));
             }
