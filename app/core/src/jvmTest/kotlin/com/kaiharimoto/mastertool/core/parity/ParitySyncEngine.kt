@@ -137,7 +137,7 @@ internal object ParitySyncEngine {
             }
             val own = object : SyncLocal {
                 override suspend fun snapshot() = d.items.mapValues { (p, v) -> LocalItem(Sha256.hex(v.first), v.second) { (d.items[p] ?: v).first } }
-                override suspend fun apply(path: String, bytes: ByteArray?) { if (bytes == null) d.items.remove(path) else d.items[path] = bytes to d.now() }
+                override suspend fun apply(path: String, bytes: ByteArray?): Boolean { if (bytes == null) d.items.remove(path) else d.items[path] = bytes to d.now(); return true }
                 override suspend fun syncGuideArt(store: SyncStore, agreed: Map<String, Version>, knownBlobs: Set<String>?) { asked += "art ${agreed.size} ${knownBlobs?.size}" }
                 override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean {
                     if (!path.startsWith("decks/")) return false

@@ -52,8 +52,9 @@ class SyncAfterDamageTest {
         override suspend fun snapshot(): Map<String, LocalItem> =
             decks.entries.associate { (path, deck) -> path to LocalItem.of(deck.encodeToByteArray(), clock) }.also { midway() }
 
-        override suspend fun apply(path: String, bytes: ByteArray?) {
+        override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
             if (bytes == null) decks.remove(path) else decks[path] = bytes.decodeToString()
+            return true
         }
     }
 
