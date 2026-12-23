@@ -118,6 +118,13 @@ impl Kit {
         Kit { fonts, colors, density, raster: Raster::compose(), touch: false, text_scale: 1.0 }
     }
 
+    /// The same kit for words somebody else wrote ([`Fonts::widened`]).
+    #[must_use]
+    pub fn for_words(mut self) -> Self {
+        self.fonts = self.fonts.widened();
+        self
+    }
+
     /// The same kit for a finger, or for a mouse.
     #[must_use]
     pub fn for_touch(mut self, touch: bool) -> Self {
@@ -416,6 +423,15 @@ impl Kit {
     /// input method is composing underlined.
     pub fn typed(&self, value: &str, caret: Option<usize>, composing: Option<(usize, usize)>) -> Node {
         self.typed_as(value, Role::Text, caret, composing)
+    }
+
+    /// The same in a field that breaks its lines, which is no taller while it is empty.
+    pub fn typed_lines(&self, value: &str, caret: Option<usize>) -> Node {
+        let mut words = self.typed(value, caret, None);
+        if let crate::layout::Kind::Text(words) = &mut words.kind {
+            words.field = false;
+        }
+        words
     }
 
     /// The same in another role: a name written where it stands, in the page's own voice.

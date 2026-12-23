@@ -7,7 +7,9 @@
 //! provider under its file's name, which is the family a style asks for; the collection has that provider and no
 //! fallback, so nothing is ever drawn from a system font by accident.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use skia_safe::textlayout::{FontCollection, TypefaceFontProvider};
 use skia_safe::{FontMgr, Typeface};
@@ -44,8 +46,23 @@ pub const FOR_BOOKS: [&[u8]; 2] = [
 /// The kit's fonts: a typeface for each file, and the collection `SkParagraph` finds them in. A clone shares them.
 #[derive(Clone)]
 pub struct Fonts {
+    kept: Rc<Kept>,
+    /// Whether the system's fonts are fallen back on.
+    widened: bool,
+}
+
+struct Kept {
+    files: FontMgr,
     faces: BTreeMap<&'static str, Typeface>,
     collection: FontCollection,
+    /// The same files, and the system's own fonts for a letter none of them has: made when they are first asked for, since the
+    /// system's fonts are looked through then.
+    wide: OnceCell<FontCollection>,
+}
+
+thread_local! {
+    /// The system's fonts, looked through once.
+    static SYSTEM: FontMgr = FontMgr::new();
 }
 
 impl Fonts {
@@ -63,20 +80,39 @@ impl Fonts {
             provider.register_typeface(face.clone(), file);
             faces.insert(file, face);
         }
+        let files = FontMgr::from(provider);
         let mut collection = FontCollection::new();
-        collection.set_asset_font_manager(FontMgr::from(provider));
+        collection.set_asset_font_manager(files.clone());
         collection.disable_font_fallback();
-        Ok(Fonts { faces, collection })
+        Ok(Fonts { kept: Rc::new(Kept { files, faces, collection, wide: OnceCell::new() }), widened: false })
+    }
+
+    /// The same for words somebody else wrote, a person or a model: a letter the family lacks is drawn in the system's own
+    /// font, as Compose draws it, and not as an empty box. Chrome's words are the family's alone.
+    #[must_use]
+    pub fn widened(mut self) -> Self {
+        self.widened = true;
+        self
     }
 
     /// The collection, for a paragraph to be built in.
     pub fn collection(&self) -> FontCollection {
-        self.collection.clone()
+        if !self.widened {
+            return self.kept.collection.clone();
+        }
+        let wide = self.kept.wide.get_or_init(|| {
+            let mut wide = FontCollection::new();
+            wide.set_asset_font_manager(self.kept.files.clone());
+            wide.set_default_font_manager(SYSTEM.with(FontMgr::clone), None);
+            wide.enable_font_fallback();
+            wide
+        });
+        wide.clone()
     }
 
     /// A file's typeface.
     pub fn face(&self, file: &str) -> Option<&Typeface> {
-        self.faces.get(file)
+        self.kept.faces.get(file)
     }
 }
 
@@ -107,5 +143,28 @@ mod tests {
             assert!(fonts.face(file).is_some(), "{file}");
         }
         assert!(!fonts.collection().font_fallback_enabled(), "no system font by accident");
+    }
+    /// Linux alone: the other systems have fonts for every letter whatever is installed.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_letter_the_family_lacks_is_the_system_s_where_words_are_somebody_else_s() {
+        use skia_safe::textlayout::{ParagraphBuilder, ParagraphStyle, TextStyle};
+        let system = FontMgr::new();
+        assert!(system.count_families() > 0, "no fonts on this machine to fall back on");
+        let missing = |fonts: &Fonts, words: &str| {
+            let mut style = TextStyle::new();
+            style.set_font_families(&[REGULAR]);
+            let mut builder = ParagraphBuilder::new(&ParagraphStyle::new(), fonts.collection());
+            builder.push_style(&style);
+            builder.add_text(words);
+            let mut paragraph = builder.build();
+            paragraph.layout(1_000.0);
+            paragraph.unresolved_glyphs().unwrap_or(0)
+        };
+        let fonts = Fonts::new().expect("the fonts");
+        let katakana = "\u{30fb}";
+        assert_eq!(missing(&fonts, katakana), 1);
+        assert_eq!(missing(&fonts.clone().widened(), katakana), 0);
+        assert_eq!(missing(&fonts, "Lantern"), 0);
     }
 }
