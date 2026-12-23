@@ -110,7 +110,7 @@ actual suspend fun deliverCopy(source: File, name: String, mime: String): String
     val context = Platform.context
     val uri = withContext(Dispatchers.IO) {
         runCatching {
-            val file = File(File(context.cacheDir, "shared").apply { mkdirs() }, name)
+            val file = sharedFile(File(context.cacheDir, "shared"), name)
             source.copyTo(file, overwrite = true)
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         }.getOrNull()

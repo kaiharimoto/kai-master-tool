@@ -1976,6 +1976,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "kept_on_this_device",
         "restore keeps this device's settings through it (BackupCenter's copy, pinned)",
     ),
+    (
+        "store/backup.rs",
+        "to_connect",
+        "says after a restore whether Ai is to be connected again (BackupCenter, pinned)",
+    ),
     ("store/prefs.rs", "replace_classic_ui", "neue-store's backup restores the classic settings through it"),
     ("store/check.rs", "DATABASE", "check_copy reads the copy's database by it"),
     (

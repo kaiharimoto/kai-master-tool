@@ -418,12 +418,17 @@ pub fn follow(app: &mut App) -> bool {
             Told::Restored(backup, said) => {
                 let settings = put_settings(app, &backup);
                 read_back(app);
+                let connect = store::to_connect(&backup, app.settings());
+                let said = if connect { format!("{said}. {CONNECT}") } else { said };
                 app.note(settings.err().unwrap_or(said));
             }
         }
     }
     any
 }
+
+/// Said after a restore where Ai was connected and here it is not.
+const CONNECT: &str = "Connect Ai again in Settings: a backup does not bring that";
 
 /// The settings documents of `backup` put in place through the window's own library: over what the window holds now, written
 /// first, so this device's own parts are the ones in force and nothing changed meanwhile is written over them later.
