@@ -451,7 +451,9 @@ fn replayed(framed: &mut Framed, review: Option<&str>) {
     }
     let game = framed.app.held::<Duels>().and_then(|d| d.game.clone()).expect("a duel");
     let at = game.cursor / 2;
-    let text = DuelCodec::encode(&game.record("Studio duel", None, None, shot())).expect("a record");
+    // The first of the two in the studio's picture, so the later by a millisecond: two of one moment stand in the order the
+    // disk lists them, which is each machine's own.
+    let text = DuelCodec::encode(&game.record("Studio duel", None, None, shot() + 1)).expect("a record");
     root.write("duel/replays/studio.json", text.as_bytes()).expect("written");
     let keep = |name: &str, played: i64, decisions: &[String]| {
         let text = format!(

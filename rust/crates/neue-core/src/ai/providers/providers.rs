@@ -521,14 +521,33 @@ pub fn login(provider: &Provider) -> Option<&'static str> {
 #[must_use]
 pub fn is_this_device(url: &str) -> bool {
     let lower = kotlin::lowercase(kotlin::trim(url));
-    let hostport = before(after_scheme(&lower), '/');
-    let host = if hostport.starts_with('[') {
-        let inside = before(hostport, ']');
-        inside.strip_prefix('[').unwrap_or(inside)
-    } else {
-        before(hostport, ':')
-    };
-    host == "localhost" || host == "::1" || host.starts_with("127.")
+    let Some(host) = host(after_scheme(&lower)) else { return false };
+    host == "localhost" || host == "::1" || ipv4(host).is_some_and(|parts| parts[0] == 127)
+}
+
+/// `host(rest)`: the host an address beginning with `rest`, its scheme taken off, is on: up to the first `/`, `?` or `#`, its
+/// port left off. None for one with a name before its host, a backslash or a space, which clients read differently.
+fn host(rest: &str) -> Option<&str> {
+    let authority = before(before(before(rest, '/'), '?'), '#');
+    if authority.encode_utf16().any(|u| {
+        b"@\\%".iter().any(|c| u == u16::from(*c)) || kotlin::is_whitespace(u) || u < 0x20 || (0x7F..0xA0).contains(&u)
+    }) {
+        return None;
+    }
+    if let Some(inside) = authority.strip_prefix('[') {
+        return Some(before(inside, ']')).filter(|inside| inside.contains(':'));
+    }
+    Some(before(authority, ':'))
+}
+
+/// `ipv4(host)`: the four numbers of an address in numbers, written plainly: no other digits, none begun with a 0.
+fn ipv4(host: &str) -> Option<[u8; 4]> {
+    let mut parts = host.split('.').map(|part| {
+        let plain = (1..=3).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit());
+        (plain && (part.len() == 1 || !part.starts_with('0'))).then(|| part.parse::<u8>().ok()).flatten()
+    });
+    let four = [parts.next()??, parts.next()??, parts.next()??, parts.next()??];
+    parts.next().is_none().then_some(four)
 }
 
 /// `Providers.startingAddress(provider, onDevice)`.
@@ -560,9 +579,7 @@ pub fn plain_http_allowed(url: &str) -> bool {
         return true;
     }
     let Some(rest) = u.strip_prefix("http://") else { return false };
-    let host = before(before(rest, '/'), ':');
-    let host = host.strip_prefix('[').unwrap_or(host);
-    let host = host.strip_suffix(']').unwrap_or(host);
+    let Some(host) = host(rest) else { return false };
     if host == "localhost"
         || host == "::1"
         || host.ends_with(".local")
@@ -571,11 +588,7 @@ pub fn plain_http_allowed(url: &str) -> bool {
     {
         return true;
     }
-    let parts: Vec<i32> = kotlin::split(host, '.').filter_map(kotlin::to_int_or_null).collect();
-    if parts.len() != 4 {
-        return false;
-    }
-    let (a, b) = (parts[0], parts[1]);
+    let Some([a, b, _, _]) = ipv4(host) else { return false };
     a == 127
         || a == 10
         || (a == 192 && b == 168)
