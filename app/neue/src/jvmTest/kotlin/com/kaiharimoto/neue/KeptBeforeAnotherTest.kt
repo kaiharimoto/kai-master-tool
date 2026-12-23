@@ -49,12 +49,12 @@ class KeptBeforeAnotherTest {
         val h = TestHolders.make(scope)
         h.neue.update(persist = false) { it.copy(autoSave = auto) }
         runBlocking {
-            h.deps.deckRepository.save(a, "First", cards(ASH, NIBIRU), null)
-            h.deps.deckRepository.save(b, "Second", cards(TRAP), null)
+            h.deps.deckRepository.save(a, "First", cards(LANTERN, MARSH), null)
+            h.deps.deckRepository.save(b, "Second", cards(REED), null)
         }
         h.builder.load(a)
         until { h.builder.deckId == a && !h.builder.dirty }
-        h.builder.setCards(cards(ASH))
+        h.builder.setCards(cards(LANTERN))
         return h
     }
 
@@ -80,7 +80,7 @@ class KeptBeforeAnotherTest {
         until { main(fresh, a) == 1 }
         assertEquals("First", stored(fresh, a)!!.entry.name)
         val import = changed(auto = true)
-        import.builder.adoptDeck(cards(TRAP, TRAP), "Imported")
+        import.builder.adoptDeck(cards(REED, REED), "Imported")
         until { main(import, a) == 1 }
         assertEquals("First", stored(import, a)!!.entry.name)
         assertEquals("Imported", import.builder.deckName)
@@ -111,10 +111,10 @@ class KeptBeforeAnotherTest {
     fun aVersionPutBackKeepsADeckNeverSavedWhateverAutoSaveSays() {
         for (auto in listOf(true, false)) inWindow {
             val h = changed(auto)
-            for ((at, deck) in listOf(cards(TRAP, TRAP), cards(TRAP)).withIndex()) h.versions.record(b, deck, "Second", 1_000L * (at + 1), h.builder.index::byId)
+            for ((at, deck) in listOf(cards(REED, REED), cards(REED)).withIndex()) h.versions.record(b, deck, "Second", 1_000L * (at + 1), h.builder.index::byId)
             h.builder.newDeck()
             h.builder.rename("Never saved")
-            h.builder.setCards(cards(ASH, NIBIRU, TRAP))
+            h.builder.setCards(cards(LANTERN, MARSH, REED))
             setContent { NuTheme(NuLook.LIGHT) { VersionsDialog(h, b, "Second") {} } }
             waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText(BACK)).fetchSemanticsNodes().isNotEmpty() }
             onAllNodesWithText(BACK).onFirst().performClick()
@@ -131,9 +131,9 @@ class KeptBeforeAnotherTest {
     private fun inWindow(block: suspend ComposeUiTest.() -> Unit) = runComposeUiTest(effectContext = StandardTestDispatcher(), block = block)
 
     private companion object {
-        const val ASH = 14558127
-        const val NIBIRU = 27204311
-        const val TRAP = 10045474
+        const val LANTERN = 900000001
+        const val MARSH = 900000002
+        const val REED = 900000003
         const val BACK = "Put it back on the builder"
     }
 
@@ -150,7 +150,7 @@ class KeptBeforeAnotherTest {
         waitUntil(timeoutMillis = 10_000) { h.neue.page == Page.BUILDER }
         onAllNodesWithText("Discard", substring = true).assertCountEquals(0)
         waitForIdle()
-        assertEquals(cards(ASH), h.builder.deck, "the change still stands")
-        assertEquals(cards(ASH, NIBIRU), stored(h, a)?.entry?.deck, "and is not saved unasked")
+        assertEquals(cards(LANTERN), h.builder.deck, "the change still stands")
+        assertEquals(cards(LANTERN, MARSH), stored(h, a)?.entry?.deck, "and is not saved unasked")
     }
 }
