@@ -1,0 +1,499 @@
+//! Commands spoken, through a voice of the tests' own: a key or a word held, what is shown while it listens, what was said
+//! shown before it is made, read back, and dropped where nobody waits for it any more.
+
+mod common;
+
+use common::ear::Ear;
+use common::table::{Table, zone};
+use neue_core::duel::state::ZoneKind;
+use neue_core::duel::text::spotlight::Mode;
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
+use neue_pages::pages::duel::voice::{Heard, Phase};
+use neue_pages::shell::PageId;
+
+const SPEAK: &str = "hold:duel:speak";
+const M: Input<'static> = Input::Key("m", false, false, false);
+const NOT_YET: &str = "not in this version yet";
+
+fn mode(t: &Table) -> Option<Mode> {
+    t.duel().spot.open.as_ref().map(|st| st.mode)
+}
+
+fn line_of(t: &Table) -> Option<String> {
+    t.duel().spot.open.as_ref().map(|st| st.text.clone())
+}
+
+fn phase(t: &Table) -> Phase {
+    t.duel().voice.phase
+}
+
+/// The desk's table with a voice.
+fn desk() -> (Table, Ear) {
+    let mut t = Table::desk();
+    let ear = Ear::given(&mut t);
+    (t, ear)
+}
+
+fn down(t: &mut Table) {
+    assert!(t.window.hands.dispatch(M).handled, "M is the voice's");
+}
+
+fn up(t: &mut Table) {
+    t.window.hands.dispatch(Input::LetGo(Some("m")));
+}
+
+fn aloud(t: &mut Table) {
+    t.window.hands.app.update_settings(|s| s.duel.speak = true);
+}
+
+#[test]
+fn a_command_is_said_shown_and_then_made() {
+    let (mut t, ear) = desk();
+    let had = t.entries();
+    down(&mut t);
+    assert_eq!((mode(&t), phase(&t)), (Some(Mode::Listening), Phase::Listening));
+    assert!(t.window.says("Listening") && t.window.says("Let go to send") && t.window.says("0 %"));
+    // Its own repeats, and the letter they would type, are nothing.
+    for _ in 0..3 {
+        assert!(t.window.hands.dispatch(Input::Again("m", false, false, false)).handled);
+        t.window.typed("m");
+    }
+    assert_eq!((ear.told().listens, line_of(&t).as_deref()), (1, Some("")));
+    let card = t.held(0, true, 0);
+    assert!(ear.told().hints.contains(&t.name(card)), "{}", ear.told().hints);
+    ear.tells(&mut t, Heard::Level(0.05));
+    ear.tells(&mut t, Heard::Partial("summon hand".into()));
+    assert!(t.window.says("30 %") && t.window.says("\u{201c}summon hand\u{201d}"), "{:?}", t.window.said());
+    ear.tells(&mut t, Heard::Level(0.9));
+    assert!(t.window.says("100 %"));
+    assert_eq!(ear.told().stops, 0, "it is held yet");
+    up(&mut t);
+    assert_eq!(ear.told().stops, 1);
+    // It is told again with every slice, so that a stop is never lost.
+    ear.tells(&mut t, Heard::Level(0.1));
+    assert_eq!(ear.told().stops, 2);
+    ear.tells(&mut t, Heard::Writing);
+    assert!(t.window.says("Writing out what you said\u{2026}") && t.window.says("Writing"));
+    ear.tells(&mut t, Heard::Words("Summon hand one to monster three.".into()));
+    assert_eq!((mode(&t), phase(&t), t.entries()), (Some(Mode::Heard), Phase::Heard, had), "shown, and not made");
+    assert_eq!(line_of(&t).as_deref(), Some("summon h1 to m3"));
+    assert!(t.window.mentions("Summon hand one to monster three."), "{:?}", t.window.said());
+    let first = t.hand(0)[0];
+    t.key("enter");
+    assert_eq!((mode(&t), t.zone(0, ZoneKind::Monster, 2)), (None, Some(first)));
+    assert!(ear.aloud().is_empty(), "nothing is said aloud unless that is asked for");
+}
+
+#[test]
+fn yes_makes_what_is_shown_and_no_drops_it() {
+    let (mut t, ear) = desk();
+    aloud(&mut t);
+    let had = t.entries();
+    ear.says(&mut t, "yes");
+    assert!(t.window.says("Nothing to confirm. Say the move first."), "{:?}", t.window.said());
+    ear.says(&mut t, "draw a card");
+    assert_eq!((mode(&t), t.entries()), (Some(Mode::Heard), had));
+    assert_eq!(ear.aloud().len(), 1, "read back once");
+    // M is the voice's again in a box that holds words heard, not a letter of the line's.
+    ear.says(&mut t, "yes");
+    assert_eq!((mode(&t), t.entries()), (None, had + 1));
+    assert_eq!(ear.told().listens, 3);
+    ear.says(&mut t, "draw a card");
+    ear.says(&mut t, "cancel");
+    assert_eq!((mode(&t), t.entries()), (None, had + 1));
+    ear.says(&mut t, "undo");
+    assert_eq!(mode(&t), None);
+    assert_eq!(t.duel().shown().expect("a duel").cursor, had, "the draw is taken back");
+}
+
+#[test]
+fn a_move_is_made_at_once_where_nothing_is_to_confirm() {
+    let (mut t, ear) = desk();
+    t.window.hands.app.update_settings(|s| s.duel.voice_confirm = false);
+    let had = t.entries();
+    ear.says(&mut t, "draw a card");
+    assert_eq!((mode(&t), t.entries()), (None, had + 1));
+    // What the table will not do is shown with its words and why.
+    ear.says(&mut t, "attack monster one with monster two");
+    assert_eq!(t.entries(), had + 1);
+    let st = t.duel().spot.open.clone().expect("the box says why");
+    assert!(st.problem.is_some(), "{st:?}");
+    assert_eq!(st.heard.as_deref(), Some("attack monster one with monster two"));
+}
+
+#[test]
+fn what_is_read_back_is_the_move_the_answer_or_what_changed() {
+    let (mut t, ear) = desk();
+    ear.says(&mut t, "how many cards in my hand");
+    assert!(ear.aloud().is_empty());
+    t.key("escape");
+    aloud(&mut t);
+    t.window.hands.app.update_settings(|s| s.ai.speech_rate = 1.25);
+    let (had, log) = (t.entries(), t.log());
+    ear.says(&mut t, "how many cards in my hand");
+    let answer = t.duel().spot.open.as_ref().and_then(|st| st.answer.clone()).expect("answered in the box");
+    assert_eq!(ear.told().said, [(answer.clone(), 1.25)]);
+    assert!(t.window.says(&answer));
+    assert_eq!((t.entries(), t.log()), (had, log), "a question is in no log");
+    ear.aloud();
+    // A move is read as the box words it, never as it was said.
+    ear.says(&mut t, "summon hand one to monster three");
+    let words = ear.aloud();
+    let name = t.name(t.hand(0)[0]);
+    assert!(words.len() == 1 && words[0].contains(&name) && words[0].contains("M3"), "{words:?}");
+    // The table is another since: nothing is made, and it says so aloud too.
+    let card = t.hand(0)[1];
+    t.put(card, zone(0, ZoneKind::Monster, 4));
+    let had = t.entries();
+    ear.says(&mut t, "yes");
+    assert_eq!(t.entries(), had);
+    assert_eq!(ear.aloud(), ["The table changed. Check the move again."]);
+    assert!(t.window.mentions("The table changed."), "{:?}", t.window.said());
+    ear.says(&mut t, "yes");
+    assert!(t.entries() > had && mode(&t).is_none());
+    // A line typed is not read back, and its answer is.
+    ear.aloud();
+    t.spot_line("bp");
+    assert!(ear.aloud().is_empty());
+    t.spot_line("?hand");
+    assert_eq!(ear.aloud().len(), 1);
+    // A voice that only hears is asked to say nothing.
+    ear.told().dumb = true;
+    ear.says(&mut t, "how many cards in my hand");
+    assert!(ear.aloud().is_empty());
+}
+
+#[test]
+fn nothing_said_puts_the_box_back_to_typing() {
+    let (mut t, ear) = desk();
+    t.key("m");
+    ear.tells(&mut t, Heard::Failed("Nothing was said".into()));
+    let soon = "Nothing heard. Hold to speak, and let go when you are done.";
+    assert_eq!((phase(&t), t.note()), (Phase::Failed, soon.trim_end_matches('.').to_string()));
+    t.pass(400);
+    assert_eq!(mode(&t), Some(Mode::Typing));
+    // As Kotlin's box, which says why in the note alone where there is no line.
+    let why = t.duel().spot.open.as_ref().and_then(|st| st.problem.clone());
+    assert_eq!((why.as_deref(), t.window.says(soon)), (Some(soon), false));
+    // The keys are the line's again, an m with them.
+    t.spot_types("m1");
+    assert_eq!((line_of(&t).as_deref(), ear.told().listens), (Some("m1"), 1));
+    t.key("escape");
+    // It ended with nothing at all: typing again, and nothing said of it.
+    down(&mut t);
+    ear.tells(&mut t, Heard::Over);
+    assert_eq!((phase(&t), t.duel().voice.held), (Phase::Idle, false));
+    t.pass(400);
+    assert_eq!(t.duel().spot.open.as_ref().map(|st| (st.mode, st.problem.clone())), Some((Mode::Typing, None)));
+    up(&mut t);
+    // The voice's own reason, as it says it.
+    t.key("escape");
+    t.key("m");
+    ear.tells(&mut t, Heard::Failed("The microphone went away.".into()));
+    assert_eq!(t.note(), "The microphone went away");
+}
+
+#[test]
+fn words_nobody_waits_for_are_dropped() {
+    let (mut t, ear) = desk();
+    let had = t.entries();
+    t.window.hands.app.update_settings(|s| s.duel.voice_confirm = false);
+    // Shut with Esc while it listens, and while it writes out.
+    for writes in [false, true] {
+        down(&mut t);
+        let turn = ear.told().turn;
+        if writes {
+            up(&mut t);
+            ear.tells(&mut t, Heard::Writing);
+        }
+        t.key("escape");
+        assert_eq!((mode(&t), phase(&t)), (None, Phase::Idle));
+        assert_eq!(ear.told().forgets, 1 + usize::from(writes));
+        ear.tells_of(&mut t, turn, Heard::Words("draw a card".into()));
+        assert_eq!((t.entries(), mode(&t)), (had, None), "its words come and change nothing");
+        up(&mut t);
+    }
+    // Spoken over: only the last is heard.
+    t.key("m");
+    let first = ear.told().turn;
+    t.key("m");
+    ear.tells_of(&mut t, first, Heard::Words("end turn".into()));
+    assert_eq!((t.entries(), phase(&t)), (had, Phase::Listening));
+    ear.tells(&mut t, Heard::Words("draw a card".into()));
+    assert_eq!(t.entries(), had + 1);
+    // Another page.
+    down(&mut t);
+    t.window.go(PageId::Decks);
+    t.window.go(PageId::Duel);
+    assert_eq!((phase(&t), t.duel().voice.held, ear.told().forgets), (Phase::Idle, false, 3));
+    ear.tells(&mut t, Heard::Words("draw a card".into()));
+    assert_eq!(t.entries(), had + 1);
+}
+
+#[test]
+fn the_word_listens_while_it_is_held() {
+    let (mut t, ear) = desk();
+    let at = t.window.at(SPEAK);
+    assert_eq!(t.read_in(SPEAK), "Speak");
+    let press = |t: &Table| {
+        let presses = t.window.hands.page.presses();
+        let (press, _) = presses.into_iter().find(|(press, _)| press.name == SPEAK).expect("the word");
+        (press.caption.clone().unwrap_or_default(), press.tip.clone().unwrap_or_default())
+    };
+    assert_eq!(press(&t), ("Hold to speak".into(), "Hold to speak a command \u{b7} Hold M".into()));
+    t.window.point(at);
+    t.window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    assert_eq!((phase(&t), ear.told().listens), (Phase::Listening, 1));
+    assert_eq!(t.read_in(SPEAK), "Listening");
+    assert_eq!(press(&t).1, "Listening \u{b7} let go to send \u{b7} Hold M");
+    t.window.point((at.0 + 2.0, at.1));
+    assert!(t.duel().voice.held, "it moved, and is on the word yet");
+    t.window.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+    assert_eq!((t.duel().voice.held, ear.told().stops), (false, 1));
+    ear.tells(&mut t, Heard::Writing);
+    assert_eq!(t.read_in(SPEAK), "Writing");
+    ear.tells(&mut t, Heard::Words("draw a card".into()));
+    assert_eq!(line_of(&t).as_deref(), Some("draw"));
+    t.key("escape");
+    // Off the word it has let go, and coming back is no new press; what is under the hand is not carried.
+    let (entries, hand) = (t.entries(), t.hand(0));
+    let on = t.card(hand[0]);
+    t.window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    t.window.point(on);
+    assert!(!t.duel().voice.held && ear.told().stops == 2);
+    t.window.point(at);
+    t.window.hands.dispatch(Input::Released(on.0, on.1, Button::Primary));
+    assert_eq!((ear.told().listens, t.entries(), t.hand(0)), (2, entries, hand));
+    // The other button is not a hold.
+    t.key("escape");
+    t.window.click_at(at, Button::Secondary);
+    assert_eq!(ear.told().listens, 2);
+}
+
+#[test]
+fn a_finger_holds_the_word_on_a_phone() {
+    for tall in [true, false] {
+        let size = if tall { (1080, 2400) } else { (2400, 1080) };
+        let mut t = Table::new(Form::Phone { tall }, size, 2.625);
+        let ear = Ear::given(&mut t);
+        let [_, top, right, bottom] = t.window.hands.page.press_at(SPEAK).expect("the word");
+        // Its last pixel, at the window's side.
+        let at = (right - 1.0, top.midpoint(bottom));
+        t.window.hands.finger(4, FingerPhase::Down, at);
+        assert_eq!((phase(&t), ear.told().listens), (Phase::Listening, 1), "tall {tall}");
+        // Another finger is nobody's meanwhile, nor once the first has gone, and a little off the word is on it for a finger.
+        let card = t.hand(0)[0];
+        let (on, had) = (t.card(card), t.entries());
+        t.window.hands.finger(5, FingerPhase::Down, on);
+        t.window.hands.finger(4, FingerPhase::Moved, (at.0, bottom + 2.0));
+        t.pass(1_000);
+        assert!(t.duel().voice.held, "tall {tall}");
+        t.window.hands.finger(4, FingerPhase::Up, at);
+        assert_eq!((t.duel().voice.held, ear.told().stops), (false, 1));
+        for step in 1..=8_i16 {
+            t.window.hands.finger(5, FingerPhase::Moved, (on.0, on.1 - 40.0 * f32::from(step)));
+        }
+        t.window.hands.finger(5, FingerPhase::Up, (on.0, on.1 - 320.0));
+        assert_eq!((t.entries(), t.duel().carrying), (had, false), "tall {tall}");
+        ear.tells(&mut t, Heard::Words("draw a card".into()));
+        assert_eq!(line_of(&t).as_deref(), Some("draw"));
+        // The next finger is the table's again, and one the system takes away has let go.
+        t.duels(|d, _| d.close_spotlight());
+        t.window.hands.finger(6, FingerPhase::Down, at);
+        t.window.hands.finger(6, FingerPhase::Cancelled, at);
+        assert_eq!((t.duel().voice.held, ear.told().listens), (false, 2));
+        assert_eq!(ear.told().stops, 2);
+        t.duels(|d, _| d.close_spotlight());
+        t.tap_at(t.card(card));
+        assert_eq!(t.duel().inspected, Some(card), "tall {tall}");
+    }
+}
+
+#[test]
+fn a_window_that_loses_the_keyboard_lets_go() {
+    let (mut t, ear) = desk();
+    down(&mut t);
+    // Another key up is nothing to it.
+    t.window.hands.dispatch(Input::LetGo(Some("n")));
+    assert!(t.duel().voice.held);
+    t.window.hands.dispatch(Input::LetGo(None));
+    assert_eq!((t.duel().voice.held, ear.told().stops), (false, 1));
+    // And the next M is a new one.
+    down(&mut t);
+    assert_eq!(ear.told().listens, 2);
+}
+
+#[test]
+fn a_line_keeps_its_letters_and_alt_m_speaks_over_it() {
+    let (mut t, ear) = desk();
+    let alt = Input::Key("m", false, false, true);
+    // In the log's box and in the line, m is a letter.
+    t.key("ctrl enter");
+    t.window.typed("he");
+    assert!(!t.window.hands.dispatch(M).handled, "the box's own");
+    t.window.typed("m");
+    assert_eq!((t.duel().chat.as_str(), ear.told().listens), ("hem", 0));
+    t.window.hands.dispatch(alt);
+    t.window.typed("m");
+    assert_eq!((t.duel().chat.as_str(), ear.told().listens, mode(&t)), ("hem", 1, Some(Mode::Listening)));
+    t.window.hands.dispatch(Input::LetGo(Some("m")));
+    ear.tells(&mut t, Heard::Over);
+    t.key("escape");
+    t.key("slash");
+    t.spot_types("m1");
+    assert_eq!((line_of(&t).as_deref(), ear.told().listens), (Some("m1"), 1));
+    // Spoken over a line typed, "yes" is said of that line.
+    t.key("escape");
+    t.key("slash");
+    t.spot_types("draw");
+    let had = t.entries();
+    t.key("alt m");
+    assert_eq!((mode(&t), line_of(&t).as_deref()), (Some(Mode::Listening), Some("draw")));
+    ear.tells(&mut t, Heard::Words("yes".into()));
+    assert_eq!((t.entries(), mode(&t)), (had + 1, None));
+}
+
+#[test]
+fn cues_and_what_no_line_reads_are_answered_in_the_box() {
+    let (mut t, ear) = desk();
+    let had = t.entries();
+    ear.says(&mut t, "no response");
+    assert!(t.window.says("No Ai sits at this table."), "{:?}", t.window.said());
+    ear.says(&mut t, "the weather is fair");
+    assert!(t.window.says("Didn't catch that."), "{:?}", t.window.said());
+    assert_eq!(t.entries(), had);
+    t.key("escape");
+    // With a chain open it passes priority across the screen.
+    let spell = t.held(0, false, 0);
+    let at = t.hand(0).iter().position(|u| *u == spell).expect("in the hand") + 1;
+    t.played(&format!("a h{at}"));
+    let had = t.entries();
+    assert!(!t.state().chain.is_empty());
+    ear.says(&mut t, "no response");
+    assert_eq!((t.entries(), mode(&t)), (had + 1, None));
+}
+
+#[test]
+fn over_a_replay_and_with_no_duel_nothing_is_heard() {
+    let (mut t, ear) = desk();
+    t.window.hands.app.update_settings(|s| s.duel.voice_confirm = false);
+    t.key("m");
+    t.duels(|d, _| {
+        let game = d.game.clone().expect("a duel");
+        assert!(d.open_game("a replay", &game));
+    });
+    let had = t.entries();
+    ear.tells(&mut t, Heard::Words("draw a card".into()));
+    assert_eq!((t.entries(), mode(&t), phase(&t)), (had, None, Phase::Idle));
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let ear = Ear::given(&mut t);
+    t.key("m");
+    // The words likely are the commands' own.
+    assert!(ear.told().hints.starts_with("summon, set, activate"), "{}", ear.told().hints);
+    ear.tells(&mut t, Heard::Words("draw a card".into()));
+    assert_eq!(mode(&t), None);
+}
+
+#[test]
+fn a_duel_spoken_is_the_duel_typed() {
+    let lines = [
+        ("Draw a card.", "draw"),
+        ("Main phase one", "main1"),
+        ("Normal summon hand one to monster zone three.", "summon h1 to m3"),
+        ("Set the second card in my hand in back row two", "set h2 in s2"),
+        ("Battle phase", "bp"),
+        ("End turn", "end"),
+    ];
+    let (mut spoken, ear) = desk();
+    let mut typed = Table::desk();
+    let had = typed.entries();
+    for (said, line) in lines {
+        ear.says(&mut spoken, said);
+        assert_eq!(mode(&spoken), Some(Mode::Heard), "{said:?}: {:?}", spoken.duel().spot.open);
+        ear.says(&mut spoken, "yes");
+        assert_eq!(mode(&spoken), None, "{said:?}: {:?}", spoken.duel().spot.open);
+        typed.spot_line(line);
+    }
+    assert!(typed.entries() > had + 5);
+    let of = |t: &Table| {
+        let game = t.duel().game.clone().expect("a duel");
+        game.entries.into_iter().map(|e| e.action).collect::<Vec<_>>()
+    };
+    assert_eq!(of(&spoken), of(&typed));
+}
+
+#[test]
+fn where_nothing_hears_it_says_so() {
+    let mut t = Table::desk();
+    let gone = |t: &mut Table| {
+        t.pass(9_000);
+        assert_eq!(t.note(), "");
+    };
+    // No voice at all: every way to one says it is still to come.
+    t.key("m");
+    assert!(t.note().contains(NOT_YET), "{:?}", t.note());
+    assert_eq!(mode(&t), None);
+    gone(&mut t);
+    t.click(SPEAK);
+    assert!(t.note().contains(NOT_YET));
+    for row in ["Say the moves aloud", "Make spoken moves at once"] {
+        gone(&mut t);
+        t.click("duel:bar:table");
+        t.choose(row);
+        assert!(t.note().contains(NOT_YET), "{row}: {:?}", t.note());
+    }
+    gone(&mut t);
+    // One with no microphone.
+    let ear = Ear::given(&mut t);
+    ear.told().deaf = true;
+    t.window.hands.lay_out();
+    let deaf = "No microphone could be found";
+    assert_eq!(t.window.why_not(SPEAK).as_deref(), Some(deaf));
+    t.click(SPEAK);
+    assert_eq!((phase(&t), ear.told().listens), (Phase::Idle, 0));
+    t.key("m");
+    assert_eq!((t.note().as_str(), mode(&t), phase(&t)), (deaf, None, Phase::Failed));
+}
+
+#[test]
+fn the_menu_turns_reading_back_and_confirming() {
+    let (mut t, _ear) = desk();
+    let set = |t: &Table| {
+        let duel = &t.window.hands.app.settings().duel;
+        (duel.speak, duel.voice_confirm)
+    };
+    assert_eq!(set(&t), (false, true));
+    for (row, after) in [
+        ("Say the moves aloud", (true, true)),
+        ("Make spoken moves at once", (true, false)),
+        ("Keep the moves silent", (false, false)),
+        ("Confirm spoken moves first", (false, true)),
+    ] {
+        t.click("duel:bar:table");
+        t.choose(row);
+        assert_eq!(set(&t), after, "{row}");
+    }
+}
+
+#[test]
+fn it_is_looked_at_only_while_it_listens() {
+    let (mut t, ear) = desk();
+    let wakes = |t: &Table| t.window.hands.shell.wakes(&t.window.hands.app, t.window.hands.clock);
+    t.pass(9_000);
+    assert_eq!(wakes(&t), None, "a voice that waits asks for nothing");
+    let asked = ear.told().asked;
+    down(&mut t);
+    assert!(wakes(&t).is_some());
+    t.pass(700);
+    let looks = ear.told().asked - asked;
+    assert!((5..=30).contains(&looks), "{looks} looks in 700 ms");
+    // Silence draws nothing.
+    assert!(!t.window.hands.dispatch(Input::Tick).redraw);
+    up(&mut t);
+    ear.tells(&mut t, Heard::Words("draw a card".into()));
+    t.key("escape");
+    t.pass(9_000);
+    assert_eq!(wakes(&t), None);
+}

@@ -1,0 +1,400 @@
+//! Commands spoken (`DuelVoice.kt`, and `spotHeard` of `Spotlight.kt`): M held, or the word beside the command line, and what
+//! was said is read as a line, shown before it is made, and read back. What hears and what speaks is the platform's, behind
+//! [`Speech`]: this version has none yet (R7.8), and says so where one is asked for.
+
+use neue_core::ai::voice::hints;
+use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::text::Eyes;
+use neue_core::duel::text::answer;
+use neue_core::duel::text::preview::preview;
+use neue_core::duel::text::spotlight::{self, Mode, State};
+use neue_core::duel::voice::duel_speech::{self, Spoken};
+use neue_core::kotlin;
+
+use super::duels::Duels;
+use crate::shell::App;
+
+/// What is asked for where there is no voice, as the note says it.
+pub(super) const SPEAKING: &str = "Speaking a command";
+pub(super) const ALOUD: &str = "Moves said aloud";
+
+/// `Hints.prompt`'s and `DuelSpeech.hints`' room, in UTF-16 units.
+const HINTS: usize = 700;
+/// How often what hears is asked while it listens: Kotlin's figure of the level follows it so (`delay(70)`).
+const LISTENS_MS: i64 = 70;
+/// How long the box waits, once nothing listens any more and no words came, before it is typed in again.
+const STILL_MS: i64 = 250;
+/// How much of the microphone's level fills the figure.
+const LOUD: f32 = 6.0;
+
+/// The words a command is likely to use, where there is no table to take them from.
+const COMMAND_WORDS: [&str; 14] = [
+    "summon",
+    "set",
+    "activate",
+    "attack",
+    "monster zone",
+    "spell zone",
+    "battle phase",
+    "main phase",
+    "end turn",
+    "graveyard",
+    "banish",
+    "hand",
+    "yes",
+    "no response",
+];
+
+/// The platform's ear and its voice.
+pub trait Speech {
+    /// Whether there is a microphone (`Voice.canListen`).
+    fn hears(&self) -> bool;
+
+    /// Whether it can say anything aloud (`Voice.canSpeak`).
+    fn speaks(&self) -> bool {
+        true
+    }
+
+    /// Listens, for the listening numbered `turn`, in place of whatever it was hearing or writing out; `hints` are words
+    /// likely to be said.
+    fn listen(&mut self, turn: u64, hints: &str);
+
+    /// Let go of: what was said is written out now. It may be told so again.
+    fn stop(&mut self);
+
+    /// What is being said is wanted no more.
+    fn forget(&mut self);
+
+    /// What there is to tell since it was last asked, each with the listening it is of.
+    fn told(&mut self) -> Vec<(u64, Heard)>;
+
+    /// Says `words` aloud at `rate` of its own pace, in place of what it was saying.
+    fn say(&mut self, words: &str, rate: f32);
+
+    /// Says nothing more.
+    fn hush(&mut self);
+}
+
+/// What is told of a listening (`Heard`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Heard {
+    /// How loud the microphone is, 0 to 1.
+    Level(f32),
+    /// The words so far.
+    Partial(String),
+    /// It listens no more, and writes out what it heard.
+    Writing,
+    /// What was said.
+    Words(String),
+    /// Nothing was, and why.
+    Failed(String),
+    /// It ended without words: the microphone was taken back, or nothing came.
+    Over,
+}
+
+/// `VoicePhase`: where the microphone is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Phase {
+    /// Nothing listens.
+    #[default]
+    Idle,
+    /// Someone is speaking.
+    Listening,
+    /// What was said is being written out.
+    Writing,
+    /// Words came.
+    Heard,
+    /// None did.
+    Failed,
+}
+
+/// `DuelVoice`: the voice of the duel's command line.
+#[derive(Default)]
+pub struct Voice {
+    speech: Option<Box<dyn Speech>>,
+    /// Where the microphone is.
+    pub phase: Phase,
+    /// How loud it is, 0 to 1.
+    pub level: f32,
+    /// The words so far, where they are heard as they are said.
+    pub partial: String,
+    /// Why nothing was heard, the last time.
+    pub failure: Option<String>,
+    /// The key, or the word, is held down.
+    pub held: bool,
+    /// The number of the last listening: what an earlier one tells changes nothing.
+    turn: u64,
+    /// The box was open as it began to listen.
+    boxed: bool,
+    /// Since when the box waits with nothing listening.
+    still: Option<i64>,
+}
+
+impl Voice {
+    /// A platform's voice, in place of none.
+    pub fn given(&mut self, speech: Box<dyn Speech>) {
+        self.speech = Some(speech);
+    }
+
+    /// Whether there is one at all.
+    pub fn is_here(&self) -> bool {
+        self.speech.is_some()
+    }
+
+    /// Whether there is one and it can listen.
+    pub fn hears(&self) -> bool {
+        self.speech.as_ref().is_some_and(|s| s.hears())
+    }
+
+    /// `busy`: listening, or writing out what was said.
+    pub fn busy(&self) -> bool {
+        matches!(self.phase, Phase::Listening | Phase::Writing)
+    }
+
+    /// The level as the figure says it: a hundred is as loud as it shows.
+    pub fn percent(&self) -> i32 {
+        ((self.level * LOUD).clamp(0.0, 1.0) * 100.0) as i32
+    }
+
+    /// `finally`: a listening that ended, whatever came of it.
+    fn ended(&mut self) {
+        self.level = 0.0;
+        self.held = false;
+    }
+}
+
+impl Duels {
+    /// `press()`: the key went down, or a finger on the word: it listens until it is let go of.
+    pub fn voice_press(&mut self, app: &App) {
+        if self.voice.held {
+            return;
+        }
+        if !self.voice.is_here() {
+            self.later = Some(SPEAKING);
+            return;
+        }
+        if !self.voice.hears() {
+            return self.voice_failed("No microphone could be found");
+        }
+        let hints = self.voice_hints(app);
+        self.open_spotlight("", Mode::Listening);
+        let boxed = self.spot.open.is_some();
+        let voice = &mut self.voice;
+        // A press while the last words are still being written out drops them.
+        voice.turn += 1;
+        (voice.phase, voice.held, voice.level, voice.boxed) = (Phase::Listening, true, 0.0, boxed);
+        (voice.partial, voice.failure, voice.still) = (String::new(), None, None);
+        if let Some(speech) = &mut voice.speech {
+            // What the duel was saying would be heard.
+            speech.hush();
+            speech.listen(voice.turn, &hints);
+        }
+    }
+
+    /// `release()`: let go, and what was said is written out now.
+    pub fn voice_release(&mut self) {
+        let voice = &mut self.voice;
+        if !std::mem::take(&mut voice.held) || voice.phase != Phase::Listening {
+            return;
+        }
+        if let Some(speech) = &mut voice.speech {
+            speech.stop();
+        }
+    }
+
+    /// `toggle()`: from the palette or a menu, where there is no letting go: a press, and the next one sends.
+    pub fn voice_toggle(&mut self, app: &App) {
+        if self.voice.held || self.voice.phase == Phase::Listening {
+            self.voice_release();
+        } else {
+            self.voice_press(app);
+        }
+    }
+
+    /// `cancel()`: the box shut while it listened or wrote out: the words are dropped, and never made once they come.
+    pub fn voice_cancel(&mut self) {
+        let voice = &mut self.voice;
+        if !voice.busy() {
+            return;
+        }
+        voice.turn += 1;
+        voice.ended();
+        (voice.partial, voice.phase) = (String::new(), Phase::Idle);
+        if let Some(speech) = &mut voice.speech {
+            speech.forget();
+        }
+    }
+
+    /// Nothing listens for a box that is shut.
+    pub(super) fn mind_the_voice(&mut self) {
+        if self.voice.boxed && self.spot.open.is_none() {
+            self.voice_cancel();
+            self.voice.boxed = false;
+        }
+    }
+
+    fn voice_failed(&mut self, why: &str) {
+        self.voice.failure = Some(why.to_string());
+        self.voice.phase = Phase::Failed;
+        self.problem = Some(why.strip_suffix('.').unwrap_or(why).to_string());
+    }
+
+    /// `DuelSpeech.hints`: what is likely to be said at this table, through the bottom seat's eyes.
+    pub fn voice_hints(&self, app: &App) -> String {
+        let of_the_table = self.shown().and_then(|g| {
+            let pool = self.pool(app);
+            duel_speech::hints(&g.state, Eyes { seat: self.bottom, catalog: &pool, secret: g.header.seed }, HINTS).ok()
+        });
+        of_the_table.unwrap_or_else(|| {
+            let words: Vec<String> = COMMAND_WORDS.iter().map(ToString::to_string).collect();
+            hints::prompt(&words, HINTS)
+        })
+    }
+
+    /// `say(text)`: said aloud, where that is asked for. Its words are through the seat's own eyes.
+    pub(super) fn read_out(&mut self, app: &App, words: &str) {
+        let settings = app.settings();
+        if !settings.duel.speak || kotlin::is_blank(words) {
+            return;
+        }
+        if let Some(speech) = self.voice.speech.as_mut().filter(|s| s.speaks()) {
+            speech.say(words, settings.ai.speech_rate);
+        }
+    }
+
+    /// What was told of the listening since it was last asked. Whether anything drawn changed.
+    pub(super) fn hear_the_voice(&mut self, app: &App) -> bool {
+        let told = self.voice.speech.as_mut().map(|s| s.told()).unwrap_or_default();
+        let mut changed = false;
+        for (turn, heard) in told {
+            if turn != self.voice.turn || !self.voice.busy() {
+                continue;
+            }
+            changed = true;
+            let voice = &mut self.voice;
+            match heard {
+                Heard::Level(level) => {
+                    voice.level = level;
+                    // It is told to stop at every slice, so that none is lost.
+                    if !voice.held
+                        && let Some(speech) = &mut voice.speech
+                    {
+                        speech.stop();
+                    }
+                }
+                Heard::Partial(words) => voice.partial = words,
+                Heard::Writing => voice.phase = Phase::Writing,
+                Heard::Words(words) => {
+                    voice.ended();
+                    voice.phase = Phase::Heard;
+                    self.spot_heard(app, &words);
+                }
+                Heard::Failed(why) => {
+                    voice.ended();
+                    // Nothing said is usually a key let go of too soon.
+                    let soon = "Nothing heard. Hold to speak, and let go when you are done.";
+                    self.voice_failed(if why.starts_with("Nothing was said") { soon } else { &why });
+                }
+                Heard::Over => {
+                    voice.ended();
+                    voice.phase = Phase::Idle;
+                }
+            }
+        }
+        changed | self.type_again()
+    }
+
+    /// Listening ended without words: the box is typed in again after a moment, with why.
+    fn type_again(&mut self) -> bool {
+        let voice = &self.voice;
+        let quiet = voice.is_here() && matches!(voice.phase, Phase::Idle | Phase::Failed) && !voice.held;
+        let waits = quiet && self.spot.open.as_ref().is_some_and(|st| st.mode == Mode::Listening);
+        let now = self.now();
+        let since = *self.voice.still.get_or_insert(now);
+        if !waits {
+            self.voice.still = None;
+        } else if now >= since + STILL_MS {
+            self.voice.still = None;
+            if let Some(st) = &mut self.spot.open {
+                (st.mode, st.problem) = (Mode::Typing, self.voice.failure.clone());
+            }
+            return true;
+        }
+        false
+    }
+
+    /// When the voice is looked at next.
+    pub(super) fn voice_due(&self) -> Option<i64> {
+        let listens = self.voice.busy().then(|| self.now() + LISTENS_MS);
+        listens.or_else(|| self.voice.still.map(|since| since + STILL_MS))
+    }
+
+    /// `spotHeard(heard)`: the words made the line's, and sorted. A move is shown with the words over it and waits for Enter
+    /// or "yes", unless it is to be made at once; a question is answered in the box, never in the log; undo and "no" need
+    /// nothing more.
+    pub fn spot_heard(&mut self, app: &App, heard: &str) {
+        // A replay is a record, not a table to play on: words written out once one is open change nothing.
+        if self.replay.is_some() {
+            return;
+        }
+        let Some(g) = self.shown() else { return };
+        let (s, secret, cursor) = (g.state.clone(), g.header.seed, i32::try_from(g.cursor).unwrap_or(i32::MAX));
+        let pool = self.pool(app);
+        let eyes = Eyes { seat: self.bottom, catalog: &pool, secret };
+        let line = duel_speech::normalize(heard);
+        // No Ai sits at the table yet (R7.8).
+        let meant = duel_speech::classify(&line, &s, eyes, false).unwrap_or(Spoken::Unknown(String::new()));
+        let shown = |line: &str| State { heard: Some(heard.to_string()), ..State::new(line) };
+        let answers = |line: &str, said: String| State { mode: Mode::Answer, answer: Some(said), ..shown(line) };
+        match meant {
+            Spoken::Command(line) if !app.settings().duel.voice_confirm => {
+                self.spot.open = Some(shown(&line));
+                self.spot_make(app, &line, false, Some(heard.to_string()));
+            }
+            Spoken::Command(line) => {
+                let said = match preview(&line, &s, eyes) {
+                    Ok(p) if p.ok => spotlight::sentence(&p.actions, &p.words, &s, eyes),
+                    Ok(p) => p.problem.unwrap_or_default(),
+                    Err(thrown) => thrown.what.to_string(),
+                };
+                self.spot.open = Some(State { mode: Mode::Heard, shown_at: Some(cursor), ..shown(&line) });
+                self.read_out(app, &said);
+            }
+            Spoken::Confirm => {
+                let waits = |st: &&mut State| !kotlin::is_blank(&st.text) && st.mode != Mode::Answer;
+                if let Some(st) = self.spot.open.as_mut().filter(waits) {
+                    if st.mode == Mode::Listening {
+                        st.mode = Mode::Heard;
+                    }
+                    self.spot_enter(app, false);
+                } else {
+                    self.spot.open = Some(answers("", "Nothing to confirm. Say the move first.".into()));
+                }
+            }
+            Spoken::Cancel => self.close_spotlight(),
+            Spoken::Undo => {
+                self.undo(app);
+                self.close_spotlight();
+            }
+            // "No response" with a chain open passes priority across one screen; any other cue is Ai's.
+            Spoken::Cue(_) if !s.solo && !s.chain.is_empty() => {
+                let seat = self.bottom;
+                let pass = DuelAction::Answer(action::Answer { seat, respond: false });
+                self.act(app, &[pass], Some(seat));
+                self.close_spotlight();
+            }
+            Spoken::Cue(_) => self.spot.open = Some(answers("", "No Ai sits at this table.".into())),
+            Spoken::Query(q) => {
+                let said = answer::answer(&q, &s, self.bottom, &pool, secret).unwrap_or_else(|t| t.what.to_string());
+                if q.uid.is_some() {
+                    self.inspected = q.uid;
+                }
+                self.spot.open = Some(answers(&line, said.clone()));
+                self.read_out(app, &said);
+            }
+            Spoken::ToAi(_) | Spoken::Unknown(_) => {
+                self.spot.open = Some(answers("", "Didn't catch that.".into()));
+            }
+        }
+    }
+}

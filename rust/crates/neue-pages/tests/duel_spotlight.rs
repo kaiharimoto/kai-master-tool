@@ -367,3 +367,22 @@ fn a_new_duel_begins_with_it_shut() {
     t.duels(|d, app| d.start(app, &header));
     assert_eq!(line_of(&t), None);
 }
+
+/// The field is a few words wide on a phone: a longer line runs out at its start, and what is typed last is in sight, with
+/// nothing outside the field.
+#[test]
+fn a_line_longer_than_its_room_shows_its_end() {
+    let mut t = Table::phone();
+    t.duels(|d, _| d.open_spotlight("s h1 m1", Mode::Typing));
+    let field = t.window.hands.page.press_at("duel:spot:field").expect("the field").map(|v| v as i32);
+    let [left, top, right, foot] = field;
+    let quarter = (right - left) / 4;
+    let dark = |t: &Table, from: i32, to: i32| t.window.dark([from, top, to, foot]);
+    assert!(dark(&t, left, left + quarter) > 0);
+    assert_eq!(dark(&t, right - quarter, right), 0, "a short line ends before it");
+    t.duels(|d, _| d.open_spotlight(&"m1 ".repeat(20), Mode::Typing));
+    for i in 0..4 {
+        assert!(dark(&t, left + i * quarter, left + (i + 1) * quarter) > 0, "quarter {i}");
+    }
+    assert_eq!(dark(&t, right, right + 20) + dark(&t, left - 20, left), 0);
+}

@@ -33,6 +33,7 @@ use super::marks;
 use super::rails::keys;
 use super::scene::seen_box;
 use super::table::{Layers, View, line_of};
+use super::voice::Phase;
 use crate::desk::Input;
 use crate::faces;
 use crate::parts;
@@ -346,7 +347,7 @@ impl Duels {
         if st.mode == Mode::Heard && st.shown_at.is_some_and(|at| at != cursor) {
             let problem = "The table changed. Check the move, then say \u{201c}yes\u{201d} or press Enter.";
             self.spot.open = Some(State { shown_at: Some(cursor), problem: Some(problem.into()), ..st });
-            return;
+            return self.read_out(app, "The table changed. Check the move again.");
         }
         let Some(view) = self.spot_view(app) else { return };
         let row = usize::try_from(st.chosen).ok().and_then(|at| view.choosable().get(at));
@@ -369,7 +370,10 @@ impl Duels {
         let words = |ran: &Ran| ran.words();
         self.spot.open = match self.run_quietly(app, line) {
             Ran::Moved | Ran::Chrome => keep.then(|| State::new("")),
-            Ran::Answered(said) => Some(State { mode: Mode::Answer, answer: Some(said), ..shown }),
+            Ran::Answered(said) => {
+                self.read_out(app, &said);
+                Some(State { mode: Mode::Answer, answer: Some(said), ..shown })
+            }
             Ran::Refused(why) => Some(State { problem: Some(why), ..shown }),
             // The steps made stay made, and only what is left waits in the box.
             ran @ Ran::Partial { .. } => {
@@ -513,7 +517,7 @@ fn header(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
         action(kit, SHUT, "Esc", ActionStyle::default(), Some("Close"))
     };
     let (start, end, y) = (kit.px(MARGIN), kit.px(12.0), kit.px(14.0));
-    let row = vec![label, field.weighted(1.0, true), super::bar::speak(kit, 28.0), out];
+    let row = vec![label, field.weighted(1.0, true), super::bar::speak(kit, &v.duels.voice, 28.0), out];
     Node::row(kit.px(14.0), Bias::CENTER, row)
         .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(start, y, end, y)])
 }
@@ -530,20 +534,45 @@ fn typed(kit: &Kit, st: &State) -> Node {
         if off == 0 {
             return words;
         }
-        Node::place(vec![(-off, 0)], vec![words.outside(vec![Modifier::Unbounded])])
-            .outside(vec![Modifier::Clip, Modifier::FillMaxWidth])
+        let high = measure(&words, Constraints::up_to(INFINITY, INFINITY)).bounds.height;
+        Node::place(vec![(-off, 0)], vec![words]).outside(vec![
+            Modifier::Clip,
+            Modifier::FillMaxWidth,
+            Modifier::Height(high),
+        ])
     })
     .outside(read)
 }
 
-/// The results, or what the box is doing: an answer, the lines made before and lines to try.
+/// `Listening`: how loud it hears, the words so far, and that letting go sends them.
+fn listening(v: &View<'_>, st: &State) -> Node {
+    let (kit, voice) = (v.kit, &v.duels.voice);
+    let title = kit.nu_text("Listening", Role::Title, kit.colors.ink, Some(1), TextAlign::Left);
+    let level = vec![title, kit.label(&format!("{} %", voice.percent()), true)];
+    let level = Node::column(0, Bias::START, level).with(Modifier::WidthIn(kit.px(96.0), INFINITY));
+    let so_far = Some(voice.partial.as_str()).filter(|words| !kotlin::is_blank(words)).or(st.heard.as_deref());
+    let mut said = Vec::new();
+    if let Some(words) = so_far.filter(|words| !kotlin::is_blank(words)) {
+        said.push(line_of(kit, &format!("\u{201c}{words}\u{201d}"), false, false, 2));
+    }
+    let next = if voice.phase == Phase::Writing { "Writing out what you said\u{2026}" } else { "Let go to send" };
+    said.push(kit.words(next, false, true));
+    let said = Node::column(0, Bias::START, said).weighted(1.0, true);
+    let (x, y) = (kit.px(MARGIN), kit.px(14.0));
+    Node::row(kit.px(16.0), Bias::CENTER, vec![level, said])
+        .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)])
+}
+
+/// The results, or what the box is doing: listening, an answer, the lines made before and lines to try.
 fn body(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
     let kit = v.kit;
     let chosen = v.duels.spot_row(view);
     let row = |i: usize, row: &Row| result_row(v, i, row, i32::try_from(i) == Ok(chosen));
     let x = kit.px(MARGIN);
     let mut out = Vec::new();
-    if let Some(answer) = st.answer.as_ref().filter(|_| st.mode == Mode::Answer).or(view.answer.as_ref()) {
+    if st.mode == Mode::Listening {
+        out.push(listening(v, st));
+    } else if let Some(answer) = st.answer.as_ref().filter(|_| st.mode == Mode::Answer).or(view.answer.as_ref()) {
         out.push(answered(kit, answer));
     } else if kotlin::is_blank(&st.text) {
         if !view.recent.is_empty() {

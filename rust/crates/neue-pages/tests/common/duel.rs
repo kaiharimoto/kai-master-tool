@@ -429,7 +429,8 @@ impl Shot {
     /// The Spotlight with a line in it, an underscore for each space; a few lines made before it.
     fn typed_in(&self, app: &mut App, d: &mut Duels) {
         let state = self.arg("duel-spot-state");
-        if self.arg("duel-spot").is_none() && state.is_none() {
+        let heard = self.arg("duel-heard").map(|h| h.replace('_', " "));
+        if self.arg("duel-spot").is_none() && state.is_none() && heard.is_none() {
             return;
         }
         d.bottom = 0;
@@ -440,7 +441,14 @@ impl Shot {
         for made in ["draw", "s h1 m3", "bp"] {
             d.remember_line(made);
         }
-        if state == Some("answer") {
+        if state == Some("listening") {
+            // The studio has no microphone: the box, how loud it hears and the words so far.
+            d.open_spotlight("", Mode::Listening);
+            d.spot.open.as_mut().expect("the box").heard = heard;
+            d.voice.level = 0.03;
+        } else if let Some(heard) = heard {
+            d.spot_heard(app, &heard);
+        } else if state == Some("answer") {
             d.open_spotlight(if line.is_empty() { "their field" } else { &line }, Mode::Typing);
             d.spot_enter(app, false);
         } else {

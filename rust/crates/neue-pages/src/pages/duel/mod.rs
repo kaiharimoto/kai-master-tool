@@ -2,7 +2,7 @@
 //! somebody moved it: the table knows where cards may lie and never what they say. The duel is its log, so a move is an entry
 //! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
 //!
-//! Not here yet, and said so where a press would open one: spoken commands and combos (R7.3d); Ai at the table (R7.8).
+//! Not here yet, and said so where a press would open one: the microphone, and Ai at the table (R7.8).
 
 use std::cell::RefCell;
 
@@ -11,6 +11,7 @@ use neue_core::duel::text::spotlight::Mode;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::cursor_target::{CursorBox, CursorMode, CursorTarget};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::input::key_chord::KeyChord;
 use neue_core::kotlin;
 use neue_core::layout::duel_focus::FocusSlot;
 use neue_kit::kit::Kit;
@@ -21,7 +22,7 @@ use crate::desk::{Button, Holding, Input, Outcome};
 use crate::fingers::{Finger, FingerPhase};
 use crate::menus::Ask;
 use crate::parts::{Writing, Wrote};
-use crate::shell::{App, Bar, Command, Drawn, Menu, Page, PageId, Room};
+use crate::shell::{App, Bar, Command, Drawn, Hold, Menu, Page, PageId, Room};
 
 mod around;
 mod bar;
@@ -57,6 +58,7 @@ pub mod solve;
 pub mod spotlight;
 pub mod store;
 mod table;
+pub mod voice;
 mod wiring;
 
 use dice::Dice;
@@ -65,9 +67,6 @@ use glide::Glides;
 use hands::{Hands, Who};
 use scene::Scene;
 use table::{Layers, View};
-
-/// What is asked for and is not in this version yet, as the note says it.
-const SPEAKING: &str = "Speaking a command";
 
 /// The table's own box, in which every press on it is the arbiter's.
 const TABLE: &str = "duel:table";
@@ -204,6 +203,7 @@ impl Duel {
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
         duels.look_at_the_end(app);
+        duels.mind_the_voice();
         // One note, since a note takes the place of the one before it: what the files had to say waits for the last of them.
         let mut words: Vec<String> = Vec::new();
         if !duels.effects.reading() {
@@ -665,7 +665,6 @@ impl Duel {
             bar::UNDO => duels.undo(app),
             bar::REDO => duels.redo(),
             bar::COMMAND => duels.open_spotlight("", Mode::Typing),
-            bar::SPEAK => app.missing(SPEAKING),
             bar::LOG if app.builder.form.phone() => {
                 duels.drawer = if duels.drawer == Some(Drawer::Log) { None } else { Some(Drawer::Log) };
             }
@@ -893,6 +892,23 @@ impl Page for Duel {
         context.replaying = app.held::<Duels>().is_some_and(|d| d.replay.is_some());
     }
 
+    fn holds(&self, app: &App, chord: &KeyChord<'_>) -> Option<DeskAction> {
+        // In a box that holds words heard, or that listens, M is the voice's key, never an m of the line's.
+        let plain = KeyChord { key: "m", ctrl: false, shift: false, alt: false };
+        let open = app.held::<Duels>().filter(|_| self.on && self.writing.is_none())?.spot.open.as_ref()?;
+        let voiced = open.heard.is_some() || open.mode == Mode::Listening;
+        (voiced && *chord == plain).then_some(DeskAction::DuelVoice)
+    }
+
+    fn hold(&mut self, app: &mut App, what: Hold<'_>, down: bool) -> Option<Outcome> {
+        let voice = matches!(what, Hold::Key(DeskAction::DuelVoice) | Hold::Press(bar::SPEAK));
+        if !voice || app.held::<Duels>().is_none() {
+            return None;
+        }
+        self.on_table(app, |_, app, duels| if down { duels.voice_press(app) } else { duels.voice_release() });
+        Some(Outcome::done())
+    }
+
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
         // Esc in the Shortcut window's own field shuts it at once: what is typed goes first of all.
         flags.focus = self.writing.is_some() && !self.in_window();
@@ -955,6 +971,7 @@ impl Page for Duel {
             duels.close_solver();
             duels.stop_review();
             duels.waits_no_more();
+            duels.voice_cancel();
         });
         app.desk.caption = None;
         self.glides.get_mut().forget();

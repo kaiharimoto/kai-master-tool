@@ -394,7 +394,7 @@ fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
 #[test]
 fn what_is_still_to_come_says_so() {
     let mut t = Table::desk();
-    t.click("duel:bar:speak");
+    t.click("hold:duel:speak");
     assert!(t.note().contains(NOT_YET), "{:?}", t.note());
 }
 

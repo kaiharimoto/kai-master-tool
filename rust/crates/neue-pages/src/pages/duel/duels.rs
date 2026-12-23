@@ -51,6 +51,7 @@ use super::shortcuts::Part;
 use super::solve::Solver;
 use super::spotlight::{LINES, Spot, read_lines};
 use super::store::{CURRENT, Kept, Store};
+use super::voice::Voice;
 use crate::library::now;
 use crate::shell::{App, Held};
 
@@ -229,6 +230,8 @@ pub struct Duels {
     pub answer: Option<String>,
     /// The Spotlight's box and the lines made from it.
     pub spot: Spot,
+    /// The voice a command is spoken by.
+    pub voice: Voice,
     /// The written effects.
     pub effects: Effects,
     /// The Shortcut window and what it asks.
@@ -340,6 +343,7 @@ impl Duels {
             answer: None,
             spot: Spot::default(),
             effects: Effects::default(),
+            voice: Voice::default(),
             choice: Part::default(),
             later: None,
             auto_group: None,
@@ -897,6 +901,7 @@ impl Duels {
         self.pinged = pings;
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
+        went |= self.hear_the_voice(app);
         went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review()
     }
 
@@ -907,6 +912,7 @@ impl Duels {
             self.placed.map(|p| p.until),
             self.replay_due(),
             self.step_due(),
+            self.voice_due(),
         ];
         next.into_iter()
             .flatten()

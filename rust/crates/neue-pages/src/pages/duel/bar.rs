@@ -11,6 +11,7 @@ use neue_kit::tokens::tokens;
 
 use super::chrome::{can_concede, key_of};
 use super::duels::{Drawer, Duels};
+use super::voice::{ALOUD, Phase, SPEAKING, Voice};
 use crate::shell::{App, Menu, Row};
 
 pub(super) const NEW: &str = "duel:bar:new";
@@ -20,7 +21,7 @@ pub(super) const SEAT: &str = "duel:bar:seat";
 pub(super) const UNDO: &str = "duel:bar:undo";
 pub(super) const REDO: &str = "duel:bar:redo";
 pub(super) const COMMAND: &str = "duel:bar:command";
-pub(super) const SPEAK: &str = "duel:bar:speak";
+pub(super) const SPEAK: &str = "hold:duel:speak";
 pub(super) const LOG: &str = "duel:bar:log";
 pub(super) const FULL: &str = "duel:bar:full";
 
@@ -81,7 +82,7 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
             row.push(action(kit, "Log", style, Press::new(LOG)));
         } else {
             row.push(command(kit, narrow).weighted(1.0, true));
-            row.push(speak(kit, 28.0));
+            row.push(speak(kit, &duels.voice, 28.0));
             let shown = app.settings().duel.log_shown;
             let (caption, tip) = if shown {
                 ("Hide the log and the card", "Put the log and the card away: the table takes their room")
@@ -132,17 +133,34 @@ fn command(kit: &Kit, short: bool) -> Node {
     ])
 }
 
-/// `DuelMic`: the word to hold to speak a command, quiet while nothing listens: spoken commands are not here yet.
-pub(super) fn speak(kit: &Kit, least: f32) -> Node {
-    let pad = kit.px(8.0);
+/// `DuelMic`: the word to hold to speak a command, which says what it does while it is held; quiet where nothing hears.
+pub(super) fn speak(kit: &Kit, voice: &Voice, least: f32) -> Node {
+    let (pad, off) = (kit.px(8.0), !voice.hears());
+    let on = voice.held || voice.phase == Phase::Listening;
+    let deaf = "No microphone could be found";
+    let words = match voice.phase {
+        _ if on => "Listening",
+        Phase::Writing => "Writing",
+        _ => "Speak",
+    };
+    let tip = match voice.phase {
+        _ if voice.is_here() && off => deaf,
+        Phase::Listening => "Listening \u{b7} let go to send",
+        Phase::Writing => "Writing out what you said",
+        _ => "Hold to speak a command",
+    };
+    let mut row = vec![super::table::line_of(kit, words, on, off, 1)];
+    if on {
+        row.push(kit.label(&format!("{} %", voice.percent()), true));
+    }
     let hold = key_of(DeskAction::DuelVoice).map(|k| format!("Hold {k}"));
-    Node::row(0, Bias::CENTER, vec![kit.words_line("Speak", true, skia_safe::textlayout::TextAlign::Left)]).outside(
-        vec![
-            Modifier::HeightIn(kit.px(least), INFINITY),
-            Modifier::Press(Press::new(SPEAK).caption("Hold to speak").tip("Hold to speak a command", hold.as_deref())),
-            Modifier::Padding(pad, 0, pad, 0),
-        ],
-    )
+    let press = Press::new(SPEAK).caption("Hold to speak").tip(tip, hold.as_deref());
+    Node::row(kit.px(6.0), Bias::CENTER, row).outside(vec![
+        Modifier::HeightIn(kit.px(least), INFINITY),
+        // With no voice at all it is pressed to be told so.
+        Modifier::Press(press.unless(voice.is_here() && off, Some(deaf))),
+        Modifier::Padding(pad, 0, pad, 0),
+    ])
 }
 
 /// `PhoneDuelBar`: a phone's own rows under the window's bar, `width` pixels wide.
@@ -156,8 +174,8 @@ pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Nod
         ])
     };
     let mut rows = vec![line(PHONE_ROWS.0, items(kit, app, duels, (true, true)))];
-    if duels.is_some_and(|d| d.shown().is_some()) {
-        rows.push(line(PHONE_ROWS.1, vec![command(kit, true).weighted(1.0, true), speak(kit, 36.0)]));
+    if let Some(d) = duels.filter(|d| d.shown().is_some()) {
+        rows.push(line(PHONE_ROWS.1, vec![command(kit, true).weighted(1.0, true), speak(kit, &d.voice, 36.0)]));
     }
     rows
 }
@@ -217,9 +235,14 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         rows.push(hinted(set("roll", label, |d| d.opening_roll = !d.opening_roll), DeskAction::DuelRoll));
     }
     let label = if prefs.speak { "Keep the moves silent" } else { "Say the moves aloud" };
-    rows.push(missing("speak", label, "Moves said aloud"));
+    rows.push(if duels.voice.is_here() {
+        set("speak", label, |d| d.speak = !d.speak)
+    } else {
+        missing("speak", label, ALOUD)
+    });
     let label = if prefs.voice_confirm { "Make spoken moves at once" } else { "Confirm spoken moves first" };
-    rows.push(missing("confirm", label, "Speaking a command"));
+    let confirms = set("confirm", label, |d| d.voice_confirm = !d.voice_confirm);
+    rows.push(if duels.voice.is_here() { confirms } else { missing("confirm", label, SPEAKING) });
     let label = if prefs.log_shown { "Hide the log and the card" } else { "Show the log and the card" };
     rows.push(set("log", label, |d| d.log_shown = !d.log_shown).apart(true));
     let drawer = |key: &str, label: &str, to: Drawer| {

@@ -463,11 +463,12 @@ impl Table {
 
     // ---- the keys
 
-    /// A key with its modifiers, written as the help writes it: `shift n`, `ctrl z`.
+    /// A key with its modifiers pressed and let go of, written as the help writes it: `shift n`, `ctrl z`.
     pub fn key(&mut self, press: &str) {
         let name = press.rsplit(' ').next().unwrap_or(press);
         let with = |m: &str| press.split(' ').rev().skip(1).any(|p| p == m);
         self.window.hands.dispatch(Input::Key(name, with("ctrl"), with("shift"), with("alt")));
+        self.window.hands.dispatch(Input::LetGo(Some(name)));
         self.still();
     }
 

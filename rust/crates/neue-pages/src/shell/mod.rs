@@ -24,6 +24,7 @@ mod waker;
 use std::cell::Cell;
 
 use neue_core::input::desk_menu_bar::ActionEcho;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::edge_reveal::Revealed;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
@@ -38,7 +39,7 @@ pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
 pub use notes::{Note, Notes};
-pub use page::{Bar, Claim, Drawn, Items, More, Page, PageId, Room};
+pub use page::{Bar, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Room};
 pub use palette::{Command, keys};
 pub(crate) use pointer::SWIPE;
 pub use waker::Waker;
@@ -82,6 +83,8 @@ pub struct Shell {
     folded: Cell<i32>,
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
     echo: ActionEcho,
+    /// The keys down on rows that last as long as they are held, and what each started (`holding`).
+    holding: Vec<(String, DeskAction)>,
     hands: Hands,
 }
 
@@ -101,6 +104,7 @@ impl Shell {
             held: false,
             folded: Cell::new(0),
             echo: ActionEcho::new(),
+            holding: Vec::new(),
             hands: Hands::default(),
         }
     }
@@ -294,6 +298,7 @@ impl Shell {
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
+            Input::LetGo(key) => self.let_go(app, key),
             Input::Chosen(action) => self.chosen(app, drawn, action, time),
             Input::Typed(words) => self.typed(app, drawn, words, time),
             Input::Query(words) => self.said(app, drawn, words, time),

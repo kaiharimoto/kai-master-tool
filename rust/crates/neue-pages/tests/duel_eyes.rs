@@ -3,6 +3,7 @@
 
 mod common;
 
+use common::ear::Ear;
 use common::shortcut;
 use common::table::{NAMES, Table, onto, zone};
 use neue_core::board::board_card::CardPosition;
@@ -16,6 +17,7 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
 use neue_pages::pages::duel::shortcuts::Choosing;
+use neue_pages::pages::duel::voice::Heard;
 
 /// A table whose two seats have not one card in common, seen by the near seat alone: the name in every place of the far
 /// seat's, and the name in every place of the near seat's.
@@ -420,6 +422,51 @@ fn a_combo_names_no_card_its_seat_has_not_seen() {
             silent(&t, &theirs, "a combo played out");
             t.click("duel:combos");
         }
+    }
+}
+
+/// What is said at the table and what it says back, in words and aloud: the words likely to be said are of cards the near seat
+/// has seen or plays, and a far card is called by where it stands.
+#[test]
+fn a_voice_names_no_card_its_seat_has_not_seen() {
+    for (form, size, density) in [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let (mut t, theirs, ours) = apart(form, size, density);
+        let ear = Ear::given(&mut t);
+        t.window.hands.app.update_settings(|s| s.duel.speak = true);
+        let hand = t.hand(1);
+        for (uid, kind) in [(hand[0], ZoneKind::Monster), (hand[1], ZoneKind::Spell)] {
+            let Place::Zone(at) = zone(1, kind, 2) else { unreachable!() };
+            let aim = Aim { zone: Some(at), seat: Some(1), ..Aim::default() };
+            t.duels(|d, app| d.verb(app, uid, DuelVerb::Set, aim));
+        }
+        for line in ["main1", "summon h1 to m1", "bp"] {
+            t.played(line);
+        }
+        let mut read = Vec::new();
+        for said in [
+            "attack their monster three with monster one",
+            "target their monster three",
+            "destroy the back row three of my opponent",
+            "read their monster three",
+            "how many cards in their hand",
+            "flip their spell three",
+            "banish the first card in their hand",
+            "attack om3 with m1",
+        ] {
+            t.key("m");
+            ear.tells(&mut t, Heard::Partial(said.into()));
+            silent(&t, &theirs, "listening");
+            assert!(ear.told().hints.contains(&ours) && !ear.told().hints.contains(&theirs));
+            ear.tells(&mut t, Heard::Words(said.into()));
+            silent(&t, &theirs, said);
+            read.extend(ear.aloud());
+        }
+        t.key("m");
+        ear.tells(&mut t, Heard::Words("yes".into()));
+        silent(&t, &theirs, "made");
+        read.extend(ear.aloud());
+        assert!(read.len() >= 8 && read.iter().all(|words| !words.contains(&theirs)), "{read:?}");
+        assert!(read.iter().any(|words| words.contains(&ours) && words.contains("face-down")), "{read:?}");
     }
 }
 

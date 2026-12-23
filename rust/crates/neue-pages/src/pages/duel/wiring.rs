@@ -175,7 +175,7 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
         DeskAction::DuelStow => {
             duels.stow_chance(app, duels.bottom, None);
         }
-        DeskAction::DuelVoice => duels.later = Some(super::SPEAKING),
+        DeskAction::DuelVoice => duels.voice_toggle(app),
         _ => {}
     }
     Asked::Nothing

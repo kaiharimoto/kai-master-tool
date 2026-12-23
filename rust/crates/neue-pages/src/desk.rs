@@ -55,6 +55,9 @@ pub enum Input<'a> {
     Key(&'a str, bool, bool, bool),
     /// The same, for a key held down that says itself again: only a row that repeats, or a field, hears it.
     Again(&'a str, bool, bool, bool),
+    /// A key came up, by its name; or, with none, whatever is down is let go of, as when the window loses the keyboard and
+    /// will not hear it come up.
+    LetGo(Option<&'a str>),
     /// Words typed, for a field that has the keys.
     Typed(&'a str),
     /// The search's whole text as an input method holds it now (Android's `GameTextInput`), for a field that has the
@@ -316,8 +319,8 @@ impl Desk {
             Input::Query(words) if state.search_focused && words != state.query => {
                 set_query(state, view, words.to_string())
             }
-            // An action of the system's menu is the window's own to answer.
-            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) => Outcome::default(),
+            // An action of the system's menu is the window's own to answer, and nothing here lasts as long as a key is held.
+            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) | Input::LetGo(_) => Outcome::default(),
             Input::Wheel(wheel) => self.wheel(state, view, wheel),
             Input::Tick => {
                 let mut outcome = self.tick(state, time);

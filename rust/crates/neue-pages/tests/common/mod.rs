@@ -8,6 +8,7 @@ pub mod compare;
 pub mod decks;
 pub mod demo;
 pub mod duel;
+pub mod ear;
 pub mod frame;
 pub mod gestures;
 pub mod hands;

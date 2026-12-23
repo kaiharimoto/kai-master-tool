@@ -155,6 +155,14 @@ impl Shot {
             // Kotlin's caret there is a window's, half as wide as a phone's: the line is judged on both sides of it.
             "spot-phone" => Some(vec![still([21, 411, 380, 908]), still([390, 411, 1059, 908])]),
             "spot-phone-empty" => Some(vec![still([21, 411, 1059, 1517])]),
+            // A line longer than its room runs out at its start by the caret's width more: all round it is judged.
+            "heard-phone" => Some(vec![
+                still([21, 411, 1059, 550]),
+                still([21, 550, 190, 640]),
+                still([700, 550, 1059, 640]),
+                still([21, 640, 1059, 1001]),
+            ]),
+            "listening-phone" => Some(vec![still([21, 411, 199, 968]), still([204, 411, 1059, 968])]),
             // The studio closes a menu before it reads the window: this is its picture as the press leaves it
             // (`menu-mouse0.png`), without the dice.
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
