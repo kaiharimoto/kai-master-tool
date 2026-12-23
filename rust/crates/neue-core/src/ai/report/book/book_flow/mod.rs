@@ -145,6 +145,12 @@ impl<'a> Item<'a> {
         Self { pieces, gap: Gap::Line, block: None, id: String::new(), wide: false, side: None }
     }
 
+    /// A piece alone that stands beside another, with no gap of its own.
+    #[must_use]
+    pub fn margin(piece: Piece) -> Self {
+        Self::one(piece).gap(Gap::None)
+    }
+
     pub(crate) fn one(piece: Piece) -> Self {
         Self::new(vec![piece])
     }

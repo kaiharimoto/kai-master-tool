@@ -1,0 +1,20 @@
+//! The guide's reader (`neue/ai/reader/`): a deck's book over the whole window, laid out once for the room it has and drawn a
+//! row at a time.
+
+pub mod layout;
+pub mod rows;
+pub mod trail;
+
+use std::rc::Rc;
+
+use neue_core::ai::report::book::pen::{BookType, Faces};
+use neue_core::pdf::true_type::TrueType;
+use neue_kit::fonts::{FILES, FOR_BOOKS};
+
+/// The guide's type as it is measured: Instrument Sans, and Inter for a letter it lacks (`AiDocs.bookType`).
+pub fn type_of_books() -> Faces {
+    let read = |bytes: &[u8]| Rc::new(TrueType::new(bytes.to_vec()).expect("the app's own font"));
+    let [regular, medium] = FILES.map(|(_, bytes)| read(bytes));
+    let [fallback_regular, fallback_medium] = FOR_BOOKS.map(|bytes| Some(read(bytes)));
+    Faces::of(&BookType { regular, bold: Rc::clone(&medium), medium, fallback_regular, fallback_medium })
+}

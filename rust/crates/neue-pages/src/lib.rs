@@ -73,6 +73,7 @@ pub mod phone;
 pub mod prep;
 pub mod qr;
 pub mod qr_dialog;
+pub mod reader;
 pub(crate) mod rules;
 pub mod scene;
 pub mod shell;
