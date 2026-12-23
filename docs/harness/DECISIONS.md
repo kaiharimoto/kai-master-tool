@@ -557,3 +557,6 @@ decisions are at the top of each section, each with its date (UTC).
   for Kotlin's `neue-v`, and says a newer one exists without installing it. The switch (R8) decides how the app updates.
 - **CI passes over a push of pictures alone** (2026-12-23). Kotlin's pictures of Shootout went up with `[skip ci]`, so a run
   of an hour on the commit before was not cancelled. The push after it runs every check on them.
+- **Workers wait for the review** (2026-12-23, kai, through another of their chats). The workers are kept busy as they
+  finish. If finished slices start waiting on the lead's review, no new ones are handed out until it has caught up. A
+  question only kai can settle is written down with a recommendation, its step is left undone, and other work goes on.
