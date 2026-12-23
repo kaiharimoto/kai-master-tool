@@ -33,9 +33,9 @@ multiplication of the fourth case gives 78.9% where the exact answer is 80.7%.
 - Memory-guard entries never count (entry 29). One pattern function, read by the note, the digest and `desk_crashes`.
 - The keeper's back-off (a change to an unattended script) is a separate piece, after the note.
 
-**17, looked at again.** A crew's write already keeps the whole book before and after, with Undo (`crew_review.rs`, `FILE`).
-What seems uncovered is a write outside a profiled crew: an ordinary conversation, or Claude at your desk. Smaller than
-written, so it falls below 13. Worth measuring first: two copies of a book of about 200 KB for each write of a chapter.
+**17, corrected.** An earlier note here said that a crew's Undo covers a chapter. It does not: `reader_guide` is claimed as `deck:`,
+which `CrewReviews.target` does not keep, and its `guide:` is Ai's notes, not the book. So the entry stands: a chapter rewritten
+badly cannot be taken back. Read in Kotlin, not run. I asked for it before 29.
 
 **19, round 2, on `fa1092a`** (2026-12-23). Two faults that must change, both sent to the builder:
 - A group or card named like a list, `any(x), (y)`, makes `long_names` call itself for ever: the process aborts on a stack
@@ -62,8 +62,12 @@ three numbers in a debug build. Release was not timed.
 older version is not told. Tests of `crash_pattern`, `neue-host` and `window_ways` pass here. Of 17 planted mistakes six got
 through, sent with the cases that catch them. Nobody has seen the note in a real window.
 
-**22, its time, measured in release on `eac58bc`**: the slowest of 192 questions takes 474 ms for a card's three numbers, about
-79 ms a count, where the builder had estimated 20. The answers are right; the bound or the page's number has to change.
+**22, on `76647207`**: the count is faster and its limit lower (the builder timed it: 20 ms at most). One new fault, sent: every deal is
+listed before the limit is asked, so 24 looks of one card at a group of 30 take 23 s and 3.3 GB in a debug build, then are refused.
+
+**24, on the same commit**: the six mistakes that had got through are caught, planted again.
+
+**Every lane**, by the builder on `0ecc17c`: 319 lanes, 48,640 cases, only the one `world-hands` case differs.
 
 **Pair B's one opponent, round 1, on `a290a492`**, for the lead. `tools/improve/one_opponent_cases.rs` is to be added to the end
 of `rust/crates/neue-pages/tests/one_opponent.rs`; it prints and asserts nothing. Nothing stored is erased by the press. Must change:
@@ -92,5 +96,4 @@ unchecked. Which of these met the run of 4 December is not known: its log is on 
 target lock, the envelope stamped by code, header fields of one line, keys that never leave, and the 30-day law. Faults go to its
 builder; the commit that passed goes to reviewer B, who merges, and to the lead. Not begun. For the design of 5, read `hunt/ai`'s newest row on how an estimate in a chapter loses its mark (`059f1e69e`).
 
-**Next**: the design of 5 (what I will look for is sent: a rule for odds in words, the price in false claims let through, and
-`hunt/ai`'s B403); until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
+**Next**: 22's last mend, the design of 17's undo, the build of 5, and pair B's three mends; until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
