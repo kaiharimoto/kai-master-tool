@@ -89,9 +89,9 @@ fn someone_new_is_asked_three_things_and_then_builds() {
     assert!(!start::open(&window.hands.app) && window.hands.shell.page() == PageId::Builder);
     assert_eq!((done(&window), seen(&window).as_str()), (ALL_DONE.map(String::from).to_vec(), "0.4.0"));
     offered(&mut window, true);
-    assert_eq!(listed(&window), ALL[3..], "Settings offers the rest");
+    assert_eq!(listed(&window), ALL, "Settings offers them all");
     assert!(window.has("start:skip") && !window.says("Welcome."));
-}
+    assert!(!window.says("Welcome."));
 
 #[test]
 fn enter_goes_on_and_a_step_of_the_list_is_gone_to() {
@@ -305,13 +305,13 @@ fn a_look_and_a_foil_are_chosen_there_and_then() {
     window.hands.app.update_settings(|s| s.foil = "holo".into());
     window.hands.app.take_unsaved();
     offered(&mut window, false);
-    window.is_set(&[("tm", "Paper"), ("tq", "Ink"), ("tm", "Holographic"), ("tq", "Classic"), ("tq", "Off")]);
+    window.is_set(&[("tm", "Light"), ("tq", "Dark"), ("tm", "Holographic"), ("tq", "Classic"), ("tq", "Off")]);
     window.click("start:theme:0");
     window.click("start:foil:0");
     assert!(!window.hands.app.unsaved(), "the ones in force change nothing");
     window.click("start:theme:1");
     assert_eq!(window.hands.app.settings().theme, NeueTheme::Ink);
-    window.is_set(&[("tm", "Ink"), ("tq", "Paper")]);
+    window.is_set(&[("tm", "Dark"), ("tq", "Light")]);
     window.click("start:foil:2");
     assert_eq!(window.hands.app.settings().foil, "off");
     assert_eq!(window.why_not("start:foil:1").as_deref(), Some("Not in this version yet"));
@@ -319,7 +319,7 @@ fn a_look_and_a_foil_are_chosen_there_and_then() {
     assert_eq!(window.hands.app.settings().foil, "off", "one that cannot be drawn cannot be chosen");
     window.click("start:theme:0");
     assert_eq!(window.hands.app.settings().theme, NeueTheme::Paper);
-    assert!(window.says("1 of 11"), "a choice stays on its step");
+    assert!(window.says("1 of 3"), "a choice stays on its step");
 }
 
 #[test]
@@ -366,14 +366,12 @@ fn a_past_list_is_opened_on_the_builder_once_the_setup_is_over() {
         offered(&mut window, false);
         window.click("start:next");
         window.click("start:past");
-        assert!(window.says("3 of 11") && !legality(&window), "it goes on to the next step");
+        assert!(window.says("3 of 3") && !legality(&window), "it goes on to the next step");
         assert_eq!(done(&window), ["look", "play"]);
         if later {
             window.click("start:later");
         } else {
-            for _ in 0..9 {
-                window.click("start:next");
-            }
+            window.click("start:next");
         }
         window.settled();
         assert!(!start::open(&window.hands.app) && window.hands.shell.page() == PageId::Builder);
