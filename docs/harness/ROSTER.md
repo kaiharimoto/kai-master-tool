@@ -20,7 +20,7 @@
 | Builder | R7.13 the search pop-out, lists, sets of groups, the leaning deck | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
 | Builder | R7.12 hearing and sounding (done at `5b5b2f079`), then R7.7b Present's page | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
 | Builder | R7.3d the duel's Spotlight, dice, Shortcut window, combos | the lead's own machine | through the lead |
-| Bug hunter | The duel, B200 to B299 | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Builder | The duel hunt is done (B200 to B212, `d892de496`); mends its faults, then builds R7.10c, the Lounge | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
 | Bug hunter | The pages, B300 to B399 | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
 | Bug hunter | Ai's harness, B400 to B499 | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
 | Bug hunter | Android, storage and performance, B500 to B599; reads R6.7a's later commits for reviewer B | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
@@ -33,4 +33,4 @@
 | Release | Security and privacy, and the Kotlin app's next patch | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
 | Release | Installs, updates, moving data, slower devices, crash reports (done at `950e7730f`); then builds R7.10b, sync and Your site | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
-Ready and waiting for a builder: R7.10c.
+Ready and waiting for a builder: nothing until R6.7b is done, then R6.7c.

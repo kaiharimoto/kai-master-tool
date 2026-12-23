@@ -629,3 +629,7 @@ decisions are at the top of each section, each with its date (UTC).
 - **The first Kotlin patch waits for the Rust checks as well.** Its own runs are green (`51413349744`, `51413349699`), but a
   release moves `main`, and `main` carries both apps. One Rust test pinned three Kotlin lines the patch had moved; it is mended,
   and nothing under `app/` changes from the commit those two runs passed.
+- **Sync must not take what a device does not know for deleted** (B198, B199, found by the release session while it ported sync,
+  read again by the lead). Mended in Kotlin for the second patch. The Kotlin release that holds it has to be on every device of
+  kai's before a Rust version syncs with them; that goes into `docs/rust/R8.md` as a condition of the switch.
+- **The duel's hunter becomes the Lounge's builder.** Its last pass over the duel brought nothing new, and R7.10c was waiting.
