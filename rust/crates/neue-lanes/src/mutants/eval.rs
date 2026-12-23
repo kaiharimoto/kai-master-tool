@@ -252,9 +252,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-eval-sets",
         file: SETS,
-        from: "name.ends_with('s')",
-        to: "name.is_empty()",
-        what: "a group's many said twice",
+        from: "if *n == 1 || ",
+        to: "if *n >= 1 || ",
+        what: "a group's many said as one",
     },
     Mutant { lane: "ai-eval-sets", file: SETS, from: "if *n == 1 || ", to: "if ", what: "one garnet many" },
     Mutant {
@@ -671,13 +671,7 @@ pub const MUTANTS: &[Mutant] = &[
         to: "lp(THEM) < *most",
         what: "an opponent at nought still in it",
     },
-    Mutant {
-        lane: "ai-puzzles",
-        file: PUZZLES,
-        from: "lp(YOU) >= *least",
-        to: "lp(YOU) > *least",
-        what: "your last point too few",
-    },
+    Mutant { lane: "ai-puzzles", file: PUZZLES, from: "lp(YOU) >= *least", to: "lp(YOU) >= 0", what: "a draw a win" },
     Mutant {
         lane: "ai-puzzles",
         file: PUZZLES,
@@ -823,15 +817,15 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "ai-puzzles",
         file: TABLE,
         from: "let used = i32::from(self.turn.normal_used);",
-        to: "let used = 0;",
-        what: "a second Normal Summon",
+        to: "let used = 1;",
+        what: "no Normal Summon at all",
     },
     Mutant {
         lane: "ai-puzzles",
         file: TABLE,
         from: "m.over || self.s.at(z).ok().flatten().is_some()",
-        to: "m.over",
-        what: "a summon onto a monster",
+        to: "self.s.at(z).ok().flatten().is_none()",
+        what: "a summon refused a free zone",
     },
     Mutant {
         lane: "ai-puzzles",
@@ -858,8 +852,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "ai-puzzles",
         file: TABLE,
         from: "let most = if self.turn.normal_used { 0 } else {",
-        to: "let most = if false { 0 } else {",
-        what: "a Tribute after the summon",
+        to: "let most = if true { 0 } else {",
+        what: "no Tribute at all",
     },
     Mutant {
         lane: "ai-puzzles",
