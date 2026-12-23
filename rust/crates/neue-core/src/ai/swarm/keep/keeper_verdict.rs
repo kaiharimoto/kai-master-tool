@@ -9,7 +9,7 @@ use super::draft::Who;
 use crate::ai::take;
 use crate::ai::tool_spec::{self, ToolGroup, ToolSpec, schema};
 use crate::json::Object;
-use crate::kotlin;
+use crate::kotlin::{self, java_hash_map::in_java_order};
 use crate::kotlinx::Map;
 use crate::{kotlinx_class, kotlinx_enum};
 
@@ -181,6 +181,7 @@ pub fn read(calls: &[Object], facts: &Facts, keeper: &Who) -> Verdict {
             None => answers.push((id.to_string(), yes)),
         }
     }
+    let answers = in_java_order(answers);
     let unanswered = facts.candidates.iter().find(|c| !answers.iter().any(|(id, _)| id == *c));
     v.contradicts = Map(answers.iter().filter(|(id, _)| facts.candidates.contains(id)).cloned().collect());
     if let Some(id) = unanswered {

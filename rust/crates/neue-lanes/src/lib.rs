@@ -329,7 +329,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "swarm-campaign", at_least: 533, answer: swarm::swarm_campaign },
     LaneRunner { name: "swarm-rate", at_least: 391, answer: swarm::swarm_rate },
     LaneRunner { name: "swarm-measure", at_least: 199, answer: swarm::swarm_measure },
-    LaneRunner { name: "swarm-keep", at_least: 1481, answer: swarm_keep::swarm_keep },
+    LaneRunner { name: "swarm-keep", at_least: 1491, answer: swarm_keep::swarm_keep },
     LaneRunner { name: "swarm-journal", at_least: 188, answer: swarm_keep::swarm_journal },
     LaneRunner { name: "remote-messages", at_least: 209, answer: remote::remote_messages },
     LaneRunner { name: "remote-mail", at_least: 91, answer: remote::remote_mail },
