@@ -21,6 +21,7 @@ mod lazy;
 mod library;
 mod marks;
 mod phone;
+mod studies;
 mod taskbar;
 mod terminal;
 mod view;
@@ -187,6 +188,8 @@ pub(super) struct World {
     pictures: boards::Pictures,
     /// How tall the rows of the long lists are.
     lazy: lazy::Lazy,
+    /// The form of Instruments.
+    study: studies::Study,
     /// The document of the Library's whose contents stand over it, by its path.
     contents: Option<String>,
     /// The row of the document open that is to be brought to its top.
@@ -222,6 +225,7 @@ impl Default for World {
             held: app_hands::Held::default(),
             pictures: boards::Pictures::default(),
             lazy: lazy::Lazy::default(),
+            study: studies::Study::default(),
             contents: None,
             goes_to: None,
             line: Cell::new((0.0, 0.0, 0.0)),
@@ -471,6 +475,8 @@ impl World {
             Some(Writing::new(name, &w.library.query, false))
         } else if app_hands::is_field(name) {
             self.begin_made(app, w, name)
+        } else if name.starts_with(studies::FIELD) {
+            self.begin_study(name)
         } else {
             let kept = self.drafts.get(name).map_or("", String::as_str);
             fields.contains(&name).then(|| Writing::new(name, kept, false))
@@ -532,7 +538,8 @@ impl World {
                 let query = writing.field.text().to_string();
                 w.library.search(app, &query);
             }
-            Wrote::Done if name == library::SEARCH => {}
+            Wrote::Done if name == library::SEARCH || name.starts_with(studies::FIELD) => {}
+            Wrote::Changed if name.starts_with(studies::FIELD) => self.wrote_study(&name),
             Wrote::Changed if app_hands::is_field(&name) => self.wrote_made(app, w, &name),
             Wrote::Done if app_hands::is_field(&name) => self.done_made(app, w, &name),
             Wrote::Changed => self.keep_draft(),
@@ -672,6 +679,10 @@ impl World {
             for list in lists_of(gone) {
                 app.scrolls.remove(*list);
             }
+            if gone == BuiltInApp::Instruments.id() {
+                // A form put away is at its defaults when it is opened again.
+                self.study = studies::Study::default();
+            }
             if let Some(AppRef::Made(slug)) = AppRef::parse(gone) {
                 app.scrolls.remove(&app_window::scroll(&slug));
                 self.held.forget(&slug);
@@ -786,6 +797,7 @@ fn lists_of(app: &str) -> &'static [&'static str] {
         Some(BuiltInApp::Files) => &[files::SCROLL],
         Some(BuiltInApp::Editor) => &[editor::SCROLL, editor::ACROSS, editor::LARGE],
         Some(BuiltInApp::Terminal) => &[terminal::SCROLL],
+        Some(BuiltInApp::Instruments) => &[studies::LIST, studies::FORM],
         Some(BuiltInApp::Library) => &[library::SHELVES, library::PAGE, library::HITS, library::PARTS],
         _ => &[],
     }
@@ -1032,6 +1044,7 @@ impl Page for World {
             }
             self.measured(app, w, drawn);
             changed |= self.settles_library(app, w);
+            changed |= self.settles_study(app, w);
             changed | self.scrolls(app, w, drawn)
         })
     }
@@ -1155,6 +1168,9 @@ impl World {
         }
         if name.starts_with(app_hands::MADE) {
             return self.pressed_made(app, w, drawn, name);
+        }
+        if name.starts_with(studies::STUDY) {
+            return self.pressed_study(app, w, drawn, name);
         }
         if name.starts_with(library::LIBRARY) {
             return self.pressed_library(app, w, drawn, name);

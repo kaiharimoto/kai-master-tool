@@ -227,6 +227,8 @@ impl Shot {
             "app-lines" => vec![across(328, 360)],
             "app-lines-phone" => vec![across(990, 1090)],
             "library" | "library-dark" | "library-material" | "library-window" => vec![across(414, 480)],
+            // When the last run was, and how many milliseconds it took.
+            "study" | "study-dark" => vec![[272, 826, 1690, 848]],
             "library-tablet" => vec![across(940, 1050)],
             "library-phone" => vec![across(1360, 1420)],
             "library-search" => vec![across(204, 420)],

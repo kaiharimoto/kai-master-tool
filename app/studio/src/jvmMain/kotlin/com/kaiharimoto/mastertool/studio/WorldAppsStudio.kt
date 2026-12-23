@@ -90,6 +90,8 @@ internal suspend fun studioWorldApps(h: NeueHolders, map: Map<String, String>, c
     // The Library: what Ai knows about the builder's deck and itself.
     seedLibrary(h, if (madeUp) MADE_UP_DAY else now, madeUp, map["world-library-files"])
     val app = BuiltInApp.of(which)?.ref ?: AppRef.Made(which)
+    // `--world-study=<name>`: the instrument its form is on.
+    map["world-study"]?.let { world.apps.instrumentsPick = it }
     // Its window, opened by the person and given the work area (`--world-app-window=normal` leaves it at its comfort size).
     world.desk.open(app)
     clock.run(10)

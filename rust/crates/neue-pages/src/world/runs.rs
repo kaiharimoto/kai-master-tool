@@ -149,8 +149,11 @@ impl Worlds {
 
     /// `stop()`: the run asked to end, which it does within a second.
     pub fn stop(&mut self) {
-        if let Some(r) = &self.running {
-            r.work.stop();
+        let Some(r) = &self.running else { return };
+        r.work.stop();
+        if r.tool {
+            // A study is one long sum that never looks up: it is let go of here, and what it comes to is nobody's.
+            self.broke("Stopped.".to_string());
         }
     }
 

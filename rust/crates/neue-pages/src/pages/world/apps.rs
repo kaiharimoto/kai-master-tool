@@ -1,7 +1,7 @@
 //! What runs inside a window (`DeskApps.kt`): the desktop draws the frame and asks here what goes in it, what tools its bar
 //! carries, what the bar says after its name, and the phone's line about it. **The one seam between the desktop and the
 //! programs**: Files, the Editor and the Terminal are the desktop's own, and an app Ai made is `app_window`'s; the Browser,
-//! Thoughts, the Instruments and Effects say they are not here until they are brought over.
+//! Thoughts and Effects say they are not here until they are brought over.
 
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_kit::layout::{Bias, Modifier, Node};
@@ -18,6 +18,7 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Editor) => self.editor(size),
             AppRef::BuiltIn(BuiltInApp::Terminal) => self.terminal(size),
             AppRef::BuiltIn(BuiltInApp::Library) => self.library(size),
+            AppRef::BuiltIn(BuiltInApp::Instruments) => self.instruments(size),
             AppRef::Made(slug) => self.app_window(slug, size),
             AppRef::BuiltIn(_) => {
                 let name = self.worlds.desk.title(&app.key());

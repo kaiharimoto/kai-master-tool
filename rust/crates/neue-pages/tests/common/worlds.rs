@@ -478,6 +478,10 @@ impl Shot {
         if which == "library" {
             self.read(framed);
         }
+        if let Some(study) = self.arg("world-study") {
+            // As the form's own menu says it.
+            framed.app.with(|w: &mut Worlds, _| w.chosen_in_menu = Some(format!("\n{study}")));
+        }
         // How long the studio took to draw it decides whether the notice of the study's pages is up still.
         let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
         let up = |file| super::semantics_at(file).iter().any(|r| r.1.ends_with("new pages"));

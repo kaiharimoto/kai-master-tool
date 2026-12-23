@@ -130,5 +130,21 @@
   {"name": "library-evidence-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=library", "--world-library-files=<repo>/fixtures/ui/world", "--world-library=kind:EVIDENCE", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "library-book", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=library", "--world-library-files=<repo>/fixtures/ui/world", "--world-library=kind:BOOK"]},
   {"name": "library-notes", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=library", "--world-library-files=<repo>/fixtures/ui/world", "--world-library=kind:NOTES"]},
-  {"name": "library-shelves-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=library", "--world-library-files=<repo>/fixtures/ui/world", "--world-library=shelves", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+  {"name": "library-shelves-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=library", "--world-library-files=<repo>/fixtures/ui/world", "--world-library=shelves", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "study", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=instruments"]},
+  {"name": "study-dark", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=instruments", "--theme=ink"]},
+  {"name": "study-window", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=instruments", "--world-app-window=normal"]},
+  {"name": "study-tablet", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=instruments", "--touch=true", "--width=2560", "--height=1600", "--density=2.0"]},
+  {"name": "study-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=instruments", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "study-lying", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=instruments", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "study-ratios", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=instruments", "--world-study=ratios"]},
+  {"name": "study-optimize", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=instruments", "--world-study=optimize"]},
+  {"name": "study-optimize-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=instruments", "--world-study=optimize", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "study-web", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=instruments", "--world-study=card_web"]},
+  {"name": "thoughts", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=thoughts", "--ai-off=false"]},
+  {"name": "thoughts-dark", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=thoughts", "--ai-off=false", "--theme=ink"]},
+  {"name": "thoughts-window", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=thoughts", "--ai-off=false", "--world-app-window=normal"]},
+  {"name": "thoughts-tablet", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=thoughts", "--ai-off=false", "--touch=true", "--width=2560", "--height=1600", "--density=2.0"]},
+  {"name": "thoughts-phone", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=thoughts", "--ai-off=false", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "thoughts-off", "args": ["--page=world", "--world-names=made-up", "--world=demo", "--world-app=thoughts"]}
 ]

@@ -27,7 +27,7 @@ const OTHERS: [usize; 5] = [10, 11, 12, 14, 16];
 /// have said (R7.8).
 fn here(shot: &Shot) -> bool {
     let ai = matches!(shot.arg("world-status"), Some("thinking" | "waiting"));
-    let not_yet = ["browser", "thoughts", "instruments"];
+    let not_yet = ["browser", "thoughts"];
     shot.arg("world-app").is_none_or(|app| !not_yet.contains(&app)) && !ai
 }
 

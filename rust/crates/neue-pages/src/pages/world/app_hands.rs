@@ -145,6 +145,8 @@ pub(super) struct Held {
     of: HashMap<String, Kept>,
     /// Each deck's id and what it is called, the open one first.
     pub decks: Vec<(String, String)>,
+    /// The same as the library has them, by their names.
+    pub all: Vec<(String, String)>,
     /// The amount a hand is scrubbing, and what it was as that began.
     slides: Option<(String, f32)>,
 }
@@ -199,9 +201,10 @@ impl Held {
             webs.follow(app);
             webs.saved().iter().map(|d| (d.entry.id.clone(), d.entry.name.clone())).collect()
         });
+        decks.sort_by_cached_key(|(_, name)| kotlin::lowercase(name).encode_utf16().collect::<Vec<_>>());
+        self.all.clone_from(&decks);
         let open = app.builder.deck_id.clone().map(|id| (id, format!("{} (open)", app.builder.name)));
         decks.retain(|(id, _)| open.as_ref().is_none_or(|(open, _)| open != id));
-        decks.sort_by_cached_key(|(_, name)| kotlin::lowercase(name).encode_utf16().collect::<Vec<_>>());
         self.decks = open.into_iter().chain(decks).collect();
     }
 }

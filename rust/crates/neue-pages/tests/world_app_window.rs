@@ -107,7 +107,7 @@ fn window(view: &str) -> Window {
 }
 
 fn idle(w: &mut Window) {
-    until(w, "its answers", |x| x.apps.live("form").is_some_and(|h| h.idle()));
+    until(w, "its answers", |x| x.apps.live("form").is_some_and(neue_pages::world::AppHost::idle));
 }
 
 /// What the app has heard since it was last asked.

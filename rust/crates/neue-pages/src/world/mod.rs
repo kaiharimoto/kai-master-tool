@@ -148,6 +148,8 @@ pub struct Worlds {
     pub outcome: Option<Result<RunOutcome, String>>,
     /// What Ai's last write came to, once it was typed.
     pub typed: Option<Result<String, String>>,
+    /// What was chosen in a menu of the page's, for the page to take.
+    pub chosen_in_menu: Option<String>,
     /// The Library: everything Ai knows.
     pub library: Library,
     disk: WorldFiles,
@@ -243,6 +245,7 @@ impl Worlds {
             unsaid: Vec::new(),
             outcome: None,
             typed: None,
+            chosen_in_menu: None,
             library: Library::new(app.folder.clone()),
             disk: WorldFiles::new(app.folder.clone()),
             running: None,
