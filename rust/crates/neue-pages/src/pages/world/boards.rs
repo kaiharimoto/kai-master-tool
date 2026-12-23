@@ -142,7 +142,15 @@ struct Laid {
 
 impl Laid {
     fn draw(&self, canvas: &Canvas, x: f32, y: f32) {
-        self.paragraph.paint(canvas, (x + self.nudge, y));
+        if self.height < self.paragraph.height() {
+            // Its first line alone, cut where that breaks.
+            canvas.save();
+            canvas.clip_rect(skia_safe::Rect::from_xywh(x, y, self.width, self.height), None, true);
+            self.paragraph.paint(canvas, (x + self.nudge, y));
+            canvas.restore();
+        } else {
+            self.paragraph.paint(canvas, (x + self.nudge, y));
+        }
     }
 }
 
@@ -163,18 +171,24 @@ impl Pen {
         dp * self.density
     }
 
-    /// `words` in the tier for a chart's marks, on `lines` lines at the most and no wider than `most` pixels.
+    /// `words` in the tier for a chart's marks, on `lines` lines at the most and no wider than `most` pixels. One line of them
+    /// is the words that fit on it; the last of more ends in an ellipsis.
     fn lay(&self, words: &str, lines: usize, most: f32) -> Laid {
         self.lay_in(words, lines, most, self.words.colour)
     }
 
     fn lay_in(&self, words: &str, lines: usize, most: f32, colour: Color) -> Laid {
-        let words = Words { text: words.to_string(), max_lines: Some(lines), colour, ..self.words.clone() };
+        let words =
+            Words { text: words.to_string(), max_lines: (lines > 1).then_some(lines), colour, ..self.words.clone() };
         let mut paragraph = words.paragraph();
         paragraph.layout(f32::INFINITY);
         let width = asked(&paragraph).min(most.floor().max(1.0));
         paragraph.layout(width);
-        Laid { height: paragraph.height().ceil(), width, nudge: words.nudge(), paragraph }
+        let mut height = paragraph.height().ceil();
+        if lines == 1 && paragraph.line_number() > 1 {
+            height = (height / paragraph.line_number() as f32).round();
+        }
+        Laid { height, width, nudge: words.nudge(), paragraph }
     }
 
     fn say(&self, words: &str) -> Laid {

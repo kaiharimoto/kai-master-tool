@@ -22,6 +22,7 @@ use neue_core::world::terminal_command::{self, TerminalCommand, TerminalHistory}
 use neue_core::world::world::{AI, Board, BoardKind, YOU};
 use neue_core::world::world_api::Shown;
 use neue_core::world::world_codec;
+use neue_core::world::world_limits::MAX_FILE;
 use neue_pages::builder::Form;
 use neue_pages::shell::{App, PageId};
 use neue_pages::world::desk::Avatar;
@@ -1116,5 +1117,154 @@ fn closing_writes_what_waits_and_a_long_history_is_cut_from_its_start() {
         assert_eq!((x.activity.len(), x.activity.last().map(|e| e.t)), (MAX_TOLD, last));
         x.reload(app);
         assert_eq!(x.list.len(), 1);
+    });
+}
+
+fn shown(id: Option<&str>, title: &str, payload: &str) -> Shown {
+    let (id, title) = (id.map(str::to_string), title.to_string());
+    Shown { id, title, kind: BoardKind::Stat, payload: payload.into(), note: String::new() }
+}
+
+#[test]
+fn a_world_opens_on_the_first_of_its_files_that_runs_else_the_first() {
+    let mut w = clocked();
+    let (runs, reads) = on(&mut w, |x, app| {
+        let id = |x: &Worlds| x.open.as_ref().expect("a world").id.clone();
+        let runs = id(x);
+        CLOCK.set(2_000_000);
+        x.create(app, "Lakes", None, YOU);
+        (runs, id(x))
+    });
+    let root = w.hands.app.folder.clone().expect("a folder");
+    for (id, path) in [(&runs, "b.js"), (&runs, "c.js"), (&reads, "a.txt")] {
+        root.write(&format!("world/{id}/files/{path}"), b"1").expect("written");
+    }
+    on(&mut w, |x, app| {
+        // Neither has been written in since it was made, so neither says which it was at.
+        for (id, first) in [(&runs, "b.js"), (&reads, "README.md")] {
+            x.picked = Some("c.js".into());
+            assert!(x.open_world(app, id));
+            assert_eq!((x.editor_path.as_deref(), x.picked.as_deref()), (Some(first), None));
+        }
+        assert!(!x.open_world(app, "none"));
+    });
+}
+
+#[test]
+fn two_worlds_made_in_one_millisecond_are_two() {
+    let mut w = clocked();
+    on(&mut w, |x, app| {
+        x.create(app, "Lakes", None, YOU);
+        x.create(app, "Ponds", None, YOU);
+        let ids: Vec<&str> = x.list.iter().map(|w| w.id.as_str()).collect();
+        assert_eq!(ids, ["wlfls".to_string() + "aa", "wlflsa".into(), "wlfls".into()]);
+        assert!(x.list.iter().all(|w| (w.created, w.updated) == (1_000_000, 1_000_000)));
+    });
+}
+
+#[test]
+fn a_file_is_as_long_as_a_world_holds_and_no_longer() {
+    let mut w = clocked();
+    on(&mut w, |x, app| {
+        let most = "x".repeat(MAX_FILE);
+        x.write(app, "a.txt", &most, YOU).expect("as long as it may be");
+        x.write(app, "b.txt", &format!("{most}x"), YOU).expect_err("a letter more");
+    });
+    // One that another program wrote is read as far as that, by its letters.
+    let id = on(&mut w, |x, _| x.open.as_ref().expect("a world").id.clone());
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.write(&format!("world/{id}/files/c.txt"), "\u{e9}".repeat(MAX_FILE + 2).as_bytes()).expect("written");
+    on(&mut w, |x, _| assert_eq!(x.peek("c.txt").map(|t| t.chars().count()), Some(MAX_FILE)));
+}
+
+#[test]
+fn what_could_not_be_kept_is_said_once() {
+    let mut w = clocked();
+    let id = on(&mut w, |x, _| x.open.as_ref().expect("a world").id.clone());
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.remove_file(&format!("world/{id}/world.json")).expect("taken away");
+    root.create_dir(&format!("world/{id}/world.json/there")).expect("a folder in its place");
+    let said = |w: &mut Window| {
+        on(w, |x, app| {
+            for name in ["One", "Two"] {
+                let one = shown(None, name, r#"{"value":"1"}"#);
+                x.put_board(app, &one, "stat", YOU, false).expect("it is up all the same");
+            }
+        });
+        w.go(PageId::World);
+        let words = w.hands.app.notes.said().map(|n| n.words().to_string());
+        words.unwrap_or_default()
+    };
+    let first = said(&mut w);
+    assert!(first.starts_with("The world was not kept: ") && first.len() > 25, "{first}");
+}
+
+#[test]
+fn a_board_is_put_up_by_its_name_and_only_in_a_world() {
+    let mut w = clocked();
+    on(&mut w, |x, app| {
+        let mut up = |x: &mut Worlds, id: Option<&str>, payload: &str| {
+            let shown = shown(id, "", payload);
+            x.put_board(app, &shown, "stat", YOU, false).map(|b| b.id)
+        };
+        let good = r#"{"value":"1"}"#;
+        assert_eq!(up(x, Some("a-b_c d!"), good).as_deref(), Ok("a-b_cd"));
+        let unnamed = up(x, Some("!!"), good).expect("one of the app's own names");
+        assert!(unnamed.starts_with("b2-"), "{unnamed}");
+        assert_eq!(up(x, None, "{"), Err("the board is not JSON".to_string()));
+        x.open = None;
+        assert_eq!(up(x, None, good), Err("No world is open: world_new makes one.".to_string()));
+    });
+}
+
+#[test]
+fn an_app_opens_at_its_own_size_and_is_new_until_the_person_has_seen_it() {
+    let mut w = clocked();
+    let id = on(&mut w, |x, _| x.open.as_ref().expect("a world").id.clone());
+    let root = w.hands.app.folder.clone().expect("a folder");
+    for (slug, by) in [("lamp", "ai"), ("tide", "you")] {
+        let manifest = format!(
+            r#"{{"slug":"{slug}","name":"{slug}","by":"{by}","version":2,"created":1,"size":{{"w":420,"h":300}}}}"#
+        );
+        root.create_dir(&format!("world/{id}/apps/{slug}")).expect("made");
+        root.write(&format!("world/{id}/apps/{slug}/app.json"), manifest.as_bytes()).expect("written");
+        root.write(&format!("world/{id}/apps/{slug}/main.js"), b"1").expect("written");
+    }
+    on(&mut w, |x, app| {
+        x.desk.refresh_apps();
+        let new =
+            |x: &Worlds| x.desk.apps.iter().filter(|a| x.desk.is_new(a)).map(|a| a.slug.clone()).collect::<Vec<_>>();
+        assert_eq!(new(x), ["lamp"], "never the person's own");
+        let size = |x: &Worlds, app: &str| {
+            let r = x.desk.desk.window(app).expect("open").rect(&x.desk.area).expect("a place");
+            (r.w, r.h)
+        };
+        x.desk.open(&app_of("app:lamp"));
+        assert!(new(x).is_empty());
+        assert_eq!(size(x, "app:lamp"), (420.0, 300.0));
+        x.arrive_now(app, &app_of("app:tide"), &AiDoes::Run("tide".into()));
+        assert_eq!(size(x, "app:tide"), (420.0, 300.0));
+        // A new version of it is new again.
+        x.desk.apps.iter_mut().for_each(|a| a.version = 3);
+        assert_eq!(new(x), ["lamp"]);
+    });
+}
+
+#[test]
+fn a_window_that_is_open_already_waits_for_nobody() {
+    let mut w = clocked();
+    on(&mut w, |x, app| {
+        app.update_settings(|s| s.world.avatar = true);
+        x.desk.avatar.shown = true;
+        CLOCK.set(clock() + 600_000);
+        x.arrive_now(app, &app_of("editor"), &AiDoes::Write("a.js".into()));
+        CLOCK.set(clock() + 10);
+        x.arrive_now(app, &app_of("terminal"), &AiDoes::Run("a.js".into()));
+        CLOCK.set(clock() + 10);
+        assert_eq!(x.desk.desk.front.as_deref(), Some("terminal"));
+        x.arrive(app, BuiltInApp::Editor, &AiDoes::Write("a.js".into()));
+        assert_eq!(x.desk.desk.front.as_deref(), Some("editor"));
+        x.arrive(app, BuiltInApp::Files, &AiDoes::Write("b.js".into()));
+        assert!(!x.desk.desk.is_open("files"), "one that is not is opened as Ai gets there");
     });
 }

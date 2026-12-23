@@ -21,6 +21,8 @@ Slice R7.6b, the World's scripts, desktop and programs ([the brief](../../harnes
 - A window appearing and one fading back are not faded here, as no page of the rewrite fades yet.
 - Asking Ai from the desktop says that Ai is not here yet and leaves the words in the box.
 - A board that is no JSON says so in words. Kotlin shows its reader's exception.
+- Renaming the file in the editor keeps what is typed in it. Kotlin reads it again from the disk and loses that.
+- A save that fails stops the run after it and says so. Kotlin runs what was on the disk.
 - Closing the app writes the editor's text (`Host::closing`), as leaving the editor does. A setting changed does not.
 
 ## What JavaScript reads otherwise
@@ -36,6 +38,12 @@ error, and look-behind and named groups are read.
   `app/neue/src/*/kotlin/com/kaiharimoto/neue/world/**`.
 - `fixtures/ui/world` is the studio's, drawn with `tools/rust/page_shots.py world`. Set aside, with why in
   `tests/common/decks.rs`: the clock, Ai's face, and the inside of Thoughts and the Library.
+- The studio draws scenes made for this: `--world-boards=<file>` (22 more boards, odd ones), `--world-desk=apps|large|bare` and
+  `--world-over=launcher|tray|new|rename|delete|switcher`. A dialog with a field has no phone picture, because the rewrite puts
+  a phone's tabs away with the keys and the studio has no keyboard.
+- `fixtures/world/desk.json` holds the desktop's own behaviour: `WorldDeskFixtureTest` answers lists of steps in Kotlin, and
+  `tests/world_desk.rs` takes the same steps and says the same lines. It is written with `NEUE_PARITY_WRITE=1`.
+- The caret after the last letter of a one-line field was moved a pixel in `neue-kit`, for every page, to where Compose has it.
 - `WorldScriptsFixtureTest` writes `fixtures/world/scripts.json` with `NEUE_PARITY_WRITE=1`.
 
 ## For the lead
@@ -51,3 +59,7 @@ error, and look-behind and named groups are read.
   (`system/Opening.kt`, `FollowEnd`).
 - An app's state written after the app is deleted makes its folder again, and a new app of that name begins with it
   (`AppStore.writeState`).
+- Rename loses what was typed and not saved (`Worlds.kt`, `rename`).
+- "Needs Python allowed" beside Ai goes as soon as Ai arrives where the refused run was (`AvatarStatus.resolve`).
+- The Terminal stops following its end once it holds its most lines, since its size stops changing (`FollowEnd`).
+- A heat map with a gap in it says its scale runs from NaN to NaN, and all its squares are one colour (`WorldPaint.kt`).
