@@ -103,12 +103,19 @@ for _ in $(seq 1 30); do [ "$(code)" = versionCode=119902 ] && break; sleep 3; d
 say "After it: $(code)"
 say "   certificate: $(adb shell dumpsys package $APP | tr -d '\r' | grep -m1 'signatures=PackageSignatures' | sed -f "$DIR/names.sed" | sed -E 's/^ *signatures=PackageSignatures\{[^ ]* //; s/\}$//')"
 # Its own screen finished and put away first: an app opened while it still works is closed again.
-sleep 10; adb shell input keyevent KEYCODE_HOME; adb shell am force-stop $APP; adb logcat -b crash -c; sleep 3
+sleep 10; adb shell input keyevent KEYCODE_HOME; adb shell am force-stop $APP; adb logcat -b all -c; sleep 3
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; shot 4-after
 if [ -z "$(adb shell pidof $APP | tr -d '\r')" ]; then
-  # A slow device may still be putting the update in place, which closes the app once: only a crash is a fault here.
+  # A slow device shows the new version at once and goes on compiling it, and closes the app when the new files take the old
+  # ones' place. Seen on Android 10 in run 51437020472, 23 December, the update pressed at 21:12:21 and the app opened at 21:12:38:
+  #   21:13:03.518 dex2oat : dex2oat took 41.023s
+  #   21:13:03.562 ActivityManager: Force stopping com.kaiharimoto.mastertool appid=10146 user=0: pkg removed
+  #   21:13:03.562 ActivityManager: Killing 7367:com.kaiharimoto.mastertool/u0a146 (adj 0): stop com.kaiharimoto.mastertool
+  # Only where the system says so itself is the app opened again, as a person would. Closed for any other reason, it fails.
   adb logcat -d -b crash | grep -q "$APP" && fail "it crashes"
-  say "   closed once by Android, opened again"; sleep 30
+  WHY="$(adb logcat -d | tr -d '\r' | grep -E "Force stopping $APP .*(pkg removed|installPackageLI|replace)" | tail -1)"
+  [ -n "$WHY" ] || fail "it is not open, and Android does not say why"
+  say "   closed once by Android as the install ended, opened again: $WHY"; sleep 30
   adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; shot 4-after
 fi
 [ -n "$(adb shell pidof $APP | tr -d '\r')" ] || fail "it does not open"
