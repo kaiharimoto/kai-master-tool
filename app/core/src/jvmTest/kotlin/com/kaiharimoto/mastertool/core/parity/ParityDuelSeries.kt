@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.parity
 
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
+import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
 import com.kaiharimoto.mastertool.core.duel.effects.FxMove
@@ -164,10 +165,10 @@ internal object ParityDuelSeries {
         buildList {
             val seeds = MatchSeries.seeds(4)
             for (k in 0..1) add(played("two greedy players, a best of three, opener $k", sided, bench(1), seeds[k], listOf("greedy", "greedy"), 10))
-            add(played("a short match of a search and a greedy player", bench(2), bench(0), seeds[2], listOf("search", "greedy"), 3))
+            add(played("a short match of a search and a greedy player", bench(2), bench(0), seeds[2], listOf("search", "greedy"), 1))
             val hints = listOf(LineHint(listOf(Bench.decks[0].main[0]), Bench.decks[0].main.distinct().take(3), true), LineHint(Bench.decks[0].main.distinct().takeLast(2), Bench.decks[0].main.distinct().takeLast(3)), LineHint(emptyList(), listOf(FxRef.WARD)))
-            add(played("a search that reads its own lines", sided, bench(1), seeds[4], listOf("lines", "greedy"), 3, hints))
-            add(played("the same lines handed to one that reads none", sided, bench(1), seeds[5], listOf("search", "greedy"), 2, hints))
+            add(played("a search that reads its own lines", sided, bench(1), seeds[4], listOf("lines", "greedy"), 1, hints))
+            add(played("the same lines handed to one that reads none", sided, bench(1), seeds[5], listOf("search", "greedy"), 1, hints))
             add(ParityCase("seeds, and what they deal", buildJsonObject { put("op", "seeds") }, buildJsonObject {
                 put("seeds", T.words((MatchSeries.seeds(5) + MatchSeries.seeds(2, -7L) + MatchSeries.seeds(0)).map { "${it.first} ${it.second}" })); put("games", T.words((1..3).map { MatchSeries.gameSeed(seeds[0].first, it).toString() }))
                 put("numbers", T.words(listOf(MatchSeries.BEST_OF, MatchSeries.TURNS, MatchSeries.SEED, PlayerSeries.SEEDS, SeriesCodec.FOLDER).map { it.toString() })); put("floor", bits(SeriesCoverage.FLOOR))
@@ -188,8 +189,9 @@ internal object ParityDuelSeries {
                 put("coverage", T.words(listOf(deck, deck.copy(main = ids(FxRef.PAWN, 900_000_777)), Deck(), deck.copy(main = ids(FxRef.SCOUT_ALT, FxRef.PAWN, 900_000_777))).map { SeriesCoverage.of("i", "n", it, Bench.kit).let { c -> "${c.deck} ${c.name} ${c.written} ${c.copies}" } }))
             }))
             // A comparison played by its runner: whole, stopped part way and gone on with.
-            val versions = listOf(bench(0), bench(0).copy(deck = MatchSeries.changed(bench(0).deck, DeckChange(out = Bench.decks[0].main[0], into = FxRef.WARD), isExtra)!!))
-            val field = listOf(SeriesOpponent(bench(1), 0.6, listOf(SidePlan() to SidePlan(), SidePlan(ids(FxRef.WARD), emptyList()) to SidePlan(ids(FxRef.KNIGHT), emptyList()))), SeriesOpponent(bench(2), 0.4))
+            val sidedBase = bench(0, side = ids(FxRef.WARD, FxRef.WARD))
+            val versions = listOf(sidedBase, sidedBase.copy(deck = MatchSeries.changed(sidedBase.deck, DeckChange(out = Bench.decks[0].main[0], into = FxRef.WARD), isExtra)!!))
+            val field = listOf(SeriesOpponent(bench(1), 0.6, listOf(SidePlan() to SidePlan(ids(FxRef.PAWN), ids(FxRef.WARD)), SidePlan(ids(FxRef.PAWN), ids(FxRef.WARD)) to SidePlan(ids(FxRef.KNIGHT, FxRef.KNIGHT), ids(FxRef.WARD, FxRef.WARD)))), SeriesOpponent(bench(2), 0.4))
             val begun = SeriesRun("c", pairs = 1, opponents = field.map { OpponentRun(it.deck.id, it.deck.name, it.share) }, pairing = 2)
             fun go(run: SeriesRun, most: Int): Pair<SeriesRun, List<String>> {
                 val kept = mutableListOf<String>()
@@ -278,15 +280,19 @@ internal object ParityDuelSeries {
                 put("of", said(of)); put("lines", said(late)); put("at", said(late.at(t, 0))); put("again", said(of.at(t, 0))); put("theirs", T.words(late.at(t, 1).order(t, 0, moves).map(::moveText))); put("asked", T.words(of.order(t, 1, moves).map(::moveText))); put("one", T.words(of.order(t, 0, moves.take(1)).map(::moveText)))
                 put("live", T.words(PlaybookOrder.live(hints, hand, canonical).map { "${it.needs} ${it.sure}" })); put("bare", PlaybookOrder.live(hints, emptyList(), canonical).size); put("hand", T.ints(hand))
             }))
-            // A search under a budget it can spend: what its own lines change of what it tries.
+            // A search its budget cuts short: what its own lines change of what it comes to.
+            val dealt = DuelGame.start(com.kaiharimoto.mastertool.core.duel.match.MatchTable.header("m5", 5L, listOf(2, 1).map { b -> Bench.decks[b].let { com.kaiharimoto.mastertool.core.duel.match.MatchSeat(it.id, it.id, it.name, it.main, it.extra) } }, 0L).copy(openingRoll = false))
+            val opened = DuelCodec.encode(dealt.act(listOf(com.kaiharimoto.mastertool.core.duel.DuelAction.Phase(com.kaiharimoto.mastertool.core.board.DuelPhase.MAIN1)), 0).game.record())
             for (reads in listOf(false, true)) {
-                val lines = listOf(LineHint(hand.take(1), listOf(played[6], played[4], played[2]), true))
-                val table = com.kaiharimoto.mastertool.core.duel.match.MatchTable(g, Bench.kit.catalog, com.kaiharimoto.mastertool.core.duel.match.MatchRules(), lines = { lines })
+                val game = DuelGame.of(DuelCodec.decode(opened)!!)
+                val held = game.state.seats[0].hand.mapNotNull { game.state.cards[it]?.code }
+                val lines = listOf(LineHint(held.take(1), held.distinct().reversed(), true))
+                val table = com.kaiharimoto.mastertool.core.duel.match.MatchTable(game, Bench.kit.catalog, com.kaiharimoto.mastertool.core.duel.match.MatchRules(), lines = { lines })
                 val made = mutableListOf<String>()
-                val asked = SearchPlayer({ Prior.Blank }, SearchPlayer.Strength.FAST, lines = reads, decided = { d, _ -> made += "${d.moves} ${d.complete} ${d.choice?.root?.let(ParityDuelSearch::root)} ${d.all.joinToString { ParityDuelSearch.root(it.root) + " " + it.worlds }}" })
-                table.beginCue(0, com.kaiharimoto.mastertool.core.duel.match.CueKind.CHAIN)
-                one { asked.cue(table.door(0, com.kaiharimoto.mastertool.core.duel.match.CueKind.CHAIN, Bench.kit)) }
-                add(ParityCase("a search that reads its lines: $reads", buildJsonObject { put("op", "search"); put("hints", JsonArray(lines.map(::hintJson))); put("reads", reads) }, T.words(made.take(1) + "${made.size}")))
+                val asked = SearchPlayer({ Prior.Blank }, SearchPlayer.Strength.FAST, cancelled = { made.isNotEmpty() }, lines = reads, decided = { d, _ -> made += "${d.moves} ${d.complete} ${d.choice?.root?.let(ParityDuelSearch::root)} ${d.all.joinToString { ParityDuelSearch.root(it.root) + " " + it.worlds }}" })
+                table.beginCue(0, com.kaiharimoto.mastertool.core.duel.match.CueKind.PLAY)
+                one { asked.cue(table.door(0, com.kaiharimoto.mastertool.core.duel.match.CueKind.PLAY, Bench.kit)) }
+                add(ParityCase("a search that reads its lines: $reads", buildJsonObject { put("op", "search"); put("record", opened); put("hints", JsonArray(lines.map(::hintJson))); put("reads", reads) }, T.words(made.take(1) + "${made.size}")))
             }
             // The lines a seat is handed: its own turn's, by the hand its plays began from.
             val hints = sets[2] + LineHint(listOf(FxRef.BEACON), listOf(FxRef.BEACON)) + LineHint(listOf(FxRef.PAWN), listOf(FxRef.PAWN)) + hand.distinct().take(12).flatMap { c -> listOf(LineHint(listOf(c), listOf(c)), LineHint(listOf(c, c), listOf(c, 2)), LineHint(listOf(c, c, c), listOf(c, 3))) }

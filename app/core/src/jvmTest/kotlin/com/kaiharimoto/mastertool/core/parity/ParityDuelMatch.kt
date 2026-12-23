@@ -228,7 +228,7 @@ internal object ParityDuelMatch {
         "match-referee",
         "MatchReferee.next, after, limit, limitWords",
         buildList {
-            add(ParityCase("a match's own rules", buildJsonObject { put("op", "numbers") }, MatchRules().let { r -> T.words(listOf(r.turnCap, r.cueMoves, r.cueMillis, r.playCues, r.stalls, r.failures, r.windows, r.maxCues, r.tokenCap, r.strict, r.turnCues, r.paceMs).map { "$it" }) }))
+            add(ParityCase("a match's own rules", buildJsonObject { put("op", "numbers") }, MatchRules().let { r -> T.words(listOf(r.turnCap, r.cueMoves, r.cueSteps, r.cueMillis, r.playCues, r.stalls, r.failures, r.windows, r.maxCues, r.tokenCap, r.strict, r.turnCues, r.paceMs).map { "$it" }) }))
             for ((name, g) in refereed) add(ParityCase("what comes next: $name", buildJsonObject {
                 put("op", "next"); put("game", stateOf(g)); put("rules", JsonArray(someRules.map(::rulesJson))); put("memos", JsonArray(memos.map(::memoJson)))
             }, buildJsonObject {
@@ -400,7 +400,7 @@ internal object ParityDuelMatch {
             add(sitting("a target once the words are spent", ParityDuelAi.game(T.worked), listOf(begin(0, play), act(0, "say a", "say b", "say c", "say d"), act(0, "a s2", "t m5 with s2", "say e")), rules = always))
             add(sitting("nothing after a pass, nor after the End Phase", ParityDuelAi.game(T.worked), listOf(begin(0, play), act(0, "a s2"), begin(1, CueKind.RESPOND), act(1, "PASS", "say after"), begin(0, resolve), act(0, "resolve"), begin(0, play), act(0, "end", "say after"), begin(1, CueKind.RESPOND), act(1, " No Response! ")), rules = full))
             add(sitting("a chain passed on by whoever is not its last", ParityDuelAi.game(T.hands, DuelAction.ChainAdd(0, null, "one"), DuelAction.ChainAdd(1, null, "two")), listOf(begin(1, CueKind.CHAIN), act(1, "pass"), begin(0, CueKind.CHAIN), act(0, "pass"), begin(0, resolve), tool(1, "duel_state"), tool(0, "duel_state"))))
-            add(sitting("cards asked for in every way", ParityDuelAi.game(T.worked), listOf(begin(0, play), tool(0, "duel_moves", """{"card":" "}"""), tool(0, "duel_moves", """{"card":"e"}"""), tool(0, "duel_moves", """{"card":"Mi"}"""), tool(0, "duel_moves", """{"card":"om1"}"""), tool(0, "duel_moves", """{"card":"gy1"}"""), tool(0, "card_info", """{"cards":[" Made-up ","[[Pot of Plums","e"]}"""))))
+            add(sitting("cards asked for in every way", ParityDuelAi.game(T.worked), listOf(begin(0, play), tool(0, "duel_moves", """{"card":" "}"""), tool(0, "duel_moves", """{"card":"e"}"""), tool(0, "duel_moves", """{"card":"Mi"}"""), *"abcdfmpsw".map { tool(0, "duel_moves", """{"card":"$it"}""") }.toTypedArray(), tool(0, "duel_moves", """{"card":"om1"}"""), tool(0, "duel_moves", """{"card":"gy1"}"""), tool(0, "card_info", """{"cards":[" Made-up ","[[Pot of Plums","e"]}"""))))
             for (t in listOf(T.opening, T.rolled, T.chosen, T.over)) add(sitting("the roll is the table's: ${t.name}", ParityDuelAi.game(t), (0..1).flatMap { listOf(begin(it, CueKind.CHOOSE), tool(it, "duel_moves"), tool(it, "duel_moves", """{"card":"h1"}"""), act(it, "roll"), act(it, "opp concedes")) }))
             add(sitting("each seat asked by its own setting, the other way", ParityDuelAi.game(T.leakTheirs), listOf(begin(1, play), act(1, "flip s1"), act(1, "a s1")), perSeat = listOf(Windows.ALWAYS, Windows.OFF)))
             add(sitting("a person's moves are no session's", ParityDuelAi.game(T.hands).act(listOf(DuelAction.Lp(0, -1)), 0, by = ParityDuelAi.person(0)).game, listOf(line { put("do", "since"); put("from", 0) })))
@@ -461,6 +461,8 @@ internal object ParityDuelMatch {
         })
     }
 
+    private fun tableOf(g: DuelGame) = FxTable(g.state, FxFold.fold(g.header, g.played, kit.book, kit.facts, g.state), kit.book, kit.facts, g.header.seed).current()
+
     private fun enter(seat: Int, kind: CueKind) = line { put("do", "begin"); put("seat", seat); put("kind", kind.name) }
     private fun plays(seat: Int, kind: CueKind, m: FxMove, answers: String = "first") =
         line { put("do", "engine"); put("seat", seat); put("kind", kind.name); put("move", ParityEffects.moveEl(m)); put("answers", answers) }
@@ -478,6 +480,34 @@ internal object ParityDuelMatch {
                 val some = moves.distinctBy { m -> m::class.simpleName + ((m as? FxMove.Activate)?.let { t.state.cards[it.uid]?.code } ?: "") }
                 for ((i, m) in some.withIndex().filter { it.index % maxOf(1, some.size / 6) == 0 }) add(doored("a move through the door: $name, seat $seat, ${i + 1}", g, listOf(enter(seat, kind), plays(seat, kind, m), plays(seat, kind, some[(i + 1) % some.size]), plays(1 - seat, kind, m)), MatchRules(cueMoves = 1 + i % 2, windows = listOf(Windows.ACTIVATIONS, Windows.FULL, Windows.OFF)[i % 3])))
                 some.filterIsInstance<FxMove.Activate>().take(2).forEach { m -> add(doored("a move called off: $name, seat $seat, ${m.uid}", g, listOf(enter(seat, kind), plays(seat, kind, m, "cancel"), plays(seat, kind, m)))) }
+            }
+            // A chain made and settled through the doors, each seat in its turn: a choice inside it falls to the other.
+            fun settled(g: DuelGame, own: Boolean): Pair<List<JsonObject>, List<JsonElement>> {
+                val t = MatchTable(handed(g), kit.catalog, MatchRules(windows = Windows.OFF), now = { 77L })
+                val steps = mutableListOf<JsonObject>()
+                val said = mutableListOf<JsonElement>()
+                var seat = if (own) 0 else FxEngine.next(tableOf(t.game))
+                for (k in 0 until 9) {
+                    val now = tableOf(t.game)
+                    if (k > 0) { if (now.state.chain.isEmpty() && now.fx.pending.isEmpty()) break; seat = FxEngine.next(now) }
+                    val moves = FxEngine.moves(now, seat)
+                    val m = moves.firstOrNull { it is FxMove.Activate && k < (if (own) 1 else 2) } ?: moves.firstOrNull { it == FxMove.Pass || it == FxMove.Resolve } ?: break
+                    val kind = if (k == 0 && own) play else if (m == FxMove.Resolve) CueKind.RESOLVE else CueKind.CHAIN
+                    listOf(enter(seat, kind), plays(seat, kind, m)).forEach { s -> steps += s; said += one { through(t, s) } }
+                }
+                return steps to said
+            }
+            val off = MatchRules(windows = Windows.OFF)
+            for ((name, g) in ParityDuelSearch.games().filter { it.first in listOf("an ember", "their answer") }) add(doored("a chain settled through the doors: $name", g, settled(g, name == "an ember").first, off))
+            // What a choice is shown: a card of the seat's own Deck by name, a face-down one of the other's as a card and no more.
+            val rest = listOf(FxRef.PAWN, FxRef.KNIGHT, FxRef.COLOSSUS)
+            val sends = FxRef.game(FxRef.Side(field = listOf(FxRef.Slot(FxRef.LAMP, 0)), deck = rest), FxRef.Side(deck = rest), turn = 3).first
+            val hidden = FxRef.Side(field = listOf(FxRef.Slot(FxRef.PAWN, 0, CardPosition.FACE_DOWN_DEF), FxRef.Slot(FxRef.KNIGHT, 1)), deck = rest)
+            val snares = FxRef.game(FxRef.Side(field = listOf(FxRef.Slot(FxRef.SNARE, 0, CardPosition.FACE_DOWN_DEF, ZoneKind.SPELL)), deck = rest), hidden, turn = 3).first
+            for ((name, g, shown) in listOf(Triple("its own Deck's cards", sends, "[${FxRef.PAWN}, ${FxRef.KNIGHT}, ${FxRef.COLOSSUS}]"), Triple("theirs, one face-down", snares, "[null, ${FxRef.KNIGHT}]"))) {
+                val (steps, said) = settled(g, true)
+                check(said.any { shown in "$it" }) { "$name: $said" }
+                add(doored("a choice among $name", g, steps, off))
             }
             val full = FxRef.full().first
             val first = FxMove.NormalSummon(full.state.seats[0].hand[0])

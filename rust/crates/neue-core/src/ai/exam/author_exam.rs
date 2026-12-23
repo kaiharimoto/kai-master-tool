@@ -3,7 +3,7 @@
 //! with one stopped part-way gone on from ([`resume`]) and two compared ([`compare`]). The log is kai's stored data: every
 //! shape an older build wrote reads.
 //!
-//! `WorldStats.wilson` is R7.6's, borrowed here as `wilson`.
+//! `WorldStats.wilson` is R7.6's, borrowed here as `wilson_of`.
 //!
 //! Parity lane: `author-exam`.
 
@@ -16,12 +16,12 @@ use crate::ai::course::db_replay::{Action, DbReplay, Turn, or};
 use crate::ai::course::replay_stats::{self, seats};
 use crate::ai::course::{plural, words_of};
 use crate::ai::memory::ai_memory::safe_id;
-use crate::ai::{double_to_long, int, take_last};
+use crate::ai::{double_to_long, take_last};
 use crate::duel::Thrown;
 use crate::kotlin::{self, regex::Regex};
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
-use crate::world::world_stats::wilson;
+use crate::world::world_stats::wilson_of;
 
 /// `AuthorExam.Point`: one of the author's turns: the duel so far, and their plays.
 #[derive(Debug, Clone, PartialEq)]
@@ -484,7 +484,7 @@ impl ExamRun {
     /// `range()`: the first-play agreement with its 80 % range.
     #[must_use]
     pub fn range(&self) -> (f64, f64) {
-        wilson(int(self.firsts()), int(self.asked()), 1.2816)
+        wilson_of(self.firsts(), self.asked(), 1.2816)
     }
 
     /// `words()`.

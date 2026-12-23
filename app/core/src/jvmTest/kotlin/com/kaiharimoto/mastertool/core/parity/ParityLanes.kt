@@ -85,78 +85,81 @@ internal object ParityLanes {
     /** The deck formats and the JSON under them, for a stirred run. */
     fun exchanged(): List<ParityLane> = listOf(kotlinxJson(), ydk(), ydke(), deckGroups(), webs(), siding(), deckQr())
 
-    // From R3 on, an area's lanes live in a file of their own and join here on a line of their own.
-    fun all(): List<ParityLane> =
-        listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) +
-            ParityStored.lanes() +
-            ParityEffectsLibrary.lanes() +
-            ParityGoldfish.lanes() +
-            ParityInput.lanes() +
-            ParityPool.lanes() +
-            ParitySearch.lanes() +
-            ParityCursor.lanes() +
-            ParityLayout.lanes() +
-            ParityDeck.lanes() +
-            ParityDuel.lanes() + ParityDuelLog.lanes() +
-            ParityShootout.lanes() +
-            ParityShootoutTeach.lanes() +
-            ParityShootoutBench.lanes() +
-            ParityPrep.lanes() +
-            ParityEffects.lanes() +
-            ParityDuelSearch.lanes() +
-            ParityMapper.lanes() +
-            ParityAi.lanes() +
-            ParityAiTiers.lanes() +
-            ParityAiSession.lanes() +
-            ParityAiLoop.lanes() +
-            ParityAiWire.lanes() +
-            ParityAiTrace.lanes() +
-            ParityCrash.lanes() +
-            ParityAiCatalogue.lanes() +
-            ParityAiSettings.lanes() +
-            ParityAiEvidence.lanes() +
-            ParityAiMemory.lanes() +
-            ParityAiProviders.lanes() +
-            ParityAiText.lanes() +
-            ParityAiPrompt.lanes() +
-            ParityAiWords.lanes() +
-            ParityPhone.lanes() +
-            ParityFrame.lanes() +
-            ParityGuide.lanes() +
-            ParityGuideFacts.lanes() +
-            ParityGuideStyle.lanes() +
-            ParityGuideWriter.lanes() +
-            ParityGuideReview.lanes() +
-            ParityGuideSuggestions.lanes() +
-            ParityGuideNames.lanes() +
-            ParityAiCourse.lanes() +
-            ParityAiCourseStudy.lanes() +
-            ParityAiExam.lanes() +
-            ParityAiSeminar.lanes() +
-            ParityAiLab.lanes() +
-            ParityPresent.lanes() +
-            ParityPresentStage.lanes() +
-            ParityPresentEdits.lanes() +
-            ParityPresentMade.lanes() +
-            ParityTakes.lanes() +
-            ParityLearning.lanes() +
-            ParityTables.light(ParityDuelText.lanes() + ParityDuelVerbs.lanes() + ParityDuelShortcuts.lanes()) +
-            ParityTables.light(ParityDuelAi.lanes() + ParityDuelMatch.lanes() + ParityDuelSeries.lanes() + ParityCoach.lanes()) +
-            ParityLibrary.lanes() +
-            ParityCrewEngine.lanes() +
-            ParityCrew.lanes() +
-            ParitySwarm.lanes() +
-            ParitySwarmKeep.lanes() +
-            ParityRemote.lanes() +
-            ParityLabBook.lanes() +
-            ParityPdf.lanes() +
-            ParityGuideInk.lanes() +
-            ParityGuideFlow.lanes() +
-            ParityGuideExport.lanes() +
-            ParitySheets.lanes() +
-            ParitySiding.lanes() +
-            ParityField.lanes() +
-            ParityPrepKept.lanes()
+    // From R3 on, an area's lanes live in a file of their own and join here on a line of their own. An area is answered when
+    // it is come to and let go after it: every area's answers at once do not fit the test's memory.
+    fun all(): Sequence<ParityLane> = sequenceOf<() -> List<ParityLane>>(
+        { listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) },
+        { ParityStored.lanes() },
+        { ParityEffectsLibrary.lanes() },
+        { ParityGoldfish.lanes() },
+        { ParityInput.lanes() },
+        { ParityPool.lanes() },
+        { ParitySearch.lanes() },
+        { ParityCursor.lanes() },
+        { ParityLayout.lanes() },
+        { ParityDeck.lanes() },
+        { ParityDuel.lanes() },
+        { ParityDuelLog.lanes() },
+        { ParityShootout.lanes() },
+        { ParityShootoutTeach.lanes() },
+        { ParityShootoutBench.lanes() },
+        { ParityPrep.lanes() },
+        { ParityEffects.lanes() },
+        { ParityDuelSearch.lanes() },
+        { ParityMapper.lanes() },
+        { ParityAi.lanes() },
+        { ParityAiTiers.lanes() },
+        { ParityAiSession.lanes() },
+        { ParityAiLoop.lanes() },
+        { ParityAiWire.lanes() },
+        { ParityAiTrace.lanes() },
+        { ParityCrash.lanes() },
+        { ParityAiCatalogue.lanes() },
+        { ParityAiSettings.lanes() },
+        { ParityAiEvidence.lanes() },
+        { ParityAiMemory.lanes() },
+        { ParityAiProviders.lanes() },
+        { ParityAiText.lanes() },
+        { ParityAiPrompt.lanes() },
+        { ParityAiWords.lanes() },
+        { ParityPhone.lanes() },
+        { ParityFrame.lanes() },
+        { ParityGuide.lanes() },
+        { ParityGuideFacts.lanes() },
+        { ParityGuideStyle.lanes() },
+        { ParityGuideWriter.lanes() },
+        { ParityGuideReview.lanes() },
+        { ParityGuideSuggestions.lanes() },
+        { ParityGuideNames.lanes() },
+        { ParityAiCourse.lanes() },
+        { ParityAiCourseStudy.lanes() },
+        { ParityAiExam.lanes() },
+        { ParityAiSeminar.lanes() },
+        { ParityAiLab.lanes() },
+        { ParityPresent.lanes() },
+        { ParityPresentStage.lanes() },
+        { ParityPresentEdits.lanes() },
+        { ParityPresentMade.lanes() },
+        { ParityTakes.lanes() },
+        { ParityLearning.lanes() },
+        { ParityTables.light(ParityDuelText.lanes() + ParityDuelVerbs.lanes() + ParityDuelShortcuts.lanes()) },
+        { ParityTables.light(ParityDuelAi.lanes() + ParityDuelMatch.lanes() + ParityDuelSeries.lanes() + ParityCoach.lanes()) },
+        { ParityLibrary.lanes() },
+        { ParityCrewEngine.lanes() },
+        { ParityCrew.lanes() },
+        { ParitySwarm.lanes() },
+        { ParitySwarmKeep.lanes() },
+        { ParityRemote.lanes() },
+        { ParityLabBook.lanes() },
+        { ParityPdf.lanes() },
+        { ParityGuideInk.lanes() },
+        { ParityGuideFlow.lanes() },
+        { ParityGuideExport.lanes() },
+        { ParitySheets.lanes() },
+        { ParitySiding.lanes() },
+        { ParityField.lanes() },
+        { ParityPrepKept.lanes() },
+    ).flatMap { it() }
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.

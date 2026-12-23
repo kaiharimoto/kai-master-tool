@@ -184,6 +184,21 @@ internal object ParityCoach {
         return g
     }
 
+    /** A trigger waiting to be put on the chain, and the other seat answering before it is. */
+    private fun waiting(): DuelGame {
+        var g = S.games().first { it.first == "an ember" }.second
+        fun table() = FxTable(g.state, com.kaiharimoto.mastertool.core.duel.effects.FxFold.fold(g.header, g.played, Bench.kit.book, Bench.kit.facts, g.state), Bench.kit.book, Bench.kit.facts, g.header.seed).current()
+        for (k in 0 until 8) {
+            val t = table()
+            if (t.state.chain.isEmpty() && t.fx.pending.isNotEmpty()) break
+            val seat = if (k == 0) 0 else FxEngine.next(t)
+            val m = FxEngine.moves(t, seat).let { all -> if (k == 0) all.first { it is FxMove.Activate } else all.firstOrNull { it == FxMove.Pass || it == FxMove.Resolve } } ?: break
+            val done = FxEngine.play(t, seat, m) { d -> Deciders.first(d) } as FxPlay.Done
+            g = g.act(done.actions, seat, by = person, fx = done.tags).game
+        }
+        return g.copy(floor = g.cursor).then(1 - g.state.active, DuelAction.Answer(1 - g.state.active, false))
+    }
+
     private fun uid(g: DuelGame, code: Int): Int = g.state.cards.values.first { it.code == code }.uid
 
     /** A record of the coach's table, its decks named. */
@@ -259,6 +274,7 @@ internal object ParityCoach {
             add(judged("a move that is no way of the search's", lethal().then(0, DuelAction.Lp(1, delta = -1)), { it }))
             add(judged("a review stopped before it began", lethal().then(0, DuelAction.EndTurn), { it }, How(stop = true)))
             add(judged("a duel by hand judged", hand, { it.take(6) }))
+            add(judged("an answer while a trigger waits", waiting(), { it }))
             add(judged("a table of other weights", lethal(8000).then(0, DuelAction.EndTurn), { it }, How(version = 2)))
             add(judged("before the first turn", DuelGame.start(MatchTable.header("m1", 1L, listOf(0, 1).map { i -> Bench.decks[i].let { MatchSeat(it.id, it.id, it.name, it.main, it.extra) } }, 0L)).let { it.copy(floor = it.cursor) }.then(0, DuelAction.Lp(0, -100)), { it }, twins = false))
             add(judged("a one-player table", lethal().let { l -> l.copy(header = l.header.copy(solo = true)) }.let { read(DuelCodec.encode(it.record())).copy(floor = it.floor) }.then(0, DuelAction.EndTurn), { it }, twins = false))

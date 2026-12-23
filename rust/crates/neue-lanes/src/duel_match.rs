@@ -183,6 +183,7 @@ pub fn match_referee(input: &Value) -> Value {
         return json!([
             r.turn_cap.to_string(),
             r.cue_moves.to_string(),
+            r.cue_steps.to_string(),
             r.cue_millis.to_string(),
             r.play_cues.to_string(),
             r.stalls.to_string(),

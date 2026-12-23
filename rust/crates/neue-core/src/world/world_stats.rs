@@ -1,5 +1,5 @@
-//! `core/world/WorldStats.kt`'s `normalCdf`, which Shootout's calls read, and `wilson`, which the misplay finder, the
-//! exam's score, the advisor's calibration and the teach-back read; the rest is R7.6a's.
+//! `core/world/WorldStats.kt`'s `normalCdf`, which Shootout's calls read, and `wilson`, which the exam's score, the
+//! advisor's calibration, the teach-back and the misplay finder read; the rest is R7.6a's.
 //!
 //! Parity lanes: `shootout-results`, `misplay-review`, `swarm-journal`, `swarm-rate`.
 
@@ -30,3 +30,10 @@ pub fn wilson(k: i32, n: i32, z: f64) -> (f64, f64) {
 
 /// `wilson`'s own `z`: 95 %.
 pub const Z95: f64 = 1.96;
+
+/// [`wilson`] of two lists' lengths.
+#[must_use]
+pub fn wilson_of(k: usize, n: usize, z: f64) -> (f64, f64) {
+    let whole = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    wilson(whole(k), whole(n), z)
+}

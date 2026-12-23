@@ -49,22 +49,34 @@ class ParityFixturesTest {
 
     private val committed: File get() = File(root, "fixtures/parity")
 
-    private class Export(val lanes: List<ParityLane>, val files: Map<String, ByteArray>) {
-        fun manifest(commit: String): ByteArray = ParityJson.manifest(GENERATOR, commit, lanes, files)
+    /** The lanes as the manifest names them, and their files' bytes: never their cases ([answered]). */
+    private class Export(val lanes: List<ParityJson.Listed>, val files: Map<String, ByteArray>) {
+        fun manifest(commit: String): ByteArray = ParityJson.manifest(GENERATOR, commit, lanes)
     }
 
-    private fun export(): Export {
+    /**
+     * Every lane answered, held to the rules of a lane and handed to [each] with its file's bytes, one at a time: all their
+     * cases together do not fit the test's memory. What comes back is what the manifest says of them.
+     */
+    private fun answered(each: (ParityLane, ByteArray) -> Unit): List<ParityJson.Listed> {
         // The app's own fonts, which a layout is measured with: committed files, handed in here because no lane reads one.
         fonts()
-        val lanes = ParityLanes.all()
-        assertEquals(lanes.size, lanes.map { it.name }.toSet().size, "two lanes share a name")
-        for (lane in lanes) {
+        val lanes = ParityLanes.all().map { lane ->
             assertTrue(lane.cases.isNotEmpty(), "the lane ${lane.name} has no cases")
             assertTrue(lane.name.isNotEmpty() && lane.name.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }, "the lane name ${lane.name} is not plain")
             val names = lane.cases.map { it.name }
             assertEquals(names.size, names.toSet().size, "two cases of ${lane.name} share a name: ${names.groupBy { it }.filter { it.value.size > 1 }.keys}")
-        }
-        return Export(lanes, lanes.associate { ParityJson.file(it) to ParityJson.lane(it) })
+            val bytes = ParityJson.lane(lane)
+            each(lane, bytes)
+            ParityJson.listed(lane, bytes)
+        }.toList()
+        assertEquals(lanes.size, lanes.map { it.name }.toSet().size, "two lanes share a name")
+        return lanes
+    }
+
+    private fun export(): Export {
+        val files = LinkedHashMap<String, ByteArray>()
+        return Export(answered { lane, bytes -> files[ParityJson.file(lane)] = bytes }, files)
     }
 
     @Test
@@ -73,7 +85,6 @@ class ParityFixturesTest {
         val write = System.getenv("NEUE_PARITY_WRITE").orEmpty()
         if (write.isNotEmpty() && write != "1") fail("NEUE_PARITY_WRITE is \"$write\": it is 1, or it is not set")
         if (ParityStir.many != null && out.isEmpty()) fail("NEUE_PARITY_STIR writes a fresh copy and nothing else: set NEUE_PARITY_OUT to an empty folder")
-        val export = if (ParityStir.many == null) export() else null
         if (out.isNotEmpty() && write.isNotEmpty()) fail("NEUE_PARITY_OUT and NEUE_PARITY_WRITE are both set: one writes a fresh copy and the other the committed folder")
         when {
             out.isNotEmpty() -> {
@@ -81,21 +92,22 @@ class ParityFixturesTest {
                 assertTrue(target.isAbsolute, "NEUE_PARITY_OUT must be an absolute folder, and is $out")
                 assertTrue(target.canonicalFile != committed.canonicalFile, "NEUE_PARITY_OUT is the committed folder: set NEUE_PARITY_WRITE=1 to write that")
                 assertTrue(!target.exists() || target.list().isNullOrEmpty(), "NEUE_PARITY_OUT must be a new or an empty folder, and $out holds files")
-                if (export == null) return stir(target)
+                if (ParityStir.many != null) return stir(target)
+                val export = export()
                 write(target, export, head())
-                println("parity fixtures: ${export.lanes.size} lanes, ${export.lanes.sumOf { it.cases.size }} cases, written fresh to $target")
+                println("parity fixtures: ${export.lanes.size} lanes, ${export.lanes.sumOf { it.cases }} cases, written fresh to $target")
             }
-            export == null -> Unit
             write == "1" -> {
+                val export = export()
                 val before = existing()
                 // The commit is for people reading the manifest. It moves only when an answer does, so writing the
                 // fixtures again with nothing changed leaves the folder byte for byte as it was.
                 val commit = if (before != null && sameLanes(before, export)) before.commit else head()
                 committed.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") }.forEach { it.delete() }
                 write(committed, export, commit)
-                println("parity fixtures: ${export.lanes.size} lanes, ${export.lanes.sumOf { it.cases.size }} cases, written to $committed")
+                println("parity fixtures: ${export.lanes.size} lanes, ${export.lanes.sumOf { it.cases }} cases, written to $committed")
             }
-            else -> compare(export)
+            else -> compare()
         }
     }
 
@@ -118,12 +130,16 @@ class ParityFixturesTest {
 
     private class Existing(val commit: String, val files: Map<String, ByteArray>)
 
-    private fun existing(): Existing? {
+    /** The commit the committed manifest names; none where there is no manifest that reads. */
+    private fun commit(): String? {
         val manifest = File(committed, MANIFEST).takeIf { it.isFile } ?: return null
-        val commit = runCatching { json.parseToJsonElement(manifest.readText()).jsonObject.getValue("commit").jsonPrimitive.content }.getOrNull() ?: return null
-        val files = committed.listFiles().orEmpty().filter { it.isFile && it.name != MANIFEST }.associate { it.name to it.readBytes() }
-        return Existing(commit, files)
+        return runCatching { json.parseToJsonElement(manifest.readText()).jsonObject.getValue("commit").jsonPrimitive.content }.getOrNull()
     }
+
+    /** The committed files, but for the manifest. */
+    private fun fixtures(): List<File> = committed.listFiles().orEmpty().filter { it.isFile && it.name != MANIFEST }
+
+    private fun existing(): Existing? = commit()?.let { commit -> Existing(commit, fixtures().associate { it.name to it.readBytes() }) }
 
     private fun sameLanes(before: Existing, export: Export): Boolean =
         before.files.keys == export.files.keys && export.files.all { (name, bytes) -> before.files.getValue(name).contentEquals(bytes) }
@@ -134,22 +150,25 @@ class ParityFixturesTest {
         File(target, MANIFEST).writeBytes(export.manifest(commit))
     }
 
-    private fun compare(export: Export) {
-        val before = existing() ?: fail("there are no parity fixtures in $committed.\n$HOW")
-        val differing = buildList {
-            for (name in (before.files.keys + export.files.keys).sorted()) {
-                val old = before.files[name]
-                val new = export.files[name]
-                when {
-                    old == null -> add("fixtures/parity/$name is not committed: Kotlin has a lane the folder does not")
-                    new == null -> add("fixtures/parity/$name is committed, and no lane writes it")
-                    !old.contentEquals(new) -> add("fixtures/parity/$name differs, first at line ${firstDifferentLine(old, new)}")
-                }
+    /** Each lane's answers beside its committed file, a lane at a time. */
+    private fun compare() {
+        val commit = commit() ?: fail("there are no parity fixtures in $committed.\n$HOW")
+        val differing = sortedMapOf<String, String>()
+        val lanes = answered { lane, bytes ->
+            val name = ParityJson.file(lane)
+            val old = File(committed, name).takeIf { it.isFile }?.readBytes()
+            when {
+                old == null -> differing[name] = "is not committed: Kotlin has a lane the folder does not"
+                !old.contentEquals(bytes) -> differing[name] = "differs, first at line ${firstDifferentLine(old, bytes)}"
             }
-            val manifest = File(committed, MANIFEST).readBytes()
-            if (isEmpty() && !manifest.contentEquals(export.manifest(before.commit))) add("fixtures/parity/$MANIFEST does not describe the lanes beside it")
         }
-        if (differing.isNotEmpty()) fail("The parity fixtures are not what this build's Kotlin answers:\n  ${differing.joinToString("\n  ")}\n$HOW")
+        val written = lanes.map { it.file }.toSet()
+        fixtures().map { it.name }.filter { it !in written }.forEach { differing[it] = "is committed, and no lane writes it" }
+        val manifest = File(committed, MANIFEST).readBytes()
+        if (differing.isEmpty() && !manifest.contentEquals(ParityJson.manifest(GENERATOR, commit, lanes))) differing[MANIFEST] = "does not describe the lanes beside it"
+        if (differing.isNotEmpty()) {
+            fail("The parity fixtures are not what this build's Kotlin answers:\n  ${differing.map { (name, why) -> "fixtures/parity/$name $why" }.joinToString("\n  ")}\n$HOW")
+        }
     }
 
     private fun firstDifferentLine(a: ByteArray, b: ByteArray): Int {
@@ -172,9 +191,7 @@ class ParityFixturesTest {
     /** The writer is this package's own, so it is held to a real JSON reader: every file reads back as what was meant. */
     @Test
     fun everyFileReadsBackAsWhatWasMeant() {
-        val export = export()
-        for (lane in export.lanes) {
-            val bytes = export.files.getValue(ParityJson.file(lane))
+        val listed = answered { lane, bytes ->
             val text = bytes.decodeToString()
             assertTrue(bytes.all { it in 0x20..0x7e || it == '\n'.code.toByte() }, "${lane.name}: a byte outside printable ASCII and the line end")
             assertTrue(text.endsWith("\n") && !text.contains("\r"), "${lane.name}: line ends")
@@ -194,25 +211,24 @@ class ParityFixturesTest {
                 assertEquals<JsonElement>(case.expect, c.getValue("expect"), "${lane.name}/${case.name}: expect")
             }
         }
-        val manifest = json.parseToJsonElement(export.manifest("0".repeat(40)).decodeToString()).jsonObject
+        val manifest = json.parseToJsonElement(ParityJson.manifest(GENERATOR, "0".repeat(40), listed).decodeToString()).jsonObject
         assertEquals(setOf("format", "generator", "commit", "lanes"), manifest.keys)
         assertEquals(ParityJson.FORMAT, manifest.getValue("format").jsonPrimitive.content.toInt())
         val lanes = manifest.getValue("lanes").jsonObject
-        assertEquals(export.lanes.map { it.name }.sorted(), lanes.keys.toList(), "the manifest's lanes, in name order")
-        for (lane in export.lanes) {
+        assertEquals(listed.map { it.name }.sorted(), lanes.keys.toList(), "the manifest's lanes, in name order")
+        for (lane in listed) {
             val entry: JsonObject = lanes.getValue(lane.name).jsonObject
             assertEquals(setOf("file", "kotlin", "cases", "sha256"), entry.keys)
-            assertEquals(ParityJson.file(lane), entry.getValue("file").jsonPrimitive.content)
-            assertEquals(lane.cases.size, entry.getValue("cases").jsonPrimitive.content.toInt())
-            assertEquals(ParityJson.sha256(export.files.getValue(ParityJson.file(lane))), entry.getValue("sha256").jsonPrimitive.content)
+            assertEquals("${lane.name}.json", entry.getValue("file").jsonPrimitive.content)
+            assertEquals(lane.cases, entry.getValue("cases").jsonPrimitive.content.toInt())
+            assertEquals(lane.sha256, entry.getValue("sha256").jsonPrimitive.content)
         }
     }
 
     /** Answered twice, the lanes are the same bytes: nothing in them may lean on the clock, a hash's seed or a map's order. */
     @Test
     fun theLanesAreTheSameEveryTime() {
-        // The first writing is kept as its hashes: every lane's cases twice over do not fit in the test's memory.
-        fun written() = export().files.mapValues { (_, bytes) -> java.security.MessageDigest.getInstance("SHA-256").digest(bytes).toList() }
+        fun written() = answered { _, _ -> }.associate { it.file to it.sha256 }
         val first = written()
         val second = written()
         assertEquals(first.keys, second.keys, "the lanes were others the second time")

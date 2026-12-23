@@ -601,8 +601,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "author-exam",
         file: EXAM,
-        from: "wilson(self.firsts(), self.asked(), 1.2816)",
-        to: "wilson(self.firsts(), self.asked(), 1.96)",
+        from: "wilson_of(self.firsts(), self.asked(), 1.2816)",
+        to: "wilson_of(self.firsts(), self.asked(), 1.96)",
         what: "a 95 % range said to be 80",
     },
     Mutant {
