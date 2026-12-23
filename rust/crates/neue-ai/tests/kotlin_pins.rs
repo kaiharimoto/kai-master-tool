@@ -31,6 +31,31 @@ const PINS: &[(&str, &[&str])] = &[
             "fun theClisFolderIsEmptyAndOutsideAisAndTheKeys() {",
         ],
     ),
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/AiPlatform.jvm.kt",
+        &[
+            "actual fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }",
+            "val shell = System.getenv(\"SHELL\")?.takeIf { File(it).canExecute() } ?: \"/bin/bash\"",
+            "ProcessBuilder(shell, \"-ilc\", \"echo __PATH__\\$PATH\").redirectErrorStream(true).start()",
+            "return@lazy own",
+            "add(\"$home/.claude/local\")",
+            "add(\"$home/.volta/bin\")",
+            "add(\"/opt/homebrew/bin\")",
+            "System.getenv(\"APPDATA\")?.let { add(\"$it\\\\npm\") }",
+            "add(\"$it\\\\Programs\\\\claude\"); add(\"$it\\\\Microsoft\\\\WinGet\\\\Links\")",
+            "listFiles()?.sortedDescending()?.forEach { add(\"${it.path}/bin\") }",
+            "if (windows) listOf(\"$program.exe\", \"$program.cmd\", \"$program.bat\", program) else listOf(program)",
+            "hint?.takeIf { File(it).canExecute() }?.let { return@withContext it }",
+            "e[\"PATH\"] = listOfNotNull(programDir, loginPath).joinToString(File.pathSeparator)",
+            "return@runCatching ProcessResult(-1, out.toString(), \"Timed out after ${timeoutMs / 1000} s\")",
+            "while (errTail.size > 20) errTail.removeFirst()",
+            "for (line in feed) { out.write(line.toByteArray()); out.flush() }",
+            "p.descendants().forEach { it.destroy() }",
+            "ProcessBuilder(\"cmd\", \"/c\", \"start\", \"\\\"Neue Master Tool\\\"\", \"cmd\", \"/k\", command).start()",
+            "val script = \"$command; exec \\\"\\${SHELL:-bash}\\\"\"",
+            "listOf(\"xfce4-terminal\", \"-x\", \"bash\", \"-lc\", script)",
+        ],
+    ),
 ];
 
 #[test]

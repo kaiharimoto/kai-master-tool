@@ -127,6 +127,30 @@ pub struct Stop(Arc<Mutex<Stopping>>);
 struct Stopping {
     stopped: bool,
     under_way: Vec<UnderWay>,
+    told: Vec<Told>,
+}
+
+/// Something else that a stop ends: which it is, and how it is told.
+struct Told(Arc<()>, Box<dyn FnOnce() + Send>);
+
+impl std::fmt::Debug for Told {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Told")
+    }
+}
+
+/// While it is held, what [`Stop::tells`] was given hears of a stop.
+#[derive(Debug)]
+pub struct Telling {
+    its: Arc<()>,
+    stop: Stop,
+}
+
+impl Drop for Telling {
+    fn drop(&mut self) {
+        let mut held = self.stop.0.lock().unwrap_or_else(PoisonError::into_inner);
+        held.told.retain(|t| !Arc::ptr_eq(&t.0, &self.its));
+    }
 }
 
 /// Each request under way: which it is, its connections, and who waits for it.
@@ -146,11 +170,14 @@ impl Stop {
 
     /// Ends the request under way, and every one that would begin.
     pub fn stop(&self) {
-        let under_way = {
+        let (under_way, told) = {
             let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
             held.stopped = true;
-            std::mem::take(&mut held.under_way)
+            (std::mem::take(&mut held.under_way), std::mem::take(&mut held.told))
         };
+        for Told(_, tell) in told {
+            tell();
+        }
         for UnderWay { agent, waiting, .. } in under_way {
             agent.shutdown();
             // Whoever waits is told now, though the name is still being looked up. One not told for its lines are full has
@@ -163,6 +190,21 @@ impl Stop {
     #[must_use]
     pub fn stopped(&self) -> bool {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).stopped
+    }
+
+    /// `tell` is called once, by whoever stops it, or now when it is stopped already: for what is no request and has to
+    /// end with one, a command-line app. It must not wait for anything.
+    #[must_use]
+    pub fn tells(&self, tell: impl FnOnce() + Send + 'static) -> Telling {
+        let telling = Telling { its: Arc::new(()), stop: self.clone() };
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.stopped {
+            drop(held);
+            tell();
+        } else {
+            held.told.push(Told(telling.its.clone(), Box::new(tell)));
+        }
+        telling
     }
 
     fn begin(&self, its: &Arc<()>, agent: &Agent, waiting: &SyncSender<Got>) -> bool {

@@ -12,8 +12,22 @@ repository.workspace = true
 neue-core = { workspace = true }
 neue-net = { workspace = true }
 
+# Starting the command-line apps, which a phone or a tablet never does (`programs`).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+process-wrap = { workspace = true }
+
+[target.'cfg(all(unix, not(target_os = "android")))'.dependencies]
+rustix = { workspace = true }
+
 [dev-dependencies]
 tempfile = { workspace = true }
+
+# What stands in for a command-line app in the tests: neither is ever run there. No installer takes it.
+[[bin]]
+name = "neue-stand-in"
+path = "stand_in/main.rs"
+test = false
+doc = false
 
 [lints]
 workspace = true

@@ -314,3 +314,26 @@ fn an_address_may_stand_with_spaces_round_it() {
     ask.url = format!("  {}\n", ask.url);
     assert!(matches!(live::ask(ask, &Stop::new()).got(), Got::Head(_)));
 }
+
+/// What is no request hears of a stop too, once: while it listens, and at once when it was stopped before.
+#[test]
+fn a_stop_tells_whatever_else_it_was_given_to() {
+    let (tell, told) = std::sync::mpsc::channel();
+    let telling = |stop: &Stop, name: &'static str| {
+        let tell = tell.clone();
+        stop.tells(move || {
+            let _ = tell.send(name);
+        })
+    };
+    let stop = Stop::new();
+    let held = telling(&stop, "held");
+    drop(telling(&stop, "let go"));
+    let also = telling(&stop, "also");
+    assert!(told.try_recv().is_err());
+    stop.stop();
+    stop.stop();
+    assert_eq!(told.try_iter().collect::<Vec<_>>(), ["held", "also"]);
+    drop((held, also));
+    let _late = telling(&stop, "late");
+    assert_eq!(told.try_iter().collect::<Vec<_>>(), ["late"]);
+}
