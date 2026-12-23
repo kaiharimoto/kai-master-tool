@@ -25,7 +25,7 @@ page in `docs/improve/`, and not a branch of its own. The lead can cut a branch 
 - 24, [a crash that repeats](../../improve/a-crash-that-repeats.md), with 27's table. No lane moves.
 
 **Checks.** Clippy on `neue-core`, `neue-lanes`, `neue-host` and `neue-app`, and each improvement's tests: pass. Parity on 11
-lanes: that one case differs. Not finished: `goal-count`'s wrong ports, the workspace tests, every lane at once (stopped after an
-hour's limit; run it in release).
+lanes: that one case differs. Not finished: `goal-count`'s wrong ports, the workspace tests, every lane at once (I stopped it
+unfinished after about ten minutes in a debug build; run it in release).
 
 **Next:** what the critic finds, then 13 made smaller (hand the fact-check the deck; list what stays unsure).
