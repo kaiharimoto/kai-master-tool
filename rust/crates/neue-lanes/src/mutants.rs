@@ -69,6 +69,10 @@ mod siding;
 mod swarm;
 mod swarm_keep;
 mod takes;
+mod world_avatar;
+mod world_desk;
+mod world_pages;
+mod world_study;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
 /// `mutants/`, so work on two areas at once adds to two files.
@@ -131,6 +135,10 @@ pub const SETS: &[&[Mutant]] = &[
     swarm_keep::MUTANTS,
     remote::MUTANTS,
     prep_kept::MUTANTS,
+    world_desk::MUTANTS,
+    world_pages::MUTANTS,
+    world_study::MUTANTS,
+    world_avatar::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

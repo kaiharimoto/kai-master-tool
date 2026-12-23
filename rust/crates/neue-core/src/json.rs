@@ -82,9 +82,15 @@ impl Element {
     /// spaces round it allowed; none for anything else, null included.
     #[must_use]
     pub fn int_or_null(&self) -> Option<i32> {
+        self.long_or_null().and_then(|n| i32::try_from(n).ok())
+    }
+
+    /// `(element as? JsonPrimitive)?.longOrNull`, as [`Element::int_or_null`] reads an `Int`.
+    #[must_use]
+    pub fn long_or_null(&self) -> Option<i64> {
         let Self::Primitive { content, .. } = self else { return None };
         let inner = content.trim_matches([' ', '\n', '\r', '\t']);
-        decode_int(&Self::literal(inner)).ok()
+        decode_long(&Self::literal(inner)).ok()
     }
 
     /// The object, when this is one.
