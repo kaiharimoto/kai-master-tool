@@ -186,6 +186,16 @@ mod tests {
     }
 
     #[test]
+    fn a_long_event_is_cut_and_stays_on_one_line() {
+        let (_dir, root) = root();
+        let log = Log::started(root, "one");
+        log.event(&"a\nb".repeat(400));
+        let last = log.last_lines().pop().expect("a line");
+        assert_eq!(last.len(), "2026-12-21 10:00:00  ".len() + LINE, "{last}");
+        assert!(last.ends_with("a ba ba b"), "{last}");
+    }
+
+    #[test]
     fn a_log_past_its_size_is_put_aside_and_the_run_before_is_still_known() {
         let (_dir, root) = root();
         root.create_dir(FOLDER).expect("a folder");

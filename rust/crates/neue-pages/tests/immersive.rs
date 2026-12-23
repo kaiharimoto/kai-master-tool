@@ -7,10 +7,13 @@ use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::fingers::FingerPhase;
 use neue_pages::shell::PageId;
 
 const FULL: &str = "shell:full";
 const DECKS: &str = "shell:go:decks";
+/// The corner's words, which hold the index out.
+const PLACE: &str = "shell:place";
 const WIDE: f32 = 1920.0;
 const TALL: f32 = 1080.0;
 /// The bar, and how far past it a pointer may wander before it folds.
@@ -181,6 +184,38 @@ fn an_index_pinned_beside_the_page_folds_for_it_and_stands_again() {
     assert!(window.hands.app.settings().rail_pinned, "it is the person's still");
     window.key("f11");
     assert_eq!((out(&window), placed(&window, "")), ((true, true), before));
+    // Pinned, the corner's words go home, folded as it is.
+    window.go(PageId::Decks);
+    window.key("f11");
+    window.point((900.0, 0.0));
+    window.click(PLACE);
+    assert_eq!(window.hands.shell.page(), PageId::Builder);
+}
+
+#[test]
+fn an_index_held_out_folds_at_a_press_past_it_and_at_no_other() {
+    let rail = neue_kit::tokens::tokens().grid.rail as f32;
+    for wide in [false, true] {
+        let mut window = desk(PageId::Builder);
+        if wide {
+            window.key("f11");
+            window.point((900.0, 0.0));
+        }
+        window.click(PLACE);
+        window.point((1000.0, 700.0));
+        assert!(out(&window).0, "it is held, wherever the pointer goes");
+        window.click_at((rail - 2.0, TALL - 200.0), Button::Primary);
+        assert!(out(&window).0, "a press on it is its own");
+        if wide {
+            window.point((900.0, 0.0));
+            window.click_at((900.0, BAR - 2.0), Button::Primary);
+            window.point((1000.0, 700.0));
+            assert!(out(&window).0, "and one on the bar over the page is the bar's");
+        }
+        window.click_at((rail + 40.0, TALL - 10.0), Button::Primary);
+        window.point((1000.0, 700.0));
+        assert!(!out(&window).0, "one past it folds it");
+    }
 }
 
 #[test]
@@ -195,10 +230,20 @@ fn what_is_typed_on_the_bar_holds_it_out_until_the_page_is_pressed() {
     assert_eq!(out(&window), (false, true), "the caret is in it");
     window.typed("x");
     assert_eq!(out(&window), (false, true));
+    window.click_at((900.0, BAR - 2.0), Button::Primary);
+    assert!(window.hands.shell.field(&window.hands.app).is_some(), "a press on the bar is no press on the page");
     window.click_at((900.0, 1070.0), Button::Primary);
     assert!(window.hands.shell.field(&window.hands.app).is_none());
     window.point((900.0, 1069.0));
     assert_eq!(out(&window), (false, false));
+    // The pool's search is no field of the bar's: it holds nothing out.
+    let mut pool = desk(PageId::Builder);
+    pool.key("f11");
+    pool.key("slash");
+    assert!(pool.hands.app.builder.search_focused);
+    pool.point((900.0, 0.0));
+    pool.point((900.0, 800.0));
+    assert_eq!(out(&pool), (false, false));
     // Esc lets go of the field, and only then of the mode.
     window.click("format:name");
     window.key("escape");
@@ -270,9 +315,35 @@ fn a_finger_taps_the_paper_at_the_edges_for_the_bars() {
     assert_eq!(out(&window), (true, false));
     tap(&mut window, (1200.0, 1590.0));
     assert_eq!(out(&window), (false, false));
+    // It is the first finger that taps, wherever another one rests.
+    window.hands.clock += 1_000;
+    window.hands.finger(0, FingerPhase::Down, (1200.0, 40.0));
+    window.hands.finger(1, FingerPhase::Down, (1500.0, 1000.0));
+    window.hands.finger(1, FingerPhase::Moved, (1502.0, 1000.0));
+    window.hands.wait(40);
+    window.hands.finger(0, FingerPhase::Up, (1200.0, 40.0));
+    assert_eq!(out(&window), (false, true));
+    window.hands.finger(1, FingerPhase::Up, (1502.0, 1000.0));
+    // Its index is as wide as a finger's strip: a finger that comes down on it leaves it, and one past its slack folds it.
+    // The slack is Kotlin's: pixels of the glass, whatever its density.
+    let strip = neue_kit::tokens::tokens().grid.strip as f32 * 2.0;
+    for (x, stays) in [(strip + SLACK - 1.0, true), (strip + SLACK + 1.0, false)] {
+        tap(&mut window, (40.0, 1_200.0));
+        assert_eq!(out(&window), (true, false));
+        window.hands.clock += 1_000;
+        window.hands.finger(0, FingerPhase::Down, (x, 1_400.0));
+        assert_eq!(out(&window), (stays, false), "{x}");
+        window.hands.finger(0, FingerPhase::Up, (x, 1_400.0));
+        tap(&mut window, (1200.0, 1590.0));
+    }
     // A finger drawn along the edge, or resting on it, is no tap.
     window.hands.clock += 1_000;
     window.hands.drag((1200.0, 40.0), (1300.0, 40.0), 6);
+    assert_eq!(out(&window), (false, false));
+    window.hands.clock += 1_000;
+    window.hands.finger(0, FingerPhase::Down, (1200.0, 40.0));
+    window.hands.wait(400);
+    window.hands.finger(0, FingerPhase::Up, (1200.0, 40.0));
     assert_eq!(out(&window), (false, false));
     // The bar's own way out.
     tap(&mut window, (1200.0, 20.0));
