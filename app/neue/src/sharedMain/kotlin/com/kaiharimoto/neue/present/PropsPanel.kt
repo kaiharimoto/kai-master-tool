@@ -391,6 +391,16 @@ private fun ElementProps(h: NeueHolders, p: Presentation, slide: Slide, ctx: Sli
         if (sel.any(Placeholders::untouched)) Words("This still shows a placeholder: fill it in before the slide goes out.", quiet = true)
     }
 
+    if (e.type == Element.IMAGE && e.media != null &&
+        (sel.size == 1 || sel.size == 2 && com.kaiharimoto.mastertool.core.present.PictureDetail.pair(slide, e)?.let {
+            setOf(it.first.id, it.last.id) == ids
+        } == true)
+    ) {
+        Action("Frame picture", { present.cropping = e.id }, Modifier.flushStart(), opens = true,
+            enabled = sel.none { it.locked }, reason = "Unlock this picture first.",
+            caption = "Crop the picture or reveal a detail on click")
+    }
+
     if (sel.size == 1) key(e.id) {
         PropPart("Position and size", hint = "of 1920 × 1080; Enter sets it") {
             Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
@@ -849,7 +859,7 @@ private fun DeckProps(h: NeueHolders, p: Presentation, slide: Slide, ctx: SlideC
 @Composable
 private fun ThemeProps(h: NeueHolders, p: Presentation, ctx: SlideContext) {
     val present = h.present
-    PropPart("Theme", hint = "Master UI is the default") {
+    PropPart("Theme", hint = "Neue uses Instrument Sans") {
         // The looks are the slides' own colours, shown to the person: swatches drawn by `paint/` (content).
         FlowRow(horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2), verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
             Themes.all.forEach { t -> ThemeSwatch(t, t.id == p.theme, { present.applyTheme(t.id) }, Modifier.width(84.dp)) }
