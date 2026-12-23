@@ -322,6 +322,11 @@ impl Duels {
             && self.played_over().is_some_and(|g| self.net.guest_duel.as_ref() != Some(&g.header.id))
     }
 
+    /// `canLeave`: whether there is a table to leave: not one that was left, unless another is open and waits for someone.
+    pub fn can_leave(&self) -> bool {
+        !self.left() || self.net.table.is_some()
+    }
+
     /// `readBack()`: a duel played over a network stays at the host's seat when its table is left, and when it is read back from
     /// its file: it holds the other player's hidden cards, and this screen alone would turn them face-up.
     pub(super) fn read_back(&mut self) {

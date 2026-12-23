@@ -266,7 +266,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         });
         rows.push(concede.hint("/concede").apart(true));
     }
-    if online && !duels.left() {
+    if online && duels.can_leave() {
         let leave = Row::new("leave", "Leave the table", |app: &mut App| {
             app.with(|duels: &mut Duels, _| duels.leave_table());
         });
