@@ -125,6 +125,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B181 | Once the app has been set to play the other seat, it plays it again in a later duel meant for two people, and nothing says so. Seen in Neue 1.3.0. | `DuelPrefs.aiPlayer` | Open in both |
 | B173 | At a table of two devices, a guest who opens a replay of their own has their moves swallowed by it; a guest never tells the host of a change to when they are asked; and a guest's seat at one host is offered to the next. | `neue/duel/DuelNetTable.kt` | Open in Kotlin |
 | B174 | A duel's review never judges ending a turn while a card could still be Set. | `core/duel/coach/Review.kt` | Open in both |
+| B188 | With the app's own search in Ai's seat, a step taken back and another made while it thinks lets it make a move it thought out for the table before: it compares how long the log is, not which log it is. | `neue/duel/SearchSeat.kt:94`, `:112` | Open in Kotlin |
 
 ## Small
 

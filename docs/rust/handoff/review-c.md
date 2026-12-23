@@ -1,13 +1,11 @@
-# review/c
+# review/c: reviewer C
 
-**Part**: reviewer C, from 23 December 2026 17:26 UTC, on the lead's word ([the brief is reviewer A's](../../harness/briefs/review-a.md)).
-From `b6a9d70b8`. This session was `usability/guide-ai` before ([its note](usability-guide-ai.md) is on that branch).
+Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review/c`.
 
-**Pieces**
-1. R7.3e's later commits, `9c12a2eea` and `e64fefe9d` on `rust-work/r62-book`: merged here. They hold tests and pictures only.
-2. The pages hunter's batch on `hunt/pages`, when its author sends a commit.
-
-**In hand**: piece 1. The pictures are read, and hold made-up names only. Thirty-three small mistakes are being planted in the network, the
-search's seat, its dialog and the lessons.
-
-**Next**: the mistakes nobody noticed, the shots beside our own drawing, then the gate.
+- **R7.3e's later commits** (`rust-work/r62-book` to `b3915b445`, and the test mended in `4e0c5ca4`): read beside Kotlin and
+  merged. The ten new pictures laid beside ours say the same words, all of them made up. 34 mistakes planted, five not
+  noticed: three have a test now, two change nothing. The record is in [R7](../R7.md).
+- **Next**: R7.13 or R7.8a, whichever the lead sends first.
+- **How the mistakes were planted fast**: `neue-pages` alone at `opt-level=0` and 256 units
+  (`--config profile.dev.package.neue-pages.opt-level=0`), half a minute each where it was two and a half. Run `--lib` too:
+  the slice's own unit tests caught two that its test programs did not.
