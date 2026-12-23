@@ -24,7 +24,8 @@ number, and one that can be read two ways shows none, where it showed a number t
 
 **Proof.** `neue-core/tests/hand_names.rs` (12 tests) and two in `world_studies.rs`. Every expected count is worked out by another formula.
 
-**Lanes that move.** None: every written case answers as before. A new case with a comma, a list in a list or a passcode
+**Lanes that move.** One case of `world-hands`: a refused `any(x, x, …)` on a deck that has a name with a comma now ends with
+the words about quotes. Every other written case answers as before. A new case with a comma, a list in a list or a passcode
 would differ from Kotlin on purpose, in `goal-count` and in the lanes of the World's instruments. One wrong port of `goal-count`
 ("quotes inside any() kept") moved to the line as it now reads.
 

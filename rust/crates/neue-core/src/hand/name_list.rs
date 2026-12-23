@@ -8,7 +8,7 @@
 use crate::kotlin;
 
 /// What a refusal adds where quotes would have helped.
-const ADVICE: &str = "Put a name that holds a comma in quotes.";
+pub(crate) const ADVICE: &str = "Put a name that holds a comma in quotes.";
 
 /// What stands between two commas of a list.
 #[derive(Debug, PartialEq, Eq)]

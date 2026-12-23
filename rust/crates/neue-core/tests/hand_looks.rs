@@ -38,19 +38,19 @@ fn close(a: f64, b: f64, what: &str) {
 fn the_critic_s_eight_answers() {
     let forty = [25, 9, 3, 3];
     // Trap in hand.
-    close(odds("Trap>=1", &forty).first, 0.741779735200788, "trap in hand");
+    close(odds("Trap>=1", &forty).first, 0.741_779_735_200_788, "trap in hand");
     // Trap in hand or the next one.
-    close(odds("Trap>=1 | next(1, Trap)>=1", &forty).first, 0.808179231863442, "trap in hand or the next one");
+    close(odds("Trap>=1 | next(1, Trap)>=1", &forty).first, 0.808_179_231_863_442, "trap in hand or the next one");
     // Dig in hand, trap in the next 3.
-    close(odds("Dig>=1 & next(3, Trap)>=1", &forty).first, 0.187189517452675, "dig in hand, trap in the next 3");
+    close(odds("Dig>=1 & next(3, Trap)>=1", &forty).first, 0.187_189_517_452_675, "dig in hand, trap in the next 3");
     // Trap in hand, or dig and trap in the next 3.
     close(
         odds("Trap>=1 | Dig>=1 & next(3, Trap)>=1", &forty).first,
-        0.807395349191015,
+        0.807_395_349_191_015,
         "trap in hand, or dig and trap in the next 3",
     );
     // The same going second.
-    close(odds("Trap>=1 | Dig>=1 & next(3, Trap)>=1", &forty).second, 0.865846382197001, "the same going second");
+    close(odds("Trap>=1 | Dig>=1 & next(3, Trap)>=1", &forty).second, 0.865_846_382_197_001, "the same going second");
     // Pull draws 1, then dig looks at the 3 after it.
     close(
         odds(
@@ -58,19 +58,19 @@ fn the_critic_s_eight_answers() {
             &forty,
         )
         .first,
-        0.066902010371438,
+        0.066_902_010_371_438,
         "pull draws 1, then dig looks at the 3 after it",
     );
     // Exactly 1 trap in the next 3, none in hand.
     close(
         odds("Trap=0 & next(3, Trap)=1", &forty).first,
-        0.115400194734560,
+        0.115_400_194_734_560,
         "exactly 1 trap in the next 3, none in hand",
     );
     // A deck of 6: the next 3 run past its end by 2.
     close(
         odds("Dig>=1 & next(3, Trap)>=1", &[4, 1, 1]).first,
-        0.166666666666667,
+        0.166_666_666_666_667,
         "a deck of 6: the next 3 run past its end by 2",
     );
 }
@@ -99,6 +99,9 @@ fn dealt_out(copies: &[usize], cards: usize, met: &dyn Fn(&[usize]) -> bool) -> 
     go(&mut copies.to_vec(), &mut Vec::new(), cards, met)
 }
 
+/// Whether the first cards of a Deck, by kind, meet a condition.
+type Met = fn(&[usize]) -> bool;
+
 /// How many of `kind` lie from the `from`th card to before the `to`th.
 fn of(seen: &[usize], kind: usize, from: usize, to: usize) -> usize {
     seen.iter().take(to).skip(from).filter(|k| **k == kind).count()
@@ -107,7 +110,6 @@ fn of(seen: &[usize], kind: usize, from: usize, to: usize) -> usize {
 #[test]
 fn looks_that_overlap_touch_and_pass_the_end_match_every_order_dealt_out() {
     let deck = [4, 3, 2, 2];
-    type Met = fn(&[usize]) -> bool;
     let cases: &[(&str, Met)] = &[
         ("next(1, Trap)>=1", |s| of(s, 1, 5, 6) >= 1),
         ("next(3, Trap)>=1 & next(2 after 1, Dig)>=1", |s| of(s, 1, 5, 8) >= 1 && of(s, 2, 6, 8) >= 1),

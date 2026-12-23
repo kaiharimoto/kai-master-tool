@@ -273,7 +273,12 @@ impl<'h> DeckRead<'h> {
         static REACH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^reach\s*\((.*)\)$", true));
         let w = kotlin::trim(word);
         let each = |inner: &str| -> Result<Vec<String>, String> {
-            Ok(distinct(name_list::read(inner, &self.long_names(), |x| self.members(&unquoted(x)))?))
+            // A list's refusal may ask for quotes round a comma: then a comparison sign is not their only use.
+            let both = |why: String| {
+                let asks = why.ends_with(name_list::ADVICE);
+                if asks { why.replace("Quote a name only when it holds", "Quote a name that holds") } else { why }
+            };
+            name_list::read(inner, &self.long_names(), |x| self.members(&unquoted(x))).map(distinct).map_err(both)
         };
         if let Some(inner) = any_of(w) {
             return each(&inner);
@@ -289,10 +294,8 @@ impl<'h> DeckRead<'h> {
         if let Some(name) = self.canonical(w) {
             return Ok(vec![name]);
         }
-        // Where commas want quotes too, comparison signs are not the only thing that does.
-        let only = if self.long_names().is_empty() { "a name only when it" } else { "a name that" };
         Err(format!(
-            "\u{201c}{w}\u{201d} is neither a group ({}) nor a card{}. Quote {only} holds a comparison sign; any(a, b)>=1 is one of several",
+            "\u{201c}{w}\u{201d} is neither a group ({}) nor a card{}. Quote a name only when it holds a comparison sign; any(a, b)>=1 is one of several",
             group_names(&self.groups, "this deck has none"),
             meant(self.suggest(w))
         ))
