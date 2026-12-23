@@ -215,6 +215,9 @@ fn a_deck_gone_since_the_menu_opened_leaves_the_builder_as_it_was() {
 /// The bar at every width a window is likely to have: nothing runs into the deck's name, and Decks is in the bar or in More.
 #[test]
 fn it_stands_clear_of_the_name_at_every_width_and_is_in_more_where_the_bar_has_no_room() {
+    let wide = |at: [f32; 4]| at[2] - at[0];
+    let roomy = Desk::new(1920, 3);
+    let whole = ["shell:place", DECKS].map(|name| wide(roomy.at(name).expect(name)).to_bits());
     for width in (700..=1920).step_by(20) {
         let mut desk = Desk::new(width, 3);
         let name = desk.name_starts();
@@ -222,6 +225,7 @@ fn it_stands_clear_of_the_name_at_every_width_and_is_in_more_where_the_bar_has_n
         if let Some(decks) = desk.at(DECKS) {
             assert!(width >= 900, "{width}");
             assert!(place[2] <= decks[0] && decks[2] <= name, "{width}: {place:?} {decks:?} {name}");
+            assert_eq!([wide(place), wide(decks)].map(f32::to_bits), whole, "{width}: neither is cut");
         } else {
             assert!(width < 900, "{width}");
             assert!(place[2] <= name, "{width}");
@@ -231,6 +235,16 @@ fn it_stands_clear_of_the_name_at_every_width_and_is_in_more_where_the_bar_has_n
             desk.click("menu:decks:deck-d1");
             assert_eq!(desk.on(), Some("d1"), "{width}");
         }
+    }
+}
+
+/// Where there is room for both, the name stands on the deck's own edge as it did (NEUE-UI §7).
+#[test]
+fn the_name_keeps_its_place_on_the_deck_s_edge() {
+    for width in [1600, 1920] {
+        let desk = Desk::new(width, 3);
+        let frame = desk.hands.frame();
+        assert!((desk.name_starts() - (frame.deck_left + frame.inset) as f32).abs() < 1.0, "{width}");
     }
 }
 
