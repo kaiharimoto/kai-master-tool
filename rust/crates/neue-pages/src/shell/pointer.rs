@@ -25,7 +25,7 @@ use crate::updates;
 use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a scrolling box the window moves is called.
-const SCROLL: &str = "scroll:";
+pub(super) const SCROLL: &str = "scroll:";
 /// One that runs across the page and not down it, on the page and in a dialog.
 const ACROSS: [&str; 2] = ["scroll:across:", "scroll:dialog:across:"];
 
@@ -236,6 +236,7 @@ impl Shell {
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
+        self.focus.pressed(found.filter(|press| press.text && !press.off).map(|press| press.name.as_str()));
         let Some(press) = found else {
             self.hands.page = true;
             outcome.with(self.shown_mut().input(app, drawn, Input::Pressed(at.0, at.1, button, shift), time));
@@ -581,7 +582,9 @@ impl Shell {
         if let Some(down) = self.hands.down.take_if(mine) {
             outcome = Outcome::taken();
             if !down.name.is_empty() && down.run.is_some_and(|run| !run.strayed && !run.running) {
-                app.builder.let_go_of_search();
+                if down.name != crate::builder::SEARCH {
+                    app.builder.let_go_of_search();
+                }
                 outcome.with(self.choose(app, drawn, &down.name));
             }
         }
@@ -607,7 +610,7 @@ impl Shell {
     }
 
     /// What was pressed, by its name: the window's own answered here, the rest by the newest dialog or the page.
-    fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    pub(super) fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         self.hands.chose = Some(name.to_string());
         if name.starts_with(MENU) {
             let row = app.menu.take().and_then(|menu| menu.row(name).and_then(|row| row.does.clone()));
@@ -714,7 +717,7 @@ fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
 }
 
 /// The box called `list` scrolled `pixels` down, held to its ends. Whether it moved.
-fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) -> bool {
+pub(super) fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) -> bool {
     let Some((_, most)) = drawn.placed.scroll(list) else { return false };
     if !pixels.is_finite() || pixels == 0.0 {
         return false;

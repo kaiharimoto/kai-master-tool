@@ -26,6 +26,8 @@
 //! - [`menus`]: the builder's menus: Import, what is played, and a narrow bar's More (`CardActions.importMenu`,
 //!   `NeuePalette.kt`).
 //! - [`panel`]: the Groups panel in the side column (`GroupsPanel.kt`, `Questions.kt`).
+//! - [`dock`]: a phone's pool dock dragged and gliding to its stop (`TallBuilder.kt`).
+//! - [`panes`]: the builder's panes put away and brought back, over the deck where the width hid them.
 //! - [`own_art`], [`art_crop`], [`crop_marks`]: which of a card's artworks is drawn, the person's own, and the box one is
 //!   cropped by (`art/`).
 //! - [`shot`]: the picture a deck is shared as (`shot/`).
@@ -51,6 +53,7 @@ pub mod deck_files;
 mod decklist_pdf;
 pub mod decode;
 pub mod desk;
+pub mod dock;
 pub mod edits;
 pub mod effects;
 pub mod faces;
@@ -65,10 +68,12 @@ pub mod legality;
 pub mod library;
 pub mod markers;
 pub mod menus;
+mod motion;
 pub mod offline;
 pub mod own_art;
 pub mod pages;
 pub mod panel;
+pub mod panes;
 mod parts;
 pub mod phone;
 mod playbooks;

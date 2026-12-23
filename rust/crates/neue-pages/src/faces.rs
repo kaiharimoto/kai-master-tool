@@ -563,7 +563,8 @@ pub(crate) fn count_mark(kit: &Kit, words: &str, turned: bool) -> Node {
 /// turned over; at least `least` dp either way, 3 dp either side of its words.
 fn block(kit: &Kit, words: &str, turned: bool, least: f32) -> Node {
     let (paper, ink) = (kit.colors.paper, kit.colors.ink);
-    let edge = kit.px(1.0);
+    // A border is never thinner than it was asked for.
+    let edge = kit.density.ceil();
     let ground = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_color(if turned { ink } else { paper });
@@ -572,12 +573,12 @@ fn block(kit: &Kit, words: &str, turned: bool, least: f32) -> Node {
             return;
         }
         // `border(1.dp, ink)`: a stroke its own width wide, inside the box's edge.
-        let half = edge as f32 / 2.0;
+        let half = edge / 2.0;
         let mut line = Paint::default();
         line.set_color(ink);
         line.set_anti_alias(true);
         line.set_style(PaintStyle::Stroke);
-        line.set_stroke_width(edge as f32);
+        line.set_stroke_width(edge);
         let r = skia_rect(bounds);
         canvas.draw_rect(skia_safe::Rect::new(r.left + half, r.top + half, r.right - half, r.bottom - half), &line);
     }));

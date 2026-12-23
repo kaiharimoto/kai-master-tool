@@ -42,8 +42,6 @@ pub struct Part {
     pub at: [i32; 4],
     /// How far right and down of there ours is.
     pub moved: (i32, i32),
-    /// Whether what stands behind it shows faintly through, and is not the studio's.
-    pub over: bool,
 }
 
 /// One shot: what the studio is asked for, read from the list itself so the two cannot part.
@@ -125,23 +123,14 @@ impl Shot {
 
     /// The only parts of the window that are judged, by their pixels, when it is not the whole of it.
     pub fn parts(&self) -> Option<Vec<Part>> {
-        let still = |at: [i32; 4]| Part { at, moved: (0, 0), over: false };
-        let over = |at: [i32; 4]| Some(vec![Part { at, moved: (0, 0), over: true }]);
-        let dialog = |parts: &[[i32; 4]], down: i32| {
-            Some(parts.iter().map(|at| Part { at: *at, moved: (0, down), over: false }).collect())
-        };
-        let moved = |at: [i32; 4], down: i32| Some(vec![Part { at, moved: (0, down), over: false }]);
+        let still = |at: [i32; 4]| Part { at, moved: (0, 0) };
+        let dialog =
+            |parts: &[[i32; 4]], down: i32| Some(parts.iter().map(|at| Part { at: *at, moved: (0, down) }).collect());
+        let moved = |at: [i32; 4], down: i32| Some(vec![Part { at, moved: (0, down) }]);
         match self.name.as_str() {
-            // Behind a dialog on a phone stands the phone's builder, which is not the studio's yet (R7.11), and the dialogs are
-            // as wide as the window. zlib is the platform's, so a code's modules are not the studio's: what is above and below
+            // zlib is the platform's, so a code's modules are not the studio's: what is above and below
             // it is judged.
             "qr-phone" => Some(vec![still([0, 454, 1080, 780]), still([0, 1600, 1080, 1946])]),
-            "crop-phone" => Some(vec![still([0, 95, 1080, 2305])]),
-            "legality-phone" | "genesys-drawer-phone" => over([196, 180, 1060, 2260]),
-            "genesys-drawer-lying" => over([519, 180, 2380, 1060]),
-            // The bar and its way through the web. The builder in a window this narrow keeps its pool behind "Show cards",
-            // which is R7.11's.
-            "switch-narrow" => Some(vec![still([0, 0, 1000, 48])]),
             // Kotlin's siding editor puts its dialogs in the page's own column, under its bar, so they stand lower than every
             // other dialog, and one of an opponent leaves the page under it no room. Ours stand over the window as the rest
             // do: each is judged where it is.
@@ -169,9 +158,6 @@ impl Shot {
             "library" => dialog(&[[656, 282, 1264, 860]], -24),
             "library-phone" => dialog(&[[0, 290, 1080, 2090]], -1),
             "records-phone" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
-            // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
-            // down as the window goes without the tabs.
-            "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),
             _ => None,
         }
     }
@@ -257,6 +243,8 @@ impl Shot {
         app.version = "studio".to_string();
         app.library = Some(neue_store::open(&root).expect("the database"));
         app.folder = Some(root);
+        // The interface's size grows everything drawn, as a denser screen would.
+        let density = density * self.number("scale", 1.0);
         let mut framed = Framed { app, shell: Shell::new(), size, density };
         drop(framed.lay_out());
         framed.app.update_settings(|s| {
@@ -267,6 +255,16 @@ impl Shot {
             if self.says("look", "material") {
                 (s.look, s.material_motion) = (Some("material".to_string()), false);
             }
+            if let Some(stop) = self.arg("dock") {
+                s.phone_dock_stop = stop.to_uppercase();
+            }
+            if let Some(size) = self.arg("phone-cards") {
+                (s.phone_overview, s.phone_card_size) = (false, size.to_uppercase());
+            }
+            if self.says("scene-foil", "true") {
+                s.foil = "holo".to_string();
+            }
+            s.scale = self.number("scale", 1.0);
             if self.says("contrast", "high") {
                 s.contrast = "high".to_string();
             }
@@ -537,9 +535,13 @@ impl Shot {
             app.faces.fail(whole(id.0));
         }
         if self.says("groups", "true") {
-            app.builder.groups_on = true;
-            app.builder.prefs.arrangement =
-                if self.says("arrange", "as_is") { Arrangement::AsIs } else { Arrangement::Fitted };
+            let how = if self.says("arrange", "as_is") { Arrangement::AsIs } else { Arrangement::Fitted };
+            app.builder.arrange(how);
+        }
+        match self.arg("layer") {
+            Some("pool") => app.builder.pool_out = true,
+            Some("column") => app.builder.column_out = true,
+            _ => {}
         }
     }
 

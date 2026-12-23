@@ -8,10 +8,6 @@ use neue_specimen::picture::Picture;
 use super::decks::{Part, Shot, folder_of};
 use super::{Read, covering, frame, milli, ours, pixels, semantics_at};
 
-/// The most a point of a page may differ by under a drawer's veil, which leaves an eighth of it to be seen: past that, what
-/// differs is the drawer's own.
-const VEILED: u8 = 32;
-
 /// Whether a word is a time or a day, which the studio's say of the moment they are shot.
 fn dated(words: &str) -> bool {
     let day = |part: &str| part.len() == 10 && part.bytes().filter(|b| *b == b'-').count() == 2;
@@ -39,14 +35,7 @@ pub fn window(shot: &Shot) -> Vec<String> {
     }
     // The trees read what stands behind a dialog too, so where that is not judged the dialog is held by its pixels.
     if let Some(parts) = shot.parts() {
-        let judged = |part: Part| {
-            let ours = shifted(&drawn, part.moved);
-            if !part.over {
-                return past(&theirs, &ours, part.at, true);
-            }
-            let raster = page::compare_within(&theirs, &ours, part.at.map(|v| v as u32)).expect("compared");
-            (raster.max > VEILED).then(|| format!("{:?}: {raster:?}", part.at))
-        };
+        let judged = |part: Part| past(&theirs, &shifted(&drawn, part.moved), part.at, true);
         return parts.into_iter().filter_map(judged).map(|why| format!("{}: {why}", shot.name)).collect();
     }
     let asides = shot.aside();

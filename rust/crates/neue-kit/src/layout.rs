@@ -736,7 +736,9 @@ impl Placed {
 
     /// What a pointer at `x`, `y` would press, or what is in its way there, and where that is drawn.
     pub fn pressed(&self, x: f32, y: f32) -> Option<(&Press, [f32; 4])> {
-        self.presses().into_iter().rev().find(|(_, r)| x >= r[0] && y >= r[1] && x < r[2] && y < r[3])
+        let over = |r: &[f32; 4]| x >= r[0] && y >= r[1] && x < r[2] && y < r[3];
+        // What the page's own hands answer is no press, and hides those under it.
+        self.presses().into_iter().rev().find(|(_, r)| over(r)).filter(|(press, _)| !press.hands)
     }
 
     /// Where the thing to press called `name` is drawn.
@@ -789,6 +791,35 @@ impl Placed {
             return self.first_scroll();
         }
         self.children.iter().find_map(|child| child.scroll(name))
+    }
+
+    /// Where the thing to press called `name` stands in every scrolling box round it whose name begins with `prefix`, from the
+    /// outermost: that box's name, how it is drawn, and how the thing is, cut by neither (left, top, right and bottom). None
+    /// where there is no such thing.
+    pub fn standing(&self, prefix: &str, name: &str) -> Option<Vec<(String, [f32; 4], [f32; 4])>> {
+        let mut round = Vec::new();
+        self.standing_within(prefix, name, Drawn::AS_LAID, &mut round)
+            .map(|own| round.into_iter().map(|(list, r)| (list, r, own)).collect())
+    }
+
+    fn standing_within(
+        &self,
+        prefix: &str,
+        name: &str,
+        drawn: Drawn,
+        round: &mut Vec<(String, [f32; 4])>,
+    ) -> Option<[f32; 4]> {
+        let drawn = self.layered(drawn);
+        if self.press.as_ref().is_some_and(|press| press.name == name) {
+            return Some(drawn.rect(self.bounds));
+        }
+        let list = self.name.as_ref().filter(|own| own.starts_with(prefix) && self.first_scroll().is_some());
+        round.extend(list.map(|own| (own.clone(), drawn.rect(self.bounds))));
+        let found = self.children.iter().find_map(|child| child.standing_within(prefix, name, drawn, round));
+        if found.is_none() && list.is_some() {
+            round.pop();
+        }
+        found
     }
 
     /// Where in the words of the box named `name` a finger at `x`, `y` puts the caret, as a byte offset: in its last

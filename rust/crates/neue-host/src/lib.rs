@@ -551,6 +551,9 @@ impl Host {
         let material = (laid.look == Look::Material).then(|| &self.app.settings().material);
         self.ground.paint(canvas, &laid.kit, material, size, &mut laid.placed);
         // The cursor's caption over everything; the triangle is the system's own pointer.
+        if let Some(at) = self.shell.focus_mark(&laid.placed) {
+            cursor::draw_focus(canvas, &laid.kit, at);
+        }
         if let Some(caption) = self.shell.caption(&self.app) {
             cursor::draw_caption(canvas, &laid.kit, caption, size);
         }

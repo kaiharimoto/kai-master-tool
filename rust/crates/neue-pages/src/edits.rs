@@ -78,7 +78,7 @@ impl BuilderState {
     }
 
     fn apply_groups(&mut self, groups: StoredGroups) {
-        self.groups_on = groups.lens == Lens::Roles;
+        self.set_groups(groups.lens == Lens::Roles);
         self.groups = groups;
     }
 
@@ -232,6 +232,13 @@ impl BuilderState {
     pub fn add_card_at(&mut self, card: &Card, section: DeckSection, index: i32) -> bool {
         let rules = self.rules();
         let edit = deck_editor::add_at(&self.deck, card, section, index, self.format, Some(&*rules.ban_source()));
+        self.apply(edit)
+    }
+
+    /// `setCount`: `count` copies in `section`, as many of them as the rules and the section let in.
+    pub fn set_count(&mut self, card: &Card, section: DeckSection, count: i32) -> bool {
+        let rules = self.rules();
+        let edit = deck_editor::set_count(&self.deck, card, section, count, self.format, Some(&*rules.ban_source()));
         self.apply(edit)
     }
 

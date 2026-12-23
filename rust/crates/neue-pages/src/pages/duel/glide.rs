@@ -6,26 +6,11 @@ use std::collections::HashMap;
 use neue_core::layout::duel_frames::CardFrame;
 use neue_kit::tokens::tokens;
 
+use crate::motion::ease;
+
 /// How long a card lifts as it goes on the chain, and how far.
 const GLINT_MS: i64 = 900;
 const GLINT_LIFT: f32 = 0.08;
-
-/// `NuMotion.ease`, `CubicBezierEasing(0.2, 0, 0, 1)`: how far along something is, `x` of its time gone.
-pub(super) fn ease(x: f32) -> f32 {
-    if x <= 0.0 {
-        return 0.0;
-    }
-    if x >= 1.0 {
-        return 1.0;
-    }
-    let curve = |a: f32, b: f32, t: f32| 3.0 * a * t * (1.0 - t) * (1.0 - t) + 3.0 * b * t * t * (1.0 - t) + t * t * t;
-    let (mut low, mut high) = (0.0f32, 1.0f32);
-    for _ in 0..24 {
-        let mid = f32::midpoint(low, high);
-        if curve(0.2, 0.0, mid) < x { low = mid } else { high = mid }
-    }
-    curve(0.0, 1.0, f32::midpoint(low, high))
-}
 
 /// One number on its way to another.
 #[derive(Debug, Clone, Copy)]

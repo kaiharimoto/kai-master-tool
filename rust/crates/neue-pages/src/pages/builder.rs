@@ -9,7 +9,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use crate::art_crop::ArtCrop;
-use crate::builder::{self, Arrangement};
+use crate::builder::{self, Arrangement, SEARCH};
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
 use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
@@ -18,7 +18,7 @@ use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::rules;
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
-use crate::{library, own_art, shot};
+use crate::{inspector, library, own_art, panel, panes, shot};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 pub(super) struct Builder;
@@ -55,8 +55,14 @@ impl Page for Builder {
         }
     }
 
+    fn close(&mut self, app: &mut App) {
+        app.builder.tuck_away();
+    }
+
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
-        builder::body(&plain(kit), &app.builder, &app.faces, (room.width, room.height))
+        app.builder.column_scroll.set(app.scrolled(inspector::SCROLL));
+        app.builder.groups_scroll.set(app.scrolled(panel::SCROLL));
+        builder::body(kit, &app.builder, &app.faces, (room.width, room.height))
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
@@ -93,12 +99,13 @@ impl Page for Builder {
     }
 
     fn over(&self, kit: &Kit, app: &App, _window: (i32, i32)) -> Vec<Node> {
-        builder::carried(&plain(kit), &app.builder, &app.faces).into_iter().collect()
+        builder::carried(kit, &app.builder, &app.faces).into_iter().collect()
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         match name {
             STANDING => app.run(DeskAction::Issues),
+            SEARCH => app.builder.focus_search(),
             GUIDE => app.missing("The player\u{2019}s guide"),
             UNDO => app.run(DeskAction::Undo),
             REDO => app.run(DeskAction::Redo),
@@ -126,6 +133,7 @@ impl Page for Builder {
                     _ => ArtCrop::open(app, &card, None),
                 }
             }
+            name if inspector::chose(&mut app.builder, name) || panes::chose(app, drawn, name) => {}
             _ => return Outcome::default(),
         }
         Outcome::done()
@@ -142,7 +150,7 @@ impl Page for Builder {
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
-        app.desk.wakes()
+        if app.desk.moving(&app.builder) { Some(i64::MIN) } else { app.desk.wakes() }
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
@@ -154,13 +162,20 @@ impl Page for Builder {
     }
 
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
+        // A pane out over the deck goes before anything else of the page.
+        flags.top |= app.builder.layered();
         flags.focus = app.builder.search_focused;
+        flags.palettes = app.builder.palettes_open;
         flags.selection = app.builder.selection.is_some();
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
+            Unwind::Top => {
+                app.builder.tuck_away();
+            }
             Unwind::Focus => app.builder.let_go_of_search(),
+            Unwind::Palettes => app.builder.palettes_open = false,
             Unwind::Selection => app.builder.selection = None,
             _ => {}
         }
@@ -226,12 +241,6 @@ impl Page for Builder {
         }
         outcome
     }
-}
-
-/// The kit the page itself is drawn with: a mouse's lines, at one size of words, as it was proved (`docs/rust/R3.md`). What
-/// a finger's page is, and a tablet's larger words, come with the builder's own slice (R7.2).
-fn plain(kit: &Kit) -> Kit {
-    kit.clone().for_touch(false).with_text(1.0)
 }
 
 /// An action called `name`, and what a pointer hears of it.

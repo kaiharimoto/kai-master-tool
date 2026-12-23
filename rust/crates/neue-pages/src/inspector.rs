@@ -4,6 +4,7 @@
 //! (`Copies`, `CardWorth`) and its artwork (`ArtSwitch`). With no card read, what the part is for, in words.
 
 use neue_core::ai::meta::strategy_ratios;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::kotlin;
 use neue_core::model::card::{Attribute, Card, CardCategory};
@@ -21,6 +22,8 @@ use crate::builder::{BuilderState, CARD_RATIO, SCROLL_REACH, flow};
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups;
 use crate::own_art::Artwork;
+use crate::panes::COLUMN_HIDE;
+use crate::shell::keys;
 
 /// `CARD_PART_CARD`: the card part's card, its words standing from 16 past it.
 const CARD: f32 = 140.0;
@@ -74,31 +77,42 @@ fn figure(kit: &Kit, label: &str, value: &str) -> Node {
     Node::column(0, Bias::START, vec![kit.label(label, false), lines(kit, value, Role::Text, false, 1)])
 }
 
-/// `Fold`: a section of the part with its name over it and `−` while it is open, and what it holds under it.
-fn fold(kit: &Kit, title: &str, content: Node) -> Node {
+/// `Fold`: a section of the part with its name over it and `−` while it is open, and what it holds under it; `+` alone
+/// while it is folded. Which are folded is kept.
+fn fold(kit: &Kit, state: &BuilderState, (title, key): (&str, &str), content: impl FnOnce() -> Node) -> Node {
     let unit = tokens().grid.unit as f32;
-    let head =
-        Node::row(0, Bias::CENTER, vec![kit.label(title, false).weighted(1.0, true), kit.label("\u{2212}", true)])
-            .with(Modifier::FillMaxWidth)
-            .with(Modifier::Padding(0, kit.px(unit * 3.0), 0, 0))
-            .with(Modifier::Height(kit.px(tokens().grid.line as f32)));
-    let body = Node::stack((Bias::START, Bias::START), vec![content])
+    let open = !state.prefs.folded.iter().any(|folded| folded == key);
+    let mark = if open { "\u{2212}" } else { "+" };
+    let press = Press::new(format!("{FOLD}{key}")).caption(if open { "Fold" } else { "Unfold" });
+    let head = Node::row(0, Bias::CENTER, vec![kit.label(title, false).weighted(1.0, true), kit.label(mark, true)])
+        .with(Modifier::FillMaxWidth)
+        .with(Modifier::Padding(0, kit.px(unit * 3.0), 0, 0))
+        .with(Modifier::Height(kit.px(tokens().grid.line as f32)))
+        .with(Modifier::Press(press));
+    if !open {
+        return head;
+    }
+    let body = Node::stack((Bias::START, Bias::START), vec![content()])
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Padding(0, 0, 0, kit.px(unit * 2.0)));
     Node::column(0, Bias::START, vec![head, body]).with(Modifier::FillMaxWidth)
 }
 
 /// `Amount`: `−  3  +` for a count of copies, each glyph read by what it does.
-fn amount(kit: &Kit, count: usize, max: usize) -> Node {
+fn amount(kit: &Kit, count: usize, max: usize, of: usize) -> Node {
     let line = kit.px(tokens().grid.line as f32);
     let value = kit.nu_text(&count.to_string(), Role::Text, kit.colors.ink, Some(1), TextAlign::Center);
     Node::row(
         0,
         Bias::CENTER,
         vec![
-            kit.glyph("\u{2212}", count == 0, false).with(Modifier::Describes("Remove one".into())),
+            kit.glyph("\u{2212}", count == 0, false).pressing(
+                Press::labelled(format!("{LESS}{of}"), "Remove one").unless(count == 0, Some("None to remove")),
+            ),
             value.with(Modifier::WidthIn(line, INFINITY)),
-            kit.glyph("+", count >= max, false).with(Modifier::Describes("Add one".into())),
+            kit.glyph("+", count >= max, false).pressing(
+                Press::labelled(format!("{MORE}{of}"), "Add one").unless(count >= max, Some("No more allowed")),
+            ),
         ],
     )
 }
@@ -124,21 +138,15 @@ fn copies(kit: &Kit, state: &BuilderState, card: &Card) -> Node {
             ),
         ],
     )];
-    let canonical = card_identity::canonical(card.id, |id| state.cards.by_id(id));
-    for section in [home, DeckSection::Side] {
-        let count = state
-            .deck
-            .section(section)
-            .iter()
-            .filter(|id| card_identity::canonical(**id, |id| state.cards.by_id(id)) == canonical)
-            .count();
+    for (of, section) in [home, DeckSection::Side].into_iter().enumerate() {
+        let count = state.copies_in(card, section);
         let max = (count + limit).saturating_sub(total).max(count).min(3);
         children.push(Node::row(
             0,
             Bias::CENTER,
             vec![
                 kit.words(&format!("{} deck", section.display_name()), false, false).weighted(1.0, true),
-                amount(kit, count, max),
+                amount(kit, count, max, of),
             ],
         ));
     }
@@ -172,6 +180,13 @@ fn copies(kit: &Kit, state: &BuilderState, card: &Card) -> Node {
     Node::column(kit.px(unit * 3.0), Bias::START, children).with(Modifier::FillMaxWidth)
 }
 
+/// The side column's own Hide.
+pub(crate) fn hide_word(kit: &Kit) -> Node {
+    let words = "Hide the column";
+    let press = Press::new(COLUMN_HIDE).caption(words).tip(words, keys(DeskAction::ToggleInspector).as_deref());
+    kit.action("Hide", ActionStyle::default()).pressing(press)
+}
+
 /// The side column's card part (`CardPart`), `width` pixels wide, the column's Hide at the end of its first line when it
 /// holds the card alone.
 pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hide: bool) -> Node {
@@ -180,25 +195,52 @@ pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hid
     let mut children = Vec::new();
     if hide {
         children.push(
-            Node::row(
-                0,
-                Bias::CENTER,
-                vec![Node::space().weighted(1.0, true), kit.action("Hide", ActionStyle::default())],
-            )
-            .with(Modifier::FillMaxWidth),
+            Node::row(0, Bias::CENTER, vec![Node::space().weighted(1.0, true), hide_word(kit)])
+                .with(Modifier::FillMaxWidth),
         );
     }
-    match state.inspected() {
+    match state.read() {
         None => {
             children.push(kit.title("Nothing here.", false));
-            children.push(kit.words(desk_words::inspector_empty(false), false, true));
+            children.push(kit.words(desk_words::inspector_empty(state.form.touch()), false, true));
         }
         Some(card) => children.extend(read(kit, state, faces, card, width)),
     }
     // `fillMaxSize().verticalScroll(…)`: what the card says laid out whole, the column's height of it shown.
     Node::column(kit.px(unit * 2.0), Bias::START, children)
         .with(Modifier::FillMaxSize)
-        .with(Modifier::VerticalScroll(kit.px(SCROLL_REACH)))
+        .with(Modifier::VerticalScrolled(kit.px(SCROLL_REACH), state.column_scroll.get()))
+        .named(SCROLL)
+}
+
+/// The part's scrolling box.
+pub const SCROLL: &str = "scroll:inspector";
+/// A copy of the card read taken out of a section, by the section's place in the part: its own, then the Side Deck.
+pub const LESS: &str = "copies:less:";
+/// A copy put in.
+pub const MORE: &str = "copies:more:";
+/// A part of it folded and unfolded, by its key.
+pub const FOLD: &str = "fold:";
+
+/// What was pressed of the card read, by its name: whether it was one of the part's own.
+pub(crate) fn chose(state: &mut BuilderState, name: &str) -> bool {
+    if let Some(key) = name.strip_prefix(FOLD) {
+        let folded = &mut state.prefs.folded;
+        match folded.iter().position(|own| own == key) {
+            Some(at) => {
+                folded.remove(at);
+            }
+            None => folded.push(key.to_string()),
+        }
+        return true;
+    }
+    let step = [(LESS, -1), (MORE, 1)].into_iter().find_map(|(what, by)| Some((name.strip_prefix(what)?, by)));
+    let Some((of, by)) = step else { return false };
+    if let Some(card) = state.read().cloned() {
+        let section = if of == "0" { card.required_section() } else { DeckSection::Side };
+        state.set_count(&card, section, state.copies_in(&card, section) as i32 + by);
+    }
+    true
 }
 
 /// What the part says of `card`, in its order.
@@ -290,9 +332,11 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
             0,
             Bias::START,
             vec![
-                fold(kit, "Details", Node::column(kit.px(12.0), Bias::START, vec![flow(kit.px(6.0), column, tags)])),
-                fold(kit, "In the deck", in_deck),
-                fold(kit, "Artwork", art),
+                fold(kit, state, ("Details", "details"), || {
+                    Node::column(kit.px(12.0), Bias::START, vec![flow(kit.px(6.0), column, tags)])
+                }),
+                fold(kit, state, ("In the deck", "deck"), || in_deck),
+                fold(kit, state, ("Artwork", "art"), || art),
             ],
         )
         .outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),

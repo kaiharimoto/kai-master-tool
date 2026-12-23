@@ -25,6 +25,16 @@ impl Shell {
         };
         // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        // A control the keys were walked to is pressed by them before the table is read: on the builder it gives Enter to the
+        // pool and Space to the card, and nothing Tab reaches could be pressed (Kotlin's own fault, not kept).
+        if ["enter", "space"].contains(&key)
+            && !(ctrl || shift || alt)
+            && app.palette.is_none()
+            && self.led()
+            && let Some(outcome) = self.press_focus(app, drawn, matches!(input, Input::Again(..)))
+        {
+            return outcome;
+        }
         if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
             // The key's own repeats are nothing but where a row says they are.
             if matches!(input, Input::Again(..)) && !row.repeatable {
@@ -37,6 +47,16 @@ impl Shell {
         }
         if app.palette.is_some() {
             return self.palette_key(app, &chord);
+        }
+        if key == "tab" && !ctrl && !alt {
+            // A page that walks its own fields by Tab does so first.
+            if !app.overlaid() {
+                let outcome = self.shown_mut().input(app, drawn, input, time);
+                if outcome.handled {
+                    return outcome;
+                }
+            }
+            return self.step_focus(app, drawn, shift);
         }
         let kept = app.dialogs.last().filter(|_| app.menu.is_none()).and_then(|dialog| dialog.keeps());
         if kept.is_some() {
@@ -237,7 +257,9 @@ impl Shell {
         match what {
             Unwind::Immersive => self.immerse(app),
             Unwind::Top => {
-                app.dismiss_top();
+                if !app.dismiss_top() {
+                    self.shown_mut().unwind(app, Unwind::Top);
+                }
             }
             Unwind::ToBuilder => self.go(app, PageId::Builder, None),
             what => self.shown_mut().unwind(app, what),

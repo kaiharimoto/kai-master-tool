@@ -11,6 +11,7 @@ mod bar;
 mod commands;
 mod dialog;
 mod field;
+mod focus;
 mod help;
 mod keys;
 mod menu;
@@ -83,6 +84,7 @@ pub struct Shell {
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
     echo: ActionEcho,
     hands: Hands,
+    focus: focus::Focus,
 }
 
 impl Default for Shell {
@@ -102,6 +104,7 @@ impl Shell {
             folded: Cell::new(0),
             echo: ActionEcho::new(),
             hands: Hands::default(),
+            focus: focus::Focus::default(),
         }
     }
 
@@ -137,6 +140,7 @@ impl Shell {
     pub fn go(&mut self, app: &mut App, page: PageId, about: Option<&str>) {
         app.dismiss_top();
         self.held = false;
+        self.focus.leave();
         let (from, to) = (self.at(self.on), self.at(page));
         if from != to {
             self.pages[from].close(app);

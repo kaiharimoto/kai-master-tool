@@ -2,9 +2,19 @@
 
 - **Branch.** The brief asks for `rust-work/r711`. This session may push to `rust-work/r710a-sync` alone, so R7.11 is here,
   after R7.10a and R7.7c, both reported and merged by the lead.
-- **Done.** The lead's branch at `b54196dc` merged in; Kotlin's fixtures written again, nothing differing.
-- **In hand.** Piece 1, the builder's last pieces: presses on the deck's row and the pool's head, *Show cards* and its
-  layers on a window about 1,000 wide, Tab from control to control, what R7.2a left out of Decks.
-- **Next.** Pieces 2 to 6 of `docs/harness/briefs/r711.md`, in order, one commit each.
-- **Checks.** `cargo check` of `neue-lanes` and `neue-pages` after the merge; nothing else of R7.11 yet.
-- **Decided.** What R7.13 has (the search pop-out, card lists, sets of groups) stays without its answer here.
+- **Done.** The lead's branch at `b54196dc` merged in. Pieces 1 and 2, in one commit since they share every line of the page:
+  presses on the deck's row, the pool's head and the side column; *Show cards* and the layers (`panes.rs`); Tab, Enter and
+  the focus mark (`shell/focus.rs`); what a carried card says; the panes' widths at another interface size; a phone's dock
+  dragged and gliding (`dock.rs`, `motion.rs`), its tabs, its four card sizes, a deck that scrolls. Twenty new pictures by
+  Kotlin's studio, `fixtures/ui/ways/`, are matched whole (`ways_shots.rs`), and seven exceptions in other pages' are gone.
+- **The studio draws here**: `tools/rewrite/studio-setup.sh`, `ANDROID_HOME=/root/android-sdk`, one shot with the network to
+  fetch its packages, then `tools/rust/page_shots.py ways --out <folder>`. New flags: `--scene-foil`, `--phone-cards`.
+- **In hand.** Piece 3, the foil: `NameInk` and its lane first.
+- **Next.** Pieces 4 to 6 of `docs/harness/briefs/r711.md`, one commit each. Then R7.2a's leftovers (the newest set's name on
+  the deck's picture; choosing and sharing a picture on Android).
+- **Checks.** `neue-pages`' tests, run as this is pushed; clippy and the rest wait for the end of the slice.
+- **Not mine, and nobody's yet**: editing a group on its row (rename, colour, move, delete, *Edit cards*) and the questions
+  over the groups, which the page draws and does not answer. Sets of groups, lists, Filters and Advanced are R7.13's.
+- **Kotlin's faults met.** On the Builder, Enter and Space never press what Tab reached: the shortcut table takes them for the
+  pool and the card (mended here). `/` while the pool is a layer brings nothing out. After `/` once, every return to the
+  Builder puts the keys in the search again.

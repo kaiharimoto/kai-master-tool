@@ -241,7 +241,7 @@ fn label(
         fonts: kit.fonts.clone(),
         role: o.role.clone(),
         colour: lettering(colour),
-        density: kit.density,
+        density: kit.sp(),
         raster: kit.raster,
         text: name.to_string(),
         align: TextAlign::Left,
@@ -265,6 +265,39 @@ fn label(
     let width = (laid + pad * 2.0).min(room);
     let strip = Strip { x: x - frame, y: y - tab, width, height: tab };
     Some((strip, Tab { at: (x - frame + pad, y - tab + (tab - height) / 2.0), width: laid, words }))
+}
+
+/// Where a card would land (`landingRing`): the section's edge ruled a dp wide, in ink, or quiet for the one the pool adds to.
+pub(crate) fn landing_ring(kit: &Kit, ink: bool) -> Painter {
+    let (colour, line) = (if ink { kit.colors.ink } else { kit.colors.quiet }, kit.density.ceil());
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, at: Rect| {
+        let mut paint = Paint::default();
+        paint.set_color(colour);
+        paint.set_style(skia_safe::PaintStyle::Stroke);
+        paint.set_stroke_width(line);
+        let half = line / 2.0;
+        let edge = skia_safe::Rect::from_xywh(
+            at.x as f32 + half,
+            at.y as f32 + half,
+            at.width as f32 - line,
+            at.height as f32 - line,
+        );
+        canvas.draw_rect(edge, &paint);
+    }))
+}
+
+/// The insertion edge (`DropBar`): ink on paper, read over any card's art.
+pub(crate) fn drop_bar(kit: &Kit) -> Painter {
+    let (ink, paper) = (kit.colors.ink, kit.colors.paper);
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, at: Rect| {
+        let (x, y, w, h) = (at.x as f32, at.y as f32, at.width as f32, at.height as f32);
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true);
+        paint.set_color(paper);
+        canvas.draw_rect(skia_safe::Rect::from_xywh(x, y, w, h), &paint);
+        paint.set_color(ink);
+        canvas.draw_rect(skia_safe::Rect::from_xywh(x + w / 4.0, y, w / 2.0, h), &paint);
+    }))
 }
 
 #[cfg(test)]

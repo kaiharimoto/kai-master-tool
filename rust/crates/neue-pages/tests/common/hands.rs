@@ -67,11 +67,17 @@ impl Hands {
     /// Time passing, ticked only when the page said, as a window sleeps; what is on its way is ticked a frame at a time.
     pub fn wait(&mut self, ms: i64) {
         let end = self.clock + ms;
-        while let Some(at) = self.shell.wakes(&self.app, self.clock).filter(|at| *at <= end) {
+        while let Some(at) = self.shell.wakes(&self.app, self.clock).filter(|at| *at <= end && self.clock < end) {
             self.clock = if at == i64::MIN { self.clock + 16 } else { self.clock.max(at) };
+            let was = self.clock;
             self.dispatch(Input::Tick);
+            let next = self.shell.wakes(&self.app, self.clock);
+            assert!(
+                next.is_none_or(|next| next == i64::MIN || next > was),
+                "a tick at {was} leaves one wanted at {next:?}"
+            );
         }
-        self.clock = end;
+        self.clock = self.clock.max(end);
     }
 
     pub fn tap(&mut self, at: (f32, f32)) {
