@@ -182,7 +182,8 @@ impl Settings {
             self.picking = false;
         } else if let Some(opened) = self.opened.take() {
             let topic = self.topic(app);
-            let same = |found: &SettingsMatch| found.topic == topic && found.label == opened.label && found.row == opened.row;
+            let same =
+                |found: &SettingsMatch| found.topic == topic && found.label == opened.label && found.row == opened.row;
             self.at = self.results(app).iter().position(same);
             self.bring = self.at.map(|at| format!("{RESULT}{at}"));
         } else {
@@ -311,7 +312,8 @@ impl Page for Settings {
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         // A window made wide lists its topics beside the settings again.
-        let wide = !app.builder.form.phone() && drawn.placed.scroll(INDEX).is_some() && drawn.placed.scroll(DETAIL).is_some();
+        let wide =
+            !app.builder.form.phone() && drawn.placed.scroll(INDEX).is_some() && drawn.placed.scroll(DETAIL).is_some();
         if wide {
             self.picking = false;
         }
@@ -392,13 +394,12 @@ impl Sheet<'_> {
         let width = room.width as f32 / kit.density;
         let at = Measures::of(self.app.builder.form.phone(), width);
         let (across, down) = (self.px(at.margin), self.px(grid.gutter as f32));
-        let inside = |node: Node| {
-            node.with(Modifier::Padding(across, down, across, down)).with(Modifier::FillMaxSize)
-        };
+        let inside = |node: Node| node.with(Modifier::Padding(across, down, across, down)).with(Modifier::FillMaxSize);
         if at.compact {
             let words = if page.picking { "Done" } else { "Topics" };
             let topics = kit.action(words, ActionStyle { opens: !page.picking, ..PLAIN }).pressing(Press::new(TOPICS));
-            let top = Node::row(self.px(grid.gutter as f32), Bias::CENTER, vec![self.search().weighted(1.0, true), topics]);
+            let top =
+                Node::row(self.px(grid.gutter as f32), Bias::CENTER, vec![self.search().weighted(1.0, true), topics]);
             let rest = if page.picking {
                 self.scrolled(INDEX, self.index(at)).with(Modifier::FillMaxWidth)
             } else {
@@ -506,10 +507,14 @@ impl Sheet<'_> {
             let (family, topic) = (found.topic.family().title(), found.topic.title());
             let of = format!("{family} \u{b7} {topic}");
             let press = Press::new(format!("{RESULT}{place}")).caption(format!("Open {}", found.label));
-            let words = Node::column(0, Bias::START, vec![
-                kit.words(found.label, false, false),
-                kit.nu_text(&of, Role::Label, kit.colors.quiet, Some(2), TextAlign::Left),
-            ]);
+            let words = Node::column(
+                0,
+                Bias::START,
+                vec![
+                    kit.words(found.label, false, false),
+                    kit.nu_text(&of, Role::Label, kit.colors.quiet, Some(2), TextAlign::Left),
+                ],
+            );
             // The keys' mark is drawn over the words, so it is only there while it is.
             let words = if self.page.at == Some(place) {
                 Node::stack((Bias::START, Bias::START), vec![words, cursor::focus_mark(kit, true)])
@@ -543,11 +548,18 @@ impl Sheet<'_> {
         }
         let number = kit.label(&numeral(topic.family()), true).outside(vec![Modifier::Width(inset)]);
         let head = Node::row(0, Bias::START, vec![number, Node::column(0, Bias::START, said).weighted(1.0, false)]);
-        let settings = Node::column(0, Bias::START, listed.rows)
-            .with(Modifier::FillMaxWidth)
-            .with(Modifier::Padding(start, self.px(grid.line as f32), 0, 0));
-        let sheet = Node::column(0, Bias::START, vec![head, settings])
-            .with(Modifier::Padding(0, 0, 0, self.px((grid.line * 2) as f32)));
+        let settings = Node::column(0, Bias::START, listed.rows).with(Modifier::FillMaxWidth).with(Modifier::Padding(
+            start,
+            self.px(grid.line as f32),
+            0,
+            0,
+        ));
+        let sheet = Node::column(0, Bias::START, vec![head, settings]).with(Modifier::Padding(
+            0,
+            0,
+            0,
+            self.px((grid.line * 2) as f32),
+        ));
         let sheet = self.scrolled(DETAIL, sheet).with(Modifier::FillMaxWidth).weighted(1.0, true);
         let mut lines = Vec::new();
         if page.opened.is_some() {

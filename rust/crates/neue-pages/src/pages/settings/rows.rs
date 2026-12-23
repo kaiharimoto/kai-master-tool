@@ -109,7 +109,9 @@ pub(super) fn shows(app: &App, topic: SettingsTopic, row: &str) -> bool {
         | (SettingsTopic::Permissions, "Limit on connection") => ai.enabled && ai.active.is_some(),
         (SettingsTopic::Connections, _) => ai.enabled,
         (SettingsTopic::Teaching, "Cat mode" | "Petting sounds") => ai.persona == "chessy",
-        (SettingsTopic::Teaching, row) if row.starts_with("Seminar") || row.starts_with("Keep a seminar") => !app.android,
+        (SettingsTopic::Teaching, row) if row.starts_with("Seminar") || row.starts_with("Keep a seminar") => {
+            !app.android
+        }
         (SettingsTopic::Memory, "Studies as swarms" | "Heavy Swarm") => !app.android,
         (SettingsTopic::Memory, "Keep this computer awake" | "Start when you log in" | "The advisor's journal") => {
             !app.android && ai.heavy_swarm
@@ -234,11 +236,12 @@ impl Sheet<'_> {
     /// `On` and `Off`, each a press of its own (`Toggle`).
     fn toggle(&self, switch: &Switch) -> Node {
         let on = (switch.read)(self.app);
-        let ways = [(true, "On", "on", "Turn on"), (false, "Off", "off", "Turn off")].map(|(state, word, way, does)| {
-            let chosen = state == on;
-            let press = Press::new(format!("{}{way}", switch.name));
-            self.kit.chosen_word(word, chosen, chosen).pressing(if chosen { press } else { press.caption(does) })
-        });
+        let ways =
+            [(true, "On", "on", "Turn on"), (false, "Off", "off", "Turn off")].map(|(state, word, way, does)| {
+                let chosen = state == on;
+                let press = Press::new(format!("{}{way}", switch.name));
+                self.kit.chosen_word(word, chosen, chosen).pressing(if chosen { press } else { press.caption(does) })
+            });
         Node::row(0, Bias::CENTER, ways.into()).with(Modifier::HeightIn(self.kit.line(), INFINITY))
     }
 
@@ -281,12 +284,7 @@ impl Sheet<'_> {
         }
         let contrasts =
             self.choice(CONTRAST, &CONTRASTS.map(|(_, said)| said), at(&CONTRASTS, &settings.contrast), None);
-        self.row(
-            "Contrast",
-            "High increases the contrast of quiet text against the ground.",
-            None,
-            contrasts,
-        );
+        self.row("Contrast", "High increases the contrast of quiet text against the ground.", None, contrasts);
         let help = if touch {
             "Everything, text and cards alike. For larger text alone, use Text size.".to_string()
         } else {
@@ -305,7 +303,8 @@ impl Sheet<'_> {
     fn cards(&mut self) {
         let touch = self.touch();
         let foil = &self.app.settings().foil;
-        let foils = self.choice(FOIL, &FOILS.map(|(_, said)| said), FOILS.iter().position(|(id, _)| id == foil), Some(1));
+        let foils =
+            self.choice(FOIL, &FOILS.map(|(_, said)| said), FOILS.iter().position(|(id, _)| id == foil), Some(1));
         let help = if touch {
             "The light on a card's face."
         } else {
@@ -485,10 +484,7 @@ impl Sheet<'_> {
             let open = self.action(DATA, "Open", ActionStyle::default(), None);
             self.row("Data folder", &folder, None, open);
         } else {
-            self.not_here(
-                "Data folder",
-                "In the Files app as Neue Master Tool, read only. Your keys are never in it.",
-            );
+            self.not_here("Data folder", "In the Files app as Neue Master Tool, read only. Your keys are never in it.");
         }
     }
 

@@ -94,9 +94,8 @@ pub fn check(app: &mut App, asked: bool) {
         updates.checking = true;
         let run = move || {
             let newest = fetch().map(|release| release.into_iter().collect::<Vec<Release>>());
-            let newer = newest.and_then(|all| {
-                Track::PREVIEW.newest(&all, &version, os, arch).map_err(|why| why.to_string())
-            });
+            let newer =
+                newest.and_then(|all| Track::PREVIEW.newest(&all, &version, os, arch).map_err(|why| why.to_string()));
             // The app may have closed; then there is no one to tell.
             let _ = tell.send((asked, newer));
             waker.wake();

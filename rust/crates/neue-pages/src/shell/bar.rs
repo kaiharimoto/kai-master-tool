@@ -20,11 +20,12 @@ const TIGHT: f32 = 900.0;
 /// The builder's actions at their full words, for which the deck's edge gives way (`edgeLimit`).
 const ACTIONS: f32 = 1136.0;
 
-/// How the index stands: out and pinned, or opened by hand.
+/// How the index stands: kept out, or opened by hand, and whether it is beside the page now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Index {
     pub pinned: bool,
     pub held: bool,
+    pub stands: bool,
 }
 
 /// Where you are (`Place`): the page's numeral and name, which open the index.
@@ -54,10 +55,10 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
     let (edge, switches) = match &bar {
         Bar::Own { edge, switches, .. } => (*edge, *switches),
         // The deck's pane is where the page's own would be (`toEdge`'s fallback): the margin, three modules and a gap, and
-        // the rail's width when it is pinned, which on a tablet is more than the strip that stands there.
+        // the rail's width when it is out, which on a tablet is more than the strip that stands there.
         Bar::Claim(claim) => {
             let fallback = kit.px((grid.margin + 3 * grid.module + 2 * grid.gutter + grid.pane) as f32);
-            let rail = if index.pinned { px(grid.rail) } else { 0 };
+            let rail = if index.stands { px(grid.rail) } else { 0 };
             (claim.subject.as_ref().map(|_| rail + fallback), true)
         }
     };
@@ -93,9 +94,10 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
     gap(&mut after);
     // Ai's badge stands here once it is brought over (R7.8).
     if switches {
-        let words = "Full screen";
+        // The arrow points out of the window, and back into it once it fills the screen.
+        let (words, turn) = if app.immersive() { ("Leave full screen", -1.0) } else { ("Full screen", 1.0) };
         let press = Press::labelled(FULL, words).tip(words, keys(DeskAction::Immersive).as_deref());
-        after.push(kit.glyph("\u{2197}", false, false).pressing(press));
+        after.push(kit.glyph("\u{2197}", false, false).with(Modifier::Scale(turn)).pressing(press));
     }
     let mut row = vec![place];
     match bar {

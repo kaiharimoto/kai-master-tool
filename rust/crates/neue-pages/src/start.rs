@@ -251,10 +251,11 @@ impl Sheet<'_> {
         };
         let start = if self.wide { 24.0 } else { 16.0 };
         // Weighted, so Later always has its width.
-        let head = Node::row(self.px(12.0), Bias::CENTER, vec![
-            kit.label(&head, false).weighted(1.0, true),
-            self.action(LATER, "Later", false),
-        ]);
+        let head = Node::row(
+            self.px(12.0),
+            Bias::CENTER,
+            vec![kit.label(&head, false).weighted(1.0, true), self.action(LATER, "Later", false)],
+        );
         let head = head.outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Height(self.px(48.0)),
@@ -265,10 +266,8 @@ impl Sheet<'_> {
             across.push(self.list());
             across.push(Node::space().outside(vec![Modifier::Width(self.px(grid.gutter as f32))]));
         }
-        let step = Node::stack((Bias::CENTER, Bias::START), vec![self.in_hand()]).outside(vec![
-            Modifier::FillMaxHeight,
-            Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(BODY)),
-        ]);
+        let step = Node::stack((Bias::CENTER, Bias::START), vec![self.in_hand()])
+            .outside(vec![Modifier::FillMaxHeight, Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(BODY))]);
         across.push(step.named(BODY).weighted(1.0, true));
         let across = Node::row(0, Bias::START, across).with(Modifier::FillMaxWidth);
         Node::column(0, Bias::START, vec![head, across.weighted(1.0, true)]).with(Modifier::FillMaxSize)
@@ -300,9 +299,8 @@ impl Sheet<'_> {
     /// The step in hand: which of how many, what it asks, its choice, and the way on.
     fn in_hand(&self) -> Node {
         let (kit, setup, grid) = (self.kit, self.setup, tokens().grid);
-        let title = |words: &str, lines: usize| {
-            kit.nu_text(words, Role::Title, kit.colors.ink, Some(lines), TextAlign::Left)
-        };
+        let title =
+            |words: &str, lines: usize| kit.nu_text(words, Role::Title, kit.colors.ink, Some(lines), TextAlign::Left);
         let mut parts = vec![kit.label(&format!("{} of {}", setup.at + 1, setup.steps.len()), true)];
         if setup.fresh && setup.at == 0 {
             parts.push(kit.title("Welcome.", false));
@@ -338,13 +336,16 @@ impl Sheet<'_> {
             StartStep::Play => self.play(),
             StartStep::Decks => {
                 let scans = if self.app.android { ", or scan a deck's QR code from Import." } else { "." };
-                self.column(16.0, vec![
-                    self.ink(&format!(
-                        "Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck{scans}"
-                    )),
-                    self.ink("Coming from another device? Set up sync next, and your decks arrive by themselves."),
-                    self.actions(vec![self.action(IMPORT, "Import a deck file", false)]),
-                ])
+                self.column(
+                    16.0,
+                    vec![
+                        self.ink(&format!(
+                            "Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck{scans}"
+                        )),
+                        self.ink("Coming from another device? Set up sync next, and your decks arrive by themselves."),
+                        self.actions(vec![self.action(IMPORT, "Import a deck file", false)]),
+                    ],
+                )
             }
             step => {
                 let mut said = self.told(step);
@@ -358,12 +359,15 @@ impl Sheet<'_> {
         let settings = self.app.settings();
         let theme = usize::from(settings.theme != NeueTheme::Paper);
         let foil = FOILS.iter().position(|(id, _)| *id == settings.foil);
-        self.column(16.0, vec![
-            self.ink("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room."),
-            self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme), None),
-            self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil, Some(CLASSIC)),
-            self.quiet("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone."),
-        ])
+        self.column(
+            16.0,
+            vec![
+                self.ink("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room."),
+                self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme), None),
+                self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil, Some(CLASSIC)),
+                self.quiet("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone."),
+            ],
+        )
     }
 
     fn play(&self) -> Node {
@@ -394,12 +398,15 @@ impl Sheet<'_> {
         } else {
             "\u{201c}Legal in \u{2026}\u{201d} beside the deck's name, or I."
         };
-        parts.push(self.column(6.0, vec![
-            self.action(PAST, "Check against a past list", true).outside(vec![kit.flush_start()]),
-            self.quiet(&format!(
-                "Any day's list since 2002 is in Legality: {legality} It opens when you finish here."
-            )),
-        ]));
+        parts.push(self.column(
+            6.0,
+            vec![
+                self.action(PAST, "Check against a past list", true).outside(vec![kit.flush_start()]),
+                self.quiet(&format!(
+                    "Any day's list since 2002 is in Legality: {legality} It opens when you finish here."
+                )),
+            ],
+        ));
         self.column(16.0, parts)
     }
 

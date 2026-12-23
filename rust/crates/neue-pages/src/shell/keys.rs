@@ -155,7 +155,7 @@ impl Shell {
                 }
             }
             DeskAction::Dismiss => {
-                let mut flags = BackFlags { top: app.covered(), ..BackFlags::default() };
+                let mut flags = BackFlags { top: app.covered(), immersive: app.immersive(), ..BackFlags::default() };
                 self.shown().unwinds(app, &mut flags);
                 if let Some(what) = back_chain::esc(&flags) {
                     self.unwind(app, what);
@@ -165,6 +165,7 @@ impl Shell {
             DeskAction::ZoomOut => app.update_settings(|s| *s = s.clone().zoomed_out()),
             DeskAction::ZoomReset => app.update_settings(|s| s.scale = 1.0),
             DeskAction::ToggleTheme => app.toggle_theme(),
+            DeskAction::Immersive => self.immerse(app),
             _ => return self.asked(app, drawn, action),
         }
         Outcome::done()
@@ -188,10 +189,7 @@ impl Shell {
     /// Back, a phone's: one thing put away, or the builder turned to from another page. Whether there was anything; the
     /// system goes home when there was not.
     pub fn back(&mut self, app: &mut App) -> bool {
-        let mut flags =
-            BackFlags { top: app.covered(), off_builder: self.on != PageId::Builder, ..BackFlags::default() };
-        self.shown().unwinds(app, &mut flags);
-        let Some(what) = back_chain::back(&flags) else { return false };
+        let Some(what) = self.next_back(app) else { return false };
         self.unwind(app, what);
         app.follow_builder();
         true
@@ -199,14 +197,24 @@ impl Shell {
 
     /// Whether Back has anything to put away.
     pub fn may_go_back(&self, app: &App) -> bool {
-        let mut flags =
-            BackFlags { top: app.covered(), off_builder: self.on != PageId::Builder, ..BackFlags::default() };
+        self.next_back(app).is_some()
+    }
+
+    /// What Back puts away next, if anything.
+    fn next_back(&self, app: &App) -> Option<Unwind> {
+        let mut flags = BackFlags {
+            top: app.covered(),
+            immersive: app.immersive(),
+            off_builder: self.on != PageId::Builder,
+            ..BackFlags::default()
+        };
         self.shown().unwinds(app, &mut flags);
-        back_chain::back(&flags).is_some()
+        back_chain::back(&flags)
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
+            Unwind::Immersive => self.immerse(app),
             Unwind::Top => {
                 app.dismiss_top();
             }

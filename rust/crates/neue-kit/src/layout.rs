@@ -200,7 +200,8 @@ pub enum Modifier {
     /// A text field's value, read as its `EditableText`.
     Editable(String),
     /// `graphicsLayer(scaleX = s, scaleY = s)`: what is inside drawn this many times its size about the box's centre,
-    /// and read where it is drawn; laid out at its own size, so nothing round it moves.
+    /// and read where it is drawn; laid out at its own size, so nothing round it moves. -1 is half a turn
+    /// (`rotate(180f)`).
     Scale(f32),
     /// `verticalScroll(…)` at its top: what is inside laid out as tall as it asks, with no most height, the box no
     /// taller than what comes in allows, and clipped as [`Modifier::ScrollClip`] clips, this many pixels out either side.
@@ -530,14 +531,11 @@ impl Drawn {
         Drawn { a: self.a * s, b: self.a * cx * (1.0 - s) + self.b, c: self.c * s, d: self.c * cy * (1.0 - s) + self.d }
     }
 
-    /// `r` where it is drawn: left, top, right and bottom.
+    /// `r` where it is drawn: left, top, right and bottom, also in a layer turned over.
     fn rect(self, r: Rect) -> [f32; 4] {
-        [
-            r.x as f32 * self.a + self.b,
-            r.y as f32 * self.c + self.d,
-            (r.x + r.width) as f32 * self.a + self.b,
-            (r.y + r.height) as f32 * self.c + self.d,
-        ]
+        let across = [r.x as f32 * self.a + self.b, (r.x + r.width) as f32 * self.a + self.b];
+        let down = [r.y as f32 * self.c + self.d, (r.y + r.height) as f32 * self.c + self.d];
+        [across[0].min(across[1]), down[0].min(down[1]), across[0].max(across[1]), down[0].max(down[1])]
     }
 }
 

@@ -2,10 +2,11 @@
 //! chosen as the press comes up on it, a list is scrolled by the wheel or a finger, the index comes out as the pointer
 //! reaches for the edge, and the cursor says what a press would do. What none of it takes is the page's.
 
+use neue_core::input::back_chain::Unwind;
 use neue_core::input::cursor_target::CursorTarget;
 use neue_core::input::desk_touch;
 use neue_core::input::two_finger;
-use neue_core::layout::edge_reveal::{self, Bars, Revealed};
+use neue_core::layout::edge_reveal::{self, Bars, Revealed, Strips};
 use neue_kit::tokens::tokens;
 
 use super::app::App;
@@ -16,9 +17,11 @@ use super::{
     After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette,
     turn,
 };
+use crate::builder::IMMERSIVE_TOP;
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
+use crate::updates;
 use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a scrolling box the window moves is called.
@@ -42,6 +45,8 @@ pub(super) struct Hands {
     /// Fingers on the glass, and the tap they may be making together.
     on: Vec<i32>,
     tap: Tap,
+    /// The first of them, as the window's bars are reached for with it.
+    lead: Option<Lead>,
     /// The part of a dialog that is held ([`super::GRIP`]), by its name, until every hand has let go.
     grip: Option<String>,
     /// What was last chosen, for a window's log.
@@ -81,6 +86,15 @@ struct Tap {
     travel: f32,
 }
 
+/// The first finger on the glass, watched for a tap on the paper the window's bars come out of.
+#[derive(Clone, Copy)]
+struct Lead {
+    finger: i32,
+    at: (f32, f32),
+    /// Where it was and when, as the newest finger came down (`fingerFrom`, `fingerAt`); none once one has lifted.
+    from: Option<((f32, f32), i64)>,
+}
+
 impl Shell {
     /// What the pointer is told now: of the window's chrome, or by the page's own hands.
     pub fn caption<'a>(&'a self, app: &'a App) -> Option<&'a Caption> {
@@ -99,7 +113,7 @@ impl Shell {
 
     pub(super) fn moved(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32), time: i64) -> Outcome {
         self.hands.pointer = Some(at);
-        let mut outcome = Outcome { redraw: self.reach(app, drawn), ..Outcome::default() };
+        let mut outcome = Outcome { redraw: self.reach(app, drawn, self.hands.pointer), ..Outcome::default() };
         if self.hands.page {
             outcome.with(self.shown_mut().input(app, drawn, Input::Moved(at.0, at.1), time));
             return outcome;
@@ -129,35 +143,63 @@ impl Shell {
 
     pub(super) fn left(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
         self.hands.pointer = None;
-        let mut outcome = Outcome { redraw: self.reach(app, drawn), ..Outcome::default() };
+        let mut outcome = Outcome { redraw: self.reach(app, drawn, self.hands.pointer), ..Outcome::default() };
         outcome.redraw |= self.hands.caption.take().is_some();
         outcome.with(self.shown_mut().input(app, drawn, Input::Left, time));
         outcome
     }
 
-    /// The bars the pointer reaches for (`EdgeReveal.next`): on a desk alone, the index at the left edge. Whether one came
-    /// out or went.
-    fn reach(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
+    /// The bars the pointer at `at` reaches for (`EdgeReveal.next`): the index at the left edge of a desk's window, and in
+    /// immersive mode the bar at the top, which stays while a field has the keys. Whether one came out or went.
+    fn reach(&mut self, app: &App, drawn: &Drawn<'_>, at: Option<(f32, f32)>) -> bool {
         self.hands.density = drawn.density;
-        let grid = tokens().grid;
-        let before = self.index_out(app);
-        self.revealed = if app.builder.form.touch() {
+        let before = (self.index_out(app), self.bar_out(app));
+        self.revealed = if app.builder.form.touch() && !app.immersive() {
             Revealed::NONE
         } else {
             let bars = Bars {
                 height: drawn.size.1 as f32,
-                rail_width: grid.rail as f32 * drawn.density,
-                top_height: 0.0,
+                rail_width: index_width(app, drawn),
+                top_height: self.folded.get() as f32,
                 bottom_height: 0.0,
             };
-            let at = self.hands.pointer;
             let suppress = app.builder.carry.is_some() || app.menu.is_some();
-            let next =
-                edge_reveal::next(self.revealed, (at.map(|p| p.0), at.map(|p| p.1)), bars, false, false, suppress);
+            let at = (at.map(|p| p.0), at.map(|p| p.1));
+            let next = edge_reveal::next(self.revealed, at, bars, app.immersive(), self.writing(app), suppress);
             // The builder has no footer since 1.0.9: nothing comes up from the bottom.
             Revealed { bottom: false, ..next }
         };
-        before != self.index_out(app)
+        before != (self.index_out(app), self.bar_out(app))
+    }
+
+    /// Whether a field but the pool's search has the keys: the bar it may be in stays out.
+    fn writing(&self, app: &App) -> bool {
+        self.field(app).is_some() && !app.builder.search_focused
+    }
+
+    /// A finger's way to the bars, which it cannot reach for (`EdgeReveal.onTap`): in immersive mode a tap on the paper
+    /// along the top brings the bar out, one down the left the index, and one anywhere else folds both.
+    fn tap_bars(
+        &mut self,
+        app: &App,
+        drawn: &Drawn<'_>,
+        at: (f32, f32),
+        (from, till): (((f32, f32), i64), i64),
+    ) -> bool {
+        let far = (at.0 - from.0.0).hypot(at.1 - from.0.1);
+        let tapped = far < SLOP_DP * drawn.density && till - from.1 < desk_touch::DOUBLE_TAP_MS;
+        if !app.immersive() || app.builder.carry.is_some() || !tapped {
+            return false;
+        }
+        let strip = IMMERSIVE_TOP * drawn.density;
+        let strips = Strips {
+            top_strip: strip,
+            left_strip: strip,
+            top_height: self.folded.get() as f32,
+            rail_width: tokens().grid.strip as f32 * drawn.density,
+        };
+        let next = edge_reveal::on_tap(self.revealed, at.0, at.1, strips, true);
+        std::mem::replace(&mut self.revealed, next) != next
     }
 
     /// The caption of what the pointer rests on. Whether it changed.
@@ -213,15 +255,20 @@ impl Shell {
         outcome
     }
 
-    /// The index held out folds at a press outside it and the bar. Whether it did.
-    fn press_outside(&mut self, app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
-        let grid = tokens().grid;
-        let outside = at.0 > grid.rail as f32 * drawn.density && at.1 > grid.bar as f32 * drawn.density;
-        let fold = self.held && outside && !app.builder.form.touch();
+    /// The index held out folds at a press past it, and the bar's own field lets go at one under the bar that is out over
+    /// the page, which would never fold otherwise. Whether either did. The bar that is never over the page has no height
+    /// here (`FoldedBars`), so a press on it folds the index too.
+    fn press_outside(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
+        let under = at.1 > self.folded.get() as f32;
+        let fold = self.held && at.0 > index_width(app, drawn) && under;
         if fold {
             self.held = false;
         }
-        fold
+        let lets_go = self.bar_out(app) && under && self.writing(app);
+        if lets_go {
+            self.shown_mut().unwind(app, Unwind::Focus);
+        }
+        fold || lets_go
     }
 
     pub(super) fn released(
@@ -271,8 +318,42 @@ impl Shell {
         self.shown_mut().input(app, drawn, Input::Wheel(wheel), time)
     }
 
-    /// One finger's event.
+    /// One finger's event: the window's bars hear it first, then what it is on.
     pub(super) fn finger(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger, time: i64) -> Outcome {
+        let bars = self.watch(app, drawn, finger);
+        let mut outcome = self.fingered(app, drawn, finger, time);
+        outcome.redraw |= bars;
+        outcome
+    }
+
+    /// What a finger does to the window's bars (`windowPointer`, which hears it before what it is on). Whether one came out
+    /// or went.
+    fn watch(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger) -> bool {
+        let at = (finger.x, finger.y);
+        let mut changed = false;
+        if finger.phase == FingerPhase::Cancelled {
+            self.hands.lead = None;
+            return false;
+        }
+        let lead = self.hands.lead.get_or_insert(Lead { finger: finger.id, at, from: None });
+        if lead.finger == finger.id {
+            lead.at = at;
+        }
+        let now = lead.at;
+        if finger.phase == FingerPhase::Down {
+            lead.from = Some((now, finger.time));
+            changed = self.press_outside(app, drawn, now);
+        }
+        changed |= self.reach(app, drawn, Some(now));
+        if finger.phase == FingerPhase::Up {
+            let from = self.hands.lead.as_mut().and_then(|lead| lead.from.take());
+            changed |= from.is_some_and(|from| self.tap_bars(app, drawn, now, (from, finger.time)));
+            self.hands.lead.take_if(|lead| lead.finger == finger.id);
+        }
+        changed
+    }
+
+    fn fingered(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger, time: i64) -> Outcome {
         self.hands.density = drawn.density;
         let at = (finger.x, finger.y);
         let slop = SLOP_DP * drawn.density;
@@ -517,10 +598,10 @@ impl Shell {
                     app.close_dialog();
                 }
             }
-            PLACE if app.index_stands() => self.go(app, PageId::Builder, None),
+            PLACE if app.index_pinned() => self.go(app, PageId::Builder, None),
             PLACE => self.held = !self.held,
             WORK => self.go(app, PageId::Settings, None),
-            UPDATE => app.missing("Updating by itself"),
+            UPDATE => updates::open(app),
             PIN => {
                 app.update_settings(|s| s.rail_pinned = !s.rail_pinned);
                 self.held = false;
@@ -551,6 +632,12 @@ impl Shell {
     pub fn take_chosen(&mut self) -> Option<String> {
         self.hands.chose.take()
     }
+}
+
+/// How wide the index is where it comes out over the page, in pixels: a finger's is its strip.
+fn index_width(app: &App, drawn: &Drawn<'_>) -> f32 {
+    let grid = tokens().grid;
+    (if app.builder.form.touch() { grid.strip } else { grid.rail }) as f32 * drawn.density
 }
 
 /// What at `at` opens a menu of its own: the topmost that has one, through what stands on it; none past what is in the way,

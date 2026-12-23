@@ -86,9 +86,6 @@ pub struct App {
     pub device: String,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
     pub zone: fn(i64) -> i64,
-    /// Whether the window is the page and nothing else (`NeueState.immersive`): its bars come out over it, and the window
-    /// that shows it fills the screen.
-    pub immersive: bool,
     /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
     pub font_scale: f32,
     /// The app's version, as the index says it.
@@ -149,7 +146,6 @@ impl App {
             android: false,
             device: "This computer".into(),
             zone: |_| 0,
-            immersive: false,
             font_scale: 1.0,
             version: String::new(),
             syncing: false,
@@ -248,8 +244,19 @@ impl App {
     /// Whether the index stands beside the page: pinned, or for a finger, which cannot reach an edge for it
     /// (`NeueState.railPinned`). A phone has tabs in its place, and in immersive mode it comes out over the page.
     pub fn index_stands(&self) -> bool {
-        let form = self.builder.form;
-        !form.phone() && !self.immersive && (self.settings.rail_pinned || form.touch())
+        !self.builder.form.phone() && !self.immersive() && self.index_pinned()
+    }
+
+    /// Whether the index is kept out (`NeueState.railPinned`), also while it is folded for immersive mode: its place in
+    /// the bar goes to the builder then, and does not open it.
+    pub fn index_pinned(&self) -> bool {
+        self.settings.rail_pinned || self.builder.form.touch()
+    }
+
+    /// Whether the window is the page and nothing else (`NeueState.immersive`): its bars come out over it, and the window
+    /// has the whole screen, which is for whoever holds it to see to.
+    pub fn immersive(&self) -> bool {
+        self.builder.immersive
     }
 
     /// A moment as this device's clock reads it: `12:04`.

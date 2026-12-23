@@ -11,7 +11,7 @@ use neue_core::ydk::ydk_codec::{self, YdkParseResult};
 
 use crate::builder::BuilderState;
 use crate::shell::{App, PageId};
-use crate::webs;
+use crate::{start, webs};
 
 /// `importFrom`'s name for a scanned deck that carried none.
 pub const SCANNED: &str = "Scanned deck";
@@ -52,7 +52,10 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
         webs::open_text(app, text);
         return format!("{name} is a web of decks");
     }
-    app.go(PageId::Builder, None);
+    // A deck opened from the setup is opened under it, and the setup goes on (`importFromFile` turns no page).
+    if !start::open(app) {
+        app.go(PageId::Builder, None);
+    }
     // `substringBeforeLast('.').ifBlank { "Imported Deck" }`.
     let base = name.rfind('.').map_or(name, |at| &name[..at]);
     let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };

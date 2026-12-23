@@ -478,10 +478,11 @@ impl Dialog for Restoring {
         let rows = backups.kept.iter().enumerate().map(|(at, entry)| {
             let made = &entry.manifest;
             let of = format!("{} \u{b7} {} decks \u{b7} v{}", made.reason, made.decks, made.version);
-            let said = Node::column(0, Bias::START, vec![
-                kit.words(&date(made.at, app.zone, now), true, false),
-                kit.words(kotlin::trim(&of), false, true),
-            ]);
+            let said = Node::column(
+                0,
+                Bias::START,
+                vec![kit.words(&date(made.at, app.zone, now), true, false), kit.words(kotlin::trim(&of), false, true)],
+            );
             let style = ActionStyle { opens: true, ..ActionStyle::default() };
             let restore = kit.action("Restore", style).pressing(Press::new(format!("{ONE}{at}")));
             Node::row(kit.px(unit * 3.0), Bias::CENTER, vec![said.weighted(1.0, true), restore])
