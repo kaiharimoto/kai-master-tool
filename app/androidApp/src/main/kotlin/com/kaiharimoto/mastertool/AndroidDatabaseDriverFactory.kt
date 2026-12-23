@@ -20,12 +20,16 @@ class AndroidDatabaseDriverFactory(
     private val name: String = DatabaseFactory.DATABASE_NAME,
 ) : DatabaseDriverFactory {
 
-    override fun create(): SqlDriver = AndroidSqliteDriver(
-        schema = MasterToolDatabase.Schema,
-        context = context,
-        name = name,
-        callback = KeepsDamaged(),
-    )
+    override fun create(): SqlDriver {
+        // Sync asks what was ever set aside beside it: what was agreed by a library that is gone holds no more.
+        DamagedDatabase.of(context.getDatabasePath(name))
+        return AndroidSqliteDriver(
+            schema = MasterToolDatabase.Schema,
+            context = context,
+            name = name,
+            callback = KeepsDamaged(),
+        )
+    }
 
     /**
      * The library's own answer to a damaged database deletes the file, with every deck in it (B519). This one closes it and

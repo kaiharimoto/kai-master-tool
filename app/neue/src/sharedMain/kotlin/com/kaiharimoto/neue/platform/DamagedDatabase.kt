@@ -25,6 +25,22 @@ object DamagedDatabase {
 
     private val latest = MutableStateFlow<File?>(null)
 
+    /** The app's own database, once it is opened; none where the platform sets nothing aside (the desk's). */
+    @Volatile
+    private var own: File? = null
+
+    /** [database] is the app's own: what is set aside beside it is this device's ([names]). */
+    fun of(database: File) {
+        own = database
+    }
+
+    /** Every library of the app's own that was ever set aside and is still there, by its file's name: sync asks (`SyncMemory`). */
+    fun names(): List<String> = own?.let { files(it) }.orEmpty().map { it.name }.sorted()
+
+    private fun files(database: File): List<File> = database.parentFile?.listFiles { f ->
+        f.name.startsWith(database.name + MARK) && !f.name.endsWith(TOLD) && JOURNALS.none { f.name.endsWith(it) }
+    }.orEmpty().toList()
+
     /** The file set aside since the app was opened; null while there is none. */
     val aside: StateFlow<File?> = latest
 
@@ -53,12 +69,7 @@ object DamagedDatabase {
     }
 
     /** The newest file set aside for [database] that nobody was told of; null when there is none. */
-    fun untold(database: File): File? = database.parentFile
-        ?.listFiles { f ->
-            f.name.startsWith(database.name + MARK) && !f.name.endsWith(TOLD) && JOURNALS.none { f.name.endsWith(it) } &&
-                !File(f.path + TOLD).exists()
-        }
-        ?.maxByOrNull { it.name }
+    fun untold(database: File): File? = files(database).filter { !File(it.path + TOLD).exists() }.maxByOrNull { it.name }
 
     /** The person read what happened to [file], and to any set aside before it: none is spoken of again. */
     fun told(database: File, file: File) {
