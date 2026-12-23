@@ -17,25 +17,41 @@ object KeyScrub {
     private val SHAPES = Regex(
         """\b(?:sk-[\w-]{6,}|xai-[\w-]{6,}|gsk_\w{6,}|gh[a-z]_\w{6,}|github_pat_\w{6,}|AIza[\w-]{6,}|ya29\.[\w.-]{6,}|GOCSPX-[\w-]{6,}|eyJ[\w-]{6,}(?:\.[\w-]+)*)|\b1//[\w-]{10,}""",
     )
-    private val HEADER = Regex("""\b(Bearer|Basic) +[\w.~+/=:-]{6,}""", RegexOption.IGNORE_CASE)
+    private val HEADER = Regex("""\b(Bearer|Basic)[ \t]+[\w.~+/=:-]{6,}""", RegexOption.IGNORE_CASE)
 
-    /** A value under a name that says it is a key: a JSON member, an address's part, a header; its quotes may be escaped. */
-    private val NAMED = Regex(
-        """((?:key|token|secret|password|passcode|authorization)\\?["']?\s*[:=]\s*\\?["']?)([^\s"'\\&,;<>)\]\}]{6,})""", RegexOption.IGNORE_CASE,
-    )
+    private const val NAMES = "key|token|secret|password|passcode|authorization"
+
+    /** A quoted value under a name that says it is a key: all of it, to the quote that closes it, or its line's end. Bounded, since
+     * the JVM goes a step deeper for each piece and a log's line may be long. */
+    private val QUOTED_VALUE = Regex("""((?:$NAMES)["']?\s*[:=]\s*")((?:[^"\\\n]+|\\[^\n]){1,500})""", RegexOption.IGNORE_CASE)
+    private val SINGLE_QUOTED = Regex("""((?:$NAMES)["']?\s*[:=]\s*')([^'\n]+)""", RegexOption.IGNORE_CASE)
+
+    /** The same inside another string, its quotes escaped once. */
+    private val ESCAPED_VALUE = Regex("""((?:$NAMES)\\"\s*[:=]\s*\\")((?:\\\\\\"|[^"\\\n]+|\\[^"\n]){1,500})""", RegexOption.IGNORE_CASE)
+
+    /** A value with no quotes: a password to the next space, since it may hold anything; a key by its length, since "token: 4" is none. */
+    private val PASSWORD = Regex("""((?:secret|password|passcode)\s*[:=]\s*)([^\s"'\\]+)""", RegexOption.IGNORE_CASE)
+    private val KEY = Regex("""((?:key|token|authorization)\s*[:=]\s*[<\[(]?)([^\s"'\\&,;<>)\]\}]{6,})""", RegexOption.IGNORE_CASE)
 
     /** A member of the keys file itself, whose names are `connection:…`, `sync:…` and the like. */
     private val KEPT = Regex("""(\\?"[a-z]+:[\w.:-]+\\?"\s*:\s*\\?")([^"\\\n]+)""")
-    private val LOGIN = Regex("""(://)[^/\s"'@]+@""")
+
+    /** A name and password before an address's host; the second may hold a `/` or an `@` of its own. */
+    private val LOGIN = Regex("""(://)([^\s"'<>/:@]*:[^\s"'<>]*)@""")
+    private val NAME = Regex("""(://)[^/\s"'<>@]+@""")
+    private val PORT = Regex("""^[^:]*:[0-9]{1,5}/""")
 
     /** [text] without them. The keys this device keeps, whatever they look like, are `Withheld.keys`'. */
     fun scrub(text: String): String {
         var out = QUOTED.replace(text) { "JSON input: $PLACE" }
         out = LITERAL.replace(out) { it.groupValues[1] + PLACE }
-        out = KEPT.replace(out) { it.groupValues[1] + PLACE }
+        for (value in listOf(KEPT, ESCAPED_VALUE, QUOTED_VALUE, SINGLE_QUOTED)) out = value.replace(out) { it.groupValues[1] + PLACE }
         out = HEADER.replace(out) { "${it.groupValues[1]} $PLACE" }
-        out = NAMED.replace(out) { it.groupValues[1] + PLACE }
+        // What was left out once stays as it was said: the diagnostics file goes over every line again.
+        for (value in listOf(PASSWORD, KEY)) out = value.replace(out) { if (it.groupValues[2].startsWith("<left")) it.value else it.groupValues[1] + PLACE }
         out = SHAPES.replace(out) { PLACE }
-        return LOGIN.replace(out) { "${it.groupValues[1]}$PLACE@" }
+        // `https://host:8443/@name` has a port and a path, not a password.
+        out = LOGIN.replace(out) { if (PORT.containsMatchIn(it.groupValues[2])) it.value else "${it.groupValues[1]}$PLACE@" }
+        return NAME.replace(out) { "${it.groupValues[1]}$PLACE@" }
     }
 }
