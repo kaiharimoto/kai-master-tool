@@ -577,7 +577,7 @@ class Labs(
             mapOf("action" to JsonPrimitive("write_chapter"), "chapter" to body) +
                 (had?.let { mapOf("base" to JsonPrimitive(GuidePages.stamp(it))) } ?: emptyMap()),
         )
-        val result = ReaderGuideTool.run(real, input, ctx, { proofs.sources }, { proofs.calculated })
+        val result = ReaderGuideTool.run(real, input, ctx, { proofs.sources }, { proofs.calculated }, { proofs.heard })
         if (!result.ok) return@withContext result.message
         val now = result.book.chapters.firstOrNull { it.title.equals(chapter.title, ignoreCase = true) && it.written }
             ?: return@withContext "The chapter did not land in the book: nothing is written."

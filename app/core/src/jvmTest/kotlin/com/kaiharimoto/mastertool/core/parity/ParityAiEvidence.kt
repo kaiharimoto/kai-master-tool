@@ -65,13 +65,16 @@ internal object ParityAiEvidence {
         "1in 4", "1 in\t4", "1.5 in 3", "0.42", "0.42%", "x0.42", "0.42x", "0.4.2", "chance 0.875 then 0.1", "12.5%-ish 0.3 and 1 in 8",
         "\u0661\u0662%", "\uff11 in 4", "50% (estimate)", "It is 33.3% per Joe", "7% \u2014 3 out of 4 \u2014 0.25",
         "50% (ESTIMATE)", "4 in 4", "Estimate: 3%",
+        "96.4 percent", "96.4 per cent of hands", "96.4\u00a0%", "96.4\u202f\u200b%", "**96.4**%", "**96.4** percent", "`96`\uff05", "7 pct", "7 pcts", "96 percentile", "96 PerCent", "96 per-cent",
+        "96 per century", "5 percentage points", "5 percents", "74.2percent", "a5 percent", "_96_%", "9/10 hands", "9 / 10 opening hands", "3/3 copies", "10/9 games", "2/3 of it", "**9/10** hands", "12/23/2026 games", "1-in-4 chance", "**3** in **4**",
+        "It is 3 in 4.", "13 out of 14.", "The chance is 0.742.", "0.42 %", "0.42 percent", "70\u201375 %", "0.9\u201311.4 percent", "70 to 75%", "70%\u201375%", "from 1 to 4", "3 in 4.5.", "0.7421x", "3  out  of  10",
     )
 
     private val sourcesText = listOf(
         "", "Starters>=1 first 71.2% \u2192 76.4%", "range 0.9\u201311.4 %", "range 10-20%", "1/4 and 3 / 10 and 5/3 and x1/4",
         "{\"p\": 0.42, \"rate\": 55, \"count\": 40, \"win_rate\": 0.6, \"Probability\": 0.1, \"cards_pct\": 12.5, \"x\": 0.3, \"main\": 40}",
         "{\"chance\": 150, \"expected\": -0.2, \"odds\": 1e-1, \"share\": 2E1}", "result 0.7418", "40 cards, 3 copies",
-        "= 0.25", "printed 96.0%", "1 in 4 hands", "-3.5e2 and 7",
+        "= 0.25", "It came out 3/10.", "about 33.8 percent", "at 0.31.", "printed 96.0%", "1 in 4 hands", "-3.5e2 and 7",
     )
 
     private fun turn(role: Role, vararg parts: Part, at: Long = 0) = ChatTurn(role, parts.toList(), at)
@@ -150,10 +153,19 @@ internal object ParityAiEvidence {
             src("goldfish", "", ""), src("world_tool", "{\"name\":\"goldfish\"}", ""), src("world_tool", "{\"name\" : \"goldfish\",\"x\":1}", ""),
             src("world_tool", "{\"name\":\"openings\"}", ""), src("mapper_map", "", ""), src("line_reach", "", ""), src("world_run", "", ""),
             src("web_fetch", "", ""), src("memory_read", "", ""), src("the guide", "", ""), src("hand_odds", "", ""),
+            src("world_read", "", ""), src("brain_read", "", ""), src("get_web", "", ""), src("the person", "", ""), src("consult", "", ""), src("a_new_tool", "", ""), src("reader_guide", "", ""),
+            src("reader_guide", "{\"action\" : \"facts\"}", ""), src("reader_guide", "{\"action\":\"read_chapter\",\"id\":\"\\\"action\\\":\\\"facts\\\"\"}", ""),
         )
         for (s in toolSources) cases += ParityCase("kinds ${s.tool} ${s.input}", buildJsonObject { put("op", "kinds"); put("source", srcJson(s)) }, buildJsonObject {
-            put("goldfish", Evidence.goldfish(s)); put("simulated", Evidence.simulated(s)); put("quoted", Evidence.quoted(s)); put("reread", Evidence.reread(s)); put("scripted", Evidence.scripted(s))
+            put("goldfish", Evidence.goldfish(s)); put("simulated", Evidence.simulated(s)); put("quoted", Evidence.quoted(s)); put("reread", Evidence.reread(s)); put("scripted", Evidence.scripted(s)); put("computed", Evidence.computed(s))
         })
+        val deck = listOf(
+            src("hand_odds", "{}", "74.2%"), src("calculate", "{}", "0.5"), src("world_run", "{}", "96.0%"), src("world_read", "{}", "97%"), src("brain_read", "{}", "98%"), src("consult", "{}", "99%"),
+            src("code_run", "{}", "code odds@1 #1a2b3c4d5e6f\nanswer 30%"), src("code_run", "{}", "31%"), src("the person", "", "80%"), src("reader_guide", "{\"action\":\"facts\"}", "12%"), src("reader_guide", "{\"action\":\"outline\"}", "13%"),
+        )
+        val notes = listOf("Opens 41%", "Opens 42% (estimate)", "Opens 43% (per Ann)", "words")
+        for (admitted in listOf(true, false)) cases += ParityCase("the book's sources, code $admitted", buildJsonObject { put("op", "forBook"); put("sources", buildJsonArray { deck.forEach { add(srcJson(it)) } }); put("notes", strs(notes)); put("admitted", admitted) },
+            Evidence.forBook(deck, notes) { admitted }.let { b -> JsonArray(listOf(strs(b.sources), strs(b.calculated), strs(b.heard))) })
         val contents = listOf(
             "code odds@1 #1a2b3c4d5e6f", "x\ncode odds@12 #1a2b3c4d5e6f\ny", "code odds@1 #1a2b3c4d5e6f7", "code 9odds@1 #1a2b3c4d5e6f", "code odds@1 #1A2B3C4D5E6F",
             "code o_d2@3 #000000000000\r\nnext", "  code odds@1 #1a2b3c4d5e6f", "library 1a2b3c4d5e6f in use", "xlibrary 1a2b3c4d5e6f", "library 1a2b3c4d5e6fa",
@@ -185,7 +197,7 @@ internal object ParityAiEvidence {
         })
         cases += ParityCase("lists", buildJsonObject { put("op", "lists") }, buildJsonObject {
             put("deckTools", strs(Evidence.DECK_TOOLS)); put("opinions", strs(Evidence.OPINIONS)); put("mapperTools", strs(Evidence.MAPPER_TOOLS))
-            put("quotedTools", strs(Evidence.QUOTED_TOOLS)); put("scriptTools", strs(Evidence.SCRIPT_TOOLS)); put("rereadTools", strs(Evidence.REREAD_TOOLS))
+            put("quotedTools", strs(Evidence.QUOTED_TOOLS)); put("scriptTools", strs(Evidence.SCRIPT_TOOLS)); put("rereadTools", strs(Evidence.REREAD_TOOLS)); put("proofs", strs(Evidence.PROOFS))
             put("rerunnable", strs(Evidence.RERUNNABLE)); put("bareTools", strs(Numbers.BARE_TOOLS))
             put("words", strs(listOf(Evidence.PERSON, Evidence.CONSULT, Evidence.LINE_REACH, Evidence.PER_SCRIPT, Evidence.CARRIED, Evidence.GOLDFISH, Evidence.CODE_RUN, Ledger.LIBRARY_MOVED)))
         })
@@ -211,6 +223,9 @@ internal object ParityAiEvidence {
         val code = src("code_run", "{}", "code odds@1 #1a2b3c4d5e6f\nanswer 30%")
         val codeBare = src("code_run", "{}", "answer 31%")
         val person = src("the person", "", "I think it is 80%")
+        val file = src("world_read", "{\"path\":\"a.md\"}", "opens 96.4%")
+        val chapter = src("reader_guide", "{\"action\":\"read_chapter\"}", "It wins 57% (estimate)")
+        val facts = src("reader_guide", "{\"action\":\"facts\"}", "First hands: 58%")
         val records = listOf(
             Proven("- Bricks 9%", listOf(Proof("hand_odds", "{\"old\":1}", at = 5)), Proven.Status.STALE),
             Proven("- Bricks 9% again", listOf(Proof("calculate", "{\"old\":2}", at = 6)), Proven.Status.CHECKED),
@@ -218,7 +233,7 @@ internal object ParityAiEvidence {
             Proven("- Words 9%", emptyList(), Proven.Status.CHECKED),
             Proven("- Quoted 9%", listOf(Proof("web_fetch", "{}")), Proven.Status.QUOTED),
         )
-        val all = listOf(odds, calc, web, memory, guide, gold, mapper, script, consult, agent, code, codeBare, person)
+        val all = listOf(odds, calc, web, memory, guide, gold, mapper, script, consult, agent, code, codeBare, person, file, chapter, facts)
         val entries = listOf(
             "Opens 74.2% of the time", "Opens 74% of the time", "Bricks 12% and opens 74.2%", "One in three: 33.3%", "Their page says 61%",
             "Their page says 61% (per their page)", "Their page says 1 in 5 (estimate)", "It is 80%", "No numbers here", "Bricks 9%",
@@ -226,8 +241,9 @@ internal object ParityAiEvidence {
             "It gets there 50% (estimate)", "It goes off 96%", "Printed 96.0%", "Printed 96.0% (per a World script)", "Code says 30%",
             "Code says 31%", "Advisor 74.2%? no", "Unknown 1% and 74.2%", "Opens 74.2% and 61% (per them)", "0.5 is half",
             "Opens 74.2% \u2014 my estimate", "Bricks 9% and 12%", "Opens 74.2% and their 61%", "Opens 74.2%, 61% and 96.0%",
+            "Opens 96.4%", "Opens 96.4 percent", "Opens 96.4% (per its notes)", "Wins 57%", "Wins 57% (estimate)", "First hands 58%", "First hands 58 per cent, or 57%",
         )
-        val pools = listOf("all" to all, "ours" to listOf(odds, calc, person), "outside" to listOf(web, memory, guide, script, consult, agent, code, codeBare), "none" to emptyList())
+        val pools = listOf("all" to all, "ours" to listOf(odds, calc, person), "outside" to listOf(web, memory, guide, script, consult, agent, code, codeBare, file, chapter), "none" to emptyList())
         for ((poolName, pool) in pools) {
             for ((admitName, admit) in listOf("none" to { _: Evidence.Source -> false }, "all" to { _: Evidence.Source -> true })) {
                 if (poolName != "all" && admitName == "all") continue

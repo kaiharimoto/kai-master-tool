@@ -135,10 +135,118 @@ pub const CARRIED: &str = "the guide";
 /// `Evidence.REREAD_TOOLS`: the tools that read Ai's own memory back.
 pub const REREAD_TOOLS: &[&str] = &["memory_read", "recall", "session_search"];
 
-/// `Evidence.reread(s)`.
+/// `Evidence.PROOFS`: the tools whose answers the app itself works out, the only ones a number is checked by. A new tool
+/// vouches for nothing until it is named here.
+pub const PROOFS: &[&str] = &[
+    "hand_odds",
+    "calculate",
+    "analyze_deck",
+    "validate_deck",
+    "expected_winrate",
+    "matchup_matrix",
+    "compare_versions",
+    "side_coverage",
+    "side_choose",
+    "similar_cards",
+    "proposals_scored",
+    "world_tool",
+    "run_instrument",
+    "code_run",
+    "field_profile",
+    "field_compare",
+    "ygopro_field_snapshot",
+    "match_results",
+    "prep_state",
+    "mapper_map",
+    "mapper_starters",
+    "mapper_library",
+    "mapper_stress",
+    "mapper_solve",
+    "mapper_ablate",
+    "deck_compare",
+    "deck_ratios",
+    "shootout_state",
+    "shootout_results",
+    "shootout_whatif",
+    "duel_solve",
+    "duel_search",
+    "duel_ladder",
+    "duel_records",
+    "duel_review",
+    "eval_heldout",
+    "train_status",
+    "course_replays",
+    "playbook_check",
+    "brain_check",
+    "brain_measure",
+    GOLDFISH,
+    LINE_REACH,
+    "shootout",
+];
+
+static FACTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""action"\s*:\s*"facts""#, false));
+
+/// Of the guide's book, the deck's facts.
+fn facts(s: &Source) -> bool {
+    s.tool == "reader_guide" && FACTS.contains_match_in(&s.input)
+}
+
+/// `Evidence.computed(s)`: whether the app worked `s` out, or the person said it.
+#[must_use]
+pub fn computed(s: &Source) -> bool {
+    PROOFS.contains(&s.tool.as_str()) || s.tool == PERSON || facts(s)
+}
+
+/// `Evidence.reread(s)`: what was written before, read back: neither worked out, nor said, nor read outside, nor a
+/// script's.
 #[must_use]
 pub fn reread(s: &Source) -> bool {
-    REREAD_TOOLS.contains(&s.tool.as_str()) || s.tool == CARRIED
+    !computed(s) && !quoted(s) && !opinions().contains(&s.tool)
+}
+
+/// `Evidence.ForBook`: what a number in the guide's book is held to.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ForBook {
+    /// Worked out by the app or said by the person, and the notes that stand on it.
+    pub sources: Vec<String>,
+    /// The answers of tools whose whole answer is a number.
+    pub calculated: Vec<String>,
+    /// Read outside or read back, estimates too: these stand behind words that say whose they are, and no others.
+    pub heard: Vec<String>,
+}
+
+/// `Evidence.forBook(sources, notes, admitted)`: sorted by the rule [`judge`] holds the guide's entries to.
+#[must_use]
+pub fn for_book(sources: &[Source], notes: &[String], admitted: &dyn Fn(&Source) -> bool) -> ForBook {
+    let opinions = opinions();
+    let mut out = ForBook::default();
+    for s in sources.iter().filter(|s| !opinions.contains(&s.tool)) {
+        let code = s.tool == CODE_RUN;
+        if computed(s) && (!code || (!code_of(&s.content).is_empty() && admitted(s))) {
+            let bare = numbers::BARE_TOOLS.contains(&s.tool.as_str());
+            if bare { &mut out.calculated } else { &mut out.sources }.push(s.content.clone());
+        } else if !code {
+            out.heard.push(s.content.clone());
+        }
+    }
+    for note in notes {
+        if plain(note) { &mut out.sources } else { &mut out.heard }.push(note.clone());
+    }
+    out
+}
+
+/// `Evidence.plain(text)`: whether it states its numbers as checked: neither an estimate nor said to be somebody's.
+#[must_use]
+pub fn plain(text: &str) -> bool {
+    !numbers::is_estimate(text) && !attributed(text)
+}
+
+/// `Evidence.unsourced(texts, sources, calculated, heard)`: the numbers of the book's texts nothing stands behind.
+#[must_use]
+pub fn unsourced(texts: &[String], sources: &[String], calculated: &[String], heard: &[String]) -> Vec<Claimed> {
+    let more = [sources, heard].concat();
+    let of = |t: &String| numbers::unsourced(t, if attributed(t) { &more } else { sources }, calculated);
+    texts.iter().filter(|t| !numbers::is_estimate(t)).flat_map(of).collect()
 }
 
 static ATTRIBUTION: LazyLock<Regex> =
@@ -373,12 +481,13 @@ pub fn judge(
     let pool: Vec<&Source> = if line { heard.into_iter().filter(|s| simulated(s)).collect() } else { heard };
     let mut proofs: Vec<Proof> = Vec::new();
     let mut missing: Vec<Claimed> = Vec::new();
-    let ours: Vec<&Source> = pool.iter().copied().filter(|s| !(quoted(s) || reread(s))).collect();
+    let ours: Vec<&Source> = pool.iter().copied().filter(|s| computed(s)).collect();
     let mut any_quoted = false;
     let mut status = Status::Checked;
     let keep = |proofs: &mut Vec<Proof>, s: &Source, c: &Claimed| {
         if !proofs.iter().any(|p| p.tool == s.tool && p.input == s.input) {
-            let deck_of = if DECK_TOOLS.contains(&s.tool.as_str()) || s.tool == GOLDFISH { deck } else { "" };
+            let deck_of =
+                if DECK_TOOLS.contains(&s.tool.as_str()) || s.tool == GOLDFISH || facts(s) { deck } else { "" };
             proofs.push(Proof {
                 tool: s.tool.clone(),
                 input: s.input.clone(),
@@ -461,10 +570,10 @@ pub fn judge(
 }
 
 /// The tools of `proofs` that `keep` says, each once.
-fn distinct_tools(proofs: &[Proof], keep: impl Fn(&str) -> bool) -> Vec<&str> {
+fn distinct_tools(proofs: &[Proof], keep: impl Fn(&Proof) -> bool) -> Vec<&str> {
     let mut out: Vec<&str> = Vec::new();
     for p in proofs {
-        if keep(&p.tool) && !out.contains(&p.tool.as_str()) {
+        if keep(p) && !out.contains(&p.tool.as_str()) {
             out.push(&p.tool);
         }
     }
@@ -472,9 +581,11 @@ fn distinct_tools(proofs: &[Proof], keep: impl Fn(&str) -> bool) -> Vec<&str> {
 }
 
 fn refused_quoted(proofs: &[Proof]) -> String {
-    let outside = distinct_tools(proofs, |t| QUOTED_TOOLS.contains(&t));
-    let back = distinct_tools(proofs, |t| REREAD_TOOLS.contains(&t) || t == CARRIED);
-    let script = distinct_tools(proofs, |t| SCRIPT_TOOLS.contains(&t));
+    let outside = distinct_tools(proofs, |p| QUOTED_TOOLS.contains(&p.tool.as_str()));
+    let back = distinct_tools(proofs, |p| {
+        reread(&Source { tool: p.tool.clone(), input: p.input.clone(), content: String::new() })
+    });
+    let script = distinct_tools(proofs, |p| SCRIPT_TOOLS.contains(&p.tool.as_str()));
     let mut why: Vec<String> = Vec::new();
     if !outside.is_empty() {
         why.push(format!(
