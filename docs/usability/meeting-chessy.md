@@ -76,8 +76,8 @@ nothing.
 
 **A stranger met the first wording of it**, in the middle of an evening's work, signed by Ai and with the word "hacker" in it. They were asked, pressed
 Not now, and went on: "'All of it pretend' and being asked first calmed me". It was still the worst moment of their evening: "I only put my
-Google key in here last night". Hence no "hacker", no signature of Ai's, and an empty chat and not an answer's foot. Asked what the show would have
-done unasked: "I'd have closed the program, and probably removed it and deleted my Google key." **That is two of two.** The words above are the
+Google key in here last night". Hence no "hacker", no signature of Ai's, and an empty chat and not an answer's foot. They added what the show would have
+done unasked, never having seen it: "I'd have closed the program, and probably removed it and deleted my Google key." The words above are the
 second wording, and no stranger has met them.
 
 **What proves it**: after five answers nothing plays and the invitation is there once; each press stores what the table says; six answers, a
