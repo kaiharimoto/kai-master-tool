@@ -27,7 +27,7 @@ fn main() {
     let mut took: Vec<_> = (0..200)
         .map(|_| {
             let from = Instant::now();
-            library::reread(&mut hands.app);
+            assert_eq!(library::lately(&mut hands.app).0.len(), 300);
             from.elapsed()
         })
         .collect();

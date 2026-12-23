@@ -75,6 +75,18 @@ pub fn all(connection: &Connection) -> rusqlite::Result<Vec<StoredDeck>> {
     statement.query_map([], stored)?.collect()
 }
 
+/// Every saved deck's id, name and when it was last saved, the last saved first, as [`all`] has them: for a list that shows
+/// no cards, so that none are read. Not Kotlin's.
+///
+/// # Errors
+///
+/// SQLite fails.
+pub fn names(connection: &Connection) -> rusqlite::Result<Vec<(String, String, i64)>> {
+    let mut statement =
+        connection.prepare("SELECT id, name, updatedAtEpochMs FROM deckEntity ORDER BY updatedAtEpochMs DESC")?;
+    statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?.collect()
+}
+
 /// `hasAny`: whether the library holds any deck.
 ///
 /// # Errors

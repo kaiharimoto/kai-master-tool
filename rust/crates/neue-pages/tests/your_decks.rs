@@ -10,7 +10,7 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::library::{self, Library};
 use neue_pages::shell::PageId;
-use neue_pages::webs;
+use neue_pages::webs::{self, Webs};
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use tempfile::TempDir;
@@ -151,6 +151,18 @@ fn with_no_deck_kept_it_still_begins_one_and_goes_to_their_page() {
     assert_eq!(desk.words(), ["New deck", "All decks \u{2192}"]);
     let first = &desk.hands.app.menu.as_ref().expect("open").rows[0];
     assert!(!first.entry.separator_before, "nothing before it to stand apart from");
+}
+
+#[test]
+fn a_web_s_decks_are_left_to_their_own_switch() {
+    let mut desk = Desk::new(1600, 3);
+    desk.hands.app.with(|webs: &mut Webs, app| {
+        let web = webs.create(app, "Spring");
+        webs.add_from_library(app, &web, "d1").expect("a copy in the web");
+    });
+    assert_eq!(desk.kept().len(), 4);
+    desk.click(DECKS);
+    assert_eq!(desk.words(), ["Made-up 0", "Made-up 1", "Made-up 2", "New deck", "All decks \u{2192}"]);
 }
 
 #[test]

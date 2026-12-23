@@ -14,7 +14,6 @@ use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
 use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
 use crate::legality::{self, Legality, STANDING};
-use crate::library::Library;
 use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::pages::decks::{new_deck, open_deck};
 use crate::rules;
@@ -283,20 +282,16 @@ fn open_another(app: &mut App, id: &str) {
 /// The decks last changed, each opened as the Decks page opens it with the builder left where it is; then a new one, and
 /// all of them on their page. A web's decks are its own switch's.
 fn decks_menu(app: &mut App, at: (f32, f32)) -> Menu {
-    library::reread(app);
-    let library = app.held::<Library>();
-    let all = library.and_then(Library::decks).unwrap_or_default();
-    let now = library.map_or(0, Library::read_at);
+    let (all, now) = library::lately(app);
     let on = app.builder.deck_id.as_deref();
     let mut rows: Vec<Row> = all
         .iter()
         .take(LATELY)
-        .map(|stored| {
-            let entry = &stored.entry;
-            let id = entry.id.clone();
-            Row::new(format!("deck-{id}"), library::named(&entry.name), move |app: &mut App| open_another(app, &id))
-                .hint(library::ago(entry.updated_at, now, app.zone))
-                .chosen(on == Some(entry.id.as_str()))
+        .map(|(id, name, at)| {
+            let opens = id.clone();
+            Row::new(format!("deck-{id}"), library::named(name), move |app: &mut App| open_another(app, &opens))
+                .hint(library::ago(*at, now, app.zone))
+                .chosen(on == Some(id.as_str()))
         })
         .collect();
     // An edit Auto save has not come to yet is kept first: this is quicker than it is.

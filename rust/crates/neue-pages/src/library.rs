@@ -192,6 +192,17 @@ pub fn reread(app: &mut App) {
     app.with(|library: &mut Library, app| library.read(app));
 }
 
+/// The decks the Decks page lists, by id, name and when each was last saved, the last saved first; and the time now. Read from
+/// the library each time, without their cards.
+pub fn lately(app: &mut App) -> (Vec<(String, String, i64)>, i64) {
+    let now = app.with(|library: &mut Library, _| (library.clock)());
+    // A library that cannot be read has nothing to offer; the page itself says so.
+    let mut all = app.library.as_ref().and_then(|library| decks::names(library).ok()).unwrap_or_default();
+    let webs = app.held::<Webs>().map(Webs::library);
+    all.retain(|(id, ..)| !webs.is_some_and(|webs| webs.holds(id)));
+    (all, now)
+}
+
 /// The deck on the builder saved whole (`DeckBuilderState.save`): under its id, or a new one on its first save, its name or
 /// Untitled Deck, its groups written into its payload beside every key the builder does not own, and its notes kept.
 ///
