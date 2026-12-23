@@ -8,16 +8,19 @@ use std::time::{Duration, Instant};
 
 use neue_core::data::pool_sync::PoolCheck;
 use neue_core::input::desk_shortcuts::{self, DeskAction};
-use neue_core::stored::generated::WindowBounds;
+use neue_core::stored::generated::{PrepDoc, PrepProfile, WindowBounds};
 use neue_host::pool::Ended;
 use neue_host::{Host, builder, crash, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::offline::{self, Job};
-use neue_pages::shell::PageId;
-use neue_pages::{start, updates};
+use neue_pages::prep::Prep;
+use neue_pages::shell::{App, PageId};
+use neue_pages::webs::Webs;
+use neue_pages::{backups, start, updates};
 use neue_profile::DataRoot;
+use neue_store::{backup, prefs};
 
 const WINDOW: (u32, u32) = (1600, 900);
 const SCREEN: (u32, u32) = (1920, 1080);
@@ -142,6 +145,81 @@ fn a_crash_last_time_is_said_in_a_note_with_its_trace_to_copy() {
     host.app.notes.say(crash::note("only one line"));
     host.invalidate();
     assert!(says(&mut host, "last time: an error. The trace"));
+}
+
+/// The settings, the search, a web's name and Prep's own name made `n`'s, the last as it is typed.
+fn made(app: &mut App, n: u8) {
+    app.update_settings(|s| (s.scale, s.pool_columns) = (1.0 + f32::from(n) / 10.0, i32::from(n)));
+    app.builder.prefs.search_effects = n.is_multiple_of(2);
+    app.with(|webs: &mut Webs, app| {
+        let id = webs.library().webs.first().map(|web| web.id.clone()).unwrap_or_else(|| webs.create(app, "Made-up"));
+        webs.rename(app, &id, &format!("Field {n}"));
+    });
+    let doc = PrepDoc { profile: PrepProfile { name: format!("Player {n}"), ..prep_doc().profile }, ..prep_doc() };
+    app.with(|prep: &mut Prep, app| prep.commit(app, doc, true));
+}
+
+fn prep_doc() -> PrepDoc {
+    neue_core::kotlinx::constant("{}")
+}
+
+/// What [`made`] made, as the app holds it.
+fn held(app: &App) -> (f32, i32, bool, String, String) {
+    let (settings, webs) = (app.settings(), app.held::<Webs>().expect("the webs"));
+    let prep = app.held::<Prep>().expect("Prep").doc().profile.name.clone();
+    let web = webs.library().webs.first().expect("a web").name.clone();
+    (settings.scale, settings.pool_columns, app.builder.prefs.search_effects, web, prep)
+}
+
+/// The same, as the store keeps it.
+fn stored(root: &DataRoot) -> (f32, i32, bool, String, String) {
+    let db = neue_store::open(root).expect("the store");
+    let settings = prefs::neue_ui(&db).expect("the settings").value;
+    let effects = prefs::classic_ui(&db).expect("the classic row").value.search_effects;
+    let web = prefs::webs(&db).expect("the webs").value.webs.first().expect("a web").name.clone();
+    (settings.scale, settings.pool_columns, effects, web, prefs::prep(&db).expect("Prep").value.profile.name)
+}
+
+#[test]
+fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let (ended, over) = std::sync::mpsc::channel();
+    host.app.waker.bind(move || {
+        let _ = ended.send(());
+    });
+    made(&mut host.app, 3);
+    host.dispatch(Input::Tick);
+    host.keep_settings();
+    let backed = held(&host.app);
+    assert_eq!(stored(&root), backed);
+    let (by, db) = ("By hand", neue_store::open(&root).expect("the store"));
+    let of = backup::Made { version: "0.0.1", reason: by, device: "made-up", at: 1_797_893_759_000 };
+    let bytes = backup::write(&db, &root, &of).expect("a backup");
+
+    // A change still owed as the restore begins, more while it runs, and where the window stands, which is this device's own.
+    made(&mut host.app, 6);
+    host.dispatch(Input::Tick);
+    assert!(host.tick().is_some(), "it is owed");
+    backups::restore(&mut host.app, bytes);
+    over.recv_timeout(Duration::from_secs(60)).expect("its thread ended");
+    made(&mut host.app, 8);
+    let bounds = WindowBounds { x: 40.0, y: 60.0, width: 1300.0, height: 800.0, maximised: false };
+    host.stands(bounds.clone());
+    // The owed save falls due before the window has heard of the restore.
+    host.keep_settings();
+    made(&mut host.app, 10);
+    host.tick();
+    assert_eq!(held(&host.app), backed, "in the app");
+    assert_eq!(stored(&root), backed, "and in the store");
+    let said = host.lay_out().expect("a page").placed.readings();
+    assert!(said.iter().any(|r| r.value.starts_with("Restored 1 decks from ")), "{said:?}");
+    // Whatever was still owed after it writes nothing else.
+    std::thread::sleep(neue_host::KEEP_SETTINGS + Duration::from_millis(20));
+    host.tick();
+    host.keep_settings();
+    assert_eq!((held(&host.app), stored(&root)), (backed.clone(), backed));
+    assert_eq!(host.app.settings().window, Some(bounds), "this device's own stays as it is now");
 }
 
 #[test]

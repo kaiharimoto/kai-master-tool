@@ -88,43 +88,74 @@ const SWITCHES: [Switch; 3] = [TILT, MARKS, EFFECTS];
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
     match topic {
-        SettingsTopic::Permissions | SettingsTopic::Teaching | SettingsTopic::Memory => app.settings().ai.enabled,
+        SettingsTopic::Permissions | SettingsTopic::Teaching | SettingsTopic::Memory => ai_on(app),
+        // With Ai off, only for a setting that stays without it.
+        SettingsTopic::Runs => ai_on(app) || catalog::rows(topic).any(|row| shows(app, topic, row)),
         // A picture is written out by a desk; a phone's and a tablet's is shared from the deck.
-        SettingsTopic::Pictures | SettingsTopic::Lounge | SettingsTopic::Operator => !app.android,
+        SettingsTopic::Pictures | SettingsTopic::Lounge | SettingsTopic::Operator => desk(app),
         _ => true,
     }
 }
 
-/// Whether the setting of `topic` the index calls `row` is on this device's page (`SettingsNavigator`'s `rowAvailable`), as
-/// far as what is here can say.
+/// When a setting is on a device's page (`settingsRowAvailable`), as far as what is here can say: its topic, its names in the
+/// index, and what it takes. No names are the rest of a topic's; one that is not here at all always is.
+type When = (SettingsTopic, &'static [&'static str], fn(&App) -> bool);
+
+const WHEN: &[When] = &[
+    (SettingsTopic::Display, &["Motion"], |app| app.look_word() == "material"),
+    (SettingsTopic::Display, &["Screen"], touch),
+    (SettingsTopic::CardTreatment, &["Foil follows the tilt"], touch),
+    (SettingsTopic::Navigation, &["Index"], |app| !touch(app)),
+    (SettingsTopic::Connections, &["Assistant"], |_| true),
+    (SettingsTopic::Connections, &["Thinking", "Advisor on connection"], connected),
+    (SettingsTopic::Connections, &[], ai_on),
+    (SettingsTopic::Permissions, &["Limit on connection"], connected),
+    (SettingsTopic::Teaching, &["Cat mode", "Petting sounds"], |app| app.settings().ai.persona == "chessy"),
+    (
+        SettingsTopic::Teaching,
+        &["Seminars", "Seminar speech model", "Seminar language", "Keep a seminar's sound"],
+        desk,
+    ),
+    (SettingsTopic::Memory, &["Studies as swarms", "Heavy Swarm"], desk),
+    (
+        SettingsTopic::Memory,
+        &["Study a line", "Campaigns", "Keep the computer awake", "Start when you log in", "The advisor's journal"],
+        |app| desk(app) && app.settings().ai.heavy_swarm,
+    ),
+    // A desk's door, and a phone's own keys to one, stay while Ai is off.
+    (SettingsTopic::Runs, &["Remote"], |_| true),
+    (SettingsTopic::Runs, &["The harness lab", "Allow trials", "Its budget"], desk),
+    (SettingsTopic::Runs, &["Agents' models", "Schedules", "Python in Ai World"], |app| ai_on(app) && desk(app)),
+    (SettingsTopic::Runs, &["Python to run"], |app| ai_on(app) && desk(app) && app.settings().world.python),
+    (SettingsTopic::Runs, &["Sleep"], connected),
+    (SettingsTopic::Runs, &[], ai_on),
+    (SettingsTopic::Sync, &["Folder"], |app| app.settings().sync.service == "folder"),
+    (SettingsTopic::Sync, &["WebDAV"], |app| app.settings().sync.service == "webdav"),
+    (SettingsTopic::Sync, &["This device", "Status"], |app| app.settings().sync.service != "off"),
+    (SettingsTopic::Diagnostics, &["Phone preview", "Drawing", "Memory at rest"], desk),
+];
+
+fn desk(app: &App) -> bool {
+    !app.android
+}
+
+fn touch(app: &App) -> bool {
+    app.builder.form.touch()
+}
+
+fn ai_on(app: &App) -> bool {
+    app.settings().ai.enabled
+}
+
+/// Whether Ai is on and has a connection to answer through.
+fn connected(app: &App) -> bool {
+    ai_on(app) && app.settings().ai.connection().is_some()
+}
+
+/// Whether the setting of `topic` the index calls `row` is on this device's page.
 pub(super) fn shows(app: &App, topic: SettingsTopic, row: &str) -> bool {
-    let (settings, touch) = (app.settings(), app.builder.form.touch());
-    let ai = &settings.ai;
-    match (topic, row) {
-        (SettingsTopic::Display, "Motion") => app.look_word() == "material",
-        (SettingsTopic::Display, "Screen") | (SettingsTopic::CardTreatment, "Foil follows the tilt") => touch,
-        (SettingsTopic::Navigation, "Index") => !touch,
-        (SettingsTopic::Connections, "Assistant") => true,
-        (SettingsTopic::Connections, "Thinking" | "Advisor on connection")
-        | (SettingsTopic::Permissions, "Limit on connection") => ai.enabled && ai.active.is_some(),
-        (SettingsTopic::Connections, _) => ai.enabled,
-        (SettingsTopic::Teaching, "Cat mode" | "Petting sounds") => ai.persona == "chessy",
-        (SettingsTopic::Teaching, row) if row.starts_with("Seminar") || row.starts_with("Keep a seminar") => {
-            !app.android
-        }
-        (SettingsTopic::Memory, "Studies as swarms" | "Heavy Swarm") => !app.android,
-        (SettingsTopic::Memory, "Keep this computer awake" | "Start when you log in" | "The advisor's journal") => {
-            !app.android && ai.heavy_swarm
-        }
-        (SettingsTopic::Runs, "Python to run") => ai.enabled && !app.android && settings.world.python,
-        (SettingsTopic::Runs, "Python in Ai World" | "Agents' models" | "Schedules") => ai.enabled && !app.android,
-        (SettingsTopic::Runs, "Sleep") => ai.enabled && ai.active.is_some(),
-        (SettingsTopic::Sync, "Folder") => settings.sync.service == "folder",
-        (SettingsTopic::Sync, row) if row.starts_with("WebDAV") => settings.sync.service == "webdav",
-        (SettingsTopic::Sync, "This device" | "Status") => settings.sync.service != "off",
-        (SettingsTopic::Diagnostics, "Phone preview" | "Drawing" | "Memory at rest") => !app.android,
-        _ => true,
-    }
+    let when = WHEN.iter().find(|(of, rows, _)| *of == topic && (rows.is_empty() || rows.contains(&row)));
+    when.is_none_or(|(_, _, takes)| takes(app))
 }
 
 /// A topic's settings, and whether one asked for is not among them.
@@ -182,7 +213,7 @@ impl Sheet<'_> {
     }
 
     fn touch(&self) -> bool {
-        self.app.builder.form.touch()
+        touch(self.app)
     }
 
     /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
@@ -466,7 +497,7 @@ impl Sheet<'_> {
             "One file to send when something goes wrong: the app's log, a crash it caught, and two weeks of Ai's runs \u{2014} \
              rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
         );
-        if !self.app.android {
+        if desk(self.app) {
             self.not_here(
                 "Phone preview",
                 "Open the touch layout beside this window. Both windows edit the same deck and guides.",
@@ -620,4 +651,29 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_setting_named_here_is_one_of_the_index_s() {
+        let mut told: Vec<(SettingsTopic, &str)> = Vec::new();
+        for (topic, rows, _) in WHEN {
+            for row in *rows {
+                assert!(catalog::rows(*topic).any(|label| label == *row), "{} has no {row:?}", topic.title());
+                assert!(!told.contains(&(*topic, *row)), "{row:?} is told of twice");
+                told.push((*topic, *row));
+            }
+            // What is said of the rest of a topic comes after what is said of any by name.
+            let rest = rows.is_empty();
+            let later = WHEN.iter().skip_while(|(of, names, _)| (of, names.len()) != (topic, rows.len())).skip(1);
+            assert!(
+                !rest || later.clone().all(|(of, _, _)| of != topic),
+                "{} is told of after its rest",
+                topic.title()
+            );
+        }
+    }
 }

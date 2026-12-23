@@ -22,7 +22,7 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
-use neue_store::backup::{self as store, Made};
+use neue_store::backup::{self as store, Backup, Made, Restored};
 use neue_store::prefs;
 
 use crate::library::{self, civil};
@@ -66,8 +66,8 @@ enum Told {
     Note(String),
     /// One made to be kept elsewhere.
     Exported(String, Vec<u8>),
-    /// A backup's work put back, and what to say once the app reads it.
-    Restored(String),
+    /// A backup's decks and files put back: its settings documents are the window's to put in place, and what to say then.
+    Restored(Box<Backup>, String),
 }
 
 /// `BackupCenter`.
@@ -208,6 +208,11 @@ fn date(at: i64, zone: fn(i64) -> i64, now: i64) -> String {
     dates::short(at, i32::try_from(zone(at) / 60_000).unwrap_or(0), Some(now))
 }
 
+/// Why a restore stopped, as it is said.
+fn failed(why: impl std::fmt::Display) -> String {
+    format!("The backup could not be restored: {why}")
+}
+
 impl Work {
     fn say(&self, told: Told) {
         // The app may have closed; then there is no one to tell.
@@ -253,20 +258,20 @@ impl Work {
         let _ = self.root.create_dir(DIR).and_then(|()| self.root.write(MARKER, self.version.as_bytes()));
     }
 
-    /// `restore(bytes)`: everything `bytes` hold put back, after a backup of how things are now.
+    /// `restore(bytes)`: everything `bytes` hold put back, after a backup of how things are now. The settings documents are
+    /// left to the window, which holds them and may change them meanwhile (Kotlin's `withContext(Dispatchers.Main)`).
     fn restore(&self, bytes: &[u8]) {
         self.say(Told::Working(Some(RESTORING)));
         let done = self.put_back(bytes);
         self.say(match done {
-            Ok(said) => Told::Restored(said),
+            Ok((backup, said)) => Told::Restored(Box::new(backup), said),
             Err(said) => Told::Note(said),
         });
         self.say(Told::Working(None));
         self.say(Told::Changed);
     }
 
-    fn put_back(&self, bytes: &[u8]) -> Result<String, String> {
-        let failed = |why: String| format!("The backup could not be restored: {why}");
+    fn put_back(&self, bytes: &[u8]) -> Result<(Backup, String), String> {
         let backup = store::read(bytes).map_err(|why| match why {
             store::ReadError::NotABackup => "That file is not a Neue Master Tool backup".to_string(),
             store::ReadError::Zip(why) => failed(why),
@@ -276,9 +281,10 @@ impl Work {
         self.say(Told::Working(Some(RESTORING)));
         let connection = neue_store::open(&self.root).map_err(|why| failed(why.to_string()))?;
         let now = (self.clock)();
-        let done = store::restore(&connection, &self.root, &backup, now).map_err(|why| failed(format!("{why:?}")))?;
+        let done = store::restore_work(&connection, &self.root, &backup, now);
+        let done = done.map_err(|why| failed(format!("{why:?}")))?;
         let made = date(backup.manifest.at, self.zone, now);
-        Ok(format!("Restored {} decks from {made}", done.decks))
+        Ok((backup, format!("Restored {} decks from {made}", done.decks)))
     }
 }
 
@@ -390,7 +396,7 @@ fn restore_kept(app: &mut App, file: String) {
     begin(app, Some(RESTORING), move |work| match work.root.read(&format!("{DIR}/{file}")) {
         Ok(bytes) => work.restore(&bytes),
         Err(why) => {
-            work.say(Told::Note(format!("The backup could not be restored: {why}")));
+            work.say(Told::Note(failed(why)));
             work.say(Told::Working(None));
         }
     });
@@ -409,21 +415,33 @@ pub fn follow(app: &mut App) -> bool {
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes }),
-            Told::Restored(said) => {
+            Told::Restored(backup, said) => {
+                let settings = put_settings(app, &backup);
                 read_back(app);
-                app.note(said);
+                app.note(settings.err().unwrap_or(said));
             }
         }
     }
     any
 }
 
-/// Everything a restore may have changed read from where it is kept.
+/// The settings documents of `backup` put in place through the window's own library: over what the window holds now, written
+/// first, so this device's own parts are the ones in force and nothing changed meanwhile is written over them later.
+fn put_settings(app: &mut App, backup: &Backup) -> Result<(), String> {
+    settle(app);
+    let Some(library) = &app.library else { return Ok(()) };
+    let put = store::restore_settings(library, backup, &mut Restored::default());
+    put.map_err(|why| failed(format!("{why:?}")))
+}
+
+/// Everything a restore may have changed read from where it is kept. What was still owed of the settings is let go: they
+/// are the ones that were kept.
 fn read_back(app: &mut App) {
     let Some(library) = &app.library else { return };
     let (stored, classic) = (prefs::neue_ui(library), prefs::classic_ui(library));
     if let Ok(stored) = stored {
         app.adopt_settings(stored.value);
+        app.take_unsaved();
     }
     if let Ok(classic) = classic {
         app.builder.prefs.search_effects = classic.value.search_effects;

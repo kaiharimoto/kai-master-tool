@@ -801,6 +801,37 @@ mod links {
     }
 
     #[test]
+    fn what_is_added_goes_nowhere_a_write_would_not() {
+        let (_keep, base) = scratch();
+        let chosen = base.join("data");
+        let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
+        let kotlin = kotlin_folder(&base);
+        fs::create_dir_all(kotlin.join("logs")).expect("made");
+        fs::write(kotlin.join("logs/neue.log"), b"theirs\n").expect("written");
+        fs::create_dir_all(chosen.join("logs")).expect("made");
+        // The very log, by a link; a log it has not made yet; its folder, by a link; and its log by a second name.
+        symlink(kotlin.join("logs/neue.log"), chosen.join("logs/one.log")).expect("linked");
+        symlink(kotlin.join("logs/neue.1.log"), chosen.join("logs/two.log")).expect("linked");
+        symlink(kotlin.join("logs"), chosen.join("theirs")).expect("linked");
+        fs::hard_link(kotlin.join("logs/neue.log"), chosen.join("logs/three.log")).expect("linked");
+        for relative in ["logs/one.log", "logs/two.log", "theirs/neue.log", "logs/three.log", "logs/../../x", ""] {
+            assert!(root.append(relative, b"ours\n").is_err(), "{relative:?} was added to");
+        }
+        assert_eq!(listing(&kotlin.join("logs")), ["neue.log"], "nothing was made there");
+        assert_eq!(fs::read(kotlin.join("logs/neue.log")).expect("read"), b"theirs\n");
+
+        // A file open while another takes its name is not the file there.
+        let (path, aside) = (chosen.join("logs/own.log"), chosen.join("logs/aside.log"));
+        fs::write(&path, b"").expect("written");
+        let file = fs::OpenOptions::new().append(true).open(&path).expect("open");
+        assert!(is_the_file_at(&file, &path));
+        fs::rename(&path, &aside).expect("moved");
+        assert!(!is_the_file_at(&file, &path), "nothing is there");
+        fs::write(&path, b"").expect("written");
+        assert!(!is_the_file_at(&file, &path), "another is there");
+    }
+
+    #[test]
     fn a_second_name_of_a_file_is_refused() {
         let (_keep, base) = scratch();
         let chosen = base.join("data");
@@ -956,6 +987,13 @@ fn files_are_reached_through_the_folder_and_written_whole() {
     root.create_dir("decks/archive").expect("made");
     root.write("decks/one.json", b"{\"a\":1}").expect("written");
     root.write("decks/one.json", b"{\"a\":2}").expect("written again");
+    root.append("decks/lines.txt", b"one\n").expect("made");
+    root.append("decks/lines.txt", b"two\n").expect("added to");
+    assert_eq!(root.read("decks/lines.txt").expect("read"), b"one\ntwo\n");
+    assert_eq!(root.size("decks/lines.txt").expect("there"), 8);
+    root.remove_file("decks/lines.txt").expect("removed");
+    assert!(root.size("decks/lines.txt").is_err());
+    assert!(root.append("nowhere/lines.txt", b"x").is_err(), "a folder that is not there is not made");
     assert_eq!(root.read("decks/one.json").expect("read"), b"{\"a\":2}");
     let mut names = root.list("decks").expect("listed");
     names.sort();
@@ -964,6 +1002,7 @@ fn files_are_reached_through_the_folder_and_written_whole() {
     assert!(root.read("decks/one.json").is_err());
     for relative in ["../x", "decks/../../x", "/etc/passwd", "decks\\x", "NeueMasterTool/x", ""] {
         assert!(root.write(relative, b"x").is_err(), "{relative:?} was written");
+        assert!(root.append(relative, b"x").is_err() && root.size(relative).is_err(), "{relative:?} was added to");
         assert!(root.create_dir(relative).is_err(), "{relative:?} was made");
     }
     assert!(root.describe().ends_with("data"), "{}", root.describe());

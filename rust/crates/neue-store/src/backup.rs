@@ -182,12 +182,29 @@ fn put(root: &DataRoot, name: &str, data: &[u8]) -> Result<(), Refusal> {
 }
 
 /// `BackupCenter.restore`, after the "Before restoring" backup the caller makes with [`write`]: every entry put back
-/// by its name at `now`, nothing made since deleted.
+/// by its name at `now`, nothing made since deleted. For a folder nobody has open: an app that holds the settings documents
+/// itself puts back [`restore_work`] away from its window, and [`restore_settings`] on it.
 ///
 /// # Errors
 ///
 /// SQLite fails, or the wall refuses a file (which [`paths::safe`] passed).
 pub fn restore(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64) -> Result<Restored, RestoreError> {
+    let mut done = restore_work(connection, root, backup, now)?;
+    restore_settings(connection, backup, &mut done)?;
+    Ok(done)
+}
+
+/// The first half of [`restore`]: the decks and the files, which nothing but the library and the folder holds.
+///
+/// # Errors
+///
+/// SQLite fails, or the wall refuses a file (which [`paths::safe`] passed).
+pub fn restore_work(
+    connection: &Connection,
+    root: &DataRoot,
+    backup: &Backup,
+    now: i64,
+) -> Result<Restored, RestoreError> {
     let mut done = Restored::default();
     for (name, data) in backup.entries() {
         match paths::route(name) {
@@ -209,7 +226,6 @@ pub fn restore(connection: &Connection, root: &DataRoot, backup: &Backup, now: i
             paths::Route::None => {}
         }
     }
-    restore_settings(connection, backup, &mut done)?;
     Ok(done)
 }
 
@@ -222,9 +238,14 @@ fn save_deck(connection: &Connection, deck: &BackupDeck, now: i64) -> Result<(),
     }
 }
 
-/// The four settings documents, each decoded and saved; one that does not decode, or whose place here does not read
-/// whole, is left and said.
-fn restore_settings(connection: &Connection, backup: &Backup, done: &mut Restored) -> Result<(), RestoreError> {
+/// The second half of [`restore`]: the four settings documents, each decoded and saved over what is stored now; one that
+/// does not decode, or whose place here does not read whole, is left and said in `done`. An app that keeps them itself
+/// writes what it holds first, and reads them back after.
+///
+/// # Errors
+///
+/// SQLite fails.
+pub fn restore_settings(connection: &Connection, backup: &Backup, done: &mut Restored) -> Result<(), RestoreError> {
     let mut outcome = |entry: &str, saved: Result<(), prefs::SaveError>| -> Result<(), RestoreError> {
         match saved {
             Ok(()) => done.settings.push(entry.to_string()),

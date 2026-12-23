@@ -20,7 +20,7 @@ const FOLDER: &str = "logs";
 const FILE: &str = "logs/neue.log";
 const BEFORE: &str = "logs/neue.1.log";
 /// A file past this many bytes is put aside for a new one (`LIMIT`).
-const LIMIT: usize = 2 * 1024 * 1024;
+const LIMIT: u64 = 2 * 1024 * 1024;
 /// The most of one line, in UTF-16 units (`event`).
 const LINE: usize = 600;
 
@@ -112,13 +112,13 @@ impl Log {
         if self.root.create_dir(FOLDER).is_err() {
             return;
         }
-        let mut text = self.root.read(FILE).unwrap_or_default();
-        if text.len() > LIMIT && self.root.write(BEFORE, &text).is_ok() {
-            text.clear();
+        if self.root.size(FILE).is_ok_and(|size| size > LIMIT) {
+            let aside = self.root.read(FILE).and_then(|text| self.root.write(BEFORE, &text));
+            // One that cannot be put aside is added to still.
+            let _ = aside.and_then(|()| self.root.remove_file(FILE));
         }
-        text.extend_from_slice(format!("{}  {line}\n", stamp(at)).as_bytes());
         // A line that cannot be written is passed over; the next is tried.
-        let _ = self.root.write(FILE, &text);
+        let _ = self.root.append(FILE, format!("{}  {line}\n", stamp(at)).as_bytes());
     }
 }
 
@@ -172,11 +172,27 @@ mod tests {
         assert_eq!(third.last_lines().len(), 5);
     }
 
+    /// A log written whole at every line is another file each time, and by the end of a day a megabyte a line.
+    #[cfg(unix)]
+    #[test]
+    fn a_line_is_added_to_the_log_and_the_rest_of_it_is_not_written_again() {
+        use std::os::unix::fs::MetadataExt as _;
+        let (_dir, root) = root();
+        let log = Log::started(root.clone(), "one");
+        let of = || std::fs::metadata(root.file_path(FILE).expect("its path")).expect("the log");
+        let (file, size) = (of().ino(), of().len());
+        log.event("two");
+        assert_eq!((of().ino(), of().len()), (file, size + "2026-12-21 10:00:00  two\n".len() as u64));
+    }
+
     #[test]
     fn a_log_past_its_size_is_put_aside_and_the_run_before_is_still_known() {
         let (_dir, root) = root();
         root.create_dir(FOLDER).expect("a folder");
-        let long = format!("2026-12-21 10:00:00  started \u{b7} one\n{}\n", "x".repeat(LIMIT));
+        let long = format!(
+            "2026-12-21 10:00:00  started \u{b7} one\n{}\n",
+            "x".repeat(usize::try_from(LIMIT).expect("small"))
+        );
         root.write(FILE, long.as_bytes()).expect("written");
         let log = Log::started(root.clone(), "two");
         assert_eq!(log.previous.as_ref().expect("a run").session, "2026-12-21 10:00:00");
