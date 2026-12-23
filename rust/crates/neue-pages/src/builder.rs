@@ -334,6 +334,8 @@ pub struct BuilderState {
     /// (`DeckBuilderState.runSearch`): a search of the whole pool is tens of milliseconds, and a page asks for the
     /// results many times an input.
     found: RefCell<Option<Found>>,
+    /// When the search just typed is made, on the hands' clock: until then the pool shows what was found before it.
+    pub(crate) searches_at: Option<i64>,
 }
 
 /// A search kept: what was asked of which pool, the cards it found by passcode, and how many matched.
@@ -382,6 +384,7 @@ impl BuilderState {
             pool_header: Cell::new(0.0),
             frame: RefCell::new(None),
             found: RefCell::new(None),
+            searches_at: None,
         }
     }
 
@@ -423,7 +426,8 @@ impl BuilderState {
         // The pool by where its cards are and how many: a pool read again is another.
         let pool = (self.cards.cards().as_ptr().addr(), self.cards.size());
         if let Some(found) = self.found.borrow().as_ref()
-            && (found.query.as_str(), found.scope, found.pool) == (self.query.as_str(), scope, pool)
+            && ((found.query.as_str(), found.scope, found.pool) == (self.query.as_str(), scope, pool)
+                || (self.searches_at.is_some() && found.pool == pool))
         {
             return (found.ids.iter().filter_map(|id| self.cards.by_id(*id)).collect(), found.matched);
         }

@@ -282,6 +282,9 @@ impl Shell {
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
+        // A key that acts on what was found acts on what the search says now. A press does not: it is on a card that is
+        // drawn, found by the search before, and one still waiting changes nothing under it.
+        let searched = acts(input) && app.builder.searches_at.take().is_some();
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
         let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
@@ -310,7 +313,7 @@ impl Shell {
             }
         };
         self.follow(app, drawn, &mut outcome);
-        outcome.redraw |= notes::tick(app, time);
+        outcome.redraw |= notes::tick(app, time) | searched;
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -354,6 +357,17 @@ impl Shell {
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
         [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
+    }
+}
+
+/// Whether a key may act on the cards found, rather than write the search: a chord, and the keys that move and choose.
+fn acts(input: Input<'_>) -> bool {
+    const KEYS: [&str; 12] =
+        ["enter", "escape", "tab", "delete", "up", "down", "left", "right", "pageup", "pagedown", "home", "end"];
+    match input {
+        Input::Key(key, ctrl, _, alt) | Input::Again(key, ctrl, _, alt) => ctrl || alt || KEYS.contains(&key),
+        Input::Chosen(_) => true,
+        _ => false,
     }
 }
 

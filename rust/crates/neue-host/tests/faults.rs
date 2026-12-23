@@ -184,3 +184,43 @@ fn a_webs_typed_notes_are_written_a_moment_after_the_last_key_and_as_the_window_
     host.keep_settings();
     assert_eq!(kept(), "bog");
 }
+
+#[test]
+fn a_large_pool_is_searched_once_the_typing_stops_or_something_acts_on_what_was_found() {
+    use neue_core::model::card::Card;
+    use neue_core::search::card_index::CardIndex;
+    use neue_pages::desk::{Button, Input};
+    let (_dir, root) = root();
+    let (mut host, _said) = open(&root);
+    let card = |n: i32| Card {
+        id: CardId(900_100_000 + n),
+        name: format!("{} Lantern {n}", if n % 2 == 0 { "Even" } else { "Odd" }),
+        ..Card::default()
+    };
+    host.app.builder.renew_pool(CardIndex::build((0..3_000).map(card).collect()));
+    host.app.builder.search_focused = true;
+    let matched = |host: &Host| host.app.builder.results().1;
+    host.lay_out();
+    assert_eq!(matched(&host), 3_000);
+    host.dispatch(Input::Query("eve"));
+    host.dispatch(Input::Query("even"));
+    host.lay_out();
+    assert_eq!(matched(&host), 3_000, "what was found before stands while it is typed");
+    let next = host.tick().expect("it is to be searched");
+    std::thread::sleep(next.saturating_duration_since(std::time::Instant::now()) + Duration::from_millis(2));
+    host.tick();
+    assert_eq!(matched(&host), 1_500);
+    host.dispatch(Input::Query("even lantern 2998"));
+    // A press meanwhile is on the card that is drawn.
+    let cards = host.lay_out().expect("a page").placed.targets("card:pool:");
+    let card = cards.iter().find(|(name, _)| name == "card:pool:2").expect("the third card in sight").1;
+    let drawn = host.app.builder.results().0[2].id;
+    let at = (f32::midpoint(card[0], card[2]), f32::midpoint(card[1], card[3]));
+    host.dispatch(Input::Pressed(at.0, at.1, Button::Secondary, false));
+    host.dispatch(Input::Released(at.0, at.1, Button::Secondary));
+    assert_eq!(host.app.builder.deck.main.last(), Some(&drawn));
+    // A key that acts on the first of them acts on what is asked for now.
+    host.dispatch(Input::Key("enter", false, false, false));
+    assert!(matched(&host) < 1_500, "{}", matched(&host));
+    assert_eq!(host.app.builder.results().0[0].name, "Even Lantern 2998");
+}

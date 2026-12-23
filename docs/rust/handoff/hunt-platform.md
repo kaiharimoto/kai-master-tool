@@ -6,7 +6,7 @@
 - **Tried in the window** (Xvfb, a folder of its own): a second start leaves and says why; the companion's match is kept; a
   folder that cannot be written says so; 25 photos worn by cards.
 - **Tried by program** (not kept in the repository): the app killed 31 times in its writes, nothing written was lost; a full
-  disk; 175,000 random fingers, keys, turns and odd words on every page, no panic but for a wheel turned a thousand million
+  disk; 235,000 random fingers, keys, turns and odd words on every page, no panic but for a wheel turned a thousand million
   notches, now held.
 - **Measured** (optimised, this machine, 14,752 cards, 500 decks): opens in 0.2 s (0.5 the first time), a page draws in 1 to 9
   ms, 83 MB, level over 300 drawings a page; no work at rest on any page; a duel of 1,000 moves, 5 ms a move and 19 a frame; 300
@@ -15,4 +15,4 @@
 - **Decided**: one app on one folder waits three seconds, not Kotlin's twenty (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505).
-- **Open here**: B508, B512, B515 (the search off the window's thread), B518.
+- **Open here**: B508, B512, B515 (a search off the window's thread), B518.

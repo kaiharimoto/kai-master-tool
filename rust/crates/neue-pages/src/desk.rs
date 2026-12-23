@@ -73,6 +73,13 @@ pub enum Input<'a> {
     Finger(Finger),
 }
 
+/// How long after the last letter the pool is searched (`DeckBuilderState.SEARCH_DEBOUNCE_MS`), in milliseconds: a search
+/// of every card's text holds the window, and a word typed asks for it once.
+const SEARCH_WAIT: i64 = 130;
+
+/// A pool of no more cards than this is searched at each letter: it takes no time.
+const SEARCHED_AT_ONCE: usize = 2_000;
+
 /// The modifiers held: Ctrl (or Command), Shift and Alt.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Holding {
@@ -298,6 +305,7 @@ impl Desk {
     /// One input at `time` (milliseconds on any steady clock), against the page as drawn now.
     pub fn dispatch(&mut self, state: &mut BuilderState, view: &View<'_>, input: Input<'_>, time: i64) -> Outcome {
         let before = (state.deck.clone(), state.groups.clone(), state.groups_on);
+        let query = state.query.clone();
         let mut outcome = match input {
             Input::Moved(x, y) => self.moved(state, view, (x, y), time),
             Input::Pressed(x, y, button, shift) => self.pressed(state, view, (x, y), button, shift, time),
@@ -333,6 +341,12 @@ impl Desk {
                 outcome
             }
         };
+        if state.query != query && state.cards.size() > SEARCHED_AT_ONCE {
+            state.searches_at = Some(time + SEARCH_WAIT);
+        } else if matches!(input, Input::Tick) && state.searches_at.is_some_and(|at| time >= at) {
+            state.searches_at = None;
+            outcome.redraw = true;
+        }
         if (&state.deck, &state.groups, state.groups_on) != (&before.0, &before.1, before.2) {
             outcome.edited = true;
             outcome.redraw = true;
