@@ -86,7 +86,7 @@ impl Host {
     pub fn pool_step(&mut self, step: &PoolProgress) {
         self.app.syncing = true;
         self.app.work = Some(Work::pool(step));
-        self.app.pool.progress = Some(step.clone());
+        self.app.pool.progress = Some(*step);
         self.invalidate();
     }
 

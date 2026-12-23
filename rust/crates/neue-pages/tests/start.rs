@@ -359,7 +359,10 @@ fn a_short_window_scrolls_a_step_and_keeps_its_way_out_in_sight() {
     offered(&mut window, false);
     let page = &window.hands.page;
     let (seen, next) = (page.whole(BODY).expect("the step"), page.whole("start:next").expect("the way on"));
-    assert!(next[3] > seen[3] && seen[1] == 48.0 && seen[3] == 300.0, "{next:?} {seen:?}");
+    assert!(
+        next[3] > seen[3] && [seen[1], seen[3]].map(f32::to_bits) == [48.0_f32, 300.0].map(f32::to_bits),
+        "{next:?} {seen:?}"
+    );
     window.point((600.0, 200.0));
     let wheel = neue_pages::desk::Wheel {
         notches: 100.0,
@@ -400,7 +403,7 @@ fn the_steps_are_listed_beside_it_from_840_dp() {
         if wide {
             let read = window.hands.page.readings();
             // The last of the numeral's, since the page under it has one too.
-            let left = |words: &str| read.iter().rfind(|read| read.value == words).expect("listed").exact[0];
+            let left = |words: &str| read.iter().rfind(|read| read.value == words).expect("listed").exact[0].to_bits();
             assert_eq!(left("Setting up"), left("01"), "its heading over its numerals");
         }
         // The step is no wider than 600 dp, in the middle of what is left.

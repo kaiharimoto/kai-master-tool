@@ -249,7 +249,7 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     let newer = updates::available(app).map(|release| format!("Update to {}", release.version_name));
     rows.push(
         Row::new("updates", newer.unwrap_or_else(|| "Check for updates".to_string()), |app: &mut App| {
-            updates::ask(app)
+            updates::ask(app);
         })
         .hint(format!("v{}", app.version))
         .apart(true),

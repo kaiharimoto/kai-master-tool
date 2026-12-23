@@ -404,8 +404,8 @@ fn a_look_is_worn_the_moment_it_is_chosen() {
 
 #[test]
 fn every_choice_of_words_changes_its_own_setting_alone() {
-    let mut window = desk();
     type Change = fn(&mut NeuePreferences);
+    let mut window = desk();
     let choices: [(SettingsTopic, &str, Change, &str, &str); 11] = [
         (SettingsTopic::Display, "settings:contrast:1", |s| s.contrast = "high".into(), "High", "Standard"),
         (SettingsTopic::Display, "settings:contrast:0", |s| s.contrast = "standard".into(), "Standard", "High"),
@@ -839,7 +839,7 @@ fn a_short_window_scrolls_its_settings_and_its_topics_apart() {
     window.click("settings:text:2");
     assert_eq!(window.hands.app.settings().text_scale, Some(1.3), "what is at the end is pressed as anywhere");
     let index = rect(&window, INDEX);
-    wheel(&mut window, ((index[0] + index[2]) / 2.0, (index[1] + index[3]) / 2.0), 400.0);
+    wheel(&mut window, (f32::midpoint(index[0], index[2]), f32::midpoint(index[1], index[3])), 400.0);
     assert!(window.hands.app.scrolled(INDEX) > 0);
     window.click("settings:family:5");
     // Another topic begins at its top, and the same one again stays where it is.

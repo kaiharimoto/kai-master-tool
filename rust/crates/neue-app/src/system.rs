@@ -179,7 +179,7 @@ mod tests {
     #[test]
     fn this_computer_has_a_name() {
         let name = device_name();
-        assert!(!name.is_empty() && !name.ends_with(".local"));
+        assert!(!name.is_empty() && name.strip_suffix(".local").is_none());
     }
 
     #[test]

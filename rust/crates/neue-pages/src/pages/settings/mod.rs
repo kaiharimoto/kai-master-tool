@@ -415,11 +415,11 @@ impl Sheet<'_> {
         // The topics' own box is as wide as they are.
         let index = self.scrolled(INDEX, self.index(at));
         let line = self.px(grid.line as f32);
-        let (wide, pane) = (self.px(at.index), self.px(grid.pane as f32));
+        let (wide, gap) = (self.px(at.index), self.px(grid.pane as f32));
         let topics = Node::column(line, Bias::START, vec![search, index.weighted(1.0, true)])
             .outside(vec![Modifier::Width(wide), Modifier::FillMaxHeight]);
-        let left = room.width - 2 * across - wide - pane;
-        inside(Node::row(pane, Bias::START, vec![topics, self.body(at, left).weighted(1.0, true)]))
+        let left = room.width - 2 * across - wide - gap;
+        inside(Node::row(gap, Bias::START, vec![topics, self.body(at, left).weighted(1.0, true)]))
     }
 
     /// The box called `name`, scrolled down as far as the hands left it.
