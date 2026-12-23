@@ -365,8 +365,21 @@ fn the_slide_turned_to_is_brought_into_the_list() {
 
 // ---- the panel ---------------------------------------------------------------------------------------------------------
 
-/// The name of the thing in the panel that reads `label`, counted from the first so read.
+/// The name of the thing in the panel that reads `label`, the first so read.
 fn prop(window: &Window, label: &str) -> String {
+    reads(window, "present:prop:", label)
+}
+
+/// The same in a dialog written as a form, or at its foot.
+fn asked(window: &Window, label: &str) -> String {
+    reads(window, "present:asked:", label)
+}
+
+fn foot(window: &Window, label: &str) -> String {
+    reads(window, "present:foot:", label)
+}
+
+fn reads(window: &Window, prefix: &str, label: &str) -> String {
     let page = &window.hands.page;
     let read = page.readings().into_iter().filter(|r| r.value == label).map(|r| r.exact);
     let mut on = read.flat_map(|r| {
@@ -374,8 +387,8 @@ fn prop(window: &Window, label: &str) -> String {
             .into_iter()
             .filter(move |(_, b)| b[0] <= r[0] + 1.0 && b[1] <= r[1] + 1.0 && b[2] >= r[2] - 1.0 && b[3] >= r[3] - 1.0)
     });
-    let found = on.find(|(press, _)| press.name.starts_with("present:prop:"));
-    found.unwrap_or_else(|| panic!("nothing of the panel reads {label:?}")).0.name.clone()
+    let found = on.find(|(press, _)| press.name.starts_with(prefix));
+    found.unwrap_or_else(|| panic!("nothing called {prefix} reads {label:?}: {:#?}", window.said())).0.name.clone()
 }
 
 #[test]
@@ -430,4 +443,108 @@ fn builds_are_added_moved_and_taken_away() {
     assert_eq!(kinds(&window), (Some(("ENTRANCE".into(), 1)), Some(("EXIT".into(), 0))));
     window.click(&prop(&window, "\u{d7}"));
     assert_eq!(kinds(&window), (Some(("ENTRANCE".into(), 1)), None));
+}
+
+// ---- what the editor asks in a dialog ----------------------------------------------------------------------------------
+
+/// Whatever is asked for from the bar or a menu of it, by the menu's row.
+fn insert(window: &mut Window, tool: u8, row: Option<&str>) {
+    window.click(&format!("present:tool:{tool}"));
+    if let Some(row) = row {
+        window.click(&format!("menu:{row}"));
+    }
+}
+
+#[test]
+fn cards_are_picked_in_their_order_for_a_row() {
+    let mut window = edited(Form::Desk, (1920, 1080), 1.0);
+    insert(&mut window, 7, Some("insert:row"));
+    let ids = opened(&window).deck.as_ref().expect("a deck").distinct();
+    window.click(&format!("present:cards:pick:{}", ids[3]));
+    window.click(&format!("present:cards:pick:{}", ids[0]));
+    seen(&mut window, "cards");
+    window.click("present:cards:find");
+    window.hands.dispatch(Input::Query("lantern"));
+    assert!(!window.has(&format!("present:cards:pick:{}", ids[3])), "the search shows what it found");
+    window.click("present:cards:done");
+    let made = present(&window).selection.clone();
+    let everything = opened(&window);
+    let named = everything.slides.iter().flat_map(|slide| &slide.elements).filter(|e| e.id == made[0]).count();
+    assert_eq!(named, 1, "a thing put on a slide of a profile is called what nothing in it was");
+    let row = element(&window, &made[0]);
+    assert_eq!((row.kind.as_str(), row.cards), (Element::CARDS, vec![ids[3], ids[0]]));
+}
+
+#[test]
+fn a_module_says_what_it_lacks_and_makes_its_slides_after_this_one() {
+    let mut window = edited(Form::Desk, (1920, 1400), 1.0);
+    let before = opened(&window).slides.len();
+    insert(&mut window, 8, Some("modules:SIDING"));
+    let make = foot(&window, "Add to the presentation");
+    assert_eq!(window.why_not(&make).as_deref(), Some("Choose a matchup"));
+    window.key("escape");
+    insert(&mut window, 8, Some("modules:TECH"));
+    let gallery = opened(&window).deck.as_ref().expect("a deck").distinct()[0];
+    let name = window.hands.app.builder.cards.by_id(neue_core::model::card::CardId(gallery)).expect("it").name.clone();
+    window.click(&asked(&window, &name));
+    let why = asked(&window, "Why");
+    window.click(&why);
+    window.hands.dispatch(Input::Query("Because it is made up"));
+    seen(&mut window, "module");
+    window.click(&foot(&window, "Add to the presentation"));
+    let after = opened(&window);
+    assert_eq!(after.slides.len(), before + 1);
+    let made = slide(&window);
+    assert_eq!(after.index_of(&made.id), Some(1));
+    let said: String = made.elements.iter().map(Element::plain_text).collect();
+    assert!(said.contains("Because it is made up"), "{said}");
+}
+
+#[test]
+fn a_profile_slide_is_seen_before_it_is_added() {
+    let mut window = edited(Form::Desk, (1920, 1400), 1.0);
+    insert(&mut window, 2, Some("layouts:profile"));
+    seen(&mut window, "profile");
+    window.click(&asked(&window, "Card choice\u{2026}"));
+    let pair = window.menu().iter().position(|row| row == "Opening pair").expect("a pair");
+    window.click(&format!("menu:prop:{pair}"));
+    says(&window, "With any of");
+    window.click(&asked(&window, "Title"));
+    seen(&mut window, "pair");
+    window.click(&foot(&window, "Add slide"));
+    let made = slide(&window);
+    assert_eq!(opened(&window).index_of(&made.id), Some(1));
+    assert!(made.elements.iter().any(|e| e.plain_text().contains('%')), "the chance is on it");
+}
+
+/// A made-up picture, a PNG.
+fn picture(wide: i32, high: i32) -> Vec<u8> {
+    let mut surface = skia_safe::surfaces::raster_n32_premul((wide, high)).expect("a surface");
+    surface.canvas().clear(skia_safe::Color::from_rgb(40, 90, 160));
+    let png = surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, None).expect("a png");
+    png.as_bytes().to_vec()
+}
+
+#[test]
+fn a_picture_dropped_is_added_and_a_detail_of_it_framed() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.given("made-up.png", &picture(800, 400));
+    window.settled();
+    let id = present(&window).selection[0].clone();
+    let e = element(&window, &id);
+    assert_eq!((e.kind.as_str(), e.w.to_bits(), e.h.to_bits()), (Element::IMAGE, 900_f32.to_bits(), 450_f32.to_bits()));
+    window.click(&prop(&window, "Frame picture"));
+    let r = window.hands.page.press_at("grip:frame").expect("the picture");
+    let at = |x: f32, y: f32| (r[0] + (r[2] - r[0]) * x, r[1] + (r[3] - r[1]) * y);
+    pull(&mut window, at(0.25, 0.25), at(0.75, 0.5));
+    window.click("present:frame:reveal");
+    seen(&mut window, "frame");
+    window.click("present:frame:apply");
+    let slide = slide(&window);
+    let pair =
+        neue_core::present::picture_detail::pair(&slide, slide.element(&present(&window).selection[0]).expect("it"));
+    let crop = pair.expect("the whole and then the detail").last.crop;
+    for (a, b) in crop.iter().zip([0.25, 0.25, 0.75, 0.5]) {
+        assert!((a - b).abs() < 0.01, "{crop:?}");
+    }
 }

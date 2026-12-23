@@ -165,3 +165,37 @@ fn handles(canvas: &Canvas, b: &Box, rotation: f32, s: f32, (ink, paper): (Color
         canvas.draw_rect(square, &stroke(ink, 1.5));
     }
 }
+
+/// `pictureSelection(…)`: `image` filling `size`, what is outside `crop` under a veil of ink, and the edge and corners of the
+/// rest, each corner `handle` to its middle.
+pub fn framed(
+    canvas: &Canvas,
+    image: &skia_safe::Image,
+    (w, h): (f32, f32),
+    crop: [f32; 4],
+    handle: f32,
+    (ink, paper): (Color, Color),
+) {
+    let mut smooth = Paint::default();
+    smooth.set_anti_alias(true);
+    let sampling = skia_safe::SamplingOptions::from(skia_safe::FilterMode::Linear);
+    canvas.draw_image_rect_with_sampling_options(image, None, Rect::from_wh(w, h), sampling, &smooth);
+    let [left, top, right, foot] = [crop[0] * w, crop[1] * h, crop[2] * w, crop[3] * h];
+    let veil = fill(faint(ink, 0.52));
+    for side in [
+        Rect::new(0.0, 0.0, w, top),
+        Rect::new(0.0, foot, w, h),
+        Rect::new(0.0, top, left, foot),
+        Rect::new(right, top, w, foot),
+    ] {
+        canvas.draw_rect(side, &veil);
+    }
+    let round = Rect::new(left, top, right, foot).with_outset((1.0, 1.0));
+    canvas.draw_rect(round, &stroke(paper, 3.0));
+    canvas.draw_rect(round, &stroke(ink, 1.5));
+    for (x, y) in [(left, top), (left, foot), (right, top), (right, foot)] {
+        let corner = Rect::from_xywh(x - handle, y - handle, handle * 2.0, handle * 2.0);
+        canvas.draw_rect(corner, &fill(paper));
+        canvas.draw_rect(corner, &stroke(ink, 1.5));
+    }
+}

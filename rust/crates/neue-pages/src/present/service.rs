@@ -8,6 +8,7 @@ use std::sync::Arc;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec;
+use neue_core::kotlin::random::Random;
 use neue_core::kotlinx::Map;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
@@ -188,7 +189,9 @@ pub struct Profile {
 pub fn profile(app: &App, present: &mut Presentations, deck: DeckSnapshot, guide: Option<GuideBook>, asked: Profile) {
     let ids = deck.distinct();
     let (cards, prints) = (cards(app, ids.iter().copied()), Prints::of(app, &ids, &deck.arts.0));
-    let (files, id, mut random) = (present.files().clone(), present.new_id(), present.random().clone());
+    // Ids of its own: drawn on from where the holder's stand, the next element made here would be called what one of these is.
+    let mut random = Random::new(present.random().next_long());
+    let (files, id) = (present.files().clone(), present.new_id());
     present.job("Building the profile", move || {
         let card = |id: i32| cards.get(&id);
         let data = ProfileInputs::new(deck, guide.as_ref(), &card).map_err(|why| why.to_string())?;

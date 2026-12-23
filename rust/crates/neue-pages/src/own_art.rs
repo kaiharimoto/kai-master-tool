@@ -88,7 +88,7 @@ pub fn step(app: &mut App, card: &Card, by: i32) {
 }
 
 /// A picture's kind by its first bytes: a PNG, a JPEG or a WebP.
-fn kind(bytes: &[u8]) -> Option<&'static str> {
+pub(crate) fn kind(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
         [0x89, b'P', b'N', b'G', ..] => Some("png"),
         [0xFF, 0xD8, ..] => Some("jpg"),

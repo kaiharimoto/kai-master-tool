@@ -3,6 +3,7 @@
 //! What it holds is [`Presentations`]'; this folder is how it is looked at and worked.
 
 mod ask;
+mod asked;
 mod bar;
 mod canvas;
 mod cards;
@@ -25,17 +26,19 @@ use std::sync::Arc;
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
-use neue_core::present::present_model::Presentation;
+use neue_core::present::present_model::{Element, Fill, Presentation, Slide};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node};
 
 use crate::desk::{Input, Outcome};
 use crate::fingers::FingerPhase;
 use crate::menus::Ask;
+use crate::own_art;
 use crate::parts::{Writing, Wrote};
+use crate::present::actions;
 use crate::present::holder::Presentations;
 use crate::present::service::Made;
-use crate::shell::{App, Drawn, Page, PageId, Room, Row};
+use crate::shell::{App, Drawn, Held, Page, PageId, Room, Row};
 use editor::Editor;
 
 /// How a show is begun.
@@ -64,15 +67,65 @@ pub(super) struct Present {
 /// What a picture is asked of the system's picker for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Picks {
+    /// A picture of its own on the slide.
+    New,
     /// The slide's background.
     Background,
     /// Another for the one selected.
     Replace,
 }
 
+/// A picture kept with the presentations, by the name it is drawn by.
+///
+/// # Errors
+///
+/// It is none that can be read.
+fn keep_picture(app: &mut App, bytes: &[u8]) -> Result<String, String> {
+    let extension = own_art::kind(bytes).unwrap_or("png");
+    app.with(|present: &mut Presentations, _| present.put_media(bytes.to_vec(), extension))
+}
+
 /// A picture asked for, to be put where `what` says once it comes.
-fn ask_picture(app: &mut App, _what: Picks) {
+fn ask_picture(app: &mut App, what: Picks) {
+    app.with(|asked: &mut Asked, _| asked.0 = Some(what));
     app.asked.push(Ask::ChoosePicture);
+}
+
+/// What the picture asked for is for; none for one that comes unasked.
+struct Asked(Option<Picks>);
+
+impl Held for Asked {
+    fn make(_: &App) -> Self {
+        Asked(None)
+    }
+}
+
+/// A file dropped on the page, chosen or pasted: a picture is put where it was asked for, or on the slide in view.
+fn take(app: &mut App, _name: &str, bytes: &[u8]) -> bool {
+    if !editing(app) || !own_art::is_picture(bytes) {
+        return false;
+    }
+    let what = app.with(|asked: &mut Asked, _| asked.0.take()).filter(|what| *what != Picks::New);
+    let Some(what) = what else {
+        let extension = own_art::kind(bytes).unwrap_or("png");
+        menus::with(app, |present| actions::insert_picture(present, bytes.to_vec(), extension));
+        return true;
+    };
+    match keep_picture(app, bytes) {
+        Err(why) => app.note(why),
+        Ok(name) => app.with(|present: &mut Presentations, _| match what {
+            Picks::New => {}
+            Picks::Background => actions::on_slide(present, "Background", None, |s| {
+                let fill = Fill { media: Some(name.clone()), scrim: 0.35, ..Fill::solid("@bg") };
+                Slide { background: Some(fill), ..s }
+            }),
+            Picks::Replace => {
+                let ids = present.selection.clone();
+                actions::on_elements(present, &ids, "Picture", None, |e| Element { media: Some(name.clone()), ..e });
+            }
+        }),
+    }
+    true
 }
 
 /// Ways to present that go to a window or a program of their own.
@@ -206,6 +259,7 @@ impl Page for Present {
 
     fn open(&mut self, app: &mut App, about: Option<&str>) {
         self.shown = true;
+        app.taking = Some(take);
         app.with(|present: &mut Presentations, _| present.load());
         if let Some(deck) = about {
             new::open(app, Some(deck));
@@ -214,6 +268,7 @@ impl Page for Present {
 
     fn close(&mut self, app: &mut App) {
         self.shown = false;
+        app.taking = None;
         self.let_go(app);
         self.editor.put_down(app);
         app.with(|present: &mut Presentations, _| {

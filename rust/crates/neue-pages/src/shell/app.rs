@@ -36,6 +36,9 @@ pub trait Held: Any {
         Self: Sized;
 }
 
+/// What takes a file by its name and what it holds, and whether it did.
+type Takes = fn(&mut App, &str, &[u8]) -> bool;
+
 /// Something the app is fetching, as the bar and the index say it (`Offline.readout`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Work {
@@ -114,6 +117,9 @@ pub struct App {
     pub ambient: Ambient,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
+    /// What takes a file for the page on show, before the builder does: set as the page is turned to, and cleared as it is
+    /// turned from.
+    pub(crate) taking: Option<Takes>,
     /// The dialogs, the newest last.
     pub(super) dialogs: Vec<Box<dyn Dialog>>,
     /// The settings, as they are kept.
@@ -162,6 +168,7 @@ impl App {
             asked: Vec::new(),
             ambient: Ambient::default(),
             waker: Waker::default(),
+            taking: None,
             dialogs: Vec::new(),
             settings,
             worn: own_art::Worn::default(),
@@ -347,11 +354,17 @@ impl App {
         self.dropping = false;
         if own_art::is_picture(bytes) {
             let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
+            if took != Some(true) && self.takes(name, bytes) {
+                return;
+            }
             match (took, self.builder.inspected().cloned()) {
                 (Some(_), _) => {}
                 (None, Some(card)) => ArtCrop::open(self, &card, Some(bytes.to_vec())),
                 (None, None) => self.note("Point at a card, then drop the picture to make it its art"),
             }
+            return;
+        }
+        if self.takes(name, bytes) {
             return;
         }
         match std::str::from_utf8(bytes) {
@@ -360,6 +373,11 @@ impl App {
             }
             _ => self.note("That is not a deck file or a picture Neue can read."),
         }
+    }
+
+    /// Whether the page on show took a file for itself.
+    fn takes(&mut self, name: &str, bytes: &[u8]) -> bool {
+        self.taking.is_some_and(|taking| taking(self, name, bytes))
     }
 
     /// Opens a dialog over what is open.

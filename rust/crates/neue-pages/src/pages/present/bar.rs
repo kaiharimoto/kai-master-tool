@@ -10,7 +10,6 @@ use neue_kit::press::Press;
 
 use super::menus::{self, key_of, named_or};
 use super::{Start, cards, review};
-use crate::menus::Ask;
 use crate::parts::{self, Writing};
 use crate::present::actions;
 use crate::present::holder::Presentations;
@@ -159,7 +158,7 @@ impl Tool {
                 actions::insert_text(present);
                 None
             }),
-            Tool::Picture => app.asked.push(Ask::ChoosePicture),
+            Tool::Picture => super::ask_picture(app, super::Picks::New),
             Tool::Card => cards::open(app, &cards::For::New),
             Tool::Check => review::open(app),
             Tool::Build => {
