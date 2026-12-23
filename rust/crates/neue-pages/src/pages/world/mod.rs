@@ -980,6 +980,7 @@ impl Page for World {
             (!app.builder.form.phone()).then_some(clock),
             w.runs().map(|(_, since)| next(100, since)),
             w.desk.wakes(),
+            w.apps.wakes(self.seen),
             w.types_at(),
             ends,
         ];
@@ -1047,6 +1048,7 @@ impl Page for World {
             w.desk.avatar.shown = false;
             w.desk.switching = None;
             w.desk.flush();
+            w.keep_apps();
         });
         self.on = false;
     }

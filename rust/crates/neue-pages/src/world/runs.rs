@@ -43,7 +43,7 @@ pub struct RunOutcome {
     pub value: Option<String>,
 }
 
-fn first(text: &str, most: usize) -> String {
+pub(super) fn first(text: &str, most: usize) -> String {
     let mut left = most;
     let fits = text.chars().take_while(|c| {
         let fits = c.len_utf16() <= left;
@@ -324,7 +324,7 @@ impl Worlds {
 
     /// What the run has said since this was last asked, taken in. Whether it said anything.
     pub fn hear(&mut self, app: &mut App) -> bool {
-        let mut heard = false;
+        let mut heard = self.hear_apps(app);
         while let Some(came) = self.running.as_ref().and_then(|r| r.work.next()) {
             heard = true;
             match came {

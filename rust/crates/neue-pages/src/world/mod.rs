@@ -6,12 +6,14 @@
 //! A run goes on a thread of its own, one at a time, and what it prints comes back in order. A world or a desk that is there
 //! and cannot be read is left as it is, said, and never written over.
 
+mod apps;
 pub mod desk;
 mod files;
 mod mount;
 mod opening;
 mod runs;
 mod snapshot;
+mod ui_words;
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -29,6 +31,7 @@ use neue_core::world::{world, world_show};
 use neue_script::Host;
 use neue_script::store::AppStore;
 
+pub use apps::{AppHost, Apps};
 pub use desk::WorldDesk;
 use files::{Kept, WorldFiles};
 pub use mount::WorldMount;
@@ -126,6 +129,8 @@ pub struct Worlds {
     pub selected_board: Option<String>,
     /// The desktop.
     pub desk: WorldDesk,
+    /// The apps Ai made in it.
+    pub apps: Apps,
     /// The app's folders every world sees.
     pub mounts: Vec<Box<dyn WorldMount>>,
     /// The wall's clock, in milliseconds.
@@ -172,6 +177,7 @@ pub fn keep(app: &mut App) {
         on_worlds(app, |w, app| {
             w.save_editor(app);
             w.desk.flush();
+            w.keep_apps();
         });
     }
 }
@@ -222,6 +228,7 @@ impl Worlds {
             picked: None,
             selected_board: None,
             desk: WorldDesk::new(app.folder.clone()),
+            apps: Apps::default(),
             mounts: Vec::new(),
             clock: library::now,
             host: None,
@@ -252,6 +259,7 @@ impl Worlds {
             let open = open.cloned();
             app.update_settings(|s| s.world.open = open);
         }
+        self.follow_apps(app);
     }
 
     // ---- Loading, making and opening ----
@@ -288,6 +296,7 @@ impl Worlds {
             }
             self.refresh(app);
             self.load_desk(app, &id);
+            self.reload_apps();
         }
     }
 
@@ -337,6 +346,7 @@ impl Worlds {
         let runs = self.files.iter().find(|f| lang(f).is_some());
         let first = w.open.or_else(|| runs.or(self.files.first()).cloned());
         self.show_file(first);
+        self.apps.load(self.disk.root(), &id);
         self.load_desk(app, &id);
     }
 
@@ -442,12 +452,12 @@ impl Worlds {
     ///
     /// Why it was not written.
     pub fn write(&mut self, app: &mut App, path: &str, text: &str, by: &str) -> Result<Written, String> {
-        let w = self.open.clone().ok_or(NO_WORLD)?;
+        self.open.as_ref().ok_or(NO_WORLD)?;
         if kotlin::length(text) > MAX_FILE {
             return Err(format!("a file holds at most {}k characters", MAX_FILE / 1000));
         }
         if let Some(slug) = safe(path).as_deref().and_then(slug_of_code) {
-            return self.write_app(app, &w, slug, text, by);
+            return self.write_app(app, slug, text, by);
         }
         let (safe, _) = self.may_write(path, by)?;
         if by != AI {
@@ -483,18 +493,14 @@ impl Worlds {
     }
 
     /// An app's code saved from the editor is a new version of the app.
-    fn write_app(&mut self, app: &App, w: &World, slug: &str, text: &str, by: &str) -> Result<Written, String> {
+    fn write_app(&mut self, app: &App, slug: &str, text: &str, by: &str) -> Result<Written, String> {
         if by != YOU {
             return Err("an app's code changes through world_app change, not world_write".to_string());
         }
-        let root = self.disk.root().ok_or("There is no folder to keep it in.")?.clone();
-        let folder = WorldFiles::folder(&w.id);
-        let (m, said) = AppStore::new(&root, &folder).change(slug, text, self.now(), by, None)?;
+        let m = self.put_app(app, slug, text, None, by)?;
         self.editor_path = Some(app_codec::code_path(slug));
         self.editor_text = text.to_string();
         self.edited = false;
-        self.log(app, said);
-        self.desk.refresh_apps();
         Ok(Written::Done(format!("Saved {} as v{}.", m.title(), m.version)))
     }
 
@@ -831,6 +837,7 @@ impl Worlds {
         self.terminal = terminal;
         self.activity = events;
         self.show_file(editor.map(str::to_string));
+        self.apps.load(self.disk.root(), &id);
         self.load_desk(app, &id);
     }
 
