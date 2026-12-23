@@ -31,6 +31,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
+use crate::builder::Form;
 use crate::desk::{Input, Outcome};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::parts::{self, Writing, Wrote};
@@ -48,6 +49,8 @@ const LEAVE: &str = "shootout:leave";
 const FIELD: &str = "shootout:in:";
 /// The page's scrolling box, whichever of its views has one.
 const BODY: &str = "scroll:shootout";
+/// What is asked of a hand on a phone lying down, beside it.
+const ASKS: &str = "scroll:shootout:asks";
 
 /// The page: what is being written on it, the finger answering a hand, and what is under the pointer.
 #[derive(Default)]
@@ -575,6 +578,11 @@ impl<'a> Sheet<'a> {
         let ai = &app.settings().ai;
         let s = app.held::<Shootouts>()?;
         Some(Sheet { kit, app, page, s, phone: form.phone(), touch: form.touch(), ai: ai.enabled, name: &ai.name })
+    }
+
+    /// A phone lying down, where what is asked of a hand stands beside it.
+    fn lying(&self) -> bool {
+        self.app.builder.form == Form::Phone { tall: false }
     }
 
     fn px(&self, dp: f32) -> i32 {

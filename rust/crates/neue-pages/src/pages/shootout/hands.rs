@@ -179,15 +179,24 @@ impl Sheet<'_> {
     pub fn rated(&self, mine: &Hand, theirs: Option<&Hand>, how: How, room: Room) -> Node {
         let gap = self.between();
         let mut parts = Vec::new();
+        // A finger's "Draw" is taller than the words beside it: lying down, where every line counts, it is counted.
+        let least = |head: &Node| {
+            let measured = || super::tall(head, self.px(room.0)) as f32 / self.kit.density;
+            if self.lying() { measured() } else { HEAD }
+        };
         if let Some(theirs) = theirs {
-            let tall = room.1 - HEAD * 2.0 - gap * 3.0;
-            parts.push(self.hand_head(&words(false, theirs), true, false));
+            let (over, under) =
+                (self.hand_head(&words(false, theirs), true, false), self.hand_head(&words(true, mine), false, false));
+            let tall = room.1 - least(&over) - least(&under) - gap * 3.0;
+            parts.push(over);
             parts.push(self.hand(theirs, How::read(1), (room.0, tall * 0.38), gap));
-            parts.push(self.hand_head(&words(true, mine), false, false));
+            parts.push(under);
             parts.push(self.hand(mine, how, (room.0, tall * 0.62), gap));
         } else {
-            parts.push(self.hand_head(&words(true, mine), false, true));
-            parts.push(self.hand(mine, how, (room.0, room.1 - HEAD - gap), gap));
+            let over = self.hand_head(&words(true, mine), false, true);
+            let tall = room.1 - least(&over) - gap;
+            parts.push(over);
+            parts.push(self.hand(mine, how, (room.0, tall), gap));
         }
         Node::column(self.px(gap), Bias::START, parts).with(Modifier::FillMaxSize)
     }
@@ -204,8 +213,14 @@ impl Sheet<'_> {
             parts.push(self.hand(theirs, How::read(1), (width, height * 0.22), gap));
         }
         let pair = [(true, left), (false, right)];
-        parts.push(if self.phone || width < 900.0 {
-            let each = (width - 24.0, room / 2.0 - 48.0);
+        parts.push(if self.lying() && theirs.is_some() {
+            // Three hands one over another are too many for that height: the two to choose from stand side by side.
+            let each = ((width - gap) / 2.0 - 8.0, room - gap - 36.0);
+            let two = pair.map(|(left, hand)| self.choice(left, hand, each, 2.0).weighted(1.0, true));
+            Node::row(self.px(gap), Bias::START, two.into()).with(Modifier::FillMaxWidth).weighted(1.0, true)
+        } else if self.phone || width < 900.0 {
+            let around = if self.lying() { 36.0 } else { 48.0 };
+            let each = (width - 24.0, room / 2.0 - around);
             let two = pair.map(|(left, hand)| {
                 self.choice(left, hand, each, gap).outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true)
             });
@@ -227,12 +242,12 @@ impl Sheet<'_> {
         let shown = Hand { opening: hand.opening.clone(), drawn: Vec::new(), draw: hand.draw, shifted: false };
         let how = How { which: if left { 2 } else { 3 }, roles: true, deciding: None, tap: Tap::Chooses(left) };
         let press = Press::new(format!("{CHOICE}{}", if left { 'l' } else { 'r' }));
-        let pad = self.px(12.0);
+        let (pad, under) = if self.lying() { (self.px(4.0), self.px(4.0)) } else { (self.px(12.0), self.px(8.0)) };
         let parts = vec![
             Node::row(self.px(8.0), Bias::CENTER, head).with(Modifier::FillMaxWidth),
             self.hand(&shown, how, room, gap),
         ];
-        Node::column(self.px(8.0), Bias::START, parts).outside(vec![
+        Node::column(under, Bias::START, parts).outside(vec![
             Modifier::Press(press.caption("Open with this").unless(self.s.thinking, None)),
             Modifier::Padding(pad, pad, pad, pad),
         ])
@@ -249,7 +264,8 @@ impl Sheet<'_> {
         } else {
             rated.extend(turn);
         }
-        let rows = lines(rated, drawn, self.phone);
+        // Lying down a phone is wide enough for a hand in one row, and has no height for two.
+        let rows = lines(rated, drawn, self.phone && !self.lying());
         let across = rows.iter().map(|r| r.rated.len() + r.drawn.len()).max().unwrap_or(0).max(1) as f32;
         let apart = rows.iter().any(|r| !r.rated.is_empty() && !r.drawn.is_empty());
         let labels = if rows.iter().any(|r| r.labelled) { DRAWN_LABEL } else { 0.0 };
