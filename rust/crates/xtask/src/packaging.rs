@@ -63,7 +63,10 @@ mod tests {
         assert!(wxs.contains(&format!("<Directory Id=\"INSTALLDIR\" Name=\"{name}\">")), "%LOCALAPPDATA%\\{name}");
         assert!(wxs.contains(&format!("Name=\"{name}.exe\"")), "the program's name");
         assert!(wxs.contains("InstallScope=\"perUser\""), "no administrator is asked");
-        assert!(wxs.contains(&format!("Name=\"{}\"", between(&kotlin, "menuGroup = \"", "\""))), "the Start menu's folder");
+        assert!(
+            wxs.contains(&format!("Name=\"{}\"", between(&kotlin, "menuGroup = \"", "\""))),
+            "the Start menu's folder"
+        );
         for shortcut in ["DesktopShortcut", "MenuShortcut"] {
             assert_eq!(between(&wxs, &format!("Shortcut Id=\"{shortcut}\" Name=\""), "\""), name);
         }
