@@ -7,12 +7,14 @@ use std::time::{Duration, Instant};
 
 use common::window::Window;
 use common::worlds;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::avatar_pilot::AiDoes;
-use neue_core::world::desk::desk_model::WindowMode;
+use neue_core::world::desk::desk_model::{DeskOp, WindowMode};
 use neue_core::world::desk::geometry::DeskRect;
-use neue_core::world::desk::world_notices;
-use neue_core::world::world::YOU;
+use neue_core::world::desk::world_address::WorldAddress;
+use neue_core::world::desk::world_notices::{self, WorldNotices};
+use neue_core::world::world::{AI, YOU};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
@@ -859,4 +861,190 @@ fn one_hand_at_a_time_and_a_finger_that_rested_or_strayed_opens_nothing() {
     w.hands.clock += 100;
     w.hands.finger(0, FingerPhase::Up, files);
     assert_eq!(front(&mut w).as_deref(), Some("files"));
+}
+
+// ---- The page's own acts ----
+
+/// One of the World's acts, as the palette asks for it.
+fn act(w: &mut Window, action: DeskAction) {
+    w.hands.app.run(action);
+    w.settled();
+}
+
+#[test]
+fn the_browser_s_tabs_go_by_their_keys_and_only_with_it_in_front() {
+    let mut w = desk();
+    let tabs = |w: &mut Window| {
+        world(w, |x, _| {
+            let t = &x.desk.desk.tabs;
+            let at = t.tabs.iter().position(|tab| Some(&tab.id) == t.selected.as_ref());
+            (t.current().map(|t| t.address.clone()).unwrap_or_default(), at, t.tabs.len())
+        })
+    };
+    act(&mut w, DeskAction::WorldTabNew);
+    assert_eq!((front(&mut w).as_deref(), tabs(&mut w)), (Some("browser"), ("world://home".to_string(), Some(0), 1)));
+    for board in ["b1", "b2"] {
+        world(&mut w, |x, _| x.open_address(&WorldAddress::Board(board.into())));
+    }
+    let on = |w: &mut Window| tabs(w).1;
+    assert_eq!(on(&mut w), Some(2));
+    act(&mut w, DeskAction::WorldTabNext);
+    assert_eq!(on(&mut w), Some(0), "round to the first");
+    act(&mut w, DeskAction::WorldTabPrevious);
+    assert_eq!(on(&mut w), Some(2));
+    act(&mut w, DeskAction::WorldTab2);
+    assert_eq!(on(&mut w), Some(1));
+    world(&mut w, |x, _| {
+        let t = &x.desk.desk.tabs;
+        let next = t.go(t.selected.as_deref().expect("one"), "world://boards/b5");
+        x.desk.apply(&DeskOp::Tabs(next));
+    });
+    act(&mut w, DeskAction::WorldTabBack);
+    assert_eq!(tabs(&mut w).0, "world://boards/b1");
+    act(&mut w, DeskAction::WorldTabForward);
+    assert_eq!(tabs(&mut w).0, "world://boards/b5");
+    act(&mut w, DeskAction::WorldClose);
+    assert_eq!((tabs(&mut w).2, front(&mut w).as_deref()), (2, Some("browser")), "a tab, and not the window");
+    // With another window in front they are nobody's, but a number brings the Browser.
+    open(&mut w, &[BuiltInApp::Files]);
+    let was = tabs(&mut w);
+    for action in [
+        DeskAction::WorldTabNext,
+        DeskAction::WorldTabPrevious,
+        DeskAction::WorldTabBack,
+        DeskAction::WorldTabForward,
+        DeskAction::WorldTabAddress,
+    ] {
+        act(&mut w, action);
+        assert_eq!((tabs(&mut w), front(&mut w).as_deref()), (was.clone(), Some("files")), "{action:?}");
+    }
+    act(&mut w, DeskAction::WorldTab1);
+    assert_eq!((on(&mut w), front(&mut w).as_deref()), (Some(0), Some("browser")));
+}
+
+#[test]
+fn the_world_s_acts_run_stop_follow_and_put_away() {
+    let mut w = desk();
+    let said = |w: &Window| w.hands.app.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
+    world(&mut w, |x, _| x.show_file(None));
+    act(&mut w, DeskAction::WorldRun);
+    assert_eq!(said(&w), "Open a file first");
+    world(&mut w, |x, app| {
+        x.write(app, "a.js", "for (;;) {}", YOU).expect("a file");
+        x.show_file(Some("a.js".into()));
+    });
+    act(&mut w, DeskAction::WorldRun);
+    assert!(world(&mut w, |x, _| x.running().is_some()));
+    act(&mut w, DeskAction::WorldStop);
+    heard(&mut w);
+    let follows = |w: &Window| w.hands.app.settings().world.follow;
+    let was = follows(&w);
+    for on in [!was, was] {
+        act(&mut w, DeskAction::WorldFollow);
+        let words = if on {
+            "Following Ai: its window comes forward as it arrives"
+        } else {
+            "The desktop stays where you leave it"
+        };
+        assert_eq!((follows(&w), said(&w).as_str()), (on, words));
+    }
+    world(&mut w, |x, app| {
+        app.update_settings(|s| s.world.typing = 1);
+        x.write(app, "b.js", &"x".repeat(5_000), AI).expect("begun");
+    });
+    act(&mut w, DeskAction::WorldSkip);
+    assert!(world(&mut w, |x, _| !x.is_typing()));
+    // The windows, by the acts no key test above asks.
+    for app in [BuiltInApp::Files, BuiltInApp::Editor, BuiltInApp::Terminal] {
+        std::thread::sleep(Duration::from_millis(2));
+        open(&mut w, &[app]);
+    }
+    act(&mut w, DeskAction::WorldPreviousWindow);
+    assert_eq!(front(&mut w).as_deref(), Some("files"), "the one longest behind");
+    let full = world(&mut w, |x, _| x.desk.area.full);
+    act(&mut w, DeskAction::WorldSnapRight);
+    assert_eq!(rect(&mut w, "files").x, full.w / 2.0);
+    act(&mut w, DeskAction::WorldSnapDown);
+    assert_eq!(mode(&mut w, "files"), WindowMode::Normal);
+    // What stands over the desktop goes a thing at a time, the last to have come first.
+    world(&mut w, |x, _| {
+        x.desk.notices = WorldNotices::default();
+        x.desk.notify(Some(world_notices::waiting()));
+        (x.desk.tray_open, x.desk.launcher_open) = (true, true);
+    });
+    let over =
+        |w: &mut Window| world(w, |x, _| (x.desk.launcher_open, x.desk.tray_open, x.desk.notices.toast.is_some()));
+    for left in [(false, true, true), (false, false, true), (false, false, false)] {
+        w.key("escape");
+        assert_eq!(over(&mut w), left);
+    }
+    assert!(front(&mut w).is_some(), "and never a window");
+}
+
+#[test]
+fn a_new_world_is_about_the_deck_that_is_open_and_the_menu_has_them_all() {
+    let mut w = Window::bare(Form::Desk, SIZE, 1.0);
+    w.go(PageId::World);
+    w.hands.app.builder.deck_id = None;
+    let title = |w: &mut Window| world(w, |x, _| x.open.as_ref().map(|o| (o.title.clone(), o.scope.clone())));
+    let shown = |w: &mut Window| {
+        w.click("world:bar:worlds");
+        w.menu()
+    };
+    assert_eq!(shown(&mut w), ["No worlds yet", "New world | Alt N"]);
+    w.key("escape");
+    act(&mut w, DeskAction::WorldNew);
+    assert_eq!(title(&mut w), Some(("World 1".to_string(), None)));
+    w.hands.app.builder.deck_id = Some("d1".into());
+    w.hands.app.builder.name = "Lamp deck".into();
+    act(&mut w, DeskAction::WorldNew);
+    assert_eq!(title(&mut w), Some(("Lamp deck study".to_string(), Some("deck:d1".to_string()))));
+    world(&mut w, |x, app| {
+        x.show_file(Some("README.md".into()));
+        x.person_edited("mine".into());
+        app.builder.dirty = false;
+    });
+    assert_eq!(shown(&mut w), ["[Lamp deck study | 0 pages]", "World 1 | 0 pages", "New world | Alt N"]);
+    let first = world(&mut w, |x, _| x.list[1].id.clone());
+    w.click(&format!("menu:worlds:{first}"));
+    assert_eq!(title(&mut w).map(|t| t.0).as_deref(), Some("World 1"));
+    world(&mut w, |x, app| {
+        let id = x.list.iter().find(|o| o.title == "Lamp deck study").expect("it is there").id.clone();
+        x.open_world(app, &id);
+        assert_eq!(x.peek("README.md").as_deref(), Some("mine"), "what was typed is kept as it is left");
+    });
+}
+
+#[test]
+fn the_ring_breathes_while_ai_waits_on_the_person_and_somebody_is_there() {
+    let mut w = desk();
+    w.hands.app.ambient.input(w.hands.clock);
+    world(&mut w, |x, app| {
+        app.update_settings(|s| s.world.python = false);
+        x.arrive_now(app, &BuiltInApp::Terminal.app(), &AiDoes::Run("snippet.py".into()));
+    });
+    w.hands.wait(3_000);
+    assert!(w.hands.page.targets("world:ring").is_empty(), "it is at work");
+    world(&mut w, |x, app| {
+        x.run(app, None, Some("print(1)"), Some("py"), 5, AI).expect_err("it is off");
+    });
+    w.settled();
+    assert!(!w.hands.page.targets("world:ring").is_empty(), "it waits for Python to be allowed");
+    // A frame of it is all that is drawn, several a second, and none once nobody has touched anything for a while.
+    let frames = |w: &mut Window, ms: i64| {
+        let end = w.hands.clock + ms;
+        let mut drawn = 0;
+        while let Some(at) = w.hands.shell.wakes(&w.hands.app, w.hands.clock).filter(|at| *at <= end) {
+            w.hands.clock = w.hands.clock.max(at) + 1;
+            drawn += i32::from(w.hands.dispatch(Input::Tick).redraw);
+        }
+        w.hands.clock = end;
+        drawn
+    };
+    let a_second = frames(&mut w, 1_000);
+    assert!((5..=60).contains(&a_second), "{a_second}");
+    frames(&mut w, 120_000);
+    assert_eq!(frames(&mut w, 1_000), 0, "it rests with the person");
+    w.hands.app.ambient.input(w.hands.clock);
+    assert!(frames(&mut w, 1_000) >= 5);
 }

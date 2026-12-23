@@ -47,7 +47,7 @@ use neue_kit::tokens::tokens;
 pub use desktop::{cell_under, default_cells};
 pub use editor::{language_of, summary as editor_summary};
 pub use files::{TreeRow, rows as files_rows, tree};
-pub use launcher::{Found, Opens, found};
+pub use launcher::{Found, Opens, delete as ask_delete, found, new_file as ask_new_file, rename as ask_rename};
 pub use phone::on_screen;
 pub use taskbar::{cells as taskbar_cells, clock_words, run_words};
 pub use terminal::summary as terminal_summary;

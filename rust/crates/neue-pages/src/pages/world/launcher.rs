@@ -380,12 +380,12 @@ struct Name {
 }
 
 /// Asks for a new file's path.
-pub(super) fn new_file(app: &mut App) {
+pub fn new_file(app: &mut App) {
     app.open_dialog(Name { of: Naming::New, field: Field::new("") });
 }
 
 /// Asks for another path for `path`.
-pub(super) fn rename(app: &mut App, path: &str) {
+pub fn rename(app: &mut App, path: &str) {
     app.open_dialog(Name { of: Naming::Rename(path.to_string()), field: Field::new(path) });
 }
 
@@ -477,7 +477,7 @@ impl Dialog for Name {
 }
 
 /// Asks before `path` is deleted.
-pub(super) fn delete(app: &mut App, path: &str) {
+pub fn delete(app: &mut App, path: &str) {
     app.open_dialog(Delete(path.to_string()));
 }
 

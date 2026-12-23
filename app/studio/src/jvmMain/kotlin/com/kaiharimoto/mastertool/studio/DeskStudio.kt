@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.world.desk.Edge
 import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.mastertool.core.world.desk.WorldNotices
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.world.desk.DeskDialog
 import com.kaiharimoto.neue.world.desk.WorldDeskState
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -198,6 +199,23 @@ internal suspend fun studioDesk(h: NeueHolders, scene: String, map: Map<String, 
             println("[neue-studio] avatar: ${avatar.describe()}")
             println("[neue-studio] avatar: at ${avatar.at} asleep ${avatar.asleep} home $home icon $editorIcon caret ${stand(BuiltInApp.EDITOR.id, Anchor.CARET)}")
         }
+    }
+    // `--world-over=launcher|tray|new|rename|delete|switcher`: what stands over the scene.
+    map["world-over"]?.let { over ->
+        when (over) {
+            "launcher" -> desk.launcherOpen = true
+            "tray" -> {
+                desk.notify(WorldNotices.runFinished("openings.js", 4_240, 3, now, terminalInFront = false))
+                desk.notify(WorldNotices.windowClosed("Tide table"))
+                desk.notify(WorldNotices.runFailed("hands.js", "ReferenceError: a name that is not defined, said at some length so that it goes on to a second line and past it as well", now))
+                desk.trayOpen = true
+            }
+            "new" -> desk.dialog = DeskDialog.NewFile
+            "rename" -> desk.dialog = DeskDialog.Rename("lib/hands.js")
+            "delete" -> desk.dialog = DeskDialog.Delete("lib/hands.js")
+            "switcher" -> desk.phoneSwitcher = true
+        }
+        clock.run(40)
     }
     println("[neue-studio] desk: ${desk.desk.windows.size} windows, front ${desk.desk.front}, ai ${desk.desk.ai}, avatar ${desk.avatar.status}")
 }

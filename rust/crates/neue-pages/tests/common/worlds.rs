@@ -358,6 +358,24 @@ impl Shot {
             self.working(framed);
         }
         settle(framed);
+        framed.app.with(|w: &mut Worlds, app| match self.arg("world-over") {
+            Some("launcher") => w.desk.launcher_open = true,
+            Some("tray") => {
+                let now = w.now();
+                w.desk.notify(world_notices::run_finished("openings.js", 4_240, 3, now, false));
+                w.desk.notify(Some(world_notices::window_closed("Tide table")));
+                let why = "ReferenceError: a name that is not defined, said at some length so that it goes on to a second \
+                           line and past it as well";
+                w.desk.notify(Some(world_notices::run_failed("hands.js", why, now)));
+                w.desk.tray_open = true;
+            }
+            Some("new") => neue_pages::pages::world::ask_new_file(app),
+            Some("rename") => neue_pages::pages::world::ask_rename(app, "lib/hands.js"),
+            Some("delete") => neue_pages::pages::world::ask_delete(app, "lib/hands.js"),
+            Some("switcher") => w.desk.phone_switcher = true,
+            _ => {}
+        });
+        settle(framed);
     }
 
     /// Ai's turn: it ran a study in the Terminal, then writes the next file, as far as the studio's picture had it written.
