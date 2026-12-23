@@ -4,7 +4,7 @@
 mod common;
 
 use common::window::Window;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::DeckSection;
 use neue_core::search::card_filter::CardFilter;
 use neue_pages::builder::{Form, Selection};
@@ -122,6 +122,11 @@ fn a_list_is_shown_by_its_key_and_deleted_from_its_menu() {
     assert_eq!(all(&w), [one("[Considering]", &[])], "with no list there is one");
     turn(&mut w);
     assert_eq!(all(&w), [one("Considering", &[])]);
+    // Put away, the pool comes back with the list shown in it.
+    w.hands.app.builder.prefs.pool_visible = false;
+    turn(&mut w);
+    assert!(w.hands.app.settings().pool_visible && w.has("pool:list:list-1"));
+    turn(&mut w);
     w.right_click("pool:list:list-1");
     assert_eq!(w.menu(), ["Add cards\u{2026}", "Show in the pool | Shift L", "Delete \u{201c}Considering\u{201d}"]);
     w.click("menu:list:show");
@@ -513,4 +518,46 @@ fn the_count_says_how_many_were_found_by_their_text_and_the_words_beside_the_sea
     assert_eq!(caption(&w, "pool:filters").0, "Fold the filters");
     w.click("pool:filter:legal");
     assert!(w.says("Filters 1"));
+}
+
+#[test]
+fn a_card_says_its_own_figures_and_removing_every_copy_offers_it_back() {
+    let mut w = over((Form::Desk, (1920, 2400), 1.0));
+    let mut pool = w.hands.app.builder.cards.cards().to_vec();
+    let at = |n: i32| pool.iter().position(|card| card.id.0 == 900_000_000 + n).expect("the card");
+    let (xyz, link, plain) = (at(1), at(2), at(3));
+    let made = |pool: &mut Vec<Card>, at: usize, frame: &str, level: Option<i32>, value: Option<i32>| {
+        let card = &mut pool[at];
+        (card.frame_type, card.type_name) = (frame.into(), "Effect Monster".into());
+        (card.level, card.link_value, card.pendulum_scale) = (level, value, None);
+        (card.atk, card.def) = (None, Some(1_700));
+    };
+    made(&mut pool, xyz, "xyz", Some(4), None);
+    made(&mut pool, link, "link", None, Some(3));
+    made(&mut pool, plain, "effect_pendulum", Some(7), None);
+    pool[plain].pendulum_scale = Some(0);
+    w.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(pool));
+    let read = |w: &mut Window, n: i32| {
+        w.hands.app.builder.selection = Some(Selection::InPool(CardId(900_000_000 + n), 0));
+        w.settled();
+        w.key("space");
+        w.settled();
+        let figures = ["Rank", "Level", "Link", "ATK", "DEF", "Scale", "?", "1700"].map(|words| w.says(words));
+        w.key("escape");
+        w.settled();
+        assert!(!w.says("ATK"), "closed");
+        figures
+    };
+    assert_eq!(read(&mut w, 1), [true, false, false, true, true, false, true, true]);
+    assert_eq!(read(&mut w, 2), [false, false, true, true, false, false, true, false]);
+    assert_eq!(read(&mut w, 3), [false, true, false, true, true, true, true, true]);
+    let id = w.hands.app.builder.deck.main[0];
+    let deck = w.hands.app.builder.deck.clone();
+    let card = w.hands.app.builder.cards.by_id(id).expect("the card").clone();
+    w.hands.app.builder.remove_all_copies(&card, DeckSection::Main);
+    w.settled();
+    let said = format!("Removed every copy of {} from Main.", card.name);
+    assert!(w.says(&said) && w.says("Undo"), "{:?}", w.said());
+    w.hands.dispatch(Input::Key("z", true, false, false));
+    assert_eq!(w.hands.app.builder.deck, deck);
 }

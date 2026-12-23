@@ -7,6 +7,7 @@ use common::window::Window;
 use neue_core::model::card::{Attribute, Card, CardCategory, CardId};
 use neue_core::model::deck::DeckSection;
 use neue_core::search::card_index::CardIndex;
+use neue_core::stored::generated::CardList;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::{lists, studio};
@@ -421,4 +422,39 @@ fn a_card_read_says_what_it_is_filed_under_and_what_it_does() {
     w.click("studio:by:race");
     w.click("studio:by:race");
     assert!(w.says("Clear 1 filter"));
+}
+
+#[test]
+fn a_card_read_is_put_on_the_list_in_use_and_its_copies_are_stepped_from_here() {
+    let mut w = over((Form::Desk, (1920, 2400), 1.0));
+    w.hands.app.update_settings(|s| {
+        let list = |id: &str, name: &str| CardList { id: id.into(), name: name.into(), ids: Vec::new() };
+        s.card_lists = vec![list("list-1", "First"), list("list-2", "Second")];
+        s.active_list = Some("list-2".into());
+    });
+    w.hands.app.builder.deck.main.truncate(20);
+    w.settled();
+    w.hands.dispatch(Input::Key("f", true, true, false));
+    w.settled();
+    w.click("studio:row:2");
+    let id = w.hands.app.builder.results().0[2].id;
+    let of = |w: &Window| w.hands.app.settings().card_lists.iter().map(|list| list.ids.clone()).collect::<Vec<_>>();
+    assert!(w.says("Put on Second"));
+    w.click("studio:list");
+    assert_eq!(of(&w), [vec![], vec![id.0]], "the list cards go on, though the pop-out was opened for the deck");
+    assert!(w.says("Take off Second"));
+    w.click("studio:list");
+    assert_eq!(of(&w), [Vec::<i32>::new(), vec![]]);
+    let held = |w: &Window| w.hands.app.builder.deck.main.iter().filter(|c| **c == id).count();
+    let before = held(&w);
+    let (name, change) = if before == 3 { ("less", -1) } else { ("more", 1) };
+    w.click(&format!("studio:copies:main:{name}"));
+    assert_eq!(held(&w) as i64 - before as i64, change);
+    // The pop-out's arrows stop at either end of the results.
+    w.click("studio:row:0");
+    w.key("up");
+    assert_eq!(read(&mut w), w.hands.app.builder.results().0[0].id.0 - 900_000_000);
+    w.click("studio:row:0");
+    w.key("down");
+    assert_eq!(read(&mut w), w.hands.app.builder.results().0[1].id.0 - 900_000_000);
 }

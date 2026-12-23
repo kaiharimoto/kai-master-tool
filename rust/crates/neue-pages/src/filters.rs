@@ -597,6 +597,20 @@ mod tests {
         assert!(!filling.takes(&filter, &Input::Typed("1")).0, "no field has the keys");
         typed(&mut filling, &mut filter, "def:high", "1200");
         assert_eq!((filter.def_range.clone(), filling.says("def:high")), (Some(0..=1200), "1200"));
+        // What another part of the page asked is what its fields say, an open end as nothing.
+        let asked = CardFilter { atk_range: Some(0..=1500), points: Some(3..=MOST), ..CardFilter::NONE };
+        let fresh = Filling::default();
+        let says = |part: &str| (shown(&asked, part, "low", &fresh), shown(&asked, part, "high", &fresh));
+        assert_eq!(says("atk"), (String::new(), "1500".into()));
+        assert_eq!(says("points"), ("3".into(), String::new()));
+        assert_eq!(says("def"), (String::new(), String::new()));
+        // An archetype being typed offers, and asks nothing until one is pressed.
+        typed(&mut filling, &mut filter, "archetype", "ta");
+        assert_eq!((filling.field(), filling.says("archetype"), filter.archetypes.len()), (Some("ta"), "ta", 0));
+        // Enter leaves the field.
+        assert!(filling.chose(&filter, "", "atk:low").is_none());
+        assert!(filling.takes(&filter, &Input::Key("enter", false, false, false)).0 && filling.field().is_none());
+        assert!(filling.chose(&filter, "", "def:high").is_none());
         // Cleared from elsewhere, the field being written lets go too; one still empty is kept.
         filling.follow(&CardFilter::NONE);
         assert_eq!((filling.field(), filling.says("def:high")), (None, ""));
