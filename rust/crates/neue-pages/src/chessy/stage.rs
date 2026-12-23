@@ -1,5 +1,5 @@
 //! What of Chessy stands over the whole window (`NeueApp.kt`'s last layers): her copies, over the page and its menus, and her
-//! room over them. The window asks here and nowhere else: what is drawn, what an input does, what Esc and Back put away, and
+//! room over them, and over it all the takeover. The window asks here and nowhere else: what is drawn, what an input does, what Esc and Back put away, and
 //! when the next tick is wanted.
 
 use neue_core::ai::chessy::chessy::CHESSY_NAME;
@@ -13,6 +13,7 @@ use super::petting::{self, Out, Petting};
 use super::pictures::Pictures;
 use super::room;
 use super::sounds::Audio;
+use super::takeover::{self, Takeovers};
 use crate::cursor;
 use crate::desk::{Button, Input, Outcome};
 use crate::fingers::{Finger, FingerPhase};
@@ -33,7 +34,55 @@ pub fn draw(kit: &Kit, app: &App, size: (i32, i32), pointer: Option<(f32, f32)>)
 
 /// Whether she has the whole window: every hand is hers, and what is under her is not touched.
 pub fn covers(app: &App) -> bool {
+    out(app) || plays(app)
+}
+
+/// Whether her room is open.
+fn out(app: &App) -> bool {
     app.held::<Petting>().is_some_and(Petting::is_open)
+}
+
+/// Whether her takeover plays, or its question waits (`takeoverPlaying`): the keys are its own then, and no field has them.
+pub fn plays(app: &App) -> bool {
+    app.settings().ai.enabled && app.held::<Takeovers>().is_some_and(Takeovers::is_on)
+}
+
+/// `under`, the whole window, with the takeover over it while it plays.
+pub fn over(kit: &Kit, app: &App, under: Node, size: (i32, i32)) -> Node {
+    match app.held::<Takeovers>().filter(|_| plays(app)) {
+        Some(takeover) => takeover.draw(kit, app, under, size, app.held::<Pictures>().and_then(Pictures::here)),
+        None => under,
+    }
+}
+
+/// The takeover played now, from its start: Settings' own row, and `/takeover`.
+pub fn take_over(app: &mut App, time: i64) {
+    app.with(|takeover: &mut Takeovers, app| takeover.start(app, 0.0, time));
+}
+
+/// The takeover held still at `seconds`, for a picture of it.
+pub fn hold_at(app: &mut App, seconds: f32) {
+    app.with(|takeover: &mut Takeovers, app| takeover.freeze(app, seconds));
+}
+
+/// An answer of Ai's in its own chat ended well: after the fifth she breaks in, a moment later and with no question first.
+pub fn answered(app: &mut App, time: i64) {
+    app.with(|takeover: &mut Takeovers, app| takeover.answered(app, time));
+}
+
+/// Something is asked of Ai: she does not break in while it works.
+pub fn asked(app: &mut App) {
+    app.with(|takeover: &mut Takeovers, _| takeover.asked());
+}
+
+/// Whether a phone's chat is put away while she breaks in: whoever draws it leaves it out, and it is back with Ai.
+pub fn chat_away(app: &App) -> bool {
+    plays(app) && app.held::<Takeovers>().is_some_and(Takeovers::chat_away)
+}
+
+/// Whether the field that has the keys is to let them go, so that a finger's keyboard goes down and stays down; asked once.
+pub(crate) fn takes_the_keyboard(app: &mut App) -> bool {
+    app.held::<Takeovers>().is_some() && app.with(|takeover: &mut Takeovers, _| takeover.takes_the_keyboard())
 }
 
 /// Her petting mode opened, over a window as it is drawn now (`openAmie`).
@@ -48,9 +97,14 @@ pub fn close_petting(app: &mut App) -> Option<AmieReaction> {
     app.with(|petting: &mut Petting, _| petting.close())
 }
 
-/// Esc or Back: the drawer of her gifts first, then her room. Whether there was anything.
+/// Esc or Back: the takeover to its question, or the question answered as it was; else the drawer of her gifts, then her room.
+/// Whether there was anything.
 pub fn back(app: &mut App) -> bool {
-    if !covers(app) {
+    if plays(app) {
+        app.with(|takeover: &mut Takeovers, app| takeover.back(app));
+        return true;
+    }
+    if !out(app) {
         return false;
     }
     let drawer = app.with(|petting: &mut Petting, _| {
@@ -114,7 +168,10 @@ pub fn hovers(app: &mut App, drawn: &Drawn<'_>, (x, y): (f32, f32)) -> bool {
 /// An input while she has the window: her hand's, or none where the window is to answer it itself, for a key, for one of her
 /// room's own words, and for all of it while the drawer of her gifts is open.
 pub fn input(app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Option<Outcome> {
-    if !covers(app) {
+    if plays(app) {
+        return over_all(drawn, &input);
+    }
+    if !out(app) {
         return None;
     }
     if app.held::<Petting>().is_some_and(Petting::drawer) {
@@ -148,6 +205,25 @@ pub fn input(app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> O
     .flatten()
 }
 
+/// An input while the takeover plays: its own words are pressed as any of the window's are, and nothing else is heard. What a
+/// hand was holding when she broke in is the shell's to let go of, before this is asked.
+fn over_all(drawn: &Drawn<'_>, input: &Input<'_>) -> Option<Outcome> {
+    let passes = match *input {
+        // A key is the window's to refuse, all but Esc.
+        Input::Key(..)
+        | Input::Again(..)
+        | Input::Chosen(_)
+        | Input::Moved(..)
+        | Input::Left
+        | Input::Tick
+        | Input::Holding(_) => true,
+        Input::Pressed(x, y, Button::Primary, _) => word(drawn, (x, y)),
+        Input::Finger(finger) => finger.phase == FingerPhase::Down && word(drawn, (finger.x, finger.y)),
+        _ => false,
+    };
+    (!passes).then(Outcome::taken)
+}
+
 /// One finger's part: the first that comes down on her or her room has her until it lifts, and a second is nobody's.
 fn touches(app: &mut App, out: &mut Out, audio: &mut Audio, finger: Finger, hers: bool, time: i64) -> Option<Outcome> {
     let at = (finger.x, finger.y);
@@ -170,6 +246,10 @@ fn touches(app: &mut App, out: &mut Out, audio: &mut Audio, finger: Finger, hers
 pub fn chose(app: &mut App, name: &str, time: i64) -> Option<Outcome> {
     if !name.starts_with(WORDS) {
         return None;
+    }
+    if name.starts_with(takeover::WORDS) {
+        app.with(|takeover: &mut Takeovers, app| takeover.chose(app, name, time));
+        return Some(Outcome::done());
     }
     match name {
         room::SOUND => {
@@ -210,6 +290,9 @@ fn points(app: &mut App, drawn: &Drawn<'_>, out: &Out, at: (f32, f32), word: boo
 /// Whether the pointer at `at` is her paw, and whether it is pressed: anywhere in her room but over its words and its toy box.
 /// None where it is the window's own triangle.
 pub fn paw(app: &App, at: (f32, f32)) -> Option<bool> {
+    if plays(app) {
+        return None;
+    }
     let out = app.held::<Petting>()?.out.as_deref()?;
     let words = 64.0 * out.place.px;
     let hers = !out.drawer && out.place.slot_at(at).is_none() && at.1 > words;
@@ -219,7 +302,8 @@ pub fn paw(app: &App, at: (f32, f32)) -> Option<bool> {
 /// A tick at `time`. Whether anything of her is to be drawn again.
 pub fn tick(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
     let copies = app.held::<Crew>().is_some_and(|crew| !crew.is_empty());
-    if !copies && !covers(app) {
+    let over = app.held::<Takeovers>().is_some_and(Takeovers::is_wanted);
+    if !copies && !out(app) && !over {
         return false;
     }
     app.with(|beat: &mut Beat, _| beat.0 = time);
@@ -227,7 +311,11 @@ pub fn tick(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
     if copies {
         again |= app.with(|crew: &mut Crew, app| crew.tick(time, &app.ambient));
     }
-    if covers(app) {
+    if over {
+        let window = (drawn.size, drawn.density);
+        again |= app.with(|takeover: &mut Takeovers, app| takeover.tick(app, window, time));
+    }
+    if out(app) {
         again |= app.with(|petting: &mut Petting, app| petting.sound(app));
     }
     let room = within(app, |out, audio, app| {
@@ -247,5 +335,6 @@ pub fn wakes(app: &App, time: i64) -> Option<i64> {
         turned.or_else(|| out.wakes(app, time))
     });
     let soonest = app.held::<Beat>().map_or(i64::MIN, |beat| beat.0.saturating_add(FRAME_MS));
-    [copies, room].into_iter().flatten().min().map(|at| at.max(soonest))
+    let over = app.held::<Takeovers>().and_then(|takeover| takeover.wakes(app, time));
+    [copies, room, over].into_iter().flatten().min().map(|at| at.max(soonest))
 }

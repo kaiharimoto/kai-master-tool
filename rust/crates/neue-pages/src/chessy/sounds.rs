@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use neue_core::audio::pet_sounds::{MASTER, PetMix, PetSound, PetSounds, RATE};
+use neue_core::audio::takeover_sound;
 use neue_core::kotlin::random::Random;
 
 use crate::shell::{App, Held, Waker};
@@ -155,6 +156,67 @@ impl Audio {
         if id != 0 {
             self.mixing(|mix| mix.stop(id));
         }
+    }
+}
+
+/// What the soundtrack's coins start from, as Kotlin has it.
+const SEED: i32 = 7;
+
+/// The takeover's soundtrack (`Takeovers.sound`): made whole off the window's thread the first time it is wanted, then played
+/// from wherever the clock is.
+#[derive(Default)]
+pub(super) struct Track {
+    made: Option<Arc<Vec<i16>>>,
+    coming: Option<Work<Vec<i16>>>,
+    stream: Option<Box<dyn Stream>>,
+}
+
+impl Track {
+    /// Plays it from `at` seconds, if it does not play already and is made.
+    pub fn plays(&mut self, speaker: &Rc<dyn Speaker>, at: f32, waker: &Waker) {
+        if self.stream.is_some() {
+            return;
+        }
+        while let Some(came) = self.coming.as_ref().and_then(Work::next) {
+            match came {
+                Came::Found(made) => self.made = Some(Arc::new(made)),
+                Came::Died(_) | Came::Over => {
+                    self.coming = None;
+                    // Not begun again: a second time would end as the first did.
+                    self.made.get_or_insert_with(Arc::default);
+                }
+            }
+        }
+        let Some(made) = self.made.clone() else {
+            if self.coming.is_none() {
+                let made = Work::begin("Chessy's takeover's sound", waker.clone(), |_, tell| {
+                    tell.say(takeover_sound::render(takeover_sound::RATE, SEED, &[]));
+                });
+                self.coming = made.ok();
+            }
+            return;
+        };
+        let mut next = takeover_sound::sample_at(at, takeover_sound::RATE);
+        let fill = move |out: &mut [i16]| {
+            for sample in out {
+                *sample = made.get(next).copied().unwrap_or_default();
+                next += 1;
+            }
+        };
+        self.stream = Some(speaker.stream(takeover_sound::RATE.unsigned_abs(), Box::new(fill)));
+    }
+
+    /// It ends at once; what is made is kept.
+    pub fn stop(&mut self) {
+        if let Some(stream) = self.stream.take() {
+            stream.stop();
+        }
+    }
+}
+
+impl Drop for Track {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 

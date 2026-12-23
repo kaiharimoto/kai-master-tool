@@ -15,7 +15,12 @@ Branch `rust-work/r78a` for both, by the lead's word. The briefs are `docs/harne
   `room.rs`, `toys.rs`, `gifts.rs`, `prints.rs`, `drawer.rs`, `say.rs` (what is drawn). Opened by `stage::open_petting`, which is
   the panel's to call; `stage::Waves` has what she says as she goes back. Kotlin's sheets are drawn by `ChessySheetsTest` with
   `NEUE_CHESSY_SHEETS=<folder>`. Her sound is behind `chessy/sounds.rs`, silent until the app hands `Speakers` one.
-- **Next:** the takeover.
+- **The takeover** is `chessy/takeover.rs` (its clock, its layers, the question) and `takeover_ink.rs` (its colour). The window is
+  recorded and glitched through `Modifier::Through`, new in the kit. Held to `TakeoverSheetsTest`'s moments over a made-up app.
+  For the panel to call: `stage::{take_over, answered, asked, chat_away}`. Its own words and Esc are all that is heard.
+- **B164 is mended here:** a desk's field keeps its words, its caret and the keys; a finger's keeps its words, and the keyboard
+  goes down and stays down. A phone's chat makes way in `chat_away` alone, never in the settings as Kotlin has it.
+- **Next:** mistakes planted over the slice, the lead's branch merged in, and the closing checks.
 - **Decided:** a picture may differ by 1 level on average and by more than 32 in half a per cent of its points, stated before the
   first comparison. A live face starts from a seed of the moment, so what is compared is still.
 - **Decided:** her pictures are WebP, which the Skia built here does not read; `image-webp` (Rust alone, MIT or Apache) does.

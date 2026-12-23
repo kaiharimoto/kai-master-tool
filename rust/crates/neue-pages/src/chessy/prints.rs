@@ -6,9 +6,6 @@ use std::collections::HashMap;
 
 use neue_core::ai::avatar::avatar_rig::AvatarRig;
 use neue_core::ai::avatar::expression::Expression;
-use neue_core::ai::chessy::chessy_mood::ChessyMarks;
-use neue_core::ai::chessy::chessy_mood_blend::ChessyMoodBlend;
-use neue_core::ai::chessy::chessy_rig::{ChessyRig, Moment};
 use neue_core::ai::chessy::gifts::gift_catalog::{GiftItem, GiftKind};
 use neue_core::ai::chessy::gifts::gift_meshes::GiftTex;
 use neue_core::model::card::CardId;
@@ -22,7 +19,7 @@ use skia_safe::font_style::Slant;
 use skia_safe::textlayout::{ParagraphBuilder, ParagraphStyle, TextAlign, TextHeightBehavior};
 use skia_safe::{Canvas, ClipOp, Color, FontStyle, PictureRecorder, Point};
 
-use super::figure::{self, Figure};
+use super::figure;
 use super::gifts::{PINK, Printed, heart, pink};
 use super::pen::{filled, line, sized};
 use super::pictures::Assets;
@@ -210,26 +207,10 @@ fn photograph(canvas: &Canvas, kit: &Kit, (w, h): (f32, f32), all: Option<&Asset
     // Her, close to the lens.
     if let Some(all) = all {
         let own = 236.0 * px;
-        let (mut body, mut blend) = (ChessyMarks::new(true), ChessyMoodBlend::new(true));
-        body.show(Expression::Wink);
-        body.step(0.016);
-        blend.show(Expression::Wink);
-        let mut rig = ChessyRig::new(1, true, 1.0);
-        let [body_x, body_y, ..] = body.body();
-        rig.step(16.0, &Moment { body_x, body_y, ..Moment::default() }, None);
         let here = canvas.save();
         canvas.translate(((wide * 0.42 - own * 0.5).trunc(), (high * 0.64 - own * 0.46).trunc()));
         canvas.rotate(-9.0, Some(Point::new(own / 2.0, own / 2.0)));
-        let mood = *blend.to();
-        let her = Figure {
-            frame: rig.frame(),
-            mood,
-            body: Some(&body),
-            blend: Some(&blend),
-            head: false,
-            light: (-0.4, -0.6),
-        };
-        figure::draw(canvas, (own, own), all, &her);
+        figure::still(canvas, own, all, Expression::Wink, false);
         canvas.restore_to_count(here);
     }
     canvas.draw_path(&heart(Point::new(wide * 0.88, high * 0.86), wide * 0.065), &pink());

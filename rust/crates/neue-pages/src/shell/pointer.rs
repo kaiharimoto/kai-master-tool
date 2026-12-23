@@ -126,6 +126,23 @@ impl Shell {
             Input::Left => self.hands.pointer = None,
             _ => {}
         }
+        // What a hand had hold of as she broke in is still its own to let go of.
+        let hands = &self.hands;
+        let holding = hands.page || hands.down.is_some() || hands.grip.is_some();
+        let held = match input {
+            Input::Moved(..) | Input::Released(..) => holding,
+            Input::Finger(finger) => finger.phase != FingerPhase::Down && hands.on.contains(&finger.id),
+            _ => false,
+        };
+        if stage::plays(app) {
+            if held {
+                return None;
+            }
+            // One finger at a time: two tapped together undo.
+            if matches!(input, Input::Finger(_)) && !hands.on.is_empty() {
+                return Some(Outcome::taken());
+            }
+        }
         let looks = matches!(input, Input::Moved(x, y) if stage::hovers(app, drawn, (x, y)));
         let outcome = stage::input(app, drawn, input, time);
         if outcome.is_some() {

@@ -8,6 +8,7 @@
 //! - `ink`: her marks, filled with the cards' foil.
 //! - [`crew`]: her copies beside what Ai's tools work on.
 //! - [`petting`]: her out large in a room of her own, with a hand on her, toys and gifts.
+//! - [`takeover`]: the cinematic she breaks in with, over the live app, and Ai's question at its end.
 //! - [`stage`]: what of her stands over the whole window, and when it wants a tick.
 //! - [`LiveChessy`]: her alive, asking for its next step and no more, as [`LiveFace`](crate::ai_face::LiveFace) does.
 
@@ -25,6 +26,8 @@ mod room;
 mod say;
 pub mod sounds;
 pub mod stage;
+pub mod takeover;
+mod takeover_ink;
 mod toys;
 
 use std::cell::RefCell;
@@ -84,6 +87,8 @@ pub struct LiveChessy {
     worn: Expression,
     /// What she is saying, so far; none while she is silent.
     saying: Option<String>,
+    /// She talks, and nothing says in what words: her mouth goes as it will.
+    talking: bool,
     last: Option<i64>,
     /// When she was first stepped with nobody there.
     rested: Option<i64>,
@@ -104,6 +109,7 @@ impl LiveChessy {
             answers_hand,
             worn: Expression::Idle,
             saying: None,
+            talking: false,
             last: None,
             rested: None,
             stands: None,
@@ -139,9 +145,14 @@ impl LiveChessy {
         }
     }
 
+    /// She talks, or stops, with no words for her mouth to follow.
+    pub(super) fn talks(&mut self, on: bool) {
+        self.talking = on;
+    }
+
     /// Whether something of her moves that a calm step would show as a jump.
     fn lively(&self) -> bool {
-        self.rig.frame().lively || self.saying.is_some() || self.body.busy() || self.blend.busy()
+        self.rig.frame().lively || self.saying.is_some() || self.talking || self.body.busy() || self.blend.busy()
     }
 
     /// When her next step is due: at once before the first.
@@ -194,7 +205,7 @@ impl LiveChessy {
         let [body_x, body_y, ..] = self.body.body();
         let moment = Moment {
             aim,
-            talking: self.saying.is_some(),
+            talking: self.saying.is_some() || self.talking,
             blinks: mood.blinks(),
             blink_rate: mood.blink_rate,
             rest_x: mood.rest_x,
@@ -205,7 +216,8 @@ impl LiveChessy {
             body_y,
             aim_lively: self.answers_hand,
         };
-        self.rig.step(dt, &moment, Some(&mut self.words));
+        let words = if self.talking { None } else { Some(&mut self.words) };
+        self.rig.step(dt, &moment, words);
         self.drawn.replace(None);
         true
     }

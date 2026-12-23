@@ -26,6 +26,11 @@ impl Shell {
         };
         // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        if stage::plays(app) {
+            // Esc alone: a key meant for what was being typed is never the page's.
+            let first = matches!(input, Input::Key(..)) && key == "escape" && !(ctrl || shift || alt);
+            return if first { self.run(app, drawn, DeskAction::Dismiss) } else { Outcome::taken() };
+        }
         if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
             // The key's own repeats are nothing but where a row says they are.
             if matches!(input, Input::Again(..)) && !row.repeatable {
@@ -66,6 +71,9 @@ impl Shell {
 
     /// An action chosen from the system's menu (`runFromMenu`): only where its key would have worked, and once a press.
     pub(super) fn chosen(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        if stage::plays(app) && action != DeskAction::Dismiss {
+            return Outcome::taken();
+        }
         if !desk_menu_bar::enabled(action, &self.context(app)) || !self.echo.admit(action, time) {
             return Outcome::default();
         }

@@ -23,6 +23,7 @@ mod waker;
 
 use std::cell::Cell;
 
+use neue_core::input::back_chain::Unwind;
 use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::layout::edge_reveal::Revealed;
 use neue_kit::grounds::Ground;
@@ -151,6 +152,15 @@ impl Shell {
     /// What the field that has the keys says: the palette's, the newest dialog's, or the page's. None while none has them:
     /// a phone puts its keyboard away then.
     pub fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        // It keeps its words and its caret while Chessy breaks in, and none of the keys.
+        if stage::plays(app) {
+            return None;
+        }
+        self.own_field(app)
+    }
+
+    /// The same under whatever Chessy covers it with.
+    fn own_field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         match (&app.palette, app.dialogs.last()) {
             (Some(palette), _) => Some(palette.field.text()),
             (None, Some(dialog)) => dialog.field(),
@@ -270,10 +280,11 @@ impl Shell {
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below as f32 / kit.density));
         layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
-        if layers.len() == 1 {
-            return layers.remove(0);
-        }
-        Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize)
+        let window = match layers.len() {
+            1 => layers.remove(0),
+            _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),
+        };
+        stage::over(kit, app, window, (width, height))
     }
 
     /// The window laid out.
@@ -284,6 +295,9 @@ impl Shell {
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
+        if stage::takes_the_keyboard(app) && self.own_field(app).is_some() {
+            self.shown_mut().unwind(app, Unwind::Focus);
+        }
         if let Some(outcome) = self.on_stage(app, drawn, input, time) {
             return outcome;
         }

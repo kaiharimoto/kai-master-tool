@@ -79,6 +79,9 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/chessy/gifts.rs", &["no colour but the tokens"]),
     ("../neue-pages/src/chessy/prints.rs", &["no boxes or lines", "no colour but the tokens"]),
     ("../neue-pages/src/chessy/drawer.rs", &["no boxes or lines"]),
+    // The takeover (`TakeoverInk.kt`, kai's word): the one moment the app breaks its look on purpose, so its red, its glow and
+    // its glitches are here and nowhere else; and Ai's bar and boxes over it, in the look's own ink.
+    ("../neue-pages/src/chessy/takeover_ink.rs", &["no boxes or lines", "no gradient", "no colour but the tokens"]),
     // Her copies: the marks round what each works on, the line to it, and the box of her words (`ChessyCrew.kt`).
     ("../neue-pages/src/chessy/crew.rs", &["no boxes or lines"]),
     ("../neue-pages/src/chessy/mesh.rs", &["no colour but the tokens"]),

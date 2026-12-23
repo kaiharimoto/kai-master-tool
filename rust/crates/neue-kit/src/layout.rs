@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use skia_safe::textlayout::Paragraph;
-use skia_safe::{Canvas, ClipOp, Color};
+use skia_safe::{Canvas, ClipOp, Color, Picture, PictureRecorder};
 
 use crate::grounds::{Ground, Tile};
 use crate::press::Press;
@@ -156,6 +156,20 @@ impl PartialEq for Painter {
     }
 }
 
+/// What a box does with its own picture: a function of the canvas, the box's bounds, and everything in the box as it would
+/// have been drawn there. Content, as a [`Painter`]'s.
+#[derive(Clone)]
+pub struct Through(pub Rc<Retells>);
+
+/// The function a [`Through`] calls.
+pub type Retells = dyn Fn(&Canvas, Rect, &Picture);
+
+impl PartialEq for Through {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 /// One step of a modifier chain, from the outside in.
 #[derive(Clone, PartialEq)]
 pub enum Modifier {
@@ -191,6 +205,9 @@ pub enum Modifier {
     ScrollClip(i32),
     /// What the box draws behind what is inside, at its bounds (`drawBehind`): content, such as a card's face.
     Draw(Painter),
+    /// What is inside recorded, and drawn by this in its place, as often and wherever it likes
+    /// (`drawWithContent { layer.record { drawContent() }; … }`); read and pressed where it was laid out.
+    Through(Through),
     /// `clearAndSetSemantics {}`: nothing inside is read.
     Silent,
     /// `clearAndSetSemantics { contentDescription = … }`: read as these words, and nothing inside.
@@ -530,6 +547,8 @@ pub struct Placed {
     pub alpha: Option<f32>,
     /// What it draws behind what is inside.
     pub drawn: Option<Painter>,
+    /// What draws it all in its place.
+    pub through: Option<Through>,
     /// Whether nothing inside is read.
     pub silent: bool,
     /// What is read of the box itself.
@@ -630,6 +649,7 @@ impl Placed {
             clip_out: 0,
             alpha: None,
             drawn: None,
+            through: None,
             silent: false,
             reads: Vec::new(),
             scale: None,
@@ -840,6 +860,17 @@ impl Placed {
 
     /// [`Self::paint`], over `tile` where the look is Material's.
     pub fn paint_on(&mut self, canvas: &Canvas, tile: Option<&Tile>) {
+        if let Some(through) = self.through.take() {
+            let r = self.bounds;
+            let mut recorder = PictureRecorder::new();
+            let own = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
+            self.paint_on(recorder.begin_recording(own, false), tile);
+            if let Some(picture) = recorder.finish_recording_as_picture(None) {
+                through.0(canvas, r, &picture);
+            }
+            self.through = Some(through);
+            return;
+        }
         let scaled = self.scale.map(|s| {
             let saved = canvas.save();
             let r = self.bounds;
@@ -965,6 +996,7 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         }),
         Modifier::Alpha(alpha) => wrapped(node, rest, constraints, |p| p.alpha = Some(*alpha)),
         Modifier::Draw(painter) => wrapped(node, rest, constraints, |p| p.drawn = Some(painter.clone())),
+        Modifier::Through(through) => wrapped(node, rest, constraints, |p| p.through = Some(through.clone())),
         Modifier::Silent => wrapped(node, rest, constraints, |p| p.silent = true),
         Modifier::Says(words) => wrapped(node, rest, constraints, |p| {
             p.reads.push((Property::ContentDescription, words.clone()));
