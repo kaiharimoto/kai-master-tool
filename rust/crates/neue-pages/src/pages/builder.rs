@@ -55,6 +55,10 @@ impl Page for Builder {
         }
     }
 
+    fn close(&mut self, app: &mut App) {
+        app.desk.put_down(&mut app.builder);
+    }
+
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         builder::body(&plain(kit), &app.builder, &app.faces, (room.width, room.height))
     }

@@ -1,16 +1,18 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B316.
-- **Mended here, each with its test**: B300, B303, B304, B307, B308. All five touch shared code (`neue-profile`, `neue-kit`,
-  the shell), so they need a review.
-- **Listed and open**: B301, B302, B310 to B314 in both apps; B305, B306, B309 and B315 in Rust alone, pieces of the builder and
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B318.
+- **Mended here, each with its test**: B300, B303, B304, B307, B308, B316. All six touch shared code (`neue-profile`, `neue-kit`,
+  the shell, the builder's hands), so they need a review.
+- **Listed and open**: B301, B302, B310 to B314 and B317 in both apps; B305, B306, B309 and B315 in Rust alone, pieces of the builder and
   of text fields that no slice's brief names. The lead has been told of B300, B305, B306 and B314.
 - **Looked at**: about 2,300 random runs over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
   window sizes, with odd deck names. Nothing stopped the app. After every step the open deck, the webs and their decks were
   the same as the library's, and undoing everything and redoing it gave the same deck. Every page's words and controls were
   measured at nine sizes, and in dialogs and menus as the runs met them.
-- **Not looked at yet**: five hundred decks, two fingers with a mouse, Dark and High contrast by eye, Present past its first
-  line, the setup, backups, art and picture dialogs one by one, changes on each page followed at once by a close.
+- **Also looked at, and sound**: five hundred decks (a page is laid out in 8 ms), two thousand (33 ms); Prep's new event and the
+  interface's scale kept when the window is closed at once; a key that changes the deck while a card is in the air.
+- **Not looked at yet**: Dark and High contrast by eye, Present past its first line, the setup, backups, art and picture
+  dialogs one by one.
 - **Checks run on this commit**: every test of `neue-kit`, `neue-host` and `neue-pages`; clippy on those and `neue-app`;
   `cargo fmt --check`. Not run: the whole gate, the lanes, clippy for Android (one word changed in `neue-android/src/shell.rs`).
 - **To run the app here**: `apt-get install libxkbcommon-x11-0 xdotool wmctrl openbox`, Xvfb, `NEUE_RS_DATA_DIR` in the

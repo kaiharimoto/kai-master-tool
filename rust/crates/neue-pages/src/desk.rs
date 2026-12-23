@@ -256,6 +256,13 @@ impl Desk {
         self.pointer
     }
 
+    /// The page left with the pointer, a button or a finger still on it: whatever they were doing ends, a card in the air is
+    /// put back where it was, and no card is under the pointer until it moves again.
+    pub fn put_down(&mut self, state: &mut BuilderState) {
+        *self = Desk { last_click: self.last_click.take(), ..Desk::default() };
+        (state.carry, state.hovered, state.pointed) = (None, None, None);
+    }
+
     /// Whether a button is held over a card, for the triangle drawn hollow.
     pub fn holding(&self) -> bool {
         self.press.is_some()
