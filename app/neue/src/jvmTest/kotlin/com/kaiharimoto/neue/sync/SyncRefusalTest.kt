@@ -113,7 +113,7 @@ class SyncRefusalTest {
         newer.sync()
         stays("decks/fox.json", here, newer)
         assertNull(here.h.deps.deckRepository.byId("fox"))
-        newer.items["decks/fox.json"] = SyncedDeck("Fox", listOf(14558127), emptyList(), emptyList()).bytes() to now++
+        newer.items["decks/fox.json"] = SyncedDeck("Fox", listOf(900000001), emptyList(), emptyList()).bytes() to now++
         newer.sync()
         here.sync()
         assertEquals("Fox", here.h.deps.deckRepository.byId("fox")?.entry?.name)
@@ -171,14 +171,14 @@ class SyncRefusalTest {
         val here = Here(holders(), store)
         val newer = Newer(store)
         val h = here.h
-        h.deps.deckRepository.save("fox", "Fox", Deck(main = listOf(CardId(14558127))))
+        h.deps.deckRepository.save("fox", "Fox", Deck(main = listOf(CardId(900000001))))
         here.sync()
         newer.sync()
         h.builder.load("fox")
         withTimeout(10_000) { while (h.builder.deckId != "fox") delay(10) }
         h.builder.rename("Fox, edited")
         assertTrue(h.builder.dirty)
-        newer.items["decks/fox.json"] = SyncedDeck("Theirs", listOf(27204311), emptyList(), emptyList()).bytes() to now++
+        newer.items["decks/fox.json"] = SyncedDeck("Theirs", listOf(900000002), emptyList(), emptyList()).bytes() to now++
         newer.sync()
         stays("decks/fox.json", here, newer)
         assertEquals(1, h.deps.deckRepository.all().size, "no copy a sync")
