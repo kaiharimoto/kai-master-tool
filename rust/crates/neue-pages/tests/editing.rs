@@ -255,3 +255,26 @@ fn ctrl_z_goes_back_in_the_field_and_the_deck_never_hears_of_it() {
     assert!(rows(&window) && said(&window).is_empty());
     assert_eq!(window.hands.app.builder.deck, deck);
 }
+
+#[test]
+fn a_finger_s_tap_puts_the_caret_where_it_is_and_two_choose_a_word() {
+    let mut window = Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Format);
+    window.click(NAME);
+    chord(&mut window, "a", true, false);
+    window.typed("Marsh choir twice");
+    let at = place(&window, NAME, 6);
+    window.hands.clock += 1_000;
+    window.hands.tap(at);
+    window.typed("old ");
+    assert_eq!(said(&window), "Marsh old choir twice");
+    let at = place(&window, NAME, 7);
+    window.hands.clock += 1_000;
+    window.hands.tap(at);
+    window.hands.tap(at);
+    window.typed("new");
+    assert_eq!(said(&window), "Marsh new choir twice");
+    // A finger is not held after it: a pointer that moves chooses nothing.
+    window.point(place(&window, NAME, 0));
+    window.typed("er");
+    assert_eq!(said(&window), "Marsh newer choir twice");
+}

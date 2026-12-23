@@ -8,6 +8,7 @@ use std::rc::Rc;
 use neue_host::system::{Answer, Opens, Pasted, Saves, System, is_page};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
+use neue_kit::text::Caret;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::desk::Input;
 use neue_pages::menus::{Ask, From};
@@ -326,4 +327,24 @@ fn words_are_copied_out_of_a_field_and_pasted_into_it() {
     key(&mut host, "v");
     assert_eq!(field(&host), "marsh choir");
     assert!(says(&mut host, "The clipboard could not be read: it is held"));
+}
+
+/// `B309`: an input method says all of a field and where its caret is, and is told where a hand has put it since.
+#[test]
+fn an_input_method_and_the_field_agree_on_the_caret() {
+    let (mut host, _asked) = scene();
+    assert_eq!(host.caret(), None, "nothing has the keys");
+    host.dispatch(Input::Key("k", true, false, false));
+    let at = |at: usize| Caret { at, from: at };
+    host.written("marsh choir", at(5));
+    assert_eq!(host.caret(), Some(at(5)));
+    host.dispatch(Input::Typed("y"));
+    assert_eq!(host.shell.field(&host.app), Some("marshy choir"));
+    // The same words, and some of them chosen.
+    host.written("marshy choir", Caret { at: 12, from: 7 });
+    assert_eq!(host.caret(), Some(Caret { at: 12, from: 7 }));
+    host.dispatch(Input::Key("left", false, false, false));
+    assert_eq!(host.caret(), Some(at(7)));
+    host.written("ab", at(9));
+    assert_eq!(host.caret(), Some(at(2)), "never past its end");
 }

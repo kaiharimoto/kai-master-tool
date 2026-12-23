@@ -23,6 +23,7 @@ use neue_core::motion::lean_pose::LeanPose;
 use neue_host::companion::Matches;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
+use neue_kit::text::Caret;
 use neue_kit::tokens::Look;
 use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Companion, Field, Page};
@@ -138,7 +139,7 @@ struct Shell {
     /// The field that had the keys at the last look, which the soft keyboard was asked for, and the text and the caret, in
     /// bytes, the input method was last known to hold.
     typing: Option<Keys>,
-    held: (String, usize),
+    held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
     tilting: bool,
@@ -237,7 +238,7 @@ pub fn run(app: &AndroidApp) {
         said: String::new(),
         layouts: 0,
         typing: None,
-        held: (String::new(), 0),
+        held: (String::new(), (0, 0)),
         screen: None,
         tilting: false,
         keyboard: -1,
@@ -707,7 +708,8 @@ impl Shell {
             )
         });
         let caret = text::byte(&state.text, state.selection.end);
-        self.held = (state.text.clone(), caret);
+        let from = text::byte(&state.text, state.selection.start);
+        self.held = (state.text.clone(), (from.min(caret), from.max(caret)));
         if self.host.companion.is_some() {
             if !self.host.companion_typed(&state.text, caret, composing) {
                 say(IME, "the field keeps what it held");
@@ -717,7 +719,7 @@ impl Shell {
         if self.host.shell.field(&self.host.app).is_none() || self.measure().is_none() {
             return InputStatus::Handled;
         }
-        self.host.dispatch(Input::Query(&state.text));
+        self.host.written(&state.text, Caret { at: caret, from });
         if self.host.app.builder.search_focused && self.host.app.builder.composing != composing {
             self.host.app.builder.composing = composing;
             self.host.invalidate();
@@ -725,10 +727,11 @@ impl Shell {
         InputStatus::Handled
     }
 
-    /// The field with the keys, its text and its caret, in bytes.
-    fn keys(&self) -> Option<(Keys, &str, usize)> {
+    /// The field with the keys, its text and what is chosen of it, in bytes: from the caret to itself where nothing is.
+    fn keys(&mut self) -> Option<(Keys, &str, (usize, usize))> {
+        let caret = self.host.caret();
         if let Some(open) = &self.host.companion {
-            return open.field.map(|field| (Keys::Companion(field), open.text(), open.caret));
+            return open.field.map(|field| (Keys::Companion(field), open.text(), (open.caret, open.caret)));
         }
         let app = &self.host.app;
         let text = self.host.shell.field(app)?;
@@ -738,7 +741,9 @@ impl Shell {
             () if !app.builder.search_focused => Keys::Page { lines: self.host.shell.many_lines() },
             () => Keys::Search,
         };
-        Some((keys, text, text.len()))
+        // The search's caret is always at its end.
+        let caret = caret.map_or((text.len(), text.len()), |c| (c.at.min(c.from), c.at.max(c.from)));
+        Some((keys, text, caret))
     }
 
     /// The soft keyboard asked for as a field takes the keys, and put away as it lets go; and the input method told what
@@ -763,10 +768,10 @@ impl Shell {
             self.app.set_ime_editor_info(kind, action, options);
         }
         if fresh || (self.held.0.as_str(), self.held.1) != (text.as_str(), caret) {
-            let at = text::units(&text[..caret.min(text.len())]);
+            let unit = |byte: usize| text::units(&text[..byte.min(text.len())]);
             self.app.set_text_input_state(TextInputState {
                 text: text.clone(),
-                selection: TextSpan { start: at, end: at },
+                selection: TextSpan { start: unit(caret.0), end: unit(caret.1) },
                 compose_region: None,
             });
             self.held = (text, caret);

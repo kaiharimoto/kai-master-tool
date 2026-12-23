@@ -45,6 +45,10 @@ pub mod what {
     pub const SCREEN: i32 = 10;
     /// A page in the browser.
     pub const BROWSE: i32 = 11;
+    /// Words to the clipboard; the second are the note said once they are there.
+    pub const COPY: i32 = 12;
+    /// The words on the clipboard, for the field that has the keys. They are never said in the log.
+    pub const WORDS: i32 = 13;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -160,15 +164,11 @@ impl Asks {
                 Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &name, &text),
-                // The clipboard is Java's, and nothing there is asked for it yet.
-                Ask::Copy { .. } => {
-                    host.app.missing("Copying a deck");
-                    host.invalidate();
-                }
+                Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
+                Ask::PasteWords => ask(app, what::WORDS, "", ""),
                 // A picture's bytes have no way through Java yet: words alone do.
                 Ask::ChoosePicture
                 | Ask::PastePicture
-                | Ask::PasteWords
                 | Ask::KeepPicture { .. }
                 | Ask::KeepDocument { .. }
                 | Ask::ChooseBackup => {
@@ -208,6 +208,23 @@ impl Asks {
                     say(ASK, &format!("shortcut: {text}"));
                 }
                 host.pinned(asked);
+            }
+            Answer::Ended { ask: what::COPY, outcome: ended, name, text } => {
+                let copied = ended == outcome::DONE;
+                say(ASK, if copied { "copied" } else { "not copied" });
+                match copied {
+                    true if name.is_empty() => {}
+                    true => host.app.note(name),
+                    false => host.app.note(format!("It could not be copied: {text}")),
+                }
+            }
+            Answer::Ended { ask: what::WORDS, outcome: ended, text, .. } => {
+                say(ASK, &format!("the clipboard's words: {} characters", text.chars().count()));
+                match ended {
+                    outcome::DONE => host.pasted(&text),
+                    outcome::FAILED => host.app.note(format!("The clipboard could not be read: {text}")),
+                    _ => {}
+                }
             }
             Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text }
                 if !matches!(self.whose, Whose::Builder) =>
@@ -300,6 +317,8 @@ fn source(what: i32) -> &'static str {
         what::TILT => "tilt",
         what::SCREEN => "screen",
         what::BROWSE => "page",
+        what::COPY => "copy",
+        what::WORDS => "clipboard",
         _ => "an ask",
     }
 }

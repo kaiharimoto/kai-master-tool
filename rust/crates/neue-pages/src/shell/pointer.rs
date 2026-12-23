@@ -425,7 +425,7 @@ impl Shell {
             outcome.with(self.shown_mut().input(app, drawn, Input::Finger(finger), time));
         }
         if finger.phase == FingerPhase::Up {
-            outcome.with(self.lifted(app, drawn, finger, slop));
+            outcome.with(self.lifted(app, drawn, finger, slop, time));
         }
         if self.hands.on.is_empty() {
             (self.hands.page, self.hands.list) = (false, None);
@@ -590,7 +590,7 @@ impl Shell {
     }
 
     /// A finger up: what it tapped, and what the fingers tapped together do (`DeskTouch.window`).
-    fn lifted(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger, slop: f32) -> Outcome {
+    fn lifted(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger, slop: f32, time: i64) -> Outcome {
         let mut outcome = Outcome::default();
         let mine = |down: &mut Down| down.run.as_ref().is_some_and(|run| run.finger == finger.id);
         if let Some(down) = self.hands.down.take_if(mine) {
@@ -598,6 +598,12 @@ impl Shell {
             if !down.name.is_empty() && down.run.is_some_and(|run| !run.strayed && !run.running) {
                 app.builder.let_go_of_search();
                 outcome.with(self.choose(app, drawn, &down.name));
+                // In a field the caret goes where the finger was.
+                let at = (finger.x, finger.y);
+                if drawn.placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.text && press.name == down.name) {
+                    self.press_field(app, drawn, (&down.name, at, time), None);
+                    self.release_field();
+                }
             }
         }
         if !self.hands.on.is_empty() {
