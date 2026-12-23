@@ -199,7 +199,9 @@ internal object ParityWorldAvatar {
         val places = List(160) { i ->
             val room = listOf("0.0", "48.0", if (i % 4 == 0) "150.0" else "1366.0", if (i % 5 == 0) "20.0" else "676.0")
             listOf("${number(r, 1400)}", "${number(r, 720)}", "28.0", "${20 + number(r, 200)}", "${20 + r.below(20)}.0") + (if (i % 9 == 0) listOf("-") else room)
-        } + listOf(listOf("100.0", "100.0", "28.0", "50.0", "20.0", "0.0", "0.0", "180.0", "200.0"), listOf("10.0", "10.0", "20.0", "90.0", "20.0", "0.0", "0.0", "100.0", "40.0"))
+        } + listOf(listOf("100.0", "100.0", "28.0", "50.0", "20.0", "0.0", "0.0", "180.0", "200.0"), listOf("10.0", "10.0", "20.0", "90.0", "20.0", "0.0", "0.0", "100.0", "40.0")) +
+            // Too narrow for either side, the avatar moved across: the roomier side, the right one when they are even.
+            listOf(-20.0, 20.0, 60.0, 74.9, 75.0, 75.1, 85.0, 90.0, 100.0, 130.0).flatMap { x -> listOf(28.0, 60.0).map { w -> listOf("${50.0 + x}", "100.0", "$w", "120.0", "20.0", "50.0", "0.0", "150.0", "200.0") } }
         add(case("where the plate stands", "place", "asked" to steps(places), expect = words(places.map { w ->
             val on = if (w[5] == "-") null else DeskRect(w[5].toDouble(), w[6].toDouble(), w[7].toDouble(), w[8].toDouble())
             val at = DeskPoint(w[0].toDouble(), w[1].toDouble())
@@ -211,7 +213,7 @@ internal object ParityWorldAvatar {
         val beats = (0L..2_400L step 75).toList() + listOf(-1L, -1_200L, 2_401L, 9_999_999_999L, Long.MIN_VALUE)
         add(case("the pulse", "breath", "at" to words(beats), expect = words(beats.map { AvatarStatus.breath(it) })))
 
-        val named = listOf("matchup-kettle-lantern-v2.js", "deck-odds.js", "averyveryverylongfilenamewithnoparts.js", "a.b.c.d.e.f.g.h.i.j.k.js", "one two three four five", "one_two-three.four five six.python3", "noending-but-many-parts-in-it", ".hidden-file-with-long-name.md", "x-averyveryverylongpartindeed.js", "long-ending.abcdefghijklmnop", "\ud83d\ude00-smile-and-more-words-here.js", "-lead-and-trail-and-more-.js", "trailing-dash-name-long-.js", "\u00e9t\u00e9-en-ville-et-ailleurs.js")
+        val named = listOf("matchup-kettle-lantern-v2.js", "deck-odds.js", "averyveryverylongfilenamewithnoparts.js", "a.b.c.d.e.f.g.h.i.j.k.js", "one two three four five", "one_two-three.four five six.python3", "noending-but-many-parts-in-it", ".hidden-file-with-long-name.md", "x-averyveryverylongpartindeed.js", "long-ending.abcdefghijklmnop", "notes-of-many-long-words.plans", "notes-of-many-long-words.planes", "\ud83d\ude00-smile-and-more-words-here.js", "-lead-and-trail-and-more-.js", "trailing-dash-name-long-.js", "\u00e9t\u00e9-en-ville-et-ailleurs.js")
         val asks = named.flatMap { n -> listOf(0, 12, 13, 16, 18, 20, 24, 40).map { listOf(n, it) } }
         add(case("short names", "names", "asked" to steps(asks), expect = words(asks.map { (n, room) -> AvatarStatus.shortName("$n", room as Int) } + named.map { AvatarStatus.looksLikeFile(it) })))
         val files = listOf("a.js", "a.b.js", ".js", "a.", "a", "a.jsjsjs", "a.jsjsj", "a b.js", "a/b.js", "\u00e9.js", "a.\u00e9", "a.js\n", "-_.x", "..", "...a")

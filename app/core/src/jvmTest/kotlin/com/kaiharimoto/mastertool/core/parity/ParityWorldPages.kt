@@ -137,9 +137,11 @@ internal object ParityWorldPages {
             }
             add(case("a free place $i", "free", "boards" to steps(boards.map { listOf(it.x, it.y, it.w, it.h) }), expect = p(WorldCanvas.free(boards))))
         }
-        // A board whose right edge is where the next slot begins leaves it free.
-        val beside = listOf(Board("b", x = 32.0, y = 0.0, w = 520.0, h = 380.0))
-        add(case("a free place beside a board", "free", "boards" to steps(beside.map { listOf(it.x, it.y, it.w, it.h) }), expect = p(WorldCanvas.free(beside))))
+        // A board that only touches a slot, on each of its four sides, leaves it free.
+        for ((x, y) in listOf(32.0 to 0.0, 520.0 to 0.0, -520.0 to 0.0, 0.0 to 380.0, 0.0 to -380.0)) {
+            val beside = listOf(Board("b", x = x, y = y, w = 520.0, h = 380.0))
+            add(case("a free place beside a board at $x, $y", "free", "boards" to steps(beside.map { listOf(it.x, it.y, it.w, it.h) }), expect = p(WorldCanvas.free(beside))))
+        }
         // Boards put in, put again and taken out, past the most a world holds.
         val made = List(90) { if (r.below(6) == 0) listOf("out", "b${r.below(70)}") else listOf("in", "b${r.below(70)}", "n$it") }
         var w = World("w", "Edits")
@@ -157,7 +159,7 @@ internal object ParityWorldPages {
     private val shows = listOf(
         "chart" to """{"type":"bar","title":"By turn","labels":["T1","T2"],"series":[{"name":"Seen","values":[40.5,"63 %"]}],"unit":"%"}""",
         "Plot" to """{"type":"scatter","title":"Runs","x":"starters","yLabel":"odds","series":[{"name":"a","points":[[1,2],{"x":3,"y":4.5,"label":"best"},["5"," 6% ","late"]]},{"name":"b","data":[]}]}""",
-        "chart" to """{"type":"scatter","xLabel":"starters","y":"odds","points":[[1,2]]}""", "chart" to """{"type":"xy","points":[[0,0]]}""", "chart" to """{"type":"scatter","points":[[1]]}""", "chart" to """{"type":"scatter","points":[7]}""", "chart" to """{"type":"scatter","points":[{"x":1}]}""", "chart" to """{"type":"points","series":[]}""",
+        "chart" to """{"type":"scatter","points":[{"x":1,"y":2,"name":"n"}]}""", "chart" to """{"type":"bar","cards":true,"labels":["Pond Newt"],"series":[{"name":"s","values":[1]}]}""", "chart" to """{"type":"heat","rows":["a"],"cols":[],"values":[[]]}""", "chart" to """{"type":"heat","rows":["a","b"],"cols":["c"],"values":[[1],[1,2]]}""", "graph" to """{"nodes":[{"id":"a","group":"g","weight":0.2},{"id":"b","weight":0.21}],"edges":[{"from":"a","to":"b","label":"finds"}]}""", "chart" to """{"type":"scatter","xLabel":"starters","y":"odds","points":[[1,2]]}""", "chart" to """{"type":"xy","points":[[0,0]]}""", "chart" to """{"type":"scatter","points":[[1]]}""", "chart" to """{"type":"scatter","points":[7]}""", "chart" to """{"type":"scatter","points":[{"x":1}]}""", "chart" to """{"type":"points","series":[]}""",
         "chart" to """{"type":"points","series":[4]}""", "chart" to """{"type":"scatter","points":[["NaN",1]]}""", "chart" to """{"type":"scatter","points":[[1,"Infinity"]]}""",
         "chart" to """{"type":"heatmap","title":"Matchups","rows":["a","b"],"columns":["first","second"],"values":[[50,null],["61.5 %","x"]],"unit":"%"}""",
         "chart" to """{"type":"grid","rows":["a"],"cols":["b"],"data":[[1,2]]}""", "chart" to """{"type":"matrix","cols":[]}""", "chart" to """{"type":"heat","rows":["a"]}""", "chart" to """{"type":"heat","rows":["a"],"cols":["b"]}""", "chart" to """{"type":"heat","rows":[],"cols":[],"values":[]}""",
@@ -179,6 +181,10 @@ internal object ParityWorldPages {
             "chart" to """{"type":"scatter","series":[${List(7) { """{"points":[[1,$it]]}""" }.joinToString()}]}""",
             "chart" to """{"type":"scatter","points":[${List(5001) { "[$it,1]" }.joinToString()}]}""",
             "chart" to """{"type":"heat","rows":[${List(61) { "$it" }.joinToString()}],"cols":["a"],"values":[]}""",
+            "chart" to """{"type":"heat","rows":["a"],"cols":[${List(61) { "$it" }.joinToString()}],"values":[[${List(61) { "1" }.joinToString()}]]}""",
+            "chart" to """{"type":"heat","rows":["a"],"cols":[${List(60) { "$it" }.joinToString()}],"values":[[${List(60) { "1" }.joinToString()}]]}""", "chart" to """{"type":"heat","rows":[${List(60) { "$it" }.joinToString()}],"cols":["a"],"values":[${List(60) { "[1]" }.joinToString()}]}""",
+            "chart" to """{"type":"scatter","series":[${List(6) { """{"points":[[1,$it]]}""" }.joinToString()}]}""", "graph" to """{"nodes":[${List(150) { "\"n$it\"" }.joinToString()}]}""", "graph" to """{"edges":[${List(400) { "[\"a\",\"b\"]" }.joinToString()}]}""",
+            "table" to """{"rows":[${List(300) { "[1]" }.joinToString()}]}""", "table" to """{"rows":[[${List(20) { "1" }.joinToString()}]]}""",
             "graph" to """{"nodes":[${List(151) { "\"n$it\"" }.joinToString()}]}""", "graph" to """{"edges":[${List(401) { "[\"a\",\"b\"]" }.joinToString()}]}""",
             "table" to """{"rows":[${List(301) { "[1]" }.joinToString()}]}""", "table" to """{"rows":[[${List(21) { "1" }.joinToString()}]]}""",
         )
@@ -308,7 +314,7 @@ internal object ParityWorldPages {
     private val manifests = listOf(
         """{"slug":"other-name","name":"Season log","kind":"spreadsheet","glyph":"hologram","monogram":"SL","api":2,"version":7,"size":{"w":800,"h":600},"permissions":["camera"],"by":"ai","created":1,"updated":2}""",
         """{"name":"  \n Hand\u0007 odds\u200b  \nsecond line","description":"How often.\nMore.","kind":" Calculator ","version":0,"size":{"w":0.5,"h":9000}}""",
-        """{"name":7,"kind":null,"description":["x"],"size":"big"}""", """{"slug":"a","name":"${"long ".repeat(20)}","description":"${"words ".repeat(60)}","version":-4}""", """{"slug":"a","name":"Small","size":{"w":-5,"h":0.25}}""", """{"slug":"a","size":{"w":4000.5,"h":9000}}""", "", "not json", "[]", """{"name":"","kind":" "}""",
+        """{"name":7,"kind":null,"description":["x"],"size":"big"}""", """{"slug":"a","name":"${"long ".repeat(20)}","description":"${"words ".repeat(60)}","version":-4}""", """{"slug":"a","name":"Small","size":{"w":-5,"h":0.25}}""", """{"slug":"a","size":{"w":4000.5,"h":9000}}""", """{"slug":"a","kind":"${"k".repeat(40)}"}""", "", "not json", "[]", """{"name":"","kind":" "}""",
     )
 
     private fun apps(): List<ParityCase> = buildList {
@@ -376,7 +382,9 @@ internal object ParityWorldPages {
 
     private val leaves = listOf(
         """{"ui":"text","text":"Games","tone":"Muted","mono":true}""", """{"ui":"text","text":null}""", """{"ui":"text","text":{"a":1},"tone":"strong"}""", """{"ui":"divider"}""", """{"ui":"space","size":9}""", """{"ui":"space"}""",
-        """{"ui":"kv","rows":[["Deck","Pond"],["alone"],[],{"label":"L","value":[1]},{"k":"K","v":"V"},7]}""", """{"ui":"kv","items":{"a":1,"b":null}}""", """{"ui":"stat","value":12,"label":"games","note":"so far"}""", """{"ui":"note","text":"x"}""", """{"ui":"markdown","text":"**b**"}""",
+        """{"ui":"kv","rows":[["Deck","Pond"],["alone"],[],{"label":"L","value":[1]},{"k":"K","v":"V"},7]}""", """{"ui":"kv","items":{"a":1,"b":null}}""", """{"ui":"stat","value":12,"label":"games","note":"so far"}""", """{"ui":"note","text":"x"}""", """{"type":"note","text":"by its type"}""", """{"ui":"col","kids":[{"ui":"divider"}]}""", """{"ui":"row","gap":4,"children":[]}""", """{"ui":"grid","columns":1,"children":[]}""", """{"ui":"grid","children":[]}""", """{"ui":"space","size":-1}""",
+        """{"ui":"input","id":"${"i".repeat(70)}","label":"L","min":1,"max":9,"live":false,"hint":"h"}""", """{"ui":"stepper","id":"s","label":"L","value":3,"step":0.5,"hint":"h"}""", """{"ui":"slider","id":"r","label":"L","value":0.5,"min":0.25,"max":2,"step":0.25,"live":"false","hint":"h"}""", """{"ui":"select","id":"d","label":"L"}""", """{"ui":"segmented","id":"t","label":"L","value":"b","options":["a","b","c","d","e"]}""", """{"ui":"segmented","id":"t","options":["a","b","c","d","e","f"]}""",
+        """{"ui":"toggle","id":"o","label":"L"}""", """{"ui":"checks","id":"c","label":"L"}""", """{"ui":"cardPicker","id":"c","label":"L"}""", """{"ui":"deckPicker","id":"d","label":"L"}""", """{"ui":"table","id":"${"t".repeat(70)}","pickable":false,"rows":[{"a":1,"open":"https://example.org"},{"b":2}]}""", """{"ui":"table","pickable":true,"rows":[[1]]}""", """{"ui":"cards","id":"${"c".repeat(70)}"}""", """{"ui":"${"later".repeat(10)}"}""", """{"ui":"markdown","text":"**b**"}""",
         """{"ui":"button","id":"go","label":"Go","kind":"primary"}""", """{"ui":"button","id":"again","text":"Again","primary":true,"disabled":true}""", """{"ui":"button","copy":"words"}""", """{"ui":"button","open":"https://example.org"}""", """{"ui":"button","label":"none"}""", """{"ui":"button","tone":"primary","open":"world://home"}""",
         """{"ui":"input","id":"n","label":"N","value":7,"min":"1","max":"x","live":true,"hint":"h","placeholder":"p"}""", """{"ui":"input","id":"t","value":"7","kind":"number"}""", """{"ui":"input"}""", """{"ui":"input","id":""}""",
         """{"ui":"stepper","id":"s","value":500,"min":2,"max":10,"step":0}""", """{"ui":"stepper","id":"s","min":5,"max":1}""", """{"ui":"slider","id":"r","value":-3,"max":"0.5","step":-1,"live":"true"}""", """{"ui":"slider"}""",
@@ -431,16 +439,16 @@ internal object ParityWorldPages {
         fun s(name: String, text: String, race: String? = "Normal", trap: Boolean = false) = Card(CardId(++id), name, if (trap) "Trap Card" else "Spell Card", if (trap) "trap" else "spell", text, race = race)
         listOf(
             m("Pond Newt", "If this card is Normal Summoned: You can add 1 \"Pond\" monster from your Deck to your hand. You can only use this effect of \"Pond Newt\" once per turn.", archetype = "Pond", level = 1, atk = 300, def = 200),
-            m("Pond Heron", "During your Main Phase: You can Special Summon 1 Level 4 or lower \"Pond\" monster from your Deck, except \"Pond Heron\".", archetype = "Pond"),
-            m("Pond Warden", "You can send 1 card from your hand to the GY; destroy 1 card on the field. (Quick Effect): You can negate the activation of that effect.", archetype = "Pond", level = 7, atk = 2400, def = 1000),
-            m("Reed Otter", "If this card is Special Summoned: You can add 1 Level 3 or lower WATER Aqua monster from your Deck or GY to your hand.", level = 3, atk = 1000, def = 1000),
+            m("Pond Heron", "During your Main Phase: You can Special Summon 1 Level 4 or lower \"Pond\" monster from your Deck, except \"Pond Heron\".", type = "Gemini Effect Monster", archetype = "Pond"),
+            m("Pond Warden", "You can send 1 card from your hand to the GY; destroy 1 card on the field. (Quick Effect): You can negate the activation of that effect.", type = "Spirit Effect Monster", archetype = "Pond", level = 7, atk = 2400, def = 1000),
+            m("Reed Otter", "If this card is Special Summoned: You can add 1 Level 3 or lower WATER Aqua monster from your Deck or GY to your hand.", type = "Union Effect Monster", level = 3, atk = 1000, def = 1000),
             m("Marsh Lantern", "A quiet light over the marsh.", type = "Normal Monster", frame = "normal", level = 4, atk = 1900, def = 0, attribute = Attribute.LIGHT, race = "Fairy"),
             m("Marsh Tuner", "Cannot be used as Synchro Material, except for a \"Marsh\" monster. You can banish this card from your GY; add 1 \"Marsh\" Tuner from your Deck to your hand.", type = "Tuner Monster", level = 2, atk = 0, def = 1800, attribute = Attribute.LIGHT, race = "Fairy", archetype = "Marsh"),
             m("Reed Knight", "1 Tuner + 1+ non-Tuner monsters\nIf this card is Synchro Summoned: You can draw 2 cards, then discard 1 card.", type = "Synchro Monster", frame = "synchro", level = 6, atk = 2300, def = 1600, attribute = Attribute.WIND, race = "Warrior"),
             m("Pond Twins", "2 Level 4 monsters\nOnce per turn: You can detach 1 material from this card; send 1 \"Pond\" card from your Deck to the GY.", type = "XYZ Monster", frame = "xyz", level = 4, atk = 2000, def = 2000, archetype = "Pond"),
             m("Pond Gate", "2 \"Pond\" monsters, including a WATER monster\nIf this card is Link Summoned: You can Set 1 \"Pond\" Spell/Trap directly from your Deck.", type = "Link Monster", frame = "link", level = null, atk = 1400, def = null, archetype = "Pond"),
             m("Marsh Colossus", "\"Marsh Lantern\" + 1 LIGHT monster with 1500 or more ATK\nMust be Fusion Summoned. Gains 500 ATK for each \"Marsh\" monster in your GY.", type = "Fusion Monster", frame = "fusion", level = 8, atk = 2800, def = 2500, attribute = Attribute.LIGHT, race = "Fairy", archetype = "Marsh"),
-            m("Quiet Bell", "During either player's turn, when your opponent activates a card or effect that adds a card from the Deck to the hand: You can discard this card; negate that effect.", level = 3, atk = 0, def = 1800, attribute = Attribute.FIRE, race = "Zombie"),
+            m("Quiet Bell", "During either player's turn, when your opponent activates a card or effect that adds a card from the Deck to the hand: You can discard this card; negate that effect.", type = "Toon Effect Monster", level = 3, atk = 0, def = 1800, attribute = Attribute.FIRE, race = "Zombie"),
             m("Reed Dancer", "Pendulum Effect: You can destroy this card; add 1 \"Reed\" monster from your Deck to your hand.\nMonster Effect: This card can be treated as a Tuner.", type = "Pendulum Effect Monster", frame = "effect_pendulum", level = 5, atk = 1700, def = 700, attribute = Attribute.WIND, race = "Warrior"),
             s("Pond Call", "Add 1 \"Pond\" monster from your Deck to your hand, then, if you control no monsters, you can Special Summon it."),
             s("Marsh Rite", "This card can be used to Ritual Summon any \"Marsh\" Ritual Monster. Draw 1 card.", race = "Ritual"),
@@ -448,7 +456,7 @@ internal object ParityWorldPages {
             s("Pond Snare", "When your opponent's monster declares an attack: Target 1 monster your opponent controls; destroy that target, then you can Special Summon 1 \"Pond Newt\" from your hand or Deck.", trap = true),
             s("Quiet Wall", "Negate the Summon of a monster(s), and if you do, destroy it.", race = "Counter", trap = true),
             s("Bell & Candle, the Quiet Pair", "Draw 1 card, then discard 1 \"Bell\" card.", race = "Quick-Play"),
-            m("7 Reed Fish", "This card's name is treated as \"Reed Otter\" while in the hand. You can send 1 Fish monster from your Deck to the GY. You can add 1 \"Pond Newt\" from your Deck to your hand, or Special Summon 1 \"Pond Newt\" from your GY.", level = 3, atk = 700, def = 100, race = "Fish"),
+            m("7 Reed Fish", "This card's name is treated as \"Reed Otter\" while in the hand. You can send 1 Fish monster from your Deck to the GY. You can add 1 \"Pond Newt\" from your Deck to your hand, or Special Summon 1 \"Pond Newt\" from your GY.", type = "Flip Effect Monster", level = 3, atk = 700, def = 100, race = "Fish"),
             s("Marsh Draw", "Draw 2 cards. You cannot Special Summon monsters from the Extra Deck this turn, except Fairy monsters.", race = null),
         )
     }
@@ -456,13 +464,17 @@ internal object ParityWorldPages {
     private val phrases = listOf(
         "1 \"Pond\" monster", "1 Level 4 or lower \"Pond\" monster, except \"Pond Heron\"", "1 Level 1 FIRE monster", "1 \"Marsh\" Tuner", "1 monster that mentions \"Marsh Lantern\"", "1 non-Tuner monster", "2 Level 4 monsters", "1 LIGHT or DARK monster", "1 Fairy or Zombie monster with 1500 or less ATK", "1 monster with 1500 DEF",
         "1 \"Pond\" Spell/Trap", "1 Continuous Spell", "1 Field Spell Card", "1 Ritual Monster", "1 Rank 4 Xyz Monster", "1 Rank 4 monster", "1 card", "that monster", "1 monster from your Deck", "1 Warrior-Type monster", "1 Level 5 or higher monster", "1 monster with 2000 or more ATK", "1 \"Pond\" or \"Marsh\" card", "any number of cards", "1 Normal Monster", "1 Quick-Play Spell",
-        "1 \"Pond\" card, except a Trap", "1 Level 4 or 5 monster", "1 Link-2 monster", "1 Fusion Monster", "1 Effect Monster", "1 Machine monster with 1000 ATK and 500 DEF", "1 Tuner", "1 Counter Trap", "1 purple monster", "", "\"Pond Newt\"", "1 Beast-Warrior monster", "1 Winged Beast monster", "a WATER monster", "1 monster whose Level is 4",
+        "1 \"Pond\" card, except a Trap", "1 Level 4 or 5 monster", "1 Link-2 monster", "1 Fusion Monster", "1 Effect Monster", "1 Machine monster with 1000 ATK and 500 DEF", "1 Tuner", "1 Counter Trap", "1 purple monster", "", "\"Pond Newt\"", "1 Beast-Warrior monster", "1 Winged Beast monster", "a WATER monster", "1 monster whose Level is 4", "Normal Spell", "Ritual Spell", "Equip Spell", "Continuous Trap", "Normal Trap", "Level 1 monster", "monster with 1 ATK", "monster with 1 or more ATK", "monster with 99998 or more DEF", "Level 4 Or Lower monster", "WATER or WATER monster", "Trap or Spell Card",
+        "Normal", "Effect", "Ritual", "Pendulum", "LIGHT", "Fairy", "Level 4", "Rank 4", "non-Tuner", "with 1500 ATK", "monster that mentions \"Marsh\" that mentions \"Nobody\"", "non-Tuner card", "Level 4 \"Pond\" card", "Rank 4 \"Pond\" card",
     )
 
     /** Locks, the Extra Deck, a clause's mark inside a name, and two names where a material's would be: each as [first] would say it. */
     private val written = listOf(
         "You cannot add 1 \"Pond\" monster from your Deck to your hand.", "You can't Special Summon 1 \"Pond\" monster from your Deck.", "Special Summon 1 \"Marsh\" monster from your Extra Deck.",
         "Add 1 \"Reed: Otter\" from your Deck to your hand. Add 1 \"Reed; Otter\" from your Deck to your hand.", "\"Pond Newt\" or \"Reed Otter\" + 1 Tuner", "\"Pond Newt\" + \"Reed Otter\"",
+        "Cannot Special Summon 1 \"Pond\" monster from your Deck. \u25cf Add 1 \"Pond\" monster from your graveyard to your hand.\u25cfAdd 1 \"Pond\" monster from your banishment to your hand.", "Add 1 \"Pond\" monster from your hand to your Extra Deck. Send 1 \"Pond\" card from your hand to the GY. Set 1 \"Pond\" Trap from your GY. Banish 1 \"Pond\" card from your GY. Banish 1 \"Pond\" card from your Deck. Set 1 \"Pond\" Trap from your Deck.",
+        "2 Level 4 monsters: any", "2 Level 4 monsters.", "1 Tuner + 1 non-Tuner monster.", "2 Level 4 monsters" + " ".repeat(182) + "!", "2 Level 4 monsters, including " + "\"${"P".repeat(168)}\"", "2 Level 4 monsters, including " + "\"${"P".repeat(169)}\"", "\"Pond + Newt\" + 1 Tuner",
+        "You can send this card from your hand to the GY; draw 1 card.", "(Quick Effect): You can reveal this card in your hand; draw 1 card.", "(Quick Effect): You can draw 1 card.", "You can reveal this card in your hand.", "You can Special Summon this card from your hand during your opponent's Main Phase.", "You can Special Summon this card from your hand during the Main Phase.", "You can Special Summon this card from your hand if your opponent controls a card.",
     )
 
     private fun texts(): List<ParityCase> = buildList {

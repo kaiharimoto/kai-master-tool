@@ -98,7 +98,7 @@ fn written() -> Vec<Card> {
                 "Pond Heron",
                 "During your Main Phase: You can Special Summon 1 Level 4 or lower \"Pond\" monster from your Deck, except \"Pond Heron\".",
             ),
-            ("Effect Monster", "effect"),
+            ("Gemini Effect Monster", "effect"),
             [Some(4), Some(1500), Some(1200)],
             Attribute::Water,
             ("Aqua", Some("Pond")),
@@ -108,7 +108,7 @@ fn written() -> Vec<Card> {
                 "Pond Warden",
                 "You can send 1 card from your hand to the GY; destroy 1 card on the field. (Quick Effect): You can negate the activation of that effect.",
             ),
-            ("Effect Monster", "effect"),
+            ("Spirit Effect Monster", "effect"),
             [Some(7), Some(2400), Some(1000)],
             Attribute::Water,
             ("Aqua", Some("Pond")),
@@ -118,7 +118,7 @@ fn written() -> Vec<Card> {
                 "Reed Otter",
                 "If this card is Special Summoned: You can add 1 Level 3 or lower WATER Aqua monster from your Deck or GY to your hand.",
             ),
-            ("Effect Monster", "effect"),
+            ("Union Effect Monster", "effect"),
             [Some(3), Some(1000), Some(1000)],
             Attribute::Water,
             ("Aqua", None),
@@ -185,7 +185,7 @@ fn written() -> Vec<Card> {
                 "Quiet Bell",
                 "During either player's turn, when your opponent activates a card or effect that adds a card from the Deck to the hand: You can discard this card; negate that effect.",
             ),
-            ("Effect Monster", "effect"),
+            ("Toon Effect Monster", "effect"),
             [Some(3), Some(0), Some(1800)],
             Attribute::Fire,
             ("Zombie", None),
@@ -231,7 +231,7 @@ fn written() -> Vec<Card> {
                 "7 Reed Fish",
                 "This card's name is treated as \"Reed Otter\" while in the hand. You can send 1 Fish monster from your Deck to the GY. You can add 1 \"Pond Newt\" from your Deck to your hand, or Special Summon 1 \"Pond Newt\" from your GY.",
             ),
-            ("Effect Monster", "effect"),
+            ("Flip Effect Monster", "effect"),
             [Some(3), Some(700), Some(100)],
             Attribute::Water,
             ("Fish", None),
@@ -270,12 +270,11 @@ fn game(i: u64) -> TestGame {
     ];
     let mut r = SplitMix(9_100 + i);
     let (opponent, name) = FOES[r.below(6)];
-    let result =
-        if opponent == "w5" { "LOSS" } else { ["WIN", "WIN", "LOSS", "LOSS", "DRAW", "WIN", "WIN"][r.below(7)] };
+    let result = if opponent == "w5" { "L" } else { ["W", "W", "L", "L", "D", "W", "W"][r.below(7)] };
     let deck = [Some("d1"), Some("d1"), Some("d1"), Some("d2"), None][r.below(5)];
     let turn = ["FIRST", "SECOND"][r.below(2)];
     let game = 1 + r.below(3);
-    let reason = if result == "LOSS" { [Some("BRICK"), Some("TIME"), None][r.below(3)] } else { None };
+    let reason = if result == "L" { [Some("BRICK"), Some("TIME"), None][r.below(3)] } else { None };
     TestGame {
         id: format!("g{i}"),
         at: i64::try_from(i).expect("a time"),
