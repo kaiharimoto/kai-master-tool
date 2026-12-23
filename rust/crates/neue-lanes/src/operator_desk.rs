@@ -491,6 +491,7 @@ pub fn operator_scripts(input: &Value) -> Value {
                 Err(_) => json!({ "throws": "NumberFormatException" }),
             }
         }
+        "margin" => json!(kotlin::trim_margin(text(input, "text"))),
         "busy" => json!(unattended::busy_words(&words(input, "busy"))),
         "started" => json!([unattended::started_line("1.2.9", 77), unattended::forced_line(77)]),
         op => unasked(op),
@@ -535,6 +536,9 @@ fn picture(w: usize, h: usize, blocks: &Value) -> Vec<u32> {
 /// `operator-sight`.
 pub fn operator_sight(input: &Value) -> Value {
     match text(input, "op") {
+        "sizes" => {
+            json!([3, 4].map(|n| desk_sight::compare(&vec![0; n], &vec![0; n], 2, 2, desk_sight::TOLERANCE).is_none()))
+        }
         "fixed" => json!([desk_sight::CELL, desk_sight::TOLERANCE, desk_sight::REGIONS, desk_sight::LINES]),
         "inside" => {
             let b = boxed(field(input, "box"));

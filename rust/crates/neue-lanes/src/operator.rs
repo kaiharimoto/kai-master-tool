@@ -221,6 +221,18 @@ impl Desk {
         json!([whole, self.inbox.last(), self.messages(&self.inbox.after(0, 9_999))])
     }
 
+    /// An inbox begun on these two files, and what it holds of Ai's.
+    fn begun(&mut self, lines: &str, store: &str) -> Vec<InboxMessage> {
+        {
+            let mut disk = self.disk.0.borrow_mut();
+            disk.lines = lines.split('\n').map(ToString::to_string).collect();
+            disk.store = Some(store.to_string());
+        }
+        self.inbox = OperatorInbox::new(self.disk.clone());
+        self.inbox.restore(lines, Some(store), self.now);
+        self.inbox.from_ai(self.now)
+    }
+
     fn call(&mut self, tool: &str, input: &Object) -> Value {
         let content = |key: &str| input.get(key).and_then(Element::content);
         let reach = operator_lock::reach_of(tool, input);
@@ -241,12 +253,12 @@ impl Desk {
         self.calls.push(OperatorCall {
             ok: stopped.is_none(),
             code: stopped.as_ref().map(|r| r.code.to_string()).unwrap_or_default(),
-            because: because.clone(),
-            reads: reads.clone(),
+            because,
+            reads,
             reach: reach.name().to_string(),
             ..OperatorCall::new(self.now, "here", "127.0.0.1", tool)
         });
-        json!([reach.name(), self.refusal(stopped.as_ref()), because, reads])
+        json!([reach.name(), self.refusal(stopped.as_ref()), self.calls.last().map(operator_log::line)])
     }
 
     fn post_ai(&mut self, a: &[Value]) -> Value {
@@ -313,6 +325,19 @@ impl Desk {
                 let ai = self.inbox.from_ai(now);
                 let refused = operator_lock::keep_needs_read(&all(&a[0]), &ai, self.delivered.all(), &self.calls);
                 self.refusal(refused.as_ref())
+            }
+            "filled" => {
+                let one = |id: i64| InboxMessage {
+                    from: "ai:c1/root".to_string(),
+                    ..InboxMessage::new(id, now, operator_inbox::AI_DONE, "x")
+                };
+                let ms: Vec<InboxMessage> = (1..=number(&a[0])).map(one).collect();
+                let all = self.begun("", &operator_inbox::encode_ai(&ms));
+                json!([all.len(), all.first().map(|m| m.id), self.inbox.last()])
+            }
+            "stored" => {
+                let all = self.begun(said(0), said(1));
+                json!([self.messages(&all), self.inbox.last()])
             }
             "failing" => {
                 let mut disk = self.disk.0.borrow_mut();
@@ -432,6 +457,7 @@ pub fn operator_inbox(input: &Value) -> Value {
             operator_tools::AI_SAY,
             operator_tools::LAB
         ]),
+        "filled" => Desk::new(false).take(&[json!("filled"), input["at"].clone(), input["n"].clone()]),
         "run" => run(input),
         "message" => json!(read::<InboxMessage>(text(input, "text")).map(|m| json!([
             operator_inbox::line(&m),
@@ -870,7 +896,7 @@ pub fn operator_decisions(input: &Value) -> Value {
             let changes = decision_log::changes(&a, &b, 9);
             let paths = ["a.b", "a", "a.c", "a.d.0", "ai.effort", "", "n"];
             json!([
-                changes.iter().map(|c| json!([c.path, c.before, c.after])).collect::<Vec<_>>(),
+                changes.iter().map(|c| json!([c.at, c.path, c.before, c.after])).collect::<Vec<_>>(),
                 decision_log::leaves(&a).iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>(),
                 paths.map(|p| decision_log::at(&a, p))
             ])

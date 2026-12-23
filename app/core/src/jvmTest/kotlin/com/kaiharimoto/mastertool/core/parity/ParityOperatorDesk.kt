@@ -97,24 +97,24 @@ internal object ParityOperatorDesk {
 
     private val settings = listOf(
         """{"theme":"INK","ai":{"enabled":true,"name":"Ada","connections":[{"id":"a","provider":"x"}],"tiers":{"write":"ask"},"effort":""},"sync":{"auto":true,"service":"none"},"operator":{"on":true,"port":48000},"deckZoom":1.0,"cardLists":[{"name":"L","ids":[1,2]}]}""",
-        "{}", """{"ai":null,"sync":7,"operator":[1]}""",
+        "{}", """{"ai":null,"sync":7,"operator":[1]}""", """{"nums":[1,2],"deep":[[1],[2]]}""",
     )
     private val patches = listOf(
         """{"operator":{"on":false}}""", """{"operator":{"on":"false"}}""", """{"operator":{"on":FALSE}}""", """{"operator":{"on":true}}""", """{"operator":{"on":null}}""", """{"operator":{}}""", """{"operator":null}""", """{"operator":false}""", """{"operator":[]}""",
         """{"operator":{"keepRunning":true}}""", """{"operator":{"keepRunning":false,"on":false}}""", """{"operator":{"keepRunning":"true"}}""", """{"operator":{"keepRunning":null}}""", """{"operator":{"keepRunning":1}}""", """{"operator":{"on":false,"door":true}}""", """{"operator":{"port":1}}""", """{"operator":{"On":false}}""",
-        """{"operator":{"on":false},"theme":"PAPER"}""", """{"theme":"PAPER"}""", """{"theme":null}""", """{"nothing":1}""", """{"deckZoom":1}""", """{"deckZoom":1.0e0}""", """{"deckZoom":"1.0"}""", """{"cardLists":[{"name":"L","ids":[1,2.0]}]}""", """{"cardLists":[{"name":"L"}]}""", """{"cardLists":{}}""",
+        """{"operator":{"on":false},"theme":"PAPER"}""", """{"theme":"PAPER"}""", """{"theme":null}""", """{"nothing":1}""", """{"deckZoom":1}""", """{"deckZoom":1.0e0}""", """{"deckZoom":"1.0"}""", """{"cardLists":[{"name":"L","ids":[1,2.0]}]}""", """{"cardLists":[{"name":"L"}]}""", """{"cardLists":{}}""", """{"cardLists":[{"name":"L","ids":[1,3]}]}""", """{"cardLists":[{"name":"L","ids":[2,2]}]}""", """{"cardLists":[{"name":"L","ids":[1,2,3]}]}""",
         """{"world":{}}""", """{"world":null}""", """{"mapperTrain":true}""", """{"lab":{"budget":9}}""", """{"lab":1,"world":1}""", """{"ai":{"connections":[]}}""", """{"ai":{"courseBrowser":"x"}}""", """{"ai":{"effort":"high"}}""", """{"ai":{"effort":null,"name":"Bo"}}""", """{"ai":null}""", """{"ai":7}""", """{"ai":[]}""", """{"ai":{}}""",
         """{"sync":{"service":"webdav"}}""", """{"sync":{"folder":"/x"}}""", """{"sync":{"webdavUrl":"u"}}""", """{"sync":{"webdavUser":"u"}}""", """{"sync":{"account":"u"}}""", """{"sync":{"auto":false}}""", """{"sync":{"deviceName":"Desk"}}""", """{"sync":null}""", """{"ai":{"tiers":{"write":"allow","outward":null}},"new":{"a":{"b":null,"c":[null]}}}""", "{}",
-        """{"ai":{"nothing":1}}""", """{"ai":{"tiers":{"write":{"x":1}}}}""", """{"theme":{"a":1}}""", """{"cardLists":null,"theme":"INK"}""",
+        """{"nums":[1.0,2]}""", """{"nums":[1,3]}""", """{"nums":[3,2]}""", """{"nums":[1]}""", """{"deep":[[1.0],[2]]}""", """{"ai":{"nothing":1}}""", """{"ai":{"tiers":{"write":{"x":1}}}}""", """{"theme":{"a":1}}""", """{"cardLists":null,"theme":"INK"}""",
     )
 
     private val prefs = listOf(
         """{}""", """{"tiers":{"write":"ask","outward":"off","destructive":"off"}}""", """{"tiers":{"write":"off","outward":"ask","destructive":"ask"}}""", """{"tiers":{"write":"nonsense","destructive":"allow"}}""",
-        """{"alwaysAllow":true}""", """{"factCheck":false}""", """{"codeProofs":false}""", """{"heavySwarm":true}""", """{"alwaysAllow":true,"factCheck":false,"heavySwarm":true}""",
+        """{"tiers":{"write":"ask","outward":"ask","destructive":"allow"}}""", """{"tiers":{"write":"ask","outward":"ask","destructive":"ask"}}""", """{"alwaysAllow":true}""", """{"factCheck":false}""", """{"codeProofs":false}""", """{"heavySwarm":true}""", """{"alwaysAllow":true,"factCheck":false,"heavySwarm":true}""",
     ) + run {
         val two = """"connections":[{"id":"free","provider":"openai","label":"Free"},{"id":"tight","provider":"deepseek","ceiling":{"write":"off","outward":"ask"}},{"id":"mid","provider":"gemini","label":" ","ceiling":{"outward":"off"}},{"id":"tight","provider":"xai","ceiling":{"destructive":"off"}}]"""
         listOf(
-            "{$two}", """{$two,"active":"free"}""", """{$two,"active":"tight"}""", """{$two,"active":"mid"}""", """{$two,"active":"gone"}""",
+            """{"connections":[{"id":"tight","provider":"xai"}],"active":"tight"}""", """{"connections":[{"id":"tight","provider":"xai"}],"active":"tight","routes":{"roles":{"scout":{"connection":"tight"}}}}""", "{$two}", """{$two,"active":"free"}""", """{$two,"active":"tight"}""", """{$two,"active":"mid"}""", """{$two,"active":"gone"}""",
             """{$two,"active":"tight","routes":{"roles":{"scout":{"connection":"tight"},"worker":{"connection":"mid"}}}}""", """{$two,"active":"tight","routes":{"roles":{"scout":{"connection":"free"}}}}""", """{$two,"active":"free","routes":{"roles":{"scout":{"connection":"free"},"worker":{"connection":"tight"}}}}""",
             """{$two,"active":"tight","routes":{"roles":{"scout":{"connection":"tight"}}},"routeConnections":{"scout":"free"}}""", """{$two,"active":"mid","routeConnections":{"advisor":"gone","scout":"mid"}}""", """{$two,"active":"mid","routeConnections":{"advisor":"free"}}""", """{"active":"free","routeConnections":{"advisor":"free"}}""",
         )
@@ -124,7 +124,7 @@ internal object ParityOperatorDesk {
 
     private val shown = listOf(
         """{"ai":{"connections":[{"id":"a","baseUrl":"https://ada:pw@host/v1","note":"https://ada:pw@host/v1"},{"baseUrl":null}]},"list":["ftp://me@host"," http://a:b@host/x ","https://host/@me","https://host?u=a@b","https://host#a@b","mailto:a@b","x https://a@b","1http://a@b","h+t.t-p://@","https://a b@c","http://a\n@b"],"n":1.50,"t":true,"z":null,"empty":{},"none":[]}""",
-        "[]", "7", "\"https://a:b@host\"", "", "{", "{a:1}", "{\"a\":1}x", """{"a":{"baseUrl":{"b":1},"BaseUrl":"https://u@h"},"a2":[{"baseUrl":1}]}""", "{\"a\":\"\\u00e9 \\\"q\\\" \\\\ \\u2028\"}",
+        "[]", "7", "\"https://a:b@host\"", "", "{", "{a:1}", "{\"a\":1}x", """{"a":{"baseUrl":{"b":1},"BaseUrl":"https://u@h"},"a2":[{"baseUrl":1}]}""", """{"a":"HTTPS://a:b@host","b":"Http://a@b"}""", "{\"a\":\"\\u00e9 \\\"q\\\" \\\\ \\u2028\"}",
     )
 
     private fun reach(): ParityLane {
@@ -177,13 +177,13 @@ internal object ParityOperatorDesk {
 
     private val hosts = listOf(
         "desk.example", " https://Desk.Example/mcp ", "http://desk.example", "https://http://desk.example", "http://https://x", "", " ", "/", "desk.example:443", "desk_example", "a b", "desk.example?x", "d\u00e9sk.example", "\u5353.example", "-.-", "HTTPS://desk.example", "a".repeat(253), "a".repeat(254),
-        "\ud83c\udccf.example", "\u0130.example", "\u0661.example", "desk.example/", "https:///x", "desk\u00a0", "a@b",
+        "\ud83c\udccf.example", "\u0130.example", "\u0661.example", "desk.example/", "x", "https:///x", "desk\u00a0", "a@b",
     )
 
     private fun door(): ParityLane {
         val c = ParityAiCourse.Cases()
         val peers = listOf("127.0.0.1", "::1", "[::1]", "0:0:0:0:0:0:0:1%lo", "::ffff:127.0.0.1", "127.9.9.9", "192.0.2.7", "2001:db8::7", "nobody", "", "fe80::1%eth0", "::ffff:192.0.2.7")
-        val visitors = listOf(null, "", " ", "160.79.104.0", "160.79.111.255", "160.79.112.0", "160.79.103.255", " 160.79.105.1 ", "::ffff:160.79.106.9", "::160.79.106.9", "2001:db8:1:2:3:4:5:6", "192.0.2.9", "unknown", "160.79.104.1, 192.0.2.1", "127.0.0.1")
+        val visitors = listOf(null, "", " ", "160.79.104.0", "160.79.111.255", "160.79.112.0", "160.79.103.255", "161.79.104.1", "160.78.104.1", "32.79.104.1", " 160.79.105.1 ", "::ffff:160.79.106.9", "::160.79.106.9", "2001:db8:1:2:3:4:5:6", "192.0.2.9", "unknown", "160.79.104.1, 192.0.2.1", "127.0.0.1")
         val origins = listOf(null, "", "null", "http://127.0.0.1", "https://localhost:1", "HTTP://LOCALHOST:65535", "http://localhost:65536", "http://localhost:0", "http://[::1]:80", "http://localhost:", "http://localhost/", "http://127.0.0.1.evil.example", "http://localhost:123456", "https://claude.example", " http://localhost", "http://localhost:00080", "http://localhost:\u0661")
         val auths = listOf(null, "", "Bearer made-up", "bearer made-up", " BEARER  made-up ", "Bearer made-up2", "Bearer made-u", "Bearermade-up", "Basic made-up", "Bearer", "Bearer ", "made-up", "Bearer \u00e9")
         fun knock(p: String, f: String?, o: String?, a: String?, t: String?, door: Boolean, only: Boolean, wait: Long) {
@@ -221,6 +221,8 @@ internal object ParityOperatorDesk {
         val min = 60_000L
         lockout(0, 0, 0, (0 until 7).map { "a" to it * min } + listOf("?a" to 10 * min, "?a" to 14 * min - 1, "?a" to 14 * min, "?a" to 14 * min + 1, "?b" to 0L, "a" to 15 * min, "?a" to 15 * min), defaults = true)
         lockout(0, 0, 0, (0 until 9).map { "a" to it * 2 * min + it * 30_000 }, defaults = true)
+        lockout(0, 0, 0, (0 until 4).map { "a" to it * min } + listOf("a" to 9 * min + 30_000, "?a" to 19 * min + 29_999, "?a" to 19 * min + 30_000), defaults = true)
+        lockout(0, 0, 0, (0 until 4).map { "a" to it * min } + listOf("a" to 10 * min - 5, "?a" to 20 * min - 6, "?a" to 20 * min - 5), defaults = true)
         lockout(2, 100, 50, listOf("a" to 0L, "a" to 100L, "a" to 199L, "?a" to 248L, "?a" to 249L, "?a" to 200L, "a" to 249L, "b" to 249L, "b" to 250L, "?b" to 299L, "?b" to 300L))
         lockout(1, 0, 10, listOf("a" to 5L, "?a" to 5L, "a" to 6L)); lockout(0, 0, 10, listOf("a" to 5L)); lockout(3, 100, 50, listOf("a" to 50L, "a" to 10L, "a" to 200L, "a" to 100L))
         repeat(20) { i -> val q = SplitMix(6900L + i); var t = 0L; lockout(2 + q.below(2), 100, 70, List(40) { t += q.pick(listOf(0L, 1, 30, 69, 70, 71, 99, 100, 101)); (if (q.below(3) == 0) "?" else "") + q.pick(listOf("a", "b")) to t }) }
@@ -232,7 +234,7 @@ internal object ParityOperatorDesk {
         ))
 
         val lines = listOf(
-            "2026-01-01T00:00:00Z INF Registered tunnel connection connIndex=0 connection=x", "INF Registered tunnel connection connIndex=1", "INF Registered tunnel connection connIndex=3 ip=1", "ERR Connection terminated error=\"x\" connIndex=1", "INF Unregistered tunnel connection connIndex=0", "Unregistered tunnel connection",
+            "2026-01-01T00:00:00Z INF Registered tunnel connection connIndex=0 connection=x", "INF Registered tunnel connection connIndex=1", "Registered tunnel connection CONNINDEX=2", "INF Registered tunnel connection connIndex=3 ip=1", "ERR Connection terminated error=\"x\" connIndex=1", "INF Unregistered tunnel connection connIndex=0", "Unregistered tunnel connection",
             "Registered tunnel connection", "INF Retrying connection in up to 2s connIndex=3", "Connection terminated connIndex=99999999999", "Registered tunnel connection connIndex=99999999999", "connIndex=x connIndex=2 Connection terminated", "registered tunnel connection connIndex=2", "Connection terminated connIndex=0 connIndex=3", "Registered tunnel connection connIndex=\u0661", "",
         )
         fun tunnel(xs: List<String>) { var up = emptySet<Int>(); c.ask("tunnel", { put("lines", strs(xs)) }, list(xs.map { l -> TunnelHealth.next(up, l)?.also { up = it }?.sorted() })) }
@@ -249,7 +251,7 @@ internal object ParityOperatorDesk {
     )
     private val opened = listOf(
         "secrets", "secrets/x", "Secrets/x", "SECRETS", "secrets.", "secrets /x", "secret", "secretsx/y", "a/secrets/x", "cli-run/a", "browser/Default/Cookies", "browser", "browsers/x", "ai", "ai/credentials.json", "ai/credentials.old", "ai/credentials", "ai/.credentials.tmp", "ai/.credentials", "ai/.credential", "ai/remote/pins.json", "ai/remote", "ai/remotes/x",
-        "ai/run/token", "ai/run", "ai/runs/x", "Ai/remote/x", "ai/crews/c1/log-1.jsonl", "ai/guides/d1.book.json", "ai/guides/d1.notes.json", "AI/Guides/D1.NOTES.JSON", "ai/guide-recovery/d1/2.notes.json", "ai/guide-recovery/d1.notes.json.tmp", "ai/guides/x/d1.notes.json", "ai/guides", "ai/guides/", "ai/playbooks/d1.notes.json", "a/guides/d1.notes.json", "ai/guides/d1.note.json", "ai/guides/notes.json", "ai/guides/.notes.json",
+        "ai/run/token", "ai/run", "ai/runs/x", "Ai/remote/x", "ai/crews/c1/log-1.jsonl", "ai/guides/d1.book.json", "ai/guides/d1.notes.json", "ai/guides/d1.notes.jsx", "ai/guides/d1.notes.jso-2", "AI/Guides/D1.NOTES.JSON", "ai/guide-recovery/d1/2.notes.json", "ai/guide-recovery/d1.notes.json.tmp", "ai/guides/x/d1.notes.json", "ai/guides", "ai/guides/", "ai/playbooks/d1.notes.json", "a/guides/d1.notes.json", "ai/guides/d1.note.json", "ai/guides/notes.json", "ai/guides/.notes.json",
         "operator/inbox.jsonl", "operator/channel.json", "operator/.inbox.jsonl.tmp", "operator/.channel.json.tmp", "OPERATOR/Inbox.JSONL", "operator/inbox.jsonl.bak", "operator/log.jsonl", "inbox.jsonl", "x/operator/inbox.jsonl", "lounge/members.json", "members.json", "Members.JSON", "members.json.bak", "credentials.json", "x/credentials.txt", "x/Credentials.JSON", "x/.credentials.tmp", "x/credentials", "x/mycredentials.json",
         "a/key.jks", "a/key.P12", "a/k.pfx", "a/k.pem", "a/k.key", "a/k.keystore", "a/k.key.txt", "a/key", ".key", "a.key/b", "a/k.pem.", "a/k.pem ", "a/k.\u212aey", "ai/credentials.json/x", "", "logs/neue.log",
         "ai/GUIDES/x.Notes.Json.conflict", "ai/gu\u0130des/x.notes.json", "\u00e4i/guides/x.notes.json",
@@ -261,10 +263,10 @@ internal object ParityOperatorDesk {
 
     private val folders = listOf(
         listOf("/srv/ada/neue" to "<data>", "/srv/ada" to "<home>", "/tmp" to "<temp>", "/srv/ada/neue/work" to "<work>"), listOf("C:\\People\\Ada\\Neue\\" to "<data>", "C:\\People\\Ada" to "<home>", "C:\\" to "<root>"),
-        listOf(" /x/y// " to "<a>", "/X/Y" to "<b>", "x\\y/z" to "<c>"), emptyList(), listOf("a/b" to "a/b/a/b", "/a/a" to "$1"), listOf("/\u0130/\u0131\u00df" to "<i>", "/\u212a/s" to "<k>"),
+        listOf("/Q/r" to "<q>", "/q/R" to "<Q>", " /x/y// " to "<a>", "/X/Y" to "<b>", "x\\y/z" to "<c>"), emptyList(), listOf("a/b" to "a/b/a/b", "/a/a" to "$1"), listOf("/\u0130/\u0131\u00df" to "<i>", "/\u212a/s" to "<k>"),
     )
     private val scrubbed = listOf(
-        "data /srv/ada/neue/logs, home /SRV/ADA/x, \\srv\\ada\\neue, {\"p\":\"\\\\srv\\\\ada\\\\neue\\\\x\"}, /srv/ada/neue/work/a /tmp/x", "C:\\People\\Ada\\Neue\\logs c:/people/ada/neue C:\\\\People\\\\Ada\\\\x C:\\x", "/x/y/z x/y/z /x/yy \\x\\y a/b/a/b a/ba/b", "/a/a/a/a /A/a",
+        "data /srv/ada/neue/logs, home /SRV/ADA/x, \\srv\\ada\\neue, {\"p\":\"\\\\srv\\\\ada\\\\neue\\\\x\"}, /srv/ada/neue/work/a /tmp/x", "C:\\People\\Ada\\Neue\\logs c:/people/ada/neue C:\\\\People\\\\Ada\\\\x C:\\x", "/x/y/z x/y/z /x/yy \\x\\y a/b/a/b a/ba/b", "/a/a/a/a /A/a", "/Q/r/1 /q/R/2 /q/r/3",
         "see https://site.example/@ada/course?x=1 and http://a.example/ and https://b.example/x). <https://c.example/y> 'https://d.example/z' [https://e.example/q] HTTPS://f.example/x https:///x https://g.example/a/b\u00e9 https://h.example", "", "/i/i\u00df /\u0130/\u0131\u1e9e /k/S /\u212a/\u017f", "https://x.example/srv/ada/neue/x",
         "https://a.example\\x/y https://\"/x http://a>/x",
     )
@@ -317,12 +319,12 @@ internal object ParityOperatorDesk {
             val hold = if (i % 5 == 0) null else quit
             c.ask("mac", { put("args", list(new, exe, pid, log, check?.let { list(it.alive, it.version, it.from, it.report, it.seconds, it.server) }, hold)) }, list(MacInstall.script(new, exe, pid, log, check, hold)))
         }
-        val apps = listOf("/Applications/Neue Master Tool.app/Contents/MacOS/Neue Master Tool", ".app/Contents/x", "/a.app/b.app/Contents/x", "/usr/bin/java", "", "/x.app/contents/", "\u00e9.app/Contents/", "/a.app/Contents/b.app/Contents/")
+        val apps = listOf("/Applications/Neue Master Tool.app/Contents/MacOS/Neue Master Tool", ".app/Contents/x", "/a.app/b.app/Contents/x", "/usr/bin/java", "", "/x.app/contents/", "a.app/Contents/", "/x/Neue.app/Contents", "\u00e9.app/Contents/", "/a.app/Contents/b.app/Contents/")
         apps.forEach { a -> c.ask("bundle", { put("command", a) }, opt(MacInstall.bundleOf(a))) }
 
         val logs = listOf(
-            null, "", "installing 1.2.9 over 1.2.8\r\ninstalled 1.2.9, starting it\r\nalive 1.2.9\nstarted 1.2.9 at 1000", "x installing 1.2.9 over 1.2.8\nrolled back 1.2.9 to 1.2.8: late\n\n", " started 1.2.9 at 5 \nstarted 1.2.9 at x\nstarted 1.2.9 at ", "started 1.2.9 at 7 at 8", "failed 1.2.9: no\nwaited 60 s for the old process 7 to end: ended it by force",
-            "reinstalling 1.2.9\nnot alive\nalive  1.2.9\nalive\t1.2.9\nalive \u00a01.2.9\n\u00a0alive 1.2.9", "installing 1.2.9 and alive 1.2.9 and rolled back 1.2.9", "alive 1.2.9\nfailed 1.2.8\ninstalling 1.2.9", "alive 1.2.9\nstarted 1.2.9 at 3\nalive 1.2.8", "alive alive alive", "started started 1.2.9 at 4", "alive ",
+            null, "", "  started 1.2.9 at 77", "started 1.2.9 at 78  ", "started 1.2.9 at  79", "installing 1.2.9 over 1.2.8\r\ninstalled 1.2.9, starting it\r\nalive 1.2.9\nstarted 1.2.9 at 1000", "x installing 1.2.9 over 1.2.8\nrolled back 1.2.9 to 1.2.8: late\n\n", " started 1.2.9 at 5 \nstarted 1.2.9 at x\nstarted 1.2.9 at ", "started 1.2.9 at 7 at 8", "failed 1.2.9: no\nwaited 60 s for the old process 7 to end: ended it by force",
+            "reinstalling 1.2.9\nnot alive\nalive  1.2.9\nalive\t1.2.9\nalive \u00a01.2.9\n\u00a0alive 1.2.9", "installing 1.2.9 and alive 1.2.9 and rolled back 1.2.9", "alive 1.2.9\nfailed 1.2.8\ninstalling 1.2.9", "alive 1.2.9\nstarted 1.2.9 at 3\nalive 1.2.8", "alive alive alive", "ALIVE 1.2.9\nStarted 1.2.9 at 5", "started started 1.2.9 at 4", "alive ",
         )
         fun read(l: String?, v: String) = c.ask("log", { put("log", l); put("version", v) }, list(
             Unattended.outcomes(l).map { list(it.word, it.version, it.line) }, Unattended.last(l)?.let { list(it.word, it.version, it.line) }, Unattended.firstStart(l, v), Unattended.startedAt(l, v),
@@ -330,7 +332,7 @@ internal object ParityOperatorDesk {
         logs.forEach { read(it, "1.2.9"); read(it, "1.2.8") }
         ParityStir.texts("update logs", logs.filterNotNull(), listOf("alive ", "failed ", "rolled back ", "installing ", "started ", "1.2.9", " at ", " at 12", "\n", "\r")).forEach { read(it, "1.2.9") }
         // In pieces: a fixture may not hold the app's own name as a folder's is written.
-        val names = listOf("neue-master-tool-1.2.9.msi", "neue-master-tool-1.2.9-arm64.dmg", "neue-master-tool-1.2.9-X64.dmg", "neue-master-tool-1.2.msi", "neue-master-tool-1.2.9.exe", "xneue-master-tool-1.2.9.msi", "neue-master-tool-1.2.9.msi\n", "neue-master-tool-1.2.9.msi\nx", "neue-master-tool-01.002.0003-x-y.deb", "neue-master-tool-1.2.9-x.deb", "neue-master-tool-1.2.\u0669.msi", "neue-master-tool-1.2.9.1.msi")
+        val names = listOf("neue-master-tool-10.22.33.msi", "neue-master-tool-.2.9.msi", "neue-master-tool-1..9.msi", "neue-master-tool-1.2..msi", "neue-master-tool-1.2.9-.msi", "neue-master-tool-1.2.9.msi", "neue-master-tool-1.2.9-arm64.dmg", "neue-master-tool-1.2.9-X64.dmg", "neue-master-tool-1.2.msi", "neue-master-tool-1.2.9.exe", "xneue-master-tool-1.2.9.msi", "neue-master-tool-1.2.9.msi\n", "neue-master-tool-1.2.9.msi\nx", "neue-master-tool-01.002.0003-x-y.deb", "neue-master-tool-1.2.9-x.deb", "neue-master-tool-1.2.\u0669.msi", "neue-master-tool-1.2.9.1.msi")
         (names + ParityStir.texts("kept names", names, listOf("neue-master-tool-", "1.2.3", "-arm64", ".msi", ".dmg", "."))).forEach { n -> c.ask("kept", { put("name", strs(n.split("-"))) }, list(Unattended.keptVersion(n), Unattended.keptName(n, "msi").split("-"))) }
 
         val h = Unattended.CRASH_WINDOW_MS
@@ -341,16 +343,18 @@ internal object ParityOperatorDesk {
                 c.ask("crashes", { put("from", from); put("crashes", list(crashes + (100L to "1.2.8"))); put("version", "1.2.8") }, JsonPrimitive(Unattended.crashRollback(from, "1.2.8", crashes + (100L to "1.2.8"))))
             }
         }
-        for (on in listOf(true, false)) for (at in listOf(null, 0L, -1L, 5L)) c.ask("needs server", { put("on", on); put("at", at) }, list(Unattended.needsServer(on, at?.let { OperatorAlive("1", 1, serverAt = it) }), Unattended.aliveSeconds(on)))
+        for (on in listOf(true, false)) for (at in listOf(null, 0L, -1L, 1L, 5L)) c.ask("needs server", { put("on", on); put("at", at) }, list(Unattended.needsServer(on, at?.let { OperatorAlive("1", 1, serverAt = it) }), Unattended.aliveSeconds(on)))
 
         val notes = listOf(
-            "The card database moves to schema 4.", "No SQLite schema change (still 4).", "x\n  Schema: 5  \ny", "Migrates the decks", "unmigrated", "The same schema", "As it was: schema 4", "as they were, schema 4", "as it is, schema 4", "nothing in the schema moved", "notable schema move", "schemas", "schema_x", "The schema moves.\r\nno migration", "no migration\nMIGRATION of x", "",
+            "The card database moves to schema 4.", "No SQLite schema change (still 4).", "x\n  Schema: 5  \ny", "Migrates the decks", "unmigrated", "The same schema", "The schema is still four.", "As it was: schema 4", "as they were, schema 4", "as it is, schema 4", "nothing in the schema moved", "notable schema move", "schemas", "schema_x", "The schema moves.\r\nno migration", "no migration\nMIGRATION of x", "",
             "sch\u00e9ma", "\u00e9schema", "schema\u0301", "no\u0301t schema", "immigrate", "is not: migrate", "A schema, unchanged", "\u212anot schema", "schema\u00e9",
         )
         (notes + ParityStir.texts("schema notes", notes, listOf("schema", "Migrat", "no ", "not", "still", "as it was", "as they were", "same", "_", "nothing", "\n"))).forEach { n -> c.ask("schema", { put("notes", n) }, opt(Unattended.schemaChange(n))) }
         val by = linkedMapOf("1.2.10" to notes[0], "1.2.9" to notes[0], "1.2.8" to notes[0], "1.3.0" to notes[1], "1.2.11" to "Migrates\nschema 6", "neue" to notes[0], "1.2.10-beta" to notes[0], "v1.2.9" to notes[2])
         listOf("1.2.8" to "1.2.11", "1.2.7" to "1.2.9", "1.2.11" to "1.2.8", "1.0.0" to "2.0.0", "neue" to "1.2.9", "1.2.9" to "1.2.9").forEach { (f, t) -> c.ask("schemas", { put("notes", list(by)); put("from", f); put("to", t) }, ParityJson.outcome { list(Unattended.schemaChanges(by, f, t)) }) }
         c.ask("schemas", { put("notes", list(mapOf("99999999999.1.1" to "schema 5"))); put("from", "1.0.0"); put("to", "2.0.0") }, ParityJson.outcome { list(Unattended.schemaChanges(mapOf("99999999999.1.1" to "schema 5"), "1.0.0", "2.0.0")) })
+        // `trimMargin`, which cuts every script of Windows' own XML and of the Mac's.
+        listOf("", "|", "\n|a\n", " \n  |a\n b\n\t|c|\n ", "|a\n\n|b", "\n\n|a\n\n", "a", "\n", " |a ", "\u00a0|a\n\u00a0", "a\r\n|b\r\n", "\n|a\n  ").forEach { t -> c.ask("margin", { put("text", t) }, JsonPrimitive(t.trimMargin())) }
         listOf(emptyList(), listOf("a crew"), listOf("a crew", "a study")).forEach { b -> c.ask("busy", { put("busy", strs(b)) }, JsonPrimitive(Unattended.busyWords(b))) }
         c.ask("started", {}, list(Unattended.startedLine("1.2.9", 77), Unattended.forcedLine(77)))
         c.ask("fixed", {}, list(Unattended.ALIVE_SECONDS, Unattended.SERVER_SECONDS, Unattended.CRASHES_TO_ROLL_BACK, Unattended.CRASH_WINDOW_MS, Unattended.UPDATES, Unattended.LOG, Unattended.KEEP, Unattended.INSTALLING, Unattended.ALIVE, Unattended.INSTALLED, Unattended.ROLLED_BACK, Unattended.FAILED, Unattended.STARTED, Unattended.HOLD, Unattended.HOLD_MINUTES, Unattended.WAIT_CEILING, Unattended.TASK, Unattended.AGENT, Unattended.MINUTES, Unattended.QUIT, MacInstall.HOLD, MacInstall.REHOLD))
@@ -375,6 +379,8 @@ internal object ParityOperatorDesk {
         }
         compare(40, 40, emptyList(), emptyList()); compare(0, 0, emptyList(), emptyList()); compare(40, 40, emptyList(), emptyList(), short = 1); compare(0, 9, emptyList(), emptyList())
         listOf(24, 25, 24 shl 8, 25 shl 8, 25 shl 16, 24 shl 16, -24, -25, 0x0a000000).forEach { by -> compare(40, 40, emptyList(), listOf(listOf(17, 3, 1, 1, by))); compare(40, 40, emptyList(), listOf(listOf(0, 0, 2, 2, by)), 0); compare(20, 20, emptyList(), listOf(listOf(0, 0, 2, 2, by)), -1) }
+        // A cell two rows up is not touching, though its group came first.
+        compare(80, 64, emptyList(), listOf(3 to 0, 3 to 1, 3 to 2, 2 to 3, 1 to 3, 1 to 1).map { (x, y) -> listOf(x * 16, y * 16, 1, 1, 60) })
         compare(100, 50, emptyList(), listOf(listOf(0, 0, 3, 3, 90), listOf(16, 16, 1, 1, 90), listOf(60, 0, 40, 50, 90), listOf(99, 49, 1, 1, -90)))
         compare(320, 32, emptyList(), (0 until 10).map { listOf(it * 32, 0, 2 + it % 3, if (it == 4) 20 else 2, 60) })
         compare(64, 64, emptyList(), listOf(listOf(48, 0, 1, 1, 60), listOf(32, 16, 1, 1, 60), listOf(16, 32, 1, 1, 60), listOf(0, 48, 1, 1, 60)))
@@ -385,11 +391,12 @@ internal object ParityOperatorDesk {
             val a = blocks()
             compare(w, h, a, if (r.below(3) == 0) a + blocks() else blocks())
         }
+        c.ask("sizes", {}, list(ShotCompare.compare(IntArray(3), IntArray(3), 2, 2) == null, ShotCompare.compare(IntArray(4), IntArray(4), 2, 2) == null))
         c.ask("words", {}, list(ShotDiff(1, 0, emptyList()).words(), ShotDiff(1, 3, emptyList()).fraction, ShotDiff(2, 3, listOf(ShotBox(1, 2, 3, 4))).words(0.333, 5, 6), ShotDiff(1, 100_000, listOf(ShotBox(0, 0, 9, 9), ShotBox(5, 5, 1, 1))).words(1e12)))
 
         val tree = SightNode("frame", "Neue", children = listOf(
             SightNode("panel", children = listOf(SightNode("push button", "Groups", "Groups", listOf("enabled", "focused", "showing"), ShotBox(1, 2, 3, 4)), SightNode("filler", " ", "A note", bounds = ShotBox(0, 0, 0, 0)), SightNode("label", "", "", listOf("selected", "disabled")))),
-            SightNode("group", "The groups panel", children = listOf(SightNode("list", children = listOf(SightNode("", "Row\none", "d".repeat(130)), SightNode("", "", "\n"), SightNode(" ", "x".repeat(121)))), SightNode("unknown", children = listOf(SightNode("check box", "GROUPS", "other", listOf("checked", "pressed", "expanded", "collapsed", "editable", "Focused")))))),
+            SightNode("group", "The groups panel", children = listOf(SightNode("list", children = listOf(SightNode("", "Row\none", "d".repeat(130)), SightNode("", "", "\n"), SightNode("text", "n", " "), SightNode(" ", "x".repeat(121)))), SightNode("unknown", children = listOf(SightNode("check box", "GROUPS", "other", listOf("checked", "pressed", "expanded", "collapsed", "editable", "Focused")))))),
         ))
         val unders = listOf(null, "", " ", "groups", "GROUPS", "row", "nobody", "Neue", " panel")
         fun lines(n: SightNode, u: String?) { val ls = SightTree.lines(n, u); c.ask("tree", { put("root", node(n)); put("under", u) }, strs(ls)) }
@@ -458,7 +465,7 @@ internal object ParityOperatorDesk {
             c.ask("guard", { put("mb", mb); put("memory", memory(m)); put("free", free) }, list(acts.map { list(it.name, memory(MemoryGuard.after(m, it, 100 * hour))) }, MemoryGuard.pastCeiling(mb, l, free)))
         }
         fun rise(xs: List<Pair<Long, Long>>) { val m = MemoryRise(); c.ask("rise", { put("readings", list(xs)) }, list(xs.map { (p, h) -> list(m.add(p, h), m.perMinute()) })) }
-        rise((0L..12).map { 100 + it * 30 to 50L }); rise((0L..12).map { 100 + it * 30 - (if (it == 3L) 1 else 0) to 50L }); rise((0L..12).map { it * 40 to it * 26 }); rise((0L..12).map { it * 40 to if (it == 5L) 256L else 0L }); rise((0L..12).map { it * 40 to if (it == 5L) 257L else 0L }); rise((0L..24).map { (if (it < 4) 9_000 else 100 + it * 31) to 1L }); rise((0L..11).map { -it * 7 to 1L })
+        rise((0L..12).map { 100 + it * 30 to 50L }); rise((0L..12).map { 100 + it * 30 - (if (it == 3L) 1 else 0) to 50L }); rise((0L..12).map { it * 40 to it * 26 }); rise((0L..12).map { it * 40 to if (it == 5L) 256L else 0L }); rise((0L..12).map { it * 40 to if (it == 5L) 257L else 0L }); rise((0L..24).map { (if (it < 4) 9_000 else 100 + it * 31) to 1L }); rise((0L..11).map { -it * 7 to 1L }); rise((0L..14).map { it * 40 to if (it < 2) 9_000L else 0L })
         val flags = listOf(RestGiveBackPlan.AT_REST, RestGiveBackPlan.JDK_DEFAULTS, RestGiveBackPlan.Flags(30, 30, 90_000), RestGiveBackPlan.Flags(31, 90, -1), RestGiveBackPlan.Flags(50, 40, 1))
         for (a in flags) for (b in flags) c.ask("rest", { put("from", list(a.minFree, a.maxFree, a.periodicMs)); put("to", list(b.minFree, b.maxFree, b.periodicMs)) }, list(ParityJson.outcome { list(RestGiveBackPlan.steps(a, b)) }, RestGiveBackPlan.words(b)))
 

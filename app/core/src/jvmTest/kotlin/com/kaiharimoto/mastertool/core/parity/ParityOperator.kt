@@ -167,6 +167,14 @@ internal object ParityOperator {
                 "words" -> strs(box.everything().map(OperatorInbox::words))
                 "call" -> call(a[0] as String, obj(a[1] as String))
                 "keep" -> said(OperatorLock.keepNeedsRead((a[0] as List<String>).toSet(), box.fromAi(), delivered.all, calls))
+                "filled" -> {
+                    val n = a[0] as Int
+                    lines = ArrayList(); store = OperatorInbox.encodeAi((1..n).map { InboxMessage(it.toLong(), m.at, OperatorInbox.AI_DONE, "x", from = "ai:c1/root") })
+                    box = fresh().also { it.restore(lines.asSequence(), store) }
+                    val all = box.fromAi()
+                    list(all.size, all.first().id, box.last)
+                }
+                "stored" -> { lines = ArrayList((a[0] as String).lines()); store = a[1] as String; box = fresh().also { it.restore(lines.asSequence(), store) }; list(said(box.fromAi()), box.last) }
                 "failing" -> { appends = a[0] as Boolean; saves = a[1] as Boolean; JsonNull }
                 "restart" -> {
                     // A file that cannot be read, or a line half written, as the app finds them at the next launch.
@@ -196,7 +204,7 @@ internal object ParityOperator {
             }
             val acts = stopped == null && OperatorLock.acts(reach)
             calls += OperatorCall(clock, "here", "127.0.0.1", tool, ok = stopped == null, code = stopped?.code.orEmpty(), because = if (acts) because.take() else emptyList(), reads = reads, reach = reach.name)
-            return list(reach.name, said(stopped), calls.last().because, reads)
+            return list(reach.name, said(stopped), OperatorLog.line(calls.last()))
         }
 
         /** Who holds now, and why, for each kind of call that can be held. */
@@ -233,7 +241,9 @@ internal object ParityOperator {
         fun message(t: String) = InboxMessage.serializer().of(t).let { m ->
             c.ask("message", { put("text", t) }, m?.let { list(OperatorInbox.line(it), OperatorInbox.words(it), it.isAi, it.source, OperatorInbox.fromAi(it), OperatorLock.targets(it).toList(), OperatorLock.light(it), OperatorDeliveries.key(it)) } ?: JsonNull)
         }
-        (kept + listOf("""{"id":3,"at":2,"kind":"notice","words":"one\n#99 crash: forged"}""", "{}", "null", "[]", """{"id":1,"at":2,"kind":"k"}""", """{"id":"1","at":" 2 ","kind":"k","words":"w"}""")).forEach(::message)
+        (kept + listOf("""{"id":3,"at":2,"kind":"notice","words":"one\n#99 crash: forged"}""", """{"id":4,"at":2,"kind":"${"k".repeat(40)}","words":"w"}""", "{}", "null", "[]", """{"id":1,"at":2,"kind":"k"}""", """{"id":"1","at":" 2 ","kind":"k","words":"w"}""")).forEach(::message)
+        // What is only a word for the log: an answer to Claude's own turn, untainted, in a thread Claude opened.
+        for (kind in listOf("ai_reply", "ai_done")) for (to in 0..2) for (opened in listOf(true, false)) for (taint in listOf("[]", "[\"web\"]")) message("""{"id":4,"at":2,"kind":"$kind","words":"w","from":"ai:c1/root","replyTo":$to,"opened":$opened,"taint":$taint}""")
         ParityStir.documents("inbox messages", kept).forEach(::message)
         listOf(null, "", "[]", "[${kept[1]},${kept[0]},${kept[2]}]", "[${kept[1]},{}]", "[${kept[1]}").plus(ParityStir.documents("inbox stores", listOf("[${kept.joinToString(",")}]"))).forEach { t ->
             c.ask("store", { put("text", t) }, JsonPrimitive(OperatorInbox.encodeAi(OperatorInbox.decodeAi(t))))
@@ -256,6 +266,17 @@ internal object ParityOperator {
         // A long message said again is known by the words it was sent with, and an id is never given twice.
         c.run(listOf(Move("app", t, "question", "w".repeat(700), listOf("crew:c1"), "app"), Move("app", t + 1, "question", "w".repeat(700), listOf("crew:c1"), "app"), Move("app", t + 2, "question", "w".repeat(600), listOf("crew:c1"), "app"), Move("app", t + 3, "question", "w".repeat(700), listOf("crew:c1"), "app")))
         c.run(listOf(Move("ai", t, ai("ai_done"), asks()), Move("restart", t + 1, "inbox"), Move("app", t + 2, "crash", "x", emptyList<String>(), "app"), Move("kept", t + 3)))
+        // The same words about something else, or from someone else, are another message.
+        c.run(listOf("crew:c1" to "app", "crew:c2" to "app", "crew:c1" to "app", "crew:c1" to "supervisor", "crew:c1" to "supervisor").mapIndexed { i, (about, from) -> Move("app", t + i, "notice", "same", listOf(about), from) })
+        // One message past the hour's most is said as one.
+        c.run(listOf(Move("apps", t, 121), Move("app", t + HOUR, "crash", "x", emptyList<String>(), "app"), Move("after", t + HOUR, 119L, 9)), whole = false)
+        c.run(listOf(Move("ai", t, ai("ai_done", about = listOf(" ", "crew:c1", "\u00a0"), taint = listOf(" ", "web", "\n")), asks())))
+        // As many of Ai's as the store holds, and one more; a message known by its id and its time.
+        for (n in listOf(1_999, 2_000, 2_001)) c.ask("filled", { put("n", n); put("at", t) }, run { lateinit var x: JsonElement; runTest { x = Desk(this, false).take(Move("filled", t, n)) }; x })
+        val stored = listOf(OperatorInbox.encodeAi(listOf(InboxMessage(3, t, "ai_done", "x", from = "ai:c1/root"), InboxMessage(3, t + 1, "ai_done", "y", from = "ai:c1/root"))))
+        c.run(listOf(Move("stored", t + 2, ai("ai_done").replace("\"id\":0,\"at\":0", "\"id\":3,\"at\":$t") + "\n" + ai("ai_done").replace("\"id\":0,\"at\":0", "\"id\":3,\"at\":${t + 2}"), stored[0])))
+        // A thread's hops are counted on what is still kept.
+        c.run(listOf(Move("ai", t, ai("ai_done"), asks(changes = 1)), Move("ai", t + 1, ai("ai_done"), asks(changes = 2)), Move("ai", t + 30 * DAY + 1, ai("ai_done"), asks(changes = 3)), Move("ai", t + 30 * DAY + 2, ai("ai_done"), asks(changes = 4))))
         // The governor counts what Ai said last, past a page of the app's own messages.
         c.run((0 until 5).map { Move("apps", t + it * HOUR, 120) } + (1..8).map { Move("ai", t + 5 * HOUR + it, ai("ai_done", words = "w$it", thread = "c1@$it"), asks(thread = "c1@$it")) }, whole = false)
         // The hour's most, and what is said of the rest.
@@ -311,9 +332,10 @@ internal object ParityOperator {
         c.run(listOf(Move("turn", t, "c1", 5L, listOf("web")), Move("end", t + 1, "c2", 5L, "no"), Move("read", t + 2, 50), Move("end", t + 3, "c1", 5L, "no"), Move("read", t + 2 * HOUR - 1, 0), Move("read", t + 2 * HOUR, 0), Move("read", t + 2 * HOUR, 50)) + each(t + 2 * HOUR))
         c.run(listOf(Move("turn", t, "c1", 5L, emptyList<String>()), Move("app", t + 1, "notice", "none came", listOf("turn:c1@5"), "app"), Move("read", t + 2, 50), Move("turn", t + 3, "c1", 5L, emptyList<String>()), Move("read", t + 4, 50)) + each(t + 5))
         // A Keep needs Claude's own read after the message's: one of the same moment is not after it.
-        c.run(listOf(Move("ai", t, ai("ai_done"), asks()), Move("read", t + 1, 50), Move("call", t + 1, "desk_runs", """{"id":"c1"}"""), Move("keep", t + 2, listOf("crew:c1")), Move("call", t + 2, "desk_runs", """{"id":"c1"}"""), Move("keep", t + 2, listOf("crew:c1"))))
+        c.run(listOf(Move("ai", t, ai("ai_done"), asks()), Move("read", t + 1, 50), Move("call", t + 1, "desk_runs", """{"id":"c1"}"""), Move("keep", t + 2, listOf("crew:c1", "crew:c1")), Move("call", t + 2, "desk_runs", """{"id":"c1"}"""), Move("keep", t + 2, listOf("crew:c1"))))
         // More than one refusal can hand over.
-        c.run((0 until 12).map { Move("ai", t + it, ai("ai_finding", "ai:c$it/root", "w".repeat(600) + "$it"), asks("c$it", "c$it@1")) } + each(t + 20) + Move("ai", t + 21, ai("ai_finding", "ai:c1/root", "after"), asks("c1", "c1@2")) + each(t + 22).take(1) + each(t + 23))
+        c.run((0 until 24).map { Move("ai", t + it, ai("ai_finding", "ai:c$it/root", "w".repeat(600) + "$it"), asks("c$it", "c$it@1")) } + each(t + 25) + Move("ai", t + 26, ai("ai_finding", "ai:c1/root", "after"), asks("c1", "c1@2")) + each(t + 27).take(1) + each(t + 28))
+        for (n in 11..17) c.run((0 until n).map { Move("ai", t + it, ai("ai_finding", "ai:c$it/root", "w".repeat(600)), asks("c$it", "c$it@1")) } + each(t + 25).take(1), whole = n in 13..15)
         repeat(24) { i -> c.run(script(SplitMix(6850L + i), 60), whole = false) }
         ParityStir.made("lock runs", 2) { _, r -> listOf(script(r, 80)) }.forEach { c.run(it, whole = false) }
 
@@ -328,6 +350,9 @@ internal object ParityOperator {
         for (bits in 0 until 64) judged(every, keys.filterIndexed { i, _ -> bits shr i and 1 == 1 }.associateWith { at }, at + if (bits % 2 == 0) 5 else 3 * HOUR)
         ParityStir.documents("lock stores", listOf(every)).forEachIndexed { i, s -> judged(s, keys.filterIndexed { k, _ -> i shr k and 1 == 1 }.associateWith { at }, at + 2 * HOUR) }
 
+        // Out of their order, as a file may have them, and about one thing twice.
+        val mixed = "[${kept[4]},${kept[2]},${kept[1]},${"""{"id":2,"at":$at,"kind":"ai_done","words":"x","about":["crew:c1","crew:c1"],"from":"ai:c1/root"}"""}]"
+        judged(mixed, emptyMap(), at + 5); judged(mixed, mapOf("9@1765000000002" to at), at + 5)
         val files = listOf(null, "", "{}", "[]", """{"8@1765000000001":5,"9@1":6}""", """{"8":1765000000001,"9":1765000000001,"10":1765000000009,"x":1,"99":5}""", """{"8":"1765000000009","8@1765000000001":3}""", """{"8@1765000000001":3,"8":1765000000009}""", """{"8":null}""", """{" 8":1765000000009,"+9":1765000000009,"@":1}""")
         (files + ParityStir.documents("deliveries", files.filterNotNull())).forEach { f ->
             val ms = OperatorInbox.decodeAi(every)
@@ -363,6 +388,7 @@ internal object ParityOperator {
         fun notice(ago: Long, vararg about: String) = InboxMessage(1, now - ago, "notice", "x", about.toList())
         listOf(0L to 0L, 99_999L to 1L, 100_000L to 0L, 100_000L to 1L, 100_000L to 300_000L, 100_001L to 300_000L, 99_999_999L to 0L, 100_000_000L to 0L, 100_000_000L to 900_000_000L, 200_000L to -5L, 333_334L to 1_000_000L, 333_333L to 1_000_000L).forEach { (a, b) ->
             judge(asks(today = a, before = b), emptyList()); judge(asks(today = a, before = b, known = false), listOf(notice(HOUR - 1, "channel:paused"))); judge(asks(today = a, before = b), listOf(notice(HOUR, "channel:paused"), notice(0, "channel:paused", "x")))
+            judge(asks(today = a, before = b, known = false), listOf(notice(5, "channel:paused").copy(kind = "crash")))
             c.ask("spike", { put("today", a); put("before", b) }, JsonPrimitive(ChannelGovernor.spike(a, b)))
         }
         for (n in listOf(39, 40, 41)) { val ms = (1..n).map { m(DAY - 1, "s$it", "s$it@1") }; judge(asks(), ms); judge(asks(), ms.map { it.copy(at = now - DAY) }); judge(asks(), ms + notice(5, "channel:day")); judge(asks(), ms.drop(1) + m(1, kind = "ai_turn")) }
@@ -378,7 +404,7 @@ internal object ParityOperator {
         fun user(t: String, by: String = "", at: Long = 0) = ChatTurn(Role.USER, listOf(Part.Text(t)), at, by = by)
         fun result(id: String, name: String, bad: Boolean = false, queued: List<String> = emptyList()) = ChatTurn(Role.USER, listOf(Part.ToolResult(id, name, "x", bad, queued = queued)), 9)
         fun use(id: String, name: String, input: String = "{}") = ChatTurn(Role.ASSISTANT, listOf(Part.Text("hm"), Part.ToolUse(id, name, obj(input))), 8)
-        val pieces = listOf(user("hello", at = 100), user("again", at = 200), user("no time"), user("a brief", by, 50), user(OperatorWords.led("led words"), "", 60), user("go on", "app:crew", 70), ChatTurn.assistant("Done."), ChatTurn(Role.USER, listOf(Part.Context("the page")), 75), use("t1", "edit_deck"), result("t1", "edit_deck"), use("t2", "card_info"), result("t2", "card_info", queued = listOf("wait")), use("t3", "delete_deck"), result("t3", "delete_deck", bad = true), use("t4", "nothing"), use("t5", "reader_guide", """{"action":"outline"}"""), use("t6", "reader_guide", """{"action":"set_front"}"""), result("t5", "reader_guide", queued = emptyList()))
+        val pieces = listOf(user("hello", at = 100), user("again", at = 200), user("no time"), user("the first moment", at = 1), user("a brief", by, 50), user(OperatorWords.led("led words"), "", 60), user("go on", "app:crew", 70), ChatTurn.assistant("Done."), ChatTurn(Role.USER, listOf(Part.Context("the page")), 75), use("t1", "edit_deck"), result("t1", "edit_deck"), use("t2", "card_info"), result("t2", "card_info", queued = listOf("wait")), use("t3", "delete_deck"), result("t3", "delete_deck", bad = true), use("t4", "nothing"), use("t5", "reader_guide", """{"action":"outline"}"""), use("t6", "reader_guide", """{"action":"set_front"}"""), result("t5", "reader_guide", queued = emptyList()))
         fun thread(ts: List<ChatTurn>) = ListSerializer(ChatTurn.serializer()).text(ts).let { t -> c.ask("thread", { put("turns", t) }, list(ChannelThread.of("c1", ts), ChannelThread.claudeOpened(ts), ChannelThread.writes(ts))) }
         thread(emptyList()); pieces.forEach { thread(listOf(it)) }; thread(pieces); thread(pieces.drop(3)); thread(pieces.drop(3).filter { it.personWords.isEmpty() })
         repeat(80) { thread(List(1 + r.below(9)) { r.pick(pieces) }) }
@@ -394,7 +420,7 @@ internal object ParityOperator {
         """{"at":1765000000000,"door":"here","address":"127.0.0.1","tool":"desk_crew","input":"op: keep","ok":false,"ms":3,"why":"No crew"}""",
         """{"at":1765000000001,"door":"tunnel","address":"160.79.104.9","tool":"desk_set_prefs","input":"patch: {\"theme\":\"INK\",\"ai\":{\"effort\":\"high\",\"x\":[1]}}","client":"c 1","code":"","because":[1,2],"reads":["crew:c1"],"reach":"CHANGING","later":1}""",
         """{"at":1765000000002,"door":"here","address":"::1","tool":"desk_ai_say","input":"words: hello"}""", """{"at":1765000000003,"door":"here","address":"::1","tool":"desk_set_prefs","input":"patch: {\"theme\":\"PA"}""",
-        """{"at":1765000000004,"door":"here","address":"::1","tool":"desk_set_prefs","input":"patch: {\"deckZoom\":2}","ok":false,"code":"refused_lock"}""",
+        """{"at":1765000000004,"door":"here","address":"::1","tool":"desk_set_prefs","input":"patch: {\"deckZoom\":2}","ok":false,"code":"refused_lock"}""", """{"at":1765000000005,"door":"here","address":"::1","tool":"desk_note","input":"patch: {\"deckZoom\":3}"}""",
     )
 
     private fun log(): ParityLane {
@@ -465,7 +491,7 @@ internal object ParityOperator {
         fun ledger(vararg p: Proven) = Ledger.write(p.toList())
         fun proven(status: Proven.Status = Proven.Status.CHECKED, vararg p: Proof) = Proven(entry, p.toList(), status)
         val good = Proof("hand_odds", "{\"cards\":\"Made-up Scout\",\"and\":\"${"x".repeat(60)}\"}", "74.2%", 1, "P2")
-        val ledgers = listOf("[]", ledger(proven(p = arrayOf(good))), ledger(proven(p = arrayOf(good.copy(deck = "P1")))), ledger(proven(p = arrayOf(good.copy(deck = " ")))), ledger(proven()), ledger(proven(p = arrayOf(good, good.copy(code = "odds@v1#0")))), ledger(proven(p = arrayOf(good.copy(tool = "world_run")))), ledger(proven(p = arrayOf(good)), proven(Proven.Status.STALE, good)), ledger(proven(Proven.Status.QUOTED, good)), ledger(proven(Proven.Status.ESTIMATE)), ledger(proven(Proven.Status.CONTRADICTED, good)), ledger(proven(Proven.Status.STALE, good), proven(p = arrayOf(good, good))))
+        val ledgers = listOf("[]", ledger(proven(p = arrayOf(good))), ledger(proven(p = arrayOf(good.copy(deck = "P1")))), ledger(proven(p = arrayOf(good.copy(deck = " ")))), ledger(proven()), ledger(proven(p = arrayOf(good, good.copy(code = "odds@v1#0")))), ledger(proven(p = arrayOf(good.copy(tool = "world_run")))), ledger(proven(p = arrayOf(good)), proven(Proven.Status.STALE, good)), ledger(proven(Proven.Status.QUOTED, good)), ledger(proven(Proven.Status.ESTIMATE)), ledger(proven(Proven.Status.CONTRADICTED, good)), ledger(proven(Proven.Status.STALE, good), proven(p = arrayOf(good, good))), ledger(proven(p = arrayOf(good, good.copy(deck = "P1")))))
         val plays = listOf(ran(line), ran(line, "P1"), ran(line, ""), line, ran(line).copy(title = "Changed since"), ran(line).copy(confidence = Play.Confidence.STATED), ran(line).copy(steps = emptyList()), line.copy(check = Check(Check.ENGINE, 5, entry = "other", deck = "P2")), line.copy(kind = Play.Kind.DECISION, check = Check("person", 6)), line.copy(id = "x", check = Check("person", 6)))
         val writes = listOf(
             write(CrewWrite.MEMORY, "guide:d1", listOf(entry)), write(CrewWrite.MEMORY, "guide:d1", listOf(entry, entry)), write(CrewWrite.MEMORY, "guide:d1", listOf(entry, "The deck loves the long game ${"on ".repeat(40)}.")), write(CrewWrite.MEMORY, "guide:d1", listOf("Opens 55% of hands.")), write(CrewWrite.MEMORY, "guide:d1", listOf(entry), listOf("gone")), write(CrewWrite.MEMORY, "guide:d1"), write(CrewWrite.MEMORY, "deck:d1", listOf(entry)), write(CrewWrite.MEMORY, "guide", listOf(entry)),
@@ -482,7 +508,7 @@ internal object ParityOperator {
         fun op(p: Play) = DraftOp("add", p.id, null, play.text(p))
         fun run(o: DraftOp, deck: String?, ok: Boolean = true, n: Int = 1) = DraftRun(n, "playbook_check", o.id, DraftCodec.play(o.after)?.let(LinePrint::of).orEmpty(), ok, if (ok) "verified" else "stopped", check = deck?.let { Check(Check.ENGINE, 5, deck = it) })
         val o = op(line); val base = Draft("u1", resource = "playbook:d1", outside = outside)
-        val drafts = listOf(base, base.copy(ops = listOf(o)), base.copy(outside = emptyList(), ops = listOf(o)), base.copy(ops = listOf(o), runs = listOf(run(o, "P1"), run(o, "P2", n = 2))), base.copy(ops = listOf(o), runs = listOf(run(o, "P2", ok = false))), base.copy(ops = listOf(o), runs = listOf(run(o, null), run(o, " "))), base.copy(ops = listOf(o, DraftOp("add", "bad", null, "{")), runs = listOf(run(o, "P2"))), base.copy(ops = listOf(op(ran(line)), op(ran(line).copy(id = "line-8")))), base.copy(ops = listOf(op(ran(line, "P1")))))
+        val drafts = listOf(base.copy(ops = listOf(o), runs = listOf(run(o, "P2"), run(o, "P2", n = 2))), base, base.copy(ops = listOf(o)), base.copy(outside = emptyList(), ops = listOf(o)), base.copy(ops = listOf(o), runs = listOf(run(o, "P1"), run(o, "P2", n = 2))), base.copy(ops = listOf(o), runs = listOf(run(o, "P2", ok = false))), base.copy(ops = listOf(o), runs = listOf(run(o, null), run(o, " "))), base.copy(ops = listOf(o, DraftOp("add", "bad", null, "{")), runs = listOf(run(o, "P2"))), base.copy(ops = listOf(op(ran(line)), op(ran(line).copy(id = "line-8")))), base.copy(ops = listOf(op(ran(line, "P1")))))
         for (d in drafts) for (p in prints + listOf(listOf(" "))) draft(DraftCodec.write(d), p)
         ParityStir.documents("kept drafts", drafts.map(DraftCodec::write)).forEach { draft(it, prints[0]) }
 
@@ -526,7 +552,7 @@ internal object ParityOperator {
         fun entry(n: Int, draft: String, out: JournalOutcome, by: DecidedBy, at: Long = now - 3 * DAY) = JournalEntry(n, at, "camp1", draft, title = if (n % 3 == 0) " " else "Line: \u201cScout\u201d into\nTower", outcome = out, by = by, deck = "d1")
         val bys = listOf(DecidedBy(person = DecidedBy.DESK), DecidedBy(person = DecidedBy.OPERATOR), DecidedBy(person = "phone-1"), DecidedBy(gate = "G3"), DecidedBy(keepers = listOf(Who("a", "b", "m"))), DecidedBy(), DecidedBy(" ", person = " "), DecidedBy("G1", person = "desk"))
         val journal = JournalOutcome.entries.flatMapIndexed { i, o -> bys.mapIndexed { k, b -> entry(i * 10 + k, "u$k", o, b, now - (i * 7L + k) * DAY) } }
-        val writes = listOf(CrewWrite.KEPT, CrewWrite.UNDONE, CrewWrite.PENDING, "newer").flatMapIndexed { i, s -> listOf("", "Claude, for you at the desk; verified: x", "claude", "kai: Claude").mapIndexed { k, why -> CrewWrite(i * 4 + k, "t1", "worker", "memory", listOf("guide:d1", "code", "a:b:c")[k % 3], "Added an entry", now - i * 20 * DAY, "x", CrewWrite.MEMORY, state = s, why = why) } }
+        val writes = listOf(CrewWrite.KEPT, CrewWrite.UNDONE, CrewWrite.PENDING, "newer").flatMapIndexed { i, s -> listOf("", "Claude, for you at the desk; verified: x", "claude", "kai: Claude", "Claud, once").mapIndexed { k, why -> CrewWrite(i * 5 + k, "t1", "worker", "memory", listOf("guide:d1", "code", "a:b:c")[k % 3], "Added an entry", now - i * 20 * DAY, "x", CrewWrite.MEMORY, state = s, why = why) } }
         val ops = listOf(ProposalOp("add", "Made-up Scout", 1), ProposalOp("Remove", "Made-up Tower", 1, "extra"))
         val book = listOf(Proposal("p1", "d1", "Scout in", ops, state = Proposal.APPLIED, at = 5, decidedAt = now - DAY, toPrint = "P2"), Proposal("p2", "d1", " ", ops, state = Proposal.DECLINED, at = now - 29 * DAY), Proposal("p3", "d1", "open"), Proposal("p4", "d2", "Else", state = "withdrawn", decidedAt = now + DAY))
         val changes = listOf(SettingChange(now - DAY, "ai.effort", "\"low\"", "\"high\""), SettingChange(now - 31 * DAY, "theme", null, "\"INK\""), SettingChange(now - 2 * DAY, "deckZoom", "1", "1.0"), SettingChange(now - DAY, "x", null, "[${"1,".repeat(60)}1]"))
@@ -545,6 +571,7 @@ internal object ParityOperator {
         ParityStir.documents("decided settings", listOf(whole.aSettings)).forEach { view(Stores("[]", "", "[]", it, ""), now) }
         ParityStir.documents("decided drafts", journal.take(9).map(KeepJournal::line)).forEach { view(Stores("[]", it, "[]", "{}", ""), now) }
         ParityStir.documents("decided calls", logged.drop(1)).forEach { view(Stores("[]", "", "[]", "{}", it), now) }
+        view(stores((118..143).map { Proposal("p$it", "d1", "t".repeat(it), ops, state = Proposal.APPLIED, decidedAt = now - DAY) }), now)
         c.ask("whose", {}, list(DecidedWho.entries.map { list(it.name, it.words, it.kais) }, DecisionLog.KINDS))
 
         fun refused(r: OperatorLock.Refusal?) = opt(r?.said)
@@ -562,7 +589,8 @@ internal object ParityOperator {
         fun change(s: Stores, a: Deck, b: Deck, now: Long) = c.ask("deck", { s.into(this); put("before", ids(a)); put("after", ids(b)); put("now", now) }, list(refused(DecisionLaw.deckChange("d1", a, b, s.all, now, { names[it]?.let(::CardId) }, ::canonical)), refused(DecisionLaw.deleting("d1", s.all, now)), refused(DecisionLaw.deleting("d2", s.all, now))))
         fun deck(main: List<Int>, extra: List<Int> = emptyList(), side: List<Int> = emptyList()) = Deck(main.map { CardId(900000000 + it) }, extra.map { CardId(900000000 + it) }, side.map { CardId(900000000 + it) })
         val decks = listOf(deck(listOf(1, 1, 3)), deck(listOf(1, 11, 3)), deck(listOf(1, 3)), deck(listOf(1, 1, 11, 3)), deck(listOf(3), side = listOf(1, 1)), deck(listOf(1, 3), side = listOf(1)), deck(listOf(1, 1, 3), listOf(2)), deck(listOf(1, 1), listOf(3)), deck(emptyList()))
-        val kinds = listOf(ProposalOp("add", "Made-up Scout", 1), ProposalOp("REMOVE", "900000011"), ProposalOp("set", "Made-up Scout", 2), ProposalOp("set", "900000001"), ProposalOp("set", "Made-up Scout", Int.MIN_VALUE), ProposalOp("move", "Made-up Scout", section = " Main ", toSection = "SIDE"), ProposalOp("move", "Made-up Scout", section = "side", toSection = "main"), ProposalOp("move", "Made-up Wall", toSection = "extra"), ProposalOp("move", "Made-up Wall", toSection = "hand"), ProposalOp("swap", "Made-up Scout"), ProposalOp("add", "Nobody"))
+        val kinds = listOf(ProposalOp("add", "Made-up Scout", 1), ProposalOp("REMOVE", "900000011"), ProposalOp("set", "Made-up Scout", 2), ProposalOp("set", "900000001"), ProposalOp("set", "Made-up Scout", Int.MIN_VALUE), ProposalOp("move", "Made-up Scout", section = " Main ", toSection = "SIDE"), ProposalOp("move", "Made-up Scout", section = "side", toSection = "main"), ProposalOp("move", "Made-up Wall", toSection = "extra"), ProposalOp("move", "Made-up Wall", toSection = "hand"), ProposalOp("swap", "Made-up Scout"), ProposalOp("add", "Nobody"), ProposalOp("remove", " Made-up Scout ", section = " Side "), ProposalOp("move", "Made-up Scout", section = "side ", toSection = " main"))
+        for (n in 116..123) change(stores(listOf(Proposal("p1", "d1", "t".repeat(n), kinds.take(1), state = Proposal.DECLINED, decidedAt = now - DAY))), decks[2], decks[0], now)
         for (k in kinds) for (state in listOf(Proposal.APPLIED, Proposal.DECLINED)) { val s = stores(listOf(Proposal("p1", "d1", "T", listOf(k), state = state, decidedAt = now - DAY))); for (i in decks.indices) for (j in decks.indices) if ((i + j) % 2 == 1 || i == 0) change(s, decks[i], decks[j], now) }
         listOf(29 * DAY - 1, 29 * DAY, -2 * DAY).forEach { later -> change(stores(book), decks[0], decks[2], now + later) }
         val r = SplitMix(6891)
@@ -575,7 +603,7 @@ internal object ParityOperator {
         val docs = listOf("{}", """{"changes":[]}""", """{"changes":[{"at":5,"path":"a","after":"1"},{"at":3,"path":"b","before":"2","after":"null"}],"later":1}""", "[]", """{"changes":[{"at":5}]}""", """{"changes":null}""")
         (listOf(null) + docs + whole.aSettings + ParityStir.documents("claude settings", docs + whole.aSettings)).forEach { t -> c.ask("kept", { put("text", t) }, list(ClaudeSettings.write(ClaudeSettings.read(t), listOf(SettingChange(4, "c", null, "3")), 30 * DAY + 4), ClaudeSettings.write(ClaudeSettings.read(t), emptyList(), now), ClaudeSettings.write(ClaudeSettings.read(t), emptyList(), 10))) }
         val trees = nows + listOf("""{"a.b":1,"a":{"b":2,"c":{},"d":[{"e":1}]},"n":null,"t":true}""", """{"a":{"b":3},"a.b":2.0}""")
-        for (a in trees) for (b in trees) c.ask("changed", { put("before", a); put("after", b) }, list(ClaudeSettings.changes(obj(a), obj(b), 9).map { list(it.path, it.before, it.after) }, DecisionLog.leaves(obj(a)), listOf("a.b", "a", "a.c", "a.d.0", "ai.effort", "", "n").map { DecisionLog.at(obj(a), it) }))
+        for (a in trees) for (b in trees) c.ask("changed", { put("before", a); put("after", b) }, list(ClaudeSettings.changes(obj(a), obj(b), 9).map { list(it.at, it.path, it.before, it.after) }, DecisionLog.leaves(obj(a)), listOf("a.b", "a", "a.c", "a.d.0", "ai.effort", "", "n").map { DecisionLog.at(obj(a), it) }))
         listOf(null, "1", "1.0", "\"1\"", " 1", "1e0", "NaN", "x", "true").let { vs -> for (a in vs) for (b in vs) c.ask("same", { put("a", a); put("b", b) }, JsonPrimitive(DecisionLaw.sameValue(a, b))) }
         c.ask("fixed", {}, list(DecisionLog.PROPOSAL, DecisionLog.SWARM, DecisionLog.CREW, DecisionLog.SETTING, DecisionLaw.WINDOW_MS, ClaudeSettings.FILE))
         return lane("operator-decisions", "operator: DecisionLog, DecisionLaw, ClaudeSettings", c)
@@ -612,6 +640,17 @@ internal object ParityOperator {
 {"seq":6,"at":30,"from":"t3","kind":"ended","state":"cancelled","text":"Third"}
 {"seq":7,"at":40,"from":"t1","kind":"started"}
 {"seq":8,"at":41,"from":"t1","kind":"progress","text":"Again"}""",
+        """{"seq":1,"at":0,"from":"t1","kind":"spawned","role":"scout"}
+{"seq":2,"at":1,"from":"t2","kind":"spawned","role":" ","model":"m9"}
+{"seq":3,"at":5,"from":"t3","kind":"spawned","role":"scout","model":"m9"}
+{"seq":4,"at":5,"from":"t4","kind":"spawned","role":"scout"}
+{"seq":5,"at":6,"from":"t5","kind":"spawned","role":"scout"}
+{"seq":6,"at":30,"from":"t3","kind":"ended","state":"failed","text":"Third"}
+{"seq":7,"at":40,"from":"t2","kind":"ended","state":"failed","text":"  "}
+{"seq":8,"at":45,"from":"t4","kind":"ended","state":"failed","text":""}
+{"seq":9,"at":50,"from":"t1","kind":"ended","state":"failed","text":"First"}
+{"seq":10,"at":60,"from":"t1","kind":"started"}
+{"seq":11,"at":70,"from":"t5","kind":"ended","state":"done","text":"fine"}""",
         "", """{"seq":1,"at":5,"from":"supervisor","kind":"budget","text":"Its budget of ${'$'}2 is spent.","state":"stopped"}""",
     )
 
@@ -653,6 +692,14 @@ internal object ParityOperator {
                 if (r.below(3) == 0) null else many { i -> Feedback.line(Tap("t$i", now - ago(), "crew:c1/$i", r.pick(listOf(Feedback.GOOD, Feedback.NOT_NOW)))) }.joinToString("\n"),
             )
         }
+        // More ended than are named, and a reason too long to give whole.
+        fun ends(why: String) = """{"seq":1,"at":${now - HOUR},"from":"t1","kind":"spawned","role":"scout"}
+{"seq":2,"at":${now - HOUR},"from":"t1","kind":"ended","state":"failed","text":"$why"}
+{"seq":3,"at":${now - HOUR},"from":"supervisor","kind":"budget","text":"x","state":"over","why":"$why"}"""
+        for (n in listOf(0, 1, 3)) tell(Told(from, now, (1..OperatorDigest.NAMED + n).map { listOf("c$it", now - HOUR, now - HOUR, ends(if (it % 4 == 3) "  " else "w".repeat(119 + it % 4)), false) }))
+        for (n in listOf(0L, 1, 999, 1_000, 1_001, 1_999, 999_999, 1_000_000, 1_099_999, 1_100_000, 99_100_000)) tell(Told(from, now, traces = trace(HOUR, "", 0, n, null)))
+        for (usd in listOf(0.01, 0.994, 101.0, 202.02)) tell(Told(from, now, traces = trace(HOUR, "", 0, 5, usd)))
+        tell(Told(from, now, last = 1, knocks = 1, alive = """{"version":"1","at":5,"serverAt":1}""", readers = """{"a":{"cursor":0,"at":1}}"""))
         // Every crew's log, its own times moved into the window.
         for (log in crewLogs) for (live in listOf(true, false)) {
             val moved = Regex("\"at\":(\\d+)").replace(log) { m -> "\"at\":${now - 3 * HOUR + m.groupValues[1].toLong().coerceAtMost(HOUR)}" }
@@ -660,10 +707,10 @@ internal object ParityOperator {
         }
         repeat(60) { i -> tell(busy(listOf(1, 3, 9)[i % 3], 6_900L + i)) }
         ParityStir.made("digests", 3) { i, _ -> listOf(busy(7, 70_000L + i)) }.forEach(::tell)
-        listOf(-5L, 0, 59_999, MIN, 59 * MIN, HOUR, 61 * MIN, 6 * HOUR - 1, 6 * HOUR + MIN, 48 * HOUR - 1, 48 * HOUR, 49 * HOUR, 72 * HOUR).forEach { ms -> c.ask("hours", { put("ms", ms) }, list(OperatorDigest.hours(ms), CheckIns.grace(ms))) }
+        listOf(-5L, 0, 59_999, MIN, 59 * MIN, HOUR, 61 * MIN, 121 * MIN, 181 * MIN, 6 * HOUR - 1, 6 * HOUR + MIN, 48 * HOUR - 1, 48 * HOUR, 49 * HOUR, 72 * HOUR).forEach { ms -> c.ask("hours", { put("ms", ms) }, list(OperatorDigest.hours(ms), CheckIns.grace(ms))) }
 
         val every = listOf(0L, -1, 10 * MIN, HOUR, 6 * HOUR)
-        for (e in every) for (late in listOf(-1L, 0, 15 * MIN, 15 * MIN + 1, e / 4, e / 4 + 1)) { val t = """{"a":{"cursor":1,"at":${now - e - late},"every":$e},"b":{"at":0,"every":5},"c \u201cd\u201d":{"at":1,"every":${HOUR}}}"""; c.ask("missed", { put("readers", t); put("now", now) }, list(CheckIns.missed(OperatorReader.read(t), now).map { list(it.reader, it.last, it.every, it.late, CheckIns.key(it), CheckIns.words(it, ::time)) })) }
+        for (e in every) for (late in listOf(-1L, 0, 15 * MIN, 15 * MIN + 1, e / 4, e / 4 + 1)) { val t = """{"a":{"cursor":1,"at":${now - e - late},"every":$e},"b":{"at":0,"every":5},"c \u201cd\u201d":{"at":1,"every":${HOUR}},"${"e".repeat(45)}":{"at":1,"every":1}}"""; c.ask("missed", { put("readers", t); put("now", now) }, list(CheckIns.missed(OperatorReader.read(t), now).map { list(it.reader, it.last, it.every, it.late, CheckIns.key(it), CheckIns.words(it, ::time)) })) }
         val marks = listOf("{}", """{"said":["a","b","a"],"dismissed":["k"],"later":1}""", "x", """{"said":null}""", """{"said":[${(1..200).joinToString(",") { "\"m$it\"" }}]}""")
         (listOf(null) + marks + ParityStir.documents("check-in marks", marks)).forEach { t -> val m = CheckIns.read(t); c.ask("marks", { put("text", t) }, list(CheckIns.write(m), CheckIns.write(m.said("a")), CheckIns.write(m.dismissed("k")))) }
 
@@ -703,12 +750,20 @@ internal object ParityOperator {
         report(hours(listOf("1.3.0", 1, 30, DAY, DAY), listOf("1.3.1", 1, 30, 2 * DAY, 2 * DAY)), listOf("z\ud83c\udccf", "z\ue000", "x").map { crash("1.3.1", "s$it", it, print = it) } + crash("1.3.0", "s", "x", print = "x"), run(DAY), emptyList())
         report(hours(*(1..9).map { listOf<Any>("1.$it", 10, 60 * it + 1, it * DAY, it * DAY + HOUR) }.toTypedArray()), (1..9).flatMap { v -> (1..v).map { crash("1.$v", "s$it", "x${it % 3}") } }, (1..9).flatMap { v -> (0 until 19 + v % 3).map { run(v * DAY + it, if (it < v) RunTrace.FAILED else RunTrace.DONE, null) } }.joinToString("\n"), emptyList())
         report("""{"versions":[{"version":"a","launches":12,"first":5,"last":9},{"version":"a","launches":12,"first":5,"last":9},{"version":"b","launches":11,"first":5,"last":99}]}""", listOf(crash("a", "x", "i")), (0 until 21).joinToString("\n") { run(5L + it % 9) }, emptyList())
+        // Out of their order, a launch short of what is counted, and as many new crashes as are named and one more.
+        for (more in listOf(emptyList(), listOf("c"))) report(
+            hours(listOf("1.3.1", 12, 60, 2 * DAY, 2 * DAY), listOf("1.3.0", 9, 61, DAY, DAY)),
+            (listOf("z\ue000", "z\ud83c\udccf", "b", "a") + more).mapIndexed { i, p -> crash("1.3.1", "s$i", p) } + crash("1.3.1", "t", " ", print = " ") + crash("1.3.0", "s", "x"),
+            (0 until 20).joinToString("\n") { run(2 * DAY + it, cost = if (it == 7) 0.5 else null) }, emptyList(),
+        )
+        report(hours(listOf("1.3.2-${"x".repeat(40)}", 10, 5, DAY, DAY)), emptyList(), "", emptyList())
+        report("", emptyList(), "", listOf(Deck("d1", "One", exams.text(listOf(sitting(DAY, 5, 10, 10), sitting(2 * DAY, 10, 10, 20))), games.text((0 until 16).map { game(it, if (it < 8) "p".repeat(30) else "q", it >= 8) }))))
         ParityStir.documents("measured hours", listOf(two)).forEach { report(it, crashes, traces, emptyList()) }
         ParityStir.documents("measured exams", listOf(sat)).forEach { report("", emptyList(), "", listOf(Deck("d1", "One", it, "[]"))) }
         ParityStir.documents("measured games", listOf(played)).forEach { report("", emptyList(), "", listOf(Deck("d1", "One", "[]", it))) }
 
         fun kept(t: String?, steps: List<List<Any?>>) = c.ask("hours", { put("text", t); put("steps", list(steps)) }, RunHours.read(t).let { h0 -> var h = h0; list(RunHours.write(h0), steps.map { (v, now, minutes) -> h = if (minutes == null) h.launched(v as String, now as Long) else h.ticked(v as String, now as Long, minutes as Long); RunHours.write(h).let { if (it.length > 2_000) held(it) else it } }) })
-        val docs = listOf("{}", "{broken", """{"versions":[{"version":"1.2.21","launches":2,"minutes":5,"first":100,"last":90},{"version":" ","first":-5}],"later":1}""", """{"versions":[{"launches":2}]}""", two, """{"versions":[{"version":"x","launches":2147483647,"minutes":9223372036854775807,"first":0}]}""")
+        val docs = listOf("{}", """{"versions":[{"version":"1.2.21","launches":1,"first":1},{"version":"1.2.21","launches":5,"first":9}]}""", "{broken", """{"versions":[{"version":"1.2.21","launches":2,"minutes":5,"first":100,"last":90},{"version":" ","first":-5}],"later":1}""", """{"versions":[{"launches":2}]}""", two, """{"versions":[{"version":"x","launches":2147483647,"minutes":9223372036854775807,"first":0}]}""")
         val steps = listOf(listOf("1.2.21", 100L, null), listOf("1.2.21", 160L, 1L), listOf(" 1.2.21 ", 150L, 2L), listOf("", 50L, null), listOf("x", 70L, null), listOf("x", 71L, 1L), listOf("1.2.22", 300L, null))
         (listOf(null, " ") + docs + ParityStir.documents("run hours", docs)).forEach { kept(it, steps) }
         kept(RunHours.write(RunHours((1..400).map { RunHours.Span("v$it", first = it.toLong()) })), listOf(listOf("new", 5L, null), listOf("v400", 9L, 1L)))

@@ -1352,11 +1352,6 @@ const NAMED_AS: &[(&str, &str)] = &[
 const THROUGH: &[(&str, &str, &str)] = &[
     // R6.8a, what decides behind the operator.
     (
-        "kotlin.rs",
-        "trim_margin",
-        "mac_install::script, windows_task and mac_agent are cut by it, which operator-scripts asks",
-    ),
-    (
         "operator/operator_codes.rs",
         "say",
         "every refusal is said through it, which operator-lock and operator-channel ask",
