@@ -299,7 +299,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     }
     let partly = [
         (SettingsTopic::CardTreatment, 0),
-        (SettingsTopic::Navigation, 1),
+        (SettingsTopic::Navigation, 0),
         (SettingsTopic::Offline, 1),
         (SettingsTopic::Diagnostics, 4),
         (SettingsTopic::Display, 0),
@@ -406,7 +406,7 @@ fn a_look_is_worn_the_moment_it_is_chosen() {
 fn every_choice_of_words_changes_its_own_setting_alone() {
     type Change = fn(&mut NeuePreferences);
     let mut window = desk();
-    let choices: [(SettingsTopic, &str, Change, &str, &str); 15] = [
+    let choices: [(SettingsTopic, &str, Change, &str, &str); 17] = [
         (SettingsTopic::Display, "settings:contrast:1", |s| s.contrast = "high".into(), "High", "Standard"),
         (SettingsTopic::Display, "settings:contrast:0", |s| s.contrast = "standard".into(), "Standard", "High"),
         (SettingsTopic::CardTreatment, "settings:foil:0", |s| s.foil = "holo".into(), "Holographic", "Classic"),
@@ -423,6 +423,8 @@ fn every_choice_of_words_changes_its_own_setting_alone() {
         (SettingsTopic::CardTreatment, "settings:names:0", |s| s.foil_names = "foil".into(), "Foil", "Printed"),
         (SettingsTopic::Navigation, "settings:pinned:1", |s| s.rail_pinned = true, "Pinned", "Auto-hide"),
         (SettingsTopic::Navigation, "settings:pinned:0", |s| s.rail_pinned = false, "Auto-hide", "Pinned"),
+        (SettingsTopic::Navigation, "settings:zen:on", |s| s.auto_zen = true, "On", "Off"),
+        (SettingsTopic::Navigation, "settings:zen:off", |s| s.auto_zen = false, "Off", "On"),
         (SettingsTopic::Pictures, "settings:shot:1", |s| s.shot_style = "list".into(), "List", "Picture"),
         (SettingsTopic::Pictures, "settings:shot:0", |s| s.shot_style = "picture".into(), "Picture", "List"),
         (SettingsTopic::CardTreatment, "settings:marks:on", |s| s.limit_marks = true, "On", "Off"),
@@ -1041,4 +1043,19 @@ fn the_words_of_a_key_are_the_keys_own() {
         key(DeskAction::ZoomOut)
     );
     assert!(window.says(&help), "{:?}", window.said());
+}
+
+#[test]
+fn material_s_motion_is_a_switch_of_its_own_and_no_other_look_s() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Display);
+    assert!(!rows(&window).contains(&"Motion".to_string()));
+    window.hands.app.update_settings(|s| s.look = Some("material".into()));
+    window.hands.lay_out();
+    assert!(rows(&window).contains(&"Motion".to_string()));
+    assert!(window.hands.app.settings().material_motion, "it moves until the person says");
+    for (name, on) in [("settings:motion:off", false), ("settings:motion:on", true)] {
+        let expected = with(window.hands.app.settings(), |s| s.material_motion = on);
+        assert_eq!(chosen(&mut window, name), expected);
+    }
 }

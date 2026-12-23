@@ -25,6 +25,7 @@ use neue_core::layout::grid_step::{self, StepDirection};
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::DeckSection;
 use neue_kit::layout::Placed;
+use neue_kit::reader::Does;
 
 use crate::builder::{
     Arrangement, BuilderState, DECK_SCROLL, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, Selection, TARGET, WHEEL,
@@ -73,8 +74,30 @@ pub enum Input<'a> {
     Holding(Holding),
     /// Time passed, for a press held still.
     Tick,
+    /// Something a screen reader asked of what it was told stands on the page ([`neue_kit::reader`]).
+    Asked(&'a Does, Ask),
     /// A finger on a touch screen ([`crate::fingers`]): read by `DeskTouch`'s table, never the mouse's.
     Finger(Finger),
+}
+
+/// How much of what a list shows a reader's ask moves it on by, so that its last line is seen again as its first.
+pub const MOST_OF: f32 = 0.8;
+
+/// What a screen reader asks of a thing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    /// To be pressed.
+    Press,
+    /// Its other press: a right-click's.
+    Other,
+    /// The keys put on it.
+    Focus,
+    /// To be brought into view.
+    Show,
+    /// A list, on by most of what it shows.
+    On,
+    /// And back.
+    Back,
 }
 
 /// The modifiers held: Ctrl (or Command), Shift and Alt.
@@ -186,7 +209,7 @@ pub(crate) enum Target {
 }
 
 impl Target {
-    fn parse(name: &str) -> Option<Self> {
+    pub(crate) fn parse(name: &str) -> Option<Self> {
         let rest = name.strip_prefix(TARGET)?;
         let (place, at) = rest.split_once(':')?;
         let at: usize = at.parse().ok()?;
@@ -325,7 +348,7 @@ impl Desk {
                 set_query(state, view, words.to_string())
             }
             // An action of the system's menu is the window's own to answer.
-            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) => Outcome::default(),
+            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) | Input::Asked(..) => Outcome::default(),
             Input::Wheel(wheel) => self.wheel(state, view, wheel),
             Input::Tick => {
                 let mut outcome = self.tick(state, view, time);

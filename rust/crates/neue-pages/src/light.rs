@@ -7,12 +7,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use neue_kit::layout::Rect;
 use skia_safe::Image;
 
 use crate::faces::Slot;
 use crate::foil::Mask;
-use crate::motion::ease;
+use crate::motion::{ease, gone};
 
 /// `NuMotion.BASE`: how long the light takes to where it is going, in milliseconds.
 const OVER: i64 = 180;
@@ -49,7 +48,7 @@ impl Light {
 
     fn step(&mut self, time: i64) {
         let since = *self.since.get_or_insert(time);
-        let gone = (time - since) as f32 / OVER as f32;
+        let gone = gone(time, since, OVER);
         self.at = if gone >= 1.0 {
             self.to
         } else {
@@ -69,12 +68,37 @@ pub(crate) struct Key {
     pub shine: crate::foil::Shine,
 }
 
+/// How many frames the foil of a card that floats is drawn from the sheet it was last shaded on: the light on it is that far
+/// behind at most, which nobody sees, and a deck of them is shaded a few cards a frame and not all.
+const SHEET: u32 = 10;
+
+/// The foil of a card afloat, alone on nothing, shaded for the light it had: what it was shaded from, and how many frames more
+/// it does for. None while its first is still to come, and the card is shaded where it stands.
+struct Sheet {
+    slot: Slot,
+    of: Key,
+    left: u32,
+    image: Option<Image>,
+}
+
+/// How a card afloat is foiled this frame.
+pub(crate) enum Foil {
+    /// Where it stands.
+    Here,
+    /// On a new sheet.
+    Anew,
+    /// From the sheet it has.
+    Kept(Image),
+}
+
 /// Every card's light, and what is kept of the cards drawn.
 #[derive(Default)]
 pub struct Lights {
     cards: RefCell<Vec<(Slot, Light)>>,
     /// The foiled cards as last painted, the topmost last: where each is, and how much of it can be seen.
-    drawn: RefCell<Vec<(Slot, Rect, skia_safe::Rect)>>,
+    drawn: RefCell<Vec<(Slot, skia_safe::Rect, skia_safe::Rect)>>,
+    /// Where the page itself stands on what it is painted on.
+    page: RefCell<skia_safe::Matrix>,
     /// The page was laid out since: what was painted before it may be gone.
     stale: Cell<bool>,
     pointer: Cell<Option<At>>,
@@ -91,12 +115,13 @@ pub struct Lights {
     held: Cell<bool>,
     /// The light each card's lean catches, for the ones that lean ([`Lights::leans`]).
     leans: RefCell<Vec<(Slot, At)>>,
-    still: Cell<bool>,
     repaint: Cell<bool>,
     /// How many times the page was laid out.
     laid: Cell<u64>,
     /// The faces kept: whose, what each was drawn from, and in which layout it was last put down.
     faces: RefCell<Vec<(Slot, Key, Image, u64)>>,
+    /// The sheets of the cards afloat.
+    sheets: RefCell<Vec<Sheet>>,
     masks: RefCell<Masks>,
 }
 
@@ -120,14 +145,22 @@ impl Lights {
         self.laid.set(laid);
         self.faces.borrow_mut().retain(|(.., used)| *used + 2 >= laid);
         self.follows.set(false);
-        self.leans.borrow_mut().truncate(0);
+        self.leans.replace(Vec::new());
     }
 
-    /// A foiled card painted at `bounds`, `seen` of it within what clips it.
-    pub(crate) fn painted(&self, slot: Slot, bounds: Rect, seen: skia_safe::Rect) {
+    /// The page is painted on `canvas` from here on, as it stands there.
+    pub fn paints(&self, canvas: &skia_safe::Canvas) {
+        *self.page.borrow_mut() = canvas.local_to_device_as_3x3();
+    }
+
+    /// A foiled card painted at `bounds`, `seen` of it within what clips it, in the layer `at` on what the page is painted on.
+    pub(crate) fn painted(&self, slot: Slot, bounds: skia_safe::Rect, seen: skia_safe::Rect, at: &skia_safe::Matrix) {
+        let within = self.page.borrow().invert().map(|back| skia_safe::Matrix::concat(&back, at)).unwrap_or_default();
+        let on = |r: skia_safe::Rect| if within.is_identity() { r } else { within.map_rect(r).0 };
+        let (bounds, seen) = (on(bounds), if seen.is_empty() { seen } else { on(seen) });
         let mut drawn = self.drawn.borrow_mut();
         if self.stale.replace(false) {
-            drawn.truncate(0);
+            *drawn = Vec::new();
         }
         drawn.retain(|(other, ..)| *other != slot);
         drawn.push((slot, bounds, seen));
@@ -136,7 +169,7 @@ impl Lights {
     /// Everything painted before it is covered: the pointer finds none of it.
     pub(crate) fn covered(&self) {
         self.stale.set(false);
-        self.drawn.borrow_mut().truncate(0);
+        self.drawn.replace(Vec::new());
     }
 
     /// The pointer is at `at` on the page, whatever is under it.
@@ -157,6 +190,40 @@ impl Lights {
         let mut leans = self.leans.borrow_mut();
         leans.retain(|(other, _)| *other != slot);
         leans.extend(light.map(|light| (slot, light)));
+        if light.is_none() {
+            self.sheets.borrow_mut().retain(|sheet| sheet.slot != slot);
+        }
+    }
+
+    /// How the card in `slot` is foiled in this frame, `key` what it is drawn from: one that floats from a sheet that is shaded
+    /// anew every so often, each in a frame of its own, and any other where it stands.
+    pub(crate) fn afloat(&self, slot: Slot, key: &Key) -> Foil {
+        if self.leans.borrow().iter().all(|(other, _)| *other != slot) {
+            return Foil::Here;
+        }
+        let of = Key { light: None, ..*key };
+        let mut sheets = self.sheets.borrow_mut();
+        let turn = u32::try_from(sheets.len()).unwrap_or(0) % SHEET;
+        let Some(sheet) = sheets.iter_mut().find(|sheet| sheet.slot == slot) else {
+            sheets.push(Sheet { slot, of, left: turn, image: None });
+            return Foil::Here;
+        };
+        if sheet.of != of {
+            (sheet.of, sheet.image) = (of, None);
+            return Foil::Here;
+        }
+        if sheet.left == 0 {
+            return Foil::Anew;
+        }
+        sheet.left -= 1;
+        sheet.image.clone().map_or(Foil::Here, Foil::Kept)
+    }
+
+    /// The sheet the card in `slot` was shaded on.
+    pub(crate) fn shaded(&self, slot: Slot, image: Image) {
+        if let Some(sheet) = self.sheets.borrow_mut().iter_mut().find(|sheet| sheet.slot == slot) {
+            (sheet.image, sheet.left) = (Some(image), SHEET - 1);
+        }
     }
 
     /// The card the pointer is over, and where across it.
@@ -165,8 +232,8 @@ impl Lights {
         let drawn = self.drawn.borrow();
         let (slot, card, _) =
             drawn.iter().rev().find(|(.., s)| x >= s.left && x < s.right && y >= s.top && y < s.bottom)?;
-        let (width, height) = (card.width.max(1) as f32, card.height.max(1) as f32);
-        Some((*slot, ((x - card.x as f32) / width * 2.0 - 1.0, (y - card.y as f32) / height * 2.0 - 1.0)))
+        let (width, height) = (card.width().max(1.0), card.height().max(1.0));
+        Some((*slot, ((x - card.left) / width * 2.0 - 1.0, (y - card.top) / height * 2.0 - 1.0)))
     }
 
     /// The pointer is at `at`, or on no card: the light goes to the card under it, and the last one's back. The move that
@@ -206,9 +273,6 @@ impl Lights {
         let follows = if over == Some(slot) { moved || light.feel.is_some() } else { false };
         if follows && light.feel != Some(feel) {
             light.feel(Some(feel));
-            if self.still.get() {
-                light.at = light.to;
-            }
             self.repaint.set(true);
         }
     }
@@ -217,11 +281,7 @@ impl Lights {
     pub(crate) fn step(&self, time: i64) {
         let mut lights = self.cards.borrow_mut();
         for (_, light) in lights.iter_mut().filter(|(_, light)| light.moving()) {
-            if self.still.get() {
-                light.at = light.to;
-            } else {
-                light.step(time);
-            }
+            light.step(time);
             self.repaint.set(true);
         }
         lights.retain(|(_, light)| light.feel.is_some() || light.moving());
@@ -255,9 +315,9 @@ impl Lights {
         }
     }
 
-    /// Whether the light goes to its place at once (*Motion*, off).
-    pub fn stand_still(&self, still: bool) {
-        self.still.set(still);
+    /// The page is to be painted again, with nothing laid out.
+    pub(crate) fn again(&self) {
+        self.repaint.set(true);
     }
 
     /// Whether the cards are to be painted again with nothing laid out, since this was last asked.

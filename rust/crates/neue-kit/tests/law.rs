@@ -65,6 +65,8 @@ const NAMED: &[(&str, &[&str])] = &[
     // The deck's own markers (`GroupMarkers.kt`, `Pieces.kt`, content on kai's word): the groups' palettes and the
     // lettering on a tab, black or white; the outlines round a group's pieces, its name tab and its square.
     ("../neue-pages/src/markers.rs", &["no boxes or lines", "no colour but the tokens"]),
+    // Deep zen's shadows and the light round its groups (`ZenShadows.kt`), kai's one exception to "no shadows".
+    ("../neue-pages/src/zen_shadows.rs", &["no boxes or lines", "no shadow or blur"]),
     // A QR code (`QrCode.kt`, content): black modules on white in every look, since a scanner reads black on white.
     ("../neue-pages/src/qr.rs", &["no boxes or lines", "no colour but the tokens"]),
     // The picture a deck is shared as (`ShotDesigns.kt`, `NeueMark.kt`, content): its paper, its rule, its groups' bars and

@@ -70,11 +70,24 @@ enum AppEvent {
     Chosen(neue_core::input::desk_shortcuts::DeskAction),
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
+    /// The system's screen reader's: it began to listen, asked for something, or left.
+    Reader(accesskit_winit::WindowEvent),
+}
+
+impl From<accesskit_winit::Event> for AppEvent {
+    fn from(event: accesskit_winit::Event) -> Self {
+        // The crash report has no reader's tree of its own, so there is one window to say them of.
+        AppEvent::Reader(event.window_event)
+    }
 }
 
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
+    /// The system's screen reader, once the window stands: it costs nothing until one listens.
+    reader: Option<accesskit_winit::Adapter>,
+    /// Where a reader's asks are sent from the thread they come on.
+    proxy: EventLoopProxy<AppEvent>,
     /// The look and the scale the triangle was last drawn in.
     worn: Option<(Look, bool, f32)>,
     /// Where the builder's cards come from.
@@ -234,11 +247,15 @@ impl App {
         }
         let window = Window::default_attributes().with_title(TITLE);
         let window = place::placed(window, self.host.app.settings().window.as_ref());
-        self.shown = Shown::open(event_loop, window);
-        if self.shown.is_none() {
+        // Out of sight until the system's accessibility is told of it, which has to come before it is first seen.
+        self.shown = Shown::open(event_loop, window.with_visible(false));
+        let Some(shown) = &self.shown else {
             event_loop.exit();
             return;
-        }
+        };
+        let proxy = self.proxy.clone();
+        self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
+        shown.window.set_visible(true);
         self.wear_triangle(event_loop);
     }
 
@@ -252,6 +269,9 @@ impl App {
 
     /// One of the window's events.
     fn window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+        if let (Some(reader), Some(shown)) = (&mut self.reader, &self.shown) {
+            reader.process_event(&shown.window, &event);
+        }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Moved(_) => self.moved(),
@@ -342,6 +362,12 @@ impl App {
         self.host.answer_asks();
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        if !waits
+            && let Some(reader) = &mut self.reader
+            && let Some(page) = self.host.telling()
+        {
+            reader.update_if_active(|| page);
+        }
         self.ask_frame();
         crashes::at(self.host.shell.page().title());
         match next.into_iter().chain(self.stands_at).chain(self.full.until()).min() {
@@ -356,6 +382,18 @@ impl App {
             AppEvent::Woken => return,
             AppEvent::Chosen(action) => {
                 self.dispatch(Input::Chosen(action));
+                return;
+            }
+            AppEvent::Reader(said) => {
+                // The page itself is told once every event is heard (`about_to_wait`).
+                match said {
+                    accesskit_winit::WindowEvent::InitialTreeRequested => self.host.listens(true),
+                    accesskit_winit::WindowEvent::AccessibilityDeactivated => self.host.listens(false),
+                    accesskit_winit::WindowEvent::ActionRequested(asked) => {
+                        self.host.asked_by_reader(&asked);
+                    }
+                }
+                self.ask_frame();
                 return;
             }
             AppEvent::Answered(answer) => {
@@ -437,6 +475,8 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     Ok(App {
         fonts,
         shown: None,
+        reader: None,
+        proxy: proxy.clone(),
         worn: None,
         source,
         host,

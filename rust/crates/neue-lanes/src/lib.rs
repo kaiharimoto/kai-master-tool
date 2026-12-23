@@ -77,6 +77,7 @@ mod learn_sleep;
 mod library;
 mod lounge;
 mod mapper;
+mod material_time;
 pub mod mutants;
 mod pdf;
 mod phone;
@@ -463,6 +464,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "zen", at_least: 39, answer: zen::zen },
     LaneRunner { name: "zen-cards", at_least: 43, answer: zen::zen_cards },
     LaneRunner { name: "zen-labels", at_least: 14, answer: zen::zen_labels },
+    LaneRunner { name: "material-time", at_least: 37, answer: material_time::material_time },
+    LaneRunner { name: "hsb", at_least: 22, answer: zen::hsb },
     LaneRunner { name: "ydk", at_least: 83, answer: runners::ydk },
     LaneRunner { name: "ydke", at_least: 44, answer: runners::ydke },
 ];

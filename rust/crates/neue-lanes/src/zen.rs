@@ -7,6 +7,7 @@ use neue_core::kotlin;
 use neue_core::layout::art_frame::ArtFrame;
 use neue_core::layout::showcase::{self, Placement};
 use neue_core::layout::{group_pieces, name_ink};
+use neue_core::model::hsb;
 use neue_core::motion::lean_pose::LeanPose;
 use neue_core::motion::zen::{self, Homes, Snap, SnapAll, ZenArrangement, ZenHome, ZenMembership, ZenShadow, ZenStage};
 use neue_core::motion::zen_labels;
@@ -365,6 +366,28 @@ pub fn zen_labels(input: &Value) -> Value {
                 zen_labels::tab(row, first, s[0], s[1], s[2], s[3])
             });
             json!({ "tabs": line(tabs) })
+        }
+        op => unknown(op),
+    }
+}
+
+// ---- hsb ----------------------------------------------------------------------------------------------------------
+
+/// `hsb`: a colour as its hue, how full it is and how bright, and back.
+pub fn hsb(input: &Value) -> Value {
+    match text(input, "op") {
+        "from" => {
+            let rgb: Vec<i32> = list(input, "rgb").iter().map(int_of).collect();
+            json!({ "hsb": rgb.chunks(3).map(|c| line(hsb::from_rgb(c[0], c[1], c[2]))).collect::<Vec<_>>() })
+        }
+        "to" => {
+            let hue = all(&json!([field(input, "hue")]))[0];
+            let of = all(field(input, "of"));
+            let packed = of.chunks(2).map(|c| {
+                let [r, g, b] = hsb::to_rgb(hue, c[0], c[1]).map(i32::from);
+                (r << 16) | (g << 8) | b
+            });
+            json!({ "rgb": packed.collect::<Vec<_>>() })
         }
         op => unknown(op),
     }

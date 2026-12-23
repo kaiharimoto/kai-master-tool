@@ -196,13 +196,15 @@ pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hid
     if hide {
         children.push(
             Node::row(0, Bias::CENTER, vec![Node::space().weighted(1.0, true), hide_word(kit)])
-                .with(Modifier::FillMaxWidth),
+                .with(Modifier::FillMaxWidth)
+                .outside(vec![state.zen.quiet()]),
         );
     }
     match state.read() {
         None => {
-            children.push(kit.title("Nothing here.", false));
-            children.push(kit.words(desk_words::inspector_empty(state.form.touch()), false, true));
+            let empty = desk_words::inspector_empty(state.form.touch());
+            let says = [kit.title("Nothing here.", false), kit.words(empty, false, true)];
+            children.extend(says.map(|words| words.outside(vec![state.zen.quiet()])));
         }
         Some(card) => children.extend(read(kit, state, faces, card, width)),
     }
@@ -211,6 +213,7 @@ pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hid
         .with(Modifier::FillMaxSize)
         .with(Modifier::VerticalScrolled(kit.px(SCROLL_REACH), state.column_scroll.get()))
         .named(SCROLL)
+        .outside(vec![state.zen.away()])
 }
 
 /// The part's scrolling box.
@@ -264,7 +267,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
             figure(kit, "Artwork", &format!("{} / {}", art.at, art.of)),
         ],
     )
-    .outside(vec![Modifier::Padding(kit.px(tokens().grid.gutter as f32), 0, 0, 0)]);
+    .outside(vec![state.zen.quiet(), Modifier::Padding(kit.px(tokens().grid.gutter as f32), 0, 0, 0)]);
     let mut kind: Vec<String> = Vec::new();
     if let Some(race) = card.race.as_ref().filter(|r| !kotlin::is_blank(r)) {
         kind.push(race.clone());
@@ -324,10 +327,12 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     }
     let in_deck = Node::column(kit.px(16.0), Bias::START, worth);
     let art = art_switch(kit, art, state.form.touch());
+    // In zen the card stays a moment longer than what is written about it.
+    let quiet = |node: Node| node.outside(vec![state.zen.quiet()]);
     vec![
         Node::row(0, Bias::START, vec![face, beside]),
-        Node::column(kit.px(unit), Bias::START, says),
-        kit.words(text, false, false),
+        quiet(Node::column(kit.px(unit), Bias::START, says)),
+        quiet(kit.words(text, false, false)),
         Node::column(
             0,
             Bias::START,
@@ -339,7 +344,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
                 fold(kit, state, ("Artwork", "art"), || art),
             ],
         )
-        .outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
+        .outside(vec![state.zen.quiet(), Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
     ]
 }
 

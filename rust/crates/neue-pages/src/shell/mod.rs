@@ -7,6 +7,7 @@
 
 mod ambient;
 mod app;
+mod asked;
 mod bar;
 mod commands;
 mod dialog;
@@ -20,6 +21,7 @@ mod page;
 mod palette;
 mod pointer;
 mod rail;
+mod resting;
 mod waker;
 
 use std::cell::Cell;
@@ -48,6 +50,7 @@ use crate::builder::Form;
 use crate::desk::{Input, Outcome};
 use crate::fingers::FingerPhase;
 use crate::pages;
+use crate::zen::{self, Zen};
 use pointer::Hands;
 
 /// The window's own things to press: a veil, which closes what is over it; where you are, in the bar; Full screen; a newer
@@ -186,6 +189,12 @@ impl Shell {
         self.revealed = Revealed::NONE;
     }
 
+    /// Whether what a hand moves now has the window's frames, and Material's ground holds still for it (`GroundRest`): a card
+    /// carried, a list run by a finger, a phone's dock on its way, zen's cards arranged.
+    pub fn moves_something(&self, app: &App) -> bool {
+        app.builder.carry.is_some() || app.zen.held() || self.hands.runs() || app.desk.moving(&app.builder)
+    }
+
     /// The page on show.
     pub fn on(&self) -> PageId {
         self.on
@@ -206,6 +215,7 @@ impl Shell {
             Some(bar) => measure(bar, Constraints::up_to(width, INFINITY)).bounds.height,
             None => kit.px(grid.bar as f32),
         };
+        app.builder.zen.window.set((width as f32, height as f32));
         // In immersive mode the window is the page: its bars slide over it, for one that pushed would fit the deck anew,
         // and every card would jump.
         let immersive = app.immersive();
@@ -270,6 +280,7 @@ impl Shell {
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
         layers.extend(page.over(kit, app, (width, height)));
+        layers.extend(zen::over(kit, app));
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
@@ -293,37 +304,16 @@ impl Shell {
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
+        self.hands.now = time;
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
         let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = (!quiet).then(|| deck(app));
-        let mut outcome = match input {
-            Input::Moved(x, y) => self.moved(app, drawn, (x, y), time),
-            Input::Pressed(x, y, button, shift) => self.pressed(app, drawn, ((x, y), button, shift), time),
-            Input::Released(x, y, button) => self.released(app, drawn, ((x, y), button), time),
-            Input::Left => self.left(app, drawn, time),
-            Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
-            Input::Finger(finger) => self.finger(app, drawn, finger, time),
-            Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
-            Input::Chosen(action) => self.chosen(app, drawn, action, time),
-            Input::Typed(words) => self.typed(app, drawn, words, time),
-            Input::Query(words) => self.said(app, drawn, words, time),
-            Input::Holding(held) => {
-                app.holding = held;
-                Outcome::default()
-            }
-            Input::Tick => {
-                app.faces.lights().step(time);
-                let mut outcome = self.held_still(app, drawn, time);
-                outcome.redraw |=
-                    app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
-                // The other player moves whatever page is on show.
-                outcome.redraw |= crate::pages::duel::net::hear(app);
-                outcome.with(self.shown_mut().input(app, drawn, input, time));
-                outcome
-            }
+        let mut outcome = match self.rests(app, drawn, input, time) {
+            Some(outcome) => outcome,
+            None => self.hears(app, drawn, input, time),
         };
-        self.follow(app, drawn, &mut outcome);
+        self.follow(app, drawn, time, &mut outcome);
         // What stands over the page is between the pointer and its cards.
         let lit = match input {
             Input::Finger(finger) if finger.phase == FingerPhase::Moved => Some((finger.x, finger.y)),
@@ -341,8 +331,40 @@ impl Shell {
         outcome
     }
 
+    /// What the window and the page on show make of an input.
+    fn hears(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        match input {
+            Input::Moved(x, y) => self.moved(app, drawn, (x, y), time),
+            Input::Pressed(x, y, button, shift) => self.pressed(app, drawn, ((x, y), button, shift), time),
+            Input::Released(x, y, button) => self.released(app, drawn, ((x, y), button), time),
+            Input::Left => self.left(app, drawn, time),
+            Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
+            Input::Finger(finger) => self.finger(app, drawn, finger, time),
+            Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
+            Input::Chosen(action) => self.chosen(app, drawn, action, time),
+            Input::Typed(words) => self.typed(app, drawn, words, time),
+            Input::Query(words) => self.said(app, drawn, words, time),
+            Input::Asked(does, ask) => self.asked_of(app, drawn, (does, ask), time),
+            Input::Holding(held) => {
+                app.holding = held;
+                Outcome::default()
+            }
+            Input::Tick => {
+                app.faces.lights().step(time);
+                let mut outcome = self.held_still(app, drawn, time);
+                outcome.redraw |= self.zen_ticks(app, drawn, time);
+                outcome.redraw |=
+                    app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
+                // The other player moves whatever page is on show.
+                outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.with(self.shown_mut().input(app, drawn, input, time));
+                outcome
+            }
+        }
+    }
+
     /// Does what was asked for while something else was being done: the actions, in order, then the page turned to.
-    fn follow(&mut self, app: &mut App, drawn: &Drawn<'_>, outcome: &mut Outcome) {
+    fn follow(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64, outcome: &mut Outcome) {
         // An action may ask for another; one that asks for itself stops here.
         for _ in 0..8 {
             let doing = app.take_doing();
@@ -350,7 +372,7 @@ impl Shell {
                 break;
             }
             for action in doing {
-                outcome.with(self.run(app, drawn, action));
+                outcome.with(self.run_at(app, drawn, action, time));
             }
         }
         // What a page turned to puts away may ask for a page of its own.
@@ -374,6 +396,7 @@ impl Shell {
     /// asked for, or, while somebody is there, what moves on it by itself. None while nothing does.
     pub fn wakes(&self, app: &App, time: i64) -> Option<i64> {
         let page = self.shown();
+        let zen = Zen::wakes(app, self.on, time);
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
         // The light on its way across a card is a step further every frame.
@@ -384,6 +407,7 @@ impl Shell {
             ambient,
             menu,
             light,
+            zen,
             app.top_dialog().and_then(Dialog::wakes),
         ]
         .into_iter()

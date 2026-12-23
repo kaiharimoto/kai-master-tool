@@ -57,6 +57,7 @@ mod learn_sleep;
 mod library;
 mod lounge;
 mod mapper;
+mod material_time;
 mod phone;
 mod pool;
 mod prep;
@@ -163,6 +164,7 @@ pub const SETS: &[&[Mutant]] = &[
     site::MUTANTS,
     train::MUTANTS,
     zen::MUTANTS,
+    material_time::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

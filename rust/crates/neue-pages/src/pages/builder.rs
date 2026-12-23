@@ -6,6 +6,7 @@ use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
 use crate::art_crop::ArtCrop;
@@ -15,15 +16,22 @@ use crate::desk::{Input, Outcome, View};
 use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
+use crate::parts::{self, Writing, Wrote};
 use crate::rules;
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
 use crate::{inspector, library, own_art, panel, panes, shot};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
-pub(super) struct Builder;
+#[derive(Default)]
+pub(super) struct Builder {
+    /// The deck's name, while it is being typed.
+    writing: Option<Writing>,
+}
 
 /// What the bar's other actions are called.
+/// The deck's name, a field where it stands (`DeckNameField`).
+const NAME: &str = "action:deck-name";
 const GUIDE: &str = "action:guide";
 const UNDO: &str = "action:undo";
 const REDO: &str = "action:redo";
@@ -56,6 +64,7 @@ impl Page for Builder {
     }
 
     fn close(&mut self, app: &mut App) {
+        self.writing = None;
         app.builder.tuck_away();
     }
 
@@ -69,13 +78,13 @@ impl Page for Builder {
         Bar::Own {
             // The deck's name stands on the deck's own edge (NEUE-UI §7).
             edge: Some(room.left + app.builder.frame().map_or(0, |frame| frame.deck_left + frame.inset)),
-            items: Box::new(move |room| bar(kit, app, room)),
+            items: Box::new(move |room| bar(kit, app, self.writing.as_ref(), room)),
             switches: true,
         }
     }
 
     fn phone_bar(&self, kit: &Kit, app: &App, room: f32) -> Option<Node> {
-        Some(phone_bar(kit, app, room / kit.text_scale.max(1.0)))
+        Some(phone_bar(kit, app, self.writing.as_ref(), room / kit.text_scale.max(1.0)))
     }
 
     fn count(&self, app: &App) -> Option<String> {
@@ -103,7 +112,12 @@ impl Page for Builder {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        self.writing = None;
         match name {
+            NAME => {
+                app.builder.let_go_of_search();
+                self.writing = Some(Writing::new(NAME, &app.builder.name, false));
+            }
             STANDING => app.run(DeskAction::Issues),
             SEARCH => app.builder.focus_search(),
             GUIDE => app.missing("The player\u{2019}s guide"),
@@ -140,11 +154,41 @@ impl Page for Builder {
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        // A press on anything else lets go of the deck's name, and is what it is there.
+        let left = matches!(input, Input::Pressed(..)) && self.writing.take().is_some();
+        if let Some(writing) = &mut self.writing {
+            match writing.takes(&input) {
+                // A key it has no use for is no shortcut of the cards' either: the window types its letter next.
+                Wrote::Nothing if matches!(input, Input::Key(..) | Input::Again(..) | Input::Typed(_)) => {
+                    return Outcome::default();
+                }
+                Wrote::Nothing => {}
+                Wrote::Moved => return Outcome::done(),
+                Wrote::Done => {
+                    self.writing = None;
+                    return Outcome::done();
+                }
+                Wrote::Changed => {
+                    // The name alone: no step to undo, and nothing changed to save (`DeckBuilderState.rename`).
+                    writing.field.text().clone_into(&mut app.builder.name);
+                    return Outcome::done();
+                }
+            }
+        }
         let Some(frame) = app.builder.frame() else { return Outcome::default() };
-        app.desk.dispatch(&mut app.builder, &View { page: drawn.placed, frame: &frame }, input, time)
+        let mut outcome = app.desk.dispatch(&mut app.builder, &View { page: drawn.placed, frame: &frame }, input, time);
+        outcome.redraw |= left;
+        outcome
     }
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        if let Some(writing) = &mut self.writing {
+            // Another deck was opened meanwhile, or the search took the keys.
+            writing.kept(app.builder.name.clone());
+            if app.builder.search_focused {
+                self.writing = None;
+            }
+        }
         let Some(frame) = app.builder.frame() else { return false };
         app.desk.settle(&mut app.builder, &View { page: drawn.placed, frame: &frame })
     }
@@ -154,7 +198,8 @@ impl Page for Builder {
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
-        app.builder.search_focused.then_some(app.builder.query.as_str())
+        let name = self.writing.as_ref().map(|writing| writing.field.text());
+        name.or_else(|| app.builder.search_focused.then_some(app.builder.query.as_str()))
     }
 
     fn scope(&self, app: &App, context: &mut DeskContext) {
@@ -164,7 +209,7 @@ impl Page for Builder {
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
         // A pane out over the deck goes before anything else of the page.
         flags.top |= app.builder.layered();
-        flags.focus = app.builder.search_focused;
+        flags.focus = app.builder.search_focused || self.writing.is_some();
         flags.palettes = app.builder.palettes_open;
         flags.selection = app.builder.selection.is_some();
     }
@@ -174,7 +219,10 @@ impl Page for Builder {
             Unwind::Top => {
                 app.builder.tuck_away();
             }
-            Unwind::Focus => app.builder.let_go_of_search(),
+            Unwind::Focus => {
+                self.writing = None;
+                app.builder.let_go_of_search();
+            }
             Unwind::Palettes => app.builder.palettes_open = false,
             Unwind::Selection => app.builder.selection = None,
             _ => {}
@@ -358,18 +406,28 @@ fn undo_redo(kit: &Kit, app: &App) -> [Node; 2] {
 }
 
 /// The deck's name where it stands, editable, `hugged` pixels wide where it is given a width.
-fn name(kit: &Kit, app: &App, hugged: Option<i32>) -> Node {
+fn name(kit: &Kit, app: &App, writing: Option<&Writing>, hugged: Option<i32>) -> Node {
     let state = &app.builder;
-    let named = Node::stack((Bias::START, Bias::START), vec![kit.title(&state.name, false).with(Modifier::Silent)]);
+    let (said, caret) = parts::written(writing, NAME, &state.name);
+    let words = match caret {
+        Some(_) => kit.typed_as(said, Role::Title, caret, None),
+        None => kit.title(said, false),
+    };
+    let named = Node::stack((Bias::START, Bias::START), vec![words.with(Modifier::Silent)]);
     let named = match hugged {
         Some(width) => named.with(Modifier::Width(width)),
         None => named.with(Modifier::FillMaxWidth),
     };
-    named.with(Modifier::Editable(state.name.clone()))
+    named.with(Modifier::Editable(said.to_string())).pressing(renames())
+}
+
+/// The press of the deck's name: the caret put in it.
+fn renames() -> Press {
+    Press { label: Some("Deck name".to_string()), ..Press::field(NAME).caption("Rename") }
 }
 
 /// The builder's part of the bar (`BuilderBar`), `room` dp wide: everything at 900 and up, the least below 540.
-fn bar(kit: &Kit, app: &App, room: f32) -> Node {
+fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
     let state = &app.builder;
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
@@ -378,7 +436,7 @@ fn bar(kit: &Kit, app: &App, room: f32) -> Node {
     // The deck's name: the page's title, editable where it stands, as wide as the name and room for the caret.
     let hugged = (kit.width_of(if state.name.is_empty() { " " } else { &state.name }, Role::Title) + px(4))
         .clamp(px(48), px(560));
-    let mut named = vec![name(kit, app, Some(hugged)).weighted(1.0, false)];
+    let mut named = vec![name(kit, app, writing, Some(hugged)).weighted(1.0, false)];
     if !least {
         named.push(legality::standing(kit, state, keys(DeskAction::Issues).as_deref()));
     }
@@ -411,7 +469,9 @@ fn bar(kit: &Kit, app: &App, room: f32) -> Node {
         let export = "Export: a .ydk or .ydkx file, a YDKe code or a text list to paste, or a QR code to scan";
         let mut tools = vec![
             tool("Import", IMPORT, import, DeskAction::Import),
-            tool("Export", EXPORT, export, DeskAction::Export),
+            kit.action("Export", ActionStyle::default())
+                .is(Is::a(What::Opens))
+                .pressing(Press::new(EXPORT).tip(export, keys(DeskAction::Export).as_deref())),
         ];
         // A tablet has no picture of the deck yet (`NEUE.md` §1b, 1.3.2).
         if !touch {
@@ -457,14 +517,18 @@ fn save(kit: &Kit, app: &App) -> Node {
 
 /// The builder's part of a phone's bar (`PhoneBar`), `room` dp wide: the deck's name over its standing, Guide, and Undo and
 /// Redo where they fit; they are also at the start of More.
-fn phone_bar(kit: &Kit, app: &App, room: f32) -> Node {
+fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
     let grid = tokens().grid;
     let state = &app.builder;
-    let small =
-        kit.nu_text(&state.name, Role::TextMedium, kit.colors.ink, Some(1), skia_safe::textlayout::TextAlign::Left);
+    let (said, caret) = parts::written(writing, NAME, &state.name);
+    let small = match caret {
+        Some(_) => kit.typed_as(said, Role::TextMedium, caret, None),
+        None => kit.nu_text(said, Role::TextMedium, kit.colors.ink, Some(1), skia_safe::textlayout::TextAlign::Left),
+    };
     let named = Node::stack((Bias::START, Bias::START), vec![small.with(Modifier::Silent)])
         .with(Modifier::FillMaxWidth)
-        .with(Modifier::Editable(state.name.clone()));
+        .with(Modifier::Editable(said.to_string()))
+        .pressing(renames());
     let under = if app.syncing { kit.label("Sync", true) } else { legality::standing(kit, state, None) };
     let mut items = vec![Node::column(0, Bias::START, vec![named, under]).weighted(1.0, true), guide(kit, app)];
     if room >= PHONE_UNDO {

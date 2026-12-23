@@ -369,6 +369,9 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/present_input.rs", "present_input"),
     ("input/shootout_input.rs", "shootout_input"),
     ("layout/follow_scroll.rs", "FollowScroll"),
+    ("look/material/cadence.rs", "cadence"),
+    ("look/material/cadence.rs", "MaterialCadence"),
+    ("look/material/cadence.rs", "MaterialLadder"),
     ("look/material/tables.rs", "tables"),
     ("look/material/tile.rs", "tile"),
     ("look/material/tile.rs", "MaterialTile"),
@@ -421,6 +424,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("motion/zen.rs", "ZenShadow"),
     ("motion/zen.rs", "ZenStage"),
     ("motion/zen_labels.rs", "zen_labels"),
+    ("model/hsb.rs", "hsb"),
     ("layout/name_ink.rs", "name_ink"),
     ("layout/showcase.rs", "showcase"),
     ("layout/deck_box.rs", "deck_box"),
@@ -1269,7 +1273,19 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R7.11, Material's motion.
+    (
+        "look/material/cadence.rs",
+        "STEPS",
+        "a step's seconds are read by it, which material-time asks of ground_dt and awake_dt",
+    ),
+    (
+        "look/material/cadence.rs",
+        "PERIOD",
+        "MaterialCadence's steps are due by it, which material-time looks at to the nanosecond",
+    ),
     // R7.11, zen.
+    ("motion/zen.rs", "in_java_order", "ints_in_java_order is asked by every lane that walks a HashMap of Ints"),
     ("motion/zen.rs", "snap", "ZenArrangement::drop is where it settles, which zen-cards asks"),
     ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     // R6.7a, the rest of the harness's logic.
@@ -1850,7 +1866,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check",
         "CardRepository.check asks the network, so no lane can call Kotlin's: neue-store's tests run every answer against a made-up source, and it decides by PoolFreshness.isCurrent, which pool-sync holds",
     ),
-    ("stored/documents.rs", "default_preferences", "neue_ui answers settings that do not read with it"),
     (
         "store/prefs.rs",
         "get",

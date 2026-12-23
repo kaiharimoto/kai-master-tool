@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.layout.ArtFrame
 import com.kaiharimoto.mastertool.core.layout.GroupPieces
 import com.kaiharimoto.mastertool.core.layout.NameInk
 import com.kaiharimoto.mastertool.core.layout.Showcase
+import com.kaiharimoto.mastertool.core.model.Hsb
 import com.kaiharimoto.mastertool.core.motion.LeanPose
 import com.kaiharimoto.mastertool.core.motion.ZenArrangement
 import com.kaiharimoto.mastertool.core.motion.ZenClock
@@ -39,6 +40,7 @@ internal object ParityZen {
         ParityLane("zen", "com.kaiharimoto.mastertool.core.motion: the idle phases, ZenStage, ZenFloat, ZenShadow, ZenCorner, ZenGestures, ZenPick (combine, toggle)", zen()),
         ParityLane("zen-cards", "com.kaiharimoto.mastertool.core.motion: ZenArrangement, ZenSnap, ZenPick (rectOf, at, within)", zenCards()),
         ParityLane("zen-labels", "com.kaiharimoto.mastertool.core.motion.ZenLabels (edge, tab)", zenLabels()),
+        ParityLane("hsb", "com.kaiharimoto.mastertool.core.model.Hsb (fromRgb, toRgb), which zen's light turns a group's hue by", hsb()),
     )
 
     private fun floats(xs: List<Float>): JsonArray = buildJsonArray { xs.forEach { add(it.toString()) } }
@@ -346,6 +348,24 @@ internal object ParityZen {
             ask("row $row ${if (first) "of the first section" else "of another"}", "tab", buildJsonObject {
                 put("row", row); put("first", first); put("sizes", buildJsonArray { sizes.forEach { add(floats(it)) } })
             }, buildJsonObject { put("tabs", line(*sizes.map { ZenLabels.tab(row, first, it[0], it[1], it[2], it[3]) }.toTypedArray())) })
+        }
+    }
+
+    // ---- hsb ------------------------------------------------------------------------------------------------------
+
+    private fun hsb(): List<ParityCase> = buildList {
+        // The primaries and the greys, two channels alike in every order, and a sweep.
+        val steps = listOf(0, 1, 77, 128, 254, 255)
+        for (r in steps) ask("red $r", "from", buildJsonObject { put("rgb", ints(steps.flatMap { g -> steps.flatMap { b -> listOf(r, g, b) } })) }, buildJsonObject {
+            put("hsb", buildJsonArray { for (g in steps) for (b in steps) add(line(*Hsb.fromRgb(r, g, b).toTypedArray())) })
+        })
+        // Any number is a hue, and a grey has none.
+        val hues = listOf(0f, down(1f), 1f, -0.25f, 0.1f, 1 / 6f, 0.25f, 0.5f, down(0.5f), 0.7f, 5 / 6f, 0.95f, 7.3f, -3.6f, 1e9f, Float.NaN)
+        for (hue in hues) {
+            val of = listOf(0f to 0f, 0f to 0.5f, 0f to 1f, 1f to 1f, 0.5f to 0.8f, 0.698f to 1f, 1f to 0.01f, 0.003f to 0.999f)
+            ask("hue $hue", "to", buildJsonObject { put("hue", hue.toString()); put("of", floats(of.flatMap { listOf(it.first, it.second) })) }, buildJsonObject {
+                put("rgb", ints(of.map { (s, v) -> Hsb.toRgb(hue, s, v) and 0xffffff }))
+            })
         }
     }
 }

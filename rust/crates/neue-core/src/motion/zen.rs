@@ -10,6 +10,7 @@
 
 use super::lean_pose::LeanPose;
 use crate::kotlin::hypot::hypot;
+use crate::kotlin::java_hash_map::ints_in_java_order;
 use crate::layout::{coerce, float_to_int, max, min, narrow};
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
@@ -222,6 +223,12 @@ impl Homes {
             }
         }
         made
+    }
+
+    /// The homes in the order a `HashMap` they were put in walks them.
+    #[must_use]
+    pub fn in_java_order(all: Vec<(i32, ZenHome)>) -> Self {
+        Self::new(ints_in_java_order(all))
     }
 
     /// A card's home.

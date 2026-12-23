@@ -84,6 +84,20 @@ pub fn take_lean() -> Option<Held> {
     LEAN.lock().unwrap_or_else(PoisonError::into_inner).1.take()
 }
 
+/// Whether the system's animations were removed, and whether that was said since the app's thread last looked.
+static STILL: Mutex<Option<bool>> = Mutex::new(None);
+
+/// `Rust.still(still)`.
+pub fn still(still: bool) {
+    *STILL.lock().unwrap_or_else(PoisonError::into_inner) = Some(still);
+    platform::wake();
+}
+
+/// Whether nothing is to move, when Java said so since this was last asked.
+pub fn take_still() -> Option<bool> {
+    STILL.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
+
 /// How the screen may turn before the settings are read, on a touch device `smallest` dp across at its smallest
 /// (`MainActivity.applyOrientation(null)`): upright on a phone, lying down on a tablet.
 pub fn first_way(smallest: f32) -> &'static str {

@@ -15,6 +15,7 @@ use neue_core::stored::in_force::{SCALES, TEXT_SCALES};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 
@@ -85,7 +86,17 @@ const EFFECTS: Switch = Switch {
     // The classic row's, which the app keeps beside its own settings (`onSearchEffectsChange`).
     write: |app, on| app.builder.prefs.search_effects = on,
 };
-const SWITCHES: [Switch; 3] = [TILT, MARKS, EFFECTS];
+const ZEN: Switch = Switch {
+    name: "settings:zen:",
+    read: |app| app.settings().auto_zen,
+    write: |app, on| app.update_settings(|s| s.auto_zen = on),
+};
+const MOTION: Switch = Switch {
+    name: "settings:motion:",
+    read: |app| app.settings().material_motion,
+    write: |app, on| app.update_settings(|s| s.material_motion = on),
+};
+const SWITCHES: [Switch; 5] = [TILT, MARKS, EFFECTS, ZEN, MOTION];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -223,6 +234,8 @@ impl Sheet<'_> {
     fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
         let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
+        // Its words are of this setting: a reader hears which before what each says.
+        let control = control.is(Is::a(What::List).called(label));
         let pad = self.px((grid.unit * 2) as f32);
         let padded = Modifier::Padding(0, pad, 0, pad);
         let node = if (self.width as f32 / kit.density) < BESIDE {
@@ -240,6 +253,7 @@ impl Sheet<'_> {
         if let Some(switch) = whole.filter(|_| self.touch()) {
             outside.push(Modifier::HeightIn(self.px(SETTING_ROW as f32), INFINITY));
             outside.push(Modifier::Press(Press::new(switch.name)));
+            outside.push(Modifier::Is(Box::new(Is::a(What::Switch).called(label).on((switch.read)(self.app)))));
         }
         self.labels.push(label);
         self.rows.push(node.outside(outside).named(format!("{ROW}{label}")));
@@ -298,9 +312,14 @@ impl Sheet<'_> {
             looks,
         );
         if look == "material" {
-            self.not_here(
+            // Named to a reader by the way it stands, as Kotlin names this one.
+            let way = if settings.material_motion { "On" } else { "Off" };
+            let moves = self.toggle(&MOTION).outside(vec![Modifier::Describes(way.to_string())]);
+            self.row(
                 "Motion",
                 "Material's ground drifts and answers the pointer. Off, it holds one still picture. This device only.",
+                Some(&MOTION),
+                moves,
             );
         }
         if touch {
@@ -375,7 +394,8 @@ impl Sheet<'_> {
             "In immersive mode, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with {}.",
             chord(DeskAction::Zen)
         );
-        self.not_here("Zen by itself", &zen);
+        let itself = self.toggle(&ZEN);
+        self.row("Zen by itself", &zen, Some(&ZEN), itself);
         if !self.touch() {
             let pinned = usize::from(self.app.settings().rail_pinned);
             let ways = self.choice(INDEX, &["Auto-hide", "Pinned"], Some(pinned));

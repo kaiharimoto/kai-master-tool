@@ -20,6 +20,8 @@
 //! - [`showcase`]: a card full screen, turning with the phone or the pointer (`Showcase.kt`).
 //! - [`foil`]: a card's face foiled, its name stamped, and one alone leaning with the phone (`Foil.kt`, `Holo.kt`,
 //!   `NameMasks.kt`); [`light`]: the light on it, the pointer's or the phone's.
+//! - [`zen`]: the builder at rest in immersive mode, its deck afloat (`Zen.kt`, `ZenClockwork.kt`); its shadows are
+//!   `zen_shadows`' alone.
 //! - [`ground`]: what the window stands on, a flat look's paper or Material's ground (`MaterialGround.kt`).
 //! - [`groups`]: the deck's groups as the builder reads them out: the Roles keying, counts and odds, the Main Deck's
 //!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
@@ -71,7 +73,7 @@ pub mod library;
 pub mod light;
 pub mod markers;
 pub mod menus;
-mod motion;
+pub mod motion;
 pub mod offline;
 pub mod own_art;
 pub mod pages;
@@ -96,3 +98,5 @@ pub mod updates;
 pub mod versions;
 pub mod webs;
 mod work;
+pub mod zen;
+mod zen_shadows;

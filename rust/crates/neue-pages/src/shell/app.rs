@@ -26,6 +26,7 @@ use crate::desk::{Desk, Holding};
 use crate::faces::Faces;
 use crate::foil::Shine;
 use crate::menus::Ask;
+use crate::zen::Zen;
 use crate::{field, imports, offline, own_art, rules, shootout};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
@@ -113,6 +114,10 @@ pub struct App {
     pub asked: Vec<Ask>,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
+    /// Whether a screen reader listens to the window.
+    pub listened: bool,
+    /// Zen's clock and its hands.
+    pub zen: Zen,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
     /// The dialogs, the newest last.
@@ -139,6 +144,8 @@ impl App {
         let mut settings = documents::default_preferences();
         builder.prefs.write(&mut settings);
         App {
+            listened: false,
+            zen: Zen::on(builder.zen.clone()),
             builder,
             desk: Desk::new(),
             faces,

@@ -28,7 +28,12 @@ impl Ambient {
 
     /// Whether what moves by itself may move at `time` (`awake`).
     pub fn awake(&self, time: i64) -> bool {
-        !self.rested && time - self.last < IDLE_AFTER_MS
+        self.within(time, IDLE_AFTER_MS)
+    }
+
+    /// Whether the window is looked at, and somebody was there in the last `ms` milliseconds.
+    pub fn within(&self, time: i64, ms: i64) -> bool {
+        !self.rested && time - self.last < ms
     }
 }
 

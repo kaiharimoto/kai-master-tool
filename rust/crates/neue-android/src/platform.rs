@@ -16,6 +16,7 @@ use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, PoisonError};
 
+use accesskit_android::InjectingAdapter;
 use android_activity::{AndroidApp, AndroidAppWaker, ndk_sys};
 use glutin::config::{Config, ConfigTemplate};
 use glutin::context::{ContextAttributes, NotCurrentContext};
@@ -332,6 +333,26 @@ pub extern "system" fn Java_rs_neue_preview_Rust_device<'local>(
     .resolve::<LogErrorAndDefault>();
 }
 
+/// `Rust.still(still)`: whether the person removed the system's animations.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_still<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    still: u8,
+) {
+    crate::handed::still(still != 0);
+}
+
+/// `Rust.reading(on)`: whether anything that reads the screen is on.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_reading<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    on: u8,
+) {
+    crate::reader::reading(on != 0);
+}
+
 /// `Rust.pinnable(supported)`: whether the launcher can pin a shortcut.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_pinnable<'local>(
@@ -426,6 +447,23 @@ pub fn zone_ahead(at: i64) -> i64 {
         Ok(i64::from(ahead))
     })
     .unwrap_or(0)
+}
+
+/// AccessKit's adapter on the view `app`'s activity draws its page in (`NeueActivity.page()`), asking `wanted` for the page and
+/// handing `kept` what is asked of it, both on Android's own thread.
+pub fn reads(
+    app: &AndroidApp,
+    wanted: impl accesskit::ActivationHandler + Send + 'static,
+    kept: impl accesskit::ActionHandler + Send + 'static,
+) -> Result<InjectingAdapter, String> {
+    let vm = JavaVM::singleton().map_err(|why| format!("no Java VM: {why}"))?;
+    vm.attach_current_thread(|env| -> jni::errors::Result<InjectingAdapter> {
+        // SAFETY: the activity's global reference, as in `ask`.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let view = env.call_method(&activity, jni_str!("page"), jni_sig!("()Landroid/view/View;"), &[])?.l()?;
+        Ok(InjectingAdapter::new(env, &view, wanted, kept))
+    })
+    .map_err(|why: jni::errors::Error| why.to_string())
 }
 
 /// `NeueActivity.ask(what, first, second)` on the activity `app` is: a picker, the camera, a document to write or the

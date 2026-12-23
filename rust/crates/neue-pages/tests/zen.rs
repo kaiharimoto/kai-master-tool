@@ -1,0 +1,459 @@
+//! Zen in a window, pressed as a person presses it: when it comes and what ends it, whose the pointer is once it has, what a
+//! hand does to the cards, the corner's words, and that none of it asks for a frame while nothing moves or touches the deck.
+
+mod common;
+
+use common::hands::Hands;
+use neue_core::motion::zen::ZenPhase;
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::fingers::FingerPhase;
+use neue_pages::shell::{Confirm, PageId};
+
+const SIZE: (i32, i32) = (1920, 1080);
+
+/// The builder filling a desk's screen, its deck looked at, with zen coming by itself.
+fn full_screen() -> Hands {
+    let mut hands = Hands::on(common::scene(), Form::Desk, SIZE, 1.0);
+    hands.app.update_settings(|s| s.auto_zen = true);
+    key(&mut hands, "f11");
+    painted(&mut hands);
+    hands
+}
+
+fn key(hands: &mut Hands, name: &str) -> bool {
+    let time = hands.clock;
+    hands.app.ambient.input(time);
+    hands.dispatch(Input::Key(name, false, false, false)).handled
+}
+
+/// The page painted once, as a window's is before anybody looks.
+fn painted(hands: &mut Hands) {
+    let info = skia_safe::ImageInfo::new_n32_premul(hands.size, None);
+    let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+    hands.page.paint(surface.canvas());
+}
+
+/// The same in deep zen, come to rest in the middle.
+fn deep() -> Hands {
+    let mut hands = full_screen();
+    key(&mut hands, "z");
+    hands.wait(3_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
+    hands
+}
+
+fn mouse(hands: &mut Hands, at: (f32, f32)) {
+    hands.dispatch(Input::Moved(at.0, at.1));
+}
+
+fn press(hands: &mut Hands, at: (f32, f32), shift: bool) {
+    mouse(hands, at);
+    hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, shift));
+}
+
+fn release(hands: &mut Hands, at: (f32, f32)) {
+    hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+}
+
+fn click(hands: &mut Hands, at: (f32, f32), shift: bool) {
+    press(hands, at, shift);
+    release(hands, at);
+    // No two of these are a double-click.
+    hands.clock += 1_000;
+}
+
+fn drag(hands: &mut Hands, from: (f32, f32), to: (f32, f32)) {
+    press(hands, from, false);
+    for i in 1..=8 {
+        let t = i as f32 / 8.0;
+        mouse(hands, (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t));
+    }
+    release(hands, to);
+    hands.clock += 1_000;
+}
+
+/// The middle of the Main Deck's card `n` as it is drawn.
+fn card(hands: &Hands, n: usize) -> (f32, f32) {
+    hands.middle(&format!("card:main:{n}"))
+}
+
+/// One of the corner's words pressed.
+fn corner(hands: &mut Hands, name: &str) {
+    mouse(hands, (SIZE.0 as f32 - 3.0, SIZE.1 as f32 - 3.0));
+    hands.wait(200);
+    let at = hands.page.press_at(name).unwrap_or_else(|| panic!("{name} is not in the corner"));
+    click(hands, (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3])), false);
+}
+
+/// How many ticks are asked for in the next `ms`.
+fn ticks(hands: &mut Hands, ms: i64) -> usize {
+    let (end, mut count) = (hands.clock + ms, 0);
+    while let Some(at) = hands.shell.wakes(&hands.app, hands.clock).filter(|at| *at <= end && hands.clock < end) {
+        hands.clock = if at == i64::MIN { hands.clock + 16 } else { hands.clock.max(at) };
+        hands.dispatch(Input::Tick);
+        count += 1;
+    }
+    hands.clock = hands.clock.max(end);
+    count
+}
+
+#[test]
+fn it_comes_by_itself_after_three_seconds_and_ten_and_asks_for_nothing_until_then() {
+    let mut hands = full_screen();
+    hands.wait(20);
+    assert!(ticks(&mut hands, 2_900) <= 1, "nothing moves while it waits");
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+    hands.wait(200);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Quiet);
+    hands.wait(2_000);
+    assert!(ticks(&mut hands, 4_000) <= 1, "faded, and nothing moves");
+    hands.wait(1_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
+    // The switch off, it never does.
+    let mut hands = full_screen();
+    hands.app.update_settings(|s| s.auto_zen = false);
+    hands.wait(20);
+    assert_eq!(ticks(&mut hands, 60_000), 0);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+}
+
+#[test]
+fn it_waits_for_a_screen_a_card_and_somebody_who_is_doing_nothing() {
+    // In a window it never comes.
+    let mut hands = Hands::on(common::scene(), Form::Desk, SIZE, 1.0);
+    hands.app.update_settings(|s| s.auto_zen = true);
+    hands.wait(30_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+    // Nor to an empty deck, not even asked for.
+    let mut hands = full_screen();
+    hands.app.builder.deck = neue_core::model::deck::Deck::default();
+    hands.lay_out();
+    hands.wait(30_000);
+    key(&mut hands, "z");
+    hands.wait(1_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+    // Nor over a question that is open; it counts from when that was answered.
+    let mut hands = full_screen();
+    hands.app.open_dialog(Confirm {
+        title: "A question".into(),
+        words: String::new(),
+        does: "Yes".into(),
+        width: 384.0,
+        deed: std::rc::Rc::new(|_| {}),
+    });
+    hands.lay_out();
+    hands.wait(30_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+    key(&mut hands, "escape");
+    assert!(!hands.app.dialog_open());
+    hands.wait(2_900);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+    hands.wait(300);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Quiet);
+}
+
+#[test]
+fn before_it_is_deep_any_movement_ends_it_and_a_desk_that_shook_does_not() {
+    let mut hands = full_screen();
+    mouse(&mut hands, (900.0, 600.0));
+    hands.wait(5_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Quiet);
+    mouse(&mut hands, (902.0, 602.0));
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Quiet, "less than three pixels");
+    mouse(&mut hands, (903.0, 603.0));
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake, "more, from where it stood still");
+    hands.wait(5_000);
+    let wheel = Wheel { notches: 1.0, shift: false, system: WheelSystem::Linux, lines: 1.0 };
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Quiet);
+    hands.dispatch(Input::Wheel(wheel));
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+}
+
+#[test]
+fn only_a_key_ends_deep_zen_and_the_first_does_nothing_else() {
+    let mut hands = deep();
+    let before = (hands.app.builder.deck.clone(), hands.app.settings().theme);
+    let left = hands.page.presses().len();
+    // Every edge and corner of the window, a press of each button in the pool and on the side column, and the wheel.
+    for at in [(0.0, 0.0), (1919.0, 0.0), (0.0, 1079.0), (0.0, 540.0), (960.0, 0.0), (200.0, 400.0), (1700.0, 300.0)] {
+        mouse(&mut hands, at);
+        assert!(hands.page.press_at("shell:palette").is_none(), "no bar comes out at {at:?}");
+        for button in [Button::Primary, Button::Secondary] {
+            hands.dispatch(Input::Pressed(at.0, at.1, button, false));
+            hands.dispatch(Input::Released(at.0, at.1, button));
+        }
+        let wheel = Wheel { notches: 1.0, shift: false, system: WheelSystem::Linux, lines: 1.0 };
+        hands.dispatch(Input::Wheel(wheel));
+        assert_eq!(hands.app.zen.phase(), ZenPhase::Deep, "{at:?}");
+    }
+    assert_eq!((hands.app.builder.deck.clone(), hands.app.settings().theme), before);
+    assert_eq!(hands.app.builder.pool_scroll, neue_pages::builder::PoolScroll::default());
+    assert!(hands.app.builder.selection.is_none() && hands.app.menu.is_none());
+    // Delete would take a card, and D turn the theme; the first press of either only wakes.
+    assert!(key(&mut hands, "delete"));
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+    assert_eq!(hands.app.builder.deck, before.0);
+    assert!(hands.app.immersive(), "and leaves the screen filled");
+    hands.wait(2_400);
+    assert_eq!(ticks(&mut hands, 400), 0, "the deck is home");
+    assert!(hands.page.presses().len() > left + 10, "and the chrome is back");
+}
+
+#[test]
+fn a_letter_typed_into_deep_zen_is_nobodys() {
+    let mut hands = deep();
+    hands.app.builder.search_focused = true;
+    hands.dispatch(Input::Typed("a"));
+    assert_eq!((hands.app.zen.phase(), hands.app.builder.query.as_str()), (ZenPhase::Awake, ""));
+}
+
+#[test]
+fn a_card_is_carried_and_put_down_and_the_deck_keeps_its_order() {
+    let mut hands = deep();
+    let deck = hands.app.builder.deck.clone();
+    let from = card(&hands, 0);
+    // Within the slop it is a click, which picks it out, and out again.
+    press(&mut hands, from, false);
+    mouse(&mut hands, (from.0 + 10.0, from.1 + 10.0));
+    release(&mut hands, (from.0 + 10.0, from.1 + 10.0));
+    assert_eq!(hands.app.zen.layer.selection(), [0]);
+    hands.clock += 1_000;
+    // Past it, it goes with the pointer, and lies where it was let go.
+    let to = (120.0, 1000.0);
+    press(&mut hands, from, false);
+    mouse(&mut hands, to);
+    assert_eq!(hands.app.zen.layer.carrying(), [0]);
+    assert!(hands.app.zen.held());
+    let under = card(&hands, 0);
+    assert!((under.0 - to.0).hypot(under.1 - to.1) < 12.0, "under the pointer: {under:?}");
+    release(&mut hands, to);
+    assert!(hands.app.zen.layer.carrying().is_empty() && !hands.app.zen.held());
+    assert!(hands.app.zen.layer.is_moved(0));
+    // What is told over it is what a press does.
+    mouse(&mut hands, to);
+    assert_eq!(hands.shell.caption(&hands.app).map(|c| c.words.clone()), Some("Move".to_string()));
+    // It is over whatever it lies on, wherever that is.
+    let over = card(&hands, 5);
+    drag(&mut hands, to, over);
+    assert_eq!(hands.page.hit("card:", over.0, over.1).as_deref(), Some("card:main:0"));
+    assert_eq!(hands.app.builder.deck, deck);
+    // The next zen begins with every card in its slot.
+    key(&mut hands, "escape");
+    hands.wait(3_000);
+    key(&mut hands, "z");
+    hands.wait(3_000);
+    assert!(!hands.app.zen.layer.is_moved(0) && hands.app.zen.layer.selection().is_empty());
+}
+
+#[test]
+fn a_box_picks_cards_out_and_they_move_as_one() {
+    let mut hands = deep();
+    let (a, b) = (card(&hands, 0), card(&hands, 11));
+    drag(&mut hands, (20.0, 20.0), b);
+    let mut picked = hands.app.zen.layer.selection();
+    picked.sort_unstable();
+    assert_eq!(picked, [0, 1, 10, 11]);
+    mouse(&mut hands, a);
+    assert_eq!(hands.shell.caption(&hands.app).map(|c| c.words.clone()), Some("Move 4".to_string()));
+    drag(&mut hands, a, (a.0 + 60.0, a.1 - 90.0));
+    let put: Vec<_> = [0, 1, 10, 11].map(|key| hands.app.zen.layer.put(key)).into();
+    assert!(put.iter().all(|at| *at == put[0]) && put[0] != (0.0, 0.0), "{put:?}");
+    // Shift adds one and takes it off; a click on the table lets all of them go.
+    let far = card(&hands, 39);
+    click(&mut hands, far, true);
+    assert_eq!(hands.app.zen.layer.selection().len(), 5);
+    click(&mut hands, far, true);
+    assert_eq!(hands.app.zen.layer.selection().len(), 4);
+    click(&mut hands, (30.0, 1050.0), false);
+    assert!(hands.app.zen.layer.selection().is_empty());
+}
+
+#[test]
+fn a_window_that_is_left_holds_nothing() {
+    let mut hands = deep();
+    let from = card(&hands, 0);
+    press(&mut hands, from, false);
+    mouse(&mut hands, (100.0, 900.0));
+    hands.app.zen.let_go();
+    hands.lay_out();
+    assert!(!hands.app.zen.held() && hands.app.zen.layer.carrying().is_empty());
+    let put = hands.app.zen.layer.put(0);
+    assert!(put.0 < -100.0, "it lies where it was: {put:?}");
+    mouse(&mut hands, (500.0, 500.0));
+    assert_eq!(hands.app.zen.layer.put(0), put, "and follows nothing");
+}
+
+#[test]
+fn the_corner_opens_the_groups_names_them_and_puts_the_cards_back() {
+    let mut hands = deep();
+    assert!(hands.page.press_at("zen:leave").is_none(), "it comes out for a pointer that reaches");
+    mouse(&mut hands, (SIZE.0 as f32 - 3.0, SIZE.1 as f32 - 3.0));
+    hands.wait(200);
+    let said = |hands: &Hands| hands.page.readings().into_iter().map(|r| r.value).collect::<Vec<_>>();
+    assert!(said(&hands).iter().any(|w| w == "Leave zen") && !said(&hands).iter().any(|w| w == "Put the cards back"));
+    assert!(!said(&hands).iter().any(|w| w == "Leave full screen"), "a key does that at a desk");
+    // The names wait for the groups.
+    let labels = hands.app.settings().zen_labels;
+    corner(&mut hands, "zen:labels");
+    assert_eq!(hands.app.settings().zen_labels, labels);
+    let wide = |hands: &Hands| hands.app.zen.layer.stage().1.scale;
+    let (before, was) = (card(&hands, 9), wide(&hands));
+    corner(&mut hands, "zen:groups");
+    hands.wait(1_000);
+    assert!(wide(&hands) < was, "the cards make room for the gaps");
+    assert_ne!(card(&hands, 9), before);
+    corner(&mut hands, "zen:labels");
+    assert_ne!(hands.app.settings().zen_labels, labels);
+    // The wheel opens the gaps and closes them, between its ends.
+    let turn = |hands: &mut Hands, notches: f32| {
+        hands.dispatch(Input::Wheel(Wheel { notches, shift: false, system: WheelSystem::Linux, lines: 1.0 }));
+        wide(hands)
+    };
+    let apart = wide(&hands);
+    assert!(turn(&mut hands, -4.0) < apart);
+    assert!(turn(&mut hands, 100.0) > apart, "nearly closed");
+    // Carried out of its slot a card may be sent home, and glides there.
+    let from = card(&hands, 0);
+    drag(&mut hands, from, (150.0, 950.0));
+    assert!(hands.app.zen.layer.is_moved(0));
+    corner(&mut hands, "zen:home");
+    assert!(ticks(&mut hands, 320) > 15);
+    assert!(hands.app.zen.layer.is_moved(0), "on its way");
+    hands.wait(400);
+    assert!(!hands.app.zen.layer.is_moved(0));
+    corner(&mut hands, "zen:leave");
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+    assert!(hands.app.immersive());
+}
+
+#[test]
+fn it_stops_for_a_window_nobody_looks_at_and_goes_on_from_there() {
+    let mut hands = deep();
+    assert!(ticks(&mut hands, 1_000) > 50, "it floats");
+    let time = hands.clock;
+    hands.app.ambient.rest();
+    assert!(ticks(&mut hands, 60_000) <= 1, "not a frame while the window is another's, but for the note that goes");
+    let stood = card(&hands, 0);
+    hands.clock = hands.clock.max(time);
+    let now = hands.clock;
+    hands.app.ambient.input(now);
+    ticks(&mut hands, 40);
+    hands.lay_out();
+    let goes = card(&hands, 0);
+    assert!((goes.0 - stood.0).hypot(goes.1 - stood.1) < 1.5, "from where it stood");
+    // Nor ten minutes after anybody was there.
+    hands.clock += 600_001;
+    assert_eq!(ticks(&mut hands, 5_000), 0);
+}
+
+#[test]
+fn z_brings_the_builder_from_any_page_and_leaving_full_screen_ends_it() {
+    let mut hands = Hands::on(common::scene(), Form::Desk, SIZE, 1.0);
+    hands.app.go(PageId::Settings, None);
+    hands.dispatch(Input::Tick);
+    assert_eq!(hands.shell.page(), PageId::Settings);
+    hands.app.run(neue_core::input::desk_shortcuts::DeskAction::Zen);
+    hands.dispatch(Input::Tick);
+    assert!(hands.app.immersive() && hands.shell.page() == PageId::Builder);
+    hands.wait(400);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake, "the deck is laid out for the screen first");
+    hands.wait(100);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
+    hands.shell.leave_immersive(&mut hands.app);
+    hands.lay_out();
+    hands.wait(100);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Awake);
+    hands.wait(3_000);
+    assert_eq!(ticks(&mut hands, 1_000), 0);
+}
+
+#[test]
+fn a_finger_carries_a_card_picks_one_out_and_opens_the_groups_with_two() {
+    let mut hands = Hands::on(common::scene(), Form::Tablet, (2560, 1600), 2.0);
+    key(&mut hands, "f11");
+    painted(&mut hands);
+    key(&mut hands, "z");
+    hands.wait(3_000);
+    assert!(hands.app.zen.deep());
+    assert!(hands.page.press_at("zen:full-screen").is_some(), "the corner is out, and has the way out of the screen");
+    let deck = hands.app.builder.deck.clone();
+    let at = card(&hands, 0);
+    hands.tap(at);
+    assert_eq!(hands.app.zen.layer.selection(), [0]);
+    hands.clock += 1_000;
+    hands.drag(at, (300.0, 1_400.0), 6);
+    assert!(hands.app.zen.layer.is_moved(0));
+    // Two fingers going apart open the groups and widen the gaps.
+    let scale = hands.app.zen.layer.stage().1.scale;
+    hands.finger(0, FingerPhase::Down, (1_200.0, 800.0));
+    hands.finger(1, FingerPhase::Down, (1_300.0, 800.0));
+    hands.finger(1, FingerPhase::Moved, (1_500.0, 800.0));
+    hands.finger(1, FingerPhase::Up, (1_500.0, 800.0));
+    hands.finger(0, FingerPhase::Up, (1_200.0, 800.0));
+    hands.wait(1_000);
+    assert!(hands.app.zen.layer.stage().1.scale < scale);
+    assert!(hands.app.zen.deep() && hands.app.builder.deck == deck);
+    let out = hands.page.press_at("zen:full-screen").expect("the way out");
+    hands.tap((f32::midpoint(out[0], out[2]), f32::midpoint(out[1], out[3])));
+    assert!(!hands.app.immersive() && !hands.app.zen.deep());
+}
+
+#[test]
+fn a_foiled_deck_afloat_is_shaded_a_few_cards_a_frame_and_looks_the_same() {
+    let scene = common::folder().join("../foil/scene");
+    let mut hands = Hands::on(common::scene_in(&scene), Form::Desk, SIZE, 1.0);
+    hands.app.update_settings(|s| s.foil = "holo".to_string());
+    key(&mut hands, "f11");
+    painted(&mut hands);
+    key(&mut hands, "z");
+    hands.wait(3_000);
+    let info = skia_safe::ImageInfo::new(SIZE, skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
+    let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+    let mut drawn = |hands: &mut Hands| {
+        surface.canvas().draw_color(hands.kit.colors.paper, None);
+        hands.page.paint(surface.canvas());
+        let mut pixels = vec![0u8; info.compute_min_byte_size()];
+        assert!(surface.read_pixels(&info, &mut pixels, info.min_row_bytes(), (0, 0)));
+        pixels
+    };
+    // Every card where it stands, and then, with the float held, each from its sheet.
+    let first = drawn(&mut hands);
+    let mut last = Vec::new();
+    for _ in 0..12 {
+        last = drawn(&mut hands);
+    }
+    assert!(first != last, "from the sheets");
+    // A sheet is laid down through the lean, so the grating's hairlines are a little softer; the colours are where they were.
+    let within = |pixels: &[u8], x: usize, y: usize| -> [i64; 3] {
+        let at = |x: usize, y: usize, c: usize| i64::from(pixels[(y * SIZE.0 as usize + x) * 4 + c]);
+        [0, 1, 2].map(|c| (0..36).map(|i| at(x + i % 6, y + i / 6, c)).sum::<i64>() / 36)
+    };
+    let mut far = 0;
+    for y in (0..1_074).step_by(6) {
+        for x in (0..1_914).step_by(6) {
+            let (a, b) = (within(&first, x, y), within(&last, x, y));
+            far += usize::from((0..3).any(|c| (a[c] - b[c]).abs() > 24));
+        }
+    }
+    assert!(far < 300, "{far} of 57,000 squares of six pixels are another colour");
+}
+
+#[test]
+fn where_nothing_is_to_move_zen_is_there_at_once_and_holds_still() {
+    let mut hands = full_screen();
+    neue_pages::motion::stand_still(true);
+    key(&mut hands, "z");
+    assert!(ticks(&mut hands, 2_000) < 4, "it comes in one step, and nothing after");
+    assert!(hands.app.zen.deep() && hands.app.zen.layer.stage().1.scale > 0.0);
+    let middle = card(&hands, 0);
+    hands.wait(2_000);
+    assert_eq!(card(&hands, 0), middle);
+    // What a hand does is still done.
+    drag(&mut hands, middle, (150.0, 950.0));
+    assert!(hands.app.zen.layer.is_moved(0));
+    key(&mut hands, "escape");
+    ticks(&mut hands, 1_000);
+    assert_eq!(ticks(&mut hands, 1_000), 0);
+    neue_pages::motion::stand_still(false);
+}

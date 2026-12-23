@@ -21,7 +21,7 @@ use crate::builder::IMMERSIVE_TOP;
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
-use crate::updates;
+use crate::{updates, zen};
 use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a scrolling box the window moves is called.
@@ -38,20 +38,22 @@ pub(super) struct Hands {
     /// Where the pointer is, while it is over the window.
     pub(super) pointer: Option<(f32, f32)>,
     /// What the pointer is told of the chrome it is over.
-    caption: Option<Caption>,
+    pub(super) caption: Option<Caption>,
     /// The press on the window's chrome, until it comes up.
-    down: Option<Down>,
+    pub(super) down: Option<Down>,
     /// Whether a press is the page's: everything is, until it comes up.
-    page: bool,
+    pub(super) page: bool,
     /// The list under a finger that is the page's, which takes it once it runs along it.
-    list: Option<Run>,
+    pub(super) list: Option<Run>,
     /// Fingers on the glass, and the tap they may be making together.
-    on: Vec<i32>,
+    pub(super) on: Vec<i32>,
     tap: Tap,
     /// The first of them, as the window's bars are reached for with it.
     lead: Option<Lead>,
     /// The part of a dialog that is held ([`super::GRIP`]), by its name, until every hand has let go.
     grip: Option<String>,
+    /// The time of the input being answered.
+    pub(super) now: i64,
     /// What was last chosen, for a window's log.
     chose: Option<String>,
     /// Pixels a dp, as the window was last drawn.
@@ -59,7 +61,7 @@ pub(super) struct Hands {
 }
 
 /// A press on the chrome.
-struct Down {
+pub(super) struct Down {
     /// What it is on; empty for what is only in the way.
     name: String,
     /// The finger, if it is one, and the list it may run along.
@@ -70,7 +72,7 @@ struct Down {
 
 /// A finger that may run along a list.
 #[derive(Clone)]
-struct Run {
+pub(super) struct Run {
     finger: i32,
     /// The scrolling boxes it is over, from the one on top.
     lists: Vec<String>,
@@ -98,6 +100,14 @@ struct Lead {
     from: Option<((f32, f32), i64)>,
 }
 
+impl Hands {
+    /// Whether a finger runs along a list.
+    pub(super) fn runs(&self) -> bool {
+        let own = self.down.as_ref().and_then(|down| down.run.as_ref());
+        self.list.iter().chain(own).any(|run| run.running)
+    }
+}
+
 impl Shell {
     /// What the pointer is told now: of the window's chrome, or by the page's own hands.
     pub fn caption<'a>(&'a self, app: &'a App) -> Option<&'a Caption> {
@@ -111,7 +121,7 @@ impl Shell {
 
     /// Whether a button is held, for the triangle drawn hollow.
     pub fn holding(&self, app: &App) -> bool {
-        self.hands.down.is_some() || app.desk.holding()
+        self.hands.down.is_some() || app.desk.holding() || app.zen.held()
     }
 
     pub(super) fn moved(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32), time: i64) -> Outcome {
@@ -166,7 +176,7 @@ impl Shell {
                 top_height: self.folded.get() as f32,
                 bottom_height: 0.0,
             };
-            let suppress = app.builder.carry.is_some() || app.menu.is_some();
+            let suppress = app.builder.carry.is_some() || app.menu.is_some() || app.zen.deep();
             let at = (at.map(|p| p.0), at.map(|p| p.1));
             let next = edge_reveal::next(self.revealed, at, bars, app.immersive(), self.writing(app), suppress);
             // The builder has no footer since 1.0.9: nothing comes up from the bottom.
@@ -222,6 +232,9 @@ impl Shell {
     /// The same after the window was laid out under a pointer that did not move.
     pub(super) fn rest(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
         self.hands.density = drawn.density;
+        if app.zen.deep() {
+            return self.over_the_garden(app, drawn);
+        }
         !self.hands.page && self.hands.down.is_none() && self.point(app, drawn)
     }
 
@@ -612,6 +625,9 @@ impl Shell {
     /// What was pressed, by its name: the window's own answered here, the rest by the newest dialog or the page.
     pub(super) fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         self.hands.chose = Some(name.to_string());
+        if zen::chose(app, name, self.hands.now) {
+            return Outcome::done();
+        }
         if name.starts_with(MENU) {
             let row = app.menu.take().and_then(|menu| menu.row(name).and_then(|row| row.does.clone()));
             if let Some(does) = row {

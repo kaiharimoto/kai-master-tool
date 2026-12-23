@@ -13,10 +13,15 @@
   (Holo, the names stamped in it, the classic band), `showcase.rs` (a card full screen; `showcase::open` is for R7.13's viewer),
   Settings' *Card names* and *Classic*. Fifteen pictures, `fixtures/ui/foil/`, on `tools/rust/foil_scene.py`'s cards. R7.13's
   lean goes in as `Modifier::Layer` round a face and `Lights::leans` for its light, as `showcase.rs` does it.
-- **In hand.** Piece 4, zen: the arithmetic and its lanes are in (`motion/zen.rs`); the pictures are `fixtures/ui/zen/`.
-- **Next.** Pieces 5 and 6 of `docs/harness/briefs/r711.md`, one commit each. Then R7.2a's leftovers (the newest set's name on
-  the deck's picture; choosing and sharing a picture on Android).
-- **Checks.** `neue-pages`' tests, run as this is pushed; clippy and the rest wait for the end of the slice.
+- **Pieces 4, 5 and 6 are in**, in one commit since they share the page's tree. Zen: `zen.rs`, `zen_shadows.rs`, `shell/resting.rs`,
+  eleven pictures (`fixtures/ui/zen/`). Material's motion: `ground.rs` steps the tile on a thread, `look/material/cadence.rs`; Android's
+  removed animations keep everything still (`motion::stand_still`). Screen readers: `neue-kit/src/reader.rs` reads the page, `neue-host/
+  src/reader.rs` puts it in AccessKit's words, `neue-app` and `neue-android/src/reader.rs` hand it to the system. Read by AT-SPI on
+  Linux here; Windows, the Mac and TalkBack are not tried on a machine, and Android's half is type-checked alone (no NDK here).
+- **Added**: the deck's name is typed in the bar (`DeckNameField`), which nobody had.
+- **Next.** `tools/mistakes/run.py` over the slice's files, `tools/rewrite/ulp.sh`, the lead's branch merged, the report. Then
+  R7.2a's leftovers (the newest set's name on the deck's picture; choosing and sharing a picture on Android).
+- **Checks.** clippy, coverage, stale, the parity lanes and `neue-kit`'s law pass; `neue-pages`' whole tests run as this is pushed.
 - **Not mine, and nobody's yet**: editing a group on its row (rename, colour, move, delete, *Edit cards*) and the questions
   over the groups, which the page draws and does not answer. Sets of groups, lists, Filters and Advanced are R7.13's.
 - **Kotlin's faults met.** On the Builder, Enter and Space never press what Tab reached: the shortcut table takes them for the

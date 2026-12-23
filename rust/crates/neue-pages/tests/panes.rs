@@ -254,9 +254,10 @@ fn tab_goes_from_control_to_control_and_enter_presses_the_one_it_is_on() {
             break;
         }
         assert!(!seen.contains(&now), "{now} twice");
-        // The search is typed into while the keys are on it, and its mark is its caret.
+        // The search and the deck's name are typed into while the keys are on them, and their mark is their caret.
         assert_eq!(hands.app.builder.search_focused, now == "field:search");
-        assert_eq!(mark(&hands).is_none(), now == "field:search", "{now}");
+        let field = ["field:search", "action:deck-name"].contains(&now.as_str());
+        assert_eq!((mark(&hands).is_none(), hands.shell.field(&hands.app).is_some()), (field, field), "{now}");
         seen.push(now);
         assert!(seen.len() < 200, "round and round");
     }

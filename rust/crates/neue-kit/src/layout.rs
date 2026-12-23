@@ -11,6 +11,7 @@ use skia_safe::{Canvas, ClipOp, Color};
 
 use crate::grounds::{Ground, Tile};
 use crate::press::Press;
+use crate::reader::Is;
 use crate::text::Words;
 
 /// Compose's unbounded length.
@@ -208,6 +209,13 @@ pub enum Modifier {
     /// `graphicsLayer(rotationZ, scaleX = s, scaleY = s, transformOrigin)`: what is inside drawn turned, and read where it is
     /// drawn, laid out as it was: a card lying across, a card shrinking to where it is held.
     Turned(Turned),
+    /// What it is to a screen reader, where its words and its press do not say ([`crate::reader`]).
+    Is(Box<Is>),
+    /// `zIndex`: over the ones beside it whose number is less, whatever order they stand in. The outermost of its modifiers.
+    Above(i64),
+    /// A `graphicsLayer(alpha)` read as it is painted, for what fades by itself; what it answers also says whether what is
+    /// inside can be pressed and read ([`Seen`]).
+    Fade(Fade),
     /// A `graphicsLayer` whose place is read as it is painted: what is inside is drawn through what it answers for the box,
     /// and read there; laid out as if it were not there. For what moves by itself, a card and nothing else.
     Layer(Layer),
@@ -229,6 +237,33 @@ pub enum Modifier {
     /// `cursorPointer(…).muClickable(…)`: something to press, or in the way of a press. What shows no words of its own is
     /// read as its name.
     Press(Press),
+}
+
+/// How much of a box is seen, as it is painted ([`Modifier::Fade`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Seen {
+    /// This much of it, from 0 to 1.
+    Drawn(f32),
+    /// Nothing, and it is read where it stands all the same; nothing in it is pressed.
+    Unseen,
+    /// Nothing, and it is off the page: neither pressed nor read. What stands round it does not move.
+    Gone,
+}
+
+/// What says how much of a box is seen ([`Modifier::Fade`]).
+#[derive(Clone)]
+pub struct Fade(pub Rc<dyn Fn() -> Seen>);
+
+impl PartialEq for Fade {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for Fade {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Fade")
+    }
 }
 
 /// Where a layer stands on the page as it is painted, given the box it is round ([`Modifier::Layer`]); none for the box's own
@@ -515,6 +550,12 @@ impl Node {
         self
     }
 
+    /// The same node, that is `is` to a screen reader, outside everything it has.
+    #[must_use]
+    pub fn is(self, is: Is) -> Self {
+        self.outside(vec![Modifier::Is(Box::new(is))])
+    }
+
     /// The same node, pressed as `press` says, over all of it as it is so far.
     #[must_use]
     pub fn pressing(self, press: Press) -> Self {
@@ -560,6 +601,12 @@ pub struct Placed {
     pub turned: Option<Turned>,
     /// The layer it is painted through.
     pub layer: Option<Layer>,
+    /// How much of it is seen, where that is read as it is painted.
+    pub fade: Option<Fade>,
+    /// How high it stands over what is beside it.
+    pub above: i64,
+    /// What it is to a screen reader.
+    pub is: Option<Box<Is>>,
     /// How far a scrolling box is scrolled, and how far it may be, in pixels.
     pub scrolled: Option<(i32, i32)>,
     /// What a press on it is.
@@ -571,7 +618,7 @@ pub struct Placed {
 /// Where a box laid out at `x`, `y` stands on the page, by the layers round it: `x · a + y · e + b` across, `x · f + y · c + d`
 /// down.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Drawn {
+pub(crate) struct Drawn {
     a: f32,
     b: f32,
     c: f32,
@@ -581,7 +628,7 @@ struct Drawn {
 }
 
 impl Drawn {
-    const AS_LAID: Drawn = Drawn { a: 1.0, b: 0.0, c: 1.0, d: 0.0, e: 0.0, f: 0.0 };
+    pub(crate) const AS_LAID: Drawn = Drawn { a: 1.0, b: 0.0, c: 1.0, d: 0.0, e: 0.0, f: 0.0 };
 
     /// Inside a layer scaled `s` about the centre of `r`.
     fn scaled(self, s: f32, r: Rect) -> Drawn {
@@ -631,7 +678,7 @@ impl Drawn {
     }
 
     /// `r` where it is drawn: left, top, right and bottom of the box that holds it, also in a layer turned over.
-    fn rect(self, r: Rect) -> [f32; 4] {
+    pub(crate) fn rect(self, r: Rect) -> [f32; 4] {
         let (left, top) = (r.x as f32, r.y as f32);
         let (right, bottom) = ((r.x + r.width) as f32, (r.y + r.height) as f32);
         let mut out = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
@@ -643,13 +690,13 @@ impl Drawn {
     }
 
     /// How many of the page's pixels one of its own is.
-    fn size(self) -> f32 {
+    pub(crate) fn size(self) -> f32 {
         if self.f == 0.0 { self.a } else { self.a.hypot(self.f) }
     }
 }
 
 /// `r` within `clip`, or nothing on show at the origin.
-fn clipped(r: [f32; 4], clip: Option<[f32; 4]>) -> [f32; 4] {
+pub(crate) fn clipped(r: [f32; 4], clip: Option<[f32; 4]>) -> [f32; 4] {
     let Some(c) = clip else { return r };
     let (left, top, right, bottom) = (r[0].max(c[0]), r[1].max(c[1]), r[2].min(c[2]), r[3].min(c[3]));
     if right <= left || bottom <= top { [0.0; 4] } else { [left, top, right, bottom] }
@@ -682,6 +729,9 @@ impl Placed {
             scale: None,
             turned: None,
             layer: None,
+            fade: None,
+            above: 0,
+            is: None,
             scrolled: None,
             press: None,
             children: Vec::new(),
@@ -692,8 +742,18 @@ impl Placed {
         Placed { children: vec![inner], ..Placed::leaf(width, height) }
     }
 
+    /// How much of it is seen now.
+    pub(crate) fn seen(&self) -> Seen {
+        self.fade.as_ref().map_or(Seen::Drawn(1.0), |Fade(seen)| seen())
+    }
+
+    /// Whether it is off the page now: nothing in it is pressed, read or found.
+    fn gone(&self) -> bool {
+        self.fade.is_some() && self.seen() == Seen::Gone
+    }
+
     /// `drawn` inside the layers of this box.
-    fn layered(&self, drawn: Drawn) -> Drawn {
+    pub(crate) fn layered(&self, drawn: Drawn) -> Drawn {
         let at = self.layer.as_ref().and_then(|Layer(place)| place(self.bounds));
         let drawn = at.map_or(drawn, |at| drawn.within(&at, self.bounds));
         let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
@@ -706,6 +766,9 @@ impl Placed {
     }
 
     fn named_within(&self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(String, Rect)>) {
+        if self.gone() {
+            return;
+        }
         let drawn = self.layered(drawn);
         let own = drawn.rect(self.bounds);
         let shown = clipped(own, clip);
@@ -728,6 +791,9 @@ impl Placed {
     }
 
     fn targets_within(&self, prefix: &str, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(String, [f32; 4])>) {
+        if self.gone() {
+            return;
+        }
         let drawn = self.layered(drawn);
         let own = drawn.rect(self.bounds);
         let shown = clipped(own, clip);
@@ -754,14 +820,50 @@ impl Placed {
         self.children.iter().find_map(|child| child.whole_within(name, drawn))
     }
 
-    /// The named box starting with `prefix` that a pointer at `x`, `y` is over: the one painted last of those whose
-    /// drawn bounds hold it, its left and top edges in and its right and bottom out, as Compose tests a pointer.
+    /// The named box starting with `prefix` that a pointer at `x`, `y` is over: the one painted last of those that hold it, its
+    /// left and top edges in and its right and bottom out, as Compose tests a pointer; in a layer that leans its box, that box
+    /// as it is drawn, corner for corner. Nothing of what has faded away.
     pub fn hit(&self, prefix: &str, x: f32, y: f32) -> Option<String> {
-        self.targets(prefix)
-            .into_iter()
-            .rev()
-            .find(|(_, r)| x >= r[0] && y >= r[1] && x < r[2] && y < r[3])
-            .map(|(name, _)| name)
+        if !matches!(self.seen(), Seen::Drawn(_)) {
+            return None;
+        }
+        let (x, y) = self.inside(x, y)?;
+        let r = self.bounds;
+        let holds = |out: f32| {
+            let (left, top) = (r.x as f32, r.y as f32);
+            x >= left - out && y >= top && x < left + r.width as f32 + out && y < top + r.height as f32
+        };
+        if self.clip && !holds(self.clip_out as f32) {
+            return None;
+        }
+        self.children.iter().rev().find_map(|child| child.hit(prefix, x, y)).or_else(|| {
+            let name = self.name.as_ref().filter(|name| name.starts_with(prefix) && holds(0.0));
+            name.cloned()
+        })
+    }
+
+    /// A place on the page as it is inside the layers of this box; none where a layer puts nothing there.
+    fn inside(&self, x: f32, y: f32) -> Option<(f32, f32)> {
+        let mut at = (x, y);
+        if let Some(placed) = self.layer.as_ref().and_then(|Layer(place)| place(self.bounds)) {
+            let back = placed.to_m33().invert()?;
+            let to = back.map_point(at);
+            at = (to.x, to.y);
+        }
+        let about = |(x, y): (f32, f32), (cx, cy): (f32, f32), degrees: f32, scale: f32| {
+            let turn = degrees.to_radians();
+            let (dx, dy) = ((x - cx) / scale, (y - cy) / scale);
+            (cx + dx * turn.cos() + dy * turn.sin(), cy + dy * turn.cos() - dx * turn.sin())
+        };
+        if let Some(scale) = self.scale {
+            let r = self.bounds;
+            let middle = (r.x as f32 + r.width as f32 / 2.0, r.y as f32 + r.height as f32 / 2.0);
+            at = about(at, middle, 0.0, scale);
+        }
+        if let Some(by) = self.turned {
+            at = about(at, by.stays(self.bounds), by.degrees, by.scale);
+        }
+        Some(at)
     }
 
     /// Everything to press on the page, or in the way of a press, where it is drawn and within the clips round it (left,
@@ -773,6 +875,9 @@ impl Placed {
     }
 
     fn presses_within<'a>(&'a self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(&'a Press, [f32; 4])>) {
+        if !matches!(self.seen(), Seen::Drawn(_)) {
+            return;
+        }
         let drawn = self.layered(drawn);
         let own = drawn.rect(self.bounds);
         if let Some(press) = &self.press {
@@ -816,6 +921,9 @@ impl Placed {
     }
 
     fn read_within(&self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<Reading>) {
+        if self.gone() {
+            return;
+        }
         let drawn = self.layered(drawn);
         let own = drawn.rect(self.bounds);
         let shown = clipped(own, clip);
@@ -921,6 +1029,12 @@ impl Placed {
 
     /// [`Self::paint`], over `tile` where the look is Material's.
     pub fn paint_on(&mut self, canvas: &Canvas, tile: Option<&Tile>) {
+        let Seen::Drawn(shown) = self.seen() else { return };
+        if shown <= 0.0 {
+            return;
+        }
+        // Over the whole page: what is inside may be drawn past the box.
+        let faded = (shown < 1.0).then(|| canvas.save_layer_alpha_f(None, shown));
         let scaled = self.scale.map(|s| {
             let saved = canvas.save();
             let r = self.bounds;
@@ -987,10 +1101,13 @@ impl Placed {
         if let Some(saved) = scaled {
             canvas.restore_to_count(saved);
         }
+        if let Some(saved) = faded {
+            canvas.restore_to_count(saved);
+        }
     }
 
     /// Where its clip reaches, from `own` (its drawn bounds), `scale` pixels of the page to one of its own.
-    fn reach(&self, own: [f32; 4], scale: f32) -> [f32; 4] {
+    pub(crate) fn reach(&self, own: [f32; 4], scale: f32) -> [f32; 4] {
         let out = self.clip_out as f32 * scale;
         [own[0] - out, own[1], own[2] + out, own[3]]
     }
@@ -1014,6 +1131,7 @@ pub fn measure(node: &Node, constraints: Constraints) -> Placed {
 }
 
 /// The modifiers from `modifiers[0]` in, then the node itself.
+#[allow(clippy::too_many_lines)] // One arm a modifier.
 fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Placed {
     let Some((first, rest)) = modifiers.split_first() else {
         return content(node, constraints);
@@ -1067,6 +1185,9 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         }
         Modifier::Scale(s) => wrapped(node, rest, constraints, |p| p.scale = Some(*s)),
         Modifier::Turned(by) => wrapped(node, rest, constraints, |p| p.turned = Some(*by)),
+        Modifier::Is(is) => wrapped(node, rest, constraints, |p| p.is = Some(is.clone())),
+        Modifier::Above(above) => wrapped(node, rest, constraints, |p| p.above = *above),
+        Modifier::Fade(fade) => wrapped(node, rest, constraints, |p| p.fade = Some(fade.clone())),
         Modifier::Layer(layer) => wrapped(node, rest, constraints, |p| p.layer = Some(layer.clone())),
         Modifier::Press(press) => wrapped(node, rest, constraints, |p| {
             if !press.shows_words
@@ -1174,6 +1295,14 @@ fn sized(
 
 /// The node itself, inside its modifiers.
 fn content(node: &Node, constraints: Constraints) -> Placed {
+    let mut placed = laid(node, constraints);
+    if placed.children.iter().any(|child| child.above != 0) {
+        placed.children.sort_by_key(|child| child.above);
+    }
+    placed
+}
+
+fn laid(node: &Node, constraints: Constraints) -> Placed {
     match &node.kind {
         Kind::Space => Placed::leaf(constraints.min_width, constraints.min_height),
         Kind::Place { at } => {

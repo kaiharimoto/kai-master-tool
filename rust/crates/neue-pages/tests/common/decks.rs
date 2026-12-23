@@ -106,7 +106,7 @@ impl Shot {
         super::semantics_at(&file).iter().any(|r| r.1 == words)
     }
 
-    fn number(&self, name: &str, or: f32) -> f32 {
+    pub fn number(&self, name: &str, or: f32) -> f32 {
         self.arg(name).map_or(or, |v| v.parse().expect("a number"))
     }
 
@@ -179,8 +179,6 @@ impl Shot {
             "event-unplayed" => vec![[512, 350, 1900, 378]],
             // Where a control's part is not here yet, a line says so.
             "cards" => vec![[1416, 216, 1896, 240]],
-            "navigation" => vec![[1416, 140, 1896, 164]],
-            "display-material" => vec![[984, 236, 1256, 276]],
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
@@ -211,8 +209,7 @@ impl Shot {
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
         self.name.starts_with("drills")
-            || ["event-unplayed", "cards", "navigation", "display-material", "start-art", "exam"]
-                .contains(&self.name.as_str())
+            || ["event-unplayed", "cards", "start-art", "exam"].contains(&self.name.as_str())
     }
 
     /// The studio's shot of what stands behind this one, whose words are read with it and are not judged here: a phone's
@@ -233,6 +230,7 @@ impl Shot {
     }
 
     /// The window in the shot's state.
+    #[allow(clippy::too_many_lines)] // The studio's flags, one after another.
     pub fn scene(&self) -> Scene {
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
@@ -335,6 +333,9 @@ impl Shot {
         settle(&mut framed);
         let pointer = self.played(&mut framed);
         settle(&mut framed);
+        if self.arg("zen").is_some() {
+            super::afloat::float(self, &mut framed);
+        }
         Scene { framed, pointer, _dir: dir }
     }
 

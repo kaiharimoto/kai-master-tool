@@ -20,9 +20,12 @@ import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
 import androidx.activity.result.ActivityResultLauncher;
@@ -57,6 +60,8 @@ import java.util.List;
  *       once, never again by an activity Android makes anew.
  *   <li>The screen as Rust asks for it: which way it may turn, its bars' ink and whether it sleeps; the phone's sensors,
  *       listened to only while a card that leans is on show ({@link Tilt}); and the companion's shortcut pinned.
+ *   <li>Whether anything that reads the screen is on, told as it changes: Rust puts the page's own words on the view the page
+ *       is drawn in ({@link #page}) only while it is.
  *   <li>Android's certificate verifier made ready for the network before Rust asks it anything.
  *   <li>A crash still to show is {@link StartActivity}'s: this activity then hands over and starts nothing of Rust's.
  *   <li>The walk's extras, in a debug build alone: the made-up scene seeded ({@code neue.seed}), a crash provoked
@@ -127,6 +132,9 @@ public final class NeueActivity extends GameActivity {
     private String pictureTarget;
     /** The phone's sensors, for the card shown alone. */
     private Tilt tilt;
+    /** Whether anything reads the screen, and what is told when that changes. */
+    private AccessibilityManager readers;
+    private final AccessibilityManager.AccessibilityStateChangeListener reading = Rust::reading;
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
 
@@ -155,6 +163,11 @@ public final class NeueActivity extends GameActivity {
         Rust.pinnable(canPin());
         Rust.device(getResources().getConfiguration().fontScale, name());
         tilt = new Tilt(this);
+        readers = getSystemService(AccessibilityManager.class);
+        if (readers != null) {
+            readers.addAccessibilityStateChangeListener(reading);
+            Rust.reading(readers.isEnabled());
+        }
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
         openDocument = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
@@ -254,6 +267,8 @@ public final class NeueActivity extends GameActivity {
         super.onResume();
         if (tilt != null) {
             tilt.front(true);
+            // Read again each time the app is looked at: it is changed in the system's settings, over the app.
+            Rust.still(Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f);
         }
     }
 
@@ -269,6 +284,32 @@ public final class NeueActivity extends GameActivity {
     protected void onStop() {
         super.onStop();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (readers != null) {
+            readers.removeAccessibilityStateChangeListener(reading);
+        }
+        super.onDestroy();
+    }
+
+    /** The view the page is drawn in, which its words for a screen reader are put on. Called on Rust's thread. */
+    public View page() {
+        return mSurfaceView;
+    }
+
+    /**
+     * A mouse's pointer over the page is Rust's, as it is with nothing reading the screen: the view would hear it as a finger
+     * that explores by touch, which it only is while that is on.
+     */
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        boolean explored = readers != null && readers.isTouchExplorationEnabled();
+        if (!explored && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            return onGenericMotionEvent(event);
+        }
+        return super.dispatchGenericMotionEvent(event);
     }
 
     /** Which way the screen may turn ({@code MainActivity.applyOrientation}), each respecting the rotation lock. */

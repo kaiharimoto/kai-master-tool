@@ -1,10 +1,12 @@
-//! R7.11's wrong ports, a card's foil and the builder at rest: `name-ink`, `showcase`, `zen`, `zen-cards` and `zen-labels`.
+//! R7.11's wrong ports, a card's foil and the builder at rest: `name-ink`, `showcase`, `zen`, `zen-cards`, `zen-labels`
+//! and `hsb`.
 
 use super::Mutant;
 
 const INK: &str = "crates/neue-core/src/layout/name_ink.rs";
 const SHOW: &str = "crates/neue-core/src/layout/showcase.rs";
 const ZEN: &str = "crates/neue-core/src/motion/zen.rs";
+const HSB: &str = "crates/neue-core/src/model/hsb.rs";
 const LABELS: &str = "crates/neue-core/src/motion/zen_labels.rs";
 
 /// Its wrong ports.
@@ -387,5 +389,40 @@ pub const MUTANTS: &[Mutant] = &[
         from: "    } else if first {\n        tab\n",
         to: "    } else if first {\n        between\n",
         what: "no name over the top of the deck",
+    },
+    Mutant {
+        lane: "hsb",
+        file: HSB,
+        from: "[if hue < 0.0 { hue + 1.0 } else { hue }, saturation",
+        to: "[hue, saturation",
+        what: "a magenta below no hue",
+    },
+    Mutant {
+        lane: "hsb",
+        file: HSB,
+        from: "2.0 + red - blue",
+        to: "2.0 + blue - red",
+        what: "a green turned the wrong way",
+    },
+    Mutant {
+        lane: "hsb",
+        file: HSB,
+        from: "let h = (hue - whole(hue)) * 6.0;",
+        to: "let h = hue * 6.0;",
+        what: "a hue past a turn",
+    },
+    Mutant {
+        lane: "hsb",
+        file: HSB,
+        from: "float_to_int(v * 255.0 + 0.5)",
+        to: "float_to_int(v * 255.0)",
+        what: "a channel rounded down",
+    },
+    Mutant {
+        lane: "hsb",
+        file: HSB,
+        from: "        4 => [t, p, brightness],",
+        to: "        4 => [q, p, brightness],",
+        what: "violet turned the wrong way",
     },
 ];

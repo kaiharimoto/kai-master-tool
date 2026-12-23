@@ -58,3 +58,31 @@ fn a_full_deck_under_a_moving_pointer() {
         );
     }
 }
+
+/// What a frame of deep zen costs, its deck afloat with nobody's hand on it: the cards turning, their shadows, the light round
+/// the groups; plain, foiled, and with the groups apart.
+#[test]
+#[ignore = "a measurement"]
+fn a_deck_afloat() {
+    for (size, density) in [((1920, 1080), 1.0), ((2560, 1440), 1.5), ((3840, 2160), 2.0)] {
+        for (foil, groups) in [("off", false), ("holo", false), ("holo", true)] {
+            let scene = common::folder().join("../foil/scene");
+            let mut hands = Hands::on(common::scene_in(&scene), Form::Desk, size, density);
+            hands.app.update_settings(|s| s.foil = foil.to_string());
+            hands.app.builder.groups_on = groups;
+            hands.dispatch(Input::Key("f11", false, false, false));
+            frame(&mut hands, |_, _| {});
+            hands.dispatch(Input::Key("z", false, false, false));
+            hands.wait(3_000);
+            // The first few shade every card where it stands.
+            frame(&mut hands, |_, _| {});
+            let mut laid = 0;
+            let floats = frame(&mut hands, |hands, _| {
+                hands.clock += 16;
+                laid += u32::from(hands.dispatch(Input::Tick).redraw);
+            });
+            assert_eq!(laid, 0, "nothing is laid out");
+            println!("{size:?} foil {foil}, groups {groups}: {floats:.1} ms ({:.0} a second)", 1_000.0 / floats);
+        }
+    }
+}

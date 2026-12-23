@@ -9,6 +9,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -184,19 +185,25 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
         Stands::Right => (right(kit, app, dialog, &scroll(at), width), Bias::END),
         Stands::Over => {
             let whole = dialog.whole(kit, app, (width, height)).unwrap_or_else(Node::space);
-            return whole.outside(vec![Modifier::FillMaxSize]);
+            return whole.outside(vec![Modifier::FillMaxSize]).is(is(app, dialog));
         }
         Stands::Whole => {
             // Nothing under it hears a press, and there is no veil to press.
             let ground = [Modifier::FillMaxSize, Modifier::Press(Press::hold())];
             let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
             let whole = dialog.whole(kit, app, (width, height)).unwrap_or_else(Node::space);
-            return whole.outside(ground.into_iter().chain([paper]).collect());
+            return whole.outside(ground.into_iter().chain([paper]).collect()).is(is(app, dialog));
         }
     };
+    let over = over.is(is(app, dialog));
     Node::stack((across, Bias::CENTER), vec![over])
         .with(Modifier::FillMaxSize)
         .outside(vec![Modifier::Ground(Ground::Veil(kit.colors.veil)), Modifier::Press(Press::new(VEIL))])
+}
+
+/// What a screen reader is kept inside while it is open.
+fn is(app: &App, dialog: &dyn Dialog) -> Is {
+    Is::a(What::Dialog).called(dialog.title(app))
 }
 
 /// `NuDialog`: its field a margin wider than its words, its body scrolling between its title and its actions.
@@ -273,7 +280,7 @@ fn right(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, width: i32) ->
 
 /// A dialog's title, `lines` of it at most.
 fn title(kit: &Kit, words: &str, lines: usize) -> Node {
-    kit.nu_text(words, Role::Title, kit.colors.ink, Some(lines), TextAlign::Left)
+    kit.nu_text(words, Role::Title, kit.colors.ink, Some(lines), TextAlign::Left).is(Is::a(What::Heading))
 }
 
 /// Something asked before it is done (`ConfirmDialog`'s shape): what, why, Cancel, and the one action.

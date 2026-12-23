@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use neue_core::layout::duel_frames::CardFrame;
 use neue_kit::tokens::tokens;
 
-use crate::motion::ease;
+use crate::motion::{ease, gone};
 
 /// How long a card lifts as it goes on the chain, and how far.
 const GLINT_MS: i64 = 900;
@@ -44,7 +44,7 @@ impl Track {
             return;
         }
         let since = *self.since.get_or_insert(time);
-        let gone = (time - since) as f32 / over as f32;
+        let gone = gone(time, since, over);
         self.at = if gone >= 1.0 { self.to } else { self.from + (self.to - self.from) * ease(gone) };
     }
 }
@@ -132,7 +132,7 @@ impl Glides {
                 Lift::Due => time,
                 Lift::Since(since) => since,
             };
-            let gone = (time - since) as f32 / GLINT_MS as f32;
+            let gone = gone(time, since, GLINT_MS);
             (g.lift, g.lifted) = if gone >= 1.0 {
                 (Lift::Down, 0.0)
             } else {

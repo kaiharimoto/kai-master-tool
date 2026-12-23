@@ -54,6 +54,12 @@ final class Rust {
     /** The companion's shortcut was pressed. */
     static native void companion();
 
+    /** Whether the person removed the system's animations ({@code ANIMATOR_DURATION_SCALE} of nought). */
+    static native void still(boolean still);
+
+    /** Whether anything that reads the screen is on ({@code AccessibilityManager.isEnabled}): TalkBack, a switch. */
+    static native void reading(boolean on);
+
     /** How the screen may turn before the settings are read ({@code applyOrientation(null)}): the device's own way. */
     static native String firstWay(float smallestWidthDp);
 

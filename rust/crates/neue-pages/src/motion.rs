@@ -1,5 +1,29 @@
 //! What moves on the family's one easing (`NuMotion`): never sprung, and asking for a frame only while it is on its way.
 
+use std::cell::Cell;
+
+thread_local! {
+    /// Whether the person asked their device for no motion.
+    static STILL: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The device's own switch for motion (Android's *Remove animations*, which Compose's clock reads as a scale of nought): off,
+/// whatever was to glide or fade is where it is going at once, and zen's deck holds still. For this thread, the window's.
+pub fn stand_still(still: bool) {
+    STILL.set(still);
+}
+
+/// Whether nothing is to move.
+pub(crate) fn still() -> bool {
+    STILL.get()
+}
+
+/// How far along something that set off at `since` and takes `over` milliseconds is at `time`: 1 and more when it is there, as
+/// it is at once where nothing is to move.
+pub(crate) fn gone(time: i64, since: i64, over: i64) -> f32 {
+    if still() { 1.0 } else { (time - since) as f32 / over.max(1) as f32 }
+}
+
 /// `NuMotion.ease`, `CubicBezierEasing(0.2, 0, 0, 1)`: how far along something is, `x` of its time gone.
 pub(crate) fn ease(x: f32) -> f32 {
     if x <= 0.0 {
@@ -67,7 +91,7 @@ impl Glide {
             return false;
         }
         let since = *self.since.get_or_insert(time);
-        let gone = (time - since) as f32 / self.over.max(1) as f32;
+        let gone = gone(time, since, self.over);
         self.at = if gone >= 1.0 { self.to } else { self.from + (self.to - self.from) * ease(gone) };
         true
     }

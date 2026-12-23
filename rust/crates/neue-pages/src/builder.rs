@@ -37,6 +37,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -45,11 +46,12 @@ use crate::dock::{self, Sliding};
 use crate::edits::History;
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups::{Bands, Keying, Placer, main_bands, roles};
-use crate::markers::{self, Outlines};
+use crate::markers::{self, Floating, Outlines};
 use crate::own_art::Artwork;
 use crate::phone::{self, DockMetrics, PhoneCardSize, PoolStop};
 use crate::rules::Checks;
 use crate::shell::keys;
+use crate::zen::{self, Garden, Hewn, Stone, ZenLayer};
 use crate::{inspector, panel, panes};
 
 /// How the groups stand when they are out (`GroupArrangement`).
@@ -380,6 +382,8 @@ pub struct BuilderState {
     pub deck_scroll: f32,
     /// An enlarged deck as it was last laid out, and its row: what keeps its reading row when the size changes.
     pub(crate) deck_was: Option<(i32, deck_fit::DeckFit)>,
+    /// Zen over it ([`crate::zen`]): what the page's painters read while the deck floats.
+    pub zen: Rc<ZenLayer>,
     /// How large its words were last drawn, which a name's tab is as tall as.
     text_scale: Cell<f32>,
     /// How far down the groups' part is scrolled, in pixels.
@@ -447,6 +451,7 @@ impl BuilderState {
             dock: Sliding::default(),
             deck_scroll: 0.0,
             deck_was: None,
+            zen: ZenLayer::new(),
             text_scale: Cell::new(1.0),
             groups_scroll: Cell::new(0),
             column_scroll: Cell::new(0),
@@ -1111,10 +1116,11 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
 
 /// The side column (`SideColumn`), `width` pixels wide: what the width let it hold.
 fn side_column(kit: &Kit, state: &BuilderState, faces: &Faces, holds: Holds, (width, height): (i32, i32)) -> Node {
+    let groups = || panel::groups(kit, state, true).outside(vec![state.zen.quiet()]);
     match holds {
         // The Groups part on top, the twelve lines and a blank of `GROUPS_PART`, and the card under it.
         Holds::GroupsAndCard => {
-            let groups = panel::groups(kit, state, true);
+            let groups = groups();
             let part = kit.px(GROUPS_PART);
             let mut parts = if state.form.touch() {
                 // A finger's rows need more room, as far as the card and its name leave it, and a line under them.
@@ -1132,7 +1138,7 @@ fn side_column(kit: &Kit, state: &BuilderState, faces: &Faces, holds: Holds, (wi
             parts.push(card.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
             Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize)
         }
-        Holds::Groups => panel::groups(kit, state, true),
+        Holds::Groups => groups(),
         Holds::Card => inspector::card_part(kit, state, faces, width, true),
         Holds::Ai | Holds::None => Node::space(),
     }
@@ -1262,9 +1268,11 @@ fn pool(
         height - header_height,
     );
     let cards = pool_grid(kit, state, faces, &results, &grid);
+    let header = header.outside(vec![state.zen.quiet()]);
     Node::column(0, Bias::START, vec![header, cards.weighted(1.0, true)])
         .with(Modifier::FillMaxSize)
         .with(Modifier::Padding(gutter, 0, 0, 0))
+        .outside(vec![state.zen.away()])
 }
 
 /// The paper before the pool, in dp ([`RAIL_GUTTER`]): none where the index stands beside the page.
@@ -1402,6 +1410,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
     let cursor =
         (state.search_focused && !state.form.touch()).then(|| state.pool_cursor.min(results.len().saturating_sub(1)));
     let mut raised = None;
+    let adds = if state.prefs.pool_to_side { "Add to the side deck" } else { "Add to the deck" };
     let marks = state.marks();
     for (line, y) in grid.shown(grid.pixels(&state.pool_scroll)) {
         let mut x = grid.start;
@@ -1426,7 +1435,9 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
             }
             let width = grid.widths[col];
             let face = faces::face(kit, faces, Slot::Pool(card.id.0), card, width, aspect_height(width), shown);
-            cells.push(faces::targeted(face, name));
+            let is = Is::a(What::Item).called(copies_said(&card.name, shown.copies)).on(selected);
+            let is = is.place(i, results.len()).hands(name.clone(), adds);
+            cells.push(faces::targeted(face, name).is(is));
             at.push((x, y));
             x += width;
         }
@@ -1440,13 +1451,28 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
     }
     // The grid clips as a lazy grid does, only top and bottom: a selected card's frame is seen whole at its side. What
     // the wheel scrolls is the grid inside its end padding (`Modifier.padding(end = 12.dp)` before the grid's own).
-    Node::place(at, cells).outside(vec![
-        Modifier::FillMaxSize,
-        Modifier::Padding(0, 0, px(12.0), 0),
-        Modifier::Named(POOL_WHEEL.into()),
-        Modifier::ScrollClip(px(SCROLL_REACH)),
-        Modifier::FillMaxSize,
-    ])
+    Node::place(at, cells)
+        .outside(vec![
+            Modifier::FillMaxSize,
+            Modifier::Padding(0, 0, px(12.0), 0),
+            Modifier::Named(POOL_WHEEL.into()),
+            Modifier::ScrollClip(px(SCROLL_REACH)),
+            Modifier::FillMaxSize,
+        ])
+        .is(Is {
+            scrolled: Some((POOL_WHEEL.into(), grid.pixels(&state.pool_scroll), grid.most())),
+            ..Is::a(What::List).called("Card pool")
+        })
+}
+
+/// A pool card's name to a screen reader, with how many copies of it the deck holds, which a chip says on it.
+fn copies_said(name: &str, copies: usize) -> String {
+    if copies == 0 { name.to_string() } else { format!("{name}, {copies} in the deck") }
+}
+
+/// How many cards, in words.
+fn counted(cards: usize) -> String {
+    if cards == 1 { "1 card".to_string() } else { format!("{cards} cards") }
 }
 
 /// How far down the pool's results are scrolled, as `LazyGridState` keeps it: the first item of the first line laid out
@@ -1600,19 +1626,28 @@ fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
             ))
         }
         None => lens_row(kit, state, frame),
-    };
+    }
+    .outside(vec![state.zen.quiet()]);
     let content_width = frame.round_trip(fit.content_width);
     let phone = state.form.phone();
     let mut panes_of = Vec::new();
+    // Where each section's grid stands down the column, and the pieces it floats in.
+    let mut grids = Vec::new();
     let mut tall = 0;
-    for (section, section_fit) in frame.pieces.sections.iter().zip(&fit.sections) {
-        let grid_height = frame.round_trip(section_fit.grid_height);
-        tall += kit.px(pad_top(section.section, phone)) + grid_height + kit.px(air(phone));
-        panes_of.push(section_pane(kit, state, faces, frame, section, section_fit, (content_width, grid_height)));
+    let floats = floating(state, frame);
+    for (of, (section, section_fit)) in frame.pieces.sections.iter().zip(&fit.sections).enumerate() {
+        let size = (content_width, frame.round_trip(section_fit.grid_height));
+        grids.push((tall + kit.px(pad_top(section.section, phone)), size));
+        tall += kit.px(pad_top(section.section, phone)) + size.1 + kit.px(air(phone));
+        panes_of.push(section_pane(kit, state, faces, frame, (section, section_fit, size), (of, &floats[of])));
     }
     let (above, below) = (kit.px(row_dp(state) as f32), kit.px(bottom_safe(state) as f32));
     let share = if state.immersive { 0.5 } else { deck_zoom::centring(state.prefs.deck_zoom) };
     let down = standing(share, frame.height - above - below, tall);
+    let scrolled = if fit.fits { down } else { -kotlin_round(state.deck_scroll) };
+    let left = Bias::CENTER.place(content_width, frame.deck_width);
+    let at: Vec<_> = grids.into_iter().map(|(y, size)| ((left, above + scrolled + y), size)).collect();
+    state.zen.lay(garden(state, frame, &floats, &at));
     let column = Node::column(0, Bias::START, panes_of);
     let sections = if fit.fits {
         column.outside(vec![Modifier::Padding(0, above + down, 0, below), Modifier::FillMaxSize])
@@ -1625,7 +1660,55 @@ fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
             Modifier::VerticalScrolled(kit.px(SCROLL_REACH), kotlin_round(state.deck_scroll)),
         ])
     };
+    let sections = sections.outside(vec![state.zen.deck_layer()]);
     Node::stack((Bias::START, Bias::START), vec![row, sections]).with(Modifier::FillMaxSize)
+}
+
+/// Where a section's grid stands in the deck's column, and its size, in pixels.
+type Grid = ((i32, i32), (i32, i32));
+
+/// Each section's groups as zen takes it apart, always the ones the person draws (`rolePieces`): its keying, and its pieces,
+/// the bands' for a Main Deck in bands.
+fn floating(state: &BuilderState, frame: &Frame) -> Vec<(Keying, PieceLayout)> {
+    let pieces = &frame.pieces;
+    let one = |section: &Section| {
+        let keying = roles(state.deck.section(section.section), &state.groups.groups);
+        let layout = match (&pieces.bands, section.section) {
+            (Some(bands), DeckSection::Main) => bands.pieces(),
+            _ => group_pieces::of(&keying.of_cell, pieces.columns(section.section)),
+        };
+        (keying, layout)
+    };
+    pieces.sections.iter().map(one).collect()
+}
+
+/// The deck as zen floats it: each section's grid `at` its place in the deck's column, and that much larger as its pieces
+/// come apart.
+fn garden(state: &BuilderState, frame: &Frame, floats: &[(Keying, PieceLayout)], at: &[Grid]) -> Garden {
+    let zen_gap = PIECE_GAP * frame.density;
+    let mut above = 0.0;
+    let mut wide = 0.0f32;
+    let mut stones = Vec::new();
+    for (i, (section, fit)) in frame.pieces.sections.iter().zip(&frame.fit.fit.sections).enumerate() {
+        let (keying, pieces) = &floats[i];
+        let ((left, top), (width, _)) = at[i];
+        let count = state.deck.section(section.section).len();
+        let own = &section.keying.of_cell;
+        stones.push(Stone::of(&Hewn {
+            section: section.section,
+            at: (left as f32, top as f32),
+            size: (width as f32, fit.grid_height),
+            placer: &placer(frame, section, fit),
+            pieces,
+            roles: &keying.of_cell,
+            keys: &own[..count.min(own.len())],
+            zen_gap,
+            above,
+        }));
+        above += pieces.span_y() as f32 * zen_gap;
+        wide = wide.max(pieces.span_x() as f32 * zen_gap);
+    }
+    Garden { stones, growth: (wide, above) }
 }
 
 /// `standing(fraction)`: where the first of a column's children, `tall` pixels of them together, starts down `room`
@@ -1749,6 +1832,69 @@ fn count_line(kit: &Kit, deck: &Deck, room: i32) -> Node {
     Node::stack((Bias::END, Bias::CENTER), label.into_iter().collect())
 }
 
+/// The bar at the edge a card let go would stand at (`DropBar`): before or `after` the card `by` of a section whose cards rest
+/// at `rest`, or past its last; and where it goes in the grid.
+fn landing(
+    kit: &Kit,
+    frame: &Frame,
+    fit: &SectionFit,
+    rest: &[(f32, f32)],
+    (by, after): (i32, bool),
+) -> ((i32, i32), Node) {
+    let beside = usize::try_from(by).ok().and_then(|by| rest.get(by)).map(|(x, y)| (*x, *y, after));
+    let (x, y, past) = beside.or(rest.last().map(|(x, y)| (*x, *y, true))).unwrap_or_default();
+    let x = x + if past { fit.card_width } else { 0.0 } - 3.0 * kit.density;
+    let bar = Node::space()
+        .with(Modifier::Width(kit.px(6.0)))
+        .with(Modifier::Height(frame.round_trip(fit.card_height)))
+        .with(Modifier::Draw(markers::drop_bar(kit)));
+    ((kotlin_round(x), kotlin_round(y)), bar)
+}
+
+/// What is drawn under a section's cards: in zen, on the table, their shadows, the light round the groups and the names of
+/// those; and the builder's own outlines and name tabs round its pieces, which give way to zen's light.
+fn under_the_cards(
+    kit: &Kit,
+    state: &BuilderState,
+    frame: &Frame,
+    (section, fit, rest): (&Section, &SectionFit, &[(f32, f32)]),
+    (of, (keying, float)): (usize, &(Keying, PieceLayout)),
+) -> Vec<Node> {
+    let (zen, pieces) = (&state.zen, &frame.pieces);
+    let phone = state.form.phone();
+    let palette = markers::palette(&state.prefs.group_palette);
+    let afloat = Floating {
+        zen: zen.clone(),
+        of,
+        keying: keying.clone(),
+        pieces: float.clone(),
+        palette,
+        tab: name_tab(state.text_scale.get()) * kit.density,
+        frame: markers::FRAME * kit.density,
+        between: (air(phone) + pad_top(section.section, phone)) * kit.density,
+        first: of == 0,
+        gap: PIECE_GAP * kit.density,
+    };
+    let mark = |painter| Node::space().with(Modifier::Draw(painter)).with(Modifier::FillMaxSize);
+    let mut under = vec![mark(markers::afloat(kit, afloat))];
+    if !section.keying.is_empty() && pieces.crack > 0.01 {
+        let outlines = Outlines {
+            keying: &section.keying,
+            pieces: &section.pieces,
+            at: rest,
+            card_width: fit.card_width,
+            card_height: fit.card_height,
+            palette,
+            tab: (pieces.tab > 0.0).then_some(pieces.tab),
+            frame: kit.density * if pieces.tab > 0.0 { markers::FRAME } else { 2.0 },
+            role: &tokens().types.label,
+        };
+        let marks = markers::outlines(kit, &outlines);
+        under.extend(marks.map(|painter| mark(painter).outside(vec![zen.outlines()])));
+    }
+    under
+}
+
 /// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
 /// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
 /// rounds them.
@@ -1757,11 +1903,10 @@ fn section_pane(
     state: &BuilderState,
     faces: &Faces,
     frame: &Frame,
-    section: &Section,
-    fit: &SectionFit,
-    (width, height): (i32, i32),
+    (section, fit, (width, height)): (&Section, &SectionFit, (i32, i32)),
+    (of, floats): (usize, &(Keying, PieceLayout)),
 ) -> Node {
-    let pieces = &frame.pieces;
+    let zen = &state.zen;
     let ids = state.deck.section(section.section);
     let rest = rests(frame, section, fit, ids.len());
     let word = section_word(section.section);
@@ -1769,6 +1914,7 @@ fn section_pane(
     let mut cells = Vec::new();
     let mut copies: Vec<(CardId, usize)> = Vec::new();
     let mut raised = None;
+    let mut highest = 0;
     let marks = state.marks();
     for (p, (id, (left, top))) in ids.iter().zip(&rest).enumerate() {
         // Which copy of its card the cell holds: with the passcode, its key in the section.
@@ -1791,6 +1937,9 @@ fn section_pane(
             raised = Some(cells.len());
         }
         let name = format!("{TARGET}{word}:{p}");
+        // In deep zen, the cards picked out to move together.
+        let own = zen::key(section.section, p);
+        let selected = if zen.asleep() { zen.is_selected(own) } else { selected || zen.is_selected(own) };
         let shown = Shown {
             selected,
             hovered: state.pointed.as_deref() == Some(name.as_str()),
@@ -1799,7 +1948,15 @@ fn section_pane(
             ..Shown::default()
         };
         let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);
-        cells.push(faces::targeted(face, name));
+        let mut layers = vec![zen.card_layer(faces.shared_lights(), slot, (of, p))];
+        let layer = zen.layer_of(own);
+        if layer > 0 {
+            highest = highest.max(layer);
+            layers.insert(0, Modifier::Above(layer));
+        }
+        let is = Is::a(What::Item).called(&card.name).on(selected).place(p, ids.len());
+        let is = is.hands(name.clone(), "Remove from the deck");
+        cells.push(faces::targeted(face, name).is(is).outside(layers));
         at.push((x, y));
     }
     // The selected card over its neighbours (`zIndex` 2), so its frame is seen whole.
@@ -1812,42 +1969,23 @@ fn section_pane(
     // Where a card let go would land in the section, on the edge it would stand at.
     let landed =
         state.carry.as_ref().filter(|c| c.hover.is_some_and(|h| h.accepted && h.section == Some(section.section)));
-    if let Some((by, after)) = landed.and_then(|carry| carry.mark) {
-        let beside = usize::try_from(by).ok().and_then(|by| rest.get(by)).map(|(x, y)| (*x, *y, after));
-        let (x, y, past) = beside.or(rest.last().map(|(x, y)| (*x, *y, true))).unwrap_or_default();
-        let x = x + if past { fit.card_width } else { 0.0 } - 3.0 * kit.density;
-        at.push((kotlin_round(x), kotlin_round(y)));
-        cells.push(
-            Node::space()
-                .with(Modifier::Width(kit.px(6.0)))
-                .with(Modifier::Height(frame.round_trip(fit.card_height)))
-                .with(Modifier::Draw(markers::drop_bar(kit))),
-        );
+    if let Some(mark) = landed.and_then(|carry| carry.mark) {
+        let (place, bar) = landing(kit, frame, fit, &rest, mark);
+        at.push(place);
+        cells.push(bar);
     }
     let empty = ids.is_empty().then(|| {
         let quick = (section.section == DeckSection::Side) == state.prefs.pool_to_side;
-        kit.words(desk_words::empty_section(state.form.touch(), quick), false, true)
+        kit.words(desk_words::empty_section(state.form.touch(), quick), false, true).outside(vec![zen.quiet()])
     });
-    let mut grid = Node::place(at, cells)
+    let grid = Node::place(at, cells)
         .with(Modifier::Width(width))
         .with(Modifier::Height(height))
         .named(format!("{GRID}{word}"));
-    if !section.keying.is_empty() && pieces.crack > 0.01 {
-        let outlines = Outlines {
-            keying: &section.keying,
-            pieces: &section.pieces,
-            at: &rest,
-            card_width: fit.card_width,
-            card_height: fit.card_height,
-            palette: markers::palette(&state.prefs.group_palette),
-            tab: (pieces.tab > 0.0).then_some(pieces.tab),
-            frame: kit.density * if pieces.tab > 0.0 { markers::FRAME } else { 2.0 },
-            role: &tokens().types.label,
-        };
-        if let Some(painter) = markers::outlines(kit, &outlines) {
-            grid = grid.with(Modifier::Draw(painter));
-        }
-    }
+    let mut under = under_the_cards(kit, state, frame, (section, fit, &rest), (of, floats));
+    under.push(grid);
+    let mut grid =
+        Node::stack((Bias::START, Bias::START), under).with(Modifier::Width(width)).with(Modifier::Height(height));
     if let Some(words) = empty {
         grid = Node::stack((Bias::CENTER, Bias::CENTER), vec![grid, words])
             .with(Modifier::Width(width))
@@ -1863,6 +2001,9 @@ fn section_pane(
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Padding(0, over, 0, under))
         .named(format!("{PANE}{word}"))
+        .is(Is::a(What::List).called(format!("{} deck, {}", section.section.display_name(), counted(ids.len()))))
+        // A card carried out of its section, or put down beyond it, is over the ones under it.
+        .outside(if highest > 0 { vec![Modifier::Above(highest)] } else { Vec::new() })
 }
 
 /// What a pointer can be over on the page, by the names its boxes are given: a card, by `card:pool:<row>` or
@@ -1908,7 +2049,13 @@ pub fn section_word(section: DeckSection) -> &'static str {
 
 /// Where each of a section's `count` cards rests from its grid's top left, in pixels (`PiecePlacer.rest`).
 fn rests(frame: &Frame, section: &Section, fit: &SectionFit, count: usize) -> Vec<(f32, f32)> {
-    let placer = Placer {
+    let placer = placer(frame, section, fit);
+    (0..count as i32).map(|p| (placer.x(p), placer.y(p))).collect()
+}
+
+/// How a section's cards are placed (`PiecePlacer`).
+fn placer<'a>(frame: &Frame, section: &'a Section, fit: &SectionFit) -> Placer<'a> {
+    Placer {
         columns: fit.columns,
         card_width: fit.card_width,
         card_height: fit.card_height,
@@ -1917,8 +2064,7 @@ fn rests(frame: &Frame, section: &Section, fit: &SectionFit, count: usize) -> Ve
         pieces: &section.pieces,
         crack: frame.pieces.crack,
         label_room: frame.pieces.label_room(section),
-    };
-    (0..count as i32).map(|p| (placer.x(p), placer.y(p))).collect()
+    }
 }
 
 /// A section's cards as a drop reads them (`GridGeometry`, less where the grid stands, which is the page's): each card's

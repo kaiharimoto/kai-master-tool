@@ -23,7 +23,7 @@ use skia_safe::{
 
 use crate::decode;
 use crate::foil::{self, Mask, Shine, Style};
-use crate::light::{Key, Lights};
+use crate::light::{Foil, Key, Lights};
 
 /// The width of the full-size original (`ORIGINAL_WIDTH`).
 const ORIGINAL_WIDTH: i32 = 813;
@@ -542,7 +542,8 @@ impl Foiled {
         if !seen.intersect(place) {
             seen = skia_safe::Rect::default();
         }
-        self.lights.painted(self.slot, bounds, seen);
+        let matrix = canvas.local_to_device_as_3x3();
+        self.lights.painted(self.slot, place, seen, &matrix);
         let ground = || self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
         let Some(picture) = self.picture else { return ground() };
         let (light, still) = self.lights.on(self.slot, self.eased);
@@ -554,7 +555,6 @@ impl Foiled {
             light: light.map(|(x, y)| (x.to_bits(), y.to_bits())),
             shine: self.shine,
         };
-        let matrix = canvas.local_to_device_as_3x3();
         // One in a layer that scales or turns it is drawn in that layer.
         let square = still && matrix.is_translate() && canvas.peek_pixels().is_some();
         if let Some(image) = square.then(|| self.lights.kept(self.slot, &key)).flatten() {
@@ -566,7 +566,30 @@ impl Foiled {
             print(canvas, bounds);
             canvas.translate((place.left, place.top));
             let named = (self.shine, self.name.as_deref());
-            foil::stamp(canvas, (size.0 as f32, size.1 as f32), light, self.frame.as_ref(), named);
+            let stamp = |canvas: &skia_safe::Canvas| {
+                foil::stamp(canvas, (size.0 as f32, size.1 as f32), light, self.frame.as_ref(), named);
+            };
+            // A graphics processor shades a deck of them in no time.
+            let deck = matches!(self.slot, Slot::Deck(..));
+            let turn =
+                if deck && canvas.peek_pixels().is_some() { self.lights.afloat(self.slot, &key) } else { Foil::Here };
+            let sheet = match turn {
+                Foil::Here => None,
+                Foil::Kept(sheet) => Some(sheet),
+                Foil::Anew => surfaces::raster_n32_premul(size).map(|mut surface| {
+                    stamp(surface.canvas());
+                    let sheet = surface.image_snapshot();
+                    self.lights.shaded(self.slot, sheet.clone());
+                    sheet
+                }),
+            };
+            match sheet {
+                Some(sheet) => {
+                    let smooth = SamplingOptions::from(FilterMode::Linear);
+                    canvas.draw_image_with_sampling_options(&sheet, (0.0, 0.0), smooth, None);
+                }
+                None => stamp(canvas),
+            }
         });
         if square && seen == place {
             let at = matrix.map_origin();
