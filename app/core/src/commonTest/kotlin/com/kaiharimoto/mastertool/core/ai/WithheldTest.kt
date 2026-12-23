@@ -60,4 +60,18 @@ class WithheldTest {
         val plain = RuntimeException("no key here")
         assertSame(plain.message, assertFailsWith<RuntimeException> { WithheldBackend(backend(thrown = plain)) { listOf(key) }.turn(ask).toList() }.message)
     }
+
+    @Test
+    fun aKeyIsHiddenHoweverTheServerWritesIt() {
+        val key = "made-up-long-key/0123456789+abcdef"
+        val stored = """{"refresh":"made-up.token/9876543210_zyxwvu","account":"someone@homehost.example"}"""
+        fun said(t: String) = Withheld.keys(t, listOf(key, stored))
+        val escaped = key.map { "\\u" + it.code.toString(16).padStart(4, '0') }.joinToString("")
+        // Escaped in JSON, in JSON inside JSON, and in an address; in a header of its own; and cut short at either end.
+        listOf(
+            escaped, escaped.replace("\\", "\\\\"), key.replace("/", "\\/"), key.replace("/", "%2F").replace("+", "%2B"), key, key.dropLast(5), key.drop(5), "made-up.token/9876543210_zyxwvu",
+        ).forEach { assertEquals("x-own-header: ${Withheld.KEY}", said("x-own-header: $it"), it) }
+        assertEquals("100% of someone@homehost.example, \\n and %zz", said("100% of someone@homehost.example, \\n and %zz"))
+        assertEquals("h.example", Withheld.from("https:\\/\\/h.example\\/v1?key=other", emptyList()))
+    }
 }
