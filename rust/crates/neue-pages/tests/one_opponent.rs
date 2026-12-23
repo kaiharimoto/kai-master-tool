@@ -447,8 +447,7 @@ fn a_name_changed_loses_no_plan_of_any_deck() {
     let web = window.web().id;
     event(&mut window, "2120-01-04", Some(&web));
     // Another deck's plan stands against the name alone, as one made before the field was does.
-    let siding =
-        DeckSiding { matchups: vec![Matchup { note: "Kept".into(), ..named("Kettles") }], ..plans(&window, "two") };
+    let siding = DeckSiding { matchups: vec![Matchup { note: "Kept".into(), ..named("Kettles") }] };
     hold(&mut window, "two", &siding);
     let id = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, "Kettles", Some("one")));
     let id = id.expect("a deck");
@@ -462,7 +461,7 @@ fn its_cards_changed_alone_write_to_no_other_deck() {
     let mut window = Window::desk(PageId::Format);
     let web = window.web().id;
     event(&mut window, "2120-01-04", Some(&web));
-    let siding = DeckSiding { matchups: vec![named("Kettles")], ..plans(&window, "two") };
+    let siding = DeckSiding { matchups: vec![named("Kettles")] };
     hold(&mut window, "two", &siding);
     let id = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, "Kettles", None)).expect("a deck");
     side(&mut window, "one");
