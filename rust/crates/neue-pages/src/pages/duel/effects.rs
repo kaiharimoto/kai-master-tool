@@ -158,7 +158,7 @@ impl Effects {
     /// What cannot be used is said, once.
     fn tell(&mut self) {
         // Before the pool is here there are no names to say it with.
-        if self.cards.size() == 0 || std::mem::replace(&mut self.said, true) {
+        if self.cards.size() == 0 || self.said {
             return;
         }
         let unread = |e: &FxEntry| matches!(e.compiled, Some(FxRead::Bad(_) | FxRead::Newer { .. }));
@@ -168,6 +168,7 @@ impl Effects {
         let named = |card: i32| self.cards.by_id(CardId(card)).map_or_else(|| card.to_string(), |c| c.name.clone());
         let bad = of(&unread);
         let old = of(&|e: &FxEntry| !unread(e) && e.compile_error.is_some());
+        self.said = !(bad.is_empty() && old.is_empty());
         match bad.as_slice() {
             [] => {}
             [one] => self.unsaid.push(format!(

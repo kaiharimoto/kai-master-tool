@@ -6,8 +6,7 @@
 //! is on the table until the last is answered, when all of it goes to the log as one group, each action tagged with the
 //! effect that made it. Esc takes one answer back.
 //!
-//! What is not here: a choice another player's move puts to the person (Ai's or the app's own at the other seat, R7.8), and
-//! the refusals of a table across a network, a replay or a match watched, which are not in this version yet.
+//! What is not here: a choice another player's move puts to the person (Ai's or the app's own at the other seat, R7.8).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -16,6 +15,7 @@ use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{DuelAction, Place, Zone};
 use neue_core::duel::effects::card_script::{DeclareKind, FxTag};
 use neue_core::duel::effects::fx_engine::{Cards, Decision};
+use neue_core::duel::effects::fx_state::Pending;
 use neue_core::duel::effects::fx_trust::{self, FxPlayedUse};
 use neue_core::duel::shortcut_asking::{ShortcutAsking, ShortcutStep};
 use neue_core::duel::shortcuts::{NO_SHORTCUTS, NONE_AT_TABLE, ShortcutOption, ShortcutResult, Shortcuts};
@@ -659,8 +659,25 @@ impl Duels {
             Decision::Cards(c) => {
                 Decision::Cards(Cards { among: c.among.iter().map(|u| veiled(*u)).collect(), ..c.clone() })
             }
+            // These name the card whose effect waits, in words of the engine's own.
+            Decision::YesNo { effect: Some(of), by, .. } if !self.names_it(app, of.uid, seat) => {
+                let why = format!("Use {}?", self.unnamed_effect(app, of.uid, seat));
+                Decision::YesNo { why, effect: Some(of.clone()), by: *by }
+            }
+            Decision::Order { triggers, labels, by } => {
+                let label = |(t, label): (&Pending, &String)| {
+                    if self.names_it(app, t.uid, seat) { label.clone() } else { self.unnamed_effect(app, t.uid, seat) }
+                };
+                let labels = triggers.iter().zip(labels).map(label).collect();
+                Decision::Order { triggers: triggers.clone(), labels, by: *by }
+            }
             other => other.clone(),
         }
+    }
+
+    /// An effect of a card that may not be named, by where the card is.
+    fn unnamed_effect(&self, app: &App, uid: i32, seat: i32) -> String {
+        format!("an effect of {}", self.choice_name(app, Some(uid), seat))
     }
 
     // ---- typed ------------------------------------------------------------------------------------------------------------------

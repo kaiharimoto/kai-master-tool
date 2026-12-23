@@ -763,7 +763,8 @@ fn position_body(v: &View<'_>, c: &Choosing) -> Option<Node> {
 
 /// `OrderBody`: several Shortcuts waiting: their order on the chain.
 fn order_body(v: &View<'_>, c: &Choosing) -> Vec<Node> {
-    let Decision::Order { labels, .. } = &c.question else { return Vec::new() };
+    let told = v.duels.told(v.app, &c.question, c.asking.seat);
+    let Decision::Order { labels, .. } = &told else { return Vec::new() };
     let (kit, links) = (v.kit, v.state().chain.len());
     let row = |(k, i): (usize, &i32)| {
         let on = k == c.cursor;

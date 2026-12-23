@@ -204,8 +204,14 @@ impl Duel {
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
         duels.look_at_the_end(app);
-        for words in duels.unsaid.drain(..).chain(duels.effects.unsaid.drain(..)).chain(duels.problem.take()) {
-            app.note(words);
+        // One note, since a note takes the place of the one before it: what the files had to say waits for the last of them.
+        let mut words: Vec<String> = Vec::new();
+        if !duels.effects.reading() {
+            words.extend(duels.unsaid.drain(..).chain(duels.effects.unsaid.drain(..)));
+        }
+        words.extend(duels.problem.take());
+        if !words.is_empty() {
+            app.note(words.join(" "));
         }
         if let Some(what) = duels.later.take() {
             app.missing(what);
