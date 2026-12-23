@@ -11,7 +11,7 @@ use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::layout::slot::Slot;
 use neue_pages::builder::Form;
-use neue_pages::desk::{Button, Holding, Input};
+use neue_pages::desk::{Button, Holding, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
@@ -127,6 +127,23 @@ impl Table {
     /// Whether a card stands in one of its seat's own Main Monster Zones.
     pub fn stands(&self, seat: i32, uid: i32) -> bool {
         (0..5).any(|i| self.zone(seat, ZoneKind::Monster, i) == Some(uid))
+    }
+
+    /// The row of the open menu that says `words`, pressed.
+    pub fn choose(&mut self, words: &str) {
+        let menu = self.window.hands.app.menu.as_ref().expect("a menu");
+        let row = menu.rows.iter().find(|row| row.entry.label == words).unwrap_or_else(|| panic!("no row {words:?}"));
+        let name = format!("menu:{}:{}", menu.name, row.key);
+        self.window.click(&name);
+        self.still();
+    }
+
+    /// The wheel turned over a point.
+    pub fn wheel(&mut self, at: (f32, f32), notches: f32) {
+        self.window.point(at);
+        let wheel = Wheel { notches, shift: false, system: WheelSystem::Windows, lines: 3.0 };
+        self.window.hands.dispatch(Input::Wheel(wheel));
+        self.still();
     }
 
     /// Every word of the window: what is drawn and read aloud, every caption, tip and reason, the menu open, the caption by
