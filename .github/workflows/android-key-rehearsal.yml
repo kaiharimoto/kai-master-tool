@@ -63,10 +63,19 @@ jobs:
           tools/android/sign-rotated.sh "$B/4.apk" walk/4-rotated.apk
           "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" sign --out walk/5-new-alone.apk \
             --v4-signing-enabled false --ks "$NEW_KS" --ks-key-alias "$NEW_ALIAS" --ks-pass env:NEW_PASS "$B/5.apk"
+          # Android shows a certificate as a number of its own (Java's hash of its bytes): the two, by name.
+          named() { keytool -exportcert -keystore "$1" -alias "$2" -storepass:env "$3" 2>/dev/null | python3 -c "
+          import sys
+          h = 1
+          for b in sys.stdin.buffer.read(): h = (31 * h + (b - 256 if b > 127 else b)) & 0xFFFFFFFF
+          print(f's/{h:x}/$4/g')"; }
+          { named "$OLD_KS" "$OLD_ALIAS" OLD_PASS "the old key"; named "$NEW_KS" "$NEW_ALIAS" NEW_PASS "the new key"; } > walk/names.sed
       - uses: actions/upload-artifact@v4
         with:
           name: rehearsal-apks
-          path: walk/*.apk
+          path: |
+            walk/*.apk
+            walk/names.sed
           retention-days: 1
           if-no-files-found: error
 

@@ -6,6 +6,7 @@
 #   3-old-alone.apk    signed by the old key alone, as anyone could
 #   4-rotated.apk      the next release with the new key
 #   5-new-alone.apk    signed by the new key with no handing over
+# and names.sed, which names each certificate by the number Android shows for it.
 # What each Android says is written to <folder>/said-<api>.txt, and a step that does not go as expected fails the run.
 set -uo pipefail
 DIR="$1"; APP=com.kaiharimoto.mastertool; DB=/data/data/$APP/databases/kai_master_tool.db
@@ -23,12 +24,17 @@ deck() {
   local kept; kept="$(sql "select name || ' ' || main from deckEntity where id = 'rehearsal'")"
   if [ "$kept" = "Rehearsal deck 900000001,900000001,900000002" ]; then say "   the deck is there"; else say "   THE DECK IS NOT THERE: $kept"; WRONG=1; fi
 }
+shown() { # the certificate the device holds the app to now, and those it had before
+  local line; line="$(adb shell dumpsys package $APP | tr -d '\r' | grep -m1 'signatures=PackageSignatures')"
+  say "   certificate: $(sed -f "$DIR/names.sed" <<< "$line" | sed -E 's/^ *signatures=PackageSignatures\{[^ ]* //; s/\}$//')"
+}
 put() { # <apk> <taken|refused> <what it is>
   local out took; out="$(adb install -r "$DIR/$1" 2>&1 | tr -d '\r' | grep -E 'Success|Failure|INSTALL_' | head -1)"
   case "$out" in *Success*) took=taken ;; *) took=refused ;; esac
   say "$3: $took${out:+ ($out)}"
   if [ "$took" != "$2" ]; then say "   EXPECTED $2"; WRONG=1; fi
   say "   on the device: $(adb shell dumpsys package $APP | tr -d '\r' | grep -m1 -oE 'versionCode=[0-9]+')"
+  shown
   [ "$took" = taken ] || return 0
   start; [ -n "${EMPTY:-}" ] || deck
 }

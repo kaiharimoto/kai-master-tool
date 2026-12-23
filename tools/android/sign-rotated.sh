@@ -28,11 +28,13 @@ if [ -n "${NEW_SHA256:-}" ] && [ "$NEW_PRINT" != "$NEW_SHA256" ]; then echo "::e
 #   installed-data  yes: without it Android refuses the update that brings the new key, and the decks with it
 #   rollback        no: with it, whoever holds the old key could take the app back
 #   shared-uid      no: the app shares its user id with no other app
-#   permission      no: no other app is given what this one keeps for its own signer
+#   permission      yes: the app declares one permission of its own (AndroidX's, for receivers no other app may call), and
+#                   without this Android 10 and later refuse the update for declaring it again (the rehearsal of 2026-12).
+#                   What it leaves: an app signed with the old key may be given that one permission
 #   auth            no: the app keeps no accounts for others
 "$TOOLS/apksigner" rotate --out "$SCRATCH/lineage" \
   --old-signer --ks "$OLD_KS" --ks-key-alias "$OLD_ALIAS" --ks-pass env:OLD_PASS \
-    --set-installed-data true --set-rollback false --set-shared-uid false --set-permission false --set-auth false \
+    --set-installed-data true --set-rollback false --set-shared-uid false --set-permission true --set-auth false \
   --new-signer --ks "$NEW_KS" --ks-key-alias "$NEW_ALIAS" --ks-pass env:NEW_PASS
 
 "$TOOLS/apksigner" sign --out "$OUT" --lineage "$SCRATCH/lineage" --rotation-min-sdk-version "$FIRST_ROTATED" \
