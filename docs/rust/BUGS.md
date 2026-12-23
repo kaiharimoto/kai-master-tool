@@ -293,6 +293,8 @@ These need odd input, or are only words.
 | B617 | *Say the moves aloud* is said to read the other seat's moves, and nothing reads them. | Settings, the duel's rows; `neue/duel/DuelVoice.kt` | Open in Kotlin; Rust speaks from R7.8 on |
 | B618 | In Rust, a greeting at a table of two devices is refused when a part of it this version does not know is not good JSON. Kotlin reads the rest. Found by the random inputs (case `dac5ab0070`). | `rust/crates/neue-core/src/duel/net/` | Open |
 | B620 | With three of Chessy's gifts held out, opening the chest or taking one out can answer with a gift that is already back in the chest. | `core/ai/chessy/gifts/GiftPlay.kt` (`open`, `takeOut`) | Open in both |
+| B622 | In a mood whose eyes do not blink (asleep, laughing, winking, shy, crying) Chessy is drawn at every frame, about 60 a second, where she is meant to be drawn 8 to 15 times: her next blink stays in the past, so one is always about to start. The whole window is painted again each time, until the app rests after a minute with no input. | `ai/chessy/ChessyRig.kt:371` (`blinkSoon`) | Open in both |
+| B623 | A gift taken out of the chest while three are held already goes straight back in, and the app goes on as if it were in the room. | `ai/chessy/gifts/GiftPlay.kt:76-84` (`add`, called by `open` and `takeOut`) | Open in both |
 
 ## In tests, CI and tools
 

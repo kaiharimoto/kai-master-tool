@@ -650,3 +650,17 @@ decisions are at the top of each section, each with its date (UTC).
   after kai's Approve. Its actions are pinned to commits, and a pushed tag no longer starts a release. A second reader has it.
 - **The updater is mended before the key's release and not with it**: the walk of the app's own update found that Android may
   offer Neue as the app to open the update with (B607). A mend only helps the update after the one that carries it.
+- **The patch is `neue-v1.3.2`, not 1.3.1** (21:10 UTC). kai's own release `neue-v1.3.1` came out at 19:07 UTC, built from `main`
+  as pull request 25 left it. A number once published is spent, so the first patch takes the next one, and the second is 1.3.3.
+  The APK's numbers stand: v1.5.8 for the first, which brings pull request 25 to Android too, and v1.5.9 for the second.
+- **One Mac job of the patch's Rust run never got a machine** (run 51428426707, `Rust (macos-arm64)`): GitHub said "The job was
+  not acquired by Runner of type hosted even after multiple attempts", with no step run and no log. By our rule such a job may be
+  asked for again, once the rest of its run has ended; nothing else of the run is.
+- **R6.7b is built by two sessions** (21:44 UTC). Every slice left of R6 waits for it, and its command-line apps and MCP server
+  stand beside its conversation, not on it. The session of the first deck was finished, so its place went to this.
+- **A session that ends a slice gives its place to a fresh one** where the next slice shares little with the last. A long
+  conversation is read again at every step, and that is most of what the fleet uses.
+- **Three of the reader's seventy-one pictures stay out of the repository.** Kotlin's refusal of a lookup names a printed card
+  in the app's own words, and no picture here may hold one. The page's test says so where it passes them by.
+- **One change leaves the second patch for the one after it.** Its last reading came after the patch had been put together, and it
+  ships with its Rust half beside it.
