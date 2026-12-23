@@ -40,6 +40,12 @@ const RUST: &[&str] = &[
 /// What is said here and not there: a value stands where Kotlin's words have a dot in them, a search on a thread of its own
 /// can stop, the two actions with no page here yet are named in the note that says so, and a menu's caption is the kit's.
 const OURS: &[&str] = &[
+    // The pool's filters as an index (`docs/improve/filters.md`).
+    "Legal and new",
+    "Spell or trap",
+    "More filters",
+    "Fewer filters",
+    ", reversed",
     "Choose the group",
     "The rules in force \u{b7}",
     "The search for cards like it stopped:",

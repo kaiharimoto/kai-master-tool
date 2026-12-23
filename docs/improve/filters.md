@@ -43,6 +43,9 @@ what is on is read at a glance. With none open the index is 328 px tall where th
   measured, the lowest at 350 of 364 px.
 - Five presses find a type at a level with no wheel turned; the line says what is asked; a line changes only when its own facet does.
 - Eight mistakes planted, all caught.
+- `neue-pages` but for the duel, Shootout, the webs' pictures, the companion and the reader: 575 pass and 3 fail. One is the studio's two
+  pictures of the filters. The other two fail on `rust-work/r713` without this: the builder asks for a frame at rest, and a count of rows in
+  Settings.
 - **To come:** a critic, and the stranger's own question again.
 
 ## What it does not do
