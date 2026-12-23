@@ -22,8 +22,8 @@
   contrast by eye) found nothing new that matters.
 - **Not looked at**: Present past its first line, which is not ported yet; what backups and the picture dialogs write; Android on
   a device; the Mac and Windows. The random runs and the scripted camera were tests of this session's own and are not kept.
-- **The emulator walk**: run 51451282114 on `79f5a868e` was red in step 8b alone, on the soft keyboard's own key: B322. It has not
-  been run since.
+- **The emulator walk**: run 51457261715 on `9f14c6cea` passed on both devices, B319 and B322 with it. Copy and paste (`5bf9465f7`)
+  came after it, and have not been walked.
 - **B624** is here with critic A's points answered: Rust's from `improve/keep-before-rust` with three more tests, and Kotlin's three
   commits (`ece2aa7e9`, `9648200ca`, `5d9e491d1`), of which only the last is new; it goes on top of `improve/keep-before`.
 - **Next**: the duel's Spotlight keeps a line and a caret of its own, so B309's keys do nothing in it (the lead's). It is mended
