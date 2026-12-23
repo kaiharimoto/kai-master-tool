@@ -208,8 +208,8 @@ internal object ParityFace {
 
     // ---- avatar-mood --------------------------------------------------------------------------------------------------
 
-    private val thanks = listOf("thanks!", "Thank you so much", "THX", "ty", "party", "ty.", "x_ty", "cheers, mate", "arigatou", "ARIGATO", "arigatouu", "thank  you", "thank u", "\u3042\u308a\u304c\u3068\u3046", "no", "", "than\u212as", "the \u017fhanks", "\u00e9thx", "thx\u00e9", "ty_", "7ty")
-    private val problems = listOf("The limit was reached", "quota", "HTTP 429", "HTTP 4290", "Too many requests", "too  many requests", "No credit left", "Usage", "u\u017fage", "LIM\u0130T", "the network is down", "", "limi t")
+    private val thanks = listOf("thanks!", "Thank you so much", "THX", "ty", "party", "ty.", "x_ty", "cheers, mate", "arigatou", "ARIGATO", "arigatouu", "thank  you", "thank u", "\u3042\u308a\u304c\u3068\u3046", "no", "", "than\u212as", "the \u017fhanks", "\u00e9thx", "thx\u00e9", "ty_", "7ty", "\u3042\u308a\u304c")
+    private val problems = listOf("The limit was reached", "quota", "HTTP 429", "HTTP 4290", "Too many requests", "too  many requests", "No credit left", "Usage", "u\u017fage", "LIM\u0130T", "the network is down", "", "limi t", "quot", "HTTP 42", "too many request", "credi", "usag", "a quota", "too many requests at once", "credits", "usages")
     private fun one(r: AvatarPlay.Reaction?) = r?.run { "$face|$seconds|$line" }
 
     private fun signals(w: List<String>): AiSignals {
@@ -258,6 +258,9 @@ internal object ParityFace {
             listOf("at", "........", "-", "-", "59.9", "0.0"), listOf("at", "........", "-", "-", "60.0", "0.0"), listOf("at", "........", "-", "-", "61.0", "60.0"), listOf("at", "........", "-", "-", "62.0", "60.5"),
             listOf("at", "........", "-", "-", "66.1", "66.0"), listOf("at", "........", "-", "-", "66.25", "66.0"), listOf("moment", "DONE", "2.0", "70.0"), listOf("at", "........", "-", "-", "72.0", "70.0"),
             listOf("express", "LOVE", "2.0", "72.0"), listOf("at", "........", "-", "-", "73.5", "70.0"), listOf("at", "........", "-", "-", "74.0", "70.0"),
+            // what is over stays over, though the time told goes back; and a face is worn a second at the least
+            listOf("at", "........", "-", "-", "73.0", "70.0"), listOf("moment", "DONE", "2.0", "75.0"), listOf("at", "........", "-", "-", "77.5", "70.0"), listOf("at", "........", "-", "-", "76.0", "70.0"),
+            listOf("express", "WINK", "0.2", "80.0"), listOf("at", "........", "-", "-", "80.9", "79.0"), listOf("at", "........", "-", "-", "81.05", "79.0"),
         )))
         for (run in 1..16) {
             val r = SplitMix(78_400L + run)
@@ -280,6 +283,12 @@ internal object ParityFace {
         add(playRun("at the very moment of a poke", taps("0.0", "0.5", "1.0", "1.5", "2.2", "8.2", "9.0")))
         add(playRun("a poke too late", taps("0.0", "0.5", "1.0", "1.5", "2.25", "2.3")))
         add(playRun("annoyed to the last", taps("0.0", "0.0", "0.0", "0.0", "0.0", "6.0", "20.0", "20.0", "20.0", "20.0", "20.0", "25.9")))
+        // a tap that wakes it and a double tap both let the taps before them go
+        add(playRun("taps let go", listOf(listOf("tap", "0.0", "false"), listOf("tap", "0.1", "false"), listOf("tap", "0.2", "true")) + taps("0.3", "0.4", "0.5", "0.6") + listOf(listOf("double", "0.7")) + taps("0.8", "0.9", "1.0", "1.1", "1.2")))
+        // enough turns at just far enough, again just as soon as it may, and the way it went counted from nothing after an answer
+        fun strokes(dx: String, vararg at: String) = at.mapIndexed { i, t -> listOf("stroke", if (i % 2 == 0) dx else "-$dx", t, "false") }
+        add(playRun("just far enough", strokes("15.0", "0.0", "0.0", "0.0", "0.0") + strokes("20.0", "0.5", "0.75", "1.0", "1.2", "1.8", "2.4") + strokes("5.0", "2.5", "2.6", "2.7", "2.8", "2.9", "3.0", "3.1", "3.2")))
+        add(playRun("a stroke at the gap's edge", strokes("40.0", "0.0", "0.1", "0.2", "0.8", "0.9", "1.0")))
         add(playRun("stroked on and on", List(60) { listOf("stroke", if (it % 2 == 0) "25.0" else "-25.0", "${it / 4.0}", "false") }))
     }
 

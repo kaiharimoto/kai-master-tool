@@ -4,10 +4,12 @@ import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME
 import com.kaiharimoto.mastertool.core.ai.chessy.Box
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyCrewPlan
+import com.kaiharimoto.mastertool.core.ai.chessy.ChessyEye
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyFaces
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyFrame
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyLids
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyLine
+import com.kaiharimoto.mastertool.core.ai.chessy.ChessyLips
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyMarks
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyMood
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyMoodBlend
@@ -89,6 +91,11 @@ internal object ParityChessy {
             "blink" to words(blinks.map { (b, l) -> ChessyRig.blinkCurve(b, l) }), "breath" to words(breaths.map { ChessyRig.breathCurve(it) }), "speech" to words(spoken.map { at(Speech.at(it)) }),
         )))
         for (run in 1..36) add(rigRun(run))
+        fun steps(n: Int, x: String, y: String, lively: Boolean = true, body: String = "0.0") = List(n) { listOf("step", "16.0", x, y, "false", "true", "1.0", "0.0", "0.0", "4.0", "1.0", body, "0.0", "$lively") }
+        // a look held still for long, a small step of it across, then up, and a blink with nothing else going on
+        add(rigRun("a look moved a little", 77, false, 1f, false, steps(700, "0.0", "0.0") + steps(90, "0.07", "0.0") + steps(90, "0.07", "0.07") + steps(200, "0.07", "0.07", false)))
+        // her body's place not known for a while, and a twitch of neither side
+        add(rigRun("her body lost and found", 78, false, 1f, false, steps(20, "-", "-") + steps(10, "-", "-", body = "12.0") + steps(5, "-", "-", body = "NaN") + steps(20, "-", "-", body = "3.0") + listOf(listOf("twitch", "0")) + steps(20, "-", "-")))
     }
 
     private fun rigRun(run: Int): ParityCase {
@@ -125,7 +132,10 @@ internal object ParityChessy {
                 add(listOf("step", "$dt") + aim + listOf("$talking", "$blinks") + mood + body + listOf("$lively"))
             }
         }
-        val seed = if (run == 1) 1 else run * 104_729 - 1_500_000
+        return rigRun("run $run", if (run == 1) 1 else run * 104_729 - 1_500_000, still, depth, wordy, todo)
+    }
+
+    private fun rigRun(name: String, seed: Int, still: Boolean, depth: Float, wordy: Boolean, todo: List<List<String>>): ParityCase {
         val rig = ChessyRig(seed, still, depth)
         val said = if (wordy) SpeechText() else null
         var fed = ""
@@ -143,7 +153,7 @@ internal object ParityChessy {
                 }
             }
         }
-        return case("run $run", "run", "rig" to words(listOf(seed, still, depth, wordy)), "steps" to steps(todo), expect = said("seen" to words(seen), "end" to framed(rig.frame)))
+        return case(name, "run", "rig" to words(listOf(seed, still, depth, wordy)), "steps" to steps(todo), expect = said("seen" to words(seen), "end" to framed(rig.frame)))
     }
 
     // ---- chessy-speech ------------------------------------------------------------------------------------------------
@@ -158,7 +168,7 @@ internal object ParityChessy {
         "Here is the list:\n\n| Card | Copies |\n| --- | --- |\n| A | 3 |\n\nThat is all of it.\n```kotlin\nval x = 1\n```\nAnd then we go on \u2014 slowly \u2013 to the end\u2026 \n",
         "See https://a.example/page and www.b.example now; or `this code` and `more of it here` done.\n",
         "\u306b\u3083\u3042\u3001\u3053\u3093\u306b\u3061\u306f\u3002 Nya! It's a cat\u2019s 12 lives: 1, 2, 345.\n",
-        "Use `this` once, then speak on. And ``that`` too, and speak on again.\n", "word", " ", "", "a b c d e f g h i j k l m n o p q r s t u v w x y z ", "\u00a0odd\u2003spaces\u001f here\u0085there \r\nnext ",
+        "Use `this` once, then speak on. And ``that`` too, and speak on again.\n", "``` a ` b\nmore ` of it ` | here\n```\nand now spoken again.\nmid ``` line | bars and more\n| ` a row\nthen words\n", "x ``` y ``` z\n```\nin | it\n```\nout of it ", "a:/b wwwide www b:c\uff01 so\uff1f then ", "word", " ", "", "a b c d e f g h i j k l m n o p q r s t u v w x y z ", "\u00a0odd\u2003spaces\u001f here\u0085there \r\nnext ",
     )
     private val speechWords = listOf("```", "`", "\n", "|", " ", ". ", "\u3002", "\u306b\u3083", "://", "www.", "12", "uninterrupted", "'", "\u2014", "\n\n")
 
@@ -324,6 +334,8 @@ internal object ParityChessy {
                 "FADE" to ChessyMoodBlend.FADE, "W" to ChessyMoodBlend.W, "Z" to ChessyMoodBlend.Z,
             )
         }))
+        // eyes and lips no mood puts together: which whole face, and whether they blink
+        add(case("made-up moods", "eyes", expect = words(ChessyEye.entries.flatMap { l -> ChessyEye.entries.flatMap { r -> ChessyLips.entries.map { m -> ChessyMood(l, r, m) } } }.map { "${it.eyeL} ${it.eyeR} ${it.lips} ${ChessyFaces.ofMood(it)} ${it.blinks}" })))
         for (run in 1..24) {
             val r = SplitMix(78_900L + run)
             val still = run % 8 == 0
@@ -418,14 +430,14 @@ internal object ParityChessy {
             val gap = listOf(12f, 0f, 30f)[r.below(3)]
             val taken = List(r.below(5)) { val x = number(r, 0f, w); val y = number(r, 0f, h); if (wide) listOf(target[2] - gap - size + r.below(9), y / 4, target[2], y / 4 + size) else listOf(x, y, x + size, y + size) }
             (target + listOf(0f, 0f, w, h, size, gap) + taken.flatten())
-        } + listOf(listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 60f, -20f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88.1f, 12f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f, 212f, 106f, 300f, 194f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f, 299.9f, 106f, 400f, 194f))
+        } + listOf(listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 60f, -20f), listOf(150f, 90f, 200f, 140f, 60f, 30f, 260f, 190f, 40f, 4f), listOf(110f, 90f, 160f, 140f, 60f, 30f, 180f, 260f, 40f, 4f), listOf(110f, 130f, 160f, 180f, 90f, 30f, 180f, 190f, 40f, 4f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88.1f, 12f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f, 212f, 106f, 300f, 194f), listOf(100f, 100f, 200f, 200f, 0f, 0f, 300f, 300f, 88f, 12f, 299.9f, 106f, 400f, 194f))
         add(case("where a copy stands", "place", "asked" to steps(placed), expect = words(placed.map { w ->
             fun b(i: Int) = Box(w[i], w[i + 1], w[i + 2], w[i + 3])
             val taken = (10 until w.size step 4).map(::b)
             ChessyPlace.place(b(0), b(4), w[8], w[9], taken).run { "${box(at)} $side" }
         })))
         val boxes = List(40) { List(8) { number(r, -50f, 50f) } } + listOf(listOf(0f, 0f, 1f, 1f, 1f, 0f, 2f, 1f), listOf(0f, 0f, 1f, 1f, 0f, 1f, 1f, 2f), listOf(0f, 0f, 1f, 1f, .5f, .5f, .6f, .6f))
-        add(case("boxes", "boxes", "asked" to steps(boxes), expect = words(boxes.map { w -> val a = Box(w[0], w[1], w[2], w[3]); val b = Box(w[4], w[5], w[6], w[7]); a.run { "${many(this.w, h, cx, cy, overlaps(b), b.overlaps(a))} ${box(grown(w[0]))}" } })))
+        add(case("boxes", "boxes", "asked" to steps(boxes), expect = words(boxes.map { w -> val a = Box(w[0], w[1], w[2], w[3]); val b = Box(w[4], w[5], w[6], w[7]); a.run { "${many(this.w, h, cx, cy, overlaps(b), b.overlaps(a))} ${box(grown(w[1]))}" } })))
         val nows = listOf(0L, 100L, 219L, 220L, 221L, 1000L, 3279L, 3280L, 3281L, 3400L, 3499L, 3500L, 3501L, 9000L, -5L, 3_000_000_000_000L)
         val lives = nows.flatMap { now -> listOf(listOf("$now", "0", "-"), listOf("$now", "0", "3500"), listOf("$now", "100", "3500"), listOf("$now", "1000", "1100"), listOf("$now", "-7000000000000", "-")) }
         add(case("how long a copy lives", "lives", "asked" to steps(lives), expect = words(lives.map { (now, came, goes) ->

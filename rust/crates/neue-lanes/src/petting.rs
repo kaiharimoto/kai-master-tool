@@ -631,6 +631,7 @@ impl Visit {
                     self.hold(at);
                 }
             }
+            "throw" => t.gifts.take_out(&gift_of(w[1]), &t.room, &mut t.random, &mut self.extra),
             "hand" => self.moved(v(1), v(2)),
             "drop" => return self.drop(v(1), v(2)),
             "wind" => {

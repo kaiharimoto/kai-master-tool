@@ -310,6 +310,19 @@ fn mood(m: &ChessyMood) -> String {
 /// `chessy-moods`.
 pub fn chessy_moods(input: &Value) -> Value {
     match text(input, "op") {
+        "eyes" => {
+            use chessy_mood::{ChessyEye, ChessyLips};
+            const EYES: [ChessyEye; 4] = [ChessyEye::Sly, ChessyEye::Wide, ChessyEye::Shut, ChessyEye::Closed];
+            const LIPS: [ChessyLips; 5] =
+                [ChessyLips::Grin, ChessyLips::Fangs, ChessyLips::Tongue, ChessyLips::Smile, ChessyLips::Frown];
+            let all = EYES.iter().flat_map(|l| EYES.iter().flat_map(move |r| LIPS.iter().map(move |m| (*l, *r, *m))));
+            let one = |(eye_l, eye_r, lips): (ChessyEye, ChessyEye, ChessyLips)| {
+                let m = ChessyMood { eye_l, eye_r, lips, ..ChessyMood::of(Expression::Idle) };
+                let own = format!("{} {} {}", name(&eye_l), name(&eye_r), name(&lips));
+                format!("{own} {} {}", chessy::face_of_mood(&m), m.blinks())
+            };
+            all.map(one).collect()
+        }
         "moods" => Expression::ENTRIES.iter().map(|e| mood(&ChessyMood::of(*e))).collect(),
         "constants" => {
             let points = [
@@ -471,7 +484,7 @@ pub fn chessy_crew(input: &Value) -> Value {
                 let w = numbers(w);
                 let (a, b) = (rect(&w), rect(&w[4..]));
                 let own = floats(&[a.w(), a.h(), a.cx(), a.cy()]);
-                format!("{own} {} {} {}", a.overlaps(&b), b.overlaps(&a), boxed(&a.grown(w[0])))
+                format!("{own} {} {} {}", a.overlaps(&b), b.overlaps(&a), boxed(&a.grown(w[1])))
             };
             asked().iter().map(one).collect()
         }
