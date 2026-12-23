@@ -46,9 +46,7 @@ pub(crate) fn read<T: Clone + PartialEq>(
     long: &[LongName<T>],
     one: impl Fn(&str) -> Result<Vec<T>, String>,
 ) -> Result<Vec<T>, String> {
-    if depth(list) > DEEPEST {
-        return Err("too many brackets inside each other".to_string());
-    }
+    not_too_deep(list)?;
     let pieces = pieces(list);
     let end = pieces.len();
     let cut: Vec<(Vec<Piece>, &Vec<T>)> = long.iter().map(|n| (self::pieces(&n.name), &n.members)).collect();
@@ -74,7 +72,11 @@ pub(crate) fn read<T: Clone + PartialEq>(
         // The farthest any reading came: nothing goes on from there, so the piece by itself is no name either.
         let i = from_start.iter().rposition(|r| *r).unwrap_or(0);
         let why = alone.swap_remove(i).err().unwrap_or_default();
-        return Err(if pieces[i].quoted || long.is_empty() { why } else { format!("{why} {ADVICE}") });
+        return Err(if pieces[i].quoted || long.is_empty() {
+            why
+        } else {
+            format!("{}. {ADVICE}", why.trim_end_matches('.'))
+        });
     }
     let (ways, to_end) = (&ways, &to_end);
     let open = |i: usize| ways[i].iter().filter(move |(n, _)| to_end[i + n]);
@@ -99,6 +101,15 @@ pub(crate) fn read<T: Clone + PartialEq>(
         i += n;
     }
     Ok(all)
+}
+
+/// Whether `word` can be read, a list inside a list, without running out of room to do it in.
+///
+/// # Errors
+///
+/// More than [`DEEPEST`] brackets are open at once.
+pub(crate) fn not_too_deep(word: &str) -> Result<(), String> {
+    if depth(word) > DEEPEST { Err("too many brackets inside each other".to_string()) } else { Ok(()) }
 }
 
 /// The most brackets open at once.

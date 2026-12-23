@@ -779,7 +779,8 @@ fn the_instruments_read_a_name_with_a_comma_in_a_list() {
     assert_eq!(why("any(Fern, Moss)>=1"), "\u{201c}Fern, Moss\u{201d} can be read two ways. Put each name in quotes.");
     let lost = why("any(Lamp, Keeper of Tin, Zebra)>=1");
     assert!(lost.starts_with("\u{201c}Zebra\u{201d} is neither"), "{lost}");
-    assert!(lost.ends_with("Put a name that holds a comma in quotes.") && !lost.contains("only"), "{lost}");
+    let ending = " Quote a name that holds a comparison sign; any(a, b)>=1 is one of several. Put a name that holds a comma in quotes.";
+    assert!(lost.ends_with(ending), "{lost}");
 }
 
 #[test]

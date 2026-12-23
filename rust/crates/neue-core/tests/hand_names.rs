@@ -190,6 +190,15 @@ fn lists_inside_lists_are_read_so_deep_and_no_deeper() {
     let nested = |n: usize| small(&format!("{}Lamp{}>=1", "any(".repeat(n), ")".repeat(n)), &["Lamp", "A, B"], "g");
     assert_eq!(nested(60), nested(1));
     assert_eq!(nested(100_000), Err("too many brackets inside each other".to_string()));
+    // `reach(…)` too, where what searches what is known.
+    let nobody = |_: &[CardId]| Vec::new();
+    let reaching = |n: usize| {
+        let deep = format!("{}Lamp{}>=1", "reach(".repeat(n), ")".repeat(n));
+        ask(&deep, |goal, over| goal_count::odds(goal, Over { searchers: Some(&nobody), ..over }))
+    };
+    assert_eq!(reaching(60), reaching(1));
+    assert!(reaching(1).is_ok());
+    assert_eq!(reaching(100_000), Err("too many brackets inside each other".to_string()));
 }
 
 #[test]
@@ -219,4 +228,6 @@ fn a_passcode_with_no_known_name_is_that_card_alone() {
 #[test]
 fn a_bracket_closes_the_one_opened_last() {
     counts("any(any(Lamp, Bell (Old, Worn)), Kettle)>=1", 21);
+    // A comma after the inner one closes is still inside the outer one.
+    counts("any(any(Bell (Old, Worn), Lamp), Kettle)>=1", 21);
 }

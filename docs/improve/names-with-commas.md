@@ -30,7 +30,13 @@ is read inside the one round it.
 lists, each held to every way it could be read, tried one by one.
 
 **Lanes that move.** One case of `world-hands`: a refused `any(x, x, …)` on a deck that has a name with a comma now ends with
-the words about quotes. Every other written case answers as before. A new case with a comma, a list in a list or a passcode
+the words about quotes. It is the run of `openings` with 20 trials and the condition `any(x, x, …)>=1`, `x` 63 times:
+- Kotlin: "refused: “x” is neither a group (Starters, Hand traps, Extenders, Bricks, Rest) nor a card. Quote a name only when it
+  holds a comparison sign; any(a, b)>=1 is one of several"
+- Rust: "refused: “x” is neither a group (Starters, Hand traps, Extenders, Bricks, Rest) nor a card. Quote a name that holds a
+  comparison sign; any(a, b)>=1 is one of several. Put a name that holds a comma in quotes."
+
+Every other written case answers as before. A new case with a comma, a list in a list or a passcode
 would differ from Kotlin on purpose, in `goal-count` and in the lanes of the World's instruments. One wrong port of `goal-count`
 ("quotes inside any() kept") moved to the line as it now reads.
 

@@ -2992,6 +2992,8 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     assert_eq!(own.len(), OWN.len(), "a file of OWN is not in the port");
     for (file, path, tests) in OWN {
         let one: Vec<_> = own.iter().filter(|(f, _)| f == file).cloned().collect();
+        let head = |text: &str| text.lines().take_while(|l| l.starts_with("//!")).any(|l| l.contains("Not Kotlin's"));
+        assert!(one.iter().all(|(_, text)| head(text)), "{file} does not say that it is Not Kotlin's");
         let text = fs::read_to_string(here.join("../neue-core/tests").join(tests)).expect("its own tests");
         let wrong = unasked(&one, &[], &text, &[(file, path)], &[]);
         assert!(wrong.is_empty(), "\nof {tests}:\n{}\n", wrong.join("\n"));

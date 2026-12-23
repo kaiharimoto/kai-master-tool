@@ -184,7 +184,11 @@ fn members(word: &Word, over: Over) -> Result<Vec<CardId>, String> {
     match word {
         Word::Group(id) if id == UNGROUPED_ID => Ok(picked(over.main, |c| groups.group_of(c).is_none())),
         Word::Group(id) => Ok(picked(over.main, |c| groups.group_of(c) == Some(id))),
-        Word::Named(text) => named(text, over),
+        Word::Named(text) => {
+            // `reach(…)` nests as a list does, and is no list.
+            name_list::not_too_deep(text)?;
+            named(text, over)
+        }
     }
 }
 
