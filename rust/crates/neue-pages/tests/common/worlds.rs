@@ -149,6 +149,29 @@ pub fn payload(i: usize, names: &[String]) -> String {
     world_show::parse(kind, &text).map_or(text, |(_, payload)| payload)
 }
 
+/// The boards of `fixtures/ui/world/boards.json`, which the studio draws after its own: the ways a chart may be that no study
+/// makes. As a run pins them, or as they are written where they do not read.
+pub fn more_boards(app: &App, first: usize) -> Vec<Board> {
+    let file = super::decks::folder_of("world").join("boards.json");
+    let all: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(file).expect("the boards")).expect("JSON");
+    let mut names: Vec<String> = Vec::new();
+    for card in app.builder.deck.main.iter().filter_map(|id| app.builder.cards.by_id(*id)) {
+        if !names.contains(&card.name) {
+            names.push(card.name.clone());
+        }
+    }
+    let board = |(i, o): (usize, &serde_json::Value)| {
+        let of = |key: &str| o[key].as_str().expect("text").to_string();
+        let body = (0..3).fold(of("body"), |text, i| text.replace(&format!("@{i}@"), &names[i]));
+        let mut board = Board::new(&format!("b{}", first + i + 1));
+        (board.kind, board.title) = (of("kind"), of("title"));
+        board.payload = world_show::parse(&board.kind, &body).map_or(body, |(_, payload)| payload);
+        board
+    };
+    all.as_array().expect("a list").iter().enumerate().map(board).collect()
+}
+
 /// `studioWorld`: a world put on the page at once.
 pub fn seed(app: &mut App, fresh: bool) {
     app.update_settings(|s| s.ai.enabled = false);
@@ -210,6 +233,15 @@ pub fn seed(app: &mut App, fresh: bool) {
     });
 }
 
+/// The apps of Ai's in the scene that has some, by their folders.
+const APPS: [(&str, &str); 2] = [
+    (
+        "odds",
+        r#"{"name":"Lantern odds","kind":"calculator","monogram":"LO","by":"ai","version":2,"created":1,"size":{"w":420,"h":300}}"#,
+    ),
+    ("tides", r#"{"name":"Tide table with a long name","by":"you","version":1,"created":2}"#),
+];
+
 /// `place`: a window moved and sized as a hand would, by shares of the desktop.
 fn place(w: &mut Worlds, app: BuiltInApp, (x, y, wide, tall): (f64, f64, f64, f64)) {
     let (key, full) = (app.id(), w.desk.area.full);
@@ -253,7 +285,41 @@ impl Shot {
         }
         settle(framed);
         framed.app.with(|w: &mut Worlds, _| (w.clock, w.desk.clock) = (moments, moments));
-        framed.app.with(|w: &mut Worlds, _| match scene {
+        framed.app.with(|w: &mut Worlds, app| match scene {
+            "apps" => {
+                let id = w.open.as_ref().expect("a world").id.clone();
+                let root = app.folder.clone().expect("a folder");
+                for (slug, manifest) in APPS {
+                    let at = format!("world/{id}/apps/{slug}");
+                    root.create_dir(&at).expect("made");
+                    root.write(&format!("{at}/app.json"), manifest.as_bytes()).expect("written");
+                    let code = b"app.view = function () { return []; };\n";
+                    root.write(&format!("{at}/main.js"), code).expect("written");
+                }
+                w.desk.refresh_apps();
+                w.refresh(app);
+                w.desk.selected_icon = Some("editor".into());
+                open(w, BuiltInApp::Files);
+                place(w, BuiltInApp::Files, (0.4, 0.1, 0.4, 0.7));
+            }
+            "large" => {
+                let text = (1..=80_000).map(|i| format!("var line{i} = {i};")).collect::<Vec<_>>().join("\n");
+                w.write(app, "big.js", &text, YOU).expect("a file");
+                w.show_file(Some("big.js".into()));
+                open(w, BuiltInApp::Editor);
+                place(w, BuiltInApp::Editor, (0.2, 0.1, 0.6, 0.7));
+            }
+            "bare" => {
+                w.show_file(None);
+                for (app, at) in [
+                    (BuiltInApp::Files, (0.1, 0.05, 0.25, 0.6)),
+                    (BuiltInApp::Terminal, (0.4, 0.55, 0.5, 0.4)),
+                    (BuiltInApp::Editor, (0.4, 0.05, 0.5, 0.45)),
+                ] {
+                    open(w, app);
+                    place(w, app, at);
+                }
+            }
             "several" | "launcher" | "switcher" | "notices" => {
                 for (app, at) in [
                     (BuiltInApp::Files, (0.09, 0.03, 0.2, 0.6)),

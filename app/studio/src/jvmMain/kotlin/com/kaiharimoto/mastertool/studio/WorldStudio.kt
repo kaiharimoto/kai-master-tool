@@ -18,6 +18,10 @@ import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.random.Random
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * `--world=demo` (1.0.97): a world seeded straight onto Ai World's page — files, a run's lines, the activity, a short
@@ -90,6 +94,16 @@ internal fun studioWorld(h: NeueHolders, map: Map<String, String>) {
         boards = boards + Board("b${boards.size + 1}", "From a newer build", "timeline", "{}", x, y, updated = now)
         val (x2, y2) = WorldCanvas.slot(boards.size)
         boards = boards + Board("b${boards.size + 1}", "Half-written chart", BoardKind.CHART.id, "{\"type\":\"bar\"", x2, y2, updated = now)
+    }
+    // `--world-boards=<file>`: more boards, the ways a chart may be that no study makes, for the Rust rewrite's fixtures.
+    map["world-boards"]?.let { file ->
+        Json.parseToJsonElement(File(file).readText()).jsonArray.map { it.jsonObject }.forEach { o ->
+            fun of(key: String) = o.getValue(key).jsonPrimitive.content
+            val body = (0 until 3).fold(of("body")) { text, i -> text.replace("@$i@", q(n(i))) }
+            val payload = ShowSpec.parse(of("kind"), body).fold({ it.second }, { body })
+            val (x, y) = WorldCanvas.slot(boards.size)
+            boards = boards + Board("b${boards.size + 1}", of("title"), of("kind"), payload, x, y, updated = now)
+        }
     }
     val w = World(id = "wstudio", title = "${h.builder.deckName} openings", scope = h.builder.deckId?.let { World.SCOPE_DECK + it }, created = now, updated = now, boards = boards, open = "openings.js")
     val script = """

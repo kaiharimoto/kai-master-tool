@@ -729,3 +729,134 @@ fn a_phone_has_one_app_at_a_time_and_its_dock() {
     assert_eq!(front(&mut w).as_deref(), Some("files"));
     assert!(!world(&mut w, |x, _| x.desk.phone_switcher));
 }
+
+// ---- A hand, more closely ----
+
+/// Two clicks at `from` and `to`, the second down so long after the first came up.
+fn twice(w: &mut Window, from: (f32, f32), to: (f32, f32), apart: i64) {
+    for (at, then) in [(from, apart), (to, 2_000)] {
+        w.point(at);
+        w.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+        w.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+        w.hands.clock += then;
+    }
+}
+
+#[test]
+fn two_clicks_are_one_double_click_only_near_each_other_soon_and_on_one_thing() {
+    let mut w = desk();
+    let icon = w.at("world:icon:files");
+    twice(&mut w, icon, icon, 300);
+    assert_eq!(front(&mut w), None, "too long after");
+    twice(&mut w, icon, (icon.0 + 37.0, icon.1), 100);
+    assert_eq!(front(&mut w), None, "too far away");
+    let other = w.at("world:icon:editor");
+    twice(&mut w, icon, other, 100);
+    assert_eq!((front(&mut w), world(&mut w, |x, _| x.desk.selected_icon.clone())), (None, Some("editor".into())));
+    twice(&mut w, icon, (icon.0 + 30.0, icon.1), 299);
+    assert_eq!(front(&mut w).as_deref(), Some("files"));
+    // A third click soon after is the first of another two.
+    let mut w = desk();
+    twice(&mut w, icon, icon, 100);
+    w.hands.clock -= 1_950;
+    world(&mut w, |x, _| x.desk.close("files"));
+    w.click_at(icon, Button::Primary);
+    assert_eq!(front(&mut w), None);
+}
+
+#[test]
+fn a_press_on_the_desktop_puts_away_what_stands_over_it_and_ends_the_receding() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Files]);
+    world(&mut w, |x, app| {
+        x.arrive_now(app, &BuiltInApp::Terminal.app(), &AiDoes::Run("a.js".into()));
+        x.desk.selected_icon = Some("editor".into());
+        x.desk.recede_broken = false;
+        x.desk.last_input = 0;
+    });
+    // Beside everything: the desktop's own ground.
+    let [_, top, right, _] = w.hands.rect("world:desktop");
+    let ground = (right - 4.0, top + 4.0);
+    w.click_at(ground, Button::Primary);
+    world(&mut w, |x, _| {
+        assert!(x.desk.selected_icon.is_none());
+        assert!(x.desk.recede_broken && x.desk.last_input > 0 && x.desk.desk.front.is_none());
+        (x.desk.recede_broken, x.desk.last_input) = (false, 0);
+        x.desk.launcher_open = true;
+    });
+    w.click_at(ground, Button::Primary);
+    assert!(!world(&mut w, |x, _| std::mem::replace(&mut x.desk.tray_open, true) || x.desk.launcher_open));
+    w.click_at(ground, Button::Primary);
+    assert!(!world(&mut w, |x, _| x.desk.tray_open));
+    // An icon picked, dragged or a bar pulled is the person's hand as well.
+    let touched = |w: &mut Window| {
+        world(w, |x, _| std::mem::take(&mut x.desk.recede_broken) && std::mem::take(&mut x.desk.last_input) > 0)
+    };
+    w.click("world:icon:editor");
+    assert!(touched(&mut w));
+    let icon = w.at("world:icon:library");
+    hold(&mut w, icon, (icon.0 + 40.0, icon.1 + 40.0));
+    assert!(touched(&mut w) && world(&mut w, |x, _| x.desk.selected_icon.as_deref() == Some("library")));
+    w.hands.dispatch(Input::Released(icon.0 + 40.0, icon.1 + 40.0, Button::Primary));
+    let bar = w.at("world:title:files");
+    hold(&mut w, bar, (bar.0 + 40.0, bar.1 + 40.0));
+    assert!(touched(&mut w));
+    w.hands.dispatch(Input::Released(bar.0 + 40.0, bar.1 + 40.0, Button::Primary));
+    let edge = w.at("world:edge:LEFT:files");
+    hold(&mut w, edge, (edge.0 + 40.0, edge.1));
+    assert!(touched(&mut w));
+}
+
+#[test]
+fn ai_is_picked_up_and_goes_back_to_its_work_when_it_is_let_go() {
+    let mut w = desk();
+    world(&mut w, |x, app| x.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("a.js".into())));
+    w.settled();
+    w.hands.wait(3_000);
+    let at = w.at("world:avatar");
+    let stands = |w: &mut Window| world(w, |x, _| x.desk.avatar.pose.at);
+    let was = stands(&mut w);
+    hold(&mut w, at, (at.0 + 200.0, at.1 + 100.0));
+    let now = stands(&mut w);
+    assert_eq!((now.x - was.x, now.y - was.y), (200.0, 100.0), "it is under the hand");
+    w.hands.wait(500);
+    assert_eq!(stands(&mut w), now, "and stays there");
+    w.hands.dispatch(Input::Released(at.0 + 200.0, at.1 + 100.0, Button::Primary));
+    w.hands.wait(3_000);
+    assert_eq!(stands(&mut w), was);
+    // Turned from while it is held, it is let go.
+    hold(&mut w, at, (at.0 + 200.0, at.1));
+    w.go(PageId::Decks);
+    assert!(!world(&mut w, |x, _| x.desk.avatar.held));
+    w.go(PageId::World);
+    w.hands.dispatch(Input::Released(at.0 + 200.0, at.1, Button::Primary));
+    w.hands.wait(3_000);
+    // A click on it opens what it thinks.
+    w.click("world:avatar");
+    assert_eq!(front(&mut w).as_deref(), Some("thoughts"));
+}
+
+#[test]
+fn one_hand_at_a_time_and_a_finger_that_rested_or_strayed_opens_nothing() {
+    let mut w = over(Form::Tablet, (2560, 1600), 2.0);
+    let (files, editor) = (w.at("world:icon:files"), w.at("world:icon:editor"));
+    w.hands.finger(0, FingerPhase::Down, files);
+    w.hands.finger(1, FingerPhase::Down, editor);
+    w.hands.finger(1, FingerPhase::Up, editor);
+    assert_eq!(front(&mut w), None, "the second finger is nobody's");
+    w.hands.finger(0, FingerPhase::Up, files);
+    assert_ne!(front(&mut w).as_deref(), Some("editor"));
+    let mut w = over(Form::Tablet, (2560, 1600), 2.0);
+    w.hands.finger(0, FingerPhase::Down, files);
+    w.hands.finger(0, FingerPhase::Moved, (files.0 + 50.0, files.1));
+    w.hands.finger(0, FingerPhase::Up, (files.0 + 50.0, files.1));
+    assert_eq!(front(&mut w), None, "it strayed");
+    w.hands.finger(0, FingerPhase::Down, files);
+    w.hands.clock += 1_500;
+    w.hands.finger(0, FingerPhase::Up, files);
+    assert_eq!(front(&mut w), None, "it rested");
+    w.hands.finger(0, FingerPhase::Down, files);
+    w.hands.clock += 100;
+    w.hands.finger(0, FingerPhase::Up, files);
+    assert_eq!(front(&mut w).as_deref(), Some("files"));
+}

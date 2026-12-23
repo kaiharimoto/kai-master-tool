@@ -1307,6 +1307,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("world/desk/app_ref.rs", "MADE", "AppRef::parse reads an app's key by it"),
     ("world/desk/app_ref.rs", "is_slug", "AppRef::parse reads an app's key by it"),
     (
+        "world/desk/avatar_pilot.rs",
+        "gone",
+        "the page tells one target from the next by it, which its world_desk test walks",
+    ),
+    (
         "world/desk/avatar_target.rs",
         "stand",
         "the pilot stands beside every target through it, which world-avatar asks",

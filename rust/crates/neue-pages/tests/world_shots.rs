@@ -70,8 +70,10 @@ fn board_placed(i: usize, (look, form): (Look, Form), size: (i32, i32), density:
     std::fs::write(out.join("hands.png"), worlds::picture().encode().expect("a picture")).expect("saved");
     let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(look, false), density);
     let pictures = Pictures::default();
+    let more = worlds::more_boards(&app, worlds::BOARDS.len());
     app.with(|w: &mut Worlds, app| {
-        let board = w.open.as_ref().expect("a world").boards[i].clone();
+        let boards = &w.open.as_ref().expect("a world").boards;
+        let board = boards.iter().chain(&more).nth(i).expect("a board").clone();
         let node = Paints { kit: &kit, app, worlds: w, pictures: &pictures }.body(&board, size);
         measure(&node, Constraints::fixed(size.0, size.1))
     })
@@ -210,7 +212,8 @@ fn painted(size: (i32, i32), paper: Color, drawn: &mut Placed) -> Picture {
 
 #[test]
 fn every_board_is_drawn() {
-    for i in 0..worlds::BOARDS.len() {
+    let more = worlds::more_boards(&common::scene(), 0).len();
+    for i in 0..worlds::BOARDS.len() + more {
         let mut placed = board_placed(i, (Look::Light, Form::Desk), (1200, 760), 1.0);
         let drawn = painted((1200, 760), tokens().colors(Look::Light, false).paper, &mut placed);
         if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {

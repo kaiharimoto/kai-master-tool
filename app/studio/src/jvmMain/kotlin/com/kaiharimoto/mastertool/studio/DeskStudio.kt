@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.mastertool.core.world.desk.WorldNotices
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.world.desk.WorldDeskState
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,6 +30,8 @@ import kotlinx.coroutines.swing.Swing
  *   `--world-status=writing|running|instrument|reading|thinking|pleased|worried|waiting` (`--world-turn-clock=off`: the taskbar
  *   without the turn's seconds, for the rest measure) the avatar stands where that
  *   work is and wears its status (§5.7): its plate, its face, its sign, and the waiting ring;
+ * - `apps`, `large`, `bare`: two apps of Ai's on the desktop with an icon picked, a file too long to type in, and windows
+ *   with nothing in them, for the Rust rewrite's fixtures;
  * - `launcher`, `notices`, `switcher`: the launcher open, a toast and the tray's count, the strip of windows.
  */
 internal suspend fun studioDesk(h: NeueHolders, scene: String, map: Map<String, String>, clock: FrameClock) {
@@ -75,6 +78,38 @@ internal suspend fun studioDesk(h: NeueHolders, scene: String, map: Map<String, 
                     desk.notify(WorldNotices.newPages(2, browserInFront = false))
                 }
             }
+            clock.run(40)
+        }
+        "apps" -> {
+            fun app(slug: String, manifest: String) = File(world.openRoot, "apps/$slug").let { at ->
+                at.mkdirs()
+                File(at, "app.json").writeText(manifest)
+                File(at, "main.js").writeText("app.view = function () { return []; };\n")
+            }
+            app("odds", """{"name":"Lantern odds","kind":"calculator","monogram":"LO","by":"ai","version":2,"created":1,"size":{"w":420,"h":300}}""")
+            app("tides", """{"name":"Tide table with a long name","by":"you","version":1,"created":2}""")
+            desk.refreshApps()
+            world.refreshListing()
+            desk.selectedIcon = BuiltInApp.EDITOR.id
+            open(BuiltInApp.FILES)
+            place(BuiltInApp.FILES, 0.4, 0.1, 0.4, 0.7)
+            clock.run(40)
+        }
+        "large" -> {
+            world.write("big.js", (1..80_000).joinToString("\n") { "var line$it = $it;" }, WorldEvent.YOU)
+            world.showFile("big.js")
+            open(BuiltInApp.EDITOR)
+            place(BuiltInApp.EDITOR, 0.2, 0.1, 0.6, 0.7)
+            clock.run(40)
+        }
+        "bare" -> {
+            world.showFile(null)
+            open(BuiltInApp.FILES)
+            place(BuiltInApp.FILES, 0.1, 0.05, 0.25, 0.6)
+            open(BuiltInApp.TERMINAL)
+            place(BuiltInApp.TERMINAL, 0.4, 0.55, 0.5, 0.4)
+            open(BuiltInApp.EDITOR)
+            place(BuiltInApp.EDITOR, 0.4, 0.05, 0.5, 0.45)
             clock.run(40)
         }
         "working" -> {
