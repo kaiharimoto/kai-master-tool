@@ -7,6 +7,8 @@
 // the Android Gradle plugin's own debug key, never the committed kai-master-tool.jks. Nothing here is released: no Rust
 // app is until the rewrite is finished (kai, 2026-12-16).
 
+import java.util.Properties
+
 plugins {
     id("com.android.application") version "8.13.0"
 }
@@ -23,7 +25,7 @@ val sceneAssets = layout.buildDirectory.dir("sceneAssets")
 // switch's trial on an emulator, and one day the release. Nothing else passes it, and the data wall still refuses that id's
 // folder, so such a build opens nobody's decks before the switch does.
 val takesOver = providers.gradleProperty("neueTakesOver").orNull
-val kotlinKeys = java.util.Properties().apply { repository.resolve("app/gradle.properties").inputStream().use { load(it) } }
+val kotlinKeys = Properties().apply { repository.resolve("app/gradle.properties").inputStream().use { load(it) } }
 
 android {
     namespace = "rs.neue.preview"
@@ -78,6 +80,8 @@ android {
     packaging { jniLibs { keepDebugSymbols += "**/libneue_android.so" } }
 
     sourceSets["main"].jniLibs.srcDir(rustLibs)
+    // The Kotlin APK's own icon, from its own resources.
+    if (takesOver != null) sourceSets["takesOver"].res.srcDir(repository.resolve("app/androidApp/src/main/res"))
     // The made-up studio scene (fixtures/ui/builder/: sixty made-up cards, a deck of them and their pictures), in the
     // debug APK alone, for the walk to seed the preview's own store with (`--ez neue.seed true`).
     sourceSets["debug"].assets.srcDir(sceneAssets)

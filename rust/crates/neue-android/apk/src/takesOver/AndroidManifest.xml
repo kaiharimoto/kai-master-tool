@@ -2,7 +2,7 @@
 <!-- The APK in the Kotlin one's place (docs/rust/R8.md): its name, and the launcher entry an icon on somebody's home screen
      names. Android takes such an icon away when the entry it names is gone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <application android:label="Neue Master Tool" tools:replace="android:label">
+    <application android:icon="@mipmap/ic_launcher" android:label="Neue Master Tool" tools:replace="android:label">
         <activity android:name=".StartActivity">
             <intent-filter tools:node="remove">
                 <action android:name="android.intent.action.MAIN" />
