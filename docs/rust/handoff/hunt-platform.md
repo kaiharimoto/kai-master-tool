@@ -12,7 +12,7 @@
   ms, 83 MB, level over 300 drawings a page; no work at rest on any page; a duel of 1,000 moves, 5 ms a move and 19 a frame; 300
   replays read in 0.3 s; the pool read again after a fetch holds the window 0.2 s.
 - **Not run**: what is Android's alone. It is checked with clippy for `x86_64-linux-android` (NDK 27.3, `cargo ndk`).
-- **Decided**: one app on one folder waits three seconds, not Kotlin's twenty (B24). A write that failed is tried again every
+- **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505).
 - **Open here**: B508, B512, B515 (a search off the window's thread), B518.
