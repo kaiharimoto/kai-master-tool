@@ -48,8 +48,14 @@ error, and look-behind and named groups are read.
 
 - Small mistakes were planted over every file of the slice (`tools/mistakes`' instrumenter, over `neue-pages/src/world`,
   `neue-pages/src/pages/world` and `neue-script/src`), then counted twice. The second count caught 4,169 of 5,484 in the pages
-  and 554 of 762 in the scripts. The tests written after it are not in those numbers. What is left is mostly a default that is
+  and 554 of 762 in the scripts. The tests written after it are not in the pages' number. What is left is mostly a default that is
   written over at once, a pixel of padding, a word of a tip, a frame more or fewer, or a line only Windows runs.
+
+- The scripts were counted a third time after `neue-script/tests/shut_in.rs`: 616 of 762. No mistake left there loosens what
+  shuts a script in here, but for the four on `taskkill`, which only Windows runs (`tests/python.rs` holds them there). The
+  other 142 are words of a message, a thread's name, a limit one off its edge, a random seed's arithmetic, a value written over
+  at once, a line only Windows runs, or a check with a second one behind it (a slug that leads out of its folder is refused by
+  the data folder too; the clock ends what a dropped flag would have).
 
 ## For the lead
 
@@ -67,3 +73,10 @@ error, and look-behind and named groups are read.
 - "Needs Python allowed" beside Ai goes as soon as Ai arrives where the refused run was (`AvatarStatus.resolve`).
 - The Terminal stops following its end once it holds its most lines, since its size stops changing (`FollowEnd`).
 - A heat map with a gap in it says its scale runs from NaN to NaN, and all its squares are one colour (`WorldPaint.kt`).
+
+## Rows for BUGS.md
+
+| No. | What happens | Where | Fixed? |
+| --- | --- | --- | --- |
+| | In a World, renaming the file open in the Editor loses what was typed and not yet saved: the new file is written from the disk and the Editor then reads that. Read from the code. | `neue/world/Worlds.kt:425`, `:433` | Open in Kotlin. Rust keeps what was typed |
+| | An app's state written after the app was deleted makes its folder again, with the state alone in it. The next app made under that name begins with the old one's state. It needs a write that is late: one already under way as the app is deleted, or its window closed after a sync took the app away. Read from the code. | `app/core/src/jvmMain/.../core/world/apps/AppStore.kt:99-102`; called at `neue/world/apps/WorldApps.kt:369`, `:377` | Open in Kotlin. Rust refuses the write |
