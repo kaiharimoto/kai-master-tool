@@ -270,6 +270,8 @@ pub struct BuilderState {
     pub(crate) like: Option<StrategyRatios>,
     /// Shootout's results of the deck, while its page last read them, and whom they are against.
     pub(crate) judged: Option<crate::shootout::Judged>,
+    /// The library of written effects, for the card read beside the deck, while Ai is on.
+    pub(crate) written: Option<crate::effects::card::Written>,
     /// The card pool, shared with the threads that read it.
     pub cards: Arc<CardIndex>,
     /// The deck.
@@ -353,6 +355,7 @@ impl BuilderState {
             artworks: HashMap::new(),
             like: None,
             judged: None,
+            written: None,
             cards: Arc::new(CardIndex::build(cards)),
             deck,
             name: name.to_string(),
@@ -402,8 +405,8 @@ impl BuilderState {
     }
 
     /// The pool replaced by `cards`, a pool brought up to date: the search kept of the old one let go.
-    pub fn renew_pool(&mut self, cards: CardIndex) {
-        self.cards = Arc::new(cards);
+    pub fn renew_pool(&mut self, cards: impl Into<Arc<CardIndex>>) {
+        self.cards = cards.into();
         *self.found.get_mut() = None;
     }
 

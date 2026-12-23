@@ -14,10 +14,10 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use super::board::Zoned;
-use super::sheet::{GOES, PLAIN, PRIMARY, Sheet};
-use super::{BEST, BOARDS, BODY, MEASURE, RUN_STARTERS, SIDE_BODY, STARTER, ask_of};
+use super::{BEST, BOARDS, BODY, MEASURE, RUN_STARTERS, SIDE_BODY, STARTER, Sheet, ask_of};
 use crate::cursor;
 use crate::effects::{Effects, goldfish_deck};
+use crate::pages::sheet::{GOES, PLAIN, PRIMARY};
 use crate::parts;
 use crate::shell::Room;
 

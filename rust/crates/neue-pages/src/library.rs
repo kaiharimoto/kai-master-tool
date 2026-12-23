@@ -365,6 +365,7 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
     crate::mapper::forget(app, id);
+    crate::effects::forget(app, id);
     let Some(root) = &app.folder else { return };
     for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.

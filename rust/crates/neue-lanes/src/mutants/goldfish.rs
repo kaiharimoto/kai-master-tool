@@ -1068,8 +1068,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goldfish-store",
         file: RESULT,
-        from: "text.and_then(|t| kotlinx::decode(t, &FxCodec::JSON).ok()).unwrap_or_default()",
-        to: "text.and_then(|t| kotlinx::decode(t, &FxCodec::JSON).ok()).unwrap_or_else(|| Self { deck: \"deck\".to_string(), ..Self::default() })",
+        from: "text.and_then(Self::read).unwrap_or_default()",
+        to: "text.and_then(Self::read).unwrap_or_else(|| Self { deck: \"deck\".to_string(), ..Self::default() })",
         what: "a file that does not read a deck's",
     },
     Mutant {

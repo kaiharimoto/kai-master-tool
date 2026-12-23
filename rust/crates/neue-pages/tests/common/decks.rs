@@ -195,6 +195,29 @@ impl Shot {
             "ratios" | "ratios-setup" if self.page == "mapper" => dialog(&[[576, 280, 1344, 840]], -24),
             "series" if self.page == "mapper" => dialog(&[[576, 351, 1344, 777]], -24),
             "stress-line-phone" => dialog(&[[0, 940, 1080, 2090]], -306),
+            // The Effects app is a window of Ai World's: its own title is over it and the desktop's taskbar under it, and on a
+            // phone the World's switcher. Kotlin gives the cards to write no height of their own, so each is as tall as the
+            // picture it was decoded from, on a phone narrower than its place too: the row of them is not judged, and what is
+            // under it is where ours leaves it.
+            "pane" | "pane-dark" => Some(
+                [([0, 80, 1920, 250], -32), ([0, 402, 1920, 1036], -33)]
+                    .map(|(at, down)| Part { at, moved: (0, down), over: false })
+                    .into(),
+            ),
+            "pane-phone" => Some(
+                [([0, 210, 1080, 720], 0), ([0, 1680, 1080, 1990], 231)]
+                    .map(|(at, down)| Part { at, moved: (0, down), over: false })
+                    .into(),
+            ),
+            // The row of cards to pick from stands as the cards to write do.
+            "target-phone" => dialog(&[[0, 210, 1080, 1195], [560, 1200, 1080, 1345]], 0),
+            // The material is the window's, and does not move with what stands on it: the words are held over it, and the
+            // cards beside them by the same hands in the other looks.
+            "result-line" => Some(
+                [[0, 80, 1920, 180], [0, 180, 100, 1036]].map(|at| Part { at, moved: (0, -32), over: true }).into(),
+            ),
+            _ if self.page == "effects" && self.says("form", "phone") => dialog(&[[0, 210, 1080, 2080]], 0),
+            _ if self.page == "effects" => dialog(&[[0, 80, 1920, 1036]], -32),
             // With Ai on, its badge in the bar moves what stands beside it (R7.8).
             "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
                 Some(vec![still([0, 48, 1920, 1080])])
@@ -332,6 +355,7 @@ impl Shot {
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
             Some("mapper") => Some(PageId::Mapper),
+            Some("world") => Some(PageId::World),
             _ => None,
         };
         if self.says("shootout", "demo") {
@@ -340,6 +364,7 @@ impl Shot {
         if self.says("mapper", "demo") {
             super::mapper::demo(&mut framed.app, self);
         }
+        super::effects::demo(&mut framed.app, self);
         if let Some(page) = page {
             framed.app.go(page, None);
         }
@@ -366,6 +391,7 @@ impl Shot {
         self.set(&mut framed);
         self.offered(&mut framed);
         super::mapper::over_page(&mut framed.app, self);
+        super::effects::over_page(&mut framed, self);
         settle(&mut framed);
         let pointer = self.played(&mut framed);
         settle(&mut framed);

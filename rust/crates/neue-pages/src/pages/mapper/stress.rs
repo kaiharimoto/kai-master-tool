@@ -14,13 +14,13 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use super::board::Zoned;
-use super::sheet::{GOES, PLAIN, PRIMARY, Sheet};
-use super::{BODY, SIDE_BODY, SUITE_BODY, starters};
+use super::{BODY, SIDE_BODY, SUITE_BODY, Sheet, starters};
 use crate::cursor;
 use crate::effects::{self, Effects, coverage};
 use crate::field::Field;
 use crate::library::now;
 use crate::mapper::{Mappers, Tab};
+use crate::pages::sheet::{GOES, PLAIN, PRIMARY};
 use crate::parts;
 use crate::shell::{After, App, Dialog};
 

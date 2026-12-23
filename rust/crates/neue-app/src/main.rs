@@ -31,7 +31,7 @@ use neue_kit::tokens::{Look, tokens};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
-use neue_pages::{backups, offline, start, updates};
+use neue_pages::{backups, effects, offline, start, updates};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
@@ -468,6 +468,7 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
     backups::opened(app);
+    effects::start(app);
     start::offer(app, false);
     updates::check(app, false);
 }

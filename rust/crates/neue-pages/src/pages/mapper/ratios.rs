@@ -10,12 +10,12 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-use super::sheet::{PLAIN, PRIMARY, Sheet};
-use super::{compare, going, holder};
+use super::{Sheet, compare, going, holder};
 use crate::effects::{self, Effects};
 use crate::field::Field;
 use crate::mapper::Mappers;
 use crate::mapper::runs::{Ask, Kind, Ratios};
+use crate::pages::sheet::{PLAIN, PRIMARY};
 use crate::shell::{After, App, Dialog};
 
 const CLOSE: &str = "ratios:close";

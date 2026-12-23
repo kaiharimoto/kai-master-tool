@@ -1,0 +1,328 @@
+//! The goldfish pressed as a window presses it (`GoldfishPane.kt`, `GoldfishRuns.kt`): a board made from the deck's art, a run
+//! stopped half way and one seen through, a number's hands, a result kept and read back, and a file that does not read.
+
+mod common;
+
+use std::fs;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use common::mapper::{DECK, KNIGHT, SCOUT, WRITTEN, app, never, over, says, until};
+use common::window::Window;
+use neue_core::duel::effects::goldfish::end_board::EndBoard;
+use neue_core::duel::effects::goldfish::goldfish_browse::{self as browse, HandPick};
+use neue_core::duel::effects::goldfish::goldfish_result::{GoldfishDoc, HandEnd};
+use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
+use neue_core::model::card::CardId;
+use neue_pages::builder::Form;
+use neue_pages::effects::goldfish::GoldfishRuns;
+use neue_pages::library;
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::shell::PageId;
+
+fn file(w: &Window) -> PathBuf {
+    w.dir.path().join("data").join("effects").join("goldfish").join(format!("{DECK}.json"))
+}
+
+fn doc(w: &Window) -> GoldfishDoc {
+    GoldfishDoc::decode(fs::read_to_string(file(w)).ok().as_deref())
+}
+
+fn runs(w: &Window) -> &GoldfishRuns {
+    w.hands.app.held::<GoldfishRuns>().expect("the goldfish")
+}
+
+/// A board with the scout on the field.
+fn scout() -> EndBoard {
+    let draft = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(SCOUT));
+    draft.board("t1", DECK, "person", 5, &|_| "Example Scout".into())
+}
+
+/// The goldfish's tab, over a deck file of `text` when there is one.
+fn page(form: Form, size: (i32, i32), density: f32, text: Option<&str>) -> Window {
+    let mut w = over(form, size, density, PageId::Builder, &WRITTEN);
+    if let Some(text) = text {
+        fs::create_dir_all(file(&w).parent().expect("a folder")).expect("a folder");
+        fs::write(file(&w), text).expect("written");
+    }
+    w.go(PageId::World);
+    w.click("effects:tab:1");
+    until(&mut w, "the deck's file", |w| runs(w).read());
+    w.settled();
+    w
+}
+
+fn with(board: &EndBoard) -> String {
+    GoldfishDoc { deck: DECK.into(), ..GoldfishDoc::default() }.put_target(board).encode()
+}
+
+fn tall(text: Option<&str>) -> Window {
+    page(Form::Desk, (1920, 3000), 1.0, text)
+}
+
+fn ran(w: &mut Window) {
+    until(w, "the run's end", |w| runs(w).running().is_none());
+    w.settled();
+}
+
+/// `n` hands dealt with the board there is.
+fn dealt(w: &mut Window, n: i32) {
+    app(w).with(|g: &mut GoldfishRuns, _| g.hands = Some(n));
+    w.settled();
+    w.click("goldfish:run");
+    ran(w);
+}
+
+// ---- the end boards ---------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_board_is_made_from_the_deck_s_art_and_kept() {
+    let mut w = tall(None);
+    says(&w, "No end board yet. Make one: what the deck wants on the table after its first turn.");
+    assert_eq!(w.why_not("goldfish:run").as_deref(), Some("Make an end board first"));
+    w.click("goldfish:new");
+    says(&w, "New end board");
+    says(&w, "Nothing asked yet.");
+    assert_eq!(w.why_not("goldfish:save"), TargetDraft::default().problem());
+    w.click("goldfish:add:0:");
+    w.click(&format!("goldfish:art:0:{SCOUT}"));
+    w.click(&format!("goldfish:art:0:{SCOUT}"));
+    w.click("goldfish:kind:0:6");
+    let name = app(&mut w).builder.cards.by_id(CardId(SCOUT)).expect("the scout").name.clone();
+    says(&w, &format!("Reads: 2 face-up {name} on your field and 1 face-up spell(s) on your field."));
+    // One more and one fewer, never none; × takes it out.
+    w.click("goldfish:need:0:0+");
+    says(&w, &format!("Reads: 3 face-up {name}"));
+    w.click("goldfish:need:0:0-");
+    w.click("goldfish:need:0:0-");
+    assert!(w.why_not("goldfish:need:0:0-").is_some());
+    says(&w, "Any one of these is enough");
+    w.click("goldfish:any:0:on");
+    says(&w, &format!("Reads: (1 face-up {name} on your field or 1 face-up spell(s) on your field)."));
+    w.click("goldfish:any:0:off");
+    w.click("goldfish:take:0:1");
+    never(&w, "Any one of these is enough");
+    w.click("goldfish:add:0:");
+    assert!(!w.has(&format!("goldfish:art:0:{SCOUT}")));
+    // The hand is asked of the Main Deck alone.
+    w.click("goldfish:add:1:");
+    let extra = app(&mut w).builder.deck.extra[0].0;
+    assert!(w.has(&format!("goldfish:art:1:{SCOUT}")) && !w.has(&format!("goldfish:art:1:{extra}")));
+    w.click("goldfish:set:+");
+    w.click("goldfish:interruptions:+");
+    w.click("goldfish:interruptions:-");
+    assert!(w.why_not("goldfish:interruptions:-").is_some() && w.why_not("goldfish:set:-").is_none());
+    w.click("effects:in:board");
+    w.typed("The one we want");
+    w.key("enter");
+    w.click("goldfish:save");
+    until(&mut w, "the board kept", |w| runs(w).doc().is_some_and(|doc| !doc.targets.is_empty()));
+    let kept = doc(&w);
+    assert_eq!((kept.deck.as_str(), kept.targets.len()), (DECK, 1));
+    let board = &kept.targets[0];
+    assert_eq!((board.name.as_str(), board.by.as_str(), board.all.len()), ("The one we want", "person", 2));
+    assert!(board.id.starts_with('t') && board.at > 1_700_000_000_000);
+    says(&w, "The one we want");
+    assert_eq!(runs(&w).target_id.as_ref(), Some(&board.id));
+    // Edited, it is the same board; put down, it is as it was.
+    w.click(&format!("goldfish:edit:{}", board.id));
+    says(&w, "Edit end board");
+    w.click("goldfish:set:+");
+    w.click("goldfish:cancel");
+    assert_eq!(doc(&w), kept);
+    w.click(&format!("goldfish:edit:{}", board.id));
+    w.click("goldfish:set:+");
+    w.click("goldfish:save");
+    until(&mut w, "the board kept again", |w| doc(w) != kept);
+    let again = doc(&w);
+    assert_eq!((again.targets.len(), &again.targets[0].id), (1, &board.id));
+    assert_eq!(TargetDraft::of(&again.targets[0]).set, 2);
+}
+
+#[test]
+fn a_board_is_deleted_once_it_is_said_twice() {
+    let ai = EndBoard { id: "t2".into(), name: "Theirs".into(), by: "ai".into(), ..scout() };
+    let text = GoldfishDoc::decode(Some(&with(&scout()))).put_target(&ai).encode();
+    let mut w = tall(Some(&text));
+    says(&w, "Ai's");
+    w.click("goldfish:edit:t2");
+    says(&w, "Ai named this one. Saved here, it is yours.");
+    w.click("goldfish:cancel");
+    w.click("goldfish:board:t2");
+    assert_eq!(runs(&w).chosen().map(|t| t.id.as_str()), Some("t2"));
+    w.click("goldfish:delete:t2");
+    says(&w, "Delete \u{201c}Theirs\u{201d}? Kept results keep their copy of it.");
+    w.click("goldfish:spare");
+    assert_eq!(doc(&w).targets.len(), 2);
+    w.click("goldfish:delete:t2");
+    w.click("goldfish:drop");
+    until(&mut w, "the board gone", |w| runs(w).doc().is_some_and(|doc| doc.targets.len() == 1));
+    assert_eq!(doc(&w).targets[0].id, "t1");
+    assert_eq!(runs(&w).chosen().map(|t| t.id.as_str()), Some("t1"), "a run uses the first when none is chosen");
+}
+
+// ---- a run --------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_run_says_what_it_was_counted_over_and_every_number_opens_its_hands() {
+    let mut w = tall(Some(&with(&scout())));
+    w.click("effects:in:seed");
+    for _ in 0..3 {
+        w.key("backspace");
+    }
+    w.typed("4x2");
+    w.key("enter");
+    assert_eq!(runs(&w).seed(), 42);
+    dealt(&mut w, 60);
+    let shown = runs(&w).shown.clone().expect("a result");
+    let r = &shown.result;
+    assert_eq!((r.hands, r.seed, r.first, r.reached + r.no_line + r.undecided), (60, 42, true, 60));
+    assert!(r.reached > 0 && !r.lines.is_empty(), "the scout is Summoned from a hand that holds it");
+    says(&w, "60 hands");
+    says(&w, "seed 42, going first");
+    says(&w, "played as inert: the true number may be higher");
+    says(&w, "Keep this result");
+    // Its hands, listed and put away again.
+    w.click("goldfish:pick:reached");
+    says(&w, "Press a hand to watch it as a replay on the Duel page");
+    let hands = browse::hands(r, HandPick::End(HandEnd::Reached));
+    let rows = |w: &Window| {
+        let all = w.hands.page.presses();
+        all.iter().filter(|(press, _)| press.name.starts_with("goldfish:hand:")).count()
+    };
+    assert_eq!(rows(&w), hands.len().min(24));
+    w.click("goldfish:pick:reached");
+    assert_eq!(rows(&w), 0);
+    w.click("goldfish:line:0");
+    assert_eq!(rows(&w), usize::try_from(r.lines[0].count).expect("a count").min(24));
+    w.click("goldfish:put-away");
+    assert_eq!(rows(&w), 0);
+    w.click("goldfish:pick:held");
+    assert_eq!(rows(&w), usize::try_from(r.held_unknown).expect("a count").min(24));
+    if r.held_unknown > 24 {
+        w.click("goldfish:more");
+        assert_eq!(rows(&w), usize::try_from(r.held_unknown).expect("a count").min(48));
+    }
+    // A hand is played again on the duel's page, and is not kept unless it is asked for.
+    w.click("goldfish:pick:reached");
+    let k = hands[0].index;
+    w.click(&format!("goldfish:hand:{k}"));
+    until(&mut w, "the replay", |w| w.hands.shell.page() == PageId::Duel);
+    let duels = w.hands.app.held::<Duels>().expect("the duel");
+    let replay = duels.replay.as_ref().expect("a replay");
+    assert_eq!(replay.record.name, browse::replay_name(r, k));
+    assert!(!w.dir.path().join("data").join("duel").join("replays").exists(), "nothing of it is kept by itself");
+}
+
+#[test]
+fn a_run_stops_at_once_and_says_how_far_it_was() {
+    let mut w = tall(Some(&with(&scout())));
+    app(&mut w).with(|g: &mut GoldfishRuns, _| g.hands = Some(20_000));
+    w.settled();
+    w.click("goldfish:run");
+    says(&w, "Running \u{201c}");
+    says(&w, "going first, 20,000 hands, seed 1");
+    until(&mut w, "some of it", |w| runs(w).progress().is_some_and(|p| p.done > 0));
+    says(&w, "of 20,000 hands");
+    assert!(!w.has("goldfish:run"));
+    let begun = Instant::now();
+    w.click("goldfish:stop");
+    assert!(begun.elapsed() < Duration::from_secs(1));
+    says(&w, "of 20,000 hands: nothing was kept. Run it again to see it through.");
+    assert!(runs(&w).running().is_none() && runs(&w).shown.is_none());
+    // Another begins straight away, and what the first still had to say is heard by no one.
+    dealt(&mut w, 12);
+    assert_eq!(runs(&w).shown.as_ref().map(|s| s.result.hands), Some(12));
+    never(&w, "nothing was kept");
+}
+
+#[test]
+fn a_result_is_kept_and_is_stale_once_the_deck_is_another() {
+    let mut w = tall(Some(&with(&scout())));
+    dealt(&mut w, 12);
+    w.click("goldfish:keep");
+    until(&mut w, "the result kept", |w| runs(w).shown.as_ref().is_some_and(|s| s.kept));
+    w.settled();
+    assert!(!w.has("goldfish:keep"));
+    says(&w, "Kept result");
+    let kept = doc(&w);
+    assert_eq!(kept.results.len(), 1);
+    assert_eq!(kept.results[0].hands, 12);
+    assert_eq!(kept.targets.len(), 1, "the boards beside it stand");
+    w.click("goldfish:close");
+    assert!(runs(&w).shown.is_none());
+    w.click("goldfish:kept:0");
+    says(&w, "Kept result");
+    never(&w, "Stale: ");
+    // Another deck: the number is said to be stale, and its hands are not opened on it.
+    w.click("goldfish:close");
+    app(&mut w).builder.deck.main.pop();
+    w.settled();
+    says(&w, "stale: the deck");
+    w.click("goldfish:kept:0");
+    says(&w, "Stale: ");
+    w.click("goldfish:pick:held");
+    says(&w, "The deck changed since this run: its hands are not the deck's now. Run it again.");
+    let hand = kept.results[0].outcomes.iter().find(|o| o.held_unknown).expect("one").index;
+    assert!(w.why_not(&format!("goldfish:hand:{hand}")).is_some());
+}
+
+#[test]
+fn a_board_no_line_can_reach_says_which_cards_it_needs() {
+    let board = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(KNIGHT));
+    let extra = board.board("t1", DECK, "person", 5, &|_| "A knight".into());
+    let mut w = tall(Some(&with(&extra)));
+    app(&mut w).builder.deck.main.retain(|id| id.0 != KNIGHT);
+    app(&mut w).builder.deck.extra.retain(|id| id.0 != KNIGHT);
+    w.settled();
+    w.click("goldfish:run");
+    assert!(runs(&w).running().is_none() && runs(&w).refusal.is_some(), "{:?}", w.said());
+    says(&w, "Not computable yet");
+}
+
+// ---- the file -----------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_file_that_does_not_read_is_never_written_over() {
+    let broken = "{\"version\":1,\"deck\":\"example-scouts\",\"targets\":[";
+    let mut w = tall(Some(broken));
+    says(&w, "This deck's end boards and results could not be read. Their file is left as it is");
+    assert!(w.why_not("goldfish:new").is_some());
+    // Nor by a board that was being made when it went wrong.
+    let board = scout();
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.put_target(app, board));
+    until(&mut w, "the refusal", |w| runs(w).said.is_some());
+    says(&w, "could not be read. It is left as it is, and nothing was written.");
+    assert_eq!(fs::read_to_string(file(&w)).expect("there"), broken);
+}
+
+#[test]
+fn a_deck_that_was_not_saved_and_one_deleted_have_no_boards() {
+    let mut w = tall(Some(&with(&scout())));
+    app(&mut w).builder.deck_id = None;
+    w.settled();
+    says(&w, "Save the deck first: its end boards and the results you keep are kept with it.");
+    app(&mut w).builder.deck_id = Some(DECK.into());
+    w.settled();
+    until(&mut w, "the deck's file again", |w| runs(w).doc().is_some_and(|doc| doc.targets.len() == 1));
+    app(&mut w).builder.deck = neue_core::model::deck::Deck::default();
+    w.settled();
+    says(&w, "Open a deck in the builder: the goldfish deals its hands.");
+    // Its file goes with the deck.
+    library::delete(app(&mut w), DECK).expect("deleted");
+    assert!(!file(&w).exists());
+}
+
+#[test]
+fn a_result_is_brought_into_sight_on_a_phone() {
+    let mut w = page(Form::Phone { tall: true }, (1080, 2400), 2.625, Some(&with(&scout())));
+    app(&mut w).with(|g: &mut GoldfishRuns, _| g.hands = Some(12));
+    app(&mut w).scrolls.insert("scroll:effects".into(), 700.0);
+    w.settled();
+    w.click("goldfish:run");
+    ran(&mut w);
+    w.settled();
+    let at = w.hands.page.whole("goldfish:result").expect("the result");
+    let view = w.hands.page.whole("scroll:effects").expect("the page");
+    assert!((at[1] - view[1]).abs() <= 1.0, "{at:?} in {view:?}");
+}

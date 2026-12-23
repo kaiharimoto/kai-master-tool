@@ -1,0 +1,153 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":23,"parent":3,"owner":0,"bounds":[24.0,14.0,91.0,34.0],"props":{"ContentDescription":"[World: Open the index]","Focused":"false","Role":"Button"}}
+{"id":24,"parent":23,"owner":0,"bounds":[24.0,16.0,39.0,32.0],"props":{"Text":"[08]"}}
+{"id":25,"parent":23,"owner":0,"bounds":[51.0,14.0,91.0,34.0],"props":{"Text":"[World]"}}
+{"id":739,"parent":3,"owner":0,"bounds":[107.0,12.0,227.0,36.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":741,"parent":739,"owner":0,"bounds":[115.0,14.0,209.0,34.0],"props":{"Text":"[deck openings]"}}
+{"id":742,"parent":739,"owner":0,"bounds":[209.0,14.0,219.0,34.0],"props":{}}
+{"id":828,"parent":3,"owner":0,"bounds":[243.0,16.0,304.0,32.0],"props":{"Text":"[deck: deck]"}}
+{"id":745,"parent":3,"owner":0,"bounds":[1756.0,12.0,1840.0,36.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":747,"parent":745,"owner":0,"bounds":[1764.0,14.0,1832.0,34.0],"props":{"Text":"[New world]"}}
+{"id":33,"parent":3,"owner":0,"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
+{"id":34,"parent":33,"owner":0,"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"id":709,"parent":3,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{}}
+{"id":750,"parent":709,"owner":0,"bounds":[0.0,48.0,1920.0,1036.0],"props":{}}
+{"id":751,"parent":709,"owner":0,"bounds":[16.0,64.0,104.0,144.0],"props":{}}
+{"id":753,"parent":751,"owner":0,"bounds":[44.0,72.0,76.0,104.0],"props":{"ContentDescription":"[files]"}}
+{"id":755,"parent":751,"owner":0,"bounds":[45.0,110.0,75.0,130.0],"props":{"Text":"[Files]"}}
+{"id":756,"parent":709,"owner":0,"bounds":[16.0,144.0,104.0,224.0],"props":{}}
+{"id":758,"parent":756,"owner":0,"bounds":[44.0,152.0,76.0,184.0],"props":{"ContentDescription":"[editor]"}}
+{"id":760,"parent":756,"owner":0,"bounds":[41.0,190.0,80.0,210.0],"props":{"Text":"[Editor]"}}
+{"id":761,"parent":709,"owner":0,"bounds":[16.0,224.0,104.0,304.0],"props":{}}
+{"id":763,"parent":761,"owner":0,"bounds":[44.0,232.0,76.0,264.0],"props":{"ContentDescription":"[terminal]"}}
+{"id":765,"parent":761,"owner":0,"bounds":[32.0,270.0,89.0,290.0],"props":{"Text":"[Terminal]"}}
+{"id":766,"parent":709,"owner":0,"bounds":[16.0,304.0,104.0,384.0],"props":{}}
+{"id":768,"parent":766,"owner":0,"bounds":[44.0,312.0,76.0,344.0],"props":{"ContentDescription":"[browser]"}}
+{"id":770,"parent":766,"owner":0,"bounds":[34.0,350.0,87.0,370.0],"props":{"Text":"[Browser]"}}
+{"id":771,"parent":709,"owner":0,"bounds":[16.0,384.0,104.0,464.0],"props":{}}
+{"id":773,"parent":771,"owner":0,"bounds":[44.0,392.0,76.0,424.0],"props":{"ContentDescription":"[thoughts]"}}
+{"id":775,"parent":771,"owner":0,"bounds":[29.0,430.0,92.0,450.0],"props":{"Text":"[Thoughts]"}}
+{"id":776,"parent":709,"owner":0,"bounds":[16.0,464.0,104.0,544.0],"props":{}}
+{"id":778,"parent":776,"owner":0,"bounds":[44.0,472.0,76.0,504.0],"props":{"ContentDescription":"[instruments]"}}
+{"id":780,"parent":776,"owner":0,"bounds":[21.0,510.0,100.0,530.0],"props":{"Text":"[Instruments]"}}
+{"id":781,"parent":709,"owner":0,"bounds":[16.0,544.0,104.0,624.0],"props":{}}
+{"id":783,"parent":781,"owner":0,"bounds":[44.0,552.0,76.0,584.0],"props":{"ContentDescription":"[library]"}}
+{"id":785,"parent":781,"owner":0,"bounds":[38.0,590.0,83.0,610.0],"props":{"Text":"[Library]"}}
+{"id":786,"parent":709,"owner":0,"bounds":[16.0,624.0,104.0,704.0],"props":{}}
+{"id":788,"parent":786,"owner":0,"bounds":[44.0,632.0,76.0,664.0],"props":{"ContentDescription":"[effects]"}}
+{"id":790,"parent":786,"owner":0,"bounds":[37.0,670.0,83.0,690.0],"props":{"Text":"[Effects]"}}
+{"id":855,"parent":709,"owner":0,"bounds":[0.0,48.0,1920.0,1036.0],"props":{"Shape":"RectangleShape"}}
+{"id":858,"parent":855,"owner":0,"bounds":[0.0,48.0,1824.0,80.0],"props":{}}
+{"id":859,"parent":858,"owner":0,"bounds":[16.0,56.0,56.0,72.0],"props":{"Text":"[Effects]"}}
+{"id":860,"parent":858,"owner":0,"bounds":[64.0,56.0,96.0,72.0],"props":{"Text":"[· deck]"}}
+{"id":863,"parent":855,"owner":0,"bounds":[1824.0,48.0,1856.0,80.0],"props":{"ContentDescription":"[Minimise]","Focused":"false","Role":"Button"}}
+{"id":864,"parent":863,"owner":0,"bounds":[1836.0,54.0,1845.0,74.0],"props":{"Text":"[–]"}}
+{"id":866,"parent":855,"owner":0,"bounds":[1856.0,48.0,1888.0,80.0],"props":{"ContentDescription":"[Restore]","Focused":"false","Role":"Button"}}
+{"id":867,"parent":866,"owner":0,"bounds":[1867.0,54.0,1877.0,74.0],"props":{"Text":"[↙]"}}
+{"id":869,"parent":855,"owner":0,"bounds":[1888.0,48.0,1920.0,80.0],"props":{"ContentDescription":"[Close]","Focused":"false","Role":"Button"}}
+{"id":870,"parent":869,"owner":0,"bounds":[1900.0,54.0,1908.0,74.0],"props":{"Text":"[×]"}}
+{"id":871,"parent":855,"owner":0,"bounds":[0.0,80.0,1920.0,1036.0],"props":{"Shape":"RectangleShape"}}
+{"id":873,"parent":871,"owner":0,"bounds":[0.0,80.0,1920.0,1036.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@1d2d3374","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=160.0, reverseScrolling=false)"}}
+{"id":875,"parent":873,"owner":0,"bounds":[8.0,96.0,70.0,120.0],"props":{"Focused":"false","Role":"Tab","Selected":"true"}}
+{"id":876,"parent":875,"owner":0,"bounds":[16.0,98.0,62.0,118.0],"props":{"Text":"[Library]"}}
+{"id":877,"parent":873,"owner":0,"bounds":[70.0,96.0,141.0,120.0],"props":{"Focused":"false","Role":"Tab","Selected":"false"}}
+{"id":878,"parent":877,"owner":0,"bounds":[78.0,98.0,133.0,118.0],"props":{"Text":"[Goldfish]"}}
+{"id":880,"parent":873,"owner":0,"bounds":[16.0,136.0,99.0,152.0],"props":{"Text":"[The open deck]"}}
+{"id":881,"parent":873,"owner":0,"bounds":[16.0,162.0,48.0,182.0],"props":{"Text":"[deck]"}}
+{"id":882,"parent":873,"owner":0,"bounds":[16.0,192.0,293.0,212.0],"props":{"Text":"[2 of 33 cards play in the goldfish · 2 to repair]"}}
+{"id":883,"parent":873,"owner":0,"bounds":[16.0,222.0,1904.0,246.0],"props":{"ContentDescription":"[cards to write]","Focused":"false","Role":"DropdownList"}}
+{"id":884,"parent":883,"owner":0,"bounds":[16.0,224.0,141.0,244.0],"props":{"Text":"[What to write first…]"}}
+{"id":969,"parent":873,"owner":0,"bounds":[16.0,256.0,100.0,380.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1043,"parent":969,"owner":0,"bounds":[16.0,256.0,100.0,380.0],"props":{"ContentDescription":"[Made-up Orchard]","Role":"Image"}}
+{"id":973,"parent":873,"owner":0,"bounds":[16.0,382.0,59.0,398.0],"props":{"Text":"[to write]"}}
+{"id":975,"parent":873,"owner":0,"bounds":[106.0,256.0,190.0,380.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1044,"parent":975,"owner":0,"bounds":[106.0,256.0,190.0,380.0],"props":{"ContentDescription":"[Made-up Ledger]","Role":"Image"}}
+{"id":979,"parent":873,"owner":0,"bounds":[106.0,382.0,149.0,398.0],"props":{"Text":"[to write]"}}
+{"id":981,"parent":873,"owner":0,"bounds":[196.0,256.0,280.0,380.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1045,"parent":981,"owner":0,"bounds":[196.0,256.0,280.0,380.0],"props":{"ContentDescription":"[Made-up Thimble]","Role":"Image"}}
+{"id":985,"parent":873,"owner":0,"bounds":[196.0,382.0,239.0,398.0],"props":{"Text":"[to write]"}}
+{"id":987,"parent":873,"owner":0,"bounds":[286.0,256.0,370.0,379.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1046,"parent":987,"owner":0,"bounds":[286.0,256.0,370.0,379.0],"props":{"ContentDescription":"[Made-up Anchor]","Role":"Image"}}
+{"id":991,"parent":873,"owner":0,"bounds":[286.0,381.0,329.0,397.0],"props":{"Text":"[to write]"}}
+{"id":993,"parent":873,"owner":0,"bounds":[376.0,256.0,460.0,379.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1047,"parent":993,"owner":0,"bounds":[376.0,256.0,460.0,379.0],"props":{"ContentDescription":"[Made-up Bellows]","Role":"Image"}}
+{"id":997,"parent":873,"owner":0,"bounds":[376.0,381.0,419.0,397.0],"props":{"Text":"[to write]"}}
+{"id":999,"parent":873,"owner":0,"bounds":[466.0,256.0,550.0,379.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1048,"parent":999,"owner":0,"bounds":[466.0,256.0,550.0,379.0],"props":{"ContentDescription":"[Made-up Compass]","Role":"Image"}}
+{"id":1003,"parent":873,"owner":0,"bounds":[466.0,381.0,509.0,397.0],"props":{"Text":"[to write]"}}
+{"id":1005,"parent":873,"owner":0,"bounds":[556.0,256.0,640.0,380.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1049,"parent":1005,"owner":0,"bounds":[556.0,256.0,640.0,380.0],"props":{"ContentDescription":"[Made-up Pergola]","Role":"Image"}}
+{"id":1009,"parent":873,"owner":0,"bounds":[556.0,382.0,599.0,398.0],"props":{"Text":"[to write]"}}
+{"id":1011,"parent":873,"owner":0,"bounds":[646.0,256.0,730.0,380.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1050,"parent":1011,"owner":0,"bounds":[646.0,256.0,730.0,380.0],"props":{"ContentDescription":"[Made-up Quill]","Role":"Image"}}
+{"id":1015,"parent":873,"owner":0,"bounds":[646.0,382.0,689.0,398.0],"props":{"Text":"[to write]"}}
+{"id":1017,"parent":873,"owner":0,"bounds":[736.0,256.0,820.0,380.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1051,"parent":1017,"owner":0,"bounds":[736.0,256.0,820.0,380.0],"props":{"ContentDescription":"[Made-up Rafter]","Role":"Image"}}
+{"id":1021,"parent":873,"owner":0,"bounds":[736.0,382.0,779.0,398.0],"props":{"Text":"[to write]"}}
+{"id":1023,"parent":873,"owner":0,"bounds":[826.0,256.0,910.0,380.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1052,"parent":1023,"owner":0,"bounds":[826.0,256.0,910.0,380.0],"props":{"ContentDescription":"[Made-up Sextant]","Role":"Image"}}
+{"id":1027,"parent":873,"owner":0,"bounds":[826.0,382.0,869.0,398.0],"props":{"Text":"[to write]"}}
+{"id":1029,"parent":873,"owner":0,"bounds":[916.0,256.0,1000.0,379.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1053,"parent":1029,"owner":0,"bounds":[916.0,256.0,1000.0,379.0],"props":{"ContentDescription":"[Made-up Cartwheel]","Role":"Image"}}
+{"id":1033,"parent":873,"owner":0,"bounds":[916.0,381.0,959.0,397.0],"props":{"Text":"[to write]"}}
+{"id":1035,"parent":873,"owner":0,"bounds":[1006.0,256.0,1090.0,380.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1054,"parent":1035,"owner":0,"bounds":[1006.0,256.0,1090.0,380.0],"props":{"ContentDescription":"[Made-up Dovetail]","Role":"Image"}}
+{"id":1039,"parent":873,"owner":0,"bounds":[1006.0,382.0,1049.0,398.0],"props":{"Text":"[to write]"}}
+{"id":886,"parent":873,"owner":0,"bounds":[16.0,408.0,775.0,428.0],"props":{"Text":"[12 cards to write, about 35,100 tokens each (measured on this connection over 3 cards), ≈ $1.18 at list prices, Nov 2026]"}}
+{"id":888,"parent":873,"owner":0,"bounds":[8.0,438.0,120.0,462.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":890,"parent":888,"owner":0,"bounds":[16.0,440.0,112.0,460.0],"props":{"Text":"[Write these 12]"}}
+{"id":893,"parent":873,"owner":0,"bounds":[16.0,518.0,76.0,534.0],"props":{"Text":"[The library]"}}
+{"id":894,"parent":873,"owner":0,"bounds":[16.0,546.0,665.0,566.0],"props":{"Text":"[3 cards: 1 written, not yet tested · 1 written, with warnings open · 1 broken: it does not compile or check]"}}
+{"id":895,"parent":873,"owner":0,"bounds":[16.0,578.0,833.0,598.0],"props":{"Text":"[One script a card, read by every deck that plays it, in any printing. Everything here is unverified until it is tested against your duels.]"}}
+{"id":898,"parent":873,"owner":0,"bounds":[16.0,620.0,72.0,702.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1040,"parent":898,"owner":0,"bounds":[16.0,620.0,72.0,702.0],"props":{"ContentDescription":"[Made-up Kettle]","Role":"Image"}}
+{"id":903,"parent":873,"owner":0,"bounds":[84.0,620.0,187.0,640.0],"props":{"Text":"[Made-up Kettle]"}}
+{"id":904,"parent":873,"owner":0,"bounds":[84.0,644.0,365.0,664.0],"props":{"Text":"[Effect · broken: it does not compile or check]"}}
+{"id":905,"parent":873,"owner":0,"bounds":[84.0,668.0,515.0,688.0],"props":{"Text":"[Asked from a request in the chat · written for 42,700 tokens, ≈ $0.12]"}}
+{"id":906,"parent":873,"owner":0,"bounds":[16.0,710.0,445.0,730.0],"props":{"Text":"[Effect 1 — Ignition effect from the Monster Zone. Destroy that card.]"}}
+{"id":907,"parent":873,"owner":0,"bounds":[16.0,738.0,385.0,758.0],"props":{"Text":"[Error · e1: “nobody” is used before anything is bound to it.]"}}
+{"id":909,"parent":873,"owner":0,"bounds":[8.0,766.0,116.0,790.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":911,"parent":909,"owner":0,"bounds":[16.0,768.0,108.0,788.0],"props":{"Text":"[Ask Ai about it]"}}
+{"id":912,"parent":873,"owner":0,"bounds":[116.0,766.0,185.0,790.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":914,"parent":912,"owner":0,"bounds":[124.0,768.0,177.0,788.0],"props":{"Text":"[Repair it]"}}
+{"id":917,"parent":873,"owner":0,"bounds":[16.0,822.0,72.0,904.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1041,"parent":917,"owner":0,"bounds":[16.0,822.0,72.0,904.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":922,"parent":873,"owner":0,"bounds":[84.0,822.0,198.0,842.0],"props":{"Text":"[Made-up Lantern]"}}
+{"id":923,"parent":873,"owner":0,"bounds":[84.0,846.0,311.0,866.0],"props":{"Text":"[Effect · written, with warnings open]"}}
+{"id":924,"parent":873,"owner":0,"bounds":[84.0,870.0,483.0,890.0],"props":{"Text":"[Asked from the card viewer · written for 27,500 tokens, ≈ $0.08]"}}
+{"id":925,"parent":873,"owner":0,"bounds":[16.0,912.0,615.0,932.0],"props":{"Text":"[Effect 1 · Draw — Ignition effect from the Monster Zone. Draw 1 card. Once per turn (this copy).]"}}
+{"id":928,"parent":873,"owner":0,"bounds":[16.0,942.0,1823.0,962.0],"props":{"Text":"[Warning: An effect is once per turn (fx.opt.perCopy()) where the text says nothing of it.]"}}
+{"id":929,"parent":873,"owner":0,"bounds":[1831.0,940.0,1904.0,964.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":931,"parent":929,"owner":0,"bounds":[1839.0,942.0,1886.0,962.0],"props":{"Text":"[Accept]"}}
+{"id":932,"parent":929,"owner":0,"bounds":[1886.0,942.0,1896.0,962.0],"props":{}}
+{"id":934,"parent":873,"owner":0,"bounds":[8.0,972.0,116.0,996.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":936,"parent":934,"owner":0,"bounds":[16.0,974.0,108.0,994.0],"props":{"Text":"[Ask Ai about it]"}}
+{"id":937,"parent":873,"owner":0,"bounds":[116.0,972.0,185.0,996.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":939,"parent":937,"owner":0,"bounds":[124.0,974.0,177.0,994.0],"props":{"Text":"[Repair it]"}}
+{"id":942,"parent":873,"owner":0,"bounds":[16.0,1028.0,72.0,1036.0],"props":{"Focused":"false","Shape":"RectangleShape"}}
+{"id":1042,"parent":942,"owner":0,"bounds":[16.0,1028.0,72.0,1036.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
+{"id":947,"parent":873,"owner":0,"bounds":[84.0,1028.0,187.0,1036.0],"props":{"Text":"[Made-up Heron]"}}
+{"id":955,"parent":871,"owner":0,"bounds":[1912.0,80.0,1920.0,1036.0],"props":{}}
+{"id":956,"parent":955,"owner":0,"bounds":[1912.0,80.0,1920.0,899.0],"props":{"Shape":"RectangleShape"}}
+{"id":715,"parent":709,"owner":0,"bounds":[8.0,1046.0,68.0,1070.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":717,"parent":715,"owner":0,"bounds":[16.0,1048.0,50.0,1068.0],"props":{"Text":"[Apps]"}}
+{"id":718,"parent":715,"owner":0,"bounds":[50.0,1048.0,60.0,1068.0],"props":{}}
+{"id":721,"parent":709,"owner":0,"bounds":[84.0,1036.0,130.0,1080.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":722,"parent":721,"owner":0,"bounds":[92.0,1048.0,122.0,1068.0],"props":{"Text":"[Files]"}}
+{"id":724,"parent":709,"owner":0,"bounds":[130.0,1036.0,186.0,1080.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":725,"parent":724,"owner":0,"bounds":[138.0,1048.0,178.0,1068.0],"props":{"Text":"[Editor]"}}
+{"id":727,"parent":709,"owner":0,"bounds":[186.0,1036.0,259.0,1080.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":728,"parent":727,"owner":0,"bounds":[194.0,1048.0,251.0,1068.0],"props":{"Text":"[Terminal]"}}
+{"id":730,"parent":709,"owner":0,"bounds":[259.0,1036.0,329.0,1080.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":731,"parent":730,"owner":0,"bounds":[267.0,1048.0,321.0,1068.0],"props":{"Text":"[Browser]"}}
+{"id":733,"parent":709,"owner":0,"bounds":[329.0,1036.0,409.0,1080.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":734,"parent":733,"owner":0,"bounds":[337.0,1048.0,401.0,1068.0],"props":{"Text":"[Thoughts]"}}
+{"id":853,"parent":709,"owner":0,"bounds":[409.0,1036.0,472.0,1080.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":854,"parent":853,"owner":0,"bounds":[417.0,1048.0,464.0,1068.0],"props":{"Text":"[Effects]"}}
+{"id":737,"parent":709,"owner":0,"bounds":[1640.0,1050.0,1672.0,1066.0],"props":{"Text":"[22:31]"}}
+{"id":799,"parent":709,"owner":0,"bounds":[1684.0,1036.0,1920.0,1080.0],"props":{"Focused":"false"}}
+{"id":801,"parent":799,"owner":0,"bounds":[1696.0,1044.0,1724.0,1072.0],"props":{"ContentDescription":"[Ai]"}}
+{"id":802,"parent":799,"owner":0,"bounds":[1732.0,1048.0,1777.0,1068.0],"props":{"Text":"[Asleep]"}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}

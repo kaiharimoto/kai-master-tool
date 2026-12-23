@@ -10,7 +10,6 @@ mod dialogs;
 mod library;
 mod puzzles;
 mod ratios;
-mod sheet;
 mod starters;
 mod stress;
 
@@ -34,9 +33,9 @@ use crate::library::now;
 use crate::mapper::puzzles::Puzzles;
 use crate::mapper::runs::{Ask, DESK_HANDS, PHONE_HANDS};
 use crate::mapper::{Mappers, Only, Show, Tab};
+use crate::pages::sheet::{GOES, OPENS, PLAIN, PRIMARY, tall};
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Claim, Command, Drawn, Menu, Page, PageId, Room, Row, not_here};
-use sheet::{GOES, OPENS, PLAIN, PRIMARY, Sheet, tall};
 
 pub(super) use compare::{series_chose, series_shown};
 pub use puzzles::save as save_puzzle;
@@ -61,6 +60,9 @@ pub fn show_ratios(app: &mut App, searched: Option<(usize, i32, i32)>) {
 pub fn show_line(app: &mut App) {
     stress::show_line(app);
 }
+
+/// What every part of the page is drawn with.
+type Sheet<'a> = crate::pages::sheet::Sheet<'a, Mappers>;
 
 const TAB: &str = "mapper:tab:";
 const SIDE: &str = "mapper:side:";

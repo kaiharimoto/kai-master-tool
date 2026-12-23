@@ -1,31 +1,43 @@
 //! The library of written effects as a search reads it (`effects/Effects.kt`'s `readAll`, `readOne` and `trust`,
 //! `goldfishKit`): `<data>/effects/`, each card's compiled script, what a person accepted of its warnings, and the marks of the
-//! cards played by hand. It is read whole, on a thread, and nothing here writes.
+//! cards played by hand. It is read whole, on a thread. What a person accepts of a card's warnings is written beside it, and
+//! nothing else is: a file that is there and does not read is said, and never written over.
 //!
 //! Compiling a script is Ai World's, which is not here yet (R7.6): a card whose source has changed since it was compiled is
 //! read as one that does not compile, so nothing plays by an effect it no longer has.
 
+pub(crate) mod card;
 pub(crate) mod coverage;
+pub mod goldfish;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use neue_core::ai::evidence::ledger;
+use neue_core::ai::providers::prices::{self, Price};
 use neue_core::backup::paths::{compiled_of, review_of, source_of};
+use neue_core::deck::deck_dependents::Combo;
+use neue_core::duel::ai::combos::{self, ComboBook};
+use neue_core::duel::effects::fx_asks::{self, FxAsked, FxOffer, Offered, PerCard};
 use neue_core::duel::effects::fx_check;
 use neue_core::duel::effects::fx_codec::{FxCodec, FxRead};
-use neue_core::duel::effects::fx_library::{self, FOLDER, FxEntry, FxReview, PLAYED};
+use neue_core::duel::effects::fx_library::{self, ASKED, FOLDER, FxEntry, FxReview, FxStatus, PLAYED};
 use neue_core::duel::effects::fx_trust::{FxPlayed, FxTrust};
+use neue_core::duel::effects::fx_words;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::mapper::compare::deck_coverage::DeckCoverage;
+use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
+use crate::library::now;
+use crate::pages::duel::store::{Kept, Store};
 use crate::shell::{App, Held};
 use crate::work::{Came, Work};
+use goldfish::GoldfishRuns;
 
 const NOT_COMPILED: &str = "Its source has changed since it was compiled, which this version does not do yet.";
 
@@ -56,10 +68,14 @@ fn entry(root: &DataRoot, names: &[String], card: i32, pool: &CardIndex, canonic
 }
 
 /// The library as it was read: its cards in order, the marks of those played by hand, and those past the most it holds.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Shelf {
     entries: Vec<(i32, FxEntry)>,
     played: FxPlayed,
+    /// What the person asked to have written, and what it took (`asked.json`).
+    pub asked: FxAsked,
+    /// Files that are there and do not read, by name: they stand as they are.
+    pub unread: Vec<String>,
     /// Cards past `FxPaths.MOST_SCRIPTS`: kept on disk, never read.
     pub over: Vec<i32>,
 }
@@ -76,8 +92,38 @@ impl Shelf {
             cards.extend(card.filter(|card| !cards.contains(card)));
         }
         let (kept, over) = fx_library::capped(&cards);
-        let entries = kept.iter().map(|c| (*c, entry(root, &names, *c, pool, &canonical))).collect();
-        Shelf { entries, played: FxPlayed::decode(text(root, PLAYED).as_deref()), over }
+        let entries: Vec<(i32, FxEntry)> =
+            kept.iter().map(|c| (*c, entry(root, &names, *c, pool, &canonical))).collect();
+        let there = |name: &str| names.iter().any(|n| n == name);
+        let (asked, played) = (text(root, ASKED), text(root, PLAYED));
+        let lost = |name: &str, reads: bool| (there(name) && !reads).then(|| name.to_string());
+        let reads =
+            |text: Option<&String>| text.is_some_and(|t| kotlinx::decode::<FxAsked>(t, &fx_library::JSON).is_ok());
+        let mut unread: Vec<String> = lost(ASKED, reads(asked.as_ref())).into_iter().collect();
+        let reads =
+            |text: Option<&String>| text.is_some_and(|t| kotlinx::decode::<FxPlayed>(t, &fx_library::JSON).is_ok());
+        unread.extend(lost(PLAYED, reads(played.as_ref())));
+        unread.extend(entries.iter().filter_map(|(c, e)| lost(&fx_library::review(*c), e.review.is_some())));
+        let (asked, played) = (FxAsked::decode(asked.as_deref()), FxPlayed::decode(played.as_deref()));
+        Shelf { entries, played, asked, unread, over }
+    }
+
+    /// `entry(code)`: what it holds of a card, by any of its printings.
+    pub fn entry(&self, pool: &CardIndex, code: i32) -> Option<&FxEntry> {
+        let card = pool.by_id(CardId(code)).map_or(code, |c| c.id.0);
+        self.entries.iter().find(|(c, _)| *c == card).map(|(_, e)| e)
+    }
+
+    /// `status(code)`.
+    pub fn status(&self, pool: &CardIndex, code: i32) -> FxStatus {
+        let without = || fx_library::status_without(pool.by_id(CardId(code)));
+        self.entry(pool, code).map_or_else(without, FxEntry::status)
+    }
+
+    /// `words(code)`: its script in words, a line an effect.
+    pub fn words(&self, pool: &CardIndex, code: i32) -> Vec<fx_words::Line> {
+        let name = |c: i32| pool.by_id(CardId(c)).map(|c| c.name.clone());
+        self.entry(pool, code).and_then(FxEntry::script).map(|s| fx_words::of(s, &name)).unwrap_or_default()
     }
 
     /// The entries, by the card each is kept under.
@@ -113,6 +159,35 @@ pub fn kit(root: Option<&DataRoot>, pool: &Arc<CardIndex>) -> GoldfishKit {
     Recipe::of(Arc::new(Shelf::read(root, pool)), pool.clone()).kit()
 }
 
+/// The Effects app's tabs (`EffectsTab`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tab {
+    /// The library, and what of the open deck to write.
+    #[default]
+    Library,
+    /// The goldfish on the open deck.
+    Goldfish,
+}
+
+/// What the Effects app is set to: its tab, and what of the open deck is to be written.
+#[derive(Debug, Default)]
+pub struct Pane {
+    /// The tab.
+    pub tab: Tab,
+    /// Which choice of cards, by its place.
+    pub(crate) chosen: usize,
+    /// The cards left out of it.
+    pub(crate) left: Vec<i32>,
+    /// The open deck's combos.
+    pub(crate) combos: Vec<Combo>,
+    /// Its combos' file is there and does not read.
+    pub(crate) combos_unread: bool,
+    /// Whether a deck's were read, and the deck they are of.
+    of: (bool, Option<String>),
+    /// The warnings being accepted, by their card and their key, with why as it is typed.
+    pub(crate) whys: Vec<((i32, String), String)>,
+}
+
 /// The library of effects as the pages have it (`Effects`), read on a thread of its own when a page first asks for it, and
 /// again when the pool is another.
 #[derive(Default)]
@@ -122,6 +197,8 @@ pub struct Effects {
     pub loaded: bool,
     /// Moves on with every reading.
     pub revision: u32,
+    /// What the Effects app is set to.
+    pub pane: Pane,
     /// The coverage unfolded on the page (`CoverageStrip`'s `shown`), folded again as the deck or the library changes.
     pub(crate) unfolded: Option<DeckCoverage>,
     /// Why the library could not be read.
@@ -187,6 +264,82 @@ impl Effects {
         kit
     }
 
+    /// `status(code)`.
+    pub fn status(&self, app: &App, code: i32) -> FxStatus {
+        self.shelf.status(&app.builder.cards, code)
+    }
+
+    /// `accept(card, key, why)`: the person takes a warning as it is, and says why. Whether it stands.
+    pub fn accept(&mut self, app: &mut App, card: i32, key: &str, why: &str) -> bool {
+        let old = self.shelf.entry(&app.builder.cards, card).and_then(|e| e.review.clone());
+        let old = old.unwrap_or_else(|| FxReview::new(canonical(app, card)));
+        old.accept(key, why, fx_library::PERSON, now()).is_some_and(|next| self.save_review(app, next))
+    }
+
+    /// `withdraw(card, key)`: the person takes an acceptance back.
+    pub fn withdraw(&mut self, app: &mut App, card: i32, key: &str) -> bool {
+        let next = self.shelf.entry(&app.builder.cards, card).and_then(|e| Some(e.review.as_ref()?.withdraw(key)));
+        next.is_some_and(|next| self.save_review(app, next))
+    }
+
+    /// A card's review written, then taken as it now is. One that is there and does not read is not written over.
+    fn save_review(&mut self, app: &mut App, review: FxReview) -> bool {
+        let (card, name) = (review.card, fx_library::review(review.card));
+        if self.shelf.unread.contains(&name) {
+            app.note(format!("{name} could not be read, so it is left as it is and nothing was changed."));
+            return false;
+        }
+        if let Some(root) = &app.folder {
+            let kept = root
+                .create_dir(FOLDER)
+                .and_then(|()| root.write(&format!("{FOLDER}/{name}"), review.encode().as_bytes()));
+            if let Err(why) = kept {
+                app.note(format!("It could not be kept: {why}"));
+                return false;
+            }
+        }
+        let library = Arc::make_mut(&mut self.shelf);
+        match library.entries.iter_mut().find(|(c, _)| *c == card) {
+            Some((_, entry)) => entry.review = Some(review),
+            None => library.entries.push((card, FxEntry { review: Some(review), ..FxEntry::new(card) })),
+        }
+        self.revision += 1;
+        // A reading under way may have read the review as it was.
+        if self.reading.is_some() {
+            self.load(app);
+        }
+        true
+    }
+
+    /// `offerFor(cards, what, deck)`: what having `cards` written would take on the person's connection.
+    pub fn offer(&self, app: &App, cards: &[i32], what: &str, deck: Option<&str>) -> FxOffer {
+        let (per, price) = pricing(app, &self.shelf);
+        let about = Offered { id: "", what, deck };
+        FxOffer::of(about, cards, |c| canonical(app, c), |c| self.status(app, c), per, price)
+    }
+
+    /// Why a warning is right as it is, as far as it is typed; none while it is not being accepted.
+    pub(crate) fn why(&self, card: i32, key: &str) -> Option<&str> {
+        self.pane.whys.iter().find(|((c, k), _)| *c == card && k == key).map(|(_, why)| why.as_str())
+    }
+
+    /// The open deck's combos read when it is another. Whether it was.
+    pub(crate) fn read_deck(&mut self, app: &App) -> bool {
+        let id = &app.builder.deck_id;
+        if self.pane.of.0 && self.pane.of.1 == *id {
+            return false;
+        }
+        let store = Store::under(app.folder.clone(), "duel");
+        let kept = id.as_ref().map_or(Kept::None, |id| store.read(&combos::path(id), ComboBook::read));
+        self.pane.combos_unread = kept.unread();
+        let book = if let Kept::Read(book) = kept { book } else { ComboBook::default() };
+        let of = |c: combos::Combo| Combo { name: c.name, needs: c.needs, steps: c.steps };
+        self.pane.combos = book.combos.into_iter().map(of).collect();
+        (self.pane.chosen, self.pane.left) = (0, Vec::new());
+        self.pane.of = (true, id.clone());
+        true
+    }
+
     fn take(&mut self, app: &App) -> bool {
         let mut changed = false;
         while let Some(came) = self.reading.as_ref().and_then(Work::next) {
@@ -217,6 +370,31 @@ impl Effects {
     }
 }
 
+/// What a card takes to write on the person's connection, by what it took before, and that connection's price.
+fn pricing(app: &App, shelf: &Shelf) -> (PerCard, Option<&'static Price>) {
+    let connection = app.settings().ai.connection();
+    let model = connection.map(|c| format!("{}/{}", c.provider, c.model));
+    let price = connection.and_then(|c| prices::of_connection(&c.provider, c.base_url.as_deref(), &c.model));
+    (fx_asks::per_card(&shelf.asked, model.as_deref()), price)
+}
+
+/// The library read, as it is from the app's start: the card a page reads beside it says what is written of it.
+pub fn start(app: &mut App) {
+    app.with(|_: &mut Effects, _| ());
+}
+
+/// A deck deleted: its goldfish file goes with it (`forgetDeck`).
+pub(crate) fn forget(app: &mut App, id: &str) {
+    if let Err(why) = app.with(|runs: &mut GoldfishRuns, _| runs.forget(id)) {
+        app.note(format!("The deck's goldfish file stayed: {why}"));
+    }
+}
+
+/// A printing's card.
+pub(crate) fn canonical(app: &App, code: i32) -> i32 {
+    app.builder.cards.by_id(CardId(code)).map_or(code, |c| c.id.0)
+}
+
 /// `goldfishDeck()`: the builder's deck as a goldfish and the Mapper deal it.
 pub fn goldfish_deck(app: &App) -> GoldfishDeck {
     let b = &app.builder;
@@ -232,7 +410,9 @@ pub fn goldfish_deck(app: &App) -> GoldfishDeck {
 
 /// What the library's thread found taken in, when a page has asked for it. Whether anything drawn changed.
 pub(crate) fn follow(app: &mut App) -> bool {
-    app.held::<Effects>().is_some() && app.with(|e: &mut Effects, app| e.take(app))
+    let took = app.held::<Effects>().is_some() && app.with(|e: &mut Effects, app| e.take(app));
+    let ran = app.held::<GoldfishRuns>().is_some() && app.with(|runs: &mut GoldfishRuns, app| runs.take(app));
+    card::beside(app) || took || ran
 }
 
 #[cfg(test)]

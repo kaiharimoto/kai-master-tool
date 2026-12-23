@@ -36,9 +36,6 @@ fn rows(page: PageId) -> Vec<Command> {
         Command::new(page.title(), label, move |app: &mut App| app.missing(&format!("\u{201c}{label}\u{201d}")))
     };
     match page {
-        PageId::World => {
-            vec![missing("New world"), missing("Goldfish: how often the open deck reaches an end board")]
-        }
         PageId::Duel => vec![
             Command::new("Duel", "Duel Companion \u{b7} life points, timer and cards", |app: &mut App| {
                 app.asked.push(Ask::Companion);

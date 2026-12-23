@@ -21,13 +21,13 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use super::charts::{Mark, board_points};
-use super::sheet::{CHOSEN, OPENS, PLAIN, PRIMARY, Sheet, tall, whole};
 use super::{
     ASK, AT_LEAST, BOARD, BODY, BOUND, CHECK, DELETE, NAME, NAME_CANCEL, NAME_FIELD, NAME_SAVE, OFF, ONLY, ORDER, OWN,
-    PLOT, PLOT_X, PLOT_Y, PRESET, QUERY_BODY, RUN, SHOW, SIDE_BODY, STALE, TUNE, WEIGH,
+    PLOT, PLOT_X, PLOT_Y, PRESET, QUERY_BODY, RUN, SHOW, SIDE_BODY, STALE, Sheet, TUNE, WEIGH,
 };
 use crate::cursor;
 use crate::mapper::Show;
+use crate::pages::sheet::{CHOSEN, OPENS, PLAIN, PRIMARY, tall, whole};
 use crate::parts;
 use crate::shell::Room;
 
@@ -146,7 +146,7 @@ impl Kept {
 
 impl Sheet<'_> {
     /// `LibraryTab`: what is asked, the boards, and the one chosen beside them.
-    pub fn library_tab(&self, kept: &Kept, room: Room, moment: Moment) -> Node {
+    pub(super) fn library_tab(&self, kept: &Kept, room: Room, moment: Moment) -> Node {
         let m = self.m;
         let boards = m.ordered();
         let gutter = self.px(tokens().grid.gutter as f32);
@@ -178,12 +178,6 @@ impl Sheet<'_> {
         panes.push(column.with(Modifier::Width(width)));
         panes.extend(beside);
         Node::row(gutter, Bias::START, panes).with(Modifier::FillMaxSize)
-    }
-
-    /// `node` scrolled in a pane of its own, called `name`.
-    pub fn scrolled(&self, node: Node, name: &str) -> Node {
-        let reach = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(name));
-        node.outside(vec![Modifier::FillMaxHeight, reach]).named(name)
     }
 
     /// `UncountedNote`: said once over the library while no dealt hands were counted on it.

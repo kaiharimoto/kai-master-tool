@@ -12,6 +12,7 @@ use crate::art_crop::ArtCrop;
 use crate::builder::{self, Arrangement};
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
+use crate::effects::coverage;
 use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
@@ -126,6 +127,7 @@ impl Page for Builder {
                     _ => ArtCrop::open(app, &card, None),
                 }
             }
+            coverage::WRITE => coverage::not_written(app),
             _ => return Outcome::default(),
         }
         Outcome::done()

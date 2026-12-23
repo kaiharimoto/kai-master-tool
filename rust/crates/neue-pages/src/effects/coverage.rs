@@ -20,7 +20,7 @@ use crate::shell::App;
 const COVERAGE: &str = "coverage:";
 const WHICH: &str = "coverage:which";
 const CARD: &str = "coverage:card:";
-const WRITE: &str = "coverage:write";
+pub(crate) const WRITE: &str = "coverage:write";
 
 /// How many cards that do nothing are named.
 const NAMED: usize = 6;
@@ -88,23 +88,35 @@ pub(crate) fn card_art(
     dimmed: bool,
     (caption, name): (&str, &str),
 ) -> Node {
-    let (w, h) = (kit.px(width), kit.px(width / CARD_RATIO));
     let press = Press::new(name).caption(caption);
-    let Some(card) = app.builder.cards.by_id(CardId(code)) else {
+    let Some(face) = thumb(kit, app, code, width) else {
+        let (w, h) = size(kit, width);
         let said = kit.nu_text(&code.to_string(), Role::Label, kit.colors.quiet, Some(3), TextAlign::Left);
         let pad = kit.px(4.0);
         let chain =
             [Modifier::Width(w), Modifier::Height(h), Modifier::Press(press), Modifier::Padding(pad, pad, pad, pad)];
         return said.outside(chain.into());
     };
-    let shown = Shown { corner: app.builder.listed(card), ..Shown::default() };
-    let face = faces::face(kit, &app.faces, Slot::Zone(code, width as i32), card, w, h, shown);
     let mut chain = Vec::new();
     if dimmed {
         chain.push(Modifier::Alpha(0.45));
     }
     chain.push(Modifier::Press(Press { emphasis: true, ..press }));
     face.outside(chain)
+}
+
+/// A card `width` dp wide in pixels: as tall as its picture, a pixel begun a whole one.
+pub(crate) fn size(kit: &Kit, width: f32) -> (i32, i32) {
+    let w = kit.px(width);
+    (w, (w as f32 / CARD_RATIO).ceil() as i32)
+}
+
+/// The same art and nothing to press; none for a card the pool does not know.
+pub(crate) fn thumb(kit: &Kit, app: &App, code: i32, width: f32) -> Option<Node> {
+    let card = app.builder.cards.by_id(CardId(code))?;
+    let (w, h) = size(kit, width);
+    let shown = Shown { corner: app.builder.listed(card), ..Shown::default() };
+    Some(faces::face(kit, &app.faces, Slot::Zone(code, width as i32), card, w, h, shown))
 }
 
 /// One of its presses. Whether it was.

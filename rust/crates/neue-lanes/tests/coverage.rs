@@ -1296,6 +1296,13 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
+    ("duel/ai/combos.rs", "read", "ComboBook::decode is it, and an empty book of what does not read"),
+    (
+        "duel/effects/goldfish/goldfish_result.rs",
+        "read",
+        "GoldfishDoc::decode is it, and an empty file of what does not read",
+    ),
     // R6.7a, the rest of the harness's logic.
     ("ai/cli/claude.rs", "user_line", "ClaudeRun::launch writes a message with pictures by it, which ai-cli asks"),
     ("ai/meta/field_store.rs", "day", "FieldSnapshot::archived_as names a day's file by it, which field-store asks"),

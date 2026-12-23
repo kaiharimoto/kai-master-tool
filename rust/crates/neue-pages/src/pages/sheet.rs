@@ -1,46 +1,55 @@
-//! What every part of the page is drawn with: the kit, the holder and what is being typed, and the few shapes the parts share.
+//! What every part of a page that measures something is drawn with: the kit, its holder and what is being typed, and the few
+//! shapes the parts share. The Mapper's and the Effects app's.
 
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::mapper::Mappers;
 use crate::parts::{self, Writing};
-use crate::shell::{App, keys as chord};
+use crate::shell::{App, Held, keys as chord};
 
 /// A word on its own, the one to press, and one that opens or goes.
-pub(super) const PLAIN: ActionStyle =
+pub(in crate::pages) const PLAIN: ActionStyle =
     ActionStyle { primary: false, toggled: None, opens: false, goes: false, disabled: false };
-pub(super) const PRIMARY: ActionStyle = ActionStyle { primary: true, ..PLAIN };
-pub(super) const OPENS: ActionStyle = ActionStyle { opens: true, ..PLAIN };
-pub(super) const GOES: ActionStyle = ActionStyle { goes: true, ..PLAIN };
-pub(super) const CHOSEN: ActionStyle = ActionStyle { toggled: Some(true), ..PLAIN };
+pub(in crate::pages) const PRIMARY: ActionStyle = ActionStyle { primary: true, ..PLAIN };
+pub(in crate::pages) const OPENS: ActionStyle = ActionStyle { opens: true, ..PLAIN };
+pub(in crate::pages) const GOES: ActionStyle = ActionStyle { goes: true, ..PLAIN };
+pub(in crate::pages) const CHOSEN: ActionStyle = ActionStyle { toggled: Some(true), ..PLAIN };
 
 /// Kotlin's `toInt()`: what is before the point, held to what an `Int` holds, and nothing for what is no number.
-pub(super) fn whole(x: f64) -> i32 {
+pub(in crate::pages) fn whole(x: f64) -> i32 {
     x as i32
 }
 
 /// How tall `node` is in `width` pixels.
-pub(super) fn tall(node: &Node, width: i32) -> i32 {
+pub(in crate::pages) fn tall(node: &Node, width: i32) -> i32 {
     measure(node, Constraints::up_to(width, INFINITY)).bounds.height
 }
 
 /// The page being drawn, or a dialog of it.
-#[derive(Clone, Copy)]
-pub(super) struct Sheet<'a> {
+pub(in crate::pages) struct Sheet<'a, H> {
     pub kit: &'a Kit,
     pub app: &'a App,
-    pub m: &'a Mappers,
+    pub m: &'a H,
     pub writing: Option<&'a Writing>,
     pub phone: bool,
 }
 
-impl<'a> Sheet<'a> {
+impl<H> Clone for Sheet<'_, H> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<H> Copy for Sheet<'_, H> {}
+
+impl<'a, H: Held> Sheet<'a, H> {
+    /// None until what the page holds is there.
     pub fn of(kit: &'a Kit, app: &'a App, writing: Option<&'a Writing>) -> Option<Self> {
-        Some(Sheet { kit, app, m: app.held::<Mappers>()?, writing, phone: app.builder.form.phone() })
+        Some(Sheet { kit, app, m: app.held::<H>()?, writing, phone: app.builder.form.phone() })
     }
 
     pub fn px(&self, dp: f32) -> i32 {
@@ -164,7 +173,7 @@ impl<'a> Sheet<'a> {
         };
         let value = self.kit.words_line(shown, false, TextAlign::Center);
         let value = if count {
-            value.with(Modifier::WidthIn(self.kit.line(), INFINITY))
+            value.with(Modifier::WidthIn(self.px(tokens().grid.line as f32), INFINITY))
         } else {
             Node::stack((Bias::CENTER, Bias::CENTER), vec![value])
                 .with(Modifier::WidthIn(self.px(40.0), INFINITY))
@@ -182,10 +191,22 @@ impl<'a> Sheet<'a> {
         field.outside(vec![width, Modifier::Press(Press::field(name))]).named(name)
     }
 
+    /// The same, as low as a line of words (`Field(dense = true)`).
+    pub fn dense(&self, name: &str, kept: &str, placeholder: &str) -> Node {
+        let (said, caret) = parts::written(self.writing, name, kept);
+        self.kit.dense_typed(said, placeholder, caret).outside(vec![Modifier::Press(Press::field(name))]).named(name)
+    }
+
     /// Padded, `across` and `down` dp.
     pub fn padded(&self, node: Node, across: f32, down: f32) -> Node {
         let (across, down) = (self.px(across), self.px(down));
         node.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(across, down, across, down)])
+    }
+
+    /// `node` scrolled in a pane of its own, called `name`.
+    pub fn scrolled(&self, node: Node, name: &str) -> Node {
+        let reach = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(name));
+        node.outside(vec![Modifier::FillMaxHeight, reach]).named(name)
     }
 
     /// Paper `high` dp high (`Space(height = …)`).

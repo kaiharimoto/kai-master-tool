@@ -282,20 +282,17 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     }
     let in_deck = Node::column(kit.px(16.0), Bias::START, worth);
     let art = art_switch(kit, art, state.form.touch());
+    let mut folds = vec![
+        fold(kit, "Details", Node::column(kit.px(12.0), Bias::START, vec![flow(kit.px(6.0), column, tags)])),
+        fold(kit, "In the deck", in_deck),
+    ];
+    folds.extend(state.written.as_ref().map(|w| fold(kit, "Effect as code", w.node(kit, &state.cards, card))));
+    folds.push(fold(kit, "Artwork", art));
     vec![
         Node::row(0, Bias::START, vec![face, beside]),
         Node::column(kit.px(unit), Bias::START, says),
         kit.words(text, false, false),
-        Node::column(
-            0,
-            Bias::START,
-            vec![
-                fold(kit, "Details", Node::column(kit.px(12.0), Bias::START, vec![flow(kit.px(6.0), column, tags)])),
-                fold(kit, "In the deck", in_deck),
-                fold(kit, "Artwork", art),
-            ],
-        )
-        .outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
+        Node::column(0, Bias::START, folds).outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
     ]
 }
 

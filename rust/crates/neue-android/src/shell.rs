@@ -30,7 +30,7 @@ use neue_pages::desk::{self, Input};
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::offline::{self, Job};
 use neue_pages::pages::duel::net::Network;
-use neue_pages::{backups, start, updates};
+use neue_pages::{backups, effects, start, updates};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
 
@@ -263,6 +263,7 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     named(host);
     updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
     backups::opened(&mut host.app);
+    effects::start(&mut host.app);
     start::offer(&mut host.app, false);
     updates::check(&mut host.app, false);
 }

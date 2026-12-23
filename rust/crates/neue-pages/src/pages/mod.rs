@@ -6,10 +6,12 @@ mod board;
 mod builder;
 mod decks;
 pub mod duel;
+mod effects;
 mod format;
 mod mapper;
 mod prep;
 mod settings;
+mod sheet;
 mod shootout;
 mod siding;
 mod unported;
@@ -37,7 +39,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::<duel::Duel>::default(),
         //
-        Box::new(Unported(PageId::World)),
+        Box::<effects::EffectsPage>::default(),
         //
         Box::<shootout::Shootout>::default(),
         //

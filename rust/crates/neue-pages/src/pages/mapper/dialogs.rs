@@ -4,10 +4,12 @@
 use neue_kit::kit::Kit;
 use neue_kit::layout::Node;
 
-use super::sheet::{PLAIN, PRIMARY, Sheet};
-use super::{BEST, BOARDS, FIELD, NAME, NAME_FIELD, PLAY, RUN, RUN_STARTERS, chose, chosen_row, kept, refusal, wrote};
+use super::{
+    BEST, BOARDS, FIELD, NAME, NAME_FIELD, PLAY, RUN, RUN_STARTERS, Sheet, chose, chosen_row, kept, refusal, wrote,
+};
 use crate::desk::Input;
 use crate::mapper::{Mappers, Tab};
+use crate::pages::sheet::{PLAIN, PRIMARY};
 use crate::parts::Writing;
 use crate::shell::{After, App, Dialog, Drawn};
 

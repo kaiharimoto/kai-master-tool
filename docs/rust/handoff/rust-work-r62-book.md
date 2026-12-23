@@ -12,8 +12,18 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
 - **The other tabs and the dialogs**: Stress, Puzzles (`mapper/puzzles.rs`, *Save as puzzle* in the duel's Table menu),
   "Compare with…", "Search the ratios" and simulated series (`mapper/series.rs`), which Siding's "Play them out" uses too.
   28 pictures now (`stress/` and `puzzles/` beside `effects/` are what the studio made for them).
-- **Next.** Teaching a line, then the effects, the goldfish and training. Until each comes, its press says it is not here yet.
-- **Checks.** `mapper_runs` for the holder, `mapper`, `mapper_tabs` and `mapper_shots` for the page; both lanes with their wrong ports; coverage and stale.
+- **A kept line** opens on the duel's page as an unsaved replay, and *Teach Ai* keeps one that still plays, with its proof.
+- **The Effects app** (`Alt 8`, `pages/effects/`, holder `effects/`) stands on World's page alone until R7.6 brings the desktop:
+  `pages/effects/mod.rs`'s `body` is what a window of it draws. The library, the open deck's cards to write with the cost, a
+  warning accepted or taken back, "Effect as code" beside a card in the builder and the duel. Every ask says it is R7.8's.
+  Its files' readers: `effects/asked.json` and `played.json` by `Shelf::read`, `effects/<card>.review.json` by
+  `FxReview::decode`, `effects/goldfish/<deck>.json` by `GoldfishDoc::read`, `duel/combos/<deck>.json` by `ComboBook::read`.
+- **The goldfish** (`effects/goldfish.rs`, `pages/effects/{goldfish,target}.rs`): boards made and edited, a run with its Stop, a
+  number's hands, kept results, a hand as a replay. 9 pictures in `fixtures/ui/effects/` (`library/` and `scripts/` are the
+  studio's own scripts compiled); slow in a debug build, so run `effects_shots` with `--release`.
+- **Next.** Training: `not_yet("Training")` in `pages/mapper/mod.rs`, the trainer's process, and the network behind `PriorNet`.
+- **Checks.** `mapper_runs` for the holder, `mapper`, `mapper_tabs` and `mapper_shots` for the page; `effects`,
+  `goldfish` and `effects_shots` for the Effects app; both lanes with their wrong ports; coverage and stale.
 - **Decisions.** A library that changed on disk while a run went on is put together with the run's, and one that stopped
   reading is left; presets and sets are not kept over a file that does not read. Playing every line again can be stopped,
   which Kotlin's cannot. The card pool is shared with the threads that search, no longer copied, and an effects kit reads a card

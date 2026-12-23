@@ -15,10 +15,10 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use super::sheet::{GOES, PLAIN, Sheet, whole};
-use super::{AT_LEAST, CARD, CLOSE, PLAY, TEACH};
+use super::{AT_LEAST, CARD, CLOSE, PLAY, Sheet, TEACH};
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
+use crate::pages::sheet::{GOES, PLAIN, whole};
 
 /// Starters a board's column names before it counts the rest.
 const STARTERS_SHOWN: usize = 8;
@@ -84,7 +84,7 @@ impl Sheet<'_> {
     }
 
     /// `BoardCard`: its art, a Set one dimmed and marked, a token as its name; with `rules`, a menu of its own.
-    pub fn board_card(&self, s: &Zoned, width: f32, rules: bool) -> Node {
+    pub(super) fn board_card(&self, s: &Zoned, width: f32, rules: bool) -> Node {
         let kit = self.kit;
         let card = if s.id == 0 { None } else { self.app.builder.cards.by_id(CardId(s.id)) };
         let (w, h) = (kit.px(width), kit.px(width / CARD_RATIO));

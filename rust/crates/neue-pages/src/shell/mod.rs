@@ -406,6 +406,7 @@ mod tests {
                 PageId::Prep,
                 PageId::Shootout,
                 PageId::Duel,
+                PageId::World,
                 PageId::Mapper,
                 PageId::Settings,
             ]

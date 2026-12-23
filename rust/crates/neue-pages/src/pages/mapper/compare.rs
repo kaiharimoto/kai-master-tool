@@ -19,14 +19,14 @@ use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::tokens::tokens;
 
-use super::sheet::{PLAIN, PRIMARY, Sheet};
-use super::{going, holder};
+use super::{Sheet, going, holder};
 use crate::desk::Input;
 use crate::effects::{self, Effects, coverage};
 use crate::mapper::Mappers;
 use crate::mapper::runs::Compared;
 use crate::mapper::series::{self, Field, Series, refusal};
 use crate::pages::duel::duels::Duels;
+use crate::pages::sheet::{PLAIN, PRIMARY};
 use crate::parts::{Writing, Wrote};
 use crate::shell::{After, App, Dialog, PageId};
 use crate::webs::{self, Webs};

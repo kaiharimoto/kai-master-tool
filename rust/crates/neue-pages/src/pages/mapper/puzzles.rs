@@ -11,12 +11,12 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-use super::sheet::{GOES, PLAIN, PRIMARY, Sheet};
-use super::{BODY, SUITE_BODY};
+use super::{BODY, SUITE_BODY, Sheet};
 use crate::cursor;
 use crate::desk::Input;
 use crate::mapper::puzzles::{self, Puzzles};
 use crate::pages::duel::duels::Duels;
+use crate::pages::sheet::{GOES, PLAIN, PRIMARY};
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, PageId};
 

@@ -90,7 +90,13 @@ impl ComboBook {
     /// `ComboCodec.decode(text)`: an empty book of what does not read.
     #[must_use]
     pub fn decode(text: &str) -> Self {
-        kotlinx::decode(text, &JSON).unwrap_or_default()
+        Self::read(text).unwrap_or_default()
+    }
+
+    /// The same, none of what does not read: so nothing is written over a file that is there.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        kotlinx::decode(text, &JSON).ok()
     }
 }
 
