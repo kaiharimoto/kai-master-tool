@@ -6,7 +6,7 @@
 - **Listed and open**: B301, B302, B310 to B314 and B317 in both apps; B305, B306, B309 and B315 in Rust alone, pieces of the builder and
   of text fields that no slice's brief names. The lead has been told of B300, B305, B306 and B314.
 - **Looked at**: about 4,100 random runs of 80 to 150 steps over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
-  window sizes, with odd deck names. Nothing stopped the app. After every step the open deck, the webs and their decks were
+  window sizes, with odd deck names. Nothing stopped the app. In the last 2,400 of them, after every step, the open deck, the webs and their decks were
   the same as the library's, and undoing everything and redoing it gave the same deck. Every page's words and controls were
   measured at nine sizes, and in dialogs and menus as the runs met them.
 - **Also looked at, and sound**: five hundred decks (a page is laid out in 8 ms), two thousand (33 ms); Prep's new event and the
