@@ -67,7 +67,11 @@ pub struct Head {
 impl std::fmt::Debug for Head {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let names: Vec<&str> = self.headers.iter().map(|(name, _)| name.as_str()).collect();
-        f.debug_struct("Head").field("method", &self.method).field("path", &self.path).field("headers", &names).finish_non_exhaustive()
+        f.debug_struct("Head")
+            .field("method", &self.method)
+            .field("path", &self.path)
+            .field("headers", &names)
+            .finish_non_exhaustive()
     }
 }
 
@@ -236,17 +240,20 @@ fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl 
         return;
     }
     let Ok(Secured { mut speaks, peer }) = secures.secure(socket) else { return };
-    let answer = match asked(&mut *speaks, &mut clock, bounds, peer, serves) {
-        Ok(answer) => answer,
-        Err(Wrong::Said(status)) => Answer::only(status),
+    let (answer, whole) = match asked(&mut *speaks, &mut clock, bounds, peer, serves) {
+        Ok(answered) => answered,
+        Err(Wrong::Said(status)) => (Answer::only(status), false),
         Err(Wrong::Gone) => return,
     };
     clock.until = Instant::now() + bounds.within;
     if clock.wind().is_err() || speaks.write_all(&written(&answer)).and_then(|()| speaks.flush()).is_err() {
         return;
     }
-    // What is left of a request that was refused is let go by, so that the answer is read before the end.
     let _ = clock.timed.shutdown(Shutdown::Write);
+    if whole {
+        return;
+    }
+    // What is left of a request that was refused is let go by, so that the answer is read before the end.
     clock.until = Instant::now() + REST.1;
     let mut chunk = [0; 16 * 1024];
     let mut left = REST.0;
@@ -303,14 +310,14 @@ impl From<io::Error> for Wrong {
     }
 }
 
-/// A request read, judged and answered.
+/// A request read, judged and answered, and whether it was read whole.
 fn asked(
     speaks: &mut dyn Speaks,
     clock: &mut Clock,
     bounds: Bounds,
     peer: Option<Vec<u8>>,
     serves: &impl Serves,
-) -> Result<Answer, Wrong> {
+) -> Result<(Answer, bool), Wrong> {
     let mut came = Vec::new();
     let mut chunk = [0; 16 * 1024];
     let (mut head, minor, long) = loop {
@@ -329,7 +336,7 @@ fn asked(
     head.peer = peer;
     let length = length(&head)?;
     if let Some(refused) = sure(|| serves.judge(&head))? {
-        return Ok(refused);
+        return Ok((refused, false));
     }
     if let Length::Known(n) = length
         && n > bounds.body
@@ -346,7 +353,7 @@ fn asked(
         Length::Chunks => from.chunks(bounds.body)?,
     };
     // Nothing more is heard of the connection while the answer is made.
-    sure(|| serves.answer(&head, body))
+    Ok((sure(|| serves.answer(&head, body))?, true))
 }
 
 /// What is asked of whoever opened the door, which a fault of theirs answers as a server's own.

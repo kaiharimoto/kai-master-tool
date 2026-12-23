@@ -234,9 +234,16 @@ fn only_so_many_are_heard_at_once_and_none_waits_for_another() {
     std::thread::sleep(Duration::from_millis(900));
     let quick = format!("GET / HTTP/1.1\r\n{KEY}\r\n");
     assert_eq!(status(&ask(&one.door, quick.as_bytes())), "200");
-    let mut third = connect(&one.door);
-    third.write_all(waits.as_bytes()).expect("asked");
-    one.asked.recv_timeout(SOON).expect("heard");
+    // The place of one just answered is free as soon as it is let go of, which may be a moment after its answer.
+    let until = Instant::now() + Duration::from_millis(400);
+    let third = loop {
+        let mut third = connect(&one.door);
+        third.write_all(waits.as_bytes()).expect("asked");
+        if one.asked.recv_timeout(Duration::from_millis(100)).is_ok() {
+            break third;
+        }
+        assert!(Instant::now() < until, "its place is held after its answer");
+    };
     let mut over = connect(&one.door);
     assert_eq!(status(&rest(&mut over)), "503");
     for _ in 0..3 {
