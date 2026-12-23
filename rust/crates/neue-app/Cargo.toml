@@ -44,5 +44,9 @@ gethostname = "1"
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "0.21", default-features = false }
 
+[dev-dependencies]
+neue-profile = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+
 [lints]
 workspace = true

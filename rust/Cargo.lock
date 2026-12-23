@@ -1174,6 +1174,7 @@ dependencies = [
  "rfd",
  "skia-safe",
  "softbuffer",
+ "tempfile",
  "winit",
 ]
 
@@ -1186,6 +1187,17 @@ dependencies = [
  "pbkdf2",
  "sha2",
  "subtle",
+]
+
+[[package]]
+name = "neue-guest"
+version = "0.0.0"
+dependencies = [
+ "neue-core",
+ "neue-kit",
+ "neue-pages",
+ "serde_json",
+ "skia-safe",
 ]
 
 [[package]]
