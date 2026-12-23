@@ -364,14 +364,16 @@ internal fun SidingEditor(
                     selected = opponents.firstOrNull { it.entry.name == n }?.entry?.id ?: loose.firstOrNull { it.name == n }?.let { "m:${it.id}" } ?: selected
                 }
                 if (narrow) {
-                    Column(modifier) {
-                        FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            opponents.forEach { o -> Tag(o.entry.name, false, { selected = o.entry.id }, count = marks(siding.against(o.entry.id, o.entry.name)), caption = "Side") }
-                            loose.forEach { m -> Tag(m.name, false, { selected = "m:${m.id}" }, count = marks(m), caption = "Side") }
-                            Tag("Coverage", true, {}, caption = "Open")
-                        }
-                        CoveragePanel(coverage, state, phone = true, onWrite = write, modifier = Modifier.fillMaxWidth().weight(1f), choose = holders?.let { { choosing = true } })
-                    }
+                    CoveragePanel(
+                        coverage, state, phone = true, onWrite = write, modifier = modifier, choose = holders?.let { { choosing = true } },
+                        above = {
+                            FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                opponents.forEach { o -> Tag(o.entry.name, false, { selected = o.entry.id }, count = marks(siding.against(o.entry.id, o.entry.name)), caption = "Side") }
+                                loose.forEach { m -> Tag(m.name, false, { selected = "m:${m.id}" }, count = marks(m), caption = "Side") }
+                                Tag("Coverage", true, {}, caption = "Open")
+                            }
+                        },
+                    )
                 } else {
                     CoveragePanel(coverage, state, phone = false, onWrite = write, modifier = modifier, choose = holders?.let { { choosing = true } })
                 }
