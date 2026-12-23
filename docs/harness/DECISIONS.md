@@ -633,3 +633,17 @@ decisions are at the top of each section, each with its date (UTC).
   read again by the lead). Mended in Kotlin for the second patch. The Kotlin release that holds it has to be on every device of
   kai's before a Rust version syncs with them; that goes into `docs/rust/R8.md` as a condition of the switch.
 - **The duel's hunter becomes the Lounge's builder.** Its last pass over the duel brought nothing new, and R7.10c was waiting.
+- **The patch is `neue-v1.3.2`, not 1.3.1** (21:10 UTC). kai's own release `neue-v1.3.1` came out at 19:07 UTC, built from `main`
+  as pull request 25 left it. A number once published is spent, so the first patch takes the next one, and the second is 1.3.3.
+  The APK's numbers stand: v1.5.8 for the first, which brings pull request 25 to Android too, and v1.5.9 for the second.
+- **One Mac job of the patch's Rust run never got a machine** (run 51428426707, `Rust (macos-arm64)`): GitHub said "The job was
+  not acquired by Runner of type hosted even after multiple attempts", with no step run and no log. By our rule such a job may be
+  asked for again, once the rest of its run has ended; nothing else of the run is.
+- **R6.7b is built by two sessions** (21:44 UTC). Every slice left of R6 waits for it, and its command-line apps and MCP server
+  stand beside its conversation, not on it. The session of the first deck was finished, so its place went to this.
+- **A session that ends a slice gives its place to a fresh one** where the next slice shares little with the last. A long
+  conversation is read again at every step, and that is most of what the fleet uses.
+- **Three of the reader's seventy-one pictures stay out of the repository.** Kotlin's refusal of a lookup names a printed card
+  in the app's own words, and no picture here may hold one. The page's test says so where it passes them by.
+- **One change leaves the second patch for the one after it.** Its last reading came after the patch had been put together, and it
+  ships with its Rust half beside it.
