@@ -34,6 +34,8 @@
 //! - [`imports`]: a deck file opened, and the codes read by a camera or out of pictures (`importFromFile`, `readCode`).
 //! - [`start`]: the setup offered as the app opens (`start/`).
 //! - [`backups`]: when a backup is made, the ones kept, and one put back (`backup/`).
+//! - [`effects`]: the library of written effects, as a search and the Mapper read it (`effects/`).
+//! - [`mapper`]: Gameplay Mapper's holder: a deck's end boards and its runs (`mapper/Mappers.kt`).
 //! - [`updates`], [`offline`]: a newer version and the card pool, asked after (`update/`, `DeckBuilderState`).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
@@ -63,6 +65,7 @@ pub mod imports;
 pub mod inspector;
 pub mod legality;
 pub mod library;
+pub mod mapper;
 pub mod markers;
 pub mod menus;
 pub mod offline;

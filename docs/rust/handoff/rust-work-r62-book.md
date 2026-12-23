@@ -1,3 +1,19 @@
+# rust-work/r62-book: R7.5, Gameplay Mapper, the effects and training
+
+In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what R7.3e left is below it.
+
+- **Done.** The files, each held by one Kotlin wrote (lane `duel-stores`): `duel/ladder.json` by `ladder::decode`,
+  `duel/puzzles/*.json` by `map_puzzle::decode`, and in `effects/mapper/<deck>/` the library by `board_library::decode`, the run
+  by `mapper::decode_run`, the starter table by `mapper_files::decode_starters`, the presets by `mapper_files::decode_presets`
+  and the suite by `stress_suite::decode`: what `xtask/src/stores.txt` is to name once its list is on the lead's branch. A kept
+  line made again (lane `mapper-replay`). The holder, `neue-pages/src/mapper/`: every run of `Mappers.kt` on a thread of its own.
+- **Next.** The page (`MapperPage.kt`), then the other tabs, the effects, the goldfish and training.
+- **Checks.** `mapper_runs` for the holder; both lanes with their wrong ports; coverage and stale.
+- **Decisions.** A library that changed on disk while a run went on is put together with the run's, and one that stopped
+  reading is left; presets and sets are not kept over a file that does not read. Playing every line again can be stopped,
+  which Kotlin's cannot. The card pool is shared with the threads that search, no longer copied, and an effects kit reads a card
+  when it is first asked for.
+
 # rust-work/r62-book: R7.3e, the duel page past the table
 
 Replays, records, Solve this turn, the misplay finder, a duel on two devices and the app's own player at the table. All six are

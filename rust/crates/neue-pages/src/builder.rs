@@ -9,6 +9,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::ai::meta::strategy_ratios::StrategyRatios;
 use neue_core::data::pool_sync;
@@ -269,8 +270,8 @@ pub struct BuilderState {
     pub(crate) like: Option<StrategyRatios>,
     /// Shootout's results of the deck, while its page last read them, and whom they are against.
     pub(crate) judged: Option<crate::shootout::Judged>,
-    /// The card pool.
-    pub cards: CardIndex,
+    /// The card pool, shared with the threads that read it.
+    pub cards: Arc<CardIndex>,
     /// The deck.
     pub deck: Deck,
     /// Its name.
@@ -352,7 +353,7 @@ impl BuilderState {
             artworks: HashMap::new(),
             like: None,
             judged: None,
-            cards: CardIndex::build(cards),
+            cards: Arc::new(CardIndex::build(cards)),
             deck,
             name: name.to_string(),
             groups,
@@ -402,7 +403,7 @@ impl BuilderState {
 
     /// The pool replaced by `cards`, a pool brought up to date: the search kept of the old one let go.
     pub fn renew_pool(&mut self, cards: CardIndex) {
-        self.cards = cards;
+        self.cards = Arc::new(cards);
         *self.found.get_mut() = None;
     }
 

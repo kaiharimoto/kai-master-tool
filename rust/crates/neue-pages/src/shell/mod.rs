@@ -305,6 +305,8 @@ impl Shell {
                 let mut outcome = self.held_still(app, drawn, time);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                // A line made again turns to the duel's page, whichever is on show.
+                outcome.redraw |= crate::mapper::follow(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }

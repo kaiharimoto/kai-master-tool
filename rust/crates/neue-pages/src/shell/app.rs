@@ -25,7 +25,7 @@ use crate::builder::{BuilderState, Preferences};
 use crate::desk::{Desk, Holding};
 use crate::faces::Faces;
 use crate::menus::Ask;
-use crate::{field, imports, offline, own_art, rules, shootout};
+use crate::{effects, field, imports, offline, own_art, rules, shootout};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -315,7 +315,8 @@ impl App {
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
-        field::beside(self) || ruled || read || judged
+        let written = effects::follow(self);
+        field::beside(self) || ruled || read || judged || written
     }
 
     /// Says `words` in a passing note (`neue.note`).
