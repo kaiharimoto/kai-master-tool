@@ -20,6 +20,7 @@ use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use neue_core::companion::session::{RoundInstant, round_time};
 use neue_core::model::deck::DeckSection;
 use neue_core::motion::lean_pose::LeanPose;
+use neue_devices::sound::SystemSpeaker;
 use neue_host::companion::Matches;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
@@ -47,7 +48,7 @@ use crate::log::{
     self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
 };
 use crate::panics::Provoked;
-use crate::{crashes, keys, platform, text};
+use crate::{crashes, keys, platform, text, voice};
 
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
@@ -242,6 +243,7 @@ pub fn run(app: &AndroidApp) {
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
     }
+    neue_pages::sound::closing(&mut shell.host.app);
     say(LIFE, "android_main ends");
 }
 
@@ -254,6 +256,10 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(&mut host.app, Network { open, dial, talk });
+    // Speaking, by the phone's own recogniser and voice, and the sounds the app makes.
+    let (phone, system) = voice::phone();
+    phone.0.woken_by(platform::wake);
+    neue_pages::sound::sound_over(&mut host.app, system.clone(), Arc::new(SystemSpeaker));
     if let Some(root) = root {
         keep_match(host, root);
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
@@ -769,6 +775,10 @@ impl Shell {
                 self.host.leaned(LeanPose::REST);
             }
             asks::ask(&self.app, what::TILT, if tilts { "on" } else { "off" }, "");
+        }
+        // What a listening or a reading asked of Java from its own thread, which only this one may ask.
+        for asked in voice::phone().0.0.take() {
+            asks::ask(&self.app, asked.what, &asked.first, &asked.second);
         }
         // Nothing is asked of the screen before the form is known.
         if self.target.is_some() && self.host.window().is_some() {

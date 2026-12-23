@@ -97,12 +97,12 @@ jobs:
           grep -E "^package|native-code|launchable|uses-permission" badging.txt
           grep -q "package: name='rs.neue.preview' versionCode='60001'" badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
-          # Two of Android's permissions and no other: the network (the pool, its pictures) and the camera (a deck's QR
-          # code); and nothing named for the Kotlin app. A `!` in front of a command never stops a step, so each refusal
+          # Three of Android's permissions and no other: the network (the pool, its pictures), the camera (a deck's QR
+          # code) and the microphone (speaking to the app); and nothing named for the Kotlin app. A `!` in front of a command never stops a step, so each refusal
           # is said outright.
           perms=$(grep -E "^uses-permission: name='android\.permission\." badging.txt | sed "s/.*name='\([^']*\)'.*/\1/" | sort -u | tr '\n' ' ')
           echo "permissions: $perms"
-          test "$perms" = "android.permission.CAMERA android.permission.INTERNET "
+          test "$perms" = "android.permission.CAMERA android.permission.INTERNET android.permission.RECORD_AUDIO "
           if grep -i 'kaiharimoto' badging.txt; then exit 1; fi
           "$tools/apksigner" verify --print-certs neue-android-debug.apk | tee certs.txt
           grep -q 'CN=Android Debug' certs.txt

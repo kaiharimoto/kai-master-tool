@@ -19,6 +19,8 @@ neue-host = { workspace = true }
 neue-kit = { workspace = true }
 neue-pages = { workspace = true }
 neue-profile = { workspace = true }
+# Speaking and sounding, by their seam: the phone's recogniser and voice are Java's (`src/voice.rs`).
+neue-sound = { workspace = true }
 neue-store = { workspace = true }
 skia-safe = { workspace = true }
 
@@ -40,6 +42,8 @@ jni = "0.22"
 libc = "0.2"
 # The preview's one way out, on Android too: the card pool and its pictures, and the platform verifier made ready.
 neue-net = { workspace = true }
+# The phone's speaker.
+neue-devices = { workspace = true }
 
 [dev-dependencies]
 neue-profile = { workspace = true, features = ["testing"] }

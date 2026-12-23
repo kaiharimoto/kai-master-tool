@@ -9,9 +9,9 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
 use neue_core::ai::seminar::resample_16k::Resample16k;
 
-use crate::source::{Microphones, Sound, Source};
-use crate::speaker::{Feed, Speaker};
-use crate::waits::{LOOK_UP, Once};
+use neue_sound::source::{Microphones, Sound, Source};
+use neue_sound::speaker::{Feed, Speaker};
+use neue_sound::waits::{LOOK_UP, Once};
 
 /// How many pieces of sound wait to be read: some seconds of them. The device's thread never waits for the reader.
 const WAITING: usize = 1024;

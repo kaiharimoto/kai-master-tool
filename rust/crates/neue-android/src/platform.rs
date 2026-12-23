@@ -311,6 +311,37 @@ pub extern "system" fn Java_rs_neue_preview_Rust_hold<'local>(
     crate::crashes::HOLD.store(hold != 0, Ordering::SeqCst);
 }
 
+/// `Rust.recognises(there)`: whether the phone has a recogniser.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_recognises<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    there: u8,
+) {
+    crate::voice::phone().0.0.has(there != 0);
+}
+
+/// `Rust.heard(number, kind, value, words)`: what a listening or a reading came to. Whoever waits for it has a thread of
+/// their own, which wakes the window itself.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_heard<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    kind: i32,
+    value: f32,
+    words: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let words = words.try_to_string(env)?;
+        if let (Ok(number), Some(told)) = (u64::try_from(number), crate::voice::told(kind, value, words)) {
+            crate::voice::phone().1.told(number, told);
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
 /// `Rust.companion()`: the companion's shortcut was pressed.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_companion<'local>(_env: EnvUnowned<'local>, _class: JClass<'local>) {

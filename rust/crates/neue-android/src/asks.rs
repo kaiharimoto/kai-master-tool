@@ -296,6 +296,11 @@ fn source(what: i32) -> &'static str {
         what::TILT => "tilt",
         what::SCREEN => "screen",
         what::BROWSE => "page",
+        crate::voice::what::LISTEN => "listen",
+        crate::voice::what::STOP => "stop listening",
+        crate::voice::what::LET_GO => "let go of the microphone",
+        crate::voice::what::READ => "read aloud",
+        crate::voice::what::HUSH => "hush",
         _ => "an ask",
     }
 }

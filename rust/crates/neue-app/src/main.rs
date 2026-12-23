@@ -22,6 +22,8 @@ mod zone;
 use std::sync::Arc;
 use std::time::Instant;
 
+use neue_devices::sound::{SystemMicrophones, SystemSpeaker};
+use neue_devices::whisper::Whisper;
 use neue_host::Host;
 use neue_host::builder;
 use neue_host::fullscreen::FullScreen;
@@ -34,9 +36,7 @@ use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
-use neue_sound::devices::{SystemMicrophones, SystemSpeaker};
 use neue_sound::models::Unfetched;
-use neue_sound::whisper::Whisper;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};

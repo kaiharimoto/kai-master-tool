@@ -1,5 +1,6 @@
 package rs.neue.preview;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -85,6 +86,12 @@ public final class NeueActivity extends GameActivity {
     static final int TILT = 9;
     static final int SCREEN = 10;
     static final int BROWSE = 11;
+    /** The phone's recogniser and voice ({@code src/voice.rs}'s {@code what}). */
+    static final int LISTEN = 12;
+    static final int STOP_LISTENING = 13;
+    static final int LET_GO = 14;
+    static final int READ = 15;
+    static final int HUSH = 16;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -119,6 +126,7 @@ public final class NeueActivity extends GameActivity {
     private ActivityResultLauncher<String[]> openPicture;
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
+    private ActivityResultLauncher<String> microphone;
     /** What the export the picker answers is to hold. */
     private String exportContent;
     /** A debug build's export: written to this file of the app's, as the picker's answer would be. */
@@ -127,6 +135,8 @@ public final class NeueActivity extends GameActivity {
     private String pictureTarget;
     /** The phone's sensors, for the card shown alone. */
     private Tilt tilt;
+    /** The phone's recogniser and its voice. */
+    private Hearing hearing;
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
 
@@ -154,7 +164,11 @@ public final class NeueActivity extends GameActivity {
         turn(Rust.firstWay(getResources().getConfiguration().smallestScreenWidthDp));
         Rust.pinnable(canPin());
         Rust.device(getResources().getConfiguration().fontScale, name());
+        Rust.recognises(Hearing.there(this));
         tilt = new Tilt(this);
+        microphone = registerForActivityResult(new ActivityResultContracts.RequestPermission(),
+                allowed -> hearing.allowed(allowed));
+        hearing = new Hearing(this, () -> microphone.launch(Manifest.permission.RECORD_AUDIO));
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
         openDocument = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
@@ -269,6 +283,17 @@ public final class NeueActivity extends GameActivity {
     protected void onStop() {
         super.onStop();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (hearing != null) {
+            hearing.away();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (hearing != null) {
+            hearing.close();
+        }
+        super.onDestroy();
     }
 
     /** Which way the screen may turn ({@code MainActivity.applyOrientation}), each respecting the rotation lock. */
@@ -425,6 +450,21 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case BROWSE:
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(first)));
+                        break;
+                    case LISTEN:
+                        hearing.listen(first, second);
+                        break;
+                    case STOP_LISTENING:
+                        hearing.stop(first);
+                        break;
+                    case LET_GO:
+                        hearing.letGo(first);
+                        break;
+                    case READ:
+                        hearing.read(first, second);
+                        break;
+                    case HUSH:
+                        hearing.hush();
                         break;
                     default:
                         Log.w(ASK, "no ask " + what);

@@ -13,8 +13,8 @@ use whisper_rs::{
     install_logging_hooks,
 };
 
-use crate::desk::{Clip, Transcriber};
-use crate::mic::Asked;
+use neue_sound::desk::{Clip, Transcriber};
+use neue_sound::mic::Asked;
 
 /// Whisper, with the model it read last.
 #[derive(Default)]

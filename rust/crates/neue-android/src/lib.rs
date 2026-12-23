@@ -6,6 +6,7 @@
 //! - [`keys`]: a hardware keyboard's keys by the shortcut table's names.
 //! - [`text`]: an input method's spans, counted in UTF-16, found in the search's text.
 //! - [`lean`]: a phone's sensors made into how a card shown alone leans (R5.3).
+//! - [`voice`]: what the phone's recogniser and voice are asked, and what they tell (R7.12).
 //! - [`panics`]: what a debug build's walk can provoke.
 //! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch` and `platform` are Android's alone: the activity's events,
 //!   GLES and Skia, the device's log, what the builder asks of the Java layer, what Android hands the app from outside, the
@@ -15,6 +16,7 @@ pub mod keys;
 pub mod lean;
 pub mod panics;
 pub mod text;
+pub mod voice;
 
 #[cfg(target_os = "android")]
 mod asks;

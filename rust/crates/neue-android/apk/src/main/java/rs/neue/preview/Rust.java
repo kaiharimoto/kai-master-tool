@@ -51,6 +51,12 @@ final class Rust {
     /** How large the system asks for words to be ({@code Configuration.fontScale}), and what the device is called. */
     static native void device(float fontScale, String name);
 
+    /** Whether the phone has a recogniser ({@link Hearing}). */
+    static native void recognises(boolean there);
+
+    /** What listening or reading {@code number} came to ({@code src/voice.rs}'s {@code told}). */
+    static native void heard(long number, int kind, float value, String words);
+
     /** The companion's shortcut was pressed. */
     static native void companion();
 

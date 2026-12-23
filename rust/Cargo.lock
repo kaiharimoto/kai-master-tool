@@ -1228,11 +1228,13 @@ dependencies = [
  "jni",
  "libc",
  "neue-core",
+ "neue-devices",
  "neue-host",
  "neue-kit",
  "neue-net",
  "neue-pages",
  "neue-profile",
+ "neue-sound",
  "neue-store",
  "raw-window-handle",
  "skia-safe",
@@ -1248,6 +1250,7 @@ dependencies = [
  "gethostname",
  "muda",
  "neue-core",
+ "neue-devices",
  "neue-host",
  "neue-kit",
  "neue-net",
@@ -1271,6 +1274,16 @@ dependencies = [
  "pbkdf2",
  "sha2",
  "subtle",
+]
+
+[[package]]
+name = "neue-devices"
+version = "0.0.0"
+dependencies = [
+ "cpal",
+ "neue-core",
+ "neue-sound",
+ "whisper-rs",
 ]
 
 [[package]]
@@ -1358,12 +1371,10 @@ dependencies = [
 name = "neue-sound"
 version = "0.0.0"
 dependencies = [
- "cpal",
  "neue-core",
  "neue-profile",
  "sha2",
  "tempfile",
- "whisper-rs",
 ]
 
 [[package]]

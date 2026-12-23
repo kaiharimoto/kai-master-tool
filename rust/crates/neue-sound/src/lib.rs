@@ -8,20 +8,17 @@
 //! - **Every wait looks up.** What waits on a device, on a transcription or on a voice asks some hundred times a second whether
 //!   it is still wanted, so a stop is answered within a tenth of a second whatever the device does.
 //!
-//! The desk's voice is [`desk::DeskVoice`]; Android's is `neue-android`'s, over the system's own recogniser.
+//! A desk's voice is [`desk::DeskVoice`], and a phone's is the system's own ([`recognised::SystemVoice`]). The machine's devices
+//! are `neue-devices`, which only the apps bring in.
 
 pub mod aloud;
 pub mod desk;
 pub mod mic;
 pub mod models;
+pub mod recognised;
 pub mod source;
 pub mod speaker;
 pub mod waits;
-
-#[cfg(feature = "devices")]
-pub mod devices;
-#[cfg(feature = "whisper")]
-pub mod whisper;
 
 use neue_core::ai::voice::voice_model::VoiceModel;
 

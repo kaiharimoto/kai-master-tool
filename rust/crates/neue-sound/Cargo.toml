@@ -8,24 +8,12 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 
-# With no feature this is the seam and all that is decided behind it, tried on made-up devices: what the pages build. The apps
-# bring the devices.
-[features]
-default = []
-# The machine's own sound, in and out.
-devices = ["dep:cpal"]
-# Whisper on this computer, which a desk's app alone brings: it is C++, built by CMake.
-whisper = ["dep:whisper-rs"]
-
+# The seam and all that is decided behind it, tried on made-up devices. The machine's own are `neue-devices`.
 [dependencies]
 neue-core = { workspace = true }
 # Where the speech models are kept: every path in the data folder is checked.
 neue-profile = { workspace = true }
 sha2 = { workspace = true }
-# The system's sound: WASAPI, CoreAudio, ALSA and AAudio. Apache 2.0. On Linux it links the system's libasound.
-cpal = { version = "0.18.2", optional = true }
-# whisper.cpp 1.8.3 (MIT), built from the source inside `whisper-rs-sys`; the bindings are in the public domain (Unlicense).
-whisper-rs = { version = "=0.16.0", default-features = false, optional = true }
 
 [dev-dependencies]
 neue-profile = { workspace = true, features = ["testing"] }

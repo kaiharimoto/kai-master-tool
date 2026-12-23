@@ -3,9 +3,9 @@
 # Locked, so a build never rewrites Cargo.lock on its own.
 xtask = "run --quiet --locked --package xtask --"
 
-# whisper.cpp, which neue-sound's `whisper` feature builds, is built for any processor of the last ten years and never for the
+# whisper.cpp, which neue-devices builds, is built for any processor of the last ten years and never for the
 # one that builds it: by itself it takes whatever that machine has, and what comes out ends at once on a lesser one.
-# `neue_sound::whisper` asks for these before it runs. A processor that is no x86 passes them by.
+# `neue_devices::whisper` asks for these before it runs. A processor that is no x86 passes them by.
 [env]
 GGML_NATIVE = "OFF"
 GGML_SSE42 = "ON"
