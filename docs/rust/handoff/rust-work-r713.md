@@ -34,3 +34,27 @@ Brief: `docs/harness/briefs/r713.md`. Branch `rust-work/r713`. All seven pieces 
   test since. The other 2,338 were tried once before those tests, and what they showed is in them.
 - **Found by it**: a click on the pool's search did not give it the keys; a carried card stayed in the air when its page was
   turned; a tablet's pool head was a mouse's; keys reached the deck under a card opened large.
+
+# R7.8b: Ai's panel
+
+Brief: `docs/harness/briefs/r78b.md`, on the same branch after R7.13. Every piece is drawn and pressed over a made-up
+provider; what answers is a trait nobody has yet.
+
+- **Where it is**: `neue-pages/src/ai/`: `panel` (docked, a phone's, the head, the box), `talk` (the conversation, only what is
+  on show laid out), `rows` (a conversation as its rows), `answer`, `cards` and `chart` (what an answer is drawn as), `queue`,
+  `state` (`AiState`), `hands` (every press, `ai:` first, and the keys), `directory` (behind More), `context`, `quick` (with
+  the model picker). `neue-kit`'s `fonts` draws a letter the family has not from the system's, where `for_words()` is asked.
+- **For R6.7b**: `ai/run.rs` is the one place a run meets the panel (`Run`, `Begin`, `Told`). `Begin.session` has no system
+  words and no context yet: putting them together is the run's. `AiState::runs_on` takes it.
+- **For R7.8e**: the squares for the face are left empty at 28, 44, 40 and 120 dp, with the marks beside names and the line
+  under the face at the box. `tests/common/decks.rs`'s `faces` sets them aside: take that off with them.
+- **Held by**: `neue-lanes/tests/ai_panel_pins.rs`; 44 studio pictures in `fixtures/ui/ai/` (`tools/rust/ai_talks.py` writes
+  the made-up conversations, `--ai=talk` draws them); `neue-pages/tests/` `answers`, `ai_panel` (`AiQueueTest`'s cases by
+  their names) and `ai_shots`.
+- **Says it is not here yet**: pictures sent, speaking and talk mode, Teach, About you, a swarm, a seminar, the wizard, the
+  demo, a proposal's Apply, an effect's Write. "Not now" on a proposal is not written to the proposals' book. Pictures in a
+  conversation are said, not drawn. Text of an answer cannot be selected. A provider's live list of models is not asked for;
+  Compact and Start fresh need a run. The crews' block, `/ai`, `/chessy` and `/catmode` are others'.
+- **Kotlin's own ways, followed**: a conversation come back to stands at its beginning until something is added to it.
+- **The studio's Ai**: the pictures of every page are drawn with Ai off, as Kotlin's are (`common::studio_scene`), but those
+  of Ai's own and of a duel the search plays.
