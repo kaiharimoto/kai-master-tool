@@ -40,7 +40,9 @@ import com.kaiharimoto.mastertool.core.parity.ParityChessy.number
 import com.kaiharimoto.mastertool.core.duel.DuelRandom
 import com.kaiharimoto.mastertool.core.parity.ParityFace.bits
 import com.kaiharimoto.mastertool.core.parity.ParityFace.many
+import com.kaiharimoto.mastertool.core.parity.ParityFace.byTens
 import com.kaiharimoto.mastertool.core.parity.ParityFace.said
+import com.kaiharimoto.mastertool.core.parity.ParityFace.script
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.case
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.sha
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.steps
@@ -336,7 +338,8 @@ internal object ParityPetting {
         // a denser room: what is so many of its units, and not so many pixels
         val dense = listOf(
             "silly in a dense room" to chest + listOf(listOf("silly", "3.0")) + still(260), "a ball that stops in a dense room" to listOf(listOf("take", "yarn", "2330.0", "1234.0"), listOf("drop", "-4.0", "0.0")) + still(30),
-            "a ball under her in a dense room" to listOf(listOf("take", "yarn", "1177.5", "1234.0"), listOf("drop", "0.0", "0.0")) + still(60), "a slow ball in a dense room" to listOf(listOf("snuggle", "1175.0", "300.0"), listOf("take", "yarn", "2200.0", "1234.0"), listOf("drop", "-75.0", "0.0"), listOf("take", "mouse", "100.0", "1260.0"), listOf("drop", "0.0", "0.0")) + still(100),
+            "a ball at 1177 in a dense room" to listOf(listOf("take", "yarn", "1177.0", "1234.0"), listOf("drop", "0.0", "0.0")) + still(60), "a ball at 1184 in a dense room" to listOf(listOf("take", "yarn", "1184.0", "1234.0"), listOf("drop", "0.0", "0.0")) + still(60), "a ball at 1185 in a dense room" to listOf(listOf("take", "yarn", "1185.0", "1234.0"), listOf("drop", "0.0", "0.0")) + still(60), "a ball at 1186 in a dense room" to listOf(listOf("take", "yarn", "1186.0", "1234.0"), listOf("drop", "0.0", "0.0")) + still(60), "a ball just past the wall in a dense room" to listOf(listOf("take", "yarn", "2215.0", "1234.0"), listOf("drop", "0.0", "0.0")) + still(20) + listOf(listOf("step", "0.0027778")) + still(140),
+            "a slow ball in a dense room" to listOf(listOf("snuggle", "1175.0", "300.0"), listOf("take", "yarn", "2200.0", "1234.0"), listOf("drop", "-75.0", "0.0"), listOf("take", "mouse", "100.0", "1260.0"), listOf("drop", "0.0", "0.0")) + still(100),
         ).mapIndexed { i, (name, todo) -> visit(name, rooms[2], 40 + i, "1.0", todo) }
         return small + dense + swept + listOf(visit("a hand as she rolls", rooms[0], 11, "1.0", rolled), visit("a fourth gift", rooms[0], 12, "1.0", held), visit("one gift before another", rooms[0], 13, "1.0", over))
     }
@@ -402,6 +405,7 @@ internal object ParityPetting {
         val extra = ArrayList<ToyEvent>()
         var inHand: Any? = null
         val nears = ArrayList<JsonArray>()
+        val whole = ArrayList<String>()
         val seen = todo.mapIndexed { i, w ->
             fun v(k: Int) = w[k].toFloat()
             extra.clear()
@@ -446,10 +450,11 @@ internal object ParityPetting {
                 else -> { val heard = t.step(v(1)); said = events(heard) }
             }
             if (i % 150 == 149 || i == todo.lastIndex) nears += turns(t)
-            val whole = state(t, i % 10 == 0 || i == todo.lastIndex)
-            "$said ${events(extra)} ${t.her.state} " + if (i % 260 == 100) whole else sha(whole)
+            val now = state(t, i % 10 == 0 || i == todo.lastIndex)
+            if (i % 520 == 100) whole += now
+            "$said ${events(extra)} ${t.her.state} $now"
         }
-        return case(name, "run", "room" to words(room), "seed" to JsonPrimitive("$seed"), "scale" to JsonPrimitive(scale), "steps" to steps(todo), expect = said("seen" to words(seen), "turns" to JsonArray(nears), "states" to words(PlayState.entries)))
+        return case(name, "run", "room" to words(room), "seed" to JsonPrimitive("$seed"), "scale" to JsonPrimitive(scale), "steps" to script(todo), expect = said("seen" to byTens(seen), "whole" to words(whole), "turns" to JsonArray(nears), "states" to words(PlayState.entries)))
     }
 
     // ---- chessy-gifts -------------------------------------------------------------------------------------------------

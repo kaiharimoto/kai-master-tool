@@ -30,7 +30,9 @@ import com.kaiharimoto.mastertool.core.ai.chessy.SwingGroup
 import com.kaiharimoto.mastertool.core.ai.chessy.TakeoverGate
 import com.kaiharimoto.mastertool.core.parity.ParityFace.many
 import com.kaiharimoto.mastertool.core.parity.ParityFace.marks
+import com.kaiharimoto.mastertool.core.parity.ParityFace.byTens
 import com.kaiharimoto.mastertool.core.parity.ParityFace.said
+import com.kaiharimoto.mastertool.core.parity.ParityFace.script
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.case
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.sha
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.steps
@@ -136,6 +138,7 @@ internal object ParityChessy {
     }
 
     private fun rigRun(name: String, seed: Int, still: Boolean, depth: Float, wordy: Boolean, todo: List<List<String>>): ParityCase {
+        val whole = ArrayList<String>()
         val rig = ChessyRig(seed, still, depth)
         val said = if (wordy) SpeechText() else null
         var fed = ""
@@ -149,11 +152,25 @@ internal object ParityChessy {
                 else -> {
                     fun f(k: Int) = w[k].toFloat()
                     val f = rig.step(f(1), w[2].toFloatOrNull(), w[3].toFloatOrNull(), w[4] == "true", w[5] == "true", f(6), f(7), f(8), f(9), f(10), f(11), f(12), said, w[13] == "true")
-                    "${f.lively} ${f.blink} ${f.mouth} " + if (i % 60 == 30) framed(f) else sha(framed(f))
+                    if (i % 60 == 30) whole += framed(f)
+                    "${f.lively} ${f.blink} ${f.mouth} ${framed(f)}"
                 }
             }
         }
-        return case(name, "run", "rig" to words(listOf(seed, still, depth, wordy)), "steps" to steps(todo), expect = said("seen" to words(seen), "end" to framed(rig.frame)))
+        return case(name, "run", "rig" to words(listOf(seed, still, depth, wordy)), "steps" to script(told(todo)), expect = said("seen" to byTens(seen), "whole" to words(whole), "end" to framed(rig.frame)))
+    }
+
+    /** A step of time with what is asked of her said once, as `now` and each part that changed by its place. */
+    private fun told(todo: List<List<String>>): List<List<String>> = buildList {
+        var now = emptyList<String>()
+        for (w in todo) {
+            if (w[0] != "step") { add(w); continue }
+            val asked = w.drop(2)
+            val changed = asked.indices.filter { asked[it] != now.getOrNull(it) }
+            if (changed.isNotEmpty()) add(listOf("now") + changed.map { "$it=${asked[it]}" })
+            now = asked
+            add(w.take(2))
+        }
     }
 
     // ---- chessy-speech ------------------------------------------------------------------------------------------------

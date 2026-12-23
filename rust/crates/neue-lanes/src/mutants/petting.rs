@@ -265,4 +265,18 @@ pub const MUTANTS: &[Mutant] = &[
         to: "if newell(&points).dot(middle(&points).minus(mid)) > 0.0 {",
         what: "a solid inside out",
     },
+    Mutant {
+        lane: "chessy-room",
+        file: CHESSY_PLAY,
+        from: "if bites && dx.abs() < 2.0 * u",
+        to: "if bites && dx.abs() < 2.0",
+        what: "at the wall by pixels and not by her size",
+    },
+    Mutant {
+        lane: "chessy-room",
+        file: CHESSY_PLAY,
+        from: "let away = if (y.x - self.x).abs() < 2.0 * u {",
+        to: "let away = if (y.x - self.x).abs() < 2.0 {",
+        what: "the ball under her by pixels and not by her size",
+    },
 ];

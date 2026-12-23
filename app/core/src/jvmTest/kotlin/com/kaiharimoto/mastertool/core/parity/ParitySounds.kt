@@ -132,6 +132,8 @@ internal object ParitySounds {
             add(case("${sound.name.lowercase()}, take ${take + 1}", "pet", "sound" to JsonPrimitive(sound.name), "take" to JsonPrimitive("$take"), "seed" to JsonPrimitive("${21 + take}"), expect = heard(PetSounds(seed = 21 + take).make(sound, take))))
         }
         for (take in listOf(4, 9, -3)) add(case("chime, take $take", "pet", "sound" to JsonPrimitive("CHIME"), "take" to JsonPrimitive("$take"), "seed" to JsonPrimitive("21"), expect = heard(PetSounds(seed = 21).make(PetSound.CHIME, take))))
+        val levels = listOf("", "0.5", "-0.25", "0.5 -0.25 1.0", "0.0 0.0")
+        add(case("how loud a run is", "level", "asked" to words(levels), expect = JsonArray(levels.map { w -> w.split(" ").filter { it.isNotEmpty() }.map { it.toDouble() }.toDoubleArray().let { JsonArray(listOf(near(Synth.rms(it)), near(Synth.peak(it)))) } })))
         // its last overtone goes past what the rate holds as her voice wavers
         add(case("nyaa, take 3", "pet", "sound" to JsonPrimitive("NYAA"), "take" to JsonPrimitive("2"), "seed" to JsonPrimitive("23"), expect = heard(PetSounds(seed = 23).make(PetSound.NYAA, 2))))
         add(case("a sound at its ceiling", "loud", "asked" to steps(listOf(listOf("NYA", "0"), listOf("LAND", "2"), listOf("SCURRY", "1"), listOf("GIGGLE", "9"))), expect = JsonArray(listOf(PetSound.NYA to 0, PetSound.LAND to 2, PetSound.SCURRY to 1, PetSound.GIGGLE to 9).map { (p, k) -> heard(PetSounds(seed = 5).loud(p, k)) })))

@@ -46,6 +46,20 @@ internal object ParityFace {
         ParityLane("avatar-rig", "com.kaiharimoto.mastertool.core.ai.avatar.AvatarRig", rigs()),
     ) + stirred()
 
+    /**
+     * Long runs of steps in little room: the steps one text, `;` between them, a step of time its length alone, and `*n`
+     * for the same one again; what each step answered under one digest for ten in a row, and written out where [whole] says.
+     */
+    internal fun script(todo: List<List<String>>): JsonPrimitive {
+        val said = ArrayList<Pair<String, Int>>()
+        for (w in todo) {
+            val one = if (w[0] == "step") w.drop(1).joinToString(" ") else w.joinToString(" ")
+            if (said.lastOrNull()?.first == one) said[said.lastIndex] = one to said.last().second + 1 else said += one to 1
+        }
+        return JsonPrimitive(said.joinToString(";") { (one, n) -> if (n == 1) one else "$one*$n" })
+    }
+    internal fun byTens(seen: List<String>): JsonArray = words(seen.chunked(10).map { sha(it.joinToString("\n")) })
+
     internal fun many(xs: FloatArray): String = xs.joinToString(" ")
     /** Floats by their bits, which is quicker to write by the hundred: for a digest. */
     internal fun bits(xs: FloatArray): String = xs.joinToString(" ") { "${it.toBits()}" }

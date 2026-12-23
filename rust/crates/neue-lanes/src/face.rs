@@ -132,6 +132,23 @@ pub(crate) fn now_and_then(i: usize, every: usize, at: usize, said: String) -> S
     if i % every == at { said } else { sha(&said) }
 }
 
+/// The steps a script tells, `;` between them: one that is a number is a step of time, and `*n` says it again.
+pub(crate) fn script<'a>(input: &'a Value, key: &str) -> Vec<Vec<&'a str>> {
+    let mut out = Vec::new();
+    for told in text(input, key).split(';') {
+        let (one, times) = told.split_once('*').map_or((told, 1), |(one, n)| (one, n.parse().expect("a count")));
+        let own: Vec<&str> = one.split(' ').collect();
+        let own = if own.len() == 1 && own[0].parse::<f32>().is_ok() { vec!["step", own[0]] } else { own };
+        out.extend(std::iter::repeat_n(own, times));
+    }
+    out
+}
+
+/// What a run answered, ten steps under one digest.
+pub(crate) fn by_tens(seen: &[String]) -> Vec<String> {
+    seen.chunks(10).map(|ten| sha(&ten.join("\n"))).collect()
+}
+
 /// `avatar-faces`.
 pub fn avatar_faces(input: &Value) -> Value {
     match text(input, "op") {

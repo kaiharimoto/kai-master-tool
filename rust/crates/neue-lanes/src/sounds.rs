@@ -358,6 +358,13 @@ pub fn sounds(input: &Value) -> Value {
             let mut pets = PetSounds::new(pet_sounds::RATE, int(text(input, "seed")));
             heard(&pets.make(sound(text(input, "sound")), int(text(input, "take"))))
         }
+        "level" => {
+            let one = |w: &&str| {
+                let x: Vec<f64> = w.split(' ').filter(|x| !x.is_empty()).map(real).collect();
+                json!([near(synth::rms(&x)), near(synth::peak(&x))])
+            };
+            words(input, "asked").iter().map(one).collect()
+        }
         "loud" => {
             let one = |w: &Vec<&str>| heard(&PetSounds::new(pet_sounds::RATE, 5).loud(sound(w[0]), int(w[1])));
             asked().iter().map(one).collect()

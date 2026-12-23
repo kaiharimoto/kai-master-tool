@@ -21,7 +21,7 @@ use neue_core::stored::generated::AiPrefs;
 use neue_parity::sha256_hex;
 use serde_json::{Value, json};
 
-use crate::face::{face, float, float_constants, floats, marked, now_and_then, with};
+use crate::face::{by_tens, face, float, float_constants, floats, marked, now_and_then, script, with};
 use crate::input::{flag, text};
 use crate::world_desk::{int, long, many, name, opt, or_null, sha, steps, words};
 
@@ -126,9 +126,19 @@ fn rig_run(input: &Value) -> Value {
     let mut rig = ChessyRig::new(int(own[0]), own[1] == "true", float(own[2]));
     let mut said = (own[3] == "true").then(SpeechText::default);
     let mut fed = String::new();
-    let mut seen = Vec::new();
-    for (i, w) in steps(input, "steps").iter().enumerate() {
+    let (mut seen, mut whole) = (Vec::new(), Vec::new());
+    // What is asked of her, from the last `now` that changed it.
+    let mut now = ["-"; 12];
+    for w in script(input, "steps") {
+        if w[0] == "now" {
+            for (at, said) in w[1..].iter().map(|c| c.split_once('=').expect("a place and what is there")) {
+                now[at.parse::<usize>().expect("a place")] = said;
+            }
+            continue;
+        }
+        let i = seen.len();
         let f = |k: usize| float(w[k]);
+        let n = |k: usize| float(now[k]);
         match w[0] {
             "twitch" => rig.twitch(int(w[1])),
             "blink" => rig.blink_now(),
@@ -140,27 +150,30 @@ fn rig_run(input: &Value) -> Value {
             }
             _ => {
                 let m = Moment {
-                    aim: opt(w[2]).map(|x| (float(x), f(3))),
-                    talking: w[4] == "true",
-                    blinks: w[5] == "true",
-                    blink_rate: f(6),
-                    rest_x: f(7),
-                    rest_y: f(8),
-                    breath_period: f(9),
-                    breath_depth: f(10),
-                    body_x: f(11),
-                    body_y: f(12),
-                    aim_lively: w[13] == "true",
+                    aim: opt(now[0]).map(|x| (float(x), n(1))),
+                    talking: now[2] == "true",
+                    blinks: now[3] == "true",
+                    blink_rate: n(4),
+                    rest_x: n(5),
+                    rest_y: n(6),
+                    breath_period: n(7),
+                    breath_depth: n(8),
+                    body_x: n(9),
+                    body_y: n(10),
+                    aim_lively: now[11] == "true",
                 };
                 let f = rig.step(f(1), &m, said.as_mut());
-                let whole = now_and_then(i, 60, 30, framed(f));
-                seen.push(format!("{} {} {} {whole}", f.lively, f.blink, name(&f.mouth)));
+                let all = framed(f);
+                seen.push(format!("{} {} {} {all}", f.lively, f.blink, name(&f.mouth)));
+                if i % 60 == 30 {
+                    whole.push(all);
+                }
                 continue;
             }
         }
         seen.push(String::new());
     }
-    json!({ "seen": seen, "end": framed(rig.frame()) })
+    json!({ "seen": by_tens(&seen), "whole": whole, "end": framed(rig.frame()) })
 }
 
 /// `chessy-speech`.

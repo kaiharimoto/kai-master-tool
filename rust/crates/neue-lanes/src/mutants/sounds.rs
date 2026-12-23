@@ -213,4 +213,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: "",
         what: "a muted sound heard",
     },
+    Mutant {
+        lane: "sounds",
+        file: SYNTH,
+        from: "x.len().max(1)",
+        to: "x.len().max(2)",
+        what: "one sample as quiet as two",
+    },
 ];

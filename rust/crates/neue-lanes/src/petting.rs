@@ -26,7 +26,7 @@ use neue_parity::Within;
 use serde_json::{Value, json};
 
 use crate::chessy::held;
-use crate::face::{bits, float, floats, now_and_then};
+use crate::face::{bits, by_tens, float, floats, script};
 use crate::input::text;
 use crate::world_desk::{int, many, name, of, opt, or_null, real, sha, steps, words};
 
@@ -662,18 +662,21 @@ pub fn chessy_room(input: &Value) -> Value {
     let mut toys = PetToys::new(room_of(input), int(text(input, "seed")));
     toys.scale(float(text(input, "scale")));
     let mut visit = Visit { toys, hand: Hand::Nothing, extra: Vec::new() };
-    let todo = steps(input, "steps");
-    let (mut seen, mut near_turns) = (Vec::new(), Vec::new());
+    let todo = script(input, "steps");
+    let (mut seen, mut whole, mut near_turns) = (Vec::new(), Vec::new(), Vec::new());
     for (i, w) in todo.iter().enumerate() {
         visit.extra.clear();
         let said = visit.did(w);
         if i % 150 == 149 || i == todo.len() - 1 {
             near_turns.push(turns(&visit.toys));
         }
-        let whole = now_and_then(i, 260, 100, state(&visit.toys, i % 10 == 0 || i == todo.len() - 1));
-        seen.push(format!("{said} {} {} {whole}", events(&visit.extra), name(&visit.toys.her.state())));
+        let now = state(&visit.toys, i % 10 == 0 || i == todo.len() - 1);
+        seen.push(format!("{said} {} {} {now}", events(&visit.extra), name(&visit.toys.her.state())));
+        if i % 520 == 100 {
+            whole.push(now);
+        }
     }
-    json!({ "seen": seen, "turns": near_turns, "states": STATES.iter().map(name).collect::<Vec<_>>() })
+    json!({ "seen": by_tens(&seen), "whole": whole, "turns": near_turns, "states": STATES.iter().map(name).collect::<Vec<_>>() })
 }
 
 fn item(i: &GiftItem) -> String {
