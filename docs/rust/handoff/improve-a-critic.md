@@ -61,8 +61,8 @@ three numbers in a debug build. Release was not timed.
 older version is not told. Tests of `crash_pattern`, `neue-host` and `window_ways` pass here. Of 17 planted mistakes six got
 through, sent with the cases that catch them. Nobody has seen the note in a real window.
 
-**22, on `76647207`**: the count is faster and its limit lower (the builder timed it: 20 ms at most). One new fault, sent: every deal is
-listed before the limit is asked, so 24 looks of one card at a group of 30 take 23 s and 3.3 GB in a debug build, then are refused.
+**22 is finished, on `707c323a6`.** A question of very many looks is refused in about 11 ms (debug build), where 24 looks took 23 s
+and 3.3 GB on the commit before. The oracle and the builder's tests pass here.
 
 **24, on the same commit**: the six mistakes that had got through are caught, planted again.
 
@@ -95,4 +95,4 @@ builder; the commit that passed goes to reviewer B, who merges, and to the lead.
 **Waiting, by the lead's word**: 5, until B403 and B404 are mended in both languages, and then as the refusal that quotes the nearest
 computed line; 17, as above.
 
-**Next**: 22's last mend, 29, and pair B's last two mends; then R6.8a when it is reported.
+**Next**: 29, and pair B's last two mends; then R6.8a when it is reported.
