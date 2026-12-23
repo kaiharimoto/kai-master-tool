@@ -75,6 +75,7 @@ mod present;
 mod present_edits;
 mod present_made;
 mod present_stage;
+mod remote;
 mod runners;
 mod search;
 mod seminar;
@@ -85,6 +86,8 @@ mod shootout_teach;
 mod siding;
 mod store;
 mod stored;
+mod swarm;
+mod swarm_keep;
 mod takes;
 mod typed;
 
@@ -288,6 +291,16 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "crew-review", at_least: 105, answer: crew::crew_review },
     LaneRunner { name: "lab-book", at_least: 462, answer: lab_book::lab_book },
     LaneRunner { name: "crew-engine", at_least: 175, answer: crew_engine::crew_engine },
+    LaneRunner { name: "swarm-campaign", at_least: 482, answer: swarm::swarm_campaign },
+    LaneRunner { name: "swarm-rate", at_least: 379, answer: swarm::swarm_rate },
+    LaneRunner { name: "swarm-measure", at_least: 194, answer: swarm::swarm_measure },
+    LaneRunner { name: "swarm-keep", at_least: 1364, answer: swarm_keep::swarm_keep },
+    LaneRunner { name: "swarm-journal", at_least: 173, answer: swarm_keep::swarm_journal },
+    LaneRunner { name: "remote-messages", at_least: 188, answer: remote::remote_messages },
+    LaneRunner { name: "remote-mail", at_least: 88, answer: remote::remote_mail },
+    LaneRunner { name: "remote-feed", at_least: 69, answer: remote::remote_feed },
+    LaneRunner { name: "remote-door", at_least: 155, answer: remote::remote_door },
+    LaneRunner { name: "lounge-auth", at_least: 166, answer: remote::lounge_auth },
     LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
     LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },

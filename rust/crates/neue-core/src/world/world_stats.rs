@@ -1,6 +1,9 @@
-//! `core/world/WorldStats.kt`'s `normalCdf`, which Shootout's calls read; the rest is R7.6a's.
+//! `core/world/WorldStats.kt`'s `normalCdf`, which Shootout's calls read, and `wilson`, which the exam's score, the
+//! advisor's calibration and the teach-back read; the rest is R7.6a's.
 //!
-//! Parity lane: `shootout-results`.
+//! Parity lanes: `shootout-results`, `swarm-journal`, `swarm-rate`.
+
+use crate::ai::count;
 
 /// `normalCdf(z)`: Abramowitz and Stegun's 7.1.26.
 #[must_use]
@@ -11,4 +14,18 @@ pub fn normal_cdf(z: f64) -> f64 {
             * t
             * (-z * z / 2.0).exp();
     if z >= 0.0 { 0.5 * (1.0 + y) } else { 0.5 * (1.0 - y) }
+}
+
+/// `wilson(k, n, z)`: Wilson's score interval for `k` of `n`, `k` at most `n`; everything when nothing was asked.
+#[must_use]
+pub fn wilson(k: usize, n: usize, z: f64) -> (f64, f64) {
+    if n == 0 {
+        return (0.0, 1.0);
+    }
+    let n = count(n);
+    let p = count(k) / n;
+    let z2 = z * z;
+    let centre = (p + z2 / (2.0 * n)) / (1.0 + z2 / n);
+    let half = z * (p * (1.0 - p) / n + z2 / (4.0 * n * n)).sqrt() / (1.0 + z2 / n);
+    ((centre - half).max(0.0), (centre + half).min(1.0))
 }

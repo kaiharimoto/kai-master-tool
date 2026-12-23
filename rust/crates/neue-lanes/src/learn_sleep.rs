@@ -56,7 +56,7 @@ fn view_of(v: &Value, from: Option<&BrainView>) -> BrainView {
 }
 
 /// The view's states, sources and items, read as the app reads them.
-fn read(v: &BrainView) -> (BrainView, Vec<BrainItem>) {
+pub(crate) fn read(v: &BrainView) -> (BrainView, Vec<BrainItem>) {
     let known = Known { prints: &[], checks: &v.checks, ai_scripts: &|_| Vec::new(), inert: &|_| false };
     let mut found = brain_items::of(&v.book, &known);
     found.extend(brain_items::guide(&v.guide, &v.ledger));

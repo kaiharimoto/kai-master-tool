@@ -1,0 +1,139 @@
+//! `core/ai/swarm/keep/KeepApply.kt`: a kept draft applied to the playbook and taken back from it, all or nothing: an add takes
+//! the store's next id, an edit goes only over the revision it read, and an entry changed since is never written over.
+//!
+//! Parity lane: `swarm-keep`.
+
+use super::draft::{self, ADD, Draft, EDIT, item, play};
+use crate::ai::brain::sleep::sleep::rev;
+use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange};
+use crate::ai::playbook::playbook::{self, Confidence, Play, Playbook};
+
+/// `KeepApply.Applied`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Applied {
+    /// The playbook with the draft in it.
+    pub book: Playbook,
+    /// Each op's id in the draft, and in the store.
+    pub ids: Vec<(String, String)>,
+    /// What takes it back.
+    pub undo: Vec<EntryChange>,
+}
+
+impl Applied {
+    /// `items`: the store's items it wrote, as the brain names them.
+    #[must_use]
+    pub fn items(&self) -> Vec<String> {
+        self.ids.iter().map(|(_, id)| item(id)).collect()
+    }
+}
+
+/// `KeepApply.apply(book, draft, now)`; `again` is the same, on today's store.
+///
+/// # Errors
+///
+/// An edit whose entry changed or left since the unit read it, or an op that does not read: why, in words.
+pub fn apply(book: &Playbook, draft: &Draft, now: i64) -> Result<Applied, String> {
+    let written = |p: &Play| draft::encode(p).map_err(|f| f.what);
+    let mut out = Applied { book: book.clone(), ids: Vec::new(), undo: Vec::new() };
+    for op in &draft.ops {
+        let after = play(Some(&op.after)).ok_or_else(|| format!("{} could not be read", op.id))?;
+        let (id, before) = match op.op.as_str() {
+            ADD => {
+                let id = format!("{}-{}", after.kind.word(), out.book.next);
+                let p = Play { id: id.clone(), updated_at: now, ..after };
+                out.undo.push(EntryChange { id: id.clone(), before: None, after: Some(written(&p)?) });
+                out.book.entries.push(p);
+                out.book.next = out.book.next.wrapping_add(1);
+                (id, None)
+            }
+            EDIT => {
+                let was =
+                    out.book.entry(&op.id).ok_or_else(|| format!("{} is no longer in the playbook", op.id))?.clone();
+                if rev(&was) != op.rev {
+                    return Err(format!("{} changed since the unit read it", op.id));
+                }
+                (was.id.clone(), Some((was, after)))
+            }
+            other => return Err(format!("{other} is not a draft's op")),
+        };
+        if let Some((was, after)) = before {
+            let p = Play { id: id.clone(), updated_at: now, ..after };
+            out.book = out.book.with(&p);
+            out.undo.push(EntryChange { id: id.clone(), before: Some(written(&was)?), after: Some(written(&p)?) });
+        }
+        match out.ids.iter_mut().find(|(from, _)| *from == op.id) {
+            Some((_, to)) => *to = id,
+            None => out.ids.push((op.id.clone(), id)),
+        }
+    }
+    Ok(out)
+}
+
+/// `KeepApply.undo(now, undo)`: each entry put back only if it reads as the Keep left it, a check run on it since aside.
+///
+/// # Errors
+///
+/// An entry changed since: why, in words.
+pub fn undo(now: &Playbook, undo: &[EntryChange]) -> Result<Playbook, String> {
+    let mut book = now.clone();
+    for c in undo {
+        let Some(want) = play(c.after.as_deref()) else { continue };
+        let checked_since = book.entry(&c.id).is_some_and(|have| *have != want && same(have, &want));
+        if checked_since {
+            book = book.with(&want);
+        }
+    }
+    let write = CrewWrite {
+        n: 0,
+        task: String::new(),
+        role: String::new(),
+        tool: String::new(),
+        resource: format!("playbook:{}", now.deck_id),
+        words: String::new(),
+        at: 0,
+        path: playbook::path(&now.deck_id),
+        kind: crew_review::PLAYBOOK.to_string(),
+        added: Vec::new(),
+        removed: Vec::new(),
+        entries: undo.to_vec(),
+        before: None,
+        after: None,
+        state: crew_review::PENDING.to_string(),
+        why: String::new(),
+        outside: Vec::new(),
+    };
+    crew_review::undo_playbook(&write, &book)
+}
+
+/// `KeepApply.same(a, b)`: the same entry but for what a check sets on it.
+#[must_use]
+pub fn same(a: &Play, b: &Play) -> bool {
+    let bare = |p: &Play| Play { check: None, confidence: Confidence::Stated, updated_at: 0, ..p.clone() };
+    bare(a) == bare(b)
+}
+
+/// `KeepApply.landed(stored, undo)`: whether a Keep's changes are in the store already, so that one the app stopped under is
+/// never applied twice. An add's id is the Keep's own, whatever was edited since.
+#[must_use]
+pub fn landed(stored: &Playbook, undo: &[EntryChange]) -> bool {
+    let there = |c: &EntryChange| {
+        let (Some(now), Some(want)) = (stored.entry(&c.id), play(c.after.as_deref())) else { return false };
+        same(now, &want) || (c.before.is_none() && now.kind == want.kind)
+    };
+    !undo.is_empty() && undo.iter().all(there)
+}
+
+/// `KeepApply.stillIn(stored, undo)`: whether any entry the Keep added is still there, by its id.
+#[must_use]
+pub fn still_in(stored: &Playbook, undo: &[EntryChange]) -> bool {
+    undo.iter().any(|c| c.before.is_none() && stored.entry(&c.id).is_some())
+}
+
+/// `KeepApply.leftIn(stored, undo)`: whether any change is still there: an add, or an edit that does not read as before it.
+#[must_use]
+pub fn left_in(stored: &Playbook, undo: &[EntryChange]) -> bool {
+    undo.iter().any(|c| {
+        let Some(now) = stored.entry(&c.id) else { return false };
+        play(c.before.as_deref()).is_none_or(|was| !same(now, &was))
+    })
+}

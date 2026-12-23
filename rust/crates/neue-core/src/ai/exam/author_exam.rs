@@ -21,6 +21,7 @@ use crate::duel::Thrown;
 use crate::kotlin::{self, regex::Regex};
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
+use crate::world::world_stats::wilson;
 
 /// `AuthorExam.Point`: one of the author's turns: the duel so far, and their plays.
 #[derive(Debug, Clone, PartialEq)]
@@ -437,19 +438,6 @@ pub(crate) fn once(answers: &[ExamAnswer]) -> Vec<&ExamAnswer> {
 
 fn mean(xs: &[f64]) -> Option<(f64, usize)> {
     if xs.is_empty() { None } else { Some((xs.iter().sum::<f64>() / d(xs.len()), xs.len())) }
-}
-
-/// `WorldStats.wilson(k, n, z)`: Wilson's score interval for `k` of `n`.
-fn wilson(k: usize, n: usize, z: f64) -> (f64, f64) {
-    if n == 0 {
-        return (0.0, 1.0);
-    }
-    let n = d(n);
-    let p = d(k) / n;
-    let z2 = z * z;
-    let centre = (p + z2 / (2.0 * n)) / (1.0 + z2 / n);
-    let half = z * (p * (1.0 - p) / n + z2 / (4.0 * n * n)).sqrt() / (1.0 + z2 / n);
-    ((centre - half).max(0.0), (centre + half).min(1.0))
 }
 
 fn pct(x: f64) -> String {

@@ -23,6 +23,7 @@ pub mod ids;
 #[cfg(test)]
 mod kept;
 pub mod log;
+pub mod lounge;
 pub mod mapper;
 pub mod opening;
 pub mod provenance;
