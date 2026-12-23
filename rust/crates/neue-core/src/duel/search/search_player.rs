@@ -17,6 +17,7 @@ use crate::duel::state::DuelState;
 use crate::duel::text::notation;
 
 use super::carry::Carry;
+use super::playbook_order;
 use super::regret::{self, Ask, Decision, jcompare};
 use super::search_version::{self, SearchVersion};
 use super::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
@@ -112,6 +113,8 @@ pub struct SearchPlayer {
     value: TurnValue,
     /// `last`: the last decision made.
     pub last: Option<Decision>,
+    /// `lines`: whether it reads its own playbook's lines. A player that does is a player of its own.
+    pub lines: bool,
 }
 
 impl SearchPlayer {
@@ -125,7 +128,13 @@ impl SearchPlayer {
         decided: Decided,
     ) -> Self {
         let value = TurnValue::new(version.weights);
-        Self { prior, strength, cancelled, version, decided, value, last: None }
+        Self { prior, strength, cancelled, version, decided, value, last: None, lines: false }
+    }
+
+    /// The same player reading its own playbook's lines as the order it tries its moves in (`lines = true`).
+    #[must_use]
+    pub fn reading_lines(self) -> Self {
+        Self { lines: true, ..self }
     }
 
     #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the view, the decision, its choice.
@@ -142,12 +151,19 @@ impl SearchPlayer {
         {
             return !door.ops(&["m1"]).1;
         }
+        let order = if self.lines && v.active == seen.seat {
+            let book = door.kit().book.clone();
+            let canonical: playbook_order::Canonical = Rc::new(move |c| book.canonical(c));
+            playbook_order::of(&seen.lines, seen.seat, &canonical)
+        } else {
+            map_search::none()
+        };
         let ask = Ask {
             value: self.value,
             cancelled: self.cancelled.clone(),
             chance: self.version.chance,
             hold: self.version.hold,
-            order: map_search::none(),
+            order,
             canonical: self.version.ties == search_version::CANONICAL,
             ..Ask::new(self.strength.worlds(), self.strength.moves())
         };

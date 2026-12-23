@@ -25,6 +25,7 @@ pub mod ids;
 mod kept;
 pub mod log;
 pub mod mapper;
+pub mod matches;
 pub mod net;
 pub mod opening;
 pub mod provenance;

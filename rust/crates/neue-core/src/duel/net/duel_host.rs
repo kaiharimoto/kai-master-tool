@@ -41,12 +41,6 @@ fn refused(game: &DuelGame, why: String) -> Acted {
     Acted { game: game.clone(), problem: Some(why) }
 }
 
-/// `it::class.simpleName`.
-fn simple_name(a: &DuelAction) -> String {
-    let said = format!("{a:?}");
-    said.split(['(', ' ']).next().unwrap_or_default().to_string()
-}
-
 /// `DuelHost.act(…)`: the moves of `seat` committed, with a window opened for the other where its setting asks.
 ///
 /// # Errors
@@ -77,7 +71,7 @@ pub fn act(game: &DuelGame, seat: i32, actions: &[DuelAction], how: &How<'_>) ->
             opener: seat,
             responder: other,
             entry: i32::try_from(r.game.cursor).expect("a log").wrapping_sub(1),
-            what: actions.iter().find(|a| !a.social()).map(simple_name).unwrap_or_default(),
+            what: actions.iter().find(|a| !a.social()).map(DuelAction::kotlin_name).unwrap_or_default(),
         });
     }
     let state = Rc::new(s);

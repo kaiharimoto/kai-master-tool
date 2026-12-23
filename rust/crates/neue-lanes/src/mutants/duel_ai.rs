@@ -49,9 +49,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-brief",
         file: BRIEF,
-        from: ".map_or(i32::MAX, |u|",
-        to: ".map_or(i32::MIN, |u|",
-        what: "a hand card past its veil said first",
+        from: "notation::hand_order(s, seat, self.side, self.secret);",
+        to: "notation::hand_order(s, seat, seat, self.secret);",
+        what: "a hidden hand in the order it was drawn",
     },
     Mutant {
         lane: "duel-brief",
@@ -289,8 +289,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "duel-moves",
         file: MOVES,
         from: "if own && s.proposal.as_ref().is_some_and(|p| p.seat != self.seat) {",
-        to: "if s.proposal.as_ref().is_some_and(|p| p.seat != self.seat) {",
-        what: "an ask answered by who does not play",
+        to: "if s.proposal.as_ref().is_some_and(|p| p.seat == self.seat) {",
+        what: "an ask answered by who asked",
     },
     Mutant {
         lane: "duel-moves",
@@ -324,8 +324,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "duel-moves",
         file: MOVES,
         from: "if kind == ZoneKind::Field {\n            return Ok(Vec::new());\n        }",
-        to: "",
-        what: "the Field Zone offered as a choice",
+        to: "if kind == ZoneKind::Spell {\n            return Ok(Vec::new());\n        }",
+        what: "no Spell & Trap Zone offered",
     },
     Mutant {
         lane: "duel-moves",
@@ -891,8 +891,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-table",
         file: HOST,
-        from: ".find(|a| !a.social()).map(simple_name)",
-        to: ".first().map(simple_name)",
+        from: ".find(|a| !a.social()).map(DuelAction::kotlin_name)",
+        to: ".next().map(DuelAction::kotlin_name)",
         what: "words said to have opened a window",
     },
     Mutant {

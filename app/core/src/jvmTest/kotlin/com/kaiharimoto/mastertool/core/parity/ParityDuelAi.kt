@@ -83,7 +83,7 @@ internal object ParityDuelAi {
     private fun words(e: JsonElement?): List<String> = e?.jsonArray?.map { it.string }.orEmpty()
 
     /** The pool with every fact a brief prints of some of its cards. */
-    private val rich: Map<Int, DuelCardInfo> = T.pool + listOf(
+    val rich: Map<Int, DuelCardInfo> = T.pool + listOf(
         T.WYRM to T.pool.getValue(T.WYRM).copy(level = 8, attribute = "LIGHT", race = "Dragon", typeLine = "Normal Monster"),
         T.MAGE to T.pool.getValue(T.MAGE).copy(level = 7, attribute = "DARK", race = "Spellcaster", typeLine = " Monster"),
         T.ENGINE to T.pool.getValue(T.ENGINE).copy(level = 12, xyz = true, attribute = "LIGHT", race = "Machine", typeLine = "XYZ Effect Monster"),
@@ -96,12 +96,12 @@ internal object ParityDuelAi {
         T.PLUMS to DuelCardInfo("Pot of Plums", CardKind.SPELL),
         T.HERALD to T.pool.getValue(T.HERALD).copy(link = true, def = 100),
     )
-    private val catalog = DuelCatalog { rich[it] }
+    val catalog = DuelCatalog { rich[it] }
 
     // ---- a log ----------------------------------------------------------------------------------------------------
 
-    private fun person(seat: Int? = null) = Provenance(Provenance.PERSON, eyes = "both", aiSeat = seat)
-    private fun ai(seat: Int?, engine: String? = null) = Provenance(Provenance.AI, aiSeat = seat, aiKnows = "self", engine = engine)
+    fun person(seat: Int? = null) = Provenance(Provenance.PERSON, eyes = "both", aiSeat = seat)
+    fun ai(seat: Int?, engine: String? = null) = Provenance(Provenance.AI, aiSeat = seat, aiKnows = "self", engine = engine)
     private val table = Provenance(Provenance.TABLE)
 
     /** Whose move an action is, as a table reads it off the action. */
@@ -120,7 +120,7 @@ internal object ParityDuelAi {
     }
 
     /** A table's own actions as the log of a duel, each move its mover's, the makers dealt round. */
-    private fun game(t: ParityTables.Table, vararg more: DuelAction): DuelGame {
+    fun game(t: ParityTables.Table, vararg more: DuelAction): DuelGame {
         var g = DuelGame.of(DuelRecord(t.header))
         val makers = listOf(null, person(), ai(1), ai(0), ai(null), table, ai(1, "search-v0"))
         (t.setup + more).forEachIndexed { k, a ->
@@ -132,8 +132,8 @@ internal object ParityDuelAi {
         return g
     }
 
-    private fun recordText(g: DuelGame) = DuelCodec.encode(g.record())
-    private fun read(text: String): DuelGame = DuelGame.of(checkNotNull(DuelCodec.decode(text)))
+    fun recordText(g: DuelGame) = DuelCodec.encode(g.record())
+    fun read(text: String): DuelGame = DuelGame.of(checkNotNull(DuelCodec.decode(text)))
 
     /** The uids [seat] has seen after any entry of [g], shown to it for a moment, or a token's. */
     private fun everSeen(g: DuelGame, seat: Int): Set<Int> = (0..g.entries.size).flatMap { n ->
@@ -146,7 +146,7 @@ internal object ParityDuelAi {
      * The same log with the cards [seat] never saw dealt the other way about, each seat's among its own Deck or Extra Deck;
      * without [own], the other seat's alone: a combo's step names a card of one's own Deck, which a player knows by its list.
      */
-    private fun twin(g: DuelGame, seat: Int, own: Boolean): DuelRecord {
+    fun twin(g: DuelGame, seat: Int, own: Boolean): DuelRecord {
         val seen = everSeen(g, seat)
         val first = DuelGame.of(DuelRecord(g.header)).state.cards
         val hidden = first.keys.filter { it !in seen && (own || first.getValue(it).owner != seat) }
@@ -196,13 +196,13 @@ internal object ParityDuelAi {
     private fun lines(list: List<Line>): JsonArray = buildJsonArray { list.forEach { l -> add("${l.i} ${l.seat} ${l.chat} ${l.turn} ${l.at} ${l.text}") } }
 
     /** Every table the words are asked on, by name. */
-    private val tables: List<ParityTables.Table> = listOf(
+    val tables: List<ParityTables.Table> = listOf(
         T.bare, T.main, T.battle, T.leak, T.leakBattle, T.leakTheirs, T.crowd, T.chain, T.bareLink, T.proposal, T.proposalEnd, T.solo, T.full,
         T.opening, T.rolled, T.chosen, T.tied, T.tiedAgain, T.stranger, T.over, T.hands, T.scaled, T.worked, T.workedChain, T.workedBattle, T.odd, T.standby, T.emptied,
     )
 
     /** A table where the log names what the seat may see and no more: a chain on hidden cards, arrows, an attack, a lock. */
-    private val told = T.leakBattle.plus(
+    val told = T.leakBattle.plus(
         "laid to leak, a chain and arrows",
         DuelAction.Attack(0, T.uid(0, 5), T.uid(1, 0)), DuelAction.Attack(0, T.uid(0, 5), null),
         DuelAction.Lock(1, "No more made-up Traps"),
@@ -338,7 +338,7 @@ internal object ParityDuelAi {
     }
 
     private var kept: Pair<IntRange?, List<Pair<String, String>>>? = null
-    private val logs: List<Pair<String, String>> get() = (kept?.takeIf { it.first == ParityStir.many } ?: (ParityStir.many to made()).also { kept = it }).second
+    val logs: List<Pair<String, String>> get() = (kept?.takeIf { it.first == ParityStir.many } ?: (ParityStir.many to made()).also { kept = it }).second
 
     private fun made(): List<Pair<String, String>> {
         return listOf(
@@ -394,8 +394,9 @@ internal object ParityDuelAi {
             val r = sc.use(g.state, 0, u, sc.options(g.state, 0, u).first { it.legal }.effect, Chooser.FIRST)
             r.commit(g, 0, person(), 0L).game
         }.getOrThrow()
-        val stages = listOf(g to sc, chained to Shortcuts.written(FxRef.book, FxRef.facts).at(chained), g to Shortcuts.written(FxRef.book, FxRef.facts).at(g, networked = true), chained to Shortcuts.written(FxRef.book, FxRef.facts).at(chained, networked = true))
-        return ParityCase("moves with their effects written, seat $seat", buildJsonObject { put("op", "written"); put("seat", seat); put("records", T.words(listOf(recordText(g), recordText(chained)))) }, JsonArray(stages.map { (game, s) ->
+        val bare = chained.act(listOf(DuelAction.ChainAdd(1, null, "a made-up answer")), 1, by = person()).game
+        val stages = listOf(g to sc, bare to Shortcuts.written(FxRef.book, FxRef.facts).at(bare), chained to Shortcuts.written(FxRef.book, FxRef.facts).at(chained), g to Shortcuts.written(FxRef.book, FxRef.facts).at(g, networked = true), bare to Shortcuts.written(FxRef.book, FxRef.facts).at(bare, networked = true), chained to Shortcuts.written(FxRef.book, FxRef.facts).at(chained, networked = true))
+        return ParityCase("moves with their effects written, seat $seat", buildJsonObject { put("op", "written"); put("seat", seat); put("records", T.words(listOf(g, bare, chained).map(::recordText))) }, JsonArray(stages.map { (game, s) ->
             groups(DuelMoves.menu(game.state, seat, cat, 3L, null, s))
         }))
     }
@@ -408,13 +409,14 @@ internal object ParityDuelAi {
         "Vane of the Four Winds", "\u00c9clair & Sorbet", "Wu & Li", "Lantern - Dimmed", "Lantern - Lit", "Old Fen, Keeper", "Ox", "Plain Sheep", "The Tale of the Reed", "Reed's Tale & Song", "\u0130stanbul Lamp",
     ).mapIndexed { i, n -> 900_000_350 + i to DuelCardInfo(n, CardKind.MONSTER, atk = i) }.toMap()
 
+    private const val BORROWED = 900_000_349
     private val shorts = ParityTables.Table(
         "names a player shortens",
-        DuelHeader(id = "made-up", seed = 3L, seats = listOf(SeatSetup("North", main = SHORTS.keys.toList()), SeatSetup("South", main = SHORTS.keys.toList().reversed())), handSize = 0),
+        DuelHeader(id = "made-up", seed = 3L, seats = listOf(SeatSetup("North", main = SHORTS.keys.toList()), SeatSetup("South", main = SHORTS.keys.toList().reversed() + BORROWED)), handSize = 0),
         listOf(
             DuelAction.Draw(0, 14), DuelAction.Draw(1, 4), DuelAction.Token(0, T.zone(0, ZoneKind.MONSTER, 4), CardPosition.FACE_DOWN_DEF, 0, "Plain Sheep"),
             DuelAction.Move(T.uid(0, 9), T.zone(0, ZoneKind.MONSTER, 0), CardPosition.FACE_UP_ATK, "normal"), DuelAction.Move(T.uid(0, 5), T.zone(0, ZoneKind.MONSTER, 1), CardPosition.FACE_DOWN_DEF, "set"),
-            DuelAction.Move(T.uid(1, 2), T.zone(0, ZoneKind.MONSTER, 2), CardPosition.FACE_DOWN_DEF, "take"),
+            DuelAction.Move(T.uid(1, 2), T.zone(0, ZoneKind.MONSTER, 2), CardPosition.FACE_DOWN_DEF, "take"), DuelAction.Move(T.uid(1, SHORTS.size), T.zone(0, ZoneKind.MONSTER, 3), CardPosition.FACE_DOWN_DEF, "take"),
         ),
     )
 
@@ -429,7 +431,7 @@ internal object ParityDuelAi {
         "Secrets.names, redact, Redactor, shortNames, head, options, answer, COMMON",
         buildList {
             for (t in listOf(T.main, T.leak, T.leakTheirs, T.crowd, T.solo, T.chain, T.stranger, shorts)) {
-                val cards = if (t === shorts) SHORTS else rich
+                val cards = if (t === shorts) SHORTS + (BORROWED to DuelCardInfo("Borrowed Reed", CardKind.MONSTER)) else rich
                 val cat = DuelCatalog { cards[it] }
                 val choices = listOf("Set Mirror Fens", "Set Pot of Plums", "Set Dusk Mage", "Set Battle Fennel", "Pass", "Pass", "Set a card", "Set a card (2)")
                 add(W.atTable("what may not be said: ${t.name}", t, (0..1).flatMap { other ->
@@ -475,7 +477,7 @@ internal object ParityDuelAi {
     private val watches = listOf(
         Watch(1, listOf("summon")), Watch(2, listOf("special_summon", "activate"), card = "wyrm"), Watch(3, listOf("phase_enter"), phase = "battle phase", by = "any"), Watch(4, listOf("set", "banish", "send"), by = "self"), Watch(5, listOf("summon", "set"), atLeast = 3, by = "any", note = "enough"),
         Watch(6, listOf("draw", "search"), by = "any", once = true), Watch(7, listOf("attack"), card = "mage", until = "turn", turn = 1, own = true), Watch(8, listOf("activate"), card = " ", phase = "main1", by = "any"), Watch(9, listOf("nothing"), by = "any"), Watch(10, listOf("normal_summon"), by = "somebody", card = "MOTH"),
-        Watch(11, listOf("activate", "set", "send"), card = "fens", by = "any"), Watch(12, listOf("phase_leave"), phase = "nowhere", by = "any"), Watch(13, listOf("summon"), by = "any", card = "Sheep"),
+        Watch(11, listOf("activate", "set", "send"), card = "fens", by = "any"), Watch(14, listOf("summon"), atLeast = 1, by = "any"), Watch(15, listOf("summon"), atLeast = 2, by = "any"), Watch(16, listOf("summon"), atLeast = 4, by = "any"), Watch(12, listOf("phase_leave"), phase = "nowhere", by = "any"), Watch(13, listOf("summon"), by = "any", card = "Sheep"),
     )
 
     private fun triggers(): ParityLane = ParityLane(
@@ -527,7 +529,7 @@ internal object ParityDuelAi {
             DuelAction.Move(u(0, 0), T.zone(0, ZoneKind.SPELL, 4), atk, "place"), DuelAction.Move(u(0, 0), T.zone(0, ZoneKind.MONSTER, 0), atk, "move"), DuelAction.Move(u(0, 2), T.zone(0, ZoneKind.SPELL, 0), CardPosition.FACE_DOWN_ATK, "set"),
             DuelAction.Move(u(0, 3), T.zone(0, ZoneKind.SPELL, 1), atk, "activate"), DuelAction.Move(u(0, 11), T.zone(0, ZoneKind.FIELD, 0), CardPosition.FACE_DOWN_ATK, "set"), DuelAction.Move(u(0, 9), Place.Pile(0, PileKind.HAND), how = "search"),
             DuelAction.Move(u(0, 9), Place.Pile(0, PileKind.GY), how = "send"), DuelAction.Move(u(0, 9), Place.Pile(0, PileKind.GY, 0), how = "send"), DuelAction.Move(u(0, 9), Place.Pile(0, PileKind.HAND)), DuelAction.Move(u(0, 9), Place.Pile(0, PileKind.BANISHED), CardPosition.FACE_DOWN_ATK, "banish"),
-            DuelAction.Move(u(0, 9), Place.Pile(0, PileKind.BANISHED), atk, "banish"), DuelAction.Move(u(0, 9), T.zone(0, ZoneKind.MONSTER, 4), atk, "normal"), DuelAction.Move(u(0, 3), Place.Pile(0, PileKind.GY), how = "resolve"),
+            DuelAction.Move(u(0, 9), Place.Pile(0, PileKind.BANISHED), atk, "banish"), DuelAction.Move(u(0, 9), T.zone(0, ZoneKind.MONSTER, 4), atk, "normal"), DuelAction.Move(u(0, 3), Place.Pile(0, PileKind.GY), how = "resolve"), DuelAction.Move(u(0, 11), Place.Pile(0, PileKind.GY), how = "negate"), DuelAction.Lp(0, 0), DuelAction.Lp(1, -100), DuelAction.Lp(1, set = 7000),
             DuelAction.Move(u(0, 0), Place.Pile(0, PileKind.DECK, 0)), DuelAction.Move(u(0, 0), Place.Pile(0, PileKind.GY), how = "mill"), DuelAction.Move(u(1, 6), Place.Pile(1, PileKind.GY), how = "discard"), DuelAction.Move(u(1, 3), Place.Pile(1, PileKind.HAND)),
             DuelAction.ChainAdd(1, u(1, 6)), DuelAction.ChainAdd(0, null, "Dusk Mage's effect"), DuelAction.ChainAdd(1, null, " "), DuelAction.ChainAdd(1, u(1, 8), "a hidden one"), DuelAction.ChainClear,
             DuelAction.Token(1, T.zone(1, ZoneKind.MONSTER, 0), name = "Sheep"), DuelAction.Token(1, T.zone(1, ZoneKind.MONSTER, 1), name = " "), DuelAction.Phase(DuelPhase.MAIN1), DuelAction.Phase(DuelPhase.BATTLE),
@@ -549,11 +551,11 @@ internal object ParityDuelAi {
         act(DuelAction.Move(u(0, 4), gy, how = "discard") to tag(u(0, 0), FxTag.COST), DuelAction.Move(u(0, 0), T.zone(0, ZoneKind.MONSTER, 0), CardPosition.FACE_UP_ATK, "special") to tag(u(0, 0), FxTag.ACTIVATE), DuelAction.ChainAdd(0, u(0, 0), targets = listOf(u(1, 2), u(1, 2))) to tag(u(0, 0), FxTag.ACTIVATE))
         act(DuelAction.ChainResolve to tag(u(0, 0), FxTag.RESOLVE), DuelAction.Move(u(0, 9), T.zone(0, ZoneKind.MONSTER, 1), CardPosition.FACE_UP_DEF, "special") to tag(u(0, 0), FxTag.RESOLVE))
         act(DuelAction.Move(u(0, 2), T.zone(0, ZoneKind.SPELL, 2), CardPosition.FACE_UP_ATK, "activate") to tag(u(0, 2), FxTag.ACTIVATE, "e2"), DuelAction.Move(u(0, 3), gy, how = "send") to tag(u(0, 2), FxTag.COST), DuelAction.Move(u(0, 3), gy, how = "send") to tag(u(0, 2), FxTag.COST), DuelAction.Token(0, T.zone(0, ZoneKind.MONSTER, 3), CardPosition.FACE_UP_DEF, name = "Sheep") to tag(u(0, 2), FxTag.COST),
-            DuelAction.Target(0, u(0, 2), listOf(u(1, 1), u(0, 9))) to tag(u(0, 2), FxTag.ACTIVATE), DuelAction.Target(0, u(0, 2), listOf(u(0, 9)), on = false) to tag(u(0, 2), FxTag.ACTIVATE), DuelAction.ChainAdd(0, u(0, 2)) to null, DuelAction.Chat(0, "words between") to null)
+            DuelAction.Target(0, u(0, 2), listOf(u(1, 1), u(0, 9))) to tag(u(0, 2), FxTag.ACTIVATE), DuelAction.Target(0, u(0, 2), listOf(u(0, 5)), on = false) to tag(u(0, 2), FxTag.ACTIVATE), DuelAction.ChainAdd(0, u(0, 2)) to null, DuelAction.Chat(0, "words between") to null)
         act(DuelAction.ChainAdd(1, u(1, 3)) to null, seat = 1)
         act(DuelAction.ChainResolve to tag(u(1, 3), FxTag.RESOLVE), DuelAction.ChainResolve to tag(u(0, 2), FxTag.RESOLVE))
         act(DuelAction.Move(u(1, 0), T.zone(1, ZoneKind.MONSTER, 0), CardPosition.FACE_DOWN_DEF, "set") to null, seat = 1)
-        act(DuelAction.Move(u(1, 1), Place.Pile(1, PileKind.BANISHED), CardPosition.FACE_DOWN_ATK, "banish") to tag(u(1, 0), FxTag.COST), DuelAction.Move(u(1, 0), T.zone(1, ZoneKind.MONSTER, 1), null, "move") to tag(u(1, 0), FxTag.COST), seat = 1)
+        act(DuelAction.Move(u(1, 1), Place.Pile(1, PileKind.BANISHED), CardPosition.FACE_DOWN_ATK, "banish") to tag(u(1, 0), FxTag.COST), DuelAction.Move(u(1, 0), T.zone(1, ZoneKind.MONSTER, 1), CardPosition.FACE_UP_DEF, "move") to tag(u(1, 0), FxTag.COST), seat = 1)
         act(DuelAction.Move(u(0, 0), T.zone(0, ZoneKind.EMZ, 1), null, "move") to tag(u(0, 0), FxTag.PROC), DuelAction.Phase(DuelPhase.BATTLE) to tag(0, FxTag.RULE, FxTag.RULE))
         return g
     }
@@ -578,7 +580,7 @@ internal object ParityDuelAi {
             }
             val runs = listOf(
                 listOf("say I hold Battle Fennel", "s Battle Fennel", "say Battle Fennel is out, Pot of Plums is not"), listOf("note set Mirror Fens", "lock no Pot of Plums", "set Pot of Plums", "say Pot of Plums is set"), listOf("link h1", "say Dusk Mage"), listOf("a s1 say Mirror Fens"),
-                listOf("chat Mirror Fens; chat Dusk Mage"), listOf("g om1"), listOf("t om2"), listOf("flip os1"), listOf("reveal oh1"), listOf("ss os1"), listOf("oh1 to hand"), listOf("draw", "g h1", "t oh2"), listOf("nonsense"), listOf("end", "say it is your turn, Battle Fennel"),
+                listOf("chat Mirror Fens; chat Dusk Mage"), listOf("g om1"), listOf("t om2"), listOf("flip os1"), listOf("reveal oh1"), listOf("ss os1"), listOf("oh1 to hand"), listOf("draw", "g h1", "t oh2"), listOf("nonsense"), listOf("flip om1", "g om1"), listOf("flip om1", "flip om1", "t om1"), listOf("e h1", "flip om1", "g om1"), listOf("end", "say it is your turn, Battle Fennel"),
             )
             for (t in listOf(T.main, T.leak, T.leakBattle, T.crowd, T.solo, T.chain)) add(W.atTable("a run cleared of what it may not say: ${t.name}", t, (0..1).map { seat ->
                 ParityDuelText.Ask("run", seat, runs.map { T.strings(it) }) { s, l ->

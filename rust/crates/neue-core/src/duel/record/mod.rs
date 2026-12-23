@@ -1,6 +1,7 @@
 //! `core/duel/record`: a finished duel's record as it is stored ([`duel_results`]), which Ai's predictions are settled by
-//! and its brain's paired series read. Reading a record off a duel's log, and the summaries, are a later slice.
+//! and its brain's paired series read, and how one is read off a duel; and finished duels counted ([`duel_scores`]).
 //!
-//! Parity lane: `ai-predict`.
+//! Parity lanes: `ai-predict`, `duel-records`.
 
 pub mod duel_results;
+pub mod duel_scores;

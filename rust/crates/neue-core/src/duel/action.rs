@@ -576,6 +576,13 @@ pub enum DuelAction {
 }
 
 impl DuelAction {
+    /// `it::class.simpleName`: its kind, as a window and a match's end say it.
+    #[must_use]
+    pub(crate) fn kotlin_name(&self) -> String {
+        let said = format!("{self:?}");
+        said.split('(').next().unwrap_or_default().to_string()
+    }
+
     /// `social`: talk that never changes the table, never ends a thinking mark or waits on a window.
     #[must_use]
     pub fn social(&self) -> bool {

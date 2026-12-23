@@ -41,6 +41,23 @@ kotlinx_class! {
     }
 }
 
+impl Default for Provenance {
+    fn default() -> Self {
+        Self {
+            by: Self::PERSON.to_string(),
+            ai_seat: None,
+            ai_knows: None,
+            eyes: None,
+            view: None,
+            peeks: None,
+            peek: false,
+            net: false,
+            engine: None,
+            via: None,
+        }
+    }
+}
+
 impl Provenance {
     /// `PERSON`.
     pub const PERSON: &str = "person";

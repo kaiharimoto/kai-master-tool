@@ -62,6 +62,12 @@ impl Opening {
     }
 
     /// `thrown(seat)`.
+    /// `waitsOn(seat)`: whether the roll waits on this seat's dice.
+    #[must_use]
+    pub fn waits_on(&self, seat: i32) -> bool {
+        !self.decided() && self.winner.is_none() && (self.tied || !self.thrown(seat))
+    }
+
     pub(crate) fn thrown(&self, seat: i32) -> bool {
         !self.of(seat).is_empty()
     }

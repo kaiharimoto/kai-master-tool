@@ -1,12 +1,10 @@
 //! `core/duel/search/Seen.kt`: everything a search for a seat is handed, and nothing more. The seat's view and its own
 //! decklist, the engine's state cut to the cards it can see, and the table as it saw it at each of the other seat's
-//! passes this turn; never the duel. Its seed is the view's own fingerprint, never the duel's.
-//!
-//! The playbook's lines (`Seen.lines`, `PlaybookOrder.live`) read Ai's data, which is R6: a seat here is handed none,
-//! as every default player is.
+//! passes this turn, with the lines of its own playbook its hand can start; never the duel. Its seed is the view's own fingerprint, never the duel's.
 //!
 //! Parity lanes: `search-worlds`, `search-ladder`.
 
+use crate::board::board_card::DuelPhase;
 use crate::duel::action::DuelAction;
 use crate::duel::ai::brief;
 use crate::duel::effects::fx_fold;
@@ -18,6 +16,8 @@ use crate::duel::state::DuelState;
 use crate::duel::view::{DuelSight, DuelView};
 use crate::kotlinx;
 use crate::sync::sha256;
+
+use super::playbook_order::{self, LineHint};
 
 /// `Seen.Moment`: the table as the seat saw it at one of the other seat's passes.
 #[derive(Debug, Clone)]
@@ -41,6 +41,8 @@ pub struct Seen {
     pub passes: Vec<Moment>,
     /// `seed`.
     pub seed: i64,
+    /// `lines`: its own deck's playbook lines its hand this turn can start; none unless a table hands it any.
+    pub lines: Vec<LineHint>,
 }
 
 impl Seen {
@@ -57,6 +59,16 @@ impl Seen {
     /// A table the view cannot be made of, where Kotlin throws.
     #[must_use]
     pub fn of(game: &DuelGame, seat: i32, kit: &GoldfishKit, knows: &str) -> Self {
+        Self::with_lines(game, seat, kit, knows, &[])
+    }
+
+    /// `of(game, seat, kit, knows, lines)`: the same, `lines` its own playbook's.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::of`].
+    #[must_use]
+    pub fn with_lines(game: &DuelGame, seat: i32, kit: &GoldfishKit, knows: &str, lines: &[LineHint]) -> Self {
         let src = DuelFork::source(game, seat, knows).expect("a view of the table");
         // The duel's seed is its secret: the fork's header keeps none of it.
         let source = Source { header: DuelHeader { seed: 0, start: None, ..src.header.clone() }, ..src };
@@ -79,8 +91,36 @@ impl Seen {
             });
         }
         let seed = fingerprint(&source.view);
-        Self { seat, source, fx, passes, seed }
+        let lines = if lines.is_empty() || game.state.active != seat {
+            Vec::new()
+        } else {
+            playbook_order::live(lines, &turn_hand(game, seat, start), &|c| kit.canonical(c))
+        };
+        Self { seat, source, fx, passes, seed, lines }
     }
+}
+
+/// The hand a turn's plays began from, a copy drawn since counted too: which lines the turn could start does not change
+/// as its cards are played.
+fn turn_hand(game: &DuelGame, seat: i32, start: usize) -> Vec<i32> {
+    let hand = |s: &DuelState| -> Vec<i32> {
+        let held = &s.seat(seat).expect("a seat of the table").hand;
+        held.iter().filter(|u| DuelSight::sees(s, **u, Some(seat))).filter_map(|u| s.card(*u).map(|c| c.code)).collect()
+    };
+    let began = (start..=game.cursor)
+        .map(|i| if i == game.cursor { game.state.clone() } else { game.state_at(i).expect("a log the physics reads") })
+        .find(|s| s.active == seat && s.phase == DuelPhase::Main1);
+    let mut out = began.map(|s| hand(&s)).unwrap_or_default();
+    let mut left = out.clone();
+    for code in hand(&game.state) {
+        match left.iter().position(|c| *c == code) {
+            Some(i) => {
+                left.swap_remove(i);
+            }
+            None => out.push(code),
+        }
+    }
+    out
 }
 
 /// `Seen.cut(fx, s, viewer)`: `fx` with every card `viewer` cannot see on `s` left out.
