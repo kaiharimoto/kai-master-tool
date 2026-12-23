@@ -32,8 +32,9 @@ class MemoryLocal(private val clock: () -> Long) : SyncLocal {
     fun text(path: String) = items[path]?.first?.decodeToString()
 
     override suspend fun snapshot() = items.mapValues { (_, v) -> LocalItem.of(v.first, v.second) }
-    override suspend fun apply(path: String, bytes: ByteArray?) {
+    override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
         if (bytes == null) items.remove(path) else items[path] = bytes to clock()
+        return true
     }
     override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean {
         if (!path.startsWith("decks/")) return false
