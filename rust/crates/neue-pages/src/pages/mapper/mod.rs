@@ -234,6 +234,17 @@ fn play(app: &mut App, at: usize) {
     });
 }
 
+/// The same taught to Ai.
+fn teach(app: &mut App, at: usize) {
+    let deck = effects::goldfish_deck(app);
+    app.with(|m: &mut Mappers, app| {
+        let entry = m.selected.as_deref().and_then(|key| m.side().library.by_key(key)).cloned();
+        if let Some((entry, line)) = entry.and_then(|e| e.lines.get(at).cloned().map(|line| (e, line))) {
+            m.teach(app, &entry, &line, &deck);
+        }
+    });
+}
+
 /// `choose(key)`: a board read, beside the list or over it.
 fn choose(app: &mut App, key: &str) {
     let phone = app.builder.form.phone();
@@ -917,9 +928,7 @@ fn chose_one(app: &mut App, name: &str) -> bool {
     } else if let Some(i) = at(PLAY) {
         play(app, i);
     } else if let Some(i) = at(TEACH) {
-        app.with(|m: &mut Mappers, _| m.said = None);
-        let _ = i;
-        app.missing("Teaching a line");
+        teach(app, i);
     } else if let Some((head, sign)) = name.strip_prefix(WEIGH).and_then(|of| of.rsplit_once(':')) {
         app.with(|m: &mut Mappers, _| {
             let step = if sign == "+" { 0.5 } else { -0.5 };

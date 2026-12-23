@@ -431,9 +431,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goldfish-run",
         file: HANDS,
-        from: "main: order(main, seed, k, deal, None)",
-        to: "main: order(main, seed, k, 2, None)",
+        from: "main: order(main, seed, k, deal, key_as)",
+        to: "main: order(main, seed, k, 2, key_as)",
         what: "an old run's hands dealt the new way",
+    },
+    Mutant {
+        lane: "goldfish-run",
+        file: HANDS,
+        from: "        main: order(main, seed, k, deal, key_as),",
+        to: "        main: order(main, seed, k, deal, None),",
+        what: "a substitute dealt by its own key, not by the card's it stands for",
     },
     Mutant {
         lane: "goldfish-run",
@@ -956,8 +963,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goldfish-run",
         file: REPLAY,
-        from: "&setup.deck.name, setup.deal)",
-        to: "\"\", setup.deal)",
+        from: "&setup.deck.name, setup.deal, None)",
+        to: "\"\", setup.deal, None)",
         what: "a replay of nobody's deck",
     },
     Mutant {

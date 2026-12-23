@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.ai.meta.StrategyProfile
 import com.kaiharimoto.mastertool.core.ai.meta.Opens
@@ -1678,6 +1680,12 @@ internal object ParityMapper {
                 put("pct", strs(lib.boards.map { shareOf(it)?.let { s -> MapperView.pct(s) + "|" + MapperView.often(s) } ?: MapperView.often(null) }))
                 put("lines", strs(lib.boards.flatMap { e -> e.lines.map { l -> MapperLines.draft(e, l, ::nameOf)?.let { d -> "${d.title}|${d.body}|${d.needs}|${d.steps!!.joinToString(";") { "${it.card}>${it.action}" }}|${d.endBoard}|${d.going}|${d.sources!!.joinToString(";") { "${it.ref}>${it.note}" }}|${d.confidence}" } ?: "-" } }))
                 put("refs", strs(lib.boards.map { MapperLines.ref(it.key, it.run % 2 == 0) }))
+                // The proof a taught line carries, of the entry as the playbook keeps it, on a print of its own and on the line's.
+                put("proofs", strs(lib.boards.flatMap { e -> e.lines.mapNotNull { l -> MapperLines.draft(e, l, ::nameOf)?.let { l to it } } }.mapNotNull { (l, d) ->
+                    PlaybookEdits.add(Playbook("example"), listOf(d), 5L).book.entries.firstOrNull()?.let { p ->
+                        MapperLines.check(p, l, "scripts", 7L, "print").let { c -> "${c.tool}|${c.at}|${c.seed}|${c.note}|${c.entry}|${c.deck}|${c.library}|${c.first}|${c.cards}" }
+                    }
+                }))
                 put("runWords", MapperReport.run(run))
                 // Every board a starter's end, in the library's order and the other way: the best of equals is the first.
                 val keys = lib.boards.map { it.key }

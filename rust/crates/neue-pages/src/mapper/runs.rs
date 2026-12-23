@@ -11,11 +11,13 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use neue_core::ai::playbook::playbook::Play;
+use neue_core::ai::playbook::playbook_edits::Draft;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::effects::goldfish::words::count;
 use neue_core::duel::log::{DuelCodec, DuelGame};
-use neue_core::duel::mapper::board_library::{self, BoardLibrary};
+use neue_core::duel::mapper::board_library::{self, BoardEntry, BoardLibrary};
 use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::board_read;
 use neue_core::duel::mapper::compare::ablation::{self, Copies};
@@ -28,10 +30,12 @@ use neue_core::duel::mapper::map_replay;
 use neue_core::duel::mapper::map_search::{self, MovePrior};
 use neue_core::duel::mapper::mapper::{self, MapperRun, MapperSetup};
 use neue_core::duel::mapper::mapper_files::{self, StarterRun};
+use neue_core::duel::mapper::mapper_lines;
 use neue_core::duel::mapper::mapper_report;
 use neue_core::duel::mapper::starter_table;
 use neue_core::duel::mapper::stress::stress_run::{self, Report};
 use neue_core::duel::mapper::stress::stress_suite::{StressSet, StressSuite};
+use neue_core::kotlin;
 use neue_core::model::card::CardId;
 
 use super::{Mappers, Side, at, keep, rows_of, unread};
@@ -39,6 +43,7 @@ use crate::effects::{Effects, Recipe};
 use crate::library::now;
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::store::{Kept, Store};
+use crate::playbooks;
 use crate::shell::{App, PageId};
 use crate::work::{Asked, Came, Tell, Work};
 
@@ -749,12 +754,39 @@ impl Mappers {
 
     /// The line being made into a replay.
     pub fn opening(&self) -> Option<&MapLine> {
-        self.opening.as_ref().map(|(line, _)| line)
+        self.opening.as_ref().map(|(line, ..)| line)
     }
 
     /// `replay(line, main, extra, kit)`: a kept line played again on the deck as it is, then opened on the duel's page as a
     /// replay that is kept only if the person keeps it. One at a time.
     pub fn replay(&mut self, app: &mut App, line: &MapLine, deck: &GoldfishDeck) {
+        self.again(app, line, deck, None);
+    }
+
+    /// `teach(entry, line)`: a line of a board taught to Ai: played again on the deck as it is, and kept in its playbook only
+    /// when it still plays whole, with the engine's proof on it; or it is said why not.
+    pub fn teach(&mut self, app: &mut App, entry: &BoardEntry, line: &MapLine, deck: &GoldfishDeck) {
+        let Some(id) = self.deck_id.clone() else { return };
+        let Some(draft) = mapper_lines::draft(entry, line, &|c| name(app, c)) else {
+            app.note("This board cannot be taught: it is stale, or its line makes no move");
+            return;
+        };
+        let first = line.deal.first;
+        if playbooks::refs(app, &id).contains(&mapper_lines::reference(&entry.key, first)) {
+            app.note(format!("{} already knows this line", app.settings().ai.name));
+            return;
+        }
+        let lesson = Lesson {
+            deck: id,
+            draft,
+            library: self.files.sides[at(first)].library.library.clone(),
+            // Played again on the deck as it is: its print now is what the proof is of.
+            print: deck.fingerprint.clone(),
+        };
+        self.again(app, line, deck, Some(lesson));
+    }
+
+    fn again(&mut self, app: &mut App, line: &MapLine, deck: &GoldfishDeck, lesson: Option<Lesson>) {
         if self.opening.is_some() {
             return;
         }
@@ -768,17 +800,20 @@ impl Mappers {
             tell.say(Opened { record, problem: r.problem });
         });
         match begun {
-            Ok(work) => self.opening = Some((line.clone(), work)),
+            Ok(work) => self.opening = Some((line.clone(), lesson, work)),
             Err(why) => self.said = Some(format!("The line could not be played again: {why}")),
         }
     }
 
     fn take_opened(&mut self, app: &mut App) -> bool {
-        let Some((line, work)) = &self.opening else { return false };
+        let Some((line, lesson, work)) = &mut self.opening else { return false };
         let Some(came) = work.next() else { return false };
         let line = line.clone();
         match came {
-            Came::Found(opened) => watch(app, &line, &opened),
+            Came::Found(opened) => match lesson.take() {
+                Some(lesson) => taught(app, &line, &opened, &lesson),
+                None => watch(app, &line, &opened),
+            },
             Came::Died(why) => self.said = Some(format!("The line could not be played again: {why}")),
             Came::Over => self.opening = None,
         }
@@ -874,6 +909,31 @@ pub fn name(app: &App, id: i32) -> String {
         return "Token".to_string();
     }
     app.builder.cards.by_id(CardId(id)).map_or_else(|| format!("#{id}"), |card| card.name.clone())
+}
+
+/// What a line played again is to teach, once it is seen to play whole.
+pub(super) struct Lesson {
+    /// The deck whose playbook it joins.
+    deck: String,
+    draft: Draft,
+    /// The scripts' print the board was mapped on.
+    library: String,
+    /// The deck's, as it is.
+    print: String,
+}
+
+/// The line kept in the deck's playbook, or why it is not (`MapperPage.kt`'s `teach`).
+fn taught(app: &mut App, line: &MapLine, opened: &Opened, lesson: &Lesson) {
+    if opened.record.is_none() || opened.problem.is_some() {
+        let why = opened.problem.as_deref().unwrap_or("the hand could not be dealt");
+        app.note(format!("Not taught: the line no longer plays on the deck as it is ({why})"));
+        return;
+    }
+    let at = now();
+    let prove = |play: &Play| mapper_lines::check(play, line, &lesson.library, at, &lesson.print);
+    let said = playbooks::keep(app, &lesson.deck, std::slice::from_ref(&lesson.draft), Some(&prove));
+    let first = kotlin::lines(&said).first().copied().unwrap_or_default().to_string();
+    app.note(if kotlin::is_blank(&first) { "Taught".to_string() } else { first });
 }
 
 /// The line on the duel's page (`MapperPage.kt`'s `replay`).

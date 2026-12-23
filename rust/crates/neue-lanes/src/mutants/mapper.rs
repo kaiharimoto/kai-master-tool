@@ -1321,6 +1321,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-view",
         file: MAPPER_LINES,
+        from: "        seed: Some(line.deal.seed),",
+        to: "        seed: None,",
+        what: "a taught line's proof without the seed of its hand",
+    },
+    Mutant {
+        lane: "mapper-view",
+        file: MAPPER_LINES,
+        from: "        deck: deck.to_string(),",
+        to: "        deck: line.deck.clone(),",
+        what: "a taught line's proof on the deck the Mapper found it on, not the deck as it is",
+    },
+    Mutant {
+        lane: "mapper-view",
+        file: MAPPER_LINES,
         from: "take_units(field, 80)",
         to: "take_units(field, 60)",
         what: "a taught line's title cut at sixty",

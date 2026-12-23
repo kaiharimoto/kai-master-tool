@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use neue_core::ai::meta::field_profile::{CardCopies, FieldProfile, Opens, StrategyProfile};
+use neue_core::ai::playbook::playbook::{Confidence, Going, Playbook};
+use neue_core::ai::playbook::playbook_edits;
 use neue_core::duel::ai::brief;
 use neue_core::duel::effects::fx_engine::FxMove;
 use neue_core::duel::effects::fx_fold;
@@ -2144,14 +2146,24 @@ fn view_case(input: &Value) -> Value {
                 mapper_lines::draft(e, l, &name_of).map_or("-".to_string(), |d| {
                     format!(
                         "{}|{}|{}|{}|{}|{}|{}|{}",
-                        d.title,
-                        d.body,
-                        kotlin_list(&d.needs),
-                        d.steps.iter().map(|(c, a)| format!("{c}>{a}")).collect::<Vec<_>>().join(";"),
-                        d.end_board,
-                        d.going,
-                        d.sources.iter().map(|(r, n)| format!("{r}>{n}")).collect::<Vec<_>>().join(";"),
-                        d.confidence
+                        said(d.title),
+                        said(d.body),
+                        kotlin_list(&d.needs.unwrap_or_default()),
+                        d.steps
+                            .iter()
+                            .flatten()
+                            .map(|s| format!("{}>{}", s.card, s.action))
+                            .collect::<Vec<_>>()
+                            .join(";"),
+                        said(d.end_board),
+                        if d.going == Some(Going::First) { "FIRST" } else { "SECOND" },
+                        d.sources
+                            .iter()
+                            .flatten()
+                            .map(|s| format!("{}>{}", s.ref_, s.note))
+                            .collect::<Vec<_>>()
+                            .join(";"),
+                        if d.confidence == Some(Confidence::Verified) { "VERIFIED" } else { "-" }
                     )
                 })
             })
@@ -2168,12 +2180,33 @@ fn view_case(input: &Value) -> Value {
         )).collect::<Vec<_>>(),
         "pct": lib.boards.iter().map(|e| share_of(e).map_or_else(|| mapper_view::often(None).to_string(), |s| format!("{}|{}", mapper_view::pct(s), mapper_view::often(Some(s))))).collect::<Vec<_>>(),
         "lines": lines,
+        "proofs": proofs(&lib),
         "refs": lib.boards.iter().map(|b| mapper_lines::reference(&b.key, b.run % 2 == 0)).collect::<Vec<_>>(),
         "runWords": mapper_report::run(&run),
         "starters": starters,
         "manyStarters": many,
         "tied": tied_words,
     })
+}
+
+fn said(words: Option<String>) -> String {
+    words.unwrap_or_else(|| "null".to_string())
+}
+
+/// The proof each line that can be taught carries, of the entry as the playbook keeps it.
+fn proofs(lib: &BoardLibrary) -> Vec<String> {
+    let lines = lib.boards.iter().flat_map(|e| e.lines.iter().map(move |l| (e, l)));
+    let proof = |(e, l): (&BoardEntry, &MapLine)| {
+        let book = Playbook::new("example");
+        let kept = playbook_edits::add(&book, &[mapper_lines::draft(e, l, &name_of)?], 5, true).book;
+        let c = mapper_lines::check(kept.entries.first()?, l, "scripts", 7, "print");
+        let (seed, first) = (c.seed.expect("a seed"), c.first.expect("a side"));
+        Some(format!(
+            "{}|{}|{seed}|{}|{}|{}|{}|{first}|{:?}",
+            c.tool, c.at, c.note, c.entry, c.deck, c.library, c.cards
+        ))
+    };
+    lines.filter_map(proof).collect()
 }
 
 fn report_case(input: &Value) -> Value {

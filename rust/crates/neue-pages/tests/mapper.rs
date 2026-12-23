@@ -4,12 +4,18 @@
 
 mod common;
 
-use common::mapper::{SCOUT, WRITTEN, app, desk, folder, mapper, never, on, over, over_with, phone, said, says, until};
+use common::mapper::{
+    DECK, SCOUT, WRITTEN, app, desk, folder, mapper, never, on, over, over_with, phone, said, says, until,
+};
 use common::window::Window;
+use neue_core::ai::playbook::playbook;
+use neue_core::duel::mapper::board_library::BoardEntry;
+use neue_core::duel::mapper::mapper_lines;
 use neue_core::duel::mapper::mapper_view::Order;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::effects::goldfish_deck;
 use neue_pages::fingers::FingerPhase;
 use neue_pages::mapper::{Mappers, Show, Tab};
 use neue_pages::pages::duel::duels::Duels;
@@ -433,4 +439,47 @@ fn a_press_at_the_windows_edge_is_the_pages_and_a_finger_scrolls_the_list() {
     }
     assert_eq!((mapper(&w).selected.clone(), mapper(&w).tab), before);
     assert!(w.hands.app.held::<Mappers>().is_some());
+}
+
+#[test]
+fn a_line_is_taught_only_when_it_still_plays_and_carries_its_proof() {
+    let mut w = desk();
+    let entry = mapper(&w).ordered()[0].entry.clone();
+    w.click(&board(&entry.key));
+    w.click("mapper:teach:0");
+    assert!(mapper(&w).opening().is_some());
+    until(&mut w, "the lesson", |w| mapper(w).opening().is_none());
+    assert_eq!(w.hands.shell.page(), PageId::Mapper, "nothing is opened to watch");
+    let file = w.dir.path().join("data").join("ai").join("playbooks").join(format!("{DECK}.json"));
+    let read = || playbook::read(Some(&std::fs::read_to_string(&file).expect("kept")), DECK).expect("reads");
+    let kept = read();
+    assert_eq!(kept.entries.len(), 1, "{:?}", w.said());
+    let play = &kept.entries[0];
+    let line = &entry.lines[0];
+    let check = play.check.as_ref().expect("proven");
+    assert_eq!(check.deck, goldfish_deck(&w.hands.app).fingerprint);
+    assert_eq!(check.library, mapper(&w).side().library.library);
+    assert_eq!((check.tool.as_str(), check.seed, check.first), ("mapper", Some(line.deal.seed), Some(true)));
+    assert_eq!(check.entry, playbook::line_print(play));
+    assert!(play.end_board.contains("Field: "), "{}", play.end_board);
+    // Known already, it is not made again.
+    w.click("mapper:teach:0");
+    assert!(mapper(&w).opening().is_none());
+    says(&w, "already knows this line");
+    let boards = mapper(&w).ordered();
+    let rest: Vec<_> = boards.iter().map(|r| r.entry.clone()).filter(|e| e.key != entry.key).collect();
+    let moves = |e: &BoardEntry| mapper_lines::draft(e, &e.lines[0], &|c| c.to_string()).is_some();
+    // A board nothing was played for has nothing to teach.
+    let still = rest.iter().find(|e| !moves(e)).expect("one of cards Set alone").clone();
+    on(&mut w, |m, app, deck| m.teach(app, &still, &still.lines[0], deck));
+    w.settled();
+    says(&w, "This board cannot be taught: it is stale, or its line makes no move");
+    // One on a deck that no longer holds its card is not taught.
+    let other = rest.iter().find(|e| moves(e)).expect("another").clone();
+    let gone = other.lines[0].starter()[0];
+    app(&mut w).builder.deck.main.retain(|c| c.0 != gone);
+    on(&mut w, |m, app, deck| m.teach(app, &other, &other.lines[0], deck));
+    until(&mut w, "the refusal", |w| mapper(w).opening().is_none());
+    says(&w, "Not taught: the line no longer plays on the deck as it is (");
+    assert_eq!(read(), kept);
 }

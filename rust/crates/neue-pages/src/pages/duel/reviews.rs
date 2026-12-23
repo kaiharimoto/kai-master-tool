@@ -375,7 +375,7 @@ impl Duels {
     pub(super) fn teach(&self, app: &App, chosen: &[Lesson]) -> String {
         let deck = self.replay.as_ref().and_then(|r| Some(Self::ais_deck(r, self.review_of(&r.id)?)?.1));
         let drafts: Vec<_> = chosen.iter().map(|l| l.draft.clone()).collect();
-        let said = deck.map(|deck| playbooks::keep(app, deck, &drafts)).unwrap_or_default();
+        let said = deck.map(|deck| playbooks::keep(app, deck, &drafts, None)).unwrap_or_default();
         // The playbook holds them now: what is left is worked out again.
         *self.reviews.lessons.borrow_mut() = None;
         said

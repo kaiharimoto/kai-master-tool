@@ -234,8 +234,8 @@ pub struct Mappers {
     doing: Option<Work<Doing>>,
     /// A run asked to stop that has not said its last word yet.
     stopping: bool,
-    /// The line being made into a replay.
-    opening: Option<(MapLine, Work<Opened>)>,
+    /// The line being made again: to be watched, or taught.
+    opening: Option<(MapLine, Option<runs::Lesson>, Work<Opened>)>,
     reading: Option<Work<(String, Files)>>,
     ranked: Remembered<Asked, Rc<Vec<Ranked>>>,
     ordered: Remembered<(*const Vec<Ranked>, Order), Rc<Vec<Ranked>>>,
