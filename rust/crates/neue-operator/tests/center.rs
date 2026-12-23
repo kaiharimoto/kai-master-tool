@@ -20,6 +20,7 @@ use neue_operator::center::{self, Center, Outside, PREVIEW_PORT, SHIPPING_PORT, 
 use neue_operator::desk::Desk;
 use neue_operator::tools::Tools;
 use neue_operator::window::{About, Window};
+use neue_pages::shell::{App, Menu, Row};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -477,6 +478,16 @@ fn the_window_answers_for_itself_and_a_picture_of_it_draws_nothing_on_the_screen
     assert!(undo.contains("off: Nothing to undo [disabled]") && undo.contains("\u{d7}"), "{undo}");
     assert!(line("card \"Made-up Abacus\"").is_some() && line("text field \"search\"").is_some(), "{tree}");
     assert!(line("text \"Undo\"").is_none(), "its words are said once");
+    assert!(!tree.contains("covered by"), "nothing stands over anything");
+    // Under a menu everything is covered but the menu.
+    host.app.menu = Some(Menu::new("made", (300.0, 300.0), vec![Row::new("one", "The one", |_: &mut App| {})]));
+    host.invalidate();
+    let tree = text(&ask(&mut host, names::TREE, "{}"));
+    let of = |name: &str| tree.lines().find(|l| l.contains(&format!("push button \"{name}\""))).map(str::to_string);
+    assert!(of("Undo").is_some_and(|l| l.contains("covered by")), "{tree}");
+    assert!(of("The one").is_some_and(|l| !l.contains("covered by")), "{tree}");
+    host.app.menu = None;
+    host.invalidate();
     host.set_hidden(false);
     host.lay_out().expect("a page");
     host.take_redraw();

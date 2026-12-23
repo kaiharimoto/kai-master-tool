@@ -5,8 +5,8 @@
 //! a role a node (`push button`, `text`) and the window's own frame and bars round it. This app has no system tree yet, so what
 //! is read is what the page says of itself ([`Placed::presses`] and [`Placed::readings`]), the list a screen reader's tree
 //! will be made of. It is flat, in the order the page is painted. It says what Kotlin's cannot: why a control is off, what its
-//! tip says, and that a second button opens a menu. It does not say what Kotlin's does: the window's own bars, which control
-//! holds the focus, what is selected or checked, and which part stands in which.
+//! tip says, that a second button opens a menu, and that something stands over it. It does not say what Kotlin's does: the
+//! window's own bars, which control holds the focus, what is selected or checked, and which part stands in which.
 
 use neue_core::kotlin;
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
@@ -154,6 +154,20 @@ fn holds(outer: [f32; 4], inner: [f32; 4]) -> bool {
     x >= outer[0] && x < outer[2] && y >= outer[1] && y < outer[3]
 }
 
+/// Whether `over` leaves nothing of `under` to press.
+fn covers(over: [f32; 4], under: [f32; 4]) -> bool {
+    over[0] <= under[0] && over[1] <= under[1] && over[2] >= under[2] && over[3] >= under[3]
+}
+
+fn area(r: [f32; 4]) -> f32 {
+    (r[2] - r[0]) * (r[3] - r[1])
+}
+
+/// Whether nothing of `r` is on show.
+fn empty(r: [f32; 4]) -> bool {
+    r[2] <= r[0] || r[3] <= r[1]
+}
+
 /// `tree()`: what the page as laid out says and offers to press.
 #[must_use]
 pub fn tree(title: &str, window: (u32, u32), page: &Placed) -> SightNode {
@@ -165,7 +179,10 @@ pub fn tree(title: &str, window: (u32, u32), page: &Placed) -> SightNode {
     let mut inside: Vec<Vec<String>> = vec![Vec::new(); presses.len()];
     let mut texts = Vec::new();
     for reading in page.readings() {
-        let on = presses.iter().rposition(|(_, at)| holds(*at, reading.exact)).filter(|i| offered(presses[*i].0));
+        // The smallest thing to press that has the whole of it: what is painted over both says nothing of whose words they are.
+        let on = (0..presses.len())
+            .filter(|i| offered(presses[*i].0) && covers(presses[*i].1, reading.exact) && !empty(reading.exact))
+            .min_by(|a, b| area(presses[*a].1).total_cmp(&area(presses[*b].1)));
         let role = match reading.property {
             Property::Text => "text",
             Property::ContentDescription => "image",
@@ -196,12 +213,20 @@ pub fn tree(title: &str, window: (u32, u32), page: &Placed) -> SightNode {
             }),
         }
     }
-    let mut nodes: Vec<SightNode> = presses
-        .iter()
-        .zip(&inside)
-        .filter(|((press, _), _)| offered(press))
-        .map(|((press, at), words)| pressed(press, *at, words))
-        .collect();
+    let mut nodes = Vec::new();
+    for (n, ((press, at), words)) in presses.iter().zip(&inside).enumerate() {
+        if !offered(press) {
+            continue;
+        }
+        let mut node = pressed(press, *at, words);
+        // Something painted after it takes a press anywhere on it: a dialog, a menu, the ground of either.
+        if node.bounds.is_some() && presses[n + 1..].iter().any(|(_, over)| covers(*over, *at)) {
+            let says = if node.description.is_empty() { "" } else { "; " };
+            node.description.push_str(says);
+            node.description.push_str("covered by what stands over it");
+        }
+        nodes.push(node);
+    }
     nodes.append(&mut texts);
     let more = nodes.len().saturating_sub(NODES);
     if more > 0 {
