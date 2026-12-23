@@ -20,11 +20,15 @@ pub mod dice;
 pub mod effects;
 pub mod folds;
 pub mod fork;
+pub mod house_rulings;
 pub mod ids;
 #[cfg(test)]
 mod kept;
 pub mod log;
+pub mod lounge;
 pub mod mapper;
+pub mod matches;
+pub mod net;
 pub mod opening;
 pub mod provenance;
 pub(crate) mod quick;

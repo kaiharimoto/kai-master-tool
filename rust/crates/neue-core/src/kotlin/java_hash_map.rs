@@ -46,6 +46,11 @@ fn spread(h: i32) -> u32 {
     u ^ (u >> 16)
 }
 
+/// The bucket of a table of `capacity`, a power of two, that a key falls in.
+pub(crate) fn bucket<K: JavaHash>(key: K, capacity: usize) -> usize {
+    usize::try_from(spread(key.java_hash())).expect("32 bits") & (capacity - 1)
+}
+
 /// `HashMap.tableSizeFor`: the power of two at or above `n`, at least 1.
 fn table_size_for(n: usize) -> usize {
     n.max(1).next_power_of_two()
@@ -65,7 +70,7 @@ impl<K: JavaHash, V> JavaHashMap<K, V> {
     }
 
     fn slot(key: K, capacity: usize) -> usize {
-        usize::try_from(spread(key.java_hash())).expect("32 bits") & (capacity - 1)
+        bucket(key, capacity)
     }
 
     fn grow(&mut self) {

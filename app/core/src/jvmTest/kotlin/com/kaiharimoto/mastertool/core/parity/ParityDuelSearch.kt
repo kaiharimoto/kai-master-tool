@@ -213,7 +213,7 @@ internal object ParityDuelSearch {
         is TurnStep.Attack -> "A${s.step.attack.attacker}>${s.step.attack.target ?: "d"}:${s.step.actions.size}"
     }
 
-    private fun root(r: Root): String = when (r) {
+    fun root(r: Root): String = when (r) {
         is Root.Move -> "m:" + mv(r.move)
         is Root.End -> "e:" + r.sets.joinToString(",")
         Root.Battle -> "b"
@@ -355,6 +355,9 @@ internal object ParityDuelSearch {
     }
 
     private val tables: List<Laid> by lazy { layouts + snapshots + made }
+
+    /** The same tables for a match's own door, which plays the engine's moves on them. */
+    fun games(): List<Pair<String, DuelGame>> = tables.map { it.name to it.game }
 
     // ---- search-moves -------------------------------------------------------------------------------------------
 
@@ -692,7 +695,7 @@ internal object ParityDuelSearch {
         )
     }
 
-    private fun priorEl(p: Prior): JsonElement = when (p) {
+    fun priorEl(p: Prior): JsonElement = when (p) {
         Prior.Blank -> JsonPrimitive("blank")
         is Prior.Decklist -> buildJsonObject { put("main", ints(p.main)); put("extra", ints(p.extra)) }
         is Prior.Field -> buildJsonArray { p.strategies.forEach { s -> add(buildJsonObject { put("share", hex(s.share)); put("lists", buildJsonArray { s.lists.forEach { add(ints(it)) } }) }) } }

@@ -123,35 +123,40 @@ fn places(value: &Value, here: &mut Vec<Step>, scalars: &mut Vec<Vec<Step>>, hol
     }
 }
 
-/// Every copy of `value` that differs from it in exactly one place, each with the place's path: every scalar
-/// changed ([`mutated`]), and every list and object once with an item more and, when it holds any, once with its
-/// last item gone.
+/// `value` with each place in it changed in turn, handed to `each` with the place's path: every scalar changed
+/// ([`mutated`]), and every list and object once with an item more and, when it holds any, once with its last item gone.
 ///
 /// A comparison that is sound finds all of them. The lanes' negative control runs it over every one of Kotlin's
 /// answers. A field Kotlin wrote `near` counts as one scalar, moved by value ([`mutated`]).
-pub fn each_value_changed(value: &Value) -> Vec<(String, Value)> {
+///
+/// One copy is changed and put back each time. A copy for every place, all held at once, was seven gigabytes for an
+/// answer of six thousand values.
+pub fn each_value_changed(value: &Value, mut each: impl FnMut(&str, &Value)) {
     let (mut scalars, mut holders) = (Vec::new(), Vec::new());
     places(value, &mut Vec::new(), &mut scalars, &mut holders);
-    let mut out = Vec::new();
+    let mut copy = value.clone();
     for steps in &scalars {
-        let mut copy = value.clone();
         let at = place(&mut copy, steps);
-        *at = mutated(at);
-        out.push((words(steps), copy));
+        let other = mutated(at);
+        let was = std::mem::replace(at, other);
+        each(&words(steps), &copy);
+        *place(&mut copy, steps) = was;
     }
     for steps in &holders {
-        let mut more = value.clone();
-        match place(&mut more, steps) {
+        let at = place(&mut copy, steps);
+        let was = at.clone();
+        match at {
             Value::Array(items) => items.push(Value::Null),
             Value::Object(map) => {
                 map.insert("~".to_string(), Value::Null);
             }
             _ => unreachable!("a holder is a list or an object"),
         }
-        out.push((format!("{} (an item more)", words(steps)), more));
+        each(&format!("{} (an item more)", words(steps)), &copy);
 
-        let mut fewer = value.clone();
-        let gone = match place(&mut fewer, steps) {
+        let at = place(&mut copy, steps);
+        at.clone_from(&was);
+        let gone = match at {
             Value::Array(items) => items.pop().is_some(),
             Value::Object(map) => match map.keys().next_back().cloned() {
                 Some(key) => map.remove(&key).is_some(),
@@ -160,10 +165,10 @@ pub fn each_value_changed(value: &Value) -> Vec<(String, Value)> {
             _ => unreachable!("a holder is a list or an object"),
         };
         if gone {
-            out.push((format!("{} (an item fewer)", words(steps)), fewer));
+            each(&format!("{} (an item fewer)", words(steps)), &copy);
         }
+        *place(&mut copy, steps) = was;
     }
-    out
 }
 
 fn write(path: &Path, bytes: &[u8]) -> Result<(), FixtureError> {
@@ -288,10 +293,17 @@ mod tests {
         }
     }
 
+    /// Every change of `value`, kept: only what a test this small may do.
+    fn all_changed(value: &Value) -> Vec<(String, Value)> {
+        let mut out = Vec::new();
+        each_value_changed(value, |path, changed| out.push((path.to_string(), changed.clone())));
+        out
+    }
+
     #[test]
     fn every_single_change_is_made_and_every_one_differs() {
         let value = json!({"n": 1, "list": [true, {"deep": "x"}, []], "none": null, "empty": {}});
-        let changed = each_value_changed(&value);
+        let changed = all_changed(&value);
         let paths: Vec<&str> = changed.iter().map(|(path, _)| path.as_str()).collect();
         // Four scalars; five holders (the root, the list, the object in it, its empty list, the empty object), each
         // with an item more, and the three that hold anything with an item fewer.
@@ -311,7 +323,7 @@ mod tests {
             assert_eq!(diff(&value, other).len(), 1, "{path}: exactly one place differs");
             assert!(!diff(other, &value).is_empty(), "{path}: and it differs the other way round");
         }
-        assert_eq!(each_value_changed(&json!(7)).len(), 1);
+        assert_eq!(all_changed(&json!(7)).len(), 1);
     }
 
     #[test]
@@ -326,11 +338,11 @@ mod tests {
         }
         // One scalar, changed by value; the object round it is still a holder.
         let value = json!({ "theta": [kotlin(1.0)], "n": 2 });
-        let paths: Vec<String> = each_value_changed(&value).into_iter().map(|(path, _)| path).collect();
+        let paths: Vec<String> = all_changed(&value).into_iter().map(|(path, _)| path).collect();
         assert!(paths.contains(&"$.theta[0]".to_string()), "{paths:?}");
         assert!(!paths.iter().any(|p| p.starts_with("$.theta[0].") || p.starts_with("$.theta[0] (")), "{paths:?}");
         let answer = json!({ "theta": [crate::near(1.0, within)], "n": 2 });
-        for (path, changed) in each_value_changed(&value) {
+        for (path, changed) in all_changed(&value) {
             assert!(!diff(&changed, &answer).is_empty(), "{path}");
         }
         // A runner that declares more than the ceiling holds nothing, so even its own value is a difference.

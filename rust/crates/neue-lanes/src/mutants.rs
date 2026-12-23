@@ -14,12 +14,16 @@
 
 mod ai;
 mod ai_tools;
+mod coach;
 mod course;
 mod crash;
 mod crew;
 mod deck;
 mod duel;
+mod duel_ai;
+mod duel_match;
 mod duel_search;
+mod duel_series;
 mod duel_shortcuts;
 mod duel_talk;
 mod duel_verbs;
@@ -55,12 +59,15 @@ mod prep;
 mod prep_kept;
 mod present;
 mod present_made;
+mod remote;
 mod search;
 mod seminar;
 mod shootout;
 mod shootout_bench;
 mod shootout_teach;
 mod siding;
+mod swarm;
+mod swarm_keep;
 mod takes;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
@@ -82,6 +89,10 @@ pub const SETS: &[&[Mutant]] = &[
     field::MUTANTS,
     siding::MUTANTS,
     effects::MUTANTS,
+    duel_ai::MUTANTS,
+    coach::MUTANTS,
+    duel_match::MUTANTS,
+    duel_series::MUTANTS,
     duel_search::MUTANTS,
     mapper::MUTANTS,
     ai::MUTANTS,
@@ -116,6 +127,9 @@ pub const SETS: &[&[Mutant]] = &[
     takes::MUTANTS,
     frame::MUTANTS,
     prep::MUTANTS,
+    swarm::MUTANTS,
+    swarm_keep::MUTANTS,
+    remote::MUTANTS,
     prep_kept::MUTANTS,
 ];
 

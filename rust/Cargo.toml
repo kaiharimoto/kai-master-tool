@@ -36,6 +36,12 @@ serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a decimal in a fixture parses to the nearest double, always. The default parser is "best effort".
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
+# The Lounge's passcode and the phone's pairing (neue-core's duel::lounge): RustCrypto's, beside sha2. Kotlin writes both
+# out by hand, since `:core` has no platform to borrow one from.
+hmac = "0.13"
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+# Comparing a secret in a time that does not tell where it differs; rustls brings it in already.
+subtle = "2.6"
 # SQLite for the database the Kotlin app keeps (neue-store), built from its own source so every system has one version.
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
