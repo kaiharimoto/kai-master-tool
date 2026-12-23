@@ -370,6 +370,10 @@ pub struct BuilderState {
     pub pool_header: Cell<f32>,
     /// The part of a phone's pool on show (`PhonePool`'s `tab`).
     pub dock_pane: DockPane,
+    /// The last finger was put down on the pool: beside the deck, the pool stands still under one that is adding cards.
+    pub(crate) on_pool: bool,
+    /// How tall the deck stood beside the pool when no finger was on it, and the room it was worked out for.
+    pub(crate) stood: Cell<Option<((i32, i32), f32)>>,
     /// Every palette of the groups' colours out (`groupPalettesOpen`).
     pub palettes_open: bool,
     /// The last card read, which a phone's Details keeps when nothing is (`lastRead`).
@@ -442,6 +446,8 @@ impl BuilderState {
             composing: None,
             pool_header: Cell::new(0.0),
             dock_pane: DockPane::Cards,
+            on_pool: false,
+            stood: Cell::new(None),
             palettes_open: false,
             last_read: None,
             dock: Sliding::default(),
@@ -937,12 +943,24 @@ impl Dock {
     }
 }
 
-/// How tall an upright phone's deck is, its row over it, fitted to the `width` alone and never past the `most` there is.
+/// The rows of the main deck an upright phone keeps room for: a deck built up to forty cards then never moves the pool.
+const ROWS: i32 = 4;
+
+/// How tall an upright phone's deck is, its row over it, fitted to the `width` alone and never past the `most` there is. While
+/// cards are added from the pool it is as tall as it stood, so that the next tap falls on the card it is meant for, and the
+/// deck's own cards give way until something else is touched.
 fn whole_deck(state: &BuilderState, width: i32, most: i32, density: f32) -> f32 {
+    let stood = state.stood.get().filter(|(room, _)| state.on_pool && *room == (width, most));
+    if let Some((_, tall)) = stood {
+        return tall;
+    }
     let mut pieces = Pieces::of(state, width as f32, most as f32, density);
     let (fit, _) = pieces.fitted(state, width as f32, most as f32, density);
     let sections: f32 = fit.fit.sections.iter().map(|s| s.pane_height + 1.0).sum();
-    (row_dp(state) as f32 * density + sections).ceil().min(most as f32)
+    let main = fit.fit.sections.first().map_or(0.0, |main| (ROWS - main.rows).max(0) as f32 * main.card_height);
+    let tall = (row_dp(state) as f32 * density + sections + main).ceil().min(most as f32);
+    state.stood.set(Some(((width, most), tall)));
+    tall
 }
 
 /// `physical(w).roundToPx()`: a pane's length, the same whatever size the interface is drawn at.

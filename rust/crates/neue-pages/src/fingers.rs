@@ -180,6 +180,8 @@ pub(crate) struct Fingers {
     view_soon: Option<(CardId, i64)>,
     /// When more than one finger was last down (`NeueState.fingersAt`): a tap then opens nothing.
     many_at: Option<i64>,
+    /// Whether the first finger down was put on the pool, while it is down.
+    over_pool: Option<bool>,
 }
 
 impl Default for Fingers {
@@ -194,6 +196,7 @@ impl Default for Fingers {
             surfaces: [taps(true), taps(false), taps(false), taps(false)],
             view_soon: None,
             many_at: None,
+            over_pool: None,
         }
     }
 }
@@ -251,6 +254,9 @@ impl Fingers {
             }
             FingerPhase::Up => {
                 let was = self.on.len();
+                if let Some(over) = self.over_pool.take_if(|_| was == 1) {
+                    state.on_pool = over;
+                }
                 self.on.retain(|(id, _)| *id != finger.id);
                 let outcome = self.lifted(desk, state, view, finger, clock, was);
                 if self.on.is_empty() {
@@ -297,6 +303,7 @@ impl Fingers {
         }
         // A finger on the deck or the side column lets go of the search (`releasesTypingOnFinger`).
         let over_pool = named(view, crate::builder::POOL).is_some_and(|pool| inside(pool, at));
+        self.over_pool = Some(over_pool);
         let mut outcome = Outcome::default();
         // An upright phone's stops, which a thumb drags the dock by.
         if let Some(dock) = view.frame.dock.as_ref().filter(|_| named(view, dock::GRAB).is_some_and(|r| inside(r, at)))

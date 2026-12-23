@@ -161,3 +161,85 @@ fn at_rest_it_asks_for_no_frame() {
         assert_eq!(hands.shell.wakes(&hands.app, hands.clock), None);
     }
 }
+
+/// A card of the pool for the main deck that the deck has none of: what it is called, and its middle.
+fn new_card(hands: &Hands) -> (String, (f32, f32)) {
+    let state = &hands.app.builder;
+    let cards = &state.results().0;
+    let first = cards.iter().position(|card| !state.deck.main.contains(&card.id) && !card.is_extra_deck());
+    let name = format!("card:pool:{}", first.expect("a card"));
+    let at = hands.middle(&name);
+    (name, at)
+}
+
+/// The critic's: a card tapped twice in its middle and twice again, with a deck that starts a row between them. Both were meant
+/// for the one card, and it is under the finger still.
+#[test]
+fn the_pool_stands_still_under_a_finger_that_is_adding_cards() {
+    for size in [TALL, SMALL] {
+        for had in [0, 9, 10, 19, 20, 29, 30, 39, 40, 49, 50] {
+            let mut hands = phone(size);
+            let deck = &mut hands.app.builder.deck;
+            // None of them is the card to be added, which may be there three times.
+            deck.main = (0..had).map(|n| deck.main[n % 40]).collect();
+            hands.lay_out();
+            hands.wait(1_000);
+            let (name, at) = new_card(&hands);
+            // The card tapped rises a little, being the one chosen. One beside it does not.
+            let beside = if name == "card:pool:0" { "card:pool:1" } else { "card:pool:0" };
+            let stands = |hands: &Hands| [hands.rect(beside)[1], hands.rect("dock:HALF")[1]].map(f32::to_bits);
+            let stood = stands(&hands);
+            for more in 1..=2 {
+                hands.double_tap(at, at);
+                hands.wait(1_000);
+                assert_eq!(hands.app.builder.deck.main.len(), had + more, "{size:?} from {had}, the {more}. time");
+                assert_eq!(stands(&hands), stood, "{size:?} from {had}");
+            }
+            let main = &hands.app.builder.deck.main;
+            assert_eq!(main[had], main[had + 1]);
+            // Up to forty the deck has its room already, and its cards are as large as they will be.
+            if size == TALL && had + 2 <= 40 {
+                let wide = |hands: &Hands| hands.frame().fit.fit.sections[0].card_width;
+                assert!((wide(&hands) - wide(&phone(size))).abs() < 0.5, "from {had}: {}", wide(&hands));
+            }
+        }
+    }
+}
+
+/// Past forty the deck wants a row more. It has it once something else is touched, and the pool begins where it ends again.
+#[test]
+fn a_deck_that_outgrew_its_room_has_it_once_something_else_is_touched() {
+    let mut hands = phone(TALL);
+    let end = |hands: &Hands| hands.page.targets("card:side:").iter().map(|(_, r)| r[3]).fold(0.0, f32::max);
+    let wide = |hands: &Hands| {
+        let r = hands.rect("card:main:1");
+        r[2] - r[0]
+    };
+    let (dock, card) = (hands.rect("dock:HALF")[1], wide(&hands));
+    let (_, at) = new_card(&hands);
+    hands.double_tap(at, at);
+    hands.wait(1_000);
+    assert_eq!(hands.app.builder.deck.main.len(), 41);
+    assert!((hands.rect("dock:HALF")[1] - dock).abs() < 0.5 && wide(&hands) < card && end(&hands) <= dock);
+    // A finger on the deck itself.
+    let at = hands.middle("card:main:2");
+    hands.tap(at);
+    hands.wait(1_000);
+    assert!(hands.rect("dock:HALF")[1] > dock + 40.0 && (wide(&hands) - card).abs() < 0.5);
+}
+
+#[test]
+fn a_window_of_another_size_has_its_own_room() {
+    let mut hands = phone(TALL);
+    let (_, at) = new_card(&hands);
+    hands.double_tap(at, at);
+    hands.wait(1_000);
+    hands.size.1 -= 300;
+    hands.lay_out();
+    hands.wait(1_000);
+    let held = hands.rect("dock:HALF")[1];
+    let at = hands.middle("card:main:2");
+    hands.tap(at);
+    hands.wait(1_000);
+    assert!((hands.rect("dock:HALF")[1] - held).abs() < 0.5, "it was worked out for this window already");
+}
