@@ -14,5 +14,24 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **For other slices.** R6.7b: the address `web_fetch` connects to must be checked, not only its name; keys in the
   system's keychain. rel-installs: put `THIRD-PARTY.txt` in every installer. CI: `cargo xtask notices --check` and `cargo audit`.
 - **Decided.** The Rust app differs from Kotlin on purpose in the first four of these mends. No lane moves.
+- **Android's new key.** [The page for kai](../../release/android-key.md), whose steps 1 to 4 kai may begin on the lead's word.
+  `tools/android/sign-rotated.sh` signs; [`release-yml.patch`](../../release/release-yml.patch) is the change to `release.yml`,
+  to go in only on reviewer C's word on `07a8340e7` and with kai's print filled in, twice. `android-key-check.yml` has to be on
+  `main` before kai's step 7. No session makes, sees or asks for the real key.
+- **Rehearsals**, by a throwaway key, nothing published: `android-release-rehearsal.yml` (51437020441) and
+  `android-key-rehearsal.yml` (all nine Androids by hand, 51426376825; by the app's own Update button, 51443034319). The walks
+  by hand run only when dispatched. An emulator now and then allows an app 16 MB, and it dies: the walk sets the limit itself.
+- **With reviewer B, for the second patch**: `bb00d0bef` (an update goes to Android's installer) and `c128d6912` (the log).
+  The log's Rust half is with the Android, storage and performance hunter; until it is ported, `crash_pins.rs` says less than it
+  seems to.
+- **For the patch after**: which addresses Ai may read, and where a redirect leads (`4b7de4a8d`, `b6a686fc1`, `0591b1623`,
+  `7ad66f31c`, `56e527f29`, with the merge's repairs `637bfb34f` and `c89c78d5a`). Reviewer B's line had the first of them and took
+  it out: merging that line here again must not take the rest out with it.
 - **Next.** Planted keys on Windows, a Mac and Android, once Rust keeps keys. The Kotlin libraries against their advisories.
-- **Checks.** See the end of this note.
+  The app's manifest claims every file another app opens, not decks alone: try which filters still open a `.ydk` from the usual
+  places on the nine Androids; the Rust preview's manifest has the same lines.
+- **Checks.** On the merged branch: the guard's Kotlin tests, `web-guard` 22 cases with 0 differing and 55 of 55 wrong ports
+  caught, `ai-providers` 90 cases, clippy over the workspace. The whole workspace's
+  tests and all lanes were running when this was written; their result goes here.
+- **Not run.** The full Kotlin suites on the merged branch, the emulator walk of `android-smoke.yml`, Android 8.1, a real device,
+  and `release.yml`'s own environment, Approve and publishing.
