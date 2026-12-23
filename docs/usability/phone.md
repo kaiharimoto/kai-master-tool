@@ -1,7 +1,8 @@
 # Practising and preparing on a phone
 
 Walked in Neue 1.3.0's phone preview on the desktop, 390 by 780, by me with a mouse. No phone and no finger: the size of a
-fingertip, the keyboard that covers half the screen, and holding it in one hand are not tested here. No stranger has walked it.
+fingertip, the keyboard that covers half the screen, and holding it in one hand are not tested here. Two strangers have used the Rust version since
+([below](#two-strangers-on-the-rust-version)).
 
 ## The steps, beside the desktop's
 
@@ -41,3 +42,59 @@ Left as designs:
 - **D**: one line under the event's name, always in sight: "8 rounds · 8-0 for the cut · 50%". Pressing it goes to the rest.
   "Remove this event" goes last on the page.
 - **F**: the count stands in the line that says "tap to side out, going first".
+
+## Two strangers on the Rust version
+
+Each had the app at a phone's size, one finger, no help and the same seven goals. The first could not type, by a fault of the test
+and not of the app, so only its goals 1 and 2 count.
+
+| Goal | First | Second | Shortest now |
+| --- | --- | --- | --- |
+| Three hands, and back to the first | done, 29 actions | done, 10 | 6 |
+| Read a card, play two, take one back | done | done, 8; **the card's words could not be read to their end** | 7 |
+| The regional, its rounds and the record | not tested | done, 11 | 11 |
+| The field, and the chances | not tested | done, 9 and a slide | 9 |
+| Two cards out, two in, against one of them | not tested | done, 5 and two slides | 5 |
+| A practice game won | not tested | done, 5 and three slides | 5 |
+| The day: pack one thing, log a round | not tested | done, 4 and two slides | 4 |
+
+**It held up:** the second stranger did all seven with no help, once Test hand stood in More…. They called Siding "the best part of
+the app".
+
+Both knew one thing beforehand: their session names an app of kai's for building decks and preparing for tournaments. It says
+nothing of where things are.
+
+### Mended after them, with tests
+
+| What happened | Now |
+| --- | --- |
+| Test hand was hard to find | A row in the phone's More…, from every page |
+| A card's words were cut at the foot of the screen, and a finger on them slid the menu behind | They scroll to their end, and the menu goes when the card is read |
+| That menu then began at its middle, with "Summon" out of sight | It begins at its top each time |
+| Previous hand and Next hand were in Table…, a press each time | They stand under the bar, once there is a second hand |
+| The hand was cut by the tabs, under half an empty screen | It stands whole in the height that is left over |
+| Nothing said which deck the hand is from | The deck's name stands where "Player 1" did |
+| The keyboard could not be put away by a tap elsewhere | It can, on every page with a field |
+| The rounds and the odds were far below what they follow | They follow it |
+| "8-0 or better", of eight rounds | "8-0" |
+| "50%", with nothing said of what | "50% to win a match" |
+| Table… showed computer keys | Not on a phone |
+| The page did not move for a field low on the screen. The test draws no keyboard; read in the code, nothing did but the Companion | On Prep, Format, Siding, Shootout and Settings the page ends at the keyboard and the field comes into sight. Dialogs and the palette stand clear of it too |
+
+Only Test hand's row, and the rounds and odds where they are now, were there for the second stranger. No stranger has seen the
+rest yet; the next one on a phone meets them.
+
+**A stranger with a mouse for a finger could not have found this:** on a real phone the keyboard's own Enter did nothing in a page's
+field, so no deck could be put in an event's field. Found by reading the code, and mended. The runs above were on the desktop's
+window, where Enter is a key. The walk on the emulator now does this step; until it has passed, the phone has held up for how it is
+laid out and worded, not for typing.
+
+### Left
+
+- On the Duel page a field at the foot of the log is still under the keyboard.
+- Prep opens where it was left, so Practice and The day can be out of sight above.
+- On the day, the rounds stand under the whole packing list.
+- After a game is logged, the same table stands twice and pushes "Log a game" down.
+- "Won" and "Lost" have reasons above them ("Bricked, Interrupted…") that do not say they are optional.
+- "points of width", "sided games" and "Coverage 15 dead" were not understood.
+- More… begins with other rows on the Builder, so a row is not where it was.

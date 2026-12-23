@@ -8,14 +8,28 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   pointer; two players told apart by name; the deck stays still while siding; Shootout's answers whole on a phone; an event's
   field typed on Plan; Siding lists that field; the Decklist page says when a deck is not legal; rounds logged or removed can
   be undone. To take the pages without the code, take `docs/usability/` by its path.
-- **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. No
-  newcomer has followed either yet. They go out with the rewrite, not before: 1.3.0 does not work this way.
+- **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. A
+  newcomer has followed both and could do both; what they stumbled on is mended. They go out with the rewrite, not before: 1.3.0 does not work this way.
 - **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
-- **In hand:** a seventh stranger on the phone, with the Rust build. There is no phone preview in Rust, so the window is made by a local
-  change to `neue-app/src/main.rs` that is not pushed: `Form::Phone` set once the window has a size, the mouse's presses and moves
-  sent as `Input::Finger`, a window of 780 by 1600 and `WINIT_X11_SCALE_FACTOR=2`.
-- **Next:** a newcomer following each guide (`docs/help/`); a fresh stranger on pair B's shared opponent once it is mended (a sixth met
-  it at a290a492, and it did not hold up). The phone's tabs are for kai.
+- **The phone has held up:** an eighth stranger did seven of seven goals on the Rust build with no help. The seventh could not type,
+  by a fault of my own set-up. For a phone's window take `NEUE_PREVIEW_PHONE=390x800` from `usability/first-deck` (4967c571), with
+  `WINIT_X11_SCALE_FACTOR=2`; without a window manager give the window the focus (`xdotool windowfocus`), or no key arrives.
+- **B189** (a test hand does not say which deck it is, and its foot is cut): mended here. The deck's name stands where "Player 1" did.
+  On a phone the hand stands whole in the height that is left over (`Asked.whole_hand`, not Kotlin's). At a desk a fifth of the hand
+  stays under the window's foot, on purpose and the same in Kotlin (`DuelLayout.kt`, `HAND_CUT`); Kotlin says "Player 1" too.
+- **One join to make by hand:** `usability/first-deck` and this branch both change the phone's More… (`shell/commands.rs`) and the empty
+  Duel page's words (`around.rs`). Keep both sides' rows, and first-deck's words.
+- **The soft keyboard** (Android), read in the code and mended; **no emulator or phone has shown it yet** (`walk.sh` step 8b does):
+  - A page's own field was taken for the Builder's search, so the keyboard's Enter did nothing on Prep, Siding, Format, Shootout, Settings
+    and Duel: a deck expected could not be put down. Now it is Enter (`Keys::Page` in `neue-android/src/shell.rs`), a new line in a note,
+    and the keyboard put away lets the field go.
+  - No page but the Companion moved for the keyboard. Now `App.ime` is taken from the page's foot where the page names its field
+    (`Page::typing`: Prep, Format, Siding, Shootout, Settings), the field is scrolled into sight, and dialogs, the palette and the notes
+    stand clear. Not done: the Duel page's log.
+  - Checked: neue-android's clippy for x86_64 with the NDK r27d, clean. No APK was built.
+- **Next:** pair B's one opponent on a phone with a stranger, once "Siding as" no longer opens an empty list (a ninth met it on the
+  desktop at 27d982fc: nine of nine goals, one trap); the join with `usability/first-deck` once its walk on the emulator has passed,
+  with a step in `walk.sh` for a field low on the page; then the picture tests and the whole of neue-pages on the joined commit.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
   Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`
@@ -66,3 +80,6 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
     friend reads "The table closed. Join again with the same code", and the second press works. By the same rule a friend whose
     network died with no goodbye would be kept out until the host notices; not tried. A token that is the seat's own could take
     the place of the old connection.
+17. **On a phone a card's words cannot be read to their end** (The card, from Read it): the drawer did not scroll, and a finger on it
+    slid the verbs behind. Mended here in Rust. Not looked at in Kotlin.
+18. **"8-0 or better makes Top 8"** of eight rounds: nothing is better (`Policy.cutRecord`). In both; mended on Prep's pages in Rust.

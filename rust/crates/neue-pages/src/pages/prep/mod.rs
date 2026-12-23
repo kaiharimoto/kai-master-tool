@@ -23,7 +23,6 @@ use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
 use crate::desk::{Input, Outcome};
-use crate::fingers::FingerPhase;
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::{self, Prep as Kept, Tab};
 use crate::shell::{App, Bar, Claim, Drawn, Page, PageId, Room};
@@ -98,6 +97,14 @@ impl Page for Prep {
         *self = Prep::default();
     }
 
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.field.text())
     }
@@ -126,15 +133,16 @@ impl Page for Prep {
             Input::Moved(x, y) => return self.drill.hover(drawn.placed.hit(super::board::CARD, x, y)),
             Input::Left => return self.drill.hover(None),
             Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
-            // A finger put down where nothing is to press lets the field go, and the keyboard with it.
-            Input::Finger(f) if f.phase == FingerPhase::Down && self.writing.is_some() => {
-                let on = |r: &[f32; 4]| f.x >= r[0] && f.y >= r[1] && f.x < r[2] && f.y < r[3];
-                if !drawn.placed.presses().iter().any(|(_, r)| on(r)) {
-                    self.writing = None;
-                    return Outcome::done();
-                }
-            }
             _ => {}
+        }
+        // What stood there is taken out by the key that would have taken its last letter.
+        if let (Input::Key("backspace" | "delete", ..), Some(writing)) = (&input, &self.writing)
+            && writing.field.text().is_empty()
+            && afresh(&writing.name)
+        {
+            let name = writing.name.clone();
+            self.wrote(app, &name, "");
+            return Outcome::done();
         }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
         match writing.takes(&input) {
@@ -171,8 +179,9 @@ impl Page for Prep {
         let of = |prefix: &str| name.strip_prefix(prefix);
         if name.starts_with(FIELD) {
             let kept = self.kept(app, name).unwrap_or_default();
-            // The name an event is given for want of one is written over, never written after.
-            let kept = if name == plan::NAME && kept == prep::NEW_EVENT { String::new() } else { kept };
+            // The name an event is given for want of one is written over, never written after, and so are a date and a figure.
+            let named = name == plan::NAME && kept == prep::NEW_EVENT;
+            let kept = if named || afresh(name) { String::new() } else { kept };
             self.writing = Some(Writing::new(name, &kept, name == plan::NOTES));
         } else if plan::adds(name) {
             self.expect(app);
@@ -203,6 +212,12 @@ const PRIMARY: ActionStyle = ActionStyle { primary: true, ..PLAIN };
 const OPENS: ActionStyle = ActionStyle { opens: true, ..PLAIN };
 const GOES: ActionStyle = ActionStyle { goes: true, ..PLAIN };
 
+/// Whether the field called `name` holds a date or a figure, which is written again from nothing when it is pressed: nothing
+/// in a field can be selected here, and what was typed after "20" made a hundred of it.
+fn afresh(name: &str) -> bool {
+    plan::afresh(name) || practice::MINUTES == name
+}
+
 fn untitled(name: &str) -> &str {
     if kotlin::is_blank(name) { "Untitled event" } else { name }
 }
@@ -230,7 +245,7 @@ impl Prep {
         let Some(deck) = plan::expect(app, &self.expected) else { return };
         self.expected = String::new();
         let share = plan::share_field(&deck);
-        self.writing = Some(Writing::new(&share, &plan::share_kept(app, &share).unwrap_or_default(), false));
+        self.writing = Some(Writing::new(&share, "", false));
     }
 
     /// What was chosen for another tab, event or deck let go; and what the tab on show needs asked for. Whether that changes
@@ -402,7 +417,8 @@ impl<'a> Sheet<'a> {
     fn field(&self, name: &str, placeholder: &str) -> Node {
         let kept = self.page.kept(self.app, name).unwrap_or_default();
         let (said, caret) = parts::written(self.page.writing.as_ref(), name, &kept);
-        let field = self.kit.field_typed(said, None, placeholder, caret, None);
+        let stood = if caret.is_some() && afresh(name) && !kept.is_empty() { &kept } else { placeholder };
+        let field = self.kit.field_typed(said, None, stood, caret, None);
         field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))]).named(name)
     }
 
@@ -410,7 +426,8 @@ impl<'a> Sheet<'a> {
     fn dense(&self, name: &str, placeholder: &str) -> Node {
         let kept = self.page.kept(self.app, name).unwrap_or_default();
         let (said, caret) = parts::written(self.page.writing.as_ref(), name, &kept);
-        let field = self.kit.dense_typed(said, placeholder, caret);
+        let stood = if caret.is_some() && afresh(name) && !kept.is_empty() { &kept } else { placeholder };
+        let field = self.kit.dense_typed(said, stood, caret);
         field.outside(vec![Modifier::Width(self.px(96.0)), Modifier::Press(Press::field(name))]).named(name)
     }
 

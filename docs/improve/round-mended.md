@@ -19,8 +19,9 @@ Two lines left by [the event and its field](../usability/event-field.md), from i
    deck. A result pressed there keeps the round with it. `Keep it at 1–2` keeps the result and mends only who it was. **Two presses for
    a wrong result, three for a wrong deck.** The round pressed again is left as it was.
    Its number, its time and everything else said of it stay. The note's Undo puts it back whole.
-2. **Under the line of the cut, what the record asks of the rounds left**: "Win all 4 left for Top 8." It is the same line drawn by the
-   same sum, so the two never disagree: "Win 5 of the 6 left", "Win all 3 left, and tie-breakers decide Top 8", "This record makes Top 8
+   "Press a round to mend it." stands under the rounds until one is pressed.
+2. **In the place of the line of the cut, what the record asks of the rounds left**: "Win all 4 left for Top 8." It is worked out by the
+   same sum as "6-1 or better makes Top 8", which stands there until the first round is logged: "Win 5 of the 6 left", "Win all 3 left, and tie-breakers decide Top 8", "This record makes Top 8
    already", "This record is short of Top 8". A draw is counted as a loss, and that is said when there is one.
 
 ## What it touches
@@ -28,7 +29,7 @@ Two lines left by [the event and its field](../usability/event-field.md), from i
 - `pages/prep/day.rs`, `pages/prep/mod.rs`, and a file of Rust's own, `neue-core/src/prep/still_asks.rs`.
 - Nothing stored, and no lane. `neue-lanes/tests/coverage.rs` takes in pair A's law for files that are Rust's own, word for word, so
   the two branches meet without a clash but for the list itself.
-- The day's compared pictures gain one line, and what is under it moves down by it.
+- The day's compared pictures change one line and gain another, and what is under it moves down by it.
 
 ## How it is proved
 
@@ -37,6 +38,12 @@ Two lines left by [the event and its field](../usability/event-field.md), from i
 - `neue-core/tests/still_asks.rs`: the words at every step of seven rounds; and for 56 sizes of event and every record of each, what
   is asked can be won, and winning it is enough.
 - Nine mistakes planted. One got through, a deck keeping the last one's list, and is tested now.
+
+## What a stranger found
+
+- With both lines on show, the cut had two answers: "6-1 or better makes Top 8, and some 5-2s on tie-breakers" over "Win all 4 left".
+  After a round is logged there is the second alone. Tie-breakers are named only once they are what the record is down to.
+- "Mend this round" showed only under a pointer, and they took the round out instead. The page says it now.
 
 ## What it does not do
 

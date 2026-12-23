@@ -57,10 +57,13 @@ fn never(window: &Window, words: &str) {
     assert!(!window.mentions(words), "{words:?} is in {:#?}", window.said());
 }
 
-/// What the field called `name` holds, written over with `words`.
+/// What the field called `name` holds, written over with `words`; with none, taken out by the key that does.
 fn write(window: &mut Window, name: &str, words: &str) {
     window.click(name);
     window.hands.dispatch(Input::Query(words));
+    if words.is_empty() {
+        window.key("backspace");
+    }
     window.hands.lay_out();
 }
 
@@ -218,6 +221,7 @@ fn every_field_of_the_event_is_kept_as_it_is_typed_and_written_a_moment_later() 
     write(&mut window, "prep:in:rest", "");
     write(&mut window, "prep:in:rest-win", "");
     assert_eq!((event(&window).other_share, event(&window).other_win), (0, 50), "even, said or not");
+    window.key("escape");
     assert_eq!((field(&window, "prep:in:rest"), field(&window, "prep:in:rest-win")), (String::new(), "50".into()));
     never(&window, "of the room is decks");
     write(&mut window, "prep:in:due", " 2027-01-01 ");
@@ -358,7 +362,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
     window.is_set(&[
         ("l", "Your odds at this event"),
         ("T", "54%"),
-        ("t", "33%\u{2013}71% \u{b7} 11 games"),
+        ("t", "to win a match \u{b7} 33%\u{2013}71% \u{b7} 11 games"),
         ("t", "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "10% of the room is decks the web does not hold, at 45%."),
         ("l", "Countdown"),
@@ -1105,7 +1109,7 @@ fn the_checklist_is_ticked_a_line_at_a_time() {
         ("tm", "To do"),
         ("tq", "To do"),
     ]);
-    stand(&window, &[("Bring and do", 272.0), ("Rounds", 1096.0)], &[("To do", 1064.0), ("said 70%", 1872.0)]);
+    stand(&window, &[("Bring and do", 272.0), ("Rounds", 1096.0)], &[("To do", 1064.0), ("odds said 70%", 1872.0)]);
     let told = |of: &str| caption(&window, &format!("prep:tick:{of}"));
     assert_eq!(
         [told("on:tokens"), told("off:tokens"), told("on:id"), told("off:id")],
@@ -1131,10 +1135,10 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
         ("lq", "R1"),
         ("tm", "W"),
         ("t", "Marsh Choir \u{b7} 2\u{2013}1"),
-        ("lq", "said 70%"),
+        ("lq", "odds said 70%"),
         ("l", "Round 4"),
         ("lq", "report it within 5 minutes"),
-        ("t", "6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
+        ("t", "Win all 4 left for Top 8."),
         ("lq", "1 round \u{b7} said 30% \u{b7} won 0% \u{b7} Brier 0.093"),
         ("t", "0.170"),
         ("t", "0.25"),
@@ -1193,7 +1197,7 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
 #[test]
 fn a_call_s_tip_says_how_many_games_were_behind_it() {
     let mut window = on(Tab::Day);
-    let said = window.hands.page.readings().into_iter().find(|r| r.value == "said 70%").expect("there").exact;
+    let said = window.hands.page.readings().into_iter().find(|r| r.value == "odds said 70%").expect("there").exact;
     window.point((f32::midpoint(said[0], said[2]), f32::midpoint(said[1], said[3])));
     window.hands.wait(2_000);
     let tips: Vec<String> = window.hands.page.presses().into_iter().filter_map(|(p, _)| p.tip.clone()).collect();
@@ -1835,4 +1839,62 @@ fn a_finger_on_nothing_lets_a_field_go() {
     let [_, top, _, foot] = window.hands.page.press_at("prep:in:name").expect("the field");
     window.hands.tap((1075.0, foot + (foot - top) * 0.1));
     assert!(window.hands.shell.field(&window.hands.app).is_none());
+}
+
+#[test]
+fn nothing_is_better_than_winning_every_round() {
+    let mut window = phone(Tab::Plan);
+    window.click("prep:in:players");
+    for _ in 0..4 {
+        window.key("backspace");
+    }
+    window.typed("250");
+    assert!(window.mentions("8-0 makes Top 8") && !window.mentions("8-0 or better"), "{:?}", window.said());
+}
+
+#[test]
+fn a_field_stays_in_sight_over_a_phones_keyboard() {
+    let mut window = ready(Window::over(Form::Phone { tall: true }, (1080, 2400), 2.625, PageId::Builder), Tab::Plan);
+    let keyboard = 950;
+    for field in ["prep:in:players", "prep:in:foe"] {
+        // Low on the screen, where the keyboard comes up over it.
+        let [_, top, ..] = window.hands.page.whole(field).expect("the field");
+        window.hands.app.scrolls.insert("scroll:prep".into(), (top - 2000.0).max(0.0));
+        window.settled();
+        window.tap(field);
+        assert!(window.hands.shell.field(&window.hands.app).is_some(), "{field}");
+        window.hands.app.ime = keyboard;
+        window.settled();
+        let [_, top, _, foot] = window.hands.page.whole(field).expect("the field");
+        assert!(top > 0.0 && foot <= (2400 - keyboard) as f32, "{field} at {top} to {foot}");
+        // What is read away from it stays read.
+        window.hands.app.scrolls.insert("scroll:prep".into(), 0.0);
+        window.settled();
+        assert_eq!(window.hands.app.scrolled("scroll:prep"), 0);
+        window.key("escape");
+        window.hands.app.ime = 0;
+        window.settled();
+    }
+}
+
+#[test]
+fn a_date_and_a_figure_are_written_again_and_not_after_what_stood_there() {
+    let mut window = phone(Tab::Plan);
+    window.click("prep:in:players");
+    assert_eq!(event(&window).attendance, 96, "pressing it changes nothing");
+    window.typed("250");
+    assert_eq!(event(&window).attendance, 250);
+    window.click("prep:in:date");
+    let stood = event(&window).date;
+    assert!(window.says(&stood), "what stood there is still read");
+    window.key("escape");
+    assert_eq!(event(&window).date, stood);
+    window.click("prep:in:date");
+    window.typed("2027-01-23");
+    assert_eq!(event(&window).date, "2027-01-23");
+    // And taken out altogether.
+    window.key("escape");
+    window.click("prep:in:players");
+    window.key("backspace");
+    assert_eq!(event(&window).attendance, 0);
 }

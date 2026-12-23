@@ -28,7 +28,7 @@ use crate::shell::{App, Note};
 use crate::webs::{self, Webs};
 
 const TYPED: &str = "prep:in:against";
-const MINUTES: &str = "prep:in:minutes";
+pub(super) const MINUTES: &str = "prep:in:minutes";
 /// A deck to log against, by its place; a turn, a game, a reason and a result, by theirs; and a card that decided it.
 const FOE: &str = "prep:foe:";
 const TURN: &str = "prep:turn:";

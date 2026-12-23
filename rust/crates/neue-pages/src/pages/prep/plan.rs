@@ -96,6 +96,11 @@ pub(super) fn share_kept(app: &App, name: &str) -> Option<String> {
     Some(share.map(|n| n.to_string()).unwrap_or_default())
 }
 
+/// Whether the field called `name` is a date or a figure of the event's, which is written again from nothing.
+pub(super) fn afresh(name: &str) -> bool {
+    [DATE, PLAYERS, REST, REST_WIN, DUE].contains(&name) || is_share(name)
+}
+
 /// A deck expected at the event, by its name alone: one with no cards yet in the event's field, which is begun under the
 /// event's name where it has none. Its id, or that of the one already there by that name.
 pub(super) fn expect(app: &mut App, name: &str) -> Option<String> {
@@ -304,7 +309,7 @@ fn rounds(sheet: &Sheet<'_>) -> Option<[Node; 2]> {
         if swiss.two_days() { format!(" ({} on Day 1, {} on Day 2)", swiss.day1, swiss.day2) } else { String::new() };
     let cut = if swiss.top_cut > 0 { format!(", then Top {}", swiss.top_cut) } else { String::new() };
     let rounds = sheet.kit.words(&format!("{} rounds of Swiss{days}{cut}.", swiss.rounds), true, false);
-    Some([rounds, sheet.words(&format!("{}.", policy::cut_record(swiss, e.attendance)))])
+    Some([rounds, sheet.words(&format!("{}.", cut_record(&policy::cut_record(swiss, e.attendance))))])
 }
 
 /// The event's fields; `odds` among them where they stand on their own.
@@ -393,7 +398,12 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
         lines.push(sheet.quiet(words));
         return sheet.column(6.0, lines);
     };
-    let range = sheet.words(&range_words(r)).with(Modifier::Padding(0, 0, 0, sheet.px(2.0)));
+    let range = sheet.words(&format!("to win a match \u{b7} {}", range_words(r))).with(Modifier::Padding(
+        0,
+        0,
+        0,
+        sheet.px(2.0),
+    ));
     lines.push(Node::row(sheet.unit(3), Bias::END, vec![kit.title(&pct(i.point), false), range]));
     if let Some(cut) = cut_words(r) {
         lines.push(sheet.words(&cut));
@@ -420,9 +430,14 @@ fn range_words(r: &Reading) -> String {
     format!("{}\u{2013}{} \u{b7} {} {games}", pct(i.low), pct(i.high), r.games)
 }
 
+/// What the cut takes, in Kotlin's words but where it takes every round: nothing is better than that.
+pub(super) fn cut_record(words: &str) -> String {
+    words.replacen("-0 or better makes", "-0 makes", 1)
+}
+
 /// The chance of the cut and the record it takes, when the event has one.
 pub(in crate::pages) fn cut_words(r: &Reading) -> Option<String> {
-    let (cut, swiss, record) = (r.cut?, r.swiss?, r.cut_record.as_ref()?);
+    let (cut, swiss, record) = (r.cut?, r.swiss?, r.cut_record.as_deref().map(cut_record)?);
     let top = swiss.top_cut;
     Some(if r.games == 0 {
         format!("Top {top}: too early to say, with no games logged. {record}.")

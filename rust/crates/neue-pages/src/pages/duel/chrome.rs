@@ -164,7 +164,10 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
         let y = if top { slot.top - grow } else { slot.top };
         let lines = if mark.is_none() && grow == 0.0 { 2 } else { 1 };
         let tone = if s.active == seat { kit.colors.ink } else { kit.colors.quiet };
-        let head = unbounded(kit.nu_text(&words::seat_name(s, seat), Role::Label, tone, Some(lines), TextAlign::Left));
+        // A table for one has no players to tell apart: what is asked there is which deck this is.
+        let deck = s.solo.then(|| v.duels.deck_dealt()).flatten();
+        let name = deck.unwrap_or_else(|| words::seat_name(s, seat));
+        let head = unbounded(kit.nu_text(&name, Role::Label, tone, Some(lines), TextAlign::Left));
         let points = unbounded(kit.title(&st.lp.to_string(), false));
         let foot = mark.map(|m| unbounded(kit.label(&m, true)));
         let said: Vec<Node> = if top {
@@ -467,6 +470,9 @@ pub(super) fn shuffle_offer(v: &View<'_>, out: &mut Layers<'_>) {
     );
 }
 
+/// The box the verbs scroll in, where they are more than the table is tall.
+pub(super) const VERBS: &str = "scroll:duel:verbs";
+
 /// The verbs the strip offers for a card, and whether the person plays it or only points at it: the obvious verb first, then
 /// the rest; Target first for a card that is not theirs. Its last item, after the verbs, is Point at it.
 pub(super) struct VerbMenu {
@@ -526,7 +532,7 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     }
     let px = kit.density;
     let down = kit.px(4.0);
-    let name = "scroll:duel:verbs";
+    let name = VERBS;
     let strip = Node::column(0, Bias::START, rows).outside(vec![
         Modifier::HeightIn(0, ((l.height - 8.0) * px).max(0.0) as i32),
         Modifier::Width(kit.px(VERB_STRIP_W)),

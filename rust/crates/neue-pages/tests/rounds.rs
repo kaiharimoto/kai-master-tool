@@ -160,10 +160,25 @@ fn a_round_being_mended_is_let_go_when_another_tab_is_turned_to_or_it_is_taken_o
 #[test]
 fn the_record_says_what_it_still_asks() {
     let mut window = day();
-    says(&window, "6-1 or better makes Top 8");
+    // One answer: the record that would do is said only before there is one.
+    never(&window, "or better makes");
     says(&window, "Win all 4 left for Top 8.");
     window.click("prep:round:4");
     says(&window, "Win all 3 left, and tie-breakers decide Top 8, a draw counted as a loss.");
     window.click("prep:round:2");
     says(&window, "This record is short of Top 8, a draw counted as a loss.");
+    let mut doc = doc(&window);
+    doc.games.clear();
+    window.prepare(doc);
+    window.settled();
+    says(&window, "6-1 or better makes Top 8");
+    never(&window, "Press a round to mend it.");
+}
+
+#[test]
+fn a_round_says_that_it_can_be_pressed() {
+    let mut window = day();
+    says(&window, "Press a round to mend it.");
+    mend(&mut window, 2);
+    never(&window, "Press a round to mend it.");
 }

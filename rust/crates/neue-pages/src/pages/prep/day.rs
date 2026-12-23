@@ -204,15 +204,16 @@ fn log(sheet: &Sheet<'_>) -> Node {
     let swiss = (e.attendance > 0).then(|| policy::swiss(e.tier, e.attendance));
     figures.extend(swiss.map(|s| kit.figure("Rounds", &format!("{} of {}", rounds.len(), s.rounds))));
     let mut lines = vec![kit.label("Rounds", false), Node::row(sheet.px(32.0), Bias::START, figures)];
-    lines.extend(swiss.map(|s| sheet.words(&format!("{}.", policy::cut_record(s, e.attendance)))));
     let asks = swiss.and_then(|s| {
         let won = i32::try_from(ended(WIN)).ok()?;
         still_asks::of(s, e.attendance, won, i32::try_from(rounds.len()).ok()? - won)
     });
-    lines.extend(asks.map(|asks| {
-        let lost = if ended(DRAW) > 0 { ", a draw counted as a loss" } else { "" };
-        kit.words(&format!("{asks}{lost}."), true, false)
-    }));
+    // One answer: what the cut takes before the first round, and after it what this record still asks for it.
+    let cut = asks.map_or_else(
+        || swiss.map(|s| super::plan::cut_record(&policy::cut_record(s, e.attendance))),
+        |asks| Some(format!("{asks}{}", if ended(DRAW) > 0 { ", a draw counted as a loss" } else { "" })),
+    );
+    lines.extend(cut.map(|cut| sheet.words(&format!("{cut}."))));
     let mending = sheet.page.mending.as_deref();
     for r in &rounds {
         let round = r.round.unwrap_or(0);
@@ -233,11 +234,15 @@ fn log(sheet: &Sheet<'_>) -> Node {
                 "What the odds said before this round: the match win from the {} {games} logged against them by then",
                 call.before
             );
-            kit.label(&format!("said {}", pct(call.said)), true).pressing(Press::hold().tip(&tip, None))
+            kit.label(&format!("odds said {}", pct(call.said)), true).pressing(Press::hold().tip(&tip, None))
         }));
         lines.push(practice::row(sheet, cells, &r.id));
     }
     let mended = rounds.iter().find(|r| Some(&*r.id) == mending);
+    // Nothing of a row says it can be pressed but the words under a pointer, and a finger has none.
+    if mended.is_none() && !rounds.is_empty() {
+        lines.push(sheet.quiet("Press a round to mend it."));
+    }
     let hint = format!("report it within {} minutes", policy::REPORT_MINUTES);
     lines.push(match mended {
         Some(r) => sheet.head(&format!("Round {}", r.round.unwrap_or(0)), Some("mend who it was, or how it ended")),
