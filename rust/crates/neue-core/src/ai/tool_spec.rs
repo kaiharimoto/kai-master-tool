@@ -188,7 +188,7 @@ impl SchemaBuilder {
 }
 
 /// `(element as? JsonPrimitive)?.contentOrNull`: a primitive's text, none for null, a list or an object.
-fn content_or_null(e: &Element) -> Option<&str> {
+pub(crate) fn content_or_null(e: &Element) -> Option<&str> {
     match e {
         Element::Primitive { content, .. } => Some(content),
         _ => None,

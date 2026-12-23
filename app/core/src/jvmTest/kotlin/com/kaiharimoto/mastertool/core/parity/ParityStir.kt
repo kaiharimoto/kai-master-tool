@@ -38,6 +38,7 @@ internal object ParityStir {
         { ParityTables.light(ParityDuelTable.lanes()) },
         { ParityTables.light(ParityDuelAi.lanes() + ParityDuelMatch.lanes() + ParityDuelSeries.lanes() + ParityCoach.lanes()) },
         ParityWorldDesk::lanes, ParityWorldAvatar::lanes, ParityWorldPages::lanes, ParityWorldStudy::lanes,
+        ParityAiOutside::lanes, ParityFieldWords::lanes,
     ).flatMap { it() }.map { l -> ParityLane(l.name, l.kotlin, l.cases.filter { whole(it.input) && whole(it.expect) }.distinctBy { it.name }) }
 
     /** As many of a group as a stirred run asks for, each made from a source of its own; none in an ordinary run. */

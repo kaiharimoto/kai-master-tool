@@ -20,6 +20,7 @@ use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, read_mani
 use serde_json::Value;
 
 mod ai;
+mod ai_outside;
 mod ai_tools;
 mod coach;
 mod course;
@@ -43,6 +44,7 @@ mod effects;
 mod effects_library;
 mod exam;
 mod field;
+mod field_words;
 mod frame;
 mod goldfish;
 mod guide;
@@ -192,6 +194,13 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-brief", at_least: 94, answer: |i| effects::packed(duel_ai::duel_brief(i)) },
     LaneRunner { name: "duel-combos", at_least: 39, answer: |i| effects::packed(duel_ai::duel_combos(i)) },
     LaneRunner { name: "duel-moves", at_least: 40, answer: |i| effects::packed(duel_ai::duel_menu(i)) },
+    LaneRunner { name: "web-guard", at_least: 16, answer: |i| effects::packed(ai_outside::web_guard(i)) },
+    LaneRunner { name: "ai-spend", at_least: 28, answer: |i| effects::packed(ai_outside::ai_spend(i)) },
+    LaneRunner { name: "ai-pictures", at_least: 9, answer: |i| effects::packed(ai_outside::ai_pictures(i)) },
+    LaneRunner { name: "ai-video", at_least: 7, answer: |i| effects::packed(ai_outside::ai_video(i)) },
+    LaneRunner { name: "ai-advisor", at_least: 69, answer: |i| effects::packed(ai_outside::ai_advisor(i)) },
+    LaneRunner { name: "ai-writes", at_least: 24, answer: |i| effects::packed(ai_outside::ai_writes(i)) },
+    LaneRunner { name: "field-words", at_least: 80, answer: |i| effects::packed(field_words::field_words(i)) },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },
     LaneRunner { name: "world-desk", at_least: 99, answer: |i| effects::packed(world_desk::world_desk(i)) },
     LaneRunner { name: "world-focus", at_least: 4, answer: |i| effects::packed(world_desk::world_focus(i)) },

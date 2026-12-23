@@ -104,7 +104,7 @@ internal object ParityField {
     // -- strategies ------------------------------------------------------------------------------------------------
 
     private val TRAP = "(Quick Effect): You can discard this card; negate that effect."
-    private val POOL: List<Card> = (1..60).map { n ->
+    internal val POOL: List<Card> = (1..60).map { n ->
         val text = when {
             n % 9 == 0 -> TRAP
             n % 9 == 4 -> "When a card is activated: You can negate the activation, and if you do, destroy it."
@@ -119,7 +119,7 @@ internal object ParityField {
     }
 
     /** A made-up field: [n] lists of a few engines, hybrids of them and staples, by a small sum so both sides make the same. */
-    private fun field(n: Int, seed: Int): List<TournamentDeck> {
+    internal fun field(n: Int, seed: Int): List<TournamentDeck> {
         var x = seed
         fun next(most: Int): Int { x = (x * 1103515245 + 12345) and 0x7fffffff; return (x shr 8) % most }
         val places = listOf("Winner", "Runner-Up", "Top 4", "Top 8", "Top 16", "Top 32", "Top 64")
@@ -136,7 +136,7 @@ internal object ParityField {
         }
     }
 
-    private fun json(d: TournamentDeck): JsonArray = said(d)
+    internal fun json(d: TournamentDeck): JsonArray = said(d)
     private fun copies(c: List<CardCopies>): JsonArray = strings(c.map { "${it.card.value} ${bits(it.share)} ${bits(it.mean)}" })
     private fun opens(o: Opens): String = listOf(o.one5, o.two5, o.one6, o.two6).joinToString(" ", transform = ::bits)
 

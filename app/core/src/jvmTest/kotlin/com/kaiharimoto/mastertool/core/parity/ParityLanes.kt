@@ -163,6 +163,8 @@ internal object ParityLanes {
         { ParityWorldAvatar.lanes() },
         { ParityWorldPages.lanes() },
         { ParityWorldStudy.lanes() },
+        { ParityAiOutside.lanes() },
+        { ParityFieldWords.lanes() },
         { ParitySettings.lanes() },
         { ParityTables.light(ParityDuelTable.lanes()) },
     ).flatMap { it() }
