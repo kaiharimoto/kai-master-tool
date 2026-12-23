@@ -455,7 +455,7 @@ private fun tableMenu(h: NeueHolders, phone: Boolean = false): List<MenuEntry> {
         })
         // The way out of a duel (kai, after 1.1.49): the other seat wins. Typed, `concede`.
         if (duels.canConcede) add(MenuEntry("Concede the duel", hint = "/concede", separatorBefore = true, danger = true) { duels.run("concede") })
-        if (online && !duels.network.left) add(MenuEntry("Leave the table", separatorBefore = !h.lounge.available, danger = true) { duels.leave() })
+        if (online && duels.network.canLeave) add(MenuEntry("Leave the table", separatorBefore = !h.lounge.available, danger = true) { duels.leave() })
     }
 }
 

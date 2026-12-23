@@ -51,6 +51,9 @@ interface TableNet {
     /** The duel on the table was played over a network and that table was left: it stays as this seat saw it, and no move is made. */
     val left: Boolean get() = false
 
+    /** Whether there is a table to leave: not one that was left, unless another is open and waits for someone. */
+    val canLeave: Boolean get() = !left
+
     /** Whether the other player's device is there. */
     val linked: Boolean get() = true
 

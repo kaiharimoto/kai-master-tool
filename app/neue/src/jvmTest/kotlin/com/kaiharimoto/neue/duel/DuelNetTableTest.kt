@@ -160,6 +160,20 @@ class DuelNetTableTest {
     }
 
     @Test
+    fun aTableOpenedAfterOneWasLeftCanBeLeftToo() = runBlocking {
+        seated()
+        main { duels.leave() }
+        assertFalse(main { duels.network.canLeave }, "nothing is left to leave")
+        opened()
+        main {
+            assertTrue(duels.network.canLeave, "it waits for someone")
+            assertFalse(duels.act(DuelAction.Draw(1, 1), 1), "and the old duel under it stays as it is")
+            duels.leave()
+            assertFalse(duels.network.canLeave)
+        }
+    }
+
+    @Test
     fun anotherDuelOnTheTableTellsTheGuest() = runBlocking {
         val (_, guest) = seated()
         main { duels.start(DuelHeader("d1", 3, listOf(mine, mine))) }

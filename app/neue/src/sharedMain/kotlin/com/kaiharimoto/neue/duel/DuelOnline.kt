@@ -91,7 +91,7 @@ internal fun NetBar(h: NeueHolders, duels: Duels, overlay: Boolean = false) {
                 Action("Go on anyway", { duels.forceNext = true; duels.problem = "Your next move goes ahead" })
             }
         }
-        if (!overlay && !duels.network.left) Action("Leave", { duels.leave() })
+        if (!overlay && duels.network.canLeave) Action("Leave", { duels.leave() })
     }
 }
 

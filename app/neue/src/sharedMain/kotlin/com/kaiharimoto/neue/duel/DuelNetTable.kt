@@ -43,7 +43,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
     /** This player's own response windows, set by the page from its settings. */
     override var myWindows: String = Windows.ACTIVATIONS
     private var guestWindows: String = Windows.ACTIVATIONS
-    private var hosting: DuelHosting? = null
+    private var hosting by mutableStateOf<DuelHosting?>(null)
     private var link by mutableStateOf<DuelLink?>(null)
     private var hostSeat: SeatSetup? = null
     private var guestToken: String? = null
@@ -67,6 +67,9 @@ internal class DuelNet(private val d: Duels) : TableNet {
     override val linked: Boolean get() = link != null
 
     override val left: Boolean get() = role == NetRole.HOST && playedOver()?.let { it.header.id != guestDuel } == true
+
+    /** A table opened after one was left waits for a guest over the old duel: it can be left too. */
+    override val canLeave: Boolean get() = !left || hosting != null
 
     /** The duel on the table, when it was played over a network and is no what-if of one. */
     private fun playedOver(): DuelGame? = d.game?.takeIf { d.replayer.origin == null && NetReplay.networked(it) }
