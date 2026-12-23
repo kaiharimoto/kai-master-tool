@@ -179,6 +179,20 @@ Not walked by a stranger: the phone lying down, scanning a code, and anything on
 **`Decks…`** ([pair B's](https://github.com/kaiharimoto/kai-master-tool/blob/improve/your-decks/docs/improve/your-decks.md), on `improve/your-decks`): a ninth stranger, told to open their other deck, did it in 2 clicks,
 the first of them on `Decks…`, and later started a new deck from it. It mends row 6 and the hunt for New deck.
 
+**"01 Builder" or "01 Builder…"** Two more strangers had `Decks…` in the bar, one with each title, and were asked for an opening hand first.
+Before touching anything each said what the corner was.
+
+| | "01 Builder" | "01 Builder…" |
+| --- | --- | --- |
+| What they took it for | "A page number and heading. It might be clickable, but it does not look it" | "The name of the page I am on. The dots suggest it opens a list of other pages" |
+| Their first click | The title, as a guess: "a list of pages or nothing" | The title, expecting the list |
+| To the Duel page | 2 clicks | 2 clicks |
+| All three jobs | 5 clicks | 5 clicks |
+
+Both titles got them there in the same clicks. The dots turned a guess into an expectation. That is one stranger each, both quick to try things. Of
+the two with the plain title and `Decks…` in the bar, both read it as a page's number and guessed from the "01". What held both
+back after that was the list itself: nothing in it says opening hand, and "Prep" and "Duel" both seemed possible.
+
 **Where Rust now differs from Kotlin on purpose.** No parity lane moves: `start-steps`, `cursor` and the import lanes hold
 `:core`, which is as it was. What differs is `neue-pages`: `start`, `menus`, `imports`, `deck_list` (new), `builder`, and the
 builder's and Decks' pages. The Rust search takes a click and Ctrl A only here; on the lead's branch it does not yet.
