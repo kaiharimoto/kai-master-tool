@@ -326,7 +326,11 @@ impl App {
     /// A finger's screen the first time it opens the app: the three things a finger does to a card, once, with the way to
     /// the rest (`touchIntroSeen`). Whether it was said now.
     pub fn introduce(&mut self) -> bool {
-        let first = self.library.is_some() && self.builder.form.touch() && !self.settings.touch_intro_seen;
+        // Once there is a card to touch: over the setup it was gone before the builder was seen.
+        let first = self.library.is_some()
+            && self.builder.form.touch()
+            && !self.settings.touch_intro_seen
+            && !self.dialog_open();
         if first {
             let note = Note::new(desk_words::TOUCH_INTRO).with("All gestures", |app| app.run(DeskAction::Help));
             self.notes.say(note.lasting(12_000));

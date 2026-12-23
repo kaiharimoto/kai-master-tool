@@ -147,6 +147,7 @@ pub(crate) fn import_menu(at: (f32, f32)) -> Menu {
         "import",
         at,
         vec![
+            ask("paste", "Paste a deck", Ask::PasteDeck).hint("A code, or a list"),
             ask("file", "A .ydk or .ydkx file", Ask::ImportFile),
             ask("camera", "Scan a QR code", Ask::ScanCamera).hint("Camera").apart(true),
             ask("picture", "A picture of a QR code", Ask::ScanPicture),
@@ -284,7 +285,7 @@ pub(crate) fn auto_save(app: &App) -> Row {
 pub(crate) fn files(app: &App, at: (f32, f32)) -> Vec<Row> {
     let touch = app.builder.form.touch();
     let import = if touch {
-        Row::new("import", "Import", move |app: &mut App| app.menu = Some(import_menu(at))).hint("File, QR code")
+        Row::new("import", "Import", move |app: &mut App| app.menu = Some(import_menu(at))).hint("Code, file, QR code")
     } else {
         Row::new("import", "Import", move |app: &mut App| app.menu = Some(desk_import_menu(at)))
             .hint("File, code, list")
@@ -351,7 +352,7 @@ mod tests {
     fn import_offers_a_file_the_camera_and_a_picture_and_asks_the_window() {
         let mut app = app(Form::Tablet);
         let menu = import_menu((100.0, 66.0));
-        assert_eq!(words(&menu), ["A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
+        assert_eq!(words(&menu), ["Paste a deck", "A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
         for (key, asked) in [("file", Ask::ImportFile), ("camera", Ask::ScanCamera), ("picture", Ask::ScanPicture)] {
             choose(&mut app, &menu, key);
             assert_eq!(app.asked, [asked]);

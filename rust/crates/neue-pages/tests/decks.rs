@@ -751,7 +751,7 @@ fn a_finger_that_moves_or_lifts_first_opens_no_menu() {
 fn import_offers_a_file_and_what_was_copied() {
     let mut shelf = Shelf::phone();
     shelf.hands.tap(shelf.at("decks:import"));
-    assert_eq!(shelf.menu(), ["A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
+    assert_eq!(shelf.menu(), ["Paste a deck", "A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
     let mut shelf = Shelf::desk();
     shelf.click("decks:import");
     assert_eq!(shelf.menu(), ["Open a deck file\u{2026}", "Paste a deck"]);

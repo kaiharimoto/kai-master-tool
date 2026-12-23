@@ -288,7 +288,17 @@ impl Sheet<'_> {
             .outside(vec![Modifier::FillMaxHeight, Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(BODY))]);
         across.push(step.named(BODY).weighted(1.0, true));
         let across = Node::row(0, Bias::START, across).with(Modifier::FillMaxWidth);
-        Node::column(0, Bias::START, vec![head, across.weighted(1.0, true)]).with(Modifier::FillMaxSize)
+        let mut whole = vec![head, across.weighted(1.0, true)];
+        if !self.wide {
+            // On a phone the ways on stand at the foot, under the thumb and in sight however far the step is scrolled.
+            let ways = self.ways().outside(vec![
+                Modifier::WidthIn(0, self.px(600.0)),
+                Modifier::FillMaxWidth,
+                Modifier::Padding(self.px(16.0), self.px(4.0), self.px(16.0), self.px(16.0)),
+            ]);
+            whole.push(Node::stack((Bias::CENTER, Bias::START), vec![ways]).with(Modifier::FillMaxWidth));
+        }
+        Node::column(0, Bias::START, whole).with(Modifier::FillMaxSize)
     }
 
     /// The steps, the one in hand in medium, those done in ink and those to come quiet.
@@ -333,6 +343,20 @@ impl Sheet<'_> {
             body = body.outside(vec![Modifier::HeightIn(self.px(tall), INFINITY)]);
         }
         parts.push(body);
+        if self.wide {
+            parts.push(self.ways().outside(vec![Modifier::Padding(0, self.px(grid.line as f32 / 2.0), 0, 0)]));
+        }
+        let (across, down) = if self.wide { (48.0, 48.0) } else { (16.0, 24.0) };
+        self.column(20.0, parts).outside(vec![
+            Modifier::WidthIn(0, self.px(600.0)),
+            Modifier::FillMaxWidth,
+            Modifier::Padding(self.px(across), self.px(down), self.px(across), self.px(down)),
+        ])
+    }
+
+    /// The ways on: Back, Skip where there is one, and the next step.
+    fn ways(&self) -> Node {
+        let (kit, setup) = (self.kit, self.setup);
         let mut ways = Vec::new();
         if setup.at > 0 {
             ways.push(self.action(BACK, "Back", false).outside(vec![kit.flush_start()]));
@@ -354,14 +378,7 @@ impl Sheet<'_> {
             )
             .pressing(Press::new(NEXT)),
         );
-        let ways = Node::row(self.px(8.0), Bias::CENTER, ways);
-        parts.push(ways.outside(vec![Modifier::Padding(0, self.px(grid.line as f32 / 2.0), 0, 0)]));
-        let (across, down) = if self.wide { (48.0, 48.0) } else { (16.0, 24.0) };
-        self.column(20.0, parts).outside(vec![
-            Modifier::WidthIn(0, self.px(600.0)),
-            Modifier::FillMaxWidth,
-            Modifier::Padding(self.px(across), self.px(down), self.px(across), self.px(down)),
-        ])
+        Node::row(self.px(8.0), Bias::CENTER, ways)
     }
 
     /// What a step says and what is chosen in it (`Body`).
@@ -380,18 +397,15 @@ impl Sheet<'_> {
                         held.total_cards()
                     ))
                 }];
-                let mut ways = vec![self.action(IMPORT, "Open a deck file\u{2026}", false)];
-                if self.app.android {
-                    parts.push(
-                        self.quiet("A .ydk file from another app or website. Import can also scan a deck's QR code."),
-                    );
-                } else {
-                    ways.push(self.action(PASTE, "Paste a deck", false));
-                    parts.push(self.quiet(
-                        "A .ydk file from another app or website. Or copy a deck's ydke code or its list of cards, then \
-                         paste it here.",
-                    ));
-                }
+                let ways = vec![
+                    self.action(IMPORT, "Open a deck file\u{2026}", false),
+                    self.action(PASTE, "Paste a deck", false),
+                ];
+                let scans = if self.app.android { " Import can also scan a deck's QR code." } else { "" };
+                parts.push(self.quiet(&format!(
+                    "A .ydk file from another app or website. Or copy a deck's ydke code or its list of cards, then paste \
+                     it here.{scans}"
+                )));
                 parts.push(self.actions(ways));
                 if self.setup.fresh {
                     parts.push(self.quiet(&format!(

@@ -513,3 +513,24 @@ fn a_phone_of_360_dp_holds_every_step_and_scrolls_a_row_too_long_for_it() {
     window.tap("start:next");
     assert!(!start::open(&window.hands.app) && seen(&window) == "0.4.0");
 }
+
+/// Upright or lying down, the ways on stand at a phone's foot in one place, in sight before anything is scrolled; and what a
+/// finger does is told once the setup is over, where there are cards to touch.
+#[test]
+fn on_a_phone_the_ways_on_stand_at_the_foot() {
+    for (form, size) in [(PHONE, (390, 780)), (Form::Phone { tall: false }, (780, 390))] {
+        let mut window = sized(form, size, 1.0);
+        window.hands.app.android = true;
+        offered(&mut window, false);
+        assert!(!window.hands.app.introduce(), "nothing is told over the setup");
+        let stands = window.hands.page.press_at("start:next").expect("the way on");
+        assert!(stands[3] <= size.1 as f32 && stands[3] > size.1 as f32 - 40.0, "{stands:?}");
+        for _ in 0..2 {
+            window.tap("start:next");
+            let now = window.hands.page.press_at("start:next").expect("the way on");
+            assert_eq!((now[1].to_bits(), now[3].to_bits()), (stands[1].to_bits(), stands[3].to_bits()));
+        }
+        window.tap("start:next");
+        assert!(!start::open(&window.hands.app) && window.hands.app.introduce());
+    }
+}
