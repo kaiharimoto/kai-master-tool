@@ -1375,8 +1375,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "                Some(\"length\") => StopReason::MaxTokens,",
-        to: "                Some(\"length\") => StopReason::Refusal,",
+        from: "                \"length\" => StopReason::MaxTokens,",
+        to: "                \"length\" => StopReason::Refusal,",
         what: "a cut answer read as a refusal",
     },
     Mutant {
@@ -1438,7 +1438,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "    if kotlin::is_blank(raw) {\n        return Object::default();\n    }\n",
+        from: "    if kotlin::is_blank(raw) && !cut {\n        return Object::default();\n    }\n",
         to: "",
         what: "blank arguments read as unreadable, not as none",
     },
