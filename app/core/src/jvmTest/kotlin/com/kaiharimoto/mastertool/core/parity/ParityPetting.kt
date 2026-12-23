@@ -275,7 +275,17 @@ internal object ParityPetting {
 
     private fun turns(t: PetToys): JsonArray = JsonArray((listOf(turn(t.yarn.q, t.yarn.w), turn(t.mouse.q, t.mouse.w)) + (t.gifts.out + listOfNotNull(t.gifts.box, t.gifts.lid, t.gifts.opened)).map { turn(it.q, it.w) }))
 
-    private fun rooms(): List<ParityCase> = (1..45).map(::roomRun)
+    private fun rooms(): List<ParityCase> = (1..45).map(::roomRun) + byHand()
+
+    /** What a visit of its own seldom comes to: a hand held still as she rolls, a fourth gift while the first is held, and one gift before another. */
+    private fun byHand(): List<ParityCase> {
+        fun still(n: Int) = List(n) { listOf("step", "0.0166667") }
+        val chest = listOf(listOf("chest", "910.0", "120.0", "140.0"))
+        val rolled = chest + listOf(listOf("pinch", "500.0", "60")) + still(150) + listOf(listOf("snuggle", "700.0", "300.0")) + still(60) + listOf(listOf("snuggle", "300.0", "300.0")) + still(120)
+        val held = chest + listOf(listOf("out", gift[0]), listOf("hand", "300.0", "300.0")) + still(5) + listOf(1, 2, 3).flatMap { k -> listOf(listOf("out", gift[k]), listOf("hand", "${400 + k * 9}.0", "400.0")) + still(20) + listOf(listOf("drop", "0.0", "0.0")) + still(20) }
+        val over = chest + listOf(listOf("out", gift[1]), listOf("hand", "500.0", "400.0"), listOf("out", gift[0]), listOf("hand", "506.0", "400.0"), listOf("press", "503.0", "400.0"), listOf("drop", "0.0", "0.0"), listOf("press", "503.0", "400.0")) + still(30)
+        return listOf(visit("a hand as she rolls", rooms[0], 11, "1.0", rolled), visit("a fourth gift", rooms[0], 12, "1.0", held), visit("one gift before another", rooms[0], 13, "1.0", over))
+    }
 
     /** A visit of ten seconds and more: a spell with each toy, a hand that moves as one does, frames as they come. */
     private fun roomRun(run: Int): ParityCase {
@@ -329,7 +339,10 @@ internal object ParityPetting {
                 repeat(30 + r.below(60)) { add(listOf("step", listOf("0.0166667", "0.0166667", "0.033", "0.05", "0.0083", if (r.below(20) == 0) "0.4" else "0.0166667", if (r.below(20) == 0) "0.0" else "0.0166667")[r.below(7)])) }
             }
         }
-        val seed = if (run == 1) 3 else run * 97
+        return visit("a visit, run $run", room, if (run == 1) 3 else run * 97, scale, todo)
+    }
+
+    private fun visit(name: String, room: List<String>, seed: Int, scale: String, todo: List<List<String>>): ParityCase {
         val t = PetToys(roomOf(room), seed)
         t.scale(scale.toFloat())
         val extra = ArrayList<ToyEvent>()
@@ -381,7 +394,7 @@ internal object ParityPetting {
             val whole = state(t, i % 10 == 0 || i == todo.lastIndex)
             "$said ${events(extra)} ${t.her.state} " + if (i % 260 == 100) whole else sha(whole)
         }
-        return case("a visit, run $run", "run", "room" to words(room), "seed" to JsonPrimitive("$seed"), "scale" to JsonPrimitive(scale), "steps" to steps(todo), expect = said("seen" to words(seen), "turns" to JsonArray(nears), "states" to words(PlayState.entries)))
+        return case(name, "run", "room" to words(room), "seed" to JsonPrimitive("$seed"), "scale" to JsonPrimitive(scale), "steps" to steps(todo), expect = said("seen" to words(seen), "turns" to JsonArray(nears), "states" to words(PlayState.entries)))
     }
 
     // ---- chessy-gifts -------------------------------------------------------------------------------------------------
