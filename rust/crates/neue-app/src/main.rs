@@ -620,7 +620,7 @@ fn main() -> std::process::ExitCode {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
-    let report = before.closes.map(|trace| Report::new(trace, VERSION));
+    let report = before.closes.map(|trace| Report::new(&trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
         report,
