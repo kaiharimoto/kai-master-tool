@@ -1,8 +1,10 @@
 //! The duel's table in a window over a folder of its own, with two decks of made-up cards on it, and what presses it: a mouse,
 //! a finger, the keys and a line typed.
 
-use neue_core::duel::action::Zone;
+use std::cell::Cell;
 
+use neue_core::board::board_card::CardPosition;
+use neue_core::duel::action::{DuelAction, Move, Pile, Place, Zone};
 use neue_core::duel::log::{DuelCodec, DuelHeader, SeatSetup};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
@@ -24,8 +26,23 @@ pub struct Table {
     pub window: Window,
 }
 
+thread_local! {
+    /// The wall's clock, which moves only when a test says so ([`Table::pass`]).
+    static NOW: Cell<i64> = const { Cell::new(MOMENT) };
+}
+
+/// A zone of a seat's own.
+pub fn zone(seat: i32, kind: ZoneKind, index: i32) -> Place {
+    Place::Zone(Zone { seat, kind, index })
+}
+
+/// A seat's pile, on top.
+pub fn onto(seat: i32, kind: PileKind) -> Place {
+    Place::Pile(Pile { seat, kind, at: None })
+}
+
 fn at_one_moment() -> i64 {
-    MOMENT
+    NOW.get()
 }
 
 /// Two decks of monsters and traps by turns, five cards to a hand, and no roll for who goes first.
@@ -106,6 +123,11 @@ impl Table {
         self.state().at(&Zone { seat, kind, index }).expect("a zone")
     }
 
+    /// Whether a card stands in one of its seat's own Main Monster Zones.
+    pub fn stands(&self, seat: i32, uid: i32) -> bool {
+        (0..5).any(|i| self.zone(seat, ZoneKind::Monster, i) == Some(uid))
+    }
+
     /// What a card is called.
     pub fn name(&self, uid: i32) -> String {
         let code = self.state().card(uid).expect("a card").code;
@@ -130,9 +152,48 @@ impl Table {
         DuelCodec::encode(&game.record("", None, None, 0)).expect("a log")
     }
 
+    /// A line played by the duel's own command line, for a test whose hands do something else.
+    pub fn played(&mut self, line: &str) {
+        let ran = self.duels(|d, app| d.run_line(app, line));
+        assert!(ran.ok(), "{line:?}: {:?}", ran.words());
+    }
+
+    /// A card put somewhere by the table's own hand, face-up and in attack in a zone.
+    pub fn put(&mut self, uid: i32, to: Place) {
+        let pos = matches!(to, Place::Zone(_)).then_some(CardPosition::FaceUpAtk);
+        let put = Move { uid, to, pos, how: pos.map(|_| "special".into()), over: false };
+        let done = self.duels(|d, app| d.act(app, &[DuelAction::Move(put)], Some(d.seat_for(uid))));
+        assert!(done, "card {uid} is put there");
+    }
+
+    /// How many entries the log has.
+    pub fn entries(&self) -> usize {
+        self.duel().game.as_ref().map_or(0, |g| g.entries.len())
+    }
+
+    /// What the last note says.
+    pub fn note(&self) -> String {
+        self.window.hands.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default()
+    }
+
+    /// The caption beside the pointer.
+    pub fn caption(&self) -> String {
+        self.window.hands.app.desk.caption.as_ref().map(|c| c.words.clone()).unwrap_or_default()
+    }
+
     /// The cards come to rest and the page as it then stands.
     pub fn still(&mut self) {
         self.window.hands.wait(2_000);
+        self.window.hands.lay_out();
+    }
+
+    /// Time goes by on the wall's clock and the window's alike.
+    pub fn pass(&mut self, ms: i64) {
+        for _ in 0..ms / 50 {
+            NOW.set(NOW.get() + 50);
+            self.window.hands.wait(50);
+            self.window.hands.dispatch(Input::Tick);
+        }
         self.window.hands.lay_out();
     }
 
@@ -156,6 +217,18 @@ impl Table {
         let layout = self.duel().layout.borrow();
         let slot = layout.as_ref().and_then(|l| l.zone(Zone { seat, kind, index })).expect("a zone of the layout");
         self.middle(slot)
+    }
+
+    /// The middle of an empty zone nothing else stands over.
+    pub fn bare_felt(&self) -> (f32, f32) {
+        let zones = (0..2).flat_map(|seat| [ZoneKind::Spell, ZoneKind::Monster].map(|kind| (seat, kind)));
+        let mut places = zones.flat_map(|(seat, kind)| (0..5).map(move |i| (seat, kind, i)));
+        let bare = places.find(|(seat, kind, i)| {
+            let at = self.at_zone(*seat, *kind, *i);
+            self.zone(*seat, *kind, *i).is_none() && self.window.hands.page.pressed(at.0, at.1).is_none()
+        });
+        let (seat, kind, i) = bare.expect("a zone in sight");
+        self.at_zone(seat, kind, i)
     }
 
     pub fn at_pile(&self, seat: i32, kind: PileKind) -> (f32, f32) {
@@ -194,6 +267,16 @@ impl Table {
     /// The modifiers go down, or come up.
     pub fn hold(&mut self, held: Holding) {
         self.window.hands.dispatch(Input::Holding(held));
+    }
+
+    /// A click with Shift held.
+    pub fn shift_click(&mut self, at: (f32, f32)) {
+        let hands = &mut self.window.hands;
+        hands.dispatch(Input::Moved(at.0, at.1));
+        hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, true));
+        hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+        hands.clock += 1_000;
+        self.still();
     }
 
     /// The mouse from one place to another with its button down.
