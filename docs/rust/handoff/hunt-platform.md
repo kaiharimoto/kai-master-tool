@@ -20,3 +20,20 @@
   and the deck (B508).
 - **Open here**: B515 (a search off the window's thread).
 - **The Kotlin patch** (B519, B156, B157, B505) is with reviewer B, a commit a mend.
+
+## R6.7a reviewed, for `docs/rust/R6.md`
+
+`rust-work/r64b-studying` holds at `916540cf2`. The builder's own record (`75fca0d9f`) stands, with these in it or put right:
+
+- **16 lanes, 2,569 cases, 485 wrong ports, all caught** (474 in one build, 11 in builds of their own). The builder's record says
+  548 wrong ports: that is the number of `ai-puzzles`' cases. By lane: `ai-cli` 82, `ai-library` 74, `ai-puzzles` 62, `ai-mcp` 49,
+  `ai-eval` 36, `web-guard` 36, `ai-trust` 29, `ai-optimize` 20, `ai-eval-sets` 17, `field-words` 17, `ai-pictures` 16, `ai-trials`
+  15, `ai-video` 13, `ai-advisor` 8, `ai-spend` 8 and `ai-writes` 3.
+- **Read beside Kotlin**, without a fault: every file with logic in it. Not read line by line: the sets' long texts, the pictures'
+  lists and the puzzles' 17 positions, which the lanes hold by their SHA-256.
+- **Small mistakes**, 5,063 planted over a wider set of files than the builder's: 4,202 caught, 504 got through, 245 never reached,
+  112 did not compile. Seven older lanes that use the same files were then asked and caught 252 of those left.
+- **Six spots no lane asks about**: a wrapped look-alike met twice, a second save while one is being written, an MCP call with no
+  id, how far a puzzle's combination reaches, whom the only-attacking player attacks with, and the optimization's words. The
+  builder is adding the first three and leaves the others open.
+- Android's clippy is clean on it, and `neue-lanes`' tests pass.
