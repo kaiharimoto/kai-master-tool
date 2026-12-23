@@ -173,7 +173,7 @@ fn or_null<T: ToString>(of: Option<T>) -> String {
 
 fn payments(data: &ProfileInputs<'_>, prior: Option<&PriorCannons>, focus: Option<i32>) -> Vec<String> {
     let mut out = Vec::new();
-    for n in 0..=30 {
+    for n in (0..=30).chain(99..=102) {
         for t in 0..=14 {
             if let Some(e) = data.example(n, t, prior, focus) {
                 let CannonsExample { pair, rank, fusion, level, spare, return_rank } = e;
@@ -386,6 +386,10 @@ pub fn profile_guide(input: &Value) -> Value {
                 guide_profile::outline(data, &asked).map_or_else(unmade, |plan| told(data, &plan))
             })
         }
+        "plain" => within(&given(input), |data| {
+            let plan = guide_profile::outline(data, &Asked::new("The parade")).expect("a deck");
+            json!(plan.write().expect("numbers that are finite"))
+        }),
         "stamps" => within(&given(input), stamps),
         "whose" => within(&given(input), |data| {
             let asked = Asked { creator: "Rill", ..Asked::new("The parade") };
