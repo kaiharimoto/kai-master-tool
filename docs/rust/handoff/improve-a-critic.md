@@ -37,6 +37,17 @@ multiplication of the fourth case gives 78.9% where the exact answer is 80.7%.
 What seems uncovered is a write outside a profiled crew: an ordinary conversation, or Claude at your desk. Smaller than
 written, so it falls below 13. Worth measuring first: two copies of a book of about 200 KB for each write of a chapter.
 
-**Checks run**: the probe and the oracle only. No workspace gate, no lanes, no Kotlin.
+**19, round 2, on `fa1092a`** (2026-12-23). Two faults that must change, both sent to the builder:
+- A group or card named like a list, `any(x), (y)`, makes `long_names` call itself for ever: the process aborts on a stack
+  overflow. The base answers. A deck file brings the name in. `tools/improve/names_break.rs`.
+- A list that reads two ways is sometimes given a number: only the cards at a fork are asked about, not those further along
+  a branch. `tools/improve/names_oracle.rs` tries every reading; it fails on list 33 of its first run. Asking about every
+  card a reading holds makes all 60,000 agree, and then half of `differs` is not needed.
+- Checks: `neue-core`'s tests, clippy on `neue-core` and `neue-lanes`, `fmt`, and `goal-count`'s 27 wrong ports, all clean.
+  Not run by me: the whole parity set, `stale`, the workspace's tests, Kotlin. Of 20 planted mistakes, those that the
+  tests let through and that matter are in the message to the builder.
+- Both files go in `rust/crates/neue-core/tests/` to run; they need the builder's code.
 
-**Next**: check the build of 19 when it comes (its tests, the probe, mistakes planted); until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
+**Checks run on my own branch**: the probe and the oracle only.
+
+**Next**: round 3 on 19 when the two faults are mended, and the design of 22; until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
