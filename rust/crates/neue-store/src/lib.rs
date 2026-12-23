@@ -21,6 +21,7 @@ pub mod cards;
 pub mod check;
 pub mod decks;
 pub mod files;
+pub mod folder_place;
 pub mod pool;
 pub mod prefs;
 pub mod schema;

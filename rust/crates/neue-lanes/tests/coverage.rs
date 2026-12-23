@@ -2858,6 +2858,10 @@ const OWN: &[(&str, &str, &str)] = &[
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
     ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
+    ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
+    ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
+    ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
+    ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
