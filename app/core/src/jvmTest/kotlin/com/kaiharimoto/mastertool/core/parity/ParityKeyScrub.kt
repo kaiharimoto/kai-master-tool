@@ -65,6 +65,19 @@ internal object ParityKeyScrub {
         "https://me:made/up@page/x", "https://me:made@up@page", "https://:x@page", "https://me:@page", "https://me:x@", "https://a:b:c@page", "https://page:8443/@name", "https://page:8443/@name/a@b", "https://page:84430/@x", "https://page:844300/@x",
         "https://page:/@x", "https://page:84a/@x", "https://page:8443@x", "https://me:123/x@page", "https://page:\u0661/@x", "https://<a:b@page", "https://a:b<c@page", "https://a:b c@page", "https://page/a:b@c", "https://<left out>@page", "https://a<b@page",
         "https://user:sk-$MADE@page", "https://page?token=$MADE@x",
+        // A header to its line's end, whatever its scheme.
+        "Authorization: Token $MADE", "Proxy-Authorization: Bearer $MADE", "authorization\t :\t Digest username=\"some\", response=\"$MADE\"\nnext", "Authorization: \"$MADE x\" y", "Authorization:\nnext $MADE", "Authorization: x\\ny z", "Authorization= x y",
+        "Cookie: session=$MADE; b=2\nnext", "set-cookie: s=$MADE; HttpOnly", "Cookie: null", "Cookie: <left out> x", "Cookie: <lef x", "a cookie: b c", "acookie: b c", "_cookie: b c", "\u00e9cookie: b c", "e\u0301cookie: b c", "cookies: 3 kept", "coo\u212aie: a b", "a\u017fet-cookie: a b",
+        "Cookie:", "Cookie: 'a b", "Cookie: a\rb", "Cookie : \u000bx", "cookie=a b", """{"cookie":"s=$MADE"}""", """{"Authorization":"Token $MADE","n":1}""", """{\"cookie\":\"a b\",\"n\":1}""", "cookie='a b' c", """{"cookie":12345678}""",
+        // What a program is started with.
+        "tunnel run --token $MADE --url x", """["--token","$MADE","x"]""", """[\"--token\" , \"$MADE\",\"x\"]""", "['--token', '$MADE']", "--api-key '$MADE'", "--api-key \\\"a b", "--api_key\t x,y] z", "--to\u212aen x", "--my\u017fecret x", "--passcode 1", "--password a\"b",
+        "--token", "--token ", "--token=$MADE", "--token=abc", "--tokens $MADE", "--no-token --url x", "--token , x", "--token ] x", "--token \\x", "--token \\\\x", "--token \"\"x", "--token\nx", "--token\"x", "--token\" x", "--token\\\\\",\"x", "-token $MADE", "---token x", "--a--token x", "--token--key x",
+        "--key null", "--key true,", "--key <left out>", "--key <x", "--token-key-secret x", "--keykey x", "--token token x", "--token --key x",
+        // An address's one-time answer and its sign.
+        "GET /?state=$MADE&code=4/$MADE&x=1", "?sig=a", "&signature=a#b", "?code=<left out>", "?code=a<b", "?Code=a", "?\u017ftate=a", "?code=null&state=nullx", "?code=", "code=a", "?xcode=a", "?code=a?code=b", "&sig=a'b", "?signatur=a", "ended with code: 137", "a code of 12 cards", "a session of an hour",
+        // A key said back.
+        "Incorrect API key provided: abcd****wxyz.", "key provided abcdef", "key provided: abcde", "token provided:\tabcdef", "token provided :abcdef", "key provided:abcdef", "key  provided: abcdef", "secret provided: abcdef", "KEY PROVIDED: \"abcdef\"", "key provided: <left out>", "key provided: a,b&c<d", "monkey provided: bananas", "the token was not kept",
+        "Authorization: --token $MADE", "--key key=$MADE", "?code=sk-$MADE", "key provided: sk-$MADE x", "--token Bearer $MADE",
         // Two at once, the order of the patterns, and what is left alone.
         "Authorization: Bearer sk-$MADE", "key=sk-$MADE", """{"connection:c1":"Bearer $MADE"}""", "parse literal 'key=$MADE'", "JSON input: key=$MADE\nkey=$MADE",
         "started \u00b7 Linux 6.1 \u00b7 memory 200 MB of 4096 MB", "failed in the background \u00b7 the art library \u00b7 IOException: no space left \u00b7 at a.b.C.d(C.kt:12)",
@@ -76,6 +89,7 @@ internal object ParityKeyScrub {
     private val pieces = listOf(
         "sk-", "ghp_", "gsk_", "AIza", "ya29.", "eyJ", "1//", "Bearer ", "basic ", "key", "token", "secret", "authorization", ":", "=", "\"", "'", "\\", "\\\"", " ", "\n", "\n\tat ", "\\n\\tat ", "JSON input:",
         "for input ", "parse literal ", "input string:", "://", "@", "sync:x", "abcdef", "012345", "password", "\\\\", "\\\"", "<left out>", "<", "[", "(", "8443/", "/", ";", "-", "_", ".", "\u0301", "\u00e9", "\u212a", "\u0131", "\u017f", "\ud83d\ude00", "&", "}", "<",
+        "cookie", "Set-Cookie: ", "--", "--token ", "--key\",\"", ",", "?code=", "&sig=", "&state=", " provided: ", "Authorization: ", "\t", "null",
     )
 
     private fun cases(): List<ParityCase> = listOf(

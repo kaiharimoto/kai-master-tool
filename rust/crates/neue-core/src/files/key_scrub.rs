@@ -19,7 +19,7 @@ const QUOTED_MOST: usize = 4_000;
 const PIECES_MOST: usize = 500;
 
 /// The names that say what follows is a key.
-const NAMES: [&str; 6] = ["key", "token", "secret", "password", "passcode", "authorization"];
+const NAMES: [&str; 7] = ["key", "token", "secret", "password", "passcode", "authorization", "cookie"];
 
 /// What a pattern read from a place, and where it ends.
 enum Match {
@@ -38,14 +38,18 @@ type Reads = fn(Text<'_>, usize) -> Option<Match>;
 #[must_use]
 pub fn scrub(text: &str) -> String {
     let mut out: Vec<char> = text.chars().collect();
-    let patterns: [(Reads, &str, &str); 14] = [
+    let patterns: [(Reads, &str, &str); 18] = [
         (quoted, " ", ""),
         (literal, "", ""),
         (kept, "", ""),
         (escaped_value, "", ""),
         (quoted_value, "", ""),
         (single_quoted, "", ""),
+        (header_line, "", ""),
         (header, " ", ""),
+        (flag, "", ""),
+        (answer, "", ""),
+        (provided, "", ""),
         (bare_password, "", ""),
         (bare_key, "", ""),
         (password, "", ""),
@@ -112,10 +116,56 @@ fn kept(t: Text<'_>, at: usize) -> Option<Match> {
     Some(Match::Out { keeps, ends: least(t, keeps, 1, |c| !matches!(c, '"' | '\\' | '\n'))? })
 }
 
+/// A header that is a login whatever its scheme: the rest of its line. What Kotlin reads before the name, `proxy-` or `set-`,
+/// is kept either way.
+fn header_line(t: Text<'_>, at: usize) -> Option<Match> {
+    let name = ["authorization", "cookie"].iter().find_map(|w| any_case(t, at, w)).filter(|_| starts_word(t, at))?;
+    let keeps = run(t, word(t, run(t, name, is_blank), ":")?, is_blank);
+    t.get(keeps).filter(|c| !is_space(**c) && !matches!(c, '"' | '\'' | '\\'))?;
+    let ends = run(t, keeps, |c| !matches!(c, '\\' | '\n'));
+    Some(if word(t, keeps, "<left").is_some() { Match::Stays { ends } } else { Match::Out { keeps, ends } })
+}
+
+/// The names a program's flag ends with, when what follows is a key.
+const FLAGS: [&str; 5] = ["key", "token", "secret", "password", "passcode"];
+
+/// What a program is started with: `--token value`, or the two as members of a list.
+fn flag(t: Text<'_>, at: usize) -> Option<Match> {
+    let from = word(t, at, "--")?;
+    let last = run(t, from, |c| is_word(c) || c == '-');
+    // A name ends the flag, so it begins no further back than the longest of them.
+    let name = (from.max(last.saturating_sub(8))..=last).find_map(|at| {
+        let end = FLAGS.iter().find_map(|w| any_case(t, at, w))?;
+        least(t, end, 1, is_blank).or_else(|| {
+            let quote = optional(t, end, '\\');
+            t.get(quote).filter(|c| matches!(c, '"' | '\''))?;
+            Some(run(t, word(t, run(t, quote + 1, is_blank), ",")?, is_blank))
+        })
+    })?;
+    let keeps = maybe_quote(t, optional(t, name, '\\'));
+    t.get(keeps).filter(|c| !matches!(c, ',' | ']' | '-'))?;
+    Some(told(t, keeps, least(t, keeps, 1, |c| !is_space(c) && !matches!(c, '"' | '\'' | '\\'))?))
+}
+
+/// A login's one-time answer in an address, and a signed address's sign.
+fn answer(t: Text<'_>, at: usize) -> Option<Match> {
+    t.get(at).filter(|c| matches!(c, '?' | '&'))?;
+    let keeps = ["code=", "state=", "sig=", "signature="].iter().find_map(|w| any_case(t, at + 1, w))?;
+    let of_value = |c: char| !is_space(c) && !matches!(c, '"' | '\'' | '\\' | '&' | '#' | '<' | '>');
+    Some(told(t, keeps, least(t, keeps, 1, of_value)?))
+}
+
+/// A service saying back the key it was sent.
+fn provided(t: Text<'_>, at: usize) -> Option<Match> {
+    let said = ["key provided", "token provided"].iter().find_map(|w| any_case(t, at, w))?;
+    let keeps = least(t, optional(t, said, ':'), 1, is_blank)?;
+    Some(told(t, keeps, least(t, keeps, 6, |c| !is_space(c) && !matches!(c, '"' | '\'' | '\\'))?))
+}
+
 /// What a request's header says after its scheme.
 fn header(t: Text<'_>, at: usize) -> Option<Match> {
     let scheme = ["bearer", "basic"].iter().find_map(|w| any_case(t, at, w)).filter(|_| starts_word(t, at))?;
-    let from = least(t, scheme, 1, |c| matches!(c, ' ' | '\t'))?;
+    let from = least(t, scheme, 1, is_blank)?;
     let ends = least(t, from, 6, |c| is_word(c) || matches!(c, '.' | '~' | '+' | '/' | '=' | ':' | '-'))?;
     Some(Match::Out { keeps: scheme, ends })
 }
@@ -314,6 +364,11 @@ fn least(t: Text<'_>, at: usize, n: usize, of: impl Fn(char) -> bool) -> Option<
 /// `\w`.
 fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// A space or a tab.
+fn is_blank(c: char) -> bool {
+    matches!(c, ' ' | '\t')
 }
 
 /// `\s`: Java's six.
