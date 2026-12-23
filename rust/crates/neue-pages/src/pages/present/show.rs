@@ -438,3 +438,17 @@ impl Ticks {
         moves || notes && clocks.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slide_with_no_title_is_untitled() {
+        let slide = |title: &str| Slide { title: title.into(), ..Slide::new("s") };
+        assert_eq!(
+            (titled(&slide("Openers")), titled(&slide("")), titled(&slide("  "))),
+            ("Openers", "Untitled", "Untitled")
+        );
+    }
+}

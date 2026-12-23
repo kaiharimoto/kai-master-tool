@@ -392,6 +392,27 @@ fn the_outline_finds_a_slide_by_what_it_says() {
 }
 
 #[test]
+fn a_slide_gone_to_from_the_outline_has_nothing_of_the_last_one_chosen() {
+    let mut window = profiled(false);
+    window.hands.app.with(|present: &mut Presentations, _| {
+        let of = present.slide().expect("a slide").elements.iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+        assert!(!of.is_empty());
+        present.writing = of.first().cloned();
+        present.selection = of;
+        present.picked = present.open().expect("open").slides.iter().map(|s| s.id.clone()).collect();
+        present.camera_picked = true;
+    });
+    window.settled();
+    window.click(CHECK);
+    press(&mut window, "Outline");
+    press(&mut window, "02");
+    let present = present(&window);
+    assert_eq!(present.slide_index(), 1);
+    assert!(present.selection.is_empty() && present.picked.is_empty());
+    assert!(present.writing.is_none() && !present.camera_picked);
+}
+
+#[test]
 fn a_chapter_of_the_guide_is_put_in_and_marked_read() {
     let mut window = profiled(true);
     change(&mut window, |p| {
