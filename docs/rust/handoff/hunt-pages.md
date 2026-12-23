@@ -5,14 +5,16 @@
   the shell, the builder's hands), so they need a review.
 - **Listed and open**: B301, B302, B310 to B314 and B317 in both apps; B305, B306, B309 and B315 in Rust alone, pieces of the builder and
   of text fields that no slice's brief names. The lead has been told of B300, B305, B306 and B314.
-- **Looked at**: about 2,300 random runs over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
+- **Looked at**: about 4,100 random runs of 80 to 150 steps over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
   window sizes, with odd deck names. Nothing stopped the app. After every step the open deck, the webs and their decks were
   the same as the library's, and undoing everything and redoing it gave the same deck. Every page's words and controls were
   measured at nine sizes, and in dialogs and menus as the runs met them.
 - **Also looked at, and sound**: five hundred decks (a page is laid out in 8 ms), two thousand (33 ms); Prep's new event and the
   interface's scale kept when the window is closed at once; a key that changes the deck while a card is in the air.
-- **Not looked at yet**: Dark and High contrast by eye, Present past its first line, the setup, backups, art and picture
-  dialogs one by one.
+- **Finished**: the last pass (1,630 runs, a finger and a mouse together, the setup and the art dialog, Material and Dark with High
+  contrast by eye) found nothing new that matters.
+- **Not looked at**: Present past its first line, which is not ported yet; what backups and the picture dialogs write; Android on
+  a device; the Mac and Windows. The random runs and the scripted camera were tests of this session's own and are not kept.
 - **Checks run on this commit**: every test of `neue-kit`, `neue-host` and `neue-pages`; clippy on those and `neue-app`;
   `cargo fmt --check`. Not run: the whole gate, the lanes, clippy for Android (one word changed in `neue-android/src/shell.rs`).
 - **To run the app here**: `apt-get install libxkbcommon-x11-0 xdotool wmctrl openbox`, Xvfb, `NEUE_RS_DATA_DIR` in the
