@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.present.DeckFocus
 import com.kaiharimoto.mastertool.core.present.Element
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.Slide
+import com.kaiharimoto.mastertool.core.present.SpeakerCues
 import com.kaiharimoto.mastertool.core.present.Themes
 import com.kaiharimoto.mastertool.core.present.stage.Box
 import com.kaiharimoto.mastertool.core.present.stage.DeckStage
@@ -23,6 +24,8 @@ data class Cursor(val slide: Int, val step: Int = 0)
 class CompiledShow(val presentation: Presentation) {
     val slides: List<Slide> = presentation.slides
     val builds: List<SlideBuilds> = slides.map { Builds.compile(it) }
+    val cues by lazy { slides.mapIndexed { i, s -> SpeakerCues.forSlide(s, builds[i].count) } }
+    val sectionStarts by lazy { slides.indices.filter { !slides[it].hidden && !slides[it].section.isNullOrBlank() } }
     private val theme = Themes.of(presentation)
 
     /** The deck slides' focuses in order, and which slide index each is. */
@@ -61,6 +64,13 @@ class CompiledShow(val presentation: Presentation) {
     /** The slide of the first deck step whose focus shows card [key]: where a click in the overview goes. */
     fun slideFor(key: String): Int? {
         val deck = presentation.deck ?: return null
+        // A profile print may be in both Main and Side. Jump to the explanation for
+        // this particular pile even if there is also a general-purpose deck slide.
+        val copy = DeckStage.copies(deck).firstOrNull { it.key == key } ?: return null
+        slides.indexOfFirst { s ->
+            !s.hidden && s.source?.focus == copy.id && s.source.zone == copy.section &&
+                s.elements.any { copy.id in it.cards }
+        }.takeIf { it >= 0 }?.let { return it }
         val step = steps.indexOfFirst { !it.all && key in DeckStage.focused(deck, it) }
         return deckIndices.getOrNull(step)
     }

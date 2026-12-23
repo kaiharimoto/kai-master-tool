@@ -17,6 +17,7 @@ const WORLDS: &str = "crates/neue-core/src/duel/search/worlds.rs";
 const REGRET: &str = "crates/neue-core/src/duel/search/regret.rs";
 const SEARCH_VERSION: &str = "crates/neue-core/src/duel/search/search_version.rs";
 const SEARCH_WORDS: &str = "crates/neue-core/src/duel/search/search_words.rs";
+const TABLE_CUE: &str = "crates/neue-core/src/duel/search/table_cue.rs";
 const SEARCH_PLAYER: &str = "crates/neue-core/src/duel/search/search_player.rs";
 const GREEDY_PLAYER: &str = "crates/neue-core/src/duel/search/ladder/greedy_player.rs";
 const CARRY: &str = "crates/neue-core/src/duel/search/carry.rs";
@@ -473,6 +474,43 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        \"theirBodies\" => pub their_bodies: f64 = 1.5,",
         to: "        \"theirBodies\" => pub their_bodies: f64 = 1.0,",
         what: "their monsters a point each in a version that does not say",
+    },
+    // ---- table-cue: what waits on a seat --------------------------------------------------------------------------
+    Mutant {
+        lane: "table-cue",
+        file: TABLE_CUE,
+        from: "return (p.seat != seat).then_some(CueKind::Answer);",
+        to: "return (p.seat == seat).then_some(CueKind::Answer);",
+        what: "a seat asked to answer its own ask",
+    },
+    Mutant {
+        lane: "table-cue",
+        file: TABLE_CUE,
+        // Its own link comes back to it only once the other has passed, so neither half of that alone is ever wrong.
+        from: "if own { CueKind::Resolve } else { CueKind::Chain }",
+        to: "if own { CueKind::Chain } else { CueKind::Resolve }",
+        what: "a seat told to answer the link that is its own to resolve",
+    },
+    Mutant {
+        lane: "table-cue",
+        file: TABLE_CUE,
+        from: "if fx_engine::next(t) != seat {",
+        to: "if s.active != seat {",
+        what: "a chain always the turn player's to answer",
+    },
+    Mutant {
+        lane: "table-cue",
+        file: TABLE_CUE,
+        from: "s.seats.iter().any(|p| p.lp <= 0)",
+        to: "s.seats.iter().any(|p| p.lp < 0)",
+        what: "a seat with no life points left playing on",
+    },
+    Mutant {
+        lane: "table-cue",
+        file: TABLE_CUE,
+        from: " || s.before_turn_one()",
+        to: "",
+        what: "a turn played before the roll is thrown",
     },
     // ---- search-words: a way on, as the seat it is for may read it ------------------------------------------------
     Mutant {

@@ -33,7 +33,11 @@ impl Duels {
     }
 
     /// `mayRoll(seat, playsBoth)`: whether the person throws a seat's dice, or chooses for it.
-    pub fn may_roll(&self, seat: i32, plays_both: bool) -> bool {
+    pub fn may_roll(&self, app: &App, seat: i32, plays_both: bool) -> bool {
+        // Ai throws its own.
+        if self.searched_seat(app) == Some(seat) {
+            return false;
+        }
         if self.networked() { seat == self.my_seat() } else { seat == self.bottom || plays_both }
     }
 
