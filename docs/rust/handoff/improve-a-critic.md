@@ -48,6 +48,12 @@ written, so it falls below 13. Worth measuring first: two copies of a book of ab
   tests let through and that matter are in the message to the builder.
 - Both files go in `rust/crates/neue-core/tests/` to run; they need the builder's code.
 
+**19 has held up, round 3, on `207b437`.** Both faults are mended: my break tests answer, and the brute-force reader agrees on
+10,000 lists. Two of my three planted mistakes are caught now. The third (brackets paired outermost first) needs another case,
+since mine could not show it: `any(any(Bell (Old, Worn), N2), N3)>=1`. The new `OWN` list in `coverage.rs` bites: a public
+function added to `hand/look.rs` with no test fails it. Lanes run by me: `goal-count` agrees; `world-hands` differs in the one
+case the page names. The builder still owes every lane, the workspace's tests, and `goal-count`'s wrong ports since the mend.
+
 **22, round 1, on `81b40e0`**: right. `tools/improve/look_oracle.py`'s eight answers were matched by the builder, and my own
 `looks_oracle.rs` (random questions over every order of an 8-card deck) agrees. Slowest question allowed: 2.6 s for a card's
 three numbers in a debug build. Release was not timed.
@@ -68,4 +74,4 @@ unchecked. Which of these met the run of 4 December is not known: its log is on 
 
 **Checks run on my own branch**: the probe and the oracle only.
 
-**Next**: the last round on 19 (the two faults) and 24 (the note); the design of 5; until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
+**Next**: 24's two mends, the design of 5; until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
