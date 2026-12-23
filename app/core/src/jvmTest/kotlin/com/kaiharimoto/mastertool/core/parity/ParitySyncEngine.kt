@@ -171,6 +171,7 @@ internal object ParitySyncEngine {
 
     private const val BOOK = "ai/guides/fox.book.json"
     private const val NOTES = "ai/guides/fox.notes.json"
+    private fun report(at: Int, started: Int) = "{\"deckId\":\"a\",\"deckName\":\"Fox\",\"mode\":\"tune\",\"at\":$at,\"startedAt\":$started}"
     private const val ARCHIVED = "[{\"play\":{\"id\":\"ID\",\"kind\":\"PRINCIPLE\",\"title\":\"t\",\"body\":\"b\"},\"sleep\":1,\"into\":\"p-9\",\"at\":10}]"
     private const val NOTED = "ai/guides/fox.suggestions.json"
     private val book = ParitySync.books[0]
@@ -203,7 +204,7 @@ internal object ParitySyncEngine {
         ask("memory that is not all text, learnt on both", shared("ai/MEMORY.md" to memory, "prefs/neue.json" to prefs), listOf(put("desk", "ai/MEMORY.md", spoilt), put("phone", "ai/MEMORY.md", "$memory- There\n"), put("desk", "prefs/neue.json", "hex:7b2261223a22eda08022" + "7d"), put("phone", "prefs/neue.json", prefs.replace("holo", "none")), sync("desk"), sync("phone")), rounds("desk", "phone"))
         ask("what each other rule makes of two edits", shared("ai/reports/d.json" to "[]", "ai/feedback.jsonl" to "", "ai/predictions.json" to "[]", "ai/playbooks/d.json" to "{\"deckId\":\"d\"}", "ai/evidence/d.json" to "[]", "ai/schedules.json" to "[]", "ai/brain/d/items.json" to "{}", "ai/brain/d/archive.json" to "[]", NOTED to "{\"passes\":[]}", "webs/w.json" to "{}", "ai/SOUL.md" to "calm"),
             listOf(
-                put("desk", "ai/reports/d.json", "[{\"at\":1,\"startedAt\":1}]"), put("phone", "ai/reports/d.json", "[{\"at\":2,\"startedAt\":2}]"), put("desk", "ai/playbooks/d.json", "{\"deckId\":\"d\",\"next\":4}"), put("phone", "ai/playbooks/d.json", "{\"deckId\":\"d\",\"next\":6}"),
+                put("desk", "ai/reports/d.json", "[${report(1, 1)}]"), put("phone", "ai/reports/d.json", "[${report(2, 2)}]"), put("desk", "ai/playbooks/d.json", "{\"deckId\":\"d\",\"next\":4}"), put("phone", "ai/playbooks/d.json", "{\"deckId\":\"d\",\"next\":6}"),
                 put("desk", "ai/evidence/d.json", "[{\"entry\":\"a\"}]"), put("phone", "ai/evidence/d.json", "[{\"entry\":\"b\"}]"), put("desk", "ai/schedules.json", " []"), put("phone", "ai/schedules.json", "{}"), put("desk", "ai/brain/d/items.json", "{\"pinned\":[\"a\"]}"), put("phone", "ai/brain/d/items.json", "{\"cold\":[\"b\"]}"),
                 put("desk", "ai/brain/d/archive.json", "[ ]"), put("phone", "ai/brain/d/archive.json", "x"), put("desk", NOTED, "{\"passes\":[],\"x\":1}"), put("phone", NOTED, "{\"passes\":[],\"y\":1}"), put("desk", "ai/predictions.json", "[ ]"), put("phone", "ai/predictions.json", "[  ]"), put("desk", "ai/feedback.jsonl", "x"), put("phone", "ai/feedback.jsonl", "\n"),
                 put("desk", "webs/w.json", "{\"d\":1}"), put("phone", "webs/w.json", "{\"p\":1}"), put("phone", "ai/SOUL.md", "wry"), put("desk", "ai/SOUL.md", "dry"), sync("desk"), sync("phone"),
@@ -306,7 +307,7 @@ internal object ParitySyncEngine {
             path == NOTED -> "{\"passes\":[],\"n\":${r.below(4)}}"
             path.endsWith(".md") -> (was.orEmpty().removePrefix("hex:").lines().filter { it.isNotEmpty() && r.below(6) > 0 } + "- Entry ${r.below(12)}").joinToString("\n", postfix = "\n")
             path.startsWith("prefs/") -> "{" + (1..5).filter { r.below(5) > 0 }.joinToString(",") { "\"k$it\":" + if (it > 3) "{\"x\":${r.below(3)},\"y\":${r.below(3)}}" else "${r.below(3)}" } + "}"
-            path.contains("reports") -> "[{\"at\":${r.below(9)},\"startedAt\":${r.below(3)}}]"
+            path.contains("reports") -> "[" + List(1 + r.below(3)) { report(r.below(9), r.below(3)) }.joinToString(",") + "]"
             path.contains("schedules") -> "[" + (1..3).filter { r.below(3) > 0 }.joinToString(",") { "{\"id\":\"s$it\",\"brief\":\"b${r.below(2)}\",\"profile\":{},\"everyMinutes\":1440,\"desk\":\"d\",\"lastRun\":${r.below(5)},\"paused\":${r.below(2) == 0}}" } + "]"
             path.contains("playbooks") -> "{\"deckId\":\"a\",\"entries\":[" + (1..4).filter { r.below(3) > 0 }.joinToString(",") { "{\"id\":\"p-$it\",\"kind\":\"PRINCIPLE\",\"title\":\"t$it\",\"body\":\"b${r.below(3)}\",\"updatedAt\":${r.below(6)}}" } + "],\"next\":${5 + r.below(4)}}"
             path.contains("evidence") -> "[" + (1..4).filter { r.below(3) > 0 }.joinToString(",") { "{\"entry\":\"e$it\",\"checkedAt\":${r.below(6)}}" } + "]"
