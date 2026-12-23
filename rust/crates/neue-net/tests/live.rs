@@ -221,13 +221,15 @@ fn an_answer_that_breaks_off_goes_silent_or_never_ends_is_a_failure() {
         let _ = who.write_all(b"hello there\r\n\r\n");
     });
     assert_eq!(kind(&live::ask(model(&at), &Stop::new()).got()), "IOException");
-    let gone = TcpListener::bind("127.0.0.1:0").expect("a port").local_addr().expect("its address");
+    // Not one let go of: another test may be given it meanwhile.
+    let gone = "127.0.0.1:1";
     assert_eq!(kind(&live::ask(model(&format!("http://{gone}")), &Stop::new()).got()), "ConnectException");
 }
 
 #[test]
 fn a_key_is_in_nothing_that_is_said_of_a_failure() {
-    let gone = TcpListener::bind("127.0.0.1:0").expect("a port").local_addr().expect("its address");
+    // Not one let go of: another test may be given it meanwhile.
+    let gone = "127.0.0.1:1";
     let mut broken = model(&format!("http://{gone}"));
     broken.headers[0].1 = "Bearer made-up-key\n".into();
     let mut nowhere = model(&format!("http://{gone}"));

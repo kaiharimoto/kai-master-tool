@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"176adb28988960cb33cd73f7f792c26f6a40d4e7","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"eb24e17c1fc4278fb8af1225198c6ef566f12b88","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -132,6 +132,7 @@
 "duel-words":{"file":"duel-words.json","kotlin":"DuelWords.say, opening, seatName, seatLabel, possessive, zoneName, placeName, untilWords, shortcutTag, pileProse","cases":32,"sha256":"98c5a2c75d2402d277b6428033802dd41650659ee38191846aae1465d5569639"},
 "effect-kinds":{"file":"effect-kinds.json","kotlin":"com.kaiharimoto.mastertool.core.search.EffectKinds: of, hasAll; EffectKind","cases":145,"sha256":"b003cae3551c186d18657fac7b315c5dddffba6a0a0263914ead4e3b3d3d72d2"},
 "effect-matching":{"file":"effect-matching.json","kotlin":"com.kaiharimoto.mastertool.core.search.EffectMatching: containsRun, score, PHRASE, TERMS, MIN_LENGTH","cases":85,"sha256":"0170eb87dc3627ba71517e915fec116fcd6e4e90a502ae521f332b634fbc54b7"},
+"fact-check":{"file":"fact-check.json","kotlin":"com.kaiharimoto.mastertool.core.ai.check.FactCheck","cases":154,"sha256":"8fdbae5f997b2aaeabb21f7a4b03b24c9bf8399486f2948ccbc953ca41daffcf"},
 "field-lists":{"file":"field-lists.json","kotlin":"com.kaiharimoto.mastertool.core.remote.TournamentDecks","cases":6,"sha256":"ad5d3c45870b55defbd9980337317b2ba69b1364be10b3615b25591114ee86f0"},
 "field-store":{"file":"field-store.json","kotlin":"com.kaiharimoto.mastertool.core.ai.meta: FieldSnapshot, StoredList, FieldArchive (day, whole, name)","cases":6,"sha256":"8a507f74b719abbd0bdbb6fd4a2edd17f8a33557910771ddc0d7869f3cc6befa"},
 "field-strategies":{"file":"field-strategies.json","kotlin":"com.kaiharimoto.mastertool.core.ai.meta: FieldBuilder, FieldShares.weigher, FieldLegality.check, FieldProfiles","cases":116,"sha256":"0e187cb6bd431064e5a9fae6739d68b68b5f606018869793cb1dd3d747d7c2d9"},
