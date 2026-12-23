@@ -94,4 +94,10 @@ builder; the commit that passed goes to reviewer B, who merges, and to the lead.
 computed line; 17, as above. The builder has 5 built so already, in both languages, not pushed: "percent" comes out into its own
 commit, since B404 is the Ai hunter's, who is asked to say whether it wants it.
 
-**Next**: 29; then R6.8a when it is reported.
+**29 has held up, one round, on `f26e509d`**: its four tests pass here, in four time zones.
+
+**21 with 4 is next**, before 8: it lost what kai said twice. Measured on `ai/seminar/seminar_listening.rs`: 28 s of hiss at 0.003 is
+skipped, but one knock of a tenth of a second sends the whole window to Whisper; hiss at 0.005 is read as sound; and `place`
+keeps "Thanks for watching!" and "a a a a a a" as words. I look first at quiet speech: a real word dropped is the worse fault.
+
+**Next**: the design of 21; then R6.8a when it is reported.
