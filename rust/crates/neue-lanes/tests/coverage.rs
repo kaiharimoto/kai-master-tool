@@ -1972,6 +1972,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "scrub_of",
         "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
     ),
+    ("ydk/deck_exports.rs", "base64", "ydke_encode writes a deck through it, which the lane ydke asks"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
         "store/pool.rs",

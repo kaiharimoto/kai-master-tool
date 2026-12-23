@@ -20,6 +20,7 @@
 //! - [`seed`]: the made-up studio scene put into the preview's own store, for a window with no network.
 //! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
 
+pub mod awake;
 pub mod builder;
 pub mod companion;
 pub mod crash;
