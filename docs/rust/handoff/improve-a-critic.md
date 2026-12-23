@@ -132,13 +132,16 @@ leave the box as the one open above it folds. Then: those two again, and mistake
 deck starts one, so on the tall phone two double-taps in one place, 0.7 s apart, add nothing the second time at 10, 20 and 30 cards,
 and another card at 40. Then: the same tries again.
 
-**21, parts 2 and 3, round 1 on `11b8bb38`**: right in design. Asked: a last window under about 2 s read by the old rule (a 0.4 s one was left out
-22 times in 200), and words that say no voice was *heard*. Eight mistakes planted, seven caught; the eighth is with its builder.
+**21, parts 2 and 3, have held up on `54b48447`** (nine tests pass here). Owed when the file is next touched: a case for the hum taken at a third of
+the levels, which passes every test.
+
+**8, the design, round 1** (`docs/improve/what-a-guide-says-again.md` on `improve/a`): to be built, without its third finding. Two sentences that differ in a number, a
+card, first or second, or a "not" are no repeat, and half its look-alikes must be such pairs. When built: chapters of my own, written without looking at the builder's,
+and the findings counted.
 
 **R6.7b, first part, on `8a6e94ae9`** (`rust-work/r64b-studying`, session_01Sk61mPrgGJ64LtPkd3Pfbu), asked by the lead: not yet. The list is in messages to its session and
 the lead, not here. When its commit comes: the same tries and the 33 mistakes again (`plant_live.py`, `live_probe.rs` and `ai_probe.rs` in this session's scratchpad), then the
 hash to the lead. **Review for the lead comes before the improvements.**
 
-**Next**: R6.7b when mended; then whichever comes first of `filters`, `phone-split` and `one-opponent` mended, 21, and the two cases of R6.8a; else
-entry 8, measured on a made-up guide of a real size: how many findings a reader would call right. Stop Gradle's daemon (8 GB)
+**Next**: R6.7b when mended; then whichever comes first of `filters`, `phone-split` and `one-opponent` mended, 8 when built, and the two cases of R6.8a. Stop Gradle's daemon (8 GB)
 before a cargo build here: the two together run out of memory.
