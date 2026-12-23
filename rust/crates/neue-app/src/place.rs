@@ -134,6 +134,11 @@ mod tests {
         assert!(opens(&at(-1004.0, 40.0), &[main]) && !opens(&at(-1005.0, 40.0), &[main]));
         assert!(opens(&at(100.0, -12.0), &[main]) && !opens(&at(100.0, -13.0), &[main]));
         assert!(opens(&at(100.0, 1068.0), &[main]) && !opens(&at(100.0, 1069.0), &[main]));
+        // The same edges where a dp is two pixels: the screen is 1280 by 720 dp, and stands from -1280.
+        assert!(opens(&at(-96.0, 40.0), &[left]) && !opens(&at(-95.0, 40.0), &[left]));
+        assert!(opens(&at(-2284.0, 40.0), &[left]) && !opens(&at(-2285.0, 40.0), &[left]));
+        assert!(opens(&at(-1200.0, -12.0), &[left]) && !opens(&at(-1200.0, -13.0), &[left]));
+        assert!(opens(&at(-1200.0, 708.0), &[left]) && !opens(&at(-1200.0, 709.0), &[left]));
         // Its size is kept wherever it opens.
         let gone = placed(Window::default_attributes(), Some(&at(9_000.0, 40.0)), &[main]);
         assert_eq!(gone.inner_size, Some(Size::Logical(LogicalSize::new(1100.0, 700.0))));

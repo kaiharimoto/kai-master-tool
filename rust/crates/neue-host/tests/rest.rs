@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::desk::Input;
+use neue_pages::diagnostics;
 use neue_pages::shell::{FrameMeter, PageId};
 use neue_profile::DataRoot;
 use skia_safe::Surface;
@@ -61,14 +62,21 @@ fn settle(host: &mut Host, surface: &mut Surface, what: &str) {
     }
 }
 
-/// The frames asked for over a hundred looks at a window left alone, and whether it goes to sleep with nothing to wake it.
-fn at_rest(host: &mut Host, surface: &mut Surface) -> (usize, Option<Instant>) {
-    let mut next = None;
-    let frames = (0..100).filter(|_| {
-        next = host.tick();
-        frame(host, surface)
-    });
-    (frames.count(), next)
+/// Looked at until it has asked for nothing for a hundred looks on end, with nothing to wake it. What a page began on a thread
+/// ends when it ends, and shows that in a frame of its own, so a few frames may come first; what draws by itself never stops.
+fn rests(host: &mut Host, surface: &mut Surface, what: &str) {
+    let (mut frames, mut still) = (0, 0);
+    while still < 100 {
+        let next = host.tick();
+        if frame(host, surface) {
+            (frames, still) = (frames + 1, 0);
+        } else {
+            still += 1;
+        }
+        assert!(frames <= 5, "{what}: it goes on drawing");
+        assert!(still == 0 || next.is_none(), "{what}: it is woken again with nothing drawn");
+        std::thread::sleep(Duration::from_micros(500));
+    }
 }
 
 #[test]
@@ -88,12 +96,12 @@ fn every_page_draws_nothing_with_nobody_there() {
             // A minute gone by, with the window still looked at.
             host.app.ambient.input(host.now() - 60_000);
             assert!(!host.app.ambient.awake(host.now()));
-            assert_eq!(at_rest(&mut host, &mut surface), (0, None), "{what}, a minute on");
+            rests(&mut host, &mut surface, &format!("{what}, a minute on"));
             // Another window in front.
             host.set_focused(true);
             settle(&mut host, &mut surface, &what);
             host.set_focused(false);
-            assert_eq!(at_rest(&mut host, &mut surface), (0, None), "{what}, behind another");
+            rests(&mut host, &mut surface, &format!("{what}, behind another"));
             host.set_focused(true);
         }
     }
@@ -127,4 +135,27 @@ fn a_window_nobody_can_see_draws_nothing_and_the_first_frame_back_holds_all_that
     settle(&mut host, &mut surface, "the builder");
     host.set_hidden(false);
     assert!(!host.take_redraw());
+    // One that was covered is drawn whole when it is seen again, though nothing changed: the system may have kept none of it.
+    host.set_hidden(true);
+    host.set_hidden(false);
+    assert!(host.take_redraw());
+}
+
+/// The file to send is gathered on a thread of its own: the window sleeps meanwhile, and shows what came of it.
+#[test]
+fn what_a_thread_ends_with_is_drawn_when_it_comes() {
+    let (_dir, root) = root();
+    let (mut host, mut surface) = open(&root, WINDOWS[0]);
+    settle(&mut host, &mut surface, "the builder");
+    diagnostics::save(&mut host.app);
+    let until = Instant::now() + Duration::from_secs(20);
+    let mut drawn = false;
+    while diagnostics::working(&host.app).is_some() {
+        assert!(Instant::now() < until, "it never came");
+        assert!(!frame(&mut host, &mut surface) || drawn, "nothing came yet");
+        std::thread::sleep(Duration::from_millis(1));
+        host.tick();
+        drawn = !host.app.asked.is_empty();
+    }
+    assert!(frame(&mut host, &mut surface), "the setting offers it again");
 }
