@@ -42,6 +42,7 @@ mod goldfish;
 mod guide;
 mod guide_layout;
 mod input;
+mod key_scrub;
 mod lab;
 mod layout;
 mod learn_brain;
@@ -117,6 +118,7 @@ pub const SETS: &[&[Mutant]] = &[
     ai::MUTANTS,
     ai_tools::MUTANTS,
     crash::MUTANTS,
+    key_scrub::MUTANTS,
     course::MUTANTS,
     crew::MUTANTS,
     exam::MUTANTS,

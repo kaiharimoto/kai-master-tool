@@ -60,6 +60,7 @@ mod guide_style;
 mod guide_suggestions;
 mod guide_writer;
 mod input;
+mod key_scrub;
 mod lab;
 mod lab_book;
 mod layout;
@@ -185,6 +186,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "crash-journal", at_least: 241, answer: crash::crash_journal },
     LaneRunner { name: "crash-loop", at_least: 48, answer: settings::crash_loop },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
+    LaneRunner { name: "key-scrub", at_least: 10, answer: key_scrub::key_scrub },
     LaneRunner { name: "days-typed", at_least: 6, answer: siding::days_typed },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
     LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },

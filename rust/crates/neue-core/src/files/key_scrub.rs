@@ -1,0 +1,214 @@
+//! What a log and a crash leave out: anything that reads as a key or a login, whoever wrote the words it stands in, and
+//! any text from a file or an answer (`core/files/KeyScrub.kt`).
+//!
+//! Kotlin asks seven patterns one after another. Each is a function here that reads one match from a place, as Java's
+//! `Pattern` reads it: `\w` and `\s` are ASCII's, a letter's case is Unicode's where Kotlin ignores it (`K` is a `k`), and
+//! `\b` looks through a mark over a letter.
+//!
+//! Parity lane: `key-scrub`.
+
+use crate::kotlin;
+
+/// What stands where something was left out.
+pub const PLACE: &str = "<left out>";
+
+/// The most of a quoted text looked through for the trace's first frame, in characters.
+const QUOTED_MOST: usize = 4_000;
+
+/// A match: where it ends, and where what it keeps ends. All before that stands, and all after it is left out.
+struct Match {
+    keeps: usize,
+    ends: usize,
+}
+
+type Text<'a> = &'a [char];
+
+/// `text` without them.
+#[must_use]
+pub fn scrub(text: &str) -> String {
+    let mut out: Vec<char> = text.chars().collect();
+    for (reads, before, after) in [
+        (quoted as fn(Text<'_>, usize) -> Option<Match>, " ", ""),
+        (literal, "", ""),
+        (kept, "", ""),
+        (header, " ", ""),
+        (named, "", ""),
+        (shapes, "", ""),
+        (login, "", "@"),
+    ] {
+        out = replaced(&out, reads, &format!("{before}{PLACE}{after}"));
+    }
+    out.into_iter().collect()
+}
+
+/// Every match that `reads` finds in `text`, from the left, what it keeps kept and `with` in the rest's place.
+fn replaced(text: Text<'_>, reads: fn(Text<'_>, usize) -> Option<Match>, with: &str) -> Vec<char> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut at = 0;
+    while at < text.len() {
+        if let Some(found) = reads(text, at) {
+            out.extend_from_slice(&text[at..found.keeps]);
+            out.extend(with.chars());
+            at = found.ends;
+        } else {
+            out.push(text[at]);
+            at += 1;
+        }
+    }
+    out
+}
+
+/// Text from a file or an answer, to the trace's first frame, or its line's end where none follows.
+fn quoted(t: Text<'_>, at: usize) -> Option<Match> {
+    let from = word(t, at, "JSON input:")?;
+    let last = t.len().min(from + QUOTED_MOST);
+    let frame = (from..=last).find(|i| word(t, *i, "\n\tat ").or_else(|| word(t, *i, "\\n\\tat ")).is_some());
+    Some(Match { keeps: from, ends: frame.unwrap_or_else(|| run(t, from, |c| c != '\n')) })
+}
+
+/// The number or word a reader quotes after its error.
+fn literal(t: Text<'_>, at: usize) -> Option<Match> {
+    let said = ["for input", "parse literal", "input string:"].iter().find_map(|w| any_case(t, at, w))?;
+    let from = optional(t, said, ' ');
+    let mark = *t.get(from).filter(|c| matches!(c, '\'' | '"'))?;
+    let ends = run(t, from + 1, |c| c != mark && c != '\n');
+    (t.get(ends) == Some(&mark)).then_some(Match { keeps: from, ends: ends + 1 })
+}
+
+/// A member of the keys file itself, whose names are `connection:…`, `sync:…` and the like.
+fn kept(t: Text<'_>, at: usize) -> Option<Match> {
+    let name = word(t, optional(t, at, '\\'), "\"")?;
+    let kind = least(t, name, 1, |c| c.is_ascii_lowercase())?;
+    let rest = least(t, word(t, kind, ":")?, 1, |c| is_word(c) || matches!(c, '.' | ':' | '-'))?;
+    let ends = word(t, optional(t, rest, '\\'), "\"")?;
+    let value = run(t, word(t, run(t, ends, is_space), ":")?, is_space);
+    let keeps = word(t, optional(t, value, '\\'), "\"")?;
+    Some(Match { keeps, ends: least(t, keeps, 1, |c| !matches!(c, '"' | '\\' | '\n'))? })
+}
+
+/// What a request's header says after its scheme.
+fn header(t: Text<'_>, at: usize) -> Option<Match> {
+    let scheme = ["bearer", "basic"].iter().find_map(|w| any_case(t, at, w)).filter(|_| starts_word(t, at))?;
+    let from = least(t, scheme, 1, |c| c == ' ')?;
+    let ends = least(t, from, 6, |c| is_word(c) || matches!(c, '.' | '~' | '+' | '/' | '=' | ':' | '-'))?;
+    Some(Match { keeps: scheme, ends })
+}
+
+/// A value under a name that says it is a key: a JSON member, an address's part, a header; its quotes may be escaped.
+fn named(t: Text<'_>, at: usize) -> Option<Match> {
+    let names = ["key", "token", "secret", "password", "passcode", "authorization"];
+    let name = names.iter().find_map(|w| any_case(t, at, w))?;
+    let mark = |at: usize| {
+        let quote = optional(t, at, '\\');
+        if matches!(t.get(quote), Some('"' | '\'')) { quote + 1 } else { quote }
+    };
+    let is = run(t, mark(name), is_space);
+    let keeps = matches!(t.get(is), Some(':' | '=')).then(|| mark(run(t, is + 1, is_space)))?;
+    let of_value = |c| !is_space(c) && !matches!(c, '"' | '\'' | '\\' | '&' | ',' | ';' | '<' | '>' | ')' | ']' | '}');
+    Some(Match { keeps, ends: least(t, keeps, 6, of_value)? })
+}
+
+/// The shapes services give their keys.
+fn shapes(t: Text<'_>, at: usize) -> Option<Match> {
+    if !starts_word(t, at) {
+        return None;
+    }
+    let dashed = |c: char| is_word(c) || c == '-';
+    let ends = |start: &str, n: usize, of: &dyn Fn(char) -> bool| least(t, word(t, at, start)?, n, of);
+    let hub = || {
+        let letter = word(t, at, "gh")?;
+        t.get(letter).filter(|c| c.is_ascii_lowercase())?;
+        least(t, word(t, letter + 1, "_")?, 6, is_word)
+    };
+    let three = || {
+        let mut end = ends("eyJ", 6, &dashed)?;
+        while let Some(next) = word(t, end, ".").and_then(|from| least(t, from, 1, dashed)) {
+            end = next;
+        }
+        Some(end)
+    };
+    let end = ends("sk-", 6, &dashed)
+        .or_else(|| ends("xai-", 6, &dashed))
+        .or_else(|| ends("gsk_", 6, &is_word))
+        .or_else(hub)
+        .or_else(|| ends("github_pat_", 6, &is_word))
+        .or_else(|| ends("AIza", 6, &dashed))
+        .or_else(|| ends("ya29.", 6, &|c| dashed(c) || c == '.'))
+        .or_else(|| ends("GOCSPX-", 6, &dashed))
+        .or_else(three)
+        .or_else(|| ends("1//", 10, &dashed))?;
+    Some(Match { keeps: at, ends: end })
+}
+
+/// The name and password before an address's host.
+fn login(t: Text<'_>, at: usize) -> Option<Match> {
+    let keeps = word(t, at, "://")?;
+    let ends = least(t, keeps, 1, |c| !is_space(c) && !matches!(c, '/' | '"' | '\'' | '@'))?;
+    Some(Match { keeps, ends: word(t, ends, "@")? })
+}
+
+/// Where `w` ends, when it stands at `at`.
+fn word(t: Text<'_>, at: usize, w: &str) -> Option<usize> {
+    let mut end = at;
+    for c in w.chars() {
+        if t.get(end) != Some(&c) {
+            return None;
+        }
+        end += 1;
+    }
+    Some(end)
+}
+
+/// The same whatever the case of its letters, each put into capitals and back as Java does; `w` in small letters.
+fn any_case(t: Text<'_>, at: usize, w: &str) -> Option<usize> {
+    let end = at + w.len();
+    let small = |c: char| kotlin::lowercase_code_point(kotlin::uppercase_code_point(u32::from(c)));
+    let stands = t.get(at..end)?.iter().zip(w.chars()).all(|(c, w)| *c == w || small(*c) == u32::from(w));
+    stands.then_some(end)
+}
+
+/// Past `c`, when it stands at `at`.
+fn optional(t: Text<'_>, at: usize, c: char) -> usize {
+    if t.get(at) == Some(&c) { at + 1 } else { at }
+}
+
+/// Past every character from `at` that `of` holds for.
+fn run(t: Text<'_>, at: usize, of: impl Fn(char) -> bool) -> usize {
+    let mut end = at;
+    while t.get(end).is_some_and(|c| of(*c)) {
+        end += 1;
+    }
+    end
+}
+
+/// The same, when there are `n` or more.
+fn least(t: Text<'_>, at: usize, n: usize, of: impl Fn(char) -> bool) -> Option<usize> {
+    let end = run(t, at, of);
+    (end >= at + n).then_some(end)
+}
+
+/// `\w`.
+fn is_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// `\s`: Java's six.
+fn is_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r')
+}
+
+/// `\b` before a character of a word: none stands before it, nor a mark over a letter or a digit. Java looks for what a mark
+/// is over a UTF-16 unit at a time, so half a pair ends the look: such a mark, or such a letter, is over nothing.
+fn starts_word(t: Text<'_>, at: usize) -> bool {
+    if !t.get(at).is_some_and(|c| is_word(*c)) {
+        return false;
+    }
+    let mark = |c: char| kotlin::is_non_spacing_mark(u32::from(c));
+    let Some(before) = at.checked_sub(1).map(|b| t[b]) else { return true };
+    if !mark(before) {
+        return !is_word(before);
+    }
+    let over = t[..at].iter().rev().map(|c| u16::try_from(u32::from(*c)).ok());
+    let base = over.skip_while(|unit| unit.is_some_and(|u| kotlin::is_non_spacing_mark(u32::from(u)))).next().flatten();
+    !base.is_some_and(kotlin::is_letter_or_digit)
+}
