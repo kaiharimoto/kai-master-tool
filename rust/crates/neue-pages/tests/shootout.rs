@@ -366,7 +366,8 @@ fn a_click_on_a_card_and_the_keys_say_which_decided_it() {
     let id = |name: &str| name.rsplit(':').next().and_then(|id| id.parse::<i32>().ok()).expect("a card");
     window.click(&mine[1]);
     assert_eq!(s(&window).marks.decisive, Some(id(&mine[1])));
-    says(&window, "Decided it");
+    window.is_set(&[("l", "Decided it")]);
+    assert_eq!(window.said().iter().filter(|w| *w == "Decided it").count(), 1, "on that card alone");
     says(&window, "Decided by Made-up");
     window.click(&mine[1]);
     assert_eq!(s(&window).marks.decisive, None, "again to unmark");
@@ -937,6 +938,14 @@ fn every_press_that_would_ask_ai_says_it_is_not_here() {
     window.click("shootout:rubric");
     window.click("rubric:interview");
     assert!(!window.hands.app.dialog_open());
+    // From another page, by the palette.
+    window.go(PageId::Builder);
+    window.hands.app.notes = neue_pages::shell::Notes::default();
+    window.hands.dispatch(Input::Key("k", true, false, false));
+    window.hands.dispatch(Input::Typed("interview: write how"));
+    key(&mut window, "enter");
+    assert_eq!(window.hands.shell.page(), PageId::Shootout);
+    assert!(note(&window).contains(NOT_HERE), "{}", note(&window));
 }
 
 #[test]
@@ -1256,12 +1265,28 @@ fn a_situation_s_rate_stands_on_nought_to_a_hundred_with_a_tick_at_half() {
         // The bar is ten tall, four under the number.
         let y = number[3] + 4.0 + 5.0;
         let x = |v: f64| left + (v / 100.0) as f32 * each;
+        assert!(drawn.at(x(e.value), y - 3.0) < INK, "its square stands out of its range");
         assert!(drawn.darkest(x(e.value), y) < INK && drawn.darkest(x(e.range80().0) + 2.0, y) < INK);
         assert!((INK..230).contains(&drawn.darkest(x(50.0), y - 4.0)), "the tick at half");
         assert!(drawn.at(x(20.0), y) > PAPER && drawn.at(x(98.0), y) > PAPER);
     }
+    // Each situation's name and scale stand over its own plots, and the rule at zero runs on through a group's row.
+    let r = s(&window).results.as_ref().expect("results");
+    let said = window.hands.page.readings();
+    let cards = said.iter().find(|r| r.value == "Cards, per copy").expect("the cards").exact[1];
+    for stratum in &r.strata {
+        let name = neue_core::shootout::bench::shootout_words::stratum(*stratum);
+        let head = said.iter().find(|r| r.value == name && r.exact[1] > cards).expect("over them").exact;
+        let plot = called(&window, &format!("shootout:behind:card:{}:", stratum.ordinal()));
+        let plot = boxes(&window, &plot[0])[1];
+        assert!((head[0] - plot[0]).abs() < 1.0, "{name}: {head:?} over {plot:?}");
+        let group = said.iter().find(|r| r.value == "Made-up extenders" && r.exact[1] > cards).expect("a group").exact;
+        let middle = f32::midpoint(plot[0], plot[2]);
+        assert!((INK..230).contains(&drawn.darkest(middle, group[1] + 4.0)), "{name}: the rule through a group");
+    }
     window.is_set(&[
         ("l", "G1 first"),
+        ("t", "Made-up Kettle"),
         ("tq", "Waiting"),
         ("t", "Waiting for Marsh Choir's plan going second."),
         ("lq", "1 more"),
@@ -1642,6 +1667,23 @@ fn the_four_steps_are_told_by_how_far_each_has_come() {
     let middle = bar[0] + 32.0;
     let want = half + (whole - half) * 0.7;
     assert!((middle - want).abs() < 14.0, "{middle} for {want}");
+    // Each kind's bar: the range on the hands Ai was sure of thick, all of them thin, and the person's bar across it.
+    let trust = s(&window).teach.trust.as_ref().expect("read").state.kinds.clone();
+    let drawn = Drawn::of(&window);
+    let across = |v: f64| half + ((v - 0.5) / 0.5).clamp(0.0, 1.0) as f32 * (whole - half);
+    let mut seen = 0;
+    for kind in trust.iter().filter(|k| k.pairs > 0.0) {
+        let share = format!("{}% of {}", (kind.share().expect("a share") * 100.0).round(), kind.pairs);
+        let Some(at) = window.hands.page.readings().into_iter().find(|r| r.value == share) else { continue };
+        let y = f32::midpoint(at.exact[1], at.exact[3]);
+        assert!(drawn.darkest(across(0.85), y - 5.0) < 140, "{share}: your bar");
+        if kind.sure_range.upper > kind.sure_range.lower {
+            let middle = f64::midpoint(kind.sure_range.lower.max(0.5), kind.sure_range.upper);
+            assert!(drawn.darkest(across(middle), y) < INK, "{share}: the sure range");
+        }
+        seen += 1;
+    }
+    assert!(seen > 0);
     // A press the panel's field does not take goes on to the panel.
     window.key("escape");
     assert!(!window.hands.app.dialog_open());
@@ -1833,4 +1875,24 @@ fn the_window_is_woken_when_the_hands_are_read() {
     window.hands.app.waker.take();
     window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, Some(deck), None));
     assert!(wakes.recv_timeout(std::time::Duration::from_secs(59)).is_ok(), "nobody woke the window");
+}
+
+#[test]
+fn the_deck_alone_s_hand_fills_the_room_and_a_draw_is_marked_on_its_card() {
+    let mut window = desk(None);
+    press(&mut window, "shootout:hands:2");
+    press(&mut window, "shootout:begin");
+    // Going second, six cards of theirs to keep: as wide as the row lets six be.
+    let cards = called(&window, "shootout:card:0:");
+    assert_eq!(cards.len(), 6);
+    let wide = (1856.0 - 12.0 * 5.0) / 6.0;
+    let one = boxes(&window, &cards[0])[0];
+    assert!((one[2] - one[0] - wide).abs() < 2.0, "{one:?} of {wide}");
+    window.is_set(&[("l", "Draw")]);
+    // Its key stands on the draw's action and on the keys' line.
+    assert_eq!(window.said().iter().filter(|w| *w == "D").count(), 2);
+    window.click("shootout:draw:mine");
+    let after = boxes(&window, &called(&window, "shootout:card:0:")[0])[0];
+    let wide = (1856.0 - 12.0 * 3.0 - 12.0 * 6.0) / 7.0;
+    assert!((after[2] - after[0] - wide).abs() < 2.0, "{after:?} of {wide}");
 }
