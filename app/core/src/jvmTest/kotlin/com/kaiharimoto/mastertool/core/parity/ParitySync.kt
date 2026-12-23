@@ -298,10 +298,10 @@ internal object ParitySync {
         val memories = notes.flatMap { listOfNotNull(it.second, it.third.first, it.third.second) }
         for ((i, w) in ParityStir.texts("memory files", memories, listOf("- ", "\n- Goes first\n", "\n", "# ", "* ", "  more", "- Has two decks\n")).windowed(3).withIndex()) both("shaken memory $i", "entries", w[0].takeIf { i % 5 > 0 }, w[1], w[2]) { x, y, z, n -> SyncMerges.entries(x, y, z, n) }
 
-        fun report(at: Long, started: Long = at - 5, more: String = "") = "{\"at\":$at,\"startedAt\":$started$more}"
+        fun report(at: Long, started: Long = at - 5, more: String = "", mode: String = "tune") = "{\"deckId\":\"d\",\"deckName\":\"Fox\",\"mode\":\"$mode\",\"at\":$at,\"startedAt\":$started$more}"
         val reports = listOf(
-            "[${report(10)},${report(30)}]" to "[${report(20)},${report(10)}]", "[${report(10, 1)}]" to "[${report(10, 2)}]", "[${report(10, 1, ",\"mode\":\"study\"")}]" to "[${report(10, 1, ",\"mode\":\"play\"")}]", "[]" to "[${report(3)}]",
-            "not json" to "[${report(3)},${report(1)}]", "" to "", "[${report(3)},{\"at\":[]}]" to "[${report(4)}]", "[${report(7, 7, ",\"later\":{\"x\":1}")}]" to "[]",
+            "[${report(10)},${report(30)}]" to "[${report(20)},${report(10)}]", "[${report(10, 1)}]" to "[${report(10, 2)}]", "[${report(10, 1, mode = "study")}]" to "[${report(10, 1, mode = "principles")}]", "[]" to "[${report(3)}]",
+            "not json" to "[${report(3)},${report(1)}]", "" to "", "[${report(3)},{\"at\":[]}]" to "[${report(4)}]", "[${report(7, 7, ",\"later\":{\"x\":1}")}]" to "[]", "[{\"at\":3}]" to "[${report(4)}]", "[${report(8, 1, ",\"summary\":\"Went well\",\"understanding\":70,\"questions\":[{\"question\":\"q\",\"answer\":\"a\"}],\"startedAt\":2")}]" to "[${report(8, 2)},${report(2)}]",
         )
         for ((i, r) in reports.withIndex()) both("reports ${i + 1}", "reports", null, r.first, r.second) { _, y, z, _ -> SyncMerges.reports(y, z) }
         for ((i, w) in ParityStir.documents("report files", reports.flatMap { it.toList() }).windowed(2).withIndex()) both("shaken reports $i", "reports", null, w[0], w[1]) { _, y, z, _ -> SyncMerges.reports(y, z) }
@@ -322,6 +322,11 @@ internal object ParitySync {
         )
         for ((name, b, sides) in schedules) both("schedules: $name", "schedules", b, sides.first, sides.second) { x, y, z, _ -> SyncMerges.schedules(x, y, z) }
         val whole = Schedules.write(listOf(json.decodeFromString(Schedule.serializer(), s("a", ",\"deskName\":\"Desk\",\"createdAt\":4"))))
+        for ((i, w) in ParityStir.made("schedules") { _, r ->
+            fun one(id: String) = s(id, listOf(",\"paused\":true", ",\"lastRun\":${r.below(4)}", ",\"lastConversation\":\"c${r.below(3)}\"", ",\"createdAt\":${r.below(3)}", ",\"deskName\":\"D${r.below(2)}\"").filter { r.below(3) == 0 }.joinToString(""), listOf("Alpha", "Zeal", "Study the field")[r.below(3)])
+            fun file() = list(*listOf("a", "b", "c", "d").filter { r.below(4) > 0 }.map(::one).toTypedArray())
+            listOf(Triple(if (r.below(5) == 0) null else file(), file(), file()))
+        }.withIndex()) both("drawn schedules $i", "schedules", w.first, w.second, w.third) { x, y, z, _ -> SyncMerges.schedules(x, y, z) }
         for ((i, w) in ParityStir.documents("schedule files", schedules.flatMap { listOfNotNull(it.second, it.third.first, it.third.second) } + whole).windowed(3).withIndex()) both("shaken schedules $i", "schedules", w[0], w[1], w[2]) { x, y, z, _ -> SyncMerges.schedules(x, y, z) }
     }
 

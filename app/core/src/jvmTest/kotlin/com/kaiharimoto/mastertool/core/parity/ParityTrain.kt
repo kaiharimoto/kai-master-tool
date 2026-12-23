@@ -275,6 +275,18 @@ internal object ParityTrain {
                 listOf(TrainingExport.records(d, m, vocab, BoardTraits.HEADS + "through:x", prior?.fingerprint ?: "none", most), m.moves, m.complete, start.tokens.map { it.toList() }, start.moves.map { it.toList() }, start.step, prior?.let { p -> listOf(moves, moves.reversed(), moves).map { of -> p.order(t, seat, of, 2).map { x -> TrainingExport.move(t, x, vocab).toList() } } + (NetPrior(Net(net, vocab.hash(), BoardTraits.HEADS, 0.5, log), vocab, 1).let { one -> listOf(0, 1, 2, 0).map { at -> one.order(t, seat, moves, at).map { x -> TrainingExport.move(t, x, vocab).toList() } } }) })
             }
         }
+        // Hands whose maps hold boards that others beat: what the moves are worth is counted by the ones nothing beats.
+        val giants = bench("giants")
+        val every = kit(FxRef.cards.map { it.id.value }.toSet())
+        val whole = Mapper.Plan(MapperSetup(giants, true, 24, GateSet.GATE_SEED, 260), every)
+        val all = MapperVocab.of((giants.main + giants.extra).map(every::canonical))
+        fun mapped(d: MapDeal) = whole.maps.let { m -> val t = d.table(m.main, m.extra, every); t to MapSearch(every, 260, m.depth, ordered = m.ordered, zonesMatter = m.zones, trace = true, traceMost = 5).map(t, d.fodderUids(t)) }
+        for ((i, d) in whole.deals.filter { mapped(it).second.complete }.distinctBy(HeldOut::key).take(3).withIndex()) a.ask("the records of a hand of giants ${i + 1}", "records", "withheld" to emptyList<Int>(), "deck" to said(giants), "deal" to said(d), "budget" to 260, "most" to 5, "net" to 0) {
+            val (t, m) = mapped(d)
+            val seat = FxEngine.next(t)
+            val start = NetInput.encode(t, seat, 2, MapMoves.distinct(t, seat, FxRules.open(t), whole.maps.ordered), all)
+            listOf(TrainingExport.records(d, m, all, BoardTraits.HEADS + "through:x", "none", 5), m.moves, m.complete, start.tokens.map { it.toList() }, start.moves.map { it.toList() }, start.step, null)
+        }
         // A card in every place there is, on either side, which a map of these decks comes to too seldom.
         val placed = deals[0].let { d -> Mapper.Plan(MapperSetup(deck, true, 1, 1L, 60), kit).maps.let { d.table(it.main, it.extra, kit) } }
         val uids = placed.state.cards.values.filter { it.owner == 0 }.map { it.uid }
