@@ -6,7 +6,11 @@
 //! cards it draws. When the last two runs each closed as they started, the crash report's own window is shown first, and
 //! nothing of the app is read until it is told to go on.
 
+// Windows gives a program built for its console a black window of its own beside the app's.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod crashes;
+mod icon;
 mod keys;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
@@ -45,6 +49,10 @@ use crate::shown::Shown;
 const TITLE: &str = "Neue (Rust preview)";
 /// The preview's own version.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then
+/// leaves without a word (BUGS B24); an update's script starts this only once the old app has ended.
+const OTHER_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Whose scroll configuration Compose's desktop would use here, and the lines a notch AWT's wheel event says: X11's is
 /// 3 (`sun.awt.X11.XWindow`, read from the JDK's class), Windows' the system's setting, whose default is 3 (not read
@@ -232,7 +240,7 @@ impl App {
         if self.shown.is_some() {
             return;
         }
-        let window = Window::default_attributes().with_title(TITLE);
+        let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
         let window = place::placed(window, self.host.app.settings().window.as_ref());
         self.shown = Shown::open(event_loop, window);
         if self.shown.is_none() {
@@ -467,6 +475,12 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::installers_by(
+        app,
+        Arc::new(|url, from, on_piece| {
+            neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+        }),
+    );
     backups::opened(app);
     start::offer(app, false);
     updates::check(app, false);
@@ -587,6 +601,14 @@ fn main() -> std::process::ExitCode {
         builder::Source::Own => neue_profile::DataRoot::open().ok(),
         builder::Source::Scene(_) => None,
     };
+    // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
+    // starts, as Kotlin's does (`InstanceLock.take`).
+    let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
+    if matches!(held, Some(Ok(None))) {
+        eprintln!("{TITLE}: already open");
+        system::say(TITLE, "Neue is already open. Look for its window on the taskbar or in the dock.");
+        return std::process::ExitCode::SUCCESS;
+    }
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]
@@ -599,7 +621,7 @@ fn main() -> std::process::ExitCode {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
-    let report = before.closes.map(|trace| Report::new(trace, VERSION));
+    let report = before.closes.map(|trace| Report::new(&trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
         report,

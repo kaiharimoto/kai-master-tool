@@ -37,6 +37,8 @@ pub struct ReleaseAsset {
     pub url: String,
     /// Its size.
     pub size_bytes: i64,
+    /// Its SHA-256 as GitHub says it (`sha256:…`), which Kotlin does not read; none where GitHub said none.
+    pub digest: Option<String>,
 }
 
 /// The systems Neue is packaged for, and the installer each takes (`DesktopOs`).

@@ -45,6 +45,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub mod lexical;
+pub mod lock;
 
 use lexical::{Lexical, fold};
 
@@ -1073,6 +1074,16 @@ impl DataRoot {
         self.inside(relative)
     }
 
+    /// Holds the folder for this process ([`lock`]), trying for `wait`; none while another process holds it to the end.
+    ///
+    /// # Errors
+    ///
+    /// The wall refuses the lock's file, or the system will not lock it (a folder on some shares cannot be).
+    pub fn hold(&self, wait: std::time::Duration) -> Result<Option<lock::Hold>, Refusal> {
+        let path = self.inside(lock::FILE)?;
+        lock::take(&path, wait).map_err(|error| io(&path, &error))
+    }
+
     /// The bytes of a file inside the folder.
     pub fn read(&self, relative: &str) -> Result<Vec<u8>, Refusal> {
         let path = self.inside(relative)?;
@@ -1085,6 +1096,10 @@ impl DataRoot {
         let target = self.inside(relative)?;
         let beside = format!("{relative}.writing-{}", std::process::id());
         let temporary = self.inside(&beside)?;
+        // Left by a process of the same number that was ended while it wrote: this one's now, and no use to anybody.
+        if fs::symlink_metadata(&temporary).is_ok_and(|there| there.is_file()) {
+            let _ = fs::remove_file(&temporary);
+        }
         let written = fs::OpenOptions::new()
             .write(true)
             .create_new(true)

@@ -95,6 +95,9 @@ const NAMED: &[(&str, &[&str])] = &[
     // The window's pointer (`CursorImages`): the triangle's pixels handed to the system by `CustomCursor::from_rgba`,
     // whose name holds the law's word for a colour literal; no colour is made here.
     ("../neue-app/src/pointer.rs", &["no colour but the tokens"]),
+    // The window's icon (`WindowIcons.kt`): the app's own picture, read from the folder Kotlin keeps it in, and handed to the
+    // system by `Icon::from_rgba`, whose name holds the law's word as the pointer's does.
+    ("../neue-app/src/icon.rs", &["no colour but the tokens", "one family"]),
     // The Mac's menu bar (`MacChrome.kt`): a key is told to the system by its code, `KeyA` for the table's `a`. No word
     // anybody reads is put in capitals.
     ("../neue-app/src/menu.rs", &["no capitals for emphasis"]),

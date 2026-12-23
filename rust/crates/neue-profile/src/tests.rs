@@ -1123,3 +1123,17 @@ fn android_s_kotlin_folders_are_known_for_every_user_they_could_be_reached_by() 
     // The preview's folder is in none and holds none.
     assert_eq!(allowed(&planned, &android_roots(&planned)), Ok(()));
 }
+
+/// A write cut off by the process's end leaves its half beside the file, named for that process. Another process may be given
+/// the same number: its first save must not fail on what it finds.
+#[test]
+fn what_a_write_left_behind_does_not_stop_the_next() {
+    let (_dir, base) = scratch();
+    let root = DataRoot::open_in(&here(&base, &base.join("preview"))).expect("opened");
+    root.write("kept.json", b"whole").expect("written");
+    let left = root.path().join(format!("kept.json.writing-{}", std::process::id()));
+    fs::write(&left, b"ha").expect("half a write");
+    root.write("kept.json", b"newer").expect("written over what was left");
+    assert_eq!(root.read("kept.json").expect("read"), b"newer");
+    assert!(!left.exists());
+}

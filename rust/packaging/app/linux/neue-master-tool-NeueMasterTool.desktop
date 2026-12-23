@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Neue Master Tool
+Comment=A Yu-Gi-Oh! deck builder for the desktop
+Exec=/opt/neue-master-tool/bin/NeueMasterTool
+Icon=/opt/neue-master-tool/lib/NeueMasterTool.png
+Terminal=false
+Categories=Game;Utility;

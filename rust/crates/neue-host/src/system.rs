@@ -7,7 +7,7 @@
 //! ([`Host::answered`]).
 
 use neue_pages::menus::{Ask, From};
-use neue_pages::{backups, imports, webs};
+use neue_pages::{backups, imports, installers, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -129,6 +129,9 @@ pub trait System {
 
     /// The preview's own folder shown in the system's file manager, or why it could not be.
     fn reveal(&mut self, folder: &DataRoot) -> Result<(), String>;
+
+    /// The installer at `file`, one the app fetched and checked, opened as a double-click opens it, or why it could not be.
+    fn install(&mut self, file: &std::path::Path) -> Result<(), String>;
 }
 
 /// Whether `url` is one a browser may be handed: a page on the web, over an encrypted connection. What a release or a
@@ -169,6 +172,7 @@ impl Host {
                 Ask::PastePicture => self.app.missing("Pasting a picture"),
                 Ask::DataFolder => self.app.missing("Opening the data folder"),
                 Ask::Browse(url) => self.app.note(url),
+                Ask::OpenInstaller(_) => self.app.missing("Opening an installer"),
                 _ => self.app.missing("Reading a deck's code"),
             }
             return;
@@ -192,6 +196,18 @@ impl Host {
                 if let Some(Err(why)) = shown {
                     self.app.note(format!("The data folder could not be opened: {why}"));
                 }
+            }
+            Ask::OpenInstaller(name) => {
+                let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(&name)));
+                let opened = match file {
+                    Some(Ok(file)) => system.install(&file),
+                    Some(Err(why)) => Err(why.to_string()),
+                    None => Err("this window has no folder of its own".to_string()),
+                };
+                self.app.note(match opened {
+                    Ok(()) => "The installer is open. Close Neue, then go on in it.".to_string(),
+                    Err(why) => format!("The installer could not be opened: {why}"),
+                });
             }
             Ask::Browse(url) => {
                 let opened = if is_page(&url) { system.browse(&url) } else { Err("it is no web page".to_string()) };
