@@ -580,3 +580,20 @@ decisions are at the top of each section, each with its date (UTC).
   cards in the saved groups' order. Its commit is taken into the Kotlin reference, and the lead ported its logic the same
   day with eight decks made to try it. Its three page files go with Present's pages (R7.7b). kai merged it on
   GitHub the same afternoon, and `main` was then taken into the rewrite's branch.
+- **A fleet of sessions until Monday** (2026-12-23, kai). Up to twenty-three cloud sessions, thirty at the most, until
+  28 December, 18:00 UTC: eight build the rewrite, two review, four hunt bugs, four improve in two pairs, three test
+  usability as strangers and two prepare the public release. kai left it to the lead what to merge and ship and in what
+  order. kai keeps the public launch, accounts, spending, and anything that could delete kai's data. If the week's allowance
+  runs low, the improvement pairs stop first and the hunters next. [FLEET](FLEET.md) is what every session follows.
+- **What the fleet does where kai's order left room** (2026-12-23, the lead).
+  - Improvements and redesigns are built on the Rust code, never in Kotlin, for Kotlin ends with the rewrite.
+  - A hunter lists a fault Kotlin has too and leaves it, so the two stay alike. It mends one that is Rust's alone, with a
+    test, and that goes through review as a slice does.
+  - The second improvement pair waits for the usability sessions' first redesigns, for the redesigns are its part. R6.7b has
+    its place meanwhile, since eight slices wait for it.
+  - A hole someone could use is told to the lead and mended before the public repository describes it.
+  - Strangers for the usability tests are agents told nothing of the app. No other session starts agents.
+- **The last digit of a maths function is each system's own** (2026-12-23). GitHub moved `ubuntu-latest` to 26.04, whose `ln`
+  rounds some last digits otherwise, and eight shares of the wrong ports stopped on `24d8aed90` at one lane that held such a
+  number as text (`field-words`). It is held by value now, at R4's one tolerance. `tools/rewrite/ulp.sh` runs every lane with
+  such digits moved: it found ten older lanes of the kind, which are being mended.
