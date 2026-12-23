@@ -78,6 +78,8 @@ mod library;
 mod lounge;
 mod mapper;
 pub mod mutants;
+mod operator;
+mod operator_desk;
 mod pdf;
 mod phone;
 mod pool;
@@ -313,6 +315,21 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "match-series", at_least: 67, answer: |i| effects::packed(duel_series::match_series(i)) },
     LaneRunner { name: "match-table", at_least: 46, answer: |i| effects::packed(duel_match::match_table(i)) },
     LaneRunner { name: "opponent-guess", at_least: 6, answer: siding::opponent_guess },
+    LaneRunner { name: "operator-channel", at_least: 383, answer: operator::operator_channel },
+    LaneRunner { name: "operator-decisions", at_least: 1365, answer: operator::operator_decisions },
+    LaneRunner { name: "operator-digest", at_least: 172, answer: operator::operator_digest },
+    LaneRunner { name: "operator-door", at_least: 754, answer: operator_desk::operator_door },
+    LaneRunner { name: "operator-files", at_least: 663, answer: operator_desk::operator_files },
+    LaneRunner { name: "operator-inbox", at_least: 31, answer: operator::operator_inbox },
+    LaneRunner { name: "operator-keep", at_least: 390, answer: operator::operator_keep },
+    LaneRunner { name: "operator-lock", at_least: 220, answer: operator::operator_lock },
+    LaneRunner { name: "operator-log", at_least: 63, answer: operator::operator_log },
+    LaneRunner { name: "operator-measures", at_least: 25, answer: operator::operator_measures },
+    LaneRunner { name: "operator-reach", at_least: 851, answer: operator_desk::operator_reach },
+    LaneRunner { name: "operator-scripts", at_least: 592, answer: operator_desk::operator_scripts },
+    LaneRunner { name: "operator-sight", at_least: 215, answer: operator_desk::operator_sight },
+    LaneRunner { name: "operator-tools", at_least: 27, answer: operator_desk::operator_tools },
+    LaneRunner { name: "operator-updates", at_least: 576, answer: operator_desk::operator_updates },
     LaneRunner { name: "release-track", at_least: 239, answer: settings::release_track },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },

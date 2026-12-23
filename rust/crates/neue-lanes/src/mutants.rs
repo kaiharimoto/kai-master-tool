@@ -57,6 +57,7 @@ mod learn_sleep;
 mod library;
 mod lounge;
 mod mapper;
+mod operator;
 mod phone;
 mod pool;
 mod prep;
@@ -149,6 +150,7 @@ pub const SETS: &[&[Mutant]] = &[
     remote::MUTANTS,
     prep_kept::MUTANTS,
     ai_outside::MUTANTS,
+    operator::MUTANTS,
     world_desk::MUTANTS,
     world_pages::MUTANTS,
     world_study::MUTANTS,
