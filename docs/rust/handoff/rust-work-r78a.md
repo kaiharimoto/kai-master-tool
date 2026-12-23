@@ -9,7 +9,9 @@ Branch `rust-work/r78a` for both, by the lead's word. The briefs are `docs/harne
   `--chessy=stills`, which are the same every time; they go to `fixtures/ui/ai/`.
 - **Both are held to those pictures** (`neue-pages/tests/{ai_face,chessy}.rs`), at the first comparison. `assistant.rs` is the one
   type a page holds for whichever is the assistant, with the bar's badge and her line for places with no room for her.
-- **Next:** her copies; petting; the gifts; the takeover.
+- **Her copies** are `chessy/crew.rs`, over the window through `chessy/stage.rs`, the one place the shell asks. A place is a box
+  named `spot:<its word>`, or what the window already calls it. The panel's host calls `Crew::act` and `Crew::done`.
+- **Next:** petting; the gifts; the takeover.
 - **Decided:** a picture may differ by 1 level on average and by more than 32 in half a per cent of its points, stated before the
   first comparison. A live face starts from a seed of the moment, so what is compared is still.
 - **Decided:** her pictures are WebP, which the Skia built here does not read; `image-webp` (Rust alone, MIT or Apache) does.

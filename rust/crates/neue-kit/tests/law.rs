@@ -67,6 +67,8 @@ const NAMED: &[(&str, &[&str])] = &[
     // on kai's word, her violet, her pink and the cards' foil.
     ("../neue-pages/src/chessy/pictures.rs", &["one family"]),
     ("../neue-pages/src/chessy/ink.rs", &["no boxes or lines", "no colour but the tokens"]),
+    // Her copies: the marks round what each works on, the line to it, and the box of her words (`ChessyCrew.kt`).
+    ("../neue-pages/src/chessy/crew.rs", &["no boxes or lines"]),
     ("../neue-pages/src/chessy/mesh.rs", &["no colour but the tokens"]),
     // The deck's own markers (`GroupMarkers.kt`, `Pieces.kt`, content on kai's word): the groups' palettes and the
     // lettering on a tab, black or white; the outlines round a group's pieces, its name tab and its square.

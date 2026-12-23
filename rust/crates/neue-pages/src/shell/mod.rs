@@ -62,7 +62,7 @@ const THEME: &str = "shell:theme";
 /// A phone's More, which is the window's there and a narrow builder's own on a tablet.
 const MORE: &str = crate::menus::MORE;
 /// What a page's place in the index starts with.
-const TURN: &str = "shell:go:";
+pub(crate) const TURN: &str = "shell:go:";
 
 /// What a press on `page`'s place in the index is called.
 fn turn(page: PageId) -> String {
@@ -268,6 +268,7 @@ impl Shell {
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below as f32 / kit.density));
+        layers.extend(crate::chessy::stage::draw(kit, app, (width, height)));
         if layers.len() == 1 {
             return layers.remove(0);
         }
@@ -305,6 +306,7 @@ impl Shell {
                 let mut outcome = self.held_still(app, drawn, time);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::chessy::stage::tick(app, time);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
@@ -353,7 +355,8 @@ impl Shell {
         let page = self.shown();
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
+        let chessy = crate::chessy::stage::wakes(app, time);
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu, chessy].into_iter().flatten().min()
     }
 }
 

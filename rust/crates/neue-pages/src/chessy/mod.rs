@@ -6,12 +6,16 @@
 //! - [`figure`]: one frame of her, in any mood and on her way to another.
 //! - [`mesh`]: a picture as a grid of triangles.
 //! - `ink`: her marks, filled with the cards' foil.
+//! - [`crew`]: her copies beside what Ai's tools work on.
+//! - [`stage`]: what of her stands over the whole window, and when it wants a tick.
 //! - [`LiveChessy`]: her alive, asking for its next step and no more, as [`LiveFace`](crate::ai_face::LiveFace) does.
 
+pub mod crew;
 pub mod figure;
 mod ink;
 mod mesh;
 pub mod pictures;
+pub mod stage;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -23,7 +27,7 @@ use neue_core::ai::chessy::chessy_mood_blend::ChessyMoodBlend;
 use neue_core::ai::chessy::chessy_rig::{ChessyFrame, ChessyRig, MAX_STEP, Moment};
 use neue_core::ai::chessy::speech_text::SpeechText;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Modifier, Node, Painter, Rect};
+use neue_kit::layout::{Draws, Modifier, Node, Painter, Rect};
 use skia_safe::Canvas;
 
 use crate::ai_face::REST_SETTLE_MS;
@@ -184,25 +188,31 @@ impl LiveChessy {
     pub fn node(&self, kit: &Kit, all: Option<&Rc<Assets>>) -> Node {
         let side = kit.px(self.size);
         let mut own = vec![Modifier::Width(side), Modifier::Height(side), Modifier::Describes("Chessy".to_string())];
-        if let Some(all) = all.cloned() {
-            let shown = self.drawn.borrow_mut().get_or_insert_with(|| Rc::new(self.shown())).clone();
-            let head = self.size < HEAD_BELOW_DP;
-            own.push(Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
-                let saved = canvas.save();
-                canvas.translate((r.x as f32, r.y as f32));
-                let figure = Figure {
-                    frame: &shown.frame,
-                    mood: *shown.blend.to(),
-                    body: Some(&shown.body),
-                    blend: Some(&shown.blend),
-                    head,
-                    light: shown.light,
-                };
-                figure::draw(canvas, (r.width as f32, r.height as f32), &all, &figure);
-                canvas.restore_to_count(saved);
-            }))));
+        if let Some(all) = all {
+            own.push(Modifier::Draw(Painter(self.paints(all))));
         }
         Node::space().outside(own)
+    }
+
+    /// What draws her as she stands, in the box it is given: the same moment until she is stepped again.
+    pub fn paints(&self, all: &Rc<Assets>) -> Rc<Draws> {
+        let shown = self.drawn.borrow_mut().get_or_insert_with(|| Rc::new(self.shown())).clone();
+        let head = self.size < HEAD_BELOW_DP;
+        let all = all.clone();
+        Rc::new(move |canvas: &Canvas, r: Rect| {
+            let saved = canvas.save();
+            canvas.translate((r.x as f32, r.y as f32));
+            let figure = Figure {
+                frame: &shown.frame,
+                mood: *shown.blend.to(),
+                body: Some(&shown.body),
+                blend: Some(&shown.blend),
+                head,
+                light: shown.light,
+            };
+            figure::draw(canvas, (r.width as f32, r.height as f32), &all, &figure);
+            canvas.restore_to_count(saved);
+        })
     }
 
     fn shown(&self) -> Shown {
