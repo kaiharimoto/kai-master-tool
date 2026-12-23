@@ -170,8 +170,8 @@ it. Asked of its session (session_01Sk61mS49shPiyP6E96VUZB) in both apps, with a
 **R6.8a**: the two cases are in, `f48436b1b`; the lane agrees here and the port is unchanged. Done.
 
 **B624** (a changed deck lost by way of *New deck*): Kotlin `089f7a8c9` holds but for two things, with the hunter of the pages (session_01Sk61mTJvfjmtyi29o9mqSF): an edit
-made while the other deck is being read, and an old question that throws away a newer deck. The tests are `tools/improve/AttackB624Test.kt`; `TestHolders.make` needs an `io`
-dispatcher for its deck repository first. Rust `1e1f2ab92` has neither; owed there, a test for *Save it* when the save fails and one for a step through a web when it fails.
+made while the other deck is being read, and an old question that throws away a newer deck. The tests are `tools/improve/AttackB624Test.kt`; `TestHolders.make` takes a `library`
+dispatcher since `5d9e491d1` (`io` in the test is that). Rust `1e1f2ab92` has neither; owed there, a test for *Save it* when the save fails and one for a step through a web when it fails.
 
 **hunt/platform** (session_01Sk61mS49shPiyP6E96VUZB): B525 at 720 dp passes at every width here in Rust; B621 read, nothing to change. My yes to the lead waits for its whole `:neue` run.
 The log's mend is still in hand there; what I found is in a message to it and not here.
@@ -183,7 +183,7 @@ again), 31 planted, 17 got through, five of them asked for as tests. **Anthropic
 **48** on `8e496fb2d`: round one sent. A lost last answer followed by a newer page is taken for a stranger's; a yes is held by name and not by hash.
 
 **Since then, held up**: R6.7b's first session at `eb24e17c1` (the conversation, Anthropic's wire, the web reading it owed); B81 and B531 on hunt/platform; the 720 dp of B525 and B621
-after its whole `:neue` run; 48 on `4f94dce32`. The lead knows. **Open**: B624's two Kotlin mends and two Rust tests, the log's mend, two tests of the command-line apps.
+after its whole `:neue` run; 48 on `4f94dce32`. The lead knows. B624 holds on `5d9e491d1` and `0728155c0`. **Open**: the log's mend, two tests of the command-line apps.
 
 **Next, in the lead's order**: what comes back on the above, then R6.7c on `rust-work/r67c` when it reports; 5 of pair A when it is merged with `hunt/ai`; R6.7b's owed web items.
 The disk here fills: delete `rust/target/debug/incremental` of the worktrees, and build with `CARGO_INCREMENTAL=0`.
