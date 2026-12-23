@@ -2,7 +2,7 @@
 
 For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`; the numbers are B400 to B499.
 
-- **Listed:** B400, B401, B403 to B412, B416 to B421. B402, B413, B414, B415 and what came with them were told to the
+- **Listed:** B400, B401, B403 to B412, B416 to B425. B402, B413, B414, B415 and what came with them were told to the
   lead in messages and are in no file, since someone could use them. B402 is mended by another session.
 - **Mended in Rust:** B401 (`kotlin/regex.rs`: a pattern is now steps in a list, never a call inside a call), B408
   (`ai/wire/open_ai_chat.rs`: the halves of a character cut between two pieces are joined),
@@ -28,5 +28,8 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
   thing at a time, and clear `rust/target/mutants`. Run all of `cargo test -p neue-lanes --test coverage --test stale`.
 - **The other hunter's batch** (`hunt/duel` to `cb94a2b2`) was read here: one gap and five missing tests, since mended.
 - **Read whole:** `sync`, `remote` and `neue-net`'s one way out: B420 and B421 came of it.
-- **Next:** hunt in what was merged today of the harness.
+- **R6.7b, read and run against made-up servers and programs**: `rust-work/r64b-studying` at `272cc9aa` and
+  `rust-work/r67b-apps` at `0805c115`. B422 to B425 are Kotlin's too; what is Rust's alone went to the two builders.
+  Not there yet when read: Anthropic's wire, the conversation, the app's own MCP server.
+- **Next:** those three as they are pushed.
 - **Decided:** Kotlin's own faults are listed and copied, not mended, but for those the lead asked for.
