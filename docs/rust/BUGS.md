@@ -78,6 +78,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B42 | A deck file opened from another app is read whole, whatever its size. | `MainActivity.kt`; `neue-android` | Open in both |
 | B43 | The Rust banlist history reads every list again for every card. | `neue-core`, `banlists` (entry 86) | Rust only. Open. |
 | B91 | A line's "Fusion Summon" or "Ritual Summon" step counts as made when the card reaches the field in any way: "Pond Caller: Fusion Summon", a Normal Spell only activated, comes back verified. A line short of a step should be no proof. | `duel/mapper/LineFollow.kt:295`, `:305` | Open in both |
+| B94 | In a match of two sessions, the seat in its Battle Phase may send any card of the other player's to the GY with no effect behind it: a Set Spell or Trap, or a card in the hand. The rule meant for a monster destroyed by battle asks only for the phase and the pile. | `duel/match/MatchLaw.kt:70-72`; `duel/DuelReach.kt` lets a hidden card go to its owner's GY | Open in both |
 
 ## Small
 
