@@ -613,3 +613,23 @@ decisions are at the top of each section, each with its date (UTC).
 - **The corner's title keeps its words, with no dots** (2026-12-23). Two people new to the app took "01 Builder" for a
   heading and still found Duel in two clicks; with "01 Builder…" a third did it in two as well. `Decks…` in the bar stays in
   the redesign on `usability/first-deck`. What made all three hesitate is the index: nothing there says where a test hand is.
+- **What CI's other systems said of the batch at `b6a9d70b8`** (2026-12-23). Four tests failed there that pass on every Linux
+  here, and all four were the tests' own: two replays of one moment stood in the order the disk lists them; two tests wrote
+  "Shift D" and "Enter" where a Mac shows its signs; one pressed Stop on a review a fast Mac had already finished. Mended in
+  `64e914838` and `62d478bbd`; the last is held still by the window's waker, not by a longer wait.
+- **kai's word on two things** (2026-12-23, through kai's other chat, with kai's Allow). Android's signing key is changed for a
+  private one by Android's own rotation, in a Kotlin release of its own, after a rehearsal with a throwaway key has worked. kai
+  makes the key on kai's own computer, adds it to GitHub and keeps a copy offline; no session makes, sees or asks for it. And in
+  the Rust version Duel takes Shootout's place in the phone's bottom tabs, with Shootout under More. Neither covers registering
+  with Google, an account or a payment.
+- **A held phone is counted again when the emulator moved it (19:35 UTC).** The tablet's walk of `745f4731a` (run 51413349736)
+  failed on "held still, the face still drew 16 frames": the emulator handed on a movement during the four seconds, which the
+  step saw and noted, and counted all the same. It now counts again after such a movement, twice at the most. The bound, one
+  frame in four seconds, is as it was, and a face that draws by itself still fails.
+- **The first Kotlin patch waits for the Rust checks as well.** Its own runs are green (`51413349744`, `51413349699`), but a
+  release moves `main`, and `main` carries both apps. One Rust test pinned three Kotlin lines the patch had moved; it is mended,
+  and nothing under `app/` changes from the commit those two runs passed.
+- **Sync must not take what a device does not know for deleted** (B198, B199, found by the release session while it ported sync,
+  read again by the lead). Mended in Kotlin for the second patch. The Kotlin release that holds it has to be on every device of
+  kai's before a Rust version syncs with them; that goes into `docs/rust/R8.md` as a condition of the switch.
+- **The duel's hunter becomes the Lounge's builder.** Its last pass over the duel brought nothing new, and R7.10c was waiting.
