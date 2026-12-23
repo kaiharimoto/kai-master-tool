@@ -68,11 +68,9 @@ and 3.3 GB on the commit before. The oracle and the builder's tests pass here.
 
 **Every lane**, by the builder on `0ecc17c`: 319 lanes, 48,640 cases, only the one `world-hands` case differs.
 
-**Pair B's one opponent, round 2, on `a4daa99a`**: round 1's three faults are mended and tested (17 tests pass here). Two small ones
-left, sent, with `tools/improve/one_opponent_cases.rs` (for the end of its `one_opponent.rs`; it prints and asserts nothing):
-- Two opponents made by one name: the press on one puts the other in the field, then refuses the one pressed.
-- Changing only an opponent's three cards runs the rename too, which writes to every deck with a plan against that name and
-  moves them up the Decks page.
+**Pair B's one opponent has held up, round 3, on `27d982fc`.** Five faults found over the rounds, all mended with a test each. Run here:
+the tests of one opponent, Siding, the event and Prep, with my cases. Not tried by anyone: the Kotlin app on such a library, and
+two devices syncing one.
 
 **14 and 8** (`chapters-read-back.md`): not now. A reading that code only sees happen costs tokens, is easily met without a gain
 (AUTONOMY A2), and nothing measures whether it helps. It also waits for R6.7d.
@@ -96,4 +94,4 @@ builder; the commit that passed goes to reviewer B, who merges, and to the lead.
 computed line; 17, as above. The builder has 5 built so already, in both languages, not pushed: "percent" comes out into its own
 commit, since B404 is the Ai hunter's, who is asked to say whether it wants it.
 
-**Next**: 29, and pair B's last two mends; then R6.8a when it is reported.
+**Next**: 29; then R6.8a when it is reported.
