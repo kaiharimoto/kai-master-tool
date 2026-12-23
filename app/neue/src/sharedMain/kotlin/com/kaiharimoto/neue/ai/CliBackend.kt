@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
 import com.kaiharimoto.mastertool.core.ai.Queued
 import com.kaiharimoto.mastertool.core.ai.QueuedWords
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -89,12 +90,15 @@ class CliBackend(
             }
         }
         try {
-            var run = run(launch(message, request.resume), request.inbox)
+            val told = mutableListOf<List<Queued>>()
+            var run = run(launch(message, request.resume), request.inbox, told)
             // A Claude Code conversation begun in the old working folder is not found from this one (1.0.99):
             // its words go to a new session instead, before anything of this turn was shown.
             if (wire == Wire.CLAUDE_CLI && !request.resume.isNullOrBlank() && !run.spoke && run.lostSession) {
                 made.forEach { it.delete() }
-                run = run(launch(CliCarry.message(request.history, message), null), request.inbox)
+                // What was queued went to a program that is gone, and is already shown as delivered: it goes with the words.
+                val words = (listOf(CliCarry.message(request.history, message)) + told.map { QueuedWords.line(it) }).joinToString("\n\n")
+                run = run(launch(words, null), request.inbox, told)
             }
             val exit = run.exit
             send(
@@ -114,7 +118,7 @@ class CliBackend(
             get() = CliCarry.lostSession((finished as? BackendEvent.Failed)?.message) || CliCarry.lostSession(exit?.errTail)
     }
 
-    private suspend fun ProducerScope<BackendEvent>.run(launch: CliLaunch, inbox: (() -> List<Queued>)?): Run {
+    private suspend fun ProducerScope<BackendEvent>.run(launch: CliLaunch, inbox: (() -> List<Queued>)?, told: MutableList<List<Queued>>): Run {
         val claude = ClaudeStream()
         val codex = CodexStream()
         var exit: ProcessLine.Exit? = null
@@ -123,13 +127,17 @@ class CliBackend(
         // and said to be theirs at once (`Delivered`). Closed at its `result`: a message written in that very moment is a
         // turn of its own, whose `result` is read too. What is taken and cannot be written (stdin already closed) is not
         // said: the panel gives back whatever it handed out and never saw delivered (`AiState.inFlight`).
+        // Looked for only once the app has said something: one that ends at its start, its sign-in gone, never read it.
+        val began = CompletableDeferred<Unit>()
         val feed = if (inbox != null && wire == Wire.CLAUDE_CLI) Channel<String>(Channel.UNLIMITED) else null
         coroutineScope {
             val watcher = if (feed == null || inbox == null) null else launch {
                 // not ambient: off the frame thread: a Claude Code run's queued messages, sent only when one waits
+                began.await()
                 while (isActive && !feed.isClosedForSend) {
                     val taken = inbox()
                     if (taken.isNotEmpty() && feed.trySend(ClaudeCli.userLine(QueuedWords.line(taken), emptyList())).isSuccess) {
+                        told += taken
                         send(BackendEvent.Delivered(QueuedWords.turn(taken, System.currentTimeMillis())))
                     }
                     delay(QUEUE_LOOK_MS)
@@ -137,6 +145,7 @@ class CliBackend(
             }
             // stdout closing ends this (the process gone, with or without a `result`): an open stdin never holds the run.
             AiDesk.lines(launch.args, launch.stdin, workDir, launch.env, feed).collect { line ->
+                if (line is ProcessLine.Out) began.complete(Unit)
                 when (line) {
                     is ProcessLine.Out -> (if (wire == Wire.CLAUDE_CLI) claude.line(line.text) else codex.line(line.text)).forEach {
                         if (it is BackendEvent.TextDelta || it is BackendEvent.ToolSeen || it is BackendEvent.ReasoningDelta) spoke = true

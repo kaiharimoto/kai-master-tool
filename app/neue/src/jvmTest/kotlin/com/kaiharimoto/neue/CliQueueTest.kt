@@ -74,6 +74,29 @@ class CliQueueTest {
         assertTrue(failed.auth, failed.message)
     }
 
+    /** An app that never says a word never read the queue, so nothing is taken from it. */
+    @Test
+    fun whatIsQueuedStaysQueuedWhenTheAppNeverBegins() = runBlocking {
+        val fake = program("silent")
+        var asked = 0
+        val events = withTimeout(20_000) { backend(fake).turn(request.copy(inbox = { asked++; listOf(Queued("Keep three")) })).toList() }
+        assertIs<BackendEvent.Failed>(events.single())
+        assertEquals(0, asked)
+    }
+
+    /** A conversation it no longer knows is begun again, with what was queued and shown as delivered before that was plain. */
+    @Test
+    fun aQueuedMessageGoesWithAConversationBegunAgain() = runBlocking {
+        val fake = program("lost")
+        var given = false
+        val inbox = { if (given) emptyList() else listOf(Queued("Keep three Ash Blossom")).also { given = true } }
+        val events = withTimeout(20_000) { backend(fake).turn(request.copy(inbox = inbox, resume = "old")).toList() }
+        assertIs<BackendEvent.Finished>(events.last())
+        assertEquals(1, events.count { it is BackendEvent.Delivered })
+        val heard = File(fake.parentFile, "run/again.txt").readText()
+        assertTrue("Read the field" in heard && "Keep three Ash Blossom" in heard, heard)
+    }
+
     @Test
     fun withNoInboxTheProgramGetsPlainWordsOnAClosedStdinAsBefore() = runBlocking {
         // A crew's task, a study step, a helper: no inbox. Its stdin is the message's words alone, then end of file.
@@ -98,7 +121,17 @@ private object CliQueueFixture {
             println("""{"type":"result","subtype":"success","result":"ok"}""")
             return
         }
-        checkNotNull(input.readLine())
+        val first = checkNotNull(input.readLine())
+        if (args.first() == "silent") {
+            Thread.sleep(700)
+            System.err.println("Invalid API key")
+            kotlin.system.exitProcess(1)
+        }
+        if (args.first() == "lost" && "--resume" !in args) {
+            File("again.txt").writeText(first)
+            println("""{"type":"result","subtype":"success","result":"ok"}""")
+            return
+        }
         println("""{"type":"system","subtype":"init","session_id":"s1","model":"claude-fable-5-2","mcp_servers":[]}""")
         System.out.flush()
         if (args.first() == "auth") {
@@ -106,6 +139,10 @@ private object CliQueueFixture {
             kotlin.system.exitProcess(1)
         }
         check(checkNotNull(input.readLine()).contains("Keep three Ash Blossom"))
+        if (args.first() == "lost") {
+            System.err.println("No conversation found with session ID: old")
+            kotlin.system.exitProcess(1)
+        }
         println("""{"type":"assistant","message":{"model":"claude-fable-5-2","content":[{"type":"text","text":"Noted."}]}}""")
         println("""{"type":"result","subtype":"success","result":"Noted.","usage":{"input_tokens":1,"output_tokens":1}}""")
     }
