@@ -369,14 +369,14 @@ impl Duels {
         self.problem = Some(words);
     }
 
-    /// `mySeat`: this player's seat at it: the host sits at 0, the guest at 1.
-    pub fn my_seat(&self) -> i32 {
-        i32::from(self.net.guest())
-    }
-
     /// Whether it is the host's side.
     pub(super) fn hosts(&self) -> bool {
         self.net.role == Some(Role::Host)
+    }
+
+    /// `mySeat`: this player's seat at it: the host sits at 0, the guest at 1.
+    pub fn my_seat(&self) -> i32 {
+        i32::from(self.net.guest())
     }
 
     /// `waitingFor`: whose answer the table waits on.
@@ -627,13 +627,13 @@ impl Duels {
         }
         match g.undo_move() {
             Ok(game) => {
+                // Words said since the move stay, before it now: the guest is sent the log from there again.
+                self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
                 self.changed(game);
                 self.save();
                 self.send_update(app, None);
             }
             Err(thrown) => self.problem = Some(thrown.what.to_string()),
-                // Words said since the move stay, before it now: the guest is sent the log from there again.
-                self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
         }
     }
 
