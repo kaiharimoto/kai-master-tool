@@ -399,6 +399,7 @@ pub struct OpenAiStream {
     finish: Option<String>,
     usage: Option<Usage>,
     served: String,
+    done: bool,
     error: Option<String>,
     pending: String,
     think: ThinkSplitter,
@@ -418,10 +419,18 @@ impl OpenAiStream {
             finish: None,
             usage: None,
             served: String::new(),
+            done: false,
             error: None,
             pending: String::new(),
             think: ThinkSplitter::default(),
         }
+    }
+
+    /// `done`: whether the server said the answer is over: `[DONE]`, after which nothing comes, though the connection may stay
+    /// open.
+    #[must_use]
+    pub fn done(&self) -> bool {
+        self.done
     }
 
     /// `line(raw)`: what one line of the stream adds, as events to pass on.
@@ -439,6 +448,7 @@ impl OpenAiStream {
         let Some(data) = line.strip_prefix("data:") else { return Ok(Vec::new()) };
         let data = kotlin::trim(data);
         if data == "[DONE]" {
+            self.done = true;
             self.pending.clear();
             return Ok(Vec::new());
         }
@@ -578,12 +588,16 @@ impl OpenAiStream {
         let (rest, _) = self.think.flush();
         self.text.push_str(&rest);
         let dialect = self.dialect.clone();
+        // Neither a `[DONE]` nor a reason to have finished: the connection closed half way through the answer.
+        let finish = self.finish.as_deref().unwrap_or_default();
+        let broke = !self.done && kotlin::is_blank(finish);
         let mut uses = Vec::new();
-        for (_, c) in &self.calls {
+        for (at, (_, c)) in self.calls.iter().enumerate() {
             if kotlin::is_blank(&c.name) {
                 continue;
             }
-            let input = parse_args(&c.args);
+            // A call the cut may have reached before its arguments is not one without any.
+            let input = parse_args(&c.args, at + 1 == self.calls.len() && (broke || finish == "length"));
             let id = c.id.clone().unwrap_or_else(|| (self.new_id)());
             let extra_from = if c.extra.is_some() { dialect.clone() } else { String::new() };
             uses.push(ToolUse { id, name: c.name.clone(), input, extra: c.extra.clone(), extra_from });
@@ -598,9 +612,10 @@ impl OpenAiStream {
         let stop = if has_uses {
             StopReason::ToolUse
         } else {
-            match self.finish.as_deref() {
-                Some("length") => StopReason::MaxTokens,
-                Some("content_filter") => StopReason::Refusal,
+            match finish {
+                "content_filter" => StopReason::Refusal,
+                "length" => StopReason::MaxTokens,
+                _ if broke => StopReason::MaxTokens,
                 _ => StopReason::End,
             }
         };
@@ -633,9 +648,9 @@ fn own_keys(o: &Object, standard: &[&str]) -> Object {
     out
 }
 
-/// `parseArgs(raw)`: a call's arguments, or the text kept under [`BROKEN_ARGS`] when they are not a JSON object.
-fn parse_args(raw: &str) -> Object {
-    if kotlin::is_blank(raw) {
+/// `parseArgs(raw, cut)`: a call's arguments, or the text kept under [`BROKEN_ARGS`] when they are not a JSON object.
+fn parse_args(raw: &str, cut: bool) -> Object {
+    if kotlin::is_blank(raw) && !cut {
         return Object::default();
     }
     if let Ok(Element::Object(o)) = json::parse_strict(raw) {
@@ -644,4 +659,38 @@ fn parse_args(raw: &str) -> Object {
     let mut o = Object::default();
     o.put(BROKEN_ARGS, Element::string(super::super::take(raw, 2000)));
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ended(lines: &[&str]) -> (bool, StopReason, Vec<bool>) {
+        let mut stream = OpenAiStream::new(Box::new(|| "call-1".to_string()), "");
+        for line in lines {
+            stream.line(&format!("data: {line}")).expect("read");
+        }
+        let done = stream.done();
+        let BackendEvent::Finished { turn: Some(turn), stop, .. } = stream.finish(1) else { panic!("no turn") };
+        (done, stop, turn.tool_uses().iter().map(|call| call.input.get(BROKEN_ARGS).is_some()).collect())
+    }
+
+    /// `anAnswerCutOffHalfWayIsNotTakenAsWhole` and `aCallCutOffBeforeItsArgumentsIsNotRunWithNone`.
+    #[test]
+    fn what_is_cut_off_half_way_is_not_taken_as_whole() {
+        let half = r#"{"choices":[{"delta":{"content":"Half an ans"}}]}"#;
+        let why = |why: &str| format!("{{\"choices\":[{{\"finish_reason\":\"{why}\",\"delta\":{{}}}}]}}");
+        assert_eq!(ended(&[half]), (false, StopReason::MaxTokens, vec![]));
+        assert_eq!(ended(&[half, "[DONE]"]), (true, StopReason::End, vec![]));
+        assert_eq!(ended(&[half, &why("stop")]), (false, StopReason::End, vec![]));
+        let call = |at: u8| {
+            format!(
+                "{{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":{at},\"function\":{{\"name\":\"undo\",\"arguments\":\"\"}}}}]}}}}]}}"
+            )
+        };
+        assert_eq!(ended(&[&call(0), &call(1)]).2, [false, true]);
+        assert_eq!(ended(&[&call(0), &why("length"), "[DONE]"]).2, [true]);
+        assert_eq!(ended(&[&call(0), "[DONE]"]).2, [false]);
+        assert_eq!(ended(&[&call(0), &why("tool_calls")]).2, [false]);
+    }
 }
