@@ -411,6 +411,17 @@ fn text(app: &App, path: &str) -> Option<String> {
     String::from_utf8(app.folder.as_ref()?.read(path).ok()?).ok()
 }
 
+/// The same for a file about to be written again: `Err` where there is one that cannot be read, which is then never taken for
+/// none and written over.
+fn to_change(app: &App, path: &str) -> Result<Option<String>, ()> {
+    let Some(root) = &app.folder else { return Ok(None) };
+    match text(app, path) {
+        // A folder in its place holds no words to lose.
+        None if !root.file_path(path).is_ok_and(|f| f.is_dir() || matches!(f.try_exists(), Ok(false))) => Err(()),
+        said => Ok(said),
+    }
+}
+
 /// The two turns' plans of `of` against `against`, as they stand.
 fn plans(app: &App, of: &StoredDeck, against: &StoredDeck) -> [Option<SidePlan>; 2] {
     let siding = webs::siding_of(app, of);
@@ -1079,6 +1090,10 @@ impl Shootouts {
     /// A rule put in the rubric, or taken out of it.
     pub fn rule(&mut self, app: &mut App, entry: &str, add: bool) {
         let Some((deck, opponent)) = self.target(app) else { return };
+        let path = shootout_paths::rubric(&deck, opponent.as_deref());
+        if to_change(app, &path).is_err() {
+            return app.note("The rubric could not be read, so nothing is written over it.");
+        }
         let doc = rubric::read(self.teach.rubric.as_deref(), &self.deck_name, self.opponent_name());
         let next = if add {
             match rubric::add(&doc, entry) {
@@ -1091,8 +1106,8 @@ impl Shootouts {
             doc
         };
         let text = next.render();
-        if let Some(root) = &app.folder {
-            worker::write(root, &shootout_paths::rubric(&deck, opponent.as_deref()), &text);
+        if let Some(why) = app.folder.as_ref().and_then(|root| worker::write(root, &path, &text)) {
+            return app.note(format!("The rubric could not be written: {why}"));
         }
         self.teach.rubric = Some(text);
     }
