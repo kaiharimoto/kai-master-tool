@@ -7,9 +7,11 @@ import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.ai.trace.TraceBook
 import com.kaiharimoto.mastertool.core.ai.trace.TraceWords
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.KeyScrub
 import com.kaiharimoto.mastertool.core.files.PathScrub
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.ai.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,7 +42,7 @@ class Diagnostics internal constructor(private val h: NeueHolders) {
         scope.launch {
             try {
                 val about = about()
-                val bytes = withContext(Dispatchers.IO) { DiagnosticBundle.zip(Platform.dataDir, about) }
+                val bytes = withContext(Dispatchers.IO) { DiagnosticBundle.zip(Platform.dataDir, about, kept = SecretStore.values()) }
                 val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm"))
                 val where = deliverFile("neue-diagnostics-$stamp.zip", "application/zip", bytes)
                 h.neue.note = Note(if (where != null) "Diagnostics saved: $where" else "Diagnostics ready to share.")
@@ -113,16 +115,17 @@ object DiagnosticBundle {
         )
     }
 
-    /** The zip: [about] as `about.txt`, then [files], each read as text with [scrub]'s folders and addresses taken out. */
-    fun zip(dataDir: File, about: String, scrub: PathScrub = scrubFor(dataDir)): ByteArray {
+    /** The zip: [about] as `about.txt`, then [files], each read as text without what [KeyScrub] leaves out ([kept] too) and [scrub]'s folders and addresses. */
+    fun zip(dataDir: File, about: String, scrub: PathScrub = scrubFor(dataDir), kept: Collection<String> = emptyList()): ByteArray {
+        fun clean(text: String) = scrub.scrub(KeyScrub.scrub(text, kept))
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { z ->
             z.putNextEntry(ZipEntry("about.txt"))
-            z.write(scrub.scrub(about).encodeToByteArray())
+            z.write(clean(about).encodeToByteArray())
             z.closeEntry()
             files(dataDir).forEach { (name, f) ->
                 z.putNextEntry(ZipEntry(name))
-                z.write(scrub.scrub(f.readText()).encodeToByteArray())
+                z.write(clean(f.readText()).encodeToByteArray())
                 z.closeEntry()
             }
         }

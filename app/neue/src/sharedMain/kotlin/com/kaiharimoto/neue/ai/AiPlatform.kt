@@ -15,6 +15,9 @@ expect object SecretStore {
     fun get(key: String): String?
     fun put(key: String, value: String)
     fun remove(key: String)
+
+    /** Every value kept, for what must hold none of them. */
+    fun values(): Collection<String>
 }
 
 /** A finished command: its exit code and what it printed. */

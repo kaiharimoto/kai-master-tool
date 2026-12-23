@@ -86,4 +86,31 @@ class DiagnosticBundleTest {
             data.deleteRecursively()
         }
     }
+
+    @Test
+    fun noKeyIsInTheFileWhereverItWasWritten() {
+        // Every key here is made up; one has no shape of its own and is known only because this device keeps it.
+        val made = "madeup0123456789abcdef"
+        val kept = "plainkept987654"
+        val data = Files.createTempDirectory("neue-diag").toFile()
+        try {
+            fun put(rel: String, text: String) = File(data, rel).apply { parentFile.mkdirs(); writeText(text) }
+            val said = "Unexpected JSON token at offset 9: a string cut short\nJSON input: {\"connection:c1\":\"$made"
+            put("logs/neue.log", "failed in the background \u00b7 Saving a key \u00b7 IOException: ${said.replace('\n', ' ')}\nBearer $made and $kept\nclosed \u00b7 memory 9 MB\n")
+            put("logs/neue.1.log", "https://some:$made@page.example/dav?key=$made\n")
+            put("crash.txt", "Linux\n\nkotlinx.X: $said\n\tat a.b.C.d(C.kt:1)\n")
+            put("last-crash.txt", "x: sk-$made\n\tat a.b.C.d(C.kt:1)\n")
+            put("crashes/20261204-010203.json", kotlinx.serialization.json.JsonPrimitive("$said\n\tat a.b.C.d(C.kt:1) $kept").toString())
+            put("crashes/hs_err_pid42.log", "TOKEN=$made")
+            put("ai/${TraceBook.FOLDER}/2026-10-11.jsonl", """{"failure":"401 for $kept, x-api-key: $made"}""")
+            val all = StringBuilder()
+            ZipInputStream(DiagnosticBundle.zip(data, "about $kept sk-$made", kept = listOf(kept)).inputStream()).use { z ->
+                while (z.nextEntry != null) all.append(z.readBytes().decodeToString())
+            }
+            assertFalse(made in all || kept in all, all.toString())
+            assertTrue("closed \u00b7 memory 9 MB" in all && "a.b.C.d(C.kt:1)" in all && "Saving a key" in all, all.toString())
+        } finally {
+            data.deleteRecursively()
+        }
+    }
 }

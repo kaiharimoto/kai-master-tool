@@ -1,0 +1,50 @@
+package com.kaiharimoto.mastertool.core.files
+
+import com.kaiharimoto.mastertool.core.async.Background
+import kotlinx.serialization.json.Json
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** What a log leaves out ([KeyScrub]). Every key here is made up. */
+class KeyScrubTest {
+    private val made = "madeup0123456789abcdef"
+
+    private fun gone(text: String) = assertFalse(made in KeyScrub.scrub(text), KeyScrub.scrub(text))
+
+    @Test
+    fun keysAndLoginsAreLeftOut() {
+        listOf(
+            "sk-$made", "sk-ant-api03-$made", "xai-$made", "gsk_$made", "ghp_$made", "github_pat_$made", "AIza$made", "ya29.$made",
+            "GOCSPX-$made", "eyJ$made.$made.$made", "1//0$made", "Authorization: Bearer $made", "authorization=Basic $made",
+            "x-goog-api-key: $made", "https://page.example/a?key=$made&x=1", "https://some:$made@page.example/dav", "client_secret=$made",
+            """{"access_token":"$made","expires_in":3600}""", """{"refresh_token" : "$made"}""", """{\"password\":\"$made\"}""",
+            """{"connection:c1":"$made"}""", """{"operator:token":"$made","sync:webdav":"$made"}""", "Failed to parse literal '$made' as an int",
+            "For input string: \"$made\"",
+        ).forEach(::gone)
+        assertFalse("plain words" in KeyScrub.scrub("a note of plain words here", listOf("plain words")))
+    }
+
+    @Test
+    fun aParsersErrorKeepsWhatWentWrongAlone() {
+        for (text in listOf("""{"connection:c1":"$made""", """{"c1":$made}""", """[1,2,"$made", oops]""", "$made")) {
+            val e = runCatching { Json.parseToJsonElement(text).let { it as kotlinx.serialization.json.JsonObject } }.exceptionOrNull() ?: continue
+            val said = Background.words(IllegalStateException("It does not read: ${e.message}", e))
+            assertFalse(made in said, said)
+            assertTrue("It does not read" in said, said)
+            gone(e.stackTraceToString())
+            assertTrue("KeyScrubTest" in KeyScrub.scrub(e.stackTraceToString()), "the trace's frames are kept")
+        }
+    }
+
+    @Test
+    fun ordinaryLinesAreLeftAsTheyAre() {
+        for (line in listOf(
+            "started \u00b7 Linux 6.1 \u00b7 memory 200 MB of 4096 MB",
+            "failed in the background \u00b7 the art library \u00b7 IOException: no space left \u00b7 at a.b.C.d(C.kt:12)",
+            """{"id":"r1","provider":"anthropic","model":"m1","rounds":[{"input":10,"output":1,"tokens":4}],"usage":{"input":1200}}""",
+            "study: step 3 of 9, https://page.example/a/b?x=1", "crew c1: ended, budget spent, 12 of 12 tasks",
+        )) assertEquals(line, KeyScrub.scrub(line))
+    }
+}
