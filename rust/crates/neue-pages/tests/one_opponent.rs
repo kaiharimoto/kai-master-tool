@@ -457,6 +457,55 @@ fn a_name_changed_loses_no_plan_of_any_deck() {
     assert_eq!((kept.note.as_str(), kept.id.as_str()), ("Kept", "m-named"));
 }
 
+#[test]
+fn its_cards_changed_alone_write_to_no_other_deck() {
+    let mut window = Window::desk(PageId::Format);
+    let web = window.web().id;
+    event(&mut window, "2120-01-04", Some(&web));
+    let siding = DeckSiding { matchups: vec![named("Kettles")], ..plans(&window, "two") };
+    hold(&mut window, "two", &siding);
+    let id = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, "Kettles", None)).expect("a deck");
+    side(&mut window, "one");
+    let before = window.kept();
+    window.click(&format!("siding:to:{id}"));
+    window.click("siding:edit");
+    window.click("opponent:find");
+    window.typed("Kettle");
+    let kettle = window.hands.app.builder.cards.cards().iter().find(|c| c.name.contains("Kettle")).expect("one").id;
+    window.click(&format!("opponent:pick:{}", kettle.0));
+    window.click("opponent:done");
+    window.settled();
+    assert_eq!(covers(&window, &id), [kettle]);
+    assert_eq!(window.kept(), before, "every deck as it was, its time too");
+}
+
+/// Two made by one name: the one pressed goes in, and the other stays.
+#[test]
+fn of_two_by_a_name_the_one_pressed_is_put_in_the_field() {
+    for twin_first in [true, false] {
+        let mut window = field();
+        let first = first_of(&window);
+        let mut siding = plans(&window, &first);
+        let twin = Matchup { note: "The twin".into(), ..named("River Clock") };
+        siding.matchups.insert(if twin_first { 0 } else { siding.matchups.len() }, twin.clone());
+        hold(&mut window, &first, &siding);
+        window.click("siding:to:m:m-river");
+        let was = river(&window);
+        window.click("siding:join");
+        window.settled();
+        let joined = window.ids().last().cloned().expect("a deck");
+        assert_eq!(river(&window), Matchup { deck_id: Some(joined.clone()), ..was });
+        assert_eq!(plans(&window, &first).by_id(Some("m-named")), Some(&twin), "{twin_first}");
+        assert!(window.has("siding:to:m:m-named") && window.has(&format!("siding:to:{joined}")));
+        // And pressed in its turn, the twin is refused, since the other has its plan there.
+        window.click("siding:to:m:m-named");
+        window.click("siding:join");
+        window.settled();
+        assert_eq!(plans(&window, &first).by_id(Some("m-named")), Some(&twin));
+        says(&window, "Remove one of the two first.");
+    }
+}
+
 fn named(name: &str) -> Matchup {
     Matchup { id: "m-named".into(), name: name.into(), ..Matchup::default() }
 }

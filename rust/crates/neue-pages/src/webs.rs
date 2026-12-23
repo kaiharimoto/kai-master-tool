@@ -252,17 +252,26 @@ impl Webs {
     ///
     /// The library cannot be written.
     pub fn expect(&mut self, app: &mut App, web: &str, name: &str, me: Option<&str>) -> Kept<String> {
-        let plain = |name: &str| kotlin::lowercase(kotlin::trim(name));
-        let there = self.library.by_id(Some(web)).map(|w| self.decks_of(w)).unwrap_or_default();
-        let same = |d: &&&StoredDeck| Some(&*d.entry.id) != me && plain(&d.entry.name) == plain(name);
-        let id = match there.iter().find(same) {
-            Some(deck) => deck.entry.id.clone(),
-            None => self.add(app, web, kotlin::trim(name), &YdkDocument::default())?,
-        };
+        let id = self.by_name(app, web, name, me)?;
         if let Some(me) = me {
             self.take_up(app, me, &id)?;
         }
         Ok(id)
+    }
+
+    /// The same with nothing linked to it: for one opponent among several of a name, which its own caller links.
+    ///
+    /// # Errors
+    ///
+    /// The library cannot be written.
+    pub fn by_name(&mut self, app: &mut App, web: &str, name: &str, me: Option<&str>) -> Kept<String> {
+        let plain = |name: &str| kotlin::lowercase(kotlin::trim(name));
+        let there = self.library.by_id(Some(web)).map(|w| self.decks_of(w)).unwrap_or_default();
+        let same = |d: &&&StoredDeck| Some(&*d.entry.id) != me && plain(&d.entry.name) == plain(name);
+        match there.iter().find(same) {
+            Some(deck) => Ok(deck.entry.id.clone()),
+            None => self.add(app, web, kotlin::trim(name), &YdkDocument::default()),
+        }
     }
 
     /// What the deck `me` wrote against the name of the web's `deck` linked to it, and its three cards put with that deck.

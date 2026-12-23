@@ -91,7 +91,7 @@ pub(super) fn join(app: &mut App) {
     };
     let joined = app.with(|webs: &mut Webs, app| match &linked {
         Some(list) => webs.add_from_library(app, &web.0, list),
-        None => webs.expect(app, &web.0, &matchup.name, Some(&deck)),
+        None => webs.by_name(app, &web.0, &matchup.name, Some(&deck)),
     });
     let id = match joined {
         Ok(id) => id,
@@ -213,7 +213,12 @@ impl Opponent {
     fn save(&self, app: &mut App) {
         let (name, covers) = (kotlin::trim(&self.name).to_string(), self.taken(app));
         if let Some(deck) = &self.of {
-            if let Err(why) = app.with(|webs: &mut Webs, app| webs.rename_deck(app, deck, &name)) {
+            let was = app.held::<Webs>().and_then(|webs| webs.deck(deck)).map(|d| d.entry.name.clone());
+            // A name left as it was is not written: a rename writes to every deck that knew it by its name.
+            let renamed = was.as_ref() != Some(&name);
+            let kept =
+                if renamed { app.with(|webs: &mut Webs, app| webs.rename_deck(app, deck, &name)) } else { Ok(()) };
+            if let Err(why) = kept {
                 app.note(format!("The opponent was not changed: {why}"));
                 return;
             }

@@ -3,8 +3,8 @@
 Rows C, E and F of [the event and its field](../usability/event-field.md). Built on `usability/practice`, which already writes the
 event's field by name and lists it on Siding.
 
-**Built** on `improve/one-opponent`. Read once by critic A and tried once by a stranger, and mended
-after both ([below](#what-its-critic-and-a-stranger-found)). A second look by each is asked for.
+**Built** on `improve/one-opponent`. Read twice by critic A and tried once by a stranger, and mended
+after each ([below](#what-its-critic-and-a-stranger-found)). A fresh stranger is asked for.
 
 ## Now
 
@@ -77,8 +77,11 @@ With no event and no web a deck keeps its opponents as it does today, and nothin
 | Stranger | "Siding as" offered the opponents, two of them empty, and never their own other decks | Their own decks first, then those of the field that have cards |
 | Stranger | Prep said "name only" of one with two cards, and a press there did nothing | "2 cards…", and it opens where they are chosen |
 | Stranger | Siding the other deck, they feared the event had been switched | "The event is set to …" |
+| Critic, second round | Its three cards changed alone wrote to every deck that knew it by its name | Only a new name is written |
+| Critic, second round | Of two opponents by one name, the press put in the other | The one pressed goes in |
 
 Met on the way: a deck of the field given another name would have lost the plans that knew it by the old one. They are linked first.
+**So a new name writes to each deck that has such a plan**: it moves up the Decks page, and is a change to sync.
 
 **Left as they are:** Siding's list shows no shares, where the stranger would have changed one; Prep's line suggests nothing as a name is
 typed; the New opponent dialog grows by a row at the first card. The first two are worth a design of their own.
