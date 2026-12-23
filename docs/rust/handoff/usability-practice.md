@@ -35,6 +35,8 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   `Page::typing`, `App::ime`). Take that way and drop the one here, but keep `walk.sh` step 8b and the tests.
 - **The walk** on e8afdcca (run 51438204458): the phone passed all 163 checks, 8b among them. The tablet failed 8b alone: its keyboard
   is more than half the page, and the room given up was capped at half. Mended (`LEAST` in `shell/mod.rs`); the walk wants one more run.
+- **In hand** (23 December, 23:15 UTC): nothing unpushed here. Asked by the lead, reading the screen-reader half of R7.11
+  (`rust-work/r710a-sync`, f4137606a) by what is spoken alone; findings go to its builder.
 - **Next:** the walk once more, for the tablet (the lead starts it); a newcomer with the guides'
   phone parts, which have a picture each; the next phone stranger, who meets the mends listed in `phone.md`.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
