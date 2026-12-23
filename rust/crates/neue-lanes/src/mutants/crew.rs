@@ -1322,6 +1322,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-schedules",
         file: SCHED,
+        from: "one_line::flat(value, kotlin::length(value))",
+        to: "value",
+        what: "a brief with a line break that writes a line of the card",
+    },
+    Mutant {
+        lane: "crew-schedules",
+        file: SCHED,
         from: "&& s.desk == desk\n",
         to: "",
         what: "a schedule run on a desk that never said yes",
