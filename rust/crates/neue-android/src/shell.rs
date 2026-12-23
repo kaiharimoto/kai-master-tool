@@ -13,8 +13,8 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use android_activity::input::{
-    ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction, TextInputState,
-    TextSpan, ToolType,
+    Axis, ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction,
+    TextInputState, TextSpan, ToolType,
 };
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use neue_core::companion::session::{RoundInstant, round_time};
@@ -40,12 +40,13 @@ fn bytes(colour: Color) -> [u8; 4] {
 }
 
 use crate::asks::{self, Asks, what};
-use crate::buttons::Buttons;
+use crate::buttons::{self, Buttons};
 use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
 use crate::log::{
     self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
+    say_walk,
 };
 use crate::panics::Provoked;
 use crate::{crashes, keys, platform, text};
@@ -215,11 +216,12 @@ pub fn run(app: &AndroidApp) {
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     given(&mut host, root.as_ref());
+    let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
         app: app.clone(),
         host,
         root,
-        asks: Asks::default(),
+        asks,
         gl: None,
         target: None,
         surfaces: 0,
@@ -238,6 +240,8 @@ pub fn run(app: &AndroidApp) {
         dirty: false,
         gone: false,
     };
+    // `GameActivity` hands on a pointer's place alone unless it is asked for more.
+    app.enable_motion_axis(Axis::Vscroll);
     while !shell.gone {
         let timeout = shell.next_look();
         app.poll_events(Some(timeout), |event| shell.event(event));
@@ -594,7 +598,7 @@ impl Shell {
             }
         }
         if let Some(name) = self.host.take_pressed() {
-            say(COMPANION, &format!("pressed {name}: {}", self.companion_said()));
+            say_walk(COMPANION, || format!("pressed {name}: {}", self.companion_said()));
         }
     }
 
@@ -616,6 +620,20 @@ impl Shell {
             MotionAction::Up | MotionAction::ButtonRelease => {
                 let Some(button) = self.buttons.released() else { return InputStatus::Handled };
                 Input::Released(x, y, button)
+            }
+            MotionAction::Cancel => {
+                // The button is let go of without a click: kept, it would swallow the next one whole.
+                self.buttons.released();
+                let app = &mut self.host.app;
+                app.desk.cut_off(&mut app.builder);
+                self.host.invalidate();
+                Input::Left
+            }
+            MotionAction::Scroll => {
+                let up = pointer.axis_value(Axis::Vscroll);
+                let Some(wheel) = buttons::wheel(up, shift) else { return InputStatus::Unhandled };
+                self.host.dispatch(Input::Moved(x, y));
+                Input::Wheel(wheel)
             }
             _ => return InputStatus::Unhandled,
         };
@@ -648,7 +666,7 @@ impl Shell {
             _ => Input::Again(name, ctrl, shift, alt),
         };
         let outcome = self.host.dispatch(input);
-        say(KEY, &format!("{name} ctrl {ctrl} shift {shift} alt {alt}: {outcome:?}"));
+        say_walk(KEY, || format!("{name} ctrl {ctrl} shift {shift} alt {alt}: {outcome:?}"));
         if outcome.handled { InputStatus::Handled } else { InputStatus::Unhandled }
     }
 
@@ -661,16 +679,15 @@ impl Shell {
     /// The input method's state: the search's whole text, and what of it is still composing.
     fn text(&mut self, state: &TextInputState) -> InputStatus {
         let composing = state.compose_region.and_then(|span| text::byte_span(&state.text, (span.start, span.end)));
-        say(
-            IME,
-            &format!(
+        say_walk(IME, || {
+            format!(
                 "state: text {:?} selection {}..{} composing {}",
                 state.text,
                 state.selection.start,
                 state.selection.end,
                 state.compose_region.map_or("none".to_owned(), |s| format!("{}..{}", s.start, s.end))
-            ),
-        );
+            )
+        });
         let caret = text::byte(&state.text, state.selection.end);
         self.held = (state.text.clone(), caret);
         if self.host.companion.is_some() {
@@ -745,7 +762,7 @@ impl Shell {
         named(&mut self.host);
         if handed::take_companion() {
             self.host.open_companion();
-            say(COMPANION, &format!("opened by its shortcut: {}", self.companion_said()));
+            say_walk(COMPANION, || format!("opened by its shortcut: {}", self.companion_said()));
         }
         if let Some(pose) = handed::take_lean() {
             self.host.leaned(pose);
@@ -933,6 +950,10 @@ impl Shell {
         if let Err(why) = gl.present(target) {
             say(FRAME, &why);
         }
+        // The walk's alone: it says what is searched for, and counting the results is work for every frame.
+        if !log::is_watched() {
+            return;
+        }
         let s = &self.host.app.builder;
         let (shown, matched) = s.results();
         say(
@@ -967,6 +988,9 @@ impl Shell {
     /// one line), so a layout is said in numbered lines of [`LAYOUT_LINE`] characters at most, and closed by a line
     /// with its form and the pool's cards a finger can still add, which the walk reads first.
     fn say_layout(&mut self, left: i32, top: i32) {
+        if !log::is_watched() {
+            return;
+        }
         let Some(laid) = self.host.laid() else { return };
         let page = &laid.placed;
         let mut names: BTreeSet<String> = BTreeSet::new();

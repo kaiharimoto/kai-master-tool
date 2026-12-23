@@ -3,7 +3,13 @@
 //! round. The first of each is the click, and the second is nothing: taken for another press it made every click a
 //! double-click, which adds a card from the pool and takes one out of the deck.
 
-use neue_pages::desk::Button;
+use neue_pages::desk::{Button, Wheel, WheelSystem};
+
+/// A turn of the wheel from Android's `AXIS_VSCROLL`, which is positive up the page where Compose's is positive down it
+/// (`MotionEventAdapter`): none where it did not turn.
+pub fn wheel(up: f32, shift: bool) -> Option<Wheel> {
+    (up != 0.0 && up.is_finite()).then_some(Wheel { notches: -up, shift, system: WheelSystem::Android, lines: 1.0 })
+}
 
 /// The button held, while one is.
 #[derive(Debug, Default)]
@@ -29,6 +35,14 @@ impl Buttons {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wheel_turned_toward_the_hand_goes_down_the_page() {
+        let down = wheel(-1.0, false).expect("a turn");
+        assert!((down.pixels(900, 1.5) - 96.0).abs() < 1e-6, "64 dp a notch");
+        assert!(wheel(0.5, true).is_some_and(|up| up.notches < 0.0 && up.shift && !up.across()));
+        assert_eq!((wheel(0.0, false), wheel(f32::NAN, false)), (None, None));
+    }
 
     #[test]
     fn a_click_told_twice_is_one_click() {

@@ -149,6 +149,7 @@ public final class NeueActivity extends GameActivity {
             return;
         }
         Rust.started(PreviewApplication.version(getApplication()), PreviewApplication.systemLine());
+        Rust.watched(debuggable());
         // Upright on a phone, lying down on a tablet, before the first frame: the stored choice replaces it once the
         // settings are read (MainActivity).
         turn(Rust.firstWay(getResources().getConfiguration().smallestScreenWidthDp));
@@ -399,6 +400,7 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case CREATE_DOCUMENT:
                         exportContent = second;
+                        keepExport(second);
                         if (exportTarget != null) {
                             Uri uri = Uri.fromFile(new File(getFilesDir(), exportTarget));
                             exportTarget = null;
@@ -471,12 +473,38 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
+    /** What is being exported, kept while the picker stands over the app: Android may make the app again under it. */
+    private File exportFile() {
+        return new File(getCacheDir(), "asked-export.txt");
+    }
+
+    private void keepExport(String content) {
+        off(() -> {
+            try {
+                PreviewApplication.write(exportFile(), content);
+            } catch (IOException e) {
+                Say.line(ASK, "export: not kept for an app made again: " + e);
+            }
+        });
+    }
+
+    private String keptExport() {
+        byte[] kept = exportFile().isFile() ? bytes(Uri.fromFile(exportFile())) : null;
+        return kept != null ? new String(kept, StandardCharsets.UTF_8) : null;
+    }
+
     /** The export written where the picker answered; none, put away. */
     private void export(Uri uri) {
-        String content = exportContent;
+        String content = exportContent != null ? exportContent : keptExport();
         exportContent = null;
-        if (uri == null || content == null) {
+        exportFile().delete();
+        if (uri == null) {
             Rust.answered(CREATE_DOCUMENT, CANCELLED, "", "");
+            return;
+        }
+        if (content == null) {
+            // The picker has made the file already, and it is empty: never without a word.
+            Rust.answered(CREATE_DOCUMENT, FAILED, "", "the deck was lost while the file was chosen: export it again");
             return;
         }
         try (OutputStream out = getContentResolver().openOutputStream(uri)) {
