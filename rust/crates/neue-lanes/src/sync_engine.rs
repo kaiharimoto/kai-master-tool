@@ -145,7 +145,19 @@ impl SyncStore for Memory<'_> {
     }
 
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        if self.fault.is("half") && self.asked.borrow().len() + 1 == self.fault.number("cut") {
+            self.files.borrow_mut().put(name, bytes[..bytes.len() / 2].to_vec());
+        }
         self.request("write", name, || self.files.borrow_mut().put(name, bytes.to_vec()))
+    }
+
+    fn lengths(&self, folder: &str) -> Option<HashMap<String, i64>> {
+        let files = self.files.borrow();
+        let long = |(k, v): &(String, Vec<u8>)| {
+            let name = k.strip_prefix(folder)?.strip_prefix('/')?;
+            Some((name.to_string(), i64::try_from(v.len()).expect("a length")))
+        };
+        Some(files.0.iter().filter_map(long).collect())
     }
 
     fn delete(&self, name: &str) -> Result<(), SyncError> {

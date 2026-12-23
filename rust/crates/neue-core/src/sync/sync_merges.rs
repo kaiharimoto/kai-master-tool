@@ -29,6 +29,17 @@ fn three_way<T: PartialEq + Clone>(base: &[T], mine: &[T], theirs: &[T]) -> Vec<
     crate::ai::distinct(kept.chain(added).cloned())
 }
 
+/// One value three ways: the side that changed it, and of two that both did the greater, so every device lands on the same.
+fn agreed(bv: Option<&String>, mv: Option<String>, tv: Option<String>) -> Option<String> {
+    if mv == tv || tv.as_ref() == bv {
+        mv
+    } else if mv.as_ref() == bv {
+        tv
+    } else {
+        mv.into_iter().chain(tv).max_by(|a, b| kotlin::compare(a, b))
+    }
+}
+
 /// `brainMarks(base, mine, theirs)`: sleep's marks of a deck. Pins and cold marks each three ways, nothing pinned cold; the
 /// guide's forwards by key, one both sides changed going to the greater text. Sorted, so both devices write the same.
 #[must_use]
@@ -46,14 +57,7 @@ pub fn brain_marks(base: Option<&str>, mine: &str, theirs: &str) -> Option<Strin
     let at = |of: &BrainMarks, k: &str| of.guide_forwards.0.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
     let forward = |k: &String| {
         let (bv, mv, tv) = (at(&b, k), at(&m, k), at(&t, k));
-        let v = if mv == tv || tv == bv {
-            mv
-        } else if mv == bv {
-            tv
-        } else {
-            mv.into_iter().chain(tv).max_by(|a, b| kotlin::compare(a, b))
-        };
-        v.map(|v| (k.clone(), v))
+        agreed(bv.as_ref(), mv, tv).map(|v| (k.clone(), v))
     };
     let keys = [&b, &m, &t].into_iter().flat_map(|s| s.guide_forwards.0.iter().map(|(k, _)| k.clone()));
     let mut forwards: Vec<(String, String)> = crate::ai::distinct(keys).iter().filter_map(forward).collect();
@@ -117,14 +121,29 @@ pub fn playbook(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> 
     let b = base.and_then(|b| playbook::read(Some(b), &m.deck_id));
     let base_by = b.as_ref().map(by_id).unwrap_or_default();
     let (mine_by, theirs_by) = (by_id(&m), by_id(&t));
-    let gone = |id: &str| base_by.contains_key(id) && !(mine_by.contains_key(id) && theirs_by.contains_key(id));
-    let mut forwards = t.forwards.clone();
-    for (from, to) in &m.forwards.0 {
-        match forwards.0.iter_mut().find(|(k, _)| k == from) {
-            Some((_, held)) => held.clone_from(to),
-            None => forwards.0.push((from.clone(), to.clone())),
-        }
+    // Each forward three ways, as the guide's are: a merge undone on one device stays undone.
+    let at = |of: Option<&Playbook>, k: &str| -> Option<String> {
+        of?.forwards.0.iter().find(|(key, _)| key == k).map(|(_, to)| to.clone())
+    };
+    let forward = |k: &String| {
+        let (bv, mv, tv) = (at(b.as_ref(), k), at(Some(&m), k), at(Some(&t), k));
+        let to = agreed(bv.as_ref(), mv, tv);
+        to.map(|to| (k.clone(), to))
+    };
+    let keys = t.forwards.0.iter().chain(&m.forwards.0).map(|(k, _)| k.clone());
+    let mut forwards: Map<String, String> = Map(crate::ai::distinct(keys).iter().filter_map(forward).collect());
+    // Two devices that merged the same entries, each into another of them: the first by its id is the one that stays.
+    let mut stays: Vec<String> = Vec::new();
+    loop {
+        let rounds = forwards.0.iter().filter_map(|(id, _)| round(&forwards, id));
+        let Some(first) = rounds.min_by(|a, b| kotlin::compare(a, b)) else { break };
+        forwards.0.retain(|(k, _)| *k != first);
+        stays.push(first);
     }
+    let gone = |id: &str| {
+        let both = mine_by.contains_key(id) && theirs_by.contains_key(id);
+        base_by.contains_key(id) && !both && !stays.iter().any(|s| s == id)
+    };
     let forwarded = |id: &str| forwards.0.iter().any(|(k, _)| k == id);
     let mut out: Vec<Play> = Vec::new();
     for e in m.entries.iter().filter(|e| !gone(&e.id) && !forwarded(&e.id)) {
@@ -154,6 +173,19 @@ pub fn playbook(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> 
     let next = m.next.max(t.next).max(b.as_ref().map_or(0, |b| b.next));
     let deck_id = if kotlin::is_blank(&m.deck_id) { &t.deck_id } else { &m.deck_id };
     playbook::write(&Playbook { entries: out, next, forwards, ..Playbook::new(deck_id) }).ok()
+}
+
+/// Where the forwards followed from `id` come round to it again: the first by id of that circle; none when they end, or it
+/// is not on one.
+fn round(forwards: &Map<String, String>, id: &str) -> Option<String> {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut at = id;
+    while !seen.contains(&at) {
+        seen.push(at);
+        at = forwards.0.iter().find(|(k, _)| k == at).map(|(_, to)| to.as_str())?;
+    }
+    let first = seen.iter().min_by(|a, b| kotlin::compare(a, b))?;
+    (at == id).then(|| (*first).to_string())
 }
 
 /// A playbook's entries by their ids, the last of an id standing.
