@@ -210,6 +210,17 @@ mod tests {
             drawn(&mut long, (900, 2_000), 1.0);
             assert!((long.down - long.furthest).abs() < 0.01);
         }
+        // A notch is as long to the eye on a finer screen, and what is off the trace's place is not drawn over the rest.
+        let mut fine = CrashScreen::new(trace(400));
+        drawn(&mut fine, (1_800, 1_280), 2.0);
+        assert_eq!(fine.wheel(2.0, 2.0), fine.furthest > 0.0);
+        assert!(fine.furthest <= 0.0 || (fine.down - 256.0).abs() < 0.01);
+        let foot = fine.verbs[0].1.top as i32;
+        let mut surface = drawn(&mut fine, (1_800, 1_280), 2.0);
+        let image = surface.image_snapshot();
+        let pixels = image.peek_pixels().expect("pixels");
+        let row = |y: i32| &pixels.bytes().expect("bytes")[y as usize * pixels.row_bytes()..][..1_800 * 4];
+        assert!((foot - 20..foot).all(|y| row(y).iter().all(|&n| n == 255)), "nothing between the trace and the verbs");
         let mut short = CrashScreen::new(trace(2));
         drawn(&mut short, SIZE, 1.0);
         assert!(!short.wheel(3.0, 1.0));
