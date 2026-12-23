@@ -26,3 +26,9 @@ The brief: `docs/harness/briefs/r712.md`. Reviewer B.
 - *Any language* writes nothing, as in Kotlin (`whisper.rs` says why, and the one line that mends it).
 
 **By hand**: `neue-devices/tests/by_hand.rs`. Tried here with a synthesised voice and a pretend sound card, never a real one.
+
+**Checked on the merged tree**: clippy (workspace; Android x86-64), the tests of every crate touched but `neue-pages`' own test
+files, `deps`, `stale`, `coverage`, lanes `voice` and `duel-speech`. Before the last merge: every lane, 30 of 30 wrong ports,
+3,510 random cases, `ulp.sh`, both phone libraries linked, the sound crates' types for Windows and an Apple Mac. **Not run**:
+Kotlin's whole `:core:jvmTest`, the pages' picture tests to their end, the APK packed (its verifier is in a GitHub repository
+this session may not read) or walked, anything on a real Windows, Mac or phone.
