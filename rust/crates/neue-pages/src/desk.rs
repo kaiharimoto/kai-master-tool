@@ -25,10 +25,13 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::DeckSection;
 use neue_kit::layout::Placed;
 
-use crate::builder::{Arrangement, BuilderState, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, Selection, TARGET, WHEEL};
+use crate::builder::{
+    Arrangement, BuilderState, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, Selection, TARGET, WHEEL, section_word,
+};
 use crate::carry::{Carry, Targets};
 use crate::cursor::{self, Caption};
-use crate::fingers::{Finger, Fingers};
+use crate::fingers::{Finger, FingerPhase, Fingers};
+use crate::lean::Motion;
 
 /// A mouse button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,10 +143,12 @@ pub struct View<'a> {
 
 /// What a dispatch did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[allow(clippy::struct_excessive_bools)] // Four facts, each read alone.
+#[allow(clippy::struct_excessive_bools)] // Facts, each read alone.
 pub struct Outcome {
     /// Anything that is drawn changed: draw the page again.
     pub redraw: bool,
+    /// Only what is read as the page is painted changed: paint it again as it is laid out.
+    pub repaint: bool,
     /// The deck or its groups changed: what Auto save waits on.
     pub edited: bool,
     /// The person asked for the deck to be saved (`Ctrl S`).
@@ -156,6 +161,7 @@ impl Outcome {
     /// With what something else did too.
     pub fn with(&mut self, other: Outcome) {
         self.redraw |= other.redraw;
+        self.repaint |= other.repaint;
         self.edited |= other.edited;
         self.save |= other.save;
         self.handled |= other.handled;
@@ -193,6 +199,14 @@ impl Target {
             "side" => Target::Deck(DeckSection::Side, at),
             _ => return None,
         })
+    }
+
+    /// What it is called on the page.
+    fn name(self) -> String {
+        match self {
+            Target::Pool(at) => format!("{TARGET}pool:{at}"),
+            Target::Deck(section, at) => format!("{TARGET}{}:{at}", section_word(section)),
+        }
     }
 
     pub(crate) fn mouse(self) -> MouseTarget {
@@ -243,6 +257,11 @@ pub struct Desk {
     pub caption: Option<Caption>,
     /// The fingers on a touch screen.
     fingers: Fingers,
+    /// The finger on the deck, for what leans under it.
+    finger: Option<(f32, f32)>,
+    /// How the deck leans, and the clock it was last moved at.
+    motion: Motion,
+    now: i64,
 }
 
 impl Desk {
@@ -287,7 +306,7 @@ impl Desk {
     /// for a finger's tap, which opens a card on a phone once no second tap follows. None while neither is on its way.
     pub fn wakes(&self) -> Option<i64> {
         let press = self.press.as_ref().filter(|p| p.waiting).map(|p| p.time + desk_mouse::HOLD_MS);
-        press.into_iter().chain(self.fingers.wakes()).min()
+        press.into_iter().chain(self.fingers.wakes()).chain(self.motion.wakes(self.now)).min()
     }
 
     /// Whether a finger is on the glass.
@@ -298,6 +317,11 @@ impl Desk {
     /// One input at `time` (milliseconds on any steady clock), against the page as drawn now.
     pub fn dispatch(&mut self, state: &mut BuilderState, view: &View<'_>, input: Input<'_>, time: i64) -> Outcome {
         let before = (state.deck.clone(), state.groups.clone(), state.groups_on);
+        self.now = time;
+        if let Input::Finger(finger) = input {
+            let on = matches!(finger.phase, FingerPhase::Down | FingerPhase::Moved);
+            self.finger = on.then_some((finger.x, finger.y));
+        }
         let mut outcome = match input {
             Input::Moved(x, y) => self.moved(state, view, (x, y), time),
             Input::Pressed(x, y, button, shift) => self.pressed(state, view, (x, y), button, shift, time),
@@ -333,11 +357,25 @@ impl Desk {
                 outcome
             }
         };
+        self.lean(state, view, time);
+        if matches!(input, Input::Tick) {
+            outcome.repaint |= self.motion.step(&state.lean, time);
+        }
         if (&state.deck, &state.groups, state.groups_on) != (&before.0, &before.1, before.2) {
             outcome.edited = true;
             outcome.redraw = true;
         }
         outcome
+    }
+
+    /// What leans is told what the hands do now.
+    fn lean(&mut self, state: &BuilderState, view: &View<'_>, time: i64) {
+        let on_deck = |at: &(f32, f32)| view.page.hit(WHEEL, at.0, at.1).is_some_and(|over| over == DECK_WHEEL);
+        let hover = self.pointer.or(self.finger).filter(on_deck);
+        let carry = state.carry.as_ref().map(|carry| carry.pointer);
+        let mouse = self.press.as_ref().filter(|press| press.waiting).map(|press| (press.target, desk_mouse::HOLD_MS));
+        let pressed = mouse.or(self.fingers.pressed()).map(|(target, hold)| (target.name(), hold));
+        self.motion.follow(&state.lean, (hover, carry, pressed), state.still, time);
     }
 
     /// After the page is laid out again: the card under a pointer that did not move, as Compose's synthetic move

@@ -23,8 +23,8 @@ use neue_pages::lists;
 use neue_pages::menus;
 use neue_pages::pages;
 use neue_pages::prep::Prep;
-use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::questions;
+use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shootout::Shootouts;
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::start;
@@ -64,13 +64,15 @@ pub struct Scene {
     pub framed: Framed,
     /// Where the mouse was left, when one was played.
     pointer: Option<(f32, f32)>,
+    /// Whether it rests there, and is told what it is on.
+    rests: bool,
     _dir: TempDir,
 }
 
 impl Scene {
     /// The window drawn, with the pointer where it was left.
     pub fn drawn(&self) -> Picture {
-        self.framed.pointed(self.pointer)
+        self.framed.captioned(self.pointer, self.rests)
     }
 }
 
@@ -140,6 +142,19 @@ impl Shot {
             // Behind a dialog on a phone stands the phone's builder, which is not the studio's yet (R7.11), and the dialogs are
             // as wide as the window. zlib is the platform's, so a code's modules are not the studio's: what is above and below
             // it is judged.
+            // The studio opens the card without choosing it, so the side column behind it reads nothing: a hand's chooses it.
+            "view" | "view-dark" | "view-material" | "view-list" => Some(vec![still([0, 0, 1546, 1080])]),
+            // Behind these stands a finger's builder (R7.11), all of it under the pop-out's own paper; behind the card opened
+            // large it shows faintly round it.
+            "studio-phone" | "studio-list-phone" => Some(vec![still([0, 0, 1080, 2400])]),
+            "studio-tablet" => Some(vec![still([0, 0, 2560, 1600])]),
+            "studio-narrow" => Some(vec![still([0, 0, 900, 800])]),
+            "view-phone" | "question-phone" => over([0, 0, 1080, 2400]),
+            "view-tablet" => over([0, 0, 2560, 1600]),
+            // The tree says where each card's layer has it, and ours where it is laid out.
+            "lean" | "lean-edge" | "lean-dark" => Some(vec![still([0, 0, 1920, 1080])]),
+            // Its question stands over the page under the veil.
+            "sets" => Some(vec![still([0, 0, 1550, 1080])]),
             "qr-phone" => Some(vec![still([0, 454, 1080, 780]), still([0, 1600, 1080, 1946])]),
             "crop-phone" => Some(vec![still([0, 95, 1080, 2305])]),
             "legality-phone" | "genesys-drawer-phone" => over([196, 180, 1060, 2260]),
@@ -244,6 +259,11 @@ impl Shot {
         }
     }
 
+    /// Whether what it opens covers the whole page.
+    pub fn says_over_all(&self) -> bool {
+        self.arg("studio").is_some()
+    }
+
     /// The same without what `flag` puts over it.
     pub fn without(&self, flag: &str) -> Shot {
         let flag = format!("--{flag}=");
@@ -337,9 +357,9 @@ impl Shot {
         self.built(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
-        let pointer = self.played(&mut framed);
+        let pointer = self.rested(&mut framed).or_else(|| self.played(&mut framed));
         settle(&mut framed);
-        Scene { framed, pointer, _dir: dir }
+        Scene { framed, pointer, rests: self.arg("hovers").is_some(), _dir: dir }
     }
 
     /// The setup over the page, and the page the whole window, its bar brought out.
@@ -361,6 +381,20 @@ impl Shot {
         if self.says("reveal", "top") {
             framed.dispatch(Input::Moved(960.0, 0.0));
         }
+    }
+
+    /// The pointer left resting where the studio leaves it, and what leans under it come to rest.
+    fn rested(&self, framed: &mut Framed) -> Option<(f32, f32)> {
+        let (_, at) = self.arg("hovers")?.split_once('@')?;
+        let (x, y) = at.split_once(',').expect("a place");
+        let part = |part: &str, of: i32| part.parse::<f32>().expect("a part") * of as f32;
+        let at = (part(x, framed.size.0) + 1.0, part(y, framed.size.1));
+        framed.dispatch(Input::Moved(at.0, at.1));
+        for frame in 1..=90 {
+            framed.dispatch_at(Input::Tick, 1_000 + frame * 16);
+        }
+        settle(framed);
+        Some(at)
     }
 
     /// The mouse played as the studio plays it: each press at its place in the window, as a part of its width and height.
@@ -556,6 +590,8 @@ impl Shot {
         let number = |name: &str| self.arg(name).map(|n| n.parse::<usize>().expect("a number"));
         if self.says("questions", "demo") {
             demo::questions(app);
+            // Auto save has written the deck by the time the picture is made.
+            app.builder.dirty = false;
         }
         if let Some(at) = self.arg("select").and_then(|at| at.strip_prefix("main:")) {
             let at = at.parse().expect("a place");
@@ -603,11 +639,11 @@ impl Shot {
         }
         framed.dispatch(Input::Tick);
         match self.arg("studio") {
-            Some("list") => {
-                let list = framed.app.settings().pool_list.clone();
-                lists::fill(&mut framed.app, list);
+            // The studio's caret is between two blinks: ours has none without the keys.
+            Some(which) => {
+                let list = framed.app.settings().pool_list.clone().filter(|_| which == "list");
+                lists::fill(&mut framed.app, list, false);
             }
-            Some(_) => framed.run(DeskAction::AdvancedSearch),
             None => {}
         }
         if self.says("goal", "true") {

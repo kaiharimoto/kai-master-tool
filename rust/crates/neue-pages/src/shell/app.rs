@@ -317,6 +317,7 @@ impl App {
     /// What the deck is checked against made what the settings, the pool and the banlists say now: the window asks after an
     /// input, and when a thread wakes it. Whether anything drawn changed.
     pub fn follow_rules(&mut self) -> bool {
+        self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);

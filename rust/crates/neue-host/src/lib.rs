@@ -585,6 +585,8 @@ impl Host {
                 self.invalidate();
             }
         }
+        // What moved is read as the page is painted: the page stands as it is laid out.
+        self.redraw |= outcome.repaint;
         self.edited(outcome);
         self.follow();
         outcome

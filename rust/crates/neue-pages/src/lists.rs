@@ -104,9 +104,9 @@ pub fn show(app: &mut App, id: Option<String>) {
     });
 }
 
-/// The search pop-out over the cards for the list `id`, its search with the keys.
-pub fn fill(app: &mut App, id: Option<String>) {
-    crate::studio::open_with(app, id, true);
+/// The search pop-out over the cards for the list `id`, or for the deck, its search with the keys or without.
+pub fn fill(app: &mut App, id: Option<String>, keys: bool) {
+    crate::studio::open_with(app, id, keys);
 }
 
 /// The list shown put away, or the one cards go on shown, a new one if there is none (`SHOW_LIST`).

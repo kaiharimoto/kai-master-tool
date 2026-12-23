@@ -36,7 +36,7 @@ use neue_core::stored::documents;
 use neue_core::stored::generated::NeuePreferences;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Over, kotlin_round, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
@@ -47,6 +47,7 @@ use crate::faces::{self, Faces, Shown, Slot};
 use crate::filters::{Filling, Panel};
 use crate::finder::{Answer, Facets, Finder, Question};
 use crate::groups::{Bands, Keying, Placer, main_bands, roles};
+use crate::lean::{self, Lean};
 use crate::lists::{Likeness, Lists};
 use crate::markers::{self, Outlines};
 use crate::own_art::Artwork;
@@ -346,6 +347,10 @@ pub struct BuilderState {
     pub pool_scroll: PoolScroll,
     /// A card being carried, from the pool or the deck.
     pub carry: Option<Carry>,
+    /// How the deck leans and the card in the air tilts this instant, read as the page is painted.
+    pub(crate) lean: Rc<Lean>,
+    /// Whether the person asked for no motion: the cards lie still.
+    pub(crate) still: bool,
     /// The last thing the builder said in a passing note (`DeckBuilderState.toast`): why an edit was refused, or what
     /// was done.
     pub toast: Option<Toast>,
@@ -409,6 +414,8 @@ impl BuilderState {
             pool_cursor: 0,
             pool_scroll: PoolScroll::default(),
             carry: None,
+            lean: Rc::default(),
+            still: false,
             toast: None,
             told: 0,
             edits: 0,
@@ -993,18 +1000,32 @@ fn strip(state: &BuilderState, density: f32) -> i32 {
     if state.immersive { kotlin_round(IMMERSIVE_TOP * density) } else { 0 }
 }
 
-/// The card a finger carries, over everything, above the finger where a drop lands (`CarryOffset.carried`). A mouse's
-/// card in the air is not drawn yet (`docs/rust/R3.md`), so no desk page changes.
+/// The card in the air (`CarriedCard`), over everything, a finger's above the finger where a drop lands
+/// (`CarryOffset.carried`): lifted and tilted as it goes, faint while the place it would take shows under it, and dimmed with
+/// the words where it may not land.
 pub(crate) fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<Node> {
-    let carry = state.carry.as_ref().filter(|c| c.finger)?;
+    let carry = state.carry.as_ref()?;
     let card = state.cards.by_id(carry.card)?;
     let drawn = carry.drawn(carry.pointer, kit.density);
     let (width, height) = (kotlin_round(drawn.width), kotlin_round(drawn.height));
-    let shown = Shown { corner: state.corner(&state.marks(), card, None), ..Shown::default() };
-    let face = faces::face(kit, faces, Slot::Carried, card, width, height, shown);
+    let refused = carry.hover.is_some_and(|landing| !landing.accepted);
+    let shown = Shown { corner: state.corner(&state.marks(), card, None), dimmed: refused, ..Shown::default() };
+    let mut face = faces::face(kit, faces, Slot::Carried, card, width, height, shown);
+    if carry.mark.is_some() && !refused {
+        face = face.outside(vec![Modifier::Alpha(CARRIED_OVER)]);
+    }
+    let face = lean::carried(face, &state.lean);
     let at = (kotlin_round(drawn.left), kotlin_round(drawn.top));
-    Some(Node::place(vec![at], vec![face]).with(Modifier::FillMaxSize))
+    let mut parts = vec![face];
+    if refused {
+        parts.push(faces::count_mark(kit, "Not here", true));
+    }
+    let held = Node::stack((Bias::CENTER, Bias::CENTER), parts);
+    Some(Node::place(vec![at], vec![held]).with(Modifier::FillMaxSize))
 }
+
+/// How much of a carried card is seen while the place it would take is marked under it.
+const CARRIED_OVER: f32 = 0.55;
 
 /// The desk's page: the pool, the deck and the side column, a pane's gap apart.
 fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
@@ -1413,6 +1434,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
             }
             let width = grid.widths[col];
             let face = faces::face(kit, faces, Slot::Pool(card.id.0), card, width, aspect_height(width), shown);
+            let face = lean::leaning(face, &state.lean, &name, (false, selected));
             cells.push(faces::targeted(face, name));
             at.push((x, y));
             x += width;
@@ -1756,6 +1778,7 @@ fn section_pane(
             ..Shown::default()
         };
         let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);
+        let face = lean::leaning(face, &state.lean, &name, (true, selected));
         cells.push(faces::targeted(face, name));
         at.push((x, y));
     }
@@ -1766,6 +1789,8 @@ fn section_pane(
         let place = at.remove(i);
         at.push(place);
     }
+    // The card the bump is over is drawn above its neighbours, so its lift is never tucked under the next one along.
+    let over = Over(lean::under_the_bump(&state.lean), usize::from(raised.is_some()));
     let mut grid = Node::place(at, cells)
         .with(Modifier::Width(width))
         .with(Modifier::Height(height))
@@ -1786,6 +1811,7 @@ fn section_pane(
             grid = grid.with(Modifier::Draw(painter));
         }
     }
+    let grid = grid.with(Modifier::Over(over));
     Node::stack((Bias::CENTER, Bias::START), vec![grid])
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Padding(0, kit.px(pad_top(section.section)), 0, kit.px(air())))

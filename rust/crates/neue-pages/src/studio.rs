@@ -175,9 +175,7 @@ impl Studio {
     fn question(&self, app: &App) -> Question {
         let only = self.of_list(app).filter(|_| self.asked.only).map(|list| list.ids.clone());
         let mut applied = self.applied.borrow_mut();
-        let same = |(filter, of, _): &Applied| {
-            Arc::ptr_eq(filter, &self.asked.filter) && *of == only
-        };
+        let same = |(filter, of, _): &Applied| Arc::ptr_eq(filter, &self.asked.filter) && *of == only;
         if !applied.as_ref().is_some_and(same) {
             let facets = CardFilter { only_ids: only.clone(), ..(*self.asked.filter).clone() };
             *applied = Some((Arc::clone(&self.asked.filter), only, Arc::new(facets)));
@@ -312,9 +310,7 @@ impl Studio {
         let rows = Rows { kit, across, thumb: px(34.0), gap: px(12.0) };
         let mut laid = self.laid.borrow_mut();
         let scale = (across, kit.density.to_bits(), kit.text_scale.to_bits());
-        let same = |(of, at, list): &Of| {
-            Arc::ptr_eq(of, asked) && *at == scale && list == on
-        };
+        let same = |(of, at, list): &Of| Arc::ptr_eq(of, asked) && *at == scale && list == on;
         if !laid.of.as_ref().is_some_and(same) {
             laid.tall = rows.heights(&cards, on);
             laid.of = Some((Arc::clone(asked), scale, on.to_vec()));

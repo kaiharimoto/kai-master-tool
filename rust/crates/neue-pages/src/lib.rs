@@ -64,6 +64,7 @@ pub mod ground;
 pub mod groups;
 pub mod imports;
 pub mod inspector;
+mod lean;
 pub mod legality;
 pub mod library;
 pub mod lists;

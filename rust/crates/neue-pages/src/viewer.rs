@@ -163,8 +163,9 @@ fn tall(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
         measure(&set(size), up_to).bounds.height
     });
     let across = kotlin_round(fit.art as f32 * CARD_RATIO).min(inner);
-    let picture = Node::stack((Bias::CENTER, Bias::START), vec![face(kit, app, card, (across, fit.art))])
-        .with(Modifier::FillMaxWidth);
+    let picture = Node::place(vec![((inner - across) / 2, 0)], vec![face(kit, app, card, (across, fit.art))])
+        .with(Modifier::Width(inner))
+        .with(Modifier::Height(fit.art));
     let said = vec![
         head,
         picture,
