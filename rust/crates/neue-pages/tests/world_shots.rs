@@ -74,14 +74,18 @@ fn board_placed(i: usize, (look, form): (Look, Form), size: (i32, i32), density:
 
 /// Where the studio's Browser has the board of its page `name` of `size`, `density` pixels a dp: as wide as the page, under
 /// the line that says when it was pinned, to the window's foot.
-fn board_box(name: &str, size: (i32, i32), density: f32) -> [i32; 4] {
+fn board_box(name: &str, size: (i32, i32), (phone, density): (bool, f32)) -> [i32; 4] {
     let px = |dp: f32| (dp * density).round() as i32;
     let read = common::semantics_at(&folder_of("world").join(format!("{name}.semantics.jsonl")));
     let pinned = read.iter().find(|r| r.0 == "Text" && r.1.contains("pinned ")).expect("when it was pinned");
-    // A file it came from is a press there, which stands two past the words above and below.
-    let press = if read.iter().any(|r| r.0 == "Text" && r.1 == "from") { px(2.0) } else { 0 };
-    let top = common::covering(pinned.2)[3] + press + px(8.0) + px(8.0);
-    [px(24.0), top, size.0 - px(24.0), size.1 - px(44.0) - px(16.0)]
+    let [_, words, _, foot] = common::covering(pinned.2);
+    // A file it came from is a press there, which stands past the words above and below: 24 high, and 48 for a finger.
+    let press = px(if phone { 48.0 } else { 24.0 });
+    let past = if read.iter().any(|r| r.0 == "Text" && r.1 == "from") { (press - (foot - words)) / 2 } else { 0 };
+    let top = foot + past + px(8.0) + px(8.0);
+    // The taskbar, or a phone's dock and tabs.
+    let under = if phone { px(48.0) + px(56.0) } else { px(44.0) };
+    [px(24.0), top, size.0 - px(24.0), size.1 - under - px(16.0)]
 }
 
 #[test]
@@ -101,7 +105,7 @@ fn every_board_is_as_the_studio_s_browser_shows_it() {
         let look = if shot.arg("theme") == Some("ink") { Look::Dark } else { Look::Light };
         let form = if shot.arg("form") == Some("phone") { Form::Phone { tall: true } } else { Form::Desk };
         let density = shot.arg("density").map_or(1.0, |d| d.parse().expect("a density"));
-        let area = board_box(&shot.name, (theirs.width() as i32, theirs.height() as i32), density);
+        let area = board_box(&shot.name, (theirs.width() as i32, theirs.height() as i32), (form.phone(), density));
         let size = (area[2] - area[0], area[3] - area[1]);
         let mut placed = board_placed(i - 1, (look, form), size, density);
         let within = |b: [i64; 4]| {
@@ -112,7 +116,7 @@ fn every_board_is_as_the_studio_s_browser_shows_it() {
         let ours: BTreeSet<Read> = common::ours(&placed)
             .into_iter()
             .map(|(p, words, b)| (p, words, [0, 1, 2, 3].map(|i| b[i] + corner[i])))
-            .filter(|r| within(r.2))
+            .filter(|r| r.2[0] < r.2[2] && r.2[1] < r.2[3] && within(r.2))
             .collect();
         let read: BTreeSet<Read> =
             read(&shot.name).into_iter().filter(|r| within(r.2) && !beneath.contains(r)).collect();
