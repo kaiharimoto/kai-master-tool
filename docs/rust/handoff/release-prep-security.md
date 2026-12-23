@@ -24,14 +24,14 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **With reviewer B, for the second patch**: `bb00d0bef` (an update goes to Android's installer) and `c128d6912` (the log).
   The log's Rust half is with the Android, storage and performance hunter; until it is ported, `crash_pins.rs` says less than it
   seems to.
-- **For the patch after**: which addresses Ai may read, and where a redirect leads (`4b7de4a8d`, `b6a686fc1`, `0591b1623`,
-  `7ad66f31c`, `56e527f29`, with the merge's repairs `637bfb34f` and `c89c78d5a`). Reviewer B's line had the first of them and took
-  it out: merging that line here again must not take the rest out with it.
+- **For the patch after**: `9ffc7484a`, one commit on reviewer B's line at `7432a75f7`: which addresses Ai may read, judged as
+  each is opened, and where a redirect leads. It is the last of `4b7de4a8d`, `b6a686fc1`, `0591b1623` and `7ad66f31c`, which are
+  not to be taken by themselves. Pair B's builder tried `56e527f29`, the same code but for a comment and a test.
 - **Next.** Planted keys on Windows, a Mac and Android, once Rust keeps keys. The Kotlin libraries against their advisories.
   The app's manifest claims every file another app opens, not decks alone: try which filters still open a `.ydk` from the usual
   places on the nine Androids; the Rust preview's manifest has the same lines.
 - **Checks.** On the merged branch: the guard's Kotlin tests, `web-guard` 22 cases with 0 differing and 55 of 55 wrong ports
   caught, `ai-providers` 90 cases, clippy over the workspace. The whole workspace's
-  tests and all lanes were running when this was written; their result goes here.
+  tests pass, and 333 lanes with 52,132 cases differ nowhere (23 December, `c89c78d5a`).
 - **Not run.** The full Kotlin suites on the merged branch, the emulator walk of `android-smoke.yml`, Android 8.1, a real device,
   and `release.yml`'s own environment, Approve and publishing.

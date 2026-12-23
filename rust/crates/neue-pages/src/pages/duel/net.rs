@@ -115,6 +115,8 @@ pub struct Net {
     pub asked: Option<i32>,
     /// The next move goes ahead though a response window waits.
     pub force_next: bool,
+    /// The other player's device was there, and is not now.
+    pub gone: bool,
     network: Option<Network>,
     /// Numbers nobody can tell beforehand, which a duel and its code are made from.
     pub chance: fn() -> u64,
@@ -143,6 +145,8 @@ pub struct Net {
     sent_to: usize,
     seq: i32,
     host_asked: bool,
+    /// The guest's own duel is being dealt: not another one put in its place.
+    dealing: bool,
     /// The two sat down: New duel has done its work.
     sat: bool,
     /// Since when the table waits on this player, as long as its bar is on the page.
@@ -162,6 +166,7 @@ impl Default for Net {
             remote_waiting: None,
             asked: None,
             force_next: false,
+            gone: false,
             network: None,
             chance,
             tells,
@@ -182,6 +187,7 @@ impl Default for Net {
             sent_to: 0,
             seq: 0,
             host_asked: false,
+            dealing: false,
             sat: false,
             waits_since: None,
         }
@@ -241,6 +247,7 @@ impl Net {
         let says = (network.talk)(socket, Box::new(move |message| tell(Told::Message(message))))?;
         self.link = Some((number, says));
         self.greeted = false;
+        self.gone = false;
         Ok(())
     }
 }
@@ -298,6 +305,70 @@ impl Duels {
         self.net.role.is_some()
     }
 
+    /// `networked`: what is shown is two people's. A replay read while a table that was left lies under it is this screen's.
+    pub fn between_two(&self) -> bool {
+        self.networked() && !(self.left() && self.replay.is_some())
+    }
+
+    /// `playedOver()`: the duel on the table, when it was played over a network and is no what-if of one.
+    fn played_over(&self) -> Option<&DuelGame> {
+        self.game.as_ref().filter(|g| self.origin.is_none() && net_replay::networked(g))
+    }
+
+    /// `left`: the duel on the table was played over a network and that table was left: it stays as this seat saw it, and no
+    /// move is made.
+    pub fn left(&self) -> bool {
+        self.net.role == Some(Role::Host)
+            && self.played_over().is_some_and(|g| self.net.guest_duel.as_ref() != Some(&g.header.id))
+    }
+
+    /// `canLeave`: whether there is a table to leave: not one that was left, unless another is open and waits for someone.
+    pub fn can_leave(&self) -> bool {
+        !self.left() || self.net.table.is_some()
+    }
+
+    /// `readBack()`: a duel played over a network stays at the host's seat when its table is left, and when it is read back from
+    /// its file: it holds the other player's hidden cards, and this screen alone would turn them face-up.
+    pub(super) fn read_back(&mut self) {
+        if self.net.role.is_some() {
+            return;
+        }
+        let Some(g) = self.played_over() else { return };
+        let peer = g.header.seats.get(1).map(|s| s.name.clone());
+        self.net.role = Some(Role::Host);
+        self.net.peer = peer;
+        self.net.status = Some("You left this table".into());
+        self.net.gone = true;
+        self.bottom = 0;
+        self.turned();
+    }
+
+    /// `dealt()`: another duel on the table: the one a guest sat in is left, and they are told. One still waited for goes on
+    /// waiting.
+    pub(super) fn dealt(&mut self) {
+        let hosts = self.net.role == Some(Role::Host);
+        if hosts && !self.net.dealing && (self.net.guest_duel.is_some() || self.net.table.is_none()) {
+            self.leave_table();
+        }
+    }
+
+    /// `netWords`: who the table is with, and whether they are there.
+    pub(super) fn who_is_there(&self) -> String {
+        match self.net.peer.as_deref() {
+            None => "Online \u{b7} waiting".to_string(),
+            Some(peer) if self.left() => format!("You left \u{b7} {peer}"),
+            Some(peer) if self.net.gone => format!("{peer} left"),
+            Some(peer) => format!("Online \u{b7} {peer}"),
+        }
+    }
+
+    /// The other player is gone: said over the page too, since the table's own row is not on a desk's.
+    fn says(&mut self, words: String) {
+        self.net.gone = true;
+        self.net.status = Some(words.clone());
+        self.problem = Some(words);
+    }
+
     /// `mySeat`: this player's seat at it: the host sits at 0, the guest at 1.
     pub fn my_seat(&self) -> i32 {
         i32::from(self.net.guest())
@@ -307,6 +378,7 @@ impl Duels {
     pub fn waiting_for(&self) -> Option<i32> {
         match self.net.role? {
             Role::Guest => self.net.remote_waiting,
+            Role::Host if self.left() => None,
             Role::Host => self.game.as_ref()?.state.window.as_ref().map(|w| w.responder),
         }
     }
@@ -337,6 +409,8 @@ impl Duels {
     pub(super) fn host(&mut self, app: &App, mine: SeatSetup) {
         self.leave_table();
         self.net.role = Some(Role::Host);
+        self.net.peer = None;
+        self.net.gone = false;
         self.net.host_seat = Some(mine);
         self.bottom = 0;
         let Some(network) = self.net.network else {
@@ -405,7 +479,7 @@ impl Duels {
             }
             Wire::SetWindows(set) => self.net.guest_windows.clone_from(&set.windows),
             Wire::Bye => {
-                self.net.status = Some(format!("{} left the table.", self.net.them()));
+                self.says(format!("{} left the table.", self.net.them()));
                 self.net.hang_up(None);
             }
             _ => {}
@@ -435,14 +509,16 @@ impl Duels {
             let at = self.now();
             self.net.guest_token = Some(crate::library::new_id());
             let header = DuelHeader {
-                id: format!("n{at}"),
+                id: net_replay::id(at),
                 seed: (self.net.chance)().cast_signed(),
                 seats: vec![mine, guest],
                 created: at,
                 opening_roll: app.settings().duel.opening_roll,
                 ..DuelHeader::default()
             };
+            self.net.dealing = true;
             self.start(app, &header);
+            self.net.dealing = false;
             self.net.guest_duel = self.game.as_ref().map(|g| g.header.id.clone());
         }
         self.net.status = Some(format!("Playing {peer} over the network"));
@@ -494,6 +570,10 @@ impl Duels {
 
     /// `hostAct(actions, seat)`: the host's own moves.
     pub(super) fn host_acts(&mut self, app: &App, actions: &[DuelAction], seat: i32) -> bool {
+        if self.left() {
+            self.problem = Some(net_replay::LEFT.into());
+            return false;
+        }
         let Some(g) = &self.game else { return false };
         let force = std::mem::take(&mut self.net.force_next);
         let made = self.host_act_on(app, g, actions, seat, force, &self.provenance(app));
@@ -563,6 +643,8 @@ impl Duels {
             return;
         };
         self.net.role = Some(Role::Guest);
+        self.net.peer = None;
+        self.net.gone = false;
         self.bottom = 1;
         self.turned();
         self.net.status = Some("Joining\u{2026}".into());
@@ -630,6 +712,11 @@ impl Duels {
                 self.net.sat = true;
             }
             Wire::Update(update) => self.shown_by_the_host(update),
+            // The host left, or put another duel there: this seat's table stays as it was last sent.
+            Wire::Bye => {
+                self.says(format!("{} left the table.", self.net.peer.as_deref().unwrap_or("The host")));
+                self.net.hang_up(None);
+            }
             Wire::Refused(refused) => self.problem = Some(refused.reason),
             Wire::Rejected(rejected) => {
                 self.leave_table();
@@ -673,6 +760,10 @@ impl Duels {
 
     /// `askTakeBack()`: the other player asked to let this one take back its last move.
     pub(super) fn ask_to_take_back(&mut self, app: &App) {
+        if self.left() {
+            self.problem = Some(net_replay::LEFT.into());
+            return;
+        }
         match self.net.role {
             Some(Role::Guest) => self.net.say(&Wire::TakeBack(TakeBack { ask: true, yes: false })),
             Some(Role::Host) => {
@@ -706,7 +797,7 @@ impl Duels {
         self.problem = Some("Your next move goes ahead".into());
     }
 
-    /// `leave()`: the networked table left; the duel stays on this device.
+    /// `leave()`: the networked table left; the duel stays on this device, as this seat saw it ([`Self::read_back`]).
     pub fn leave_table(&mut self) {
         self.net.hang_up(Some(&Wire::Bye));
         self.net.table = None;
@@ -728,13 +819,19 @@ impl Duels {
         self.net.guest_duel = None;
         self.net.host_asked = false;
         self.net.waits_since = None;
+        self.net.gone = false;
         self.attacking = None;
+        self.read_back();
     }
 
     /// The link's end, which the other side made or the network did.
     fn link_ended(&mut self) {
         self.net.link = None;
-        self.net.status = Some(match self.net.role {
+        // Whoever never gave the code was nobody at the table.
+        if self.net.role == Some(Role::Host) && !self.net.greeted {
+            return;
+        }
+        self.says(match self.net.role {
             Some(Role::Host) => format!("{} left. They can join again with the same code.", self.net.them()),
             _ => "The table closed. Join again with the same code to sit back down.".into(),
         });

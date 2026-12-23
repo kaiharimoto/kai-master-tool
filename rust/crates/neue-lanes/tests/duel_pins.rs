@@ -1018,6 +1018,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected(\"A duel is in play at this table.\")); l.close(); link = null; return",
             "val mine = hostSeat ?: return",
             "id = NetReplay.id(Duels.now()),",
+            "if (left) { d.problem = NetReplay.LEFT; return false }",
+            "if (!dealing && role == NetRole.HOST && (guestDuel != null || hosting == null)) leave()",
             "netStatus = \"Playing ${peer} over the network\"",
             "l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Welcome(1, guestToken!!, hostSeat?.name.orEmpty()))",
             "val g = d.game ?: return",

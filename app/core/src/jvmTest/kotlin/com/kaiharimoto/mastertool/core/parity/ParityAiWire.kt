@@ -449,6 +449,21 @@ internal object ParityAiWire {
                 JsonArray(listOf(Withheld.from(text, secrets), Withheld.keys(text, secrets), Withheld.from(text, emptyList())).map(::JsonPrimitive)),
             )
         }
+        // One long enough that a piece of it is hidden, and one kept as JSON; both made up, as their first words say.
+        val held = listOf("made-up-long-key/0123456789+abcdef", "{\"refresh\":\"made-up.token/9876543210_zyxwvu\",\"account\":\"someone@homehost-by-the-pond\",\"n\":12345678901234567890123,\"in\":[\"two words that are long enough\",\"short\"]}", "word-7/x", "{ no json")
+        val key = held[0]
+        fun escaped(t: String) = t.map { "\\u%04x".format(it.code) }.joinToString("")
+        listOf(
+            "key $key.", key.dropLast(1), "Bearer " + key.take(12) + "\u2026", key.takeLast(9) + " was sent", key.take(7), "x-made-up-key: $key; and again $key", escaped(key), "{\"said\":\"${key.replace("/", "\\/")}\"}",
+            escaped(key).replace("\\", "\\\\"), "?k=" + key.replace("/", "%2F").replace("+", "%2b"), "?k=" + key.replace("/", "%252F"), "token made-up.token/9876543210_zyxwvu here", "someone@homehost-by-the-pond and 12345678901234567890123", "two words that are long enough",
+            "word-7/x word-7 word-7\\/x", "\\u00", "100% of %zz and %e9 \\n \\", "https:\\/\\/h.example\\/v1?key=other", "https:/\\/name:word@homehost/x", "\ud83e\udd8a${key}\ud83e\udd8a", key.uppercase(), key.chunked(6).joinToString(" "),
+        ).forEachIndexed { i, text ->
+            cases += ParityCase(
+                "withheld, a long key ${i + 1}",
+                buildJsonObject { put("op", "withheld"); put("text", text); put("secrets", JsonArray(held.map(::JsonPrimitive))) },
+                JsonArray(listOf(Withheld.from(text, held), Withheld.keys(text, held), Withheld.from(text, emptyList())).map(::JsonPrimitive)),
+            )
+        }
         return ParityLane("ai-wire", "com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable; ai.Withheld", cases)
     }
 }

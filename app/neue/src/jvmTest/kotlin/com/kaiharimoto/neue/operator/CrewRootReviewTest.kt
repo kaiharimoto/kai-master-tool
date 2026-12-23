@@ -186,4 +186,22 @@ class CrewRootReviewTest {
         rows.reversed().forEach { assertEquals(null, h.ai.crews.reviews.undo(conversation, it.n)) }
         assertTrue(h.ai.files.ownSkills().none { it.name == "pond-folding" })
     }
+
+    @Test
+    fun aRootThatReadOutsideDeletesNothingAndChangesNoSetting() = runBlocking {
+        val conversation = "s-delete-" + System.nanoTime()
+        val (h, deck) = ready(conversation)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(alwaysAllow = true)) } }
+        assertFalse(h.rootTool("set_setting", """{"key":"limitMarks","value":false}""").let { "read from outside" in it.content }, "nothing read yet")
+        h.ai.crews.reviews.taint(conversation, CrewEntry.ROOT, listOf("web_fetch https://example.com/pond"))
+        val refused = h.rootTool("delete_deck", """{"deck_id":"$deck"}""")
+        assertTrue(refused.isError && "read from outside" in refused.content && "report" in refused.content, refused.content)
+        assertTrue(h.deps.deckRepository.byId(deck) != null, "the deck is still there")
+        assertTrue(h.rootTool("set_setting", """{"key":"limitMarks","value":true}""").let { it.isError && "read from outside" in it.content })
+        // The person's own chat, with no crew, is as it was.
+        val (own, mine) = ready("s-own-" + System.nanoTime(), crew = false)
+        withContext(Dispatchers.Main) { own.neue.update { it.copy(ai = it.ai.copy(alwaysAllow = true)) } }
+        own.ai.crews.reviews.taint(own.ai.session!!.id, CrewEntry.ROOT, listOf("web_fetch https://example.com/pond"))
+        assertFalse("read from outside" in own.rootTool("delete_deck", """{"deck_id":"$mine"}""").content)
+    }
 }

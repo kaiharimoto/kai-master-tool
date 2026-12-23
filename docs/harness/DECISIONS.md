@@ -633,3 +633,9 @@ decisions are at the top of each section, each with its date (UTC).
   read again by the lead). Mended in Kotlin for the second patch. The Kotlin release that holds it has to be on every device of
   kai's before a Rust version syncs with them; that goes into `docs/rust/R8.md` as a condition of the switch.
 - **The duel's hunter becomes the Lounge's builder.** Its last pass over the duel brought nothing new, and R7.10c was waiting.
+- **The patch is `neue-v1.3.2`, not 1.3.1** (21:10 UTC). kai's own release `neue-v1.3.1` came out at 19:07 UTC, built from `main`
+  as pull request 25 left it. A number once published is spent, so the first patch takes the next one, and the second is 1.3.3.
+  The APK's numbers stand: v1.5.8 for the first, which brings pull request 25 to Android too, and v1.5.9 for the second.
+- **One Mac job of the patch's Rust run never got a machine** (run 51428426707, `Rust (macos-arm64)`): GitHub said "The job was
+  not acquired by Runner of type hosted even after multiple attempts", with no step run and no log. By our rule such a job may be
+  asked for again, once the rest of its run has ended; nothing else of the run is.
