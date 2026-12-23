@@ -63,6 +63,7 @@ pub mod imports;
 pub mod inspector;
 pub mod legality;
 pub mod library;
+pub mod lounge;
 pub mod markers;
 pub mod menus;
 pub mod offline;
