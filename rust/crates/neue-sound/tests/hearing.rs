@@ -377,6 +377,52 @@ fn a_device_that_gives_nothing_for_ever_is_given_up_on() {
 }
 
 #[test]
+fn a_command_a_device_stops_in_the_middle_of_is_none() {
+    let t = table(at_once(&[(ROOM, 5), (VOICE, 9)]), Writer::default());
+    let (command, silent) = (t.listen(Owner::Duel, true), table(at_once(&[(ROOM, 5)]), Writer::default()));
+    let silent = silent.listen(Owner::Duel, true);
+    let heard = command.end();
+    let [Heard::Failed(why)] = &heard[..] else { panic!("{heard:?}") };
+    assert!(why.starts_with("The microphone went away."), "{why}");
+    assert!(t.handed().is_empty(), "half a command could be another one");
+    assert_eq!(silent.end(), failed(NOTHING_SAID), "nothing was begun");
+}
+
+#[test]
+fn a_message_a_device_stops_in_the_middle_of_keeps_its_words() {
+    let t = table(at_once(&[(ROOM, 5), (VOICE, 9)]), Writer::default());
+    assert_eq!(t.listen(Owner::Ai, false).end(), said("some words"));
+}
+
+#[test]
+fn a_third_listener_waits_for_the_first_too() {
+    let t = table(at_once(&[(VOICE, 5)]), Writer::default());
+    let (_had, first) = t.mic.take(Owner::Ai).expect("free");
+    let second = t.listen(Owner::Duel, true);
+    thread::sleep(Duration::from_millis(30));
+    let third = t.listen(Owner::Ai, false);
+    // The second was let go of as it waited: it ends, and has opened nothing.
+    assert_eq!(second.end(), vec![]);
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(t.opened.load(Ordering::SeqCst), 0, "the first still has it");
+    first.shut();
+    third.until_levels(5);
+    assert_eq!(t.opened.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn one_that_never_shuts_is_waited_for_once() {
+    let t = table(at_once(&[(VOICE, 5)]), Writer::default());
+    let (_had, _hangs) = t.mic.take(Owner::Ai).expect("free");
+    let second = t.listen(Owner::Duel, true);
+    second.until_levels(5);
+    let begun = Instant::now();
+    let third = t.listen(Owner::Duel, true);
+    third.until_levels(5);
+    assert!(begun.elapsed() < AT_ONCE, "{:?}", begun.elapsed());
+}
+
+#[test]
 fn what_is_let_go_of_hears_nothing_more_in_any_state() {
     // As it listens.
     let t = table(at_once(&[(VOICE, 20)]), Writer::default());

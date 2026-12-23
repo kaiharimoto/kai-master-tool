@@ -57,7 +57,8 @@ impl Asked {
 #[derive(Debug)]
 pub struct Turn {
     asked: Asked,
-    before: Option<Asked>,
+    /// Whoever had not shut the microphone as it was taken: the one before, and any that one was waiting for.
+    before: Vec<Asked>,
 }
 
 impl Turn {
@@ -66,16 +67,19 @@ impl Turn {
         &self.asked
     }
 
-    /// Waits for whoever listened before to shut the microphone, for a moment and no longer: a driver that hangs is not waited
+    /// Waits for whoever listened before, one or more, to shut the microphone, for a moment and no longer: a driver that hangs is not waited
     /// for. Let go of meanwhile, it waits no more.
     pub fn wait(&mut self) {
-        let Some(before) = self.before.take() else { return };
+        let before = std::mem::take(&mut self.before);
         let steps = WAIT.as_millis() / crate::waits::LOOK_UP.as_millis();
+        let mut left = before.iter().peekable();
         for _ in 0..steps {
-            if self.asked.gone() || before.shut.wait(crate::waits::LOOK_UP) {
-                return;
-            }
+            while left.next_if(|one| one.shut.is_done()).is_some() {}
+            let Some(one) = left.peek().filter(|_| !self.asked.gone()) else { return };
+            one.shut.wait(crate::waits::LOOK_UP);
         }
+        // Given up on: nobody after this one waits for it again.
+        left.for_each(|one| one.shut.done());
     }
 
     /// The microphone is shut, though what was heard is still being written out: whoever is next need not wait.
@@ -120,20 +124,29 @@ impl Drop for Hold {
 
 /// `Mic`: who holds the microphone.
 #[derive(Debug, Clone, Default)]
-pub struct Mic(Arc<Mutex<Option<(Owner, Asked)>>>);
+pub struct Mic(Arc<Mutex<Held>>);
+
+#[derive(Debug, Default)]
+struct Held {
+    /// Who has it.
+    by: Option<(Owner, Asked)>,
+    /// Every turn given that has not said the microphone is shut.
+    open: Vec<Asked>,
+}
 
 impl Mic {
-    fn held(&self) -> std::sync::MutexGuard<'_, Option<(Owner, Asked)>> {
+    fn held(&self) -> std::sync::MutexGuard<'_, Held> {
         let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if held.as_ref().is_some_and(|(_, asked)| asked.over.is_done()) {
-            *held = None;
+        if held.by.as_ref().is_some_and(|(_, asked)| asked.over.is_done()) {
+            held.by = None;
         }
+        held.open.retain(|asked| !asked.shut.is_done());
         held
     }
 
     /// Who is listening now, or writing out what they heard; none when nobody is.
     pub fn owner(&self) -> Option<Owner> {
-        self.held().as_ref().filter(|(_, asked)| !asked.gone()).map(|(owner, _)| *owner)
+        self.held().by.as_ref().filter(|(_, asked)| !asked.gone()).map(|(owner, _)| *owner)
     }
 
     /// `owner`'s turn at the microphone. Whoever had it stops, and is told when it is someone else's now.
@@ -143,11 +156,11 @@ impl Mic {
     /// Who has it, when they keep it: a seminar being recorded.
     pub fn take(&self, owner: Owner) -> Result<(Hold, Turn), Owner> {
         let mut held = self.held();
-        let before = held.take();
+        let before = held.by.take();
         if let Some((has, asked)) = &before {
             if *has == Owner::Seminar && owner != Owner::Seminar && !asked.gone() {
                 let has = *has;
-                *held = before;
+                held.by = before;
                 return Err(has);
             }
             if *has != owner {
@@ -156,20 +169,22 @@ impl Mic {
             asked.ask(GONE);
         }
         let asked = Asked::default();
-        *held = Some((owner, asked.clone()));
-        Ok((Hold(asked.clone()), Turn { asked, before: before.map(|(_, asked)| asked) }))
+        held.by = Some((owner, asked.clone()));
+        let before = held.open.clone();
+        held.open.push(asked.clone());
+        Ok((Hold(asked.clone()), Turn { asked, before }))
     }
 
     /// Whoever listens stops, and what they heard is written out (`Voice.stopListening`).
     pub fn stop(&self) {
-        if let Some((_, asked)) = self.held().as_ref() {
+        if let Some((_, asked)) = self.held().by.as_ref() {
             asked.ask(STOPPED);
         }
     }
 
     /// Whoever listens is let go of, a seminar too: the app ends.
     pub fn shut(&self) {
-        if let Some((_, asked)) = self.held().as_ref() {
+        if let Some((_, asked)) = self.held().by.as_ref() {
             asked.ask(GONE);
         }
     }

@@ -20,6 +20,12 @@ The brief: `docs/harness/briefs/r712.md`. Reviewer B.
 **Decided**
 - A microphone pulled out mid-word: a message keeps its words, a command is refused. One that gives nothing for eight seconds is
   given up on. On a phone nobody listens once the app is out of sight. Kotlin has none of the three.
+- A device that stops giving sound in the middle of a command has gone: half a command could be another one. A message keeps
+  its words. Whoever takes the microphone waits for everyone who has not shut it, not only for the one before.
+- A download that does not end well leaves no part behind; Kotlin leaves it, unless it came wrong. In both, more than the model's
+  own size is not the model, and is stopped at once (B600).
+- For the pages: `Voice::can_listen` asks the system for its devices, so never in a draw, and `stop_speaking` may take 50 ms on a
+  Linux desk.
 - What only the app's thread may ask Java waits for it (`voice.rs`): the activity's pointer is that thread's.
 - whisper.cpp is never built for the machine that builds it (`rust/.cargo/config.toml`); an x86 without AVX2 and a Mac before
   13.3 are told so instead of ending.

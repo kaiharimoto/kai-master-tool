@@ -110,6 +110,10 @@ impl DeskVoice {
 
     /// Listens until the person stops, or until it is told to; `level` is told how loud each slice was.
     fn listened(&self, command: bool, asked: &Asked, level: &mut dyn FnMut(f32)) -> Listened {
+        // Let go of while it waited its turn: whoever is next opens the microphone, not this one.
+        if asked.gone() {
+            return Listened::Gone;
+        }
         let source = self.microphones.open();
         // A command is push-to-talk: letting go of the key ends it, never a pause.
         let mut gate = if command { SpeechGate::push_to_talk() } else { SpeechGate::default() };
@@ -120,6 +124,7 @@ impl DeskVoice {
         let mut stopped_at: Option<Instant> = None;
         let mut last_heard = Instant::now();
         let mut pulled_out = false;
+        let mut stalled = false;
         'listening: loop {
             if asked.stopped() {
                 let at = *stopped_at.get_or_insert_with(Instant::now);
@@ -129,7 +134,10 @@ impl DeskVoice {
             }
             match source.next(LOOK_UP) {
                 None if last_heard.elapsed() < SILENT => continue,
-                None => break,
+                None => {
+                    stalled = open;
+                    break;
+                }
                 Some(Sound::Open) => {
                     open = true;
                     last_heard = Instant::now();
@@ -165,7 +173,9 @@ impl DeskVoice {
             return Listened::Nothing(if stopped_at.is_some() { NOTHING_SAID } else { NO_MICROPHONE });
         }
         // Half a command could be another one: a message cut off is still worth its words.
-        if pulled_out && (command || loudest < speech_gate::FLOOR) {
+        if pulled_out && (command || loudest < speech_gate::FLOOR)
+            || stalled && command && loudest >= speech_gate::FLOOR
+        {
             return Listened::Nothing(PULLED_OUT);
         }
         if gate.state() == State::DoneNothing || loudest < speech_gate::FLOOR {
