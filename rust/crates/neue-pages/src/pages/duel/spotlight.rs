@@ -22,7 +22,7 @@ use neue_core::model::card::CardId;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
-use neue_kit::text::byte_of_unit;
+use neue_kit::text::{Caret, byte_of_unit};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -128,7 +128,7 @@ fn field_of(st: &State) -> Field {
 
 /// Where a field's caret stands, in UTF-16 units.
 fn cursor_of(field: &Field) -> i32 {
-    i32::try_from(field.text()[..field.caret()].encode_utf16().count()).unwrap_or(i32::MAX)
+    i32::try_from(field.text()[..field.caret().at].encode_utf16().count()).unwrap_or(i32::MAX)
 }
 
 impl Spot {
@@ -529,7 +529,7 @@ fn typed(kit: &Kit, st: &State) -> Node {
     let read = vec![Modifier::FillMaxWidth, Modifier::Editable(st.text.clone()), Modifier::Silent];
     let (kit, text) = (kit.clone(), st.text.clone());
     Node::build((Bias::START, Bias::START), move |room| {
-        let words = kit.typed_as(&text, Role::Title, Some(caret), None);
+        let words = kit.typed_as(&text, Role::Title, Some(Caret::at(caret)), None);
         let off = if room.max_width == INFINITY { 0 } else { (before - room.max_width).max(0) };
         if off == 0 {
             return words;

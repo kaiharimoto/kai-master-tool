@@ -26,7 +26,7 @@ impl Field {
     pub fn at(text: impl Into<String>, caret: usize) -> Self {
         let text = text.into();
         let caret = if text.is_char_boundary(caret) { caret.min(text.len()) } else { text.len() };
-        Field { text, caret }
+        Field { from: caret, text, caret }
     }
 
     /// What it says.
