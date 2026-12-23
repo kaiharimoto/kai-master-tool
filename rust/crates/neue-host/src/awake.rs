@@ -157,6 +157,13 @@ mod tests {
 
     #[test]
     fn each_system_is_asked_by_a_program_of_its_own_that_ends_with_the_app() {
+        let here = match std::env::consts::OS {
+            "windows" => Some(Desk::Windows),
+            "macos" => Some(Desk::Mac),
+            "linux" => Some(Desk::Linux),
+            _ => None,
+        };
+        assert_eq!(HERE, here);
         assert_eq!(asks(Desk::Mac, 7, "x"), ("caffeinate", vec!["-i".into(), "-w".into(), "7".into()]));
         let (program, args) = asks(Desk::Linux, 7, "A campaign is running");
         assert_eq!(

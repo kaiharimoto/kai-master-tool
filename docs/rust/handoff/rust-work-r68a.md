@@ -20,7 +20,11 @@ Brief: `docs/harness/briefs/r714.md`.
 - **The soak** draws every page there is on a desk, a tablet and a phone, at rest and with everything moving, and fails a
   page that grows by more than 8 MB three times over. CI runs it short on every system, as a test of `neue-app`. By hand:
   `NEUE_SOAK_FRAMES=100000 NEUE_SOAK_WINDOW=desk cargo test --release -p neue-app soak -- --nocapture --test-threads=1`.
-@SOAK@
+  Measured here on Linux, as it ships, 100,000 frames of each of 11 pages, at rest and moving: 6.6 million frames. No page
+  grew by more than 1 MB. The process's own memory went from 3 to 15 MB on the desk, 3 to 15 on the tablet and 2 to 15 on
+  the phone, over all the pages one after another, and most of that is what a page makes once. Each window took 18 to 20 minutes.
+  The pages are laid out and painted whole, on a picture scaled down to 256 by 256. A duel is dealt afresh every thousand
+  frames. A leak of 34 KB a frame planted in the host fails every page.
 - **What this does not say**: that the leak of 7 December is mended. Kotlin's was on Windows with a graphics card; this draws by
   the processor, and five flat hours on kai's PC have not been measured.
 - **Checks run**:
