@@ -5,6 +5,7 @@
 //! Parity lane: `crew-schedules`.
 
 use super::run_profile::{self, RunProfile};
+use crate::ai::web::one_line;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map};
 use crate::kotlinx_class;
@@ -125,6 +126,8 @@ pub fn print(s: &Schedule) -> String {
 }
 
 const DESK: &str = "Runs on the desk";
+/// The brief's name on the card: whoever wrote it, it stands last and on one line, so none of it reads as a line above.
+const BRIEF: &str = "What";
 
 /// `Schedules.fields(s)`: every field a yes is to, in words.
 #[must_use]
@@ -142,7 +145,7 @@ pub fn fields(s: &Schedule) -> Vec<(&'static str, String)> {
     };
     vec![
         ("Schedule", s.id.clone()),
-        ("What", s.brief.clone()),
+        (BRIEF, s.brief.clone()),
         ("How often", format!("{} ({} minutes)", rhythm_words(s.every_minutes), s.every_minutes)),
         (DESK, s.desk.clone()),
         ("Profile", format!("'{}'", p.name)),
@@ -219,16 +222,19 @@ pub fn ran(s: &Schedule, now: i64, conversation: &str) -> Schedule {
 /// `Schedules.card(s)`: said in full before the person's yes.
 #[must_use]
 pub fn card(s: &Schedule) -> String {
+    let line = |key: &str, value: &str| format!("{key}: {}", one_line::flat(value, kotlin::length(value)));
     let mut out = String::new();
-    for (key, value) in fields(s) {
-        if key == DESK {
+    for (key, value) in fields(s).into_iter().filter(|(key, _)| *key != BRIEF) {
+        let value = if key == DESK {
             let name = if kotlin::is_blank(&s.desk_name) { "this desk" } else { &s.desk_name };
-            out.push_str(&format!("{key}: {name} ({value})\n"));
+            format!("{name} ({value})")
         } else {
-            out.push_str(&format!("{key}: {value}\n"));
-        }
+            value
+        };
+        out.push_str(&line(key, &value));
+        out.push('\n');
     }
     out.push_str("Each run is a new conversation, while the app is open on that computer.\n");
-    out.push_str("It never goes past Settings \u{203a} Ai as they are at each run. Pause or delete it in Settings \u{203a} Ai \u{203a} Schedules.");
-    out
+    out.push_str("It never goes past Settings \u{203a} Ai as they are at each run. Pause or delete it in Settings \u{203a} Ai \u{203a} Schedules.\n");
+    out + &line(BRIEF, &s.brief)
 }

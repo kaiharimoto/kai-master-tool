@@ -271,7 +271,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "appendLine(\"**What happened**\")",
             "appendLine(\"**What you expected**\")",
-            "appendLine(detail.take(5000))",
+            "appendLine(CrashReport.of(detail).take(5000))",
             "fun enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8).replace(\"+\", \"%20\")",
             "browse(\"$REPOSITORY/issues/new?labels=neue&title=${enc(title.ifBlank { \"Neue: \" })}&body=${enc(body)}\")",
         ],

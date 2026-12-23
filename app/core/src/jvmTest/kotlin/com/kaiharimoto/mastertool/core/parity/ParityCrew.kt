@@ -34,6 +34,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Schedule
+import com.kaiharimoto.mastertool.core.ai.crew.ReviewTargets
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.crew.ScopeTargets
 import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
@@ -578,7 +579,47 @@ internal object ParityCrew {
                 put("write", text(w)); put("undone", JsonArray((if (w == null) emptyList() else books.filterNotNull()).map { n -> CrewReview.undoPlaybook(w!!, n).fold({ JsonArray(listOf(JsonPrimitive(booked(it)))) }, { JsonPrimitive(it.message) }) }))
             })
         }
-        return ParityLane("crew-review", "com.kaiharimoto.mastertool.core.ai.crew.CrewReview, CrewWrite", c.all)
+        bookReviews(c, base)
+        return ParityLane("crew-review", "com.kaiharimoto.mastertool.core.ai.crew.CrewReview, CrewWrite, ReviewTargets", c.all)
+    }
+
+    /** A guide book's writes, chapter by chapter, over every pair of these books, each undone on every one of them; and what is reviewed at all. */
+    private fun bookReviews(c: ParityAiCourse.Cases, base: CrewWrite) {
+        fun ch(id: String, words: String, title: String = "Chapter $id") =
+            """{"id":"$id","title":"$title","sections":[{"id":"$id/s","title":"One","blocks":[{"type":"text","id":"$id/s/1","text":"$words"}]}]}"""
+        fun book(vararg chapters: String, more: String = "") = """{"title":"Paper Pond",$more"chapters":[${chapters.joinToString(",")}],"updatedAt":5}"""
+        val (a, b, d) = listOf(ch("a", "Fold once."), ch("b", "Fold twice."), ch("d", "Crease it."))
+        val books = listOf(
+            null, "", "not a book", book(a, b, d), book(ch("a", "Fold again."), b, d), book(a, d), book(d, a, b), book(b), book(d, ch("a", "Fold again.")),
+            book(a, b, d, more = "\"bigIdea\":\"Fold first.\",\"ofALaterBuild\":[1,2],"), book(a, b, d, more = "\"bigIdea\":\"Crease first.\",\"subtitle\":\"By hand\",\"cardAliases\":{\"Heron\":\"Paper Heron\"},"),
+            book(ch("a", "Fold once.", "A \\\"new\\\" name\\nkept: yes"), b, d), book(ch("@a", "Fold once.")), """{"title":"Paper Pond"}""",
+            """{"title":"Paper Pond","notesHash":"n","chapters":[{"title":"No id yet"},{"title":"No id yet","summary":"Two"}],"updatedAt":9223372036854775806}""",
+        )
+        val on = base.copy(tool = "reader_guide", resource = "deck:d1", path = "guides/d1.book.json")
+        val made = ArrayList<CrewWrite>()
+        for (was in books) for (now in books) {
+            val w = CrewReview.book(on, was, now)
+            if (w != null) made += w
+            c.ask("book", { put("base", CrewReview.write(listOf(on))); put("before", opt(was)); put("after", opt(now)); put("now", JsonArray(books.map { opt(it) })) }, buildJsonObject {
+                put("write", opt(w?.let { CrewReview.write(listOf(it)) }))
+                put("undone", JsonArray((if (w?.kind != CrewWrite.BOOK) emptyList() else books).map { n -> CrewReview.undoBook(w!!, n, 9).fold({ JsonArray(listOf(opt(it))) }, { JsonPrimitive(it.message) }) }))
+                put("chapters", w?.let { strs(CrewReview.chapters(it)) } ?: JsonNull)
+            })
+        }
+        // Writes one after another, each asked whether the others hold it back; and rows no book of the app's writes.
+        val odd = listOf(
+            CrewWrite.EntryChange("a", "{", null), CrewWrite.EntryChange("@chapters", "{}", "[]"), CrewWrite.EntryChange("@chapters", "[1]", "[\"a\"]"), CrewWrite.EntryChange("@title", "{", "\"Paper Pond\""),
+        ).map { on.copy(kind = CrewWrite.BOOK, entries = listOf(it)) }
+        val rows = (made.filterIndexed { i, _ -> i % 9 == 0 } + odd + base).mapIndexed { i, w -> w.copy(n = i + 1, state = if (i % 5 == 4) CrewWrite.KEPT else CrewWrite.PENDING) }
+        c.ask("before-it", { put("text", CrewReview.write(rows)) }, JsonArray(rows.map { w -> JsonArray(rows.map { JsonPrimitive(CrewReview.after(w, it)) }) }))
+        val resources = listOf("guide:d1", "notes:d1", "web:w1", "user", "agent", "playbook:d1", "brain:d1", "deck:d1", "deck:", "deck: ", "deck", "skill:pond", "skill:", "")
+        for (tool in ReviewTargets.REVIEWED + "set_web_entry") {
+            c.ask("targets", { put("tool", tool); put("resources", strs(resources)) }, JsonArray(resources.map { r -> ReviewTargets.target(tool, r)?.let { strs(it.toList()) } ?: JsonNull }))
+            for (i in listOf(input(), input("scope" to " deck "), input("scope" to "guide"), input("scope" to "web"), input("scope" to "agent"), input("scope" to "user"), input("name" to "Pond Folding!"))) {
+                c.ask("on", { put("tool", tool); put("input", "$i") }, strs(ReviewTargets.resources(tool, i, listOf("claimed"))))
+            }
+        }
+        c.ask("lists", {}, JsonArray(listOf(strs(ReviewTargets.REVIEWED), strs(ReviewTargets.UNREVIEWED.map { (tool, why) -> "$tool: $why" }.sorted()))))
     }
 
     fun lanes(): List<ParityLane> = listOf(crewLog(), crewWords(), crewClaims(), crewProfile(), crewRoutes(), crewSchedules(), crewReview())
