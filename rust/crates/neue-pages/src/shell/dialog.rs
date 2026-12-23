@@ -2,6 +2,8 @@
 //! with no edge and no close button. Any page opens one from its own file with [`App::open_dialog`]; Esc, Back and a press
 //! on the veil close the newest.
 
+use std::any::Any;
+
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
@@ -29,6 +31,8 @@ pub enum Stands {
     Middle,
     /// Down the window's right side, on the veil itself (`NuDrawer`).
     Right,
+    /// Over the whole window, bars and all, under any that stands in its middle (`StartScreen`).
+    Whole,
 }
 
 /// What the names of the parts of a dialog that are held and dragged begin with, rather than pressed.
@@ -48,7 +52,7 @@ pub enum Grip {
 }
 
 /// A dialog. What it shows is read from the app as it is drawn; what a press on it does is [`Dialog::chose`]'s.
-pub trait Dialog {
+pub trait Dialog: Any {
     /// Its title.
     fn title(&self, app: &App) -> String;
 
@@ -93,6 +97,9 @@ pub trait Dialog {
         After::Stays
     }
 
+    /// Closed by Esc, by Back, by a press on the veil or by a page turned to, and not by anything on it.
+    fn put_away(&mut self, _app: &mut App) {}
+
     /// Words typed while it is the newest. Whether they were its.
     fn typed(&mut self, _app: &mut App, _words: &str) -> bool {
         false
@@ -136,11 +143,17 @@ pub(super) fn scroll(at: usize) -> String {
 
 /// `dialog` over a window `width` × `height` pixels: the veil, and it on that.
 pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width, height): (i32, i32)) -> Node {
-    let over = match dialog.stands() {
-        Stands::Middle => middle(kit, app, dialog, &scroll(at), (width, height)),
-        Stands::Right => right(kit, app, dialog, &scroll(at), width),
+    let (over, across) = match dialog.stands() {
+        Stands::Middle => (middle(kit, app, dialog, &scroll(at), (width, height)), Bias::CENTER),
+        Stands::Right => (right(kit, app, dialog, &scroll(at), width), Bias::END),
+        Stands::Whole => {
+            // Nothing under it hears a press, and there is no veil to press.
+            let ground = [Modifier::FillMaxSize, Modifier::Press(Press::hold())];
+            let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
+            let whole = dialog.body(kit, app, width).unwrap_or_else(Node::space);
+            return whole.outside(ground.into_iter().chain([paper]).collect());
+        }
     };
-    let across = if dialog.stands() == Stands::Middle { Bias::CENTER } else { Bias::END };
     Node::stack((across, Bias::CENTER), vec![over])
         .with(Modifier::FillMaxSize)
         .outside(vec![Modifier::Ground(Ground::Veil(kit.colors.veil)), Modifier::Press(Press::new(VEIL))])

@@ -21,9 +21,14 @@ mod pointer;
 mod rail;
 mod waker;
 
+use std::cell::Cell;
+
+use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::layout::edge_reveal::Revealed;
+use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Placed, measure};
+use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 pub use ambient::Ambient;
@@ -72,6 +77,10 @@ pub struct Shell {
     revealed: Revealed,
     /// The index held out by its place in the bar (`railHeld`).
     held: bool,
+    /// How tall the bar was when it last came out over the page, in pixels (`FoldedBars.top`): 0 until it has.
+    folded: Cell<i32>,
+    /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
+    echo: ActionEcho,
     hands: Hands,
 }
 
@@ -89,6 +98,8 @@ impl Shell {
             on: PageId::Builder,
             revealed: Revealed::NONE,
             held: false,
+            folded: Cell::new(0),
+            echo: ActionEcho::new(),
             hands: Hands::default(),
         }
     }
@@ -145,9 +156,28 @@ impl Shell {
         }
     }
 
-    /// Whether the index is out over the page.
+    /// Whether the index is out over the page: never where it stands beside it, nor over a phone's tabs.
     fn index_out(&self, app: &App) -> bool {
-        !app.builder.form.phone() && !app.index_stands() && (self.revealed.left || self.held)
+        let folds = app.immersive() || !app.builder.form.phone();
+        folds && !app.index_stands() && (self.revealed.left || self.held)
+    }
+
+    /// Whether the bar is out over the page, in immersive mode.
+    fn bar_out(&self, app: &App) -> bool {
+        app.immersive() && self.revealed.top
+    }
+
+    /// Immersive mode left, when it is on (`Main.kt`'s watch on the window's own placement).
+    pub fn leave_immersive(&mut self, app: &mut App) {
+        if app.immersive() {
+            self.immerse(app);
+        }
+    }
+
+    /// Immersive mode, begun or left: both begin with every bar folded.
+    fn immerse(&mut self, app: &mut App) {
+        app.builder.immersive = !app.builder.immersive;
+        self.revealed = Revealed::NONE;
     }
 
     /// The whole window, `width` × `height` pixels at the kit's density.
@@ -160,29 +190,37 @@ impl Shell {
         let page = self.shown();
         // A phone's bar is as tall as its two lines of words.
         let phone = form.phone().then(|| bar::phone_bar(kit, app, page, width));
-        let top = match &phone {
+        let tall = match &phone {
             Some(bar) => measure(bar, Constraints::up_to(width, INFINITY)).bounds.height,
             None => kit.px(grid.bar as f32),
         };
-        let below = if form == (Form::Phone { tall: true }) && self.field(app).is_none() {
+        // In immersive mode the window is the page: its bars slide over it, for one that pushed would fit the deck anew,
+        // and every card would jump.
+        let immersive = app.immersive();
+        if immersive {
+            self.folded.set(tall);
+        }
+        let top = if immersive { 0 } else { tall };
+        let below = if form == (Form::Phone { tall: true }) && !immersive && self.field(app).is_none() {
             kit.px(rail::TABS_DP as f32)
         } else {
             0
         };
         // What stands beside the page: a phone's tabs lying down, a finger's strip, or the index pinned.
         let beside = match form {
-            Form::Phone { tall: false } | Form::Tablet => kit.px(grid.strip as f32),
+            Form::Phone { tall: false } | Form::Tablet if !immersive => kit.px(grid.strip as f32),
             Form::Desk if app.index_stands() => kit.px(grid.rail as f32),
-            Form::Phone { tall: true } | Form::Desk => 0,
+            _ => 0,
         };
         let room = Room { left: beside, top, width: width - beside, height: height - top - below };
         let index = |tall: i32| match form {
-            Form::Phone { .. } => rail::side_tabs(kit, app, self.on),
-            Form::Tablet => rail::strip(kit, app, &self.pages, self.on, tall),
+            Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
+            // Out over the page, a phone's index is a finger's strip.
+            Form::Phone { .. } | Form::Tablet => rail::strip(kit, app, &self.pages, self.on, tall),
             Form::Desk => rail::rail(kit, app, &self.pages, self.on),
         };
         let body = page.body(kit, app, room);
-        let stands = bar::Index { pinned: app.index_stands(), held: self.held };
+        let stands = bar::Index { pinned: app.index_pinned(), held: self.held, stands: app.index_stands() };
         let bar = phone.unwrap_or_else(|| bar::title_bar(kit, app, page, room, width, stands));
         let middle = if beside > 0 {
             let row = Node::row(0, Bias::START, vec![index(room.height), body.weighted(1.0, true)]);
@@ -190,7 +228,13 @@ impl Shell {
         } else {
             body
         };
-        let mut column = vec![bar, middle.weighted(1.0, true)];
+        let mut column = vec![middle.weighted(1.0, true)];
+        let mut over = None;
+        if immersive {
+            over = self.bar_out(app).then_some(bar);
+        } else {
+            column.insert(0, bar);
+        }
         if below > 0 {
             column.push(rail::tabs(kit, self.on));
         }
@@ -204,11 +248,19 @@ impl Shell {
                 .outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)]);
             layers.push(over_all((room.left, room.top), drawer));
         }
+        if let Some(bar) = over {
+            let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
+            let held = vec![Modifier::Width(width), Modifier::Press(Press::hold()), paper];
+            layers.push(over_all((0, 0), bar.outside(held)));
+        }
         if self.index_out(app) {
             let tall = height - top;
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
         layers.extend(page.over(kit, app, (width, height)));
+        for (at, dialog) in standing(Stands::Whole) {
+            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
+        }
         for (at, dialog) in standing(Stands::Middle) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
@@ -241,6 +293,7 @@ impl Shell {
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
+            Input::Chosen(action) => self.chosen(app, drawn, action, time),
             Input::Typed(words) => self.typed(app, drawn, words, time),
             Input::Query(words) => self.said(app, drawn, words, time),
             Input::Tick => {
@@ -270,7 +323,9 @@ impl Shell {
                 outcome.with(self.run(app, drawn, action));
             }
         }
-        if let Some((page, about)) = app.take_going() {
+        // What a page turned to puts away may ask for a page of its own.
+        for _ in 0..2 {
+            let Some((page, about)) = app.take_going() else { break };
             self.go(app, page, about.as_deref());
             outcome.redraw = true;
         }
@@ -334,7 +389,8 @@ mod tests {
             assert!(words.contains(&page.title().to_string()), "{page:?}: {words:?}");
             assert_eq!(page.numeral().is_none(), page == PageId::Settings);
             let missing = format!("{} is not in this version yet. The app you have now has it.", page.title());
-            let here = [PageId::Builder, PageId::Decks, PageId::Format, PageId::Siding, PageId::Prep].contains(&page);
+            let here = [PageId::Builder, PageId::Decks, PageId::Format, PageId::Siding, PageId::Prep, PageId::Settings]
+                .contains(&page);
             assert_eq!(words.contains(&missing), !here, "{page:?}: {words:?}");
         }
         app.builder.form = Form::Phone { tall: true };

@@ -49,6 +49,10 @@ impl Hands {
     pub fn dispatch(&mut self, input: Input<'_>) -> Outcome {
         let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
         let outcome = self.shell.input(&mut self.app, &drawn, input, self.clock);
+        if matches!(input, Input::Key(..)) {
+            // A finger is off one key and on the next no sooner than this, and a press arriving twice in one moment is one.
+            self.clock += 40;
+        }
         if outcome.redraw {
             self.lay_out();
         }

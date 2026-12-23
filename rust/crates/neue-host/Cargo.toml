@@ -15,6 +15,9 @@ neue-pages = { workspace = true }
 neue-profile = { workspace = true }
 neue-store = { workspace = true }
 # The toolkit (docs/rust/R0.md): the page is painted on whatever canvas the window gives, raster or GPU.
+# A native crash's frames named where the phone's Android left them as the linker has them (R5.3). What std names a panic's
+# frames with. MIT or Apache 2.0, no dependencies.
+rustc-demangle = "0.1"
 skia-safe = { workspace = true }
 
 [dev-dependencies]

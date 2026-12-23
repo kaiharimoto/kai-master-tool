@@ -37,8 +37,9 @@ fn key(host: &mut Host, key: &'static str, ctrl: bool) {
     assert!(host.dispatch(Input::Key(key, ctrl, false, false)).handled, "{key}");
 }
 
-/// The chord that does `action`, pressed.
+/// The chord that does `action`, pressed; a moment after the last, since one press arriving twice is one (`ActionEcho`).
 fn press(host: &mut Host, action: DeskAction) {
+    std::thread::sleep(Duration::from_millis(30));
     let chord = neue_core::input::desk_shortcuts::chord_for(action).expect("it has keys");
     assert!(host.dispatch(Input::Key(chord.key, chord.ctrl, chord.shift, chord.alt)).handled, "{chord:?}");
 }

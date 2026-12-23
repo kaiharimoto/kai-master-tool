@@ -51,6 +51,17 @@ pub(crate) fn bucket<K: JavaHash>(key: K, capacity: usize) -> usize {
     usize::try_from(spread(key.java_hash())).expect("32 bits") & (capacity - 1)
 }
 
+/// A `HashMap<String, V>`'s entries in the order Java gives them back, from the order its keys first came, none taken out since.
+/// It panics on no keys, however many share a bucket, whose own order past eight it does not copy.
+pub(crate) fn in_java_order<V>(mut entries: Vec<(String, V)>) -> Vec<(String, V)> {
+    let mut capacity = 16;
+    while entries.len() > capacity / 4 * 3 {
+        capacity *= 2;
+    }
+    entries.sort_by_key(|(key, _)| bucket(key.as_str(), capacity));
+    entries
+}
+
 /// `HashMap.tableSizeFor`: the power of two at or above `n`, at least 1.
 fn table_size_for(n: usize) -> usize {
     n.max(1).next_power_of_two()

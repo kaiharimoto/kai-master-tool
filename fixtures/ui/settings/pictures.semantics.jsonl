@@ -1,0 +1,52 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":23,"parent":3,"owner":0,"bounds":[24.0,14.0,78.0,34.0],"props":{"ContentDescription":"[Settings: Open the index]","Focused":"false","Role":"Button"}}
+{"id":25,"parent":23,"owner":0,"bounds":[24.0,14.0,78.0,34.0],"props":{"Text":"[Settings]"}}
+{"id":839,"parent":3,"owner":0,"bounds":[400.0,10.0,476.0,38.0],"props":{"Text":"[Settings]"}}
+{"id":840,"parent":3,"owner":0,"bounds":[488.0,16.0,671.0,32.0],"props":{"Text":"[Stored on this computer · vstudio]"}}
+{"id":33,"parent":3,"owner":0,"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
+{"id":34,"parent":33,"owner":0,"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"id":715,"parent":3,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{}}
+{"id":726,"parent":715,"owner":0,"bounds":[144.0,64.0,220.0,80.0],"props":{"Text":"[Find a setting]"}}
+{"id":727,"parent":715,"owner":0,"bounds":[144.0,80.0,368.0,108.0],"props":{}}
+{"id":728,"parent":727,"owner":0,"bounds":[144.0,84.0,229.0,104.0],"props":{"Text":"[Name or task]"}}
+{"id":729,"parent":727,"owner":0,"bounds":[144.0,80.0,368.0,108.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"","Focused":"false","ImeAction":"Done","InputText":"","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":732,"parent":729,"owner":0,"bounds":[144.0,84.0,248.0,105.0],"props":{"Shape":"RectangleShape"}}
+{"id":734,"parent":715,"owner":0,"bounds":[24.0,132.0,298.0,1064.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@4e646c52","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":736,"parent":734,"owner":0,"bounds":[24.0,136.0,128.0,152.0],"props":{"Text":"[01]"}}
+{"id":737,"parent":734,"owner":0,"bounds":[136.0,132.0,283.0,156.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":739,"parent":737,"owner":0,"bounds":[144.0,134.0,275.0,154.0],"props":{"Text":"[Appearance & input]"}}
+{"id":753,"parent":734,"owner":0,"bounds":[24.0,160.0,128.0,176.0],"props":{"Text":"[02]"}}
+{"id":754,"parent":734,"owner":0,"bounds":[136.0,156.0,242.0,180.0],"props":{"Focused":"false","Role":"Button","Selected":"true"}}
+{"id":756,"parent":754,"owner":0,"bounds":[144.0,158.0,234.0,178.0],"props":{"Text":"[Deck building]"}}
+{"id":843,"parent":734,"owner":0,"bounds":[136.0,180.0,256.0,204.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":845,"parent":843,"owner":0,"bounds":[144.0,182.0,233.0,202.0],"props":{"Text":"[Pool & search]"}}
+{"id":846,"parent":843,"owner":0,"bounds":[233.0,182.0,248.0,202.0],"props":{}}
+{"id":847,"parent":734,"owner":0,"bounds":[136.0,204.0,242.0,228.0],"props":{"Focused":"false","Role":"Button","Selected":"true"}}
+{"id":849,"parent":847,"owner":0,"bounds":[144.0,206.0,234.0,226.0],"props":{"Text":"[Deck pictures]"}}
+{"id":758,"parent":734,"owner":0,"bounds":[24.0,248.0,128.0,264.0],"props":{"Text":"[03]"}}
+{"id":759,"parent":734,"owner":0,"bounds":[136.0,244.0,213.0,268.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":761,"parent":759,"owner":0,"bounds":[144.0,246.0,205.0,266.0],"props":{"Text":"[Assistant]"}}
+{"id":763,"parent":734,"owner":0,"bounds":[24.0,272.0,128.0,288.0],"props":{"Text":"[04]"}}
+{"id":764,"parent":734,"owner":0,"bounds":[136.0,268.0,241.0,292.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":766,"parent":764,"owner":0,"bounds":[144.0,270.0,233.0,290.0],"props":{"Text":"[Data & offline]"}}
+{"id":768,"parent":734,"owner":0,"bounds":[24.0,296.0,128.0,312.0],"props":{"Text":"[05]"}}
+{"id":769,"parent":734,"owner":0,"bounds":[136.0,292.0,298.0,316.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":771,"parent":769,"owner":0,"bounds":[144.0,294.0,290.0,314.0],"props":{"Text":"[Sharing & integrations]"}}
+{"id":773,"parent":734,"owner":0,"bounds":[24.0,320.0,128.0,336.0],"props":{"Text":"[06]"}}
+{"id":774,"parent":734,"owner":0,"bounds":[136.0,316.0,248.0,340.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":776,"parent":774,"owner":0,"bounds":[144.0,318.0,240.0,338.0],"props":{"Text":"[App & support]"}}
+{"id":853,"parent":715,"owner":0,"bounds":[936.0,64.0,1896.0,1064.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@4e646c52","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":855,"parent":853,"owner":0,"bounds":[936.0,64.0,1056.0,80.0],"props":{"Text":"[02]"}}
+{"id":857,"parent":853,"owner":0,"bounds":[1056.0,64.0,1133.0,80.0],"props":{"Text":"[Deck building]"}}
+{"id":858,"parent":853,"owner":0,"bounds":[1056.0,80.0,1180.0,108.0],"props":{"Focused":"true","Heading":"kotlin.Unit","Text":"[Deck pictures]"}}
+{"id":866,"parent":853,"owner":0,"bounds":[1056.0,140.0,1130.0,160.0],"props":{"Text":"[Screenshot]"}}
+{"id":867,"parent":853,"owner":0,"bounds":[1056.0,160.0,1400.0,220.0],"props":{"Text":"[Picture is the deck as the builder draws it, groups and all. List is a decklist, each card once with its count and name, made to be read on a phone.]"}}
+{"id":870,"parent":853,"owner":0,"bounds":[1416.0,140.0,1479.0,164.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":871,"parent":870,"owner":0,"bounds":[1424.0,142.0,1471.0,162.0],"props":{"Text":"[Picture]"}}
+{"id":872,"parent":853,"owner":0,"bounds":[1479.0,140.0,1519.0,164.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":873,"parent":872,"owner":0,"bounds":[1487.0,142.0,1511.0,162.0],"props":{"Text":"[List]"}}
+{"id":861,"parent":715,"owner":0,"bounds":[1888.0,64.0,1896.0,1064.0],"props":{}}
+{"id":862,"parent":861,"owner":0,"bounds":[1888.0,64.0,1896.0,1064.0],"props":{"Shape":"RectangleShape"}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}

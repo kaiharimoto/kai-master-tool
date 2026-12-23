@@ -398,6 +398,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: VERDICT,
+        from: "let answers = in_java_order(answers);",
+        to: "",
+        what: "an advisor's answers in the order it gave them",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: VERDICT,
         from: "let call = match calls {\n        [] => return unread(\"\"),\n        [call] => call,\n        _ => return unread(\": it answered more than once\"),\n    };",
         to: r#"let Some(call) = calls.last() else { return unread("") };"#,
         what: "an advisor's second answer taken",

@@ -19,11 +19,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_host::frames::Native;
+use neue_host::panics;
 use neue_profile::DataRoot;
 
-use crate::frames::Native;
 use crate::log::{CRASH, say};
-use crate::panics;
 
 /// The file a crash is kept in for the next launch to show (`MasterToolApplication.CRASH_FILE`).
 pub const CRASH_FILE: &str = "last-crash.txt";

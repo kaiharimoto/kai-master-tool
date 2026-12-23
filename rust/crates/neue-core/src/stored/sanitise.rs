@@ -6,6 +6,7 @@ use crate::deck::legality;
 use crate::kotlin;
 use crate::kotlinx::Map;
 use crate::stored::generated::{AiPrefs, NeuePreferences, OperatorPrefs, Route, RoutePrefs, SleepProfile, TierPrefs};
+use crate::stored::in_force::TEXT_SCALES;
 
 /// `coerceIn` for floats: below the least the least, above the most the most.
 fn coerce(value: f32, least: f32, most: f32) -> f32 {
@@ -48,9 +49,6 @@ const ARRANGEMENTS: &[&str] = &["AS_IS", "FITTED", "SEPARATE"];
 
 /// `NeuePreferences.SCALES`' first and last.
 const SCALES: (f32, f32) = (0.875, 2.0);
-
-/// `NeuePreferences.TEXT_SCALES`.
-const TEXT_SCALES: [f32; 3] = [1.0, 1.15, 1.3];
 
 impl NeuePreferences {
     /// `NeuePreferences.sanitised()`.

@@ -80,6 +80,16 @@ pub fn read(bytes: &[u8]) -> Result<Backup, ReadError> {
     Ok(Backup { manifest, entries })
 }
 
+/// The manifest of the backup in `file`, found by the zip's own list of its entries, so nothing else of it is read
+/// (`BackupCenter.readManifest`); none for a file that is not one.
+#[must_use]
+pub fn manifest_in(file: impl std::io::Read + std::io::Seek) -> Option<BackupManifest> {
+    let mut archive = zip::ZipArchive::new(file).ok()?;
+    let mut text = String::new();
+    archive.by_name(backup::MANIFEST).ok()?.read_to_string(&mut text).ok()?;
+    backup::manifest(&text)
+}
+
 /// What a restore put back, and what it left, by name.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Restored {
@@ -172,12 +182,29 @@ fn put(root: &DataRoot, name: &str, data: &[u8]) -> Result<(), Refusal> {
 }
 
 /// `BackupCenter.restore`, after the "Before restoring" backup the caller makes with [`write`]: every entry put back
-/// by its name at `now`, nothing made since deleted.
+/// by its name at `now`, nothing made since deleted. For a folder nobody has open: an app that holds the settings documents
+/// itself puts back [`restore_work`] away from its window, and [`restore_settings`] on it.
 ///
 /// # Errors
 ///
 /// SQLite fails, or the wall refuses a file (which [`paths::safe`] passed).
 pub fn restore(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64) -> Result<Restored, RestoreError> {
+    let mut done = restore_work(connection, root, backup, now)?;
+    restore_settings(connection, backup, &mut done)?;
+    Ok(done)
+}
+
+/// The first half of [`restore`]: the decks and the files, which nothing but the library and the folder holds.
+///
+/// # Errors
+///
+/// SQLite fails, or the wall refuses a file (which [`paths::safe`] passed).
+pub fn restore_work(
+    connection: &Connection,
+    root: &DataRoot,
+    backup: &Backup,
+    now: i64,
+) -> Result<Restored, RestoreError> {
     let mut done = Restored::default();
     for (name, data) in backup.entries() {
         match paths::route(name) {
@@ -199,7 +226,6 @@ pub fn restore(connection: &Connection, root: &DataRoot, backup: &Backup, now: i
             paths::Route::None => {}
         }
     }
-    restore_settings(connection, backup, &mut done)?;
     Ok(done)
 }
 
@@ -212,9 +238,14 @@ fn save_deck(connection: &Connection, deck: &BackupDeck, now: i64) -> Result<(),
     }
 }
 
-/// The four settings documents, each decoded and saved; one that does not decode, or whose place here does not read
-/// whole, is left and said.
-fn restore_settings(connection: &Connection, backup: &Backup, done: &mut Restored) -> Result<(), RestoreError> {
+/// The second half of [`restore`]: the four settings documents, each decoded and saved over what is stored now; one that
+/// does not decode, or whose place here does not read whole, is left and said in `done`. An app that keeps them itself
+/// writes what it holds first, and reads them back after.
+///
+/// # Errors
+///
+/// SQLite fails.
+pub fn restore_settings(connection: &Connection, backup: &Backup, done: &mut Restored) -> Result<(), RestoreError> {
     let mut outcome = |entry: &str, saved: Result<(), prefs::SaveError>| -> Result<(), RestoreError> {
         match saved {
             Ok(()) => done.settings.push(entry.to_string()),
@@ -412,6 +443,8 @@ mod tests {
 
         let bytes = write(&from, &from_root, &made("By hand")).expect("written");
         let backup = read(&bytes).expect("read");
+        assert_eq!(manifest_in(Cursor::new(&bytes)).as_ref(), Some(&backup.manifest), "read alone, the same");
+        assert_eq!(manifest_in(Cursor::new(b"not a zip")), None);
         assert_eq!(backup.manifest.decks, 1);
         assert_eq!(backup.manifest.files, 3, "the replay, the notes and the version");
         assert_eq!(backup.entries().last().map(|(n, _)| n), Some("manifest.json"), "the manifest last");
@@ -463,6 +496,67 @@ mod tests {
         assert!(done.left.iter().any(|(n, _)| n == "ai/swarm/c1/campaign.json"), "a campaign's record left for R6");
         assert!(done.left.iter().any(|(n, _)| n == "decks/bad.json"));
         assert!(root.read("secrets/key.bin").is_err() && root.files("ai").expect("listed").is_empty());
+    }
+
+    /// Every file under `dir`, by its path from there.
+    fn under(dir: &std::path::Path) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut folders = vec![dir.to_path_buf()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).expect("listed") {
+                let path = entry.expect("one").path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else {
+                    found.push(path.strip_prefix(dir).expect("under it").to_string_lossy().into_owned());
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn nothing_a_backup_names_is_written_but_where_its_kind_is_kept() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(&dir.path().join("data"));
+        let before = under(dir.path());
+        let outside = dir.path().join("abs.json").to_string_lossy().into_owned();
+        let names = [
+            outside.as_str(),
+            "../escape.json",
+            "duel/../../escape.json",
+            "duel/replays/../../../escape.json",
+            "duel\\..\\..\\escape.json",
+            "C:/escape.json",
+            "C:escape.json",
+            "duel/C:/escape.json",
+            "duel//escape.json",
+            "duel/./escape.json",
+            "duel/escape.json/",
+            "/duel/escape.json",
+            "duel/nul\0.json",
+            "neue_master_tool.db",
+            "kai_master_tool.db",
+            "secrets/key.bin",
+            "browser/cookies",
+            "ai/credentials.json",
+            "ai/../secrets/key.bin",
+            "logs/neue.log",
+            "backups/x.nmtbackup",
+            "loose.json",
+        ];
+        for name in names {
+            let bytes = zipped(&[(name, b"{}"), ("manifest.json", br#"{"format":1}"#)]);
+            // One the archive itself refuses is no backup; one it holds puts nothing down.
+            let Ok(backup) = read(&bytes) else { continue };
+            let done = restore(&connection, &root, &backup, 5).expect("restored");
+            assert_eq!((done.files, done.decks), (0, 0), "{name:?}");
+            assert_eq!(under(dir.path()), before, "{name:?}");
+        }
+        // A folder's own kind is still put back.
+        let bytes = zipped(&[("duel/replays/r1.json", b"{}"), ("manifest.json", br#"{"format":1}"#)]);
+        assert_eq!(restore(&connection, &root, &read(&bytes).expect("one"), 5).expect("restored").files, 1);
     }
 
     #[test]

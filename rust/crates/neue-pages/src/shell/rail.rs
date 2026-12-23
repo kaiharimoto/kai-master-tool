@@ -111,19 +111,16 @@ pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) ->
         if pinned { "Fold the index away until the pointer reaches the left edge" } else { "Keep the index out" },
         None,
     );
+    let mut foot = vec![act(look, THEME, Some((to, DeskAction::ToggleTheme))), act("Keys", HELP, None)];
+    // Out over the page in immersive mode, there is nothing to pin it beside.
+    if !app.immersive() {
+        foot.push(kit.action(if pinned { "Unpin" } else { "Pin" }, ActionStyle::default()).pressing(pin));
+    }
+    foot.push(Node::space().weighted(1.0, true));
+    foot.push(end(kit.label(&format!("v{}", app.version), true)));
     parts.push(
-        Node::row(
-            0,
-            Bias::CENTER,
-            vec![
-                act(look, THEME, Some((to, DeskAction::ToggleTheme))),
-                act("Keys", HELP, None),
-                kit.action(if pinned { "Unpin" } else { "Pin" }, ActionStyle::default()).pressing(pin),
-                Node::space().weighted(1.0, true),
-                end(kit.label(&format!("v{}", app.version), true)),
-            ],
-        )
-        .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(side, px(grid.unit * 2), side, px(grid.unit * 2))]),
+        Node::row(0, Bias::CENTER, foot)
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(side, px(grid.unit * 2), side, px(grid.unit * 2))]),
     );
     let inset = px(grid.unit * 3);
     Node::column(0, Bias::START, parts).outside(vec![

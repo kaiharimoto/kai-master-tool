@@ -5,14 +5,12 @@
 //!
 //! - [`keys`]: a hardware keyboard's keys by the shortcut table's names.
 //! - [`text`]: an input method's spans, counted in UTF-16, found in the search's text.
-//! - [`frames`]: the functions of a crash's frames named as the app's own (R5.3).
 //! - [`lean`]: a phone's sensors made into how a card shown alone leans (R5.3).
-//! - [`panics`]: a panic written as the crash journal reads a crash, and what a debug build's walk can provoke.
+//! - [`panics`]: what a debug build's walk can provoke.
 //! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch` and `platform` are Android's alone: the activity's events,
 //!   GLES and Skia, the device's log, what the builder asks of the Java layer, what Android hands the app from outside, the
 //!   crash reporter's Rust half, the network's threads, and every door only FFI opens, in that one file.
 
-pub mod frames;
 pub mod keys;
 pub mod lean;
 pub mod panics;

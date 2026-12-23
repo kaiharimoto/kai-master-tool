@@ -7,6 +7,7 @@ mod builder;
 mod decks;
 mod format;
 mod prep;
+mod settings;
 mod siding;
 mod unported;
 
@@ -37,7 +38,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::new(Unported(PageId::Mapper)),
         //
-        Box::new(Unported(PageId::Settings)),
+        Box::<settings::Settings>::default(),
     ]
 }
 

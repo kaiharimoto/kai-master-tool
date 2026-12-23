@@ -27,7 +27,7 @@ const SHOW: &str = "show:";
 const LIST: &str = "rules:list";
 const GENESYS: &str = "rules:genesys";
 /// The points cap's field, and the day's.
-const CAP: &str = "rules:cap";
+pub(crate) const CAP: &str = "rules:cap";
 const DAY: &str = "rules:day";
 /// The day it is read on: `rules:on:today`, `rules:on:day`, `rules:on:event`.
 const ON: &str = "rules:on:";
@@ -113,12 +113,7 @@ impl Legality {
             Wrote::Moved => {}
             Wrote::Done => self.writing = None,
             Wrote::Changed if writing.name == CAP => {
-                let digits = writing.field.text().chars().filter(char::is_ascii_digit).take(4);
-                writing.kept(digits.collect());
-                self.cap = writing.field.text().to_string();
-                if let Some(cap) = self.cap.parse::<i32>().ok().filter(|cap| CAPS.contains(cap)) {
-                    app.update_settings(|s| s.genesys_cap = cap);
-                }
+                self.cap = cap_typed(app, writing);
             }
             Wrote::Changed => {
                 writing.kept(writing.field.text().chars().take(10).collect());
@@ -139,13 +134,9 @@ impl Legality {
         let against = vec![one("Forbidden & Limited", LIST, !genesys), one("Genesys", GENESYS, genesys)];
         let mut parts = vec![kit.label("Check against", false), Node::row(0, Bias::CENTER, against)];
         if genesys {
-            let head = vec![
-                kit.label("Points cap", false).weighted(1.0, true),
-                kit.label("100 unless the event sets another", true),
-            ];
-            let head = Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth);
-            parts.push(head.outside(vec![Modifier::Padding(0, px(8.0), 0, 0)]));
-            parts.push(self.field(kit, CAP, &self.cap, "100", 120.0));
+            parts.push(cap_head(kit).outside(vec![Modifier::Padding(0, px(8.0), 0, 0)]));
+            let (said, caret) = parts::written(self.writing.as_ref(), CAP, &self.cap);
+            parts.push(cap_field(kit, said, caret));
             parts.extend(points(kit, &app.builder));
         }
         self.day_picker(kit, app, &mut parts);
@@ -153,12 +144,6 @@ impl Legality {
         Node::column(px(10.0), Bias::START, parts)
             .with(Modifier::FillMaxWidth)
             .with(Modifier::Padding(across, down, across, down))
-    }
-
-    fn field(&self, kit: &Kit, name: &str, value: &str, placeholder: &str, width: f32) -> Node {
-        let (said, caret) = parts::written(self.writing.as_ref(), name, value);
-        let field = kit.field_typed(said, None, placeholder, caret, None);
-        field.outside(vec![Modifier::Width(kit.px(width)), Modifier::Press(Press::field(name))]).named(name)
     }
 
     /// "Lists and cards as of" (`DayPicker`): Today, A day, or the event's; the field only for A day, with the day it read in
@@ -177,7 +162,8 @@ impl Legality {
         });
         parts.push(Node::row(0, Bias::CENTER, modes.collect()));
         if mode == Mode::Day {
-            parts.push(self.field(kit, DAY, &self.day, "yyyy-mm-dd", 160.0));
+            let (said, caret) = parts::written(self.writing.as_ref(), DAY, &self.day);
+            parts.push(field(kit, DAY, (said, caret), "yyyy-mm-dd", 160.0));
             let read = parse_day(&self.day);
             let words = match &read {
                 Some(day) => legality::readable(day),
@@ -338,6 +324,35 @@ impl Legality {
         let wrote = self.writing.as_mut().map_or(Wrote::Nothing, |w| w.takes(input));
         self.wrote(app, wrote)
     }
+}
+
+/// A field of the drawer's, `width` dp wide.
+fn field(kit: &Kit, name: &str, (said, caret): (&str, Option<usize>), placeholder: &str, width: f32) -> Node {
+    let field = kit.field_typed(said, None, placeholder, caret, None);
+    field.outside(vec![Modifier::Width(kit.px(width)), Modifier::Press(Press::field(name))]).named(name)
+}
+
+/// What stands over the points cap's field (`GenesysCapField`), here and in the setup.
+pub(crate) fn cap_head(kit: &Kit) -> Node {
+    let head =
+        vec![kit.label("Points cap", false).weighted(1.0, true), kit.label("100 unless the event sets another", true)];
+    Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth)
+}
+
+/// The cap's field, called [`CAP`].
+pub(crate) fn cap_field(kit: &Kit, said: &str, caret: Option<usize>) -> Node {
+    field(kit, CAP, (said, caret), "100", 120.0)
+}
+
+/// A cap being typed: its digits, four at most, which are what it says, and the cap itself once they are in range.
+pub(crate) fn cap_typed(app: &mut App, writing: &mut Writing) -> String {
+    let digits = writing.field.text().chars().filter(char::is_ascii_digit).take(4);
+    writing.kept(digits.collect());
+    let said = writing.field.text().to_string();
+    if let Some(cap) = said.parse::<i32>().ok().filter(|cap| CAPS.contains(cap)) {
+        app.update_settings(|s| s.genesys_cap = cap);
+    }
+    said
 }
 
 const SECTIONS: [DeckSection; 3] = [DeckSection::Main, DeckSection::Extra, DeckSection::Side];

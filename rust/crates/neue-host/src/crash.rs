@@ -19,7 +19,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint, crash_journal};
 use neue_core::kotlin;
+use neue_core::operator::unattended;
+use neue_pages::menus::Ask;
+use neue_pages::shell::Note;
 use neue_profile::DataRoot;
+
+use crate::log;
 
 /// What the app was in the middle of, for a crash's entry (`CrashScene`): the page in view and what ran. A crash's
 /// handler asks it on a thread of its own and waits at most [`CrashScene::WAIT`].
@@ -227,6 +232,49 @@ pub fn crashes(root: &DataRoot) -> Vec<CrashEntry> {
     crash_journal::crashes(entries(root))
 }
 
+/// The file a crash leaves for the next launch (`Platform.crashFile`), and what it is kept as once that has read it.
+pub const CRASH_FILE: &str = "crash.txt";
+/// The last crash's trace, kept (`last-crash.txt`).
+pub const LAST_CRASH: &str = "last-crash.txt";
+
+/// `Platform.writeCrash`: a crash's trace left for the next launch, under what the app is in a line (`system`).
+pub fn leave(root: &DataRoot, system: &str, trace: &str) {
+    let _ = root.write(CRASH_FILE, format!("{system}\n\n{trace}").as_bytes());
+}
+
+/// The trace the last launch left, if it crashed, kept under its other name from now on (`Main.kt`'s `previousCrash`).
+pub fn previous(root: &DataRoot) -> Option<String> {
+    let bytes = root.read(CRASH_FILE).ok()?;
+    let _ = root.write(LAST_CRASH, &bytes);
+    let _ = root.remove_file(CRASH_FILE);
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// `crashLoopTrace()`: the newest crash's trace when the last two runs each crashed at start, else none: the window itself
+/// is what crashes, so a note in it would never be drawn. `last` is the run before this one, as its log told it.
+pub fn loop_trace(root: &DataRoot, last: Option<&crash_journal::LastRun>) -> Option<String> {
+    let entries = crashes(root);
+    let runs: Vec<(i64, i64)> = entries.iter().filter_map(|e| Some((log::began(&e.session)?, e.at))).collect();
+    if !unattended::crash_loop(&runs, last.and_then(|last| log::began(&last.session))) {
+        return None;
+    }
+    let newest = entries.into_iter().max_by_key(|e| e.at)?;
+    Some(if kotlin::is_blank(&newest.trace) { newest.headline } else { newest.trace })
+}
+
+/// `crashNote(trace)`: the note a crash last time leaves, its headline said, with the trace to copy.
+pub fn note(trace: &str) -> Note {
+    let mut words = kotlin::lines(trace).into_iter().map(kotlin::trim).filter(|line| !line.is_empty());
+    let headline = words.nth(1).map_or_else(|| "an error".to_string(), |line| take_units(line, 160));
+    let said = format!(
+        "Neue closed after an error last time: {headline}. The trace is in last-crash.txt and the crash journal."
+    );
+    let trace = trace.to_string();
+    Note::new(said).lasting(20_000).with("Copy trace", move |app| {
+        app.asked.push(Ask::Copy { text: trace.clone(), said: String::new() });
+    })
+}
+
 /// The names in the journal's folder; none when it is not there.
 fn names(root: &DataRoot) -> Vec<String> {
     root.list(crash_journal::FOLDER).unwrap_or_default()
@@ -261,14 +309,17 @@ fn prune(root: &DataRoot) {
 }
 
 /// `versionOf(lines)`: the version a run's log names in its "started" line (`Neue Master Tool 1.2.16 · …`), as
-/// `Neue Master Tool (\S+)` finds it: Java's `\S`, anything but its six spaces.
+/// `Neue Master Tool (\S+)` finds it: Java's `\S`, anything but its six spaces. The preview's own log has its own name.
 fn version_of(lines: &[String]) -> Option<String> {
-    const NAME: &str = "Neue Master Tool ";
     let first = lines.first()?;
+    version_after("Neue Master Tool ", first).or_else(|| version_after("Neue (Rust preview) ", first))
+}
+
+fn version_after(name: &str, first: &str) -> Option<String> {
     let space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r');
     let mut from = 0;
-    while let Some(at) = first[from..].find(NAME) {
-        let rest = &first[from + at + NAME.len()..];
+    while let Some(at) = first[from..].find(name) {
+        let rest = &first[from + at + name.len()..];
         let word: String = rest.chars().take_while(|c| !space(*c)).collect();
         if !word.is_empty() {
             return Some(word);
@@ -474,6 +525,70 @@ mod tests {
         assert_eq!(stamp(1_765_000_000_123), "20251206-054640");
         assert_eq!(version_of(&["x \u{b7} Neue Master Tool 1.2.16 \u{b7} y".to_string()]).as_deref(), Some("1.2.16"));
         assert_eq!(version_of(&["Neue Master Tool  1.2".to_string()]), None);
+        let ours = format!("started \u{b7} {}", neue_pages::updates::system("0.0.7"));
+        assert_eq!(version_of(&[ours]).as_deref(), Some("0.0.7"), "the preview's own log");
         assert_eq!(version_of(&[]), None);
+    }
+
+    /// A crash of the run that began at `began`, `after` milliseconds into it, saying `headline`.
+    fn crashed(root: &DataRoot, began: i64, after: i64, headline: &str, trace: &str) {
+        let at = began + after;
+        let entry = CrashEntry {
+            at,
+            session: log::stamp(began),
+            headline: headline.to_string(),
+            trace: trace.to_string(),
+            ..an_entry()
+        };
+        write(root, &entry);
+    }
+
+    /// An entry to vary.
+    fn an_entry() -> CrashEntry {
+        let (_dir, root) = root();
+        caught(&root, &boom(), "0.0.1", "sys", "", &[], &CrashScene::default());
+        entries(&root).remove(0)
+    }
+
+    fn last(began: i64) -> crash_journal::LastRun {
+        crash_journal::LastRun { session: log::stamp(began), lines: Vec::new(), closed: false }
+    }
+
+    /// Any moment, in whole seconds as a log's stamps are.
+    const DAY: i64 = 1_790_000_000_000;
+
+    #[test]
+    fn two_runs_that_each_crashed_as_they_started_bring_the_report_and_nothing_less_does() {
+        let (_dir, root) = root();
+        assert_eq!(loop_trace(&root, Some(&last(DAY))), None, "no crash yet");
+        crashed(&root, DAY, 3_000, "first", "the first trace");
+        assert_eq!(loop_trace(&root, Some(&last(DAY))), None, "one crash is a note's");
+        crashed(&root, DAY + 60_000, 3_000, "second", "the second trace");
+        assert_eq!(loop_trace(&root, Some(&last(DAY + 60_000))).as_deref(), Some("the second trace"));
+        assert_eq!(loop_trace(&root, Some(&last(DAY + 90_000))), None, "a run since closed as it should");
+        assert_eq!(loop_trace(&root, None), None);
+        crashed(&root, DAY + 120_000, 90_000, "third", "the third trace");
+        assert_eq!(loop_trace(&root, Some(&last(DAY + 120_000))), None, "it ran a while before it ended");
+    }
+
+    #[test]
+    fn a_crash_with_no_trace_is_shown_by_its_headline() {
+        let (_dir, root) = root();
+        crashed(&root, DAY, 0, "first", "a trace");
+        crashed(&root, DAY + 60_000, 20_000, "it was killed", "  \n ");
+        assert_eq!(loop_trace(&root, Some(&last(DAY + 60_000))).as_deref(), Some("it was killed"));
+    }
+
+    #[test]
+    fn what_a_crash_left_is_said_once_and_kept_where_the_note_says() {
+        let (_dir, root) = root();
+        assert_eq!(previous(&root), None);
+        leave(&root, "the system", "the trace");
+        assert_eq!(previous(&root).as_deref(), Some("the system\n\nthe trace"));
+        assert_eq!(previous(&root), None, "said once");
+        let kept = root.read(LAST_CRASH).expect("kept");
+        assert_eq!(String::from_utf8_lossy(&kept), "the system\n\nthe trace");
+        leave(&root, "the system", "another");
+        assert_eq!(previous(&root).as_deref(), Some("the system\n\nanother"), "over the last one");
     }
 }

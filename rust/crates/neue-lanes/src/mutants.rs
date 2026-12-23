@@ -62,6 +62,7 @@ mod present_made;
 mod remote;
 mod search;
 mod seminar;
+mod settings;
 mod shootout;
 mod shootout_bench;
 mod shootout_teach;
@@ -139,6 +140,7 @@ pub const SETS: &[&[Mutant]] = &[
     world_pages::MUTANTS,
     world_study::MUTANTS,
     world_avatar::MUTANTS,
+    settings::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

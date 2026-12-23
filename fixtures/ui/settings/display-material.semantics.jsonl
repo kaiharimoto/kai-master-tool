@@ -1,0 +1,82 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1280.0,800.0],"props":{}}
+{"id":780,"parent":1,"owner":0,"bounds":[0.0,0.0,1280.0,800.0],"props":{}}
+{"id":23,"parent":1,"owner":0,"bounds":[24.0,14.0,78.0,34.0],"props":{"ContentDescription":"[Settings: Open the index]","Focused":"false","Role":"Button"}}
+{"id":25,"parent":23,"owner":0,"bounds":[24.0,14.0,78.0,34.0],"props":{"Text":"[Settings]"}}
+{"id":917,"parent":1,"owner":0,"bounds":[400.0,10.0,476.0,38.0],"props":{"Text":"[Settings]"}}
+{"id":918,"parent":1,"owner":0,"bounds":[488.0,16.0,671.0,32.0],"props":{"Text":"[Stored on this computer · vstudio]"}}
+{"id":33,"parent":1,"owner":0,"bounds":[1232.0,12.0,1256.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
+{"id":34,"parent":33,"owner":0,"bounds":[1239.0,14.0,1249.0,34.0],"props":{"Text":"[↗]"}}
+{"id":781,"parent":1,"owner":0,"bounds":[0.0,48.0,1280.0,800.0],"props":{}}
+{"id":792,"parent":781,"owner":0,"bounds":[144.0,64.0,220.0,80.0],"props":{"Text":"[Find a setting]"}}
+{"id":793,"parent":781,"owner":0,"bounds":[144.0,80.0,368.0,108.0],"props":{}}
+{"id":794,"parent":793,"owner":0,"bounds":[144.0,84.0,229.0,104.0],"props":{"Text":"[Name or task]"}}
+{"id":795,"parent":793,"owner":0,"bounds":[144.0,80.0,368.0,108.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"","Focused":"false","ImeAction":"Done","InputText":"","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":798,"parent":795,"owner":0,"bounds":[144.0,84.0,248.0,105.0],"props":{"Shape":"RectangleShape"}}
+{"id":800,"parent":781,"owner":0,"bounds":[24.0,132.0,298.0,784.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@24344986","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":802,"parent":800,"owner":0,"bounds":[24.0,136.0,128.0,152.0],"props":{"Text":"[01]"}}
+{"id":803,"parent":800,"owner":0,"bounds":[136.0,132.0,283.0,156.0],"props":{"Focused":"false","Role":"Button","Selected":"true"}}
+{"id":805,"parent":803,"owner":0,"bounds":[144.0,134.0,275.0,154.0],"props":{"Text":"[Appearance & input]"}}
+{"id":807,"parent":800,"owner":0,"bounds":[136.0,156.0,200.0,180.0],"props":{"Focused":"false","Role":"Button","Selected":"true"}}
+{"id":809,"parent":807,"owner":0,"bounds":[144.0,158.0,192.0,178.0],"props":{"Text":"[Display]"}}
+{"id":810,"parent":800,"owner":0,"bounds":[136.0,180.0,268.0,204.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":812,"parent":810,"owner":0,"bounds":[144.0,182.0,245.0,202.0],"props":{"Text":"[Card treatment]"}}
+{"id":813,"parent":810,"owner":0,"bounds":[245.0,182.0,260.0,202.0],"props":{}}
+{"id":814,"parent":800,"owner":0,"bounds":[136.0,204.0,237.0,228.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":816,"parent":814,"owner":0,"bounds":[144.0,206.0,214.0,226.0],"props":{"Text":"[Navigation]"}}
+{"id":817,"parent":814,"owner":0,"bounds":[214.0,206.0,229.0,226.0],"props":{}}
+{"id":819,"parent":800,"owner":0,"bounds":[24.0,248.0,128.0,264.0],"props":{"Text":"[02]"}}
+{"id":820,"parent":800,"owner":0,"bounds":[136.0,244.0,242.0,268.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":822,"parent":820,"owner":0,"bounds":[144.0,246.0,234.0,266.0],"props":{"Text":"[Deck building]"}}
+{"id":824,"parent":800,"owner":0,"bounds":[24.0,272.0,128.0,288.0],"props":{"Text":"[03]"}}
+{"id":825,"parent":800,"owner":0,"bounds":[136.0,268.0,213.0,292.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":827,"parent":825,"owner":0,"bounds":[144.0,270.0,205.0,290.0],"props":{"Text":"[Assistant]"}}
+{"id":829,"parent":800,"owner":0,"bounds":[24.0,296.0,128.0,312.0],"props":{"Text":"[04]"}}
+{"id":830,"parent":800,"owner":0,"bounds":[136.0,292.0,241.0,316.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":832,"parent":830,"owner":0,"bounds":[144.0,294.0,233.0,314.0],"props":{"Text":"[Data & offline]"}}
+{"id":834,"parent":800,"owner":0,"bounds":[24.0,320.0,128.0,336.0],"props":{"Text":"[05]"}}
+{"id":835,"parent":800,"owner":0,"bounds":[136.0,316.0,298.0,340.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":837,"parent":835,"owner":0,"bounds":[144.0,318.0,290.0,338.0],"props":{"Text":"[Sharing & integrations]"}}
+{"id":839,"parent":800,"owner":0,"bounds":[24.0,344.0,128.0,360.0],"props":{"Text":"[06]"}}
+{"id":840,"parent":800,"owner":0,"bounds":[136.0,340.0,248.0,364.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":842,"parent":840,"owner":0,"bounds":[144.0,342.0,240.0,362.0],"props":{"Text":"[App & support]"}}
+{"id":846,"parent":781,"owner":0,"bounds":[504.0,64.0,1256.0,784.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@24344986","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":848,"parent":846,"owner":0,"bounds":[504.0,64.0,624.0,80.0],"props":{"Text":"[01]"}}
+{"id":850,"parent":846,"owner":0,"bounds":[624.0,64.0,736.0,80.0],"props":{"Text":"[Appearance & input]"}}
+{"id":851,"parent":846,"owner":0,"bounds":[624.0,80.0,690.0,108.0],"props":{"Focused":"true","Heading":"kotlin.Unit","Text":"[Display]"}}
+{"id":863,"parent":846,"owner":0,"bounds":[624.0,140.0,656.0,160.0],"props":{"Text":"[Look]"}}
+{"id":864,"parent":846,"owner":0,"bounds":[624.0,160.0,968.0,220.0],"props":{"Text":"[Light is the default. Dark is its exact inversion. Material is a coloured ground of slowly moving pixels between the two.]"}}
+{"id":867,"parent":846,"owner":0,"bounds":[984.0,140.0,1034.0,164.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":868,"parent":867,"owner":0,"bounds":[992.0,142.0,1026.0,162.0],"props":{"Text":"[Light]"}}
+{"id":869,"parent":846,"owner":0,"bounds":[1034.0,140.0,1082.0,164.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":870,"parent":869,"owner":0,"bounds":[1042.0,142.0,1074.0,162.0],"props":{"Text":"[Dark]"}}
+{"id":871,"parent":846,"owner":0,"bounds":[1082.0,140.0,1152.0,164.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":872,"parent":871,"owner":0,"bounds":[1090.0,142.0,1144.0,162.0],"props":{"Text":"[Material]"}}
+{"id":876,"parent":846,"owner":0,"bounds":[624.0,236.0,670.0,256.0],"props":{"Text":"[Motion]"}}
+{"id":877,"parent":846,"owner":0,"bounds":[624.0,256.0,968.0,296.0],"props":{"Text":"[Material's ground drifts and answers the pointer. Off, it holds one still picture. This device only.]"}}
+{"id":879,"parent":846,"owner":0,"bounds":[984.0,236.0,1058.0,260.0],"props":{"ContentDataType":"PlatformContentDataType(type=4)","ContentDescription":"[Off]","Focused":"false","Role":"Switch","ToggleableState":"Off"}}
+{"id":880,"parent":879,"owner":0,"bounds":[984.0,236.0,1020.0,260.0],"props":{}}
+{"id":881,"parent":880,"owner":0,"bounds":[992.0,238.0,1012.0,258.0],"props":{"Text":"[On]"}}
+{"id":882,"parent":879,"owner":0,"bounds":[1020.0,236.0,1058.0,260.0],"props":{}}
+{"id":883,"parent":882,"owner":0,"bounds":[1028.0,238.0,1050.0,258.0],"props":{"Text":"[Off]"}}
+{"id":887,"parent":846,"owner":0,"bounds":[624.0,312.0,681.0,332.0],"props":{"Text":"[Contrast]"}}
+{"id":888,"parent":846,"owner":0,"bounds":[624.0,332.0,968.0,372.0],"props":{"Text":"[High increases the contrast of quiet text against the ground.]"}}
+{"id":891,"parent":846,"owner":0,"bounds":[984.0,312.0,1061.0,336.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":892,"parent":891,"owner":0,"bounds":[992.0,314.0,1053.0,334.0],"props":{"Text":"[Standard]"}}
+{"id":893,"parent":846,"owner":0,"bounds":[1061.0,312.0,1108.0,336.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":894,"parent":893,"owner":0,"bounds":[1069.0,314.0,1100.0,334.0],"props":{"Text":"[High]"}}
+{"id":898,"parent":846,"owner":0,"bounds":[624.0,388.0,718.0,408.0],"props":{"Text":"[Interface scale]"}}
+{"id":899,"parent":846,"owner":0,"bounds":[624.0,408.0,968.0,448.0],"props":{"Text":"[Everything, text and cards alike. Ctrl = and Ctrl - step through it from anywhere.]"}}
+{"id":901,"parent":846,"owner":0,"bounds":[984.0,388.0,1030.0,412.0],"props":{"ContentDescription":"[interface scale]","Focused":"false","Role":"DropdownList"}}
+{"id":902,"parent":901,"owner":0,"bounds":[984.0,390.0,1030.0,410.0],"props":{"Text":"[100%…]"}}
+{"id":906,"parent":846,"owner":0,"bounds":[624.0,464.0,680.0,484.0],"props":{"Text":"[Text size]"}}
+{"id":907,"parent":846,"owner":0,"bounds":[624.0,484.0,968.0,524.0],"props":{"Text":"[The type alone; the panes and the cards keep their size.]"}}
+{"id":910,"parent":846,"owner":0,"bounds":[984.0,464.0,1037.0,488.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":911,"parent":910,"owner":0,"bounds":[992.0,466.0,1029.0,486.0],"props":{"Text":"[100%]"}}
+{"id":912,"parent":846,"owner":0,"bounds":[1037.0,464.0,1090.0,488.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":913,"parent":912,"owner":0,"bounds":[1045.0,466.0,1082.0,486.0],"props":{"Text":"[115%]"}}
+{"id":914,"parent":846,"owner":0,"bounds":[1090.0,464.0,1143.0,488.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":915,"parent":914,"owner":0,"bounds":[1098.0,466.0,1135.0,486.0],"props":{"Text":"[130%]"}}
+{"id":858,"parent":781,"owner":0,"bounds":[1248.0,64.0,1256.0,784.0],"props":{}}
+{"id":859,"parent":858,"owner":0,"bounds":[1248.0,64.0,1256.0,784.0],"props":{"Shape":"RectangleShape"}}
+{"id":13,"parent":1,"owner":0,"bounds":[0.0,0.0,1280.0,800.0],"props":{}}
+{"id":14,"parent":1,"owner":0,"bounds":[0.0,0.0,1280.0,800.0],"props":{}}

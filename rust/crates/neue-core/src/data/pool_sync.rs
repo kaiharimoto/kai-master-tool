@@ -26,6 +26,50 @@ pub struct PoolVersion {
     pub updated: String,
 }
 
+/// `PoolCheck`: what asking whether the card pool is current said, and when it was asked (epoch milliseconds).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PoolCheck {
+    /// Nothing newer than what is here.
+    Current {
+        /// The version here, when it was written down.
+        version: Option<String>,
+        /// Cards here.
+        cards: i64,
+        /// When it was asked.
+        checked_at: i64,
+    },
+    /// There is a newer one.
+    Behind {
+        /// The version here; none when it was never written down and its age cannot vouch for it.
+        local: Option<String>,
+        /// The version there is.
+        remote: String,
+        /// Cards here.
+        cards: i64,
+        /// When it was asked.
+        checked_at: i64,
+    },
+    /// The database did not answer.
+    Unreachable {
+        /// Cards here.
+        cards: i64,
+        /// When it was asked.
+        checked_at: i64,
+    },
+}
+
+impl PoolCheck {
+    /// When it was asked, epoch milliseconds.
+    #[must_use]
+    pub fn checked_at(&self) -> i64 {
+        match self {
+            Self::Current { checked_at, .. }
+            | Self::Behind { checked_at, .. }
+            | Self::Unreachable { checked_at, .. } => *checked_at,
+        }
+    }
+}
+
 /// `PoolFreshness.isCurrent`: whether a pool fetched at `local` (and at `synced_at`) is as new as the database at
 /// `remote`.
 ///
