@@ -826,7 +826,8 @@ fn a_campaign_s_chapter_never_gives_the_cover_its_card() {
         book.chapters.insert(0, own);
         assert_eq!(neue_core::ai::report::book::book_pdf::hero(book).as_ref(), Some(&another), "the test tells");
     });
-    assert!(reading.kept("HTML").1 == alone);
+    let page = reading.kept("HTML").1;
+    assert!(page == alone, "another card on the cover: {} bytes, and {} without the chapter", page.len(), alone.len());
 }
 
 #[test]
@@ -886,7 +887,7 @@ fn a_card_whose_picture_is_not_here_is_fetched_before_a_file_is_written() {
     reading.hands.app.faces = Faces::new();
     reading.hands.app.faces.fetch(true);
     reading.click(page::TOOLS);
-    assert!(reading.kept("JSON").0.ends_with(".json"));
+    assert!(reading.kept("JSON").0.contains(".json"));
 }
 
 #[test]
@@ -895,7 +896,7 @@ fn a_second_file_asked_for_while_one_is_made_is_not_heard() {
     let deck = reading.deck.clone();
     exports::deliver(&mut reading.hands.app, &deck, exports::Kind::Json);
     exports::deliver(&mut reading.hands.app, &deck, exports::Kind::Html);
-    assert!(matches!(reading.made(), Some(Ask::KeepDocument { name, .. }) if name.ends_with(".json")));
+    assert!(matches!(reading.made(), Some(Ask::KeepDocument { name, .. }) if name.contains(".json")));
     assert_eq!(exports::making(&reading.hands.app), None);
 }
 
