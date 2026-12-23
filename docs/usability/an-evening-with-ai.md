@@ -44,7 +44,7 @@ Getting in is [another page](using-ai.md).
 
 ![Proposed: a wrong answer mended in place, a way to the plan, and Chessy asked in](pictures/new-evening.png)
 
-1. **Chessy is invited.** After the fifth answer {name} says, once, in the chat:
+1. **Chessy is invited** ([the choice, for kai](meeting-chessy.md)). After the fifth answer {name} says, once, in the chat:
    > Someone else lives in this app and would like to meet you: Chessy, a cat who plays at being a hacker. It is a short show with
    > noise and red windows, all of it pretend. `Not now`  `Meet Chessy`
 
