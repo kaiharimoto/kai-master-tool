@@ -19,19 +19,18 @@ page in `docs/improve/`, and not a branch of its own. The lead can cut a branch 
 9. **3** An orchestrator that survives a plan's limit. M. Needs a real capture of the refusal, which only kai's desk has.
 10. **48** The site published as one commit. M. Saves little beside the rest.
 
-**In hand**, each built:
-- 19, [names with commas](../../improve/names-with-commas.md). Two rounds; the critic has a short last one to do. One case of
-  `world-hands` moves.
-- 22, [draws and looks](../../improve/draws-and-looks.md). One round: nothing had to change.
-- 24, [a crash that repeats](../../improve/a-crash-that-repeats.md), with 27's table. One round: the note now stands until kai answers it,
-  and only the version running now is told of. Its table and its line for Claude wait for R6.8.
+**Built, and held up by the critic:**
+- 19, [names with commas](../../improve/names-with-commas.md). One case of `world-hands` moves; its page has both answers.
+- 22, [draws and looks](../../improve/draws-and-looks.md). No lane moves. Its limit was wrong and is now measured.
+- 24, [a crash that repeats](../../improve/a-crash-that-repeats.md), with 27's table. No lane moves. Its table and its line for Claude wait
+  for R6.8.
 
 `coverage.rs` has a list, `OWN`, of files that are Rust's own: their own tests must name all they offer, as lanes do for the rest.
 
-**Checks.** Clippy and fmt on the workspace, `stale`, `coverage` and each improvement's tests pass. To run on the last tree: every parity lane in
-release (`cargo run --release -p xtask -- parity`) and `goal-count`'s wrong ports.
+**Checks.** On `0ecc17c`, every parity lane: one case of `world-hands` differs and nothing else. Still to finish on the last tree: `goal-count`'s wrong
+ports and the workspace tests. The disk of a session fills: build with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`.
 
 **Put off:** 14 and 8 ([a design](../../improve/chapters-read-back.md)). Code would see only that pages were opened, and nothing
 measures whether the chapters get better. 13 waits until the fact-check is ported.
 
-**Next:** 5, the numbers the evidence check refuses though a tool computed them.
+**Next:** 5, [numbers as people write them](../../improve/numbers-as-people-write-them.md): designed, not built. It waits for the lead's word on B403.

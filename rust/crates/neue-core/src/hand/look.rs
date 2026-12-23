@@ -49,9 +49,15 @@ pub(crate) struct Clause {
 /// What a question too large to count is told.
 pub(crate) const TOO_MANY: &str = "too many looks at once to count exactly";
 
-/// The most ways of dealing a kind of card that are tried over a whole question. One that people ask takes a few hundred. A
-/// million took 86 ms in a release build, which a page that counts a question as it is drawn would show.
-const MOST_STEPS: u32 = 250_000;
+/// The most steps a whole question may take: a state met with a way to deal the next kind of card. One that people ask takes
+/// a few hundred. Of 3,600 questions timed in a release build, none that this lets through took more than 20 ms.
+const MOST_STEPS: usize = 50_000;
+
+/// The most stretches and counters a question may have together.
+const PLACES: usize = 48;
+
+/// How full each stretch is, then each counter.
+type State = [u8; PLACES];
 
 /// What one clause counts, and the stretches it counts it in.
 struct Counter {
@@ -112,28 +118,63 @@ pub(crate) fn probability(deck: &[u64], goal: &[Vec<Clause>], hand: i32) -> Resu
     }
     let rest = kinds.remove(&0).unwrap_or(0);
     let sizes: Vec<i32> = stretches.iter().map(|(from, to)| to - from).collect();
-    // How full each stretch is, then each counter: the ways to come to it.
-    let mut states: BTreeMap<Vec<i32>, f64> = BTreeMap::from([(vec![0; sizes.len() + counters.len()], 1.0)]);
+    if sizes.len() + counters.len() > PLACES {
+        return Err(TOO_MANY.to_string());
+    }
+    let caps: Vec<u8> = sizes.iter().copied().chain(counters.iter().map(|c| c.cap)).map(small).collect();
+    let mut states: BTreeMap<State, f64> = BTreeMap::from([([0; PLACES], 1.0)]);
     let mut steps = 0;
     for (kind, copies) in kinds {
+        let mut deals = Vec::new();
+        every_deal(&sizes, copies, 1.0, &mut Vec::new(), &mut deals);
+        // What each deal adds to a state, and in how many ways.
+        let deals: Vec<(State, f64)> = deals
+            .into_iter()
+            .map(|(put, ways)| {
+                let mut adds = [0; PLACES];
+                for (add, put) in adds.iter_mut().zip(&put) {
+                    *add = small(*put);
+                }
+                for (add, c) in adds[sizes.len()..].iter_mut().zip(&counters) {
+                    if kind & 1 << c.set != 0 {
+                        *add = small(put[c.from..c.to].iter().sum());
+                    }
+                }
+                (adds, ways)
+            })
+            .collect();
+        steps += states.len() * deals.len();
+        if steps > MOST_STEPS {
+            return Err(TOO_MANY.to_string());
+        }
         let mut next = BTreeMap::new();
         for (state, ways) in &states {
-            let mut dealing = Dealing { kind, sizes: &sizes, counters: &counters, next: &mut next, steps: &mut steps };
-            dealing.deal(&mut state.clone(), 0, copies, *ways)?;
+            for (adds, more) in &deals {
+                if state.iter().zip(adds).zip(&caps[..sizes.len()]).any(|((full, add), size)| full + add > *size) {
+                    continue;
+                }
+                let mut after = *state;
+                for ((count, add), cap) in after.iter_mut().zip(adds).zip(&caps) {
+                    *count = (*count + add).min(*cap);
+                }
+                *next.entry(after).or_default() += ways * more;
+            }
         }
         states = next;
     }
     let mut met = 0.0;
     for (state, ways) in &states {
-        let (full, counts) = state.split_at(sizes.len());
+        let counts = &state[sizes.len()..];
         let mut at = read.iter();
         let holds = goal.iter().fold(false, |any, all| {
             // Every clause takes its own counter, whether or not the ones before it hold.
-            let all = all.iter().zip(at.by_ref()).filter(|(c, i)| !(c.min..=c.max).contains(&counts[**i])).count() == 0;
+            let all =
+                all.iter().zip(at.by_ref()).filter(|(c, i)| !(c.min..=c.max).contains(&i32::from(counts[**i]))).count()
+                    == 0;
             any || all
         });
         if holds {
-            met += ways * dealt(rest, sizes.iter().zip(full).map(|(size, full)| size - full));
+            met += ways * dealt(rest, sizes.iter().zip(state).map(|(size, full)| size - i32::from(*full)));
         }
     }
     Ok((met / dealt(size, sizes.iter().copied())).clamp(0.0, 1.0))
@@ -150,38 +191,20 @@ fn dealt(cards: i32, lengths: impl Iterator<Item = i32>) -> f64 {
     ways
 }
 
-/// One kind of card being dealt over the stretches from one state.
-struct Dealing<'a> {
-    kind: u64,
-    sizes: &'a [i32],
-    counters: &'a [Counter],
-    next: &'a mut BTreeMap<Vec<i32>, f64>,
-    steps: &'a mut u32,
+/// A count of cards, which a Deck's size bounds.
+fn small(cards: i32) -> u8 {
+    u8::try_from(cards.clamp(0, 100)).unwrap_or(100)
 }
 
-impl Dealing<'_> {
-    /// Every way to put some of `left` copies in the stretches from the `at`th on.
-    fn deal(&mut self, state: &mut Vec<i32>, at: usize, left: i32, ways: f64) -> Result<(), String> {
-        let Some(size) = self.sizes.get(at) else {
-            *self.next.entry(state.clone()).or_default() += ways;
-            return Ok(());
-        };
-        let before = state.clone();
-        for put in 0..=left.min(size - state[at]) {
-            *self.steps += 1;
-            if *self.steps > MOST_STEPS {
-                return Err(TOO_MANY.to_string());
-            }
-            state[at] = before[at] + put;
-            for (i, c) in self.counters.iter().enumerate() {
-                if self.kind & 1 << c.set != 0 && (c.from..c.to).contains(&at) {
-                    let i = self.sizes.len() + i;
-                    state[i] = (before[i] + put).min(c.cap);
-                }
-            }
-            self.deal(state, at + 1, left - put, ways * hand::binomial(left, put))?;
-        }
-        *state = before;
-        Ok(())
+/// Every way to put some of `left` copies of a card in stretches of these `sizes`: how many in each, and in how many ways.
+fn every_deal(sizes: &[i32], left: i32, ways: f64, put: &mut Vec<i32>, out: &mut Vec<(Vec<i32>, f64)>) {
+    let Some(size) = sizes.get(put.len()) else {
+        out.push((put.clone(), ways));
+        return;
+    };
+    for n in 0..=left.min(*size) {
+        put.push(n);
+        every_deal(sizes, left - n, ways * hand::binomial(left, n), put, out);
+        put.pop();
     }
 }

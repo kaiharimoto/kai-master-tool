@@ -14,8 +14,9 @@ in those three?" is worked out by hand from several answers, and that goes wrong
 top of the Deck into stretches that do not overlap, and each kind of card is dealt over the hand and those stretches.
 - Looks may overlap, and a set may be asked of several.
 - A look past the end of the Deck sees the cards that are there, or none.
-- A question with too many looks to count is refused in words, after 250,000 steps: about 20 ms in a release build. The questions
-  above take a few hundred steps.
+- A question with too many looks is refused in words, after 50,000 steps. **Measured** in a release build over 3,600 questions
+  (1 to 10 sets, 1 to 4 looks of 1 to 5 cards, 60 cards, one hand size): the slowest that was answered took 20 ms. All of the 216 with up to two
+  sets and two looks of three were answered, the slowest in 0.4 ms. The first build let through one of 79 ms, which the critic found.
 - A question with no `next(…)` takes the present path, untouched, to the last bit.
 
 **What the answer must say.** It counts the Deck as it was shuffled: a search, or a shuffle, before the look changes what lies

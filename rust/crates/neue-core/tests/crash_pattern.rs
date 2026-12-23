@@ -161,3 +161,52 @@ fn the_table_says_what_is_not_known() {
     assert_eq!(said[0], format!("{} · ran 1 h · v1.2.18 · Builder · a crew; a study", stamp(T + HOUR)));
     assert_eq!(said[1], "start unknown · ran for an unknown time · v1.2.18 · page unknown · nothing noted");
 }
+
+#[test]
+fn only_the_runs_since_the_last_day_apart_are_counted() {
+    let one = |at: i64| ended("caught", "a", at - MINUTE, at, at);
+    // Two breaks: the count goes back to the last of them, not the first.
+    let all = [0, 5 * DAY, 10 * DAY, 10 * DAY + HOUR, 10 * DAY + 2 * HOUR].map(|t| one(T + t));
+    assert_eq!(read(&all)[0].often(), "3 times in 2 h, about every 1 h");
+}
+
+#[test]
+fn entries_dated_far_ahead_are_not_of_today() {
+    let ahead = (1..=3).map(|i| ended("caught", "a", T + 30 * DAY, T + 30 * DAY, T + 30 * DAY + i * HOUR));
+    let ahead: Vec<CrashEntry> =
+        ahead.enumerate().map(|(i, e)| CrashEntry { session: format!("lost {i}"), ..e }).collect();
+    assert!(!is_due(&ahead, &[], T));
+    assert!(is_due(&ahead, &[], T + 30 * DAY));
+}
+
+#[test]
+fn how_often_is_the_middle_gap_and_not_the_shortest() {
+    let starts = [0, 1, 5, 10, 16].map(|h| T + h * HOUR);
+    let all: Vec<CrashEntry> = starts.iter().map(|s| ended("caught", "a", *s, *s, *s)).collect();
+    // Gaps of 1, 4, 5 and 6 hours.
+    assert_eq!(read(&all)[0].often(), "5 times in 16 h, about every 5 h");
+}
+
+#[test]
+fn a_run_whose_times_do_not_read_says_so_and_is_still_counted() {
+    let good = |h: i64| ended("caught", "a", T + h * HOUR, T + h * HOUR, T + h * HOUR);
+    let backwards = ended("caught", "a", T + 2 * HOUR, T + HOUR, T + 2 * HOUR);
+    assert!(read(&[backwards])[0].table()[0].contains("ran for an unknown time"));
+    let no_start = CrashEntry { session: "no stamp".into(), ..good(1) };
+    assert_eq!(read(&[good(0), no_start, good(2), good(3)])[0].often(), "4 times", "a gap would be two");
+}
+
+#[test]
+fn of_two_patterns_the_one_seen_last_comes_first() {
+    let three = |id: &str, from: i64| (0..3).map(move |i| (id.to_string(), from + i * HOUR)).collect::<Vec<_>>();
+    let all: Vec<CrashEntry> = [three("b", T + 5 * HOUR), three("a", T)]
+        .concat()
+        .into_iter()
+        .map(|(id, at)| ended("caught", &id, at, at, at))
+        .collect();
+    let all = read(&all);
+    assert_eq!(all.iter().map(Pattern::id).collect::<Vec<_>>(), ["b", "a"]);
+    let told = |id: &str| [(id.to_string(), T + 7 * HOUR)];
+    let first = |told: &[(String, i64)]| crash_pattern::due(&all, told, "1.2.18", T + 7 * HOUR).map(Pattern::id);
+    assert_eq!((first(&[]), first(&told("b"))), (Some("b"), Some("a")));
+}

@@ -32,6 +32,13 @@ the chapter held it already.
 
 **Lanes that move.** `ai-evidence` for certain. Those of the book's writer and the lab, to be counted when it is built.
 
+**An entry already kept** is not touched: the check runs when something is written. A playbook or guide entry that says "74.2 percent" stays,
+and is judged like "74.2%" when it is next rewritten. A chapter's own numbers pass while they stand in it, as now.
+
+**The hole beside it.** A number Ai wrote itself and then read back through `world_read`, `brain_read` or `reader_guide` counts as checked today
+(B403 on `hunt/ai`; Kotlin does the same). Each rule above would let more through it. So this waits for the lead's word: either B403 is
+mended here, in Rust alone, or the rules come after it.
+
 **What it does not do.** Take a number from an agent's report: the root must see the agent's own tool answers, which are the desk's to hand in (R6.7d).
 Change what a line needs. Prove a difference, a sum or a product: `calculate` does that in one call.
 
