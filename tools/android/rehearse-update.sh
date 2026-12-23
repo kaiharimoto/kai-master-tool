@@ -105,6 +105,12 @@ say "   certificate: $(adb shell dumpsys package $APP | tr -d '\r' | grep -m1 's
 # Its own screen finished and put away first: an app opened while it still works is closed again.
 sleep 10; adb shell input keyevent KEYCODE_HOME; adb shell am force-stop $APP; adb logcat -b crash -c; sleep 3
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; shot 4-after
+if [ -z "$(adb shell pidof $APP | tr -d '\r')" ]; then
+  # A slow device may still be putting the update in place, which closes the app once: only a crash is a fault here.
+  adb logcat -d -b crash | grep -q "$APP" && fail "it crashes"
+  say "   closed once by Android, opened again"; sleep 30
+  adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; shot 4-after
+fi
 [ -n "$(adb shell pidof $APP | tr -d '\r')" ] || fail "it does not open"
 say "   it opens"; adb shell am force-stop $APP
 KEPT="$(sql "select name || ' ' || main from deckEntity where id = 'rehearsal'")"

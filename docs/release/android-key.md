@@ -156,5 +156,9 @@ more thing, the app's own permission (`tools/android/sign-rotated.sh` says which
 release that has to go back to an earlier app is that app built again with a higher number, and signed with both keys as every
 release is from then on.
 
-**Not tried:** Android 8.1; a real tablet or phone. The emulators were handed each file directly; the update pressed inside
-the app has a walk of its own (`tools/android/rehearse-update.sh`), whose result is told apart.
+**Pressed inside the app** (`tools/android/rehearse-update.sh`, run 51437020472): the app of 23 December (1.5.7) saw a
+made-up release, fetched it and took the new key on Android 10, with the deck kept, once **Package installer** was chosen.
+From the next version the app goes to the installer by itself: tried on Android 8.0 and 9 to 16, nothing was asked, and each
+took the update with the deck kept.
+
+**Not tried:** Android 8.1; a real tablet or phone.
