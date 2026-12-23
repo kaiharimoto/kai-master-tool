@@ -621,6 +621,17 @@ fn an_issue_the_data_folder_and_the_setup_are_opened_from_here() {
 }
 
 #[test]
+fn the_phone_s_preview_is_opened_and_closed_by_its_one_row() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Diagnostics);
+    assert!(window.hands.app.preview.is_none() && !window.has("settings:phone-turned"));
+    window.click("settings:phone");
+    assert!(window.hands.app.preview.is_some() && window.has("settings:phone-turned"));
+    window.click("settings:phone");
+    assert!(window.hands.app.preview.is_none() && !window.has("settings:phone-turned"));
+}
+
+#[test]
 fn a_backup_is_begun_exported_and_restored_from_the_same_row() {
     let mut window = desk();
     backups::at_once(&mut window.hands.app, || 1_797_893_759_000);
