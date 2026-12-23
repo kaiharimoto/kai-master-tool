@@ -1975,3 +1975,93 @@ fn a_phone_s_dock_opens_says_and_stops() {
     w.hands.clock += 1_000;
     assert_eq!(over(&mut w), (true, false, false));
 }
+
+#[test]
+fn while_ai_works_the_taskbar_says_so_and_its_words_follow_skip_and_put_it_away() {
+    let mut w = desk();
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    w.settled();
+    assert!(!w.has("world:follow") && !w.has("world:skip"), "it is not at work");
+    w.right_click("world:ai");
+    let resting = w.menu();
+    assert_eq!(resting[1], "Stop following | F");
+    assert_eq!((resting[2].as_str(), resting[4].as_str()), ("[Skip ahead | Shift F]", "Keep Ai at home"));
+    w.key("escape");
+    world(&mut w, |x, app| {
+        app.update_settings(|s| s.world.typing = 1);
+        x.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("b.js".into()));
+        x.write(app, "b.js", &"x".repeat(5_000), AI).expect("begun");
+    });
+    assert!(w.has("world:follow") && w.has("world:skip"));
+    let follows = |w: &Window| w.hands.app.settings().world.follow;
+    let was = follows(&w);
+    w.click("world:follow");
+    assert_eq!(follows(&w), !was);
+    w.right_click("world:ai");
+    assert_eq!(w.menu()[1], "Follow | F");
+    w.click("menu:world:follow");
+    assert_eq!(follows(&w), was);
+    w.right_click("world:ai");
+    assert_eq!(w.menu()[2], "Skip ahead | Shift F");
+    w.click("menu:world:skip");
+    assert!(world(&mut w, |x, _| !x.is_typing()));
+    w.right_click("world:ai");
+    w.click("menu:world:avatar");
+    assert!(!w.hands.app.settings().world.avatar);
+    w.right_click("world:ai");
+    assert_eq!(w.menu()[4], "Show Ai on the desktop");
+    w.click("menu:world:thoughts");
+    assert_eq!(front(&mut w).as_deref(), Some("thoughts"));
+    // What it opened is put away together, and what the person keeps is not.
+    open(&mut w, &[BuiltInApp::Files]);
+    w.right_click("world:cell:files");
+    assert_eq!(w.menu(), ["Bring forward", "Unpin | To the taskbar", "Close", "Close Ai's windows"]);
+    w.click("menu:world:ais");
+    let left = world(&mut w, |x, _| x.desk.desk.windows.iter().map(|w| w.app.clone()).collect::<Vec<_>>());
+    assert!(left.contains(&"files".to_string()) && !left.contains(&"editor".to_string()), "{left:?}");
+}
+
+#[test]
+fn a_field_whose_window_is_gone_has_no_keys() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Terminal]);
+    w.click("world:field:prompt");
+    w.typed("ls");
+    world(&mut w, |x, _| x.desk.close("terminal"));
+    w.settled();
+    assert_eq!(w.hands.shell.field(&w.hands.app), None);
+    // What a script writes in the file that is open is seen in the editor, the keys still in it.
+    open(&mut w, &[BuiltInApp::Editor]);
+    let r = w.hands.page.press_at("world:field:code").expect("the code");
+    w.click_at((r[0] + 1.0, r[1] + 10.0), Button::Primary);
+    world(&mut w, |x, _| x.editor_text = "other".into());
+    w.settled();
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some("other"));
+}
+
+#[test]
+fn a_run_says_it_is_running_where_its_words_come() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Terminal]);
+    world(&mut w, |x, app| {
+        x.terminal.clear();
+        x.write(app, "a.js", "for (;;) {}", YOU).expect("a file");
+        x.run(app, Some("a.js"), None, None, 30, YOU).expect("begun");
+    });
+    assert!(w.says("Running a.js"), "{:?}", w.said());
+    act(&mut w, DeskAction::WorldStop);
+    heard(&mut w);
+    assert!(!w.says("Running a.js"));
+    // Tab at more than one way on says them, and the line stays as far as they agree.
+    world(&mut w, |x, app| {
+        for path in ["lamp1.js", "lamp2.js"] {
+            x.write(app, path, "1", YOU).expect("a file");
+        }
+    });
+    w.click("world:field:prompt");
+    w.typed("cat la");
+    w.key("tab");
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some("cat lamp"));
+    w.key("tab");
+    assert!(w.says("lamp1.js   lamp2.js"), "{:?}", w.said());
+}
