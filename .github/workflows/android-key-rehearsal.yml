@@ -13,6 +13,7 @@ on:
       - 'tools/android/rehearse-rotation.sh'
       - 'tools/android/rehearse-update.sh'
       - 'tools/android/update-server.py'
+      - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Download.android.kt'
   workflow_dispatch:
 
 permissions:
@@ -84,6 +85,7 @@ jobs:
   walk:
     name: Android API ${{ matrix.api }}
     needs: build
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -136,10 +138,19 @@ jobs:
           if-no-files-found: warn
 
   update:
-    name: By the app's own updater
+    name: Its own updater, API ${{ matrix.api }}, ${{ matrix.from }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 28, 29, 30, 31, 33, 34, 35, 36]
+        from: [mended]
+        include:
+          - { api: 29, from: today }
+          - { api: 29, from: always }
+          - { api: 33, from: always }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -159,12 +170,12 @@ jobs:
       - name: Walk it
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 29
+          api-level: ${{ matrix.api }}
           target: google_apis
-          arch: x86_64
+          arch: ${{ matrix.api == 26 && 'x86' || 'x86_64' }}
           profile: pixel_4
           disable-animations: true
-          script: tools/android/rehearse-update.sh walk 1.99.2
+          script: tools/android/rehearse-update.sh walk 1.99.2 ${{ matrix.from }}
       - name: Say it on the run's page
         if: always()
         run: |
@@ -172,7 +183,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: said-update
+          name: said-update-${{ matrix.api }}-${{ matrix.from }}
           path: |
             walk/said-update.txt
             walk/server.txt

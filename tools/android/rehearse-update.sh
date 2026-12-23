@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# The new key taken the way a person takes it: the released app, unchanged, sees an update, fetches it and hands it to
-# Android (docs/release/android-key.md). On this one emulator GitHub's names lead to update-server.py, whose certificate the
+# The new key taken the way a person takes it: the app sees an update, fetches it and hands it to Android
+# (docs/release/android-key.md). On this one emulator GitHub's names lead to update-server.py, whose certificate the
 # emulator is made to trust for the run.
 #
-#   rehearse-update.sh <folder with today.apk, 2-rotated.apk, names.sed> <version of the rotated one>
+#   rehearse-update.sh <folder with today.apk, 1-old.apk, 2-rotated.apk, names.sed> <version of the rotated one> <from>
+#
+#   from  today  the app released today, unchanged
+#         mended this branch's own build, which must not let Android ask which app is to open the update
+#         always the same, on a device where today's app was once chosen "Always" for opening one
 set -uo pipefail
-DIR="$1"; VERSION="$2"; HERE="$(cd "$(dirname "$0")" && pwd)"; APP=com.kaiharimoto.mastertool
+DIR="$1"; VERSION="$2"; FROM="$3"; [ "$FROM" = mended ] && FIRST=1-old.apk || FIRST=today.apk; HERE="$(cd "$(dirname "$0")" && pwd)"; APP=com.kaiharimoto.mastertool
 DB=/data/data/$APP/databases/kai_master_tool.db; SAID="$DIR/said-update.txt"; SHOTS="$DIR/update"; mkdir -p "$SHOTS"
 say() { echo "$*" | tee -a "$SAID"; }
 sql() { adb shell "sqlite3 $DB \"$1\"" 2>&1 | tr -d '\r'; }
@@ -32,7 +36,7 @@ for n in root.iter("node"):
 }
 
 adb root > /dev/null; adb wait-for-device; sleep 3
-say "Android $(adb shell getprop ro.build.version.release | tr -d '\r'), by the app's own updater"
+say "Android $(adb shell getprop ro.build.version.release | tr -d '\r'), by the app's own updater, from: $FROM"
 
 # A certificate for GitHub's names, made here and trusted by this emulator alone.
 W="$(mktemp -d)"
@@ -50,26 +54,37 @@ adb shell "printf '127.0.0.1 localhost\n10.0.2.2 github.com\n10.0.2.2 api.github
   chown root:root /system/etc/security/cacerts/* && chmod 644 /system/etc/security/cacerts/* /data/local/tmp/hosts
   chcon u:object_r:system_file:s0 /system/etc/security/cacerts/* /data/local/tmp/hosts
   mount -o bind /data/local/tmp/hosts /system/etc/hosts"
+# From Android 14 on the certificates are read elsewhere, in each program's own view of the disk: the one every app is born with.
+adb shell 'if [ -d /apex/com.android.conscrypt/cacerts ]; then
+  mount --bind /system/etc/security/cacerts /apex/com.android.conscrypt/cacerts
+  for z in $(pidof zygote zygote64); do nsenter --mount=/proc/$z/ns/mnt -- /system/bin/mount --bind /system/etc/security/cacerts /apex/com.android.conscrypt/cacerts; done
+fi'
 
-adb install -r "$DIR/today.apk" | grep -q Success || fail "today's app would not install"
+adb install -r "$DIR/$FIRST" | grep -q Success || fail "the first app would not install"
 adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; adb shell am force-stop $APP
 sql "insert into deckEntity(id, name, main, createdAtEpochMs, updatedAtEpochMs) values ('rehearsal', 'Rehearsal deck', '900000001,900000001,900000002', 1, 1)"
 # As someone who has been through the setup already.
 sql "insert or replace into preferenceEntity(prefKey, prefValue) values ('neue.ui', '{\\\"start\\\":{\\\"seen\\\":\\\"999.0.0\\\"}}')"
 OWNER="$(adb shell stat -c %u:%g /data/data/$APP | tr -d '\r')"; adb shell "chown -R $OWNER /data/data/$APP/databases; restorecon -R /data/data/$APP/databases"
-say "Today's released app: $(code)"
+say "The app it begins with: $(code)"
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+asks() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'android:id/resolver_list\|android:id/button_once'; }
+if [ "$FROM" = always ]; then
+  tap 'Update( .*)?' "0-update"; tap 'Download' "0-download"; sleep 5; asks || fail "Android did not ask"
+  tap 'Neue Master Tool' "0-neue-chosen"; tap 'android:id/button_always' "0-always"; sleep 5
+  adb shell am force-stop $APP; adb install -r "$DIR/1-old.apk" | grep -q Success || fail "this branch's build would not install"
+  say "This branch's build over it: $(code)"
+  adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+fi
 tap 'Update( .*)?' "1-update"
 tap 'Download' "2-download"
-# Android may ask which app opens an APK, and today's app offers itself beside the installer.
-sleep 5; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-if adb shell cat /sdcard/ui.xml | grep -q 'android:id/resolver_list'; then
-  say "   Android asks which app is to open it: $(adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+" resource-id="android:id/text1"' | sed -E 's/text="([^"]+)".*/\1/' | paste -sd, -)"
-  tap 'Package installer' "3a-package-installer"
-  tap 'android:id/button_once' "3b-just-once"
+sleep 5
+if asks; then
+  say "   Android asks which app is to open it"; [ "$FROM" = today ] || fail "Android asked"
+  tap 'Package installer' "3a-package-installer"; tap 'android:id/button_once' "3b-just-once"
 fi
-tap 'android:id/button1' "3-androids-own-install"
+tap 'android:id/button1|com\.(google\.)?android\.packageinstaller:id/(ok_button|install_button)' "3-androids-own-install"
 for _ in $(seq 1 30); do [ "$(code)" = versionCode=119902 ] && break; sleep 3; done
 [ "$(code)" = versionCode=119902 ] || fail "the update did not go in: $(code)"
 say "After it: $(code)"
