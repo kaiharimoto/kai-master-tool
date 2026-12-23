@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use neue_core::json::{self, Element};
 use neue_core::kotlinx::Map;
-use neue_core::site::site_commit::{Call, MOST_TRIES, Method, SiteCommit, SiteFile, Step, blob_sha};
+use neue_core::site::site_commit::{self, Call, Method, SiteCommit, SiteFile, Step};
 use neue_core::site::site_publish::{self, SiteState};
 
 type Tree = BTreeMap<String, String>;
@@ -88,7 +88,7 @@ impl GitHub {
 
     /// Somebody writes a file by hand.
     fn theirs(&mut self, name: &str, holds: &str) {
-        let sha = blob_sha(holds.as_bytes());
+        let sha = site_commit::blob_sha(holds.as_bytes());
         self.blobs.insert(sha.clone(), holds.as_bytes().to_vec());
         let mut files = self.files();
         files.insert(name.to_string(), sha);
@@ -131,7 +131,7 @@ impl GitHub {
             (Method::Post, "git/blobs") => {
                 assert_eq!(text(&body, "encoding"), "base64");
                 let holds = unbase64(&text(&body, "content"));
-                let id = blob_sha(&holds);
+                let id = site_commit::blob_sha(&holds);
                 self.blobs.insert(id.clone(), holds);
                 self.sent += 1;
                 sha(&id)
@@ -215,7 +215,7 @@ fn files(page: &str) -> Vec<SiteFile> {
 }
 
 fn publish(state: &SiteState, page: &str) -> SiteCommit {
-    SiteCommit::new(state, files(page), &[], "Publish the guide: Mine")
+    site_commit::publish(state, files(page), &[], "Publish the guide: Mine")
 }
 
 fn stands(hub: &GitHub, page: &str) -> bool {
@@ -237,7 +237,7 @@ fn a_file_s_hash_is_git_s_own() {
         (1000, "52aa7abab5423764069a5122f70cfe74d2383c03"),
     ] {
         let bytes: Vec<u8> = (0..length).map(|i: u32| u8::try_from(i * 7 % 256).expect("a byte")).collect();
-        assert_eq!(blob_sha(&bytes), sha, "{length}");
+        assert_eq!(site_commit::blob_sha(&bytes), sha, "{length}");
     }
 }
 
@@ -310,7 +310,7 @@ fn a_file_the_person_said_yes_to_is_replaced_and_no_other() {
     let there = [("index.html", "theirs"), ("favicon.ico", "theirs")];
     let asked = |yes: &[&str]| {
         let mut hub = GitHub::with(&there);
-        let publish = SiteCommit::new(&state(), files("one"), yes, "m");
+        let publish = site_commit::publish(&state(), files("one"), yes, "m");
         (hub.run(publish, Weather::Fair), hub)
     };
     let (step, hub) = asked(&["index.html"]);
@@ -327,7 +327,7 @@ fn a_branch_that_never_holds_still_is_given_up() {
     let mut hub = GitHub::with(&[("CNAME", "example.com")]);
     let step = hub.run(publish(&state(), "one"), Weather::Busy);
     assert_eq!(step, Step::Stopped("The branch moved while the page was written: press it again.".to_string()));
-    assert_eq!((hub.builds, hub.sent), (MOST_TRIES, 6));
+    assert_eq!((hub.builds, hub.sent), (site_commit::MOST_TRIES, 6));
     assert_eq!(hub.holds("index.html"), None);
 }
 
@@ -417,7 +417,8 @@ fn what_an_answer_lost_left_up_is_still_known_as_this_app_s() {
 fn taking_the_guide_down_goes_the_same_way() {
     let mut hub = GitHub::with(&[("CNAME", "example.com")]);
     let Step::Up { hashes, .. } = hub.run(publish(&state(), "one"), Weather::Fair) else { panic!("up") };
-    let down = |hashes| SiteCommit::new(&after(hashes), files(site_publish::PLACEHOLDER), &[], site_publish::TAKE_DOWN);
+    let down =
+        |hashes| site_commit::publish(&after(hashes), files(site_publish::PLACEHOLDER), &[], site_publish::TAKE_DOWN);
     assert!(matches!(hub.run(down(hashes.clone()), Weather::Fair), Step::Up { written: true, .. }));
     assert_eq!((hub.builds, hub.words.last().map(String::as_str)), (2, Some(site_publish::TAKE_DOWN)));
     assert_eq!(hub.holds("index.html"), Some(site_publish::PLACEHOLDER.as_bytes()));

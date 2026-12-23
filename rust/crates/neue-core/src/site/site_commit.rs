@@ -98,28 +98,28 @@ pub struct SiteCommit {
     written: bool,
 }
 
-impl SiteCommit {
-    /// `files` to go up on `state`'s repository in one commit that says `message`. `may_replace`: the names the person was
-    /// shown and said yes to ([`site_publish::foreign`]).
-    #[must_use]
-    pub fn new(state: &SiteState, files: Vec<SiteFile>, may_replace: &[&str], message: &str) -> Self {
-        SiteCommit {
-            state: state.clone(),
-            ours: files.iter().map(|f| (f.name.clone(), blob_sha(&f.bytes))).collect(),
-            files,
-            may_replace: may_replace.iter().map(ToString::to_string).collect(),
-            message: message.to_string(),
-            at: At::Tip,
-            tip: String::new(),
-            tree: String::new(),
-            missing: Vec::new(),
-            sent: Vec::new(),
-            tries: 0,
-            refused: None,
-            written: false,
-        }
+/// `files` to go up on `state`'s repository in one commit that says `message`. `may_replace`: the names the person was
+/// shown and said yes to ([`site_publish::foreign`]).
+#[must_use]
+pub fn publish(state: &SiteState, files: Vec<SiteFile>, may_replace: &[&str], message: &str) -> SiteCommit {
+    SiteCommit {
+        state: state.clone(),
+        ours: files.iter().map(|f| (f.name.clone(), blob_sha(&f.bytes))).collect(),
+        files,
+        may_replace: may_replace.iter().map(ToString::to_string).collect(),
+        message: message.to_string(),
+        at: At::Tip,
+        tip: String::new(),
+        tree: String::new(),
+        missing: Vec::new(),
+        sent: Vec::new(),
+        tries: 0,
+        refused: None,
+        written: false,
     }
+}
 
+impl SiteCommit {
     /// The first step.
     pub fn begin(&mut self) -> Step {
         self.read_tip()
