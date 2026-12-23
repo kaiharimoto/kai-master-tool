@@ -236,11 +236,11 @@ impl AvatarRig {
             for (p, to) in self.eyes[i].iter_mut().zip(aim) {
                 *p += (to - *p) * a;
             }
-            let (least, more) = if self.glyph { (2.4, 3.0) } else { (1.6, 2.6) };
+            let (least, more): (f32, f32) = if self.glyph { (2.4, 3.0) } else { (1.6, 2.6) };
             let sw = K * (least + more * (1.0 - placed.open));
             self.strokes[i] += (sw - self.strokes[i]) * a;
         }
-        let blink = if !self.still && e.blinks() {
+        let blink: f32 = if !self.still && e.blinks() {
             self.blink_amount()
         } else {
             self.blinks = [-99.0; 4];
@@ -439,7 +439,7 @@ fn marks(b: &BodyPose, t: f32, fx: &mut MarkList) {
     // Tears fall from the bottom of each eye.
     if b.tears > 0.0 {
         for i in 0..6 {
-            let (eye, dir) = if i < 3 { (&EYE_L, -1.0) } else { (&EYE_R, 1.0) };
+            let (eye, dir) = if i < 3 { (&EYE_L, -1.0_f32) } else { (&EYE_R, 1.0) };
             let u = fract(t / 1.1 + of(i % 3) / 3.0);
             let x = eye.cx + dir * (10.0 + 14.0 * u);
             let y = eye.cy + eye.ry * 0.8 + 80.0 * u;

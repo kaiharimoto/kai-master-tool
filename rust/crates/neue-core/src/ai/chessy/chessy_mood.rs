@@ -391,7 +391,7 @@ impl ChessyMarks {
         }
         if b.tears > 0.0 {
             for i in 0..6 {
-                let (eye, dir) = if i < 3 { (EYE_L, -1.0) } else { (EYE_R, 1.0) };
+                let (eye, dir) = if i < 3 { (EYE_L, -1.0_f32) } else { (EYE_R, 1.0) };
                 let u = fract(t / 1.1 + of(i % 3) / 3.0);
                 let x = eye.0 + dir * (30.0 + 44.0 * u);
                 let y = eye.1 + 60.0 + 250.0 * u;

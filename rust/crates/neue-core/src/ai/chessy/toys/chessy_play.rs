@@ -481,7 +481,7 @@ impl ChessyPlay {
         if bites && dx.abs() < 2.0 * u && near < room.reach * 2.2 {
             return self.start_lunge();
         }
-        let speed = match self.target {
+        let speed: f32 = match self.target {
             Some(ToyKind::Mouse) => 430.0,
             None => 170.0,
             _ => 300.0,

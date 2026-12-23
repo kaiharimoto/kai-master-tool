@@ -1023,7 +1023,7 @@ impl Flakes {
             if !f.down || (f.x - cx).abs() > half || random.next_float() > 0.25 {
                 continue;
             }
-            let side = if f.x >= cx { 1.0 } else { -1.0 };
+            let side: f32 = if f.x >= cx { 1.0 } else { -1.0 };
             f.down = false;
             f.vx = side * (40.0 + random.next_float() * 120.0) * u + push * 0.15;
             f.vy = -(80.0 + random.next_float() * 200.0) * u;

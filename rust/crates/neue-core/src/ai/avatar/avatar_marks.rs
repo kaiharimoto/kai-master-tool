@@ -150,7 +150,7 @@ pub fn sparks() -> &'static [[f32; 4]; 6] {
 
 /// Six sparkles on an ellipse: its middle and half width, its middle and half height, the least size and the step.
 pub(crate) fn ring([cx, rx, cy, ry, least, step]: [f32; 6]) -> [[f32; 4]; 6] {
-    let at = [(-150.0, 0.9), (-105.0, 1.0), (-40.0, 0.85), (15.0, 0.95), (150.0, 0.8), (200.0, 0.9)];
+    let at: [(f32, f32); 6] = [(-150.0, 0.9), (-105.0, 1.0), (-40.0, 0.85), (15.0, 0.95), (150.0, 0.8), (200.0, 0.9)];
     let mut out = [[0.0; 4]; 6];
     for (i, (spark, (deg, k))) in out.iter_mut().zip(at).enumerate() {
         let a = deg * PI / 180.0;

@@ -387,8 +387,8 @@ impl ChessyRig {
         }
         let pieces = float_to_int((dt / PIECE).ceil()).max(1);
         let h = dt / float(pieces);
-        let mut looks = (0.0, 0.0);
-        let mut moved = (0.0, 0.0);
+        let mut looks = (0.0_f32, 0.0_f32);
+        let mut moved = (0.0_f32, 0.0_f32);
         for _ in 0..pieces {
             self.clock += h;
             let s = h / 1000.0;
