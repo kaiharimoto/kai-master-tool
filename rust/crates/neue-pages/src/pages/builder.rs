@@ -20,7 +20,7 @@ use crate::parts::{Writing, Wrote};
 use crate::rules;
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
-use crate::{library, own_art, shot};
+use crate::{inspector, library, own_art, shot};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 #[derive(Default)]
@@ -158,6 +158,9 @@ impl Page for Builder {
                     _ => ArtCrop::open(app, &card, None),
                 }
             }
+            name if inspector::stepped(&mut app.builder, name) => {
+                return Outcome { edited: true, ..Outcome::done() };
+            }
             _ => return Outcome::default(),
         }
         Outcome::done()
@@ -167,6 +170,10 @@ impl Page for Builder {
         if let Some(writing) = &mut self.naming {
             match writing.takes(&input) {
                 Wrote::Nothing if matches!(input, Input::Pressed(..) | Input::Finger(_)) => self.naming = None,
+                // Every other key is a letter on its way, never the page's.
+                Wrote::Nothing if matches!(input, Input::Key(..) | Input::Again(..) | Input::Typed(_)) => {
+                    return Outcome::default();
+                }
                 Wrote::Nothing => {}
                 Wrote::Moved => return Outcome::done(),
                 Wrote::Changed => {
@@ -403,9 +410,8 @@ fn undo_redo(kit: &Kit, app: &App) -> [Node; 2] {
 /// The deck's name where it stands, editable, `hugged` pixels wide where it is given a width.
 fn name(kit: &Kit, app: &App, naming: Option<&Writing>, hugged: Option<i32>) -> Node {
     let state = &app.builder;
-    let caret = naming.map(|writing| (writing.field.text(), writing.field.caret()));
-    let title = match caret {
-        Some((written, at)) => kit.typed_as(written, Role::Title, Some(at), None),
+    let title = match naming.map(|writing| &writing.field) {
+        Some(field) => kit.typed_as(field.text(), Role::Title, Some(field.caret()), field.marking()),
         None => kit.title(&state.name, false),
     };
     let named = Node::stack((Bias::START, Bias::START), vec![title.with(Modifier::Silent)]);

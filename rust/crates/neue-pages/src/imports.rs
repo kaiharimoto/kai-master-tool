@@ -121,6 +121,12 @@ pub fn pasted(app: &mut App, text: &str) -> String {
     if !start::open(app) {
         app.go(PageId::Builder, None);
     }
+    // One's own code pasted back, to see that it works, is no second deck.
+    if parsed.document.deck == app.builder.deck {
+        let said = format!("That is the deck you have open: {} cards.", app.builder.deck.total_cards());
+        app.note(said.clone());
+        return said;
+    }
     library::keep_before_another(app);
     let name = name.unwrap_or_else(|| free_name(app));
     let said = adopt(&mut app.builder, parsed, &name);

@@ -53,6 +53,8 @@ pub enum Ask {
     ChoosePicture,
     /// The deck in the words on the clipboard: handed back to [`crate::imports::pasted`].
     PasteDeck,
+    /// The first line of the words on the clipboard, typed where the keys are.
+    PasteWords,
     /// The picture on the clipboard (`pastedPicture`), handed back the same.
     PastePicture,
     /// The deck's picture kept where the person says (`DeckShots.export`).

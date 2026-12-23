@@ -1184,8 +1184,8 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
             gap,
             width,
             vec![
-                // The key that comes here, until there is something to take away.
-                if desk && !state.query.is_empty() {
+                // The key that comes here; once here and typing, the way to begin again.
+                if desk && state.search_focused && !state.query.is_empty() {
                     kit.action("Clear", ActionStyle::default()).pressing(Press::new(CLEAR))
                 } else {
                     kit.keys("/")

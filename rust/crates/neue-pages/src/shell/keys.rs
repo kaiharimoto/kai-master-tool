@@ -72,6 +72,10 @@ impl Shell {
             app.asked.push(Ask::PasteDeck);
             return Outcome::done();
         }
+        if paste && self.field(app).is_some() {
+            app.asked.push(Ask::PasteWords);
+            return Outcome::done();
+        }
         self.shown_mut().input(app, drawn, input, time)
     }
 

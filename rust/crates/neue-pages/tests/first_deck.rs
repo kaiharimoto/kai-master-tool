@@ -5,7 +5,7 @@ mod common;
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
 use neue_pages::imports;
 use neue_pages::library;
 use neue_pages::menus::Ask;
@@ -25,6 +25,19 @@ fn query(window: &Window) -> &str {
 fn typed(window: &mut Window, words: &str) {
     window.hands.dispatch(Input::Typed(words));
     window.settled();
+}
+
+/// Words as a keyboard gives them (`neue-app`'s `KeyboardInput`): each key first, and its letter only where nothing took
+/// the key.
+fn keyed(window: &mut Window, words: &str) {
+    for letter in words.chars() {
+        let (lower, shift) = (letter.to_ascii_lowercase().to_string(), letter.is_ascii_uppercase());
+        let key = if letter == ' ' { "space" } else { &lower };
+        if !window.hands.dispatch(Input::Key(key, false, shift, false)).handled {
+            window.hands.dispatch(Input::Typed(&letter.to_string()));
+        }
+        window.settled();
+    }
 }
 
 fn ctrl(window: &mut Window, key: &str) {
@@ -101,6 +114,63 @@ fn a_deck_is_named_where_it_stands_and_the_name_is_kept() {
     }
     window.key("escape");
     assert_eq!(window.hands.app.builder.name, "Untitled Deck");
+}
+
+/// Every letter is the name's while it is written, those the page has a use for too; and it is marked and typed over.
+#[test]
+fn no_letter_of_a_name_is_a_key_of_the_page() {
+    const ALL: &str = "Friday night, abcdefghijklmnopqrstuvwxyz";
+    let mut window = desk();
+    window.hands.app.builder.new_deck();
+    window.settled();
+    let was = (window.hands.app.builder.groups_on, window.hands.app.builder.deck.total_cards());
+    window.click("action:name");
+    keyed(&mut window, ALL);
+    assert_eq!(window.hands.app.builder.name, ALL);
+    assert_eq!((window.hands.app.builder.groups_on, window.hands.app.builder.deck.total_cards()), was);
+    ctrl(&mut window, "a");
+    keyed(&mut window, "Mine");
+    assert_eq!(window.hands.app.builder.name, "Mine");
+    ctrl(&mut window, "v");
+    assert_eq!(window.asked(), [Ask::PasteWords]);
+    window.click(SEARCH);
+    keyed(&mut window, "made g");
+    assert_eq!((query(&window), window.hands.app.builder.name.as_str()), ("made g", "Mine"));
+}
+
+/// The two glyphs beside a count of copies are pressed as they look.
+#[test]
+fn a_copy_is_added_and_taken_beside_its_count() {
+    let mut window = desk();
+    window.hands.app.builder.new_deck();
+    window.settled();
+    window.click_at(window.hands.middle("card:pool:0"), Button::Primary);
+    window.settled();
+    let count = |window: &Window| window.hands.app.builder.deck.total_cards();
+    let home = window.hands.app.builder.inspected().expect("a card read").required_section();
+    let word = neue_pages::builder::section_word(home);
+    assert!(window.why_not(&format!("copies:fewer:{word}")).is_some());
+    for copies in 1..=2 {
+        window.click(&format!("copies:another:{word}"));
+        assert_eq!(count(&window), copies);
+    }
+    window.click("copies:another:side");
+    assert_eq!((count(&window), window.hands.app.builder.deck.side.len()), (3, 1));
+    assert!(window.why_not(&format!("copies:another:{word}")).is_some(), "three is all there may be");
+    window.click(&format!("copies:fewer:{word}"));
+    window.click("copies:fewer:side");
+    assert_eq!((count(&window), window.hands.app.builder.deck.side.len()), (1, 0));
+}
+
+/// One's own code pasted back makes no second deck.
+#[test]
+fn the_deck_that_is_open_is_not_brought_in_again() {
+    let mut window = desk();
+    let code = neue_core::ydk::deck_exports::ydke_encode(&window.hands.app.builder.deck);
+    let name = window.hands.app.builder.name.clone();
+    let said = imports::pasted(&mut window.hands.app, &code);
+    assert_eq!(said, format!("That is the deck you have open: {} cards.", window.hands.app.builder.deck.total_cards()));
+    assert_eq!(window.hands.app.builder.name, name);
 }
 
 /// Another deck never takes the place of one Auto save still owes, however soon it is asked for; and two friends' decks

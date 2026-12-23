@@ -171,6 +171,7 @@ impl Host {
                 Ask::Copy { .. } => self.app.missing("Copying a deck"),
                 Ask::PastePicture => self.app.missing("Pasting a picture"),
                 Ask::PasteDeck => self.app.missing("Pasting a deck"),
+                Ask::PasteWords => self.app.missing("Pasting words"),
                 Ask::DataFolder => self.app.missing("Opening the data folder"),
                 Ask::Browse(url) => self.app.note(url),
                 _ => self.app.missing("Reading a deck's code"),
@@ -219,6 +220,15 @@ impl Host {
                 Ok(()) if said.is_empty() => {}
                 Ok(()) => self.app.note(said),
                 Err(why) => self.app.note(format!("That could not be copied: {why}")),
+            },
+            Ask::PasteWords => match system.words() {
+                Ok(words) => {
+                    let words = words.unwrap_or_default();
+                    if let Some(line) = words.lines().map(neue_core::kotlin::trim).find(|line| !line.is_empty()) {
+                        self.dispatch(neue_pages::desk::Input::Typed(line));
+                    }
+                }
+                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
             Ask::PasteDeck => match system.words() {
                 Ok(words) => {
