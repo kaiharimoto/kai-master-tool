@@ -12,7 +12,7 @@ pub struct Fit {
 }
 
 /// `TextFirst.fit`: in `room` (none for no limit) with `fixed` of it spoken for, a picture between `art_min` and `art_max`
-/// high, and the largest of `sizes` whose words, `text_height` high, leave the least picture its room.
+/// high, and the largest of `sizes` whose words, `text_height` high, leave the smallest picture its room.
 ///
 /// # Panics
 ///
@@ -28,15 +28,15 @@ pub fn fit(
 ) -> Fit {
     let (first, last) = (*sizes.first().expect("no text sizes"), *sizes.last().expect("no text sizes"));
     let most = art_max.max(0);
-    let least = art_min.clamp(0, most);
+    let smallest = art_min.clamp(0, most);
     let Some(room) = room else { return Fit { art: most, size: first, whole: true } };
     for size in sizes {
         let spare = room.wrapping_sub(fixed).wrapping_sub(text_height(*size));
-        if spare >= least {
+        if spare >= smallest {
             return Fit { art: spare.min(most), size: *size, whole: true };
         }
     }
-    Fit { art: least, size: last, whole: false }
+    Fit { art: smallest, size: last, whole: false }
 }
 
 /// `TextFirst.steps`: the sizes from `normal` down to `floor`, one at a time; `normal` alone at the floor or under it.

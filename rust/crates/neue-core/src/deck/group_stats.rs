@@ -67,8 +67,7 @@ pub fn of<'c>(
     let tally = |ids: &mut dyn Iterator<Item = &CardId>| i32::try_from(ids.count()).unwrap_or(i32::MAX);
     let count = |ids: &[CardId], group: &str| tally(&mut ids.iter().filter(|id| groups.group_of(**id) == Some(group)));
     let size = tally(&mut deck.main.iter());
-    let sizes: BTreeMap<String, i32> =
-        groups.groups.iter().map(|g| (g.id.clone(), count(&deck.main, &g.id))).collect();
+    let sizes: BTreeMap<String, i32> = groups.groups.iter().map(|g| (g.id.clone(), count(&deck.main, &g.id))).collect();
     let odds = |group: &str, min: i32, hand: i32| {
         let query = HandQuery { constraints: vec![HandConstraint { group_key: group.to_string(), min, max: hand }] };
         hand::probability(&sizes, size, hand, &query)

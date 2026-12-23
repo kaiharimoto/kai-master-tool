@@ -5,6 +5,9 @@ import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.deck.GroupSet
 import com.kaiharimoto.mastertool.core.deck.GroupSets
 import com.kaiharimoto.mastertool.core.deck.GroupStats
+import com.kaiharimoto.mastertool.core.hand.Ask
+import com.kaiharimoto.mastertool.core.hand.HandGoal
+import com.kaiharimoto.mastertool.core.hand.HandGoals
 import com.kaiharimoto.mastertool.core.layout.TextFirst
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -27,6 +30,8 @@ import kotlinx.serialization.json.put
  *
  * group-sets: a deck's sets of groups as they are chosen, made, copied, renamed, deleted and moved.
  * group-stats: a deck's groups in numbers.
+ * group-cards: cards given to groups and taken out of them, every printing together.
+ * hand-goals: the deck's questions as they are written, changed, and pruned of a group that is gone.
  * card-lists: the lists of cards kept for consideration.
  * text-first: a card's words fitted before its picture.
  * desk-lean: the deck leaning toward the pointer and a carried card behind it.
@@ -37,6 +42,8 @@ internal object ParityBuilder {
     fun lanes(): List<ParityLane> = listOf(
         ParityLane("group-sets", "com.kaiharimoto.mastertool.core.deck.GroupSets", sets()),
         ParityLane("group-stats", "com.kaiharimoto.mastertool.core.deck.GroupStats", stats()),
+        ParityLane("group-cards", "com.kaiharimoto.mastertool.core.deck.DeckGroups.assignCard", given()),
+        ParityLane("hand-goals", "com.kaiharimoto.mastertool.core.hand: Ask, HandGoal, HandGoals", goals()),
         ParityLane("card-lists", "com.kaiharimoto.mastertool.core.prefs.CardLists", lists()),
         ParityLane("text-first", "com.kaiharimoto.mastertool.core.layout.TextFirst", texts()),
         ParityLane("desk-lean", "com.kaiharimoto.mastertool.core.motion: DeskLean, LeanField", leans()),
@@ -168,6 +175,60 @@ internal object ParityBuilder {
             val main = List(20 + r.below(41)) { 1 + r.below(11) }
             val groups = List(1 + r.below(6)) { listOf("g$it", "Group $it", "${r.below(6)}", "${r.below(4)}") }
             one("deck $run", main, List(r.below(6)) { 1 + r.below(11) }, List(r.below(9)) { 1 + r.below(11) }, groups, (1..11).filter { r.below(4) > 0 }.map { listOf("$it", "g${r.below(7)}") }, hand = 3 + r.below(4))
+        }
+    }
+
+    // ---- group-cards --------------------------------------------------------------------------------------------------
+
+    /** Each card's printings are [n], n + 20 and n + 40: a card is itself by what is left over twenty. */
+    private fun given(): List<ParityCase> = buildList {
+        fun canonical(id: CardId) = CardId(BASE + (id.value - BASE) % 20)
+        fun one(name: String, start: List<List<String>>, ids: List<Int>, steps: List<List<String>>) {
+            var g = DeckGroups(listOf("a", "b", "c").map { DeckGroup(it, it, 0, 0) }, start.associate { CardId(BASE + it[0].toInt()) to it[1] })
+            add(case(name, { put("start", rows(start)); put("ids", ints(ids)); put("steps", rows(steps)) }, steps.map { w ->
+                g = g.assignCard(CardId(BASE + w[0].toInt()), w[1].takeIf { it != "-" }, ids.map { CardId(BASE + it) }, ::canonical)
+                g.assignments.entries.joinToString(" ") { "${it.key.value - BASE}:${it.value}" } + " b ${g.byId("b")?.name} d ${g.byId("d")?.name}"
+            }))
+        }
+        val some = listOf(listOf("1", "a"), listOf("22", "b"), listOf("3", "a"))
+        val deck = listOf(1, 1, 21, 2, 3, 43, 5)
+        one("given, moved and taken out", some, deck, listOf(listOf("5", "c"), listOf("1", "b"), listOf("2", "a"), listOf("3", "-"), listOf("7", "a"), listOf("7", "-"), listOf("9", "-")))
+        one("a group that is not there", some, deck, listOf(listOf("1", "d"), listOf("5", "d")))
+        one("no cards", emptyList(), emptyList(), listOf(listOf("41", "a"), listOf("1", "b"), listOf("21", "-")))
+        for (run in 1..12) {
+            val r = SplitMix(71_600L + run)
+            one("run $run", List(4) { listOf("${1 + r.below(60)}", "abd"[r.below(3)].toString()) }, List(20) { 1 + r.below(60) }, List(14) { listOf("${1 + r.below(60)}", "abcd-"[r.below(5)].toString()) })
+        }
+    }
+
+    // ---- hand-goals ---------------------------------------------------------------------------------------------------
+
+    private fun goals(): List<ParityCase> = buildList {
+        add(case("the asks", { put("op", "asks") }, Ask.entries.map { "${it.name} ${it.label}" }))
+        /** Steps on a deck's questions: put id name condition; ask id group which; prune groups. */
+        fun one(name: String, steps: List<List<String>>) {
+            var all = HandGoals.EMPTY
+            add(case(name, { put("op", "steps"); put("steps", rows(steps)) }, steps.map { w ->
+                when (w[0]) {
+                    "put" -> all = all.upsert((all.byId(w[1]) ?: HandGoal.blank(w[1])).copy(name = w[2], condition = w[3]))
+                    "ask" -> all.byId(w[1])?.let { g -> all = all.upsert(g.with(w[2], Ask.entries[w[3].toInt()])) }
+                    else -> all = all.pruned(DeckGroups(w.drop(1).map { DeckGroup(it, it, 0, 0) }, emptyMap()))
+                }
+                all.goals.joinToString(" ") { g -> "[${g.id}|${g.name}|${g.handSize}|${g.asks.entries.joinToString(",") { "${it.key}=${it.value.name}" }}|${g.condition}|${g.isEmpty}|${g.ask("a").name}]" }
+            }))
+        }
+        one("written", listOf(listOf("put", "q1", "Opens", ""), listOf("ask", "q1", "a", "1"), listOf("ask", "q1", "b", "3"), listOf("ask", "q1", "a", "2"), listOf("put", "q2", "", " \u00a0"), listOf("ask", "q2", "a", "0"), listOf("put", "q2", "", "a>=1"), listOf("ask", "q1", "a", "0"), listOf("ask", "q1", "a", "4")))
+        one("pruned", listOf(listOf("put", "q1", "", ""), listOf("ask", "q1", HandGoal.UNGROUPED, "3"), listOf("ask", "q1", "a", "1"), listOf("ask", "q1", "b", "1"), listOf("prune", "a"), listOf("prune")))
+        for (run in 1..10) {
+            val r = SplitMix(71_700L + run)
+            one("run $run", List(20) {
+                val id = "q${1 + r.below(3)}"
+                when (r.below(8)) {
+                    0, 1 -> listOf("put", id, "Named ${r.below(4)}", if (r.below(3) == 0) "a>=${r.below(3)}" else "")
+                    2 -> listOf("prune") + listOf("a", "b", "c").filter { r.below(2) == 0 }
+                    else -> listOf("ask", id, listOf("a", "b", "c", HandGoal.UNGROUPED)[r.below(4)], "${r.below(5)}")
+                }
+            })
         }
     }
 

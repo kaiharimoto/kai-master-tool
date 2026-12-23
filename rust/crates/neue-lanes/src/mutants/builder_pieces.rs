@@ -4,6 +4,8 @@ use super::Mutant;
 
 const SETS: &str = "crates/neue-core/src/deck/group_sets.rs";
 const STATS: &str = "crates/neue-core/src/deck/group_stats.rs";
+const GROUPS: &str = "crates/neue-core/src/deck/deck_groups.rs";
+const GOALS: &str = "crates/neue-core/src/hand/hand_goal.rs";
 const LISTS: &str = "crates/neue-core/src/settings/card_lists.rs";
 const TEXT: &str = "crates/neue-core/src/layout/text_first.rs";
 const LEAN: &str = "crates/neue-core/src/motion/desk_lean.rs";
@@ -167,16 +169,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "text-first",
         file: TEXT,
-        from: "if spare >= least {",
-        to: "if spare > least {",
-        what: "a picture at its least smallest made too much",
+        from: "if spare >= smallest {",
+        to: "if spare > smallest {",
+        what: "a picture at its smallest made too much",
     },
     Mutant {
         lane: "text-first",
         file: TEXT,
-        from: "let least = art_min.clamp(0, most);",
-        to: "let least = art_min.max(0);",
-        what: "a least picture larger than the most",
+        from: "let smallest = art_min.clamp(0, most);",
+        to: "let smallest = art_min.max(0);",
+        what: "a smallest picture larger than the most",
     },
     Mutant {
         lane: "text-first",
@@ -188,8 +190,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "text-first",
         file: TEXT,
-        from: "Fit { art: least, size: last, whole: false }",
-        to: "Fit { art: least, size: first, whole: false }",
+        from: "Fit { art: smallest, size: last, whole: false }",
+        to: "Fit { art: smallest, size: first, whole: false }",
         what: "words that do not fit set at their full size",
     },
     Mutant {
@@ -268,5 +270,68 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        if self.settled() {\n            (self.x, self.y) = self.target;",
         to: "        if self.settled() {",
         what: "a bump left a quarter of a pixel short",
+    },
+    Mutant {
+        lane: "group-cards",
+        file: GROUPS,
+        from: "for printing in std::iter::once(id).chain(others) {",
+        to: "for printing in std::iter::once(id) {",
+        what: "a card given to a group without its other printings",
+    },
+    Mutant {
+        lane: "group-cards",
+        file: GROUPS,
+        from: "ids.iter().chain(&given).copied().filter(",
+        to: "ids.iter().copied().filter(",
+        what: "a printing the deck no longer holds left in the group it was in",
+    },
+    Mutant {
+        lane: "group-cards",
+        file: GROUPS,
+        from: "Some(at) => self.assignments[at].1 = group.to_string(),",
+        to: "Some(at) => {\n                    self.assignments.remove(at);\n                    self.assignments.push((id, group.to_string()));\n                }",
+        what: "a card given again losing its place",
+    },
+    Mutant {
+        lane: "group-cards",
+        file: GROUPS,
+        from: "(Some(group), given) if self.by_id(group).is_some() => match given {",
+        to: "(Some(group), given) => match given {",
+        what: "a card given to a group that is not there",
+    },
+    Mutant {
+        lane: "hand-goals",
+        file: GOALS,
+        from: "self.asks.iter().all(|(_, ask)| *ask == Ask::Any) && kotlin::is_blank(&self.condition)",
+        to: "self.asks.is_empty() && self.condition.is_empty()",
+        what: "a blank condition taken for a question",
+    },
+    Mutant {
+        lane: "hand-goals",
+        file: GOALS,
+        from: "Some(at) if ask == Ask::Any => drop(out.asks.remove(at)),",
+        to: "Some(at) if ask == Ask::Any => out.asks[at].1 = ask,",
+        what: "an ask taken back kept as nothing",
+    },
+    Mutant {
+        lane: "hand-goals",
+        file: GOALS,
+        from: "id == UNGROUPED || groups.by_id(id).is_some()",
+        to: "groups.by_id(id).is_some()",
+        what: "the cards in no group forgotten as a group goes",
+    },
+    Mutant {
+        lane: "hand-goals",
+        file: GOALS,
+        from: "Some(kept) => kept.clone_from(goal),",
+        to: "Some(_) => {}",
+        what: "a question changed left as it was",
+    },
+    Mutant {
+        lane: "hand-goals",
+        file: GOALS,
+        from: "Self::AtMost1 => \"\\u{2264} 1\",",
+        to: "Self::AtMost1 => \"< 1\",",
+        what: "at most one said as fewer than one",
     },
 ];

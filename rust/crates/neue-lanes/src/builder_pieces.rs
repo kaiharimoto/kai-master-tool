@@ -1,9 +1,10 @@
 //! R7.13's lanes, the builder's last pieces, in the shapes `ParityBuilder.kt` wrote Kotlin's answers: `group-sets`,
-//! `group-stats`, `card-lists`, `text-first` and `desk-lean`. A float or a double is its raw bits in hexadecimal.
+//! `group-stats`, `group-cards`, `hand-goals`, `card-lists`, `text-first` and `desk-lean`. A float or a double is its raw bits in hexadecimal.
 
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::deck::group_sets::{GroupSet, GroupSets};
 use neue_core::deck::group_stats;
+use neue_core::hand::hand_goal::{self, Ask, HandGoal};
 use neue_core::layout::text_first;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
@@ -124,8 +125,12 @@ fn pool() -> Vec<Card> {
 pub fn group_stats(input: &Value) -> Value {
     let ids = |key: &str| ints(input, key).into_iter().map(|n| CardId(BASE + n)).collect();
     let deck = Deck { main: ids("main"), extra: ids("extra"), side: ids("side") };
-    let group =
-        |w: &Vec<String>| DeckGroup { id: w[0].clone(), name: w[1].clone(), color: number(&w[2]), order: number(&w[3]) };
+    let group = |w: &Vec<String>| DeckGroup {
+        id: w[0].clone(),
+        name: w[1].clone(),
+        color: number(&w[2]),
+        order: number(&w[3]),
+    };
     let groups = DeckGroups {
         groups: rows(input, "groups").iter().map(group).collect(),
         assignments: rows(input, "given").iter().map(|w| (CardId(BASE + number(&w[0])), w[1].clone())).collect(),
@@ -144,6 +149,72 @@ pub fn group_stats(input: &Value) -> Value {
         })
         .collect();
     says.push(format!("{} of {}", report.ungrouped_main, report.main_size));
+    json!({ "says": says })
+}
+
+// ---- group-cards -------------------------------------------------------------------------------------------------------
+
+/// `group-cards`: cards given to groups, every printing together: a card is itself by what is left over twenty.
+pub fn group_cards(input: &Value) -> Value {
+    let canonical = |id: CardId| CardId(BASE + (id.0 - BASE) % 20);
+    let group = |id: &str| DeckGroup { id: id.into(), name: id.into(), color: 0, order: 0 };
+    let mut assignments: Vec<(CardId, String)> = Vec::new();
+    for w in rows(input, "start") {
+        let id = CardId(BASE + number(&w[0]));
+        match assignments.iter_mut().find(|(card, _)| *card == id) {
+            Some(given) => given.1.clone_from(&w[1]),
+            None => assignments.push((id, w[1].clone())),
+        }
+    }
+    let mut g = DeckGroups { groups: ["a", "b", "c"].map(group).into(), assignments, fitted: Vec::new() };
+    let ids: Vec<CardId> = ints(input, "ids").into_iter().map(|n| CardId(BASE + n)).collect();
+    let mut says = Vec::new();
+    for w in rows(input, "steps") {
+        let to = Some(w[1].as_str()).filter(|group| *group != "-");
+        g = g.assign_card(CardId(BASE + number(&w[0])), to, &ids, canonical);
+        let each: Vec<String> = g.assignments.iter().map(|(id, group)| format!("{}:{group}", id.0 - BASE)).collect();
+        let name = |id: &str| g.by_id(id).map_or("null", |g| g.name.as_str());
+        says.push(format!("{} b {} d {}", each.join(" "), name("b"), name("d")));
+    }
+    json!({ "says": says })
+}
+
+// ---- hand-goals --------------------------------------------------------------------------------------------------------
+
+/// `hand-goals`: a deck's questions after each step of a script.
+pub fn hand_goals(input: &Value) -> Value {
+    if text(input, "op") == "asks" {
+        return json!({ "says": Ask::ENTRIES.map(|ask| format!("{} {}", ask.name(), ask.label())) });
+    }
+    let mut all: Vec<HandGoal> = Vec::new();
+    let mut says = Vec::new();
+    for w in rows(input, "steps") {
+        let kept = all.iter().find(|g| Some(&g.id) == w.get(1)).cloned();
+        match w[0].as_str() {
+            "put" => {
+                let goal = kept.unwrap_or_else(|| HandGoal::blank(&w[1]));
+                all = hand_goal::upsert(&all, &HandGoal { name: w[2].clone(), condition: w[3].clone(), ..goal });
+            }
+            "ask" => {
+                if let Some(goal) = kept {
+                    let ask = usize::try_from(number(&w[3])).ok().and_then(|at| Ask::ENTRIES.get(at));
+                    let ask = *ask.unwrap_or_else(|| panic!("{w:?} asks nothing"));
+                    all = hand_goal::upsert(&all, &goal.with(&w[2], ask));
+                }
+            }
+            _ => {
+                let group = |id: &String| DeckGroup { id: id.clone(), name: id.clone(), color: 0, order: 0 };
+                let groups = DeckGroups { groups: w[1..].iter().map(group).collect(), ..DeckGroups::default() };
+                all = hand_goal::pruned(&all, &groups);
+            }
+        }
+        let said = |g: &HandGoal| {
+            let asks: Vec<String> = g.asks.iter().map(|(id, ask)| format!("{id}={}", ask.name())).collect();
+            let (asks, ask) = (asks.join(","), g.ask("a").name());
+            format!("[{}|{}|{}|{asks}|{}|{}|{ask}]", g.id, g.name, g.hand_size, g.condition, g.is_empty())
+        };
+        says.push(all.iter().map(said).collect::<Vec<_>>().join(" "));
+    }
     json!({ "says": says })
 }
 
