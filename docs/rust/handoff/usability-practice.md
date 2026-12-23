@@ -8,14 +8,16 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   pointer; two players told apart by name; the deck stays still while siding; Shootout's answers whole on a phone; an event's
   field typed on Plan; Siding lists that field; the Decklist page says when a deck is not legal; rounds logged or removed can
   be undone. To take the pages without the code, take `docs/usability/` by its path.
-- **Next:** a matchup played at one screen; a stranger on the duel with a friend; the phone, counted; then user guides for
-  the test hand and the event's field (`docs/help/`), which may be written now.
+- **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. No
+  newcomer has followed either yet. They go out with the rewrite, not before: 1.3.0 does not work this way.
+- **Next:** the phone, counted step by step (only looked over so far); a stranger on the duel with a friend; a newcomer following
+  each guide; then the match between two devices, as its own slice.
 - **Others:** improvement pair B was told what is built here and what is free (points left as designs, the game against the app).
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`
   and `-Duser.home` given through `JAVA_TOOL_OPTIONS`. Rust: `neue-preview --scene fixtures/ui/builder`, which needs
   `libxkbcommon-x11-0`.
-- **Checks:** clippy is clean on `neue-pages` and `neue-host`. On the newest code the duel page, event, prep and siding tests
-  pass; the duel's hands and net, webs, Shootout and the host's window tests passed earlier in the day. The picture tests differ from
+- **Checks:** clippy is clean on `neue-pages` and `neue-host`. On the newest code the duel page, net, event, prep and siding tests
+  pass; the duel's hands, webs, Shootout and the host's window tests passed earlier in the day. The picture tests differ from
   Kotlin's on purpose (`alone`, `setup`, `day`, `siding-none`, `siding-extra`, `setup-first-phone`, and Plan's to come); I read
   only the first differences. Never run: the rest of the workspace, and parity.
 - **Decided:** all of it stays on this one branch, the only one this session may push to. Pictures of the real pool stay on
