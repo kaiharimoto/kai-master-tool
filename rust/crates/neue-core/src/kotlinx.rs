@@ -153,7 +153,7 @@ pub fn encode<T: Typed>(value: &T, config: &Config) -> Result<String, Failure> {
 ///
 /// The value is not an object, or one of its keys is the word `null`, not quoted.
 pub fn object(element: &Element) -> Result<&Object, Failure> {
-    named(any_object(element)?)
+    keyed(any_object(element)?)
 }
 
 fn any_object(element: &Element) -> Result<&Object, Failure> {
@@ -164,7 +164,7 @@ fn any_object(element: &Element) -> Result<&Object, Failure> {
 }
 
 /// An object whose reader reads its keys as text, where `null` alone is none.
-fn named(object: &Object) -> Result<&Object, Failure> {
+fn keyed(object: &Object) -> Result<&Object, Failure> {
     if object.has_null_key() { Err(Failure::new("a key that is null")) } else { Ok(object) }
 }
 
@@ -858,10 +858,10 @@ pub fn discriminated(element: &Element, config: &Config) -> Result<(String, Elem
     let source = any_object(element)?;
     let mut rest = Object::default();
     let mut entries = source.entries();
-    let word = |value: &Element| String::read(value, &Config { is_lenient: true, ..*config });
+    let named = |value: &Element| String::read(value, &Config { is_lenient: true, ..*config });
     if let Some((_, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {
-        named(source)?;
-        let kind = word(value)?;
+        keyed(source)?;
+        let kind = named(value)?;
         for (key, value) in entries {
             rest.push(key, value.clone());
         }
@@ -876,7 +876,7 @@ pub fn discriminated(element: &Element, config: &Config) -> Result<(String, Elem
         }
     }
     let kind = kind.ok_or_else(|| Failure::new("no class discriminator"))?;
-    Ok((word(kind)?, Element::Object(rest), Config { tree: true, ..*config }))
+    Ok((named(kind)?, Element::Object(rest), Config { tree: true, ..*config }))
 }
 
 /// A subclass written with its discriminator first.
