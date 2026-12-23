@@ -26,6 +26,7 @@ page in `docs/improve/`, and not a branch of its own. The lead can cut a branch 
   for R6.8.
 
 - 29, [readers of the crash journal](../../improve/readers-of-the-crash-journal.md): a test alone.
+- 8, [what a guide says again](../../improve/what-a-guide-says-again.md): a list code makes. Nothing shows it to a person yet; its page says what the one who does owes.
 
 `coverage.rs` has a list, `OWN`, of files that are Rust's own: their own tests must name all they offer, as lanes do for the rest.
 
@@ -40,9 +41,6 @@ B404 when they come. Leave `Numbers.kt`, `Evidence.kt` and their ports alone unt
 
 **With the reviewer:** 21 with 4, [a seminar that heard nothing](../../improve/a-seminar-that-heard-nothing.md). The warning while recording is Kotlin's alone (`01184272`, `4aa3b2b8`), for
 the second patch. Nobody has seen it on a screen or tried it with a real microphone.
-
-**With the critic:** 8, [what a guide says again](../../improve/what-a-guide-says-again.md) (`841f0834`), a list code makes. Nothing shows it to a person yet. The critic measures it on chapters of
-its own. Also `97d00a98`, the mends a stranger asked for in 19, 22 and 24.
 
 **Owed:**
 - When R7.13 (`GoalDialog`, `neue-pages/src/questions.rs`) is on the lead's branch: join it, put `look::HOW` and `look::LOOKS_AT` under the dialog's condition, and test

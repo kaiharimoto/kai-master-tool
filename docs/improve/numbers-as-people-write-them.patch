@@ -1,8 +1,8 @@
 diff --git a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Evidence.kt b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Evidence.kt
-index fdc0e78f..89b7b71d 100644
+index 6c5520c0..b0058b65 100644
 --- a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Evidence.kt
 +++ b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Evidence.kt
-@@ -313,11 +313,37 @@ object Evidence {
+@@ -365,11 +365,37 @@ object Evidence {
                      missing.joinToString { "“${it.written}”" } + ". Compute it first (hand_odds, calculate, or an instrument with " +
                      "world_tool) and write it then; or write the entry without the number; or, if it is your judgment, say so " +
                      "in the entry with “(estimate)”. A number read in a guide, a page or a video is written as its author's: " +
@@ -42,10 +42,10 @@ index fdc0e78f..89b7b71d 100644
      private val COMPUTED = listOf(Proven.Status.CONTRADICTED, Proven.Status.STALE, Proven.Status.CHECKED)
  
 diff --git a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Numbers.kt b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Numbers.kt
-index 9d410c90..3e55fbd3 100644
+index 64aeca57..2058ca4c 100644
 --- a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Numbers.kt
 +++ b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/Numbers.kt
-@@ -89,6 +89,16 @@ object Numbers {
+@@ -110,6 +110,16 @@ object Numbers {
          return sources.any { abs(it - claim.value) <= half }
      }
  
@@ -63,10 +63,10 @@ index 9d410c90..3e55fbd3 100644
      fun unsourced(text: String, sources: List<String>, bare: List<String> = emptyList()): List<Claimed> {
          val claims = claimed(text)
 diff --git a/app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/EvidenceTest.kt b/app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/EvidenceTest.kt
-index e79d416c..b38135cb 100644
+index 2d430f17..5f83f7fb 100644
 --- a/app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/EvidenceTest.kt
 +++ b/app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/evidence/EvidenceTest.kt
-@@ -37,6 +37,20 @@ class EvidenceTest {
+@@ -38,6 +38,20 @@ class EvidenceTest {
          assertTrue(!Numbers.found(Numbers.claimed("74.5%")[0], source))
      }
  
@@ -88,26 +88,26 @@ index e79d416c..b38135cb 100644
          ChatTurn.user("How often do I open a starter?"),
          ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("c1", "hand_odds", JsonObject(mapOf("cards" to JsonPrimitive("Aluber")))))),
 diff --git a/app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityAiEvidence.kt b/app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityAiEvidence.kt
-index d973da3e..a1482765 100644
+index edea32bc..b631cf68 100644
 --- a/app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityAiEvidence.kt
 +++ b/app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityAiEvidence.kt
-@@ -226,8 +226,14 @@ internal object ParityAiEvidence {
-             "It gets there 50% (estimate)", "It goes off 96%", "Printed 96.0%", "Printed 96.0% (per a World script)", "Code says 30%",
+@@ -242,8 +242,14 @@ internal object ParityAiEvidence {
              "Code says 31%", "Advisor 74.2%? no", "Unknown 1% and 74.2%", "Opens 74.2% and 61% (per them)", "0.5 is half",
              "Opens 74.2% \u2014 my estimate", "Bricks 9% and 12%", "Opens 74.2% and their 61%", "Opens 74.2%, 61% and 96.0%",
+             "Opens 96.4%", "Opens 96.4 percent", "Opens 96.4% (per its notes)", "Wins 57%", "Wins 57% (estimate)", "First hands 58%", "First hands 58 per cent, or 57%",
 +            // A computed number written another way is refused, with the line it may stand for.
 +            "Opens it 3 in 4 games", "Opens 75% of the time", "Opens 72% of the time", "Misses 25.8% of the time", "Misses 26% and 25.8%", "No brick 88%",
 +            "Bricks 1 in 8", "Bricks 12.6%", "Bricks 12.7%", "It is 4 in 5", "It is 81%", "Not 20%",
-+            "75%, 12.5%, 80.5% and 19.9%", "75% and 75%", "Bricks 100%", "Bricks 0%", "It gets there 46% of the time",
++            "75%, 12.5%, 80.5% and 20.0%", "75% and 75%", "Bricks 100%", "Bricks 0%", "It gets there 46% of the time",
 +            "Some 34%", "Some 0.3", "Some 97% and 62%",
          )
--        val pools = listOf("all" to all, "ours" to listOf(odds, calc, person), "outside" to listOf(web, memory, guide, script, consult, agent, code, codeBare), "none" to emptyList())
-+        val wide = src("hand_odds", "{}", "  \t" + "w".repeat(155) + " 41.5% and more words after it  \r\nnever: 0% always: 100% then 0.4%")
-+        val pools = listOf("all" to all, "wide" to listOf(wide, odds), "ours" to listOf(odds, calc, person), "outside" to listOf(web, memory, guide, script, consult, agent, code, codeBare), "none" to emptyList())
+-        val pools = listOf("all" to all, "ours" to listOf(odds, calc, person), "outside" to listOf(web, memory, guide, script, consult, agent, code, codeBare, file, chapter), "none" to emptyList())
++        val wide = src("hand_odds", "{}", "  \t" + "w".repeat(155) + " 41.5% and more words after it  \r\nalways: 100% then 0.6%")
++        val pools = listOf("all" to all, "wide" to listOf(wide, odds), "ours" to listOf(odds, calc, person), "outside" to listOf(web, memory, guide, script, consult, agent, code, codeBare, file, chapter), "none" to emptyList())
          for ((poolName, pool) in pools) {
              for ((admitName, admit) in listOf("none" to { _: Evidence.Source -> false }, "all" to { _: Evidence.Source -> true })) {
                  if (poolName != "all" && admitName == "all") continue
-@@ -246,6 +252,7 @@ internal object ParityAiEvidence {
+@@ -262,6 +268,7 @@ internal object ParityAiEvidence {
          }
          cases += ParityCase("judge inputs", buildJsonObject { put("op", "judgeInputs") }, buildJsonObject {
              put("all", buildJsonArray { all.forEach { add(srcJson(it)) } })
@@ -116,7 +116,7 @@ index d973da3e..a1482765 100644
          })
      }
 diff --git a/rust/crates/neue-core/src/ai/evidence/evidence.rs b/rust/crates/neue-core/src/ai/evidence/evidence.rs
-index 20715824..de40db35 100644
+index 28bdee3b..0d60f06b 100644
 --- a/rust/crates/neue-core/src/ai/evidence/evidence.rs
 +++ b/rust/crates/neue-core/src/ai/evidence/evidence.rs
 @@ -12,7 +12,7 @@ use std::sync::LazyLock;
@@ -128,7 +128,7 @@ index 20715824..de40db35 100644
  use crate::json::{self, Element};
  use crate::kotlin::{self, regex::Regex};
  
-@@ -454,12 +454,45 @@ pub fn judge(
+@@ -563,12 +563,45 @@ pub fn judge(
          ))
      } else {
          Verdict::Refused(format!(
@@ -174,13 +174,13 @@ index 20715824..de40db35 100644
 +}
 +
  /// The tools of `proofs` that `keep` says, each once.
- fn distinct_tools(proofs: &[Proof], keep: impl Fn(&str) -> bool) -> Vec<&str> {
+ fn distinct_tools(proofs: &[Proof], keep: impl Fn(&Proof) -> bool) -> Vec<&str> {
      let mut out: Vec<&str> = Vec::new();
 diff --git a/rust/crates/neue-core/src/ai/evidence/numbers.rs b/rust/crates/neue-core/src/ai/evidence/numbers.rs
-index df5d112f..039111fd 100644
+index 7329e2a2..78f48816 100644
 --- a/rust/crates/neue-core/src/ai/evidence/numbers.rs
 +++ b/rust/crates/neue-core/src/ai/evidence/numbers.rs
-@@ -139,6 +139,17 @@ pub fn found(claim: &Claimed, sources: &[f64]) -> bool {
+@@ -171,6 +171,17 @@ pub fn found(claim: &Claimed, sources: &[f64]) -> bool {
      sources.iter().any(|s| (s - claim.value).abs() <= half)
  }
  
@@ -294,7 +294,7 @@ index 00000000..e45d3e05
 +    assert!(proved > 100 && hinted > 100, "{proved} proved, {hinted} hinted");
 +}
 diff --git a/rust/crates/neue-lanes/src/ai_tools.rs b/rust/crates/neue-lanes/src/ai_tools.rs
-index 0f0f1b05..6675ae77 100644
+index 001af2fc..b7131467 100644
 --- a/rust/crates/neue-lanes/src/ai_tools.rs
 +++ b/rust/crates/neue-lanes/src/ai_tools.rs
 @@ -495,6 +495,8 @@ fn with(p: Proof, f: impl FnOnce(&mut Proof)) -> Proof {
@@ -302,27 +302,27 @@ index 0f0f1b05..6675ae77 100644
  /// The made-up sources `judge`'s cases draw their pools from, as the exporter wrote them.
  fn judge_sources() -> Vec<(&'static str, Source)> {
 +    let long = "w".repeat(155);
-+    let wide = format!("  \t{long} 41.5% and more words after it  \r\nnever: 0% always: 100% then 0.4%");
++    let wide = format!("  \t{long} 41.5% and more words after it  \r\nalways: 100% then 0.6%");
      vec![
          ("odds", Source::new("hand_odds", "{\"deck\":\"open\"}", "head\nStarters >= 1: 74.2%\nBricks: 12.0%\ntail")),
          ("calc", Source::new("calculate", "{\"expression\":\"1/3\"}", "0.3333")),
-@@ -509,6 +511,7 @@ fn judge_sources() -> Vec<(&'static str, Source)> {
-         ("code", Source::new("code_run", "{}", "code odds@1 #1a2b3c4d5e6f\nanswer 30%")),
-         ("codeBare", Source::new("code_run", "{}", "answer 31%")),
-         ("person", Source::new("the person", "", "I think it is 80%")),
+@@ -512,6 +514,7 @@ fn judge_sources() -> Vec<(&'static str, Source)> {
+         ("file", Source::new("world_read", "{\"path\":\"a.md\"}", "opens 96.4%")),
+         ("chapter", Source::new("reader_guide", "{\"action\":\"read_chapter\"}", "It wins 57% (estimate)")),
+         ("facts", Source::new("reader_guide", "{\"action\":\"facts\"}", "First hands: 58%")),
 +        ("wide", Source::new("hand_odds", "{}", &wide)),
      ]
  }
  
-@@ -518,6 +521,7 @@ fn judge_pool(name: &str) -> Vec<Source> {
+@@ -521,6 +524,7 @@ fn judge_pool(name: &str) -> Vec<Source> {
              "odds", "calc", "web", "memory", "guide", "gold", "mapper", "script", "consult", "agent", "code",
-             "codeBare", "person",
+             "codeBare", "person", "file", "chapter", "facts",
          ],
 +        "wide" => &["wide", "odds"],
          "ours" => &["odds", "calc", "person"],
-         "outside" => &["web", "memory", "guide", "script", "consult", "agent", "code", "codeBare"],
+         "outside" => &["web", "memory", "guide", "script", "consult", "agent", "code", "codeBare", "file", "chapter"],
          "none" => &[],
-@@ -683,6 +687,7 @@ pub fn ai_evidence(input: &Value) -> Value {
+@@ -696,6 +700,7 @@ pub fn ai_evidence(input: &Value) -> Value {
          }
          "judgeInputs" => json!({
              "all": judge_pool("all").iter().map(source_json).collect::<Vec<_>>(),
@@ -331,13 +331,13 @@ index 0f0f1b05..6675ae77 100644
          }),
          "ledgerRead" => {
 diff --git a/rust/crates/neue-lanes/src/mutants/ai_tools.rs b/rust/crates/neue-lanes/src/mutants/ai_tools.rs
-index 8b063374..2bd6a6e0 100644
+index a02e044b..88387d5f 100644
 --- a/rust/crates/neue-lanes/src/mutants/ai_tools.rs
 +++ b/rust/crates/neue-lanes/src/mutants/ai_tools.rs
-@@ -448,6 +448,48 @@ pub const MUTANTS: &[Mutant] = &[
-         to: "Regex::new(r\"(\\d{1,3}(?:\\.\\d+)?)\\s?%\", false)",
-         what: "a percentage read inside a word, with no look behind",
+@@ -441,6 +441,48 @@ pub const MUTANTS: &[Mutant] = &[
+         what: "a seminar's sound settable by Ai",
      },
+     // ---- ai-evidence ------------------------------------------------------------------------------------------------
 +    Mutant {
 +        lane: "ai-evidence",
 +        file: NUMBERS,

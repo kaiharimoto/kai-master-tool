@@ -1,10 +1,9 @@
 # A refused number is told what to write (entry 5)
 
-**Built, and waiting** (the lead, 23 December). The hunter of Ai's part is mending B403 and B404 in the same four files, in Kotlin and Rust, and this
-goes on top of its commit. Until then the work is kept as a patch beside this page, `numbers-as-people-write-them.patch`, made on `f26e509d`
-without its fixture. To go on: apply it, have Kotlin write the fixture again, and run the wrong ports of `ai-evidence`.
-- **Ran, on the patch:** its tests in Kotlin and Rust, and the lane: 867 cases, none differing. **Not finished:** its wrong ports, five of them new.
-- Whoever takes it up: build this one, a refusal that quotes the nearest computed line. Never take "3 in 4" as proof of 74.2%.
+**Built, and waiting** for `hunt/ai` to be merged. Its hunter mended B403 and B404 in the same files, and this goes on top. The work is the patch beside this page,
+`numbers-as-people-write-them.patch`, made on `hunt/ai` at `05087b53`, without its fixtures. To take it up: `git apply` it, and have Kotlin write the fixtures again.
+- **Ran, on that tree:** Kotlin wrote the fixtures, and the lanes `ai-evidence`, `ai-optimize` and `guide-writer`: 1,309 cases, none differing. Its wrong ports are running.
+- Never take "3 in 4" as proof of 74.2%.
 
 **What is known.** On 4 December Ai wrote an entry "without the number", since the check "won't take my computed odds". Which number it was, and
 how it was written, is in a log on kai's PC, so **the cause of that night is not known**. What is known is what the check refuses
@@ -27,9 +26,7 @@ before measuring was one in fifty.
 other way round. Both languages' tests of the refusal, and the lane.
 
 **Touches.** Ported code, so Kotlin and Rust in one commit, with its fixture: `Numbers.kt` and `Evidence.kt`, `numbers.rs` and `evidence.rs`.
-**Lane that moves**, in both alike: `ai-evidence`. The refusal of the guide's book has no hint yet, since it is handed what tools said without
+**Lanes that move**, in both alike: `ai-evidence`, and one case of `ai-optimize`, whose refusal is longer. The refusal of the guide's book has no hint yet, since it is handed what tools said without
 their names.
 
-**What it does not do.** Mend B403, a number Ai wrote and read back through a tool that is not on the list, or B404, "74.2 percent" passing
-unread. Read odds that end a sentence: "3 in 4."
-with its full stop is no number to the check, found while testing this and left as it is.
+**What it does not do.** Say what went wrong on 4 December, since its cause is not known.

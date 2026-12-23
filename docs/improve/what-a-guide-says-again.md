@@ -28,12 +28,26 @@ page), so nobody sees the list today.
 | 30 pairs that only look alike, 18 of them a number, a name, a "not" or an order apart | 0 |
 | 10 rules said again where they are needed, as a guide should | 10 |
 
+**Measured by the critic**, on pairs written before this was built, which nothing here was set on (`tools/improve/said_again_pairs.tsv` on `improve/a-critic`), each in a guide of
+its own among the same filler:
+
+| The critic's pairs | Named |
+|---|---|
+| 22 that look alike and say different things | 0 |
+| 6 that begin alike and end apart | 0 |
+| 16 said again, 15 of them with a few words changed | 9 |
+| 4 said wholly anew | 0 |
+
+So it called nothing a repeat that was none, and it misses 7 of 16 real ones: "when" against "once", "one" against "a single", the halves of a sentence the other way round.
+
 **What it cannot do.**
 - It cannot tell a rule rightly said again from an idle repeat: all ten are named. With them in the guide, the first twenty lines are ten of one and ten of the other, and eight
   reworded repeats wait behind them. The reader judges, which is why it is a list.
 - It does not know that two sentences mean the same. A crew that says one thing twice in new words is not caught, and that may be the greater part of what kai saw.
 - The rule was set on these same pairs: the bound of four in five, and the two rules of a swapped word and a swapped side, came after seeing which pairs a looser one got wrong. So
-  the noughts above are no measure of how it does on sentences it has not seen. The critic's own chapters are that measure.
+  the noughts of the first table are no measure of how it does on sentences it has not seen. The critic's table is that measure.
 - A made-up guide cannot show how often a real one repeats itself, nor whether kai would call the findings right. That needs kai's guides, on kai's desk, after it ships.
 
 **Left out.** A chapter about cards the guide gives no role (the critic: a chapter on siding would be named for it), and the same sentence with a different number in two chapters.
+
+**Owed by whoever shows the list:** a line over it that says these are said in two places and some are meant to be, so that nobody takes twenty lines for twenty faults.
