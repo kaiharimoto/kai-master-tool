@@ -232,7 +232,6 @@ impl Table {
             self.window.hands.wait(50);
             self.window.hands.dispatch(Input::Tick);
         }
-        self.window.hands.lay_out();
     }
 
     /// The table's own box in the window.

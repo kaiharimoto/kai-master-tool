@@ -204,6 +204,14 @@ fn conceding_is_asked_first_and_ends_the_duel() {
     assert_eq!(t.state().conceded, None, "asked first");
     t.click("duel:concede:no");
     assert!(t.state().conceded.is_none() && !t.window.has("duel:concede:yes"));
+    // Asked again by a pad opened again, with nothing typed left in it.
+    t.click("duel:concede");
+    t.click("duel:lp:field");
+    t.window.typed("12");
+    t.click("duel:score:0");
+    assert_eq!(t.duel().lp_pad, None, "the score that opened it shuts it");
+    t.click("duel:score:0");
+    assert!(!t.window.has("duel:concede:yes") && t.duel_writing().as_deref() == Some(""));
     t.click("duel:concede");
     t.click("duel:concede:yes");
     assert_eq!(t.state().conceded, Some(0));
@@ -233,6 +241,8 @@ fn the_log_says_each_move_and_follows_the_last() {
     let at = (f32::midpoint(lines[0], lines[2]), lines[1] + 60.0);
     t.wheel(at, -30.0);
     assert!(t.window.says("Turn 1"));
+    t.key("d");
+    assert!(t.window.says("Turn 1"), "and a move made since does not take the reader away");
 }
 
 #[test]
@@ -252,6 +262,37 @@ fn a_line_picked_takes_the_next_move_into_the_past() {
     assert!(put, "it went in behind the line picked");
     assert_eq!(t.state().seats[0].lp, 7900, "and what came after still stands");
     assert_eq!(t.duel().insert_after, None, "once");
+    // Cleared, nothing waits to go into the past.
+    t.click("duel:log:insert");
+    t.click("duel:log:clear");
+    assert_eq!((t.duel().insert_after, t.duel().log_pick.len()), (None, 0));
+}
+
+#[test]
+fn a_move_that_no_longer_fits_stays_in_the_log_and_says_so() {
+    let mut t = Table::desk();
+    let (first, second) = (t.held(0, true, 0), t.held(0, true, 1));
+    t.played("lp -100");
+    t.put(first, zone(0, ZoneKind::Monster, 0));
+    let at = t.entries() - 2;
+    t.click(&format!("duel:line:{at}"));
+    t.click("duel:log:insert");
+    t.put(second, zone(0, ZoneKind::Monster, 0));
+    assert_eq!(t.zone(0, ZoneKind::Monster, 0), Some(second));
+    assert!(t.window.mentions(", no longer fits"), "{:?}", t.window.said());
+    assert!(t.hand(0).contains(&first));
+}
+
+#[test]
+fn a_line_that_cannot_be_read_whole_moves_nothing_and_stays_to_be_put_right() {
+    let mut t = Table::desk();
+    let log = t.log();
+    t.key("ctrl enter");
+    t.window.typed("/send h1 gy; send h9 gy");
+    t.key("enter");
+    assert_eq!(t.log(), log);
+    assert!(t.note().starts_with("Move 2"), "{}", t.note());
+    assert_eq!(t.duel_writing().as_deref(), Some("/send h1 gy; send h9 gy"));
 }
 
 #[test]
@@ -320,7 +361,10 @@ fn a_links_menu_is_walked_and_done_by_the_keys() {
     assert_eq!(t.duel().chain_cursor, 1);
     t.key("enter");
     assert!(t.state().chain[0].negated, "the second is Negate");
+    assert!(t.window.mentions("\u{b7} negated"), "{:?}", t.window.said());
     assert_eq!(t.duel().chain_menu, None);
+    t.key("enter");
+    assert!(t.window.says("Resolve") && !t.window.says("Negate"), "never twice");
 }
 
 // ---- the menus and the bar
@@ -369,6 +413,9 @@ fn the_seat_the_sides_and_the_eyes_change_what_is_shown() {
 #[test]
 fn a_phase_is_pressed_and_the_other_seat_asks() {
     let mut t = Table::desk();
+    let log = t.log();
+    t.click("duel:phase:0");
+    assert_eq!(t.log(), log, "the phase now is not gone to");
     t.click("duel:phase:1");
     assert_eq!(t.state().phase, DuelPhase::Standby);
     // Typed from the other chair a phase is asked for, and the turn player answers.
@@ -388,6 +435,18 @@ fn a_phase_is_pressed_and_the_other_seat_asks() {
 }
 
 // ---- a finger's own
+
+#[test]
+fn a_narrow_tables_next_steps_through_the_turn_and_out_of_it() {
+    let mut t = Table::phone();
+    for phase in &DuelPhase::ENTRIES[1..] {
+        t.tap("duel:phase:next");
+        assert_eq!(t.state().phase, *phase);
+    }
+    assert_eq!(t.state().turn, 1);
+    t.tap("duel:phase:next");
+    assert_eq!((t.state().turn, t.state().active), (2, 1));
+}
 
 #[test]
 fn a_phones_log_and_card_are_drawers_that_shut() {

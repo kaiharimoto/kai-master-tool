@@ -13,6 +13,7 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::duels::{Aim, Duels};
+use neue_pages::shell::PageId;
 
 const NOT_YET: &str = "not in this version yet";
 
@@ -453,4 +454,143 @@ fn a_card_carried_from_the_hand_with_alt_is_set() {
     assert_eq!(card.pos, CardPosition::FaceDownDef, "Alt sets it");
     t.carry(t.card(uid), t.at_pile(0, PileKind::Gy));
     assert_eq!(t.pile(0, PileKind::Gy), [uid]);
+}
+
+// ---- what stands over the table
+
+#[test]
+fn a_battle_let_go_stays_unapplied_until_the_next_move() {
+    let mut t = Table::desk();
+    let (mine, theirs) = (t.zone_card(), t.held(1, true, 0));
+    t.put(theirs, zone(1, ZoneKind::Monster, 2));
+    t.played("bp");
+    t.duels(|d, app| {
+        d.attacking = Some(mine);
+        assert!(d.attack(app, Some(theirs)));
+    });
+    t.still();
+    assert!(t.window.has("duel:battle:apply"), "{:?}", t.window.said());
+    let log = t.log();
+    t.click("duel:battle:no");
+    assert!(!t.window.has("duel:battle:apply"));
+    assert_eq!(t.log(), log);
+    t.duels(|d, app| d.say(app, "a word"));
+    t.click("duel:battle:apply");
+    assert!(t.pile(0, PileKind::Gy).contains(&mine) || t.pile(1, PileKind::Gy).contains(&theirs));
+}
+
+#[test]
+fn a_press_on_the_table_lets_the_logs_box_go_and_still_does_its_own() {
+    let mut t = Table::desk();
+    let uid = t.zone_card();
+    t.key("ctrl enter");
+    assert!(t.duel_writing().is_some());
+    t.click_at(t.card(uid), Button::Primary);
+    assert!(t.duel_writing().is_none() && t.duel().selection == [uid]);
+}
+
+#[test]
+fn a_card_in_the_hand_when_the_page_is_left_goes_nowhere() {
+    let mut t = Table::desk();
+    let (uid, log) = (t.held(0, true, 0), t.log());
+    let to = t.at_zone(0, ZoneKind::Monster, 1);
+    t.lift(t.card(uid), to);
+    assert!(t.duel().carrying);
+    t.window.go(PageId::Decks);
+    t.window.go(PageId::Duel);
+    t.still();
+    assert!(!t.duel().carrying);
+    t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    t.still();
+    assert_eq!(t.log(), log);
+}
+
+#[test]
+fn a_hand_parts_round_the_card_read_and_closes_as_it_is_lifted() {
+    let mut t = Table::desk();
+    let hand = t.hand(0);
+    t.window.point(t.bare_felt());
+    t.still();
+    let rest: Vec<f32> = hand.iter().map(|u| t.card(*u).0).collect();
+    t.window.point(t.card(hand[2]));
+    t.still();
+    let parted: Vec<f32> = hand.iter().map(|u| t.card(*u).0).collect();
+    let to = t.at_zone(1, ZoneKind::Monster, 1);
+    t.lift(t.card(hand[2]), to);
+    t.still();
+    for i in [0, 1, 3, 4] {
+        assert!((t.card(hand[i]).0 - rest[i]).abs() < 0.6, "card {i}");
+    }
+    assert!(parted != rest || t.duel().hovered == Some(hand[2]));
+}
+
+#[test]
+fn a_card_carried_out_of_a_pile_leaves_no_pile_over_the_table() {
+    let mut t = Table::desk();
+    t.played("send h1 gy; send h1 gy");
+    t.click_at(t.at_pile(0, PileKind::Gy), Button::Primary);
+    let [other, out] = t.pile(0, PileKind::Gy)[..] else { panic!("two cards") };
+    let open = t.card(other);
+    t.lift(t.card(out), t.at_zone(0, ZoneKind::Monster, 0));
+    t.still();
+    assert!(!t.has_card(other) || t.card(other) != open, "the rest of the pile is put by");
+    assert!(!t.window.has("duel:strip:close"));
+}
+
+#[test]
+fn several_picked_have_the_bar_and_no_verbs_beside_one_of_them() {
+    let mut t = Table::desk();
+    let hand = t.hand(0);
+    t.click_at(t.card(hand[0]), Button::Primary);
+    assert!(t.window.has("duel:verb:0"));
+    t.duels(|d, _| d.selection = hand[..2].to_vec());
+    t.still();
+    assert!(!t.window.has("duel:verb:0") && t.window.has("duel:sel:verb:0"));
+}
+
+#[test]
+fn several_of_the_other_seats_are_its_own_move_and_what_cannot_go_is_said() {
+    let mut t = Table::desk();
+    let theirs = t.hand(1);
+    t.duels(|d, app| {
+        d.selection = theirs[..2].to_vec();
+        assert!(d.verb_all(app, DuelVerb::Grave, None));
+    });
+    let game = t.duel().game.clone().expect("a duel");
+    assert_eq!(game.entries.last().expect("a move").seat, Some(1));
+    // A Link Monster has no place in the Deck.
+    let (extra, card) = (t.pile(0, PileKind::Extra)[0], t.hand(0)[0]);
+    t.put(extra, zone(0, ZoneKind::Monster, 0));
+    t.duels(|d, app| {
+        d.selection = vec![extra, card];
+        d.verb_all(app, DuelVerb::DeckTop, None);
+        assert_eq!(d.ordering.as_ref().expect("the strip").order, [card]);
+        assert_eq!(d.problem.as_deref(), Some("1 of them do not go into the Deck: left out"));
+    });
+}
+
+#[test]
+fn a_links_menu_is_inside_the_table_on_every_screen() {
+    for (form, size, density) in [
+        (Form::Desk, (1920, 1080), 1.0),
+        (Form::Desk, (1280, 720), 1.0),
+        (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+        (Form::Phone { tall: false }, (2400, 1080), 2.625),
+    ] {
+        let mut t = Table::new(form, size, density);
+        for uid in [t.held(0, false, 0), t.held(1, false, 0)] {
+            link(&mut t, 0, uid);
+        }
+        t.duels(|d, _| (d.chain_menu, d.chain_menu_by_hold) = (Some(1), true));
+        t.still();
+        let [left, top, right, foot] = t.felt();
+        let rows: Vec<_> = t.window.hands.page.presses();
+        let rows: Vec<_> = rows.into_iter().filter(|(p, _)| p.name.starts_with("duel:link:")).collect();
+        assert_eq!(rows.len(), 6);
+        for (press, r) in rows {
+            let inside = r[0] >= left && r[1] >= top && r[2] <= right && r[3] <= foot;
+            assert!(inside, "{form:?} {size:?}: {} at {r:?} of {:?}", press.name, t.felt());
+        }
+    }
 }
