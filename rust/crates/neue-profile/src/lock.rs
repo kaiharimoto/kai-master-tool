@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 /// The preview's own lock. The app that takes Kotlin's place takes Kotlin's, `neue.lock`.
 pub const FILE: &str = "neue-rs-preview.lock";
 
+/// The Kotlin app's (`InstanceLock.FILE`).
+pub const KOTLINS: &str = "neue.lock";
+
 /// How long a start waits for the app before it to let the folder go (`InstanceLock.WAIT_MS`): an update's new build starts
 /// while the one it replaced may still be closing.
 pub const WAIT: Duration = Duration::from_secs(20);
@@ -31,7 +34,11 @@ pub struct Hold {
 }
 
 /// Takes the lock at `path`, trying for `wait`; none while another process holds it to the end.
-pub(crate) fn take(path: &Path, wait: Duration) -> io::Result<Option<Hold>> {
+///
+/// # Errors
+///
+/// The file cannot be opened, or the system will not lock it.
+pub fn take(path: &Path, wait: Duration) -> io::Result<Option<Hold>> {
     let file = File::options().write(true).create(true).truncate(false).open(path)?;
     let until = Instant::now() + wait;
     loop {
