@@ -129,6 +129,19 @@ impl Table {
         (0..5).any(|i| self.zone(seat, ZoneKind::Monster, i) == Some(uid))
     }
 
+    /// Every word of the window: what is drawn and read aloud, every caption, tip and reason, the menu open, the caption by
+    /// the pointer and the last note.
+    pub fn everything(&self) -> Vec<String> {
+        let page = &self.window.hands.page;
+        let mut out: Vec<String> = page.readings().into_iter().map(|r| r.value).collect();
+        for (press, _) in page.presses() {
+            out.extend([&press.caption, &press.label, &press.tip, &press.reason].into_iter().flatten().cloned());
+        }
+        out.extend(self.window.menu());
+        out.extend([self.caption(), self.note()]);
+        out
+    }
+
     /// What a card is called.
     pub fn name(&self, uid: i32) -> String {
         let code = self.state().card(uid).expect("a card").code;
