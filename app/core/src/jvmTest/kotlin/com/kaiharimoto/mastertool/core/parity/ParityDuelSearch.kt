@@ -355,7 +355,21 @@ internal object ParityDuelSearch {
         listOf(answer, ember)
     }
 
-    private val tables: List<Laid> by lazy { layouts + snapshots + made }
+    /** Tables strewn by a stir, some of them a few of the engine's moves on; none in an ordinary run. */
+    private val strewn: List<Laid> by lazy {
+        ParityStir.made("search-strewn", 8) { i, r ->
+            var at = Laid("strewn $i", reread(ParityEffects.strewn(r, "strewn $i").make().first))
+            repeat(r.below(5)) { k ->
+                val t = at.t.current()
+                val seat = FxEngine.next(t)
+                val m = FxEngine.moves(t, seat).ifEmpty { return@repeat }.let { it[r.below(it.size)] }
+                at = runCatching { after("strewn $i, $k on", at, seat) { _, one -> one == m } }.getOrDefault(at)
+            }
+            listOf(at)
+        }
+    }
+
+    private val tables: List<Laid> by lazy { layouts + snapshots + made + strewn }
 
     /** The same tables for a match's own door, which plays the engine's moves on them. */
     fun games(): List<Pair<String, DuelGame>> = tables.map { it.name to it.game }
@@ -634,7 +648,7 @@ internal object ParityDuelSearch {
                 Ask(50, 3, answers = true, soft = true, hold = 0.7),
             )
             // Every layout, and every other point of the games: a debug build pays for each engine move.
-            val searched = layouts + snapshots.filterIndexed { i, _ -> i % 2 == 0 } + made
+            val searched = layouts + snapshots.filterIndexed { i, _ -> i % 2 == 0 } + made + strewn
             for ((n, laid) in searched.withIndex()) {
                 val t = laid.t.current()
                 val s = t.state

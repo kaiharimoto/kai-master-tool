@@ -35,6 +35,7 @@ fn a_second_button_mid_drag_puts_the_card_down_once_and_leaves_none_in_the_air()
     assert!(h.app.builder.carry.is_some(), "a card is in the air");
     h.dispatch(Input::Pressed(to.0, to.1, Button::Secondary, false));
     h.dispatch(Input::Released(to.0, to.1, Button::Secondary));
+    assert!(h.app.builder.carry.is_some(), "the button that picked it up still holds it");
     h.dispatch(Input::Released(to.0, to.1, Button::Primary));
     assert!(h.app.builder.carry.is_none(), "the card is still in the air");
     assert_eq!(h.main(), before + 1, "the card is put down once");

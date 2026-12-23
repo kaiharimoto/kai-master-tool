@@ -43,6 +43,8 @@ pub(super) struct Hands {
     down: Option<Down>,
     /// Whether a press is the page's: everything is, until it comes up.
     page: bool,
+    /// The mouse's button whose press is under way: it alone ends what it began, and no other is heard until then.
+    button: Option<Button>,
     /// The list under a finger that is the page's, which takes it once it runs along it.
     list: Option<Run>,
     /// Fingers on the glass, and the tap they may be making together.
@@ -233,6 +235,10 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if self.hands.button.is_some_and(|held| held != button) {
+            return Outcome::taken();
+        }
+        self.hands.button = Some(button);
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
@@ -282,6 +288,10 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if self.hands.button.is_some_and(|held| held != button) {
+            return Outcome::taken();
+        }
+        self.hands.button = None;
         if std::mem::take(&mut self.hands.page) {
             return self.shown_mut().input(app, drawn, Input::Released(at.0, at.1, button), time);
         }
