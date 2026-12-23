@@ -381,7 +381,48 @@ pub struct BuilderState {
     found: RefCell<Finder>,
 }
 
+/// What of the builder is one window's own, and not the deck's: what is chosen and pointed at, how far its boxes are scrolled,
+/// and the card its hand carries.
+#[derive(Default)]
+pub(crate) struct Own {
+    pub form: Form,
+    immersive: bool,
+    selection: Option<Selection>,
+    hovered: Option<CardId>,
+    pointed: Option<String>,
+    search_focused: bool,
+    composing: Option<(usize, usize)>,
+    filling: Filling,
+    pool_cursor: usize,
+    pool_scroll: PoolScroll,
+    carry: Option<Carry>,
+    lean: Rc<Lean>,
+    scrolled: Cell<Scrolled>,
+    pool_header: Cell<f32>,
+    frame: RefCell<Option<Rc<Frame>>>,
+}
+
 impl BuilderState {
+    /// What is this window's own put away in `other`, and the other window's in its place.
+    pub(crate) fn swap_own(&mut self, other: &mut Own) {
+        use std::mem::swap;
+        swap(&mut self.form, &mut other.form);
+        swap(&mut self.immersive, &mut other.immersive);
+        swap(&mut self.selection, &mut other.selection);
+        swap(&mut self.hovered, &mut other.hovered);
+        swap(&mut self.pointed, &mut other.pointed);
+        swap(&mut self.search_focused, &mut other.search_focused);
+        swap(&mut self.composing, &mut other.composing);
+        swap(&mut self.filling, &mut other.filling);
+        swap(&mut self.pool_cursor, &mut other.pool_cursor);
+        swap(&mut self.pool_scroll, &mut other.pool_scroll);
+        swap(&mut self.carry, &mut other.carry);
+        swap(&mut self.lean, &mut other.lean);
+        self.scrolled.swap(&other.scrolled);
+        self.pool_header.swap(&other.pool_header);
+        self.frame.swap(&other.frame);
+    }
+
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {

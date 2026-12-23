@@ -112,6 +112,9 @@ pub struct Faces {
     decodes: RefCell<HashMap<i32, (Image, bool, u64)>>,
     /// Each box drawn: its reach, and the decode it shows.
     reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
+    /// The cards on screen when this window was last drawn, and the other window's, while there is one.
+    on: HashSet<i32>,
+    beside: HashSet<i32>,
     /// Which frame is being drawn ([`Faces::frame`]): requests made in one frame all miss the cache together, as the
     /// requests a composition starts at once do.
     frame: Cell<u64>,
@@ -131,6 +134,12 @@ pub struct Faces {
     /// When each picture kept was last drawn, by [`Faces::settle`]'s count.
     seen: HashMap<i32, u64>,
     settled: u64,
+}
+
+/// The boxes one window draws its cards in, and the cards it has on screen.
+#[derive(Default)]
+pub(crate) struct Boxes {
+    reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
 }
 
 /// The decode a box shows: the passcode and the width it was asked for, and the bitmap.
@@ -154,6 +163,17 @@ impl Faces {
     /// No pictures.
     pub fn new() -> Self {
         Faces::default()
+    }
+
+    /// This window's boxes put away in `other`, and the other window's in their place.
+    pub(crate) fn swap_boxes(&mut self, other: &mut Boxes) {
+        self.reach.swap(&other.reach);
+        std::mem::swap(&mut self.on, &mut self.beside);
+    }
+
+    /// The other window is gone, and with it what it had on screen.
+    pub fn alone(&mut self) {
+        self.beside = HashSet::new();
     }
 
     /// The picture for `passcode`, from its file's bytes (PNG or JPEG).
@@ -282,7 +302,9 @@ impl Faces {
     /// of a card no longer drawn is forgotten, as Compose forgets a box's state with the box, so drawn again it is asked
     /// for again; and past [`KEPT`] pictures, the ones drawn longest ago are let go.
     pub fn settle(&mut self) -> Vec<i32> {
-        let (order, on_screen) = std::mem::take(self.drawn.get_mut());
+        let (order, now) = std::mem::take(self.drawn.get_mut());
+        self.on = now;
+        let on_screen: HashSet<i32> = self.on.union(&self.beside).copied().collect();
         self.settled += 1;
         for passcode in &order {
             if self.originals.contains_key(passcode) {

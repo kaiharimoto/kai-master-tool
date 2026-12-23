@@ -76,6 +76,7 @@ pub mod pages;
 pub mod panel;
 mod parts;
 pub mod phone;
+pub mod phone_preview;
 mod playbooks;
 pub mod prep;
 pub mod qr;
