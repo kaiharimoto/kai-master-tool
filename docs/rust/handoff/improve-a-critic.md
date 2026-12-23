@@ -48,6 +48,24 @@ written, so it falls below 13. Worth measuring first: two copies of a book of ab
   tests let through and that matter are in the message to the builder.
 - Both files go in `rust/crates/neue-core/tests/` to run; they need the builder's code.
 
+**22, round 1, on `81b40e0`**: right. `tools/improve/look_oracle.py`'s eight answers were matched by the builder, and my own
+`looks_oracle.rs` (random questions over every order of an 8-card deck) agrees. Slowest question allowed: 2.6 s for a card's
+three numbers in a debug build. Release was not timed.
+
+**24, round 1, on `cdc97bb`** (read, not run by me). Two things must change:
+- The note stands 20 seconds and is then told for a day. Keep Neue running starts the app at night with nobody there, which is
+  entry 24's own case, so kai would still hear nothing. It has to stand until it is put away, and count as told only then.
+- After an update that mends the crash, the old version's runs still count, so the first start says it keeps crashing. The
+  newest run must be of the version running now.
+
+**14 and 8** (`chapters-read-back.md`): not now. A reading that code only sees happen costs tokens, is easily met without a gain
+(AUTONOMY A2), and nothing measures whether it helps. It also waits for R6.7d.
+
+**5, measured** (`rust/crates/neue-core/tests/probe_evidence.rs`): a number is refused when it is written as "3 in 4" or
+"1 in 13", as the rest to 100%, as a difference, when it came from an agent's report, or when hand_odds or calculate gave it and
+the words say a line "goes off" or "reaches the board" (on purpose). "74.2 percent" is not read as a number at all, so it passes
+unchecked. Which of these met the run of 4 December is not known: its log is on kai's PC.
+
 **Checks run on my own branch**: the probe and the oracle only.
 
-**Next**: round 3 on 19 when the two faults are mended, and the design of 22; until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
+**Next**: the last round on 19 (the two faults) and 24 (the note); the design of 5; until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
