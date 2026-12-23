@@ -1,8 +1,8 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B205**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B207**.
 
-- **Found.** B200 (in both), B202 and B204 (Rust's, mended with their
+- **Found.** B200, B205 and B206 (in both), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 went to the lead by message, as
   FLEET asks of a fault one player could use on another; it is not in the list.
 - **Kotlin against Rust, no difference.** `ParityStir` now also makes long walks for `duel-rules`, `duel-log` and `duel-view`
@@ -17,5 +17,6 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   that read. A duel's file and a replay, spoiled: 160 that read. No panic, the kept file always level with the log, no name a
   seat had not seen.
 - **Known and left.** A table that holds one card twice, which only a damaged file or message makes, never stops drawing.
-- **Next.** The mapper, the stress tests and the goldfish on strewn tables; the coach; the Lounge's rules.
+- **Next.** The mapper, the stress tests and the puzzles have strewn decks and tables too; the wide runs over them. Then the
+  Lounge's rules, the records and what is counted from them.
 - **Decided.** Maven refuses many requests at once (429): run Gradle again until it has all it needs.
