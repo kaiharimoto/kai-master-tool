@@ -553,14 +553,19 @@ pub fn guested(app: &App, d: &mut Duels) {
 
 /// `--duel-search`: the first turn ended, and the second seat's played by the app's own search.
 fn searched(framed: &mut Framed) {
+    // The studio turns Ai on for it, whatever else it draws with Ai off.
     framed.app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.duel.ai_strength = "fast".into();
         s.duel.ai_player = "search".into();
         s.duel.ai_plays = true;
         s.duel.ai_seat = 1;
         s.duel.ai_pace = 0;
     });
     framed.app.with(|d: &mut Duels, app| d.act(app, &[DuelAction::EndTurn], Some(0)));
+    let begun = std::time::Instant::now();
     while framed.app.held::<Duels>().is_some_and(|d| state(d).active == 1 || d.search.busy()) {
+        assert!(begun.elapsed().as_secs() < 120, "the search's turn has no end");
         framed.dispatch(Input::Tick);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }

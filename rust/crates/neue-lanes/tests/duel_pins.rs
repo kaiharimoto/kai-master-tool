@@ -1759,5 +1759,5 @@ fn the_kotlin_lines_the_duels_table_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 1133, "pinned lines were lost: {held}");
+    assert!(held >= 1369, "pinned lines were lost: {held}");
 }

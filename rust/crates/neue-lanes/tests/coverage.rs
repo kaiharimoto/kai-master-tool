@@ -1306,6 +1306,11 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    (
+        "duel/ai/combos.rs",
+        "read",
+        "ComboBook::decode is it, an empty book where it reads nothing, which duel-combos asks",
+    ),
     ("duel/dice/runs.rs", "TOSSES_KEPT", "TossRuns::of keeps so many: Kotlin's own constant is private"),
     // R6.7a, the rest of the harness's logic.
     ("ai/cli/claude.rs", "user_line", "ClaudeRun::launch writes a message with pictures by it, which ai-cli asks"),
