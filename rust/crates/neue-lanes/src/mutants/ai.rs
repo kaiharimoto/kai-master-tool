@@ -17,6 +17,7 @@ const OPENAI: &str = "crates/neue-core/src/ai/wire/open_ai_chat.rs";
 const DIALECT: &str = "crates/neue-core/src/ai/wire/wire_dialect.rs";
 const CLAUDE: &str = "crates/neue-core/src/ai/wire/anthropic_models.rs";
 const UNREACHABLE: &str = "crates/neue-core/src/ai/wire/unreachable.rs";
+const WITHHELD: &str = "crates/neue-core/src/ai/withheld.rs";
 const TRACE: &str = "crates/neue-core/src/ai/trace/run_trace.rs";
 const PRICES: &str = "crates/neue-core/src/ai/providers/prices.rs";
 const WINDOWS: &str = "crates/neue-core/src/ai/context_windows.rs";
@@ -1549,9 +1550,37 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: UNREACHABLE,
-        from: "if kotlin::is_blank(host) { url } else { host }",
-        to: "host",
-        what: "an address with no host named by nothing",
+        from: "if kotlin::is_blank(&host) { \"the address\".to_string() } else { host }",
+        to: "if kotlin::is_blank(&host) { url.to_string() } else { host }",
+        what: "an address with no host said whole",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: UNREACHABLE,
+        from: "format!(\"Could not reach {name}: {}\"",
+        to: "format!(\"Could not reach {url}: {}\"",
+        what: "a failed request's address said whole, with what its query holds",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: WITHHELD,
+        from: "    all.sort_by_key(|s| std::cmp::Reverse(kotlin::length(s)));\n",
+        to: "",
+        what: "a key that begins another taken out first, the other's end left behind",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: WITHHELD,
+        from: "authority.rsplit('@').next()",
+        to: "authority.split('@').next()",
+        what: "the name and password before a host said for the host",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: WITHHELD,
+        from: "kotlin::length(s) >= SHORTEST",
+        to: "kotlin::length(s) > SHORTEST",
+        what: "a key of eight characters left in",
     },
     // ---- ai-trace ------------------------------------------------------------------------------------------------------
     Mutant {

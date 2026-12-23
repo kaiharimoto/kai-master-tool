@@ -52,6 +52,25 @@ class DiagnosticBundleTest {
         }
     }
 
+    /** A trace holds a provider's own words, which may repeat the key it was sent. */
+    @Test
+    fun noKeyTheAppHoldsGoesInTheFile() {
+        val data = Files.createTempDirectory("neue-diag").toFile()
+        val key = "made-up-key-0123456789"
+        try {
+            File(data, "ai/${TraceBook.FOLDER}").mkdirs()
+            val trace = RunTracer("r1", "s1", "chat", "custom", "m", 0).also { it.failed("HTTP 401: Received=$key") }.finish(10, false)
+            File(data, "ai/${TraceBook.FOLDER}/2026-10-11.jsonl").writeText(TraceBook.line(trace) + "\n")
+            val zip = DiagnosticBundle.zip(data, "Neue Master Tool test", secrets = listOf(key))
+            val all = StringBuilder()
+            ZipInputStream(zip.inputStream()).use { z -> while (z.nextEntry != null) all.append(z.readBytes().decodeToString()) }
+            assertTrue("HTTP 401: Received=" in all, all.toString())
+            assertFalse(key in all, all.toString())
+        } finally {
+            data.deleteRecursively()
+        }
+    }
+
     @Test
     fun theFoldersOfThisComputerNeverGoInTheFile() {
         // The red team, 2026-10: every start wrote the working and temporary folders to the log, a crash names files, and
