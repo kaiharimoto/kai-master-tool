@@ -2,8 +2,8 @@
 
 Row 6 of [the first hour](../usability/first-deck.md): "The list of decks is behind the word Builder".
 
-**Built** on `improve/your-decks`, with `usability/first-deck` merged in, since both change the builder's bar and its menus. Not yet
-read by a critic, nor tried by a stranger. The session of the first hour has read the design.
+**Built** on `improve/your-decks`, with `usability/first-deck` merged in, since both change the builder's bar and its menus. A
+critic has read it once, and one stranger has tried it; what they found is mended.
 
 ## Now
 
