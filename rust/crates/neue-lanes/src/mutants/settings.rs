@@ -59,9 +59,10 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "start-steps",
         file: STEPS,
-        from: "seen.compare(&now) != Ordering::Less",
-        to: "seen.compare(&now) == Ordering::Greater",
-        what: "the same version opened again offering its own steps",
+        // Not the return over it for a version seen already: nothing arrived after it and by now, so without it no answer moves.
+        from: "arrived.compare(&seen) == Ordering::Greater;",
+        to: "arrived.compare(&seen) != Ordering::Less;",
+        what: "the version seen last offering its own steps again",
     },
     Mutant {
         lane: "start-steps",
