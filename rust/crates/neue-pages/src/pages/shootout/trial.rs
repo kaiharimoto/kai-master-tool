@@ -220,7 +220,8 @@ impl Sheet<'_> {
                 ])
                 .weighted(1.0, true)
         };
-        let (gap, tall) = if self.phone { (4.0, 64.0) } else { (8.0, 72.0) };
+        // Tall enough for a phone's two lines under their band: "Likely does" and "Likely not" are told apart by the second.
+        let (gap, tall) = if self.phone { (4.0, 76.0) } else { (8.0, 72.0) };
         Node::row(self.px(gap), Bias::START, words::SCALE.iter().enumerate().map(one).collect())
             .outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(tall))])
     }

@@ -4,6 +4,7 @@
 
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
+use neue_core::shootout::bench::deck_bench::ALL_CARDS;
 use neue_core::shootout::bench::trial_draws::{Ordered, Shown as Hand};
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Role;
@@ -290,7 +291,9 @@ impl Sheet<'_> {
     /// `HandCard`: one card `width` dp wide, its mark, and its group under it.
     pub fn hand_card(&self, id: i32, width: f32, mark: Option<&str>, how: How, place: usize) -> Node {
         let face = self.hand_face(id, width, mark, how, place);
-        let Some(role) = self.s.role_of(id).filter(|_| how.roles) else { return face };
+        // The one name every card has in a deck without groups says nothing of any of them.
+        let named = |role: &&str| how.roles && *role != ALL_CARDS;
+        let Some(role) = self.s.role_of(id).filter(named) else { return face };
         let role = self.kit.nu_text(role, Role::Label, self.kit.colors.quiet, Some(1), TextAlign::Center);
         let role = role.outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(ROLE_LINE - 2.0))]);
         Node::column(self.px(2.0), Bias::START, vec![face, role]).with(Modifier::Width(self.px(width)))

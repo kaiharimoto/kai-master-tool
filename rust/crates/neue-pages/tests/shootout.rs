@@ -2128,7 +2128,7 @@ fn the_bar_stays_lit_and_answers_over_a_dialog_of_the_page_s() {
 }
 
 #[test]
-fn a_phone_s_answer_with_no_room_for_a_second_line_ends_on_its_first() {
+fn a_phone_says_every_answer_whole() {
     let mut window = phone(None);
     press(&mut window, "shootout:begin");
     let said = window.hands.page.readings();
@@ -2136,7 +2136,11 @@ fn a_phone_s_answer_with_no_room_for_a_second_line_ends_on_its_first() {
         let at = said.iter().find(|r| r.value == words).expect("an answer").exact;
         (at[3] - at[1]) / 2.625
     };
-    assert!((tall("Plays through") - 20.0).abs() < 0.5 && (tall("Bricks") - 20.0).abs() < 0.5);
+    // Two lines where one does not hold it: "Likely does" and "Likely not" were both "Likely…".
+    for words in ["Plays through", "Likely does", "Likely not"] {
+        assert!((tall(words) - 40.0).abs() < 0.5, "{words}: {}", tall(words));
+    }
+    assert!((tall("Bricks") - 20.0).abs() < 0.5);
 }
 
 #[test]
