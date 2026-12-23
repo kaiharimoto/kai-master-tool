@@ -20,6 +20,8 @@ use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
 use neue_host::frames::Native;
+use neue_host::health::{HERE, Health, Memory};
+use neue_host::log::Log;
 use neue_host::panics;
 use neue_profile::DataRoot;
 
@@ -41,6 +43,9 @@ pub static HOLD: AtomicBool = AtomicBool::new(false);
 /// The preview's own folder, once `android_main` has opened it.
 static ROOT: OnceLock<Arc<DataRoot>> = OnceLock::new();
 
+/// What the app knows of its own health, once the folder is open.
+static HEALTH: OnceLock<Arc<Health>> = OnceLock::new();
+
 /// The app's version and the device in a line (`systemLine()`), as the Application said them.
 static ABOUT: Mutex<Option<(String, String)>> = Mutex::new(None);
 
@@ -51,10 +56,36 @@ pub fn started(version: &str, system: &str) {
     }
 }
 
-/// The preview's folder opened: crashes are kept there from now on, and a native end Java left is adopted.
+/// The preview's folder opened: crashes are kept there from now on, a native end Java left is adopted, and the app's own log
+/// begun, with its line a minute.
+///
+/// Android ends an app as it likes and says nothing to it first, so a run whose log says no "closed" is no crash here, and
+/// nothing is read from it (`DiagnosticSystem.android.kt`).
 pub fn opened(root: &Arc<DataRoot>) {
     let _ = ROOT.set(Arc::clone(root));
     adopt_native_exit(root);
+    HEALTH.get_or_init(|| {
+        let (version, system) = about();
+        let log =
+            Log::started(Arc::clone(root), &format!("{system} \u{b7} memory {}", Memory::read_proc().words(HERE)));
+        let health = Health::new(log, &version, Memory::read_proc);
+        health.watch();
+        health
+    });
+}
+
+/// The window drew a frame.
+pub fn drew() {
+    if let Some(health) = HEALTH.get() {
+        health.drew("OpenGL");
+    }
+}
+
+/// The page in view is `title` now.
+pub fn at(title: &str) {
+    if let Some(health) = HEALTH.get() {
+        health.note("page", Some(title));
+    }
 }
 
 /// The version and the system line, without waiting: `0.0.0-dev` and Android's words when they cannot be had.

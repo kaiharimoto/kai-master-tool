@@ -851,6 +851,7 @@ impl Shell {
         if self.owed && self.target.is_some() {
             self.draw();
         }
+        crashes::at(self.host.shell.page().title());
     }
 
     /// What the network's threads found: pictures for the page, and the pool brought up to date, read again.
@@ -918,6 +919,7 @@ impl Shell {
         target.skia.canvas().restore();
         gl.skia.flush_and_submit();
         self.frames += 1;
+        crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
         // that has it, since pictures come from the preview's folder or the network after the page is up.
         let mut read =

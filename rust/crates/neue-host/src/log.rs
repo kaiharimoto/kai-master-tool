@@ -4,13 +4,15 @@
 //!
 //! Plain text, the app's own words, never a deck, a key or anything a page said: it is written to be sent.
 //!
-//! Where it is not Kotlin's: a stamp is UTC's, as the crash journal's is ([`crate::crash`]), and there is no line a
-//! minute, since nothing this preview does runs long enough to need one; the memory and the hours come with R8.
+//! Where it is not Kotlin's: a stamp is UTC's, as the crash journal's is ([`crate::crash`]); and this computer's folders are
+//! taken out of a line as it is written, where Kotlin takes them out only of the file that is sent. What is written every
+//! minute is [`crate::health`]'s.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::crash::crash_entry::crash_journal::{self, LastRun};
+use neue_core::files::path_scrub::PathScrub;
 use neue_core::kotlin;
 use neue_pages::library::civil;
 use neue_profile::DataRoot;
@@ -25,7 +27,7 @@ const LIMIT: u64 = 2 * 1024 * 1024;
 const LINE: usize = 600;
 
 /// Now, in epoch milliseconds.
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
@@ -71,6 +73,8 @@ pub struct Log {
     pub session: String,
     /// The run before this one as its log told it, read before this one wrote a line.
     pub previous: Option<LastRun>,
+    /// This computer's folders, taken out of every line.
+    scrub: Arc<PathScrub>,
     /// One line at a time.
     writing: Arc<Mutex<()>>,
 }
@@ -82,20 +86,21 @@ impl Log {
         let last = |name: &str| read(name).and_then(|text| crash_journal::last_run(&text));
         let previous = last(FILE).or_else(|| last(BEFORE));
         let at = now();
-        let log = Log { root, session: stamp(at), previous, writing: Arc::default() };
+        let scrub = Arc::new(crate::health::scrub(&root));
+        let log = Log { root, session: stamp(at), previous, scrub, writing: Arc::default() };
         log.write(at, &format!("started \u{b7} {about}"));
         log
     }
 
-    /// One thing that happened, now, on one line. Never fails and never panics: a crash's handler says its own here.
-    pub fn event(&self, words: &str) {
-        let line: Vec<u16> = words.replace('\n', " ").encode_utf16().take(LINE).collect();
-        self.write(now(), &String::from_utf16_lossy(&line));
+    /// The folder it is kept in.
+    pub(crate) fn root(&self) -> Arc<DataRoot> {
+        Arc::clone(&self.root)
     }
 
-    /// The app closed as a program should.
-    pub fn closed(&self) {
-        self.event("closed");
+    /// One thing that happened, now, on one line. Never fails and never panics: a crash's handler says its own here.
+    pub fn event(&self, words: &str) {
+        let line: Vec<u16> = self.scrub.scrub(words).replace('\n', " ").encode_utf16().take(LINE).collect();
+        self.write(now(), &String::from_utf16_lossy(&line));
     }
 
     /// The log's last lines, as many as a crash's entry keeps.
@@ -159,7 +164,7 @@ mod tests {
         let first = Log::started(root.clone(), "Neue (Rust preview) 0.0.1");
         assert_eq!(first.previous, None, "nothing ran before");
         first.event("the card pool: 3 cards\nand no more");
-        first.closed();
+        first.event("closed");
         let second = Log::started(root.clone(), "Neue (Rust preview) 0.0.1");
         let last = second.previous.clone().expect("a run");
         assert!(last.closed);

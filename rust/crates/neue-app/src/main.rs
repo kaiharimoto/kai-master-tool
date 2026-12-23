@@ -8,6 +8,7 @@
 
 mod crashes;
 mod keys;
+mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
 mod pictures;
@@ -68,6 +69,9 @@ enum AppEvent {
     /// An action chosen from the Mac's menu bar.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac has the bar.
     Chosen(neue_core::input::desk_shortcuts::DeskAction),
+    /// The system asked the app to stop.
+    #[cfg_attr(not(unix), allow(dead_code))] // Windows asks no program without a console.
+    Stopped,
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
 }
@@ -166,6 +170,7 @@ impl App {
         let size = laid.size;
         let host = &mut self.host;
         shown.present(size, |canvas| host.paint(canvas));
+        crashes::drew();
     }
 
     /// A file is held over the window, or no longer is.
@@ -353,7 +358,8 @@ impl App {
     /// Something from another thread, or the Mac's menu bar.
     fn user_event(&mut self, event: AppEvent) {
         let event = match event {
-            AppEvent::Woken => return,
+            // Heard before the app is asked ([`Preview::user_event`]).
+            AppEvent::Woken | AppEvent::Stopped => return,
             AppEvent::Chosen(action) => {
                 self.dispatch(Input::Chosen(action));
                 return;
@@ -551,7 +557,11 @@ impl ApplicationHandler<AppEvent> for Preview {
         }
     }
 
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: AppEvent) {
+        if matches!(event, AppEvent::Stopped) {
+            event_loop.exit();
+            return;
+        }
         if let Some(app) = &mut self.app {
             app.user_event(event);
         }
@@ -599,6 +609,8 @@ fn main() -> std::process::ExitCode {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
+    #[cfg(unix)]
+    stops_when_asked(event_loop.create_proxy());
     let report = before.closes.map(|trace| Report::new(trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
@@ -619,6 +631,22 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+/// The system asking the app to stop (a logout, a shutdown, the terminal it was started from closed) closes it as its window
+/// does: what is owed is kept, and the log says it closed (`DiagnosticSystem.onExit`).
+#[cfg(unix)]
+fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    let Ok(mut signals) = signal_hook::iterator::Signals::new([SIGHUP, SIGINT, SIGTERM]) else { return };
+    // Where it cannot be started the system ends the process itself, as it would have.
+    let _ = std::thread::Builder::new().name("the closing line".into()).spawn(move || {
+        for _ in signals.forever() {
+            if proxy.send_event(AppEvent::Stopped).is_err() {
+                return;
+            }
+        }
+    });
 }
 
 /// The copy check on `folder`, its lines printed, passing or not.
