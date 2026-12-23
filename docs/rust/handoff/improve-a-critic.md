@@ -148,3 +148,6 @@ before a cargo build here: the two together run out of memory.
 
 **21's warning waits**: the lead wants `:neue` compiled and `:neue:jvmTest` run by its builder before reviewer B reads it; by 21:30 UTC on the 23rd, or the patch
 after. For R6.7b the lead's condition for the next part is a resolver the tests can hand answers to.
+
+**Under way, 21:10 UTC**: `d2404db57` on `rust-work/r64b-studying` was handed over as R6.7b's mend, but is new work (`neue-ai/src/web.rs`, `html_text.rs`): `live.rs`, `open_ai.rs` and
+`private_folders.rs` are as they were, so **the mend is still owed**. Trying the new work now, then `improve/filters` `04e162ec4` as a stranger, on a desk and on a phone 360 dp wide.
