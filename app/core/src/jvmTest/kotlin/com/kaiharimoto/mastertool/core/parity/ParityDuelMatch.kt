@@ -405,7 +405,7 @@ internal object ParityDuelMatch {
 
     // ---- match-run --------------------------------------------------------------------------------------------------
 
-    /** What a scripted player does at each cue: by the cue's kind, its calls the first time, the second, … the last again and again. */
+    /** What a scripted player does at each cue: by the cue's kind, its calls the first time, the second, ... the last again and again. */
     private class Script(val by: Map<String, List<List<String>>>, val fails: Map<Int, String> = emptyMap())
 
     /** Plays [script]: "tool {json}", an op by itself, or "hang". Hears every word it is told, as a session would. */
