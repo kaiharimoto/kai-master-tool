@@ -43,6 +43,7 @@ fun chessyShot(map: Map<String, String>, out: File, name: String) {
     if (map["chessy"] == "reel") return chessyReel(map, out, name)
     if (map["chessy"] == "eyes") return chessyEyes(map, out, name)
     if (map["chessy"] == "marks") return aiMarks(map, out, name)
+    if (map["chessy"] == "stills") return chessyStills(out, name)
     val assets = runBlocking { ChessyAssets.load() } ?: error("Chessy's pack did not load")
     // a pose: a rig stepped toward an aim for a while, then a mouth, a blink or a swing set by hand
     fun pose(ax: Float, ay: Float, mouth: ChessyMouth = ChessyMouth.OWN, blink: Boolean = false, swing: Float = 0f): ChessyFrame {
@@ -118,6 +119,67 @@ private fun aiMarks(map: Map<String, String>, out: File, name: String) {
             println("[neue-studio] Ai's marks → ${File(out, "$name.png")}")
         } finally {
             scene.close()
+        }
+    }
+}
+
+/**
+ * `tools/shoot.sh --chessy=stills` (the Rust rewrite, R7.8e): her in poses that are the same every time, 240 px wide on white,
+ * five to a row: `<name>-poses` (her three sheet faces, each at rest, turned, talking, blinking and with her hair swung),
+ * `<name>-moods` (her twenty moods, then a mood halfway to another and her head alone), `<name>-marks` (each mood's marks a
+ * second in, under one light).
+ */
+private fun chessyStills(out: File, name: String) {
+    val assets = runBlocking { ChessyAssets.load() } ?: error("Chessy's pack did not load")
+    fun pose(ax: Float, ay: Float, mouth: ChessyMouth = ChessyMouth.OWN, open: Float = 1f, swing: Float = 0f): ChessyFrame {
+        val rig = ChessyRig(seed = 2)
+        repeat(160) { rig.step(16f, ax, ay, talking = false, blinks = false) }
+        return rig.frame.also { f ->
+            f.mouth = mouth
+            f.blink = open < 1f
+            f.blinkOpen = open
+            for (i in f.swingX.indices) f.swingX[i] = if (i >= 4) swing * .01f else swing
+            for (i in f.swingY.indices) f.swingY[i] = 0f
+            f.earL = 0f; f.earR = 0f
+            f.rimMix = if (swing != 0f) 1f else 0f
+            f.bob = 0f
+        }
+    }
+    val rest = pose(0f, 0f)
+    val poses = listOf(rest, pose(-1f, -.6f), pose(1f, .6f), pose(0f, 0f, ChessyMouth.OPEN), pose(0f, 0f, ChessyMouth.CLOSED), pose(0f, 0f, open = 0f), pose(0f, 0f, open = .5f), pose(.4f, 0f, swing = 30f))
+    val worn = listOf(Expression.WORKING, Expression.FOUND, Expression.LOVE).map(ChessyMoods::of)
+    val between = com.kaiharimoto.mastertool.core.ai.chessy.ChessyMoodBlend(false).apply { show(Expression.LOVE); step(.1f); show(Expression.ANGRY); step(.04f) }
+    val sheets = mapOf<String, List<androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit>>(
+        "poses" to worn.flatMap { mood -> poses.map { f -> { drawChessy(assets, f, mood) } } },
+        "moods" to Expression.entries.map { e -> { drawChessy(assets, rest, ChessyMoods.of(e)) } } + listOf(
+            { drawChessy(assets, rest, between.to, blend = between) }, { drawChessy(assets, rest, ChessyMoods.of(Expression.IDLE), head = true) },
+        ),
+        "marks" to Expression.entries.map { e ->
+            val body = com.kaiharimoto.mastertool.core.ai.chessy.ChessyMarks(false).apply { show(e); repeat(40) { step(.05f) } }
+            {
+                val (s, ox, oy) = com.kaiharimoto.mastertool.core.ai.chessy.ChessyFit.of(size.width, size.height, false).let { Triple(it[0], it[1], it[2]) }
+                with(com.kaiharimoto.neue.ai.chessy.ChessyInk) {
+                    marks(body.fx, s, ox, oy, androidx.compose.ui.geometry.Offset(-.4f, -.6f))
+                    marks(body.top, s, ox, oy, androidx.compose.ui.geometry.Offset(-.4f, -.6f))
+                }
+            }
+        },
+    )
+    runBlocking(Dispatchers.Swing) {
+        for ((sheet, cells) in sheets) {
+            val scene = ImageComposeScene(5 * 256, (cells.size + 4) / 5 * 332, Density(1f), coroutineContext = coroutineContext) {
+                Column(Modifier.fillMaxSize().background(Color.White)) {
+                    for (row in cells.chunked(5)) Row { for (cell in row) Box(Modifier.padding(8.dp)) { Canvas(Modifier.size(240.dp, 316.dp)) { cell() } } }
+                }
+            }
+            try {
+                scene.render(0L)
+                val png = scene.render(16_666_667L).encodeToData(EncodedImageFormat.PNG) ?: error("no encode")
+                File(out, "$name-$sheet.png").writeBytes(png.bytes)
+                println("[neue-studio] chessy stills → ${File(out, "$name-$sheet.png")}")
+            } finally {
+                scene.close()
+            }
         }
     }
 }

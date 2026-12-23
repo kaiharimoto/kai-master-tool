@@ -276,13 +276,7 @@ impl LiveFace {
 
     /// Steps it to `time`, wearing `expression`, its eyes on the pointer at `pointer` in the window or wandering. Nothing
     /// before a step is due, but where it is to wear another face. Whether it is to be drawn again.
-    pub fn tick(
-        &mut self,
-        time: i64,
-        ambient: &Ambient,
-        expression: Expression,
-        pointer: Option<(f32, f32)>,
-    ) -> bool {
+    pub fn tick(&mut self, time: i64, ambient: &Ambient, expression: Expression, pointer: Option<(f32, f32)>) -> bool {
         if time < self.due() && self.rig.expression() == expression {
             return false;
         }
