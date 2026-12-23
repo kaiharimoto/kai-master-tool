@@ -174,17 +174,42 @@ mod aloud {
         assert!(begun.elapsed() < Duration::from_millis(60) + AT_ONCE, "nobody wants it any more");
     }
 
-    #[test]
-    fn nothing_is_read_once_the_app_ends() {
-        let folder = tempfile::tempdir().expect("a folder");
-        let file = folder.path().join("ran");
-        let name = file.to_str().expect("a path").to_string();
-        let aloud = Arc::new(Aloud::made_up(move |_, _| Start {
-            program: "touch",
-            arguments: vec![name.clone()],
+    /// A program that leaves `file` behind once it has run for `seconds`.
+    fn leaves(file: &std::path::Path, seconds: &'static str) -> Arc<Aloud> {
+        let script = format!("sleep {seconds}; echo > '{}'", file.display());
+        Arc::new(Aloud::made_up(move |_, _| Start {
+            program: "sh",
+            arguments: vec!["-c".to_string(), script.clone()],
             input: None,
             hush: None,
-        }));
+        }))
+    }
+
+    #[test]
+    fn what_is_replaced_or_stopped_is_ended_and_not_only_left() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let file = folder.path().join("ran");
+        let aloud = leaves(&file, "0.5");
+        let first = reading(&aloud);
+        thread::sleep(Duration::from_millis(100));
+        let second = reading(&aloud);
+        thread::sleep(Duration::from_millis(100));
+        aloud.stop();
+        assert!(first.join().is_ok() && second.join().is_ok());
+        thread::sleep(Duration::from_millis(700));
+        assert!(!file.exists(), "it went on");
+    }
+
+    #[test]
+    fn nothing_is_read_that_nobody_wants_or_once_the_app_ends() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let file = folder.path().join("ran");
+        let aloud = leaves(&file, "0");
+        aloud.speak("x", 1.0, &|| false);
+        thread::sleep(Duration::from_millis(100));
+        assert!(!file.exists());
+        aloud.speak("x", 1.0, &|| true);
+        assert!(std::fs::remove_file(&file).is_ok());
         aloud.close();
         aloud.speak("x", 1.0, &|| true);
         assert!(!file.exists());

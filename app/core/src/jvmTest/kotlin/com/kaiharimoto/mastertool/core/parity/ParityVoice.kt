@@ -113,7 +113,7 @@ internal object ParityVoice {
         "yes", "No response.", "end turn", "The end.", "summon Paper Lantern to monster zone 3", "\u00e9", "\u00e9t\u00e9", "\u212a", "b\u212aye", "so\u00a0", "\u3000um\u3000",
         "no response, no response, no response, no response, no", "and turn, and turn,", "summon, Paper Lantern to zone 3, summon, Paper Lantern to zone 3, sum", " attack their monster 1 with my monster 3 ", "set h4 to spell 2",
         "yes yes", "yes, yes.", "yes yes no", "yes yes ye", "yes yes y s", "a b a b a", "a b a b c", "a b a b b", "a a b a a b", "... ... ...", "... a ... a", "... a ...", "a ... a ...", "a ... a \u2026", "draw; draw; draw", "Draw. draw! DRAW?", "draw\ndraw\tdraw", "draw\u00a0draw draw\u00a0draw",
-        "draw \u2026 draw \u2026", "one, two;. one, two;.", "ten ten te", "te ten te", "ten te ten", "x", "x x", "7 7 7", "m1 m1", "m1 m2", "\u00e9 \u00e9", "\u00e9 a \u00e9 a", "end  turn   end turn", "\"end\" \"end\"",
+        "draw \u2026 draw \u2026", "one, two;. one, two;.", "ten ten te", "te ten te", "ten te ten", "x", "x x", "7 7 7", "m1 m1", "m1 m2", "\u00e9 \u00e9", "\u00e9 a \u00e9 a", "end  turn   end turn", "draw draw \u2026", "yes yes -", "no\u3000no \u2026", "\"end\" \"end\"",
     )
 
     private val pieces = listOf(" ", ", ", "... ", "draw", "draw draw", "no response, ", "end turn", "bye", "[", "]", "um", "Paper Lantern", "\u2026", "\u00a0")
@@ -134,7 +134,7 @@ internal object ParityVoice {
     // ---- what is said aloud ---------------------------------------------------------------------------------------
 
     private val replies = listOf(
-        "", " \n ", "Hello", "Hello.", "Really?", "Go!", "So:", "One\ntwo", "# A heading", "# A heading\n\nWords", "---", "> quoted *softly*", "\u00a0", "Say \u201cyes\u201d", "ends\u3002",
+        "", " \n ", "> \u00a0", "- \u00a0", "- \u3000x\u3000\n- y\u00a0", "> \u00a0quoted\u00a0", "` `", "**\u00a0**", "1. \u2003\n\nThen.", "\u3000one\u3000", "Hello", "Hello.", "Really?", "Go!", "So:", "One\ntwo", "# A heading", "# A heading\n\nWords", "---", "> quoted *softly*", "\u00a0", "Say \u201cyes\u201d", "ends\u3002",
         "**Side in** [[Paper Lantern]] going second.\n\n```compare\nOut:\n1 Moth & Owl\nIn:\n1 Paper Lantern\n```",
         "- first\n- second\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n```chart\n{}\n```", "1. one.\n2. two\n3. **three**", "- a\n- \n- c", "`code`  said\t twice", "```\nlet x = 1\n```", "```cards\n3 Paper Lantern\n```\n\nThose.",
         "```deck\nMain:\n3 Paper Lantern\n```\n\n```line\n1. [[Paper Lantern]] draws\n```\n\n```board\nMonsters: Paper Lantern\n```", "First words. Second words. Third words\n\nA new line. And another", "\ud83c\udccf cards \ud83c\udccf\ud83c\udccf and more", "a [[Paper Lantern|the lamp]] b",

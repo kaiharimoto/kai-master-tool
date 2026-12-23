@@ -69,6 +69,8 @@ struct Writer {
     says: Mutex<Option<Result<String, String>>>,
     /// It never comes back by itself.
     hangs: bool,
+    /// How long it takes, whoever still wants it.
+    takes: Duration,
     handed: Mutex<Vec<Handed>>,
 }
 
@@ -81,6 +83,7 @@ impl Transcriber for Writer {
             hints: clip.hints.to_string(),
             command: clip.command,
         });
+        thread::sleep(self.takes);
         while self.hangs && !asked.gone() {
             thread::sleep(Duration::from_millis(2));
         }
@@ -248,10 +251,11 @@ fn the_slice_under_way_as_a_key_comes_up_is_heard_and_no_more() {
     thread::sleep(Duration::from_millis(20));
     listener.hold.stop();
     thread::sleep(Duration::from_millis(20));
-    more.send(level(VOICE)[..800].to_vec()).expect("heard");
+    // The rest of the slice, and a whole one with it.
+    more.send(level(VOICE).repeat(2)[..2_400].to_vec()).expect("heard");
     until(|| t.handed().len() == 1);
     assert_eq!(listener.levels(), 6);
-    assert_eq!(t.handed()[0].samples, 6 * SLICE - 4_000);
+    assert_eq!(t.handed()[0].samples, 7 * SLICE - 4_000);
     assert_eq!(listener.end(), said("some words"));
 }
 
@@ -281,13 +285,16 @@ fn silence_is_said_to_be_so_and_nothing_is_written_out() {
     assert!(why.starts_with("The microphone heard nothing at all. It may be muted"), "{why}");
     let room = table(at_once(&[(ROOM, 100)]), Writer::default());
     assert_eq!(room.listen(Owner::Ai, false).end(), failed(NOTHING_SAID));
+    // A room that hums louder than a whisper: its hum is learnt, and is nobody.
+    let hum = table(at_once(&[(1_000, 100)]), Writer::default());
+    assert_eq!(hum.listen(Owner::Ai, false).end(), failed(NOTHING_SAID));
     // A key tapped: its click, and no voice.
     let click = table(at_once(&[(VOICE, 1), (ROOM, 3)]), Writer::default());
     let listener = click.listen(Owner::Duel, true);
     listener.until_levels(4);
     listener.hold.stop();
     assert_eq!(listener.end(), failed(NOTHING_SAID));
-    for t in [silent, room, click] {
+    for t in [silent, room, hum, click] {
         assert_eq!((t.handed().len(), t.mic.owner()), (0, None));
     }
 }
@@ -440,6 +447,36 @@ fn whoever_listens_next_takes_the_microphone() {
     t.mic.stop();
     assert_eq!((ai.end(), duel.end(), again.end()), (vec![], vec![], said("some words")));
     assert_eq!(t.mic.owner(), None);
+}
+
+#[test]
+fn a_microphone_is_opened_once_the_one_before_is_shut_and_not_its_words_waited_for() {
+    // One who has it and does not shut it: waited for, a moment.
+    let t = table(at_once(&[(VOICE, 5)]), Writer::default());
+    let (_had, before) = t.mic.take(Owner::Ai).expect("free");
+    let duel = t.listen(Owner::Duel, true);
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(t.opened.load(Ordering::SeqCst), 0, "two are never open at once");
+    before.shut();
+    duel.until_levels(5);
+    drop(before);
+
+    // One whose words are still being written out, by a transcriber that cannot be hurried: its microphone is shut already.
+    let slow = Writer { takes: Duration::from_millis(900), ..Writer::default() };
+    let t = table(at_once(&[(ROOM, 5), (VOICE, 5), (ROOM, 20)]), slow);
+    let ai = t.listen(Owner::Ai, false);
+    until(|| t.handed().len() == 1);
+    let begun = Instant::now();
+    let _duel = t.listen(Owner::Duel, true);
+    until(|| t.opened.load(Ordering::SeqCst) == 2);
+    assert!(begun.elapsed() < AT_ONCE, "{:?}", begun.elapsed());
+    assert_eq!(ai.end(), [Heard::Transcribing]);
+}
+
+#[test]
+fn a_message_is_written_out_however_short_its_voice() {
+    let t = table(at_once(&[(ROOM, 5), (VOICE, 1), (ROOM, 20)]), Writer::default());
+    assert_eq!(t.listen(Owner::Ai, false).end(), said("some words"));
 }
 
 #[test]
