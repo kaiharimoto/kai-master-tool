@@ -1884,3 +1884,94 @@ fn the_arrows_are_the_field_s_while_one_is_written_in() {
     w.click("world:field:prompt");
     assert_eq!(line(&w).as_deref(), Some("help"));
 }
+
+#[test]
+fn a_phone_s_more_has_the_world_s_own_rows_first() {
+    let mut w = phone();
+    let more = |w: &mut Window| {
+        w.tap("action:more");
+        w.menu().into_iter().take(5).collect::<Vec<String>>()
+    };
+    let follow = w.hands.app.settings().world.follow;
+    assert!(follow);
+    let rows = ["Worlds\u{2026} | deck openings", "New world", "Stop following Ai", "[Skip ahead]", "[Close this app]"];
+    assert_eq!(more(&mut w), rows);
+    w.tap("menu:more:follow");
+    assert!(!w.hands.app.settings().world.follow);
+    open(&mut w, &[BuiltInApp::Files]);
+    let rows = more(&mut w);
+    assert_eq!((rows[2].as_str(), rows[4].as_str()), ("Follow Ai", "Close this app"));
+    w.tap("menu:more:closeapp");
+    assert!(world(&mut w, |x, _| !x.desk.desk.is_open("files")));
+    world(&mut w, |x, app| {
+        app.update_settings(|s| s.world.typing = 1);
+        x.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("b.js".into()));
+        x.write(app, "b.js", &"x".repeat(5_000), AI).expect("begun");
+    });
+    assert_eq!(more(&mut w)[3], "Skip ahead");
+    w.tap("menu:more:skip");
+    assert!(world(&mut w, |x, _| !x.is_typing()));
+    more(&mut w);
+    w.tap("menu:more:newworld");
+    assert_eq!(world(&mut w, |x, _| x.list.len()), 2);
+    more(&mut w);
+    w.tap("menu:more:worlds");
+    assert_eq!(w.menu(), ["[deck study | 0 pages]", "deck openings | 16 pages", "New world | Alt N"]);
+    w.tap("menu:worlds:wstudio");
+    assert!(w.says("deck openings"));
+}
+
+#[test]
+fn a_phone_s_dock_opens_says_and_stops() {
+    let mut w = phone();
+    let over = |w: &mut Window| world(w, |x, _| (x.desk.launcher_open, x.desk.phone_switcher, x.desk.tray_open));
+    assert!(!w.says("Notices") && w.says("Switch") && w.says("0"));
+    w.tap("world:dock:switch");
+    assert!(w.says("Nothing is open. Apps opens one.") && w.says("Open apps"));
+    w.tap("world:dock:apps");
+    assert_eq!(over(&mut w), (true, false, false));
+    w.tap("world:dock:switch");
+    assert_eq!(over(&mut w), (false, true, false));
+    w.tap("world:dock:switch");
+    assert_eq!(over(&mut w), (false, false, false));
+    open(&mut w, &[BuiltInApp::Files]);
+    world(&mut w, |x, _| x.desk.notify(Some(world_notices::run_failed("a.js", "no such lamp", 0))));
+    // The notice stands over the dock, and is pressed whole.
+    assert!(w.says("Notices") && w.mentions("no such lamp"));
+    let toast = w.hands.page.targets("scroll:wall:toast")[0].1;
+    w.hands.tap((toast[0] + 60.0, toast[1] + 30.0));
+    w.hands.clock += 1_000;
+    assert_eq!(front(&mut w).as_deref(), Some("terminal"));
+    assert_eq!(over(&mut w), (false, false, false));
+    w.tap("world:dock:status");
+    assert_eq!(over(&mut w), (false, false, true));
+    w.tap("world:dock:status");
+    assert_eq!(over(&mut w), (false, false, false));
+    // While something runs that cell stops it.
+    world(&mut w, |x, app| x.run(app, None, Some("for (;;) {}"), None, 30, YOU)).expect("begun");
+    assert!(w.says("Stop"));
+    w.tap("world:dock:status");
+    heard(&mut w);
+    assert!(!over(&mut w).2);
+    // Ai at work in another app than the one on screen: the cell says where, and goes there.
+    world(&mut w, |x, app| {
+        app.update_settings(|s| s.world.follow = false);
+        x.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("b.js".into()));
+        x.desk.open(&BuiltInApp::Files.app());
+        let at = DeskPoint::new(100.0, 100.0);
+        x.desk.avatar.freeze(at, at, 1.0, ("Writing b.js", Some("editor")), None);
+    });
+    assert!(w.says("Ai \u{b7} Editor"), "{:?}", w.said());
+    w.tap("world:dock:switch");
+    assert_eq!(front(&mut w).as_deref(), Some("editor"));
+    assert!(w.says("Switch"));
+    // A swipe down it is nothing, and one mostly up it is the launcher.
+    let dock = w.at("world:dock:switch");
+    w.hands.drag((dock.0, dock.1), (dock.0 + 60.0, dock.1 + 40.0), 6);
+    w.hands.clock += 1_000;
+    assert_eq!(over(&mut w), (false, false, false));
+    world(&mut w, |x, _| x.desk.phone_switcher = true);
+    w.hands.drag(dock, (dock.0 + 100.0, dock.1 - 320.0), 8);
+    w.hands.clock += 1_000;
+    assert_eq!(over(&mut w), (true, false, false));
+}
