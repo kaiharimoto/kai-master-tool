@@ -55,7 +55,7 @@ lead's branch yet, so the base goes in first and takes most of them with it.
 
 - **An edit made while the one before is being saved.** Kotlin saves again until nothing is owed. Between the read of the next deck and its
   taking the place an edit is still lost, as it was before this: a few milliseconds.
-- **Two presses in a row.** Two deals can wait on one save; the second then finds the first one's deck. Not tried.
+- **Two presses in a row.** Two decks can wait on one save; the second then finds the first one's deck. Not tried.
 - **New deck is no longer there at once** when something is owed: it comes when the save ends. Nothing in the app was found to count on it,
   and one older test did.
 - **The words when a save fails** are the builder's one message in Kotlin, and "Couldn't reach the card database" can take their place.
