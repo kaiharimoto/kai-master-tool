@@ -177,6 +177,13 @@ impl Table {
         self.hand(seat).into_iter().filter(|u| self.is_monster(*u) == monster).nth(n).expect("such a card in the hand")
     }
 
+    /// A monster of the near seat's hand, put face-up in the middle of its zones.
+    pub fn zone_card(&mut self) -> i32 {
+        let uid = self.held(0, true, 0);
+        self.put(uid, zone(0, ZoneKind::Monster, 2));
+        uid
+    }
+
     /// The duel as it is written, its log to the last byte.
     pub fn log(&self) -> String {
         let game = self.duel().game.as_ref().expect("a duel");
