@@ -551,6 +551,43 @@ fn everything_on_a_narrow_phone_stands_inside_it() {
     }
 }
 
+/// `name` brought into sight by scrolling the page, and how much of it, in dp.
+fn brought(window: &mut Window, name: &str, density: f32) -> Option<(f32, f32)> {
+    for step in 0..200 {
+        window.hands.app.scrolls.insert("scroll:format".to_string(), step as f32 * 20.0 * density);
+        window.hands.lay_out();
+        if let Some(at) = window.hands.page.press_at(name)
+            && at[3] - at[1] > 30.0 * density
+        {
+            return Some(((at[2] - at[0]) / density, (at[3] - at[1]) / density));
+        }
+    }
+    None
+}
+
+#[test]
+fn every_deck_of_a_web_is_reached_on_a_phone_either_way_up_and_with_the_largest_letters() {
+    for (size, tall) in [((1080, 1920), true), ((1920, 1080), false)] {
+        for letters in [1.0, 2.0] {
+            let mut window = Window::over(Form::Phone { tall }, size, 3.0, PageId::Builder);
+            window.hands.app.font_scale = letters;
+            window.go(PageId::Format);
+            for id in window.ids() {
+                let more = brought(&mut window, &format!("format:more:{id}"), 3.0);
+                assert!(more.is_some_and(|(wide, _)| wide > 40.0), "{size:?} x{letters}: {id} {more:?}");
+            }
+            for view in ["format:view:1", "format:view:2"] {
+                assert!(brought(&mut window, view, 3.0).is_some(), "{view}");
+                window.click(view);
+                window.settled();
+                let last = window.ids().pop().expect("a deck");
+                let side = if view.ends_with('1') { "format:costs:" } else { "format:side:" };
+                assert!(brought(&mut window, &format!("{side}{last}"), 3.0).is_some(), "{size:?} x{letters}: {side}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_still_page_asks_for_nothing() {
     let mut window = format();

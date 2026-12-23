@@ -495,6 +495,17 @@ impl Sheet<'_> {
             let page = self.web(web, room.width - list).weighted(1.0, true);
             Node::row(0, Bias::START, vec![self.list(web), page]).with(Modifier::FillMaxSize)
         };
+        if self.phone {
+            // The whole page scrolls as one: its head, the webs and the notes alone are taller than a phone lying down (B81).
+            above.push(page);
+            return Node::column(0, Bias::START, above)
+                .with(Modifier::FillMaxWidth)
+                .outside(vec![
+                    Modifier::FillMaxSize,
+                    Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(GRID)),
+                ])
+                .named(GRID);
+        }
         above.push(page.weighted(1.0, true));
         Node::column(0, Bias::START, above).with(Modifier::FillMaxSize)
     }
@@ -554,7 +565,12 @@ impl Sheet<'_> {
                 self.tiles(web, &decks, width - 2 * gutter).outside(vec![Modifier::Padding(gutter, 0, gutter, 0)])
             }
         };
-        let parts = vec![self.about(web, gutter), self.views(web, gutter), shown.weighted(1.0, true)];
+        let above = vec![self.about(web, gutter), self.views(web, gutter)];
+        if self.phone {
+            let parts = above.into_iter().chain([shown]).collect();
+            return Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth);
+        }
+        let parts = above.into_iter().chain([shown.weighted(1.0, true)]).collect();
         Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize)
     }
 
@@ -644,16 +660,23 @@ impl Sheet<'_> {
     fn tiles(&self, web: &DeckWeb, decks: &[&StoredDeck], width: i32) -> Node {
         let between = self.px(10.0);
         let least = self.px(if self.phone { PHONE_TILE_LEAST } else { TILE_LEAST });
-        let wide = parts::columns(width, least, between);
+        let wide = if self.phone {
+            // A page's own rows share it alike, where a list's columns give the pixels over to the first.
+            let n = ((width + between) / (least + between)).max(1);
+            parts::shares(width - between * (n - 1), n)
+        } else {
+            parts::columns(width, least, between)
+        };
         let rows = decks.chunks(wide.len()).map(|decks| {
             let cells =
                 decks.iter().zip(&wide).map(|(deck, w)| self.tile(web, deck).outside(vec![Modifier::Width(*w)]));
             Node::row(between, Bias::START, cells.collect())
         });
-        Node::column(between, Bias::START, rows.collect())
-            .with(Modifier::FillMaxWidth)
-            .outside(vec![Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(GRID))])
-            .named(GRID)
+        let rows = Node::column(between, Bias::START, rows.collect()).with(Modifier::FillMaxWidth);
+        if self.phone {
+            return rows;
+        }
+        rows.outside(vec![Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(GRID))]).named(GRID)
     }
 
     /// A deck of the field: its faces, whether it is the person's, its name, its counts and its share.
