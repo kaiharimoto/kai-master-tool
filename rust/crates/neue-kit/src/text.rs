@@ -155,6 +155,8 @@ pub struct Words {
     pub composing: Option<(usize, usize)>,
     /// Where the caret stands, as a byte offset into the text, and its colour, while a field has the keys.
     pub caret: Option<(usize, Color)>,
+    /// Whether a line stands through them (`TextDecoration.LineThrough`).
+    pub struck: bool,
     /// Whether they are a one-line field's own, which stands a little taller while it is empty ([`Words::tall`]).
     pub field: bool,
 }
@@ -281,6 +283,13 @@ impl Words {
                 builder.pop();
                 builder.add_text(&self.text[end..]);
             }
+            None if self.struck => {
+                let mut struck = self.style();
+                struck.set_decoration_type(TextDecoration::LINE_THROUGH);
+                struck.set_decoration_color(self.colour);
+                builder.push_style(&struck);
+                builder.add_text(&self.text);
+            }
             None => {
                 builder.add_text(&self.text);
             }
@@ -371,6 +380,7 @@ mod tests {
                 align: TextAlign::Left,
                 max_lines: None,
                 composing: None,
+                struck: false,
                 caret: Some((at, Color::BLACK)),
                 field: true,
             };
@@ -404,6 +414,7 @@ mod tests {
             align: TextAlign::Left,
             max_lines: None,
             composing: None,
+            struck: false,
             caret: None,
             field: false,
         };
@@ -444,6 +455,7 @@ mod tests {
                 align: TextAlign::Left,
                 max_lines: None,
                 composing: None,
+                struck: false,
                 caret: None,
                 field,
             };

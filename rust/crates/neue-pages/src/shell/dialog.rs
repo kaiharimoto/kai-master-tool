@@ -5,6 +5,7 @@
 use std::any::Any;
 
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::key_chord::KeyChord;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
@@ -126,6 +127,11 @@ pub trait Dialog: Any {
         false
     }
 
+    /// A key with what is held down with it, while it is the newest, before [`Dialog::key`]. Whether it was its.
+    fn chorded(&mut self, _app: &mut App, _chord: &KeyChord<'_>) -> bool {
+        false
+    }
+
     /// Ctrl S, or Command S, while it is the newest, and whether it stands after it; none where it was not its.
     fn saves(&mut self, _app: &mut App) -> Option<After> {
         None
@@ -146,8 +152,8 @@ pub trait Dialog: Any {
         false
     }
 
-    /// A hand on the part of it named [`GRIP`], from its press until it lifts, and the wheel over it. Whether it took it.
-    fn gripped(&mut self, _app: &mut App, _grip: Grip, _density: f32) -> bool {
+    /// A hand on the part of it whose name begins with [`GRIP`], from its press until it lifts, and the wheel over it. Whether it took it.
+    fn gripped(&mut self, _app: &mut App, _name: &str, _grip: Grip, _density: f32) -> bool {
         false
     }
 

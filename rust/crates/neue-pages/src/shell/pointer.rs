@@ -428,10 +428,10 @@ impl Shell {
         drawn: &Drawn<'_>,
         what: impl Fn(&dyn Fn((f32, f32)) -> (f32, f32)) -> Grip,
     ) -> Outcome {
-        let corner = self.hands.grip.as_ref().and_then(|name| drawn.placed.press_at(name));
-        let Some(corner) = corner else { return Outcome::taken() };
+        let held = self.hands.grip.as_ref().and_then(|name| Some((name, drawn.placed.press_at(name)?)));
+        let Some((name, corner)) = held else { return Outcome::taken() };
         let grip = what(&|at| (at.0 - corner[0], at.1 - corner[1]));
-        let took = app.with_dialog(|dialog, app| (After::Stays, dialog.gripped(app, grip, drawn.density)));
+        let took = app.with_dialog(|dialog, app| (After::Stays, dialog.gripped(app, name, grip, drawn.density)));
         if took == Some(true) { Outcome::done() } else { Outcome::taken() }
     }
 

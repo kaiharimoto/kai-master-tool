@@ -5,13 +5,16 @@ mod common;
 
 use common::hands::Hands;
 use neue_core::ai::report::book::book_notes;
+use neue_core::ai::report::book::book_suggestions::{self, BookSuggestions, writer};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::kotlinx;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::library;
 use neue_pages::menus::Ask;
 use neue_pages::reader::page::{self, CONTENTS, LIST, SHEET};
 use neue_pages::reader::shelf::{self, Books};
+use neue_pages::reader::suggestions;
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 use tempfile::TempDir;
@@ -153,6 +156,11 @@ fn it_opens_from_the_builder_s_guide_and_from_decks_and_stands_over_the_window()
     assert!(!reading.hands.app.dialog_open());
     reading.click("action:guide");
     assert!(reading.has(page::CLOSE));
+    reading.click(page::CLOSE);
+    reading.hands.dispatch(Input::Key("k", true, false, false));
+    reading.typed("handbook");
+    reading.key("enter");
+    assert!(reading.has(page::CLOSE), "the palette's own row");
     reading.click(page::CLOSE);
     reading.hands.app.go(PageId::Decks, None);
     reading.hands.dispatch(Input::Tick);
@@ -663,4 +671,270 @@ fn a_guide_is_kept_as_a_print_a_page_and_a_file() {
         let Some(Ask::KeepDocument { name, bytes }) = kept else { panic!("{words}: {kept:?}") };
         assert!(name.to_lowercase().ends_with(end) && bytes.len() > 1_000, "{name}, {}", bytes.len());
     }
+}
+
+// ---- Editor Suggestions ----------------------------------------------------------------------------------------------
+
+/// The reader with the guide being marked up.
+fn marking(mut reading: Reading) -> Reading {
+    if reading.has("reader:suggest") {
+        reading.click("reader:suggest");
+    } else {
+        reading.click(page::TOOLS);
+        reading.click("reader:suggest");
+    }
+    if !reading.has("suggest:new") {
+        reading.click(page::INDEX);
+    }
+    assert!(reading.says("Editor Suggestions"), "{:?}", reading.said());
+    reading
+}
+
+impl Reading {
+    /// The block called `id`, and where it is as a control's name says it.
+    fn block(id: &str) -> String {
+        for chapter in guide().chapters {
+            for section in &chapter.sections {
+                if section.blocks.0.iter().any(|b| b.id() == id) {
+                    return format!("{}|{}|{id}", chapter.id, section.id);
+                }
+            }
+        }
+        panic!("no block {id}")
+    }
+
+    fn found(id: &str) -> guide_book::Block {
+        let all = guide().chapters.into_iter().flat_map(|c| c.sections).flat_map(|s| s.blocks.0);
+        all.into_iter().find(|b| b.id() == id).expect("the block")
+    }
+
+    fn suggestions(&self) -> BookSuggestions {
+        book_suggestions::read(shelf::read(&self.hands.app, &book_suggestions::path(&self.deck)).as_deref())
+    }
+
+    /// The pointer over the part or block called `name`.
+    fn over(&mut self, name: &str) {
+        let r = self.hands.page.whole(&format!("suggest:over:{name}")).unwrap_or_else(|| panic!("{name} is not here"));
+        self.hands.dispatch(Input::Moved(r[0] + 60.0, r[1] + 14.0));
+        self.settle();
+    }
+
+    fn key_with(&mut self, key: &str, (ctrl, alt): (bool, bool)) {
+        self.hands.dispatch(Input::Key(key, ctrl, false, alt));
+        self.settle();
+    }
+
+    /// A hand from the middle of `name` to `by` pixels from there.
+    fn drag(&mut self, name: &str, by: (f32, f32)) {
+        let (x, y) = self.at(name);
+        self.sweep((x, y), (x + by.0, y + by.1));
+    }
+
+    fn sweep(&mut self, (x, y): (f32, f32), to: (f32, f32)) {
+        let by = (to.0 - x, to.1 - y);
+        self.hands.dispatch(Input::Moved(x, y));
+        self.hands.dispatch(Input::Pressed(x, y, Button::Primary, false));
+        self.settle();
+        for part in 1..=4 {
+            let part = part as f32 / 4.0;
+            self.hands.dispatch(Input::Moved(x + by.0 * part, y + by.1 * part));
+            self.settle();
+        }
+        self.hands.dispatch(Input::Released(x + by.0, y + by.1, Button::Primary));
+        self.settle();
+    }
+}
+
+#[test]
+fn a_title_wanted_is_kept_in_a_pass_and_never_changes_the_guide() {
+    let mut reading = marking(Reading::desk());
+    let before = reading.file(&guide_book::path(&reading.deck));
+    reading.over("start");
+    reading.click("suggest:ask:rename|start");
+    reading.click("suggest:field:rename|start");
+    reading.typed(", first");
+    reading.key("enter");
+    let kept = reading.suggestions();
+    assert_eq!((kept.passes.len(), kept.passes[0].name.as_str(), kept.items.len()), (1, "Pass 1", 1));
+    assert!(kept.items[0].title.ends_with(", first") && kept.items[0].was == guide().chapters[0].title);
+    assert!(reading.says(&format!("\u{2192} {}", kept.items[0].title)) && reading.says("1 of 1 open"));
+    // The title as it stands takes the suggestion back.
+    reading.click("suggest:ask:rename|start");
+    reading.click("suggest:field:rename|start");
+    for _ in 0..", first".len() {
+        reading.key("backspace");
+    }
+    reading.click("suggest:keep:rename|start");
+    assert!(reading.suggestions().items.is_empty());
+    assert_eq!(reading.file(&guide_book::path(&reading.deck)), before);
+}
+
+#[test]
+fn a_chapter_is_moved_by_its_number_or_by_a_key_and_moved_back() {
+    let mut reading = marking(Reading::desk());
+    let ids: Vec<String> = guide().chapters.iter().map(|c| c.id.clone()).collect();
+    reading.over(&ids[0]);
+    reading.key_with("down", (false, true));
+    let kept = reading.suggestions();
+    assert_eq!(kept.items[0].order, [&ids[1], &ids[0], &ids[2], &ids[3]].map(Clone::clone));
+    assert!(reading.says("The order now"));
+    let grip = format!("grip:suggest:move:|{}", ids[0]);
+    reading.drag(&grip, (0.0, -32.0));
+    assert!(reading.suggestions().items.is_empty(), "back where it was, there is nothing to suggest");
+    reading.drag(&grip, (3.0, 70.0));
+    assert_eq!(reading.suggestions().items[0].order, [&ids[1], &ids[2], &ids[0], &ids[3]].map(Clone::clone));
+}
+
+#[test]
+fn a_change_is_asked_for_with_the_words_it_is_about() {
+    let mut reading = marking(Reading::desk());
+    reading.go("start/why");
+    let block = Reading::block("start/why");
+    reading.over(&block);
+    reading.click(&format!("suggest:ask:change|{block}"));
+    let words = format!("grip:suggest:words:{block}");
+    let r = reading.hands.page.press_at(&words).expect("its words");
+    reading.sweep((r[0] + 150.0, r[1] + 6.0), (r[0] + 2.0, r[1] + 6.0));
+    reading.click(&format!("suggest:field:change|{block}"));
+    reading.typed("Say it shorter");
+    reading.click(&format!("suggest:keep:change|{block}"));
+    let kept = reading.suggestions();
+    let one = &kept.items[0];
+    assert_eq!((one.kind.as_str(), one.text.as_str()), ("change", "Say it shorter"));
+    let whole = suggestions::words_of(&Reading::found("start/why"));
+    assert!(!one.was.is_empty() && whole.starts_with(&one.was) && one.was != whole, "{:?} of {whole:?}", one.was);
+    // Beside its words, in the wide desk's margin, where nothing else stands there.
+    reading.go("against/claim");
+    let place =
+        reading.hands.page.whole(&format!("suggest:over:{}", Reading::block("against/claim"))).expect("its own");
+    assert!(place[0] > reading.hands.size.0 as f32 / 2.0, "{place:?}");
+}
+
+#[test]
+fn an_answer_that_arrives_meanwhile_is_kept_and_a_declined_one_stays_open() {
+    let mut reading = marking(Reading::desk());
+    reading.go("start/why");
+    let block = Reading::block("start/why");
+    reading.over(&block);
+    reading.click(&format!("suggest:ask:comment|{block}"));
+    reading.click(&format!("suggest:field:comment|{block}"));
+    reading.typed("Is that so?");
+    reading.click(&format!("suggest:keep:comment|{block}"));
+    let id = reading.suggestions().items[0].id.clone();
+    // Answered elsewhere, and not yet heard of here.
+    let path = book_suggestions::path(&reading.deck);
+    let given = writer::Given { id: &id, kind: "declined", why: "It is.", changed: "" };
+    let signed = kotlinx::constant(r#"{"by":"writer","name":"Ai","model":"","connection":"","asked":true,"at":9}"#);
+    let answered = writer::answer(&reading.suggestions(), &guide(), given, &signed).expect("read").expect("answered");
+    shelf::write(&reading.hands.app, &path, &book_suggestions::write(&answered).expect("written")).expect("written");
+    reading.click(&format!("suggest:ask:reply|{id}"));
+    reading.click(&format!("suggest:field:reply|{id}"));
+    reading.typed("Then say why.");
+    reading.click(&format!("suggest:keep:reply|{id}"));
+    let one = reading.suggestions().items[0].clone();
+    assert_eq!(one.thread.len(), 2, "{:?}", one.thread);
+    assert!(one.state == "OPEN" && reading.says("Then say why.") && reading.says("It is."), "{:?}", reading.said());
+    // Once the writer has spoken it is withdrawn, never taken away.
+    assert!(!reading.has(&format!("suggest:take-back:{id}")));
+    reading.click(&format!("suggest:withdraw:{id}"));
+    assert_eq!(reading.suggestions().items[0].state, "WITHDRAWN");
+    reading.click("suggest:record");
+    reading.click(&format!("suggest:ask:reopen|{id}"));
+    reading.click(&format!("suggest:keep:reopen|{id}"));
+    assert_eq!(reading.suggestions().items[0].state, "OPEN");
+}
+
+#[test]
+fn passes_are_begun_named_marked_done_and_opened_again_and_saving_says_when() {
+    let mut reading = marking(Reading::desk());
+    reading.click("suggest:new");
+    reading.click("suggest:ask:pass");
+    reading.click("suggest:field:pass");
+    reading.typed(", in spring");
+    reading.click("suggest:keep:pass");
+    reading.click("suggest:done");
+    let first = reading.suggestions().passes[0].clone();
+    assert!(first.done && first.name == "Pass 1, in spring");
+    reading.click("suggest:new");
+    assert!(reading.says("Pass 2") && reading.says("Open Pass 1, in spring"));
+    reading.key_with("s", (true, false));
+    assert!(reading.said().iter().any(|said| said.starts_with("Saved ")), "{:?}", reading.said());
+    reading.click(&format!("suggest:pass:{}", first.id));
+    assert!(reading.says("Pass 1, in spring \u{b7} done"));
+}
+
+#[test]
+fn a_file_of_suggestions_that_cannot_be_read_is_never_written_over() {
+    let mut reading = Reading::desk();
+    let path = book_suggestions::path(&reading.deck);
+    shelf::write(&reading.hands.app, &path, "not one").expect("written");
+    shelf::changed(&mut reading.hands.app);
+    let mut reading = marking(reading);
+    reading.click("suggest:new");
+    assert_eq!(reading.file(&path), "not one");
+    assert!(reading.said().iter().any(|said| said.contains("cannot be read by this version of Neue")));
+}
+
+#[test]
+fn suggestions_on_a_part_taken_out_wait_at_the_end() {
+    let mut reading = marking(Reading::desk());
+    reading.go("start/why");
+    let block = Reading::block("start/why");
+    reading.over(&block);
+    reading.click(&format!("suggest:ask:delete|{block}"));
+    reading.click(&format!("suggest:keep:delete|{block}"));
+    assert_eq!(reading.suggestions().items.len(), 1, "a block is struck out without a word");
+    let mut gone = guide();
+    for section in &mut gone.chapters[0].sections {
+        section.blocks.0.retain(|b| b.id() != "start/why");
+    }
+    let text = guide_book::write(&gone).expect("written");
+    shelf::write(&reading.hands.app, &guide_book::path(&reading.deck), &text).expect("written");
+    shelf::changed(&mut reading.hands.app);
+    reading.settle();
+    for _ in 0..200 {
+        reading.wheel(20.0);
+        if reading.says("Suggestions on parts rewritten") {
+            return;
+        }
+    }
+    panic!("{:?}", reading.said());
+}
+
+#[test]
+fn a_finger_has_every_control_of_the_outline_and_esc_puts_the_mode_away() {
+    let mut reading = marking(Reading::phone());
+    assert!(reading.has("suggest:ask:rename|start") && reading.has("suggest:save") == reading.says("Pass 1"));
+    let edge = reading.hands.size.0 as f32;
+    for name in ["suggest:close", "suggest:new", "suggest:ask:comment|start", "suggest:ask:delete|start"] {
+        let r = reading.hands.page.whole(name).unwrap_or_else(|| panic!("no {name}"));
+        assert!(r[0] >= 0.0 && r[2] <= edge, "{name} is past the edge: {r:?}");
+    }
+    reading.key("escape");
+    reading.key("escape");
+    assert!(!reading.has("suggest:close") && reading.has(page::CLOSE));
+}
+
+/// Only the reader's own controls write the person's side (`SuggestionsLawTest`).
+#[test]
+fn only_the_reader_writes_the_person_s_side() {
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = Vec::new();
+    let mut folders = vec![crates];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("a folder").flatten() {
+            let (path, name) = (entry.path(), entry.file_name().to_string_lossy().into_owned());
+            if path.is_dir() {
+                if !["target", "tests", "neue-lanes"].contains(&name.as_str()) {
+                    folders.push(path);
+                }
+            } else if path.extension().is_some_and(|e| e == "rs") && name != "book_suggestions.rs" {
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                if text.contains("book_suggestions") && text.contains("editor::") {
+                    found.push(name);
+                }
+            }
+        }
+    }
+    assert_eq!(found, ["suggestions.rs"]);
 }

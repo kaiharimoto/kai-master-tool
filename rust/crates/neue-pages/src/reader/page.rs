@@ -15,6 +15,7 @@ use neue_core::ai::report::book::guide_facts;
 use neue_core::ai::report::book::ink::Op;
 use neue_core::ai::report::book::pen::Faces;
 use neue_core::deck::deck_groups_codec;
+use neue_core::input::key_chord::KeyChord;
 use neue_core::kotlin;
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::{Card, CardId};
@@ -38,6 +39,8 @@ use super::passages::{self, Topic};
 use super::reviews::{Reviews, Update};
 use super::rows::{self, IN_GLOSSARY, IN_SOURCES, Laid, ORPHANS, Row, SOURCES};
 use super::shelf::{self, Books};
+use super::suggesting::Marks;
+use super::suggestions::{self, Suggestions};
 use super::trail::{Place, Trail, Visit};
 use super::{card, chrome, cut, editing, tools, type_of_books};
 use crate::builder::Arrangement;
@@ -48,7 +51,7 @@ use crate::library;
 use crate::menus::Ask;
 use crate::pages::duel::glide::ease;
 use crate::parts::{Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Stands};
+use crate::shell::{After, App, Dialog, Drawn, Grip, Stands};
 
 /// The reader's list, which the window scrolls.
 pub const LIST: &str = "scroll:dialog:reader";
@@ -257,6 +260,10 @@ pub struct Reader {
     pub editing: bool,
     /// Whether it is being marked up as its editor.
     pub suggesting: bool,
+    /// Who writes the guides: Ai's own name.
+    pub writer: String,
+    /// What the person has suggested of it.
+    pub suggestions: Suggestions,
     /// Whether the chapters written on an older deck say so of their numbers.
     pub flag_numbers: bool,
     /// Whether there is a file this version cannot read.
@@ -287,6 +294,8 @@ impl Reader {
         let books = app.held::<Books>();
         let place = books.and_then(|b| b.places.get(&deck)).cloned().unwrap_or_default();
         let mut reader = Reader {
+            writer: app.settings().ai.name.clone(),
+            suggestions: Suggestions::new(app, &deck),
             deck,
             faces: type_of_books(),
             pictures: Pictures::default(),
@@ -727,13 +736,34 @@ impl Reader {
     /// How far down the list stands, held to its ends.
     pub fn down(&self, app: &App, tops: &[i32], tall: i32) -> i32 {
         let by = self.owed.get().unwrap_or_else(|| app.scrolled(LIST));
-        by.min(tops.last().copied().unwrap_or(0) + self.end_room(app) - tall).max(0)
+        by.min(tops.last().copied().unwrap_or(0) + self.end_room() - tall).max(0)
     }
 
     /// The room under the last row.
-    pub fn end_room(&self, app: &App) -> i32 {
-        let _ = app;
-        (80.0 * self.density()).round() as i32
+    pub fn end_room(&self) -> i32 {
+        let orphans = self.kit.borrow().as_ref().zip(self.laid()).and_then(|(kit, list)| {
+            let node = self.marking(kit)?.orphans()?;
+            let wide = kit.px(list.shape.lay.column * list.shape.lay.scale);
+            Some(measure(&node, Constraints::up_to(wide, INFINITY)).bounds.height)
+        });
+        orphans.unwrap_or(0) + (80.0 * self.density()).round() as i32
+    }
+
+    /// The suggestions as they are drawn, while the guide is being marked up.
+    pub fn marking<'a>(&'a self, kit: &'a Kit) -> Option<Marks<'a>> {
+        let book = self.book.as_deref().filter(|_| self.suggesting)?;
+        Some(Marks { own: &self.suggestions, book, kit })
+    }
+
+    /// The rows measured again whose suggestions changed, or the words written on them.
+    fn touch_suggested(&self, before: Vec<String>) {
+        let mut all = self.suggestions.blocks();
+        all.extend(before);
+        all.sort_unstable();
+        all.dedup();
+        for block in all {
+            self.touch_block(&block);
+        }
     }
 
     fn density(&self) -> f32 {
@@ -894,7 +924,7 @@ impl Reader {
         let chapter = self.laid().and_then(|list| {
             let tops = self.tops_now(app, &list)?;
             let by = self.down(app, &tops, self.tall());
-            let end = self.end_room(app);
+            let end = self.end_room();
             self.here(&list, &tops, (by, self.tall(), self.head(kit, &list)), end).0
         });
         let title = chapter.and_then(|i| self.book.as_ref()?.chapters.get(i)).map(|c| c.title.clone());
@@ -1165,6 +1195,12 @@ impl Reader {
             noting.writing.kept(kept);
             return wrote != Wrote::Nothing;
         }
+        if let Some(book) = self.book.clone().filter(|_| self.suggesting && self.suggestions.writing.is_some()) {
+            let before = self.suggestions.blocks();
+            let took = self.suggestions.takes(app, &book, input);
+            self.touch_suggested(before);
+            return took;
+        }
         if !self.finding {
             return false;
         }
@@ -1252,6 +1288,18 @@ impl Dialog for Reader {
             self.pressed_note(app, name);
             return After::Stays;
         }
+        if name == suggestions::CLOSE {
+            self.suggesting = false;
+            return After::Stays;
+        }
+        if name.starts_with(suggestions::NAMED) {
+            if let Some(book) = self.book.clone() {
+                let before = self.suggestions.blocks();
+                self.suggestions.chose(app, &book, name);
+                self.touch_suggested(before);
+            }
+            return After::Stays;
+        }
         if self.pressed_control(app, name) {
             return After::Stays;
         }
@@ -1315,6 +1363,34 @@ impl Dialog for Reader {
         !self.authoring() && self.return_to_place(app)
     }
 
+    fn chorded(&mut self, app: &mut App, chord: &KeyChord<'_>) -> bool {
+        let Some(book) = self.book.clone().filter(|_| self.suggesting && !chord.ctrl && !self.finding) else {
+            return false;
+        };
+        self.suggestions.chorded(app, &book, chord.key, chord.alt)
+    }
+
+    fn saves(&mut self, app: &mut App) -> Option<After> {
+        self.suggesting.then(|| {
+            self.suggestions.save_now(app);
+            After::Stays
+        })
+    }
+
+    fn gripped(&mut self, app: &mut App, name: &str, grip: Grip, density: f32) -> bool {
+        let Some(book) = self.book.clone().filter(|_| self.suggesting) else { return false };
+        let (Grip::Down(_, at) | Grip::Moved(_, at)) = grip else {
+            self.suggestions.dragged(app, &book, (name, None), density);
+            return matches!(grip, Grip::Up(_));
+        };
+        if name.starts_with(suggestions::MOVES) {
+            self.suggestions.dragged(app, &book, (name, Some(at.1)), density);
+        } else {
+            self.suggestions.swept(name, at, matches!(grip, Grip::Down(..)));
+        }
+        true
+    }
+
     fn typed(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Typed(words))
     }
@@ -1328,8 +1404,9 @@ impl Dialog for Reader {
     }
 
     fn field(&self) -> Option<&str> {
-        match &self.noting {
-            Some(noting) => Some(noting.writing.field.text()),
+        let suggested = self.suggestions.writing.as_ref().filter(|_| self.suggesting);
+        match self.noting.as_ref().map(|n| &n.writing).or(suggested) {
+            Some(writing) => Some(writing.field.text()),
             None => self.finding.then(|| self.query.field.text()),
         }
     }
@@ -1350,6 +1427,16 @@ impl Dialog for Reader {
             at.filter(|at| !self.drawer() && drawn.placed.pressed(at.0, at.1).is_none_or(|(p, _)| own(&p.name)));
         let passed = clear.and_then(on);
         let mut changed = std::mem::replace(&mut self.passed, passed.clone()) != passed;
+        if self.suggesting {
+            let all = drawn.placed.targets(suggestions::OVER).into_iter();
+            let hot = |at: (f32, f32)| {
+                let over =
+                    all.filter(|(_, r)| over(r, at)).map(|(name, _)| name[suggestions::OVER.len()..].to_string());
+                over.collect::<Vec<_>>()
+            };
+            let hot = at.filter(|_| !self.previewing()).map(hot).unwrap_or_default();
+            changed |= std::mem::replace(&mut self.suggestions.hot, hot.clone()) != hot;
+        }
         let name = at.and_then(|at| drawn.placed.pressed(at.0, at.1));
         let resting = name.and_then(|(press, r)| {
             let tag = Self::tag(&press.name)?.1;
@@ -1378,6 +1465,9 @@ impl Dialog for Reader {
         let version = app.held::<Books>().map_or(0, |b| b.version);
         if version != self.version {
             self.version = version;
+            let before = self.suggestions.blocks();
+            self.suggestions.refresh(app);
+            self.touch_suggested(before);
             let path = guide_book::path(&self.deck);
             let book = guide_book::read(shelf::read(app, &path).as_deref()).map(|book| book.with_ids());
             if book.as_ref() == self.book.as_deref() {
@@ -1385,6 +1475,14 @@ impl Dialog for Reader {
             } else {
                 self.read(app);
             }
+            changed = true;
+        }
+        let caret = |name: &str, at: (f32, f32)| {
+            let corner = drawn.placed.press_at(name)?;
+            drawn.placed.caret_at(name, corner[0] + at.0, corner[1] + at.1)
+        };
+        if self.suggesting && self.suggestions.choose(caret) {
+            self.touch_suggested(Vec::new());
             changed = true;
         }
         let deck = if self.on_builder(app) { Some(&app.builder.deck) } else { self.current.as_ref() };
@@ -1478,6 +1576,12 @@ impl Reader {
                     self.touch(&list, None);
                 }
             }
+            SUGGEST => {
+                self.editing = false;
+                self.suggesting = !self.suggesting && self.has_pages();
+                self.leave_note();
+                self.finding = false;
+            }
             STYLE => {
                 let named = if self.on_builder(app) { Some(app.builder.name.clone()) } else { None };
                 let named = named.or_else(|| self.stored(app).map(|d| d.entry.name)).unwrap_or_default();
@@ -1547,7 +1651,7 @@ impl Reader {
         let (kit, list) = (self.kit.borrow().clone()?, self.laid()?);
         let (tops, tall) = (self.tops(&kit, app, &list, self.size.get().0), self.tall());
         let by = self.down(app, &tops, tall);
-        self.here(&list, &tops, (by, tall, self.head(&kit, &list)), self.end_room(app)).0
+        self.here(&list, &tops, (by, tall, self.head(&kit, &list)), self.end_room()).0
     }
 
     /// `editChoices`: the passages the row called `row` draws that somebody wrote: its own words, and the section's title
@@ -1611,7 +1715,7 @@ impl Reader {
             return false;
         }
         let Some(kit) = self.kit.borrow().clone() else { return false };
-        let (chapter, section) = self.here(list, tops, (by, tall, self.head(&kit, list)), self.end_room(app));
+        let (chapter, section) = self.here(list, tops, (by, tall, self.head(&kit, list)), self.end_room());
         let chapter = chapter.and_then(|i| self.book.as_ref()?.chapters.get(i)).map(|c| c.id.clone());
         let here = section.or(chapter);
         if here == self.followed {

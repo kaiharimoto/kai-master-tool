@@ -20,6 +20,8 @@ pub mod reviewing;
 pub mod reviews;
 pub mod rows;
 pub mod shelf;
+pub mod suggesting;
+pub mod suggestions;
 pub mod tools;
 pub mod trail;
 

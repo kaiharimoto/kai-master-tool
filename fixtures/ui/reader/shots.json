@@ -329,5 +329,493 @@
    "--save=true",
    "--reader-at=lookup"
   ]
+ },
+ {
+  "name": "marked",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-marks=<repo>/fixtures/ui/reader/notes.json",
+   "--reader-at=text"
+  ]
+ },
+ {
+  "name": "marked-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-marks=<repo>/fixtures/ui/reader/notes.json",
+   "--reader-at=text",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625"
+  ]
+ },
+ {
+  "name": "contents-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=text",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.2519,0.0375"
+  ]
+ },
+ {
+  "name": "contents-lying",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=text",
+   "--touch=true",
+   "--form=phone",
+   "--width=2400",
+   "--height=1080",
+   "--density=2.625",
+   "--mouse=left@0.1167,0.0583"
+  ]
+ },
+ {
+  "name": "suggest",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-suggest=<repo>/fixtures/ui/reader/suggestions.json",
+   "--reader-at=text"
+  ]
+ },
+ {
+  "name": "suggest-dark",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-suggest=<repo>/fixtures/ui/reader/suggestions.json",
+   "--reader-at=text",
+   "--theme=ink"
+  ]
+ },
+ {
+  "name": "suggest-material",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-suggest=<repo>/fixtures/ui/reader/suggestions.json",
+   "--reader-at=text",
+   "--look=material"
+  ]
+ },
+ {
+  "name": "suggest-cover",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-suggest=<repo>/fixtures/ui/reader/suggestions.json"
+  ]
+ },
+ {
+  "name": "suggest-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-suggest=<repo>/fixtures/ui/reader/suggestions.json",
+   "--reader-at=text",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625"
+  ]
+ },
+ {
+  "name": "suggest-lying",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-suggest=<repo>/fixtures/ui/reader/suggestions.json",
+   "--reader-at=text",
+   "--touch=true",
+   "--form=phone",
+   "--width=2400",
+   "--height=1080",
+   "--density=2.625"
+  ]
+ },
+ {
+  "name": "suggest-outline-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-suggest=<repo>/fixtures/ui/reader/suggestions.json",
+   "--reader-at=text",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.2519,0.0375"
+  ]
+ },
+ {
+  "name": "suggest-change",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-suggest=<repo>/fixtures/ui/reader/suggestions.json",
+   "--reader-at=text",
+   "--mouse=left@0.3766,0.4769"
+  ]
+ },
+ {
+  "name": "edit",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=text",
+   "--mouse=left@0.826,0.0222"
+  ]
+ },
+ {
+  "name": "edit-dark",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=text",
+   "--theme=ink",
+   "--mouse=left@0.826,0.0222"
+  ]
+ },
+ {
+  "name": "edit-cover",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.826,0.0222"
+  ]
+ },
+ {
+  "name": "edit-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=text",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.9058,0.0375;left@0.1111,0.2345"
+  ]
+ },
+ {
+  "name": "editor-text",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=text",
+   "--mouse=left@0.826,0.0222;left@0.5099,0.2847"
+  ]
+ },
+ {
+  "name": "editor-text-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=text",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.9058,0.0375;left@0.1111,0.2345;left@0.5,0.5955"
+  ]
+ },
+ {
+  "name": "editor-title",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.826,0.0222;left@0.9141,0.0556"
+  ]
+ },
+ {
+  "name": "editor-tagline",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.826,0.0222;left@0.4068,0.4778"
+  ]
+ },
+ {
+  "name": "editor-style",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.826,0.0222;left@0.9633,0.0556"
+  ]
+ },
+ {
+  "name": "editor-home",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.826,0.0222;left@0.3414,0.4778"
+  ]
+ },
+ {
+  "name": "editor-home-custom",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.826,0.0222;left@0.3414,0.4778;left@0.3703,0.4796"
+  ]
+ },
+ {
+  "name": "editor-home-dark",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--theme=ink",
+   "--mouse=left@0.826,0.0222;left@0.3414,0.4778;left@0.3703,0.4796"
+  ]
+ },
+ {
+  "name": "editor-home-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.9058,0.0375;left@0.1111,0.2345;left@0.1979,0.753;left@0.3296,0.4286"
+  ]
+ },
+ {
+  "name": "tools",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.9781,0.0222"
+  ]
+ },
+ {
+  "name": "tools-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.9058,0.0375"
+  ]
+ },
+ {
+  "name": "update",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=text",
+   "--mouse=left@0.9417,0.0222"
+  ]
+ },
+ {
+  "name": "update-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--reader-at=text",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.7349,0.0375"
+  ]
+ },
+ {
+  "name": "reviews",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.9781,0.0222;left@0.4359,0.4296"
+  ]
+ },
+ {
+  "name": "reviews-dark",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--theme=ink",
+   "--mouse=left@0.9781,0.0222;left@0.4359,0.4296"
+  ]
+ },
+ {
+  "name": "reviews-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.9058,0.0375;left@0.2095,0.3095"
+  ]
+ },
+ {
+  "name": "reviews-lying",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--touch=true",
+   "--form=phone",
+   "--width=2400",
+   "--height=1080",
+   "--density=2.625",
+   "--mouse=left@0.9542,0.0583;left@0.3638,0.2824"
+  ]
+ },
+ {
+  "name": "reviews-release",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.9781,0.0222;left@0.4359,0.4296;left@0.4815,0.1519"
+  ]
+ },
+ {
+  "name": "review-scope",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.9781,0.0222;left@0.4359,0.4296;left@0.6474,0.9667"
+  ]
+ },
+ {
+  "name": "review-passage",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--mouse=left@0.9781,0.0222;left@0.4359,0.4296;left@0.5,0.2352"
+  ]
+ },
+ {
+  "name": "review-passage-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.9058,0.0375;left@0.2095,0.3095;left@0.5,0.5616"
+  ]
+ },
+ {
+  "name": "empty",
+  "args": [
+   "--page=builder",
+   "--ai=reader-empty",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true"
+  ]
+ },
+ {
+  "name": "empty-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader-empty",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625"
+  ]
  }
 ]

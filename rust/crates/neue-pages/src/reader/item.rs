@@ -79,6 +79,8 @@ enum Beside {
     Nothing,
     /// It is what stands in the margin.
     Aside,
+    /// What is suggested of it stands in the margin.
+    Suggested,
     /// Its photograph stands in the margin, and is not drawn over its words again.
     Photo,
 }
@@ -213,6 +215,13 @@ impl Page<'_, '_> {
                 let photo = photo.outside(vec![Modifier::Width(side)]);
                 Node::row(self.px(lay.gutter), Bias::START, vec![words, photo])
             }
+            Some(item) if self.suggests_beside(item) => {
+                let words = self.item(&row.id, item, row.part, row, Beside::Suggested);
+                let words = words.outside(vec![Modifier::Width(self.px(lay.words * scale))]);
+                let own = self.suggested(&item.id, 0).unwrap_or_else(Node::space);
+                let own = own.outside(vec![Modifier::Width(self.px(lay.side))]);
+                Node::row(self.px(lay.gutter), Bias::START, vec![words, own])
+            }
             Some(item) => {
                 let Some(side) = item.side.as_deref() else { return self.unwritten(row, self.plain(row)) };
                 // The margin: a note or a formula's words beside the block, on its first line.
@@ -230,6 +239,18 @@ impl Page<'_, '_> {
             }
         };
         self.unwritten(row, content)
+    }
+
+    /// Whether what is suggested of a block stands beside it: in the wide desk's margin, where nothing else does.
+    fn suggests_beside(&self, item: &Laid) -> bool {
+        let head = item.side.is_none() && !item.wide && self.block(item).is_some_and(|(b, _)| b.id() == item.id);
+        self.reader.suggesting && self.list.shape.lay.desktop && head
+    }
+
+    /// What is suggested of the block called `id`, and what can be.
+    fn suggested(&self, id: &str, indent: i32) -> Option<Node> {
+        let marks = self.reader.marking(self.kit).filter(|_| !self.sheet)?;
+        Some(marks.of_block(&marks.target(id)?, indent))
     }
 
     /// A chapter with nothing in it yet, whose deck is on the builder: a way to have it written.
@@ -360,7 +381,9 @@ impl Page<'_, '_> {
             column.extend(self.typed_on_older(block));
         }
         if head {
-            column.push(self.marked(&own, mark));
+            let suggested =
+                if beside == Beside::Suggested { None } else { self.suggested(&own, self.px(self.body_x())) };
+            column.push(suggested.unwrap_or_else(|| self.marked(&own, mark)));
         }
         Node::column(0, Bias::START, std::mem::take(column)).with(Modifier::FillMaxWidth)
     }

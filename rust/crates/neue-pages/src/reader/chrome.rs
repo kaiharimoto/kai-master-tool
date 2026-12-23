@@ -35,7 +35,7 @@ pub fn window(reader: &Reader, kit: &Kit, app: &App, size: (i32, i32)) -> Node {
     let mut layers = Vec::new();
     let list = reader.has_pages().then(|| reader.list(kit, app, size.0)).flatten();
     let view = list.as_ref().map(|list| View::of(reader, kit, app, list, (size.0, tall)));
-    layers.push(((0, 0), top(reader, kit, size.0, view.as_ref())));
+    layers.push(((0, 0), top(reader, kit, (size.0, &app.builder.name), view.as_ref())));
     match &view {
         Some(view) => layers.push(((0, size.1 - tall), view.page())),
         None => layers.push(((0, bar), empty(reader, kit, app, (size.0, tall)))),
@@ -57,8 +57,11 @@ pub fn list_tall(reader: &Reader, kit: &Kit, (width, height): (i32, i32)) -> i32
     (height - kit.px(BAR) - strip).max(0)
 }
 
-/// What stands under the bar while the guide is written in by hand.
+/// What stands under the bar while the guide is written in by hand, or marked up.
 fn strip(reader: &Reader, kit: &Kit, width: i32) -> Option<Node> {
+    if let Some(marks) = reader.marking(kit) {
+        return Some(marks.strip(&reader.writer).outside(vec![Modifier::Width(width)]));
+    }
     if !reader.authoring() {
         return None;
     }
@@ -80,7 +83,7 @@ fn two(n: usize) -> String {
 }
 
 /// The words of the bar, by how much room there is for them.
-fn top(reader: &Reader, kit: &Kit, width: i32, view: Option<&View<'_>>) -> Node {
+fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&View<'_>>) -> Node {
     let wide = width as f32 / kit.density;
     let (compact, short) = (wide < 620.0, wide < 410.0);
     let pages = reader.has_pages();
@@ -96,7 +99,7 @@ fn top(reader: &Reader, kit: &Kit, width: i32, view: Option<&View<'_>>) -> Node 
     let mut named = Vec::new();
     if !compact || !pages {
         named.push(kit.label("Player\u{2019}s guide", true));
-        let title = reader.book.as_ref().map_or("", |book| book.title.as_str());
+        let title = reader.book.as_ref().map_or(deck, |book| book.title.as_str());
         named.push(kit.nu_text(title, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left));
     }
     row.push(Node::column(0, Bias::START, named).weighted(1.0, true));
@@ -159,7 +162,7 @@ impl<'a> View<'a> {
     fn of(reader: &'a Reader, kit: &'a Kit, app: &'a App, list: &'a Rc<List>, room: (i32, i32)) -> Self {
         let tops = reader.tops(kit, app, list, room.0);
         let by = reader.down(app, &tops, room.1);
-        let here = reader.here(list, &tops, (by, room.1, reader.head(kit, list)), reader.end_room(app));
+        let here = reader.here(list, &tops, (by, room.1, reader.head(kit, list)), reader.end_room());
         let first = app.top_dialog().is_some_and(|d| (d as &dyn std::any::Any).is::<Reader>());
         View { reader, kit, app, list, tops, by, room, here, first }
     }
@@ -188,7 +191,15 @@ impl<'a> View<'a> {
             in_sight(page, tops, (by, self.room.1), self.room.0)
         });
         let (at, nodes) = made.unwrap_or_default();
-        let whole = tops.last().copied().unwrap_or(0) + self.reader.end_room(self.app);
+        let end = tops.last().copied().unwrap_or(0);
+        let whole = end + self.reader.end_room();
+        let (mut at, mut nodes) = (at, nodes);
+        if let Some(orphans) = self.reader.marking(self.kit).and_then(|marks| marks.orphans()) {
+            let lay = &self.list.shape.lay;
+            let wide = self.px(lay.column * lay.scale);
+            at.push((Bias::CENTER.place(wide, self.room.0) + self.px(self.reader.shift(lay)), end));
+            nodes.push(orphans.outside(vec![Modifier::Width(wide)]));
+        }
         let name = if still || !self.first { STILL } else { LIST };
         scrolled(self.kit, Node::place(at, nodes), (self.room.0, whole), by, name)
             .outside(vec![Modifier::Width(self.room.0), Modifier::Height(self.room.1)])
@@ -231,13 +242,26 @@ impl<'a> View<'a> {
         let before = first_at(&self.tops, self.by) < self.list.first_chapter.unwrap_or(0);
         let chapter = if self.here.0.is_none() && before { Some(0) } else { self.here.0 };
         let pad = self.px(12.0);
-        let node = self.contents(chapter).outside(vec![
+        let contents = self.outline(0, self.px(24.0), true).unwrap_or_else(|| self.contents(chapter));
+        let node = contents.outside(vec![
             Modifier::Alpha(seen),
             Modifier::Width(self.px(lay.rail)),
             Modifier::Height(self.room.1),
             Modifier::Padding(0, pad, pad, 0),
         ]);
         Some(((self.px(lay.edge), top), node))
+    }
+
+    /// The outline in the contents' place, while the guide is marked up.
+    fn outline(&self, around: i32, below: i32, wide: bool) -> Option<Node> {
+        let outline = self.reader.marking(self.kit)?.outline(wide);
+        let name = if self.first { CONTENTS } else { "still:reader-contents" };
+        let list = outline.outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(CONTENTS)),
+            Modifier::Padding(around, around, around, around + below),
+        ]);
+        Some(list.outside(vec![Modifier::FillMaxSize]).named(name))
     }
 
     /// `GuideContents`: the search, and the chapters with the sections of the one open, or what the search finds.
@@ -327,12 +351,19 @@ impl<'a> View<'a> {
             Modifier::Press(Press::labelled(DRAWER, "Close")),
             Modifier::Ground(Ground::Veil(self.kit.colors.veil)),
         ]);
-        let contents = self.contents(self.here.0).outside(vec![
+        let (outline, strip) = (self.outline(self.px(24.0), 0, false), strip(self.reader, self.kit, wide));
+        let contents = outline.unwrap_or_else(|| {
+            let pad = Modifier::Padding(self.px(24.0), self.px(16.0), self.px(12.0), 0);
+            self.contents(self.here.0).outside(vec![pad])
+        });
+        // It stands over the strip, so it carries the strip itself, while the guide is marked up.
+        let mut column: Vec<Node> = strip.filter(|_| self.reader.suggesting).into_iter().collect();
+        column.extend([contents.weighted(1.0, true), sync_status(self.kit)]);
+        let contents = Node::column(0, Bias::START, column).outside(vec![
             Modifier::Width(wide),
             Modifier::Height(height - bar),
             Modifier::Press(Press::hold()),
             Modifier::Ground(Ground::Paper(self.kit.colors.paper)),
-            Modifier::Padding(self.px(24.0), self.px(16.0), self.px(12.0), 0),
         ]);
         vec![((0, bar), veil), ((0, bar), contents)]
     }
