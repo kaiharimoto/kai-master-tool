@@ -900,6 +900,16 @@ class Duels(val store: DuelStore) {
     fun dragActor(): Int? = network.dragActor()
     fun host(mine: SeatSetup) = network.host(mine)
     fun join(code: String, mine: SeatSetup) = network.join(code, mine)
+    /** Respond or Pass to a window at a networked table: to that table, whatever is on show over it (a replay). */
+    fun answerWindow(respond: Boolean) {
+        val answer = listOf(DuelAction.Answer(network.mySeat, respond))
+        when (network.role) {
+            NetRole.GUEST -> network.ask(answer)
+            NetRole.HOST -> network.hostAct(answer, network.mySeat)
+            null -> act(answer, network.mySeat)
+        }
+    }
+
     fun answerTakeBack(yes: Boolean) = network.answerTakeBack(yes)
     fun leave() = network.leave()
 
@@ -912,16 +922,6 @@ class Duels(val store: DuelStore) {
     var combosOpen by combosPart::combosOpen
     var aiAskedTurn by combosPart::aiAskedTurn
     fun deckOf(seat: Int): String? = combosPart.deckOf(seat)
-    /** Respond or Pass to a window at a networked table: to that table, whatever is on show over it (a replay). */
-    fun answerWindow(respond: Boolean) {
-        val answer = listOf(DuelAction.Answer(network.mySeat, respond))
-        when (network.role) {
-            NetRole.GUEST -> network.ask(answer)
-            NetRole.HOST -> network.hostAct(answer, network.mySeat)
-            null -> act(answer, network.mySeat)
-        }
-    }
-
     suspend fun combos(deckId: String): ComboBook = combosPart.combos(deckId)
     fun combosNow(deckId: String): ComboBook = combosPart.combosNow(deckId)
     suspend fun changeCombos(deckId: String, change: (ComboBook) -> ComboBook): ComboBook? = combosPart.changeCombos(deckId, change)

@@ -626,6 +626,8 @@ impl Duels {
         }
         match g.undo_move() {
             Ok(game) => {
+                // Words said since the move stay, before it now: the guest is sent the log from there again.
+                self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
                 self.changed(game);
                 self.save();
                 self.send_update(app, None);
