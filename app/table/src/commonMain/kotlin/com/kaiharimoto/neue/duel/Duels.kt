@@ -343,6 +343,7 @@ class Duels(val store: DuelStore) {
     /** A result made away from the duel in play (an Ai vs Ai match's), kept with the rest. */
     fun keepResult(r: DuelResult) = records.keep(r)
     /** The duel in play looked at again: its result written when it has ended, taken away when the end was undone. */
+    val resultId: String? get() = game?.let { records.idOf(it) }
     fun noteResult() = records.note(game)
 
     /** A log line picked or let go; two at most, for a span. */

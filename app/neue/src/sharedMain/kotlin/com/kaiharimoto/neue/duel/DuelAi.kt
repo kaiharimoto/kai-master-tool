@@ -91,15 +91,23 @@ internal enum class Cue(val shown: String, val ask: String) {
 /**
  * A duel that has ended — a concession, or life points at 0 — logged to Prep once as a practice game
  * against the other deck (1.0.80, Ai: "save this game automatically with log_game"), when both seats
- * played known decks and the person has not turned it off. A note says so, with Undo.
+ * played known decks and the person has not turned it off. A note says so, with Undo. The game is named after its duel, so
+ * an end taken back takes it out again, another end is written in its place, and a finished duel still on the table when
+ * the app opens is not logged twice.
  */
 internal fun logFinishedDuel(h: NeueHolders) {
     val duels = h.duel
     val g = duels.game ?: return
     val s = g.state
     val d = h.neue.prefs.duel
-    if (s.solo || !d.logGames || duels.role != null || duels.replay != null || duels.loggedDuel == g.header.id) return
-    DuelResults.ending(s) ?: return
+    if (s.solo || !d.logGames || duels.role != null || duels.replay != null || !h.prep.loaded) return
+    val id = "g-${duels.resultId}"
+    val kept = h.prep.doc.games.firstOrNull { it.id == id }
+    if (DuelResults.ending(s) == null) {
+        if (kept != null) h.prep.removeGame(id)
+        duels.loggedDuel = null
+        return
+    }
     // The person's seat: the one Ai does not play, else the bottom.
     val aiSat = h.neue.prefs.ai.enabled && (d.aiPlays || duels.aiSession != null)
     val me = if (aiSat) 1 - d.aiSeat else duels.bottom
@@ -110,13 +118,15 @@ internal fun logFinishedDuel(h: NeueHolders) {
     // First or second from who really had turn 1 — the dice's winner's choice when the roll decided it (Phase C; before,
     // seat 0 was always logged as going first).
     val game = DuelResults.practice(
-        g, me, h.prep.newId("g"), System.currentTimeMillis(),
+        g, me, id, System.currentTimeMillis(),
         opponent = theirs.deckId ?: foeName, opponentName = foeName, deckId = deckId, note = "From the Duel page, turn ${s.turn}",
         // The deck as dealt, by card (Phase G: record now), and who sat across: Ai, else the person playing both seats.
         deckPrint = mine.main.takeIf { it.isNotEmpty() }?.let { Ledger.fingerprint(Deck(main = it.map(::CardId), extra = mine.extra.map(::CardId)), h.builder.index::byId) },
         source = if (aiSat) TestGame.SOURCE_AI else TestGame.SOURCE_SELF,
     )?.copy(opening = DuelResults.openingHand(g, me).takeIf { it.isNotEmpty() }) ?: return
-    duels.loggedDuel = g.header.id
+    // The same end looked at again; or one the person took out of Prep themselves.
+    if (kept?.result == game.result || (kept == null && duels.loggedDuel == id)) return
+    duels.loggedDuel = id
     h.prep.log(game)
     val word = when (game.result) {
         TestGame.WIN -> "win"

@@ -1280,7 +1280,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "d.store.list(DuelResultCodec.FOLDER, \".json\").mapNotNull { f -> runCatching { DuelResultCodec.decode(f.text) }.getOrNull() }",
             "results = (made + list.filter { r -> made.none { it.id == r.id } }).sortedByDescending { it.ended }",
             "if (d.network.role == Duels.NetRole.GUEST) return",
-            "val id = if (origin == null) g.header.id else \"${g.header.id}-w${origin.first}-${origin.second}\"",
+            "if (origin == null) g.header.id else \"${g.header.id}-w${origin.first}-${origin.second}\"",
             "val r = DuelResults.of(g, Duels.now(), id, whatIf = origin != null, cards = d.cardIndex?.let { it::byId })",
             "val kept = results.firstOrNull { it.id == id }",
             "if (kept?.kind == DuelResult.AI_VS_AI) return",
