@@ -645,7 +645,14 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
         folder.write(place, text.as_bytes()).expect("written");
     };
     put("logs/neue.log", &format!("started\nthe art library \u{b7} {}/art/1.jpg: no space\n", folder.describe()));
-    put("ai/traces/2026-12-21.jsonl", "{\"id\":\"r1\",\"served\":\"model-b\"}\n{\"id\":\"r2\",\"failure\":\"x\"}\n");
+    let tool = |name: &str, ms: u32| format!(r#"{{"name":"{name}","ms":{ms}}}"#);
+    let tools = [tool("quick", 1_000), tool("slow", 4_000), tool("slower", 5_000), tool("middling", 2_000)].join(",");
+    let runs = [
+        format!(r#"{{"id":"r1","served":"model-b","tools":[{tools}]}}"#),
+        r#"{"id":"r2","failure":"x"}"#.to_string(),
+        r#"{"id":"r3"}"#.to_string(),
+    ];
+    put("ai/traces/2026-12-21.jsonl", &runs.join("\n"));
     put("ai/sessions/s1.json", "planted-words");
     put("secrets/key", "planted-key");
     window.keep("d9", "planted-deck", &[0], None);
@@ -701,7 +708,9 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
     assert_eq!(about[5], "Connection 2: openai \u{b7} its default model (in use)");
     assert_eq!(about[6], "Models that answered, two weeks: model-b");
     assert!(about[7].starts_with("Ai's runs, two weeks: "), "{about:?}");
-    assert_eq!(about[8], "Ai's runs that failed: 1");
+    let slowest: Vec<&str> = about[8].split(" \u{b7} ").collect();
+    assert!(slowest.len() == 3 && slowest[0].starts_with("Slowest tools: slower 1"), "{about:?}");
+    assert_eq!(about[9], "Ai's runs that failed: 1");
     assert!(texts[1].1.contains("the art library \u{b7} <data>/art/1.jpg"), "{texts:?}");
     let all: String = texts.iter().map(|(_, text)| text.as_str()).collect();
     assert!(!all.contains("planted") && !all.contains(&folder.describe()), "{all}");

@@ -1,4 +1,52 @@
-# rust-work/r68a: the operator's logic
+# rust-work/r68a: the app's own health (R7.14), on top of the operator's logic (R6.8a)
+
+Reviewer B is session_01Sk61mRKqRdxxGtfv68C11u. R7.14 begins after `115e434e5`.
+
+## R7.14, the app's own health
+
+Brief: `docs/harness/briefs/r714.md`.
+
+- **Done**, each in its commit:
+  - `neue-host/src/health.rs`: a line a minute in `logs/neue.log` (the computer's memory, the process's, the frames of the
+    last minute, what draws them, the page), and the hours each version ran. The desk and Android both write it. The desk
+    says "closed" when Linux or a Mac asks it to stop.
+  - `neue-store/src/diagnostics.rs`, `neue-pages/src/diagnostics.rs`: Settings' one file to send.
+  - Frame times on the page (`neue-core/src/motion/frame_stats.rs`, lane `frame-stats`; `shell/meter.rs`).
+  - Rest: ambient motion waits for somebody, and a window nobody can see draws nothing (`neue-host/tests/rest.rs`).
+  - `guard.rs`, the memory guard: warns, tells the person, starts the app again. `awake.rs`, keeping the computer awake.
+  - `neue-app/src/soak.rs`, the soak. `neue-lanes/tests/rest_law.rs` names all that may wake the app at rest, and
+    `health_pins.rs` pins the Kotlin.
+- **Next**: the reviewer's findings. Nothing else is in hand.
+- **The soak** draws every page there is on a desk, a tablet and a phone, at rest and with everything moving, and fails a
+  page that grows by more than 8 MB three times over. CI runs it short on every system, as a test of `neue-app`. By hand:
+  `NEUE_SOAK_FRAMES=100000 NEUE_SOAK_WINDOW=desk cargo test --release -p neue-app soak -- --nocapture --test-threads=1`.
+@SOAK@
+- **What this does not say**: that the leak of 7 December is mended. Kotlin's was on Windows with a graphics card; this draws by
+  the processor, and five flat hours on kai's PC have not been measured.
+- **Checks run**:
+@CHECKS@
+- **Decided**:
+  - The log leaves out the computer's folders as it is written, and whatever stands in quotes: Rust's errors quote the very
+    text they went wrong on. The crash journal's panics too.
+  - The guard counts all of the process: there is no collector's heap to take away from it.
+  - A window kept on a screen that is gone opens where the system puts it. Kotlin's opens where nobody sees it.
+  - The desk draws by the processor alone, so there is no renderer to choose yet. That waits for the desk's graphics card.
+  - Nothing asks `awake.rs` to hold yet. In Kotlin only Heavy Swarm does, and starting at login is its too.
+- **Not here yet**: Android cannot share the diagnostics file (it says so). Windows tells a program without a console nothing as
+  it shuts down, so a launch after a shutdown may say the last one never closed. Minimising was not tried under a real Linux
+  window manager.
+- **What of Kotlin's care is not needed, and left out**:
+  - giving the collector's memory back at rest (`RestGiveBack`), its preference and the JVM's options: there is no collector;
+  - the heap and the JVM's own numbers in the minute line: nothing is held apart from the process's memory;
+  - the class archive and the warm-up of the engine: the code is compiled before it ships;
+  - reaching into Skiko to stop a minimised window's drawing (`MinimisedStop`): the window's own loop is asked;
+  - reading memory through `tasklist` and `ps`, a process a minute: the system is asked itself;
+  - Material's ground held still past the warning: it is still here;
+  - the law on loops that wait for a frame: a page can only say when it next wants a tick, and `rest_law.rs` holds that.
+- **Seen on the way, in another slice's code**: the duel's log lays out every line it has in every frame, where Kotlin's list
+  lays out the ones in view. On this machine a desk frame took 1.9 ms with 4 lines and 3.4 ms with 31.
+
+## R6.8a, the operator's logic
 
 Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68C11u.
 
