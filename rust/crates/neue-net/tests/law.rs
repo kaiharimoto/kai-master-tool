@@ -5,11 +5,13 @@
 use std::fs;
 use std::path::Path;
 
-/// Two people's table on their own network, whose sockets are the standard library's: the one file that opens any.
+/// Two people's table on their own network, whose sockets are the standard library's: the one file that calls another device.
 const TABLE: &str = "table.rs";
+/// The Lounge's door and a browser's socket at it: they listen, and call nobody.
+const DOOR: [&str; 2] = ["door.rs", "ws.rs"];
 
 fn source() -> String {
-    read(|name| name != TABLE)
+    read(|name| name != TABLE && !DOOR.contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -61,4 +63,20 @@ fn a_table_reaches_nothing_but_the_device_a_code_names() {
         2,
         "to the table a code names, and its own door as it shuts"
     );
+}
+
+#[test]
+fn the_lounges_door_listens_to_this_computer_and_calls_nobody() {
+    let door = read(|name| DOOR.contains(&name));
+    for word in ["ureq", "http://", "https://", "agent()", "answered(", "ToSocketAddrs", "lookup_host", "UdpSocket"] {
+        let mut code = door.lines().filter(|l| !l.trim_ascii_start().starts_with("//"));
+        assert!(code.all(|l| !l.contains(word)), "{word}: the door asks nothing of anyone");
+    }
+    assert_eq!(door.matches("TcpListener::bind").count(), 1, "it listens in one place");
+    assert!(
+        door.contains("if lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST }"),
+        "and to this computer alone"
+    );
+    assert_eq!(door.matches("TcpStream::connect").count(), 1, "its own door as it shuts");
+    assert!(door.contains("TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, self.port))"));
 }

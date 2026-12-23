@@ -8,8 +8,10 @@
 //!
 //! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
 
+pub mod door;
 pub mod releases;
 pub mod table;
+pub mod ws;
 
 use std::io::Read;
 use std::sync::{Arc, OnceLock};

@@ -11,6 +11,8 @@ repository.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 serde_json = { workspace = true }
+# The page is sent packed (the workspace's own deflate).
+miniz_oxide = { workspace = true }
 # HTTPS with rustls (its default provider, aws-lc) and the system's own certificate store, so a machine's trusted roots
 # are the ones used: no bundled roots (Mozilla's list is under a data licence).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
