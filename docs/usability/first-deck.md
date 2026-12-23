@@ -96,25 +96,27 @@ made-up cards.
 
 ### Tried again
 
-Strangers 3 and 4 used the Rust app with the redesign, each from an empty profile. The two apps are not equal in every other way,
+Strangers 3, 4 and 5 used the Rust app with the redesign, mended after each, all from an empty profile. The two apps are not equal in every other way,
 so read the counts for the step that changed, not as a race between them.
 
-| Step | Kotlin 1.3.0 | Stranger 3 | Stranger 4 |
-| --- | ---: | ---: | ---: |
-| A friend's code in | 22, gave up | 4 | 4 |
-| Is it legal | 1 | 1 | 1 |
-| A deck of one's own | 33 (after 4 to get past the setup) | 44 | 38 |
-| A card out | 1 | 1 | 4 |
-| Named "Friday night" | 3, then lost twice | not asked | 25, not done |
-| Closed, opened, found again | 23 | 4 | 6 |
-| Out to a chat | 3 | 3 | 8 |
+| Step | Kotlin 1.3.0 | Stranger 3 | Stranger 4 | Stranger 5 |
+| --- | ---: | ---: | ---: | ---: |
+| A friend's code in | 22, gave up | 4 | 4 | 4 |
+| Is it legal | 1 | 1 | 1 | 1 |
+| A deck of one's own | 33 (after 4 to get past the setup) | 44 | 38 | 25 |
+| A card out | 1 | 1 | 4 | 1 |
+| Named "Friday night" | 3, then lost twice | not asked | 25, not done | 4 |
+| Closed, opened, found again | 23 | 4 | 6 | 4 |
+| Out to a chat | 3 | 3 | 8 | 3 |
 
 - **Stranger 3** lost about 24 actions to the search box, which took no click and no Ctrl A in Rust. Both work now, with "Clear".
 - **Stranger 4** could not give the name: the space and the "g" went to the page's own keys. That was a fault of this branch's new
   name field, and is mended. The + and − beside a card's copies did nothing in Rust, and do now.
 - Both checked their own code by pasting it into the search and got a second copy of their deck. A deck that is open already is
   now said to be, and not brought in again.
-- Both hunted for New deck (5 and 6 actions). Improvement pair B has a design for it, `Decks…` in the builder's bar.
+- **Stranger 5 got through all seven without help**, in 44 actions. One wrong turn was left: finding New deck (5 actions).
+  "Started a new deck" now also says that the last one is kept in Decks, which this stranger was unsure of.
+- Strangers 3 and 4 hunted for New deck too (5 and 6 actions). Improvement pair B has a design for it, `Decks…` in the builder's bar.
 
 **Where Rust now differs from Kotlin on purpose.** No parity lane moves: `start-steps`, `cursor` and the import lanes hold
 `:core`, which is as it was. What differs is `neue-pages`: `start`, `menus`, `imports`, `deck_list` (new), `builder`, and the
