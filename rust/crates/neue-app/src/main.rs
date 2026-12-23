@@ -305,6 +305,12 @@ impl App {
                     ElementState::Released => Input::Released(x, y, button),
                 });
             }
+            // What lasts as long as its key is held ends here.
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Released => {
+                if let Some(name) = keys::name(event.physical_key) {
+                    self.dispatch(Input::LetGo(Some(name)));
+                }
+            }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 if self.trace {
                     eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);

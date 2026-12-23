@@ -635,10 +635,14 @@ impl Shell {
             }
             return InputStatus::Handled;
         }
+        let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
+        if key.action() == KeyAction::Up {
+            let outcome = self.host.dispatch(Input::LetGo(Some(name)));
+            return if outcome.handled { InputStatus::Handled } else { InputStatus::Unhandled };
+        }
         if key.action() != KeyAction::Down {
             return InputStatus::Unhandled;
         }
-        let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
         if self.measure().is_none() {
             return InputStatus::Unhandled;
         }

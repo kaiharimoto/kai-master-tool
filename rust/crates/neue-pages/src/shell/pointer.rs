@@ -12,7 +12,7 @@ use neue_kit::tokens::tokens;
 use super::app::App;
 use super::commands;
 use super::keys::choose_command;
-use super::page::{Drawn, PageId};
+use super::page::{Drawn, HOLD, Hold, PageId};
 use super::{
     After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette,
     turn,
@@ -22,6 +22,9 @@ use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::updates;
+
+/// What a finger touches of a small thing at the least (Compose's `minimumTouchTargetSize`), dp.
+const TOUCHED_DP: f32 = 48.0;
 use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a scrolling box the window moves is called.
@@ -52,6 +55,8 @@ pub(super) struct Hands {
     lead: Option<Lead>,
     /// The part of a dialog that is held ([`super::GRIP`]), by its name, until every hand has let go.
     grip: Option<String>,
+    /// The press that is held ([`HOLD`]), and by which finger, none for the mouse.
+    held: Option<(String, Option<i32>)>,
     /// What was last chosen, for a window's log.
     chose: Option<String>,
     /// Pixels a dp, as the window was last drawn.
@@ -123,6 +128,10 @@ impl Shell {
         }
         if self.hands.grip.is_some() {
             outcome.with(self.grip(app, drawn, |to| Grip::Moved(0, to(at))));
+            return outcome;
+        }
+        if self.hands.held.is_some() {
+            outcome.with(self.hold_on(app, drawn, at));
             return outcome;
         }
         if self.hands.down.is_some() {
@@ -252,6 +261,8 @@ impl Shell {
         } else if button == Button::Primary && press.name.starts_with(GRIP) {
             self.hands.grip = Some(press.name.clone());
             outcome.with(self.grip(app, drawn, |to| Grip::Down(0, to(at))));
+        } else if button == Button::Primary && !press.off && press.name.starts_with(HOLD) {
+            outcome.with(self.take_hold(app, press.name.clone(), None));
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
         }
@@ -284,6 +295,9 @@ impl Shell {
         self.hands.pointer = Some(at);
         if std::mem::take(&mut self.hands.page) {
             return self.shown_mut().input(app, drawn, Input::Released(at.0, at.1, button), time);
+        }
+        if button == Button::Primary && self.hands.held.is_some() {
+            return self.let_hold_go(app);
         }
         if button == Button::Primary && self.hands.grip.is_some() {
             let outcome = self.grip(app, drawn, |_| Grip::Up(0));
@@ -362,7 +376,7 @@ impl Shell {
         let at = (finger.x, finger.y);
         let slop = SLOP_DP * drawn.density;
         let mut outcome = Outcome::default();
-        if let Some(outcome) = self.gripping(app, drawn, finger) {
+        if let Some(outcome) = self.gripping(app, drawn, finger).or_else(|| self.holding_on(app, drawn, finger)) {
             return outcome;
         }
         match finger.phase {
@@ -457,6 +471,50 @@ impl Shell {
             self.hands.grip = None;
         }
         Some(outcome)
+    }
+
+    /// A press that is held gone down, under the mouse or a finger.
+    fn take_hold(&mut self, app: &mut App, name: String, finger: Option<i32>) -> Outcome {
+        let outcome = self.held_by_a_page(app, Hold::Press(&name), true).unwrap_or_else(Outcome::taken);
+        self.hands.held = Some((name, finger));
+        outcome
+    }
+
+    /// The hand that holds is at `at`: off what it holds, it has let go (`waitForUpOrCancellation`), a finger once it is off
+    /// what one can touch of it.
+    fn hold_on(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> Outcome {
+        let Some((name, finger)) = &self.hands.held else { return Outcome::taken() };
+        let least = if finger.is_some() { TOUCHED_DP * drawn.density } else { 0.0 };
+        let on = drawn.placed.presses().into_iter().filter(|(press, _)| press.name == *name).any(|(_, r)| {
+            let (x, y) = ((least - (r[2] - r[0])).max(0.0) / 2.0, (least - (r[3] - r[1])).max(0.0) / 2.0);
+            (r[0] - x..r[2] + x).contains(&at.0) && (r[1] - y..r[3] + y).contains(&at.1)
+        });
+        if on { Outcome::taken() } else { self.let_hold_go(app) }
+    }
+
+    fn let_hold_go(&mut self, app: &mut App) -> Outcome {
+        let Some((name, _)) = self.hands.held.take() else { return Outcome::taken() };
+        self.held_by_a_page(app, Hold::Press(&name), false).unwrap_or_else(Outcome::taken)
+    }
+
+    /// The first finger on a press that is held, until it lifts; the others do nothing meanwhile. None for any other.
+    fn holding_on(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger) -> Option<Outcome> {
+        let at = (finger.x, finger.y);
+        if self.hands.held.is_none() {
+            let first = finger.phase == FingerPhase::Down && self.hands.on.is_empty();
+            let (press, _) = drawn.placed.pressed(at.0, at.1)?;
+            if !first || press.off || !press.name.starts_with(HOLD) {
+                return None;
+            }
+            let name = press.name.clone();
+            return Some(self.take_hold(app, name, Some(finger.id)));
+        }
+        let mine = self.hands.held.as_ref().is_some_and(|(_, held)| *held == Some(finger.id));
+        Some(match finger.phase {
+            FingerPhase::Moved if mine => self.hold_on(app, drawn, at),
+            FingerPhase::Up | FingerPhase::Cancelled if mine => self.let_hold_go(app),
+            _ => Outcome::taken(),
+        })
     }
 
     /// The first finger down: on the window's chrome, or the page's.

@@ -87,6 +87,9 @@ const NAMED: &[(&str, &[&str])] = &[
     // What stands on the cards of the duel's table (`CardMarks.kt`, content): the plate of a monster's numbers, a token's
     // face and the word on a set card; the zones' outlines, the arrows between cards and the ring on what the keys are at.
     ("../neue-pages/src/pages/duel/marks.rs", &["no boxes or lines"]),
+    // The dice and the coins of the duel's table (`OpeningDice.kt`, `TableChance.kt`, content): each a small solid in paper,
+    // its edges, pips and rings in ink.
+    ("../neue-pages/src/pages/duel/dice.rs", &["no boxes or lines"]),
     // A replay's timeline and the misplays by month (`ReplayCharts.kt`, content): ticks, marks and bars in ink and quiet.
     ("../neue-pages/src/pages/duel/charts.rs", &["no boxes or lines"]),
     // The triangle cursor (`NeueCursor.kt`'s `CursorLayer`, NEUE-UI §8): the pointer's triangle, paper edged in ink, drawn

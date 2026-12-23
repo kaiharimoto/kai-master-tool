@@ -68,6 +68,9 @@ import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
+import com.kaiharimoto.mastertool.core.duel.ai.Combo
+import com.kaiharimoto.mastertool.core.duel.ai.ComboBook
+import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.duel.dice.DiceSim
 import com.kaiharimoto.mastertool.core.duel.dice.DiceStage
 import com.kaiharimoto.mastertool.core.duel.dice.DiceThrow
@@ -339,7 +342,7 @@ fun neueMain(args: Array<String>) {
                     seed = seed,
                     seats = listOf(
                         // The made-up scene names nobody and no real card.
-                        SeatSetup(if (sceneDir != null) "You" else "Kai", main, extra),
+                        SeatSetup(if (sceneDir != null) "You" else "Kai", main, extra, deckId = if (map["duel-combos"] != null) "studio" else null),
                         if (solo) SeatSetup("Rival") else SeatSetup("Rival", main, extra),
                     ),
                     solo = solo,
@@ -353,6 +356,9 @@ fun neueMain(args: Array<String>) {
                     g.state.opening?.winner == 0
                 }
                 h.duel.start(header(seed))
+                // --duel-combos=true: the near seat's deck is a kept one with two combos, for --open=duel-ai: one its hand can
+                // play, one that needs a card still in its deck.
+                map["duel-combos"]?.let { studioCombos(h); h.duel.combosOpen = it == "open" }
                 if (map["duel-play"] == "true") studioDuelMoves(h, if (sceneDir != null) "Anything on that?" else "Ash on that?")
                 // --duel-search=true: Search in Ai's seat at kai's table (Phase E, E.3b) — the top seat, its turn begun; the shot
                 // once it has played it.
@@ -2605,6 +2611,21 @@ private suspend fun studioChance(h: NeueHolders, how: String, clock: FrameClock)
         }
     }
     println("[neue-studio] chance: $how · ${d.game?.state?.chance?.map { "${it.seat}:${if (it.coin) (if (it.heads) "heads" else "tails") else it.value}" }}")
+}
+
+/** `--duel-combos=true`: two combos kept with the near seat's deck, by the names of the cards it was dealt. */
+private fun studioCombos(h: NeueHolders) {
+    val s = h.duel.game?.state ?: return
+    fun name(uid: Int) = h.duel.catalog.nameOf(s.cards.getValue(uid))
+    val hand = s.seats[0].hand.map(::name)
+    val away = s.seats[0].deck.map(::name).first { it !in hand }
+    val lines = ComboBook(
+        listOf(
+            Combo("c1", "Opening line", "studio", hand.take(2), listOf("summon ${hand[0]} to m1", "set ${hand[1]} to s2", "end"), created = 1),
+            Combo("c2", "Going second, into a full board", "studio", listOf(away), listOf("summon $away to m3"), created = 2),
+        ),
+    )
+    runBlocking { h.duel.saveCombos("studio", lines) }
 }
 
 /** `--duel-dice-frames=N`: how many frames into the near seat's throw a flying shot is taken. */

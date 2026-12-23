@@ -3,14 +3,23 @@
 
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
+use neue_core::duel::ai::combos::{self, Combo, ComboBook};
 use neue_core::duel::coach::decisions;
+use neue_core::duel::dice::math::{Quat, V3};
+use neue_core::duel::dice::sim::ACROSS;
+use neue_core::duel::dice::stage::DiceStage;
+use neue_core::duel::dice::throw::DiceThrow;
+use neue_core::duel::dice::toss::Toss;
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::net::{duel_host, duel_mirror};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
+use neue_core::duel::text::notation;
+use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::duel_focus::{self, FocusSlot, Shape};
 use neue_pages::desk::Input;
+use neue_pages::pages::duel::dice::{ChanceCarry, DiceCarry, die_home, resting};
 use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
 use neue_pages::pages::duel::net::Role;
 use neue_pages::shell::{App, PageId};
@@ -27,12 +36,49 @@ fn moves() -> i64 {
 /// How long the cards are given to come to rest, in milliseconds.
 const GLIDES: i64 = 1_600;
 
+/// How many of the studio's frames pass before a throw it makes has set off.
+const LATE: i64 = 2;
+
 fn later() -> i64 {
     DAY + 60_000
 }
 
-/// The two decks and who has them.
-fn header(app: &App, solo: bool) -> DuelHeader {
+/// The deck a shot with combos is played with.
+const KEPT: &str = "studio";
+
+/// `studioCombos`: two combos kept with the near seat's deck, by the names of the cards it was dealt.
+fn keep_combos(app: &App, d: &Duels) {
+    let s = state(d);
+    let pool = d.pool(app);
+    let named =
+        |uids: &[i32]| uids.iter().map(|u| verbs::name_of(&pool, s.card(*u).expect("a card"))).collect::<Vec<_>>();
+    let (hand, deck) = (named(&hand(d, 0)), named(&pile(d, 0, PileKind::Deck)));
+    let away = deck.into_iter().find(|name| !hand.contains(name)).expect("a card not in the hand");
+    let kept = |id: &str, name: &str, needs: Vec<String>, steps: Vec<String>, created| Combo {
+        id: id.into(),
+        name: name.into(),
+        deck_id: Some(KEPT.into()),
+        needs,
+        steps,
+        notes: String::new(),
+        created,
+    };
+    let opening = vec![format!("summon {} to m1", hand[0]), format!("set {} to s2", hand[1]), "end".into()];
+    let book = ComboBook {
+        version: 1,
+        combos: vec![
+            kept("c1", "Opening line", hand[..2].to_vec(), opening, 1),
+            kept("c2", "Going second, into a full board", vec![away.clone()], vec![format!("summon {away} to m3")], 2),
+        ],
+    };
+    let root = app.folder.clone().expect("a folder");
+    let path = format!("duel/{}", combos::path(KEPT));
+    root.create_dir(path.rsplit_once('/').expect("a folder's file").0).expect("a folder");
+    root.write(&path, book.encode().as_bytes()).expect("written");
+}
+
+/// The two decks and who has them, with the opening roll before the first turn where it is of the dice.
+fn header(app: &App, solo: bool, opening_roll: bool) -> DuelHeader {
     let ids = |cards: &[neue_core::model::card::CardId]| cards.iter().map(|c| c.0).collect::<Vec<i32>>();
     let (main, extra) = (ids(&app.builder.deck.main), ids(&app.builder.deck.extra));
     let seat = |name: &str, empty: bool| SeatSetup {
@@ -41,14 +87,23 @@ fn header(app: &App, solo: bool) -> DuelHeader {
         extra: if empty { Vec::new() } else { extra.clone() },
         ..SeatSetup::default()
     };
-    DuelHeader {
+    let seeded = |seed: i64| DuelHeader {
         id: "studio".into(),
-        seed: 7,
+        seed,
         seats: vec![seat("You", false), seat("Rival", solo)],
         solo,
-        opening_roll: false,
+        opening_roll,
         ..DuelHeader::default()
-    }
+    };
+    // For the choice, a seed whose first round the near seat wins.
+    let near_wins = |header: &DuelHeader| {
+        let roll = |seat: i32| DuelAction::OpeningRoll(action::OpeningRoll { seat, values: Vec::new(), toss: None });
+        let thrown = [0, 1].into_iter().fold(DuelGame::start(header, DAY).expect("a duel"), |game, seat| {
+            game.act(&[roll(seat)], Some(seat), DAY, false, None, &[]).expect("a throw").game
+        });
+        thrown.state.opening.as_ref().and_then(|o| o.winner) == Some(0)
+    };
+    if opening_roll { (7..400).map(seeded).find(near_wins).expect("a seed") } else { seeded(7) }
 }
 
 fn state(d: &Duels) -> DuelState {
@@ -80,6 +135,26 @@ fn chain(seat: i32, uid: i32, targets: Vec<i32>) -> DuelAction {
 fn controlled(d: &Duels, by: i32) -> Option<i32> {
     let s = state(d);
     s.on_field().into_iter().find(|u| s.card(*u).is_some_and(|c| c.controller == by))
+}
+
+/// A point of the near seat's side of the table, where the window draws it, dp.
+fn on_the_table(d: &Duels, p: V3) -> (f32, f32) {
+    let at = DiceStage::new(d.layout.borrow().as_ref().expect("a table")).to_table(0, p);
+    (at.x as f32, at.y as f32)
+}
+
+/// How a die is turned a little in the hand.
+fn in_the_hand() -> Quat {
+    Quat { w: 0.93, x: 0.25, y: 0.2, z: 0.18 }.normalized()
+}
+
+/// So many of the studio's frames after a throw, a sixtieth of a second each: what is thrown sets off with one, and is as
+/// far as the last by the next. Gives the time after them.
+fn frames_on(framed: &mut Framed, from: i64, count: i64) -> i64 {
+    let last = from + ((count - LATE) * 1_000 + 30) / 60;
+    framed.dispatch_at(Input::Tick, from);
+    framed.dispatch_at(Input::Tick, last);
+    last + 1_000
 }
 
 /// `studioDuelMoves`: a turn's worth of moves on both sides, and the other seat asking to move on.
@@ -139,6 +214,7 @@ impl Shot {
     pub fn duelled(&self, framed: &mut Framed) {
         let Some(mode) = self.arg("duel") else { return };
         framed.app.update_settings(|s| {
+            s.ai.enabled = self.arg("ai-off") == Some("false");
             s.duel.two_sided = mode != "one";
             s.duel.knowledge = if self.arg("duel-know") == Some("seat") { "seat" } else { "all" }.into();
             s.duel.facing = self.flag("duel-facing");
@@ -150,22 +226,31 @@ impl Shot {
         let waits = self.reads("Wait");
         framed.app.with(|d: &mut Duels, app| {
             d.clock = moves;
-            d.start(app, &header(app, mode == "solo"));
+            let mut header = header(app, mode == "solo", self.arg("duel-dice").is_some());
+            let kept = self.flag("duel-combos").then(|| KEPT.to_string());
+            header.seats[0].deck_id.clone_from(&kept);
+            d.start(app, &header);
+            if kept.is_some() {
+                keep_combos(app, d);
+            }
         });
-        // The log follows a duel it has been drawn with; where the studio's window was slower than its moves, and in a drawer,
-        // it is drawn with all of them there already, from the first.
-        if !self.reads("Main 1 Phase") {
-            settle(framed);
-        }
         framed.app.with(|d: &mut Duels, app| {
             if self.flag("duel-play") {
                 play(app, d);
             }
-            self.on_table(app, d);
             self.picked(app, d);
-            self.by_keys(app, d);
             if self.arg("duel-net").is_some() {
                 guested(app, d);
+            }
+        });
+        // Drawn before what else is asked for is done, as the studio draws it: the log follows a line or two more, and not all.
+        settle(framed);
+        framed.app.with(|d: &mut Duels, app| {
+            self.on_table(app, d);
+            self.by_keys(app, d);
+            self.typed_in(app, d);
+            if let Some(question) = self.arg("duel-shortcut") {
+                super::shortcut::stand_at(app, d, question);
             }
             if !waits {
                 d.clock = later;
@@ -177,8 +262,16 @@ impl Shot {
         for frame in 1..=GLIDES / 16 {
             framed.dispatch_at(Input::Tick, 1_000 + frame * 16);
         }
+        self.rolled(framed);
+        self.tossed(framed);
         if self.flag("duel-setup") {
             framed.run(DeskAction::DuelNew);
+        }
+        if self.arg("open") == Some("duel-ai") {
+            framed.app.with(|d: &mut Duels, _| d.drawer = Some(Drawer::Log));
+            settle(framed);
+            framed.press("duel:combos");
+            framed.app.with(|d: &mut Duels, _| d.drawer = None);
         }
         if self.arg("duel-replay").is_some() {
             replayed(framed, self.arg("duel-review"));
@@ -193,6 +286,78 @@ impl Shot {
             framed.app.go(PageId::Duel, Some("replays".into()));
             framed.dispatch(Input::Tick);
             settle(framed);
+        }
+    }
+
+    /// The opening roll's dice (`studioDice`): at rest, in the hand, or thrown by the studio's own two hands.
+    fn rolled(&self, framed: &mut Framed) {
+        let Some(how) = self.arg("duel-dice") else { return };
+        let throw = |at: V3, v: V3, wobble: f64| DiceThrow::from_drag(at, &resting(), v, wobble);
+        let near = throw(V3::of(6.5, 7.0, 0.0), V3::of(13.0, -21.0, 0.0), 3.0);
+        let far = throw(V3::of(13.0, 7.0, 0.0), V3::of(-9.0, -19.0, 0.0), -2.0);
+        let mut time = 1_000 + 2 * GLIDES;
+        let mut thrown = |seat: i32, toss: DiceThrow, frames: i64| {
+            framed.app.with(|d: &mut Duels, app| d.throw_dice(app, seat, Some(toss)));
+            time = frames_on(framed, time, frames);
+        };
+        match how {
+            "held" => framed.app.with(|d: &mut Duels, _| {
+                let at = on_the_table(d, V3::of(9.0, 5.5, 0.0));
+                let held = resting().iter().map(|q| in_the_hand().times(*q).normalized()).collect();
+                d.dice_carry = Some(DiceCarry { seat: 0, at, held });
+            }),
+            "flying" => {
+                thrown(1, far, 240);
+                thrown(0, near, self.frames(7.0));
+            }
+            "settled" => thrown(0, near, 240),
+            "over" => thrown(0, throw(V3::of(9.4, 7.0, 0.0), V3::of(0.5, -27.0, 0.0), 1.0), 240),
+            "choose" => {
+                thrown(0, near, 30);
+                thrown(1, far, 260);
+            }
+            _ => {}
+        }
+    }
+
+    /// How many frames pass between a throw and the picture: those it is let fly for, and those before any picture.
+    fn frames(&self, flown: f32) -> i64 {
+        (self.number("duel-dice-frames", flown) + self.number("frames", 90.0)) as i64
+    }
+
+    /// The table's own die and coin (`studioChance`).
+    fn tossed(&self, framed: &mut Framed) {
+        let Some(how) = self.arg("duel-chance") else { return };
+        let mut thrown = |seat: i32, coin: bool, toss: Option<Toss>| {
+            framed.app.with(|d: &mut Duels, app| d.throw_chance(app, seat, coin, toss));
+        };
+        let die = |x: f64, y: f64, vx: f64, vy: f64, wobble: f64| {
+            Some(Toss::die(V3::of(x, y, 0.0), die_home(), V3::of(vx, vy, 0.0), wobble, ACROSS))
+        };
+        let coin = |x: f64, y: f64, vx: f64, vy: f64, wobble: f64| {
+            Some(Toss::coin(V3::of(x, y, 0.0), Quat::IDENTITY, V3::of(vx, vy, 0.0), wobble, ACROSS))
+        };
+        match how {
+            "far" => {
+                thrown(0, false, die(9.0, 7.0, 1.5, -25.0, 3.0));
+                thrown(1, true, coin(12.0, 7.0, -1.0, -38.0, -2.0));
+            }
+            "flying" => thrown(0, true, coin(5.0, 6.5, 8.0, -14.0, 2.0)),
+            "home" | "carried" => thrown(0, false, die(5.0, 6.5, 12.0, -16.0, 3.0)),
+            _ => {
+                thrown(0, false, die(5.0, 6.5, 12.0, -16.0, 3.0));
+                thrown(0, true, coin(4.0, 6.5, 10.0, -12.0, -2.0));
+                thrown(1, false, None);
+                thrown(1, true, None);
+            }
+        }
+        frames_on(framed, 1_000 + 2 * GLIDES, if how == "flying" { self.frames(14.0) } else { 420 });
+        if matches!(how, "home" | "carried") {
+            framed.app.with(|d: &mut Duels, _| {
+                let home = DiceStage::new(d.layout.borrow().as_ref().expect("a table")).home(0).expect("a home").die;
+                let at = if how == "home" { home } else { on_the_table(d, V3::of(9.0, 3.0, 0.0)) };
+                d.chance_carry = Some(ChanceCarry { seat: 0, coin: false, at, held: in_the_hand() });
+            });
         }
     }
 
@@ -262,6 +427,51 @@ impl Shot {
             let first = s.seat(seat).expect("a seat").monsters.iter().flatten().copied().next();
             show_verbs(d, first.or_else(|| hand(d, seat).first().copied()).expect("a card"));
         }
+    }
+
+    /// The Spotlight with a line in it, an underscore for each space; a few lines made before it.
+    fn typed_in(&self, app: &mut App, d: &mut Duels) {
+        let state = self.arg("duel-spot-state");
+        let heard = self.arg("duel-heard").map(|h| h.replace('_', " "));
+        if self.arg("duel-spot").is_none() && state.is_none() && heard.is_none() {
+            return;
+        }
+        d.bottom = 0;
+        let mut line = self.arg("duel-spot").filter(|l| *l != "true").unwrap_or_default().replace('_', " ");
+        if line == "attack" {
+            line = Self::attacks(app, d);
+        }
+        for made in ["draw", "s h1 m3", "bp"] {
+            d.remember_line(made);
+        }
+        if state == Some("listening") {
+            // The studio has no microphone: the box, how loud it hears and the words so far.
+            d.open_spotlight("", Mode::Listening);
+            d.spot.open.as_mut().expect("the box").heard = heard;
+            d.voice.level = 0.03;
+        } else if let Some(heard) = heard {
+            d.spot_heard(app, &heard);
+        } else if state == Some("answer") {
+            d.open_spotlight(if line.is_empty() { "their field" } else { &line }, Mode::Typing);
+            d.spot_enter(app, false);
+        } else {
+            d.open_spotlight(&line, Mode::Typing);
+        }
+    }
+
+    /// The Battle Phase, and an attack this table can make, in the line's own words.
+    fn attacks(app: &mut App, d: &mut Duels) -> String {
+        d.act(app, &[DuelAction::Phase(action::Phase { phase: DuelPhase::Battle })], Some(0));
+        let s = state(d);
+        let secret = d.game.as_ref().expect("a duel").header.seed;
+        let mine = s.on_field().into_iter().find(|u| verbs::can_attack(&s, 0, *u)).expect("one to attack with");
+        let theirs = s.on_field().into_iter().find(|u| {
+            let monster = |z: Zone| matches!(z.kind, ZoneKind::Monster | ZoneKind::Emz);
+            s.card(*u).is_some_and(|c| c.controller == 1 && c.face_up())
+                && matches!(s.place_of(*u), Some(Place::Zone(z)) if monster(z))
+        });
+        let at = |u: i32| notation::coord_of(&s, u, 0, secret).expect("a place");
+        format!("a {} {}", at(mine), theirs.map_or("direct".into(), at))
     }
 
     fn picked(&self, app: &mut App, d: &mut Duels) {
@@ -343,14 +553,19 @@ pub fn guested(app: &App, d: &mut Duels) {
 
 /// `--duel-search`: the first turn ended, and the second seat's played by the app's own search.
 fn searched(framed: &mut Framed) {
+    // The studio turns Ai on for it, whatever else it draws with Ai off.
     framed.app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.duel.ai_strength = "fast".into();
         s.duel.ai_player = "search".into();
         s.duel.ai_plays = true;
         s.duel.ai_seat = 1;
         s.duel.ai_pace = 0;
     });
     framed.app.with(|d: &mut Duels, app| d.act(app, &[DuelAction::EndTurn], Some(0)));
+    let begun = std::time::Instant::now();
     while framed.app.held::<Duels>().is_some_and(|d| state(d).active == 1 || d.search.busy()) {
+        assert!(begun.elapsed().as_secs() < 120, "the search's turn has no end");
         framed.dispatch(Input::Tick);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }

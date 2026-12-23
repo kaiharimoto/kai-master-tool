@@ -2,6 +2,7 @@
 //! a finger, the keys and a line typed.
 
 use std::cell::Cell;
+use std::path::Path;
 
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{DuelAction, Move, Pile, Place, Zone};
@@ -10,12 +11,16 @@ use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::layout::slot::Slot;
+use neue_core::model::card::{Card, CardId};
+use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
+use serde_json::Value;
 
+use super::hands::Hands;
 use super::window::Window;
 
 /// The moment every duel of a test is played in, so the logs of two are the same to the byte.
@@ -40,6 +45,46 @@ pub fn zone(seat: i32, kind: ZoneKind, index: i32) -> Place {
 /// A seat's pile, on top.
 pub fn onto(seat: i32, kind: PileKind) -> Place {
     Place::Pile(Pile { seat, kind, at: None })
+}
+
+/// A case of a parity lane, its input and what Kotlin answered.
+pub fn lane_case(lane: &str, name: &str) -> (Value, Value) {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/parity/{lane}.json"));
+    let lane: Value = serde_json::from_str(&std::fs::read_to_string(file).expect("the lane")).expect("JSON");
+    let cases = lane["cases"].as_array().expect("cases");
+    let case = cases.iter().find(|case| case["name"] == name).unwrap_or_else(|| panic!("no case {name:?}"));
+    (case["input"].clone(), case["expect"].clone())
+}
+
+/// A card a lane's catalogue tells of, as the pool holds it.
+fn card_of(code: i32, says: &Value) -> Card {
+    let kind = says["kind"].as_str().expect("a kind");
+    let frame = match kind {
+        "SPELL" | "FIELD_SPELL" => "spell",
+        "TRAP" => "trap",
+        "TOKEN" => "token",
+        "EXTRA_MONSTER" if says["link"] == true => "link",
+        "EXTRA_MONSTER" if says["pendulum"] == true => "fusion_pendulum",
+        "EXTRA_MONSTER" => "fusion",
+        _ if says["pendulum"] == true => "effect_pendulum",
+        _ => "effect",
+    };
+    let number = |of: &str| says[of].as_i64().and_then(|n| i32::try_from(n).ok());
+    let description = match says["handCost"].as_str() {
+        Some("GY") => "You can discard this card; it is made up.",
+        Some(_) => "You can banish this card from your hand; it is made up.",
+        None => "A made-up card.",
+    };
+    Card {
+        id: CardId(code),
+        name: says["name"].as_str().expect("a name").into(),
+        frame_type: frame.into(),
+        description: description.into(),
+        race: says["sub"].as_str().map(str::to_string),
+        atk: number("atk"),
+        def: number("def"),
+        ..Card::default()
+    }
 }
 
 fn at_one_moment() -> i64 {
@@ -80,6 +125,22 @@ impl Table {
         table
     }
 
+    /// The page with the duel of a parity case dealt: its header, over the cards its catalogue names. `case` is the case's
+    /// input.
+    pub fn of_the_lanes(form: Form, size: (i32, i32), density: f32, case: &Value) -> Self {
+        let mut table = Self::bare(form, size, density);
+        let catalog = case["catalog"].as_object().expect("a catalogue");
+        let mut cards = table.window.hands.app.builder.cards.cards().to_vec();
+        cards.extend(catalog.iter().map(|(code, says)| card_of(code.parse().expect("a passcode"), says)));
+        table.window.hands.app.builder.cards = CardIndex::build(cards);
+        let text = format!(r#"{{"header":{}}}"#, case["header"].as_str().expect("a header"));
+        let header = DuelCodec::decode(&text).expect("a duel").header;
+        // Each line of a case is one move, and nothing is drawn but by a line.
+        table.window.hands.app.update_settings(|s| s.duel.auto_draw = false);
+        table.duels(|d, app| d.start(app, &header));
+        table
+    }
+
     pub fn desk() -> Self {
         Self::new(Form::Desk, (1920, 1080), 1.0)
     }
@@ -90,6 +151,18 @@ impl Table {
 
     pub fn phone() -> Self {
         Self::new(Form::Phone { tall: true }, (1080, 2400), 2.625)
+    }
+
+    /// The app closed and opened again over the same folder, on the desk: the page finds what it kept.
+    pub fn opened_again(&mut self) {
+        let root = self.window.hands.app.folder.clone();
+        let settings = self.window.hands.app.settings().clone();
+        let mut hands = Hands::new(Form::Desk, 1920, 1080, 1.0);
+        hands.app.folder = root;
+        hands.app.update_settings(|s| *s = settings);
+        self.window.hands = hands;
+        self.window.go(PageId::Duel);
+        self.still();
     }
 
     /// Something done to the duel by its own hands, and the page laid out after it.
@@ -144,6 +217,20 @@ impl Table {
         let wheel = Wheel { notches, shift: false, system: WheelSystem::Windows, lines: 3.0 };
         self.window.hands.dispatch(Input::Wheel(wheel));
         self.still();
+    }
+
+    /// The dialog standing over the page turned until a press of its is in view: its box, as laid out.
+    pub fn reach(&mut self, name: &str) -> [f32; 4] {
+        let size = self.window.hands.size;
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        for notches in std::iter::once(-60.0).chain(std::iter::repeat_n(1.0, 60)) {
+            self.wheel((w / 2.0, h / 2.0), notches);
+            let whole = |at: &[f32; 4]| at[1] >= 0.0 && at[3] <= h && at[3] - at[1] >= 8.0;
+            if let Some(at) = self.window.hands.page.press_at(name).filter(whole) {
+                return at;
+            }
+        }
+        panic!("no {name}: {:?}", self.window.set())
     }
 
     /// Every word of the window: what is drawn and read aloud, every caption, tip and reason, the menu open, the caption by
@@ -390,11 +477,12 @@ impl Table {
 
     // ---- the keys
 
-    /// A key with its modifiers, written as the help writes it: `shift n`, `ctrl z`.
+    /// A key with its modifiers pressed and let go of, written as the help writes it: `shift n`, `ctrl z`.
     pub fn key(&mut self, press: &str) {
         let name = press.rsplit(' ').next().unwrap_or(press);
         let with = |m: &str| press.split(' ').rev().skip(1).any(|p| p == m);
         self.window.hands.dispatch(Input::Key(name, with("ctrl"), with("shift"), with("alt")));
+        self.window.hands.dispatch(Input::LetGo(Some(name)));
         self.still();
     }
 
@@ -433,6 +521,29 @@ impl Table {
         self.window.key("enter");
         let kept = self.duel().chat.clone();
         assert!(kept.is_empty(), "{line:?} was refused: {:?}", self.window.said().last());
+        self.still();
+    }
+
+    /// The Spotlight opened by its key, a line typed into it a letter at a time and Enter pressed.
+    pub fn spot_line(&mut self, line: &str) {
+        self.key("slash");
+        assert_eq!(self.duel_writing().as_deref(), Some(""), "the box is open and empty");
+        self.spot_types(line);
+        self.key("enter");
+    }
+
+    /// A line typed as a keyboard types it: each key first, which is the box's or nobody's, then its letter.
+    pub fn spot_types(&mut self, line: &str) {
+        for letter in line.chars() {
+            let name = letter.to_ascii_lowercase().to_string();
+            let known = letter.is_ascii_alphanumeric();
+            let shift = letter.is_ascii_uppercase();
+            let key = if known { name.as_str() } else { "space" };
+            if (known || letter == ' ') && self.window.hands.dispatch(Input::Key(key, false, shift, false)).handled {
+                continue;
+            }
+            self.window.typed(&letter.to_string());
+        }
         self.still();
     }
 

@@ -14,6 +14,20 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R7.3d, the dice and the coin.
+    ("layout/clear_of.rs", "clear_of"),
+    ("duel/dice/faces.rs", "faces"),
+    ("duel/dice/math.rs", "V3"),
+    ("duel/dice/math.rs", "Quat"),
+    ("duel/dice/runs.rs", "DiceRuns"),
+    ("duel/dice/runs.rs", "runs"),
+    ("duel/dice/runs.rs", "TossRuns"),
+    ("duel/dice/sim.rs", "sim"),
+    ("duel/dice/stage.rs", "DiceStage"),
+    ("duel/dice/throw.rs", "DiceThrow"),
+    ("duel/dice/throw.rs", "throw"),
+    ("duel/dice/toss.rs", "Toss"),
+    ("duel/dice/toss.rs", "toss"),
     // R6.7a, the rest of the harness's logic.
     ("ai/advisor/mod.rs", "advisor"),
     ("ai/ai_demo.rs", "ai_demo"),
@@ -1292,6 +1306,12 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    (
+        "duel/ai/combos.rs",
+        "read",
+        "ComboBook::decode is it, an empty book where it reads nothing, which duel-combos asks",
+    ),
+    ("duel/dice/runs.rs", "TOSSES_KEPT", "TossRuns::of keeps so many: Kotlin's own constant is private"),
     // R6.7a, the rest of the harness's logic.
     ("ai/cli/claude.rs", "user_line", "ClaudeRun::launch writes a message with pictures by it, which ai-cli asks"),
     ("ai/meta/field_store.rs", "day", "FieldSnapshot::archived_as names a day's file by it, which field-store asks"),

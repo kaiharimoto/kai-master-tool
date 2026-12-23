@@ -15,7 +15,7 @@ use crate::tokens::{Colors, TypeRole, tokens};
 /// A control's words and the room either side of them: two units on the desk.
 const WORD_PAD: f32 = 8.0;
 /// A line on the desk.
-const LINE: f32 = 24.0;
+pub const LINE: f32 = 24.0;
 /// A line to a finger.
 const TOUCH_LINE: f32 = 48.0;
 /// A field's line on the desk.

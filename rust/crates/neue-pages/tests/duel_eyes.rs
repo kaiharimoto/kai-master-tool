@@ -3,14 +3,23 @@
 
 mod common;
 
+use common::ear::Ear;
+use common::shortcut;
 use common::table::{NAMES, Table, onto, zone};
-use neue_core::duel::action::{DuelAction, Move, Place, Under};
+use neue_core::board::board_card::CardPosition;
+use neue_core::duel::action::{DuelAction, Move, Pile, Place, Under};
+use neue_core::duel::effects::fx_samples::{self, uid};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::DuelVerb;
+use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
-use neue_pages::pages::duel::duels::{Aim, Drawer};
+use neue_pages::pages::duel::duels::{Aim, Drawer, Duels};
+use neue_pages::pages::duel::shortcuts::Choosing;
+use neue_pages::pages::duel::voice::Heard;
+use skia_safe::{Color, surfaces};
 
 /// A table whose two seats have not one card in common, seen by the near seat alone: the name in every place of the far
 /// seat's, and the name in every place of the near seat's.
@@ -117,6 +126,8 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
         t.duels(|d, app| d.run_line(app, line));
         silent(&t, theirs, line);
     }
+    with_the_dice(&mut t, theirs);
+    in_the_spotlight(&mut t, theirs);
     // From the other chair it is the near seat that is hidden, in the log's old lines too.
     t.duels(|d, app| d.swap(app));
     t.window.hands.app.notes = neue_pages::shell::Notes::default();
@@ -126,6 +137,80 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
     });
     assert!(t.everything().iter().any(|w| w.contains(theirs)) || t.window.hands.app.builder.form.phone());
     silent(&t, ours, "from the other chair");
+}
+
+/// The dice and the coin thrown over it all, in the air, lying on the far seat's cards and carried off them.
+fn with_the_dice(t: &mut Table, theirs: &str) {
+    for (seat, coin) in [(0, false), (0, true), (1, false), (1, true)] {
+        t.window.hands.app.with(|d: &mut Duels, app| d.throw_chance(app, seat, coin, None));
+        for _ in 0..4 {
+            t.window.hands.wait(120);
+            t.window.hands.lay_out();
+            silent(t, theirs, "a die or a coin in the air");
+        }
+        t.still();
+        t.still();
+        silent(t, theirs, "a die or a coin lying out");
+    }
+    for seat in 0..2 {
+        t.duels(|d, app| d.stow_chance(app, seat, None));
+    }
+    silent(t, theirs, "all put back");
+}
+
+/// The Spotlight over it all: lines that point at the far seat's cards by their places and by the start of their name, each
+/// row chosen by the keys, taken and made, and the lines made before.
+fn in_the_spotlight(t: &mut Table, theirs: &str) {
+    t.duels(|d, app| d.run_line(app, "bp"));
+    let begun: String = theirs.chars().take(theirs.chars().count() - 2).collect();
+    let lines = [
+        "",
+        "a",
+        "s",
+        "see ",
+        "see om2",
+        "read os2",
+        "a om2",
+        "a m1 om2",
+        "g om2",
+        "s o1",
+        "t om2",
+        "t om2 with os2",
+        "their hand",
+        "their field",
+        "their banished",
+        "what is om2",
+        "om2",
+        "os2",
+        "o1",
+        "chain ",
+        "their ",
+        "their m",
+        "ban o",
+    ];
+    for line in lines.into_iter().chain([begun.as_str(), &format!("a {begun}"), &format!("their {begun}")]) {
+        t.duels(|d, _| d.open_spotlight(line, Mode::Typing));
+        silent(t, theirs, &format!("{line:?} in the Spotlight"));
+        for _ in 0..6 {
+            t.key("down");
+            silent(t, theirs, &format!("{line:?}, its rows walked"));
+        }
+        t.key("tab");
+        silent(t, theirs, &format!("{line:?}, a row taken"));
+        t.duels(|d, _| {
+            d.close_spotlight();
+            d.open_spotlight(line, Mode::Typing);
+        });
+        // The table is put back as it was, so the next line finds the same one.
+        let table = t.duel().game.clone();
+        t.key("enter");
+        silent(t, theirs, &format!("{line:?}, Enter pressed"));
+        t.duels(|d, _| {
+            d.close_spotlight();
+            d.game = table;
+            d.clear_selection();
+        });
+    }
 }
 
 #[test]
@@ -292,6 +377,337 @@ fn a_guests_table_names_nothing_the_host_has_not_shown() {
     }
 }
 
+/// What the near seat does to cards it has not seen, kept as a combo from the dialog and from the log's own lines, and played
+/// again: the file, the dialog and what is said of the run call them by where they stand.
+#[test]
+fn a_combo_names_no_card_its_seat_has_not_seen() {
+    for (form, size, density) in [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let (mut t, theirs, ours) = apart(form, size, density);
+        let sets = |t: &mut Table| {
+            let hand = t.hand(1);
+            for (uid, kind) in [(hand[0], ZoneKind::Monster), (hand[1], ZoneKind::Spell)] {
+                let Place::Zone(at) = zone(1, kind, 2) else { unreachable!() };
+                let aim = Aim { zone: Some(at), seat: Some(1), ..Aim::default() };
+                t.duels(|d, app| d.verb(app, uid, DuelVerb::Set, aim));
+            }
+        };
+        t.duels(|d, _| d.game.as_mut().expect("a duel").header.seats[0].deck_id = Some("near".into()));
+        sets(&mut t);
+        let first = t.entries();
+        for line in ["main1", "s h1 m1", "t om3", "h om3", "h os3"] {
+            t.played(line);
+        }
+        t.duels(|d, app| {
+            let last = d.game.as_ref().map_or(0, |g| i32::try_from(g.cursor).expect("few")) - 1;
+            d.log_pick = vec![i32::try_from(first).expect("few"), last];
+            d.drawer = app.builder.form.phone().then_some(Drawer::Log);
+        });
+        t.click("duel:log:combo");
+        assert!(t.note().starts_with("Kept"), "{}", t.note());
+        silent(&t, &theirs, "the lines picked kept");
+        t.click("duel:combos");
+        t.reach("duel:combo:record");
+        t.click("duel:combo:record");
+        assert!(t.note().starts_with("Kept"), "{}", t.note());
+        silent(&t, &theirs, "the turn kept");
+        let file = t.window.dir.path().join("data/duel/combos/near.json");
+        let kept = std::fs::read_to_string(&file).expect("the combos");
+        assert!(kept.contains(&ours) && kept.contains("om3") && !kept.contains(&theirs), "{kept}");
+        // Played again where nothing stands in the places it names, and where others do.
+        for again in [false, true] {
+            if again {
+                sets(&mut t);
+            }
+            t.duels(|d, _| d.log_pick = Vec::new());
+            t.click("duel:combo:run:1");
+            silent(&t, &theirs, "a combo run");
+            t.pass(3_000);
+            silent(&t, &theirs, "a combo played out");
+            t.click("duel:combos");
+        }
+    }
+}
+
+/// What is said at the table and what it says back, in words and aloud: the words likely to be said are of cards the near seat
+/// has seen or plays, and a far card is called by where it stands.
+#[test]
+fn a_voice_names_no_card_its_seat_has_not_seen() {
+    for (form, size, density) in [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let (mut t, theirs, ours) = apart(form, size, density);
+        let ear = Ear::given(&mut t);
+        t.window.hands.app.update_settings(|s| s.duel.speak = true);
+        let hand = t.hand(1);
+        for (uid, kind) in [(hand[0], ZoneKind::Monster), (hand[1], ZoneKind::Spell)] {
+            let Place::Zone(at) = zone(1, kind, 2) else { unreachable!() };
+            let aim = Aim { zone: Some(at), seat: Some(1), ..Aim::default() };
+            t.duels(|d, app| d.verb(app, uid, DuelVerb::Set, aim));
+        }
+        for line in ["main1", "summon h1 to m1", "bp"] {
+            t.played(line);
+        }
+        let mut read = Vec::new();
+        for said in [
+            "attack their monster three with monster one",
+            "target their monster three",
+            "destroy the back row three of my opponent",
+            "read their monster three",
+            "how many cards in their hand",
+            "flip their spell three",
+            "banish the first card in their hand",
+            "attack om3 with m1",
+        ] {
+            t.key("m");
+            ear.tells(&mut t, Heard::Partial(said.into()));
+            silent(&t, &theirs, "listening");
+            assert!(ear.told().hints.contains(&ours) && !ear.told().hints.contains(&theirs));
+            ear.tells(&mut t, Heard::Words(said.into()));
+            silent(&t, &theirs, said);
+            read.extend(ear.aloud());
+        }
+        t.key("m");
+        ear.tells(&mut t, Heard::Words("yes".into()));
+        silent(&t, &theirs, "made");
+        read.extend(ear.aloud());
+        assert!(read.len() >= 8 && read.iter().all(|words| !words.contains(&theirs)), "{read:?}");
+        assert!(read.iter().any(|words| words.contains(&ours) && words.contains("face-down")), "{read:?}");
+    }
+}
+
+/// Cards of the samples' first seat nobody across the table has seen a copy of.
+const UNSEEN: [&str; 5] =
+    ["Gatekeeper Echo", "Gatekeeper Toll", "Gatekeeper Gate", "Gatekeeper Oath", "Gatekeeper Colossus"];
+
+fn unnamed(t: &Table, when: &str) {
+    for name in UNSEEN {
+        silent(t, name, when);
+    }
+}
+
+/// The samples' table from the second seat's chair, with its eyes alone. `at_once`: a link resolves as it is made, and else its
+/// questions come when it does.
+fn across((form, size, density): (Form, (i32, i32), f32), at_once: bool) -> Table {
+    let mut t = Table::bare(form, size, density);
+    // The cards' own faces are there to be drawn, as in the app.
+    t.window.hands.app.builder.cards = CardIndex::build(fx_samples::cards());
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    t.duels(|d, app| {
+        shortcut::dealt(app, d, false);
+        shortcut::resolves(d, at_once);
+        d.swap(app);
+    });
+    assert_eq!(t.bottom(), 1);
+    t
+}
+
+/// The link just made resolved as written, where it waits for that.
+fn goes_on(t: &mut Table) {
+    if t.duel().choosing().is_none() {
+        t.duels(|d, app| assert!(d.resolve_by_shortcut(app, false), "{:?}", d.problem));
+    }
+}
+
+/// Every candidate, row and zone of the question standing pointed at, walked to, and what it says typed at it.
+fn looked_over(t: &mut Table, when: &str) {
+    unnamed(t, when);
+    let touch = t.window.hands.app.builder.form.touch();
+    if !touch {
+        let presses = t.window.hands.page.presses();
+        let of_it = |(p, at): &(&neue_kit::press::Press, [f32; 4])| {
+            p.name.starts_with("duel:shortcut:").then(|| (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3])))
+        };
+        let spots: Vec<(f32, f32)> = presses.iter().filter_map(of_it).collect();
+        let among = t.duel().choosing().and_then(|c| c.cards()).map(|q| q.among.clone()).unwrap_or_default();
+        let cards = among.into_iter().filter(|u| t.has_card(*u)).map(|u| t.card(u)).collect::<Vec<_>>();
+        let zones = (0..5).map(|i| t.at_zone(0, ZoneKind::Monster, i));
+        for at in spots.into_iter().chain(cards).chain(zones).collect::<Vec<_>>() {
+            t.window.point(at);
+            assert!(t.duel().choosing().is_some(), "{when}, pointed at {at:?}: it still asks");
+            unnamed(t, &format!("{when}, pointed at {at:?}"));
+        }
+    }
+    for _ in 0..t.duel().choosing().map_or(0, |c| c.cards().map_or(6, |q| q.among.len())) {
+        t.key("right");
+        assert!(t.duel().choosing().is_some(), "{when}, its keys walked: it still asks, {}", t.note());
+        unnamed(t, &format!("{when}, its keys walked"));
+    }
+    // A name typed that is there and one that is not are told the same.
+    let mut told = Vec::new();
+    for name in ["Gatekeeper Echo", "Gatekeeper Nobody"] {
+        if t.duel().choosing().is_some_and(Choosing::declares) {
+            t.duels(|d, _| d.write_in_choice(name));
+            told.push(t.duels(|d, app| d.declared(app).len()).to_string());
+            t.duels(|d, _| d.write_in_choice(""));
+            continue;
+        }
+        t.duels(|d, app| assert!(!d.typed_answer(app, name), "{when}: {name} is not one it can be told of"));
+        let hint = t
+            .duel()
+            .choosing()
+            .and_then(|c| c.hint.clone())
+            .unwrap_or_else(|| panic!("{when}: no hint, {:?}, {}", t.duel().choosing(), t.note()));
+        told.push(hint.replace(name, "it"));
+    }
+    assert_eq!(told[0], told[1], "{when}");
+}
+
+/// The other seat uses its effects at this seat's screen: each question they come to, with none of its cards named.
+fn asked_across(screen: (Form, (i32, i32), f32), at_once: bool) {
+    let on = |t: &mut Table, uids: &[i32]| {
+        t.duels(|d, _| shortcut::take(d, uids));
+        unnamed(t, "picked");
+    };
+    for (effect, uids) in [
+        ("call", vec![uid::ECHO_HAND]),
+        ("call", vec![uid::ECHO_DECK[0]]),
+        ("rally", vec![uid::ECHO_HAND, uid::VELL_HAND]),
+        ("sweep", vec![uid::SENTRY]),
+    ] {
+        let mut t = across(screen, at_once);
+        t.duels(|d, app| d.use_shortcut(app, uid::HERALD, None));
+        looked_over(&mut t, "which effect");
+        t.duels(|d, app| assert!(d.typed_answer(app, effect), "{:?}", d.problem));
+        goes_on(&mut t);
+        looked_over(&mut t, effect);
+        on(&mut t, &uids);
+        if effect == "sweep" {
+            continue;
+        }
+        t.duels(|d, app| assert!(d.confirm_choice(app), "{:?}", d.problem));
+        assert!(t.duel().choosing().is_some());
+        looked_over(&mut t, &format!("{effect}, where it goes"));
+        t.duels(|d, app| d.choice_back(app));
+        unnamed(&t, "a choice back");
+    }
+    // Toll and Oath, laid face-up first, so that they may be used and what they look for may not be told.
+    for (spell, name) in [(uid::TOLL, "Gatekeeper Toll"), (uid::OATH, "Gatekeeper Oath")] {
+        let mut t = across(screen, at_once);
+        // By way of the GY, where both see it: Set from there it is still known.
+        let gy = Place::Pile(Pile { seat: 0, kind: PileKind::Gy, at: None });
+        let to = |to, pos| DuelAction::Move(Move { uid: spell, to, pos, how: None, over: false });
+        let set = to(zone(0, ZoneKind::Spell, 2), Some(CardPosition::FaceDownAtk));
+        t.duels(|d, app| assert!(d.act(app, &[to(gy, None), set], Some(0)), "{:?}", d.problem));
+        t.window.hands.app.notes = neue_pages::shell::Notes::default();
+        // A card that reached the GY is in the open: from then on its name may be said.
+        let others = |t: &Table, when: &str| {
+            let s = t.state();
+            let gy = t.pile(0, PileKind::Gy);
+            let open: Vec<String> = gy.iter().filter_map(|u| s.card(*u)).map(|c| shortcut::name_of(c.code)).collect();
+            let hidden = UNSEEN.iter().filter(|n| **n != name && !open.iter().any(|o| o == *n));
+            hidden.for_each(|name| silent(t, name, when));
+        };
+        t.duels(|d, app| assert!(d.use_shortcut(app, spell, None), "{:?}", d.problem));
+        for step in 0..8 {
+            if step == 1 {
+                goes_on(&mut t);
+            }
+            others(&t, &format!("{name}, question {step}"));
+            let Some(c) = t.duel().choosing() else { break };
+            if c.declares() {
+                for typed in ["", "Gate", "Echo"] {
+                    t.duels(|d, _| d.write_in_choice(typed));
+                    let rows = t.duels(|d, app| d.declared(app));
+                    let seen = rows.iter().filter(|r| r.index.is_some());
+                    seen.for_each(|r| assert!(!UNSEEN.contains(&r.name.as_str()) || r.name == name, "{r:?}"));
+                }
+                break;
+            }
+            t.duels(|d, _| shortcut::take(d, &uid::ECHO_DECK));
+            others(&t, &format!("{name}, question {step}, picked"));
+            t.duels(|d, app| assert!(d.confirm_choice(app)));
+        }
+    }
+}
+
+#[test]
+fn a_shortcut_of_the_other_seats_names_nothing_this_one_has_not_seen_on_the_desk() {
+    let desk = (Form::Desk, (1920, 1080), 1.0);
+    asked_across(desk, true);
+    asked_across(desk, false);
+}
+
+/// A card this seat cannot see is its back in the window, the same whichever it is, and its face once it may be seen.
+#[test]
+fn a_card_not_seen_is_drawn_as_its_back_among_the_candidates() {
+    let screens = [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)];
+    for (form, size, density) in screens {
+        let drawn = |code: i32, pos: CardPosition| {
+            let mut t = across((form, size, density), true);
+            // Art told apart at any size.
+            for (code, colour) in [(fx_samples::SENTRY, Color::GREEN), (fx_samples::WARDEN, Color::BLUE)] {
+                let mut art = surfaces::raster_n32_premul((60, 88)).expect("a surface");
+                art.canvas().clear(colour);
+                t.window.hands.app.faces.put(code, art.image_snapshot());
+            }
+            t.duels(|d, app| {
+                d.swap(app);
+                // Theirs, laid by hand from where nobody saw it.
+                let theirs = |c: &&i32| d.state().and_then(|s| s.card(**c)).is_some_and(|i| i.code == code);
+                let s = d.state().expect("a duel").clone();
+                let deck = s.seats[1].deck.clone();
+                let card = *deck.iter().find(theirs).expect("one of theirs");
+                let to = zone(1, ZoneKind::Monster, 3);
+                let lay = DuelAction::Move(Move { uid: card, to, pos: Some(pos), how: None, over: false });
+                assert!(d.act(app, &[lay], Some(1)), "{:?}", d.problem);
+                assert!(d.use_shortcut(app, uid::HERALD, Some("sweep")), "{:?}", d.problem);
+            });
+            t.window.hands.lay_out();
+            let card = t.zone(1, ZoneKind::Monster, 3).expect("laid");
+            let among = t.duel().choosing().and_then(|c| c.cards()).map(|q| q.among.clone()).expect("which to destroy");
+            let at = among.iter().position(|u| *u == card).expect("a candidate");
+            let [l, top, r, bottom] =
+                t.window.hands.page.press_at(&format!("duel:shortcut:pick:{at}")).expect("its cell");
+            t.window.cut([l, top, r, bottom].map(|v| v.round() as i32))
+        };
+        let (sentry, warden) = (fx_samples::SENTRY, fx_samples::WARDEN);
+        let (down, up) = (CardPosition::FaceDownDef, CardPosition::FaceUpAtk);
+        assert!(drawn(sentry, down) == drawn(warden, down), "{form:?}: which it is can be seen");
+        assert!(drawn(sentry, up) != drawn(warden, up) && drawn(sentry, up) != drawn(sentry, down), "{form:?}");
+    }
+}
+
+#[test]
+fn nor_on_a_phone_where_the_faces_name_the_cells() {
+    let phone = (Form::Phone { tall: true }, (1080, 2400), 2.625);
+    asked_across(phone, true);
+    asked_across(phone, false);
+}
+
+#[test]
+fn a_shortcut_typed_for_a_card_not_seen_says_no_more_than_for_any_other() {
+    let mut t = across((Form::Desk, (1920, 1080), 1.0), true);
+    // Two of theirs set where this seat cannot see them: Echo and Vell have an effect written, or none.
+    for (i, u) in [uid::ECHO_HAND, uid::VELL_HAND].into_iter().enumerate() {
+        let at = i32::try_from(i).expect("a few") + 1;
+        t.duels(|d, app| shortcut::face_down(app, d, u, zone(0, ZoneKind::Monster, at)));
+    }
+    t.window.hands.app.notes = neue_pages::shell::Notes::default();
+    let mut said = Vec::new();
+    for line in [
+        "u om2",
+        "u om3",
+        "use om2 draw",
+        "use om3 draw",
+        "u o1",
+        "u om1 call pick=gatekeeper echo",
+        "u om1 call pick=nobody",
+    ] {
+        t.duels(|d, app| d.run_line(app, line));
+        unnamed(&t, line);
+        said.push(t.note().replace("om3", "om2").replace("gatekeeper echo", "it").replace("nobody", "it"));
+        t.duels(|d, _| {
+            d.close_choice();
+            d.open_spotlight(line, Mode::Typing);
+        });
+        unnamed(&t, &format!("{line} in the Spotlight"));
+        for _ in 0..4 {
+            t.key("down");
+            unnamed(&t, &format!("{line}, its rows walked"));
+        }
+        t.duels(|d, _| d.close_spotlight());
+    }
+    assert_eq!((&said[0], &said[2]), (&said[1], &said[3]), "{said:?}");
+    assert_eq!(said[5], said[6], "{said:?}");
+}
 /// The app's own search playing the far seat: neither its moves, its thinking nor its notes name what that seat holds.
 #[test]
 fn the_search_across_the_table_names_nothing_of_its_hand() {

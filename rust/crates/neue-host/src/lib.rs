@@ -237,6 +237,8 @@ impl Host {
             self.shown = None;
             self.app.ambient.input(self.now());
         } else {
+            // No key down now will be heard to come up.
+            self.dispatch(Input::LetGo(None));
             self.app.ambient.rest();
         }
     }
@@ -562,6 +564,14 @@ impl Host {
         let time = self.now();
         if !matches!(input, Input::Tick) {
             self.app.ambient.input(time);
+        }
+        if let Input::LetGo(key) = input {
+            // Heard whatever stands over the window, and while it is too small for a page: a key is not down for ever.
+            let outcome = self.shell.let_go(&mut self.app, key);
+            if outcome.redraw {
+                self.invalidate();
+            }
+            return outcome;
         }
         if self.companion.is_some() {
             return self.companion_input(input);

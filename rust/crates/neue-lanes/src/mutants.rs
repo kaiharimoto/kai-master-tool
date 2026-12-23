@@ -23,6 +23,7 @@ mod crew;
 mod deck;
 mod duel;
 mod duel_ai;
+mod duel_dice;
 mod duel_match;
 mod duel_net;
 mod duel_search;
@@ -127,6 +128,7 @@ pub const SETS: &[&[Mutant]] = &[
     phone::MUTANTS,
     duel_words::MUTANTS,
     duel_table::MUTANTS,
+    duel_dice::MUTANTS,
     duel_talk::MUTANTS,
     duel_verbs::MUTANTS,
     duel_shortcuts::MUTANTS,

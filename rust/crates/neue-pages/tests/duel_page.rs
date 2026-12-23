@@ -11,24 +11,11 @@ use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::Drawer;
-use neue_pages::shell::PageId;
 
 const NOT_YET: &str = "not in this version yet";
 
 fn file(t: &Table, name: &str) -> std::path::PathBuf {
     t.window.dir.path().join("data").join("duel").join(name)
-}
-
-/// The app closed and opened again over the same folder: the page finds what it kept.
-fn again(t: &mut Table) {
-    let root = t.window.hands.app.folder.clone();
-    let settings = t.window.hands.app.settings().clone();
-    let mut hands = common::hands::Hands::new(Form::Desk, 1920, 1080, 1.0);
-    hands.app.folder = root;
-    hands.app.update_settings(|s| *s = settings);
-    t.window.hands = hands;
-    t.window.go(PageId::Duel);
-    t.still();
 }
 
 // ---- setting up
@@ -128,17 +115,6 @@ fn a_roll_is_thrown_by_each_seat_and_its_winner_chooses() {
     assert!(!t.window.mentions("Opening roll"), "the panel goes with the choice");
 }
 
-#[test]
-fn a_throw_pressed_is_two_dice() {
-    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
-    let mut dealt = header(&t.window);
-    dealt.opening_roll = true;
-    t.duels(|d, app| d.start(app, &dealt));
-    t.click("duel:opening:throw:0");
-    let dice = t.state().opening.clone().expect("a roll").dice[0].clone();
-    assert!(dice.len() == 2 && dice.iter().all(|d| (1..=6).contains(d)), "{dice:?}");
-}
-
 // ---- what is kept
 
 #[test]
@@ -150,7 +126,7 @@ fn the_duel_in_play_is_kept_as_it_goes_and_read_back() {
     t.key("ctrl z");
     let log = t.log();
     assert_eq!(std::fs::read_to_string(file(&t, "current.json")).expect("kept"), log, "the file is the log");
-    again(&mut t);
+    t.opened_again();
     assert_eq!(t.log(), log);
     assert_eq!(t.zone(0, ZoneKind::Monster, 3), Some(uid));
     t.key("ctrl shift z");
@@ -163,7 +139,7 @@ fn a_duel_it_cannot_read_is_left_alone_and_said() {
     let path = file(&t, "current.json");
     let odd = "{\"not\": \"a duel this version knows\"";
     std::fs::write(&path, odd).expect("written");
-    again(&mut t);
+    t.opened_again();
     assert!(t.duel().game.is_none());
     assert!(t.note().contains("The duel left in play cannot be read by this version."), "{}", t.note());
     // A new duel is played all the same, and that file is never written over.
@@ -186,7 +162,7 @@ fn a_ruling_agreed_is_kept_read_beside_its_card_and_forgotten() {
     let kept = std::fs::read_to_string(file(&t, "rulings.json")).expect("kept");
     assert!(kept.contains("it stays face-up"));
     let id = t.duel().rulings.rulings[0].id.clone();
-    again(&mut t);
+    t.opened_again();
     t.click_at(t.card(uid), Button::Primary);
     assert!(t.window.says("it stays face-up"));
     t.click(&format!("duel:ruling:{id}"));
@@ -264,6 +240,25 @@ fn the_log_says_each_move_and_follows_the_last() {
     t.key("d");
     assert_eq!(t.hand(0).len(), cards + 1);
     assert!(t.window.says(&first), "and a move made since does not take the reader away");
+}
+
+#[test]
+fn a_log_told_a_few_lines_at_once_goes_on_to_the_last_and_told_many_stays_where_it_was() {
+    let told = |lines: i32| {
+        let mut t = Table::desk();
+        for i in 0..40 {
+            t.duels(|d, app| d.say(app, &format!("line {i}")));
+        }
+        assert!(t.window.mentions("line 39"));
+        t.duels(|d, app| {
+            for i in 40..40 + lines {
+                d.say(app, &format!("line {i}"));
+            }
+        });
+        t.window.mentions(&format!("line {}", 39 + lines))
+    };
+    assert!(told(3));
+    assert!(!told(4));
 }
 
 #[test]
@@ -415,13 +410,10 @@ fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
 }
 
 #[test]
-fn what_opens_a_window_still_to_come_says_so() {
+fn what_is_still_to_come_says_so() {
     let mut t = Table::desk();
-    for name in ["duel:bar:command", "duel:bar:speak", "duel:combos"] {
-        t.window.hands.app.notes = neue_pages::shell::Notes::default();
-        t.click(name);
-        assert!(t.note().contains(NOT_YET), "{name}: {:?}", t.note());
-    }
+    t.click("hold:duel:speak");
+    assert!(t.note().contains(NOT_YET), "{:?}", t.note());
 }
 
 #[test]

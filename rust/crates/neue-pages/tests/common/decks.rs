@@ -108,7 +108,7 @@ impl Shot {
         super::semantics_at(&file).iter().any(|r| r.1 == words)
     }
 
-    fn number(&self, name: &str, or: f32) -> f32 {
+    pub fn number(&self, name: &str, or: f32) -> f32 {
         self.arg(name).map_or(or, |v| v.parse().expect("a number"))
     }
 
@@ -151,6 +151,18 @@ impl Shot {
             // then.
             "choose" | "choose-dark" => moved([576, 292, 1344, 716], -22),
             "choose-phone" => moved([0, 309, 1080, 1673], 9),
+            // The studio has no keyboard to put a phone's tabs away for: only the box over the table stands as ours does.
+            // Kotlin's caret there is a window's, half as wide as a phone's: the line is judged on both sides of it.
+            "spot-phone" => Some(vec![still([21, 411, 380, 908]), still([390, 411, 1059, 908])]),
+            "spot-phone-empty" => Some(vec![still([21, 411, 1059, 1517])]),
+            // A line longer than its room runs out at its start by the caret's width more: all round it is judged.
+            "heard-phone" => Some(vec![
+                still([21, 411, 1059, 550]),
+                still([21, 550, 190, 640]),
+                still([700, 550, 1059, 640]),
+                still([21, 640, 1059, 1001]),
+            ]),
+            "listening-phone" => Some(vec![still([21, 411, 199, 968]), still([204, 411, 1059, 968])]),
             // The studio closes a menu before it reads the window: this is its picture as the press leaves it
             // (`menu-mouse0.png`), without the dice.
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
@@ -184,6 +196,9 @@ impl Shot {
                 Some(vec![still([0, 48, 1920, 1080])])
             }
             "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
+            "combos" => dialog(&[[640, 314, 1280, 814]], -24),
+            "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
+            "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
             // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
             // down as the window goes without the tabs.
             "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),
@@ -213,27 +228,20 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
-            _ if self.page == "duel" => self.resting_dice(),
+            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
         }
     }
 
-    /// Where the dice and the coin lie beside each field, waiting to be thrown: they are not here yet (R7.3d).
-    fn resting_dice(&self) -> Vec<[i32; 4]> {
-        match (self.name.as_str(), self.number("width", 1920.0) as i32) {
-            ("alone" | "one", _) => vec![[402, 880, 582, 969]],
-            ("replay-review", _) => vec![[1320, 305, 1378, 428], [563, 832, 620, 948]],
-            ("replay-phone", _) => vec![[774, 862, 932, 960], [11, 1869, 169, 1953]],
-            ("replay-review-phone", _) => vec![[774, 992, 932, 1090], [11, 1999, 169, 2084]],
-            ("guest-phone", _) => vec![[774, 836, 932, 932], [11, 1842, 169, 1923]],
-            (_, 1920) => vec![[1368, 190, 1434, 333], [508, 796, 572, 930]],
-            (_, 1280) => vec![[850, 100, 953, 160], [390, 693, 487, 743]],
-            (_, 1000) => vec![[829, 93, 922, 149], [418, 624, 505, 669]],
-            (_, 1080) => vec![[774, 773, 932, 872], [11, 1779, 169, 1864]],
-            (_, 720) => vec![[502, 514, 607, 581], [7, 1168, 112, 1225]],
-            (_, 2560) => vec![[1711, 200, 1899, 318], [791, 1390, 979, 1483]],
-            _ => Vec::new(),
-        }
+    /// Where the caret of the line typed stands, which blinks in the studio's window and was dark as the picture was made.
+    fn unlit_caret(&self) -> Option<[i32; 4]> {
+        let at = match self.name.as_str() {
+            "spot-line" => 717,
+            "spot-dark" => 656,
+            "spot-wrong" => 736,
+            _ => return None,
+        };
+        Some([at - 1, 184, at + 3, 216])
     }
 
     /// Whether what is set aside says other words each time the picture is made, or other words here than there, so only that
