@@ -109,11 +109,12 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B99 | Heavy Swarm leaves a guide alone when a newer version of the app wrote it, but only looks at the outside of the book. Something new inside a paragraph, a table or another block is dropped without a word when the swarm writes its chapter. | `ai/swarm/SwarmBook.kt:34`; `ai/report/book/GuideBook.kt:682-692` | Open in both |
 | B158 | A deck profile made from the guide can put a chapter's note on the Side Deck's slide: when a card is in the Main and the Side Deck, and both the guide's roles and a chapter that names no pile speak of it. | `core/present/GuideProfile` (`select`, `index`) | Open in both, held by a case of `profile-guide` |
 | B159 | The same profile takes the bare word "side" for the Side Deck, so under a heading such as "Side by side" the Main Deck's copy loses its note to the Side Deck's. | `GuideProfile.zoneHint` | Open in both, held by a case |
-| B163 | On a Linux account that has no `~/.local` folder yet, the preview refuses its own data folder on the first launch ("it holds … which the Kotlin app uses") and keeps nothing. Seen once; with `~/.local/share` there it starts as it should. | Rust `neue-profile` | Open in Rust. Kotlin does not have it |
+| B163 | On a Linux account that has no `~/.local` folder yet, the preview refuses its own data folder on the first launch ("it holds … which the Kotlin app uses") and keeps nothing. Seen once; with `~/.local/share` there it starts as it should. | Rust `neue-profile` | Mended on `release-prep/security`, not merged yet. Kotlin does not have it |
 | B164 | Chessy's takeover, which comes by itself after Ai's fifth answer, takes the keyboard: a question being typed when it begins goes to the page as shortcuts, and is lost. | `neue/ai/chessy/TakeoverLayer.kt` | Open in Kotlin. Rust has not drawn it yet (R7.8a) |
 | B165 | The slides made from a guide take the whole book, where the PDF, the page and the JSON leave out what Heavy Swarm wrote for its owner alone: such a chapter can leave home in the slides. Read, not run. | `neue/ai/AiDocs.kt` (`deliverBookSlides`) | Open in Kotlin. Rust's reader is under review (R7.9a) |
 | B168 | A guide exported before its cards' pictures have arrived goes out with grey boxes in their place, and nothing warns of it. | `neue/ai/AiDocs.kt` | Open in Kotlin; Rust to be looked at with R7.9a |
 | B169 | An exported guide may carry the person's own marks and notes to whoever it is sent to. Read in the code, being tried in a real file. | `neue/ai/AiDocs.kt` | Being looked into |
+| B170 | On a Linux system that has no file chooser, Import does nothing in the preview and says nothing. | Rust `neue-app` | Open in Rust |
 
 ## Small
 
@@ -195,6 +196,7 @@ These need odd input, or are only words.
 | B161 | A slide's line taken from the guide can end at "vs." or "i.e.", because only "e.g." is known not to end a sentence; and a profile's check says "1 picture files are missing". | `GuideProfile.line`; `ProfileReview` | Open in both |
 | B166 | On an exported guide the bar at the top names the chapter before the one being read. | `files/guide/navigation.js` or the page's script | Open; not placed yet |
 | B167 | "Sources" is printed at the foot of an exported guide that has none. | `core/ai/report/book` | Open; not placed yet |
+| B171 | More, Gestures cannot be read at a phone's width: its table is cut to single letters printed over each other. Seen in the Phone preview of Neue 1.3.0. | The help's gestures table | Open in Kotlin; Rust to be looked at |
 
 ## In tests, CI and tools
 
