@@ -192,6 +192,9 @@ opens the moves where this stranger wanted a larger card.
 
 Not walked by a stranger: scanning a code, and anything on a real phone or an emulator.
 
+**For a phone's owner to try:** words pasted into the search by a finger. They come from the soft keyboard's own paste, which hands them to
+the text field and not to the app's Java, so the emulator's walk cannot answer for it.
+
 **`Decks…`** ([pair B's](https://github.com/kaiharimoto/kai-master-tool/blob/improve/your-decks/docs/improve/your-decks.md), on `improve/your-decks`): a ninth stranger, told to open their other deck, did it in 2 clicks,
 the first of them on `Decks…`, and later started a new deck from it. It mends row 6 and the hunt for New deck.
 
@@ -244,7 +247,7 @@ index and More, and the builder's and Decks' pages. The Rust search takes a clic
   of design and belong with the pool's and the deck's own rows.
 - **A new deck from the builder itself.** On this branch it is only on the Decks page and a key; pair B's `Decks…` has it.
 - **On Android, copying and pasting** go through Java now (`COPY`, `PASTE_DECK` and `PASTE_WORDS` in `asks.rs` and `NeueActivity`).
-  They have never run on a device or an emulator.
+  The emulator's walk tries them from `walk.sh` step 11b.
 - **A card dragged on a phone** is held over the finger, so it lands in the deck above the one pointed at. Saying where it would land
   while it is carried would mend it.
 - **A practice hand** is under More, Duel, Test hand. The practice session has this. I recommend Duel among the phone's tabs, where
