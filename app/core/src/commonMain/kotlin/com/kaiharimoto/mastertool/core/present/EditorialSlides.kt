@@ -12,7 +12,7 @@ import kotlin.math.min
  * Nothing here is a flattened slide: even the equations are ordinary editable type and cards.
  */
 object EditorialSlides {
-    val layouts = setOf("cover", "card", "row", "index", "sequence", "metric", "spread", "cannons", "picture", "side", "group", "link", "pair")
+    val layouts = setOf("cover", "card", "row", "index", "sequence", "metric", "spread", "cannons", "picture", "side", "group", "link", "pair", "totals", "slot")
 
     internal fun make(data: ProfileInputs, page: ProfilePage, webcam: WebcamZone, images: Map<String, String>): Slide {
         val image = images[page.image]
@@ -27,6 +27,8 @@ object EditorialSlides {
                 "group" -> group()
                 "link" -> link(image)
                 "card" -> focus()
+                "slot" -> slot()
+                "totals" -> totals()
                 "row" -> row()
                 "index" -> index()
                 "sequence" -> sequence()
@@ -38,7 +40,7 @@ object EditorialSlides {
                 "side" -> side()
             }
         }
-        val focus = page.cards.singleOrNull().takeIf { page.layout == "card" }
+        val focus = page.cards.singleOrNull().takeIf { page.layout == "card" || page.layout == "slot" }
         return Slide(
             id = PresentIds.next("s"), title = title.replace('\n', ' '),
             elements = pageArt.elements,
@@ -46,7 +48,7 @@ object EditorialSlides {
             transition = Transition(Transition.FADE, durationMs = 180),
             source = ProfileSource(page.chapters, page.topic, page.credit, page.zone, focus,
                 focus?.let { n -> data.deck.section(page.zone).count { it == n } }, page.total, page.target, page.layout,
-                data.stamps.filterKeys { it in page.chapters }, page.prior),
+                data.stamps.filterKeys { it in page.chapters }, page.prior, pageArt.elements.profileFacts(page.layout)),
         )
     }
 
@@ -202,12 +204,12 @@ object EditorialSlides {
             require(page.points.size in 1..6) { "Use 1 to 6 entries in an index." }
             header()
             val high = page.points.size > 4
-            val line = min(152f, (if (high) 690f else 516f) / page.points.size)
+            val line = min(152f, (if (high) 690f else 476f) / page.points.size)
             page.points.forEachIndexed { i, entry ->
                 if (i > 0) build()
-                val top = 287f + i * line
+                val top = 270f + i * line
                 text("Number", entry.value.ifBlank { (i + 1).toString().padStart(2, '0') },
-                    edge, top, 231f, line - 8f, 53f, medium = true)
+                    edge, top, if (entry.card == null) 231f else 175f, line - 8f, 53f, medium = true)
                 val width = if (high) 891f else if (entry.card != null) 1038f else 1490f
                 if (entry.card != null) cards(listOf(entry.card), 288f, top, 78f, line - 12f)
                 val left = if (entry.card != null) 394f else 337f
@@ -304,19 +306,19 @@ object EditorialSlides {
             val (pair, r, fusion, f) = example
             header()
             text("Total", "$n cards", edge, 289f, 501f, 112f, 84f, medium = true)
-            text("Count", "Both hands and fields", edge, 400f, 575f, 76f, 38f, quiet = true)
+            text("Count", "Hands and fields", edge, 400f, 575f, 76f, 38f, quiet = true)
             text("Opposing monster", "$t", edge, 501f, 485f, 122f, 96f, medium = true)
             text("Level or Rank", "Opposing Level or Rank", edge, 625f, 566f, 83f, 38f, quiet = true)
             build()
             text("Find the Rank", "$n − $t = $r", 701f, 285f, 607f, 106f, 82f, medium = true)
-            text("Rank pair", "Two Rank $r Xyz", 701f, 395f, 598f, 77f, 38f, quiet = true)
+            text("Rank pair", "Rank $r pair", 701f, 395f, 598f, 77f, 38f, quiet = true)
             cards(pair, 1376f, 271f, 308f, 207f, "Xyz pair")
             build()
             text("Find the Level", "$t − $r = $f", 701f, 504f, 608f, 103f, 82f, medium = true)
-            text("Fusion", "One Level $f Fusion", 701f, 614f, 597f, 76f, 38f, quiet = true)
+            text("Fusion", "Level $f Fusion", 701f, 614f, 597f, 76f, 38f, quiet = true)
             cards(listOf(fusion), 1376f, 493f, 142f, 207f, "Fusion")
             build()
-            text("Banish", "Banish    $r + $r + $f = $n", edge, 797f, 627f, 95f, 48f, medium = true)
+            text("Banish", "Banish   $r + $r + $f = $n", edge, 797f, 627f, 95f, 48f, medium = true)
             text("Return", "Return    $r + $f = $t", 701f, 797f, 610f, 95f, 48f, medium = true)
             text("Detail", page.body, edge, 923f, 1228f, 98f, 35f, quiet = true)
         }
@@ -336,6 +338,69 @@ object EditorialSlides {
             build()
             text("Return", "Return    $back + $level = $t", edge, 775f, 1217f, 120f, 72f, medium = true)
             text("Detail", page.body, edge, 916f, 1220f, 107f, 37f, quiet = true)
+        }
+
+        /** A card in context. The row of three shows a real, fresh payment including the large print. */
+        fun slot() {
+            val id = page.cards.single()
+            val n = page.total!!
+            val t = page.target!!
+            val (pair, r, fusion, f) = requireNotNull(data.example(n, t, focus = id))
+            val copies = deck.extra.count { it == id }
+            cards(listOf(id), edge, 80f, 531f, 779f, data.card(id)!!.name)
+            text("Copies", copies.toString(), edge, 879f, 123f, 132f, 98f, medium = true)
+            text("Deck zone", "Extra Deck", 220f, 894f, 350f, 55f, 40f, medium = true)
+            text("Slot", if (id == fusion) "Level $f Fusion" else "Rank $r Xyz",
+                220f, 954f, 373f, 56f, 34f, quiet = true)
+            val left = 724f
+            text("Section", page.label, left, 78f, 1098f, 56f, 33f, quiet = true)
+            text("Title", title, left, 157f, 1108f, 168f, 72f, medium = true, role = Element.ROLE_TITLE)
+            text("Explanation", page.body, left, 365f, 1098f, 193f, 45f)
+            build()
+            val trio = pair + fusion
+            val width = 148f
+            trio.forEachIndexed { i, print ->
+                val x = left + 228f * i
+                cards(listOf(print), x, 568f, width, 216f, if (i == 2) "Fusion" else "Xyz")
+                text("Payment", if (i == 2) "Level $f" else "Rank $r", x, 799f, width, 63f, 37f,
+                    medium = print == id, align = Para.ALIGN_CENTER)
+                if (i < 2) text("Plus", "+", x + 155f, 625f, 66f, 100f, 56f, quiet = true, align = Para.ALIGN_CENTER)
+            }
+            text("Total", "=  $n cards", 1410f, 610f, 420f, 107f, 66f, medium = true)
+            text("Return", "Return    $r + $f = $t", left, 890f, 620f, 110f, 54f, medium = true)
+        }
+
+        /** One column per count, including the gaps between the smallest and largest payable totals. */
+        fun totals() {
+            val target = page.target!!
+            val band = data.countsAgainst(target)
+            header()
+            val compact = band.size > 6
+            val columns = if (compact) (band.size + 1) / 2 else band.size
+            val cell = (grid + 24f) / columns
+            val w = min(cell - 24f, 397f)
+            val ratio = if (compact) 0.71f else 1f
+            band.forEachIndexed { i, (value, example) ->
+                val x = edge + i % columns * cell
+                val y = 264f + i / columns * 239f
+                val miss = example == null
+                text("Count", value.toString(), x, y, w, 126f * ratio, 93f * ratio, medium = true, quiet = miss)
+                if (!compact && !miss) {
+                    val width = min(128f, (cell - 56f) / 3)
+                    val height = width / 0.684f
+                    (example!!.pair + example.fusion).forEachIndexed { j, print ->
+                        cards(listOf(print), x + j * (width + 4f), y + 143f + (195f - height) / 2,
+                            width, height, "Payment at $value")
+                    }
+                }
+                val detail = if (example == null) {
+                    val r = value - target
+                    if (r in data.cannons.ranks) "No Level ${target - r} Fusion" else "No Rank $r pair"
+                } else "${example.rank} + ${example.rank} + ${example.level}"
+                text("Payment", detail, x, y + (if (compact) 96f else 375f), w, 100f,
+                    if (compact) 34f else 40f, quiet = miss)
+            }
+            footer()
         }
 
         fun side() {

@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.present.play
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -21,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.present.Presentation
+import com.kaiharimoto.mastertool.core.present.Slide
+import com.kaiharimoto.mastertool.core.present.stage.WebcamLayout
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.art.LocalArt
 import com.kaiharimoto.neue.art.LocalCustomArt
@@ -83,6 +86,10 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
     val cursor = pl.cursor
     val slide = show.slides.getOrNull(cursor.slide) ?: return
     val nextCursor = show.next(cursor)
+    val cues = show.cues[cursor.slide]
+    val note = cues.at(cursor.step)
+    val overview = pl.overview
+    val frame = show.deckFrame(cursor.slide, overview = overview)
     val elapsed = (tick.coerceAtLeast(pl.startedAt) - pl.startedAt) / 1_000_000_000
     val onSlide = (tick.coerceAtLeast(pl.slideStartedAt) - pl.slideStartedAt) / 1_000_000_000
     // The console holds the whole window over the page (a pane's ground, §6.9); the slides in it are content.
@@ -100,38 +107,53 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
         com.kaiharimoto.neue.present.record.CountIn(present)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1.6f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).slideEdge(chosen = true)
-                        .then(if (pl.pen) Modifier.cursor(CursorMode.NATIVE) else Modifier)
-                        .pointerInput(pl, pl.pen) {
-                            if (!pl.pen) return@pointerInput
-                            // The pen on the presenter's copy draws on the audience's slide: the same strokes.
-                            fun canvas(o: Offset): Pair<Float, Float> {
-                                val k = size.width / Presentation.WIDTH
-                                return o.x / k to o.y / k
+                // Fit inside the height left by the controls too. Laptop scaling can leave
+                // much less room than a full-width slide would need.
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopStart) {
+                    Box(
+                        Modifier.aspectRatio(16f / 9f).slideEdge(chosen = true)
+                            .then(if (pl.pen && !overview) Modifier.cursor(CursorMode.NATIVE) else Modifier)
+                            .pointerInput(pl, pl.pen, overview, frame) {
+                                if (overview) {
+                                    detectTapGestures { pos ->
+                                        val k = size.width / Presentation.WIDTH
+                                        val hit = frame?.cards?.firstOrNull { it.box.contains(pos.x / k, pos.y / k) }
+                                        val to = hit?.let { show.slideFor(it.key) }
+                                        present.toggleOverview()
+                                        if (to != null) present.goToSlide(to)
+                                    }
+                                    return@pointerInput
+                                }
+                                if (!pl.pen) return@pointerInput
+                                // The pen on the presenter's copy draws on the audience's slide: the same strokes.
+                                fun canvas(o: Offset): Pair<Float, Float> {
+                                    val k = size.width / Presentation.WIDTH
+                                    return o.x / k to o.y / k
+                                }
+                                detectDragGestures(
+                                    onDragStart = { o -> pl.ink = pl.ink + listOf(listOf(canvas(o))) },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val strokes = pl.ink
+                                        if (strokes.isNotEmpty()) pl.ink = strokes.dropLast(1) + listOf(strokes.last() + canvas(change.position))
+                                    },
+                                )
+                            },
+                    ) {
+                        SlideView(
+                            ctx, if (overview) Slide("overview") else slide, show.zone(cursor.slide),
+                            if (overview) WebcamLayout.safe else show.stage(cursor.slide), Modifier.fillMaxSize(),
+                            deck = if (frame != null) ({ frame }) else null,
+                            deckKeys = frame?.cards?.map { it.key }.orEmpty(),
+                            state = { e -> show.state(cursor, e, Long.MAX_VALUE / 4) },
+                            camera = com.kaiharimoto.neue.present.record.liveCamera(present.takes.camera, show.presentation.webcam.mirror),
+                        )
+                        if (!overview) Canvas(Modifier.fillMaxSize()) { drawInk(ctx, pl.ink, size.width / Presentation.WIDTH) }
+                        pl.blank?.let { b ->
+                            // The presenter's copy recedes (the veil, §6.10) and says what the audience sees.
+                            Box(Modifier.fillMaxSize().recede(), contentAlignment = Alignment.Center) {
+                                Words(if (b == "W") "The audience sees a white screen" else "The audience sees a black screen", medium = true)
                             }
-                            detectDragGestures(
-                                onDragStart = { o -> pl.ink = pl.ink + listOf(listOf(canvas(o))) },
-                                onDrag = { change, _ ->
-                                    change.consume()
-                                    val strokes = pl.ink
-                                    if (strokes.isNotEmpty()) pl.ink = strokes.dropLast(1) + listOf(strokes.last() + canvas(change.position))
-                                },
-                            )
-                        },
-                ) {
-                    SlideView(
-                        ctx, slide, show.zone(cursor.slide), show.stage(cursor.slide), Modifier.fillMaxSize(),
-                        deck = if (slide.deck != null) ({ show.deckFrame(cursor.slide) }) else null,
-                        deckKeys = show.deckFrame(cursor.slide)?.cards?.map { it.key }.orEmpty(),
-                        state = { e -> show.state(cursor, e, Long.MAX_VALUE / 4) },
-                        camera = com.kaiharimoto.neue.present.record.liveCamera(present.takes.camera, show.presentation.webcam.mirror),
-                    )
-                    Canvas(Modifier.fillMaxSize()) { drawInk(ctx, pl.ink, size.width / Presentation.WIDTH) }
-                    pl.blank?.let { b ->
-                        // The presenter's copy recedes (the veil, §6.10) and says what the audience sees.
-                        Box(Modifier.fillMaxSize().recede(), contentAlignment = Alignment.Center) {
-                            Words(if (b == "W") "The audience sees a white screen" else "The audience sees a black screen", medium = true)
                         }
                     }
                 }
@@ -150,12 +172,23 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
                     if (pl.ink.isNotEmpty()) Action("Clear the pen", { present.clearInk() })
                     Action("End", { present.stop() })
                 }
-                Choice.menu(
-                    cursor.slide, show.slides.indices.filter { !show.slides[it].hidden },
-                    { i -> "Go to ${i + 1}. ${show.slides[i].title.ifBlank { "Untitled" }}" },
-                    { i -> present.goToSlide(i) }, Modifier.width(260.dp), name = "Slide to go to",
-                )
-                if (pl.pen) Words("Draw on the slide here: the audience sees the same strokes.", quiet = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (show.sectionStarts.size > 1) {
+                        val current = show.sectionStarts.lastOrNull { it <= cursor.slide } ?: -1
+                        Choice.menu(
+                            current, show.sectionStarts,
+                            { i -> show.slides.getOrNull(i)?.section ?: "Chapter" },
+                            { i -> present.goToSlide(i) }, Modifier.weight(1f), name = "Go to chapter",
+                        )
+                    }
+                    Choice.menu(
+                        cursor.slide, show.slides.indices.filter { !show.slides[it].hidden },
+                        { i -> "${i + 1}. ${show.slides[i].title.ifBlank { "Untitled" }}" },
+                        { i -> present.goToSlide(i) }, Modifier.weight(1f), name = "Go to slide",
+                    )
+                }
+                if (overview) Words("Pick a card to open its slide.", quiet = true)
+                else if (pl.pen) Words("Draw on the slide here: the audience sees the same strokes.", quiet = true)
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Label(
@@ -165,40 +198,44 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
                         else -> "Next: slide ${nextCursor.slide + 1}"
                     },
                 )
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).slideEdge()) {
-                    if (nextCursor != null) {
-                        // What the next click shows: the next slide as it arrives, or this slide with its next build
-                        // done — never a blank box (the audit's I1).
-                        val i = nextCursor.slide
-                        val nextSlide = show.slides.getOrNull(i)
-                        if (nextSlide != null) {
-                            SlideView(
-                                ctx, nextSlide, show.zone(i), show.stage(i), Modifier.fillMaxSize(),
-                                deck = if (nextSlide.deck != null) ({ show.deckFrame(i) }) else null,
-                                deckKeys = show.deckFrame(i)?.cards?.map { it.key }.orEmpty(),
-                                state = { e -> show.state(nextCursor, e, Long.MAX_VALUE / 4) },
-                            )
+                Box(Modifier.weight(0.88f).fillMaxWidth()) {
+                    Box(Modifier.aspectRatio(16f / 9f).slideEdge()) {
+                        if (nextCursor != null) {
+                            // What the next click shows: the next slide as it arrives, or this slide with its next build
+                            // done — never a blank box (the audit's I1).
+                            val i = nextCursor.slide
+                            val nextSlide = show.slides.getOrNull(i)
+                            if (nextSlide != null) {
+                                SlideView(
+                                    ctx, nextSlide, show.zone(i), show.stage(i), Modifier.fillMaxSize(),
+                                    deck = if (nextSlide.deck != null) ({ show.deckFrame(i) }) else null,
+                                    deckKeys = show.deckFrame(i)?.cards?.map { it.key }.orEmpty(),
+                                    state = { e -> show.state(nextCursor, e, Long.MAX_VALUE / 4) },
+                                )
+                            }
+                        } else {
+                            Words("The end.", Modifier.align(Alignment.Center), quiet = true)
                         }
-                    } else {
-                        Words("The end.", Modifier.align(Alignment.Center), quiet = true)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Label("Notes", Modifier.weight(1f))
+                    Label(if (cues.split) "Cue ${cursor.step + 1} / ${cues.count}" else "Notes", Modifier.weight(1f))
                     // The notes' size steps by two, read from a step back while presenting.
                     Amount(notesSize, { notesSize = it }, range = 16f..48f, steps = 15, name = "Text size", valueText = "${notesSize.roundToInt()}")
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    // The presenter's own notes at the size they chose to read from a step back: the family's Text, larger.
-                    NuText(
-                        slide.notes.ifBlank { slide.deck?.note?.ifBlank { null } ?: "No notes on this slide." },
-                        style = NuType.text(LocalNuFonts.current).copy(fontSize = notesSize.sp, lineHeight = (notesSize * 1.4f).sp),
-                        color = if (slide.notes.isBlank()) c.quiet else c.ink,
-                    )
-                }
-                // The next slide's first words, so the step to it is never a surprise.
-                show.slides.getOrNull(nextCursor?.slide ?: -1)?.takeIf { nextCursor?.slide != cursor.slide }?.notes?.takeIf { it.isNotBlank() }?.let { n ->
-                    Words("Then: ${n.lineSequence().first().take(140)}", quiet = true, maxLines = 2)
+                key(cursor.slide, if (cues.split) cursor.step else null) {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NuText(
+                            note.ifBlank { "No notes on this slide." },
+                            style = NuType.text(LocalNuFonts.current).copy(fontSize = notesSize.sp, lineHeight = (notesSize * 1.32f).sp),
+                            color = if (note.isBlank()) c.quiet else c.ink,
+                        )
+                        if (nextCursor != null && (nextCursor.slide != cursor.slide || cues.split)) {
+                            val next = show.cues[nextCursor.slide].at(nextCursor.step)
+                            if (next.isNotBlank()) Words("Then   $next", quiet = true)
+                        }
+                    }
                 }
             }
         }

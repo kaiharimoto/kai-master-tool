@@ -22,6 +22,7 @@ import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.PriorCannons
 import com.kaiharimoto.mastertool.core.present.ProfileInputs
 import com.kaiharimoto.mastertool.core.present.ProfilePage
+import com.kaiharimoto.mastertool.core.present.ProfilePoint
 import com.kaiharimoto.mastertool.core.present.edit.PresentEdits
 import com.kaiharimoto.mastertool.core.present.example
 import com.kaiharimoto.mastertool.core.present.openingPair
@@ -52,6 +53,10 @@ private const val GROUP = "Group"
 private const val SPREAD = "Deck spread"
 private const val PAIR = "Opening pair"
 private const val CANNONS = "Equation Cannons"
+private const val TOTALS = "Cannons totals"
+private const val SLOT = "Extra Deck example"
+private const val SIDE = "Side swap"
+private const val SEQUENCE = "Play sequence"
 private const val CHAPTER = "Guide chapter"
 private const val LINK = "Guide link"
 
@@ -69,11 +74,38 @@ private fun shelf(data: ProfileInputs): Shelf {
             if (group.isNotEmpty()) put(label, group)
         }
         if (ready && deck.main.size >= 5 && deck.main.distinct().size > 1) put(PAIR, emptyList())
-        if (rounds.isNotEmpty()) put(CANNONS, emptyList())
+        if (ready) put(SEQUENCE, emptyList())
+        if (ready && deck.side.isNotEmpty() && deck.main.isNotEmpty()) put(SIDE, emptyList())
+        if (rounds.isNotEmpty()) {
+            put(CANNONS, emptyList())
+            put(TOTALS, emptyList())
+            put(SLOT, emptyList())
+        }
         if (data.chapters.isNotEmpty()) put(CHAPTER, data.chapters.keys.map { GuideProfile.chapter(data, it) })
         put(LINK, listOf(ProfilePage("link", "Read the guide")))
     }
     return Shelf(data, choices, rounds)
+}
+
+@Composable
+private fun SwapPile(
+    label: String, source: ProfileInputs, available: List<Int>, taken: List<Int>, update: (List<Int>) -> Unit,
+) {
+    val rest = available.toMutableList().apply { for (id in taken) remove(id) }.distinct()
+    fun name(id: Int) = source.card(id)?.name ?: id.toString()
+    Labelled("$label    ${taken.size}") {
+        taken.forEachIndexed { i, code ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Choice.menu(code, (listOf(code) + rest).distinct(), ::name,
+                    { other -> update(taken.toMutableList().apply { set(i, other) }) }, Modifier.weight(1f), name = label)
+                Action("Remove", { update(taken.filterIndexed { j, _ -> j != i }) })
+            }
+        }
+        if (rest.isNotEmpty() && taken.size < 10) {
+            Choice.menu(0, listOf(0) + rest, { if (it == 0) "Add a card" else name(it) },
+                { if (it != 0) update(taken + it) }, name = label)
+        }
+    }
 }
 
 @Composable
@@ -113,14 +145,25 @@ internal fun ProfileSlideDialog(h: NeueHolders, p: Presentation) {
         var round by remember { mutableStateOf(first) }
         var after by remember { mutableStateOf<PriorCannons?>(null) }
         val next = remember(round) {
-            round?.let { old ->
+            if (kind != CANNONS) emptyList() else round?.let { old ->
                 val totals = source.cannons.totals ?: return@let emptyList()
                 (1..13).flatMap { m -> totals.mapNotNull { n ->
                     source.example(n, m, old)?.let { PriorCannons(n, m) }
                 } }.sortedBy { if (it.target == old.target) 0 else 1 }
             }.orEmpty()
         }
+        val candidates = remember(data, kind) {
+            if (kind != SLOT) emptyMap() else source.deck.extra.distinct().associateWith { code ->
+                data.rounds.filter { source.example(it.total, it.target, focus = code) != null }
+            }.filterValues { it.isNotEmpty() }
+        }
+        var slot by remember { mutableStateOf(candidates.keys.firstOrNull()) }
+        var comparison by remember(slot) { mutableStateOf(candidates[slot]?.firstOrNull()) }
+        var target by remember { mutableStateOf(first?.target ?: 8) }
         var address by remember { mutableStateOf("") }
+        var out by remember { mutableStateOf(emptyList<Int>()) }
+        var incoming by remember { mutableStateOf(emptyList<Int>()) }
+        var points by remember { mutableStateOf(List(2) { ProfilePoint("") }) }
         val page = when (kind) {
             PAIR -> {
                 val codes = listOf(base) + partners
@@ -139,6 +182,14 @@ internal fun ProfileSlideDialog(h: NeueHolders, p: Presentation) {
                     notes = "${question.total} across both hands and fields at resolution. Banish two Rank ${ex.rank} Xyz and a Level ${ex.level} Fusion. " +
                         "Return ${if (after == null) "one" else "the earlier"} Rank ${ex.returnRank} and the Fusion for ${question.target}.")
             }
+            TOTALS -> ProfilePage("totals", "Against Level or Rank $target", label = "Simultaneous Equation Cannons",
+                target = target, notes = "Count both hands and fields at resolution. This assumes an untouched Extra Deck.")
+            SLOT -> ProfilePage("slot", slot?.let { source.card(it)?.name }.orEmpty(), label = "Simultaneous Equation Cannons",
+                cards = listOfNotNull(slot), zone = "E", total = comparison?.total, target = comparison?.target,
+                notes = comparison?.let { "Fresh Extra Deck. ${it.total} cards against Level or Rank ${it.target}." }.orEmpty())
+            SIDE -> ProfilePage("side", "After siding", label = "Side Deck", cards = incoming,
+                points = out.map { ProfilePoint("", card = it) }, reveal = true)
+            SEQUENCE -> ProfilePage("sequence", "The play", points = points, reveal = true)
             LINK -> choice!!.copy(address = address.trim())
             else -> choice!!
         }
@@ -146,7 +197,8 @@ internal fun ProfileSlideDialog(h: NeueHolders, p: Presentation) {
         var body by remember(choice) { mutableStateOf(page.body) }
         var cue by remember(page.notes) { mutableStateOf(page.notes) }
         var reveal by remember(choice) { mutableStateOf(page.reveal) }
-        val buildable = page.layout in listOf("cannons", "card", "index") || page.layout in listOf("group", "row") && body.isNotBlank()
+        val buildable = page.layout in listOf("cannons", "card", "index", "slot", "side", "sequence") ||
+            page.layout in listOf("group", "row", "totals") && body.isNotBlank()
         val edited = page.copy(title = title.ifBlank { page.title }, body = body, reveal = buildable && reveal, notes = cue, section = "")
         val made = remember(edited, p.webcam) { runCatching { source.make(edited, p.webcam) } }
         val reason = made.exceptionOrNull()?.message
@@ -210,6 +262,45 @@ internal fun ProfileSlideDialog(h: NeueHolders, p: Presentation) {
                                 Choice.menu(after, listOf(null) + next, { it?.let(::caption) ?: "Show only the first" },
                                     { after = it }, name = "Second resolution")
                             }
+                        }
+                        TOTALS -> Labelled("Opposing Level or Rank") {
+                            Choice.menu(target, data.rounds.map { it.target }.distinct(), { it.toString() },
+                                { target = it }, name = "Opposing Level or Rank")
+                        }
+                        SLOT -> {
+                            Labelled("Extra Deck card") {
+                                Choice.menu(slot, candidates.keys.toList(), { it?.let { card -> source.card(card)?.name }.orEmpty() },
+                                    { slot = it }, name = "Extra Deck card")
+                            }
+                            Labelled("Payment and return") {
+                                Choice.menu(comparison, candidates[slot].orEmpty(),
+                                    { "${it?.total} cards   /   Level or Rank ${it?.target}" },
+                                    { comparison = it }, name = "Payment and return")
+                            }
+                        }
+                        SIDE -> {
+                            SwapPile("Out of Main", source, source.deck.main, out) { out = it }
+                            SwapPile("In from Side", source, source.deck.side, incoming) { incoming = it }
+                        }
+                        SEQUENCE -> {
+                            for ((i, entry) in points.withIndex()) {
+                                fun edit(value: ProfilePoint) {
+                                    points = points.toMutableList().apply { set(i, value) }
+                                }
+                                Labelled("Step ${i + 1}") {
+                                    Choice.menu(entry.card, listOf(null) + source.deck.distinct,
+                                        { it?.let { code -> source.card(code)?.name } ?: "No picture" },
+                                        { code -> edit(entry.copy(card = code)) }, name = "Card in step ${i + 1}")
+                                    Field(entry.title, { edit(entry.copy(title = it)) }, Modifier.fillMaxWidth(),
+                                        placeholder = "Short heading")
+                                    Field(entry.detail, { edit(entry.copy(detail = it)) }, Modifier.fillMaxWidth(),
+                                        placeholder = "What changes")
+                                    Field(entry.value, { edit(entry.copy(value = it)) }, Modifier.fillMaxWidth(),
+                                        placeholder = "Optional figure")
+                                    if (points.size > 2) Action("Remove step", { points = points.filterIndexed { j, _ -> j != i } })
+                                }
+                            }
+                            if (points.size < 4) Action("Add step", { points = points + ProfilePoint("") }, Modifier.flushStart())
                         }
                         LINK -> Field(address, { address = it }, Modifier.fillMaxWidth(), label = "Link for the QR code", placeholder = "https://")
                         else -> Labelled(if (kind == CHAPTER) "Chapter" else "From the deck") {

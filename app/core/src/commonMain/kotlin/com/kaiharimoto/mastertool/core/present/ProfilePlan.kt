@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.Lookups
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 /** Bookmarks and facts travel with a slide, not with its position in the sorter. */
@@ -24,7 +25,35 @@ data class ProfileSource(
     /** Per-slide so adding or reviewing one example cannot clear another slide’s warning. */
     val chapterStamps: Map<String, String> = emptyMap(),
     val prior: PriorCannons? = null,
+    /** Alarm for edits to generated numbers and print IDs. Never used as proof of the speaker's prose. */
+    val factsStamp: String = "",
 )
+
+/** Type choices, positions, regular copy and private speaker cues remain free to change. */
+internal fun List<Element>.profileFacts(kind: String): String {
+    val labels = when (kind) {
+        "card", "group" -> setOf("Copies", "Deck zone")
+        "spread" -> setOf("Pile", "Count")
+        "pair" -> setOf("Copies", "Pool", "Hand", "Figure")
+        "slot", "totals", "cannons" -> setOf(
+            "Copies", "Total", "Count", "Opposing monster", "Find the Rank", "Rank pair", "Find the Level",
+            "Fusion", "Banish", "Return", "Earlier payment", "Earlier total", "New count", "Payment",
+        )
+        "link" -> setOf("Link")
+        "side" -> setOf("Remove", "Add")
+        else -> return ""
+    }
+    val derived = mapNotNull { e ->
+        when {
+            e.type == Element.QR -> "qr|${e.qr}"
+            e.cards.isNotEmpty() -> "cards|${e.cards.joinToString(",")}"
+            e.type == Element.TEXT && e.name in labels -> "${e.name}|${e.plainText}"
+            else -> null
+        }
+    }
+    return ReaderGuide.hashOf(Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(
+        String.serializer()), derived))
+}
 
 @Serializable
 data class ProfileOrigin(
@@ -163,19 +192,19 @@ class ProfileInputs(
         val layout = page.layout
         require(page.chapters.distinct().size == page.chapters.size) { "A chapter is cited twice." }
         require(page.points.isEmpty() || layout in setOf("index", "sequence", "side", "group")) { "This layout does not display points." }
-        require(page.cards.isEmpty() || layout in setOf("cover", "row", "metric", "side", "card", "group", "pair")) {
+        require(page.cards.isEmpty() || layout in setOf("cover", "row", "metric", "side", "card", "group", "pair", "slot")) {
             "This layout does not display a row of cards. Set a card on each point instead."
         }
         require(page.partner == null || layout == "card") { "A partner belongs on a card slide." }
         require(page.body.isEmpty() || layout != "index") { "Use the aside below an index." }
-        require(page.aside.isEmpty() || (layout !in setOf("spread", "cannons") && (layout != "index" || page.points.size <= 4))) {
+        require(page.aside.isEmpty() || (layout !in setOf("spread", "cannons", "slot") && (layout != "index" || page.points.size <= 4))) {
             "This layout has no room for an aside. Move the detail to notes."
         }
         require(page.metric.isEmpty() || layout == "metric") { "Use a metric layout for a figure." }
-        require(!page.reveal || layout in setOf("card", "side", "sequence", "index", "row", "group", "cannons")) {
+        require(!page.reveal || layout in setOf("card", "side", "sequence", "index", "row", "group", "cannons", "slot", "totals")) {
             "This layout has no steps to reveal."
         }
-        if (layout in setOf("row", "group") && page.reveal) require(page.body.isNotBlank()) { "Give the row a conclusion to reveal." }
+        if (layout in setOf("row", "group", "totals") && page.reveal) require(page.body.isNotBlank()) { "Give the row a conclusion to reveal." }
         if (layout == "side") {
             require(page.zone.isEmpty()) { "A side swap uses both Main and Side." }
             require(page.points.all { it.title.isEmpty() && it.detail.isEmpty() && it.value.isEmpty() }) {
@@ -206,22 +235,32 @@ class ProfileInputs(
             if (page.zone.isNotEmpty()) require(id in deck.section(page.zone)) { "${card(id)?.name} is absent from ${zoneName(page.zone)}." }
         }
         page.partner?.let { require(card(it) != null) { "Missing partner print $it." } }
-        if (page.layout == "card") {
+        if (layout in setOf("card", "slot")) {
             require(page.cards.size == 1 && page.zone.isNotEmpty()) { "A card slide needs one passcode and its zone." }
         }
         if (layout == "pair") {
             require(page.zone == DeckSnapshot.SECTION_MAIN) { "Count pairs from the Main Deck." }
             openingPair(page.cards, page.hand ?: 5)
         } else require(page.hand == null) { "Only a pair slide takes a hand size." }
-        if (page.layout == "cannons") {
+        if (layout == "totals") {
+            require(page.total == null && page.prior == null && countsAgainst(page.target ?: 0).isNotEmpty()) {
+                "Choose a Level or Rank with a payable total in this Extra Deck."
+            }
+        } else if (layout == "cannons" || layout == "slot") {
             val t = requireNotNull(page.total) { "Give the card count." }
             val m = requireNotNull(page.target) { "Give the opposing Level or Rank." }
+            if (layout == "slot") {
+                require(page.zone == DeckSnapshot.SECTION_EXTRA && page.prior == null &&
+                    example(t, m, focus = page.cards.single()) != null) {
+                    "This example must use the selected Extra Deck card in a fresh payment."
+                }
+            }
             require(example(t, m, page.prior) != null) {
                 if (page.prior == null) "This Extra Deck cannot pay $t against $m using a fresh pair and a Fusion."
                 else "This Extra Deck cannot banish a fresh triple and return the earlier Xyz at $t against $m."
             }
         } else require(page.total == null && page.target == null && page.prior == null) { "Only a Cannons slide takes a total and target." }
-        require(page.title.isNotBlank() || page.layout == "card") { "Give this slide a title." }
+        require(page.title.isNotBlank() || layout in setOf("card", "slot")) { "Give this slide a title." }
         require(page.image.isEmpty() || layout in setOf("cover", "picture", "link")) { "Use a cover, link or picture layout for an image." }
         require(page.emblem.isEmpty() || layout == "cover") { "Use the emblem on a cover." }
         require(page.companion.isEmpty() || layout == "cover" && page.image.isNotEmpty()) { "A second figure needs a cover image." }
@@ -244,9 +283,13 @@ class ProfileInputs(
         val theme = requireNotNull(Themes.named(plan.theme)) { "Unknown theme “${plan.theme}”." }
         val camera = WebcamZone(enabled = plan.camera != OFF, preset = plan.camera.takeIf { it != OFF } ?: WebcamZone.BOTTOM_RIGHT,
             shape = WebcamZone.SHAPE_RECT, fill = WebcamZone.FILL_NONE, borderWidth = 0f)
+        var section = ""
         val pages = plan.pages.mapIndexed { i, page ->
             try {
-                make(page, camera, images)
+                val marker = page.section.trim()
+                val startsSection = marker.isNotEmpty() && marker != section
+                if (startsSection) section = marker
+                make(page.copy(section = if (startsSection) marker else ""), camera, images)
             } catch (ex: IllegalArgumentException) {
                 throw IllegalArgumentException("Slide ${i + 1}. ${ex.message}", ex)
             }

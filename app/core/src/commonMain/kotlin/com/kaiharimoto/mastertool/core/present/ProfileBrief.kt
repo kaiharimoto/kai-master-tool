@@ -25,6 +25,8 @@ object ProfileBrief {
                 "Keep unsupported choices open and put a specific question in a separate reply. " +
                 "Use concise audience copy and private speaker cues. Cite the chapter IDs and an exact section ID in topic where useful. " +
                 "A chapter ID records provenance, not proof of the wording. Close with a concrete next step.")
+            put("notes", "A single note stays visible throughout. To cue reveals, separate blocks with --- alone on a line. " +
+                "Write one block for arrival plus one per click. A mismatch shows the entire note and is flagged in Check.")
             putJsonObject("layouts") {
                 put("card", "One passcode in cards, zone M/E/S. Use partner for an optional second print. Copies are calculated.")
                 put("group", "One zone, 1 to 6 distinct cards. Optional points with short title only, one per card.")
@@ -36,9 +38,11 @@ object ProfileBrief {
                 put("metric", "Provide metric and up to 5 cards. Cite the calculation and assumptions in notes.")
                 put("side", "cards in from Side, points out of Main. For each outgoing copy use an empty title and a card passcode. Balanced, 1 to 10.")
                 put("cannons", "total across both hands and fields and target Level or Rank. Optional prior object with first total and target to reuse the spare. Use body, no aside.")
+                put("slot", "One Extra print in cards, zone E, total and target. Its picture and all three cards from a valid first Cannons payment are shown.")
+                put("totals", "A target Level or Rank. Show the payable totals and gaps in the fresh Extra Deck.")
                 put("cover", "Title, label, body, aside and up to 3 cards.")
                 put("link", "A verified HTTPS address in address becomes a QR code. Never guess one.")
-                put("reveal", "true shows the next step on a click in card, index, sequence, side and cannons, or the conclusion on a row or group with body.")
+                put("reveal", "true shows the next step on a click in card, index, sequence, side, slot and cannons, or the conclusion on totals, a row or a group with body.")
             }
             putJsonArray("list") {
                 for (zone in ProfileInputs.ZONES) {
@@ -91,7 +95,11 @@ object ProfileBrief {
             appendLine("$number   $title")
             val reveals = show.builds[i].count - 1
             if (reveals > 0) appendLine(if (reveals == 1) "1 reveal" else "$reveals reveals")
-            appendLine(slide.notes.ifBlank { slide.deck?.note?.ifBlank { null } ?: "No speaker notes." })
+            val cues = show.cues[i]
+            if (cues.split) for (step in 0 until cues.count) {
+                appendLine(if (step == 0) "On arrival" else "Click $step")
+                appendLine(cues.at(step))
+            } else appendLine(cues.at(0).ifBlank { "No speaker notes." })
             slide.source?.let { src ->
                 val credit = src.credit.takeIf { it.isNotBlank() }
                 val refs = src.topic.takeIf { it.isNotBlank() } ?: src.chapters.joinToString(", ").takeIf { it.isNotBlank() }

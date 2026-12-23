@@ -624,7 +624,12 @@ class Presentations(
 
     fun last() { playing?.let { pl -> pl.show.last?.let { pl.moveTo(it) } } }
 
-    fun goToSlide(index: Int) { playing?.let { pl -> pl.show.at(index)?.let { pl.moveTo(it, back = index < pl.cursor.slide) } } }
+    fun goToSlide(index: Int) {
+        val pl = playing ?: return
+        val next = pl.show.at(index) ?: return
+        if (pl.overview) toggleOverview()
+        pl.moveTo(next, back = index < pl.cursor.slide)
+    }
 
     fun toggleOverview() {
         val pl = playing ?: return

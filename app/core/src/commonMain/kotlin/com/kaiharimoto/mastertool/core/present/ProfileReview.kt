@@ -50,6 +50,13 @@ object ProfileReview {
             val ids = slide.elements.flatMap { it.cards }
             if (live != null && ids.any { live.card(it) == null && it !in p.cardMedia }) flag("A card print is missing from this device.")
             val ref = slide.source ?: continue
+            if (ref.factsStamp.isNotEmpty() && ref.factsStamp != slide.elements.profileFacts(ref.kind)) {
+                flag(when (ref.kind) {
+                    "link" -> "The QR code or its label changed. Scan the code and check both addresses."
+                    "side" -> "The side plan changed. Check both piles and recount the swaps."
+                    else -> "A generated value or print changed. Verify the figures against the list or rebuild this slide."
+                })
+            }
             if (ref.focus != null && saved != null) {
                 val n = saved.section(ref.zone).count { it == ref.focus }
                 if (ref.focus !in ids) flag("The card on screen has changed since the ratio was set.")
@@ -63,7 +70,7 @@ object ProfileReview {
                         flag("Check the updated guide source for “${live.chapters[id]?.title ?: id}”.")
                     }
                 }
-                if (ref.total != null && ref.target != null && live.example(ref.total, ref.target, ref.prior) == null) {
+                if (ref.total != null && ref.target != null && live.example(ref.total, ref.target, ref.prior, ref.focus) == null) {
                     flag("The current Extra Deck cannot pay this Cannons example.")
                 }
             }

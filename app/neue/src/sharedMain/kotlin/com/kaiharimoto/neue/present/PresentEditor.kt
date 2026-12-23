@@ -799,15 +799,21 @@ private fun slideMenu(h: NeueHolders, p: Presentation, s: Slide): List<MenuEntry
 @Composable
 private fun NotesPane(h: NeueHolders, p: Presentation, slide: Slide, modifier: Modifier) {
     val present = h.present
+    val frames = remember(slide.elements) { com.kaiharimoto.mastertool.core.present.play.Builds.compile(slide).count }
+    val label = when {
+        LocalPhone.current -> "Speaker notes"
+        frames > 1 -> "Speaker notes · $frames cues with --- on its own line"
+        else -> "Speaker notes · private"
+    }
     Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(if (LocalPhone.current) "Speaker notes" else "Speaker notes · only you see them", Modifier.weight(1f), quiet = true)
+            Label(label, Modifier.weight(1f), quiet = true)
             ReadyLine(h, p)
         }
         NotesField(slide.notes, { text ->
             val o = present.open ?: return@NotesField
             present.commit(PresentEdits.updateSlide(o, slide.id) { it.copy(notes = text) }, "Notes", coalesce = "notes-${slide.id}")
-        }, "What to say on this slide. Shown while you present (S) and in the presenter view, never on the slide.")
+        }, "One note for the slide, or a cue for arrival and each click. Separate cues with --- on its own line.")
     }
 }
 

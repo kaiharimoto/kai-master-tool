@@ -368,7 +368,8 @@ tasks.register<JavaExec>("proofPresent") {
     group = "verification"
     description = "Render an editable travel copy or profile with explicit local fixtures. See docs/PRESENT-PROFILES.md."
     dependsOn("jvmTestClasses")
-    classpath(tasks.named<Test>("jvmTest").map { it.classpath })
+    // Consume the compiled test runtime, without starting the entire test suite for a local preview.
+    classpath(tasks.named<Test>("jvmTest").get().classpath)
     mainClass.set("com.kaiharimoto.neue.present.ProfileProof")
     maxHeapSize = "2048m"
     systemProperty("java.awt.headless", "true")

@@ -6,6 +6,9 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.present.play.CompiledShow
+import com.kaiharimoto.mastertool.core.present.record.Chapters
+import com.kaiharimoto.mastertool.core.present.record.TakeEvent
+import com.kaiharimoto.mastertool.core.present.stage.DeckStage
 import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -189,6 +192,9 @@ class ProfilePlanTest {
             ProfilePage("link", "Read", address = "https://example.com/"),
             ProfilePage("link", "Read", address = "https://example.com/", image = "cover.jpg"),
             ProfilePage("index", "Topics", points = points + points.take(2)),
+            ProfilePage("index", "Four topics", points = points.map { it.copy(card = null) }),
+            ProfilePage("slot", zone = "E", cards = listOf(4), total = 12, target = 8),
+            ProfilePage("totals", "Totals", target = 8),
             ProfilePage("sequence", "Choices", points = points),
             ProfilePage("metric", "Price", metric = "20%", cards = listOf(1, 2)),
             ProfilePage("pair", "Any partner", zone = "M", cards = listOf(1, 2, 3)),
@@ -214,6 +220,66 @@ class ProfilePlanTest {
                 }
             }
         }
+    }
+
+    @Test fun aSlotShowsTheSelectedPrintAndTheTotalsKeepARealGap() {
+        val e = listOf(4, 5, 6, 7, 7, 9, 10, 10, 11)
+        val pool = ProfileInputs(deck.copy(extra = e), guide) { id ->
+            card(id) ?: Card(CardId(id), "Print $id", "Monster",
+                if (id == 10) "xyz" else "fusion", level = if (id == 10) 7 else if (id == 9) 1 else 4)
+        }
+        val table = ProfilePage("totals", "Numbers", target = 8)
+        val slot = ProfilePage("slot", cards = listOf(11), zone = "E", total = 12, target = 8)
+        val compiled = pool.compile(plan(table, slot), "p", 0)
+        val elements = compiled.slides.first().elements
+        assertEquals(listOf("12", "13", "14", "15"), elements.filter { it.name == "Count" }.map { it.plainText })
+        assertTrue(elements.any { it.plainText == "No Rank 6 pair" })
+        assertEquals(listOf(11, 4, 5, 11), compiled.slides.last().elements.flatMap { it.cards })
+        assertEquals(11, compiled.slides.last().source?.focus)
+        assertFailsWith<IllegalArgumentException> { pool.make(slot.copy(cards = listOf(10)), WebcamZone()) }
+        assertFailsWith<IllegalArgumentException> { pool.make(table.copy(target = 2), WebcamZone()) }
+        val source = plan(slot.copy(section = "Extra"), table.copy(section = "Extra"))
+        assertEquals(listOf("Extra", null), pool.compile(source, "p", 0).slides.map { it.section })
+    }
+
+    @Test fun notesFollowTheRevealAndRemainReadableAfterReordering() {
+        val cue = "On arrival.\r\n\r\nA second paragraph.\r\n ---  \r\nAfter the click."
+        val first = ProfilePage("row", title = "One decision", body = "Answer", notes = cue, cards = listOf(1), reveal = true)
+        val p = data.compile(plan(first), "p", 0)
+        val show = CompiledShow(p)
+        val cues = show.cues.single()
+        assertTrue(cues.split)
+        assertEquals("On arrival.\n\nA second paragraph.", cues.at(0))
+        assertEquals("After the click.", cues.at(1))
+        assertTrue("Click 1\nAfter the click." in ProfileBrief.cues(p))
+        val rebuilt = data.compile(plan(first.copy(reveal = false)), "p", 0)
+        assertTrue(ProfileReview.check(rebuilt, data).any { "2 cues" in it.message })
+        assertEquals(cue, CompiledShow(rebuilt).cues.single().at(0))
+        assertEquals("one---two", SpeakerCues.forSlide(Slide("a", notes = "one---two"), 3).at(2))
+    }
+
+    @Test fun wholeDeckGoesToTheRightCopyAndChaptersRespectAuthoredSections() {
+        fun entry(name: String, chapter: String = "", zone: String = "M") =
+            ProfilePage("card", title = name, cards = listOf(2), section = chapter, zone = zone)
+        val source = plan(entry("First", "Main Deck"), entry("Middle"), entry("Side", "Side Deck", "S"),
+            entry("Fourth"), entry("Last", "Closing"))
+        val p = data.compile(source, "p", 0)
+        val show = CompiledShow(p)
+        assertEquals(listOf(0, 2, 4), show.sectionStarts)
+        assertEquals(0, show.slideFor(DeckStage.key("M", 2, 0)))
+        assertEquals(2, show.slideFor(DeckStage.key("S", 2, 0)))
+        val events = (0..4).map { TakeEvent(it * 15000L, TakeEvent.GO, it) }
+        assertEquals("0:00 Main Deck\n0:30 Side Deck\n1:00 Closing", Chapters.text(Chapters.of(p, events, 80_000)))
+    }
+
+    @Test fun handEditsToAComputedEquationGetFlaggedButSpeakerOrHeadlineEditsDoNot() {
+        val p = data.compile(plan(ProfilePage("cannons", title = "Twelve", total = 12, target = 8)), "p", 0)
+        val original = p.slides.single()
+        fun replace(name: String) = p.copy(slides = listOf(original.copy(notes = "Check this", elements = original.elements.map {
+            if (it.name == name) it.copy(paras = listOf(Para.of("13", RunStyle()))) else it
+        })))
+        assertTrue(ProfileReview.check(replace("Banish"), data).any { "generated value" in it.message })
+        assertFalse(ProfileReview.check(replace("Title"), data).any { "generated value" in it.message })
     }
 
     @Test fun changesToSideAndGuideSurfaceWithoutAlteringAnExistingTalk() {

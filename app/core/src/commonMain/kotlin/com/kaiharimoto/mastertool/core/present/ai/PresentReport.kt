@@ -112,7 +112,8 @@ object PresentReport {
             }
             if (b.x < -2f || b.y < -2f || b.right > Box.CANVAS.right + 2f || b.bottom > Box.CANVAS.bottom + 2f) out += "${e.id} runs off the slide."
             if (e.paras.isNotEmpty()) {
-                val count = e.plainText.split(Regex("\\s+")).count { it.isNotBlank() }
+                // Operators and dividers between terms aren't words. The numbers themselves still count.
+                val count = e.plainText.split(Regex("\\s+")).count { word -> word.any(Char::isLetterOrDigit) }
                 words += count
                 val look = roleSize(e.role)
                 val sizes = e.paras.flatMap { pa -> pa.runs.map { it.style.size ?: look } }
@@ -139,6 +140,7 @@ object PresentReport {
             if (frame != null && zone != null && frame.cards.any { it.box.intersects(zone) }) out += "Cards are drawn under the camera."
         }
         val builds = Builds.compile(s)
+        show.cues[i].warning?.let { out += it }
         if (builds.count > 6) out += "${builds.count - 1} clicks on one slide; three or fewer keep it moving."
         if (s.notes.isBlank() && !s.hidden) out += "No speaker notes yet."
         return out
