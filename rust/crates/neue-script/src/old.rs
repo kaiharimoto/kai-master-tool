@@ -56,6 +56,12 @@ mod tests {
         assert!(hinted("var f = function (x) x * 2;", "SyntaxError: x"));
         assert!(hinted("} catch (e if e.code) {", "SyntaxError: x"));
         assert!(hinted("var page = <p>words</p>;", "SyntaxError: x"));
+        for line in ["x =<b/>;", "say(<b/>);", "return <b/>;", "function (x) _y", "function (x) (y)", "let (x = 1) {"] {
+            assert!(hinted(line, "SyntaxError: x"), "{line}");
+        }
+        for line in ["uneval(x)", "throw StopIteration;", "o.__iterator__()", "importClass(a.b)"] {
+            assert!(hinted(line, "ReferenceError: x"), "{line}");
+        }
         assert!(hinted("print(o.toSource())", "TypeError: not a function (a.js, line 1)"));
         for (line, words) in [
             ("print('for each card');", "TypeError: not a function"),
@@ -64,6 +70,13 @@ mod tests {
             ("function f(a, b) {", "SyntaxError: x"),
             ("toSource", "RangeError: x"),
             ("var a = 1 +;", "SyntaxError: x"),
+            // The same words where they are read still, and went wrong for another reason.
+            ("} catch (e) { if (e.code) x(); }", "TypeError: not a function"),
+            ("var page = <p>words</p>;", "TypeError: not a function"),
+            ("var f = function (x) x * 2;", "TypeError: not a function"),
+            ("let (x = 1)", "ReferenceError: x"),
+            ("uneval(a)", "SyntaxError: x"),
+            ("function f(a, b) +", "SyntaxError: x"),
         ] {
             assert_eq!(hint(line, words), None, "{line}");
         }

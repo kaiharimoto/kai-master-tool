@@ -52,14 +52,14 @@ error, and look-behind and named groups are read.
   it": `export LIBCLANG_PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/musl/lib"`. The APK's own build sets it
   itself (`apk/build.gradle.kts`).
 
-## Kotlin's faults found, kept as they are
+## Kotlin's faults found, kept as they are but where it says so
 
 - New file and Rename with a path a world refuses do nothing and say nothing (`desk/Launcher.kt`, `DeskDialogs`).
 - The Terminal opened on more lines than fit shows its top, and follows nothing until it is scrolled to its end
   (`system/Opening.kt`, `FollowEnd`).
 - An app's state written after the app is deleted makes its folder again, and a new app of that name begins with it
-  (`AppStore.writeState`).
-- Rename loses what was typed and not saved (`Worlds.kt`, `rename`).
+  (`AppStore.writeState`). Here it is refused.
+- Rename loses what was typed and not saved (`Worlds.kt`, `rename`). Here it is kept.
 - "Needs Python allowed" beside Ai goes as soon as Ai arrives where the refused run was (`AvatarStatus.resolve`).
 - The Terminal stops following its end once it holds its most lines, since its size stops changing (`FollowEnd`).
 - A heat map with a gap in it says its scale runs from NaN to NaN, and all its squares are one colour (`WorldPaint.kt`).

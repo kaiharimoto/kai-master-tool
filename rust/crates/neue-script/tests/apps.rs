@@ -628,3 +628,33 @@ fn a_folder_without_code_is_no_app() {
         assert_eq!((store.code(slug), store.read_state(slug)), (None, StateRead::Fresh), "{slug}");
     }
 }
+
+#[test]
+fn what_the_store_refuses_it_says_and_a_name_never_leads_out_of_its_folder() {
+    let data = DataRoot::scratch().expect("a folder");
+    let store = AppStore::new(data.root(), "world/w1");
+    let no = |r: Result<(AppManifest, neue_core::world::world::WorldEvent), String>| r.expect_err("refused");
+    let (made, told) = store.make(&AppManifest { version: 9, ..AppManifest::new("lamp") }, "1", 7).expect("made");
+    assert_eq!((made.version, made.created, made.updated), (1, 7, 7));
+    assert_eq!((told.text.as_str(), told.app.as_deref()), ("Made \u{201c}lamp\u{201d}", Some("lamp")));
+    let words = "there is an app \u{201c}lamp\u{201d} already: change it, or choose another slug";
+    assert_eq!(no(store.make(&AppManifest::new("lamp"), "1", 8)), words);
+    let words = "an app's slug is a-z, 0-9 and -, at most 32: \u{201c}../w2\u{201d}";
+    assert_eq!(no(store.make(&AppManifest::new("../w2"), "1", 8)), words);
+    assert_eq!(no(store.change("reed", "1", 8, YOU, None)), "there is no app \u{201c}reed\u{201d}");
+    let long = "x".repeat(CODE + 1);
+    assert!(store.change("lamp", &long, 8, YOU, None).is_err());
+    assert_eq!((store.code("lamp").as_deref(), store.versions("lamp")), (Some("1"), Vec::new()));
+    // Beside the apps' folder stands what a name with a path in it would reach.
+    let root = data.root();
+    for file in ["main.js", "state.json", "versions/1.js"] {
+        let at = format!("world/w1/secret/{file}");
+        root.create_dir(at.rsplit_once('/').expect("a folder").0).expect("made");
+        root.write(&at, b"{ broken").expect("written");
+    }
+    let out = "../secret";
+    assert_eq!((store.code(out), store.versions(out), store.read_state(out)), (None, Vec::new(), StateRead::Fresh));
+    assert_eq!(no(store.back(out, 1, 8, YOU)), "v1 of \u{201c}../secret\u{201d} is not kept");
+    store.start_fresh(out);
+    assert_eq!(root.files("world/w1/secret").expect("files").len(), 3, "none of it moved");
+}
