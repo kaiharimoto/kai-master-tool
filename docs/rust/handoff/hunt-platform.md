@@ -16,5 +16,5 @@
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool
   and the deck (B508).
-- **Open here**: B515 (a search off the window's thread). B521 is open in Kotlin.
+- **Open here**: B515 (a search off the window's thread).
 - **The Kotlin patch** (B519, B156, B157, B505) is with reviewer B, a commit a mend.
