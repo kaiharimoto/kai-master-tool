@@ -274,13 +274,16 @@ internal object ParityEval {
         val seat = if (r.below(12) == 0) 1 else 0
         // Some of theirs turned face-down, some of anybody's in Defense Position.
         val laid = field.filter { whole.placeOf(it) is Place.Zone }
-        val asked = if (laid.isEmpty()) emptyList() else List(r.below(4)) { DuelAction.Position(one(laid), CardPosition.entries[r.below(CardPosition.entries.size)]) }
+        val decks = whole.cards.keys.filterNot { it in field }.groupBy { whole.cards.getValue(it).controller }.values.flatMap { it.take(2) }
+        val asked = if (laid.isEmpty()) emptyList() else List(r.below(6)) { i ->
+            when { i == 0 -> DuelAction.Draw(r.below(2)); r.below(4) == 0 -> one(laid).let { DuelAction.Attack(whole.cards.getValue(it).controller, it) }; else -> DuelAction.Position(one(laid), CardPosition.entries[r.below(CardPosition.entries.size)]) }
+        }
         // What the table itself refuses is left out.
         val turned = asked.fold(emptyList<DuelAction>()) { made, a -> (made + a).takeIf { DuelRules.applyAll(whole, it).first != null } ?: made }
         val s = DuelRules.applyAll(whole, turned).first!!.copy(phase = phase, active = active)
         val turn = PuzzleTurn(r.below(3) == 0, some(), some(), some(), listOf(0, 0, 0, 1, 2)[r.below(5)], if (r.below(15) == 0) 30 else r.below(3))
         fun zone() = Place.Zone(if (r.below(6) == 0) 1 else 0, listOf(ZoneKind.MONSTER, ZoneKind.MONSTER, ZoneKind.MONSTER, ZoneKind.SPELL, ZoneKind.SPELL, ZoneKind.FIELD, ZoneKind.EMZ)[r.below(7)], r.below(5))
-        fun card() = if (r.below(12) == 0) 999 else if (r.below(5) == 0) one(field) else one(ours)
+        fun card() = if (r.below(12) == 0) 999 else if (r.below(8) == 0) one(decks) else if (r.below(5) == 0) one(field) else one(ours)
         fun move(): DuelAction = when (r.below(16)) {
             in 0..3 -> DuelAction.Move(card(), zone(), listOf(null, CardPosition.FACE_UP_ATK, CardPosition.FACE_DOWN_DEF)[r.below(3)], listOf("normal", "normal", "set", "special", null)[r.below(5)], over = r.below(5) == 0)
             4, 5 -> DuelAction.Move(card(), zone(), CardPosition.FACE_UP_ATK, "activate")
@@ -327,7 +330,7 @@ internal object ParityEval {
         for (op in listOf("lp opp -2000", "lp opp =0", "concede", "ss gy1", "f m1", "token sheep atk 5000", "say hello", "place h1", "s h1 m1; s h1 m1", "m1")) play("p02, $op", "p02", listOf(op))
         for (i in 0 until 90) play("a line made up $i", Puzzles.all[r.below(Puzzles.all.size)].id, line(r))
         ParityStir.made("a line in a puzzle") { i, s -> listOf(i to s) }.forEach { (i, s) -> play("a line drawn $i", Puzzles.all[s.below(Puzzles.all.size)].id, line(s)) }
-        for (i in 0 until 60) add(refereed(r, Puzzles.all[r.below(Puzzles.all.size)].id, "the referee asked $i"))
+        for (i in 0 until 90) add(refereed(r, Puzzles.all[r.below(Puzzles.all.size)].id, "the referee asked $i"))
         ParityStir.made("a move put to the referee") { i, s -> listOf(i to s) }.forEach { (i, s) -> add(refereed(s, Puzzles.all[s.below(Puzzles.all.size)].id, "the referee drawn $i")) }
         val calls = listOf("duel_state" to "{}", "duel_moves" to "{}", "duel_moves" to """{"limit":3}""", "mcp__neue__duel_moves" to """{"limit":"11"}""", "duel_moves" to """{"limit":9999}""", "duel_act" to "{}", "duel_act" to """{"ops":[" ",""]}""", "duel_act" to """{"ops":["s h1 m2","bp"]}""", "duel_act" to """{"ops":"a m1 direct\na m2 direct"}""", "duel_act" to """{"ops":["a m1 direct","m2"]}""", "duel_act" to """{"ops":["bp","m1","ep"]}""", "duel_peek" to "{}", "duel_state" to """{"x":1}""", "mcp__neue__duel_state" to "{}")
         for (id in listOf("p03", "p06", "p14")) {

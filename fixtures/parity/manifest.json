@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"7094e0cb709f7442fc77cb4967c9eb2633404e59","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"1e218f7dfb24b900f08939b4cc2fe72be5c09c52","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -23,7 +23,7 @@
 "ai-prompt":{"file":"ai-prompt.json","kotlin":"com.kaiharimoto.mastertool.core.ai.prompt.PromptBuilder; rules.RulesPrimer.TEXT, skills.DeckSkills.DUEL_TABLE, style.WritingStyle.section","cases":160,"sha256":"51aca710716b43fcebbd1288f5d3798cf74f7a5e680db29a2c829f004bbbaaea"},
 "ai-proposals":{"file":"ai-proposals.json","kotlin":"com.kaiharimoto.mastertool.core.ai.proposals: Proposal, ProposalCodec, ProposalPaths, Proposals, ProposalScore; core.prep.TestStats.Rate, core.prep.MatchupLedger's rates and differences, core.ai.meta.FieldShares.newcombe","cases":86,"sha256":"147a1bcf416304c49a59af637de3eb1fc4b241e4f7fbe161f1d1e8d23b72fed7"},
 "ai-providers":{"file":"ai-providers.json","kotlin":"com.kaiharimoto.mastertool.core.ai.providers.*, BlindWork","cases":68,"sha256":"c691bbcd7b7417c428740c040996efb2c19b34e54794a3f7347ab9724131531b"},
-"ai-puzzles":{"file":"ai-puzzles.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval: Puzzles, PuzzleReferee, PuzzleTable, PuzzleSolver, PuzzleBaselines","cases":488,"sha256":"5001cccff1cc9e35a5d55d6c668332e75274d01a0c9829292fd37c2cdd8981ed"},
+"ai-puzzles":{"file":"ai-puzzles.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval: Puzzles, PuzzleReferee, PuzzleTable, PuzzleSolver, PuzzleBaselines","cases":518,"sha256":"14ce4f7065b3ba83d42b70ba18a113305f1029948381ded191bf42102bc436b1"},
 "ai-rules":{"file":"ai-rules.json","kotlin":"com.kaiharimoto.mastertool.core.ai.rules: Wikitext, Yugipedia, YgoOrg","cases":101,"sha256":"36c1150aff8fa393734c12e714fe5d00c85193dbefc073e85a9d6a2df7b6e6e4"},
 "ai-session":{"file":"ai-session.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiSession, ChatTurn, Part, Usage, QueuedWords, OperatorWords (AiFiles' Json)","cases":555,"sha256":"9fffb2062437e9fdf2bf918fbed065a54d46f5d2ee1ff7518dc75a7ff8114660"},
 "ai-settings":{"file":"ai-settings.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiSettings","cases":1218,"sha256":"b356192125e3cfab8ecb960af0d6c74aa67fd8910b61b55f93a6b4e059563f49"},
