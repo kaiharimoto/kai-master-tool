@@ -33,9 +33,8 @@ multiplication of the fourth case gives 78.9% where the exact answer is 80.7%.
 - Memory-guard entries never count (entry 29). One pattern function, read by the note, the digest and `desk_crashes`.
 - The keeper's back-off (a change to an unattended script) is a separate piece, after the note.
 
-**17, corrected.** An earlier note here said that a crew's Undo covers a chapter. It does not: `reader_guide` is claimed as `deck:`,
-which `CrewReviews.target` does not keep, and its `guide:` is Ai's notes, not the book. So the entry stands: a chapter rewritten
-badly cannot be taken back. Read in Kotlin, not run. I asked for it before 29.
+**17, corrected.** An earlier note here said that a crew's Undo covers a chapter. It does not, so the entry stands. By the lead's
+word it waits for the store of earlier chapters that the second patch brings, and stands on that: one store, not two.
 
 **19, round 2, on `fa1092a`** (2026-12-23). Two faults that must change, both sent to the builder:
 - A group or card named like a list, `any(x), (y)`, makes `long_names` call itself for ever: the process aborts on a stack
@@ -93,4 +92,7 @@ unchecked. Which of these met the run of 4 December is not known: its log is on 
 target lock, the envelope stamped by code, header fields of one line, keys that never leave, and the 30-day law. Faults go to its
 builder; the commit that passed goes to reviewer B, who merges, and to the lead. Not begun. For the design of 5, read `hunt/ai`'s newest row on how an estimate in a chapter loses its mark (`059f1e69e`).
 
-**Next**: 22's last mend, the design of 17's undo, the build of 5, and pair B's last two mends; then R6.8a when it is reported.
+**Waiting, by the lead's word**: 5, until B403 and B404 are mended in both languages, and then as the refusal that quotes the nearest
+computed line; 17, as above.
+
+**Next**: 22's last mend, 29, and pair B's last two mends; then R6.8a when it is reported.
