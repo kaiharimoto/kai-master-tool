@@ -474,6 +474,40 @@ fn allowed(path: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Checks 2 and 3 for a folder on the way to the preview's, made because it was missing: it may hold Kotlin's folders, as
+/// `~/.local` does on a computer that never had one, but may not be one or be inside one.
+fn on_the_way(path: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
+    named(path)?;
+    match roots.iter().find(|root| path.is_within(root)) {
+        Some(root) => Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within }),
+        None => Ok(()),
+    }
+}
+
+/// Makes one folder that only the person who runs the app may open, on Linux and the Mac. On Windows a folder takes the
+/// rights of the one it is in, and the person's own folders are theirs alone already.
+fn make_private(path: &Path) -> io::Result<()> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
+}
+
+/// A data folder an earlier build left open to other people of this computer, closed to them. What is in it is reached
+/// through it alone. A disk that keeps no such rights says no, and the folder is used as it is.
+#[cfg(unix)]
+fn close_to_others(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(mode) = fs::metadata(path).map(|metadata| metadata.permissions().mode()) else { return };
+    if mode & 0o077 != 0 {
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o700));
+    }
+}
+
+#[cfg(not(unix))]
+fn close_to_others(_: &Path) {}
+
 /// Where the preview's data folder would be for `env`, by the path's text alone: nothing on disk is read or made.
 ///
 /// The folder [`DIR_ENV`] names when it is set, else `%LOCALAPPDATA%\NeueRsPreview`,
@@ -817,7 +851,7 @@ fn make(os: Os, target: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
     };
     for folder in missing.iter().rev() {
         let path = PathBuf::from(folder.text());
-        match fs::create_dir(&path) {
+        match make_private(&path) {
             Ok(()) => made.push(path.clone()),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => {
@@ -826,7 +860,7 @@ fn make(os: Os, target: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
             }
         }
         let checked = resolved(os, &path).and_then(|real| {
-            allowed(&real, roots)?;
+            if folder == target { allowed(&real, roots) } else { on_the_way(&real, roots) }?;
             above(&real)
         });
         if let Err(refusal) = checked {
@@ -901,7 +935,7 @@ impl DataRoot {
         let dir = loop {
             let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let candidate = base.join(format!("neue-rs-scratch-{}-{n}", std::process::id()));
-            match fs::create_dir(&candidate) {
+            match make_private(&candidate) {
                 Ok(()) => break candidate,
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(io(&candidate, &error)),
@@ -1011,6 +1045,7 @@ impl DataRoot {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(io(&marker, &error)),
         }
+        close_to_others(&made_path);
         Ok(Self { path: made_path, real: made, roots, identified: known })
     }
 
@@ -1136,7 +1171,7 @@ impl DataRoot {
             }
             so_far.push_str(part);
             let path = self.inside(&so_far)?;
-            match fs::create_dir(&path) {
+            match make_private(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => {}
                 Err(error) => return Err(io(&path, &error)),
