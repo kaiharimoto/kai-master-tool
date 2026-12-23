@@ -103,10 +103,11 @@ impl Dialog for Tools {
             let primary = ActionStyle { primary: true, disabled: opening, ..plain };
             let open = Press::new(OPEN).unless(opening, None);
             let open = kit.action(if opening { "Opening\u{2026}" } else { "Open guide" }, primary).pressing(open);
-            column.push(group(
-                "Cover",
-                vec![open, act("Guide design", DESIGN, opens), act("Edit key tagline", TAGLINE, opens)],
-            ));
+            // `CoverActions`, whose words stand apart and begin at the line's start.
+            let cover = [open, act("Guide design", DESIGN, opens), act("Edit key tagline", TAGLINE, opens)];
+            let cover = cover.map(|word| word.outside(vec![kit.flush_start()]));
+            let cover = Node::flow_plain(kit.px(16.0), 0, cover.into());
+            column.push(Node::column(0, Bias::START, vec![kit.label("Cover", true), cover]));
             let making = exports::making(app);
             let called = Kind::ALL.iter().find(|(kind, ..)| Some(*kind) == making).map(|(_, words, _)| *words);
             let why = called.map(|words| format!("Preparing {words}"));
