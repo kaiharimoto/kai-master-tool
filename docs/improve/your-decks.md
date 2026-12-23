@@ -37,7 +37,8 @@ when it was changed; then `New deck` and `All decks →`. **Two presses, and the
 - **The menu cost 39 ms over 300 decks** while it read every card of each. It reads names and times alone now: 0.11 ms.
 - **The name stands where it did from 1,440 px up.** At 1,280 it moves right by 11 px and at 1,024 by 82, where it used to follow the
   title closely. A long name beside "Needs 40 more" is cut at 1,440 with or without this.
-- **Import, Export, Picture and History leave the bar for More a little sooner**: WIDTH.
+- **Import, Export, Picture and History leave the bar for More a little sooner**: in a window under 1,188 px,
+  measured with the longer title, where it was under 1,096.
 
 ## How it is proved
 
@@ -45,7 +46,9 @@ when it was changed; then `New deck` and `All decks →`. **Two presses, and the
   of a web is left to its web's own switch; nothing runs into the name, and neither word is cut, at any width from 700 to 1,920;
   no change is lost, by either way in; one never saved is asked about.
 - Eleven mistakes were planted in the first build. One got through, a word cut short at a narrow width, and has its test.
-- CHECKS
+- `neue-pages` whole but Shootout's suite and the webs' pictures, after the merge: 655 passed and 8 failed. The eight are those that hold
+  pictures and words to Kotlin's. What differs in them is `Decks`, the name moved along where the title was close to it, and the
+  setup and the phone's More, which the session of the first hour redesigned.
 - **To come:** a stranger told "open your other deck".
 
 ## What it does not do
