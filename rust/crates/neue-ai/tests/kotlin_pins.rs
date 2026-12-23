@@ -23,6 +23,66 @@ const PINS: &[(&str, &[&str])] = &[
             "val f = File(dir, \"$stem-${UUID.randomUUID()}.$extension\")",
         ],
     ),
+    // What `AnthropicBackend.kt` sends and reads is held by the lanes `anthropic-request` and `anthropic-stream`, which
+    // compile it; these are how it asks.
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AnthropicBackend.kt",
+        &[
+            ".timeout(Duration.ofMinutes(15))",
+            ".maxRetries(0)",
+            "if (!baseUrl.isNullOrBlank()) baseUrl(baseUrl)",
+            "client.models().list().autoPager().map { it.id() }.toList()",
+        ],
+    ),
+    ("app/gradle/libs.versions.toml", &["anthropic = \"2.66.0\""]),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/AnthropicAdvisorTest.kt",
+        &[
+            "fun theRequestOffersTheAdvisorAndReplaysItsBlocksAsTheyCame() {",
+            "fun thePlainWireNeverReplaysTheAdvisorsBlocks() {",
+            "fun anAdvisorIterationIsPricedAtTheAdvisorsModel() {",
+            "fun aPausedAdvisorCallIsCarriedOnTheBetaWireWithTheToolStillOffered() {",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/CliBackend.kt",
+        &[
+            "val last = request.history.lastOrNull { it.role == Role.USER && !it.isToolResults }",
+            "val web = CliWeb.forTurn(request)",
+            "request.maxTurns, streamInput = request.inbox != null)",
+            "\"<instructions>\\n${request.system}\\n</instructions>\\n\\n$words\" else words",
+            "if (wire == Wire.CLAUDE_CLI && !request.resume.isNullOrBlank() && !run.spoke && run.lostSession) {",
+            "\"${File(program).name} stopped (exit ${exit?.code ?: \"?\"}).\"",
+            "val feed = if (inbox != null && wire == Wire.CLAUDE_CLI) Channel<String>(Channel.UNLIMITED) else null",
+            "send(BackendEvent.Delivered(QueuedWords.turn(taken, System.currentTimeMillis())))",
+            "if (feed != null && claude.finished != null && !feed.isClosedForSend) {",
+            "const val QUEUE_LOOK_MS = 300L",
+        ],
+    ),
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/AiPlatform.jvm.kt",
+        &[
+            "val p = ProcessBuilder(shell, \"-ilc\", \"echo __PATH__\\$PATH\").redirectErrorStream(true).start()",
+            "add(\"$home/.volta/bin\")",
+            "System.getenv(\"LOCALAPPDATA\")?.let { add(\"$it\\\\Programs\\\\claude\"); add(\"$it\\\\Microsoft\\\\WinGet\\\\Links\") }",
+            "File(\"$home/.nvm/versions/node\").listFiles()?.sortedDescending()?.forEach { add(\"${it.path}/bin\") }",
+            "if (windows) listOf(\"$program.exe\", \"$program.cmd\", \"$program.bat\", program) else listOf(program)",
+            "e[\"PATH\"] = listOfNotNull(programDir, loginPath).joinToString(File.pathSeparator)",
+            "return@runCatching ProcessResult(-1, out.toString(), \"Timed out after ${timeoutMs / 1000} s\")",
+            "while (errTail.size > 20) errTail.removeFirst()",
+            "p.descendants().forEach { it.destroy() }",
+            "DesktopOs.WINDOWS -> ProcessBuilder(\"cmd\", \"/c\", \"start\", \"\\\"Neue Master Tool\\\"\", \"cmd\", \"/k\", command).start()",
+            "listOf(\"xfce4-terminal\", \"-x\", \"bash\", \"-lc\", script),",
+        ],
+    ),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/CliQueueTest.kt",
+        &[
+            "fun aQueuedMessageIsThePersonsAsSoonAsItIsWrittenWhileTheAppIsSilent() = runBlocking {",
+            "fun aProgramThatEndsWithNoResultEndsTheRunThoughStdinWasOpen() = runBlocking {",
+            "fun withNoInboxTheProgramGetsPlainWordsOnAClosedStdinAsBefore() = runBlocking {",
+        ],
+    ),
     (
         "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/PrivateFoldersTest.kt",
         &[
@@ -49,5 +109,5 @@ fn the_kotlin_lines_ais_connections_are_ported_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 15, "pinned lines were lost: {held}");
+    assert!(held >= 48, "pinned lines were lost: {held}");
 }

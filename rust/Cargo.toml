@@ -47,8 +47,10 @@ subtle = "2.6"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
 tempfile = "3"
-# A record lock (neue-profile's `lock`), as the window's own libraries bring it in already.
-rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+# A record lock (neue-profile's `lock`), and ending a command-line app with all it began (neue-ai): a group's signals on Linux
+# and macOS, a job on Windows, each without a line of unsafe code here.
+rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }
+win32job = "2"
 # The toolkit: Skia, at the version whose prebuilt archive exists for these features (docs/rust/R3.md).
 skia-safe = { version = "=0.93.1", features = ["textlayout"] }
 

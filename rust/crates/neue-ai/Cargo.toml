@@ -11,9 +11,25 @@ repository.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 neue-net = { workspace = true }
+neue-profile = { workspace = true }
+# A page Ai reads says which charset its letters are in, and an old one is rarely UTF-8.
+encoding_rs = "0.8"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+win32job = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+
+# Plays Claude Code and Codex in the tests: neither is ever run here. It is in nothing that ships.
+[[bin]]
+name = "neue-stand-in"
+path = "stand-in/main.rs"
+test = false
+doc = false
 
 [lints]
 workspace = true

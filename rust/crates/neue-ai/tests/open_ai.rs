@@ -1,11 +1,10 @@
 //! `WireTest`'s and `ProviderWireTest`'s parts that go over HTTP, transcribed by name, against a server of our own on this
 //! device; and a server that answers as none should. No request leaves the device, and every key is made up.
-#![allow(clippy::disallowed_types)] // The servers are this test's own.
+#![allow(clippy::disallowed_types)] // The ports are this test's own.
 
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::ops::ControlFlow;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::Receiver;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,57 +14,16 @@ use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::wire::open_ai_chat::OpenAiEndpoint;
 use neue_core::ai::wire::unreachable;
 use neue_net::live::Stop;
+use server::answer;
+
+mod server;
 
 const KEY: &str = "made-up-key";
 
-/// A server that answers each who asks with the next of `answers`, a whole HTTP answer; what each asked comes by the
-/// channel. After the last, it says nothing and holds on.
+/// [`server::server`] under `/v1`, where these are asked.
 fn server(answers: Vec<String>) -> (String, Receiver<String>) {
-    let door = TcpListener::bind("127.0.0.1:0").expect("a port");
-    let at = format!("http://{}/v1", door.local_addr().expect("its address"));
-    let (told, asked) = channel();
-    thread::spawn(move || {
-        let mut held = Vec::new();
-        for (n, who) in door.incoming().enumerate() {
-            let Ok(mut who) = who else { return };
-            let _ = told.send(heard(&mut who));
-            match answers.get(n) {
-                // One that begins so is written and then held open.
-                Some(answer) if answer.starts_with("hold:") => {
-                    let _ = who.write_all(&answer.as_bytes()[5..]);
-                    held.push(who);
-                }
-                Some(answer) => drop(who.write_all(answer.as_bytes())),
-                None => held.push(who),
-            }
-        }
-    });
-    (at, asked)
-}
-
-fn heard(who: &mut TcpStream) -> String {
-    let mut said = Vec::new();
-    let mut chunk = [0; 4096];
-    loop {
-        let text = String::from_utf8_lossy(&said).to_ascii_lowercase();
-        if let Some(end) = text.find("\r\n\r\n") {
-            let length = text.split("content-length: ").nth(1).and_then(|l| l.split("\r\n").next()?.parse().ok());
-            if said.len() >= end + 4 + length.unwrap_or(0) {
-                return String::from_utf8_lossy(&said).into_owned();
-            }
-        }
-        match who.read(&mut chunk) {
-            Ok(n) if n > 0 => said.extend_from_slice(&chunk[..n]),
-            _ => return String::from_utf8_lossy(&said).into_owned(),
-        }
-    }
-}
-
-fn answer(status: &str, body: &str) -> String {
-    format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
+    let (at, asked) = server::server(answers);
+    (format!("{at}/v1"), asked)
 }
 
 fn backend(at: &str, stop: &Stop) -> OpenAiBackend {
@@ -257,4 +215,29 @@ fn a_stop_while_an_errors_words_are_read_says_nothing() {
         by.stop();
     });
     assert_eq!(events(&mut backend(&at, &stop)), (Vec::new(), ControlFlow::Break(())));
+}
+
+/// A server that holds the line open after its last word has said all it has to say (B423).
+#[test]
+fn the_word_that_ends_it_ends_it() {
+    let held = format!("hold:HTTP/1.1 200 OK\r\nContent-Length: 9000\r\n\r\n{HELLO}");
+    let (at, _asked) = server(vec![held.clone(), held.replace("data: [DONE]", "data:[DONE] ")]);
+    for _ in 0..2 {
+        let began = Instant::now();
+        let (all, _) = events(&mut backend(&at, &Stop::new()));
+        assert!(matches!(all.last(), Some(BackendEvent::Finished { .. })), "{all:?}");
+        assert!(began.elapsed() < Duration::from_secs(5));
+    }
+}
+
+/// A call that came with no id is given one that no other day's is (B425).
+#[test]
+fn a_call_with_no_id_is_given_one_of_its_own() {
+    let calls = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"t\",\"arguments\":\"{}\"}},{\"index\":1,\"function\":{\"name\":\"t\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n";
+    let (at, _asked) = server(vec![answer("200 OK", calls)]);
+    let (all, _) = events(&mut backend(&at, &Stop::new()));
+    let Some(BackendEvent::Finished { turn: Some(turn), .. }) = all.last() else { panic!("{all:?}") };
+    let ids: Vec<&str> = turn.tool_uses().iter().map(|u| u.id.as_str()).collect();
+    assert!(ids.len() == 2 && ids[0] != ids[1], "{ids:?}");
+    assert!(ids.iter().all(|id| id.starts_with("call_") && id.len() > 12), "when the app was opened is in it: {ids:?}");
 }

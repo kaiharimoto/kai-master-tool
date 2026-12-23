@@ -44,6 +44,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 pub mod lexical;
 pub mod lock;
@@ -1141,6 +1142,13 @@ impl DataRoot {
     pub fn size(&self, relative: &str) -> Result<u64, Refusal> {
         let path = self.inside(relative)?;
         fs::metadata(&path).map(|metadata| metadata.len()).map_err(|error| io(&path, &error))
+    }
+
+    /// How many bytes a file inside the folder holds, and when it was last written: whether it is the one that was read.
+    pub fn stamp(&self, relative: &str) -> Result<(u64, SystemTime), Refusal> {
+        let path = self.inside(relative)?;
+        let stamp = fs::metadata(&path).and_then(|metadata| Ok((metadata.len(), metadata.modified()?)));
+        stamp.map_err(|error| io(&path, &error))
     }
 
     /// Makes a folder inside the folder, and each folder on the way that is missing, every one checked as it is

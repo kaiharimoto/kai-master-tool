@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.parity
 import com.kaiharimoto.mastertool.core.ai.web.HtmlText
 import com.kaiharimoto.mastertool.core.ai.web.SearchResults
 import com.kaiharimoto.mastertool.core.ai.web.UrlGuard
+import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.case
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.words
 import io.ktor.http.URLBuilder
@@ -19,9 +20,21 @@ internal object ParityAiReach {
         ParityLane("web-search", "com.kaiharimoto.mastertool.core.ai.web.SearchResults", search()),
         ParityLane("web-text", "com.kaiharimoto.mastertool.core.ai.web.HtmlText: text, title, truncate", texts()),
         ParityLane("web-hops", "com.kaiharimoto.mastertool.core.ai.web.UrlGuard: get's next address", hops()),
+        ParityLane("ai-strength", "com.kaiharimoto.mastertool.core.duel.DuelPrefs: effort, steps", strengths()),
     ))
 
     private fun p(x: Any?) = JsonPrimitive("$x")
+
+    // ---- How hard Ai plays at the table ------------------------------------------------------------------------------
+
+    /** Every choice of efforts a provider could offer, in its order, turned round, and with words of its own. */
+    private fun strengths(): List<ParityCase> {
+        val ladder = listOf("low", "medium", "high", "xhigh", "max")
+        val offered = (0 until 32).map { bits -> ladder.filterIndexed { i, _ -> bits shr i and 1 == 1 } }.flatMap { listOf(it, it.reversed()) } + listOf(listOf("made-up"), listOf("made-up", "medium"), listOf("LOW", ""))
+        return listOf(DuelPrefs.FAST, DuelPrefs.STRONG, DuelPrefs.MAX, "", "made-up").map { s ->
+            case("strength '$s'", "strength", "strength" to p(s), "offered" to words(offered.map { it.joinToString(",") }), expect = words(offered.map { DuelPrefs.effort(s, it, "fallback") } + listOf(0, 1, 24).map { DuelPrefs.steps(s, it) }))
+        }
+    }
 
     // ---- A search's page ---------------------------------------------------------------------------------------------
 

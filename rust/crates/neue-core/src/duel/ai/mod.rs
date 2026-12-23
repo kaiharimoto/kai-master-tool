@@ -17,3 +17,4 @@ pub mod duel_moves;
 pub mod duel_position;
 pub mod duel_triggers;
 pub mod secrets;
+pub mod strength;

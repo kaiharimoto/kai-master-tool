@@ -36,8 +36,43 @@
   - Found in Kotlin: `HtmlText` looks a tag up in the page's small letters by its place there, so a letter that grows as it
     is made small (a Turkish capital I with a dot) shifts every place after it: a title loses a letter, and near the page's
     end it throws. Rust does the same but never throws.
-  - Next: Anthropic's wire, held by an exporter of `AnthropicBackend.params` (the brief's third piece); then the command-line
-    apps, the MCP server's own port, and the conversation.
+  - Reviewed: critic A read the first part (up to `8a6e94ae9`); its five points are mended at `f9cb7ca13`, and it is asked to
+    look again, and at what came after. Android's clippy is clean on both crates. No small mistakes are planted by this
+    session over R6.7b's files yet: `tools/mistakes` before the slice is handed over.
+  - **The seam with Ai's panel** (R7.8b, `rust-work/r713`, `neue-pages/src/ai/run.rs`), proposed by it and answered with four
+    changes, not yet agreed: the run holds and saves the conversation and gives it whole at each change
+    (`Told::Session`); `stop` gives it back as the stop left it, at once; `Told::Over` ends a run that was not stopped;
+    `Begin` takes the settings of that moment. The queue is taken between steps and never after a stop.
+  - Done: **Anthropic's wire** (`neue-core/src/ai/wire/anthropic*.rs`, `jackson.rs`; `neue-ai/src/anthropic.rs`), with the
+    advisor's. Lanes `anthropic-request` (114 cases) and `anthropic-stream` (935). `:core`'s tests compile Neue's own
+    `AnthropicBackend.kt` and `AnthropicAdvisor.kt` as they stand (a task in `app/core/build.gradle.kts`), with the official
+    library as a test's dependency; the library's own request and reading are what is recorded, its client replaced by one
+    that reads and writes memory (`MadeUpAnthropic.kt`). So nothing here needs Google's Maven or a network.
+    - Left out: the library's blocks for MCP servers and compaction, which nothing asks for; what the library says of itself
+      in its headers. A list of models stops after 50 pages. A list that is the word `null` says our own words.
+    - A plain-http address of one's own is refused beyond this network, where Kotlin asks it with the key.
+  - Done: **the command-line apps** (`neue-ai/src/program.rs`, `programs.rs`, `cli.rs`), against a stand-in of our own
+    (`stand-in/main.rs`, a program that is in nothing that ships). A program heads a group of its own (Linux, macOS) or is in
+    a job (Windows); what it began ends with it, when it is stopped, and when the app is killed. Two dependencies: `rustix`
+    (already in the lock) and, on Windows, `win32job`. Clippy is clean for Windows (`x86_64-pc-windows-gnu`).
+    - Unlike Kotlin: what a program leaves behind is ended when it ends by itself; the login shell is given five seconds,
+      where Kotlin reads until it is done; the queue is looked at every 300 ms while Claude Code works, as in Kotlin.
+  - **A conversation runs** from `916653fcf` on: the first commit on which a message is sent, queued and stopped against a made-up
+    provider, so R6.7c starts there. `neue-ai/src/talk.rs` (`Talker::begin(Begin) -> Talk`, then `next`, `stop`, `reads_queue`),
+    `talks.rs` (the conversations kept under `ai/sessions`), `traces.rs` (every run traced, never a word of it).
+    - Handed in: the model (`Box<dyn ModelBackend + Send>`) and the `Stop` it was made with, the tools' specs and the
+      `ToolRunner` that runs them, a `Desk` for what stands beside a summary, and the `Inbox`. A tool that waits (for the
+      person, for a page) should wait on that same `Stop` (`Stop::also`, `Stop::wait`), though a stop never waits for it.
+    - Its `Told` is `neue-pages/src/ai/run.rs`'s without the asks, which are the tools' and R6.7c's to add. An empty
+      `Status` says the last one is over. A failure is told once, in `Over`.
+    - Left: the helpers' own requests (the fact-check, `delegate`, `consult`), a fresh start that carries a summary,
+      keeping a new picture, what a crew's profile lets its root reach, `tell_claude`.
+  - The command-line apps and the MCP server are the session's on `rust-work/r67b-apps`, which kept one of the two versions:
+    take its files for `program.rs`, `programs.rs` and `cli.rs` when it is merged.
+  - Found in Kotlin, in Anthropic's wire (ported as they are, but the first): with an advisor the request says `fallbacks`
+    twice; an error in the middle of a stream ("Overloaded") reads as "Anthropic answered 200" and is not tried again;
+    a `fallback` block, or any block the library has no name for, fails the whole answer at its end on the plain wire,
+    though the plain request asks for fallbacks; and the network's failures name `api.anthropic.com` whatever the address.
   - Found in Kotlin: a redirect that names no query keeps the last address's, so what was asked of one host is sent to the
     next (`UrlGuard.get`, Ktor's `takeFrom`); a redirect to `?page=2` alone is read as a path. Both ported as they are.
 

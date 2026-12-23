@@ -17,6 +17,7 @@ mod ai_outside;
 mod ai_reach;
 mod ai_servers;
 mod ai_tools;
+mod anthropic;
 mod builder_pieces;
 mod coach;
 mod course;
@@ -163,6 +164,7 @@ pub const SETS: &[&[Mutant]] = &[
     ai_servers::MUTANTS,
     eval::MUTANTS,
     ai_reach::MUTANTS,
+    anthropic::MUTANTS,
     world_desk::MUTANTS,
     world_pages::MUTANTS,
     world_study::MUTANTS,
