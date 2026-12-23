@@ -499,6 +499,15 @@ internal object ParityDuelMatch {
             }
             val off = MatchRules(windows = Windows.OFF)
             for ((name, g) in ParityDuelSearch.games().filter { it.first in listOf("an ember", "their answer") }) add(doored("a chain settled through the doors: $name", g, settled(g, name == "an ember").first, off))
+            // A search of the seat's own Deck, whose cards it knows by its list though none is in sight.
+            val down = CardPosition.FACE_DOWN_DEF
+            val searching = FxRef.game(
+                FxRef.Side(hand = listOf(FxRef.PAWN), field = listOf(FxRef.Slot(FxRef.KNIGHT, 1), FxRef.Slot(FxRef.LAMP, 2)), gy = listOf(FxRef.PAWN), deck = listOf(FxRef.SCOUT, FxRef.ECHO, FxRef.LAMP)),
+                FxRef.Side(hand = listOf(FxRef.ECHO, FxRef.WARD), field = listOf(FxRef.Slot(FxRef.PAWN, 0, down), FxRef.Slot(FxRef.KNIGHT, 1), FxRef.Slot(FxRef.SNARE, 2, down, ZoneKind.SPELL)), deck = listOf(FxRef.LAMP, FxRef.PAWN)), turn = 3,
+            ).first
+            val (searches, shown) = settled(searching, true)
+            check(shown.any { FxRef.SCOUT.toString() in it.toString() }) { "the search shows no card of the Deck" }
+            add(doored("a search of one's own Deck through the door", searching, searches, off))
             val full = FxRef.full().first
             val first = FxMove.NormalSummon(full.state.seats[0].hand[0])
             add(doored("no cue, a duel over, and no such card", full, listOf(plays(0, play, first), enter(0, play), plays(0, play, FxMove.Activate(9_999, "e1")), plays(0, play, FxMove.Resolve), line { put("do", "ops"); put("seat", 0); put("kind", "PLAY"); put("ops", T.words(listOf("say hello", "concede"))) }, plays(0, play, first))))

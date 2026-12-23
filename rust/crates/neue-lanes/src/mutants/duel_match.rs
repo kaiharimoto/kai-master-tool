@@ -948,9 +948,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-door",
         file: TABLE,
-        from: "let known = c.token || DuelSight::sees(s, *u, Some(seat))",
-        to: "let known = c.token || DuelSight::sees(s, *u, None)",
-        what: "every card of a choice seen",
+        from: "(d.hidden && c.owner == seat)",
+        to: "(d.hidden && c.owner != seat)",
+        what: "a search of the other's Deck shown for one's own",
     },
     Mutant {
         lane: "match-door",
