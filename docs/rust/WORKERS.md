@@ -16,6 +16,7 @@ rules on code, tests and commits are for all of them.
 - Make the machine ready first: JDK 21, `rustup` (the toolchain comes from `rust/rust-toolchain.toml`), and on Debian or
   Ubuntu `libfontconfig-dev`, `libfreetype-dev` and `clang`. Kotlin's `:core` needs no Android SDK:
   `cd app && ./gradlew -Pmastertool.android=false :core:jvmTest`.
+  Before the first Gradle run, `tools/rewrite/maven.sh`: Maven Central refuses a machine that asks for much (429).
 
 ## Read first, in this order
 

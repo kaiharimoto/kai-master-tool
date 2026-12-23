@@ -597,3 +597,7 @@ decisions are at the top of each section, each with its date (UTC).
   rounds some last digits otherwise, and eight shares of the wrong ports stopped on `24d8aed90` at one lane that held such a
   number as text (`field-words`). It is held by value now, at R4's one tolerance. `tools/rewrite/ulp.sh` runs every lane with
   such digits moved: it found ten older lanes of the kind, which are being mended.
+- **Google's mirror of Maven Central** (2026-12-23, kai): every session may use it, with the same versions and each file's sum
+  checked, and no other mirror. `tools/rewrite/maven.sh` does it on a session's machine. The build files, CI and releases do
+  not change. The sums are those of the files this machine had from Maven Central: 1,092 of them, and a build of the core
+  from an empty cache then asks the network for nothing.
