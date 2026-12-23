@@ -48,9 +48,20 @@ impl Shell {
             }
         }
         let paste = ctrl && !alt && key == "v";
+        let save = ctrl && !alt && key == "s";
+        if save
+            && app.menu.is_none()
+            && app.with_dialog(|dialog, app| dialog.saves(app).map_or((After::Stays, false), |after| (after, true)))
+                == Some(true)
+        {
+            return Outcome::done();
+        }
         let keyed = |dialog: &mut dyn Dialog, app: &mut App| {
             // A field of its own has the paste.
-            if paste && dialog.field().is_none() { dialog.pastes(app) } else { dialog.key(app, key) }
+            if paste && dialog.field().is_none() {
+                return dialog.pastes(app);
+            }
+            dialog.chorded(app, &chord) || dialog.key(app, key)
         };
         if app.menu.is_none()
             && let Some(took) = app.with_dialog(|dialog, app| {

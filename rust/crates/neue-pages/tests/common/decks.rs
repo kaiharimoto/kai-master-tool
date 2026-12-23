@@ -4,6 +4,8 @@
 use std::fs;
 use std::path::PathBuf;
 
+use neue_core::ai::report::book::guide_book::{self, Block};
+use neue_core::ai::report::book::{book_notes, book_suggestions};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
@@ -24,6 +26,8 @@ use neue_pages::menus;
 use neue_pages::pages;
 use neue_pages::prep::Prep;
 use neue_pages::questions;
+use neue_pages::reader::page;
+use neue_pages::reader::shelf::{self, Books};
 use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shootout::Shootouts;
 use neue_pages::shot::{self, Model, Style};
@@ -370,6 +374,7 @@ impl Shot {
         self.duelled(&mut framed);
         self.set(&mut framed);
         self.built(&mut framed);
+        self.read_by(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
         let pointer = self.rested(&mut framed).or_else(|| self.played(&mut framed));
@@ -479,6 +484,40 @@ impl Shot {
         if self.says("event", "true") {
             app.with(|webs: &mut Webs, _| webs.view = View::Event);
         }
+    }
+
+    /// The deck's guide put in its place and opened, as `--ai=reader` does.
+    fn read_by(&self, framed: &mut Framed) {
+        let Some(mode) = self.arg("ai").filter(|mode| mode.starts_with("reader")) else { return };
+        let deck = framed.app.builder.deck_id.clone().expect("a deck of the library's");
+        // The studio's connection, which these pictures are of a person with.
+        framed.app.update_settings(|s| {
+            let demo = r#"{"id":"anthropic-demo","provider":"anthropic","label":"Anthropic","model":""}"#;
+            s.ai.connections = vec![neue_core::kotlinx::constant(demo)];
+            s.ai.active = Some("anthropic-demo".into());
+        });
+        if mode == "reader-empty" {
+            page::open(&mut framed.app, Some(&deck));
+            return;
+        }
+        let text = fs::read_to_string(folder_of("reader").join("guide.json")).expect("the made-up guide");
+        shelf::write(&framed.app, &guide_book::path(&deck), &text).expect("the guide is written");
+        let book = guide_book::read(Some(&text)).expect("a guide").with_ids();
+        let blocks = book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
+        let at = self.arg("reader-at").and_then(|kind| blocks.filter(|b| b.kind() == kind).map(Block::id).next());
+        for (arg, path) in
+            [("reader-suggest", book_suggestions::path(&deck)), ("reader-marks", book_notes::path(&deck))]
+        {
+            let kept = self.arg(arg).map(|kept| fs::read_to_string(repo(kept)).expect("a file beside the guide"));
+            if let Some(kept) = kept {
+                shelf::write(&framed.app, &path, &kept).expect("kept");
+            }
+        }
+        framed.app.with(|books: &mut Books, _| {
+            books.landing.extend(at.map(|at| (deck.clone(), at)));
+            books.asked = self.arg("reader-suggest").map(|_| "reader:suggest".to_string());
+        });
+        page::open(&mut framed.app, Some(&deck));
     }
 
     /// Shootout's hands, answered as the studio's judge answers them, and the view asked for.

@@ -1,0 +1,141 @@
+{
+ "version": 1,
+ "passes": [
+  {
+   "id": "p-1",
+   "name": "First read",
+   "at": 1765200000000,
+   "savedAt": 1765202400000,
+   "done": true,
+   "doneAt": 1765202460000
+  },
+  {
+   "id": "p-2",
+   "name": "Pass 2",
+   "at": 1765203540000,
+   "savedAt": 1765203660000
+  }
+ ],
+ "items": [
+  {
+   "id": "s-1",
+   "pass": "p-1",
+   "kind": "retitle",
+   "target": {
+    "chapter": "start"
+   },
+   "title": "Before the parade",
+   "was": "Start here",
+   "at": 1765200120000,
+   "state": "CLEARED",
+   "stateAt": 1765201800000,
+   "thread": [
+    {
+     "text": "Renamed it, and its line in the contents with it.",
+     "at": 1765201800000,
+     "kind": "done",
+     "changed": "the title",
+     "by": "ai",
+     "name": "Ai",
+     "connection": "Made-up connection"
+    }
+   ]
+  },
+  {
+   "id": "s-2",
+   "pass": "p-1",
+   "kind": "move",
+   "target": {},
+   "order": [
+    "lines",
+    "start",
+    "against",
+    "later"
+   ],
+   "text": "The lines before anything else.",
+   "at": 1765200180000,
+   "state": "OPEN",
+   "stateAt": 1765200180000,
+   "thread": [
+    {
+     "text": "The lines name cards the first chapter introduces.",
+     "at": 1765201860000,
+     "kind": "declined",
+     "by": "ai",
+     "name": "Ai",
+     "connection": "Made-up connection"
+    },
+    {
+     "text": "Then introduce them in the lines.",
+     "at": 1765202400000,
+     "kind": "said"
+    }
+   ]
+  },
+  {
+   "id": "s-3",
+   "pass": "p-1",
+   "kind": "change",
+   "target": {
+    "chapter": "start",
+    "section": "start/idea",
+    "block": "start/why"
+   },
+   "text": "Say why this comes first, in one sentence.",
+   "was": "Made-up Lantern is the starter.",
+   "at": 1765200240000,
+   "state": "OPEN",
+   "stateAt": 1765200240000,
+   "thread": [
+    {
+     "text": "First in the turn, or first in the guide?",
+     "at": 1765201920000,
+     "kind": "said",
+     "by": "ai",
+     "name": "Ai",
+     "connection": "Made-up connection"
+    }
+   ]
+  },
+  {
+   "id": "s-4",
+   "pass": "p-1",
+   "kind": "delete",
+   "target": {
+    "chapter": "lines",
+    "section": "lines/numbers"
+   },
+   "text": "Says the opening again.",
+   "at": 1765200300000,
+   "state": "OPEN",
+   "stateAt": 1765200300000
+  },
+  {
+   "id": "s-5",
+   "pass": "p-2",
+   "kind": "retitle",
+   "target": {
+    "chapter": "against"
+   },
+   "title": "When they answer",
+   "was": "Against other decks",
+   "at": 1765203600000,
+   "state": "OPEN",
+   "stateAt": 1765203600000
+  },
+  {
+   "id": "s-6",
+   "pass": "p-2",
+   "kind": "comment",
+   "target": {
+    "chapter": "start",
+    "section": "start/idea",
+    "block": "start/after"
+   },
+   "text": "Is this still so going second?",
+   "at": 1765203660000,
+   "state": "OPEN",
+   "stateAt": 1765203660000
+  }
+ ]
+}

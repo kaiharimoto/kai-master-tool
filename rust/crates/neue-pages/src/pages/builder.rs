@@ -17,11 +17,10 @@ use crate::inspector::{self, INSPECT};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::questions::{self, QUESTION};
-use crate::rules;
 use crate::sets::{self, SETS};
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
-use crate::{library, lists, own_art, panel, shot, slides, studio, viewer};
+use crate::{library, lists, own_art, panel, reader, rules, shot, slides, studio, viewer};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 pub(super) struct Builder;
@@ -154,7 +153,7 @@ impl Page for Builder {
                 let at = drawn.placed.press_at(panel::MORE).unwrap_or_default();
                 app.menu = Some(slides::menu(app, (at[0], at[3])));
             }
-            GUIDE => app.missing("The player\u{2019}s guide"),
+            GUIDE => reader::page::open(app, None),
             UNDO => app.run(DeskAction::Undo),
             REDO => app.run(DeskAction::Redo),
             HISTORY => app.menu = Some(menus::history_menu(app, drawn.below(HISTORY))),

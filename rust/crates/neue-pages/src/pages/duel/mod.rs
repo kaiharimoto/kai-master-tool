@@ -29,7 +29,7 @@ mod charts;
 mod chrome;
 pub mod duels;
 mod focus;
-mod glide;
+pub(crate) mod glide;
 mod hands;
 mod lessons;
 mod library;
