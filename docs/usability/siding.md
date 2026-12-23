@@ -37,3 +37,13 @@ called the drill "the best part of the program". It is the best of the preparing
 - **F**: Siding offers "Drill this…" beside the plan.
 
 **For the person who knows the app:** nothing moves but the deck, which stands a row lower before the first card.
+
+## A newcomer with the guide
+
+One player followed [the guide](../help/siding.md) with nothing else, on pair B's newest: all four steps on the first try, and each claim
+tried. **It can be done with the guide alone.** The guide's sentences are mended. Three faults of the page went to pair B:
+
+- After another deck was chosen beside "Siding as", opening one's own deck from Decks still showed the other on Siding. Someone could
+  plan for the wrong deck and not notice.
+- A renamed opponent keeps its old name in Drills.
+- New opponent opens with no field written in, so a name typed at once goes nowhere.

@@ -19,8 +19,8 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   stays under the window's foot, on purpose and the same in Kotlin (`DuelLayout.kt`, `HAND_CUT`); Kotlin says "Player 1" too.
 - **Joined** with `usability/first-deck` at 7c5776dd (Duel in the phone's tabs) and the lead's branch at 32886761.
 - **One opponent has held up** (pair B's `improve/one-opponent`, 6d637c5d): a ninth stranger on the desktop, a tenth on a phone from an
-  empty library, eight of eight. Its guide is `docs/help/siding.md`; it describes that branch, so it goes in with it. No newcomer has
-  followed it yet. Its pictures are drawn by a copy of that branch's `examples/one_opponent.rs`, all cards made up.
+  empty library, eight of eight. Its guide is `docs/help/siding.md`; it describes that branch, so it goes in with it. A newcomer
+  has followed it and could do it; its sentences are mended, and three faults of the page are with pair B. Its pictures are drawn by a copy of that branch's `examples/one_opponent.rs`, all cards made up.
 - **Meant to differ from Kotlin:** the last section of `docs/usability/phone.md`.
 - **The soft keyboard** (Android), read in the code and mended; **no emulator or phone has shown it yet** (`walk.sh` step 8b does):
   - A page's own field was taken for the Builder's search, so the keyboard's Enter did nothing on Prep, Siding, Format, Shootout, Settings
@@ -33,7 +33,7 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **At the next join:** the pages' hunter mended the fields over the keyboard as well (`hunt/pages` 5681a7239: `log::rail`'s `covered`,
   `Page::typing`, `App::ime`). Take that way and drop the one here, but keep `walk.sh` step 8b and the tests.
 - **The walk** on e8afdcca: run 51438204458, started by the lead; not read yet.
-- **Next:** the walk on the emulator (the lead starts it), with step 8b; a newcomer with the siding guide; the guides' phone parts with
+- **Next:** the walk on the emulator (the lead starts it), with step 8b; the guides' phone parts with
   a picture each; the next phone stranger, who meets the mends listed in `phone.md`.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
   Siding, Format and Prep, with shares pressed in the event table, on `improve/one-opponent`, from this branch.
