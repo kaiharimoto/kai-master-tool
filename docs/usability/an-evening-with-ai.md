@@ -44,9 +44,10 @@ Getting in is [another page](using-ai.md).
 
 ![Proposed: a wrong answer mended in place, a way to the plan, and Chessy asked in](pictures/new-evening.png)
 
-1. **Chessy is invited** ([the choice, for kai](meeting-chessy.md)). After the fifth answer {name} says, once, in the chat:
-   > Someone else lives in this app and would like to meet you: Chessy, a cat who plays at being a hacker. It is a short show with
-   > noise and red windows, all of it pretend. `Not now`  `Meet Chessy`
+1. **Chessy is invited** ([the choice, for kai](meeting-chessy.md)). After the fifth answer, once, in the next empty
+   chat:
+   > **There is a cat in this app.** Her name is Chessy, and she puts on a short show: noise, red windows and a fight with {name} over the
+   > app. All of it is pretend. `Not now`  `Meet Chessy`
 
    Meet Chessy plays the takeover exactly as it is. Not now says "Settings › Assistant has her whenever you like", and it is never asked
    again. `/takeover` and `/chessy` stay as they are. **This is kai's to decide**: the surprise is kai's own.
@@ -60,7 +61,8 @@ Getting in is [another page](using-ai.md).
    - "1 of 3 was wrong" keeps the right parts in ink: only a sentence that holds a wrong claim turns quiet. Where the sentence
      cannot be found, nothing turns quiet, and "One thing in this was wrong" stands under it.
 3. **What it was checked against** is said by the tool that settled it: the card's text, the rulings, the app's own sum.
-4. **`Open the plan →`** opens Siding at that matchup with that turn chosen.
+4. **`Open the plan →`** opens Siding at that matchup with that turn chosen. A plan that brings in a card the Side Deck does not hold says so on its
+   line: "2 Easel are not in the Side Deck".
 5. **A click on a card with the panel open** opens the card large. With the panel closed nothing changes. Right-click stays as it is; its
    note's Undo has to last as long as the note.
 
@@ -68,3 +70,18 @@ Getting in is [another page](using-ai.md).
 clicking while they talk to Ai uses Shift, as they do for the second card today. This is the one change here that could annoy, so it is
 worth a week's use before it is kept.
 
+## The strangers
+
+| Goal | Release 1.3.0 | The redesign |
+| --- | --- | --- |
+| Decide whether to believe an answer | Yes, from knowing the card | Yes, by reading the card beside the answer |
+| How often it opens | Yes | Yes, and "Worked out by the app" was why it was trusted |
+| Find the plan again | 4 presses, 2 wasted | 1 |
+| Read a card in the deck | No, after 8 | 1 |
+| A change, and back | Yes | Yes |
+| What it cost | No, after 10 | 1 |
+| The first answer again | 1 | A scroll |
+| Would have removed the app | **Yes, within a minute** | No |
+
+**It held up.** The second would still have liked the undone change's "Done" below it to go quiet too, so it does in the design: when a change is
+taken back, the sentence that announced it turns quiet with it. The strangers are agents and not people, and Ai's answers were written beforehand.

@@ -22,7 +22,7 @@ just given a new app a key, or pay for one.
 
 | | A. She is invited | B. She still surprises, and it cannot be taken for real |
 | --- | --- | --- |
-| Someone new sees | Three lines from Ai in the chat, and two words to press | The takeover by itself, in other words |
+| Someone new sees | A few lines in an empty chat, and two words to press | The takeover by itself, in other words |
 | The takeover | Exactly as it is | Its first nine seconds reworded and marked as a show |
 | Someone frightened | Nobody: they were told | Fewer. Red windows that open by themselves still look like trouble for a second or two |
 | What is lost | The surprise. Some will press Not now and not meet her | The hacker's joke loses its teeth |
@@ -53,12 +53,12 @@ changes for them, and `/takeover` plays her as she is.
 ## A, for its builder
 
 **When.** Where `TakeoverGate.due` is asked today (`respond`'s end, `neue/ai/AiRun.kt`), after the fifth answer in an ordinary chat. The show is no
-longer started there. The invitation goes in under the answer, as the app's words and not a turn of the conversation: Ai is not told of
-it, and it costs nothing.
+longer started there. The invitation waits for the next empty chat, a new
+conversation or the next opening, and stands under the suggestions. It is the app's words and not a turn: Ai is not told of it, and it costs
+nothing.
 
-> **{name}**
-> Someone else lives in this app and would like to meet you: Chessy, a cat who plays at being a hacker. It is a short show with noise and red
-> windows, all of it pretend.
+> **There is a cat in this app**
+> Her name is Chessy, and she puts on a short show: noise, red windows and a fight with {name} over the app. All of it is pretend.
 > `Not now`  `Meet Chessy`
 
 | A press | Does | Stores |
@@ -73,6 +73,12 @@ it, and it costs nothing.
 - With Ai turned off, or Chessy already the assistant, it is never said.
 - On the phone the same words stand in the chat. The show then puts the chat away and brings it back, as today.
 - Reduced motion, when the system asks for it: the invitation says "It moves and flashes a little" in place of "short show".
+
+**A stranger met the first wording of it**, in the middle of an evening's work, signed by Ai and with the word "hacker" in it. They were asked, pressed
+Not now, and went on: "'All of it pretend' and being asked first calmed me". It was still the worst moment of their evening: "I only put my
+Google key in here last night". Hence no "hacker", no signature of Ai's, and an empty chat and not an answer's foot. Asked what the show would have
+done unasked: "I'd have closed the program, and probably removed it and deleted my Google key." **That is two of two.** The words above are the
+second wording, and no stranger has met them.
 
 **What proves it**: after five answers nothing plays and the invitation is there once; each press stores what the table says; six answers, a
 restart and a second device never ask twice; the show drawn from the invitation is the show drawn from `/takeover`, frame for frame.

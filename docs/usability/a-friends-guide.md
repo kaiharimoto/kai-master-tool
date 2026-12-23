@@ -65,5 +65,5 @@ Tried by changing the page the app had exported, in place: [`tools/usability/fri
 | Point a friend at a paragraph | **No** | Yes, 2 |
 
 It held up but for the list of mentions, which 5 above now settles in words and **which no stranger has tried**. Two more things came of the
-second: "What would you do first?" was in quiet and was taken for a box to type in, so it is ink; and a name in the deck's list did not open its
-card, so it does.
+second: "What would you do first?" was in quiet and was taken for a box to type in, so it is ink; and in the try a name in the deck's list did not
+open its card, which 2 above asks for.
