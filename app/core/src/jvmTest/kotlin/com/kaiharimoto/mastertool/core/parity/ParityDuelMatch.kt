@@ -499,6 +499,16 @@ internal object ParityDuelMatch {
             }
             val off = MatchRules(windows = Windows.OFF)
             for ((name, g) in ParityDuelSearch.games().filter { it.first in listOf("an ember", "their answer") }) add(doored("a chain settled through the doors: $name", g, settled(g, name == "an ember").first, off))
+            // What a choice is shown: a card of the seat's own Deck by name, a face-down one of the other's as a card and no more.
+            val rest = listOf(FxRef.PAWN, FxRef.KNIGHT, FxRef.COLOSSUS)
+            val sends = FxRef.game(FxRef.Side(field = listOf(FxRef.Slot(FxRef.LAMP, 0)), deck = rest), FxRef.Side(deck = rest), turn = 3).first
+            val hidden = FxRef.Side(field = listOf(FxRef.Slot(FxRef.PAWN, 0, CardPosition.FACE_DOWN_DEF), FxRef.Slot(FxRef.KNIGHT, 1)), deck = rest)
+            val snares = FxRef.game(FxRef.Side(field = listOf(FxRef.Slot(FxRef.SNARE, 0, CardPosition.FACE_DOWN_DEF, ZoneKind.SPELL)), deck = rest), hidden, turn = 3).first
+            for ((name, g, shown) in listOf(Triple("its own Deck's cards", sends, "[${FxRef.PAWN}, ${FxRef.KNIGHT}, ${FxRef.COLOSSUS}]"), Triple("theirs, one face-down", snares, "[null, ${FxRef.KNIGHT}]"))) {
+                val (steps, said) = settled(g, true)
+                check(said.any { shown in "$it" }) { "$name: $said" }
+                add(doored("a choice among $name", g, steps, off))
+            }
             val full = FxRef.full().first
             val first = FxMove.NormalSummon(full.state.seats[0].hand[0])
             add(doored("no cue, a duel over, and no such card", full, listOf(plays(0, play, first), enter(0, play), plays(0, play, FxMove.Activate(9_999, "e1")), plays(0, play, FxMove.Resolve), line { put("do", "ops"); put("seat", 0); put("kind", "PLAY"); put("ops", T.words(listOf("say hello", "concede"))) }, plays(0, play, first))))

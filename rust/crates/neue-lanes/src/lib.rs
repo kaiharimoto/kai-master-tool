@@ -241,7 +241,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
     LaneRunner { name: "misplay-review", at_least: 39, answer: |i| effects::packed(coach::misplay_review(i)) },
     LaneRunner { name: "misplay-words", at_least: 43, answer: |i| effects::packed(coach::misplay_words(i)) },
-    LaneRunner { name: "match-door", at_least: 80, answer: |i| effects::packed(duel_match::match_door(i)) },
+    LaneRunner { name: "match-door", at_least: 82, answer: |i| effects::packed(duel_match::match_door(i)) },
     LaneRunner { name: "match-law", at_least: 10, answer: |i| effects::packed(duel_match::match_law(i)) },
     LaneRunner { name: "match-prompt", at_least: 40, answer: |i| effects::packed(duel_match::match_prompt(i)) },
     LaneRunner { name: "match-referee", at_least: 55, answer: |i| effects::packed(duel_match::match_referee(i)) },
