@@ -18,6 +18,13 @@ pub type Host = Arc<dyn WorldHost + Send + Sync>;
 
 type Api<'h> = WorldApi<'h>;
 
+/// The most a script hands the door at once, in bytes: a sample as long as `WorldApi` takes one, two numbers written out in
+/// full, and room over. What is past it is refused before anything of it is copied out of the engine, whose own memory is
+/// bounded and the app's is not.
+pub const ASKED_BYTES: usize = 48 * 1024 * 1024;
+/// The most parts of it: two samples of a million, and room over.
+pub const ASKED_PARTS: usize = 2_200_000;
+
 self_cell!(
     struct Asked {
         owner: Host,
@@ -50,6 +57,20 @@ impl Door {
         self.asked.borrow_mut().with_dependent_mut(|_, api| std::mem::take(&mut api.shown))
     }
 
+    /// Why what is asked is too much to be read.
+    fn too_much(raw: &[u8]) -> Option<String> {
+        // Every part of JSON but the first comes after one of these. Those in a text count too: no text has a million.
+        let parts = || raw.iter().filter(|b| matches!(b, b',' | b'[' | b'{')).count();
+        let words = if raw.len() > ASKED_BYTES {
+            format!("{} MB", ASKED_BYTES >> 20)
+        } else if parts() > ASKED_PARTS {
+            format!("{} thousand parts", ASKED_PARTS / 1_000)
+        } else {
+            return None;
+        };
+        Some(format!("ygo: that is more than {words} in one call. Hand over less at once."))
+    }
+
     fn ask(&self, name: &str, raw: &str) -> Result<String, String> {
         if self.refused.contains(&name) {
             return Err(format!("an app cannot use ygo.{name}"));
@@ -69,9 +90,16 @@ impl Door {
     pub(crate) fn function<'js>(&self, ctx: &Ctx<'js>) -> rquickjs::Result<Function<'js>> {
         let door = self.clone();
         Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: Opt<Value<'js>>, raw: Opt<Value<'js>>| {
-            let name = name.0.map_or(Ok(String::new()), |v| text(&v))?;
-            let raw = raw.0.map_or(Ok("{}".to_string()), |v| text(&v))?;
-            door.ask(&name, &raw).map_err(|words| said(&ctx, &words))
+            let name = name.0.map_or(Ok(String::new()), |v| start(&v, NAME))?;
+            let Some(raw) = raw.0 else { return door.ask(&name, "{}").map_err(|words| said(&ctx, &words)) };
+            let raw = raw.get::<Coerced<rquickjs::String>>()?.0.to_cstring()?;
+            if let Some(words) = Door::too_much(raw.as_bytes()) {
+                return Err(said(&ctx, &words));
+            }
+            // Its own copy in the engine is let go of before anything is asked with it.
+            let asked = String::from_utf8_lossy(raw.as_bytes()).into_owned();
+            drop(raw);
+            door.ask(&name, &asked).map_err(|words| said(&ctx, &words))
         })
     }
 }
@@ -79,6 +107,23 @@ impl Door {
 /// `String(value)`, with half a character written as the mark for one that cannot be read.
 pub(crate) fn text(value: &Value<'_>) -> rquickjs::Result<String> {
     value.get::<Coerced<rquickjs::String>>()?.0.to_string_lossy()
+}
+
+/// The longest name of a call that is read, in bytes.
+const NAME: usize = 100;
+
+/// `String(value)` as far as `most` bytes, and never more than those copied out of the engine.
+pub(crate) fn start(value: &Value<'_>, most: usize) -> rquickjs::Result<String> {
+    let whole = value.get::<Coerced<rquickjs::String>>()?.0.to_cstring()?;
+    let bytes = whole.as_bytes();
+    // A letter is not cut in two: what follows its first byte begins with the bits 10.
+    let end = (0..=most.min(bytes.len())).rev().find(|i| bytes.get(*i).is_none_or(|b| b & 0xC0 != 0x80));
+    Ok(String::from_utf8_lossy(&bytes[..end.unwrap_or(0)]).into_owned())
+}
+
+/// How many bytes `String(value)` has.
+pub(crate) fn bytes_of(value: &Value<'_>) -> rquickjs::Result<usize> {
+    Ok(value.get::<Coerced<rquickjs::String>>()?.0.to_cstring()?.len())
 }
 
 fn said(ctx: &Ctx<'_>, words: &str) -> Error {

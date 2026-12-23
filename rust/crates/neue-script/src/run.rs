@@ -14,7 +14,7 @@ use rquickjs::prelude::Rest;
 use rquickjs::{Ctx, Function, Value};
 
 use crate::data::Reader;
-use crate::door::{Door, Host, text};
+use crate::door::{Door, Host, start, text};
 use crate::engine::{Budget, Ended, Limits, PRELUDE, STACK, Stop, evaluate, shut_in};
 
 /// `JsRuntime.GRACE`: how long after its time a run is waited for before it is given up on.
@@ -223,7 +223,8 @@ fn said(last: &Value<'_>) -> Result<Option<String>, Ended> {
         return Ok(None);
     }
     let mut left = 2_000;
-    let said = text(last)?;
+    // A letter is four bytes at the most.
+    let said = start(last, 4 * left)?;
     let first = said.chars().take_while(|c| {
         let fits = c.len_utf16() <= left;
         left = left.saturating_sub(c.len_utf16());

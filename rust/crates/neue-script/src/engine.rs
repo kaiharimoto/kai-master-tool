@@ -8,7 +8,7 @@ use neue_core::kotlin;
 use rquickjs::context::EvalOptions;
 use rquickjs::{Context, Ctx, FromJs, Runtime, Value};
 
-use crate::door::text;
+use crate::door::start;
 use crate::old;
 
 /// `JsRuntime.STACK`: a script's thread. The engine keeps to half of it, so the app's own answer to a call made at the
@@ -182,6 +182,9 @@ pub(crate) fn evaluate<'js, V: FromJs<'js>>(ctx: &Ctx<'js>, code: &str, name: &s
     ctx.eval_with_options(code, options)
 }
 
+/// The most bytes of an error's own words that are said: a script may throw a text as long as it likes.
+const SAID: usize = 4_000;
+
 /// The files a fault may stand in, by the name each ran under: the line of a script that does not read is shown.
 pub(crate) type Sources<'s> = [(&'s str, &'s str)];
 
@@ -203,6 +206,9 @@ fn read(ctx: &Ctx<'_>, budget: &Budget, sources: &Sources<'_>) -> (Option<Fault>
         Some("Maximum call stack size exceeded") => {
             (Some(Fault { words: "Too deep: the script called itself too many times.".to_string(), ..fault }), false)
         }
+        // With no memory left there is none for an error to say so, and the engine throws `null`. By now what the script held
+        // is let go of, so how much is in use says little; but one that never throws did not throw it.
+        _ if thrown.is_null() && !sources.iter().any(|(_, code)| code.contains("throw")) => (None, false),
         _ => (Some(fault), thrown.is_null()),
     }
 }
@@ -211,10 +217,13 @@ fn read(ctx: &Ctx<'_>, budget: &Budget, sources: &Sources<'_>) -> (Option<Fault>
 /// prelude (a builder's check, the door's answer), where is the script's own line that called it. The line itself is shown
 /// when the script does not read, and when the engine does not say what it was that is no function.
 fn describe(thrown: &Value<'_>, sources: &Sources<'_>) -> Fault {
-    let mut words = text(thrown).unwrap_or_else(|_| {
+    let mut words = start(thrown, SAID).unwrap_or_else(|_| {
         thrown.ctx().catch();
         "an error with no words".to_string()
     });
+    if words.len() + 3 >= SAID {
+        words.push('\u{2026}');
+    }
     if words == "SyntaxError: unexpected token in expression: ''" {
         words = "SyntaxError: the script ends before it is finished".to_string();
     }
