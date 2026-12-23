@@ -234,8 +234,9 @@ internal object ParityDuelDice {
         "DiceStage: arena, home, Home onDie, onCoin, target, over and coinRadius, shown, unshown, toTable, dirToTable, under, velocity, project, faces, eye",
         listOf(
             windows("a desktop's windows", listOf(Window(1920f, 1080f), Window(1920f, 1080f, two = false), Window(1600f, 940f, bottom = 1), Window(1280f, 720f), Window(1024f, 640f), Window(2560f, 1440f, bottom = 1), Window(3840f, 1000f), Window(1500f, 420f), Window(900f, 1400f), Window(1366f, 768f, rails = false))),
-            windows("tablets and phones", listOf(
-                Window(1280f, 800f, form = FormFactor.TABLET), Window(800f, 1280f, form = FormFactor.TABLET, bottom = 1), Window(411f, 830f, form = FormFactor.PHONE), Window(411f, 830f, two = false, form = FormFactor.PHONE),
+            windows("a tablet's windows", listOf(Window(1280f, 800f, form = FormFactor.TABLET), Window(800f, 1280f, form = FormFactor.TABLET, bottom = 1))),
+            windows("a phone's windows", listOf(
+                Window(411f, 830f, form = FormFactor.PHONE), Window(411f, 830f, two = false, form = FormFactor.PHONE),
                 Window(360f, 640f, form = FormFactor.PHONE, bottom = 1), Window(850f, 380f, form = FormFactor.PHONE), Window(850f, 380f, two = false, form = FormFactor.PHONE, bottom = 1),
             )),
         ) + ParityStir.made("duel-dice-stage", 4) { i, r ->
@@ -264,6 +265,8 @@ internal object ParityDuelDice {
         DiceRuns.clear()
         val before = DiceRuns.simulated
         val first = asked.map { DiceRuns.of(throws[it]) to DiceRuns.simulated - before }
+        // Nothing clears [TossRuns], and it keeps what the case before this one asked: six throws nothing asks for push that out.
+        repeat(6) { i -> TossRuns.of(DiceSim.Shape.DIE, Toss.die(V3(10.0, 6.0), square, V3(i - 4.0, -30.0), 0.0)) }
         val second = asked.map { TossRuns.of(DiceSim.Shape.entries[it % 2], tosses[it]) }
         return ParityCase(
             name,
@@ -317,8 +320,12 @@ internal object ParityDuelDice {
                 placed("a panel among dice", listOf(
                     Wanted(panel, emptyList(), table), Wanted(panel, listOf(box(100, 100)), table), Wanted(panel, listOf(box(320, 340)), table), Wanted(panel, listOf(box(320, 210)), table),
                     Wanted(panel, listOf(box(320, 340), box(320, 210)), table), Wanted(panel, listOf(box(592, 240)), table), Wanted(panel, listOf(box(600, 240)), table), Wanted(panel, listOf(box(608, 240)), table),
+                )),
+                placed("a panel and what fills a side of the table", listOf(
                     Wanted(panel, listOf(box(260, 0, 40, 600)), table), Wanted(panel, listOf(box(440, 0, 20, 700)), table), Wanted(panel, listOf(box(0, 0, 900, 600)), table), Wanted(panel, listOf(box(0, 290, 900, 20)), table),
                     Wanted(panel, listOf(box(440, 290, 20, 20)), Slot(290f, 236f, 320f, 130f)), Wanted(Slot(-50f, 240f, 300f, 120f), listOf(box(0, 250)), table),
+                )),
+                placed("another gap and step, and no table", listOf(
                     Wanted(panel, listOf(box(320, 340)), table, gap = 0f), Wanted(panel, listOf(box(320, 340)), table, gap = 20.5f, step = 3f), Wanted(panel, listOf(box(320, 340)), Slot(4f, 4f, 0f, 0f)),
                 )),
             ) + ParityStir.made("clear-of", 4) { i, r ->
