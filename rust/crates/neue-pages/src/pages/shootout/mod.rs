@@ -143,10 +143,15 @@ impl Page for Shootout {
         rows
     }
 
-    fn open(&mut self, app: &mut App, _about: Option<&str>) {
+    fn open(&mut self, app: &mut App, about: Option<&str>) {
         *self = Shootout { shown: true, ..Shootout::default() };
         app.scrolls.remove(BODY);
-        app.with(|s: &mut Shootouts, app| s.look(app));
+        app.with(|s: &mut Shootouts, app| {
+            s.look(app);
+            if about == Some(TRUST) {
+                trust::open(s, app);
+            }
+        });
     }
 
     fn close(&mut self, _app: &mut App) {
@@ -274,6 +279,15 @@ impl Page for Shootout {
         if compares && versus::run(app, action, answer) {
             return Outcome::done();
         }
+        if action == DeskAction::ShootoutTrust {
+            // Turned to first where it is not on show: what turns to a page closes what is open over the last.
+            if app.settings().ai.enabled && !shown {
+                app.go(PageId::Shootout, Some(TRUST.to_string()));
+            } else if app.settings().ai.enabled {
+                app.with(|s: &mut Shootouts, app| trust::open(s, app));
+            }
+            return Outcome::done();
+        }
         app.with(|s: &mut Shootouts, app| keyed(s, app, action, answer));
         Outcome::done()
     }
@@ -333,10 +347,6 @@ fn keyed(s: &mut Shootouts, app: &mut App, action: DeskAction, answer: Option<An
             if s.view == View::Results || s.judged() > 0 || running {
                 s.toggle_results();
             }
-        }
-        DeskAction::ShootoutTrust if app.settings().ai.enabled => {
-            app.go(PageId::Shootout, None);
-            trust::open(s, app);
         }
         DeskAction::ShootoutTagBricked => tag(s, reasons::BRICKED),
         DeskAction::ShootoutTagInterrupted => tag(s, reasons::INTERRUPTED),

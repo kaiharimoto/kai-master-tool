@@ -1170,7 +1170,7 @@ impl Shootouts {
                 match staged {
                     Ok((dealt, read)) => {
                         if let Some((dealt, settled)) = dealt {
-                            s.session = Some(Session { id: "demo".to_string(), ..Session::default() });
+                            s.session = Some(Session { id: "staged".to_string(), ..Session::default() });
                             s.settled = Some(settled);
                             s.show(dealt);
                         }
