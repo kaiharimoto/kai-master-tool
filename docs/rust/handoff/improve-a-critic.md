@@ -93,6 +93,7 @@ target lock, the envelope stamped by code, header fields of one line, keys that 
 builder; the commit that passed goes to reviewer B, who merges, and to the lead. Not begun. For the design of 5, read `hunt/ai`'s newest row on how an estimate in a chapter loses its mark (`059f1e69e`).
 
 **Waiting, by the lead's word**: 5, until B403 and B404 are mended in both languages, and then as the refusal that quotes the nearest
-computed line; 17, as above.
+computed line; 17, as above. The builder has 5 built so already, in both languages, not pushed: "percent" comes out into its own
+commit, since B404 is the Ai hunter's, who is asked to say whether it wants it.
 
 **Next**: 29, and pair B's last two mends; then R6.8a when it is reported.
