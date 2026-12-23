@@ -17,7 +17,7 @@ use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
 use super::editing::{self, Place};
-use super::editors::{TextEditor, act, along, first, lines, one, plain, spaced};
+use super::editors::{TextEditor, act, along, first, lines, of_lines, one, plain, spaced};
 use super::list::first_at;
 use super::page::{NUMBERS, PASS, REMINDER, Reader, reminder_path};
 use super::reviewing::{self, Change, Checked, Filter, label};
@@ -701,7 +701,7 @@ impl Reviews {
             ],
         ));
         let several = |label: &str, name: &str, kept: &str| {
-            let field = lines(kit, app, name, self.written(name, kept), "", (2, 7));
+            let field = lines(kit, app, (name, label), self.written(name, kept), "", of_lines(kit, (2, 7)));
             let field = field.outside(vec![Modifier::HeightIn(kit.px(44.0), INFINITY)]);
             Node::column(kit.px(6.0), Bias::START, vec![small(kit, label, false, 2), field])
                 .with(Modifier::FillMaxWidth)

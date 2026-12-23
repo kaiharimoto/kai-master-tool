@@ -272,6 +272,7 @@ impl<'a> View<'a> {
         let (said, caret) = parts::written(writing, FIND, query);
         let field = kit.field_typed(said, None, "Search guide", caret, None);
         let field = field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(FIND))]).named(FIND);
+        let field = field.outside(vec![Modifier::Describes("Search guide text, titles and cards".into())]);
         let beside = if query.is_empty() {
             kit.action("Cover", ActionStyle { goes: true, ..ActionStyle::default() }).pressing(Press::new(COVER))
         } else {
