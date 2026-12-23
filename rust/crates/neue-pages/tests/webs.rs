@@ -97,8 +97,17 @@ fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_type
     assert!(window.web().notes.ends_with("full of Saddles.\nBring dice."), "{}", window.web().notes);
     // Escape lets go of the field and nothing else.
     window.key("escape");
+    let kept = neue_store::prefs::webs(window.hands.app.library.as_ref().expect("a library")).expect("read").value;
+    assert!(kept.webs[0].notes.ends_with("Bring dice."), "written as it is let go of");
     window.typed("x");
     assert!(window.web().notes.ends_with("dice."));
+    // Nor is it left for later when the page is.
+    window.click("format:notes");
+    window.typed(" And water.");
+    window.go(PageId::Decks);
+    let kept = neue_store::prefs::webs(window.hands.app.library.as_ref().expect("a library")).expect("read").value;
+    assert!(kept.webs[0].notes.ends_with("And water."), "written as the page is left");
+    window.go(PageId::Format);
     // And a press elsewhere.
     window.click("format:name");
     window.click_at((1_900.0, 1_070.0), Button::Primary);

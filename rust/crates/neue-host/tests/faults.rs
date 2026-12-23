@@ -86,6 +86,64 @@ fn settings_that_could_not_be_kept_are_still_owed() {
     assert_eq!(kept.scale.to_string(), "1.25");
 }
 
+/// The settings and the classic choices, each owed until it is written, tried again by itself and said once.
+#[test]
+fn settings_the_disk_refused_are_tried_again_by_themselves_and_said_once() {
+    use neue_core::model::card::Format;
+    let (_dir, root) = root();
+    let (mut host, _said) = open(&root);
+    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.update_settings(|s| s.scale = 1.25);
+    host.app.builder.format = Format::Ocg;
+    host.dispatch(neue_pages::desk::Input::Tick);
+    let other = held(&root);
+    host.keep_settings();
+    assert!(says(&mut host, "could not be kept"));
+    host.app.notes = neue_pages::shell::Notes::default();
+    host.invalidate();
+    for _ in 0..2 {
+        host.keep_settings();
+        assert!(!says(&mut host, "could not be kept"), "said once");
+        let next = host.tick().expect("tried again");
+        assert!(next <= std::time::Instant::now() + neue_host::TRY_AGAIN);
+    }
+    drop(other);
+    host.keep_settings();
+    let library = host.app.library.as_ref().expect("one");
+    assert_eq!(prefs::neue_ui(library).expect("read").value.scale.to_string(), "1.25");
+    assert_eq!(prefs::classic_ui(library).expect("read").value.format, Format::Ocg);
+    assert!(host.tick().is_none(), "nothing is owed any more");
+}
+
+/// Settings this version cannot read whole are never written over, so they are not tried for ever.
+#[test]
+fn settings_that_cannot_be_read_whole_are_not_tried_again_and_again() {
+    let (_dir, root) = root();
+    let library = neue_store::open(&root).expect("opened");
+    prefs::upsert(&library, neue_core::stored::documents::NEUE_UI, r#"{"scale":"a later app's"}"#).expect("stored");
+    let (mut host, _said) = open(&root);
+    host.app.update_settings(|s| s.scale = 1.25);
+    host.dispatch(neue_pages::desk::Input::Tick);
+    host.keep_settings();
+    assert!(says(&mut host, "cannot read whole"));
+    host.app.notes = neue_pages::shell::Notes::default();
+    host.invalidate();
+    assert!(host.tick().is_none(), "nothing is tried again");
+}
+
+/// What was typed a moment ago is in a backup made now, and is not lost to one put back.
+#[test]
+fn a_backup_holds_what_was_typed_a_moment_before_it() {
+    let (_dir, root) = root();
+    let (mut host, _said) = open(&root);
+    neue_pages::backups::at_once(&mut host.app, neue_pages::library::now);
+    let web = host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+    host.app.with(|webs: &mut Webs, app| webs.set_notes(app, &web, "bog"));
+    neue_pages::backups::export(&mut host.app);
+    let library = neue_store::open(&root).expect("opened");
+    assert_eq!(prefs::webs(&library).expect("read").value.webs[0].notes, "bog");
+}
+
 #[test]
 fn prep_and_webs_that_could_not_be_read_are_never_written_over() {
     let (_dir, root) = root();
@@ -243,6 +301,13 @@ fn prep_and_webs_that_could_not_be_written_are_said_once_and_written_later() {
     host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
     assert!(says(&mut host, "not saved"));
     host.keep_settings();
+    // Said once, though each is tried again: the note put away does not come back.
+    host.app.notes = neue_pages::shell::Notes::default();
+    host.invalidate();
+    for _ in 0..2 {
+        host.keep_settings();
+        assert!(!says(&mut host, "not saved"), "said once");
+    }
     let next = host.tick().expect("tried again");
     let wait = next.saturating_duration_since(std::time::Instant::now());
     assert!(wait > Duration::from_secs(1) && wait <= neue_host::TRY_AGAIN, "and not at once: {wait:?}");
@@ -330,6 +395,7 @@ fn a_save_by_hand_that_failed_is_not_made_later_unasked() {
     assert!(told.iter().any(|words| words.contains("Save it again")), "the person is told what to do: {told:?}");
     // The note's own end is a time the window looks again at too.
     host.app.notes = neue_pages::shell::Notes::default();
+    host.invalidate();
     let soon = std::time::Instant::now() + Duration::from_mins(1);
     assert!(host.tick().is_none_or(|at| at > soon) && host.app.builder.dirty, "nothing is written unasked");
     drop(other);
@@ -351,9 +417,21 @@ fn a_restore_during_a_duel_across_the_network_leaves_the_duel_and_its_line() {
         d.forget_ruling(&first);
         d.net.role = Some(Role::Host);
         d.chat = "written and not sent".into();
+        d.load_results();
     });
+    // What the folder has of the others now: a file of each this version cannot read is counted.
+    for file in ["duel/replays/other.json", "duel/records/other.json"] {
+        root.create_dir(file.rsplit_once('/').expect("its folder").0).expect("made");
+        root.write(file, b"not one").expect("written");
+    }
     neue_pages::backups::restore(&mut host.app, bytes.clone());
     let duels = host.app.held::<Duels>().expect("kept");
     assert_eq!((duels.net.role, duels.chat.as_str()), (Some(Role::Host), "written and not sent"));
     assert_eq!(duels.rulings.rulings.len(), 1, "the ruling is back");
+    let read = host.app.with(|d: &mut Duels, _| {
+        d.load_replays();
+        d.load_results();
+        (d.library.unread, d.records.unread())
+    });
+    assert_eq!(read, (1, 1), "the replays and the results are read again");
 }

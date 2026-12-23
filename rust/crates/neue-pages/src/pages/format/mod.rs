@@ -97,8 +97,9 @@ impl Page for Format {
         Self::event_read(app);
     }
 
-    fn close(&mut self, _app: &mut App) {
+    fn close(&mut self, app: &mut App) {
         self.writing = None;
+        webs::keep_typed(app);
         self.hovered = None;
     }
 
@@ -110,9 +111,10 @@ impl Page for Format {
         flags.focus = self.writing.is_some();
     }
 
-    fn unwind(&mut self, _app: &mut App, what: Unwind) {
+    fn unwind(&mut self, app: &mut App, what: Unwind) {
         if what == Unwind::Focus {
             self.writing = None;
+            webs::keep_typed(app);
         }
     }
 
