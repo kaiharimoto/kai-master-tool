@@ -349,6 +349,20 @@ fn words_are_written_where_they_stand() {
 }
 
 #[test]
+fn a_field_pressed_while_words_are_written_takes_the_keys() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.with(|present: &mut Presentations, _| {
+        present.selection = vec!["t".into()];
+        present.writing = Some("t".into());
+    });
+    window.settled();
+    window.click("present:name");
+    assert_eq!(present(&window).writing, None);
+    window.typed("Mine");
+    assert_eq!(element(&window, "t").plain_text(), "One two", "the words on the slide are left alone");
+}
+
+#[test]
 fn two_fingers_zoom_the_slide_and_one_held_opens_the_menu() {
     let mut window = blank(Form::Tablet, (1920, 1200), 1.0);
     let (a, b) = (place(&window, (800.0, 500.0)), place(&window, (1_000.0, 500.0)));

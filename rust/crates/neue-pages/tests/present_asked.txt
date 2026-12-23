@@ -1,6 +1,6 @@
 == new slide
 Profile slide | Deck or guide: asks; + Off | Speaker notes | What to say or show |  | Cancel | Add slide
-Title: slide 2; .slides# one,two,three,four > one,new 1,two,three,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3; new 1.elements/new 2 nothing > there; new 1.elements/new 2.anchor nothing > "STAGE"; new 1.elements/new 2.h nothing > 0.34; new 1.elements/new… {970f49bcf8e19410}
+_ Title: slide 2; .slides# one,two,three,four > one,new 1,two,three,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3; new 1.elements/new 2 nothing > there; new 1.elements/new 2.anchor nothing > "STAGE"; new 1.elements/new 2.h nothing > 0.34; new 1.elements/new… {970f49bcf8e19410}
 Title and body: slide 2; .slides# one,two,three,four > one,new 1,two,three,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3; new 1.elements/new 2 nothing > there; new 1.elements/new 2.anchor nothing > "STAGE"; new 1.elements/new 2.h nothing > 0.16; new 1.elements/new… {ef3e0c1dd5735afa}
 Two columns: slide 2; .slides# one,two,three,four > one,new 1,two,three,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3,new 4; new 1.elements/new 2 nothing > there; new 1.elements/new 2.anchor nothing > "STAGE"; new 1.elements/new 2.h nothing > 0.16; new 1.elemen… {cf06f21f12cc77c9}
 Section header: slide 2; .slides# one,two,three,four > one,new 1,two,three,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3,new 4; new 1.elements/new 2 nothing > there; new 1.elements/new 2.anchor nothing > "STAGE"; new 1.elements/new 2.fill nothing > there; new 1.el… {3906702642dd3b46}
@@ -29,7 +29,7 @@ Arrow line: 1 picked; tab Element; one.elements# words,edged,faded,line,first,se
 Cards in a row: asks; + Made-up Bobbin | Made-up Ivory | Made-up Ivory | None picked | Clear | Add the cards
 The deck | a picture of it: 1 picked; tab Element; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck,new 1; one.elements/new 1 nothing > there; one.elements/new 1.anchor nothing > "… {c00d07d3bec80c24}
 Camera | move it on this slide: the camera picked; tab Element; says "Drag the camera where it should stand on this slide"
-Big number: 1 picked; tab Element; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck,new 1; one.elements/new 1 nothing > there; one.elements/new 1.h nothing > 420.0;… {5cc9dead9dc8a298}
+_ Big number: 1 picked; tab Element; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck,new 1; one.elements/new 1 nothing > there; one.elements/new 1.h nothing > 420.0;… {5cc9dead9dc8a298}
 Table: 1 picked; tab Element; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck,new 1; one.elements/new 1 nothing > there; one.elements/new 1.h nothing > 396.9;… {2a5a82e0ef554482}
 Chart: 1 picked; tab Element; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck,new 1; one.elements/new 1 nothing > there; one.elements/new 1.chart nothing > th… {017cfe2e2dbc097d}
 Deck code (QR) | for viewers to scan: 1 picked; tab Element; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck,new 1; one.elements/new 1 nothing > there; one.elements/new 1.h nothing > 400.0;… {4c0637e65068ca7d}
@@ -54,8 +54,8 @@ Arena: .theme "neue" > "arena"
 Neon: .theme "neue" > "neon"
 Duel: .theme "neue" > "duel"
 Clean: .theme "neue" > "clean"
-Restyle with Ai… | describe a look: says "Restyling with Ai is not in this version yet. The app you have now has it."
-Colours, faces and the camera…: tab Theme
+_ Restyle with Ai… | describe a look: says "Restyling with Ai is not in this version yet. The app you have now has it."
+_ Colours, faces and the camera…: tab Theme
 == export
 Travel copy | Editable with pictures and notes: asks; + Skip when presenting | On | Off | Check the profile | Some prints are missing. Attach all card pictures and export again. | Close
 Offline slideshow | Browser · with reveals: wants KeepDocument
@@ -63,56 +63,56 @@ PDF of every slide | 4 pages: wants KeepDocument
 This slide as a picture | 1920 × 1080: wants KeepDocument
 Every slide as pictures | a zip: wants KeepDocument
 Speaker notes | Private · text file: wants KeepDocument
-Starting outline | Editable JSON: wants KeepDocument
+_ Starting outline | Editable JSON: wants KeepDocument
 Assistant brief | Includes guide text and list: wants KeepDocument
-YouTube thumbnail of this slide | 1280 × 720: wants KeepDocument
+_ YouTube thumbnail of this slide | 1280 × 720: wants KeepDocument
 == ways
 From the start | F5: shows it
 From this slide | Shift F5: shows it
-Rehearse timings | Keeps each slide's time: shows it
+_ Rehearse timings | Keeps each slide's time: shows it
 [Presenter view: off | Needs a second screen]: not now. Connect a second screen
-Present for OBS | From here in a separate slides window: shows it
+_ Present for OBS | From here in a separate slides window: shows it
 Slides in a window: off | Use a separate slides window for every show: slides in a window
-Record a take | R: says "Recording a take is not in this version yet. The app you have now has it."
+_ Record a take | R: says "Recording a take is not in this version yet. The app you have now has it."
 Takes… | Ctrl Alt R: says "The takes recorded is not in this version yet. The app you have now has it."
 Camera and microphone…: says "Recording a take is not in this version yet. The app you have now has it."
 == words
 Where it always is | the Theme tab's place: the camera picked
 Big on this slide: the camera picked; one.camera nothing > "CUSTOM"; one.cameraBox nothing > there; one.cameraBox.h nothing > 800.0; one.cameraBox.w nothing > 1100.0; one.cameraBox.x nothing > 96.0; one.cameraBox.y nothing > 140.0
-Hide it on this slide: one.camera nothing > "HIDDEN"
+_ Hide it on this slide: one.camera nothing > "HIDDEN"
 == two in a group
 Cut | Ctrl X: wants Copy; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,picture,card,cards,stat,table,chart,code,deck; one.elements/first there > nothing; one.elements/second there > nothing
 Copy | Ctrl C: 2 picked; wants Copy
 [Paste | Ctrl V]: not now. Nothing copied
 Duplicate | Ctrl D; then drag the copy: 2 picked; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck,new 1,new 3; one.elements/new 1 nothing > there; one.elements/new 1.group nothin… {9231d4e31ed35765}
-Bring to front: 2 picked; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,picture,card,cards,stat,table,chart,code,deck,first,second
+_ Bring to front: 2 picked; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,picture,card,cards,stat,table,chart,code,deck,first,second
 Bring forward: 2 picked; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,picture,first,second,card,cards,stat,table,chart,code,deck
 Send backward: 2 picked; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,first,second,line,picture,card,cards,stat,table,chart,code,deck
 Send to back: 2 picked; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > first,second,words,edged,faded,line,picture,card,cards,stat,table,chart,code,deck
-Group: 2 picked; one.elements/first.group "g" > "new 1"; one.elements/second.group "g" > "new 1"
+_ Group: 2 picked; one.elements/first.group "g" > "new 1"; one.elements/second.group "g" > "new 1"
 Ungroup: 2 picked; one.elements/first.group "g" > nothing; one.elements/second.group "g" > nothing
 Lock in place: 2 picked; one.elements/first.locked nothing > true; one.elements/second.locked nothing > true
 Builds… | Animate: 2 picked; tab Animate
-Delete: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,picture,card,cards,stat,table,chart,code,deck; one.elements/first there > nothing; one.elements/second there > nothing
+_ Delete: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,picture,card,cards,stat,table,chart,code,deck; one.elements/first there > nothing; one.elements/second there > nothing
 == the slide's paper
 [Paste | Ctrl V]: not now. Nothing copied
 Select everything | Ctrl A: slide 3
-Background…: slide 3
+_ Background…: slide 3
 Theme…: slide 3; tab Theme
 New slide: slide 4; .slides# one,two,three,four > one,two,three,new 1,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3; new 1.elements/new 2 nothing > there; new 1.elements/new 2.anchor nothing > "STAGE"; new 1.elements/new 2.h nothing > 0.16; new 1.elements/new… {7174d42e1210a7aa}
 [Fit the slide in the window]: not now. It fits
 == the camera
 Where it always is | the Theme tab's place: slide 2; the camera picked
 Big on this slide: slide 2; the camera picked; two.camera nothing > "CUSTOM"; two.cameraBox nothing > there; two.cameraBox.h nothing > 800.0; two.cameraBox.w nothing > 1100.0; two.cameraBox.x nothing > 96.0; two.cameraBox.y nothing > 140.0
-Hide it on this slide: slide 2; two.camera nothing > "HIDDEN"
+_ Hide it on this slide: slide 2; two.camera nothing > "HIDDEN"
 == a slide listed
 New slide after: slide 3; .slides# one,two,three,four > one,two,new 1,three,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3; new 1.elements/new 2 nothing > there; new 1.elements/new 2.anchor nothing > "STAGE"; new 1.elements/new 2.h nothing > 0.16; new 1.elements/new… {f87043c427e2bbba}
 Duplicate: .slides# one,two,three,four > one,two,new 1,three,four; new 1 nothing > there; new 1.deck nothing > there; new 1.deck.groups# nothing > 0; new 1.deck.groups/0 nothing > "g1"; new 1.deck.title nothing > "Step"; new 1.id nothing > "new 1"; new 1.title nothing > … {464187d30d787bc4}
 Copy | Ctrl C: slide 2; wants Copy
 Skip when presenting: two.hidden nothing > true
 Start a section here | and name it: names the section; two.section nothing > "New section"
-Present from here: shows it
-Delete slide: slide 2; .slides# one,two,three,four > one,three,four; two there > nothing; two.deck.groups/0 "g1" > nothing
+_ Present from here: shows it
+_ Delete slide: slide 2; .slides# one,two,three,four > one,three,four; two there > nothing; two.deck.groups/0 "g1" > nothing
 == a slide with a section
 New slide after: slide 4; .slides# one,two,three,four > one,two,three,new 1,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3; new 1.elements/new 2 nothing > there; new 1.elements/new 2.anchor nothing > "STAGE"; new 1.elements/new 2.h nothing > 0.16; new 1.elements/new… {7174d42e1210a7aa}
 Duplicate: .slides# one,two,three,four > one,two,three,new 1,four; new 1 nothing > there; new 1.background nothing > there; new 1.background.color nothing > "#112233"; new 1.background.kind nothing > "LINEAR"; new 1.background.stops# nothing > 0,1; new 1.background.stops… {063712638fbc717b}
@@ -120,8 +120,8 @@ Copy | Ctrl C: slide 3; wants Copy
 Skip when presenting: three.hidden nothing > true
 Rename the section: names the section
 End the section here: three.section "Part" > nothing
-Present from here: shows it
-Delete slide: slide 3; .slides# one,two,three,four > one,two,four; three there > nothing; three.background.stops/0 "#111111" > nothing; three.background.stops/1 "#222222" > nothing
+_ Present from here: shows it
+_ Delete slide: slide 3; .slides# one,two,three,four > one,two,four; three there > nothing; three.background.stops/0 "#111111" > nothing; three.background.stops/1 "#222222" > nothing
 == card choice
 Profile slide › Card choice: asks; makes .slides# one,two,three,four > one,new 1,two,three,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3,new 4,new 5,new 6,new 7,new 8; new 1.elements/new 2 nothing > there; new 1.elements/new 2.cards# nothing > 0; new 1.elements/new 2.cards/0 noth… {4d78ace5cac14c5e}
 Profile slide › Group: asks; - Card choice… | Main Deck   /   Made-up Lantern… | Made-up Lantern | One decision or reason |  | What to say or show |  + Group… | Openers   /   Main Deck… | Openers | 3 cards | 3 × Made-up Lantern; makes .slides# one,two,three,four > one,new 1,two,three,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3,new 4,new 5,new 6,new 7; new 1.elements/new 2 nothing > there; new 1.elements/new 2.h nothing > 32.699997; new 1.elements/new 2.id nothing > "n… {4799f79f5dd147e9}

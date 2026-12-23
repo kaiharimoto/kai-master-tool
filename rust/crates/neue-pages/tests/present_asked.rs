@@ -158,10 +158,11 @@ fn reads(window: &Window, label: &str) -> String {
 
 /// The names of the rows of the menu open.
 fn rows(window: &Window) -> Vec<(String, String)> {
-    let menu = window.hands.app.menu.as_ref();
-    let names =
-        menu.map(|menu| menu.rows.iter().map(|row| format!("menu:{}:{}", menu.name, row.key)).collect::<Vec<_>>());
-    names.unwrap_or_default().into_iter().zip(window.menu()).collect()
+    let Some(menu) = window.hands.app.menu.as_ref() else { return Vec::new() };
+    let names = menu.rows.iter().map(|row| (format!("menu:{}:{}", menu.name, row.key), row.entry.separator_before));
+    // One with room before it has a line before its words.
+    let said = window.menu().into_iter();
+    names.zip(said).map(|((name, apart), said)| (name, if apart { format!("_ {said}") } else { said })).collect()
 }
 
 fn come(window: &mut Window, steps: &[Step]) {
@@ -179,7 +180,7 @@ fn come(window: &mut Window, steps: &[Step]) {
             }
             Row(words) => {
                 let all = rows(window);
-                let row = all.iter().find(|(_, said)| said.split(" | ").next() == Some(words));
+                let row = all.iter().find(|(_, said)| said.trim_start_matches("_ ").split(" | ").next() == Some(words));
                 let name = row.unwrap_or_else(|| panic!("no {words:?} in {all:?}")).0.clone();
                 window.click(&name);
             }
@@ -219,7 +220,9 @@ struct Thing {
 fn things(window: &Window) -> Vec<Thing> {
     if window.hands.app.menu.is_some() {
         let all = rows(window).into_iter();
-        let off = |name: &str, words: &str| words.starts_with('[').then(|| window.why_not(name).unwrap_or_default());
+        let off = |name: &str, words: &str| {
+            words.trim_start_matches("_ ").starts_with('[').then(|| window.why_not(name).unwrap_or_default())
+        };
         return all.map(|(name, words)| Thing { why: off(&name, &words), name, words, field: false }).collect();
     }
     let page = &window.hands.page;
