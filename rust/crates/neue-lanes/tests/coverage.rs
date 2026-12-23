@@ -1292,6 +1292,12 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R7.10c: R6.8a's file, taken for the Lounge's tunnel before its lane; needless once operator-door is here.
+    (
+        "operator/tunnel_health.rs",
+        "next",
+        "neue-net's Tunnel reads every line by it; its lane is R6.8a's operator-door",
+    ),
     // R6.7a, the rest of the harness's logic.
     ("ai/cli/claude.rs", "user_line", "ClaudeRun::launch writes a message with pictures by it, which ai-cli asks"),
     ("ai/meta/field_store.rs", "day", "FieldSnapshot::archived_as names a day's file by it, which field-store asks"),

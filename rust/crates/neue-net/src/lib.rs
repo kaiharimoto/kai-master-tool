@@ -11,6 +11,7 @@
 pub mod door;
 pub mod releases;
 pub mod table;
+pub mod tunnel;
 pub mod ws;
 
 use std::io::Read;
