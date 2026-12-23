@@ -458,13 +458,16 @@ internal object ParityWorldPages {
             s("Bell & Candle, the Quiet Pair", "Draw 1 card, then discard 1 \"Bell\" card.", race = "Quick-Play"),
             m("7 Reed Fish", "This card's name is treated as \"Reed Otter\" while in the hand. You can send 1 Fish monster from your Deck to the GY. You can add 1 \"Pond Newt\" from your Deck to your hand, or Special Summon 1 \"Pond Newt\" from your GY.", type = "Flip Effect Monster", level = 3, atk = 700, def = 100, race = "Fish"),
             s("Marsh Draw", "Draw 2 cards. You cannot Special Summon monsters from the Extra Deck this turn, except Fairy monsters.", race = null),
+            // Neither a monster, a Spell nor a Trap.
+            m("Pond Token", "A frog of the pond.", type = "Token", frame = "token", level = 1, atk = 0, def = 0),
+            m("Pond Skill", "Once per Duel, during your Draw Phase.", type = "Skill Card", frame = "skill", level = null, atk = null, def = null, race = null),
         )
     }
 
     private val phrases = listOf(
         "1 \"Pond\" monster", "1 Level 4 or lower \"Pond\" monster, except \"Pond Heron\"", "1 Level 1 FIRE monster", "1 \"Marsh\" Tuner", "1 monster that mentions \"Marsh Lantern\"", "1 non-Tuner monster", "2 Level 4 monsters", "1 LIGHT or DARK monster", "1 Fairy or Zombie monster with 1500 or less ATK", "1 monster with 1500 DEF",
         "1 \"Pond\" Spell/Trap", "1 Continuous Spell", "1 Field Spell Card", "1 Ritual Monster", "1 Rank 4 Xyz Monster", "1 Rank 4 monster", "1 card", "that monster", "1 monster from your Deck", "1 Warrior-Type monster", "1 Level 5 or higher monster", "1 monster with 2000 or more ATK", "1 \"Pond\" or \"Marsh\" card", "any number of cards", "1 Normal Monster", "1 Quick-Play Spell",
-        "1 \"Pond\" card, except a Trap", "1 Level 4 or 5 monster", "1 Link-2 monster", "1 Fusion Monster", "1 Effect Monster", "1 Machine monster with 1000 ATK and 500 DEF", "1 Tuner", "1 Counter Trap", "1 purple monster", "", "\"Pond Newt\"", "1 Beast-Warrior monster", "1 Winged Beast monster", "a WATER monster", "1 monster whose Level is 4", "Normal Spell", "Ritual Spell", "Equip Spell", "Continuous Trap", "Normal Trap", "Level 1 monster", "monster with 1 ATK", "monster with 1 or more ATK", "monster with 99998 or more DEF", "Level 4 Or Lower monster", "WATER or WATER monster", "Trap or Spell Card",
+        "1 \"Pond\" card, except a Trap", "1 Level 4 or 5 monster", "1 Link-2 monster", "1 Fusion Monster", "1 Effect Monster", "1 Machine monster with 1000 ATK and 500 DEF", "1 Tuner", "1 Counter Trap", "1 purple monster", "", "\"Pond Newt\"", "1 Beast-Warrior monster", "1 Winged Beast monster", "a WATER monster", "1 monster whose Level is 4", "Spell/Trap", "Normal Spell", "Ritual Spell", "Equip Spell", "Continuous Trap", "Normal Trap", "Level 1 monster", "monster with 1 ATK", "monster with 1 or more ATK", "monster with 99998 or more DEF", "Level 4 Or Lower monster", "WATER or WATER monster", "Trap or Spell Card",
         "Normal", "Effect", "Ritual", "Pendulum", "LIGHT", "Fairy", "Level 4", "Rank 4", "non-Tuner", "with 1500 ATK", "monster that mentions \"Marsh\" that mentions \"Nobody\"", "non-Tuner card", "Level 4 \"Pond\" card", "Rank 4 \"Pond\" card",
     )
 

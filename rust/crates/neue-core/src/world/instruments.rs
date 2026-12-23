@@ -525,8 +525,8 @@ fn walk(e: &Element, path: &str, most: usize, out: &mut Vec<String>) {
         Element::Primitive { content, is_string: false } => {
             let Some(d) = kotlin::to_double_or_null(content) else { return };
             let round = f64::round_ties_even;
-            let differs =
-                d.to_bits() != round(d).to_bits() && d.partial_cmp(&round(d)) != Some(std::cmp::Ordering::Equal);
+            // Kotlin's `d != round(d)`: not a number differs from itself.
+            let differs = d.partial_cmp(&round(d)) != Some(std::cmp::Ordering::Equal);
             let v = if d.abs() < 1.0 && differs {
                 pct(d)
             } else if differs {

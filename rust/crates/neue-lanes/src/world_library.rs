@@ -242,6 +242,23 @@ fn written() -> Vec<Card> {
             None,
             false,
         ),
+        // Neither a monster, a Spell nor a Trap.
+        monster(
+            ("Pond Token", "A frog of the pond."),
+            ("Token", "token"),
+            [Some(1), Some(0), Some(0)],
+            Attribute::Water,
+            ("Aqua", None),
+        ),
+        Card {
+            name: "Pond Skill".to_string(),
+            type_name: "Skill Card".to_string(),
+            frame_type: "skill".to_string(),
+            description: "Once per Duel, during your Draw Phase.".to_string(),
+            race: None,
+            attribute: Attribute::Water,
+            ..Card::default()
+        },
     ]
 }
 
