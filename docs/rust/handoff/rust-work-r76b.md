@@ -34,8 +34,8 @@ error, and look-behind and named groups are read.
 
 ## Held
 
-- `neue-lanes/tests/world_pins.rs` pins the lines of the Kotlin files this follows, which have no lane. CI must watch them:
-  `app/neue/src/*/kotlin/com/kaiharimoto/neue/world/**`.
+- `neue-lanes/tests/world_pins.rs` pins the lines of the Kotlin files this follows, which have no lane. CI watches them
+  (`rust.yml`, `app/**`).
 - `fixtures/ui/world` is the studio's, drawn with `tools/rust/page_shots.py world`. Set aside, with why in
   `tests/common/decks.rs`: the clock, Ai's face, and the inside of Thoughts and the Library.
 - The studio draws scenes made for this: `--world-boards=<file>` (22 more boards, odd ones), `--world-desk=apps|large|bare` and
@@ -53,7 +53,7 @@ error, and look-behind and named groups are read.
 
 ## For the lead
 
-- `LIBCLANG_PATH` is in `rust-android.yml` already. The workflows do not yet name `app/neue/src/*/kotlin/com/kaiharimoto/neue/world/**`.
+- `LIBCLANG_PATH` is in `rust-android.yml` already. CI needs nothing more: `rust.yml` watches `app/**`.
 - `world-layout`, an older lane, differs at "a web 4" under `tools/rewrite/ulp.sh`. It is mended on `review/b`.
 
 ## Kotlin's faults found, kept as they are but where it says so
