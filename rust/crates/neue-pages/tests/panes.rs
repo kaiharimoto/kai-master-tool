@@ -5,7 +5,7 @@
 mod common;
 
 use common::hands::Hands;
-use neue_pages::builder::{Arrangement, Form, Selection};
+use neue_pages::builder::{Arrangement, BuilderState, Form, Selection};
 use neue_pages::desk::{Button, Input};
 use neue_pages::panes;
 
@@ -377,7 +377,7 @@ fn a_panes_key_and_its_word_do_what_the_width_makes_of_it() {
     let mut wide = Hands::new(Form::Desk, 1920, 1080, 1.0);
     let mut tight = narrower();
     assert!(tight.frame().budget.pool_layer && tight.frame().budget.column_layer);
-    let both = |hands: &mut Hands, does: fn(&mut neue_pages::builder::BuilderState)| {
+    let both = |hands: &mut Hands, does: fn(&mut BuilderState)| {
         does(&mut hands.app.builder);
         hands.lay_out();
         is(hands)
@@ -389,9 +389,9 @@ fn a_panes_key_and_its_word_do_what_the_width_makes_of_it() {
     assert_eq!(both(&mut wide, |b| (b.show_pool(), b.show_column()).0), [(true, false); 2], "there already");
     assert_eq!(both(&mut wide, |b| (b.hide_pool(), b.hide_column()).0), [(false, false); 2]);
     assert_eq!(both(&mut wide, |b| (b.show_pool(), b.show_column()).0), [(true, false); 2]);
-    assert_eq!(both(&mut tight, |b| b.toggle_pool()), [(true, true), (true, false)]);
-    assert_eq!(both(&mut tight, |b| b.toggle_pool()), [(true, false); 2]);
-    assert_eq!(both(&mut tight, |b| b.show_column()), [(true, false), (true, true)]);
-    assert_eq!(both(&mut tight, |b| b.toggle_column()), [(true, false); 2]);
-    assert_eq!(both(&mut tight, |b| b.show_pool()), [(true, true), (true, false)]);
+    assert_eq!(both(&mut tight, BuilderState::toggle_pool), [(true, true), (true, false)]);
+    assert_eq!(both(&mut tight, BuilderState::toggle_pool), [(true, false); 2]);
+    assert_eq!(both(&mut tight, BuilderState::show_column), [(true, false), (true, true)]);
+    assert_eq!(both(&mut tight, BuilderState::toggle_column), [(true, false); 2]);
+    assert_eq!(both(&mut tight, BuilderState::show_pool), [(true, true), (true, false)]);
 }

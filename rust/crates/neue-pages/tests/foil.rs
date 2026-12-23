@@ -296,3 +296,26 @@ fn the_deck_under_a_card_full_screen_stands_still() {
     let after = painted(&mut hands);
     assert!(differs(&hands, &before, &after).is_some(), "and the deck is lit as the phone is held now");
 }
+
+#[test]
+fn a_face_alone_leans_by_its_pose_and_fills_its_place_at_rest() {
+    use neue_core::motion::lean_pose::LeanPose;
+    let hands = desk();
+    let card = hands.app.builder.cards.by_id(hands.app.builder.deck.main[0]).expect("a card").clone();
+    // How much of its place the face covers, painted on nothing.
+    let covered = |pose: Option<LeanPose>| {
+        let face = neue_pages::foil::face(&hands.kit, &hands.app.faces, &card, (200, 292), pose);
+        let info = skia_safe::ImageInfo::new_n32_premul((200, 292), None);
+        let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+        let whole = neue_kit::layout::Constraints::up_to(200, 292);
+        neue_kit::layout::measure(&face, whole).paint(surface.canvas());
+        let mut pixels = vec![0_u8; info.compute_min_byte_size()];
+        assert!(surface.read_pixels(&info, &mut pixels, info.min_row_bytes(), (0, 0)));
+        pixels.chunks_exact(4).filter(|p| p[3] == 255).count()
+    };
+    let (plain, rest) = (covered(None), covered(Some(LeanPose::REST)));
+    // The foil is on the edge as well, where a picture that is not quite its shape leaves a line.
+    assert!(plain <= rest && rest == 200 * 292, "{plain} {rest}");
+    let leant = covered(Some(LeanPose { rotation_y: 20.0, ..LeanPose::REST }));
+    assert!(leant < rest * 98 / 100, "turned aside it is narrower: {leant} of {rest}");
+}
