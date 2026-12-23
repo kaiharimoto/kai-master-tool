@@ -12,9 +12,9 @@ desktop. The ninth tried pair B's `Decks…`: 2 clicks to another deck.
 the tablet with Duel in the tabs. I followed its steps on the Rust app at a phone's size, but for scanning, sharing and turning, which need a phone.
 
 **Next.**
-- **The card opened large is drawn by nobody** in Rust (R3.md says not yet), and a touch on a card on a phone opens it all the same: unseen,
-  it takes the next touch, which closes it. Tap a card, then Details: nothing; again: Details. The guide's "To read a card, press and
-  hold it" is true only once it is drawn.
+- **A phone cannot read a card yet** on this branch: the card opened large is not drawn (R3.md says so), and the Details tab does nothing.
+  `rust-work/r710a-sync` has Details; I found no branch that draws the large card. The guide's "To read a card, press and hold it" is true
+  only once that is drawn.
 - With the practice session: Test hand's mend, read with a stranger on a phone.
 - The guide again when the phone's builder rows change (R7.11, pair B's split view). In the next merge take the lead's "held still" step
   in `walk.sh`.
