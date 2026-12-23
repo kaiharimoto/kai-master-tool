@@ -1270,6 +1270,7 @@ dependencies = [
  "neue-core",
  "neue-kit",
  "neue-profile",
+ "neue-script",
  "neue-specimen",
  "neue-store",
  "serde_json",

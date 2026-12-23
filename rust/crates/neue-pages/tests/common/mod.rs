@@ -11,6 +11,7 @@ pub mod duel;
 pub mod frame;
 pub mod gestures;
 pub mod hands;
+pub mod nobody;
 pub mod shootout;
 pub mod table;
 pub mod window;
