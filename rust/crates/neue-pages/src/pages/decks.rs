@@ -598,7 +598,7 @@ impl Sheet<'_> {
     }
 
     fn age(&self, stored: &StoredDeck) -> String {
-        library::ago(stored.entry.updated_at, self.library.read_at())
+        library::ago(stored.entry.updated_at, self.library.read_at(), self.app.zone)
     }
 
     /// A deck's tags as words with `·` between them, the one kept to in medium; each a press where `id` says whose they are.

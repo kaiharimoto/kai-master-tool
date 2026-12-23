@@ -1,47 +1,110 @@
-//! `core/duel/replay/Past.kt`: what a move put into a phase gone by leaves to chance, and why it may not be put there. The
-//! log's own [`super::replays::insert`] puts it in, and everything after it folds on top: a later entry it makes impossible
-//! is struck through, never refused. Finding the place from Ai's words (`parse`, `indexOf`) is R7.8's.
+//! `core/duel/replay/Past.kt`: where in the log a move made "in turn 2's End Phase" belongs, its chance taken from dice of
+//! its own, and whether it would deal a later card again.
 //!
-//! Parity lane: `duel-past`.
+//! Parity lanes: `duel-replays`, `duel-past`.
 
-use std::collections::HashSet;
 use std::rc::Rc;
+use std::sync::LazyLock;
 
+use crate::board::board_card::DuelPhase;
 use crate::duel::Thrown;
 use crate::duel::action::DuelAction;
 use crate::duel::log::{DuelEntry, DuelHeader, DuelSetup};
 use crate::duel::rules::{self, DuelRandom, Outcome};
 use crate::duel::state::{DuelState, index_of};
+use crate::kotlin;
+use crate::kotlin::regex::Regex;
+
+/// `Past.parse(text)`: "t2 ep", "turn 2 end", "2 bp": a turn and a phase, the End Phase when none is named.
+#[must_use]
+pub fn parse(text: &str) -> Option<(i32, DuelPhase)> {
+    static BREAK: LazyLock<Regex> = LazyLock::new(|| Regex::new("[^a-z0-9]+", false));
+    let words = BREAK.split(&kotlin::lowercase(text).replace("turn", "t"));
+    let turn = words.iter().find_map(|w| kotlin::to_int_or_null(w.strip_prefix('t').unwrap_or(w)))?;
+    Some((turn, words.iter().find_map(|w| phase_of(w)).unwrap_or(DuelPhase::End)))
+}
+
+fn phase_of(word: &str) -> Option<DuelPhase> {
+    match word {
+        "dp" | "draw" => Some(DuelPhase::Draw),
+        "sp" | "standby" => Some(DuelPhase::Standby),
+        "m1" | "mp1" | "main1" | "main" => Some(DuelPhase::Main1),
+        "bp" | "battle" => Some(DuelPhase::Battle),
+        "m2" | "mp2" | "main2" => Some(DuelPhase::Main2),
+        "ep" | "end" => Some(DuelPhase::End),
+        _ => None,
+    }
+}
+
+fn ordinal(phase: DuelPhase) -> Option<usize> {
+    DuelPhase::ENTRIES.iter().position(|p| *p == phase)
+}
+
+/// The table after an entry, or none where it is struck through.
+fn after(s: &Rc<DuelState>, e: &DuelEntry) -> Result<Option<Rc<DuelState>>, Thrown> {
+    Ok(match rules::apply(s, &e.action, e.seat)? {
+        Outcome::Ok(next) => Some(next),
+        Outcome::Refused(_) => None,
+    })
+}
+
+/// `Past.indexOf(header, played, turn, phase)`: the log position just after the last entry played in that phase; none when
+/// it is not gone by yet.
+///
+/// # Errors
+///
+/// Where Kotlin throws.
+pub fn index_in(
+    header: &DuelHeader,
+    played: &[DuelEntry],
+    turn: i32,
+    phase: DuelPhase,
+) -> Result<Option<usize>, Thrown> {
+    let mut s = Rc::new(DuelSetup::initial(header));
+    let mut at = None;
+    for (i, e) in played.iter().enumerate() {
+        let next = after(&s, e)?.unwrap_or_else(|| s.clone());
+        let in_it = ordinal(next.phase) <= ordinal(phase) && e.action != DuelAction::EndTurn;
+        if next.turn == turn && (in_it || (at.is_none() && i + 1 == played.len())) {
+            at = Some(i + 1);
+        }
+        s = next;
+    }
+    // Still in that turn and phase or before it: that is now, not the past.
+    let now = s.turn < turn || (s.turn == turn && ordinal(s.phase) <= ordinal(phase));
+    Ok(at.filter(|_| !now))
+}
 
 /// `PAST_ROLLS`: where a move put into the past takes its dice from, far from any roll the duel makes in play.
 const PAST_ROLLS: i32 = 1_000_000;
 
-/// `at.coerceIn(0, size)`.
-fn within(at: i32, size: usize) -> usize {
-    usize::try_from(at.max(0)).expect("not below 0").min(size)
+/// The entries before a place in the log, the place held to it.
+fn split(played: &[DuelEntry], at: i32) -> (&[DuelEntry], &[DuelEntry]) {
+    played.split_at(usize::try_from(at).unwrap_or(0).min(played.len()))
 }
 
-/// `Past.stamp(header, played, at, actions)`: what `actions` put in after `at` entries leave to chance, stamped from the
-/// duel's own dice for that place in the log: keyed to how many rolls came before it, never to the log's length, so taking
-/// the move back and putting it in again comes out the same.
+/// `Past.stamp(header, played, at, actions)`: what they leave to chance, stamped from the duel's own dice for that place in
+/// the log: by how many rolls came before it, never by the log's length.
 #[must_use]
 pub fn stamp(header: &DuelHeader, played: &[DuelEntry], at: i32, actions: &[DuelAction]) -> Vec<DuelAction> {
-    let mut roll = index_of(played[..within(at, played.len())].iter().filter(|e| DuelRandom::rolls(&e.action)).count());
-    let mut out = Vec::with_capacity(actions.len());
-    for a in actions {
-        if DuelRandom::rolls(a) {
-            out.push(DuelRandom::stamp(a, &mut DuelRandom::for_roll(header.seed, PAST_ROLLS.wrapping_add(roll))));
-            roll = roll.wrapping_add(1);
-        } else {
-            out.push(a.clone());
+    let before = split(played, at).0;
+    let mut roll = index_of(before.iter().filter(|e| DuelRandom::rolls(&e.action)).count());
+    let one = |a: &DuelAction| {
+        if !DuelRandom::rolls(a) {
+            return a.clone();
         }
-    }
-    out
+        let mut dice = DuelRandom::for_roll(header.seed, PAST_ROLLS.wrapping_add(roll));
+        roll = roll.wrapping_add(1);
+        DuelRandom::stamp(a, &mut dice)
+    };
+    actions.iter().map(one).collect()
 }
 
-/// `Past.redeals(header, played, at, added, seat)`: why putting `added` in after `at` entries would re-deal what chance gave
-/// later, a later draw or random pick taking other cards; none when every one comes out the same, and when `added` does not
-/// fit the table there, which the caller says itself.
+/// `Past.redeals(header, played, at, added, seat)`: why putting them in there would deal a later card again, or none.
+///
+/// # Errors
+///
+/// Where Kotlin throws.
 pub fn redeals(
     header: &DuelHeader,
     played: &[DuelEntry],
@@ -49,28 +112,14 @@ pub fn redeals(
     added: &[DuelAction],
     seat: Option<i32>,
 ) -> Result<Option<String>, Thrown> {
-    let k = within(at, played.len());
-    let mut old = DuelSetup::fold(&played[..k], Rc::new(DuelSetup::initial(header)))?.0;
+    let (before, later) = split(played, at);
+    let mut old = DuelSetup::fold_dealt(header, before)?.0;
     let Ok(mut new) = rules::apply_all(&old, added, seat)? else { return Ok(None) };
-    for e in &played[k..] {
-        let a = &e.action;
-        let taken = |s: &Rc<DuelState>| -> Result<Option<Rc<DuelState>>, Thrown> {
-            Ok(match rules::apply(s, a, e.seat)? {
-                Outcome::Ok(next) => Some(next),
-                Outcome::Refused(_) => None,
-            })
-        };
-        let (o, n) = (taken(&old)?, taken(&new)?);
-        let was = match &o {
-            Some(o) => dealt(&old, o, a)?,
-            None => None,
-        };
-        let is = match &n {
-            Some(n) => dealt(&new, n, a)?,
-            None => None,
-        };
-        if was.is_some() && was != is {
-            let what = if matches!(a, DuelAction::Draw(_)) { "drawn" } else { "picked at random" };
+    for e in later {
+        let (o, n) = (after(&old, e)?, after(&new, e)?);
+        let was = o.as_ref().map(|o| dealt(&old, o, &e.action)).transpose()?.flatten();
+        if was.is_some() && was != n.as_ref().map(|n| dealt(&new, n, &e.action)).transpose()?.flatten() {
+            let what = if matches!(e.action, DuelAction::Draw(_)) { "drawn" } else { "picked at random" };
             return Ok(Some(format!(
                 "That would change the cards {what} in turn {} \u{2014} a move in a phase gone by never re-deals what was dealt since",
                 old.turn
@@ -82,22 +131,21 @@ pub fn redeals(
     Ok(None)
 }
 
-/// `dealt(before, after, a)`: the cards `a` dealt by chance: a draw's, a random pick's; none for anything else.
+/// The cards `a` dealt by chance: a draw's, a random pick's; none for anything else.
 fn dealt(before: &DuelState, after: &DuelState, a: &DuelAction) -> Result<Option<Vec<i32>>, Thrown> {
-    Ok(match a {
+    match a {
         DuelAction::Draw(d) => {
-            let Ok(seat) = before.seat(d.seat) else { return Ok(None) };
             let n = usize::try_from(d.n).map_err(|_| Thrown::NEGATIVE)?;
-            Some(seat.deck.iter().take(n).copied().collect())
+            Ok(before.seat(d.seat).ok().map(|s| s.deck.iter().take(n).copied().collect()))
         }
         DuelAction::Pick(p) => {
             let mut out = Vec::new();
             for seat in 0..2 {
-                let was: HashSet<i32> = before.seat(seat)?.pile(p.to.kind).iter().copied().collect();
-                out.extend(after.seat(seat)?.pile(p.to.kind).iter().copied().filter(|u| !was.contains(u)));
+                let was = before.seat(seat)?.pile(p.to.kind);
+                out.extend(after.seat(seat)?.pile(p.to.kind).iter().filter(|u| !was.contains(u)));
             }
-            Some(out)
+            Ok(Some(out))
         }
-        _ => None,
-    })
+        _ => Ok(None),
+    }
 }

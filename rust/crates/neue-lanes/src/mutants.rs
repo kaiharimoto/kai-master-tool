@@ -22,6 +22,7 @@ mod deck;
 mod duel;
 mod duel_ai;
 mod duel_match;
+mod duel_net;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
@@ -53,6 +54,7 @@ mod learn_rules;
 mod learn_skills;
 mod learn_sleep;
 mod library;
+mod lounge;
 mod mapper;
 mod phone;
 mod pool;
@@ -77,6 +79,10 @@ mod sync_cloud;
 mod sync_engine;
 mod takes;
 mod train;
+mod world_avatar;
+mod world_desk;
+mod world_pages;
+mod world_study;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
 /// `mutants/`, so work on two areas at once adds to two files.
@@ -100,8 +106,10 @@ pub const SETS: &[&[Mutant]] = &[
     duel_ai::MUTANTS,
     coach::MUTANTS,
     duel_match::MUTANTS,
+    duel_net::MUTANTS,
     duel_series::MUTANTS,
     duel_search::MUTANTS,
+    lounge::MUTANTS,
     mapper::MUTANTS,
     ai::MUTANTS,
     ai_tools::MUTANTS,
@@ -141,6 +149,10 @@ pub const SETS: &[&[Mutant]] = &[
     swarm_keep::MUTANTS,
     remote::MUTANTS,
     prep_kept::MUTANTS,
+    world_desk::MUTANTS,
+    world_pages::MUTANTS,
+    world_study::MUTANTS,
+    world_avatar::MUTANTS,
     settings::MUTANTS,
     sync::MUTANTS,
     sync_engine::MUTANTS,
@@ -1553,6 +1565,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "for (key, value) in commas(source)?.entries() {",
         to: "for (key, value) in source.entries() {",
         what: "a class named last, read from a tree that misses a comma",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: "crates/neue-core/src/kotlinx.rs",
+        from: "if object.has_null_key() {",
+        to: "if false {",
+        what: "a key that is the word null read as text",
     },
     Mutant {
         lane: "kotlinx-typed",

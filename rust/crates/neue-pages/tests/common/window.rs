@@ -245,6 +245,13 @@ impl Window {
         ink(&painted((width, height), |canvas| page.paint(canvas)), width, area)
     }
 
+    /// Every pixel of the window as it is drawn, a byte a channel.
+    pub fn picture(&self) -> Vec<u8> {
+        let (width, height) = self.hands.size;
+        let mut page = self.hands.shell.lay_out(&self.hands.kit, &self.hands.app, width, height);
+        painted((width, height), |canvas| page.paint(canvas))
+    }
+
     /// The darkest point of `area`, from ink at 0 to paper at 255.
     pub fn darkest_of(&self, area: [i32; 4]) -> u8 {
         let (width, height) = self.hands.size;

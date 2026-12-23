@@ -187,7 +187,9 @@ def attempt(lanes, shares, ids, stirred=None):
 
 def results(name):
     """A run's lines: the mistake's number, K, S or U, and what the driver says of it."""
-    return [line.rstrip('\n').split('\t') for f in sorted(glob.glob(name + '.[0-9]*')) for line in open(f) if line.strip()]
+    # A case's name may hold a line break: only a line that begins with a mistake's number is one.
+    lines = [line.rstrip('\n').split('\t') for f in sorted(glob.glob(name + '.[0-9]*')) for line in open(f)]
+    return [r for r in lines if len(r) > 1 and r[0].isdigit() and r[1] in ('K', 'S', 'U')]
 
 
 def show(path, name=None):

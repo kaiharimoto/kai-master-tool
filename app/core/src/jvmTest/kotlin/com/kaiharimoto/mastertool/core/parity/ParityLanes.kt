@@ -161,6 +161,12 @@ internal object ParityLanes {
         { ParitySiding.lanes() },
         { ParityField.lanes() },
         { ParityPrepKept.lanes() },
+        { ParityWorldDesk.lanes() },
+        { ParityWorldAvatar.lanes() },
+        { ParityWorldPages.lanes() },
+        { ParityWorldStudy.lanes() },
+        { ParityTables.light(ParityDuelNet.lanes()) },
+        { ParityTables.light(ParityLounge.lanes()) },
         { ParitySettings.lanes() },
         { ParityTables.light(ParityDuelTable.lanes()) },
     ).flatMap { it() }
