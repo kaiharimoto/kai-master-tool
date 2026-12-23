@@ -233,6 +233,7 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
+            _ if self.arg("duel-search").is_some() => self.faces(),
             _ if self.page == "duel" => self.resting_dice(),
             _ if self.page == "ai" => self.faces(),
             _ => Vec::new(),
@@ -308,9 +309,7 @@ impl Shot {
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let size = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
         let density = self.number("density", 1.0);
-        // At a duel the seat the app plays is Ai's, and it is there whatever is said of it elsewhere: a
-        // phone's bar has its face.
-        let mut app = if self.page == "duel" && self.arg("form").is_none() { super::scene() } else { super::studio_scene() };
+        let mut app = super::studio_scene();
         app.builder.form = Form::of(size.0 as f32 / density, size.1 as f32 / density, self.says("touch", "true"));
         app.version = "studio".to_string();
         app.library = Some(neue_store::open(&root).expect("the database"));

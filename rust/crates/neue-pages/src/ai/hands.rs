@@ -355,6 +355,15 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         choose_row(app, at);
     } else if let Some(at) = number(talk::DECLINE) {
         decline(app, at);
+    } else if let Some(at) = number(talk::NOT_NOW) {
+        app.with(|ai: &mut AiState, _| {
+            if let Some(Entry::Request(offer)) = ai.rows().get(at) {
+                let id = offer.id.clone();
+                ai.not_now.insert(id);
+            }
+        });
+    } else if name.starts_with(talk::WRITE) {
+        app.missing("Writing a card's effect");
     } else if name.starts_with(talk::APPLY) {
         app.missing("Applying a change Ai proposes");
     } else {

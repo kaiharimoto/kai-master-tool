@@ -14,6 +14,7 @@ use neue_core::ai::chat::{
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
+use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
 
@@ -24,6 +25,9 @@ use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Problem, Run, Told};
 use crate::library::now;
 use crate::shell::{App, Field, Held};
+
+/// The cards whose effects the person has asked for (`Effects.asked`).
+const ASKED: &str = "effects/asked.json";
 
 /// Where the conversation is scrolled to: the row at the top of its box and how far into it, or its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,6 +147,10 @@ pub struct AiState {
     pub(super) directory: Directory,
     /// Whether the builder's groups stand in the conversation's place (`builderAiGroups`).
     pub(super) groups_shown: bool,
+    /// The cards whose effects the person has asked for, as they were kept when the panel was first shown.
+    pub(super) asked: FxAsked,
+    /// The offers to write effects the person has put off (`Effects.declined`).
+    pub(super) not_now: HashSet<String>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     run: Option<Box<dyn Run>>,
@@ -163,8 +171,9 @@ pub struct AiState {
 }
 
 impl Held for AiState {
-    fn make(_: &App) -> Self {
-        AiState::default()
+    fn make(app: &App) -> Self {
+        let kept = app.folder.as_ref().and_then(|root| String::from_utf8(root.read(ASKED).ok()?).ok());
+        AiState { asked: FxAsked::decode(kept.as_deref()), ..AiState::default() }
     }
 }
 

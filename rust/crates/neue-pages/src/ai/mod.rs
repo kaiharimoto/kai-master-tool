@@ -1,5 +1,5 @@
-//! Ai beside every page (`neue/ai`): so far what an answer is drawn as. The panel, its box and what runs come after it
-//! (R7.8b).
+//! Ai beside every page (`neue/ai`): the panel, the conversation in it and what an answer is drawn as, the box, the queue and
+//! what is behind More. What answers is a [`run::Run`], and nothing here is one.
 
 pub mod answer;
 pub mod cards;

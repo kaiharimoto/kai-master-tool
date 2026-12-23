@@ -160,6 +160,22 @@ impl Sheet<'_> {
         Node::column(kit.px(8.0), Bias::START, parts).with(Modifier::FillMaxWidth)
     }
 
+    /// The cards of an offer to write effects, each of `groups` that has any under what it is called; the last cost nothing.
+    pub(super) fn offered(&self, groups: [(&str, &[i32]); 3], room: i32) -> Node {
+        let kit = self.kit;
+        let width = self.card_width(room, if self.phone { 5 } else { 6 }, (40.0, 64.0));
+        let gap = kit.px(4.0);
+        let mut parts = Vec::new();
+        for (at, (label, codes)) in groups.iter().enumerate().filter(|(_, (_, codes))| !codes.is_empty()) {
+            let count = kit.label(&codes.len().to_string(), true);
+            parts.push(Node::row(kit.px(8.0), Bias::CENTER, vec![kit.label(label, false), count]));
+            let how = How { dimmed: at == 2, ..How::default() };
+            let cards = codes.iter().map(|code| self.card(&code.to_string(), width, how)).collect();
+            parts.push(Node::flow(gap, Along::Start, gap, cards));
+        }
+        Node::column(kit.px(8.0), Bias::START, parts).with(Modifier::FillMaxWidth)
+    }
+
     /// `DeckBlock`: a decklist, section by section, ten across as one is read.
     pub(super) fn deck(&self, sections: &[CardGroup], room: i32) -> Node {
         let kit = self.kit;

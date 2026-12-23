@@ -10,6 +10,7 @@ use neue_core::ai::crew::{crew_carry_on, schedules};
 use neue_core::ai::operator_words;
 use neue_core::ai::proposals::proposals::{self, Proposal};
 use neue_core::ai::text::chat_markdown::{self, Block};
+use neue_core::duel::effects::fx_asks::FxOffer;
 use neue_core::kotlin;
 
 /// Who a message on the person's side of the page is from.
@@ -81,6 +82,8 @@ pub enum Entry {
     Thought(String),
     /// A change to the deck, proposed (`deck_propose`).
     Proposed(Box<Proposal>),
+    /// Cards whose effects it offers to write (`fx_request`).
+    Request(Box<FxOffer>),
     /// Where the summary begins: what is above is sent as it, not as itself.
     Summarized {
         /// The summary.
@@ -94,8 +97,12 @@ fn line(summary: String, is_error: bool) -> Entry {
     Entry::Line { summary, is_error }
 }
 
-/// What a tool answered, as a row: a proposal's card where it holds one, else its line.
+/// What a tool answered, as a row: the card of an offer or a proposal where it holds one, else its line.
 fn answered(name: &str, content: &str, summary: &str, is_error: bool) -> Entry {
+    let offer = name == "fx_request" && !is_error;
+    if let Some(offer) = offer.then(|| FxOffer::read(content)).flatten() {
+        return Entry::Request(Box::new(offer));
+    }
     let proposal = name.strip_prefix("mcp__neue__").unwrap_or(name) == "deck_propose" && !is_error;
     if let Some(p) = proposal.then(|| proposals::read(content)).flatten() {
         return Entry::Proposed(Box::new(p));

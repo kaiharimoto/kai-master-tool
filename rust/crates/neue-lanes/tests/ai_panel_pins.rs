@@ -910,6 +910,33 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "ai::{rows, cards, talk}",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/FxRequestCard.kt",
+        &[
+            "internal fun FxRequestCard(ai: AiState, offer: FxOffer) {",
+            "Column(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit * 2), verticalArrangement = Arrangement.spacedBy(10.dp)) {",
+            "offer.what.ifBlank { \"Cards to write\" }.let { w -> if (w.startsWith(\"the \") || w.startsWith(\"what \")) w.replaceFirstChar(Char::titlecase) else w },",
+            "val across = if (phone) 5 else 6",
+            "val w: Dp = ((maxWidth - 4.dp * (across - 1)) / across).coerceIn(40.dp, 64.dp)",
+            "Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {",
+            "\"To write\" to offer.write,",
+            "\"To repair\" to offer.repair,",
+            "\"Already done · reused at no cost\" to offer.reused,",
+            ").filter { it.second.isNotEmpty() }.forEach { (label, cards) ->",
+            "Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {",
+            "FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {",
+            "cards.forEach { code -> ChatCard(ai, code.toString(), w, dimmed = label.startsWith(\"Already\")) }",
+            "if (offer.nothing.isNotEmpty()) Words(\"${offer.nothing.size} Normal Monster${if (offer.nothing.size == 1) \" has\" else \"s have\"} no effect to write.\", quiet = true)",
+            "Words(\"Asked · $done of ${offer.toWrite.size} written\" + (asked.sumOf { it.tokens }.takeIf { it > 0 }?.let { \" · ${FxCost.tokens(it)} tokens so far\" } ?: \"\"))",
+            "declined -> Words(\"Not now: nothing was asked.\")",
+            "offer.toWrite.isEmpty() -> Words(\"Nothing to write: every card here is already done.\")",
+            "else -> Row(verticalAlignment = Alignment.CenterVertically) {",
+            "Action(\"Not now\", { fx.declined = fx.declined + offer.id }, Modifier.flushStart())",
+            "if (offer.toWrite.size == 1) \"Write it\" else \"Write these ${offer.toWrite.size}\",",
+            "reason = \"${ai.name} is still answering: Stop it first, or wait\",",
+        ],
+    ),
+    (
         "ai::state",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiRun.kt",
         &[
@@ -958,12 +985,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (s.clearedBefore > 0) appendLine(\"Tool results before message ${s.clearedBefore} are sent cut short.\")",
         ],
     ),
-    (
-        "ai::state",
-        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt",
-        &[
-        ],
-    ),
+    ("ai::state", "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt", &[]),
     (
         "shell::bar",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/avatar/AiMarquee.kt",
@@ -1087,5 +1109,5 @@ fn the_kotlin_lines_ai_s_panel_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 923, "pinned lines were lost: {held}");
+    assert!(held >= 944, "pinned lines were lost: {held}");
 }

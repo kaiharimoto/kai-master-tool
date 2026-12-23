@@ -11,7 +11,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
 use neue_kit::layout::Placed;
-use neue_pages::ai::run::{Answer, Asked, Inbox, Problem, Told};
+use neue_pages::ai::run::{Answer, Asked, Problem, Told};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel};
@@ -383,10 +383,7 @@ fn a_long_conversation_lays_out_only_what_is_on_show_and_stands_where_it_is_left
 #[test]
 fn a_thought_a_check_and_a_summary_open_and_stay_so() {
     let (mut w, _) = open(DESK);
-    let file = common::folder().join("../ai/steps.talk.json");
-    let talk = serde_json::from_slice(&std::fs::read(file).expect("the talk")).expect("json");
-    common::ai::put(&talk, &mut w.hands.app);
-    w.settled();
+    put(&mut w, "steps");
     let name = called(&w, "ai:thought:")[0].clone();
     // Folded, its first two lines, cut where they run out of room.
     let tall = |w: &Window| {
@@ -401,16 +398,70 @@ fn a_thought_a_check_and_a_summary_open_and_stay_so() {
     w.hands.app.update_settings(|s| s.ai.show_reasoning = "hidden".into());
     w.settled();
     assert!(!w.says("How it thought"));
-    let file = common::folder().join("../ai/checked.talk.json");
-    let talk = serde_json::from_slice(&std::fs::read(file).expect("the talk")).expect("json");
-    common::ai::put(&talk, &mut w.hands.app);
-    w.settled();
+    put(&mut w, "checked");
     let line = "1 of 3 claims was wrong \u{2014} corrected below";
     assert!(w.says(&format!("{line}\u{2026}")), "{:?}", w.said());
     let name = called(&w, "ai:opens:")[0].clone();
     w.click(&name);
     assert!(w.says(line) && w.says("In fact: only while you control no cards"));
     assert!(w.says("Right") && w.says("Wrong") && w.says("Could not be confirmed"));
+}
+
+/// The made-up conversation in `name`'s file, put in the panel.
+fn put(w: &mut Window, name: &str) {
+    let file = common::folder().join(format!("../ai/{name}.talk.json"));
+    let talk = serde_json::from_slice(&std::fs::read(file).expect("the talk")).expect("json");
+    common::ai::put(&talk, &mut w.hands.app);
+    w.settled();
+}
+
+#[test]
+fn effects_offered_are_written_by_the_person_s_own_press_or_not_now() {
+    let (mut w, made) = open(DESK);
+    put(&mut w, "offered");
+    assert!(w.says("The starters of this deck") && w.says("Write these 4"), "{:?}", w.said());
+    assert!(w.says("1 Normal Monster has no effect to write."));
+    let (write, not_now) = (called(&w, "ai:write:")[0].clone(), called(&w, "ai:notnow:")[0].clone());
+    w.click(&write);
+    assert!(w.mentions("Writing a card's effect is not in this version yet"), "{:?}", w.said());
+    assert!(made.0.borrow().begun.is_empty() && w.has(&write), "nothing is asked that cannot be written");
+    w.click(&not_now);
+    assert!(w.says("Not now: nothing was asked.") && !w.has(&write) && !w.has(&not_now));
+    // Put off, it stays so when the conversation is come back to.
+    let was = ai(&w).session().cloned().expect("on screen");
+    show(&mut w, long(1));
+    show(&mut w, was);
+    assert!(w.says("Not now: nothing was asked."));
+}
+
+#[test]
+fn an_offer_and_a_proposal_wait_while_it_answers() {
+    for (name, lead) in [("offered", "ai:write:"), ("proposed", "ai:apply:")] {
+        let (mut w, _) = open(DESK);
+        put(&mut w, name);
+        let goes = called(&w, lead)[0].clone();
+        assert_eq!(w.why_not(&goes), None, "{name}");
+        send(&mut w, "And another thing");
+        assert_eq!(w.why_not(&goes).as_deref(), Some("Ai is still answering: Stop it first, or wait"), "{name}");
+    }
+    let (mut w, _) = open(DESK);
+    put(&mut w, "proposed");
+    let not_now = called(&w, "ai:decline:")[0].clone();
+    w.click(&not_now);
+    assert!(w.says("Not now: the deck was left as it was.") && called(&w, "ai:apply:").is_empty());
+}
+
+#[test]
+fn effects_asked_for_already_say_how_far_they_are() {
+    let mut w = Window::bare(DESK.0, DESK.1, DESK.2);
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    root.create_dir("effects").expect("a folder");
+    let asked = r#"{"asks":[{"card":900000001,"state":"written","tokens":21000},{"card":900000002,"tokens":3000}],
+        "requests":[{"id":"made-up-offer","cards":[900000001,900000002,900000003,900000004]}]}"#;
+    root.write("effects/asked.json", asked.as_bytes()).expect("kept");
+    put(&mut w, "offered");
+    let line = "Asked \u{b7} 1 of 4 written \u{b7} 24,000 tokens so far";
+    assert!(w.says(line) && called(&w, "ai:write:").is_empty(), "{:?}", w.said());
 }
 
 #[test]

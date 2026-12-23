@@ -40,6 +40,11 @@ def result(name, summary, wrong=False, queued=()):
     return out
 
 
+def answer(name, line):
+    """What a tool answered with a card for the person in it: the card's own line, as the app reads it."""
+    return {"type": "tool_result", "id": f"t-{name}", "name": name, "content": line, "summary": name, "isError": False}
+
+
 def talk(*turns, more=None, **around):
     session = {"id": "made-up-talk", "title": "Paper lanterns", "createdAt": AT, "updatedAt": AT, "connection": "made-up"}
     session["turns"] = list(turns)
@@ -171,6 +176,32 @@ CLAIMS = [
     {"claim": "Heron answers it", "verdict": "UNSURE", "correction": "", "source": ""},
 ]
 
+OFFER = {
+    "id": "made-up-offer",
+    "what": "the starters of this deck",
+    "write": [900000001, 900000002, 900000003],
+    "repair": [900000004],
+    "reused": [900000005, 900000006],
+    "nothing": [900000007],
+    "perCard": 24_000,
+    "measured": True,
+    "measuredFrom": 6,
+    "usd": 0.42,
+}
+PROPOSAL = {
+    "id": "made-up-proposal",
+    "title": "A second Heron for a Kettle",
+    "ops": [
+        {"op": "remove", "card": "Made-up Kettle", "count": 2},
+        {"op": "add", "card": "Made-up Heron", "count": 1},
+        {"op": "add", "card": "Made-up Compass", "count": 1, "section": "side"},
+    ],
+    "why": "The second Kettle is dead beside the first.",
+    "evidence": ["hand_odds", "goldfish"],
+    "expect": [{"metric": "opens a starter", "before": 78.0, "after": 83.5, "low": 1.5, "high": 9.0}],
+    "at": AT,
+}
+
 TALKS = {
     "words": talk(user("What does the deck want?"), said(WORDS)),
     "tables": talk(user("Compare them, and the matchups."), said(TABLES)),
@@ -232,6 +263,16 @@ TALKS = {
         },
         open="context",
     ),
+    "offered": talk(
+        user("Write what the starters do."),
+        said("These are what the deck opens on."),
+        turn("USER", answer("fx_request", "Offered.\nRequest card: " + json.dumps(OFFER))),
+    ),
+    "proposed": talk(
+        user("What would you change?"),
+        said("One thing."),
+        turn("USER", answer("deck_propose", "Proposed.\nProposal card: " + json.dumps(PROPOSAL))),
+    ),
     "empty": {"connection": CONNECTION},
     "quick": {"connection": CONNECTION, "open": "quick"},
     "history": talk(user("What does the deck want?"), said("One card."), open="history"),
@@ -250,7 +291,7 @@ SHOTS = [
     *[(f"{name}-dark", name, DARK) for name in ("words", "charts", "boards", "queue")],
     *[(f"{name}-material", name, MATERIAL) for name in ("cards", "charts", "asked")],
     *[(f"{name}-tablet", name, TABLET) for name in ("words", "cards", "asked", "queue")],
-    *[(f"{name}-phone", name, PHONE) for name in ("words", "tables", "charts", "boards", "queue", "empty", "context", "quick")],
+    *[(f"{name}-phone", name, PHONE) for name in ("words", "tables", "charts", "boards", "queue", "empty", "context", "quick", "offered")],
     *[(f"{name}-lying", name, LYING) for name in ("tables", "queue")],
 ]
 

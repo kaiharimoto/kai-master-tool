@@ -11,6 +11,8 @@
   {"name": "problem", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/problem.talk.json"]},
   {"name": "queue", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/queue.talk.json"]},
   {"name": "context", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/context.talk.json"]},
+  {"name": "offered", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/offered.talk.json"]},
+  {"name": "proposed", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/proposed.talk.json"]},
   {"name": "empty", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/empty.talk.json"]},
   {"name": "quick", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/quick.talk.json"]},
   {"name": "history", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/history.talk.json"]},
@@ -38,6 +40,7 @@
   {"name": "empty-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/empty.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
   {"name": "context-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/context.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
   {"name": "quick-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/quick.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
+  {"name": "offered-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/offered.talk.json", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
   {"name": "tables-lying", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/tables.talk.json", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--touch=true"]},
   {"name": "queue-lying", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/queue.talk.json", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--touch=true"]}
 ]

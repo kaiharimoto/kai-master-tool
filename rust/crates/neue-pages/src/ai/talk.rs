@@ -6,6 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use neue_core::ai::check::fact_check::{Check, Claim, OPINION, Verdict};
 use neue_core::ai::proposals::proposals::{self, APPLIED, DECLINED, OPEN, Proposal, ProposalOp};
+use neue_core::duel::effects::fx_asks::{self, FxAsk, FxOffer};
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
@@ -38,6 +39,9 @@ pub(super) const DEMO: &str = "ai:demo";
 /// What a proposal's Apply and Not now begin with, then its row.
 pub(super) const APPLY: &str = "ai:apply:";
 pub(super) const DECLINE: &str = "ai:decline:";
+/// What an offer's Write and Not now begin with, then its row.
+pub(super) const WRITE: &str = "ai:write:";
+pub(super) const NOT_NOW: &str = "ai:notnow:";
 
 /// Between two rows, and over the first, beside them all and under the last, in dp.
 const BETWEEN: f32 = 12.0;
@@ -278,6 +282,7 @@ impl Talk<'_> {
             Entry::Line { summary, is_error } => (2, summary, is_error).hash(&mut key),
             Entry::Thought(text) => (3, text, self.unfolded(text, false), self.hides()).hash(&mut key),
             Entry::Proposed(p) => (4, &p.id, &p.state, &p.title).hash(&mut key),
+            Entry::Request(offer) => (6, &offer.id, self.ai.not_now.contains(&offer.id)).hash(&mut key),
             Entry::Summarized { summary, carried } => (5, summary, carried).hash(&mut key),
         }
         let key = key.finish();
@@ -346,6 +351,7 @@ impl Talk<'_> {
             Entry::Line { summary, is_error } => self.did(summary, *is_error),
             Entry::Thought(text) => self.thought(text, &i.to_string(), false),
             Entry::Proposed(p) => self.proposal(i, p),
+            Entry::Request(offer) => self.request(i, offer),
             Entry::Summarized { summary, carried } => {
                 let open = self.ai.opened.contains(&i);
                 let what =
@@ -556,17 +562,67 @@ impl Talk<'_> {
             }
             DECLINED => parts.push(kit.words("Not now: the deck was left as it was.", false, false)),
             _ => {
-                let busy = self.ai.running();
-                let why = format!("{} is still answering: Stop it first, or wait", self.name());
-                let style = ActionStyle { primary: true, disabled: busy, ..ActionStyle::default() };
-                let apply = Press::new(format!("{APPLY}{i}")).unless(busy, Some(&why));
-                let not_now = self.action("Not now", format!("{DECLINE}{i}"), ActionStyle::default());
-                let actions =
-                    vec![not_now.outside(vec![kit.flush_start()]), kit.action("Apply", style).pressing(apply)];
-                parts.push(Node::column(kit.px(6.0), Bias::START, vec![Node::row(0, Bias::CENTER, actions)]));
+                parts.push(self.decides(("Apply", format!("{APPLY}{i}")), format!("{DECLINE}{i}")));
             }
         }
         self.apart(kit.px(10.0), parts)
+    }
+
+    /// `FxRequestCard`: the cards whose effects it offers to write, and what that costs. Nothing is asked for until the
+    /// person's own press.
+    fn request(&self, i: usize, offer: &FxOffer) -> Node {
+        let kit = self.kit();
+        let what = if kotlin::is_blank(&offer.what) { "Cards to write" } else { &offer.what };
+        let what = [("the ", "The "), ("what ", "What ")]
+            .into_iter()
+            .find_map(|(from, to)| Some(format!("{to}{}", what.strip_prefix(from)?)))
+            .unwrap_or_else(|| what.to_string());
+        let mut parts = vec![kit.label("Effects to write", false), kit.words(&what, true, false)];
+        let groups: [(&str, &[i32]); 3] = [
+            ("To write", &offer.write),
+            ("To repair", &offer.repair),
+            ("Already done \u{b7} reused at no cost", &offer.reused),
+        ];
+        parts.push(self.sheet.offered(groups, self.room()));
+        if !offer.nothing.is_empty() {
+            let (many, s) = (offer.nothing.len(), if offer.nothing.len() == 1 { " has" } else { "s have" });
+            parts.push(kit.words(&format!("{many} Normal Monster{s} no effect to write."), false, true));
+        }
+        parts.push(kit.words(&fx_asks::cost_words(&offer.estimate()), false, false));
+        let to_write = offer.to_write();
+        let asked = &self.ai.asked;
+        if asked.requests.iter().any(|request| request.id == offer.id) {
+            let asks: Vec<&FxAsk> = to_write.iter().filter_map(|card| asked.of(*card)).collect();
+            let done = asks.iter().filter(|ask| ask.state == fx_asks::WRITTEN).count();
+            let tokens: i64 = asks.iter().map(|ask| ask.tokens).sum();
+            let mut words = format!("Asked \u{b7} {done} of {} written", to_write.len());
+            if tokens > 0 {
+                words += &format!(" \u{b7} {} tokens so far", fx_asks::tokens(tokens));
+            }
+            parts.push(kit.words(&words, false, false));
+        } else if self.ai.not_now.contains(&offer.id) {
+            parts.push(kit.words("Not now: nothing was asked.", false, false));
+        } else if to_write.is_empty() {
+            parts.push(kit.words("Nothing to write: every card here is already done.", false, false));
+        } else {
+            let write = match to_write.len() {
+                1 => "Write it".to_string(),
+                many => format!("Write these {many}"),
+            };
+            parts.push(self.decides((&write, format!("{WRITE}{i}")), format!("{NOT_NOW}{i}")));
+        }
+        self.apart(kit.px(10.0), parts)
+    }
+
+    /// Not now and what goes ahead, side by side; that waits while Ai answers.
+    fn decides(&self, (goes, press): (&str, String), not_now: String) -> Node {
+        let kit = self.kit();
+        let busy = self.ai.running();
+        let why = format!("{} is still answering: Stop it first, or wait", self.name());
+        let style = ActionStyle { primary: true, disabled: busy, ..ActionStyle::default() };
+        let goes = kit.action(goes, style).pressing(Press::new(press).unless(busy, Some(&why)));
+        let not_now = self.action("Not now", not_now, ActionStyle::default()).outside(vec![kit.flush_start()]);
+        Node::row(0, Bias::CENTER, vec![not_now, goes])
     }
 
     /// `Greeting`: a conversation with nothing in it, and what to ask.
