@@ -23,28 +23,39 @@ impl V3 {
     /// `V3.UP`.
     pub(crate) const UP: Self = Self { x: 0.0, y: 0.0, z: 1.0 };
 
-    pub(crate) const fn of(x: f64, y: f64, z: f64) -> Self {
+    /// `V3(x, y, z)`.
+    #[must_use]
+    pub const fn of(x: f64, y: f64, z: f64) -> Self {
         Self { x, y, z }
     }
 
-    pub(crate) fn plus(self, o: Self) -> Self {
+    /// `+`.
+    #[must_use]
+    pub fn plus(self, o: Self) -> Self {
         Self::of(self.x + o.x, self.y + o.y, self.z + o.z)
     }
 
-    pub(crate) fn minus(self, o: Self) -> Self {
+    /// `-`.
+    #[must_use]
+    pub fn minus(self, o: Self) -> Self {
         Self::of(self.x - o.x, self.y - o.y, self.z - o.z)
     }
 
-    pub(crate) fn times(self, k: f64) -> Self {
+    /// `* k`.
+    #[must_use]
+    pub fn times(self, k: f64) -> Self {
         Self::of(self.x * k, self.y * k, self.z * k)
     }
 
-    pub(crate) fn dot(self, o: Self) -> f64 {
+    /// `dot`.
+    #[must_use]
+    pub fn dot(self, o: Self) -> f64 {
         self.x * o.x + self.y * o.y + self.z * o.z
     }
 
     /// `cross`, written as Kotlin writes it so a signed zero comes out the same.
-    pub(crate) fn cross(self, o: Self) -> Self {
+    #[must_use]
+    pub fn cross(self, o: Self) -> Self {
         Self::of(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x)
     }
 
@@ -52,7 +63,9 @@ impl V3 {
         self.dot(self).sqrt()
     }
 
-    pub(crate) fn normalized(self) -> Self {
+    /// `normalized`.
+    #[must_use]
+    pub fn normalized(self) -> Self {
         let length = self.length();
         if length < 1e-12 { self } else { self.times(1.0 / length) }
     }
@@ -93,12 +106,15 @@ impl Quat {
     /// `Quat.IDENTITY`.
     pub(crate) const IDENTITY: Self = Self { w: 1.0, x: 0.0, y: 0.0, z: 0.0 };
 
-    pub(crate) const fn of(w: f64, x: f64, y: f64, z: f64) -> Self {
+    /// `Quat(w, x, y, z)`.
+    #[must_use]
+    pub const fn of(w: f64, x: f64, y: f64, z: f64) -> Self {
         Self { w, x, y, z }
     }
 
     /// `times`: this turn after `o`.
-    pub(crate) fn times(self, o: Self) -> Self {
+    #[must_use]
+    pub fn times(self, o: Self) -> Self {
         Self::of(
             self.w * o.w - self.x * o.x - self.y * o.y - self.z * o.z,
             self.w * o.x + self.x * o.w + self.y * o.z - self.z * o.y,
@@ -108,7 +124,8 @@ impl Quat {
     }
 
     /// `rotate`: `v` turned from the body's frame into the world's.
-    pub(crate) fn rotate(self, v: V3) -> V3 {
+    #[must_use]
+    pub fn rotate(self, v: V3) -> V3 {
         let q = V3::of(self.x, self.y, self.z);
         let t = q.cross(v).times(2.0);
         v.plus(t.times(self.w)).plus(q.cross(t))
@@ -133,7 +150,9 @@ impl Quat {
         .normalized()
     }
 
-    pub(crate) fn normalized(self) -> Self {
+    /// `normalized`.
+    #[must_use]
+    pub fn normalized(self) -> Self {
         let n = (self.w * self.w + self.x * self.x + self.y * self.y + self.z * self.z).sqrt();
         if n < 1e-12 { Self::IDENTITY } else { Self { w: self.w / n, x: self.x / n, y: self.y / n, z: self.z / n } }
     }

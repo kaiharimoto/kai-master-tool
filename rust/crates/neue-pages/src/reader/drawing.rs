@@ -429,10 +429,13 @@ fn artwork(look: Look<'_>, name: &str, area: Area, slot: Slot, zoom: f32) -> Nod
 
 /// Compose's `lerp(ink, paper, gray)`, which goes by `Oklab`; `alpha` of it seen (`NuColors.gray`).
 fn gray(kit: &Kit, level: f32, alpha: f32) -> Color {
-    let (ink, paper) = (lab(kit.colors.ink), lab(kit.colors.paper));
-    let t = level.clamp(0.0, 1.0);
-    let between: [f32; 3] = std::array::from_fn(|i| ink[i] + (paper[i] - ink[i]) * t);
-    from_lab(between).with_a((alpha.clamp(0.0, 1.0) * 255.0).round() as u8)
+    between(kit.colors.ink, kit.colors.paper, level).with_a((alpha.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+/// Compose's `lerp` of two colours that are not see-through.
+pub(crate) fn between(from: Color, to: Color, by: f32) -> Color {
+    let (from, to, by) = (lab(from), lab(to), by.clamp(0.0, 1.0));
+    from_lab(std::array::from_fn(|i| from[i] + (to[i] - from[i]) * by))
 }
 
 fn linear(v: u8) -> f32 {

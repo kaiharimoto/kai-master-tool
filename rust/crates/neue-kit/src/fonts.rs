@@ -82,6 +82,29 @@ impl Fonts {
         self.collection.clone()
     }
 
+    /// The same fonts, and for a letter none of them has the system's own: for content alone, which may be written in any
+    /// letters (Chessy's emoticons, somebody's own words). What chrome draws never asks the system.
+    #[must_use]
+    pub fn reaching(&self) -> Self {
+        thread_local! {
+            static REACHING: std::cell::RefCell<Option<Fonts>> = const { std::cell::RefCell::new(None) };
+        }
+        REACHING.with_borrow_mut(|kept| {
+            kept.get_or_insert_with(|| {
+                let mut provider = TypefaceFontProvider::new();
+                for (file, face) in &self.faces {
+                    provider.register_typeface(face.clone(), *file);
+                }
+                let mut collection = FontCollection::new();
+                collection.set_asset_font_manager(FontMgr::from(provider));
+                collection.set_default_font_manager(FontMgr::new(), None);
+                collection.enable_font_fallback();
+                Fonts { faces: self.faces.clone(), collection }
+            })
+            .clone()
+        })
+    }
+
     /// A file's typeface.
     pub fn face(&self, file: &str) -> Option<&Typeface> {
         self.faces.get(file)

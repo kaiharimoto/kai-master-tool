@@ -26,6 +26,11 @@ impl Ambient {
         self.rested = true;
     }
 
+    /// Whether the window is the one in front.
+    pub fn looked_at(&self) -> bool {
+        !self.rested
+    }
+
     /// Whether what moves by itself may move at `time` (`awake`).
     pub fn awake(&self, time: i64) -> bool {
         !self.rested && time - self.last < IDLE_AFTER_MS

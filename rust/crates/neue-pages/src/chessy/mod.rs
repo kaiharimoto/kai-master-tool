@@ -7,15 +7,25 @@
 //! - [`mesh`]: a picture as a grid of triangles.
 //! - `ink`: her marks, filled with the cards' foil.
 //! - [`crew`]: her copies beside what Ai's tools work on.
+//! - [`petting`]: her out large in a room of her own, with a hand on her, toys and gifts.
 //! - [`stage`]: what of her stands over the whole window, and when it wants a tick.
 //! - [`LiveChessy`]: her alive, asking for its next step and no more, as [`LiveFace`](crate::ai_face::LiveFace) does.
 
 pub mod crew;
+mod drawer;
 pub mod figure;
+mod gifts;
 mod ink;
 mod mesh;
+mod pen;
+pub mod petting;
 pub mod pictures;
+mod prints;
+mod room;
+mod say;
+pub mod sounds;
 pub mod stage;
+mod toys;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -28,6 +38,7 @@ use neue_core::ai::chessy::chessy_rig::{ChessyFrame, ChessyRig, MAX_STEP, Moment
 use neue_core::ai::chessy::speech_text::SpeechText;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Draws, Modifier, Node, Painter, Rect};
+use neue_kit::tokens::Colors;
 use skia_safe::Canvas;
 
 use crate::ai_face::REST_SETTLE_MS;
@@ -37,6 +48,11 @@ use pictures::Assets;
 
 /// The smallest she is drawn, in dp: kai wants her never too small to be read (`ChessySizes.MIN`).
 pub const MIN: f32 = 104.0;
+
+/// The pointer in her room (`drawPaw`), its middle at a point, `px` pixels a dp, squashed onto her while it is pressed.
+pub fn paw(canvas: &Canvas, at: (f32, f32), px: f32, pressed: bool, look: &Colors) {
+    ink::paw(canvas, at, px, pressed, look, 1.0);
+}
 
 /// Between two of her steps while she is lively, in milliseconds: sixty a second.
 const FRAME_MS: i64 = 17;
@@ -104,6 +120,16 @@ impl LiveChessy {
     pub fn stands(&mut self, r: Rect) {
         let wide = r.width as f32;
         self.stands = Some([r.x as f32 + wide / 2.0, r.y as f32 + r.height as f32 * 0.45, wide]);
+    }
+
+    /// The same by her middle and her width, in the window's pixels.
+    pub(super) fn stands_at(&mut self, at: [f32; 3]) {
+        self.stands = Some(at);
+    }
+
+    /// Drawn `size` dp wide from now on.
+    pub(super) fn resize(&mut self, size: f32) {
+        self.size = size;
     }
 
     /// What she says, so far, for her mouth to follow; none once she has said it.

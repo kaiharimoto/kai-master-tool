@@ -11,7 +11,11 @@ Branch `rust-work/r78a` for both, by the lead's word. The briefs are `docs/harne
   type a page holds for whichever is the assistant, with the bar's badge and her line for places with no room for her.
 - **Her copies** are `chessy/crew.rs`, over the window through `chessy/stage.rs`, the one place the shell asks. A place is a box
   named `spot:<its word>`, or what the window already calls it. The panel's host calls `Crew::act` and `Crew::done`.
-- **Next:** petting; the gifts; the takeover.
+- **Her room, her toys and her gifts** are `chessy/petting.rs` (what happens, one arbiter for every press, and every clock) and
+  `room.rs`, `toys.rs`, `gifts.rs`, `prints.rs`, `drawer.rs`, `say.rs` (what is drawn). Opened by `stage::open_petting`, which is
+  the panel's to call; `stage::Waves` has what she says as she goes back. Kotlin's sheets are drawn by `ChessySheetsTest` with
+  `NEUE_CHESSY_SHEETS=<folder>`. Her sound is behind `chessy/sounds.rs`, silent until the app hands `Speakers` one.
+- **Next:** the takeover.
 - **Decided:** a picture may differ by 1 level on average and by more than 32 in half a per cent of its points, stated before the
   first comparison. A live face starts from a seed of the moment, so what is compared is still.
 - **Decided:** her pictures are WebP, which the Skia built here does not read; `image-webp` (Rust alone, MIT or Apache) does.

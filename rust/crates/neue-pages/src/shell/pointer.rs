@@ -18,6 +18,7 @@ use super::{
     turn,
 };
 use crate::builder::IMMERSIVE_TOP;
+use crate::chessy::stage;
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
@@ -98,7 +99,47 @@ struct Lead {
     from: Option<((f32, f32), i64)>,
 }
 
+impl Hands {
+    /// Where the pointer is, while it is over the window.
+    pub(super) fn pointer(&self) -> Option<(f32, f32)> {
+        self.pointer
+    }
+}
+
 impl Shell {
+    /// What a hand does while Chessy has the whole window: hers, and nothing under her hears it. None where the window is to
+    /// answer it as it does anything else.
+    pub(super) fn on_stage(
+        &mut self,
+        app: &mut App,
+        drawn: &Drawn<'_>,
+        input: Input<'_>,
+        time: i64,
+    ) -> Option<Outcome> {
+        if !stage::covers(app) {
+            return None;
+        }
+        match input {
+            Input::Moved(x, y) | Input::Pressed(x, y, ..) | Input::Released(x, y, _) => {
+                self.hands.pointer = Some((x, y));
+            }
+            Input::Left => self.hands.pointer = None,
+            _ => {}
+        }
+        let looks = matches!(input, Input::Moved(x, y) if stage::hovers(app, drawn, (x, y)));
+        let outcome = stage::input(app, drawn, input, time);
+        if outcome.is_some() {
+            self.hands.caption = None;
+            return outcome;
+        }
+        if let Input::Moved(..) = input {
+            // One of her room's own words, or the drawer's: the caption is the window's, and the page hears nothing.
+            let redraw = self.hands.down.is_none() && self.point(app, drawn);
+            return Some(Outcome { redraw: redraw || looks, ..Outcome::taken() });
+        }
+        None
+    }
+
     /// What the pointer is told now: of the window's chrome, or by the page's own hands.
     pub fn caption<'a>(&'a self, app: &'a App) -> Option<&'a Caption> {
         self.hands.caption.as_ref().or(app.desk.caption.as_ref())
@@ -107,6 +148,11 @@ impl Shell {
     /// Where the pointer is, while it is over the window.
     pub fn pointer(&self) -> Option<(f32, f32)> {
         self.hands.pointer
+    }
+
+    /// Whether the pointer is Chessy's paw now, and whether it is pressed ([`stage::paw`]).
+    pub fn paw(&self, app: &App) -> Option<bool> {
+        stage::paw(app, self.hands.pointer?)
     }
 
     /// Whether a button is held, for the triangle drawn hollow.
@@ -295,7 +341,7 @@ impl Shell {
         if down.name.is_empty() || !over {
             return Outcome::taken();
         }
-        self.choose(app, drawn, &down.name)
+        self.choose(app, drawn, &down.name, time)
     }
 
     /// The wheel: the list under the pointer, else the page's own.
@@ -582,7 +628,7 @@ impl Shell {
             outcome = Outcome::taken();
             if !down.name.is_empty() && down.run.is_some_and(|run| !run.strayed && !run.running) {
                 app.builder.let_go_of_search();
-                outcome.with(self.choose(app, drawn, &down.name));
+                outcome.with(self.choose(app, drawn, &down.name, finger.time));
             }
         }
         if !self.hands.on.is_empty() {
@@ -607,8 +653,11 @@ impl Shell {
     }
 
     /// What was pressed, by its name: the window's own answered here, the rest by the newest dialog or the page.
-    fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, time: i64) -> Outcome {
         self.hands.chose = Some(name.to_string());
+        if let Some(outcome) = stage::chose(app, name, time) {
+            return outcome;
+        }
         if name.starts_with(MENU) {
             let row = app.menu.take().and_then(|menu| menu.row(name).and_then(|row| row.does.clone()));
             if let Some(does) = row {

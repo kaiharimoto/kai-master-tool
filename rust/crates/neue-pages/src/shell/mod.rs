@@ -44,6 +44,7 @@ pub(crate) use pointer::SWIPE;
 pub use waker::Waker;
 
 use crate::builder::Form;
+use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
 use crate::pages;
 use pointer::Hands;
@@ -268,7 +269,7 @@ impl Shell {
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below as f32 / kit.density));
-        layers.extend(crate::chessy::stage::draw(kit, app, (width, height)));
+        layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
         if layers.len() == 1 {
             return layers.remove(0);
         }
@@ -283,6 +284,9 @@ impl Shell {
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
+        if let Some(outcome) = self.on_stage(app, drawn, input, time) {
+            return outcome;
+        }
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
         let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
@@ -306,7 +310,7 @@ impl Shell {
                 let mut outcome = self.held_still(app, drawn, time);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
-                outcome.redraw |= crate::chessy::stage::tick(app, time);
+                outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
@@ -355,7 +359,7 @@ impl Shell {
         let page = self.shown();
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
-        let chessy = crate::chessy::stage::wakes(app, time);
+        let chessy = stage::wakes(app, time);
         [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu, chessy].into_iter().flatten().min()
     }
 }

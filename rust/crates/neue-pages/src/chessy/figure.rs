@@ -326,14 +326,14 @@ pub fn draw(canvas: &Canvas, (w, h): (f32, f32), all: &Assets, figure: &Figure<'
     canvas.scale((sx, sy));
     canvas.translate(-about);
     drawing.layers();
-    ink::marks(canvas, body.fx(), fit, figure.light);
+    ink::marks(canvas, body.fx().marks(), fit, figure.light);
     canvas.restore_to_count(saved);
-    ink::marks(canvas, body.top(), fit, figure.light);
+    ink::marks(canvas, body.top().marks(), fit, figure.light);
 }
 
 /// Her marks with no one under them, placed as in a box `w` × `h` pixels: for a picture of them alone.
 pub fn marks_alone(canvas: &Canvas, (w, h): (f32, f32), body: &ChessyMarks, light: (f32, f32)) {
     let fit = chessy_amie::fit(w, h, false);
-    ink::marks(canvas, body.fx(), fit, light);
-    ink::marks(canvas, body.top(), fit, light);
+    ink::marks(canvas, body.fx().marks(), fit, light);
+    ink::marks(canvas, body.top().marks(), fit, light);
 }

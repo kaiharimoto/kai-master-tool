@@ -1,0 +1,504 @@
+//! Chessy's petting mode in the window: a mouse, a finger, the wheel, Esc and Back on her room, her toys and her gifts; that
+//! one press is one thing's and nothing under her hears it; that her clocks ask for what they need and hold still with nobody
+//! there; and that nothing of it is left when she has gone back.
+#![cfg(target_os = "linux")]
+
+mod common;
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_pages::builder::Form;
+use neue_pages::chessy::petting::Petting;
+use neue_pages::chessy::pictures::Pictures;
+use neue_pages::chessy::sounds::{Fill, Speaker, Speakers, Stream};
+use neue_pages::chessy::stage;
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::fingers::FingerPhase;
+use neue_pages::shell::{Drawn, PageId};
+use neue_specimen::picture::{Picture, distance};
+use skia_safe::{AlphaType, Color, ColorType, ImageInfo, surfaces};
+
+const SOUND: &str = "chessy:sound";
+const BYE: &str = "chessy:bye";
+const CLOSE: &str = "chessy:drawer:close";
+const TAKE: &str = "chessy:drawer:take";
+
+/// Her room out over `window`, her pictures here and somebody at the desk.
+fn out(mut window: Window) -> Window {
+    let hands = &mut window.hands;
+    let drawn = Drawn { placed: &hands.page, size: hands.size, density: hands.kit.density };
+    stage::open_petting(&mut hands.app, &drawn, hands.clock);
+    hands.app.with(|pictures: &mut Pictures, _| {
+        while pictures.here().is_none() {
+            pictures.follow();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    });
+    here(&mut window);
+    window.settled();
+    window
+}
+
+fn here(window: &mut Window) {
+    window.hands.app.ambient.input(window.hands.clock);
+}
+
+fn desk() -> Window {
+    out(Window::desk(PageId::Builder))
+}
+
+fn is_open(window: &Window) -> bool {
+    window.hands.app.held::<Petting>().is_some_and(Petting::is_open)
+}
+
+fn her(window: &Window) -> [f32; 3] {
+    window.hands.app.held::<Petting>().and_then(Petting::her).expect("she is out")
+}
+
+/// The top of her head, on the window.
+fn head(window: &Window) -> (f32, f32) {
+    let [x, y, side] = her(window);
+    (x + side * 0.5, y + side * 0.33)
+}
+
+/// What she says now.
+fn line(window: &Window) -> String {
+    window.hands.app.held::<Petting>().and_then(|p| p.line().map(ToString::to_string)).expect("she is out")
+}
+
+fn fond(window: &Window) -> f32 {
+    window.hands.app.held::<Petting>().and_then(Petting::fondness).expect("she is out")
+}
+
+/// The middle of what a word of the toy box stands in.
+fn slot(window: &Window, at: usize) -> (f32, f32) {
+    let [x, y, w, h] = window.hands.app.held::<Petting>().and_then(|p| p.slot(at)).expect("a slot");
+    (x + w / 2.0, y + h / 2.0)
+}
+
+fn drag(window: &mut Window, from: (f32, f32), to: (f32, f32), steps: i32) {
+    window.point(from);
+    window.hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+    for i in 1..=steps {
+        window.hands.clock += 16;
+        let t = i as f32 / steps as f32;
+        window.point((from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t));
+    }
+    window.hands.clock += 16;
+    window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+}
+
+#[test]
+fn she_comes_out_over_everything_and_nothing_under_her_hears_a_hand() {
+    let mut window = Window::desk(PageId::Builder);
+    let deck = window.hands.app.builder.deck.clone();
+    window = out(window);
+    assert!(is_open(&window) && !line(&window).is_empty());
+    let at = (300.0, 400.0);
+    for button in [Button::Primary, Button::Secondary] {
+        window.click_at(at, button);
+    }
+    let wheel = Wheel { notches: 3.0, shift: false, system: WheelSystem::Windows, lines: 3.0 };
+    let scrolled = window.hands.app.scrolls.clone();
+    window.hands.dispatch(Input::Wheel(wheel));
+    drag(&mut window, at, (900.0, 420.0), 12);
+    assert_eq!(window.hands.app.builder.deck, deck);
+    assert_eq!(window.hands.app.scrolls, scrolled);
+    assert!(window.hands.app.menu.is_none() && window.hands.app.builder.carry.is_none());
+    assert_eq!(window.hands.shell.page(), PageId::Builder);
+}
+
+#[test]
+fn esc_back_and_bye_each_let_her_go_and_leave_nothing() {
+    type Way = fn(&mut Window);
+    let ways: [(&str, Way); 4] = [
+        ("Esc", |window| window.key("escape")),
+        ("asked for", |window| window.hands.app.run(DeskAction::Dismiss)),
+        ("Back", |window| assert!(window.hands.shell.back(&mut window.hands.app))),
+        ("Bye-bye", |window| window.click(BYE)),
+    ];
+    for (name, way) in ways {
+        let mut window = desk();
+        way(&mut window);
+        window.settled();
+        assert!(!is_open(&window), "{name}");
+        assert!(!window.has(BYE), "{name}: nothing of her room is drawn");
+        assert!(window.hands.app.with(|waves: &mut stage::Waves, _| waves.0.take()).is_some(), "{name}: she waves");
+        window.hands.wait(2_000);
+        assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None, "{name}");
+    }
+}
+
+#[test]
+fn a_hand_on_her_is_answered_by_mouse_and_by_finger() {
+    // A mouse passing over her head pets her, with no button down.
+    let mut window = desk();
+    let (x, y) = head(&window);
+    let before = fond(&window);
+    for i in 0..160 {
+        window.hands.clock += 16;
+        here(&mut window);
+        let sway = if i / 8 % 2 == 0 { i % 8 } else { 8 - i % 8 };
+        window.point((x - 80.0 + sway as f32 * 20.0, y));
+        window.hands.dispatch(Input::Tick);
+    }
+    assert!(fond(&window) > before, "she warms to it");
+
+    // A finger's stroke does the same, and a second finger is nobody's.
+    let mut window = out(Window::phone(PageId::Builder));
+    let (x, y) = head(&window);
+    let before = fond(&window);
+    window.hands.finger(0, FingerPhase::Down, (x, y));
+    window.hands.finger(1, FingerPhase::Down, (x, y + 400.0));
+    for i in 0..160 {
+        window.hands.clock += 16;
+        here(&mut window);
+        let sway = if i / 8 % 2 == 0 { i % 8 } else { 8 - i % 8 };
+        window.hands.finger(0, FingerPhase::Moved, (x - 160.0 + sway as f32 * 40.0, y));
+        window.hands.dispatch(Input::Tick);
+    }
+    window.hands.finger(1, FingerPhase::Up, (x, y + 400.0));
+    window.hands.finger(0, FingerPhase::Up, (x, y));
+    assert!(fond(&window) > before, "she warms to it");
+}
+
+#[test]
+fn a_tap_and_a_hold_are_two_things() {
+    let mut window = desk();
+    let at = head(&window);
+    let hello = line(&window);
+    window.click_at(at, Button::Primary);
+    let tapped = line(&window);
+    assert_ne!(tapped, hello, "a tap is answered as it comes up");
+    window.hands.wait(3_000);
+    let at = head(&window);
+    window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    let before = line(&window);
+    window.hands.wait(720);
+    let hugged = line(&window);
+    assert_ne!(hugged, before, "a press held still is a hug");
+    window.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+    assert_eq!(line(&window), hugged, "and no tap when it comes up");
+}
+
+#[test]
+fn a_toy_is_taken_from_its_slot_thrown_and_put_back_with_a_tap() {
+    let mut window = desk();
+    let yarn = slot(&window, 0);
+    assert_eq!(window.hands.app.held::<Petting>().map(Petting::toys_out), Some([false; 4]));
+    drag(&mut window, yarn, (500.0, 300.0), 10);
+    assert_eq!(window.hands.app.held::<Petting>().map(Petting::toys_out), Some([true, false, false, false]));
+    window.hands.wait(3_000);
+    window.click_at(slot(&window, 0), Button::Primary);
+    assert_eq!(window.hands.app.held::<Petting>().map(Petting::toys_out), Some([false; 4]), "a tap puts it back");
+    window.click_at(slot(&window, 2), Button::Primary);
+    assert_eq!(window.hands.app.held::<Petting>().map(Petting::toys_out), Some([false, false, true, false]));
+    // The wand and the bag are out only while they are in the hand.
+    for (at, out) in [(1, [false, true, true, false]), (3, [false, false, true, true])] {
+        let from = slot(&window, at);
+        window.point(from);
+        window.hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+        window.point((from.0 + 60.0, from.1 - 300.0));
+        assert_eq!(window.hands.app.held::<Petting>().map(Petting::toys_out), Some(out));
+        window.hands.dispatch(Input::Released(from.0 + 60.0, from.1 - 300.0, Button::Primary));
+        assert_eq!(window.hands.app.held::<Petting>().map(Petting::toys_out), Some([false, false, true, false]));
+    }
+}
+
+#[test]
+fn every_press_is_one_thing_s_and_none_is_left_held() {
+    // Wherever it lands and however it goes, a press that came up leaves nothing in the hand, and a press on a word is not
+    // also one on the room.
+    let mut window = desk();
+    let (w, h) = (1920.0, 1080.0);
+    let mut n = 0u32;
+    for i in 0..24 {
+        for j in 0..12 {
+            let from = (w * (i as f32 + 0.5) / 24.0, h * (j as f32 + 0.5) / 12.0);
+            n = n.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let to = (f32::from((n >> 8) as u16) % w, f32::from((n >> 4) as u16) % h);
+            here(&mut window);
+            drag(&mut window, from, if (i + j) % 3 == 0 { from } else { to }, 4);
+            window.hands.wait(50);
+            if !is_open(&window) {
+                window = desk();
+            } else if window.has(CLOSE) {
+                window.click(CLOSE);
+            }
+            let petting = window.hands.app.held::<Petting>().expect("made");
+            assert!(!petting.in_hand(), "from {from:?} to {to:?}");
+        }
+    }
+}
+
+#[test]
+fn with_nobody_there_her_room_holds_still_and_goes_on_from_where_it_was() {
+    let mut window = desk();
+    window.click_at(slot(&window, 0), Button::Primary);
+    window.hands.wait(1_000);
+    let ticks = |window: &mut Window, ms: i64| {
+        let until = window.hands.clock + ms;
+        let mut n = 0;
+        while let Some(at) = window.hands.shell.wakes(&window.hands.app, window.hands.clock).filter(|at| *at < until) {
+            window.hands.clock = at.max(window.hands.clock + 1);
+            window.hands.dispatch(Input::Tick);
+            n += 1;
+        }
+        window.hands.clock = until;
+        n
+    };
+    window.hands.app.ambient.rest();
+    ticks(&mut window, 6_000);
+    let (still, said) = (her(&window), line(&window));
+    assert_eq!(ticks(&mut window, 600_000), 0, "ten minutes with nobody there");
+    assert_eq!((her(&window), line(&window)), (still, said.clone()));
+    here(&mut window);
+    window.settled();
+    assert_eq!(line(&window), said, "the time held is none she was left alone");
+    let now = her(&window);
+    assert!((now[0] - still[0]).abs() < 60.0, "and no jump: {still:?} to {now:?}");
+    // Awake, never more than a screen shows, however many clocks of hers run: her aura's thirty, the room's ten, her own.
+    let mut window = desk();
+    window.hands.wait(2_600);
+    here(&mut window);
+    let n = ticks(&mut window, 1_000);
+    assert!((25..=59).contains(&n), "{n} in a second");
+}
+
+#[test]
+fn a_minute_with_no_hand_and_nothing_is_asked_for() {
+    let mut window = desk();
+    // The last hand was near a minute ago.
+    window.hands.app.ambient.input(window.hands.clock - 57_000);
+    window.hands.wait(2_900);
+    assert!(window.hands.shell.wakes(&window.hands.app, window.hands.clock).is_some(), "she moves until then");
+    window.hands.wait(6_000);
+    assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None);
+}
+
+/// A speaker that keeps what it was asked for.
+#[derive(Default)]
+struct Heard(Rc<RefCell<(usize, usize)>>);
+
+struct Playing(Rc<RefCell<(usize, usize)>>);
+
+impl Speaker for Heard {
+    fn stream(&self, rate: u32, mut fill: Fill) -> Box<dyn Stream> {
+        assert_eq!(rate, 32_000);
+        fill(&mut [0; 64]);
+        self.0.borrow_mut().0 += 1;
+        Box::new(Playing(self.0.clone()))
+    }
+}
+
+impl Stream for Playing {
+    fn stop(&self) {
+        self.0.borrow_mut().1 += 1;
+    }
+
+    fn heard(&self) -> Option<i64> {
+        None
+    }
+}
+
+#[test]
+fn she_is_silent_while_the_window_is_not_in_front_or_sound_is_off() {
+    let asked = Rc::new(RefCell::new((0, 0)));
+    let mut window = Window::desk(PageId::Builder);
+    let speaker = Heard(asked.clone());
+    window.hands.app.with(|speakers: &mut Speakers, _| speakers.0 = Some(Rc::new(speaker)));
+    let mut window = out(window);
+    assert_eq!(*asked.borrow(), (1, 0), "one stream");
+    window.hands.app.ambient.rest();
+    window.hands.wait(20);
+    assert_eq!(*asked.borrow(), (1, 1), "the window is left");
+    here(&mut window);
+    window.settled();
+    assert_eq!(*asked.borrow(), (2, 1), "and come back to");
+    window.click(SOUND);
+    assert_eq!(*asked.borrow(), (2, 2));
+    assert!(!window.hands.app.settings().ai.pet_sound);
+    window.click(SOUND);
+    window.click(BYE);
+    assert_eq!(*asked.borrow(), (3, 3), "and nothing plays when she has gone");
+}
+
+#[test]
+fn her_chest_opens_and_its_drawer_closes_before_she_goes() {
+    let mut window = desk();
+    let chest = window.hands.app.held::<Petting>().and_then(Petting::chest).expect("a chest");
+    window.click_at(chest, Button::Primary);
+    assert!(window.has(CLOSE), "the drawer is open");
+    assert!(window.mentions("Not yet received"), "nothing is yours yet");
+    assert!(!window.has(TAKE));
+    window.key("escape");
+    assert!(is_open(&window) && !window.has(CLOSE), "the drawer first");
+    window.key("escape");
+    assert!(!is_open(&window), "then her");
+}
+
+#[test]
+fn a_gift_of_yours_is_looked_at_and_taken_out() {
+    let mut window = Window::desk(PageId::Builder);
+    let given = [("heart".to_string(), 2), ("photo".to_string(), 1)];
+    window.hands.app.update_settings(|s| s.ai.chessy_gifts.0 = given.to_vec());
+    let mut window = out(window);
+    let chest = window.hands.app.held::<Petting>().and_then(Petting::chest).expect("a chest");
+    window.click_at(chest, Button::Primary);
+    window.click("chessy:gift:photo");
+    assert!(window.mentions("Received once"));
+    window.point(window.at("chessy:gift:heart"));
+    window.hands.lay_out();
+    assert!(window.mentions("Received \u{d7}2"), "what the pointer passes over is looked at");
+    let gifts = |window: &Window| window.hands.app.held::<Petting>().map_or(0, Petting::gifts_out);
+    assert_eq!(gifts(&window), 0);
+    window.click(TAKE);
+    assert!(!window.has(CLOSE), "the drawer shuts");
+    assert_eq!(gifts(&window), 1);
+}
+
+#[test]
+fn the_drawer_scrolls_under_the_wheel_and_a_finger() {
+    let scrolled = |window: &Window| window.hands.app.scrolls.get("scroll:chessy:gifts").copied().unwrap_or(0.0);
+    let mut window = out(Window::over(Form::Desk, (1100, 620), 1.0, PageId::Builder));
+    let chest = window.hands.app.held::<Petting>().and_then(Petting::chest).expect("a chest");
+    window.click_at(chest, Button::Primary);
+    window.point(window.at("chessy:gift:heart"));
+    let wheel = Wheel { notches: 3.0, shift: false, system: WheelSystem::Windows, lines: 3.0 };
+    window.hands.dispatch(Input::Wheel(wheel));
+    assert!(scrolled(&window) > 0.0);
+
+    let mut window = out(Window::phone(PageId::Builder));
+    let chest = window.hands.app.held::<Petting>().and_then(Petting::chest).expect("a chest");
+    window.hands.tap(chest);
+    assert!(window.has(CLOSE), "a tap opens it");
+    let from = window.at("chessy:gift:heart");
+    window.hands.drag((from.0, from.1 + 600.0), from, 12);
+    assert!(scrolled(&window) > 0.0);
+    window.tap(CLOSE);
+    assert!(is_open(&window) && !window.has(CLOSE));
+}
+
+#[test]
+fn it_stands_on_every_window_without_a_word_cut_off() {
+    let sizes = [
+        (Form::Desk, (1920, 1080), 1.0),
+        (Form::Desk, (1100, 700), 1.0),
+        (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+        (Form::Phone { tall: false }, (2400, 1080), 2.625),
+    ];
+    for (form, size, density) in sizes {
+        let window = out(Window::over(form, size, density, PageId::Builder));
+        for name in [SOUND, BYE] {
+            let [l, t, r, b] = window.hands.page.press_at(name).expect("a word");
+            assert!(l >= 0.0 && t >= 0.0 && r <= size.0 as f32 && b <= size.1 as f32, "{name} on {size:?}");
+        }
+        for at in 0..4 {
+            let (x, y) = slot(&window, at);
+            assert!((0.0..size.0 as f32).contains(&x) && (0.0..size.1 as f32).contains(&y), "a slot on {size:?}");
+        }
+    }
+}
+
+/// The parts of a window that hold still while she plays, one under another in the fixture as Kotlin's studio drew them
+/// (`--chessy-amie=toys` and `=drawer`), each left, top, width and height: her head row, the toy box's words clear of
+/// the toys themselves, the chest and the floor; and in the drawer the photograph, the cupcake, what a gift is, its button, and the title.
+const ROOM: [[i32; 4]; 6] = [
+    [0, 0, 240, 60],
+    [1700, 0, 220, 60],
+    [800, 1018, 490, 52],
+    [630, 1027, 170, 43],
+    [1690, 720, 210, 165],
+    [0, 875, 400, 45],
+];
+const DRAWER: [[i32; 4]; 5] =
+    [[574, 219, 104, 104], [686, 219, 104, 104], [1130, 190, 348, 148], [1130, 470, 348, 30], [440, 80, 700, 80]];
+
+fn holds(window: &mut Window, name: &str, parts: &[[i32; 4]]) {
+    window.hands.lay_out();
+    let (w, h) = window.hands.size;
+    let info = ImageInfo::new((w, h), ColorType::RGBA8888, AlphaType::Premul, None);
+    let mut surface = surfaces::raster(&info, None, None).expect("a surface");
+    surface.canvas().clear(Color::WHITE);
+    window.hands.page.paint(surface.canvas());
+    let pixels = surface.peek_pixels().expect("its pixels");
+    let ours = Picture::new(w as u32, h as u32, pixels.bytes().expect("bytes").to_vec()).expect("a picture");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/ai").join(name);
+    let theirs = Picture::decode(&std::fs::read(&path).expect("the studio's picture")).expect("a PNG");
+    let mut down = 0;
+    for [left, top, wide, high] in parts.iter().map(|part| part.map(|v| v as u32)) {
+        let (mut sum, mut seen) = (0.0, 0.0);
+        for y in 0..high {
+            for x in 0..wide {
+                let most = distance(theirs.rgb(x, down + y), ours.rgb(left + x, top + y));
+                sum += f64::from(most);
+                seen += f64::from(u8::from(most > 32));
+            }
+        }
+        down += high;
+        let all = f64::from(wide * high);
+        // The slice's own bounds, stated before its first comparison.
+        let (mean, share) = (sum / all, seen / all);
+        assert!(mean <= 1.0 && share <= 0.005, "{name} at {left}, {top}: {mean:.3} on average, {:.3} %", share * 100.0);
+    }
+}
+
+#[test]
+fn what_holds_still_of_her_room_and_its_drawer_is_kotlins() {
+    let mut window = Window::desk(PageId::Builder);
+    let given = ["heart", "photo", "cupcake"].map(|id| (id.to_string(), 1));
+    window.hands.app.update_settings(|s| s.ai.chessy_gifts.0 = given.to_vec());
+    let mut window = out(window);
+    holds(&mut window, "chessy-room-parts.png", &ROOM);
+    let chest = window.hands.app.held::<Petting>().and_then(Petting::chest).expect("a chest");
+    window.click_at(chest, Button::Primary);
+    holds(&mut window, "chessy-drawer-parts.png", &DRAWER);
+}
+
+/// `NEUE_SHOTS_OUT=<folder>`: her room as it is drawn, for somebody to look at beside Kotlin's studio's.
+#[test]
+fn her_room_is_drawn_for_whoever_asks() {
+    let Ok(folder) = std::env::var("NEUE_SHOTS_OUT") else { return };
+    let save = |window: &mut Window, name: &str| {
+        window.hands.lay_out();
+        let (w, h) = window.hands.size;
+        let mut surface = skia_safe::surfaces::raster_n32_premul((w, h)).expect("a surface");
+        surface.canvas().clear(skia_safe::Color::WHITE);
+        window.hands.page.paint(surface.canvas());
+        let png = surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, 100).expect("a PNG");
+        std::fs::write(format!("{folder}/{name}.png"), png.as_bytes()).expect("written");
+    };
+    let mut window = Window::desk(PageId::Builder);
+    let given = ["heart", "photo", "cupcake", "note:visits"].map(|id| (id.to_string(), 1));
+    window.hands.app.update_settings(|s| s.ai.chessy_gifts.0 = given.to_vec());
+    let mut window = out(window);
+    window.hands.wait(1_500);
+    save(&mut window, "room");
+    let (yarn, mouse) = (slot(&window, 0), slot(&window, 2));
+    window.click_at(mouse, Button::Primary);
+    drag(&mut window, yarn, (400.0, 300.0), 10);
+    window.hands.wait(300);
+    save(&mut window, "room-toys");
+    let chest = window.hands.app.held::<Petting>().and_then(Petting::chest).expect("a chest");
+    window.click_at(chest, Button::Primary);
+    save(&mut window, "room-drawer");
+    for gift in ["photo", "heart", "cupcake"] {
+        window.click(&format!("chessy:gift:{gift}"));
+        window.click(TAKE);
+        window.hands.wait(2_500);
+        save(&mut window, &format!("room-{gift}"));
+        window.click_at(chest, Button::Primary);
+    }
+    let mut window = out(Window::phone(PageId::Builder));
+    window.hands.wait(1_500);
+    let at = head(&window);
+    window.hands.finger(0, FingerPhase::Down, at);
+    window.hands.clock += 100;
+    window.hands.finger(0, FingerPhase::Moved, (at.0 + 100.0, at.1));
+    save(&mut window, "room-phone");
+}
