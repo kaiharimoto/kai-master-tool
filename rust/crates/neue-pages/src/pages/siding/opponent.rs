@@ -5,7 +5,7 @@ use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_filter::CardFilter;
 use neue_core::search::search_query::SearchScope;
-use neue_core::siding::deck_siding::{COVERS, Matchup};
+use neue_core::siding::deck_siding::{COVERS, Matchup, SidePlan};
 use neue_core::siding::opponent_guess;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
@@ -71,46 +71,46 @@ pub(super) fn header(sheet: &Sheet<'_>) -> Node {
     Node::column(kit.px(10.0), Bias::START, parts)
 }
 
+/// Whether anything is written in a matchup: a plan, a reason or a note.
+fn written(m: &Matchup) -> bool {
+    let plan = |p: &SidePlan| p.sided() || !kotlin::is_blank(&p.note);
+    plan(&m.first) || plan(&m.second) || !kotlin::is_blank(&m.note)
+}
+
 /// The opponent the page is on, made for the deck being sided alone, put in its field: a copy of the decklist linked to it,
 /// else a deck known by its name and its three cards. Its plans and all written with them stay the matchup's, which is
-/// against that deck from now on.
+/// against that deck from now on. Where the deck has a plan against that one already, neither is touched: two plans for one
+/// opponent, and only the first in the file would ever be read.
 pub(super) fn join(app: &mut App) {
-    let Some((deck, siding, matchup, web, linked)) = read(app, |m| {
+    let Some((deck, matchup, web, linked)) = read(app, |m| {
         let web = m.web?;
         let linked = m.linked().map(|d| d.entry.id.clone());
-        Some((
-            m.me.entry.id.clone(),
-            m.siding.clone(),
-            m.matchup()?.clone(),
-            (web.id.clone(), web.name.clone()),
-            linked,
-        ))
+        Some((m.me.entry.id.clone(), m.matchup()?.clone(), (web.id.clone(), web.name.clone()), linked))
     }) else {
         return;
     };
     let joined = app.with(|webs: &mut Webs, app| match &linked {
         Some(list) => webs.add_from_library(app, &web.0, list),
-        None => webs.expect(app, &web.0, &matchup.name),
+        None => webs.expect(app, &web.0, &matchup.name, Some(&deck)),
     });
-    match joined {
-        Ok(id) => {
-            if linked.is_none() {
-                know_by(app, &id, &matchup.covers);
-            }
-            let name = matchup.name.clone();
-            keep(app, &deck, &siding.with_matchup(Matchup { deck_id: Some(id.clone()), ..matchup }));
-            app.with(|webs: &mut Webs, _| webs.editor.selected = Some(id));
-            app.note(format!("\u{201c}{name}\u{201d} is in {} now.", web.1));
-        }
-        Err(why) => app.note(format!("The opponent was not put in the field: {why}")),
+    let id = match joined {
+        Ok(id) => id,
+        Err(why) => return app.note(format!("The opponent was not put in the field: {why}")),
+    };
+    let Some(siding) = read(app, |m| Some(m.siding.clone())) else { return };
+    let other = siding.matchups.iter().find(|m| m.id != matchup.id && m.deck_id.as_deref() == Some(&*id)).cloned();
+    if other.as_ref().is_some_and(written) {
+        return app.note(format!(
+            "This deck has a plan against \u{201c}{}\u{201d} in {} already. Remove one of the two first.",
+            matchup.name, web.1
+        ));
     }
-}
-
-/// The cards a deck of the field is known by, unless some were chosen for it already.
-fn know_by(app: &mut App, deck: &str, cards: &[CardId]) {
-    if !cards.is_empty() && library::covers(app, deck).is_empty() {
-        library::set_covers(app, deck, Some(cards.iter().map(|id| id.0).collect()));
-    }
+    let siding = other.map_or(siding.clone(), |empty| siding.remove(&empty.id));
+    let name = matchup.name.clone();
+    app.with(|webs: &mut Webs, app| webs.know_by(app, &id, &matchup.covers));
+    keep(app, &deck, &siding.with_matchup(Matchup { deck_id: Some(id.clone()), ..matchup }));
+    app.with(|webs: &mut Webs, _| webs.editor.selected = Some(id));
+    app.note(format!("\u{201c}{name}\u{201d} is in {} now.", web.1));
 }
 
 const NAME: &str = "opponent:name";
@@ -219,6 +219,7 @@ impl Opponent {
             }
             let covers: Vec<i32> = covers.iter().map(|id| id.0).collect();
             library::set_covers(app, deck, Some(covers));
+            webs::reread(app);
             return;
         }
         let Some((deck, siding, web)) =
@@ -228,10 +229,12 @@ impl Opponent {
         };
         // Where the deck has a field, a new opponent is one of the field's.
         if let (None, Some(web)) = (&self.start, web) {
-            match app.with(|webs: &mut Webs, app| webs.expect(app, &web, &name)) {
+            match app.with(|webs: &mut Webs, app| webs.expect(app, &web, &name, Some(&deck))) {
                 Ok(id) => {
-                    know_by(app, &id, &covers);
-                    app.with(|webs: &mut Webs, _| webs.editor.selected = Some(id));
+                    app.with(|webs: &mut Webs, app| {
+                        webs.know_by(app, &id, &covers);
+                        webs.editor.selected = Some(id);
+                    });
                 }
                 Err(why) => app.note(format!("The opponent was not added: {why}")),
             }

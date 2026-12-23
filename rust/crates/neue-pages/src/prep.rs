@@ -519,11 +519,15 @@ impl Prep {
             .filter_map(|e| {
                 let them = by_id(&e.deck_id)?;
                 let known = matchups.iter().find(|m| m.deck_id.as_deref() == Some(&*e.deck_id));
+                // One with no list is known by the cards chosen for it, on Siding or here.
+                let chosen = || library::covers(app, &e.deck_id).iter().map(|id| CardId(*id)).collect();
+                let covers = known.map(|m| m.covers.clone()).unwrap_or_default();
+                let bare = covers.is_empty() && them.entry.deck.total_cards() == 0;
                 Some(Opponent {
                     id: e.deck_id.clone(),
                     name: them.entry.name.clone(),
                     cards: distinct(app, &them.entry.deck),
-                    covers: known.map(|m| m.covers.clone()).unwrap_or_default(),
+                    covers: if bare { chosen() } else { covers },
                 })
             })
             .collect();

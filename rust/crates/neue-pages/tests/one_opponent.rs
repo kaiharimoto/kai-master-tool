@@ -8,7 +8,7 @@ use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup};
 use neue_pages::builder::Form;
 use neue_pages::library;
-use neue_pages::prep::{ALL_VERSIONS, Prep};
+use neue_pages::prep::{ALL_VERSIONS, Prep, Tab};
 use neue_pages::shell::PageId;
 use neue_pages::webs::Webs;
 
@@ -162,7 +162,7 @@ fn one_with_a_list_brings_a_copy_of_its_list() {
 fn one_known_by_its_name_is_named_again_and_given_its_cards_later() {
     let mut window = field();
     let web = window.web().id;
-    let id = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, " Kettles ")).expect("a deck");
+    let id = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, " Kettles ", None)).expect("a deck");
     window.settled();
     assert_eq!(window.deck(&id).entry.name, "Kettles");
     window.click(&format!("siding:to:{id}"));
@@ -297,4 +297,222 @@ fn a_file_of_the_field_brings_them_back() {
     let own = plans(&window, &window.ids()[0]);
     let against = own.against(Some(&again), None).expect("its plan");
     assert_eq!((&against.first, &against.second), (&plan.first, &plan.second));
+}
+
+// ---- what its critic and the first stranger met ----------------------------------------------------------------------
+
+/// Two decks of the person's in no web, and an event on `date` that `one` is taken to, on the field `web`.
+fn event(window: &mut Window, date: &str, web: Option<&str>) {
+    window.keep("one", "One of mine", &[0, 0, 1], None);
+    window.keep("two", "Another of mine", &[2, 2, 3], None);
+    let web = web.map_or("null".to_string(), |id| format!("\"{id}\""));
+    let one = format!(r#"{{"id":"e","name":"Winter Regional","date":"{date}","deckId":"one","webId":{web}}}"#);
+    let doc = format!(r#"{{"events":[{one}],"active":"e"}}"#);
+    window.prepare(neue_core::kotlinx::constant(&doc));
+}
+
+/// Keeps `siding` with the deck, as if it had been written before.
+fn hold(window: &mut Window, deck: &str, siding: &DeckSiding) {
+    window.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, deck, siding)).expect("kept");
+    window.settled();
+}
+
+/// The field with a River Clock of its own, which the deck sided has `m-field` against, before or after `m-river` in its file.
+fn two_rivers(written: bool, river_last: bool) -> (Window, String) {
+    let mut window = field();
+    let (first, web) = (window.ids()[0].clone(), window.web().id);
+    let there = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, "River Clock", None));
+    let there = there.expect("a deck");
+    let (mut siding, river) = (plans(&window, &first), river(&window));
+    let blank = Matchup { id: "m-field".into(), deck_id: Some(there.clone()), ..Matchup::default() };
+    let other = if written { Matchup { first: river.second.clone(), ..blank } } else { blank };
+    siding.matchups.push(Matchup { name: "River Clock".into(), ..other });
+    if river_last {
+        siding.matchups.reverse();
+    }
+    hold(&mut window, &first, &siding);
+    window.click("siding:to:m:m-river");
+    (window, there)
+}
+
+#[test]
+fn a_plan_is_never_put_beside_another_against_the_same_deck() {
+    for river_last in [false, true] {
+        let (mut window, there) = two_rivers(true, river_last);
+        let first = window.ids()[0].clone();
+        let (before, decks) = (plans(&window, &first), window.ids());
+        window.click("siding:join");
+        window.settled();
+        says(&window, "This deck has a plan against \u{201c}River Clock\u{201d} in Winter Regional already.");
+        assert_eq!((plans(&window, &first), window.ids()), (before, decks), "nothing was touched");
+        assert!(window.has("siding:join") && window.has(&format!("siding:to:{there}")));
+        // One with nothing written gives its place.
+        let (mut window, there) = two_rivers(false, river_last);
+        let was = river(&window);
+        window.click("siding:join");
+        window.settled();
+        let against: Vec<Matchup> = plans(&window, &window.ids()[0])
+            .matchups
+            .into_iter()
+            .filter(|m| m.deck_id.as_deref() == Some(&*there))
+            .collect();
+        assert_eq!(against, [Matchup { deck_id: Some(there), ..was }]);
+    }
+}
+
+#[test]
+fn a_mirror_is_a_deck_of_its_own() {
+    let mut window = field();
+    let (first, mine, count) = (window.ids()[0].clone(), window.names()[0].clone(), window.ids().len());
+    add(&mut window, &mine);
+    let mirror = window.ids().last().cloned().expect("a deck");
+    assert_eq!((window.ids().len(), window.deck(&mirror).entry.deck.total_cards()), (count + 1, 0));
+    assert_ne!(mirror, first);
+    says(&window, &format!("vs {mine}"));
+    // The same for one made by that name before.
+    let mut window = field();
+    let mut siding = plans(&window, &first_of(&window));
+    for m in siding.matchups.iter_mut().filter(|m| m.id == "m-river") {
+        m.name.clone_from(&mine);
+    }
+    let first = first_of(&window);
+    hold(&mut window, &first, &siding);
+    window.click("siding:to:m:m-river");
+    window.click("siding:join");
+    window.settled();
+    let against = river(&window).deck_id.expect("a deck");
+    assert_ne!(against, first);
+    assert_eq!((window.ids().len(), window.deck(&against).entry.name), (count + 1, mine));
+    assert!(!window.has("siding:to:m:m-river"));
+}
+
+fn first_of(window: &Window) -> String {
+    window.ids()[0].clone()
+}
+
+#[test]
+fn a_field_whose_day_is_past_is_only_the_deck_s_that_was_taken_there() {
+    let mut window = Window::desk(PageId::Format);
+    let web = window.web().id;
+    let today = window.hands.app.with(|prep: &mut Prep, _| prep.today());
+    for (date, there) in [("2020-01-04", false), (today.as_str(), true), ("2120-01-04", true), ("", true)] {
+        event(&mut window, date, Some(&web));
+        let count = window.ids().len();
+        side(&mut window, "two");
+        assert_eq!(window.mentions("The field of Winter Regional"), there, "{date:?}");
+        add(&mut window, &format!("Made-up of {date}"));
+        assert_eq!(window.ids().len(), count + usize::from(there), "{date:?}");
+        side(&mut window, "one");
+        says(&window, "The field of Winter Regional");
+        assert!(!window.mentions("The event is set to"), "it is this one");
+    }
+}
+
+/// The likely order: met at locals and written on Siding, then an event, then the name again on Prep.
+#[test]
+fn one_made_on_siding_comes_with_its_plans_and_cards_when_prep_names_it() {
+    let mut window = Window::desk(PageId::Format);
+    event(&mut window, "2120-01-04", None);
+    side(&mut window, "one");
+    add(&mut window, "Made-up Lantern");
+    window.click("siding:card:main:0");
+    let was = plans(&window, "one").matchups.first().cloned().expect("a matchup");
+    assert_eq!((was.deck_id.as_deref(), was.covers.len(), was.first.out.len()), (None, 1, 1));
+    window.hands.app.with(|prep: &mut Prep, _| prep.tab = Tab::Plan);
+    window.go(PageId::Prep);
+    window.click("prep:in:foe");
+    window.typed("made-up lantern");
+    window.key("enter");
+    window.settled();
+    let now = plans(&window, "one").matchups;
+    let deck = now[0].deck_id.clone().expect("the field's deck");
+    assert_eq!(now, [Matchup { deck_id: Some(deck.clone()), ..was.clone() }]);
+    assert_eq!(covers(&window, &deck), was.covers);
+    says(&window, "1 card");
+    // Pressed, it is where its name and its cards are changed; and Siding has them.
+    window.click(&format!("prep:foe:known:{deck}"));
+    says(&window, "Edit opponent");
+    says(&window, "Its cards, 1 of 3");
+    window.click("opponent:done");
+    window.settled();
+    assert_eq!(window.hands.shell.page(), PageId::Prep);
+    side(&mut window, "one");
+    window.click(&format!("siding:to:{deck}"));
+    says(&window, "vs made-up lantern");
+}
+
+#[test]
+fn a_name_changed_loses_no_plan_of_any_deck() {
+    let mut window = Window::desk(PageId::Format);
+    let web = window.web().id;
+    event(&mut window, "2120-01-04", Some(&web));
+    // Another deck's plan stands against the name alone, as one made before the field was does.
+    let siding =
+        DeckSiding { matchups: vec![Matchup { note: "Kept".into(), ..named("Kettles") }], ..plans(&window, "two") };
+    hold(&mut window, "two", &siding);
+    let id = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, "Kettles", Some("one")));
+    let id = id.expect("a deck");
+    window.hands.app.with(|webs: &mut Webs, app| webs.rename_deck(app, &id, "Copper Kettles")).expect("renamed");
+    let kept = plans(&window, "two").against(Some(&id), Some("Copper Kettles")).cloned().expect("its plan");
+    assert_eq!((kept.note.as_str(), kept.id.as_str()), ("Kept", "m-named"));
+}
+
+fn named(name: &str) -> Matchup {
+    Matchup { id: "m-named".into(), name: name.into(), ..Matchup::default() }
+}
+
+#[test]
+fn the_deck_sided_is_changed_among_the_person_s_own() {
+    let mut window = Window::desk(PageId::Format);
+    let web = window.web().id;
+    event(&mut window, "2120-01-04", Some(&web));
+    side(&mut window, "one");
+    add(&mut window, "Made-up Lantern");
+    window.click("siding:as");
+    let menu = window.menu();
+    let at =
+        |words: &str| menu.iter().position(|row| row.contains(words)).unwrap_or_else(|| panic!("{words}: {menu:?}"));
+    let heads =
+        [at("Your decks"), at("One of mine"), at("Another of mine"), at("In Winter Regional"), at("Marsh Choir")];
+    assert!(heads.is_sorted(), "{menu:?}");
+    assert!(!menu.iter().any(|row| row.contains("Made-up Lantern")), "a name has nothing to side: {menu:?}");
+    window.click("menu:sideas:two");
+    window.settled();
+    says(&window, "The event is set to One of mine.");
+    says(&window, "Another of mine");
+    // Among the decks of a web it is as it was.
+    let first = first_of(&window);
+    side(&mut window, &first);
+    window.click("siding:as");
+    assert!(!window.menu().iter().any(|row| row.contains("Your decks")));
+}
+
+#[test]
+fn an_opponent_put_in_one_event_s_field_is_not_in_another_s() {
+    let mut window = Window::desk(PageId::Format);
+    let web = window.web().id;
+    event(&mut window, "2120-01-04", Some(&web));
+    side(&mut window, "one");
+    add(&mut window, "Made-up Lantern");
+    let count = window.ids().len();
+    // A new event has no field of its own until one is written for it.
+    window.hands.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    window.go(PageId::Prep);
+    side(&mut window, "one");
+    assert!(!window.mentions("The field of") && !window.mentions("Made-up Lantern"), "{:?}", window.said());
+    window.go(PageId::Prep);
+    window.click("prep:in:foe");
+    window.typed("Paper Comet");
+    window.key("enter");
+    window.settled();
+    side(&mut window, "one");
+    add(&mut window, "Salt Clock");
+    let webs = window.hands.app.held::<Webs>().expect("webs");
+    let of = |web: &neue_core::stored::generated::DeckWeb| -> Vec<String> {
+        webs.decks_of(web).iter().map(|d| d.entry.name.clone()).collect()
+    };
+    let first = webs.library().by_id(Some(&web)).expect("the first field");
+    let second = webs.library().webs.iter().find(|w| w.id != web).expect("the second");
+    assert_eq!((first.entries.len(), of(second)), (count, vec!["Paper Comet".to_string(), "Salt Clock".to_string()]));
+    assert!(!of(first).iter().any(|name| name == "Salt Clock" || name == "Paper Comet"));
 }

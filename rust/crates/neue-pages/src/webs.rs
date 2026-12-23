@@ -9,9 +9,10 @@
 use neue_core::deck::deck_groups_codec;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
-use neue_core::model::card::Card;
+use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
-use neue_core::siding::deck_siding::{self, DeckSiding, Turn};
+use neue_core::prep::prep_plan;
+use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, Turn};
 use neue_core::siding::side_coverage::{self, SideCoverage};
 use neue_core::stored::generated::{DeckWeb, WebLibrary};
 use neue_core::web::deck_web;
@@ -243,26 +244,62 @@ impl Webs {
     }
 
     /// A deck of the web known by its name alone: the one there already by that name, whatever its capitals, else a new one
-    /// with no cards yet. Its id. Not Kotlin's (`docs/improve/one-opponent.md`).
+    /// with no cards yet. Its id. `me` is the person's deck it is named for: never the opponent itself, so a mirror is a deck
+    /// of its own; and what that deck has written against the name is against the web's deck from now on, its three cards
+    /// with it. Not Kotlin's (`docs/improve/one-opponent.md`).
     ///
     /// # Errors
     ///
     /// The library cannot be written.
-    pub fn expect(&mut self, app: &mut App, web: &str, name: &str) -> Kept<String> {
+    pub fn expect(&mut self, app: &mut App, web: &str, name: &str, me: Option<&str>) -> Kept<String> {
         let plain = |name: &str| kotlin::lowercase(kotlin::trim(name));
         let there = self.library.by_id(Some(web)).map(|w| self.decks_of(w)).unwrap_or_default();
-        if let Some(deck) = there.iter().find(|d| plain(&d.entry.name) == plain(name)) {
-            return Ok(deck.entry.id.clone());
+        let same = |d: &&&StoredDeck| Some(&*d.entry.id) != me && plain(&d.entry.name) == plain(name);
+        let id = match there.iter().find(same) {
+            Some(deck) => deck.entry.id.clone(),
+            None => self.add(app, web, kotlin::trim(name), &YdkDocument::default())?,
+        };
+        if let Some(me) = me {
+            self.take_up(app, me, &id)?;
         }
-        self.add(app, web, kotlin::trim(name), &YdkDocument::default())
+        Ok(id)
     }
 
-    /// A saved deck called `name` from now on, its cards and all it holds as they were.
+    /// What the deck `me` wrote against the name of the web's `deck` linked to it, and its three cards put with that deck.
+    fn take_up(&mut self, app: &mut App, me: &str, deck: &str) -> Kept<()> {
+        let (Some(mine), Some(them)) = (self.deck(me), self.deck(deck)) else { return Ok(()) };
+        let siding = siding_of(app, mine);
+        let Some(matchup) = siding.against(Some(deck), Some(&them.entry.name)).cloned() else { return Ok(()) };
+        self.know_by(app, deck, &matchup.covers);
+        if matchup.deck_id.is_some() {
+            return Ok(());
+        }
+        self.save_siding(app, me, &siding.with_matchup(Matchup { deck_id: Some(deck.to_string()), ..matchup }))
+    }
+
+    /// The cards a deck of a web is known by while it has none of its own, unless some were chosen for it already.
+    pub fn know_by(&mut self, app: &mut App, deck: &str, cards: &[CardId]) {
+        let bare = self.deck(deck).is_some_and(|d| d.entry.deck.total_cards() == 0);
+        if bare && !cards.is_empty() && library::covers(app, deck).is_empty() {
+            library::set_covers(app, deck, Some(cards.iter().map(|id| id.0).collect()));
+            self.reread(app);
+        }
+    }
+
+    /// A deck of a web called `name` from now on, its cards and all it holds as they were. What the person's decks wrote
+    /// against its old name alone is linked to it first, or it would be lost with the name.
     ///
     /// # Errors
     ///
     /// The library cannot be written.
-    pub fn rename_deck(&mut self, app: &App, deck: &str, name: &str) -> Kept<()> {
+    pub fn rename_deck(&mut self, app: &mut App, deck: &str, name: &str) -> Kept<()> {
+        let web = self.library.web_of(Some(deck)).map(|w| w.id.clone());
+        let ours =
+            |d: &&StoredDeck| d.entry.id != deck && self.field_of(app, &d.entry.id).map(|w| &w.id) == web.as_ref();
+        let ours: Vec<String> = self.decks.iter().filter(ours).map(|d| d.entry.id.clone()).collect();
+        for me in ours {
+            self.take_up(app, &me, deck)?;
+        }
         let library = app.library.as_ref().ok_or(NO_LIBRARY)?;
         decks::rename(library, deck, name, now()).map_err(|why| why.to_string())?;
         self.reread(app);
@@ -367,11 +404,15 @@ impl Webs {
     }
 
     /// The field a deck is sided against: the web it is in, else that of the event prepared for, whichever of the person's
-    /// decks it is, so that an opponent met with one of them is there with the next.
+    /// decks it is, so that an opponent met with one of them is there with the next. Once its day is past, an event's field
+    /// is only the deck's that was taken there.
     pub fn field_of(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
         self.library.web_of(Some(deck)).or_else(|| {
-            let event = app.held::<crate::prep::Prep>()?.active()?;
-            self.library.by_id(event.web_id.as_deref())
+            let prep = app.held::<crate::prep::Prep>()?;
+            let event = prep.active()?;
+            let past = prep_plan::days_between(Some(&prep.today()), Some(&event.date)).is_some_and(|days| days < 0);
+            let taken = event.deck_id.as_deref() == Some(deck);
+            self.library.by_id(event.web_id.as_deref()).filter(|_| taken || !past)
         })
     }
 

@@ -36,6 +36,7 @@ use crate::groups::pct_bare;
 use crate::library;
 use crate::pages::board;
 use crate::parts::{self, Writing, Wrote};
+use crate::prep::Prep;
 use crate::shell::{App, Bar, Claim, Drawn, Menu, Note, Page, PageId, Room, Row};
 use crate::webs::{self, Webs};
 
@@ -207,8 +208,7 @@ impl Page for Siding {
             NEW => app.open_dialog(opponent::Opponent::new(None, "")),
             EDIT => {
                 if let Some(deck) = read(app, |m| m.name_only().cloned()) {
-                    let known = library::covers(app, &deck.entry.id).iter().map(|id| CardId(*id)).collect();
-                    app.open_dialog(opponent::Opponent::of_deck(&deck, known));
+                    name_and_cards(app, &deck);
                 } else if let Some(matchup) = read(app, |m| m.matchup().cloned()) {
                     app.open_dialog(opponent::Opponent::new(Some(matchup), ""));
                 }
@@ -396,6 +396,12 @@ pub fn new_opponent(app: &mut App, typed: &str) {
     app.open_dialog(opponent::Opponent::new(None, typed));
 }
 
+/// The name and the three cards of a deck of a field that is known by them alone, to be changed.
+pub(super) fn name_and_cards(app: &mut App, deck: &StoredDeck) {
+    let known = library::covers(app, &deck.entry.id).iter().map(|id| CardId(*id)).collect();
+    app.open_dialog(opponent::Opponent::of_deck(deck, known));
+}
+
 // ---- what is done to a plan ------------------------------------------------------------------------------------------
 
 /// The deck's plans kept as `next`.
@@ -484,14 +490,19 @@ fn side_as(app: &mut App) {
     });
 }
 
+/// How many of the person's other decks are offered to be sided, the last changed first.
+const LATELY: usize = 12;
+
 /// The web's decks, the person's own first, to side another.
 fn as_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     read(app, |m| {
         let web = m.web?;
         let mine = |d: &StoredDeck| web.entry(&d.entry.id).is_some_and(|e| e.mine);
-        let mut decks = m.webs.decks_of(web);
+        // One known by its name alone has nothing to side.
+        let mut decks: Vec<&StoredDeck> = m.webs.decks_of(web);
+        decks.retain(|d| d.entry.deck.total_cards() > 0);
         decks.sort_by_key(|d| !mine(d));
-        let rows = decks.into_iter().map(|d| {
+        let row = |d: &StoredDeck| {
             let (id, star) = (d.entry.id.clone(), if mine(d) { "\u{2605} " } else { "" });
             Row::new(id.clone(), format!("{star}{}", d.entry.name), move |app: &mut App| {
                 app.with(|webs: &mut Webs, app| {
@@ -500,8 +511,20 @@ fn as_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
                 });
             })
             .chosen(d.entry.id == m.me.entry.id)
-        });
-        Some(Menu::new("sideas", at, rows.collect()))
+        };
+        let mut rows = Vec::new();
+        // A deck that is not of the field stands among the person's others, which are what they mean to change to.
+        if web.entry(&m.me.entry.id).is_none() {
+            rows.push(Row::head("Your decks"));
+            let mut own: Vec<&StoredDeck> = m.webs.loose().filter(|d| d.entry.deck.total_cards() > 0).collect();
+            own.sort_by_key(|d| d.entry.id != m.me.entry.id);
+            rows.extend(own.into_iter().take(LATELY).map(row));
+            if !decks.is_empty() {
+                rows.push(Row::head(format!("In {}", web.name)).apart(true));
+            }
+        }
+        rows.extend(decks.into_iter().map(row));
+        Some(Menu::new("sideas", at, rows))
     })
 }
 
@@ -529,6 +552,14 @@ fn link_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
 }
 
 // ---- how it is drawn -------------------------------------------------------------------------------------------------
+
+/// Which deck the event is set to, while another is sided against its field: siding one is not taking it there.
+fn set_to(model: &Model<'_>) -> Option<String> {
+    model.web.filter(|web| web.entry(&model.me.entry.id).is_none())?;
+    let event = model.app.held::<Prep>()?.active()?;
+    let taken = model.webs.deck(event.deck_id.as_deref()?)?;
+    (taken.entry.id != model.me.entry.id).then(|| format!("The event is set to {}.", taken.entry.name))
+}
 
 /// The builder's deck by name, while it has not been saved.
 fn subject(app: &App) -> String {
@@ -770,6 +801,8 @@ impl<'a> Sheet<'a> {
             self.row(COVERAGE, "Side Deck coverage", &dead),
             kit.label(&whose, false).with(Modifier::Padding(unit, over, 0, unit)),
         ];
+        let words = set_to(model).map(|words| kit.words(&words, false, true));
+        lines.extend(words.map(|words| words.with(Modifier::Padding(unit, 0, unit, unit))));
         for o in &model.opponents {
             let (id, name) = (&o.entry.id, &o.entry.name);
             lines.push(self.row(id, name, &marks(model.siding.against(Some(id), Some(name)))));

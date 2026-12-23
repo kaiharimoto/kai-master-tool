@@ -15,6 +15,7 @@ mod unported;
 
 use crate::shell::{Page, PageId};
 pub use shootout::{choose_substitute, list_hands, offer_write_up};
+use siding::name_and_cards;
 pub use siding::{choose_side, new_opponent};
 use unported::Unported;
 

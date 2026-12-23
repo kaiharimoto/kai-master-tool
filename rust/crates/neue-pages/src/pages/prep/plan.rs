@@ -11,7 +11,6 @@ use neue_core::prep::event_odds::{self, Reading};
 use neue_core::prep::prep_model::{DECKLIST_NEURON, DECKLIST_ONLINE, DECKLIST_PAPER};
 use neue_core::prep::{pct, policy, practice_plan, prep_plan};
 use neue_core::stored::generated::PrepEvent;
-use neue_core::ydk::ydk_codec::YdkDocument;
 use neue_kit::kit::Role;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -20,6 +19,8 @@ use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
 use super::{PLAIN, Sheet, number};
+use crate::library;
+use crate::pages::name_and_cards;
 use crate::parts;
 use crate::prep::{self, ALL_VERSIONS, Prep as Kept};
 use crate::rules;
@@ -45,6 +46,8 @@ pub(super) const FOE: &str = "prep:in:foe";
 const ADD: &str = "prep:foe:add";
 const SHARE: &str = "prep:in:share:";
 const OUT: &str = "prep:foe:out:";
+/// The cards a deck known by its name is known by, by its id: where they are chosen.
+const KNOWN: &str = "prep:foe:known:";
 
 const TIERS: [&str; 4] = ["1 \u{b7} Locals", "2 \u{b7} Regional", "3 \u{b7} YCS", "4 \u{b7} Worlds"];
 const METHODS: [(&str, &str); 3] =
@@ -104,16 +107,11 @@ pub(super) fn expect(app: &mut App, name: &str) -> Option<String> {
     if name.is_empty() {
         return None;
     }
+    // An opponent of that name the event's deck has on Siding is this one: its plans and its three cards come with it.
     let (web, added) = app.with(|webs: &mut Webs, app| {
-        let there = webs.library().by_id(event.web_id.as_deref()).cloned();
-        let same = |d: &&StoredDeck| kotlin::lowercase(&d.entry.name) == kotlin::lowercase(&name);
-        if let Some(web) = &there
-            && let Some(deck) = webs.decks_of(web).iter().find(|d| same(d))
-        {
-            return (web.id.clone(), Ok(deck.entry.id.clone()));
-        }
-        let web = there.map_or_else(|| webs.create(app, super::untitled(&event.name)), |w| w.id);
-        let added = webs.add(app, &web, &name, &YdkDocument::default());
+        let there = webs.library().by_id(event.web_id.as_deref()).map(|w| w.id.clone());
+        let web = there.unwrap_or_else(|| webs.create(app, super::untitled(&event.name)));
+        let added = webs.expect(app, &web, &name, event.deck_id.as_deref());
         (web, added)
     });
     if event.web_id.as_ref() != Some(&web) {
@@ -166,6 +164,10 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     let at = |prefix: &str| name.strip_prefix(prefix).and_then(|at| at.parse::<usize>().ok());
     if let Some(tier) = at(TIER).and_then(|at| i32::try_from(at).ok()) {
         put(app, |e| PrepEvent { tier: tier + 1, ..e });
+    } else if let Some(deck) = name.strip_prefix(KNOWN) {
+        if let Some(deck) = app.held::<Webs>().and_then(|webs| webs.deck(deck)).cloned() {
+            name_and_cards(app, &deck);
+        }
     } else if let Some(deck) = name.strip_prefix(OUT) {
         forget(app, deck);
     } else if let Some(at) = at(CLOCK) {
@@ -269,7 +271,16 @@ fn expected(sheet: &Sheet<'_>) -> Vec<Node> {
         let cards = sheet.webs.deck(&foe.key).map_or(0, |d| d.entry.deck.total_cards());
         let mut row = vec![
             sheet.kit.words_line(&foe.name, false, TextAlign::Left).weighted(1.0, true),
-            sheet.kit.label(if cards == 0 { "name only" } else { "with its list" }, true),
+            if cards == 0 {
+                let known = match library::covers(sheet.app, &foe.key).len() {
+                    0 => "name only".to_string(),
+                    1 => "1 card".to_string(),
+                    n => format!("{n} cards"),
+                };
+                sheet.act(&known, super::OPENS, &format!("{KNOWN}{}", foe.key))
+            } else {
+                sheet.kit.label("with its list", true)
+            },
             sheet.dense(&share_field(&foe.key), "0"),
             sheet.words("%"),
         ];
