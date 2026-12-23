@@ -1136,6 +1136,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "neue-ai"
+version = "0.0.0"
+dependencies = [
+ "neue-core",
+ "tempfile",
+]
+
+[[package]]
 name = "neue-android"
 version = "0.0.0"
 dependencies = [
