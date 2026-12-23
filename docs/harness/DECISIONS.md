@@ -568,8 +568,9 @@ decisions are at the top of each section, each with its date (UTC).
   tries. It was not run again: the next push runs it.
 - **Pull request 24 joins the rewrite through its Kotlin** (2026-12-23), as 22 and 23 did. It builds a deck profile from
   the player's guide: about 1,500 lines of logic, and 3,000 of pages. A slice of its own (R7.7c) takes its commit into the
-  Kotlin reference and ports the logic, and R7.7 carries its pages. `main` is left alone: kai merges the pull request
-  there, or the next stage's exit brings it in.
+  Kotlin reference and ports the logic, and R7.7 carries its pages. `main` was left alone, and
+  kai merged the pull request there the same day (`7ae414b2`). R7.7c takes that commit in, and with it `main` is whole in
+  the rewrite again.
 - **The World's scripts run on QuickJS** (2026-12-23, R7.6b), through `rquickjs` 0.15. Kotlin's engine, Rhino, is Java's
   alone. Tried on Linux and built for Android: it stops an endless loop, a regular expression that never ends and an
   array that grows without end, and says where an error is. Its licences are on the list already. `boa_engine`, all Rust,

@@ -1,0 +1,165 @@
+//! `core/sync/WebDavStore.kt`: a `WebDAV` folder as a store: Nextcloud, a NAS, any server that speaks it. The files go in a
+//! folder of the app's own under the address given, made the first time something is written there.
+//!
+//! Parity lane: `sync-cloud`.
+
+use std::cell::Cell;
+
+use super::http::{Answer, Http, Request, path_part, url_decode};
+use super::sync::{BLOBS, DEVICES, SyncError, SyncStore};
+use crate::kotlin;
+use crate::kotlin::regex::Regex;
+use crate::ydk::deck_exports::base64;
+
+/// `WebDavStore.ROOT`: the app's folder.
+pub const ROOT: &str = "NeueMasterTool";
+
+const PROPFIND: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>"#;
+
+/// `WebDavStore.PRESETS`: where the common services keep theirs, for the address field's hints.
+pub const PRESETS: &[(&str, &str)] = &[
+    ("Nextcloud", "https://your.server/remote.php/dav/files/USER/"),
+    ("ownCloud", "https://your.server/remote.php/webdav/"),
+    ("Koofr", "https://app.koofr.net/dav/Koofr/"),
+    ("pCloud", "https://webdav.pcloud.com/"),
+    ("Synology", "https://your.nas:5006/home/"),
+];
+
+/// `WebDavStore`.
+pub struct WebDavStore<'a> {
+    http: &'a dyn Http,
+    root: String,
+    auth: String,
+    label: String,
+    made: Cell<bool>,
+}
+
+impl<'a> WebDavStore<'a> {
+    /// `WebDavStore(http, url, user, password, label)`.
+    #[must_use]
+    pub fn new(http: &'a dyn Http, url: &str, user: &str, password: &str, label: &str) -> Self {
+        Self {
+            http,
+            root: format!("{}/{ROOT}/", kotlin::trim(url).trim_end_matches('/')),
+            auth: format!("Basic {}", base64(format!("{user}:{password}").as_bytes())),
+            label: label.to_string(),
+            made: Cell::new(false),
+        }
+    }
+
+    /// `test()`: signs in and reads the folder, before a connection is saved.
+    ///
+    /// # Errors
+    ///
+    /// The server could not be reached or would not.
+    pub fn test(&self) -> Result<(), SyncError> {
+        self.make_folders()?;
+        self.list(DEVICES).map(|_| ())
+    }
+
+    fn make_folders(&self) -> Result<(), SyncError> {
+        for folder in [self.root.clone(), format!("{}{DEVICES}/", self.root), format!("{}{BLOBS}/", self.root)] {
+            let r = self.call(Request::new("MKCOL", folder))?;
+            // 201 made it, 405 has it already; some servers answer 301 or 200 for one that is there.
+            if ![200, 201, 204, 301, 405].contains(&r.status) {
+                check(&r, "make the folder")?;
+            }
+        }
+        self.made.set(true);
+        Ok(())
+    }
+
+    fn call(&self, mut request: Request) -> Result<Answer, SyncError> {
+        request.headers.push(("Authorization", self.auth.clone()));
+        self.http.send(&request).map_err(|_| {
+            SyncError::said("The server could not be reached. Check the address and that this device is online.")
+        })
+    }
+
+    fn at(&self, name: &str) -> String {
+        format!("{}{}", self.root, name.split('/').map(path_part).collect::<Vec<_>>().join("/"))
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> Result<Answer, SyncError> {
+        self.call(Request::new("PUT", self.at(name)).with("application/octet-stream", bytes.to_vec()))
+    }
+}
+
+fn check(r: &Answer, doing: &str) -> Result<(), SyncError> {
+    if r.ok() {
+        return Ok(());
+    }
+    Err(SyncError::Said(match r.status {
+        401 => {
+            "The server refused the sign-in. Check the user name, and use an app password where the service has them."
+                .to_string()
+        }
+        403 => format!("The server would not let this account {doing}. Check its permissions."),
+        404 => "The address was not found. It should be the WebDAV address of a folder.".to_string(),
+        507 => "The server is out of space.".to_string(),
+        code => format!("The server could not {doing} ({code})."),
+    }))
+}
+
+/// An address as a decoded path, without its scheme and host.
+fn path(href: &str) -> Result<String, SyncError> {
+    let after = href.split_once("://").map(|(_, rest)| rest.split_once('/').map_or("", |(_, path)| path));
+    let path = after.map_or_else(|| href.to_string(), |p| format!("/{p}"));
+    url_decode(&path, false).ok_or_else(|| SyncError::Fault(format!("{href} holds an escape that is none")))
+}
+
+impl SyncStore for WebDavStore<'_> {
+    fn label(&self) -> String {
+        self.label.clone()
+    }
+
+    fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
+        let url = format!("{}{}/", self.root, folder.trim_matches('/'));
+        let mut request = Request::new("PROPFIND", url.clone()).with("application/xml", PROPFIND.into());
+        request.headers.push(("Depth", "1".to_string()));
+        let r = self.call(request)?;
+        if r.status == 404 {
+            return Ok(Vec::new());
+        }
+        check(&r, "list the folder")?;
+        let own = path(&url)?;
+        let href = Regex::new("<(?:[A-Za-z0-9]+:)?href>([^<]+)</(?:[A-Za-z0-9]+:)?href>", false);
+        let mut out = Vec::new();
+        for found in href.find_all(&r.text()) {
+            let of = path(kotlin::trim(found.group(1)))?;
+            if of.trim_end_matches('/') != own.trim_end_matches('/') && !of.ends_with('/') {
+                out.push(of.rsplit('/').next().unwrap_or(&of).to_string());
+            }
+        }
+        out.retain(|name| !name.is_empty());
+        Ok(out)
+    }
+
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        let r = self.call(Request::new("GET", self.at(name)))?;
+        if r.status == 404 {
+            return Ok(None);
+        }
+        check(&r, "read a file")?;
+        Ok(Some(r.body))
+    }
+
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        if !self.made.get() {
+            self.make_folders()?;
+        }
+        let mut r = self.put(name, bytes)?;
+        if r.status == 409 || r.status == 404 {
+            // The folder went missing since: it is made again and the file tried once more.
+            self.made.set(false);
+            self.make_folders()?;
+            r = self.put(name, bytes)?;
+        }
+        check(&r, "write a file")
+    }
+
+    fn delete(&self, name: &str) -> Result<(), SyncError> {
+        let r = self.call(Request::new("DELETE", self.at(name)))?;
+        if r.status == 404 { Ok(()) } else { check(&r, "delete a file") }
+    }
+}

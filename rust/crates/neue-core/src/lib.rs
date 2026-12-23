@@ -52,6 +52,7 @@ pub mod search;
 pub mod settings;
 pub mod shootout;
 pub mod siding;
+pub mod site;
 pub mod start;
 pub mod stored;
 pub mod sync;

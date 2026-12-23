@@ -15,8 +15,7 @@ use common::decks::shots_of;
 const PAGES: [&str; 5] = ["format", "siding", "prep", "rules", "shootout"];
 
 /// The shots the studio has yet to draw, by their page; one drawn since fails until its name is taken off.
-const NOT_DRAWN: [(&str, &[&str]); 1] =
-    [("shootout", &["ai-first", "ai-steps", "ai-steps-dark", "ai-steps-phone", "ai-reading", "ai-trial"])];
+const NOT_DRAWN: [(&str, &[&str]); 0] = [];
 
 #[test]
 fn the_studio_has_drawn_every_shot() {

@@ -88,7 +88,7 @@ impl Default for DuelHeader {
 
 /// `LenientAction`: an action read as itself, or one it cannot read as [`DuelAction::Unknown`], written back as it came.
 #[derive(Debug, Clone)]
-struct LenientAction(DuelAction);
+pub struct LenientAction(pub DuelAction);
 
 impl Typed for LenientAction {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
@@ -224,6 +224,7 @@ impl DuelCodec {
         coerce_input_values: true,
         pretty_print: false,
         class_discriminator: "t",
+        special_floats: false,
         tree: false,
     };
 

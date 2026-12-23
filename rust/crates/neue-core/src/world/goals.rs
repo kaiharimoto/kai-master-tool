@@ -3,9 +3,13 @@
 //! Kotlin reads a clause with `^(.+?)\s*(>=|<=|==|=|>|<)\s*(\d+)\s*$`, where `.` stops at a line's end, `\s` and `\d`
 //! are ASCII's, and `$` also stands before one last line break.
 //!
-//! Parity lane: `goal-count`.
+//! Parity lanes: `goal-count`, `world-hands` (a condition as a page's words).
 
+use std::sync::LazyLock;
+
+use crate::ai::distinct_by;
 use crate::kotlin;
+use crate::kotlin::regex::Regex;
 
 /// `Instruments.Clause`: between `min` and `max` of what `word` names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,11 +31,20 @@ pub struct Goal {
     pub any: Vec<Vec<Clause>>,
 }
 
+impl Goal {
+    /// `words`: the groups and cards it names, each once, in the order written.
+    #[must_use]
+    pub fn words(&self) -> Vec<&str> {
+        let all = self.any.iter().flatten().map(|c| c.word.as_str());
+        distinct_by(all, |w| kotlin::lowercase(w))
+    }
+}
+
 /// `Goals.NO_MAX`: a count no hand reaches.
-const NO_MAX: i32 = 99;
+pub const NO_MAX: i32 = 99;
 
 /// `Goals.EXAMPLE`.
-const EXAMPLE: &str = "Starters>=1 & Hand traps>=1 | Extenders>=2";
+pub const EXAMPLE: &str = "Starters>=1 & Hand traps>=1 | Extenders>=2";
 
 /// The comparisons, in the order Kotlin's pattern tries them.
 const OPS: [&str; 6] = [">=", "<=", "==", "=", ">", "<"];
@@ -50,6 +63,25 @@ fn complete(cur: &str) -> bool {
     let cur = cur.strip_suffix(['\u{85}', '\u{2028}', '\u{2029}']).unwrap_or(cur).trim_end_matches(space);
     let before = cur.trim_end_matches(|c: char| c.is_ascii_digit());
     before.len() < cur.len() && before.trim_end_matches(space).ends_with(['=', '>', '<'])
+}
+
+/// `Goals.words(text)`: a condition as a page's words, the comparisons spaced and set as signs.
+#[must_use]
+pub fn words(text: &str) -> String {
+    static COMPARE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*(>=|<=|==|=|>|<)\s*(\d+)", false));
+    static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+", false));
+    let plain = text.replace(['"', '\u{201c}', '\u{201d}'], "");
+    let signed = COMPARE.replace_with(&plain, |m| {
+        let op = match m.group(1) {
+            ">=" => "\u{2265}",
+            "<=" => "\u{2264}",
+            "==" | "=" => "=",
+            other => other,
+        };
+        format!(" {op} {}", m.group(2))
+    });
+    let said = kotlin::trim(&SPACES.replace(&signed, " ")).to_string();
+    if said.is_empty() { kotlin::trim(text).to_string() } else { said }
 }
 
 /// `Goals.parse(text)`: "Starters>=1 & Hand traps>=1", `|` and "or" between alternatives, `any(a, b)>=1`, a name in

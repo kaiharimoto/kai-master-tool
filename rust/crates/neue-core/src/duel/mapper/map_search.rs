@@ -43,7 +43,7 @@ pub const DEFAULT_DEPTH: i32 = 60;
 pub const DEFAULT_BUDGET: i32 = 100_000;
 
 /// `TrainingExport.MOST_RECORDS`: the decision tables a traced map keeps at most.
-pub(crate) const MOST_RECORDS: usize = 2_000;
+pub const MOST_RECORDS: usize = 2_000;
 
 /// `MovePrior`: `moves` (seat `seat`'s on `t`) in the order to try them, the same moves, every one.
 pub trait MovePrior {

@@ -1105,6 +1105,10 @@ fn the_builders_deck_is_taken_as_a_picture_in_the_shape_the_settings_say() {
     assert_eq!(name, "Lantern   Parade  2 2026-09-21.png");
     assert_eq!((size.0, missing), (3200, 0));
     let six = size.1;
+    // The day is the device's own.
+    shelf.hands.app.zone = |_| 86_399_999;
+    shelf.click("action:picture");
+    assert_eq!(taken(&mut shelf).0, "Lantern   Parade  2 2026-09-22.png");
     // A row more of cards is as much taller as a card is; ten stand in a row.
     shelf.hands.app.builder.deck.main = ids(&shelf.hands, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     shelf.key("nothing");

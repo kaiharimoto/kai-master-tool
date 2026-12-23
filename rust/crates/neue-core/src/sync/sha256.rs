@@ -8,11 +8,17 @@
 
 use sha2::{Digest, Sha256};
 
+/// `Sha256.digest(bytes)`.
+#[must_use]
+pub fn digest(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
 /// `Sha256.hex(bytes)`.
 #[must_use]
 pub fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let digest = Sha256::digest(bytes);
+    let digest = digest(bytes);
     let mut out = String::with_capacity(64);
     for byte in digest {
         out.push(char::from(DIGITS[usize::from(byte >> 4)]));

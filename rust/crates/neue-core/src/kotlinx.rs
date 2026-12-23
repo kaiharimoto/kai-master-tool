@@ -34,6 +34,8 @@ pub struct Config {
     pub pretty_print: bool,
     /// `classDiscriminator`: the key that names a sealed class's subclass.
     pub class_discriminator: &'static str,
+    /// `allowSpecialFloatingPointValues`: a number that is not finite is read and written, as `NaN` or `Infinity`.
+    pub special_floats: bool,
     /// Read from a tree (`decodeFromJsonElement`, see [`from_tree`]), not from the text: a whole number may have white
     /// space round it in its quotes, and an enum's name needs none.
     pub tree: bool,
@@ -49,6 +51,7 @@ impl Config {
         coerce_input_values: false,
         pretty_print: false,
         class_discriminator: "type",
+        special_floats: false,
         tree: false,
     };
 }
@@ -143,6 +146,9 @@ pub fn constant<T: Typed>(text: &str) -> T {
 /// A float that is not finite.
 pub fn encode<T: Typed>(value: &T, config: &Config) -> Result<String, Failure> {
     let element = value.write(config)?;
+    if config.special_floats {
+        return Ok(json::to_text(&element));
+    }
     let text = if config.pretty_print { json::write_pretty(&element) } else { json::write(&element) };
     text.map_err(|error| Failure::new(error.to_string()))
 }
@@ -151,12 +157,21 @@ pub fn encode<T: Typed>(value: &T, config: &Config) -> Result<String, Failure> {
 ///
 /// # Errors
 ///
-/// The value is not an object.
+/// The value is not an object, or one of its keys is the word `null`, not quoted.
 pub fn object(element: &Element) -> Result<&Object, Failure> {
+    keyed(any_object(element)?)
+}
+
+fn any_object(element: &Element) -> Result<&Object, Failure> {
     match element {
         Element::Object(object) => Ok(object),
         _ => Err(Failure::new("expected an object")),
     }
+}
+
+/// An object whose reader reads its keys as text, where `null` alone is none.
+fn keyed(object: &Object) -> Result<&Object, Failure> {
+    if object.has_null_key() { Err(Failure::new("a key that is null")) } else { Ok(object) }
 }
 
 /// A key the class does not have, under `config`.
@@ -244,13 +259,17 @@ impl Typed for i32 {
 }
 
 impl Typed for f64 {
-    fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
         let value = kotlin::to_double_or_null(token(element)?).ok_or_else(|| Failure::new("not a number"))?;
-        if value.is_finite() { Ok(value) } else { Err(Failure::new("a number that is not finite")) }
+        if value.is_finite() || config.special_floats {
+            Ok(value)
+        } else {
+            Err(Failure::new("a number that is not finite"))
+        }
     }
 
-    fn write(&self, _: &Config) -> Result<Element, Failure> {
-        if self.is_finite() {
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        if self.is_finite() || config.special_floats {
             Ok(Element::literal(kotlin::double_to_string(*self)))
         } else {
             Err(Failure::new("a number that is not finite cannot be written"))
@@ -749,6 +768,91 @@ macro_rules! kotlinx_class {
     };
 }
 
+/// A sealed class's kinds as Kotlin writes them, each a class of its own or an `object`, told apart by the document's
+/// `classDiscriminator`.
+///
+/// ```ignore
+/// kotlinx_sealed! {
+///     pub enum Message { Hello(Hello) = "hello", Bye = "bye" }
+/// }
+/// ```
+#[macro_export]
+macro_rules! kotlinx_sealed {
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $name:ident { $( $(#[$vmeta:meta])* $variant:ident $(($class:ty))? = $serial:literal ),* $(,)? }
+    ) => {
+        $(#[$meta])*
+        $vis enum $name { $( $(#[$vmeta])* $variant $(($class))?, )* }
+
+        impl $crate::kotlinx::Typed for $name {
+            fn read(
+                element: &$crate::json::Element,
+                config: &$crate::kotlinx::Config,
+            ) -> Result<Self, $crate::kotlinx::Failure> {
+                let (kind, rest, config) = &$crate::kotlinx::discriminated(element, config)?;
+                match kind.as_str() {
+                    $( $serial => $crate::kotlinx_sealed!(@read $variant $(($class))?, rest, config), )*
+                    other => Err($crate::kotlinx::Failure::new(format!("{other:?} is no kind of this"))),
+                }
+            }
+
+            fn write(
+                &self,
+                config: &$crate::kotlinx::Config,
+            ) -> Result<$crate::json::Element, $crate::kotlinx::Failure> {
+                $( $crate::kotlinx_sealed!(@write self, $variant $(($class))?, $serial, config); )*
+                Err($crate::kotlinx::Failure::new("no kind"))
+            }
+
+            fn same(&self, other: &Self) -> bool {
+                $( $crate::kotlinx_sealed!(@same self, other, $variant $(($class))?); )*
+                false
+            }
+        }
+    };
+    (@read $variant:ident, $rest:ident, $config:ident) => {
+        $crate::kotlinx::no_fields($rest, $config).map(|()| Self::$variant)
+    };
+    (@read $variant:ident($class:ty), $rest:ident, $config:ident) => {
+        <$class as $crate::kotlinx::Typed>::read($rest, $config).map(Self::$variant)
+    };
+    (@write $self:ident, $variant:ident, $serial:literal, $config:ident) => {
+        if matches!($self, Self::$variant) {
+            let none = $crate::json::Element::Object($crate::json::Object::default());
+            return $crate::kotlinx::with_discriminator($serial, none, $config);
+        }
+    };
+    (@write $self:ident, $variant:ident($class:ty), $serial:literal, $config:ident) => {
+        if let Self::$variant(held) = $self {
+            let written = $crate::kotlinx::Typed::write(held, $config)?;
+            return $crate::kotlinx::with_discriminator($serial, written, $config);
+        }
+    };
+    (@same $self:ident, $other:ident, $variant:ident) => {
+        if matches!(($self, $other), (Self::$variant, Self::$variant)) {
+            return true;
+        }
+    };
+    (@same $self:ident, $other:ident, $variant:ident($class:ty)) => {
+        if let (Self::$variant(a), Self::$variant(b)) = ($self, $other) {
+            return $crate::kotlinx::Typed::same(a, b);
+        }
+    };
+}
+
+/// An `object` read: whatever keys it holds are unknown ones.
+///
+/// # Errors
+///
+/// No object, or a key where unknown ones are refused.
+pub fn no_fields(rest: &Element, config: &Config) -> Result<(), Failure> {
+    for key in object(rest)?.keys() {
+        unknown(key, config)?;
+    }
+    Ok(())
+}
+
 /// A sealed class's subclass read from an object, by its discriminator under `config`: the subclass's name, and the
 /// object it is read from.
 ///
@@ -761,11 +865,12 @@ macro_rules! kotlinx_class {
 ///
 /// No discriminator, or one that is not a value.
 pub fn discriminated(element: &Element, config: &Config) -> Result<(String, Element, Config), Failure> {
-    let source = object(element)?;
+    let source = any_object(element)?;
     let mut rest = Object::default();
     let mut entries = source.entries();
     let named = |value: &Element| String::read(value, &Config { is_lenient: true, ..*config });
     if let Some((_, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {
+        keyed(source)?;
         let kind = named(value)?;
         for (key, value) in entries {
             rest.push(key, value.clone());
