@@ -17,7 +17,9 @@ use neue_core::duel::mapper::compare::version_compare::{Check, Comparison, Diff}
 use neue_core::duel::mapper::map_deal::MapDeal;
 use neue_core::duel::mapper::map_search::{self, MapSearch, MovePrior};
 use neue_core::duel::mapper::mapper::{MapperSetup, Plan};
-use neue_core::duel::mapper::train::gate_set::{self, Confirmed, GateDeal, GateSet, GateSizes, HeldOut, Measured};
+use neue_core::duel::mapper::train::gate_set::{
+    self, Confirmed, GateDeal, GateRun, GateSet, GateSizes, HeldOut, Measured,
+};
 use neue_core::duel::mapper::train::hardware_plan::{self, HardwarePlan, HardwareProbe, ModelTier};
 use neue_core::duel::mapper::train::net_prior::{self, NetBatch, NetOut, NetPosition, NetPrior, PriorNet};
 use neue_core::duel::mapper::train::train_gate::{self, GateHand, GateVerdict, Rated};
@@ -850,6 +852,32 @@ fn told(p: &Progress) -> String {
     format!("told {} {}/{} {}{e}", p.phase, p.done, p.total, p.words)
 }
 
+fn held_out(input: &Value) -> Value {
+    let kit = kit_of(&ints(field(input, "withheld")));
+    let deck = deck_of(field(input, "deck"));
+    let sizes = GateSizes { hands: int(input, "hands"), budget: 40, exhaustive: 260 };
+    let never: gate_set::Stop = Rc::new(|| false);
+    let set = gate_set::build(&deck, &kit, &sizes, 1, &never, &mut || {}).expect("nothing stopped it");
+    let cards: Vec<i32> = deck.main.iter().chain(&deck.extra).map(|c| kit.canonical(*c)).collect();
+    let vocab = Rc::new(MapperVocab::new(&cards, &[]));
+    let run = GateRun::new(&set, &deck, &kit, vocab.clone());
+    let heads = training_export::board_heads();
+    let net = net(2, &vocab.hash(), heads.clone(), 0.5, &Log::default());
+    let first = &set.hands[0];
+    let kept =
+        |key: &str, words: &str| Confirmed { deal: first.deal.clone(), key: key.to_string(), words: words.to_string() };
+    let kept = [kept(&first.front[0], "Found"), kept("no such", " "), kept("nor this", "Lost")];
+    let m = run.measure(&net, &never, &mut || {}).expect("nothing stopped it");
+    let nears = |of: &[(String, f64)]| of.iter().map(|(k, x)| json!([k, close(*x)])).collect::<Vec<_>>();
+    json!([
+        set.encode().expect("a set is written"),
+        rows(&m.recall),
+        nears(&m.value_error),
+        nears(&run.mean_error(&heads, &[1.0, 0.5])),
+        run.regressions(&net, &kept, &never),
+    ])
+}
+
 #[allow(clippy::too_many_lines)]
 fn script(input: &Value) -> Value {
     let kit = kit_of(&ints(field(input, "withheld")));
@@ -949,6 +977,13 @@ fn script(input: &Value) -> Value {
         match word(0) {
             // Killed: the app closed after a write, so nothing the round does from there is on the disk.
             "round" | "killed" => end = outcome(&l.round(&stop)),
+            "renamed" => {
+                let mut ladder = l.ladder().expect("a ladder");
+                for hand in ladder.versions.iter_mut().filter_map(|v| v.recall.0.first_mut()) {
+                    hand.0 = "x".to_string();
+                }
+                folder.write(train_loop::LADDER, &ladder.encode().expect("a ladder is written"));
+            }
             "short" => {
                 let mut ladder = l.ladder().expect("a ladder");
                 for v in &mut ladder.versions {
@@ -999,6 +1034,7 @@ fn script(input: &Value) -> Value {
 pub fn train_loop(input: &Value) -> Value {
     asked(input, |input| match text(input, "op") {
         "script" => script(input),
+        "heldOut" => held_out(input),
         "stateFile" => {
             json!(train_loop::decode_state(text(input, "text")).map(|s| s.encode().expect("a state is written")))
         }

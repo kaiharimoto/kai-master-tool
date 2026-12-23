@@ -70,7 +70,7 @@ internal object ParitySyncCloud {
         for ((v, s) in listOf("v".repeat(43) to "s", "x y" to "a b&c=d/\u00e9~*'()+%")) a.ask("the page the browser opens", "page", "verifier" to v, "state" to s) { CloudSignIn.authorizeUrl(drive, v, s) }
         val redirects = listOf(
             "?code=abc&state=s1", "code=abc&state=s1", "??code=abc&state=s1", "code=abc&state=other", "code=abc", "state=s1", "state=s1&code=", "error=access_denied&state=s1", "error=server+error%21&state=s1", "error=&state=s1", "error=access_denied", "code=a%2Fb+c&state=s1",
-            "code=a%2&state=s1", "code=%zz&state=s1", "code=%G1%1G&state=s1", "code=%e2%82%ac%ff&state=s1", "code=one&code=two&state=s1", "state=no&state=s1&code=x", "code=a=b&state=s1", "code&state=s1", "", "&&", "Code=a&state=s1", "code=\u00e9%C3%A9&state=s1",
+            "code=a%2&state=s1", "code=%zz&state=s1", "code=%G1&state=s1", "code=%1G&state=s1", "code=%e2%82%ac%ff&state=s1", "code=one&code=two&state=s1", "state=no&state=s1&code=x", "code=a=b&state=s1", "code&state=s1", "", "&&", "Code=a&state=s1", "code=\u00e9%C3%A9&state=s1",
         )
         for (q in redirects + ParityStir.texts("redirects", redirects, listOf("%", "+", "&", "=", "code=", "state=s1", "error=", "%41", "%4", "\u00e9", "?"))) a.ask("what the browser came back with", "code", "query" to q, "state" to "s1") {
             CloudSignIn.codeFrom(q, "s1").fold({ mapOf("ok" to it) }, { mapOf(if (it is SyncException) "said" to it.message else "fault" to true) })
@@ -147,6 +147,7 @@ internal object ParitySyncCloud {
         ask("a file written over, and one made", listOf(held, 200 to "{}", 200 to "{\"id\":\"i7\"}", 200 to "{}", 200 to "x"), listOf("write", "devices/desk.json", "{}"), listOf("write", "blobs/ef", "hex:00ff0d0a"), listOf("write", "blobs/ef", "more"), listOf("stamps", "devices"), listOf("list", "blobs"), listOf("read", "blobs/ef"))
         ask("a file made whose answer names none", listOf(listing(), 200 to "{}", 200 to "{\"id\":\"i7\"}", 200 to "", 500 to ""), listOf("write", "blobs/a", "x"), listOf("write", "blobs/a", "x"), listOf("write", "blobs/b", "x"), listOf("write", "blobs/c", "x"), listOf("list", "blobs"))
         ask("a name with every mark", listOf(listing(), 200 to "{\"id\":\"a/b c\"}", 200 to "y"), listOf("write", "devices/a \"b\"\\\u00e9.json", ""), listOf("read", "devices/a \"b\"\\\u00e9.json"))
+        ask("a file that may not be written over", listOf(held, 500 to ""), listOf("write", "devices/desk.json", "x"))
         ask("a file that may not be made", listOf(held, 500 to ""), listOf("write", "blobs/ef", "x"))
         ask("a stamp gone once its file is written over", listOf(held, 200 to "{}"), listOf("stamps", "devices"), listOf("write", "devices/desk.json", "{}"), listOf("stamps", "devices"))
         ask("a file deleted, one not there, one gone, one refused", listOf(held, 204 to "", 404 to "", 500 to "", 200 to "{\"id\":\"i8\"}"), listOf("delete", "blobs/ab"), listOf("delete", "blobs/none"), listOf("delete", "devices/desk.json"), listOf("delete", "blobs/cd"), listOf("list", "blobs"), listOf("stamps", "devices"), listOf("write", "blobs/ab", "z"), listOf("list", "blobs"))
@@ -175,7 +176,7 @@ internal object ParitySyncCloud {
         ask("a file written, its folders made once", made + listOf(201 to "", 204 to ""), listOf("write", "blobs/a", "hex:00ff"), listOf("write", "devices/a;b.json", "{}"))
         ask("a file written whose folder went", made + listOf(201 to "", 409 to "") + made + listOf(201 to "", 404 to "") + made + listOf(404 to "", 201 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/b", "2"), listOf("write", "blobs/c", "3"), listOf("write", "blobs/d", "4"))
         ask("a file whose folder went and may not be made", made + listOf(201 to "", 409 to "", 500 to "") + made + listOf(201 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/b", "2"), listOf("write", "blobs/b", "2"))
-        ask("a listing in each server's own marks", listOf(207 to "<:href>/a/one.json</:href><DAV:href>/a/two.json</DAV:href><D:href>/a/three.json</:href><D:href>/a/four.json</DAV:href><D:href></D:href>/five.json</D:href>"), listOf("list", "devices"))
+        ask("a listing in each server's own marks", listOf(207 to "<:href>/a/none.json</href><:href>/a/one.json</:href><DAV:href>/a/two.json</DAV:href><D:href>/a/three.json</:href><D:href>/a/four.json</DAV:href><D:href></D:href>/five.json</D:href>"), listOf("list", "devices"))
         ask("a file refused", made + listOf(507 to "", 403 to "", 500 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/b", "2"), listOf("write", "blobs/c", "3"))
         ask("folders that cannot be made", listOf(200 to "", 409 to "", 201 to "", 204 to "", 201 to "", 201 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/a", "1"))
         ask("a file deleted", listOf(204 to "", 404 to "", 403 to ""), listOf("delete", "blobs/a"), listOf("delete", "blobs/b"), listOf("delete", "blobs/c"))

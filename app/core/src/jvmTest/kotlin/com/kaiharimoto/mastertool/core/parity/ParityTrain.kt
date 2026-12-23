@@ -180,6 +180,7 @@ internal object ParityTrain {
         curves("nothing"); curves("no step", eval(1, "0.5")); curves("a step", step(20, "1.23456")); curves("an evaluation", step(20, "1.5"), eval(20, "1.2345", ",\"val_value_mae\":{\"interruptions\":0.3,\"negates\":0.1,\"bodies\":0.9},\"val_value_baseline_mae\":{\"interruptions\":0.2,\"negates\":0.1}"))
         curves("on the training's own hands", step(20, "1.5"), eval(20, "1.2", ",\"split\":\"train\"")); curves("falling", step(1, "3.0"), eval(1, "0.9"), eval(2, "0.8"), eval(3, "0.7"), eval(4, "0.6")); curves("stopped falling", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.8"), eval(3, "0.7"), eval(4, "0.6")); curves("level", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.5"), eval(3, "0.5"), eval(4, "0.4999995"))
         curves("overfitting", step(1, "3.0"), eval(1, "0.5"), step(2, "2.0"), eval(2, "0.6"), step(3, "1.5"), eval(3, "0.7"), eval(4, "0.8"), step(9, "9.0")); curves("rising, and the training too", step(1, "1.0"), eval(1, "0.5"), eval(2, "0.6"), eval(3, "0.7"), step(4, "2.0"), eval(4, "0.8")); curves("one step within", step(1, "1.0"), eval(1, "0.5"), eval(2, "0.6"), eval(3, "0.7"), eval(4, "0.8"), step(5, "0.5"))
+        curves("two heads worse", step(1, "3.0"), eval(1, "0.5", ",\"val_policy_top1\":\"NaN\",\"val_value_mae\":{\"negates\":0.3,\"bodies\":0.9},\"val_value_baseline_mae\":{\"negates\":0.2,\"bodies\":0.1}")); curves("one that is no number, and three after", step(1, "3.0"), eval(1, "0.5"), eval(2, "NaN"), eval(3, "0.6"), eval(4, "0.7"))
         curves("falling by little", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.499"), eval(3, "0.498"), eval(4, "0.497")); curves("as many as are looked at", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.6"), eval(3, "0.7"))
         curves("rising but once", step(1, "3.0"), eval(1, "0.5"), step(2, "2.0"), eval(2, "0.6"), eval(3, "0.55"), step(4, "1.0"), eval(4, "0.8")); curves("rising, then level", step(1, "3.0"), eval(1, "0.5"), step(2, "2.0"), eval(2, "0.6"), eval(3, "0.7"), step(4, "1.0"), eval(4, "0.7")); curves("rising, the training level", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.6"), eval(3, "0.7"), step(4, "3.0"), eval(4, "0.8"))
         curves("rising, with a step at each end", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.6"), eval(3, "0.7"), step(4, "2.0"), eval(4, "0.8")); curves("falling, and the training with it", step(1, "3.0"), eval(1, "0.9"), eval(2, "0.8"), eval(3, "0.7"), step(4, "2.0"), eval(4, "0.6")); curves("a number that is none among them", step(1, "1.0"), eval(1, "0.5"), eval(2, "NaN"), eval(3, "0.4"), eval(4, "0.3"))
@@ -187,7 +188,7 @@ internal object ParityTrain {
         for ((i, r) in ParityStir.made("curves", 2) { _, r -> listOf(r) }.withIndex()) curves("drawn $i", *Array(3 + r.below(10)) { n -> if (r.below(2) == 0) step(n, if (r.below(30) == 0) "NaN" else "${r.below(40) / 10.0}") else eval(n, "${r.below(20) / 10.0}") })
 
         val gib = 1L shl 30
-        val probes = listOf(HardwareProbe(), HardwareProbe("cpu", cpuCores = 8)) + listOf("cuda", "rocm", "mps", "xpu").flatMap { d -> listOf(0L, 6 * gib - 1, 6 * gib, 12 * gib - 1, 12 * gib, 20 * gib - 1, 20 * gib, 32 * gib - 1, 32 * gib, 64 * gib - 1, 64 * gib).map { HardwareProbe(d, if (it > 12 * gib) "Card $d" else " ", it, 16, "2.5", if (it == 12 * gib) 20.0 else 0.0) } } + HardwareProbe("cuda", "Quick", 24 * gib, 1, " ", 20.01) + HardwareProbe("mps", "Slow", -5, 2, "", 5.0) + HardwareProbe("cuda", "Odd", 8 * gib, 3, "", Double.NaN)
+        val probes = listOf(HardwareProbe(), HardwareProbe("cpu", cpuCores = 8)) + listOf("cuda", "rocm", "mps", "xpu").flatMap { d -> listOf(0L, 6 * gib - 1, 6 * gib, 12 * gib - 1, 12 * gib, 20 * gib - 1, 20 * gib, 32 * gib - 1, 32 * gib, 64 * gib - 1, 64 * gib).map { HardwareProbe(d, if (it > 12 * gib) "Card $d" else " ", it, 16, "2.5", if (it == 12 * gib) 20.0 else 0.0) } } + HardwareProbe("cuda", "Twelve", 12 * gib, 8) + HardwareProbe("cuda", "Quick", 24 * gib, 1, " ", 20.01) + HardwareProbe("mps", "Slow", -5, 2, "", 5.0) + HardwareProbe("cuda", "Odd", 8 * gib, 3, "", Double.NaN)
         a.ask("a machine's plan", "plans", "probes" to probes.map { loose.encodeToString(HardwareProbe.serializer(), it) }) { probes.map { p -> listOf(HardwarePlan.of(p), HardwarePlan.of(p, 3), HardwarePlan.of(p, Int.MIN_VALUE)).map { Json.encodeToString(HardwarePlan.serializer(), it) } + listOf(TrainWords.probe(p), TrainWords.plan(HardwarePlan.of(p)), p.gpu) } }
         val said = listOf("{\"device\":\"cuda\",\"device_name\":\"Card\",\"memory_bytes\":17179869184,\"cpu_cores\":16,\"torch\":\"2.5\",\"steps_per_s\":80.25,\"later\":1}", " {}\n", "{\"memory_bytes\":1.5}", "x")
         for (t in said + ParityStir.documents("probes", said.take(2))) a.ask("a probe read", "probe", "text" to t) { HardwareProbe.parse(t)?.let { Json.encodeToString(HardwareProbe.serializer(), it) } }
@@ -198,7 +199,7 @@ internal object ParityTrain {
         for (t in printed + ParityStir.documents("module checks", listOf(printed[0]))) a.ask("the modules missing", "missing", "text" to t) { TrainWords.missingOf(t)?.let { listOf(it, TrainWords.missing(it)) } }
 
         val record = GateRecord(2, 1, false, 20, 12, 8, 0.0423, 0.025, 0.6, 0.44, 0.74, 70.4, -41.6, 181.5, 0, emptyList(), 0.51234, 0.4, mapOf("negates" to 0.3, "bodies" to 1.25), mapOf("negates" to 0.25), 40, 20_000, 2, "Its edge is not clear yet.", 5)
-        val records = listOf(record, record.copy(candidate = 3, against = 0, promote = true, p = 0.0001, bar = 0.05, regressed = 2, valueError = emptyMap(), elo = -0.4, budget = 0), record.copy(p = Double.NaN, elo = Double.NaN, recall = Double.NaN, bar = 0.0, againstError = emptyMap(), budget = 1_234_567))
+        val records = listOf(record, record.copy(candidate = 3, against = 0, promote = true, p = 0.0001, bar = 0.05, regressed = 2, valueError = emptyMap(), elo = -0.4, budget = 0), record.copy(p = Double.NaN, elo = Double.NaN, recall = Double.NaN, bar = 0.0, againstError = emptyMap(), budget = 1_234_567), record.copy(p = 0.005, elo = 0.0, regressed = 1))
         a.ask("verdicts in words", "gate", "records" to records.map { loose.encodeToString(GateRecord.serializer(), it) }) { records.map(TrainWords::gate) }
         val v = { n: Int, rated: Rated?, promoted: Boolean -> NetVersion(n, tier = if (n == 2) " " else "S", round = n, rated = rated, promoted = promoted) }
         val ladders = listOf(TrainLadder(), TrainLadder(versions = listOf(v(1, null, false))), TrainLadder(versions = listOf(v(3, Rated(3, 1012.5, 990.4, 1035.5, 1), false), v(1, Rated(1, 1010.0, 1000.0, 1020.0, 0), true), v(2, Rated(2, 999.5, 1.0, 2.0), true)), inUse = 1, attempts = 1, gates = List(8) { i -> records[i % 3].copy(candidate = i) }), TrainLadder(versions = listOf(v(1, null, false)), inUse = 1, attempts = 3, gates = records))
@@ -212,8 +213,8 @@ internal object ParityTrain {
     private val small = setOf(FxRef.SCOUT, FxRef.CALL, FxRef.LAMP, FxRef.BRIDGE)
     private val withheld = FxRef.cards.map { it.id.value }.filter { it !in small }.sorted()
 
-    private fun kit(): GoldfishKit {
-        val scripts = FxRef.cards.mapNotNull { c -> runCatching { FxRef.script(c.id.value) }.getOrNull() }.filter { it.card in small }
+    private fun kit(of: Set<Int> = small): GoldfishKit {
+        val scripts = FxRef.cards.mapNotNull { c -> runCatching { FxRef.script(c.id.value) }.getOrNull() }.filter { it.card in of }
         return GoldfishKit.of(FxTrust(scripts.associate { s -> s.card to FxEntry(s.card, compiled = FxRead.Script(s), report = FxReport(s.card, emptyList())) }, canonical = FxRef.facts::canonical), FxRef.cards)
     }
 
@@ -383,6 +384,8 @@ internal object ParityTrain {
                     "killed" -> runBlocking { l.round(stop) }
                     "workers" -> { workers = s[1] as Int; null }
                     // The ladder as a build before, or another run, could have left it: a measure short of a hand, or of a head.
+                    // Or a measure of another hand in one's place.
+                    "renamed" -> { l.ladder()!!.let { x -> folder.write(TrainLoop.LADDER, x.copy(versions = x.versions.map { v -> v.copy(recall = v.recall.entries.withIndex().associate { (i, e) -> (if (i == 0) "x" else e.key) to e.value }) }).encode()) }; null }
                     "short" -> { l.ladder()!!.let { x -> folder.write(TrainLoop.LADDER, x.copy(versions = x.versions.map { v -> if (s[1] == "recall") v.copy(recall = v.recall.entries.drop(1).associate { it.key to it.value }) else v.copy(valueError = v.valueError.entries.drop(1).associate { it.key to it.value }) }).encode()) }; null }
                     "gate" -> runBlocking { l.gate(stop) }
                     "tune" -> l.tune(TrainState.decode("{\"config\":${s[1]}}")!!.config, s[2] as String)?.json()
@@ -432,6 +435,20 @@ internal object ParityTrain {
         for (n in listOf(1, 4, 8, 10, 11, 14)) script("a round stopped at what is told $n, then gone on with", a, listOf(listOf("round", n), round), start = found)
         for (n in 1..12) script("a round killed after write $n, then gone on with", a, listOf(listOf("killed", n), round), start = found)
         for (p in listOf("mapping", "training", "exporting", "gating")) script("a round stopped once $p, then gone on with", a, listOf(listOf("round", p), listOf("gate"), round, listOf("gate")), start = found)
+        // One card written of all there are, so that some maps hold two boards, one or none to choose from.
+        val only = FxRef.cards.map { it.id.value }.filter { it != FxRef.CALL }.sorted()
+        for (hands in listOf(4, 5)) a.ask("$hands held-out hands found, and a network measured on them", "heldOut", "withheld" to only, "deck" to said(DECKS.getValue("scouts")), "hands" to hands) {
+            val k = kit(setOf(FxRef.CALL))
+            val deck = DECKS.getValue("scouts")
+            val set = runBlocking { GateSet.build(deck, k, hands, 40, 260, 1) }!!
+            val vocab = MapperVocab.of((deck.main + deck.extra).map(k::canonical))
+            val run = GateRun(set, deck, k, vocab, 1)
+            val net = Net(2, vocab.hash(), BoardTraits.HEADS, 0.5, ArrayList())
+            val first = set.hands[0]
+            val kept = listOf(Confirmed(first.deal, first.front[0], "Found"), Confirmed(first.deal, "no such", " "), Confirmed(first.deal, "nor this", "Lost"))
+            val m = runBlocking { run.measure(net) }!!
+            listOf(set.encode(), rows(m.recall), m.valueError.map { listOf(it.key, Near(it.value)) }, run.meanError(BoardTraits.HEADS, listOf(1.0, 0.5)).map { listOf(it.key, Near(it.value)) }, runBlocking { run.regressions(NetPrior(net, vocab), kept) })
+        }
         val stopped = "{\"event\":\"done\",\"checkpoint\":\"c\",\"finished\":false,\"stopped\":true}"
         script("a trainer paused, out of minutes, failed, silent", a, listOf(listOf("trainer", listOf(stopped)), round, listOf("trainer", listOf(stopped.replace("true", "false"))), round, listOf("trainer", listOf("{\"event\":\"error\",\"message\":\"no records\"}")), round, listOf("trainer", listOf("a warning")), round, listOf("trainer", DONE), round), start = found)
         script("an export that fails, and one of another run", a, listOf(listOf("export", "Traceback"), round, listOf("export", EXPORTED.replace("HASH", "0123456789abcdef")), round, listOf("export", EXPORTED.replace("HEADS", "negates")), round, listOf("export", EXPORTED), round), start = found)
@@ -444,7 +461,12 @@ internal object ParityTrain {
         script("a network in use whose measure is short of a hand", a, used + listOf(listOf("short", "recall"), round, round), start = found)
         script("a network in use whose measure is short of a head", a, used + listOf(listOf("short", "values"), round, round), start = found)
         script("a network in use of a deck that has grown since", a, used + listOf(listOf("deck", "grown"), round, round), start = found)
-        script("more records than a round keeps", a, listOf(round), SIZES.copy(recordsPerRound = 4), start = found)
+        script("a network in use measured on another hand", a, used + listOf(listOf("renamed"), round, round), start = found)
+        script("a network in use, short of a hand and refused", a, used + listOf(listOf("short", "recall"), listOf("load", "old other", 0.5), round, round), start = found)
+        script("a network in use, short of a hand and gone", a, used + listOf(listOf("short", "recall"), listOf("load", "old gone", 0.5), round, round), start = found)
+        script("a network in use that predicts fewer heads", a, used + listOf(listOf("write", "run/heads.json", "{\"traits\":[\"old\"]}"), round, round), start = found)
+        script("a checkpoint of another run in the round's folder", a, listOf(round), start = found + ("rounds/1/checkpoint.pt" to "old"))
+        script("more records than a round keeps", a, listOf(round), SIZES.copy(recordsPerRound = 1), start = found)
         script("held-out hands a later build found", a, listOf(round), start = found.mapValues { it.value.replace("\"version\":1", "\"version\":2") })
         script("held-out hands found by more workers", a, listOf(listOf("workers", 6), listOf("round", "training")))
         script("heads added while a network waits", a, listOf(listOf("round", "gating"), listOf("write", "run/heads.json", "{\"traits\":[\"old\"]}"), listOf("gate")), start = found)

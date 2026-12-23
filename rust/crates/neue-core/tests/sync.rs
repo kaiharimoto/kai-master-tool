@@ -8,7 +8,7 @@ use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::stored::generated::NeuePreferences;
 use neue_core::sync::cloud_sign_in::{self, CloudClient, DRIVE};
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
-use neue_core::sync::sync::LocalItem;
+use neue_core::sync::sync::{self, LocalItem, SyncState};
 use neue_core::sync::synced_prefs::{self, AI_DEVICE, AI_SYNCED, DEVICE, SYNCED};
 
 const WHOLE: Config = Config { encode_defaults: true, ignore_unknown_keys: true, ..Config::DEFAULT };
@@ -115,4 +115,12 @@ fn a_file_in_hand_is_named_by_its_content() {
     let item = LocalItem::of(b"abc".to_vec(), 3);
     assert_eq!(item.hash, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     assert_eq!((item.at, (item.bytes)().expect("its bytes")), (3, b"abc".to_vec()));
+}
+
+#[test]
+fn a_device_that_never_met_a_store_remembers_nothing() {
+    let new = SyncState::new("desk");
+    assert_eq!((new.device.as_str(), new.items.0.len(), new.last_sync), ("desk", 0, 0));
+    let read: SyncState = sync::decode(r#"{"device":"desk"}"#).expect("a state");
+    assert_eq!(read, new);
 }
