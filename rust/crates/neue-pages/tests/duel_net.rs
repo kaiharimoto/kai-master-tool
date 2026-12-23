@@ -647,7 +647,7 @@ fn reason(heard: &[Wire]) -> &str {
     }
 }
 
-/// Nobody is shown a table, nor moves a card of it, before the code: Kotlin does both.
+/// Nobody is shown a table, nor moves a card of it, before the code.
 #[test]
 fn a_stranger_without_the_code_sees_nothing_and_moves_nothing() {
     let mut host = app();
@@ -675,6 +675,20 @@ fn a_stranger_without_the_code_sees_nothing_and_moves_nothing() {
     }
     host.played("lp -100");
     assert!(silent.heard.recv_timeout(Duration::from_millis(200)).is_err());
+    // It does not hold the seat for long, and one who gave the code is not let go of for being quiet.
+    let begun = Instant::now();
+    assert_eq!(reason(&silent.hears_out(&mut host)), "The table heard nothing. Join again with its code.");
+    assert!(begun.elapsed() > Duration::from_secs(5));
+    let mut guest = app();
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "a guest sat down", |two| two[1].duel().net.remote.is_some());
+    for _ in 0..1_100 {
+        host.window.hands.dispatch(Input::Tick);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(host.duel().net.peer.is_some());
+    host.played("lp -100");
+    until(&mut [&mut host, &mut guest], "the host's move", level);
 }
 
 #[test]

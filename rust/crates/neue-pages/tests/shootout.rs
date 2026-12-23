@@ -43,6 +43,11 @@ fn wait(window: &mut Window) {
     window.settled();
 }
 
+/// A key as this computer's own keyboard has it: a Mac shows signs where the others say names.
+fn keyed(name: &'static str, mac: &'static str) -> &'static str {
+    if cfg!(target_os = "macos") { mac } else { name }
+}
+
 /// The page on the web's starred deck, against its `against`-th deck or alone.
 fn on(mut window: Window, against: Option<usize>) -> Window {
     let ids = window.ids();
@@ -1451,7 +1456,7 @@ fn a_hand_s_cards_are_as_large_as_their_room() {
         ("l", "Why, if you like"),
         ("lq", "answer"),
     ]);
-    says(&window, "Shift D");
+    says(&window, keyed("Shift D", "\u{21e7}D"));
 }
 
 /// The page on a comparison, dealt from the studio's answers.
@@ -1655,7 +1660,7 @@ fn a_first_visit_s_words_are_set_as_kotlin_sets_them() {
         ("tq", "Going first"),
         ("l", "Ai's reading of the deck"),
         ("tm", "Begin a session"),
-        ("lq", "Enter"),
+        ("lq", keyed("Enter", "\u{21a9}")),
         ("l", "Card against card"),
         ("t", "Compare two cards"),
     ]);
@@ -2149,7 +2154,7 @@ fn a_tablet_says_what_its_keys_would_do_and_no_key() {
     run(&mut window, DeskAction::ShootoutStart);
     says(&window, "draw for you");
     says(&window, "the card that decided it");
-    never(&window, "Shift D");
+    never(&window, keyed("Shift D", "\u{21e7}D"));
 }
 
 #[test]

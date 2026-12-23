@@ -41,7 +41,7 @@ class LoungeServerTest {
     private val recorded = java.util.concurrent.CopyOnWriteArrayList<DuelResult>()
     private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, keep = { name, g -> kept += name to g }, record = { recorded += it })
     private val port = ServerSocket(0).use { it.localPort }
-    private val passcode = "labrynth-night"
+    @Volatile private var passcode = "labrynth-night"
     private val server = LoungeServer(
         host,
         passcodeHash = { LoungeAuth.hash(passcode, ByteArray(16) { it.toByte() }, iterations = 1_000) },
@@ -122,6 +122,39 @@ class LoungeServerTest {
         // A right one clears the count; then six wrong tries make the address wait, even for the right one.
         repeat(6) { enter("wrong-$it") }
         assertEquals(429, enter(passcode).statusCode())
+    }
+
+    @Test
+    fun noMoreIsReadOfAPasscodeThanOneCouldBe() {
+        fun send(body: HttpRequest.BodyPublisher) = http.send(HttpRequest.newBuilder(URI("$base/api/enter")).POST(body).build(), HttpResponse.BodyHandlers.ofString()).statusCode()
+        val room = """{"passcode":"$passcode"}"""
+        assertEquals(204, send(HttpRequest.BodyPublishers.ofString(room + " ".repeat(1024 - room.length))), "to the byte")
+        assertEquals(413, send(HttpRequest.BodyPublishers.ofString(room + " ".repeat(1025 - room.length))))
+        // One said to be a gigabyte is answered when a line of it has come, never waited for whole.
+        java.net.Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 10_000
+            val head = "POST /api/enter HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nContent-Length: ${1024 * 1024 * 1024}\r\n\r\n"
+            socket.getOutputStream().apply { write((head + " ".repeat(2048)).encodeToByteArray()); flush() }
+            assertTrue("413" in socket.getInputStream().bufferedReader().readLine(), "answered at once")
+        }
+        // None of it counted as a wrong guess, and the door still answers.
+        assertEquals(204, enter(passcode).statusCode())
+    }
+
+    @Test
+    fun aNewPasscodeIsAskedOfEveryone() {
+        fun known(cookie: String) = http.send(HttpRequest.newBuilder(URI("$base/api/me")).header("Cookie", cookie).build(), HttpResponse.BodyHandlers.discarding()).statusCode()
+        val c = cookie()
+        val ash = Friend(c)
+        ash.say(LoungeWire.Hi(nick = "Ash"))
+        ash.next<LoungeWire.Welcome>()
+        assertEquals(204, known(c))
+        passcode = "another-night"
+        assertEquals(401, known(c), "the cookie was for the old one")
+        // Closed at the next word either way, whichever comes first.
+        runCatching { ash.say(LoungeWire.Decks) }
+        assertNotNull(ash.closed.poll(5, TimeUnit.SECONDS), "and so was the socket it opened")
+        assertEquals(204, known(cookie()))
     }
 
     @Test
