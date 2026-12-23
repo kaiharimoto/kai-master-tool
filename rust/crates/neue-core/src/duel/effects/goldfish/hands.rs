@@ -1,9 +1,14 @@
 //! `core/duel/effects/goldfish/GoldfishTable.kt`'s `GoldfishHands`: hand k of a run dealt from its seed, the same on
-//! every platform. Only the deal is here; the goldfish's own tables are a later slice.
+//! every platform, and the duel it is played on.
 //!
-//! Parity lane: `mapper-run`.
+//! Parity lanes: `goldfish-run`, `mapper-run`.
 
+use crate::duel::effects::fx_state::FxTable;
+use crate::duel::log::{DuelGame, DuelHeader, SeatSetup};
+use crate::duel::mapper::map_deal;
 use crate::duel::rules::DuelRandom;
+
+use super::kit::GoldfishKit;
 
 /// `GoldfishHands.DEAL`: keyed dealing, every copy of the Main Deck placed by a key of its own.
 pub const DEAL: i32 = 2;
@@ -68,4 +73,45 @@ pub fn size(first: bool) -> usize {
 #[must_use]
 pub fn hand(main: &[i32], seed: i64, k: i32, first: bool, deal: i32, key_as: Option<&[i32]>) -> Vec<i32> {
     order(main, seed, k, deal, key_as).into_iter().take(size(first)).collect()
+}
+
+/// `game(main, extra, seed, k, first, name, deal)`: hand `k` dealt to a duel of one, in its Main Phase 1, the deal
+/// itself never undone.
+///
+/// # Errors
+///
+/// A deal the table refuses, where Kotlin's `check` throws.
+pub fn game(
+    main: &[i32],
+    extra: &[i32],
+    seed: i64,
+    k: i32,
+    first: bool,
+    name: &str,
+    deal: i32,
+) -> Result<DuelGame, String> {
+    let header = DuelHeader {
+        id: format!("goldfish-{seed}-{k}"),
+        seed: hand_seed(seed, k),
+        seats: vec![
+            SeatSetup {
+                name: name.to_string(),
+                main: order(main, seed, k, deal, None),
+                extra: extra.to_vec(),
+                ..SeatSetup::default()
+            },
+            SeatSetup::default(),
+        ],
+        first: 0,
+        solo: true,
+        hand_size: 0,
+        ..DuelHeader::default()
+    };
+    map_deal::deal(header, first, size(first).min(main.len()), None, "the goldfish's deal was refused")
+}
+
+/// `table(game, kit)`: the engine's view of a hand just dealt.
+#[must_use]
+pub fn table(game: &DuelGame, kit: &GoldfishKit) -> FxTable {
+    map_deal::table_of(game, kit)
 }

@@ -11,7 +11,7 @@ const BOARD_READ: &str = "crates/neue-core/src/duel/mapper/board_read.rs";
 const BOARD_LIBRARY: &str = "crates/neue-core/src/duel/mapper/board_library.rs";
 const HANDS: &str = "crates/neue-core/src/duel/effects/goldfish/hands.rs";
 const DECK: &str = "crates/neue-core/src/duel/effects/goldfish/deck.rs";
-const KIT: &str = "crates/neue-core/src/duel/effects/goldfish/kit.rs";
+const TRUST: &str = "crates/neue-core/src/duel/effects/fx_trust.rs";
 const TRAIN_GATE: &str = "crates/neue-core/src/duel/mapper/train/train_gate.rs";
 const BOARD_QUERY: &str = "crates/neue-core/src/duel/mapper/board_query.rs";
 const ELITE_ARCHIVE: &str = "crates/neue-core/src/duel/mapper/elite_archive.rs";
@@ -242,7 +242,7 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "mapper-run",
-        file: KIT,
+        file: TRUST,
         from: "codes.sort_unstable();\n        codes.dedup();",
         to: "codes.dedup();",
         what: "the scripts' print over the cards as listed",

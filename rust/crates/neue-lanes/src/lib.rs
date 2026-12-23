@@ -23,6 +23,8 @@ mod ai;
 mod ai_tools;
 mod course;
 mod crash;
+mod crew;
+mod crew_engine;
 mod cursor;
 mod deck;
 mod duel;
@@ -33,9 +35,11 @@ mod duel_talk;
 mod duel_verbs;
 mod duel_words;
 mod effects;
+mod effects_library;
 mod exam;
 mod field;
 mod frame;
+mod goldfish;
 mod guide;
 mod guide_export;
 mod guide_flow;
@@ -47,6 +51,7 @@ mod guide_suggestions;
 mod guide_writer;
 mod input;
 mod lab;
+mod lab_book;
 mod layout;
 mod learn;
 mod learn_brain;
@@ -199,6 +204,14 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "field-strategies", at_least: 71, answer: field::field_strategies },
     LaneRunner { name: "follow-scroll", at_least: 40, answer: frame::follow_scroll },
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },
+    LaneRunner { name: "fx-check", at_least: 1500, answer: effects_library::fx_check },
+    LaneRunner { name: "fx-library", at_least: 400, answer: effects_library::fx_library },
+    LaneRunner { name: "goldfish-board", at_least: 200, answer: goldfish::goldfish_board },
+    LaneRunner { name: "goldfish-combos", at_least: 100, answer: goldfish::goldfish_combos },
+    LaneRunner { name: "goldfish-run", at_least: 100, answer: goldfish::goldfish_run },
+    LaneRunner { name: "goldfish-store", at_least: 100, answer: goldfish::goldfish_store },
+    LaneRunner { name: "line-follow", at_least: 200, answer: goldfish::follow },
+    LaneRunner { name: "fx-words", at_least: 900, answer: effects_library::fx_words },
     LaneRunner { name: "fx-codec", at_least: 259, answer: effects::fx_codec },
     LaneRunner { name: "fx-facts", at_least: 150, answer: effects::fx_facts },
     LaneRunner { name: "fx-filters", at_least: 18, answer: effects::fx_filters },
@@ -280,6 +293,15 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "present-themes", at_least: 36, answer: present::present_themes },
     LaneRunner { name: "present-writer", at_least: 187, answer: present_made::present_writer },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
+    LaneRunner { name: "crew-log", at_least: 213, answer: crew::crew_log },
+    LaneRunner { name: "crew-words", at_least: 376, answer: crew::crew_words },
+    LaneRunner { name: "crew-claims", at_least: 1410, answer: crew::crew_claims },
+    LaneRunner { name: "crew-profile", at_least: 235, answer: crew::crew_profile },
+    LaneRunner { name: "crew-routes", at_least: 278, answer: crew::crew_routes },
+    LaneRunner { name: "crew-schedules", at_least: 63, answer: crew::crew_schedules },
+    LaneRunner { name: "crew-review", at_least: 105, answer: crew::crew_review },
+    LaneRunner { name: "lab-book", at_least: 462, answer: lab_book::lab_book },
+    LaneRunner { name: "crew-engine", at_least: 178, answer: crew_engine::crew_engine },
     LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
     LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },

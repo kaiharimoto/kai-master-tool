@@ -248,6 +248,7 @@ fn label(
         max_lines: Some(1),
         composing: None,
         caret: None,
+        field: false,
     };
     let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);

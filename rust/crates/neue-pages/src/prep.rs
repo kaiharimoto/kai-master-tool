@@ -322,8 +322,9 @@ impl Prep {
     /// `check(event, item, on)`.
     pub fn check(&mut self, app: &mut App, event: &str, item: &str, on: bool) {
         let Some(mut event) = self.doc.event(Some(event)).cloned() else { return };
-        event.checked.retain(|i| i != item);
-        if on {
+        if !on {
+            event.checked.retain(|i| i != item);
+        } else if !event.checked.iter().any(|i| i == item) {
             event.checked.push(item.to_string());
         }
         self.put_event(app, event, false, false);

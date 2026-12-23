@@ -654,15 +654,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "harness-lab",
         file: BRIEFS,
-        from: "kotlin::equals_ignore_case(&c.title, title) && c.written",
-        to: "c.title == title && c.written",
+        from: "c.titled(title) && c.written()",
+        to: "c.title == title && c.written()",
         what: "a chapter in other capitals written twice",
     },
     Mutant {
         lane: "harness-lab",
         file: BRIEFS,
-        from: "kotlin::equals_ignore_case(&c.title, title) && c.written);",
-        to: "kotlin::equals_ignore_case(&c.title, title));",
+        from: "c.titled(title) && c.written());",
+        to: "c.titled(title));",
         what: "a chapter only planned read as written",
     },
     Mutant {
@@ -724,7 +724,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "harness-lab",
         file: SNAPSHOT,
-        from: "        lines.extend(style.map(str::to_string));\n",
+        from: "        lines.extend(guide_book::read(self.book.as_deref()).map(|b| book_style::preference(&b)));\n",
         to: "",
         what: "the book's writing style left out",
     },

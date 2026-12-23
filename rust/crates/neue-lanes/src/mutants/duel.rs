@@ -223,7 +223,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-codec",
         file: KOTLINX,
-        from: "rest.put(key, as_tree(value));",
+        from: "rest.put(key, as_tree(value)?);",
         to: "rest.put(key, value.clone());",
         what: "a key given twice inside a move whose kind stands last kept twice",
     },

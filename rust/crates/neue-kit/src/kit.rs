@@ -176,6 +176,7 @@ impl Kit {
             max_lines,
             composing: None,
             caret: None,
+            field: false,
         })
     }
 
@@ -192,6 +193,7 @@ impl Kit {
             max_lines: Some(1),
             composing: None,
             caret: None,
+            field: false,
         }
         .paragraph();
         paragraph.layout(f32::INFINITY);
@@ -416,13 +418,12 @@ impl Kit {
         }
         // The text field: as wide as the line, its words at its start, and the line at least a field high. It is read as
         // its value, never as words drawn.
-        let text = Node::stack(
-            (Bias::START, Bias::CENTER),
-            vec![self.nu_text(value, Role::Text, self.colors.ink, Some(1), TextAlign::Left)],
-        )
-        .with(Modifier::FillMaxWidth)
-        .with(Modifier::HeightIn(height, INFINITY))
-        .outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);
+        let mut own = self.nu_text(value, Role::Text, self.colors.ink, Some(1), TextAlign::Left);
+        set_typing(&mut own, value, None, None);
+        let text = Node::stack((Bias::START, Bias::CENTER), vec![own])
+            .with(Modifier::FillMaxWidth)
+            .with(Modifier::HeightIn(height, INFINITY))
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);
         inside.push(text);
         let line = Node::stack((Bias::START, Bias::CENTER), inside).with(Modifier::HeightIn(height, INFINITY));
         match label {
@@ -509,8 +510,8 @@ impl Kit {
     }
 }
 
-/// The words in `node` that say `value`, given the composing span and the caret: the field's own value text, wherever it is
-/// in it.
+/// The words in `node` that say `value` made a field's own, given the composing span and the caret: the value's text,
+/// wherever it is in it.
 fn set_typing(
     node: &mut Node,
     value: &str,
@@ -522,6 +523,7 @@ fn set_typing(
     {
         words.composing = composing;
         words.caret = caret;
+        words.field = true;
         return;
     }
     for child in &mut node.children {

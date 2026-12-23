@@ -1,11 +1,10 @@
 //! `core/duel/effects/goldfish/GoldfishDeck.kt`'s `GoldfishKit`: what a search reads by, the trusted scripts' book,
 //! the pool's facts and the duel's catalogue over a list of cards, and which cards it plays as inert.
 //!
-//! Kotlin builds it over `FxTrust`, the effect library's statuses. Only the trust a list of scripts written in full
-//! has is here (`FxTrust` over entries with no finding, each `UNTESTED`): the bench's, every reference script trusted
-//! as written. The library's statuses and warnings are Ai's effect writing, a later slice.
+//! It is built over what the library of effects trusts ([`FxTrust`]): an untested or warned script is used, a broken,
+//! unsupported or missing one does nothing.
 //!
-//! Parity lanes: `search-moves`, `search-ladder` (the bench's print).
+//! Parity lanes: `goldfish-run`, `search-moves`, `search-ladder` (the bench's print).
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -13,12 +12,14 @@ use std::rc::Rc;
 use crate::duel::state::CardInst;
 use crate::duel::verbs::{CachedCatalog, DuelCardInfo, DuelCatalog};
 use crate::model::card::Card;
-use crate::sync::sha256;
 
-use super::super::card_script::{CardScript, FxVocab};
-use super::super::fx_codec::FxCodec;
+use super::super::card_script::CardScript;
+use super::super::fx_check::FxReport;
+use super::super::fx_codec::FxRead;
 use super::super::fx_facts::FxFacts;
+use super::super::fx_library::FxEntry;
 use super::super::fx_state::FxTable;
+use super::super::fx_trust::{FxPlayed, FxTrust};
 use super::super::script_book::ScriptBook;
 
 /// `DuelCatalog.cached { code -> cards(code)?.let(DuelCardInfo::of) }`: the catalogue over a pool of cards.
@@ -37,7 +38,7 @@ impl DuelCatalog for PoolCatalog {
 pub const BLANK: i32 = 999_999_999;
 
 /// `GoldfishKit`: the book, the facts, the catalogue, and each trusted script's hash.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct GoldfishKit {
     /// `book`: exactly the trusted scripts (`ScriptBook.trusted`).
     pub book: Rc<ScriptBook>,
@@ -45,36 +46,47 @@ pub struct GoldfishKit {
     pub facts: Rc<FxFacts>,
     /// `catalog`.
     pub catalog: PoolCatalog,
-    /// The trusted scripts by the card each names, for `trust.hash`.
-    trusted: Rc<Vec<(i32, CardScript)>>,
+    /// `trust`.
+    pub trust: Rc<FxTrust>,
 }
 
 impl GoldfishKit {
+    /// `GoldfishKit.of(trust, pool)`: what `trust` trusts, over `pool` (every printing resolves).
+    #[must_use]
+    pub fn over(trust: FxTrust, pool: &[Card]) -> Self {
+        Self::with(Rc::new(trust), Rc::new(FxFacts::of_cards(pool)), pool)
+    }
+
     /// `GoldfishKit.of(FxTrust(scripts, canonical = facts::canonical), pool)`: every one of `scripts` trusted as
-    /// written, over `pool` (every printing resolves).
+    /// written, over `pool`.
     #[must_use]
     pub fn of(scripts: &[CardScript], pool: &[Card]) -> Self {
+        let facts = Rc::new(FxFacts::of_cards(pool));
+        let f = facts.clone();
+        // `scripts.associate { s.card to … }`: a card's last script stands, in its first card's place.
+        let mut entries: Vec<(i32, FxEntry)> = Vec::new();
+        for s in scripts {
+            let mut entry = FxEntry::new(s.card);
+            entry.compiled = Some(FxRead::Script(s.clone()));
+            entry.report = Some(FxReport { card: s.card, findings: Vec::new() });
+            match entries.iter_mut().find(|(c, _)| *c == s.card) {
+                Some(e) => e.1 = entry,
+                None => entries.push((s.card, entry)),
+            }
+        }
+        let trust = FxTrust::new(entries, FxPlayed::default(), Rc::new(move |c| f.canonical(c)));
+        Self::with(Rc::new(trust), facts, pool)
+    }
+
+    fn with(trust: Rc<FxTrust>, facts: Rc<FxFacts>, pool: &[Card]) -> Self {
         let mut by_id: HashMap<i32, Card> = HashMap::new();
         for c in pool {
             for p in c.passcodes() {
                 by_id.insert(p.0, c.clone());
             }
         }
-        let facts = Rc::new(FxFacts::of_cards(pool));
-        let f = facts.clone();
-        let canon: Rc<dyn Fn(i32) -> i32> = Rc::new(move |c| f.canonical(c));
-        // `scripts.associate { s.card to … }`: a card's last script stands, in its first card's place.
-        let mut entries: Vec<(i32, CardScript)> = Vec::new();
-        for s in scripts {
-            match entries.iter_mut().find(|(c, _)| *c == s.card) {
-                Some(e) => e.1 = s.clone(),
-                None => entries.push((s.card, s.clone())),
-            }
-        }
-        let list: Vec<CardScript> = entries.iter().map(|(_, s)| s.clone()).collect();
-        let book = Rc::new(ScriptBook::trusted(&list, canon));
         let known = Rc::new(CachedCatalog::new(Box::new(move |code| by_id.get(&code).map(DuelCardInfo::of))));
-        Self { book, facts, catalog: PoolCatalog { known }, trusted: Rc::new(entries) }
+        Self { book: Rc::new(trust.book()), facts, catalog: PoolCatalog { known }, trust }
     }
 
     /// `canonical(code)`.
@@ -121,18 +133,12 @@ impl GoldfishKit {
     /// `trust.library(cards)`: the trusted scripts' print over `cards`, what moving makes a run or a library stale.
     #[must_use]
     pub fn library(&self, cards: &[i32]) -> String {
-        let mut codes: Vec<i32> = cards.iter().map(|c| self.canonical(*c)).collect();
-        codes.sort_unstable();
-        codes.dedup();
-        let parts: Vec<String> = codes.iter().filter_map(|c| self.hash(*c).map(|h| format!("{c}:{h}"))).collect();
-        let hex = sha256::hex_text(&format!("engine {}|{}", FxVocab::ENGINE, parts.join(",")));
-        hex.chars().take(12).collect()
+        self.trust.library(cards)
     }
 
     /// `trust.hash(code)`: the trusted script's hash (`FxCodec.hash`), none without one.
     #[must_use]
     pub fn hash(&self, code: i32) -> Option<String> {
-        let card = self.book.canonical(code);
-        self.trusted.iter().find(|(c, _)| *c == card).map(|(_, s)| FxCodec::hash(s))
+        self.trust.hash(code)
     }
 }

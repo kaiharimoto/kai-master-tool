@@ -131,6 +131,8 @@ pub struct Words {
     pub composing: Option<(usize, usize)>,
     /// Where the caret stands, as a byte offset into the text, and its colour, while a field has the keys.
     pub caret: Option<(usize, Color)>,
+    /// Whether they are a one-line field's own, which stands a little taller while it is empty ([`Words::tall`]).
+    pub field: bool,
 }
 
 /// How wide the caret is, in dp (Compose's `DefaultCursorThickness`).
@@ -187,12 +189,17 @@ impl Words {
         -tracking / 2.0
     }
 
-    /// How tall their box is, laid out in `paragraph`: the paragraph's own height, in whole pixels already. A field with
-    /// nothing in it yet has a line whose height Compose's Skia leaves as it comes, a little over the role's, so its box is
-    /// a pixel taller there (the palette's own field, 21 pixels at one a dp).
+    /// How tall their box is, laid out in `paragraph`: the paragraph's own height, in whole pixels already. Words that say
+    /// nothing are a line of their role (a cell with no answer, 20 pixels at one a dp). A one-line field with nothing in it
+    /// yet has a line whose height Compose's Skia leaves as it comes, a little over the role's, so its box is a pixel
+    /// taller there (the palette's own field, 21).
     pub(crate) fn tall(&self, paragraph: &Paragraph) -> i32 {
-        let line = self.role.line_height * self.density + self.taller();
-        (if self.text.is_empty() { line } else { paragraph.height() }).ceil() as i32
+        let line = self.role.line_height * self.density;
+        match (self.text.is_empty(), self.field) {
+            (true, true) => (line + self.taller()).ceil() as i32,
+            (true, false) => line.round() as i32,
+            (false, _) => paragraph.height().ceil() as i32,
+        }
     }
 
     /// How much taller than its role says a line comes out of Compose's Skia, in pixels: it shares the line's room over and
@@ -336,6 +343,7 @@ mod tests {
                 max_lines: None,
                 composing: None,
                 caret: Some((at, Color::BLACK)),
+                field: true,
             };
             let mut paragraph = words.paragraph();
             paragraph.layout(200.0);
@@ -368,6 +376,7 @@ mod tests {
             max_lines: None,
             composing: None,
             caret: None,
+            field: false,
         };
         // Skiko 0.144.6's own baselines (`alphabeticBaseline`), at 1, 2, 2.625 and 3 pixels a dp.
         for (role, theirs) in [
@@ -390,6 +399,30 @@ mod tests {
         // Title's tracking, a hundredth of its size tighter: half of it, which this Skia puts before the first letter.
         assert!((words(&roles.title, 2.0).nudge() - 0.2).abs() < 1e-4);
         assert!(words(&roles.text, 2.0).nudge().abs() < 1e-6);
+    }
+
+    #[test]
+    fn words_that_say_nothing_are_a_line_and_an_empty_field_a_pixel_more() {
+        let fonts = Fonts::new().expect("the fonts");
+        let tall = |text: &str, field: bool| {
+            let words = Words {
+                fonts: fonts.clone(),
+                role: tokens().types.text.clone(),
+                colour: Color::BLACK,
+                density: 1.0,
+                raster: Raster::compose(),
+                text: text.to_string(),
+                align: TextAlign::Left,
+                max_lines: None,
+                composing: None,
+                caret: None,
+                field,
+            };
+            let mut paragraph = words.paragraph();
+            paragraph.layout(200.0);
+            words.tall(&paragraph)
+        };
+        assert_eq!([tall("", false), tall("", true), tall("a", false), tall("a", true)], [20, 21, 20, 20]);
     }
 
     #[test]

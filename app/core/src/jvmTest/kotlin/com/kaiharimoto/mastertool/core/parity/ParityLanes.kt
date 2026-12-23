@@ -89,6 +89,8 @@ internal object ParityLanes {
     fun all(): List<ParityLane> =
         listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) +
             ParityStored.lanes() +
+            ParityEffectsLibrary.lanes() +
+            ParityGoldfish.lanes() +
             ParityInput.lanes() +
             ParityPool.lanes() +
             ParitySearch.lanes() +
@@ -140,6 +142,9 @@ internal object ParityLanes {
             ParityLearning.lanes() +
             ParityTables.light(ParityDuelText.lanes() + ParityDuelVerbs.lanes() + ParityDuelShortcuts.lanes()) +
             ParityLibrary.lanes() +
+            ParityCrewEngine.lanes() +
+            ParityCrew.lanes() +
+            ParityLabBook.lanes() +
             ParityPdf.lanes() +
             ParityGuideInk.lanes() +
             ParityGuideFlow.lanes() +
@@ -436,7 +441,8 @@ internal object ParityLanes {
         // Keys given twice keep the first one's place and the last one's value.
         "{\"a\":1,\"a\":2}", "{\"a\":1,\"b\":2,\"a\":3}", "{\"a\":{\"x\":1},\"a\":[2]}",
         // Around and between the values.
-        "{\"a\":1}\n", "\u00a0{\"a\":1}", "{\"a\":1} x", "{\"a\":1}{}", "{\"a\":1,}", "[1,]", "{,}", "[,]", "{\"a\" 1}", "{\"a\":1 \"b\":2}",
+        "{\"a\":1}\n", "\u00a0{\"a\":1}", "{\"a\":1} x", "{\"a\":1}{}", "{\"a\":1,}", "[1,]", "[1]2,3]", "[1] 2\n]", "[1]2]3]", "[1]2,]", "[1]2", "[]1]", "[[1]2]", "[[1]2]]", "[[1],2]", "[1]{\"a\":3}]", "[1]]", "[1]}",
+        "{\"a\":[1]2],\"b\":3}", "{\"a\":[1]\"b\":3}", "{,}", "[,]", "{\"a\" 1}", "{\"a\":1 \"b\":2}",
         "", "   ", "\"text\"", "1", "null", "[", "{", "{\"a\":[1,2}", "{\"a\":1}//x", "/*c*/{}", "{\"a\":1]", "[1}", "{\"a\"}", "{\"a\":}", "{:1}",
         "\ufeff{}", "{\"a\":1\u0001}", "\u0001{}", "{\"s\":a\u0001}", "[~,\u007f]", "{\"a\":1\u007f}", "{\"a\":[[[[[[[[[[1]]]]]]]]]]}",
         // A backslash ends a word, and begins none.
