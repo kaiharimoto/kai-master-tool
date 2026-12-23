@@ -1687,7 +1687,7 @@ fn a_reading_and_the_guide_s_lines_are_set_line_by_line() {
     for why in whys {
         window.is_set(&[("tq", why)]);
     }
-    window.is_set(&[("tmq", "−"), ("t", "+"), ("t", "helps a lot"), ("tq", "off")]);
+    window.is_set(&[("t", "−"), ("t", "+"), ("t", "helps a lot"), ("tq", "off")]);
     let both = window.set().into_iter().find(|w| w.starts_with("t Made-up ") && w.contains(" + ")).expect("a pair");
     press(&mut window, "shootout:pair:turn:0");
     assert!(window.set().contains(&both.replacen("t ", "tq ", 1)), "off is quiet");
