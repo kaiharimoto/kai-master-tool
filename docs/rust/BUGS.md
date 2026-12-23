@@ -138,6 +138,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B612 | A combo recorded with a Shortcut in it can never be played again: playing out is handed no effects, so that step is refused. | `app/table/…/neue/duel/DuelCombos.kt` (`playOut`) | Open in both |
 | B613 | *Record this turn* with a replay open writes the turn of the duel in play into the combos of the replay's deck. | `app/table/…/neue/duel/DuelCombos.kt` | Open in both |
 | B614 | A question in the Shortcut window outlives the table it was asked on: after an undo it still offers the cards it did. | `app/table/…/neue/duel/DuelShortcuts.kt` | Mended in Rust (R7.3d); open in Kotlin. Two like it are open in both: a Shortcut half answered goes on by its answers' places on a table the search has moved, and a zone chosen inside the other seat's move asks its question again |
+| B621 | Switching the phone remote off, unpairing a phone, or closing the app while the remote is on may wait without end for a phone that has gone quiet: each secure connection is closed one after another, and Java's close can wait for the other side. Seen once, in a test that never ended. | `neue/remote/RemoteServer.kt:258`, `revoke` above it | Being looked at (the platform hunter) |
 
 ## Small
 
@@ -243,6 +244,7 @@ These need odd input, or are only words.
 | B616 | The Shortcut window and the Spotlight, in small: Enter does nothing where a Type, an Attribute or a Level is declared, though the foot says it does; a group left empty reads "null"; "1 steps"; a refusal with no line gives no reason; "yes" after a question asks it again; on a phone the sheet covers the zones it asks for; after `/u` in the log's box the box keeps the keys. | `app/table/…/neue/duel/ShortcutWindow.kt`, `Spotlight.kt`, `DuelLine.kt` | Open in both |
 | B617 | *Say the moves aloud* is said to read the other seat's moves, and nothing reads them. | Settings, the duel's rows; `neue/duel/DuelVoice.kt` | Open in Kotlin; Rust speaks from R7.8 on |
 | B618 | In Rust, a greeting at a table of two devices is refused when a part of it this version does not know is not good JSON. Kotlin reads the rest. Found by the random inputs (case `dac5ab0070`). | `rust/crates/neue-core/src/duel/net/` | Open |
+| B620 | With three of Chessy's gifts held out, opening the chest or taking one out can answer with a gift that is already back in the chest. | `core/ai/chessy/gifts/GiftPlay.kt` (`open`, `takeOut`) | Open in both |
 
 ## In tests, CI and tools
 
