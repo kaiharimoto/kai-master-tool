@@ -1,8 +1,20 @@
 diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
-index 7572e0a38..043a272a7 100644
+index 7572e0a38..ec43fa23a 100644
 --- a/.github/workflows/release.yml
 +++ b/.github/workflows/release.yml
-@@ -26,16 +26,23 @@ on:
+@@ -4,10 +4,8 @@ name: Release APK
+ # latest release from the public API and installs the .apk asset attached here,
+ # so the asset name and the tag are part of the contract.
+ 
++# Started by hand from `main`, and no other way: the key opens for `main` alone, so a pushed tag could build and never sign.
+ on:
+-  push:
+-    tags:
+-      - 'v*'
+   workflow_dispatch:
+     inputs:
+       version:
+@@ -26,16 +24,23 @@ on:
          type: string
  
  permissions:
@@ -29,7 +41,7 @@ index 7572e0a38..043a272a7 100644
      steps:
        - uses: actions/checkout@v4
          with:
-@@ -46,14 +53,13 @@ jobs:
+@@ -46,14 +51,12 @@ jobs:
  
        - name: Resolve version
          id: version
@@ -42,13 +54,13 @@ index 7572e0a38..043a272a7 100644
 -          else
 -            RAW="${GITHUB_REF_NAME}"
 -          fi
-+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then RAW="$ASKED"; else RAW="$GITHUB_REF_NAME"; fi
-           NAME="${RAW#v}"
+-          NAME="${RAW#v}"
++          NAME="${ASKED#v}"
 +          [[ "$NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a version: 1.2.3 is"; exit 1; }
  
            # versionCode must increase monotonically or Android refuses the
            # update with "package appears to be invalid". Commit count is NOT
-@@ -86,7 +92,7 @@ jobs:
+@@ -86,7 +89,7 @@ jobs:
  
        - uses: gradle/actions/setup-gradle@v4
  
@@ -57,7 +69,7 @@ index 7572e0a38..043a272a7 100644
          working-directory: app
          env:
            # Google Drive sync (1.0.69): the app's Google registration, from the repository's secrets.
-@@ -98,38 +104,93 @@ jobs:
+@@ -98,38 +101,94 @@ jobs:
              -Pmastertool.versionCode=${{ steps.version.outputs.code }} \
              --stacktrace
  
@@ -90,15 +102,16 @@ index 7572e0a38..043a272a7 100644
 +    permissions:
 +      contents: write
 +    steps:
-+      - uses: actions/checkout@v4
++      # Pinned to their commits: they run on the machine that opens the key.
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 +        with:
 +          persist-credentials: false
-+
-+      - uses: actions/download-artifact@v4
-+        with:
-+          name: built-apk
  
 -      - name: Verify the signing certificate
++      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
++        with:
++          name: built-apk
++
 +      - name: Sign it with the new key
 +        id: apk
          env:
@@ -172,7 +185,7 @@ index 7572e0a38..043a272a7 100644
            APK: ${{ steps.apk.outputs.path }}
            # Through the environment, never pasted into the script: notes are prose.
            NOTES: ${{ inputs.notes }}
-@@ -147,10 +208,10 @@ jobs:
+@@ -147,16 +206,16 @@ jobs:
            fi
  
            if gh release view "$TAG" >/dev/null 2>&1; then
@@ -185,6 +198,13 @@ index 7572e0a38..043a272a7 100644
                --title "kai's master tool $TAG" \
                "${NOTES_ARGS[@]}" \
                $PRERELEASE
+           fi
+ 
+-      - uses: actions/upload-artifact@v4
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+         with:
+           name: kai-master-tool-release-apk
+           path: ${{ steps.apk.outputs.path }}
 diff --git a/app/androidApp/keystore/README.md b/app/androidApp/keystore/README.md
 index 31666cf1a..106e94580 100644
 --- a/app/androidApp/keystore/README.md
