@@ -60,6 +60,9 @@ The brief: `docs/harness/briefs/r77b.md`. Reviewer A. R7.12 ends at `af069df14`;
 
 **The proof**: twenty-six windows against the studio's (`fixtures/ui/present/shots.json`, `tests/present_shots.rs`), presses in
 `present_page.rs`, `present_show.rs` and `present_out.rs`, 28 Kotlin files pinned in `neue-lanes/tests/present_page_pins.rs`.
+Everything in the panel and in every dialog and menu is pressed, a line for each in `tests/present_panel.txt` and
+`present_asked.txt`, which were read against Kotlin when they were written: a line that moves is read against Kotlin again
+before it is kept (`NEUE_PANEL_WRITE=1`, `NEUE_ASKED_WRITE=1`). What a dialog makes is there as a sum when it is long.
 The PDF of the studio's talk has Kotlin's eleven pages at Kotlin's size, and the same pictures.
 
 **The shell got**: `App.{time, screens, beside_changed, taking, shut}`, `Page::{fills, pointer, beside, beside_drawn,
@@ -77,12 +80,15 @@ chapter, sync's word on another device.
 - A repair says in a note, not a dialog, how many pictures are still missing.
 - A slide is one thing to a screen reader, by its title: its words are not read one by one.
 - An amount steps and is typed; Kotlin's scrub by dragging its number is not here.
+- What an empty place on a slide is called is in the theme's face; Kotlin's is in whatever the system falls back on.
 - A zip with a name twice is read by its directory's order.
 
 **Faults of Kotlin's**, not ported
 - `Presentations.kt`, `Playing.moveTo` and `toggleOverview`: `since = now`, and `now` is the last frame drawn
   (`PresentStage.kt:113`), which after a rest is long ago. Every transition, build and overview is over before its first
   frame. The studio shows it: `--present-frames=4,6` writes four stills alike of a half-second fade.
+- `SlideColors.kt:126-129`: the shades of "Any colour" keep the hue the picker was opened on when one of the ready colours is
+  chosen. This one is ported as it is.
 - `PresentFiles`: a file it cannot read is written over by the next save.
 - `PresentPage.kt`, `LibraryTile`: `deckKeys = emptyList()`, so a first slide that is a deck stands in the library without cards.
 - `PresentPage.kt` and the dialogs under it stand in the page's column, not over the window: the bar stays bright and
