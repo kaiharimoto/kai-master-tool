@@ -154,6 +154,19 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" => moved([624, 368, 1296, 762], -24),
+            // Ai's face, what it is asked and "Thinking" stand in the log and a phone's bar, and are R7.8's: the table it was
+            // played on is judged, the keys and the moves in the log. The card just drawn has the last half of a pixel to go in
+            // Kotlin's picture, and each hand closes round it: they are other shots'.
+            "search" => {
+                let table = [[0, 48, 505, 1080], [574, 190, 1366, 938], [1300, 335, 1540, 938]].map(still);
+                Some(
+                    table
+                        .into_iter()
+                        .chain([Part { at: [1540, 108, 1920, 280], moved: (0, -4), over: false }])
+                        .collect(),
+                )
+            }
+            "search-phone" => Some(vec![still([0, 130, 1080, 2400])]),
             // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
             // line is not judged.
             "records" | "records-dark" => dialog(&[[656, 242, 1264, 452], [656, 480, 1264, 886]], -24),
