@@ -140,11 +140,11 @@ impl Decks {
     pub(super) fn body(&self, kit: &Kit, app: &App, client: &Client, room: Room) -> Node {
         match &self.editing {
             Some(e) => self.editor(kit, app, client, e, room),
-            None => super::guest::scrolled(kit, app, "scroll:decks", self.list(kit, client)),
+            None => super::guest::scrolled(kit, app, "scroll:decks", self.list(kit, app, client)),
         }
     }
 
-    fn list(&self, kit: &Kit, client: &Client) -> Node {
+    fn list(&self, kit: &Kit, app: &App, client: &Client) -> Node {
         let mut words = "Kept on kai's computer: they are here from any browser you join from.".to_string();
         if !client.rules.is_empty() {
             words += &format!(" Legal marks a deck legal in {}, kai's rules.", client.rules);
@@ -174,8 +174,15 @@ impl Decks {
             end.push(act(kit, format!("{EDIT}{i}"), "Edit", plain(), None));
             end.push(act(kit, format!("{FILE}{i}"), "Save as file", plain(), None));
             end.push(act(kit, format!("{DELETE}{i}"), "Delete", plain(), None));
-            let end = Node::flow(kit.px(12.0), Along::Start, 0, end);
-            let line = vec![Node::column(0, Bias::START, said).weighted(1.0, true), end.weighted(1.0, false)];
+            let said = Node::column(0, Bias::START, said);
+            if app.builder.form.phone() {
+                // What a deck can have done to it goes under its name, over as many lines as it needs.
+                let gap = kit.px(4.0);
+                let end = Node::flow(kit.px(12.0), Along::Start, 0, end);
+                rows.push(Node::column(gap, Bias::START, vec![said, end]).with(Modifier::FillMaxWidth));
+                continue;
+            }
+            let line: Vec<Node> = std::iter::once(said.weighted(1.0, true)).chain(end).collect();
             rows.push(Node::row(kit.px(12.0), Bias::CENTER, line).with(Modifier::FillMaxWidth));
         }
         Node::column(kit.px(16.0), Bias::START, rows).with(Modifier::FillMaxWidth)

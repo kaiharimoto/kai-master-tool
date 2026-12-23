@@ -1,6 +1,6 @@
 //! The Lounge served to a real browser, as `LoungeBrowserHarness` serves Kotlin's: this app over a made-up library, its Lounge
 //! open on `LOUNGE_PORT` (47391) with the passcode `made-up-night`, kai in a room and ready, throwing once the browser has and
-//! giving it the first turn, for `LOUNGE_HOLD_MS`. `tools/lounge/walk-rust.sh` runs it, with the page put inside at build.
+//! giving it the first turn (or only looking on, with `LOUNGE_SITS=0`), for `LOUNGE_HOLD_MS`. `tools/lounge/walk-rust.sh` runs it, with the page put inside at build.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -70,11 +70,16 @@ fn serve_for_a_browser() {
     let some: Vec<i32> =
         host.app.builder.cards.cards().iter().filter(|c| c.type_name == "Effect Monster").map(|c| c.id.0).collect();
     let main: Vec<String> = (0..40).map(|i| some[i % some.len()].to_string()).collect();
+    // Every card that a Main Deck may hold, for the browsers' own decks.
+    let pool = host.app.builder.cards.cards();
+    let all: Vec<String> = pool.iter().filter(|c| !c.is_extra_deck()).map(|c| c.id.0.to_string()).collect();
+    println!("[lounge] cards {}", all.join(" "));
     println!("[lounge] deck {}", main.join(" "));
     let text = format!("#main\n{}\n#extra\n!side\n", main.join("\n"));
     asks(&mut host, LoungeWire::Create(Create { name: "Locals".into() }));
     let until = Instant::now() + Duration::from_millis(told("LOUNGE_HOLD_MS", 600_000));
-    let (mut sat, mut ready, mut threw, mut lines) = (false, false, None, 0);
+    let (mut sat, mut ready, mut threw, mut lines) = (told("LOUNGE_SITS", 1) == 0, false, None, 0);
+    let plays = !sat;
     let mut online: HashMap<String, bool> = HashMap::new();
     while Instant::now() < until {
         host.tick();
@@ -109,6 +114,9 @@ fn serve_for_a_browser() {
         }
         let opening = host.app.held::<Duels>().and_then(Duels::state).and_then(|state| state.opening.clone());
         let Some(opening) = opening.filter(|opening| opening.first.is_none()) else { continue };
+        if !plays {
+            continue;
+        }
         let act = |host: &mut Host, action| host.app.with(|duels: &mut Duels, app| duels.do_one(app, action));
         if opening.winner == Some(0) {
             act(&mut host, DuelAction::GoFirst(GoFirst { seat: 0, first: false }));

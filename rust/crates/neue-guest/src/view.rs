@@ -214,6 +214,8 @@ impl View {
     fn answered(&mut self, answer: Answer) {
         guest::answered(&mut self.app, answer);
         self.changed();
+        // A card that came to stand somewhere else begins to move there.
+        self.does(Input::Tick);
     }
 
     /// The cards, for 0, or a card's picture as its file; no bytes, and it could not be had.
