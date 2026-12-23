@@ -1,7 +1,7 @@
 //! The deck's groups in numbers (`GroupSlides.kt`): four slides, a line a group, that turn by themselves while the person
 //! has them do so, nobody's pointer rests on them and somebody is there. They stand where Groups' own menu stood.
 
-use neue_core::deck::group_stats::{self, DEFAULT_HAND, GroupReport};
+use neue_core::deck::group_stats::{self, GroupReport};
 use neue_core::layout::pane_budget;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
@@ -9,6 +9,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
+use crate::groups::DEFAULT_HAND;
 use crate::inspector::percent;
 use crate::library;
 use crate::markers::{self, PALETTES};

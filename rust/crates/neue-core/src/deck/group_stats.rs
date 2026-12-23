@@ -9,9 +9,6 @@ use crate::model::card::{Card, CardCategory, CardId};
 use crate::model::card_identity;
 use crate::model::deck::Deck;
 
-/// `LensOdds.DEFAULT_HAND`: a hand going first; going second is one more.
-pub const DEFAULT_HAND: i32 = 5;
-
 /// `GroupStat`: one group in numbers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroupStat {
