@@ -48,14 +48,15 @@ Built in Rust on this branch:
    up a duel before, and shows one thing to choose: the deck. *The app* joins the row when its seat is ported
    ([a game against the app](duel-against-the-app.md)).
 2. **New hand** stands in the bar at a table for one. It shuffles the same deck again. If that deck is open in the Builder, it is
-   dealt as it stands there now, so a card changed is a card that can be drawn. A note offers "The last one".
-3. **On a phone** New hand takes New…'s place at such a table, and New duel… goes under Table….
+   dealt as it stands there now, so a card changed is a card that can be drawn. **Previous hand** and **Next hand** come beside it
+   once there is one to go to: the last fifty, each as it was left, until another duel begins or the app closes.
+3. **On a phone** New hand takes New…'s place at such a table. The other two and New duel… go under Table….
 4. **New duel offers the deck in the Builder**, always.
 5. **A card in the hand stays raised while its menu is open**, so the menu stays still.
 
 | Now | After |
 | --- | --- |
-| ![The table for one, with no way to another hand](pictures/test-hand-now.png) | ![New hand in the bar, and a note with the last one](pictures/test-hand-after.png) |
+| ![The table for one, with no way to another hand](pictures/test-hand-now.png) | ![New hand in the bar, with Previous hand beside it](pictures/test-hand-after.png) |
 | ![The menu has slid down with its card](pictures/card-menu-now.png) | ![The card stays raised and the menu stands still](pictures/card-menu-after.png) |
 
 ![New duel, asking who you play](pictures/new-duel-after.png)
@@ -72,9 +73,29 @@ Still to do, each in a page this branch does not touch:
 **For the person who knows the app:** New duel opens with the last choice of side made. Opening a table for a friend is one press
 further. Someone who always played a library deck while another stood in the Builder now has to choose it each time.
 
-## The steps after
+## The steps after, and the second stranger
 
 First hand 3, each hand after it **1**. Four hands: 6, from 12.
+
+A fresh stranger tried it in Rust, on made-up cards. The text its session starts with had named the app too.
+
+| | First stranger, before | Second, after |
+| --- | --- | --- |
+| Four hands | 25 | **6, with no wrong turn** |
+| Two cards put on the field from their menus, and one taken back | 13, the menu failing three times | **5**, "the best part" |
+| Going back to a hand they liked | Not asked | **Gave up** |
+| A hand from the deck with a card changed | Not asked | 9 |
+| Playing both sides, a turn each | Not asked | 10 |
+
+It gave up because my first version offered the last hand in a note that went away after some seconds. Previous hand and Next
+hand replaced the note. **That change has not had a stranger yet.**
+
+They also found that a duel begun from New duel was left half-dealt on the screen until something was pressed. That was a
+fault of the Rust page (it forgot where the last duel's cards were, and asked for no new frame). It is mended here, with a test.
+
+Small things they said, not yet acted on: the numbers that light up in empty zones after a move say nothing of what they are
+for; long verbs are cut ("Banish face-do…"); whose turn it is shows only in a name's weight; playing both sides, the bar
+says "Seat: Player 1" in the other's turn, and Tab is not in the list of keys.
 
 ## Checks
 

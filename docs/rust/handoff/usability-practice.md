@@ -2,19 +2,20 @@
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
-- **Done:** my first walk (`docs/usability/practice-first-impressions.md`); one stranger through practising on 1.3.0; findings in
-  `docs/usability/`: `test-hand`, `duel-against-the-app`, `event-field`, `replay`, `shootout`.
-- **Built in Rust, on this branch:** New duel asks who you play; New hand; a card's menu stays under the pointer
-  (`pages/duel/setup.rs`, `bar.rs`, `mod.rs`); Shootout's answers whole on a phone, no "Cards" under cards of a deck without
-  groups (`pages/shootout/`). To take the pages without the code, take `docs/usability/` by its path.
-- **In hand:** a second stranger on the redesigned test hand, then one on preparing for an event.
-- **Next:** siding, drills, the decklist, the day; a friend on another device; the phone, counted. Then the field's small fixes.
+- **Done:** my first walk (`docs/usability/practice-first-impressions.md`); a stranger through practising on 1.3.0 and a second
+  through the redesigned test hand; findings in `docs/usability/`: `test-hand`, `duel-against-the-app`, `duel-with-a-friend`,
+  `event-field`, `siding`, `replay`, `shootout`.
+- **Built in Rust, on this branch:** New duel asks who you play; New, Previous and Next hand; a card's menu stays under the
+  pointer; two players are told apart by name; the deck stays still while siding; Shootout's answers whole on a phone; the
+  day's list says Done and To do. To take the pages without the code, take `docs/usability/` by its path.
+- **In hand:** a stranger preparing for an event on 1.3.0.
+- **Next:** a third stranger on Previous hand; the drills, decklist and day written up; the phone, counted. Then the field.
 - **How to run it:** the newest `neue-v*` `.deb`, `dpkg -x`, `Xvfb` with `openbox`, `xdotool` and `import`; an empty `HOME`
   and `-Duser.home` given through `JAVA_TOOL_OPTIONS`. Rust: `neue-preview --scene fixtures/ui/builder`, which needs
   `libxkbcommon-x11-0`.
-- **Checks:** every `neue-pages` duel test passes but `duel_shots`, whose pictures `alone` and `setup` differ from Kotlin's
-  on purpose. Shootout: 71 of 72 passed, and the last passes since its row was made taller; not run whole again.
-  Not run: clippy, the rest of the workspace, parity, `duel_solve` (the run stopped before its result was read).
+- **Checks:** `neue-pages` whole at the second commit of code: all but `duel_shots`, whose pictures `alone` and `setup` differ
+  from Kotlin's on purpose. Since then its duel page, hands and net, siding, prep and webs tests pass. Not run since:
+  clippy, `duel_shots`, `webs_shots`. Never run: the rest of the workspace, and parity.
 - **Decided:** all of it stays on this one branch, the only one this session may push to. Pictures of the real pool stay on
   the machine. New duel always offers the Builder's deck.
 
@@ -28,3 +29,6 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
    (`Duels.start` saves over `current.json`). In both.
 4. Format says "Star the decks you play" beside a button named "Mine".
 5. On a phone a card's "ATK / DEF" is cut after the stroke on the table for two.
+6. **Rust only: the card panel in the Builder presses nothing.** Its `−` and `+` for copies and its folds are drawn with no press
+   (`neue-pages/src/inspector.rs`, `amount` and `fold`). In Kotlin they work. Neither REMAINING nor BUGS names it.
+7. **Rust only: a duel begun from a dialog stayed half-dealt** until something was pressed. Mended here (`pages/duel/mod.rs`, `settle`).
