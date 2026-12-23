@@ -346,3 +346,131 @@ fn a_chapter_is_marked_reviewed_and_the_reminder_put_away_until_the_deck_changes
     let desk = desk.open();
     assert!(desk.says("Update (!)"));
 }
+
+// ---- what review asked for --------------------------------------------------------------------------------------------
+
+fn item(key: &str, more: impl Fn(&mut ReviewItem)) -> ReviewItem {
+    let all = rows(&guide_book::read(Some(BOOK)).expect("a guide"), &scoped());
+    let mut one = all.into_iter().find(|i| i.key == "a").expect("a passage");
+    one.key = key.into();
+    (one.status, one.stale, one.complete, one.release, one.needs_second) =
+        (ReviewStatus::Open, false, false, false, false);
+    one.blocker = String::new();
+    more(&mut one);
+    one
+}
+
+#[test]
+fn the_queue_shows_what_each_view_is_for_and_what_to_check_first() {
+    let mut notes = scoped();
+    notes.reviews = vec![("known".into(), question("a"))];
+    let items = [
+        item("plain", |_| ()),
+        item("known", |i| i.status = ReviewStatus::Testing),
+        item("blocked", |i| i.blocker = "Count it".into()),
+        item("stale", |i| i.stale = true),
+        item("second", |i| i.needs_second = true),
+        item("checked", |i| (i.needs_second, i.complete, i.status) = (true, true, ReviewStatus::Verified)),
+        item("gate", |i| (i.release, i.status) = (true, ReviewStatus::Author)),
+    ];
+    let shown = |filter| {
+        let shown = reviewing::queue(&items, &notes, filter, "");
+        shown.iter().map(|i| i.key.as_str()).collect::<Vec<_>>()
+    };
+    assert_eq!(shown(Filter::Open), ["stale", "blocked", "known", "plain", "second"]);
+    assert_eq!(shown(Filter::Findings), ["blocked", "known"]);
+    assert_eq!(shown(Filter::Author), ["known"]);
+    assert_eq!(shown(Filter::External), ["second"]);
+    assert_eq!(shown(Filter::Saved), ["known"]);
+    assert_eq!(shown(Filter::Release), ["gate"]);
+    assert_eq!(shown(Filter::All).len(), items.len());
+}
+
+#[test]
+fn a_scope_changed_elsewhere_refuses_a_decision_and_a_scope() {
+    let desk = Desk::wide();
+    let mut elsewhere = scoped();
+    elsewhere.review_scope = "Another format".into();
+    desk.write(&book_notes::path(&desk.deck), &book_notes::write(&elsewhere).expect("written"));
+    let why = "The review scope changed. Reopen the review.".to_string();
+    assert_eq!(desk.save(&scoped(), &Change::Scope("mine")), Err(why.clone()));
+    assert_eq!(desk.save(&scoped(), &Change::Decision("a", question("a"))), Err(why));
+    assert_eq!(desk.notes(), elsewhere);
+}
+
+#[test]
+fn a_time_as_late_as_a_number_can_be_goes_round_in_a_review_too() {
+    let desk = Desk::wide();
+    let late = BOOK.replace("\"futureRoot\":true", "futureRoot:true,\"updatedAt\":9223372036854775807");
+    desk.write(&guide_book::path(&desk.deck), &late);
+    let chapter = desk.book().chapters[0].clone();
+    reviewing::mark_reviewed(&desk.hands.app, &desk.deck, &chapter, "new").expect("saved");
+    assert!(desk.book().chapters[0].deck_print == "new" && desk.book().updated_at < i64::MAX);
+}
+
+#[test]
+fn a_decision_on_words_that_changed_begins_again() {
+    let mut desk = Desk::wide().open();
+    desk.save(&scoped(), &Change::Decision("a", question("a"))).expect("saved");
+    desk.write(
+        &guide_book::path(&desk.deck),
+        &BOOK.replace("I keep a copy.", "I keep two copies, one for each half of the match."),
+    );
+    shelf::changed(&mut desk.hands.app);
+    desk.ask("reader:reviews");
+    let first = desk.hands.page.whole("reviews:passage:a").expect("the first").to_vec();
+    assert!(desk.said().iter().any(|s| s.contains("Changed \u{b7} Check again")));
+    desk.click("reviews:passage:a");
+    assert!(desk.says("Earlier version \u{b7} Still testing") && desk.says("Private a"));
+    let fields: Vec<String> = desk.said();
+    assert_eq!(fields.iter().filter(|s| *s == "Private a").count(), 1, "in what was said, not in the new decision");
+    desk.click("reviews:back");
+    // The passage, now three lines long, is measured again.
+    let long = "I keep a copy, and then I say so at a length that no window has the room for on one line. ".repeat(6);
+    desk.write(&guide_book::path(&desk.deck), &BOOK.replace("I keep a copy.", &long));
+    shelf::changed(&mut desk.hands.app);
+    desk.settle();
+    let now = desk.hands.page.whole("reviews:passage:a").expect("the first");
+    assert!(now[3] - now[1] > first[3] - first[1], "{now:?} after {first:?}");
+}
+
+#[test]
+fn a_chapter_to_check_says_what_of_it_changed() {
+    let mut desk = Desk::wide();
+    let print = desk.hands.app.builder.deck.clone();
+    let find = |id| desk.hands.app.builder.cards.by_id(id);
+    let print = neue_core::ai::evidence::ledger::fingerprint(&print, Some(&find));
+    let text = BOOK
+        .replace(r#""title":"Second","deckPrint":"earlier""#, &format!(r#""title":"Second","deckPrint":"{print}""#));
+    let text = text.replacen(r#""deckPrint":"earlier""#, r#""deckPrint":"earlier","notesHash":"then""#, 1);
+    let text =
+        text.replacen(&format!(r#""deckPrint":"{print}""#), &format!(r#""deckPrint":"{print}","notesHash":"then""#), 1);
+    desk.write(&guide_book::path(&desk.deck), &text);
+    desk = desk.open();
+    // Nothing is taught of the deck yet: only the deck changed.
+    desk.ask("reader:update");
+    assert!(desk.said().iter().any(|s| s.starts_with("01   Timing \u{b7} Deck")), "{:?}", desk.said());
+    desk.click("review:close");
+    // Taught since, with the guide as it was: read again.
+    let notes =
+        neue_core::ai::memory::ai_memory::path(neue_core::ai::memory::ai_memory::MemoryKind::Guide, Some(&desk.deck));
+    desk.write(&notes, "What is taught now.");
+    shelf::changed(&mut desk.hands.app);
+    desk.settle();
+    desk.ask("reader:update");
+    let said = desk.said();
+    assert!(said.iter().any(|s| s.starts_with("01   Timing \u{b7} Deck and notes")), "{said:?}");
+    assert!(said.iter().any(|s| s.starts_with("02   Second \u{b7} Notes")), "{said:?}");
+}
+
+#[test]
+fn a_reminder_put_away_comes_back_with_the_next_change_of_the_deck() {
+    let mut desk = Desk::wide().open();
+    desk.click(UPDATE);
+    desk.click("reader:reminder");
+    desk.click("review:close");
+    assert!(!desk.says("Update (!)"));
+    desk.hands.app.builder.deck.main.pop();
+    desk.settle();
+    assert!(desk.says("Update (!)"), "another deck, while the guide is open");
+}

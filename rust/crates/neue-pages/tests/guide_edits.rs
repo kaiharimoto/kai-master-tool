@@ -508,3 +508,144 @@ fn a_home_changes_its_reading_s_type_and_no_page_of_paper_s() {
     assert_eq!(first(&book, None), "24");
     assert_eq!(first(&standard, Some(Scroll::DESK)), "24");
 }
+
+// ---- what review asked for --------------------------------------------------------------------------------------------
+
+/// The largest time a file can hold goes round, as Kotlin's `+ 1` does, and the save stands.
+#[test]
+fn a_time_as_late_as_a_number_can_be_goes_round_and_the_save_stands() {
+    let desk = Desk::new();
+    desk.write(&RAW.replace("\"updatedAt\":50", "\"updatedAt\":9223372036854775807"));
+    desk.save(&desk.edit(&Place::default()), &[("title", "After all")]).expect("saved");
+    let book = desk.book();
+    assert_eq!(book.title, "After all");
+    assert!(book.updated_at > 0 && book.updated_at < i64::MAX);
+}
+
+/// `GuideBook.json` is lenient, and so is every save: what the reader shows can be written in.
+#[test]
+fn a_file_only_the_lenient_reader_takes_is_saved_too() {
+    let loose = RAW.replace("\"title\":\"Guide\"", "title:\"Guide\"");
+    assert!(json::parse_strict(&loose).is_err() && guide_book::read(Some(&loose)).is_some());
+    let desk = Desk::new();
+    desk.write(&loose);
+    desk.save(&desk.edit(&at("words")), &[("text", "Own words")]).expect("saved");
+    desk.write(&loose);
+    let line = KeyTagline { template: key_tagline::CUSTOM.into(), text: "One".into(), value: String::new() };
+    editing::save_tagline(&desk.app, "deck", &constant("{}"), &line).expect("saved");
+    desk.write(&loose);
+    editing::save_home(&desk.app, "deck", &constant("{}"), &component("")).expect("saved");
+    assert!(desk.raw().contains("futureRoot"));
+}
+
+#[test]
+fn a_file_with_a_block_that_is_none_is_never_written_in_by_guess() {
+    let desk = Desk::new();
+    let odd = RAW.replace(r#"{"type":"future","data":{"new":true}}"#, r#"7,{"type":"future","data":{"new":true}}"#);
+    desk.write(&odd);
+    let book = guide_book::read(Some(&odd)).expect("a guide");
+    let edit = editing::edit_at(&book.with_ids(), &at("words")).expect("the words");
+    // The file's blocks cannot be told apart by their places in it, so none is written over.
+    assert!(desk.save(&edit, &[("text", "Own words")]).is_err());
+    assert_eq!(desk.raw(), odd);
+}
+
+const PASS: &str = r#"{"title":"Deck","futureRoot":true,"chapters":[
+    {"id":"one","title":"Why play?","summary":"Make a decision.","sections":[{"id":"intro","title":"Opening","blocks":[
+    {"type":"text","id":"p","text":"You open [[Paper Ogre]] in 58.9% of hands."},
+    {"type":"callout","id":"note","kind":"note","text":"Another point."}]}]},
+    {"id":"two","title":"Deep dive","sections":[{"title":"Unrelated","blocks":[{"type":"text","text":"Another chapter"}]}]}]}"#;
+
+/// `ChapterPassTest`: a pass over one chapter is written whole or not at all.
+#[test]
+fn a_pass_on_a_chapter_that_changed_or_that_changes_a_number_is_refused_whole() {
+    let desk = Desk::new();
+    desk.write(PASS);
+    let chapter = desk.book().chapters[0].clone();
+    let of =
+        |block: &str| Place { chapter: "one".into(), section: "intro".into(), block: block.into(), ..Place::default() };
+    let edit = |block: &str, said: &str| (desk.edit(&of(block)), vec![("text".to_string(), said.to_string())]);
+    let save = |edits: &[(Edit, editing::Draft)]| editing::save_edits(&desk.app, "deck", edits, Some(&chapter));
+    let good = [edit("p", "My opponent opens [[Paper Ogre]] in 58.9% of hands."), edit("note", "A second point.")];
+    // Another number, another card: `BookProse`'s own rule.
+    for bad in
+        ["My opponent opens [[Paper Ogre]] in 59% of hands.", "My opponent opens [[Paper Lantern]] in 58.9% of hands."]
+    {
+        assert!(save(&[edit("p", bad), good[1].clone()]).is_err(), "{bad}");
+        assert_eq!(desk.raw(), PASS);
+    }
+    // The chapter changed elsewhere, though the lines edited did not.
+    let newer = PASS.replace("Make a decision.", "Changed elsewhere.");
+    desk.write(&newer);
+    assert!(save(&good).is_err());
+    assert_eq!(desk.raw(), newer);
+    // Another chapter's edit is no part of this one's pass.
+    desk.write(PASS);
+    let other = desk.edit(&Place { chapter: "two".into(), ..Place::default() });
+    assert!(save(&[(other, vec![("title".into(), "New".into())])]).is_err());
+    // A change to another chapter meanwhile stays.
+    let elsewhere = PASS.replace("Another chapter", "Other device");
+    desk.write(&elsewhere);
+    save(&good).expect("saved");
+    assert!(desk.raw().contains("Other device") && desk.raw().contains("A second point."));
+}
+
+/// `latest.of(block)`: the file's first mark on a passage is the one it is known by.
+#[test]
+fn a_passage_marked_twice_in_the_file_is_never_written_over_by_guess() {
+    let desk = Desk::new();
+    let path = book_notes::path("deck");
+    let twice =
+        r#"{"version":1,"marks":[{"block":"words","note":"First","at":1},{"block":"words","note":"Second","at":2}]}"#;
+    shelf::write(&desk.app, &path, twice).expect("written");
+    let base = shelf::marks(&desk.app, "deck");
+    let next = base.note("words", "Mine", 3);
+    assert!(shelf::save_marks(&desk.app, "deck", &base, &next).is_err());
+    assert_eq!(shelf::read(&desk.app, &path).as_deref(), Some(twice));
+}
+
+#[test]
+fn a_copy_that_has_a_guide_of_its_own_keeps_it() {
+    let desk = Desk::new();
+    let own = r#"{"title":"Own","chapters":[]}"#;
+    shelf::write(&desk.app, &guide_book::path("copy"), own).expect("written");
+    shelf::carry(&desk.app, "deck", "copy");
+    assert_eq!(shelf::read(&desk.app, &guide_book::path("copy")).as_deref(), Some(own));
+    shelf::carry(&desk.app, "deck", "another");
+    assert_eq!(shelf::read(&desk.app, &guide_book::path("another")).as_deref(), Some(RAW));
+}
+
+#[test]
+fn a_part_s_name_stands_once_over_its_chapters() {
+    let mut book = small(component(""));
+    let mut second = book.chapters[1].clone();
+    second.id = "again".into();
+    second.title = "Again".into();
+    book.chapters.push(second);
+    let page = page(&book, None, &book_notes::read(None), false).expect("a page");
+    let rail = &page[page.find(r#"class="guide-rail""#).expect("the rail")..];
+    let rail = &rail[..rail.find("</nav>").expect("its end")];
+    assert_eq!(rail.matches(r#"class="guide-part""#).count(), 1);
+}
+
+#[test]
+fn the_artwork_s_tuner_is_a_page_of_its_own_in_the_same_frame() {
+    let home = component("");
+    let mut pack = Files::new();
+    assert!(home_page::tuner(&home, &pack).is_err(), "it has none");
+    pack.insert("tuner.html".into(), b"<h1>Settings</h1>".to_vec());
+    pack.insert("shade.png".into(), vec![1, 2, 3]);
+    let html = home_page::tuner(&home, &pack).expect("a page");
+    assert!(html.contains("Settings") && !html.contains("<h1>Settings</h1>") && !html.contains("window.paint()"));
+    assert!(html.contains(r#"sandbox="allow-scripts""#) && html.contains(POLICY) && html.contains("Artwork settings"));
+    assert!(html.contains("shade.png") && !html.contains("__SCRIPT__"));
+    let none = book_notes::read(None);
+    let of = |preview| {
+        let reading = Reading::plain(&none);
+        home_page::render(&small(home.clone()), &home_page::Home { reading, pack: &pack, cover: None, preview })
+    };
+    // Only the one opened here links to it: one shared stands alone.
+    assert!(of(true).expect("a page").contains(r#"id="tune-art""#));
+    assert!(!of(false).expect("a page").contains(r#"id="tune-art""#));
+    assert!(home_page::tuner(&constant("{}"), &pack).is_err(), "a standard home has no artwork of its own");
+}

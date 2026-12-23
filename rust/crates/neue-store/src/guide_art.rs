@@ -365,6 +365,18 @@ mod tests {
     }
 
     #[test]
+    fn a_pack_with_two_files_of_one_name_is_refused_as_kotlin_refuses_it() {
+        let mut twice = pack(&[("index.html", HTML), ("tuner.html", HTML)]);
+        with(|root| assert!(install(root, &twice, "art.zip").is_ok()));
+        let at: Vec<usize> = (0..twice.len() - 10).filter(|i| &twice[*i..*i + 10] == b"tuner.html").collect();
+        assert_eq!(at.len(), 2, "beside the file and in the directory");
+        for at in at {
+            twice[at..at + 10].copy_from_slice(b"index.html");
+        }
+        with(|root| assert!(install(root, &twice, "art.zip").is_err()));
+    }
+
+    #[test]
     fn one_file_is_a_pack_of_its_own() {
         with(|root| {
             assert_eq!(files(root, ""), Ok(Files::new()));
