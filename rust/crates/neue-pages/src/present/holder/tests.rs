@@ -202,6 +202,99 @@ fn one_deleted_stays_deleted() {
     assert!(present.library.is_empty() && present.open().is_none() && on_disk(&root, "p").is_none());
 }
 
+/// A folder in the place of `id`'s file, which nothing can be written over or removed as a file.
+fn in_the_way(root: &DataRoot, id: &str) {
+    root.create_dir(&format!("present/{id}.json/kept")).expect("made");
+}
+
+fn cleared(root: &DataRoot, id: &str) {
+    std::fs::remove_dir_all(root.file_path(&format!("present/{id}.json")).expect("a place")).expect("taken away");
+}
+
+#[test]
+fn one_that_could_not_be_deleted_is_written_as_any_other() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    in_the_way(&root, "p");
+    present.library = vec![Arc::new(talk("p"))];
+    present.delete("p");
+    let said = settle(&mut present);
+    assert!(said.len() == 1 && said[0].starts_with("Presentation could not be deleted. "), "{said:?}");
+    cleared(&root, "p");
+    present.create(talk("p"));
+    present.rename("Edited since");
+    present.flush();
+    assert_eq!(settle(&mut present), Vec::<String>::new());
+    assert_eq!(on_disk(&root, "p").expect("written").name, "Edited since");
+}
+
+#[test]
+fn a_read_that_began_before_a_delete_does_not_bring_it_back() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    present.create(talk("p"));
+    present.create(talk("q"));
+    present.flush_now();
+    let saw = present.files.read_all();
+    present.reads += 1;
+    present.delete("p");
+    let ids = |present: &Presentations| present.library.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+    // Before it is gone from the folder, and after.
+    let number = present.reads;
+    present.took(number, Read { library: saw.library.clone(), unread: Vec::new() });
+    assert_eq!(ids(&present), ["q"]);
+    settle(&mut present);
+    present.took(number, saw);
+    assert_eq!(ids(&present), ["q"]);
+    // Another device had an edit of it, and it comes back with the folder: it is kept from then on.
+    Files::new(Some(root.clone())).write(&talk("p"), 1).expect("synced");
+    present.load();
+    settle(&mut present);
+    assert!(ids(&present).contains(&"p".to_string()));
+    let back = present.library.iter().find(|p| p.id == "p").cloned().expect("it");
+    present.open_it(&back);
+    present.rename("Edited again");
+    present.flush_now();
+    assert_eq!(on_disk(&root, "p").expect("written").name, "Edited again");
+}
+
+#[test]
+fn each_talk_s_last_edit_waits_for_its_own_file() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    in_the_way(&root, "a");
+    present.create(talk("a"));
+    present.flush();
+    // The other is made before the first's answer is heard.
+    present.create(talk("b"));
+    let said = settle(&mut present);
+    assert!(said.len() == 1 && said[0].starts_with("Presentation could not be saved. "), "{said:?}");
+    present.flush_now();
+    assert!(on_disk(&root, "b").is_some() && present.saving() && present.save_problem.is_some(), "a is still unsaved");
+    assert!(present.library.iter().any(|p| p.id == "a"));
+    cleared(&root, "a");
+    present.flush_now();
+    assert!(on_disk(&root, "a").is_some() && !present.saving() && present.save_problem.is_none());
+}
+
+#[test]
+fn closing_waits_for_what_is_kept_and_for_no_job() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    let (ends, waits) = std::sync::mpsc::channel::<()>();
+    present.job("A long export", move || {
+        let _ = waits.recv();
+        Err("let go".into())
+    });
+    present.create(talk("p"));
+    let name = present.put_media(png(12), "png").expect("a picture");
+    present.flush_now();
+    assert!(on_disk(&root, "p").is_some() && Files::new(Some(root)).intact(&name));
+    assert_eq!((present.busy.len(), present.job), (1, Some("A long export")), "it goes on by itself");
+    drop(ends);
+    settle(&mut present);
+}
+
 #[test]
 fn a_restyle_undone_puts_back_the_look_alone() {
     let mut present = Presentations::new(Files::default(), Waker::default());

@@ -6,7 +6,7 @@
 //! closes. A write that fails is said and tried again at the next: what is on the screen is never let go of.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use neue_core::kotlin::random::Random;
@@ -70,10 +70,12 @@ impl Tab {
 
 /// What a thread did.
 enum Done {
-    Read(Read),
+    /// The folder, as the read of this number found it.
+    Read(u64, Read),
     /// A write of a presentation, by its turn.
     Wrote(i64, Result<(), String>),
-    Removed(Result<(), String>),
+    /// The presentation of this name taken away, or why it is still there.
+    Removed(String, Result<(), String>),
     Kept(String, Result<(), String>),
     /// A picture decoded; none when it cannot be.
     Decoded(String, Option<Image>),
@@ -89,6 +91,13 @@ struct Pending {
     due: Option<i64>,
     /// Whether a thread is at it.
     begun: bool,
+}
+
+/// A thread under way.
+struct Busy {
+    work: Work<Done>,
+    /// Whether something would be lost were the app to end before it does.
+    keeps: bool,
 }
 
 /// `Presentations`.
@@ -157,9 +166,13 @@ pub struct Presentations {
     pub save_problem: Option<String>,
     jobs: u64,
     turn: i64,
-    pending: Option<Pending>,
+    pending: Vec<Pending>,
     /// What threads are at.
-    busy: Vec<Work<Done>>,
+    busy: Vec<Busy>,
+    /// How many times the folder has been read.
+    reads: u64,
+    /// Those deleted: once it is gone from the folder, the last read that may still have seen it.
+    deleted: HashMap<String, Option<u64>>,
     pictures: SlidePictures,
     /// Slides painted for the page.
     pub stands: Stands,
@@ -215,7 +228,9 @@ impl Presentations {
             save_problem: None,
             jobs: 0,
             turn: 0,
-            pending: None,
+            pending: Vec::new(),
+            reads: 0,
+            deleted: HashMap::new(),
             busy: Vec::new(),
             pictures: SlidePictures::new(SHELF),
             stands: Stands::default(),
@@ -281,8 +296,17 @@ impl Presentations {
     }
 
     fn begin(&mut self, name: &str, does: impl FnOnce() -> Done + Send + 'static) {
+        self.begun(name, false, does);
+    }
+
+    /// The same for what the app may not end before.
+    fn keep(&mut self, name: &str, does: impl FnOnce() -> Done + Send + 'static) {
+        self.begun(name, true, does);
+    }
+
+    fn begun(&mut self, name: &str, keeps: bool, does: impl FnOnce() -> Done + Send + 'static) {
         match Work::begin(name, self.waker.clone(), move |_, tell| tell.say(does())) {
-            Ok(work) => self.busy.push(work),
+            Ok(work) => self.busy.push(Busy { work, keeps }),
             Err(why) => self.save_problem = Some(why),
         }
     }
@@ -306,34 +330,45 @@ impl Presentations {
 
     /// `load()`: the folder read, away from the window.
     pub fn load(&mut self) {
-        let files = self.files.clone();
-        self.begin("present: read", move || Done::Read(files.read_all()));
+        self.reads += 1;
+        let (files, number) = (self.files.clone(), self.reads);
+        self.begin("present: read", move || Done::Read(number, files.read_all()));
     }
 
     /// `ensureLoaded()`: the folder read now, for whoever cannot wait for it.
     pub fn ensure_loaded(&mut self) {
         if !self.loaded {
+            self.reads += 1;
             let read = self.files.read_all();
-            self.took(read);
+            self.took(self.reads, read);
         }
     }
 
     /// What was read put with what is here: an edit not written yet stands over the file it will become, and the presentation in
     /// the editor follows a file that is newer than it. No Undo then: it would bring back what was there before.
-    fn took(&mut self, read: Read) {
+    ///
+    /// What was deleted since the read of this `number` began is left out: it saw the file before it went.
+    fn took(&mut self, number: u64, read: Read) {
         self.library = read.library;
+        let deleted = &self.deleted;
+        self.library.retain(|p| !deleted.get(&p.id).is_some_and(|gone| gone.is_none_or(|after| number <= after)));
+        for p in &self.library {
+            // It came back since, from another device: it is one like any other again.
+            if self.deleted.remove(&p.id).is_some() {
+                self.files.recall(&p.id);
+            }
+        }
         self.unread = read.unread;
         self.loaded = true;
         // The words and their pictures may come on different days: what was not here before may be now.
         self.without.clear();
-        if let Some(pending) = &self.pending {
-            let mine = Arc::clone(&pending.of);
+        for mine in self.pending.iter().map(|pending| Arc::clone(&pending.of)) {
             self.library.retain(|p| p.id != mine.id);
             self.library.insert(0, mine);
         }
         let Some(open) = &self.open else { return };
         let fresh = self.library.iter().find(|p| p.id == open.id && p.updated_at > open.updated_at).cloned();
-        if let Some(fresh) = fresh.filter(|fresh| self.pending.as_ref().is_none_or(|p| p.of.id != fresh.id)) {
+        if let Some(fresh) = fresh.filter(|fresh| self.pending.iter().all(|p| p.of.id != fresh.id)) {
             self.history.clear();
             if self.slide_id.as_deref().is_none_or(|id| fresh.slide(id).is_none()) {
                 self.slide_id = fresh.slides.first().map(|slide| slide.id.clone());
@@ -388,16 +423,19 @@ impl Presentations {
 
     /// `delete(p)`: gone from the library and, with every write of it still on its way, from the folder.
     pub fn delete(&mut self, id: &str) {
-        if self.pending.as_ref().is_some_and(|pending| pending.of.id == id) {
-            self.pending = None;
-        }
+        self.pending.retain(|pending| pending.of.id != id);
+        self.saved();
         self.library.retain(|p| p.id != id);
         if self.open.as_ref().is_some_and(|open| open.id == id) {
             self.open = None;
         }
         self.files.forget(id);
         let (files, id) = (self.files.clone(), id.to_string());
-        self.begin("present: delete", move || Done::Removed(files.remove(&id)));
+        self.deleted.insert(id.clone(), None);
+        self.keep("present: delete", move || {
+            let result = files.remove(&id);
+            Done::Removed(id, result)
+        });
     }
 
     /// `duplicate(p)`: a copy of its own, in the library.
@@ -518,77 +556,96 @@ impl Presentations {
 
     /// Whether an edit has yet to reach its file.
     pub fn saving(&self) -> bool {
-        self.pending.is_some()
+        !self.pending.is_empty()
     }
 
     fn save(&mut self, p: Arc<Presentation>) {
+        self.pending.retain(|pending| pending.of.id != p.id);
         // Another's still waiting (a duplicate made from the library) goes now, not never.
-        if self.pending.as_ref().is_some_and(|pending| pending.of.id != p.id) {
-            self.flush();
-        }
+        self.flush();
         self.turn += 1;
-        self.pending = Some(Pending { of: p, turn: self.turn, due: None, begun: false });
+        self.pending.push(Pending { of: p, turn: self.turn, due: None, begun: false });
     }
 
     /// The page is told the time: what waited long enough is written.
     pub fn tick(&mut self, time: i64) {
-        let Some(pending) = self.pending.as_mut().filter(|pending| !pending.begun) else { return };
-        match pending.due {
-            None => pending.due = Some(time + LATER),
-            Some(due) if time >= due => self.flush(),
-            Some(_) => {}
+        for pending in &mut self.pending {
+            pending.due.get_or_insert(time + LATER);
         }
+        self.write(|pending| pending.due.is_some_and(|due| time >= due));
     }
 
     /// When it next wants the time.
     pub fn wakes(&self) -> Option<i64> {
-        self.pending.as_ref().filter(|pending| !pending.begun).map(|pending| pending.due.unwrap_or(i64::MIN))
+        let waits = self.pending.iter().filter(|pending| !pending.begun);
+        waits.map(|pending| pending.due.unwrap_or(i64::MIN)).min()
     }
 
-    /// `flush()`: the last edit written soon, away from the window.
+    /// `flush()`: the last edit of each written soon, away from the window; one that could not be, tried again.
     pub fn flush(&mut self) {
-        let Some(pending) = self.pending.as_mut().filter(|pending| !pending.begun) else { return };
-        pending.begun = true;
-        let (files, p, turn) = (self.files.clone(), Arc::clone(&pending.of), pending.turn);
-        self.begin("present: write", move || Done::Wrote(turn, files.write(&p, turn)));
+        self.write(|_| true);
     }
 
-    /// `flushNow()`: the last edit, and whatever threads are still at, in the folder before this returns: the app closes.
+    /// Those that wait and are `ready`, written.
+    fn write(&mut self, ready: impl Fn(&Pending) -> bool) {
+        let mut all = Vec::new();
+        for pending in self.pending.iter_mut().filter(|pending| !pending.begun && ready(pending)) {
+            pending.begun = true;
+            all.push((Arc::clone(&pending.of), pending.turn));
+        }
+        for (p, turn) in all {
+            let files = self.files.clone();
+            self.keep("present: write", move || Done::Wrote(turn, files.write(&p, turn)));
+        }
+    }
+
+    /// `flushNow()`: every last edit, and every picture and delete still on its way, in the folder before this returns: the app
+    /// closes. An export or a reading is not waited for.
     pub fn flush_now(&mut self) {
-        if let Some(pending) = &self.pending {
-            let (p, turn) = (Arc::clone(&pending.of), pending.turn);
+        let all: Vec<_> = self.pending.iter().map(|pending| (Arc::clone(&pending.of), pending.turn)).collect();
+        for (p, turn) in all {
             let wrote = self.files.write(&p, turn);
             self.wrote(turn, wrote);
         }
-        while !self.busy.is_empty() {
-            self.follow();
-            std::thread::yield_now();
+        let (keeps, rest) = std::mem::take(&mut self.busy).into_iter().partition(|busy: &Busy| busy.keeps);
+        self.busy = rest;
+        for Busy { work, .. } in keeps {
+            while let Came::Found(done) = work.wait() {
+                self.did(done);
+            }
+        }
+    }
+
+    /// Nothing is said to be unsaved once nothing that failed is left.
+    fn saved(&mut self) {
+        if !self.pending.iter().any(|pending| pending.due == Some(i64::MAX)) {
+            self.save_problem = None;
         }
     }
 
     fn wrote(&mut self, turn: i64, result: Result<(), String>) -> Option<String> {
-        let mine = self.pending.as_ref().is_some_and(|pending| pending.turn == turn);
+        // One edited since is written again, whatever became of this.
+        let at = self.pending.iter().position(|pending| pending.turn == turn)?;
         match result {
-            Ok(()) if mine => {
-                self.pending = None;
-                self.save_problem = None;
+            Ok(()) => {
+                self.pending.remove(at);
+                self.saved();
                 None
             }
-            Err(why) if mine => {
+            Err(why) => {
                 // Kept, for the next edit or the next flush to try again.
-                self.pending = self.pending.take().map(|p| Pending { begun: false, due: Some(i64::MAX), ..p });
+                (self.pending[at].begun, self.pending[at].due) = (false, Some(i64::MAX));
                 let said = format!("Presentation could not be saved. {why}");
                 self.save_problem = Some(said.clone());
                 Some(said)
             }
-            _ => None,
         }
     }
 
     /// What the threads have done since: what is to be said of it, and whether anything drawn changed.
     pub fn follow(&mut self) -> (Vec<String>, bool) {
         let (mut said, mut changed) = (Vec::new(), false);
-        for work in std::mem::take(&mut self.busy) {
+        for Busy { work, keeps } in std::mem::take(&mut self.busy) {
             let mut over = false;
             while let Some(came) = work.next() {
                 match came {
@@ -600,7 +657,14 @@ impl Presentations {
                         changed |= !quiet || problem != self.save_problem.is_some();
                     }
                     Came::Died(why) => {
-                        self.job = None;
+                        if keeps {
+                            // Whichever write it was is tried again with the next edit.
+                            for pending in self.pending.iter_mut().filter(|pending| pending.begun) {
+                                (pending.begun, pending.due) = (false, Some(i64::MAX));
+                            }
+                        } else {
+                            self.job = None;
+                        }
                         said.push(format!("Something of Present's ended early: {why}"));
                     }
                     Came::Over => {
@@ -610,7 +674,7 @@ impl Presentations {
                 }
             }
             if !over {
-                self.busy.push(work);
+                self.busy.push(Busy { work, keeps });
             }
         }
         (said, changed)
@@ -618,15 +682,21 @@ impl Presentations {
 
     fn did(&mut self, done: Done) -> Option<String> {
         match done {
-            Done::Read(read) => {
-                self.took(read);
+            Done::Read(number, read) => {
+                self.took(number, read);
                 None
             }
             Done::Wrote(turn, result) => self.wrote(turn, result),
-            Done::Removed(result) => result.err().map(|why| {
+            Done::Removed(id, Ok(())) => {
+                // Whatever is being read now may have seen it.
+                self.deleted.insert(id, Some(self.reads));
+                None
+            }
+            Done::Removed(id, Err(why)) => {
+                self.deleted.remove(&id);
                 self.load();
-                format!("Presentation could not be deleted. {why}")
-            }),
+                Some(format!("Presentation could not be deleted. {why}"))
+            }
             Done::Kept(name, result) => {
                 self.without.remove(&name);
                 result.err().map(|why| format!("The picture could not be kept. {why}"))
@@ -663,7 +733,7 @@ impl Presentations {
         let picture = decoded(&bytes).ok_or("That is not a picture Neue can read.")?;
         self.pictures.put(&name, picture);
         let (files, kept) = (self.files.clone(), name.clone());
-        self.begin("present: picture", move || {
+        self.keep("present: picture", move || {
             let result = files.put_media(&kept, &bytes);
             Done::Kept(kept, result)
         });

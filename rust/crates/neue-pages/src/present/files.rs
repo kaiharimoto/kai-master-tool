@@ -1,7 +1,7 @@
 //! Present's files (`PresentFiles.kt`): `present/<id>.json`, a presentation each, and `present/media/`, its pictures, named by
 //! what they are. Only opaque names: nothing in a presentation can name a file outside its folder.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::kotlin;
@@ -62,8 +62,15 @@ pub struct Read {
 #[derive(Debug, Clone, Default)]
 pub struct Files {
     root: Option<DataRoot>,
+    written: Arc<Mutex<Turns>>,
+}
+
+#[derive(Debug, Default)]
+struct Turns {
     /// The turn of the last write of each, so an older one is never put over it.
-    written: Arc<Mutex<HashMap<String, i64>>>,
+    last: HashMap<String, i64>,
+    /// Those deleted: no write of one still on its way brings its file back.
+    gone: HashSet<String>,
 }
 
 impl Files {
@@ -72,7 +79,7 @@ impl Files {
         Files { root, written: Arc::default() }
     }
 
-    fn turns(&self) -> MutexGuard<'_, HashMap<String, i64>> {
+    fn turns(&self) -> MutexGuard<'_, Turns> {
         self.written.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -113,8 +120,8 @@ impl Files {
     pub fn write(&self, p: &Presentation, turn: i64) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
         let mut written = self.turns();
-        let before = written.get(&p.id).copied();
-        if before.is_some_and(|before| before >= turn) {
+        let before = written.last.get(&p.id).copied();
+        if written.gone.contains(&p.id) || before.is_some_and(|before| before >= turn) {
             return Ok(());
         }
         if !valid_id(&p.id) {
@@ -126,28 +133,36 @@ impl Files {
         }
         let text = present_codec::encode(p).map_err(|why| why.to_string())?;
         root.create_dir(FOLDER).and_then(|()| root.write(&file, text.as_bytes())).map_err(|why| why.to_string())?;
-        written.insert(p.id.clone(), turn);
+        written.last.insert(p.id.clone(), turn);
         Ok(())
     }
 
     /// No write of `id` still on its way brings its file back.
     pub fn forget(&self, id: &str) {
-        self.turns().insert(id.to_string(), i64::MAX);
+        self.turns().gone.insert(id.to_string());
     }
 
-    /// The file of `id` taken away.
+    /// `id` is there after all: it is written as any other.
+    pub fn recall(&self, id: &str) {
+        self.turns().gone.remove(id);
+    }
+
+    /// The file of `id` taken away. One that stays is written as any other again.
     ///
     /// # Errors
     ///
     /// Why it is still there.
     pub fn remove(&self, id: &str) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
-        let _turn = self.turns();
+        let mut turns = self.turns();
         let file = format!("{FOLDER}/{id}.json");
         if !valid_id(id) || !Self::there(root, &file) {
             return Ok(());
         }
-        root.remove_file(&file).map_err(|why| why.to_string())
+        root.remove_file(&file).map_err(|why| {
+            turns.gone.remove(id);
+            why.to_string()
+        })
     }
 
     /// `putMedia`: a picture kept under `name`, which [`media_name`] gave it. One already there and whole is left as it is.

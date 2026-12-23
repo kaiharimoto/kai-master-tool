@@ -89,6 +89,15 @@ impl<T: Send + 'static> Work<T> {
         self.asked.0.store(true, Ordering::Relaxed);
     }
 
+    /// The next thing to come of it, waited for.
+    pub fn wait(&self) -> Came<T> {
+        match self.found.recv() {
+            Ok(Ok(found)) => Came::Found(found),
+            Ok(Err(why)) => Came::Died(why),
+            Err(_) => Came::Over,
+        }
+    }
+
     /// The next thing that came of it; none while there is nothing new.
     pub fn next(&self) -> Option<Came<T>> {
         match self.found.try_recv() {

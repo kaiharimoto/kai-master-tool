@@ -89,6 +89,8 @@ chapter, sync's word on another device.
   frame. The studio shows it: `--present-frames=4,6` writes four stills alike of a half-second fade.
 - `SlideColors.kt:126-129`: the shades of "Any colour" keep the hue the picker was opened on when one of the ready colours is
   chosen. This one is ported as it is.
+- `Presentations.kt`, `save` and `delete`: a write that failed is said once and dropped when another talk is edited; a delete
+  while the folder is being read is undone by what the read found. Mended here (`holder.rs`), with a write for each talk.
 - `PresentFiles`: a file it cannot read is written over by the next save.
 - `PresentPage.kt`, `LibraryTile`: `deckKeys = emptyList()`, so a first slide that is a deck stands in the library without cards.
 - `PresentPage.kt` and the dialogs under it stand in the page's column, not over the window: the bar stays bright and
