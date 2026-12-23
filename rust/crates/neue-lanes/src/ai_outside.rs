@@ -23,6 +23,12 @@ use crate::input::text;
 use crate::world_desk::{int, long, many, name, opt, or_null, real, steps, words};
 use crate::world_library;
 
+/// The bytes two digits of sixteen write each.
+fn bytes(h: &str) -> Vec<u8> {
+    let digit = |b: &u8| char::from(*b).to_digit(16).and_then(|d| u8::try_from(d).ok()).expect("a digit of sixteen");
+    h.as_bytes().chunks(2).map(|two| two.iter().fold(0, |all, one| all * 16 + digit(one))).collect()
+}
+
 /// `web-guard`.
 pub fn web_guard(input: &Value) -> Value {
     match text(input, "op") {
@@ -31,6 +37,9 @@ pub fn web_guard(input: &Value) -> Value {
             .iter()
             .map(|h| format!("{} {}", or_null(url_guard::ipv4(h)), or_null(url_guard::ipv6(h).map(many))))
             .collect(),
+        "looked-up" => {
+            words(input, "of").iter().map(|h| json!(url_guard::address_refused(&bytes(h)).to_string())).collect()
+        }
         "cache" => {
             let titled = |b: &str| b.contains("title");
             let never = |_: &str| false;
