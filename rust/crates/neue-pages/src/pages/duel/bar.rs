@@ -37,6 +37,11 @@ fn opens() -> ActionStyle {
 
 /// The row's items, in order.
 pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone): (bool, bool)) -> Vec<Node> {
+    if duels.is_some_and(|d| d.replay.is_some()) {
+        let mut row = vec![kit.label("Replay", true), Node::space().weighted(1.0, true)];
+        row.extend((!phone).then(|| full_screen(kit, app)));
+        return row;
+    }
     let game = duels.filter(|d| d.game.is_some());
     let new = if phone || narrow { "New" } else { "New duel" };
     let key = |a: DeskAction| key_of(a);
@@ -79,16 +84,18 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
     } else {
         row.push(Node::space().weighted(1.0, true));
     }
-    if !phone {
-        let (words, tip) = if app.immersive() {
-            ("Leave full screen", "Leave immersive mode")
-        } else {
-            ("Full screen", "Immersive mode: full screen, the bar out of the way")
-        };
-        let press = Press::new(FULL).tip(tip, key(DeskAction::Immersive).as_deref());
-        row.push(action(kit, words, ActionStyle::default(), press));
-    }
+    row.extend((!phone).then(|| full_screen(kit, app)));
     row
+}
+
+fn full_screen(kit: &Kit, app: &App) -> Node {
+    let (words, tip) = if app.immersive() {
+        ("Leave full screen", "Leave immersive mode")
+    } else {
+        ("Full screen", "Immersive mode: full screen, the bar out of the way")
+    };
+    let press = Press::new(FULL).tip(tip, key_of(DeskAction::Immersive).as_deref());
+    action(kit, words, ActionStyle::default(), press)
 }
 
 fn undo_redo(kit: &Kit, duels: &Duels) -> [Node; 2] {
@@ -206,7 +213,10 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     rows.push(drawer("card", "The card", Drawer::Card).hint("Read it large"));
     rows.push(drawer("chat", "Log and chat", Drawer::Log));
     if phone {
-        rows.push(missing("replays", "Replays\u{2026}", super::REPLAYS).hint("Keep this duel, or watch one again"));
+        let open = Row::new("replays", "Replays\u{2026}", |app: &mut App| {
+            app.with(|duels: &mut Duels, app| super::library::open(app, duels));
+        });
+        rows.push(open.hint("Keep this duel, or watch one again"));
     }
     rows.push(missing("combos", "Combos\u{2026}", super::COMBOS));
     rows.push(hinted(missing("solve", "Solve this turn\u{2026}", "Solving a turn"), DeskAction::DuelSolve));

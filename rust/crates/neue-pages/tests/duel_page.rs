@@ -394,7 +394,7 @@ fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
 #[test]
 fn what_opens_a_window_still_to_come_says_so() {
     let mut t = Table::desk();
-    for name in ["duel:bar:replays", "duel:bar:command", "duel:bar:speak", "duel:combos"] {
+    for name in ["duel:bar:command", "duel:bar:speak", "duel:combos"] {
         t.window.hands.app.notes = neue_pages::shell::Notes::default();
         t.click(name);
         assert!(t.note().contains(NOT_YET), "{name}: {:?}", t.note());

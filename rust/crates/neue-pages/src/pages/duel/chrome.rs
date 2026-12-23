@@ -299,7 +299,11 @@ pub(super) fn attack_band(v: &View<'_>, out: &mut Layers<'_>, attacker: i32) {
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn battle_chip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
-    let Some(game) = v.duels.game.as_ref().filter(|_| v.battle_let_go != Some(v.duels.turn())) else { return };
+    let Some(game) =
+        v.duels.game.as_ref().filter(|_| v.duels.replay.is_none() && v.battle_let_go != Some(v.duels.turn()))
+    else {
+        return;
+    };
     let pool = v.pool();
     let Some(outcome) = DuelBattle::pending(game, &pool) else { return };
     // Beside the life points it changes, in the column's middle when it changes none.

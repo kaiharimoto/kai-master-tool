@@ -189,3 +189,47 @@ fn a_card_sent_to_the_graveyard_is_everyones_to_read() {
     t.put(uid, onto(1, PileKind::Gy));
     assert!(t.everything().iter().any(|w| w.contains(&theirs)), "seen now, and named");
 }
+
+/// A duel of cards the near seat has not seen, kept and watched again: the replay's bar, its log at every step, a move put
+/// into it and the library say no more than the table did.
+fn replayed(form: Form, size: (i32, i32), density: f32) {
+    let (mut t, theirs, _) = apart(form, size, density);
+    let hand = t.hand(1);
+    for (uid, verb) in [(hand[0], DuelVerb::Set), (hand[1], DuelVerb::BanishDown), (hand[2], DuelVerb::DeckTop)] {
+        t.duels(|d, app| d.verb(app, uid, verb, Aim { seat: Some(1), ..Aim::default() }));
+    }
+    let id = t.duels(|d, app| {
+        d.save_replay(app, "");
+        format!("r{}", d.now())
+    });
+    t.window.hands.app.go(neue_pages::shell::PageId::Duel, Some("replays".into()));
+    t.window.settled();
+    silent(&t, &theirs, "in the library");
+    t.key("escape");
+    t.duels(|d, _| assert!(d.open_replay(&id, Some(0))));
+    for drawer in [None, Some(Drawer::Log), Some(Drawer::Card)] {
+        t.duels(|d, _| {
+            d.drawer = drawer;
+            d.seek(0);
+        });
+        for _ in 0..12 {
+            t.duels(|d, _| d.step(neue_core::duel::replay::replays::ReplayUnit::Group, true));
+            silent(&t, &theirs, "a step on");
+        }
+    }
+    t.duels(|d, _| (d.drawer, d.inspected) = (None, Some(hand[0])));
+    silent(&t, &theirs, "read in the replay");
+    t.duels(|d, app| d.verb(app, hand[3], DuelVerb::Set, Aim { seat: Some(1), ..Aim::default() }));
+    silent(&t, &theirs, "a move put into it");
+    t.duels(|d, _| d.delete_step());
+    t.duels(|d, _| d.annotate("a word here"));
+    silent(&t, &theirs, "a step cut and a note written");
+    t.duels(|d, _| d.branch());
+    silent(&t, &theirs, "played on from");
+}
+
+#[test]
+fn a_replay_names_no_card_its_seat_has_not_seen() {
+    replayed(Form::Desk, (1920, 1080), 1.0);
+    replayed(Form::Phone { tall: true }, (1080, 2400), 2.625);
+}

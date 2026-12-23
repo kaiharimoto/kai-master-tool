@@ -51,7 +51,7 @@ impl Ran {
 impl Duels {
     /// `run(text)`.
     pub fn run_line(&mut self, app: &App, text: &str) -> Ran {
-        let Some(g) = &self.game else { return Ran::Refused("No duel".into()) };
+        let Some(g) = self.shown() else { return Ran::Refused("No duel".into()) };
         let (s, secret, bottom) = (g.state.clone(), g.header.seed, self.bottom);
         let pool = self.pool(app);
         let parsed = match command::parse(text, &s, bottom, &pool, secret, false) {
