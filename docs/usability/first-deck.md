@@ -171,7 +171,7 @@ opening. Neither had help.
 | Out to a chat | 5 | 4 |
 
 **Stranger 8 got through all seven**, in about 56 actions. Emptying the search letter by letter was the worst of it; "Clear" stands there
-now, and no stranger has tried it on the phone. Still true: both guessed their way to the practice hand (Prep first, then Duel); a tip stood
+now. Still true: both guessed their way to the practice hand (Prep first, then Duel); a tip stood
 over the last reason on Legality; and turning Side on while searching sends the page back to Split.
 
 Not walked by a stranger: the phone lying down, scanning a code, and anything on a real phone or an emulator.
@@ -193,9 +193,31 @@ Both titles got them there in the same clicks. The dots turned a guess into an e
 the two with the plain title and `Decks…` in the bar, both read it as a page's number and guessed from the "01". What held both
 back after that was the list itself: nothing in it says opening hand, and "Prep" and "Duel" both seemed possible.
 
+The lead kept the plain title: the dots saved no click.
+
+**What each page is for.** The index now says it, in a few quiet words after each name, and a phone's More says the same words. They are kept
+in one place, `PageId::does`.
+
+![The index, each page with what is done there](pictures/index-proposed.png)
+
+| | Before, three strangers on the desktop | After, on the desktop | After, on a phone |
+| --- | --- | --- | --- |
+| Prep or Duel for an opening hand | All three wavered, and guessed Duel | Duel, "because its description said" so | Duel, by the same words: "Without the grey words I would not have been sure" |
+| To the five cards | 3 clicks, or 2 where a hand was dealt already | 3 clicks | 4 touches |
+| Prep for a tournament | not asked | 2 clicks, no doubt | not asked |
+
+For someone who knows the app: the names stand where they did. Out over the page the index is 400 px wide where it was 232, which covers the
+pool and stops at the deck's edge in a window 1,440 px wide. Pinned beside the page it is as wide as before, with the names alone.
+
+The phone's stranger also emptied the search twice by "Clear", one touch each, after wondering for a moment whether it would clear the deck. They saw
+no sign that the search was listening; its caret shows now, and nobody has tried that.
+
+Still open, and not this workflow's: finding the index at all is a guess from "01"; Test hand does not say which deck it deals; and
+the hand is cut off by the foot of the window on the desktop and by the tabs on a phone.
+
 **Where Rust now differs from Kotlin on purpose.** No parity lane moves: `start-steps`, `cursor` and the import lanes hold
-`:core`, which is as it was. What differs is `neue-pages`: `start`, `menus`, `imports`, `deck_list` (new), `builder`, and the
-builder's and Decks' pages. The Rust search takes a click and Ctrl A only here; on the lead's branch it does not yet.
+`:core`, which is as it was. What differs is `neue-pages`: `start`, `menus`, `imports`, `deck_list` (new), `builder`, the shell's
+index and More, and the builder's and Decks' pages. The Rust search takes a click and Ctrl A only here; on the lead's branch it does not yet.
 
 ## Left for later, with a recommendation
 
