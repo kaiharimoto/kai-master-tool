@@ -108,7 +108,7 @@ impl Shot {
         super::semantics_at(&file).iter().any(|r| r.1 == words)
     }
 
-    fn number(&self, name: &str, or: f32) -> f32 {
+    pub(super) fn number(&self, name: &str, or: f32) -> f32 {
         self.arg(name).map_or(or, |v| v.parse().expect("a number"))
     }
 
@@ -224,8 +224,45 @@ impl Shot {
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
             _ if self.page == "duel" => self.resting_dice(),
+            _ if self.page == "world" => self.taskbar_clock(),
             _ => Vec::new(),
         }
+    }
+
+    /// The taskbar's clock, which says when each picture was made: nothing of a phone, which has none.
+    fn taskbar_clock(&self) -> Vec<[i32; 4]> {
+        let (width, height) = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
+        let d = self.number("density", 1.0) as i32;
+        if self.arg("form") == Some("phone") {
+            // What the last of Ai's thoughts was is R7.6c's.
+            let thoughts = (self.name == "apps-switcher-phone").then_some([42, 432, 880, 485]);
+            return self.face().into_iter().chain(thoughts).collect();
+        }
+        // While Ai is at work it says the turn's time too.
+        let clock = if self.arg("world-desk") == Some("working") { 100 } else { 60 };
+        let mut aside = vec![[width - clock * d, height - 48 * d, width, height]];
+        aside.extend(self.face());
+        if self.name == "avatar-home" {
+            // Caught on its way along what is typed, wherever the studio's machine had got it to; "avatar-caret" is judged.
+            aside.push([240, 190, 560, 250]);
+        }
+        if self.arg("world-status") == Some("reading") {
+            // What the Library holds, which is not here yet and says so (R7.6c).
+            aside.push([193, 170, 1345, 985]);
+        }
+        if self.name == "apps-launcher" {
+            // The caret in its search, between two blinks when the studio's was made.
+            aside.push([22, 612, 28, 640]);
+        }
+        if ["several", "launcher", "switcher", "notices"].contains(&self.arg("world-desk").unwrap_or_default()) {
+            // Thoughts, which is not here yet and says so: its window stands seven tenths of the way across.
+            let desk = (width, height - 48 * d - if self.says("touch", "true") { 48 * d } else { 44 * d });
+            let part = |of: i32, by: i32| of * by / 100;
+            let top = 48 * d + part(desk.1, 4);
+            let bar = 41 * d;
+            aside.push([part(desk.0, 70) + d, top + bar, part(desk.0, 98) - d, top + part(desk.1, 88) - d]);
+        }
+        aside
     }
 
     /// Where the dice and the coin lie beside each field, waiting to be thrown: they are not here yet (R7.3d).
@@ -250,6 +287,7 @@ impl Shot {
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
         self.name.starts_with("drills")
+            || self.page == "world"
             || ["event-unplayed", "cards", "navigation", "display-material", "start-art", "exam"]
                 .contains(&self.name.as_str())
     }
@@ -325,11 +363,13 @@ impl Shot {
             Some("shootout") => Some(PageId::Shootout),
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
+            Some("world") => Some(PageId::World),
             _ => None,
         };
         if self.says("shootout", "demo") {
             self.judged(&mut framed.app);
         }
+        self.world_seeded(&mut framed.app);
         if let Some(page) = page {
             framed.app.go(page, None);
         }
@@ -353,6 +393,7 @@ impl Shot {
             framed.run(DeskAction::Issues);
         }
         self.duelled(&mut framed);
+        self.on_the_desk(&mut framed);
         self.set(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);

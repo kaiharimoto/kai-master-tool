@@ -37,6 +37,8 @@ pub enum Button {
     Primary,
     /// The secondary, the right.
     Secondary,
+    /// The wheel pressed: only what says it has a use for it hears it ([`crate::shell::Page::middle`]).
+    Middle,
 }
 
 /// One thing the hands did. Positions are pixels of the page.
@@ -487,7 +489,7 @@ impl Desk {
                 self.press = None;
                 return outcome;
             }
-            Button::Primary => {}
+            Button::Primary | Button::Middle => {}
         }
         Outcome { redraw: true, handled: true, ..Outcome::default() }
     }

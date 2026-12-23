@@ -410,6 +410,20 @@ impl Kit {
         self.field_on(value, None, placeholder, LINE)
     }
 
+    /// The words of a field of one line where a page draws its own (`BasicTextField` with `singleLine`): no taller than they
+    /// are, `placeholder` over them, their caret at `caret` while it has the keys.
+    pub fn bare_typed(&self, value: &str, placeholder: &str, caret: Option<usize>) -> Node {
+        let mut own = self.nu_text(value, Role::Text, self.colors.ink, Some(1), TextAlign::Left);
+        set_typing(&mut own, value, None, caret.map(|at| (at, self.colors.caret)));
+        let own = own.outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);
+        let mut inside = Vec::new();
+        if !placeholder.is_empty() {
+            inside.push(self.nu_text(placeholder, Role::Text, self.colors.quiet, Some(1), TextAlign::Left));
+        }
+        inside.push(own);
+        Node::stack((Bias::START, Bias::START), inside)
+    }
+
     fn field_on(&self, value: &str, label: Option<&str>, placeholder: &str, line: f32) -> Node {
         let height = self.px(line);
         let mut inside = Vec::new();

@@ -32,6 +32,9 @@ const ACROSS: [&str; 2] = ["scroll:across:", "scroll:dialog:across:"];
 /// A box in which a finger that strays from what it came down on is the page's, and not only the thing's it left.
 pub const SWIPE: &str = "swipe:";
 
+/// A box that stands over the lists under it: the wheel and a finger on it reach none of them.
+pub const WALL: &str = "scroll:wall:";
+
 /// What the hands are doing to the window, and where they are.
 #[derive(Default)]
 pub(super) struct Hands {
@@ -43,6 +46,10 @@ pub(super) struct Hands {
     down: Option<Down>,
     /// Whether a press is the page's: everything is, until it comes up.
     page: bool,
+    /// What the middle button went down on, until it comes up.
+    middle: Option<String>,
+    /// What opens a menu under a finger that is the page's, held still: its name, where the finger is and when it does.
+    rests: Option<(String, (f32, f32), i64)>,
     /// The list under a finger that is the page's, which takes it once it runs along it.
     list: Option<Run>,
     /// Fingers on the glass, and the tap they may be making together.
@@ -111,7 +118,7 @@ impl Shell {
 
     /// Whether a button is held, for the triangle drawn hollow.
     pub fn holding(&self, app: &App) -> bool {
-        self.hands.down.is_some() || app.desk.holding()
+        self.hands.down.is_some() || self.hands.page && self.hands.caption.is_some() || app.desk.holding()
     }
 
     pub(super) fn moved(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32), time: i64) -> Outcome {
@@ -236,11 +243,24 @@ impl Shell {
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
+        if !app.overlaid() {
+            outcome.with(self.shown_mut().touched(app, drawn, found.map(|press| press.name.as_str()), at));
+        }
+        if button == Button::Middle {
+            let name = found.filter(|press| !press.off && !press.name.starts_with("shell:")).map(|press| &press.name);
+            self.hands.middle = name.filter(|_| !app.overlaid()).cloned();
+            return outcome;
+        }
         let Some(press) = found else {
             self.hands.page = true;
             outcome.with(self.shown_mut().input(app, drawn, Input::Pressed(at.0, at.1, button, shift), time));
             return outcome;
         };
+        if press.handed && button == Button::Primary && !press.off && !app.overlaid() {
+            self.hands.page = true;
+            outcome.with(self.shown_mut().input(app, drawn, Input::Pressed(at.0, at.1, button, shift), time));
+            return outcome;
+        }
         outcome.handled = true;
         if press.name == VEIL && app.menu.take().is_some() {
             // The press that closes a menu is spent on it.
@@ -282,6 +302,11 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if button == Button::Middle {
+            let over = drawn.placed.pressed(at.0, at.1).map(|(press, _)| &press.name);
+            let on = self.hands.middle.take().filter(|name| over == Some(name));
+            return on.map_or_else(Outcome::default, |name| self.shown_mut().middle(app, &name));
+        }
         if std::mem::take(&mut self.hands.page) {
             return self.shown_mut().input(app, drawn, Input::Released(at.0, at.1, button), time);
         }
@@ -379,7 +404,7 @@ impl Shell {
                     }
                 } else {
                     // A second finger: what the first was on is not tapped, and no list runs.
-                    self.hands.list = None;
+                    (self.hands.list, self.hands.rests) = (None, None);
                     if self.hands.down.take().is_some() {
                         self.hands.down = Some(Down { name: String::new(), run: None, menu: None });
                     }
@@ -389,6 +414,7 @@ impl Shell {
                 if let Some((_, _, from)) = self.hands.tap.downs.iter().find(|(id, ..)| *id == finger.id) {
                     self.hands.tap.travel = self.hands.tap.travel.max((from.0 - at.0).hypot(from.1 - at.1));
                 }
+                self.hands.rests.take_if(|(_, from, _)| (from.0 - at.0).hypot(from.1 - at.1) > slop);
                 self.swipes(app, drawn, finger, slop, time, &mut outcome);
                 if self.run_along(app, drawn, finger, slop, time, &mut outcome) {
                     return outcome;
@@ -396,6 +422,7 @@ impl Shell {
             }
             FingerPhase::Up => {
                 self.hands.on.retain(|id| *id != finger.id);
+                self.hands.rests = None;
                 if self.hands.tap.downs.iter().any(|(id, ..)| *id == finger.id) {
                     self.hands.tap.ups.push((finger.id, finger.time));
                 }
@@ -403,7 +430,7 @@ impl Shell {
             FingerPhase::Cancelled => {
                 self.hands.on = Vec::new();
                 self.hands.down = None;
-                self.hands.list = None;
+                (self.hands.list, self.hands.rests) = (None, None);
                 self.hands.tap = Tap::default();
             }
         }
@@ -464,17 +491,25 @@ impl Shell {
         let at = (finger.x, finger.y);
         let lists = lists_at(app, drawn, at);
         let run = Run { finger: finger.id, lists, from: at, last: at, running: false, strayed: false };
-        let Some((press, _)) = drawn.placed.pressed(at.0, at.1) else {
+        let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
+        let mut outcome = Outcome::default();
+        if !app.overlaid() {
+            outcome.with(self.shown_mut().touched(app, drawn, found.map(|press| press.name.as_str()), at));
+        }
+        let handed = found.is_some_and(|press| press.handed && !press.off) && !app.overlaid();
+        let hold = time + desk_touch::hold_ms(LONG_PRESS_MS);
+        let Some(press) = found.filter(|_| !handed) else {
             self.hands.page = true;
             self.hands.list = (!run.lists.is_empty()).then_some(run);
-            return Outcome::default();
+            self.hands.rests = menu_at(app, drawn, at).filter(|_| handed).map(|name| (name, at, hold));
+            return outcome;
         };
         let closed = press.name == VEIL && app.menu.take().is_some();
         let name = if closed || press.off { String::new() } else { press.name.clone() };
         let opens = menu_at(app, drawn, at).filter(|_| !closed);
-        let menu = opens.map(|name| (name, time + desk_touch::hold_ms(LONG_PRESS_MS)));
-        self.hands.down = Some(Down { name, run: Some(run), menu });
-        if closed { Outcome::done() } else { Outcome::taken() }
+        self.hands.down = Some(Down { name, run: Some(run), menu: opens.map(|name| (name, hold)) });
+        outcome.with(if closed { Outcome::done() } else { Outcome::taken() });
+        outcome
     }
 
     /// A finger that strays off what it was put down on, in a box the page calls [`SWIPE`]: it is the page's from here, told
@@ -496,7 +531,13 @@ impl Shell {
             return;
         };
         let strayed = (finger.x - from.0).hypot(finger.y - from.1) > slop;
-        if strayed && drawn.placed.hit(SWIPE, from.0, from.1).is_some() {
+        // A list that runs the way the finger went has it first.
+        let (across, down) = ((finger.x - from.0).abs(), (finger.y - from.1).abs());
+        let runs =
+            |list: &String| if flat(list) { across > slop && across >= down } else { down > slop && down >= across };
+        let listed =
+            self.hands.down.as_ref().and_then(|down| down.run.as_ref()).is_some_and(|r| r.lists.iter().any(runs));
+        if strayed && !listed && drawn.placed.hit(SWIPE, from.0, from.1).is_some() {
             (self.hands.down, self.hands.page) = (None, true);
             let began = Finger { phase: FingerPhase::Down, x: from.0, y: from.1, time: at, ..finger };
             outcome.with(self.shown_mut().input(app, drawn, Input::Finger(began), time));
@@ -561,12 +602,23 @@ impl Shell {
 
     /// When a finger held still on what has a menu opens it.
     pub(super) fn holds_until(&self) -> Option<i64> {
-        self.hands.down.as_ref()?.menu.as_ref().map(|(_, at)| *at)
+        let down = self.hands.down.as_ref().and_then(|down| down.menu.as_ref()).map(|(_, at)| *at);
+        down.or(self.hands.rests.as_ref().map(|(_, _, at)| *at))
     }
 
     /// Time passed under a finger held still: the menu it opens, once it is time. What the finger is on is not tapped as it
     /// lifts.
     pub(super) fn held_still(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
+        if let Some((name, at, _)) = self.hands.rests.take_if(|(_, _, at)| time >= *at) {
+            // The page lets go of the finger, and what it is on is not tapped as it lifts.
+            let id = self.hands.on.first().copied().unwrap_or_default();
+            let gone = Finger { id, phase: FingerPhase::Cancelled, x: at.0, y: at.1, time };
+            let mut outcome = self.shown_mut().input(app, drawn, Input::Finger(gone), time);
+            (self.hands.page, self.hands.list) = (false, None);
+            self.hands.down = Some(Down { name: String::new(), run: None, menu: None });
+            outcome.with(self.shown_mut().menu(app, drawn, &name, at));
+            return outcome;
+        }
         let Some(down) = &mut self.hands.down else { return Outcome::default() };
         let Some((name, _)) = down.menu.take_if(|(_, at)| time >= *at) else { return Outcome::default() };
         down.name = String::new();
@@ -705,7 +757,7 @@ fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
         () if app.menu.is_some() => list.starts_with("scroll:menu"),
         () if app.palette.is_some() => list.starts_with(palette::LIST),
         () if app.dialog_open() => list.starts_with("scroll:dialog:"),
-        () => true,
+        () => !list.starts_with(WALL),
     };
     let under = |r: &[f32; 4]| at.0 >= r[0] && at.1 >= r[1] && at.0 < r[2] && at.1 < r[3];
     let lists = drawn.placed.targets(SCROLL).into_iter().rev().filter(|(_, r)| under(r)).map(|(list, _)| list);

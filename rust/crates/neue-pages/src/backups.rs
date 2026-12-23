@@ -28,9 +28,9 @@ use neue_store::prefs;
 use crate::library::{self, civil};
 use crate::menus::Ask;
 use crate::own_art;
-use crate::prep;
 use crate::shell::{After, App, Dialog, Held, Waker};
 use crate::webs::{self, Webs};
+use crate::{prep, world};
 
 /// The folder in the preview's own, and the file in it that says which version last opened it.
 const DIR: &str = "backups";
@@ -330,6 +330,7 @@ pub fn reread(app: &mut App) {
 /// What the app holds that is not written yet, written before it is read for a backup.
 fn settle(app: &mut App) {
     prep::keep(app);
+    world::keep(app);
     let Some(library) = &app.library else { return };
     // One that is not written over because this build cannot read it whole goes into the backup as it is stored.
     let _ = prefs::save_neue_ui(library, app.settings());

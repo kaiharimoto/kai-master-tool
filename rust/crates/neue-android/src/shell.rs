@@ -368,12 +368,12 @@ impl Shell {
                 // Leaving the app saves the deck (`MainActivity.onStop`, touch swarm rec 5): a tablet is put down and
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
-                self.host.keep_settings();
+                self.host.closing();
                 say(LIFE, &format!("stopped; deck main {}", self.host.app.builder.deck.main.len()));
             }
             MainEvent::Destroy => {
                 self.save("the activity is destroyed");
-                self.host.keep_settings();
+                self.host.closing();
                 say(LIFE, "destroyed");
                 self.gone = true;
             }

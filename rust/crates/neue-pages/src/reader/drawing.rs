@@ -427,15 +427,20 @@ fn artwork(look: Look<'_>, name: &str, area: Area, slot: Slot, zoom: f32) -> Nod
     Node::stack((Bias::START, Bias::START), vec![picture]).outside(chain)
 }
 
-/// Compose's `lerp(ink, paper, gray)`, which goes by `Oklab`; `alpha` of it seen (`NuColors.gray`).
+/// `NuColors.gray`: ink, `level` of the way to paper; `alpha` of it seen.
 fn gray(kit: &Kit, level: f32, alpha: f32) -> Color {
-    let (ink, paper) = (lab(kit.colors.ink), lab(kit.colors.paper));
-    let t = level.clamp(0.0, 1.0);
-    let between: [f32; 3] = std::array::from_fn(|i| ink[i] + (paper[i] - ink[i]) * t);
-    from_lab(between).with_a((alpha.clamp(0.0, 1.0) * 255.0).round() as u8)
+    let gray = between(kit.colors.ink, kit.colors.paper, level.clamp(0.0, 1.0));
+    gray.with_a((alpha.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
-fn linear(v: u8) -> f32 {
+/// Compose's `lerp(from, to, t)`, which goes by `Oklab`.
+pub(crate) fn between(from: Color, to: Color, t: f32) -> Color {
+    let (from, to) = (lab(from), lab(to));
+    from_lab(std::array::from_fn(|i| from[i] + (to[i] - from[i]) * t))
+}
+
+/// A channel of sRGB as light.
+pub(crate) fn linear(v: u8) -> f32 {
     let v = f32::from(v) / 255.0;
     if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
 }

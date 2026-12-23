@@ -88,6 +88,8 @@ pub enum Slot {
     Pick(i32),
     /// A card in a guide's picture: which picture, and which of its cards.
     Guide(u32, usize),
+    /// A card on a board of the World's: its place there, and its passcode.
+    Pinned(usize, i32),
     /// A card of the duel's table, by the number it has there; below nought, a card read beside it.
     Table(i32),
 }

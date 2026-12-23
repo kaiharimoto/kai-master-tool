@@ -40,7 +40,7 @@ pub use menu::{Deed, MENU, Menu, Row};
 pub use notes::{Note, Notes};
 pub use page::{Bar, Claim, Drawn, Items, More, Page, PageId, Room};
 pub use palette::{Command, keys};
-pub(crate) use pointer::SWIPE;
+pub(crate) use pointer::{SWIPE, WALL};
 pub use waker::Waker;
 
 use crate::builder::Form;
@@ -299,12 +299,14 @@ impl Shell {
             Input::Query(words) => self.said(app, drawn, words, time),
             Input::Holding(held) => {
                 app.holding = held;
-                Outcome::default()
+                self.shown_mut().input(app, drawn, input, time)
             }
             Input::Tick => {
                 let mut outcome = self.held_still(app, drawn, time);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                // A run ends whatever page is on show.
+                outcome.redraw |= crate::world::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
@@ -404,6 +406,7 @@ mod tests {
                 PageId::Prep,
                 PageId::Shootout,
                 PageId::Duel,
+                PageId::World,
                 PageId::Settings,
             ]
             .contains(&page);

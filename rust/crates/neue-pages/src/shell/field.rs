@@ -39,6 +39,35 @@ impl Field {
         true
     }
 
+    /// Its caret put at the byte `at`, or at the end of what it says when that is no place between two letters.
+    pub fn put(&mut self, at: usize) {
+        self.caret = if self.text.is_char_boundary(at) { at } else { self.text.len() };
+    }
+
+    /// One of the keys that go by lines, in a field of several: up and down as many letters into the line over it or under it,
+    /// home and end to the ends of its own. Whether it was one of them.
+    pub fn line_key(&mut self, key: &str) -> bool {
+        let start = |at: usize| self.text[..at].rfind('\n').map_or(0, |n| n + 1);
+        let end = |at: usize| self.text[at..].find('\n').map_or(self.text.len(), |n| at + n);
+        let from = start(self.caret);
+        let along = self.text[from..self.caret].chars().count();
+        let into = |line: usize| {
+            let words = &self.text[line..end(line)];
+            line + words.char_indices().nth(along).map_or(words.len(), |(at, _)| at)
+        };
+        self.caret = match key {
+            "home" => from,
+            "end" => end(self.caret),
+            "up" => from.checked_sub(1).map_or(0, |over| into(start(over))),
+            "down" => match end(self.caret) {
+                at if at == self.text.len() => at,
+                at => into(at + 1),
+            },
+            _ => return false,
+        };
+        true
+    }
+
     /// A line broken at the caret, in a field of several.
     pub fn broken(&mut self) {
         self.text.insert(self.caret, '\n');
