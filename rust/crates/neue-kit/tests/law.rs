@@ -79,6 +79,19 @@ const NAMED: &[(&str, &[&str])] = &[
     // Shootout's charts (`ShootoutCharts.kt`, content): the rule at zero, an estimate's ranges and squares, and the agreement
     // bar, in the two inks words have.
     ("../neue-pages/src/pages/shootout/charts.rs", &["no boxes or lines"]),
+    // A slide (`SlidePaint.kt`, content on kai's word: "slides are content: full colour"): its colours, gradients, outlines,
+    // round corners and shadows; the seven families it may be set in; and its words, each run's own.
+    (
+        "../neue-pages/src/present/paint/shapes.rs",
+        &["no boxes or lines", "no radius", "no shadow or blur", "no gradient", "no colour but the tokens"],
+    ),
+    ("../neue-pages/src/present/paint/faces.rs", &["one family"]),
+    ("../neue-pages/src/present/paint/pictures.rs", &["no boxes or lines"]),
+    ("../neue-pages/src/present/paint/cards.rs", &["no boxes or lines", "no colour but the tokens"]),
+    ("../neue-pages/src/present/paint/figures.rs", &["no boxes or lines", "no colour but the tokens"]),
+    ("../neue-pages/src/present/paint/camera.rs", &["no boxes or lines", "no colour but the tokens"]),
+    ("../neue-pages/src/present/paint/mod.rs", &["no boxes or lines", "no colour but the tokens"]),
+    ("../neue-pages/src/present/paint/words.rs", &["no boxes or lines", "one family", "two weights", "three sizes"]),
     // The decklist handed in at an event (`DecklistPdf.kt`, content): a document in Inter and JetBrains Mono, its own two
     // families, which are embedded in it and never drawn with here.
     ("../neue-pages/src/decklist_pdf.rs", &["one family"]),

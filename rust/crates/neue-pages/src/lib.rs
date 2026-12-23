@@ -73,6 +73,7 @@ mod parts;
 pub mod phone;
 mod playbooks;
 pub mod prep;
+pub mod present;
 pub mod qr;
 pub mod qr_dialog;
 pub mod reader;
