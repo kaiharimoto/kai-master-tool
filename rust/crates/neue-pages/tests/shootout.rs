@@ -369,6 +369,20 @@ fn a_click_on_a_card_and_the_keys_say_which_decided_it() {
     window.is_set(&[("l", "Decided it")]);
     assert_eq!(window.said().iter().filter(|w| *w == "Decided it").count(), 1, "on that card alone");
     says(&window, "Decided by Made-up");
+    // Each card's own group stands under it.
+    let said = window.hands.page.readings();
+    for name in &mine {
+        let card = neue_core::model::card::CardId(id(name));
+        let groups = &window.hands.app.builder.groups.groups;
+        let of = groups.assignments.iter().find(|(held, _)| *held == card).map(|(_, group)| group);
+        let group = of.and_then(|id| groups.groups.iter().find(|g| g.id == *id));
+        let group = group.map_or("Ungrouped", |g| g.name.as_str());
+        let at = boxes(&window, name)[0];
+        let under = |r: &&neue_kit::layout::Reading| {
+            (r.exact[1] - at[3] - 2.0).abs() < 2.0 && r.exact[0] >= at[0] - 1.0 && r.exact[2] <= at[2] + 1.0
+        };
+        assert_eq!(said.iter().find(under).map(|r| r.value.as_str()), Some(group), "{name}");
+    }
     window.click(&mine[1]);
     assert_eq!(s(&window).marks.decisive, None, "again to unmark");
     window.key("c");
@@ -711,6 +725,10 @@ fn an_answer_changed_or_a_hand_erased_reads_the_ratings_again_and_undo_puts_it_b
     let first = s(&window).behind.clone().expect("a list").trials.expect("read")[0].0.clone();
     let answers = called(&window, "trials:to:0:");
     assert_eq!(answers.len(), 5);
+    // The answer given is the one in medium ink.
+    let answer = Answer::ENTRIES.into_iter().find(|a| Some(a.name()) == first.answer.as_deref()).expect("rated");
+    let words = neue_core::shootout::bench::shootout_words::label(answer, false);
+    window.is_set(&[("tm", words)]);
     window.click("trials:keep:0");
     assert_eq!(called(&window, "trials:to:0:").len(), 0);
     assert_eq!(log(&window), log_before);
@@ -884,6 +902,19 @@ fn two_cards_are_weighed_in_a_log_of_their_own() {
     let few = window.said().len();
     window.click("versus:partners");
     assert!(window.said().len() > few);
+    let sides = s(&window).versus.results.as_ref().expect("results").sides.clone();
+    let words: Vec<String> = window.hands.page.readings().into_iter().map(|r| r.value).collect();
+    let mut from = 0;
+    for side in &sides {
+        let mut others: Vec<_> = side.partners.iter().collect();
+        others.sort_by(|a, b| b.both.value.total_cmp(&a.both.value));
+        for p in others {
+            let card = window.hands.app.builder.cards.by_id(neue_core::model::card::CardId(p.partner)).expect("a card");
+            let beside = format!("Beside {}: ", card.name);
+            let at = words[from..].iter().position(|w| w.starts_with(&beside));
+            from += at.unwrap_or_else(|| panic!("{beside} after those it is under")) + 1;
+        }
+    }
     window.click("versus:partners");
     assert_eq!(window.said().len(), few);
     window.click("versus:partners");
@@ -1016,6 +1047,10 @@ fn a_note_goes_with_the_hand_just_answered() {
         (&note.trial, note.text.as_str(), &note.question),
         (&log.trials[0].id, "The starter was stopped", &None)
     );
+    pages::list_hands(&mut window.hands.app, Behind::All);
+    wait(&mut window);
+    window.is_set(&[("t", "Note: The starter was stopped")]);
+    window.key("escape");
     window.click("shootout:note:on");
     window.click("shootout:in:note");
     window.typed("No");
@@ -1295,6 +1330,8 @@ fn a_situation_s_rate_stands_on_nought_to_a_hundred_with_a_tick_at_half() {
         ("l", "Made-up openers"),
         ("l", "How many of each group the hand opens"),
         ("t", "Decided it:"),
+        ("t", "Bricked"),
+        ("t", "Out-resourced"),
     ]);
 }
 
@@ -1432,6 +1469,19 @@ fn both_decks_plans_written_are_dealt_and_compared() {
     says(&window, "on your win rate, against their game one's deck");
     let r = s(&window).results.as_ref().expect("results");
     assert_eq!((r.strata.len(), r.plans.len()), (4, 2));
+    // Each plan under its own situation.
+    let said = window.hands.page.readings();
+    let heads = said.iter().skip_while(|r| r.value != "Siding plans").map(|r| r.value.as_str()).collect::<Vec<_>>();
+    let at = |words: &str| heads.iter().position(|w| *w == words).unwrap_or_else(|| panic!("no {words}"));
+    let [first, second] = &r.plans[..] else { panic!("two plans") };
+    let points = |plan: &neue_core::shootout::bench::shootout_patterns::PlanResult| {
+        let worth = neue_core::shootout::bench::shootout_words::points(plan.yours.expect("it moves cards").value);
+        at(&format!("{worth} points"))
+    };
+    let head = |plan: &neue_core::shootout::bench::shootout_patterns::PlanResult| {
+        at(neue_core::shootout::bench::shootout_words::stratum(plan.stratum))
+    };
+    assert!(head(first) < points(first) && points(first) < head(second) && head(second) < points(second));
     for plan in &r.plans {
         let e = plan.yours.expect("it moves cards");
         let points = neue_core::shootout::bench::shootout_words::points;
@@ -1734,6 +1784,16 @@ fn a_reading_and_the_guide_s_lines_are_set_line_by_line() {
     press(&mut window, "shootout:pair:turn:0");
     assert!(window.set().contains(&both.replacen("t ", "tq ", 1)), "off is quiet");
     let mut window = results(120);
+    // A pattern clear of its situation is in medium ink, and no other.
+    let r = s(&window).results.as_ref().expect("results");
+    let called = neue_core::shootout::bench::shootout_patterns::called(&r.patterns, 0.05);
+    let set = window.set();
+    assert!(!called.is_empty());
+    for row in &r.patterns {
+        let heavy = called.iter().any(|(key, _)| *key == row.pattern.key);
+        let said = format!("{} {}", if heavy { "tm" } else { "t" }, row.pattern.words);
+        assert!(set.contains(&said), "{said}");
+    }
     press(&mut window, "shootout:write-up");
     let set = window.set();
     assert!(set.contains(&"tm Write 4 lines".to_string()), "{set:#?}");
