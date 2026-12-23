@@ -23,6 +23,8 @@ use neue_core::duel::effects::goldfish::table_key::{Key, Options, TableKey};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader};
 use neue_core::duel::mapper::board_read::{self, BoardTraits};
 use neue_core::duel::mapper::map_moves;
+use neue_core::duel::matches::match_referee;
+use neue_core::duel::record::duel_results;
 use neue_core::duel::search::battle_plan;
 use neue_core::duel::search::deciders;
 use neue_core::duel::search::ladder::bench;
@@ -163,7 +165,7 @@ fn step(s: &TurnStep) -> String {
     }
 }
 
-fn root(r: &Root) -> String {
+pub(crate) fn root(r: &Root) -> String {
     match r {
         Root::Move(m) => format!("m:{}", mv(m)),
         Root::End(sets) => format!("e:{}", join(sets, ",")),
@@ -595,7 +597,7 @@ fn search_turn_whole(input: &Value) -> Value {
 
 // ---- search-worlds ------------------------------------------------------------------------------------------------
 
-fn prior_of(v: &Value) -> Prior {
+pub(crate) fn prior_of(v: &Value) -> Prior {
     match v {
         Value::String(s) if s == "blank" => Prior::Blank,
         Value::Array(strategies) => Prior::Field(
@@ -764,9 +766,9 @@ fn ends(input: &Value) -> Value {
                 Rc::make_mut(x).lp = if i == 0 { w[2] } else { w[3] };
             }
             s.seats = Rc::new(seats);
-            let e = ladder_of::ending(&s)
+            let e = duel_results::ending(&s)
                 .map_or_else(|| "on".to_string(), |(who, how)| format!("{}:{how}", opt_word(who, "-")));
-            let (who, how) = ladder_of::limit(&s);
+            let (who, how) = match_referee::limit(&s);
             format!("{e} / {}:{how}", opt_word(who, "-"))
         })
         .collect();
@@ -1237,7 +1239,7 @@ fn search_ladder_whole(input: &Value) -> Value {
         cues.push(json!(std::mem::take(&mut *calls.borrow_mut())));
     }
     let end = &log.full.state;
-    let (winner, how) = ladder_of::ending(end).unwrap_or_else(|| ladder_of::limit(end));
+    let (winner, how) = duel_results::ending(end).unwrap_or_else(|| match_referee::limit(end));
     json!({ "cues": cues, "result": format!("{}:{how}:{}", opt_word(winner, "-"), end.turn) })
 }
 

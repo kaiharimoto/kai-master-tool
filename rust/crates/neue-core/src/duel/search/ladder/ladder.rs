@@ -1,13 +1,9 @@
 //! `core/duel/search/ladder/Ladder.kt`: the ladder's fixed seeds, its players and what each pair plays, its games and
-//! its book. The book's file and the match a game is played at are a later stage's; what a finished game's record
-//! says is here, read off the table it ended on (`DuelResults.ending`, `MatchReferee.limit`, borrowed from
-//! `record/` and `match/`).
+//! its book. How a game ended is [`crate::duel::record::duel_results::ending`]'s and the referee's.
 //!
 //! Parity lanes: `search-ladder`, `search-ratings`.
 
 use std::rc::Rc;
-
-use crate::duel::state::DuelState;
 
 use super::super::search_player::{Decided, SearchPlayer, Strength, name};
 use super::super::search_version::{self, SearchVersion};
@@ -350,36 +346,4 @@ pub fn owed(book: &LadderBook, roster: &LadderRoster, bench: &str) -> Vec<Ladder
         }
     }
     out
-}
-
-/// `DuelResults.ending(s)`: the winner and how, once life points or a concession end the duel; none while it goes on.
-#[must_use]
-pub fn ending(s: &DuelState) -> Option<(Option<i32>, String)> {
-    if s.solo {
-        return None;
-    }
-    if let Some(c) = s.conceded {
-        return Some((Some(1 - c), "concede".to_string()));
-    }
-    let down: Vec<i32> =
-        s.seats.iter().enumerate().filter(|(_, x)| x.lp <= 0).map(|(i, _)| i32::try_from(i).expect("a seat")).collect();
-    match down.len() {
-        0 => None,
-        1 => Some((Some(1 - down[0]), "lp".to_string())),
-        _ => Some((None, "draw".to_string())),
-    }
-}
-
-/// `MatchReferee.limit(s)`: a match a limit ended, won on life points by the seat ahead, a draw when level.
-#[must_use]
-pub fn limit(s: &DuelState) -> (Option<i32>, String) {
-    let lp: Vec<i32> = s.seats.iter().map(|x| x.lp).collect();
-    let ahead = if lp.len() < 2 || lp[0] == lp[1] {
-        None
-    } else if lp[0] > lp[1] {
-        Some(0)
-    } else {
-        Some(1)
-    };
-    (ahead, "limit".to_string())
 }

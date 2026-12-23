@@ -53,6 +53,13 @@ fn info(c: &Value) -> DuelCardInfo {
         link: flag("link"),
         pendulum: flag("pendulum"),
         hand_cost: c.get("handCost").and_then(Value::as_str).map(pile),
+        level: number("level"),
+        link_rating: number("linkRating"),
+        scale: number("scale"),
+        xyz: flag("xyz"),
+        attribute: c.get("attribute").and_then(Value::as_str).map(str::to_string),
+        race: c.get("race").and_then(Value::as_str).map(str::to_string),
+        type_line: c.get("typeLine").and_then(Value::as_str).map(str::to_string),
         ..DuelCardInfo::new(text(c, "name"), kind)
     }
 }

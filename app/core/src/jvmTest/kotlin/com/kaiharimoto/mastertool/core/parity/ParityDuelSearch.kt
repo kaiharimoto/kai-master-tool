@@ -213,7 +213,7 @@ internal object ParityDuelSearch {
         is TurnStep.Attack -> "A${s.step.attack.attacker}>${s.step.attack.target ?: "d"}:${s.step.actions.size}"
     }
 
-    private fun root(r: Root): String = when (r) {
+    fun root(r: Root): String = when (r) {
         is Root.Move -> "m:" + mv(r.move)
         is Root.End -> "e:" + r.sets.joinToString(",")
         Root.Battle -> "b"
@@ -692,7 +692,7 @@ internal object ParityDuelSearch {
         )
     }
 
-    private fun priorEl(p: Prior): JsonElement = when (p) {
+    fun priorEl(p: Prior): JsonElement = when (p) {
         Prior.Blank -> JsonPrimitive("blank")
         is Prior.Decklist -> buildJsonObject { put("main", ints(p.main)); put("extra", ints(p.extra)) }
         is Prior.Field -> buildJsonArray { p.strategies.forEach { s -> add(buildJsonObject { put("share", hex(s.share)); put("lists", buildJsonArray { s.lists.forEach { add(ints(it)) } }) }) } }

@@ -9,6 +9,8 @@ use super::state::DuelState;
 
 /// `DuelPrefs.KNOW_ALL`: both hands face-up.
 pub const KNOW_ALL: &str = "all";
+/// `DuelPrefs.KNOW_SEAT`: only the acting seat's hand.
+pub const KNOW_SEAT: &str = "seat";
 
 /// `DuelSeats`.
 pub struct DuelSeats;

@@ -14,12 +14,16 @@
 
 mod ai;
 mod ai_tools;
+mod coach;
 mod course;
 mod crash;
 mod crew;
 mod deck;
 mod duel;
+mod duel_ai;
+mod duel_match;
 mod duel_search;
+mod duel_series;
 mod duel_shortcuts;
 mod duel_talk;
 mod duel_verbs;
@@ -82,6 +86,10 @@ pub const SETS: &[&[Mutant]] = &[
     field::MUTANTS,
     siding::MUTANTS,
     effects::MUTANTS,
+    duel_ai::MUTANTS,
+    coach::MUTANTS,
+    duel_match::MUTANTS,
+    duel_series::MUTANTS,
     duel_search::MUTANTS,
     mapper::MUTANTS,
     ai::MUTANTS,
