@@ -165,6 +165,12 @@ fn panicked(info: &PanicHookInfo<'_>) {
         keeper.log.event(&format!("failed in the background \u{b7} {thread} \u{b7} {message}{place}"));
         return;
     }
+    if neue_pages::tools::held::is_held() {
+        // A tool of Ai's broke down: it is caught, and its last words are the tool's answer.
+        let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));
+        keeper.log.event(&format!("a tool of Ai's broke down \u{b7} {message}{place}"));
+        return;
+    }
     let trace = panics::trace(message, place);
     let headline = format!("panic: {message}");
     keeper.log.event(&format!("crashed, {} written: {headline}", crash::CRASH_FILE));
@@ -182,6 +188,8 @@ fn panicked(info: &PanicHookInfo<'_>) {
 
 #[cfg(test)]
 mod tests {
+    use std::process::Command;
+
     use super::*;
 
     #[test]
@@ -195,5 +203,42 @@ mod tests {
         assert!(root.read("operator/quit").is_err());
         quitting();
         assert!(root.read("operator/quit").is_ok(), "and written again by the run that was begun");
+    }
+
+    /// Which child this process is, and the folder it writes in.
+    const CHILD: &str = "NEUE_CRASH_CHILD";
+    const FOLDER: &str = "NEUE_CRASH_FOLDER";
+
+    /// The app's hook in place on this thread, then a break-down inside a tool's work, or outside any.
+    fn child(kind: &str) {
+        let folder = std::env::var(FOLDER).expect("a folder");
+        super::begun(DataRoot::open_at(folder.as_ref()).expect("the folder"), "0.0.0", "a test");
+        if kind == "tool" {
+            let came = neue_pages::tools::held::held(|| -> i32 { panic!("the tool fell in") });
+            assert_eq!(came, Err("the tool fell in".to_string()));
+            // Out of the tool, the thread's break-downs are the app's again.
+            assert!(!neue_pages::tools::held::is_held());
+            std::process::exit(7);
+        }
+        panic!("the app fell in");
+    }
+
+    /// A tool that breaks down on the window's thread leaves the app running and no crash; anything else there still ends it.
+    #[test]
+    fn a_tools_break_down_is_not_the_apps() {
+        if let Ok(kind) = std::env::var(CHILD) {
+            return child(&kind);
+        }
+        for (kind, code, crashed) in [("tool", 7, false), ("app", 1, true)] {
+            let dir = tempfile::tempdir().expect("a folder");
+            let ended = Command::new(std::env::current_exe().expect("this test"))
+                .args(["--exact", "crashes::tests::a_tools_break_down_is_not_the_apps", "--test-threads=1"])
+                .env(CHILD, kind)
+                .env(FOLDER, dir.path())
+                .output()
+                .expect("a child");
+            assert_eq!(ended.status.code(), Some(code), "{kind}: {}", String::from_utf8_lossy(&ended.stderr));
+            assert_eq!(dir.path().join(neue_host::crash::CRASH_FILE).exists(), crashed, "{kind}");
+        }
     }
 }

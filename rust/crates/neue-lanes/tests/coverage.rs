@@ -36,6 +36,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("motion/desk_lean.rs", "LeanField"),
     ("settings/card_lists.rs", "card_lists"),
     // R6.7b, reaching a model and the web.
+    ("remote/player_pages.rs", "player_pages"),
     ("ai/web/redirect.rs", "redirect"),
     ("ai/wire/fallback_blocks.rs", "fallback_blocks"),
     ("ai/wire/anthropic.rs", "anthropic"),
@@ -1516,6 +1517,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("motion/zen.rs", "in_java_order", "ints_in_java_order is asked by every lane that walks a HashMap of Ints"),
     ("motion/zen.rs", "snap", "ZenArrangement::drop is where it settles, which zen-cards asks"),
     ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
+    // R6.7c, Ai's tools.
+    ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",

@@ -186,6 +186,7 @@ impl Shell {
             app.desk.leave(&mut app.builder);
         }
         self.on = page;
+        app.on = page;
         if from != to || about.is_some() {
             self.pages[to].open(app, about);
         }
@@ -445,6 +446,7 @@ impl Shell {
                     app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::tools::hear(app);
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // A run ends whatever page is on show.
