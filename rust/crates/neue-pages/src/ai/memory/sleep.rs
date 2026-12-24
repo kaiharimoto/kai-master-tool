@@ -85,7 +85,7 @@ impl Sleeping {
     pub fn of(app: &App, deck: &str) -> Option<Self> {
         let mut own = Sleeping {
             deck: deck.to_string(),
-            sleeps: crews::sleep(app)?,
+            sleeps: crews::sleeps(app)?,
             waker: app.waker.clone(),
             newest: None,
             suggested: None,

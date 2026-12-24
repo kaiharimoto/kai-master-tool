@@ -472,6 +472,8 @@ pub struct Host {
     pub crews: Box<dyn Crews>,
     /// Which of the conversation's changes [`Host::talk`] has it as.
     pub(crate) seen_at: u64,
+    /// Whether the panel's run was at work when it was last looked at.
+    pub(crate) ran: bool,
     groups: Vec<Box<dyn Group>>,
     calls: Calls,
     running: Vec<Running>,
@@ -520,6 +522,7 @@ impl Host {
             talk: Talk::default(),
             crews: Box::new(NoCrews),
             seen_at: 0,
+            ran: false,
             groups,
             calls: Calls::default(),
             running: Vec::new(),
@@ -565,16 +568,13 @@ impl Host {
 
     /// The person's answer to the ask called `id`; to one that is gone, nothing.
     pub fn say(&mut self, app: &mut App, id: u64, said: Said) {
-        if let Some(at) = self.owed.iter().position(|(ask, ..)| *ask == id) {
-            self.asked.retain(|(ask, _)| *ask != id);
-            let (_, to, gone) = self.owed.remove(at);
-            if !gone.load(Ordering::Acquire) {
-                let _ = to.send(said == Said::Confirmed(true));
-            }
-            return;
-        }
         // Whoever asked for it may have gone: a yes that comes after a stop begins nothing, and the panel says so.
         self.withdraw();
+        if let Some(at) = self.owed.iter().position(|(ask, ..)| *ask == id) {
+            self.asked.retain(|(ask, _)| *ask != id);
+            let _ = self.owed.remove(at).1.send(said == Said::Confirmed(true));
+            return;
+        }
         let Some(at) = self.running.iter().position(|r| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id)) else {
             return;
         };

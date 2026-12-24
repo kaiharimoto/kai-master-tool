@@ -39,7 +39,8 @@ fn gives(app: &mut App) {
             talk.session = ai.session().cloned();
         }
         let running = ai.running();
-        let over = talk.run_connection.is_some() && !running;
+        // Only what the panel's own run gave is taken back with it.
+        let over = std::mem::replace(&mut host.ran, running) && !running;
         if over {
             talk.run_connection = None;
             talk.own_loop = false;

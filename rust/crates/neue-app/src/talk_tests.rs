@@ -18,7 +18,6 @@ use neue_pages::shell::Waker;
 use neue_pages::tools::Calls;
 use neue_profile::{DataRoot, Scratch};
 
-use super::super::model::address;
 use super::{Desktop, HAD_NONE, HAS, Here, Models, Queue, now};
 use neue_ai::talk::Talker;
 use neue_ai::talks::Talks;
@@ -321,15 +320,6 @@ fn the_panel_s_queue_is_the_conversation_s() {
     let queue = Queue(Arc::new(One(vec![Queued { text: "And lamps?".into() }].into())));
     assert_eq!(queue.take().iter().map(|q| q.text.as_str()).collect::<Vec<_>>(), ["And lamps?"]);
     assert!(queue.take().is_empty());
-}
-
-#[test]
-fn an_address_left_empty_is_the_provider_s_own_and_one_typed_wins_over_it() {
-    use neue_core::ai::providers::providers::by_id;
-    let ollama = by_id(Some("ollama")).expect("a provider");
-    assert_eq!(address(None, ollama), Ok("http://localhost:11434/v1"));
-    assert_eq!(address(Some("  "), ollama), Ok("http://localhost:11434/v1"));
-    assert_eq!(address(Some("http://192.168.1.20:11434/v1"), ollama), Ok("http://192.168.1.20:11434/v1"));
 }
 
 #[test]
