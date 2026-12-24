@@ -139,9 +139,9 @@ class SeminarFixtureTest {
         clean()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val cards = DeckToolScenes.cards
-        val h = TestHolders.make(scope, cards = cards) { decks, _ ->
+        val h = TestHolders.make(scope, cards = cards, fill = { decks, _ ->
             decks.save(DECK, "Lanterns", Deck(main = listOf(cards[1].id, cards[2].id), extra = emptyList(), side = emptyList()))
-        }
+        })
         withContext(Dispatchers.Main) {
             h.builder.load(DECK)
             withTimeout(10_000) { while (h.builder.deckId != DECK) delay(5) }

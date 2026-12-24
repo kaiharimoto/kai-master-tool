@@ -134,7 +134,7 @@ const PINS: &[(&str, &[&str])] = &[
         &[
             "val first = kept.minOfOrNull { it.at } ?: Long.MAX_VALUE",
             "}.filter { it.at < first }",
-            "return logged + kept",
+            "return Read(logged + kept, unread)",
         ],
     ),
     (

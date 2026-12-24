@@ -124,13 +124,19 @@ impl DeskVoice {
         let mut pulled_out = false;
         let mut stalled = false;
         'listening: loop {
+            let mut waits = LOOK_UP;
             if asked.stopped() {
                 let at = *stopped_at.get_or_insert_with(Instant::now);
-                if asked.gone() || !open || at.elapsed() >= LAST {
+                if asked.gone() || !open {
                     break;
                 }
+                // Past its time, what was heard already is still taken: on a busy computer the last of it may lie there.
+                if at.elapsed() >= LAST {
+                    waits = Duration::ZERO;
+                }
             }
-            match source.next(LOOK_UP) {
+            match source.next(waits) {
+                None if waits.is_zero() => break,
                 None if last_heard.elapsed() < SILENT => continue,
                 None => {
                     stalled = open;

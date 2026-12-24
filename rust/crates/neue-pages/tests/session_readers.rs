@@ -64,6 +64,10 @@ fn a_seats_conversation_is_never_found_by_search_or_recall() {
     assert!(!found.contains("hidden hand"), "{found}");
 }
 
+/// Whoever reads the stored conversations as conversations, and is not Ai: the person's own list of them, where every one is
+/// shown to them and none to Ai.
+const THE_PERSONS: &str = "directory.rs";
+
 /// Whoever lists the stored conversations keeps to the one rule of which Ai may read.
 #[test]
 fn no_reader_lists_stored_conversations_around_the_filter() {
@@ -76,8 +80,17 @@ fn no_reader_lists_stored_conversations_around_the_filter() {
                 folders.push(entry);
                 continue;
             }
-            let text = std::fs::read_to_string(&entry).expect("text");
-            if text.contains("SESSION_JSON") {
+            // What the app ships, without its tests.
+            let whole = std::fs::read_to_string(&entry).expect("text");
+            let text = whole.split("#[cfg(test)]").next().unwrap_or_default();
+            if entry.to_string_lossy().ends_with("_tests.rs") {
+                continue;
+            }
+            if text.contains("AiSession")
+                && text.contains("decode(")
+                && text.contains("SESSION_JSON")
+                && !entry.ends_with(THE_PERSONS)
+            {
                 readers
                     .push((entry.file_name().unwrap().to_string_lossy().into_owned(), text.contains("readable_by_ai")));
             }

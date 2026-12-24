@@ -158,6 +158,24 @@ $there = @(Products)[0].Version
 if ((Install "$work\cut.msi" '/quiet' 'cut') -eq 0) { Fail 'half an installer was taken' }
 Check $there (Test-Path "$folder\runtime") 'Half a download, refused'
 
+# The Kotlin app put back opens what the Rust app wrote. A person's made-up files wait aside meanwhile.
+Close-Neue
+Move-Item $data "$work\data"
+$reads = Join-Path $PSScriptRoot 'switch-read.py'
+python $reads put $data $Database $new
+if ($LASTEXITCODE -ne 0) { Fail 'what the Rust app wrote could not be laid in its place' }
+$env:SKIKO_RENDER_API = 'SOFTWARE'
+Start-Process $exe
+$ErrorActionPreference = 'Continue'
+$said = (python $reads read $data $Database $old 2>&1 | Out-String).Trim()
+$read = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+Close-Neue
+if ($read -ne 0) { Write-Host $said; Fail 'the Kotlin app did not read what the Rust app wrote' }
+Say $said
+Remove-Item -Recurse -Force $data
+Move-Item "$work\data" $data
+
 foreach ($one in @(Products)) { Start-Process msiexec -ArgumentList '/x', $one.Code, '/quiet', '/norestart' -Wait }
 if (@(Products).Count + @(Installed).Count -ne 0) { Fail 'it is still among the installed apps once it is removed' }
 if (Test-Path $exe) { Fail 'the program is left once it is removed' }

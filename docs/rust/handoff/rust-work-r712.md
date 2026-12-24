@@ -245,5 +245,5 @@ same for every lesson, `improve/a`'s).
 
 **Not tried**, for hearing and for seminars: a real microphone, the real speech model by this path, Windows, a Mac, a phone.
 
-**On a991ff016 itself**: `tools_pins` names three Kotlin files that have changed since (`AiDeckTools`, `CourseStudies`,
-`OperatorDeckLaw`).
+**On 2f3e2c70f itself**: `tools_pins` names two Kotlin files that have changed since (`AiHost`, `AiDuel`). Put right here:
+two lines of the memory guard that stood in another order than Kotlin's, and a wait the rest law named though only a test has it.

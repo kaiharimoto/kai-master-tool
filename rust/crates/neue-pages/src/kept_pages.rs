@@ -4,11 +4,13 @@
 //! **A page that keeps files that travel joins [`read_again`].** What is read each time it is asked for needs no place here:
 //! a deck's versions, a playbook, the written effects.
 
+use crate::mapper::puzzles;
 use crate::pages::duel::duels::Duels;
+use crate::present::holder;
 use crate::reader::shelf;
 use crate::shell::App;
-use crate::shootout;
 use crate::world::Worlds;
+use crate::{effects, mapper, present, shootout};
 
 /// Where the files came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +29,17 @@ pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From)
             From::Backup => duels.reload(app),
         });
     }
+    if came("duel") {
+        puzzles::read_again(app);
+        effects::combos_came(app);
+    }
+    if came("effects") {
+        effects::read_again(app);
+        mapper::read_again(app);
+    }
+    if came("present") {
+        present::holder::came(app);
+    }
     if came("world") && app.held::<Worlds>().is_some() {
         app.with(|worlds: &mut Worlds, app| worlds.reload(app));
     }
@@ -35,5 +48,8 @@ pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From)
     }
     if came("shootout") {
         shootout::read_again(app);
+    }
+    if came("present") {
+        holder::came(app);
     }
 }

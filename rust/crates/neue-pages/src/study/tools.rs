@@ -630,7 +630,7 @@ impl Engine {
         let one = |e: &PageElement| {
             let kind = if kotlin::is_blank(&e.kind) { String::new() } else { format!("({})", e.kind) };
             let to = if kotlin::is_blank(&e.href) { String::new() } else { format!(" \u{2192} {}", e.href) };
-            let why = browse_guard::click_refusal(e, course);
+            let why = self.never(course, e);
             let why = why.map(|why| format!("  (never pressed: {why})")).unwrap_or_default();
             format!("[{}] {}{kind} \u{201c}{}\u{201d}{to}{why}", e.handle, e.tag, e.text)
         };
