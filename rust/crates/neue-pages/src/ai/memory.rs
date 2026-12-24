@@ -305,7 +305,7 @@ impl Memory {
     }
 
     /// The files down the left.
-    fn files(&self, kit: &Kit, app: &App, (width, height): (i32, i32), fills: bool) -> Node {
+    fn files(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
         let line = tokens().grid.line as f32;
         let mut rows = Vec::new();
         let mut at = 0;
@@ -340,8 +340,7 @@ impl Memory {
             Modifier::HeightIn(0, height),
             Modifier::VerticalScrolled(0, app.scrolled(FILES)),
         ]);
-        let list = list.named(FILES);
-        if fills { list.with(Modifier::FillMaxWidth) } else { list }
+        list.named(FILES)
     }
 
     /// The file's name, its path and how full it is, and whether it is read or edited.
@@ -489,14 +488,14 @@ impl Dialog for Memory {
         if app.builder.form.phone() || (width as f32 / kit.density) < BESIDE {
             let gap = kit.px(12.0);
             let most = (height * 3 / 10).min(kit.px(LIST_OVER));
-            let list = self.files(kit, app, (width, most), true);
+            let list = self.files(kit, app, (width, most));
             let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(width, 0) };
             let taken = measure(&list, within).bounds.height + gap;
             let pane = self.pane(kit, app, (width, height - taken));
             return Node::column(gap, Bias::START, vec![list, pane]);
         }
         let (gap, wide) = (kit.px(20.0), kit.px(LIST_WIDE));
-        let list = self.files(kit, app, (wide, height.min(kit.px(LIST_TALL))), false);
+        let list = self.files(kit, app, (wide, height.min(kit.px(LIST_TALL))));
         let pane = self.pane(kit, app, (width - wide - gap, height));
         Node::row(gap, Bias::START, vec![list, pane])
     }

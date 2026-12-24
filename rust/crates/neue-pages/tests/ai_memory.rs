@@ -180,6 +180,50 @@ fn a_very_large_file_is_edited_a_page_of_entries_at_a_time_and_read_whole() {
     press(&mut w, "ai:memory:save");
     let kept = (1..=400).map(entry).collect::<Vec<_>>().concat();
     assert_eq!(get(&w, "MEMORY.md"), format!("# Notes\n\n{kept}- the last page\n"));
+    // Turned back, what was typed on the page left is kept first, and once it is saved the field has the keys no longer.
+    w.typed("never");
+    press(&mut w, "ai:memory:text");
+    w.hands.dispatch(Input::Query("- the last page, mended\n"));
+    press(&mut w, "ai:memory:before");
+    assert!(w.says("Entries 201\u{2013}400 of 401"), "{:?}", w.said().len());
+    assert_eq!(get(&w, "MEMORY.md"), format!("# Notes\n\n{kept}- the last page, mended\n"));
+}
+
+#[test]
+fn a_deck_s_notes_and_the_profile_open_as_documents_with_what_was_typed_kept() {
+    for (path, title) in [("guides/d1.md", "plays"), ("USER.md", "What Ai knows about you")] {
+        let mut w = open(DESK, &[(path, "- Goals: One thing\n")], path);
+        edit(&mut w, "- Goals: Another thing\n");
+        press(&mut w, "ai:memory:document");
+        assert!(!w.has("ai:memory:close") && w.mentions(title), "{path}: {:?}", w.said());
+        assert_eq!(get(&w, path), "- Goals: Another thing\n");
+    }
+}
+
+#[test]
+fn an_entry_says_why_it_stands_as_it_does_and_whose_word_it_is() {
+    let check = r#""check":{"tool":"goldfish","at":1,"deck":"another"}"#;
+    let one = format!(r#"{{"id":"a","kind":"PRINCIPLE","title":"Open on the lamp",{check}}}"#);
+    let book = format!(r#"{{"deckId":"d1","entries":[{one}]}}"#);
+    let (mut w, _) = window(DESK);
+    w.hands.app.builder.deck_id = Some("d1".into());
+    w.hands.app.builder.dirty = false;
+    put(&w, "playbooks/d1.json", &book);
+    let why = "checked on another version of the deck";
+    let mut stands = |dirty: bool| {
+        w.hands.app.builder.dirty = dirty;
+        hands::open_brain(&mut w.hands.app, "brain/d1");
+        read(&mut w);
+        assert!(w.says("Open on the lamp"), "{:?}", w.said());
+        let said: Vec<String> = w.said().into_iter().filter(|said| said.contains("playbook \u{b7} ")).collect();
+        w.key("escape");
+        said
+    };
+    let kept = stands(false);
+    assert!(kept[0].contains(why) && kept[0].ends_with("'s word"), "{kept:?}");
+    // Changed and not kept, nobody can say which version of the deck it is.
+    let changed = stands(true);
+    assert!(!changed[0].contains(why), "{changed:?}");
 }
 
 #[test]

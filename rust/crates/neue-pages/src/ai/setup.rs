@@ -18,6 +18,7 @@ use neue_core::kotlin;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_store::secrets::Secrets;
 
+use super::demo;
 use super::hands;
 use super::state::{AiState, Writing};
 use crate::library::new_id;
@@ -100,6 +101,12 @@ pub trait Ways: Send + Sync {
     fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String>;
     /// Whether `model` calls a tool when it is asked to: one small request with one tool.
     fn calls_tools(&self, provider: &'static Provider, key: &str, base: &str, model: &str) -> bool;
+    /// Whether `key` opens Gemini: the model videos will be watched with.
+    ///
+    /// # Errors
+    ///
+    /// Why it does not, in Gemini's words or the network's.
+    fn watches(&self, key: &str) -> Result<String, String>;
 }
 
 /// Which of the setup's fields.
@@ -626,7 +633,7 @@ fn press(app: &mut App, name: &str) {
         }
         SHOW_ME => {
             if connect(app) {
-                app.missing("Ai's show of what it can do");
+                demo::show(app, None);
             }
         }
         _ => pick(app, name),
@@ -941,5 +948,8 @@ impl AiState {
 /// Whether the field that has the keys holds a key, which a soft keyboard is to learn nothing of.
 #[must_use]
 pub fn secret_field(app: &App) -> bool {
+    if let Some(dialog) = app.top_dialog() {
+        return dialog.secret();
+    }
     hands::field(app).is_some() && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Setup(Line::Key)))
 }

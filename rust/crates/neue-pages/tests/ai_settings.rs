@@ -146,6 +146,9 @@ impl Ways for Nothing {
     ) -> bool {
         false
     }
+    fn watches(&self, _: &str) -> Result<String, String> {
+        Err("nobody there".into())
+    }
 }
 
 /// A device's own shutting, which can be told to refuse, and to have lost what it shut with.

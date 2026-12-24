@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use common::ai::{Made, called};
 use common::window::Window;
 use neue_core::ai::providers::providers::{Os, Provider};
+use neue_core::stored::generated::AiConnection;
 use neue_kit::reader::{Does, What};
 use neue_pages::ai::setup::{Ran, Ways, secret_field, secret_name};
 use neue_pages::ai::{AiState, hands};
@@ -23,6 +24,7 @@ const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (1080, 2400)
 const KEY: &str = "sk-made-up-0123456789-lantern";
 
 /// What the made-up machine has, and what was asked of it.
+#[allow(clippy::struct_excessive_bools)] // Each is a thing the machine has or has not.
 #[derive(Default)]
 struct Machine {
     program: Option<String>,
@@ -30,6 +32,7 @@ struct Machine {
     models: Option<Result<Vec<String>, String>>,
     tools: bool,
     env: Option<(String, String)>,
+    no_terminal: bool,
     device: bool,
     asked: Vec<String>,
 }
@@ -71,8 +74,10 @@ impl Ways for Fake {
         })
     }
     fn open_terminal(&self, command: &str) -> bool {
-        self.has(|m| m.asked.push(format!("terminal {command}")));
-        true
+        self.has(|m| {
+            m.asked.push(format!("terminal {command}"));
+            !m.no_terminal
+        })
     }
     fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
         self.has(|m| {
@@ -84,6 +89,12 @@ impl Ways for Fake {
         self.has(|m| {
             m.asked.push(format!("tools {model}"));
             m.tools
+        })
+    }
+    fn watches(&self, key: &str) -> Result<String, String> {
+        self.has(|m| {
+            m.asked.push(format!("watches {key}"));
+            m.models.clone().unwrap_or_else(|| Err("nobody there".into())).map(|models| models[0].clone())
         })
     }
 }
@@ -323,7 +334,11 @@ fn another_provider_s_address_is_judged_before_its_key_is_sent_anywhere() {
     s.finishes();
     let one = s.w.hands.app.settings().ai.connection().expect("made").clone();
     assert_eq!((one.label.as_str(), one.base_url.as_deref()), ("DeepSeek", Some("https://api.deepseek.com/v1")));
-    // The person's own, saved before, fills everything in; and the same again replaces it, never a twin.
+    // The person's own, saved before, fills everything in; and the same again replaces it, never a twin, and goes on with
+    // what is being said on it.
+    let mut talk = common::ai::long(1);
+    talk.connection = Some(one.id.clone());
+    common::ai::show(&mut s.w, talk);
     hands::set_up(&mut s.w.hands.app, true);
     s.w.settled();
     s.press(BY_KEY);
@@ -336,6 +351,7 @@ fn another_provider_s_address_is_judged_before_its_key_is_sent_anywhere() {
     s.finishes();
     let all = &s.w.hands.app.settings().ai.connections;
     assert_eq!((all.len(), all[0].id.as_str()), (1, one.id.as_str()));
+    assert_eq!(common::ai::ai(&s.w).session().map(|s| s.id.as_str()), Some("long"));
 }
 
 #[test]
@@ -514,4 +530,203 @@ fn keys_that_can_never_be_opened_are_begun_anew_on_the_person_s_own_press_alone(
     assert_eq!(s.secrets.get("sync:made-up"), None);
     // A store that still opens is never begun anew.
     assert!(s.secrets.begin_anew().is_err() && s.secrets.get(&secret_name(&id)).is_some());
+}
+
+#[test]
+fn the_key_for_videos_is_tried_kept_and_never_seen_again() {
+    let mut s = Setup::desk();
+    hands::open_settings(&mut s.w.hands.app);
+    s.w.settled();
+    assert!(s.w.mentions("It needs a Gemini key: free from Google AI Studio."));
+    s.press("Get a free key");
+    assert!(matches!(&s.w.asked()[..], [Ask::Browse(page)] if page == "https://aistudio.google.com/apikey"));
+    s.press("Save the key");
+    assert!(s.w.says("Type or paste a key first.") && s.asked().is_empty());
+    s.w.click("ai:video:key");
+    s.w.hands.dispatch(Input::Query(&format!(" {KEY} ")));
+    s.w.settled();
+    assert!(secret_field(&s.w.hands.app), "a soft keyboard is to learn nothing of it");
+    s.nowhere(KEY);
+    assert!(s.w.says(&"\u{2022}".repeat(KEY.len())), "and no space about it: {:?}", s.w.said());
+    // Refused, in words that say it back: they are said without it, and nothing is kept.
+    s.fake.has(|m| m.models = Some(Err(format!("The Gemini key was refused: {KEY}"))));
+    s.press("Save the key");
+    s.until("Not saved: The Gemini key was refused");
+    s.nowhere(KEY);
+    assert!(s.secrets.values().is_empty() && s.w.mentions("\u{2022}"), "it is still in the field to be mended");
+    s.fake.has(|m| m.models = Some(Ok(vec!["gemini-9.9-flash".into()])));
+    s.w.click("ai:video:key");
+    s.w.key("enter");
+    s.until("Saved: videos will be watched with gemini-9.9-flash.");
+    assert_eq!(s.secrets.get("video:gemini").as_deref(), Some(KEY));
+    assert!(!s.w.mentions("\u{2022}") && s.w.says("Saved. Type another to change it"));
+    assert!(!secret_field(&s.w.hands.app) && s.w.mentions("Ai watches it with this key"));
+    s.nowhere(KEY);
+    s.press("Remove the key");
+    assert!(s.w.says("Removed.") && s.secrets.get("video:gemini").is_none());
+    assert_eq!(s.asked(), [format!("watches {KEY}"), format!("watches {KEY}")]);
+}
+
+#[test]
+fn what_it_can_do_is_shown_once_it_is_connected_and_not_when_its_key_cannot_be_kept() {
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.write(2, KEY);
+    s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
+    s.press("Try the key");
+    s.until("Choose a model");
+    s.press("Next");
+    s.press("Next");
+    s.on("Ready");
+    s.w.hands.app.with(|ai: &mut AiState, _| ai.reaches(Arc::new(Fake::default()), None));
+    s.press("What can you do?");
+    assert!(!s.w.has("ai:demo:skip") && s.w.mentions("nowhere to keep a key"), "{:?}", s.w.said());
+    let (fake, keys) = (s.fake.clone(), s.secrets.clone());
+    s.w.hands.app.with(|ai: &mut AiState, _| ai.reaches(Arc::new(fake), Some(keys)));
+    s.press("What can you do?");
+    assert!(s.w.has("ai:demo:skip") && s.w.hands.app.settings().ai.connection().is_some(), "{:?}", s.w.said());
+}
+
+/// A connection as it was kept, of `provider`, with what is said of it.
+fn saved(id: &str, provider: &str, label: &str, model: &str, base: Option<&str>) -> AiConnection {
+    let one = common::ai::connection(id);
+    let base_url = base.map(str::to_string);
+    AiConnection { provider: provider.into(), label: label.into(), model: model.into(), base_url, ..one }
+}
+
+fn times(s: &Setup, words: &str) -> usize {
+    s.w.said().iter().filter(|said| *said == words).count()
+}
+
+#[test]
+fn a_name_is_mended_where_the_caret_is_and_the_setup_is_called_by_it() {
+    let mut s = Setup::desk();
+    s.w.click("ai:setup:field:0");
+    (0..4).for_each(|_| s.w.key("backspace"));
+    s.w.typed("Mo");
+    s.w.key("left");
+    s.w.typed("a");
+    s.w.typed("n");
+    s.w.settled();
+    assert!(s.w.says("Mano") && s.w.says("Setting up Mano"), "{:?}", s.w.said());
+    // A step begins at its top, and what is no step leaves the page where it is.
+    s.w.hands.app.scrolls.insert("scroll:setup".into(), 40.0);
+    s.press("Next");
+    assert!(!s.w.hands.app.scrolls.contains_key("scroll:setup"));
+    s.press(BY_KEY);
+    s.press("OpenAI");
+    s.w.hands.app.scrolls.insert("scroll:setup".into(), 40.0);
+    s.press("Show");
+    assert!(s.w.hands.app.scrolls.contains_key("scroll:setup"));
+}
+
+#[test]
+fn a_command_copied_is_the_one_that_says_so_and_a_terminal_that_will_not_open_is_said() {
+    let mut s = Setup::desk();
+    s.to(PLAN, "Claude Code");
+    s.until("Check again");
+    assert!(s.w.says("/\u{2026}/claude") && !s.w.mentions("C:\\"), "a path as this system writes one");
+    let ways = times(&s, "Copy");
+    assert!(ways > 0 && times(&s, "Copied") == 0);
+    s.press("Copy");
+    assert_eq!((times(&s, "Copy"), times(&s, "Copied")), (ways - 1, 1));
+    let said = "No terminal could be opened. Copy the command and run it in one.";
+    s.press("Open a terminal");
+    assert!(!s.w.says(said));
+    s.fake.has(|m| m.no_terminal = true);
+    s.press("Open a terminal");
+    assert!(s.w.says(said));
+    s.w.asked();
+    s.press("Claude Code's own guide");
+    assert!(matches!(&s.w.asked()[..], [Ask::Browse(page)] if page.starts_with("https://")));
+}
+
+#[test]
+fn the_models_offered_are_the_ones_that_chat_and_one_is_recommended() {
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.write(2, KEY);
+    let models = ["paper-lamp-2", "gpt-5", "text-embedding-3-small"].map(String::from).to_vec();
+    s.fake.has(|m| m.models = Some(Ok(models)));
+    s.press("Try the key");
+    s.until("Choose a model");
+    let offered = |s: &Setup| common::ai::called(&s.w, "ai:setup:model:").len();
+    assert_eq!((offered(&s), times(&s, "Recommended")), (2, 1), "{:?}", s.w.said());
+    assert!(s.w.mentions("How hard it thinks before answering."));
+    // Anthropic's own list is offered whole, and the app's choice of it is recommended.
+    s.press("Back");
+    s.press("Back");
+    s.press("Anthropic");
+    let own = neue_core::ai::wire::anthropic_models::DEFAULT.to_string();
+    s.fake.has(|m| m.models = Some(Ok(vec!["claude-paper-image".into(), own])));
+    s.write(2, KEY);
+    s.press("Try the key");
+    s.until("Choose a model");
+    assert_eq!((offered(&s), times(&s, "Recommended")), (2, 1), "{:?}", s.w.said());
+}
+
+#[test]
+fn a_key_kept_for_an_address_is_offered_as_it_is_typed_and_one_with_no_name_is_said_by_its_service() {
+    let mut s = Setup::desk();
+    let base = "https://lamps.example.com/v1";
+    s.w.hands.app.update_settings(|set| {
+        set.ai.connections = vec![
+            saved("one", "compatible", "", "paper-lamp-2", Some(base)),
+            saved("two", "openai", "", "", None),
+            saved("three", "gone", "", "x", None),
+        ];
+        set.ai.active = Some("two".into());
+    });
+    for id in ["one", "two"] {
+        s.secrets.put(&secret_name(id), KEY).expect("kept");
+    }
+    hands::set_up(&mut s.w.hands.app, false);
+    s.w.settled();
+    let label = neue_core::ai::providers::providers::COMPATIBLE.label;
+    assert!(s.w.says(label) && s.w.says("OpenAI") && s.w.says("gone"), "{:?}", s.w.said());
+    assert!(s.w.mentions("Default model \u{b7} OpenAI \u{b7} in use"), "{:?}", s.w.said());
+    s.press("Add a connection");
+    s.press(BY_KEY);
+    s.press("OpenAI");
+    s.until("The key saved with \u{201c}OpenAI\u{201d} is used.");
+    s.press("Back");
+    s.press(label);
+    assert!(!s.w.mentions("is used. Paste another"));
+    s.write(4, base);
+    s.until(&format!("The key saved with \u{201c}{label}\u{201d} is used."));
+    // The person's own, filled in at a press, is called by its address when it was given no name.
+    let tag = s.w.said().iter().filter(|said| *said == base).count();
+    assert!(tag > 0, "{:?}", s.w.said());
+    s.w.click("ai:setup:mine:0");
+    s.w.settled();
+    s.until("The key saved with \u{201c}it\u{201d} is used.");
+}
+
+#[test]
+fn a_connection_forgotten_ends_its_own_run_alone() {
+    let (mut w, made) = common::ai::open((Form::Desk, (1920, 1600), 1.0));
+    w.hands.app.update_settings(|set| set.ai.connections.push(common::ai::connection("two")));
+    common::ai::send(&mut w, "Go");
+    hands::forget(&mut w.hands.app, "two");
+    assert_eq!(made.0.borrow().stops, 0, "it is another's");
+    hands::forget(&mut w.hands.app, "one");
+    assert_eq!(made.0.borrow().stops, 1);
+}
+
+#[test]
+fn a_server_s_step_asks_for_a_key_only_where_one_may_be_wanted_and_shows_an_address_of_its_own() {
+    let mut s = Setup::desk();
+    s.to(LOCAL, "LM Studio");
+    let own = neue_core::ai::providers::providers::LMSTUDIO.base_url.expect("an address");
+    assert!(s.w.says(own) && !s.w.has("ai:setup:field:2"), "{:?}", s.w.said());
+    s.press("Back");
+    s.press("Another server");
+    assert!(s.w.has("ai:setup:field:2"));
+    // Put away while the key has the keys, they are the page's again.
+    s.write(2, KEY);
+    assert!(secret_field(&s.w.hands.app));
+    s.press("Not now");
+    hands::set_open(&mut s.w.hands.app, true);
+    s.w.settled();
+    assert!(!secret_field(&s.w.hands.app));
 }

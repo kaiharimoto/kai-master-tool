@@ -12,6 +12,9 @@
 - **Its documents are here** (`ai/living.rs`): a deck's teaching notes, the profile, and the PDFs of the notes and of a session's report.
 - **Test scores are here** (`ai/trust.rs`): each set's last score and what it means, what a run would spend, what it missed, and what is measured with
   no connection. Asking the questions waits for the app's tools (R6.7c). The ladder, the playbook's series and the crew's trial say they are not here.
+- **The key for videos is here** (`ai/video_key.rs`, in quick settings): tried against Gemini, then kept, and never shown again. Its box in the
+  conversation waits for the tool that asks for it (`watch_video`, R6.7c). "Remove the key" is a word of its own; Kotlin removes it when it is saved empty.
+- **"What can you do?" at the setup's end shows the demo**, which was here already.
 - **Usage is here** (`ai/usage.rs`), read from the runs kept.
 - **"Read the deck guide" and the lesson's Read open the reader**, which was here already; both had said it was not.
 - **Kotlin's pictures**, all matched: 12 of the setup (`fixtures/ui/setup/`), 5 of the settings, and 11 of the brain, the notes, the profile, forgetting
@@ -30,8 +33,7 @@
   when the Keystore holds no key and the file is there: `Keys.open` says `null` for a locked device too. The soft keyboard must be told to learn nothing while
   `setup::secret_field` is true. Until then the setup says there is nowhere to keep a key.
 - **Voice's dialog is here** and says that speaking is not: nothing is downloaded until `neue-sound` is joined.
-- **Left of the brief.** Learn About You's interview, which writes to Ai's memory and so waits for the app's tools (R6.7c); Sleep; talk mode; the key for
-  videos; and mistakes planted over the slice.
+- **Left of the brief.** Learn About You's interview, which writes to Ai's memory and so waits for the app's tools (R6.7c); Sleep, whose work is R6.7d's; and talk mode, which waits for `neue-sound`.
 
 ## R7.11 (zen, the foil, screen readers, the last of the builder)
 

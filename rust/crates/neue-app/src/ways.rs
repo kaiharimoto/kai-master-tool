@@ -5,6 +5,7 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use neue_ai::anthropic::AnthropicBackend;
+use neue_ai::gemini;
 use neue_ai::open_ai::OpenAiBackend;
 use neue_ai::program::{self, Start};
 use neue_ai::programs::{Places, Programs, System};
@@ -12,6 +13,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::providers::providers::{Os, Provider, Wire};
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec, schema};
+use neue_core::ai::video::gemini_video;
 use neue_core::ai::wire::open_ai_chat::OpenAiEndpoint;
 use neue_core::kotlin;
 use neue_net::live::Stop;
@@ -101,6 +103,10 @@ impl Ways for Here {
             ControlFlow::Continue(())
         });
         called
+    }
+
+    fn watches(&self, key: &str) -> Result<String, String> {
+        gemini::check(gemini_video::BASE, key, &Stop::new())
     }
 }
 
