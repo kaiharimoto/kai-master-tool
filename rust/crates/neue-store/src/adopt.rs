@@ -31,7 +31,7 @@ const BESIDE: [&str; 2] = ["-journal", "-wal"];
 const FILES: &str = "files";
 
 /// What [`put_back`] took the place of, inside the data folder.
-pub const REPLACED: &str = "backups/replaced";
+const REPLACED: &str = "backups/replaced";
 
 /// Folders the kept copy leaves out: what is made again when it is missing, what is only of this moment (an update's
 /// script reads `alive.json`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only.
@@ -187,7 +187,7 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
 }
 
 /// Holds the data folder `folder`, trying for `wait`, and keeps a copy of its database, settled and read, and of its files but
-/// [`LEFT`], each read back, under [`KEPT`] and `from`, the version that wrote it. A copy already kept for that version is never written over: where the data
+/// those left out on purpose (`docs/release/DATA.md`), each read back, under [`KEPT`] and `from`, the version that wrote it. A copy already kept for that version is never written over: where the data
 /// has changed since, as when the app before this one was used again, another is kept beside it.
 ///
 /// # Errors
@@ -299,7 +299,7 @@ pub struct Back {
 }
 
 /// The copy [`keep`] made at `place` put back into `folder`, held meanwhile. What it takes the place of is copied aside first,
-/// under [`REPLACED`], and what was made since stays: nothing is lost by going back. Cut off half way, it is only done again.
+/// under `backups/replaced`, and what was made since stays: nothing is lost by going back. Cut off half way, it is only done again.
 ///
 /// # Errors
 ///
