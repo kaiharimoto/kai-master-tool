@@ -5,8 +5,10 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_core::ai::avatar::expression::Expression;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
+use neue_pages::ai::face::{hold_still, worn};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::diagnostics;
@@ -37,6 +39,7 @@ fn root() -> (tempfile::TempDir, DataRoot) {
 
 fn open(root: &DataRoot, (_, width, height, density, android): (&str, u32, u32, f32, bool)) -> (Host, Surface) {
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+    hold_still(&mut host.app, true);
     host.app.android = android;
     host.app.builder.form = Form::of(width as f32 / density, height as f32 / density, android);
     host.set_window(width, height, density);
@@ -124,6 +127,30 @@ fn every_page_draws_nothing_with_nobody_there() {
             rests(&mut host, &mut surface, &format!("{what}, behind another"));
             host.set_focused(true);
         }
+    }
+}
+
+#[test]
+fn the_assistant_s_face_falls_asleep_and_then_draws_nothing() {
+    let (_dir, root) = root();
+    for window in WINDOWS {
+        let (mut host, mut surface) = open(&root, window);
+        settle(&mut host, &mut surface, window.0);
+        hold_still(&mut host.app, false);
+        let soon = |next: Option<Instant>| next.is_some_and(|at| at < Instant::now() + Duration::from_millis(100));
+        host.dispatch(Input::Tick);
+        assert!(soon(host.tick()), "{}: it is alive while somebody is there", window.0);
+        host.app.ambient.input(host.now() - 60_000);
+        settle(&mut host, &mut surface, window.0);
+        assert_eq!(worn(&host.app), Expression::Sleeping);
+        rests(&mut host, &mut surface, window.0);
+        // Behind another window it holds as it was.
+        host.set_focused(true);
+        host.dispatch(Input::Moved(300.0, 300.0));
+        assert_eq!(worn(&host.app), Expression::Waking);
+        host.set_focused(false);
+        settle(&mut host, &mut surface, window.0);
+        rests(&mut host, &mut surface, window.0);
     }
 }
 

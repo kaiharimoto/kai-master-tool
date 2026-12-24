@@ -1,6 +1,6 @@
 //! The person's pick (`LabPickDialog.kt`): one pair at a time, two books on one deck as Left and Right, the sides from the
-//! trial's seed and never the arm, and one tap for the better, with a word why. The only place a pick is written. Opening the
-//! two books and keeping a chapter in the guide are not here yet, and say so.
+//! trial's seed and never the arm, and one tap for the better, with a word why. The only place a pick is written, and a chapter of
+//! a book chosen kept in the person's guide, or taken out of it again.
 
 use neue_core::ai::lab::lab_judge::Pick;
 use neue_core::kotlin;
@@ -11,7 +11,9 @@ use neue_kit::press::Press;
 use super::{Lab, Trial};
 use crate::ai::context::labelled;
 use crate::desk::Input;
+use crate::lab::Labs;
 use crate::parts::{self, Writing, Wrote};
+use crate::reader::exports::{self, Exports};
 use crate::shell::{After, App, Dialog, Field};
 use crate::tools::units;
 
@@ -23,13 +25,14 @@ const READ: &str = "ai:lab:read";
 const READS_LEFT: &str = "ai:lab:reads:left";
 const READS_RIGHT: &str = "ai:lab:reads:right";
 const WHY: &str = "ai:lab:why";
-/// What keeping a chapter, and undoing one kept, begin with, then the run and its title.
+/// What keeping a chapter begins with, then the run and the chapter; and undoing one kept, then the run and its title.
 const KEEP: &str = "ai:lab:keep:";
 const UNDO: &str = "ai:lab:undo:";
 
 /// The most characters of a why.
 const MOST: usize = 400;
 
+#[derive(Default)]
 struct Picking {
     trial: String,
     /// The pair the words below are of.
@@ -38,11 +41,15 @@ struct Picking {
     /// The run whose book reads better, asked apart from which teaches better.
     reads: Option<String>,
     writing: Option<Writing>,
+    /// Why what was asked last could not be done.
+    problem: Option<String>,
+    /// The two books were asked for, and why they are not open may still come.
+    opens: bool,
 }
 
 /// The dialog opened on the trial called `id`.
 pub fn open(app: &mut App, id: &str) {
-    app.open_dialog(Picking { trial: id.to_string(), pair: None, why: String::new(), reads: None, writing: None });
+    app.open_dialog(Picking { trial: id.to_string(), ..Picking::default() });
 }
 
 impl Picking {
@@ -59,17 +66,39 @@ impl Picking {
     fn fresh(&mut self, pair: Option<i32>) {
         if self.pair != pair {
             (self.pair, self.reads, self.writing) = (pair, None, None);
+            (self.problem, self.opens) = (None, false);
             self.why = String::new();
         }
     }
 
     fn chooses(&mut self, app: &mut App, run: Option<String>, pick: Pick) {
         let pick = Pick { chosen: run, why: kotlin::trim(&self.why).to_string(), reads: self.reads.clone(), ..pick };
-        if !app.with(|lab: &mut Lab, app| lab.picks(app, &self.trial, pick)) {
-            app.note("Your pick could not be kept: what was picked before does not read, or cannot be written over");
+        if let Err(why) = super::picked(app, &self.trial, &pick) {
+            self.problem = Some(format!("Your pick could not be kept: {why}"));
+            return;
         }
         let now = self.now(app).map(|pick| pick.pair);
+        if now != self.pair {
+            exports::drop_pair(app);
+        }
         self.fresh(now);
+    }
+
+    /// `labs.keepDraft`, `labs.undoDraft`: the chapter `name` says, by the person's own press.
+    fn drafted(&mut self, app: &mut App, name: &str) {
+        let (keeps, of) = name.strip_prefix(KEEP).map_or((false, name.strip_prefix(UNDO)), |of| (true, Some(of)));
+        let Some((run, of)) = of.and_then(|of| of.split_once(':')) else { return };
+        let done = app.with(|labs: &mut Labs, app| {
+            if keeps { labs.keep_draft(app, &self.trial, run, of) } else { labs.undo_draft(app, &self.trial, run, of) }
+        });
+        (self.problem, self.opens) = (done.err(), false);
+        super::reread(app);
+    }
+
+    /// Why what was asked last could not be done, the two books that were being made among it.
+    fn problem(&self, kit: &Kit, app: &App) -> Option<Node> {
+        let refused = || app.held::<Exports>().filter(|_| self.opens).and_then(|made| made.refused.as_ref());
+        self.problem.as_ref().or_else(refused).map(|why| kit.words(why, true, false))
     }
 
     fn drafts(kit: &Kit, trial: &Trial) -> Vec<Node> {
@@ -78,14 +107,15 @@ impl Picking {
                      what was there. The other book's draft stays in the lab beside it.";
         let row = |offer: &super::Offer| {
             let mut parts = vec![kit.words(&offer.title, false, false)];
-            let (says, does) = if offer.kept { ("Undo", UNDO) } else { ("Keep in my guide", KEEP) };
+            let (says, does) = if offer.kept {
+                ("Undo", format!("{UNDO}{}:{}", offer.run, offer.title))
+            } else {
+                ("Keep in my guide", format!("{KEEP}{}:{}", offer.run, offer.id))
+            };
             if offer.kept {
                 parts.push(kit.words("Kept", false, true));
             }
-            parts.push(
-                kit.action(says, ActionStyle::default())
-                    .pressing(Press::new(format!("{does}{}:{}", offer.run, offer.title))),
-            );
+            parts.push(kit.action(says, ActionStyle::default()).pressing(Press::new(does)));
             Node::row(kit.px(12.0), Bias::CENTER, parts).with(Modifier::FillMaxWidth)
         };
         let mut parts = vec![kit.words(about, false, false)];
@@ -120,6 +150,7 @@ impl Dialog for Picking {
         let mut parts = Vec::new();
         if !trial.offers.is_empty() {
             parts.extend(Self::drafts(kit, trial));
+            parts.extend(self.problem(kit, app).filter(|_| trial.open.is_empty()));
         }
         if let Some(pick) = trial.open.first() {
             let goes = ActionStyle { goes: true, ..ActionStyle::default() };
@@ -129,6 +160,7 @@ impl Dialog for Picking {
                 Node::row(kit.px(12.0), Bias::CENTER, vec![both.outside(vec![kit.flush_start()]), pair])
                     .with(Modifier::FillMaxWidth),
             );
+            parts.extend(self.problem(kit, app));
             let side = |says: &str, name: &str, run: &String| {
                 let on = self.pair == Some(pick.pair) && self.reads.as_ref() == Some(run);
                 kit.action(says, ActionStyle { toggled: Some(on), ..ActionStyle::default() }).pressing(Press::new(name))
@@ -162,7 +194,7 @@ impl Dialog for Picking {
             return After::Closes;
         }
         if name.starts_with(KEEP) || name.starts_with(UNDO) {
-            app.missing("A trial's chapter in your guide");
+            self.drafted(app, name);
             return After::Stays;
         }
         let Some(pick) = self.now(app) else { return After::Stays };
@@ -171,7 +203,10 @@ impl Dialog for Picking {
             LATER => self.chooses(app, None, pick),
             LEFT => self.chooses(app, Some(pick.left.clone()), pick),
             RIGHT => self.chooses(app, Some(pick.right.clone()), pick),
-            READ => app.missing("Reading two books side by side"),
+            READ => {
+                let opened = app.with(|labs: &mut Labs, app| labs.open_pair(app, &self.trial, &pick));
+                (self.opens, self.problem) = (opened.is_ok(), opened.err());
+            }
             READS_LEFT | READS_RIGHT => {
                 let run = if name == READS_LEFT { pick.left } else { pick.right };
                 self.reads = Some(run).filter(|run| self.reads.as_ref() != Some(run));

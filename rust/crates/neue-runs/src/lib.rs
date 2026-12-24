@@ -7,9 +7,12 @@ use std::sync::{Arc, OnceLock};
 use neue_pages::ai::setup::Ways;
 use neue_profile::DataRoot;
 
+pub mod apart;
 mod brains;
 #[cfg(test)]
 mod checks_tests;
+#[cfg(test)]
+mod claude_tests;
 mod crew_tools;
 pub mod crews;
 #[cfg(test)]

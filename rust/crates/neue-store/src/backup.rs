@@ -3,14 +3,15 @@
 //! A restore puts each entry back by its name ([`paths::route`]): a deck through the library, a file at its place in the
 //! data folder through the wall's doors, and the four settings documents decoded and saved, Neue's keeping this
 //! device's own parts. Two differences from Kotlin, both on the side of keeping what is there: a settings document is
-//! not saved over one the preview cannot read whole ([`prefs::SaveError`]), and a Heavy Swarm campaign's record is
-//! left out until R6 ports how a restored campaign is paused, so a restore never puts back a campaign that could run.
+//! not saved over one the preview cannot read whole ([`prefs::SaveError`]), and a Heavy Swarm campaign's log is written with
+//! the line that pauses it already in it, and first of its files, so that a restore cut off anywhere never leaves one that runs.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{Cursor, Read as _, Write as _};
 
 use neue_core::ai::course::course;
+use neue_core::ai::swarm::{campaign_log, swarm_paths};
 use neue_core::ai::tool_tiers::stricter;
 use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
 use neue_core::kotlinx::{self, Failure};
@@ -315,6 +316,7 @@ pub fn restore_work(
     now: i64,
 ) -> Result<Restored, RestoreError> {
     let mut done = Restored::default();
+    put_logs(root, backup, now, &mut done)?;
     for (name, data) in backup.entries() {
         match paths::route(name) {
             paths::Route::Deck => match text(data).and_then(backup::deck) {
@@ -328,14 +330,44 @@ pub fn restore_work(
                 put(root, name, &as_put_back(name, data)).map_err(RestoreError::Wall)?;
                 done.files += 1;
             }
-            paths::Route::AiCampaign => done.left.push((
-                name.to_string(),
-                "a Heavy Swarm campaign's record, put back once R6 pauses a restored campaign".to_string(),
-            )),
+            // Its log went first.
+            paths::Route::AiCampaign if log_of(name).is_some() => {}
+            paths::Route::AiCampaign => {
+                put(root, name, data).map_err(RestoreError::Wall)?;
+                done.files += 1;
+            }
             paths::Route::None => {}
         }
     }
     Ok(done)
+}
+
+/// The campaign whose log the entry `name` of a backup is.
+fn log_of(name: &str) -> Option<&str> {
+    swarm_paths::campaign_of_log(name.strip_prefix("ai/")?)
+}
+
+/// The logs of a backup's Heavy Swarm campaigns put back, each waiting, paused, for the person's Go on
+/// (`SwarmFiles.pauseRestored`). One that came without its log, and has none here, is given one that says no more than that.
+fn put_logs(root: &DataRoot, backup: &Backup, now: i64, done: &mut Restored) -> Result<(), RestoreError> {
+    let campaigns = |name: &str| paths::route(name) == paths::Route::AiCampaign;
+    for (name, data) in backup.entries().filter(|(name, _)| campaigns(name)) {
+        let own = log_of(name).is_some();
+        let Some(id) = name.split('/').nth(2) else { continue };
+        let log = format!("ai/{}/{id}/log.jsonl", swarm_paths::ROOT);
+        if !own && (backup.get(&log).is_some() || root.read(&log).is_ok()) {
+            continue;
+        }
+        let was = if own { String::from_utf8_lossy(data) } else { Cow::Borrowed("") };
+        match campaign_log::paused(&was, now, campaign_log::RESTORED) {
+            Ok(text) => {
+                put(root, &log, text.as_bytes()).map_err(RestoreError::Wall)?;
+                done.files += usize::from(own);
+            }
+            Err(why) => done.left.push((name.to_string(), format!("its campaign could not be paused: {}", why.what))),
+        }
+    }
+    Ok(())
 }
 
 /// Whether it was saved: not over a deck here whose groups do not read, which would be lost.
@@ -540,6 +572,7 @@ pub fn write(connection: &Connection, root: &DataRoot, made: &Made<'_>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neue_core::ai::swarm::campaign;
     use neue_core::json::{self, Element};
 
     fn store(dir: &std::path::Path) -> (Connection, DataRoot) {
@@ -658,7 +691,7 @@ mod tests {
     }
 
     #[test]
-    fn this_devices_own_settings_stay_and_a_campaign_waits() {
+    fn this_devices_own_settings_stay() {
         let dir = tempfile::tempdir().expect("a temporary folder");
         let (connection, root) = store(dir.path());
         let mut here = prefs::neue_ui(&connection).expect("read").value;
@@ -670,7 +703,6 @@ mod tests {
         let manifest = br#"{"format":1,"version":"1.0.69"}"#;
         let bytes = zipped(&[
             ("prefs/neue.ui.json", backed),
-            ("ai/swarm/c1/campaign.json", b"{}"),
             ("ai/swarm/c1/drafts/x.json", b"{}"),
             ("secrets/key.bin", b"key"),
             ("operator/log.jsonl", b"{}"),
@@ -684,10 +716,50 @@ mod tests {
         assert!(after.operator.on && after.ai.heavy_swarm && after.sync.service == "folder", "this device's own kept");
         assert!(!after.operator.door, "the door kept as here, never opened by a restore");
         assert_eq!(done.files, 0);
-        assert!(done.left.iter().any(|(n, _)| n == "ai/swarm/c1/campaign.json"), "a campaign's record left for R6");
         assert!(done.left.iter().any(|(n, _)| n == "decks/bad.json"));
         assert!(root.read("operator/log.jsonl").is_err(), "what the operator wrote is this device's");
         assert!(root.read("secrets/key.bin").is_err() && root.files("ai").expect("listed").is_empty());
+    }
+
+    #[test]
+    fn a_campaign_comes_back_with_its_record_and_waits_for_the_person() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (from, from_root) = store(&dir.path().join("a"));
+        let begun = campaign_log::line(&campaign_log::entry(7, 5, campaign_log::kinds::RESUMED, "")).expect("a line");
+        // Cut off in its last line, as a crash leaves it.
+        let log = format!("{begun}{{\"n\":8,\"at\":6,\"ki");
+        let kept = [
+            ("ai/swarm/c1/campaign.json", "{\"id\":\"c1\"}"),
+            ("ai/swarm/c1/journal.jsonl", "{\"n\":1}\n"),
+            ("ai/swarm/c1/gates.jsonl", "{\"n\":2}\n"),
+            ("ai/swarm/c1/log.jsonl", log.as_str()),
+            ("ai/swarm/c2/campaign.json", "{\"id\":\"c2\"}"),
+        ];
+        for (name, text) in kept.iter().chain(&[("ai/swarm/c1/drafts/d.json", "{}"), ("ai/swarm/desk-id", "desk-1")]) {
+            put(&from_root, name, text.as_bytes()).expect("written");
+        }
+        let backup = read(&write(&from, &from_root, &made("By hand")).expect("written")).expect("read");
+        let (to, to_root) = store(&dir.path().join("b"));
+        // The same campaign at work here: what the backup holds takes its place, and that waits too.
+        put(&to_root, "ai/swarm/c1/log.jsonl", begun.as_bytes()).expect("written");
+        let done = restore(&to, &to_root, &backup, 900).expect("restored");
+        assert_eq!((done.files, done.left.len()), (kept.len(), 0));
+        let text = |name: &str| String::from_utf8(to_root.read(name).expect(name)).expect("words");
+        for (name, was) in kept.iter().filter(|(name, _)| !name.ends_with("log.jsonl")) {
+            assert_eq!(text(name), *was, "{name}");
+        }
+        assert!(text("ai/swarm/c1/log.jsonl").starts_with(&format!("{log}\n")), "nothing of its log is lost");
+        for (id, lines, n) in [("c1", 2, 8), ("c2", 1, 1)] {
+            let all = campaign_log::read(Some(&text(&format!("ai/swarm/{id}/log.jsonl"))));
+            let last = all.last().expect("a line");
+            assert_eq!(
+                (all.len(), last.n, last.at, last.why.as_str()),
+                (lines, n, 900, campaign_log::RESTORED),
+                "{id}"
+            );
+            assert_eq!(campaign_log::fold(&all, &|_| String::new()).state, campaign::PAUSED, "{id}");
+        }
+        assert!(to_root.read("ai/swarm/c1/drafts/d.json").is_err() && to_root.read("ai/swarm/desk-id").is_err());
     }
 
     /// Every file under `dir`, by its path from there.

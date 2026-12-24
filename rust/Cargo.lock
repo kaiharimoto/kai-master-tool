@@ -2021,6 +2021,7 @@ dependencies = [
  "neue-kit",
  "neue-pages",
  "neue-profile",
+ "neue-sound",
  "neue-store",
  "neue-takes",
  "rusqlite",

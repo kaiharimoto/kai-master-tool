@@ -1,6 +1,7 @@
 package rs.neue.preview;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -22,9 +23,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -127,6 +130,12 @@ public final class NeueActivity extends GameActivity {
     static final int GUIDE = 31;
     /** A day, from the system's calendar: the one it opens on, and {@code ink} or {@code paper}. */
     static final int DAY = 32;
+    /** The data folder in the Files app ({@link DataFolderProvider}). */
+    static final int DATA_FOLDER = 33;
+    /** A small tap under the finger, by its name ({@link #feel}). */
+    static final int FEEL = 34;
+    /** Why the app does not open. */
+    static final int STOPPED = 35;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -581,8 +590,22 @@ public final class NeueActivity extends GameActivity {
                         startActivity(new Intent(this, GuideActivity.class).putExtra(GuideActivity.PAGE, first));
                         Rust.answered(GUIDE, DONE, "", "");
                         break;
+                    case FEEL:
+                        getWindow().getDecorView().performHapticFeedback(feel(first));
+                        break;
+                    case STOPPED:
+                        new AlertDialog.Builder(this)
+                                .setTitle(PreviewApplication.called + " could not open your data")
+                                .setMessage(first)
+                                .setPositiveButton("Close", (dialog, which) -> finishAndRemoveTask())
+                                .setCancelable(false)
+                                .show();
+                        break;
                     case DAY:
                         day(first, "ink".equals(second));
+                        break;
+                    case DATA_FOLDER:
+                        dataFolder(first);
                         break;
                     case PICTURE:
                     case BACKUP:
@@ -629,6 +652,48 @@ public final class NeueActivity extends GameActivity {
                 Rust.answered(what, FAILED, "", e.toString());
             }
         });
+    }
+
+    /** The data folder's document {@code id} in the Files app, else its root there ({@code Platform.openFolder}). */
+    private void dataFolder(String id) {
+        String lent = getPackageName() + ".data";
+        Intent document = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(DocumentsContract.buildDocumentUri(lent, id), DocumentsContract.Document.MIME_TYPE_DIR);
+        Intent root = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(DocumentsContract.buildRootUri(lent, id), DocumentsContract.Root.MIME_TYPE_ITEM);
+        try {
+            startActivity(document.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            startActivity(root.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        }
+    }
+
+    /**
+     * A tap in Android's own words ({@code Feel.android.kt}): the newer ones are what the system tunes to each device, and an
+     * older one has the nearest it knows. The system gives none where the person turned touch feedback off, and it needs no
+     * permission.
+     */
+    private static int feel(String tap) {
+        int api = Build.VERSION.SDK_INT;
+        switch (tap) {
+            case "PEEK":
+                return HapticFeedbackConstants.LONG_PRESS;
+            case "LIFT":
+                return api >= 34 ? HapticFeedbackConstants.DRAG_START
+                        : api >= 30 ? HapticFeedbackConstants.GESTURE_START : HapticFeedbackConstants.VIRTUAL_KEY;
+            case "DETENT":
+            case "FLIP":
+                return api >= 34 ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK : HapticFeedbackConstants.CLOCK_TICK;
+            case "LAND":
+                return api >= 30 ? HapticFeedbackConstants.GESTURE_END : HapticFeedbackConstants.KEYBOARD_TAP;
+            case "STACK":
+            case "DEAL":
+                return api >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY;
+            case "SLIDE":
+                return api >= 34 ? HapticFeedbackConstants.SEGMENT_TICK : HapticFeedbackConstants.KEYBOARD_TAP;
+            default:
+                return HapticFeedbackConstants.CLOCK_TICK;
+        }
     }
 
     /**

@@ -2,7 +2,7 @@
 //! pictures, what stands over the page, and what one page keeps for another to read.
 
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -120,6 +120,8 @@ pub struct App {
     pub zone: fn(i64) -> i64,
     /// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); always, on a desk.
     pub unmetered: fn() -> bool,
+    /// What it last said, and when ([`App::on_free_network`]).
+    pub(super) network: Cell<Option<(i64, bool)>>,
     /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
     pub font_scale: f32,
     /// The app's version, as the index says it.
@@ -284,6 +286,7 @@ impl App {
             device: "This computer".into(),
             zone: |_| 0,
             unmetered: || true,
+            network: Cell::new(None),
             font_scale: 1.0,
             version: String::new(),
             syncing: false,
@@ -574,6 +577,19 @@ impl App {
     /// Whether the page on show took a file for itself.
     fn takes(&mut self, name: &str, bytes: &[u8]) -> bool {
         self.taking.is_some_and(|taking| taking(self, name, bytes))
+    }
+
+    /// Whether the network costs nothing, asked of the system at most each half minute: a frame may ask.
+    pub fn on_free_network(&self) -> bool {
+        const KEPT: i64 = 30_000;
+        match self.network.get() {
+            Some((at, free)) if (0..KEPT).contains(&(self.time - at)) => free,
+            _ => {
+                let free = (self.unmetered)();
+                self.network.set(Some((self.time, free)));
+                free
+            }
+        }
     }
 
     /// Opens a dialog over what is open.

@@ -49,6 +49,8 @@ mod gl;
 #[cfg(target_os = "android")]
 mod handed;
 #[cfg(target_os = "android")]
+mod lent;
+#[cfg(target_os = "android")]
 mod log;
 #[cfg(target_os = "android")]
 mod platform;

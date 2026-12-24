@@ -642,7 +642,7 @@ mod tests {
     #[test]
     fn a_close_before_it_began_to_open_wins() {
         let folder = DataRoot::scratch().expect("a folder");
-        let ways = Arc::new(Phone(|_| {}));
+        let ways = Arc::new(Phone { says: |_| {}, models: Box::new(|_| Err("no model here".into())) });
         let engine = Engine::new(ways, folder.root().clone(), crate::shell::Waker::default(), Arc::default());
         let asked = engine.closes();
         engine.close_browser();

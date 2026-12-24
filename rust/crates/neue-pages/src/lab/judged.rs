@@ -90,6 +90,18 @@ fn pairs(files: &Files, plan: &TrialPlan) -> Vec<Pair> {
     all.into_iter().filter_map(|k| Some((k, of(k, one)?, of(k, two)?))).collect()
 }
 
+/// `toPick(trial)`.
+pub(super) fn to_pick(files: &Files, plan: &TrialPlan) -> Vec<Pick> {
+    let picked: Vec<i32> = files.picks(&plan.id).iter().filter(|p| p.chosen.is_some()).map(|p| p.pair).collect();
+    let pick = |(pair, a, b): Pair| {
+        let first = lab_judge::first_of(plan.seed.wrapping_add(1), pair, &plan.arms) == a.arm;
+        let (left, right) = if first { (a, b) } else { (b, a) };
+        let (left, right) = (run_name(&left), run_name(&right));
+        Pick { pair, left, right, chosen: None, why: String::new(), at: 0, reads: None }
+    };
+    pairs(files, plan).into_iter().filter(|(k, ..)| !picked.contains(k)).map(pick).collect()
+}
+
 /// `Labs.OperatorAsk`: a pair's two books as words, Left and Right, which arm is which withheld.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OperatorAsk {
@@ -133,7 +145,7 @@ impl Labs {
     }
 
     /// `operatorVerdict(…)`: Claude's verdict on `pair`'s `ask`: which teaches and which reads better, "left", "right" or
-    /// "tie". Kept once and never changed.
+    /// "tie". Kept once and never changed; then, and never before, the arms that wrote the Left and the Right.
     ///
     /// # Errors
     ///
@@ -144,7 +156,7 @@ impl Labs {
         (pair, ask): (i32, i32),
         (teaches, reads): (&str, &str),
         why: &str,
-    ) -> Result<(), String> {
+    ) -> Result<(String, String), String> {
         let bench = self.bench()?;
         let files = &bench.files;
         let plan = files.trial(trial).ok_or_else(|| format!("No trial {trial}."))?;
@@ -165,6 +177,8 @@ impl Labs {
         };
         let [one, two] = &plan.arms[..] else { return Err(format!("No trial {trial}.")) };
         let (left, right) = lab_judge::operator_sides(plan.seed, pair, ask, &of(one)?, &of(two)?);
+        let arm = |run: &String| run.split_once('-').map_or(run.as_str(), |(_, arm)| arm).to_string();
+        let arms = (arm(&left), arm(&right));
         all.push(OperatorVerdict {
             pair,
             ask,
@@ -178,22 +192,14 @@ impl Labs {
         files.keep(&verdicts_path(trial), &all)?;
         bench.log("judged", trial, &format!("pair {pair}"), &format!("Claude at the desk, reading {ask}"));
         write_reading(&bench, &plan);
-        Ok(())
+        Ok(arms)
     }
 
     /// `toPick(trial)`: the pairs the person has to pick, each with its two runs on the sides the trial's seed gives.
     #[must_use]
     pub fn to_pick(&self, trial: &str) -> Vec<Pick> {
         let Some(files) = self.bench.as_ref().map(|b| &b.files) else { return Vec::new() };
-        let Some(plan) = files.trial(trial) else { return Vec::new() };
-        let picked: Vec<i32> = files.picks(trial).iter().filter(|p| p.chosen.is_some()).map(|p| p.pair).collect();
-        let pick = |(pair, a, b): Pair| {
-            let first = lab_judge::first_of(plan.seed.wrapping_add(1), pair, &plan.arms) == a.arm;
-            let (left, right) = if first { (a, b) } else { (b, a) };
-            let (left, right) = (run_name(&left), run_name(&right));
-            Pick { pair, left, right, chosen: None, why: String::new(), at: 0, reads: None }
-        };
-        pairs(files, &plan).into_iter().filter(|(k, ..)| !picked.contains(k)).map(pick).collect()
+        files.trial(trial).map(|plan| to_pick(files, &plan)).unwrap_or_default()
     }
 
     /// `pick(trial, p)`: the person's choice on a pair: the run chosen, or none for "not now", and a word why. From their own
@@ -204,7 +210,8 @@ impl Labs {
     /// Why it could not be written.
     pub fn pick(&self, trial: &str, p: &Pick) -> Result<(), String> {
         let bench = self.bench()?;
-        let mut all: Vec<Pick> = bench.files.picks(trial).into_iter().filter(|had| had.pair != p.pair).collect();
+        let mut all = bench.files.picks_to_change(trial).ok_or("What was picked before does not read.")?;
+        all.retain(|had| had.pair != p.pair);
         all.push(Pick { at: bench.now(), ..p.clone() });
         all.sort_by_key(|p| p.pair);
         bench.files.keep(&LabPaths::picks(trial), &all)?;

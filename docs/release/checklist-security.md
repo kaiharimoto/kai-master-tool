@@ -103,6 +103,6 @@ This was written by a program, **not a lawyer**. Rows marked § are for one.
 | K12 § | The Kotlin installers carry notices for FFmpeg, and none seen for the rest | Read | The same list for Kotlin, if it is released to the public first |
 | K13 | A private address for security and privacy, and a `SECURITY.md` people can find | None | Turn on GitHub's private reports |
 | K15 | The signing key and the package's name | Above | Rotate, then register, both before the public release |
-| K16 | Guides saved as HTML or PDF | They carry the person's own highlights and notes, by design | Ask each time, and leave them out unless wanted. kai decides |
+| K16 | Guides saved as HTML or PDF | They leave out the person's own highlights and notes unless asked for each time | Done, as kai decided on 24 December 2026 (B169) |
 | K17 | Android's own backup in the Kotlin app | On. Decks and conversations go to the person's Google account; keys go too, and cannot be opened elsewhere | Off, as in the Rust app: a restore from it leaves a keys file nothing can read, and the app's own backup and sync do the same work openly |
 | K14 § | A privacy page for the EU and UK: who is responsible, and on what ground | [Changes needed](privacy.md#what-the-public-page-must-change) | Have the final page read once by a lawyer |

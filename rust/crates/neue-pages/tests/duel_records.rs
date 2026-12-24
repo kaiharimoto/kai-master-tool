@@ -121,7 +121,7 @@ fn the_library_counts_the_duels_against_ai() {
         t.key("escape");
         t.window.hands.app.update_settings(|s| s.ai.persona = "chessy".into());
         t.click("duel:bar:replays");
-        assert!(t.window.says("Chessy"));
+        assert!(t.window.says("chessy"), "her line, where Ai's name stands");
     }
 }
 

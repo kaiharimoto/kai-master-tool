@@ -42,6 +42,8 @@ pub struct Assistant {
     who: Who,
     size: f32,
     seed: i32,
+    /// What it is found by where it stands.
+    spot: &'static str,
 }
 
 impl Assistant {
@@ -52,7 +54,23 @@ impl Assistant {
             true if size < chessy::MIN => Who::Line(Expression::Idle),
             true => Who::Chessy { her: Box::new(LiveChessy::new(size, seed, false)), pictures: None },
         };
-        Assistant { who, size, seed }
+        Assistant { who, size, seed, spot: "" }
+    }
+
+    /// Found by `spot` where it stands.
+    #[must_use]
+    pub fn called(mut self, spot: &'static str) -> Self {
+        self.spot = spot;
+        self
+    }
+
+    /// Whether it wears `expression` already.
+    pub fn wears(&self, expression: Expression) -> bool {
+        match &self.who {
+            Who::Ai(face) => face.rig().expression() == expression,
+            Who::Chessy { her, .. } => her.wears() == expression,
+            Who::Line(worn) => *worn == expression,
+        }
     }
 
     /// Whether it is Chessy.
@@ -63,7 +81,7 @@ impl Assistant {
     /// Another of them, or another size; nothing where it is so already.
     pub fn become_as(&mut self, size: f32, chessy: bool) {
         if self.is_chessy() != chessy || self.size.to_bits() != size.to_bits() {
-            *self = Assistant::new(size, self.seed, chessy);
+            *self = Assistant::new(size, self.seed, chessy).called(self.spot);
         }
     }
 
@@ -123,11 +141,16 @@ impl Assistant {
 
     /// It as it stands; Ai's is said as `name`.
     pub fn node(&self, kit: &Kit, name: &str) -> Node {
-        match &self.who {
+        self.spotted(match &self.who {
             Who::Ai(face) => face.node(kit, name),
             Who::Chessy { her, pictures } => her.node(kit, pictures.as_ref()),
-            Who::Line(worn) => line(kit, *worn, false, false),
-        }
+            // Only a phone has a place for her with no room.
+            Who::Line(worn) => line(kit, *worn, true, false),
+        })
+    }
+
+    fn spotted(&self, node: Node) -> Node {
+        if self.spot.is_empty() { node } else { node.outside(vec![Modifier::Named(self.spot.into())]) }
     }
 }
 
@@ -149,7 +172,7 @@ pub fn badge(
     let press = press.caption(does).tip(&tip, keys(DeskAction::AiPanel).as_deref()).with_menu();
     let high = kit.px(height);
     let (shown, wide) = match &face.who {
-        Who::Line(worn) => (line(kit, *worn, short, false), Modifier::WidthIn(high, INFINITY)),
+        Who::Line(worn) => (face.spotted(line(kit, *worn, short, false)), Modifier::WidthIn(high, INFINITY)),
         _ => (face.node(kit, name), Modifier::Width(high)),
     };
     Node::stack((Bias::CENTER, Bias::CENTER), vec![shown]).outside(vec![Modifier::Height(high), wide]).pressing(press)

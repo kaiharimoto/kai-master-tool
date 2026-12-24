@@ -59,16 +59,12 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | [R6.7d](R6.md#r67d-crews-schedules-sleep-and-heavy-swarm-running) Crews, schedules, Sleep and Heavy Swarm, running | `neue/ai/crew`, `swarm` | R6.7c |
 | ☑ | [R6.7e](R6.md#r67e-courses-exams-the-lab-and-seminars-running) Courses, exams, the lab, Test scores' runs and seminars, running, with the browser a course is read in | `neue/ai/course`, `lab`, `neue/seminar`, `browser` | R6.7c |
 | ☑ | [R6.7f](R6.md#r67f-the-phone-remote) The phone remote: its keys, its server and the mail | `neue/remote` | R6.7d |
-| ☐ | R6.8b The operator: its server, its reach, its records, unattended updates | `neue/operator` | R6.7d, R6.8a |
+| ☑ | [R6.8b](R6.md#r68b-the-operator) The operator: its server, its reach, its records, unattended updates | `neue/operator` | R6.7d, R6.8a |
 
 **R6's proof** is `AiToolsTest`'s catalogue (R6.1b) and the operator's tests (R6.8b).
 
-**Ai's tools still unanswered**, by who has each. `NOT_YET` in `neue-pages/tests/tools_law.rs` lists more: a bare window does not
-answer the ones that run a model or a crew, and the app does (`neue-runs/src/crew_tools.rs`, `neue-pages/src/tools/helpers.rs`).
-
-| Tools | With |
-| --- | --- |
-| `tell_claude` | `rust-work/r68a`, with the operator |
+**Every one of Ai's tools is answered.** `NOT_YET` in `neue-pages/tests/tools_law.rs` lists those a bare window does not answer: they
+run a model or a crew, and the app has both (`neue-runs/src/crew_tools.rs`, `neue-pages/src/tools/helpers.rs`).
 
 ## R7, the pages
 
@@ -117,27 +113,22 @@ Then the pages.
 | ☑ | R7.13 The builder's search pop-out, card lists, sets of groups, the groups in numbers, the deck that leans, and the phone's preview on the desk | `neue/builder` | R7.1a |
 | ☑ | [R7.14](R7.md#r714-the-apps-own-health) The app's own health: the minute line, the report, frame times, resting, keeping awake and memory | `neue/platform`, `perf` | R7.1a |
 | ☑ | [R7.2c](R7.md#r72c-every-cards-full-size-picture) The library of every card's full-size picture, its download and its row in Settings, and a card shown full screen, turning with the hand | `neue/art/ArtLibrary`, `builder/Showcase` | R7.2a |
-| ☐ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
+| ☑ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
 | ☐ | R7.8g Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
-| ☑ | R7.8h Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
-| ☑ | R7.8i A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
+| ☑ | [R7.8h](R7.md#r78h-ai-answering-on-a-phone-and-a-tablet) Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
+| ☑ | [R7.8i](R7.md#r78i-a-course-studied-from-its-window) A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
 | ☐ | R7.15 The last doors: every place that still says "not in this version yet" though its work has joined, a crew's agent of Ai's own code, a key for a seat of Ai against Ai, the Data folder on Android; and the list of such places as a test that only shrinks | `neue/*` | the rest |
-| ☐ | R7.8j The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
+| ☑ | [R7.8j](R7.md#r78j-the-lab-from-its-window-and-a-stale-number-worked-out-again) The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 
 **What the app still says it has not got.** Counted from the app's own words ("is not in this version yet"), again on 24 December 2026 as
-R7.8h, R7.8i, R7.15, the operator and the ladder joined, so that nothing is left at the end that nobody was building. A slice that brings
-one takes its words away.
+the operator's door, an exam on a phone and the lab joined: 38 places, down from 41 an hour before. Nothing is left at the end that nobody was
+building. A slice that brings one takes its words away.
 
 | What says so | With |
 | --- | --- |
-| Ai's face in the bar, the panel and the box, drawn since R7.8e and put nowhere; who answers, cat mode, the takeover and petting's sounds in Settings; the setup's steps for Ai and the World, the camera and offline art | R7.8f, `usability/practice`, built, being read |
 | Shootout's supervised and apprentice sessions, Ai's reading of the deck, judging the hands again | `improve/a`'s half of R7.8g |
 | Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c`, built, to be brought onto the newest base |
 | Ai at a room's table in the Lounge, and its row in Settings; reading a player's conversation in a match | `rust-work/r62-book` |
-| Seminars recorded, learnt from and written out; their language and speech model; speaking, talk mode, speaking a command; the setup's steps for voice and seminars; *Data folder* on Android | `rust-work/r712`, built, being read |
-| The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
-| An exam on a phone | `rust-work/r76b` |
-| The operator's door: its hostname, its test, its address | `rust-work/r68a` |
 | *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
 | What is said where nothing was given to the window at all (a scene, a test) | Last of all: said in other words, for it is no longer a matter of a version |
 
@@ -149,7 +140,7 @@ there; one said anew needs a line there and an owner here. Empty, the app says i
 ## R8, the switch
 
 1. ☑ The speed pass on the engine and search ([R4](R4.md)). Whether to add the allocator it tried is still to be decided.
-2. Every item each stage's page leaves "for later", closed or decided, and "not in this version yet" said nowhere in the app, which a
+2. Every item each stage's page leaves "for later", closed or decided ([the list](LATER.md)), and "not in this version yet" said nowhere in the app, which a
    test holds.
 3. The copy check of the plan's §3 on a copy of kai's data, run by kai.
 4. The installers, the APK under the app's own identity, and a way back to the Kotlin app.
