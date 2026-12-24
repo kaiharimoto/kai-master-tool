@@ -127,6 +127,17 @@ fn a_large_files_end_tells_nothing_of_a_key_by_what_is_looked_for_or_by_where_it
 }
 
 #[test]
+fn a_key_that_was_cut_short_before_it_was_kept_is_not_sent() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    for (from, to) in [(0, 12), (9, 30), (20, SECRET.len())] {
+        desk.write("logs/neue.log", format!("refused {} and no more", &SECRET[from..to]));
+        let said = ask(&tools, names::LOG, "{}").content;
+        assert!(said.contains(&format!("refused {WITHHELD} and no more")), "{said}");
+    }
+}
+
+#[test]
 fn a_large_file_of_one_line_has_no_end_to_read() {
     let desk = FakeDesk::new();
     let tools = tools(&desk);
