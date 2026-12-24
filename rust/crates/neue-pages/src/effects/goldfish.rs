@@ -472,7 +472,8 @@ impl GoldfishRuns {
             match came {
                 Came::Found(Doing::Far(p)) => self.progress = Some(p),
                 Came::Found(Doing::Made(r)) => {
-                    if let Some(setup) = self.running.clone() {
+                    // Over as its result is on show: a page drawn between the two would move under it once more.
+                    if let Some(setup) = self.running.take() {
                         let deck_id = setup.deck.id.clone();
                         self.put(Shown { result: *r, setup: Ok(setup), kept: false, deck_id });
                     }
@@ -521,4 +522,49 @@ fn again(setup: &GoldfishSetup, recipe: &Recipe, k: i32) -> Opened {
     let replay = goldfish_replay::of(setup, &recipe.kit(), k)?;
     let record = DuelCodec::encode(&replay.game.record("", None, None, 0)).map_err(|why| why.to_string())?;
     Ok((record, replay.problem))
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::duel::effects::fx_ref;
+    use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
+    use neue_core::kotlinx;
+    use neue_core::model::deck::Deck;
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use crate::shell::Waker;
+
+    /// Whenever its result is on show the run is over: the line that says how far it is stands over the result, and going later
+    /// it would move what was brought into sight.
+    #[test]
+    fn a_result_is_on_show_only_once_its_run_is_over() {
+        let builder = BuilderState::new(fx_ref::cards(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let result: GoldfishResult = kotlinx::constant(
+            r#"{"deck":"d","library":"l","target":{"id":"t","deck":"d","name":"Any"},"first":true,"hands":1,"seed":1,"budget":1,"reached":0,"noLine":1,"undecided":0}"#,
+        );
+        let setup = GoldfishSetup::new(GoldfishDeck::new(Vec::new(), Vec::new()), result.target.clone());
+        let mut runs = <GoldfishRuns as Held>::make(&app);
+        runs.running = Some(setup);
+        let (end, ends) = std::sync::mpsc::channel::<()>();
+        let begun = Work::begin("a run", Waker::default(), move |_, tell| {
+            tell.say(Doing::Made(Box::new(result)));
+            // Its thread is a moment longer about its end.
+            let _ = ends.recv();
+        });
+        runs.doing = Some(begun.expect("begun"));
+        while runs.shown.is_none() {
+            assert!(runs.running().is_some());
+            runs.take(&mut app);
+        }
+        assert!(runs.doing.is_some() && runs.running().is_none());
+        drop(end);
+        while runs.doing.is_some() {
+            runs.take(&mut app);
+        }
+        assert!(runs.shown.is_some());
+    }
 }

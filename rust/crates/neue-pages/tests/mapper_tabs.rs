@@ -14,15 +14,19 @@ use common::mapper::{
 use common::window::Window;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_ref;
+use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::mapper::puzzle::map_puzzle;
 use neue_core::duel::mapper::stress::stress_suite::{self, StressSet};
+use neue_core::duel::matches::series::match_series::SeriesDeck;
 use neue_core::duel::matches::series::series_compare;
 use neue_core::model::card::CardId;
+use neue_core::siding::deck_siding::SidePlan;
 use neue_pages::builder::Form;
+use neue_pages::effects::Effects;
 use neue_pages::field::Field;
 use neue_pages::mapper::puzzles::Puzzles;
 use neue_pages::mapper::runs::Ask;
-use neue_pages::mapper::series::Series;
+use neue_pages::mapper::series::{self, Series};
 use neue_pages::mapper::{Mappers, Tab};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
@@ -357,6 +361,34 @@ fn a_seat_that_is_not_the_person_s_is_not_saved_from() {
     assert!(refusal(&w).is_none_or(|why| !why.contains(&ai)), "the seat across is the person's now");
 }
 
+/// A screen that shows one seat's hand keeps that seat's eyes in what it saves, and saves nothing on the other's turn.
+#[test]
+fn a_hand_the_screen_does_not_show_is_not_saved_from_and_said_as_unseen() {
+    let refusal = |w: &Window| neue_pages::mapper::puzzles::save_refusal(&w.hands.app);
+    let saved = |w: &mut Window| {
+        let goal = map_puzzle::decode(&puzzle_text()).expect("a puzzle").goal;
+        assert!(neue_pages::mapper::puzzles::save(app(w), goal, "Example"), "{:?}", refusal(w));
+        puzzles(w).chosen().expect("kept").knows.clone()
+    };
+    let mut w = at_the_table();
+    assert_eq!(saved(&mut w), "full", "both hands are on show");
+    let mut w = at_the_table();
+    app(&mut w).update_settings(|s| s.duel.knowledge = "seat".into());
+    let (bottom, active) = {
+        let duels = w.hands.app.held::<Duels>().expect("a duel");
+        (duels.viewers(&w.hands.app), duels.shown().expect("a duel").state.active)
+    };
+    assert_eq!(bottom, [active], "the seat whose turn it is looks on");
+    app(&mut w).with(|d: &mut Duels, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(active))));
+    assert_eq!(refusal(&w).as_deref(), Some("It is the turn of a seat whose hand you cannot see."));
+    let goal = map_puzzle::decode(&puzzle_text()).expect("a puzzle").goal;
+    assert!(!neue_pages::mapper::puzzles::save(app(&mut w), goal, "Example"));
+    assert!(puzzle_files(&w).is_empty());
+    let mut w = at_the_table();
+    app(&mut w).update_settings(|s| s.duel.knowledge = "seat".into());
+    assert_eq!(saved(&mut w), "self", "the other hand was not seen, and the puzzle says so");
+}
+
 /// A puzzle as the studio wrote one.
 fn puzzle_text() -> String {
     let file = common::decks::folder_of("mapper").join("puzzles").join("set-p12.json");
@@ -663,6 +695,34 @@ fn in_a_web(plain: bool) -> Window {
     });
     w.settled();
     w
+}
+
+/// The deck a version is made of is no opponent of it, and a version the engine hardly plays is not played.
+#[test]
+fn a_field_leaves_out_both_versions_and_is_refused_where_few_effects_are_written() {
+    let w = in_a_web(false);
+    let app = &w.hands.app;
+    let webs = app.held::<Webs>().expect("held");
+    let web = webs.library().web_of(app.builder.deck_id.as_deref()).expect("a web");
+    let mirror = web.entries.iter().find(|e| Some(&e.deck_id) != app.builder.deck_id.as_ref()).expect("the mirror");
+    let deck = |id: &str| SeriesDeck {
+        id: id.into(),
+        name: format!("Version {id}"),
+        deck: app.builder.deck.clone(),
+        first: SidePlan::default(),
+        second: SidePlan::default(),
+    };
+    let me = deck(app.builder.deck_id.as_deref().expect("saved"));
+    let kit = app.held::<Effects>().expect("read").kit(app);
+    let whole = series::field(app, [&me, &me], None, &kit, &[]);
+    assert_eq!(whole.opponents.iter().map(|o| o.deck.id.as_str()).collect::<Vec<_>>(), [mirror.deck_id.as_str()]);
+    assert_eq!(series::refusal(&whole), None);
+    let without = series::field(app, [&me, &deck(&mirror.deck_id)], Some(&mirror.deck_id), &kit, &[]);
+    assert!(without.opponents.is_empty(), "the deck compared with is not faced");
+    let bare = GoldfishKit::of(&[], &fx_ref::cards());
+    let thin = series::field(app, [&me, &me], None, &bare, &[]);
+    let why = format!("The engine plays less than half of {}: write its cards' effects first.", me.name);
+    assert_eq!(series::refusal(&thin), Some(why));
 }
 
 #[test]

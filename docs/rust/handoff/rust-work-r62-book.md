@@ -69,6 +69,8 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
 - **Small things with it**: a folder of effects that cannot be looked into is said; a reading that died is not begun again by
   itself; Python is looked for again as the Training tab is opened; the plan's words say one engine worker, which is what a
   round has here, where Kotlin's has every core but one.
+- **A goldfish's result** was on show a moment before its run was over, and slid from where it was brought when the page was
+  drawn between the two; both change at once now.
 - **For whoever sits Ai at the table (R7.8)**: Kotlin's `SearchSeat.stop()` has no caller. What should call it is the page left,
   a replay or another duel opened, and the app closing; here the search is let go of at each.
 

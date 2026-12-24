@@ -911,6 +911,26 @@ mod tests {
     use crate::faces::Faces;
     use crate::shell::Waker;
 
+    /// No run is begun over files that are not read yet: it would not know what is there, and write over it.
+    #[test]
+    fn nothing_runs_while_the_boards_are_still_being_read() {
+        let builder = BuilderState::new(fx_ref::cards(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let app = App::new(builder, Faces::new());
+        let kit = neue_core::duel::effects::goldfish::kit::GoldfishKit::of(&fx_ref::all_scripts(), &fx_ref::cards());
+        let main = fx_ref::cards().iter().map(|c| c.id.0).take(40).collect();
+        let deck = GoldfishDeck { id: Some("a".into()), ..GoldfishDeck::new(main, Vec::new()) };
+        let mut m = <Mappers as Held>::make(&app);
+        m.open(&app, Some("a"));
+        let still = Some("The deck's boards are still being read.");
+        assert_eq!(m.refusal(&deck, &kit, true).as_deref(), still);
+        while !m.loaded() {
+            m.take_files(&app);
+        }
+        assert_eq!(m.refusal(&deck, &kit, true), None);
+        m.open(&app, Some("b"));
+        assert_eq!(m.refusal(&deck, &kit, true).as_deref(), still, "another deck's are");
+    }
+
     /// A reading that dies is said once, and not begun again by the next layout: the next deck, or a sync, reads.
     #[test]
     fn a_reading_that_dies_is_not_begun_again_by_itself() {

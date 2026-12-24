@@ -544,9 +544,67 @@ pub(crate) fn follow(app: &mut App) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
     use neue_core::duel::effects::fx_ref;
 
     use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+
+    /// The bench's cards over a data folder of its own.
+    fn app() -> (App, tempfile::TempDir) {
+        let dir = tempfile::tempdir().expect("a folder");
+        let builder = BuilderState::new(fx_ref::cards(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+        (app, dir)
+    }
+
+    /// A reading under way as a warning is accepted had read the review as it was: it is not what stands in the end.
+    #[test]
+    fn a_warning_accepted_while_the_library_is_read_again_stays_accepted() {
+        let (mut app, _dir) = app();
+        let (root, pool) = (app.folder.clone().expect("a folder"), app.builder.cards.clone());
+        let card = fx_ref::all_scripts()[0].card;
+        root.create_dir(FOLDER).expect("a folder");
+        let script = FxCodec::encode(&fx_ref::all_scripts()[0]);
+        root.write(&format!("{FOLDER}/{}", fx_library::json(card)), script.as_bytes()).expect("written");
+        let mut e = Effects { against: place(&pool), ..Effects::default() };
+        e.give(Shelf::read(Some(&root), &pool));
+        let before = Shelf::read(Some(&root), &pool);
+        e.reading = Some(Work::begin("a reading", app.waker.clone(), move |_, tell| tell.say(before)).expect("begun"));
+        assert!(e.accept(&mut app, card, "a", "The text says so"));
+        while e.reading.is_some() {
+            e.take(&app);
+        }
+        let review = e.shelf().entry(&pool, card).and_then(|e| e.review.clone());
+        assert_eq!(review.map(|r| r.accepted.len()), Some(1));
+    }
+
+    /// The deck's combos a sync brought are the ones its pane lists.
+    #[test]
+    fn combos_that_came_by_a_sync_are_read_again() {
+        let (mut app, _dir) = app();
+        app.builder.deck_id = Some("demo".into());
+        let root = app.folder.clone().expect("a folder");
+        root.create_dir("duel/combos").expect("a folder");
+        let write = |name: &str| {
+            let book = format!(r#"{{"combos":[{{"id":"1","name":"{name}"}}],"version":1}}"#);
+            root.write("duel/combos/demo.json", book.as_bytes()).expect("written");
+        };
+        let listed = |app: &mut App| {
+            app.with(|e: &mut Effects, app| {
+                e.read_deck(app);
+                e.pane.combos.iter().map(|c| c.name.clone()).collect::<Vec<_>>()
+            })
+        };
+        write("The old one");
+        assert_eq!(listed(&mut app), ["The old one"]);
+        write("The new one");
+        assert_eq!(listed(&mut app), ["The old one"], "read once for a deck");
+        crate::kept_pages::read_again(&mut app, |folder| folder == "duel", crate::kept_pages::From::Sync);
+        assert_eq!(listed(&mut app), ["The new one"]);
+    }
 
     /// A kit over the shared pool answers as one that has cards of its own does.
     #[test]

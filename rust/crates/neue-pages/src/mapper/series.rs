@@ -290,24 +290,29 @@ fn play(p: &Plays, asked: &Asked, tell: &Tell<Told>) {
     });
 }
 
-/// One match played whole; none when it was stopped in the middle.
-fn one(p: &Plays, job: &Job, kit: &GoldfishKit, asked: &Asked) -> Result<Option<match_series::SeriesMatch>, String> {
-    let is_extra = |id: CardId| p.pool.by_id(id).is_some_and(neue_core::model::card::Card::is_extra_deck);
-    let rig = Rig { kit, is_extra: &is_extra, turns: match_series::TURNS };
-    let against = &p.opponents[job.opponent];
-    let mine = against.versus(job.version, &p.versions[job.version]);
-    // Each seat guesses the other's hidden cards from their lists as registered, never the list they sided into.
-    let mut players = |_: i32, known: &Deck| {
+/// The players of a match. Each seat guesses the other's hidden cards from what it is told is known of their deck, their lists
+/// as registered, never the list they sided into: no deck is in reach here.
+fn seats<'a>(version: &'a SearchVersion, asked: &'a Asked) -> impl FnMut(i32, &Deck) -> Box<dyn DoorPlayer> + 'a {
+    move |_, known| {
         let list: Vec<i32> = known.main.iter().map(|id| id.0).collect();
         let asked = asked.clone();
         Box::new(SearchPlayer::new(
             Rc::new(move |_| Prior::Decklist { main: list.clone(), extra: Vec::new() }),
             Strength::Fast,
             Rc::new(move || asked.stopped()),
-            p.version.clone(),
+            version.clone(),
             Box::new(|_, _| {}),
-        )) as Box<dyn DoorPlayer>
-    };
+        ))
+    }
+}
+
+/// One match played whole; none when it was stopped in the middle.
+fn one(p: &Plays, job: &Job, kit: &GoldfishKit, asked: &Asked) -> Result<Option<match_series::SeriesMatch>, String> {
+    let is_extra = |id: CardId| p.pool.by_id(id).is_some_and(neue_core::model::card::Card::is_extra_deck);
+    let rig = Rig { kit, is_extra: &is_extra, turns: match_series::TURNS };
+    let against = &p.opponents[job.opponent];
+    let mine = against.versus(job.version, &p.versions[job.version]);
+    let mut players = seats(&p.version, asked);
     let stop = asked.clone();
     let stopped: match_series::Stopped = Rc::new(move || stop.stopped());
     let decks = [&mine, &against.deck];
