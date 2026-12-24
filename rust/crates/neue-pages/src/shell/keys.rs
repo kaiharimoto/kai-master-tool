@@ -82,10 +82,9 @@ impl Shell {
         }
         let (key, ctrl, shift, alt) = held;
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
-        let input = if matches!(input, Input::Key(..)) {
-            Input::Key(key, ctrl, shift, alt)
-        } else {
-            Input::Again(key, ctrl, shift, alt)
+        let input = match input {
+            Input::Key(..) => Input::Key(key, ctrl, shift, alt),
+            _ => Input::Again(key, ctrl, shift, alt),
         };
         if app.palette.is_some() {
             return self.palette_key(app, &chord);
