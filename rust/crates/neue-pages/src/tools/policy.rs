@@ -13,6 +13,7 @@ use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
+use neue_core::ai::lab::lab_tools;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
 use neue_core::ai::tool_spec::{self, ToolSpec};
@@ -199,6 +200,11 @@ impl Host {
 
     fn start(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {
         let name = spec.name.as_str();
+        // A run of the lab reads the app by its handlers as they are: the lab offered it what it may ask.
+        if j.caller.lab {
+            let reads = lab_tools::PASS_THROUGH.contains(&name);
+            return if reads { Next::Step(self.dispatched(app, j)) } else { no(lab_tools::NOT_HERE) };
+        }
         // Claude at the person's desk, answered as the person: no card, the tiers read as Allow, every handler's own refusal
         // held. For the one call it was made for.
         if j.caller.operator.as_ref().is_some_and(|o| o.own) {

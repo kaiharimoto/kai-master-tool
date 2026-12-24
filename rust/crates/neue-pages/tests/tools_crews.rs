@@ -33,6 +33,8 @@ struct Double {
     profile: Option<RunProfile>,
     spent: Option<String>,
     claims: Vec<Claim>,
+    /// One more it claims, a world made once the test runs.
+    world: Arc<Mutex<Option<String>>>,
     outside: Arc<Mutex<Vec<String>>>,
     /// The one task that read it; every one when none is named.
     whose: Option<&'static str>,
@@ -64,7 +66,8 @@ impl Crews for Double {
         Box::new(move |_| Poll::Ready(spent.clone()))
     }
     fn claims_of(&self, _: &Agent) -> Vec<Claim> {
-        self.claims.clone()
+        let world = self.world.lock().unwrap().as_ref().map(|id| claim(&format!("world:{id}")));
+        self.claims.iter().cloned().chain(world).collect()
     }
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, _: &str) -> Waits<Option<String>> {
         self.note(format!("asked by {} for {tool}: {title}", agent.label()));
@@ -1027,7 +1030,7 @@ fn a_tool_breaks_down_inside_what_holds_it() {
     let words = "edit_deck failed: Collection contains no element matching the predicate.";
     assert_eq!((said.is_error, said.content.as_str()), (true, words));
     let ops = r#"{"id":"p1","deckId":"deck-open","ops":[{"op":"move","card":"Lantern Keeper","toSection":"side"}]}"#;
-    let applied = neue_pages::tools::apply_proposal(&mut u.w.hands.app, &stored(ops));
+    let applied = neue_pages::tools::apply_proposal(&mut u.w.hands.app, &stored(ops)).said;
     assert_eq!(applied, "It could not be applied.");
     assert_eq!(broke(), Vec::<bool>::new(), "none of it breaks down");
     u.host(|h| h.join(Box::new(Falls)));

@@ -41,9 +41,13 @@ impl Desk {
         chosen: impl FnOnce(PathBuf) -> Answer + Send + 'static,
     ) {
         let tell = Arc::clone(&self.tell);
+        #[cfg(target_os = "linux")]
+        nowhere::listen();
         let spawned = thread::Builder::new().name(String::from("dialog")).spawn(move || {
             let answer = match pollster::block_on(dialog) {
                 Some(file) => chosen(file.path().to_path_buf()),
+                #[cfg(target_os = "linux")]
+                None if nowhere::told() => Answer::Nowhere,
                 None => Answer::Closed,
             };
             tell(answer);
@@ -59,6 +63,47 @@ impl Desk {
             self.clipboard = Some(arboard::Clipboard::new().map_err(|why| why.to_string())?);
         }
         self.clipboard.as_mut().ok_or_else(|| "there is none".to_string())
+    }
+}
+
+/// Whether a dialog could stand at all. rfd asks the desktop's portal, and zenity where there is none; with neither it hands
+/// back what a dialog put away does, and tells only its log.
+#[cfg(target_os = "linux")]
+mod nowhere {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use log::{Level, LevelFilter, Log, Metadata, Record};
+
+    pub(super) struct Listener(AtomicBool);
+
+    pub(super) static LISTENER: Listener = Listener(AtomicBool::new(false));
+
+    impl Log for Listener {
+        fn enabled(&self, of: &Metadata<'_>) -> bool {
+            of.level() == Level::Error && of.target().starts_with("rfd")
+        }
+
+        fn log(&self, record: &Record<'_>) {
+            // The last of the two ways, and it failed too.
+            if self.enabled(record.metadata()) && record.args().to_string().contains("with zenity") {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+
+        fn flush(&self) {}
+    }
+
+    /// rfd's log heard from now on, from before a dialog is asked for.
+    pub(super) fn listen() {
+        if log::set_logger(&LISTENER).is_ok() {
+            log::set_max_level(LevelFilter::Error);
+        }
+        LISTENER.0.store(false, Ordering::Relaxed);
+    }
+
+    /// Whether the dialog that has just ended never stood.
+    pub(super) fn told() -> bool {
+        LISTENER.0.swap(false, Ordering::Relaxed)
     }
 }
 
@@ -239,6 +284,23 @@ mod tests {
         assert!(read(&here.join("Cargo.toml"), most).is_ok_and(|bytes| bytes.starts_with(b"[package]")));
         assert_eq!(read(&here.join("Cargo.toml"), 3), Err("it is too large".into()));
         assert!(Opens::Backup.most() > most, "a backup holds every picture there is");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_dialog_that_never_stood_is_told_from_one_put_away() {
+        use log::{Level, Log, Record};
+        let says = |level, target: &str, words: &str| {
+            nowhere::LISTENER.log(&Record::builder().level(level).target(target).args(format_args!("{words}")).build());
+            nowhere::told()
+        };
+        let portal = "rfd::backend::xdg_desktop_portal";
+        assert!(says(Level::Error, portal, "Failed to pick file with zenity: No such file or directory"));
+        assert!(!nowhere::told(), "it is told once");
+        // The portal alone gone is zenity's to answer, and another program's words are not the dialog's.
+        assert!(!says(Level::Warn, portal, "Using zenity fallback"));
+        assert!(!says(Level::Error, "rfd::portal", "OpenFile failed: no such name"));
+        assert!(!says(Level::Error, "another", "Failed with zenity"));
     }
 
     #[test]

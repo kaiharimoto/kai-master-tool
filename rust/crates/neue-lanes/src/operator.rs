@@ -901,6 +901,8 @@ pub fn operator_decisions(input: &Value) -> Value {
                 paths.map(|p| decision_log::at(&a, p))
             ])
         }
+        "known" => json!(decision_log::known_changes(text(input, "text")).map(|all| all.len())),
+        "unread" => json!(decision_log::unread(text(input, "source"), text(input, "doing")).said()),
         "same" => json!(decision_log::same_value(maybe(input, "a"), maybe(input, "b"))),
         op => unasked(op),
     }

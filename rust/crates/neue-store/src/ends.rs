@@ -1,0 +1,208 @@
+//! The first start and the way back, ended at every moment at which something was written, removed or named, and in the middle of
+//! every file that is copied; then started again. A child process counts the moments and ends itself at the one it was given, so
+//! every one is met on every system, where a kill by the clock (`tests/move_attacks.rs`) meets some.
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use neue_core::model::deck::Deck;
+use neue_profile::DataRoot;
+use rusqlite::Connection;
+
+use crate::check::DATABASE;
+use crate::start::{self, Began};
+use crate::{decks, schema};
+
+/// The child's folder, and the moment it ends at.
+const FOLDER: &str = "NEUE_ENDS_FOLDER";
+const AT: &str = "NEUE_ENDS_AT";
+/// How a child ends at its moment, told from a test that failed.
+const ENDED: i32 = 86;
+
+static MOMENTS: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether this moment is the one to end at.
+fn now() -> bool {
+    let Some(at) = std::env::var(AT).ok().and_then(|at| at.parse::<usize>().ok()) else { return false };
+    MOMENTS.fetch_add(1, Ordering::SeqCst) + 1 == at
+}
+
+pub(crate) fn moment() {
+    if now() {
+        std::process::exit(ENDED);
+    }
+}
+
+/// Ended with half of `from` in `to`.
+pub(super) fn cut(from: &Path, to: &Path) {
+    if now() {
+        let bytes = fs::read(from).expect("what is copied");
+        fs::write(to, &bytes[..bytes.len() / 2]).expect("half of it");
+        std::process::exit(ENDED);
+    }
+}
+
+/// What the child does: a start, as the app's.
+#[test]
+fn a_child_starts() {
+    let Ok(folder) = std::env::var(FOLDER) else { return };
+    let root = DataRoot::open_taken_at(Path::new(&folder)).expect("the folder");
+    let _held = root.hold(Duration::from_secs(5)).expect("a lock").expect("nobody else has it");
+    start::begin(&root, "2.0.0").expect("a start");
+}
+
+/// A start of `folder` in a process of its own, ended at the moment `at`: whether it came so far.
+fn ended(folder: &Path, at: usize) -> bool {
+    let status = Command::new(std::env::current_exe().expect("this test"))
+        .args(["--exact", "adopt::ends::a_child_starts"])
+        .env(FOLDER, folder)
+        .env(AT, at.to_string())
+        .stdout(Stdio::null())
+        .status()
+        .expect("a child");
+    match status.code() {
+        Some(ENDED) => true,
+        Some(0) => false,
+        other => panic!("moment {at}: the start failed: {other:?}"),
+    }
+}
+
+fn put(folder: &Path, path: &str, bytes: &[u8]) {
+    let to = folder.join(path);
+    fs::create_dir_all(to.parent().expect("a folder")).expect("made");
+    fs::write(to, bytes).expect("written");
+}
+
+fn everything(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let (mut out, mut folders) = (BTreeMap::new(), vec![folder.to_path_buf()]);
+    while let Some(at) = folders.pop() {
+        for entry in fs::read_dir(at).expect("listed").map(|entry| entry.expect("one")) {
+            if entry.file_type().expect("its kind").is_dir() {
+                folders.push(entry.path());
+            } else {
+                let name = entry.path().strip_prefix(folder).expect("inside").to_path_buf();
+                // The lock is held while Windows is asked to read it.
+                if !name.to_string_lossy().ends_with(".lock") {
+                    out.insert(name, fs::read(entry.path()).expect("read"));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn home(folder: &Path) {
+    let mut library = Connection::open(folder.join(DATABASE)).expect("a library");
+    schema::bring_up(&mut library).expect("made");
+    decks::save(&library, "d1", "First", &Deck::default(), None, "", 1).expect("a deck");
+    drop(library);
+    put(folder, "ai/decks/d1.md", b"- a made-up note\n");
+    put(folder, "present/p1/show.json", b"{\"made\":\"up\"}");
+    put(folder, "backups/last-version.txt", b"1.3.3");
+}
+
+fn decks_of(library: &Path) -> Vec<String> {
+    let library = crate::read_copy(library).expect("a library");
+    decks::all(&library).expect("its decks").iter().map(|deck| deck.entry.name.clone()).collect()
+}
+
+/// Nothing half made is left once a start has run to its end.
+fn tidy(all: &BTreeMap<PathBuf, Vec<u8>>, at: &str) {
+    let half = |path: &&PathBuf| [".making", ".putting"].iter().any(|one| path.to_string_lossy().contains(one));
+    assert_eq!(all.keys().find(half), None, "{at}");
+}
+
+/// What a person has: all but `backups`.
+fn data(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    everything(folder).into_iter().filter(|(path, _)| !path.starts_with("backups")).collect()
+}
+
+/// Every moment in turn, `times` starts ended at it one after another, and then one that runs to its end.
+fn at_every_moment(times: usize, made: impl Fn(&Path), between: impl Fn(&Path, &str), after: impl Fn(&Path, &str)) {
+    for at in 1.. {
+        let folder = tempfile::tempdir().expect("a folder");
+        made(folder.path());
+        let mut came = false;
+        for time in 1..=times {
+            came |= ended(folder.path(), at);
+            between(folder.path(), &format!("moment {at}, start {time}"));
+        }
+        assert!(!ended(folder.path(), usize::MAX), "the last start ends by itself");
+        after(folder.path(), &format!("moment {at}"));
+        if !came {
+            assert!(at > 12, "only {at} moments were met");
+            eprintln!("{} moments, {times} starts ended at each", at - 1);
+            return;
+        }
+    }
+}
+
+#[test]
+fn a_first_start_ended_at_any_moment_leaves_the_data_and_the_next_keeps_it_whole() {
+    let was = std::cell::RefCell::new(BTreeMap::new());
+    let made = |folder: &Path| {
+        home(folder);
+        *was.borrow_mut() = data(folder);
+    };
+    let untouched = |folder: &Path, at: &str| assert!(data(folder) == *was.borrow(), "{at}: the data changed");
+    for times in [1, 2] {
+        at_every_moment(times, made, untouched, |folder, at| {
+            untouched(folder, at);
+            let root = DataRoot::open_taken_at(folder).expect("the folder");
+            assert_eq!(start::kept(&root), ["backups/before-1.3.3"], "{at}");
+            tidy(&everything(folder), at);
+            // Whole: it goes back over a library and a file that were spoilt since.
+            root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+            fs::remove_file(folder.join(DATABASE)).expect("gone");
+            fs::remove_file(folder.join("ai/decks/d1.md")).expect("gone");
+            start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+            assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(back)) if back.put == 2), "{at}");
+            assert_eq!(decks_of(&folder.join(DATABASE)), ["First"], "{at}");
+            let now = data(folder);
+            assert!(
+                was.borrow().iter().all(|(path, bytes)| path == Path::new(DATABASE) || now[path] == *bytes),
+                "{at}"
+            );
+        });
+    }
+}
+
+#[test]
+fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
+    let made = |folder: &Path| {
+        home(folder);
+        let root = DataRoot::open_taken_at(folder).expect("the folder");
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+        root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+        let library = Connection::open(folder.join(DATABASE)).expect("the library");
+        decks::save(&library, "d2", "Since", &Deck::default(), None, "", 9).expect("a deck");
+        drop(library);
+        put(folder, "ai/decks/d1.md", b"- written since\n");
+        put(folder, "ai/decks/d2.md", b"- made since\n");
+        start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+    };
+    // What stood here is in its place or set aside, at every moment.
+    let somewhere = |folder: &Path, at: &str| {
+        let all = everything(folder);
+        assert!(all.values().any(|bytes| bytes == b"- written since\n"), "{at}: what stood here is lost");
+        assert_eq!(all[Path::new("ai/decks/d2.md")], b"- made since\n", "{at}");
+        assert!(folder.join(DATABASE).exists(), "{at}: no library");
+    };
+    for times in [1, 2] {
+        at_every_moment(times, made, somewhere, |folder, at| {
+            somewhere(folder, at);
+            let all = everything(folder);
+            tidy(&all, at);
+            assert_eq!(decks_of(&folder.join(DATABASE)), ["First"], "{at}");
+            assert_eq!(all[Path::new("ai/decks/d1.md")], b"- a made-up note\n", "{at}");
+            let replaced = |path: &&PathBuf| path.to_string_lossy().contains("replaced") && path.ends_with(DATABASE);
+            let aside: Vec<_> = all.keys().filter(replaced).map(|path| decks_of(&folder.join(path))).collect();
+            assert!(aside.iter().any(|names| names.contains(&"Since".to_string())), "{at}: {aside:?}");
+            let root = DataRoot::open_taken_at(folder).expect("the folder");
+            assert!(!start::is_asked(&root), "{at}: asked for still");
+        });
+    }
+}

@@ -54,6 +54,7 @@ pub struct Store {
     folder: &'static str,
 }
 
+/// Nothing is kept.
 impl Default for Store {
     fn default() -> Self {
         Store::new(None)

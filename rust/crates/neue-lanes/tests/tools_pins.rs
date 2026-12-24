@@ -1,7 +1,8 @@
 //! The Kotlin files Ai's tools are read from (R6.7c), held whole: they are in `:neue`, where no lane can call them. What they
 //! answer is held by `fixtures/tools/`, which Kotlin writes (`ToolsFixtureTest`) and `neue-pages/tests/tools.rs` asks of the
 //! port; this says when one of them changed at all, so that a new branch of a tool is read, given a call in the fixture and
-//! ported before its sum here is changed.
+//! ported before its sum here is changed. A course's study is held so by `fixtures/study/` (`StudyFixtureTest`,
+//! `neue-pages/tests/study.rs`), and the harness lab's trials by `fixtures/lab/` (`LabFixtureTest`, `neue-pages/tests/lab.rs`), and Test scores by `fixtures/scores/` (`ScoreFixtureTest`, `neue-ai/tests/scores.rs`).
 //!
 //! A sum is of the file's lines without their margins, its imports, blank lines and lines that are comments alone.
 
@@ -18,9 +19,48 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "fcfd54b0062306c21721a635ef3347e83b2bc6b7805c3e20df1498a1c1fb921d",
+        "57b5064facce94ce283dfeef8c0c6c95d0a980b35c153665744294321d9b3690",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
+    ("study::shelf", "course/ReplayShelf.kt", "76646b7c58c7012b623d59074920ad03f36cc67a4a3836ec4ab28d61a53aafab"),
+    (
+        "study (engine, run, watch, tools, mod), tools::courses",
+        "course/CourseStudies.kt",
+        "e5fd6d6c73277d0a11ff4975c7139403b18721ac2eac211f0b947da6f568c05e",
+    ),
+    ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
+    ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
+    ("study::monitor", "course/StudyMonitor.kt", "3f67a10c2d4205233349b711bd33eff9bc2468f23a3012ad12e2d0f3ab0ae52d"),
+    ("study::exams", "course/CourseExams.kt", "518da3220cf7b4d022779ec6c7d879f10525ddf1a7e2b539ae983c32c15bc326"),
+    ("study::shelf (play)", "course/ReplayPlay.kt", "249d54ea2a7b9252d4d285655ca460762f7be0d292e0fb9ecb0eb148dfbf0714"),
+    (
+        "lab (mod, bench, files, judged, guide), run::Walk",
+        "lab/Labs.kt",
+        "2c13e2530e19ce9a78d8a42697c1949c60712dfa4dba883ef63118b54822050f",
+    ),
+    ("lab::run", "lab/LabRun.kt", "2e13870522c4eb6b371d88ce73fefd03d7a7a0e956c6534d09c51b5e4dc31fed"),
+    ("lab::host", "lab/LabHost.kt", "c8aa8d61c95e1f9b173395c0ff14c8c6faa2d0eeafc2ef65268d73460dc9a9e4"),
+    ("neue-ai scores", "AiEval.kt", "c90fb43bc9f82bd63651b2302dfcdeb0ca0146c85d89018b3dd6e5590900c496"),
+    ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
+    ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
+    ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
+    ("playbook_series", "PlaybookSeries.kt", "9b6e9e763a44761394900ff9241ffe1d7ab664c4fb93fe59d6467557c984013a"),
+    (
+        "seminars (mod, record, listen, files)",
+        "../seminar/Seminars.kt",
+        "9d885f3728ff8edfa95feca48e7ceb17345000d0ca64c629f944aead57b00631",
+    ),
+    (
+        "seminars::wave",
+        "../../../../../../../../core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/ai/seminar/SeminarAudio.kt",
+        "22589a9a3b01263efb27ed188b16e78fbfbd359e73e07e141f1171842b5388d1",
+    ),
+    (
+        "seminars::wave",
+        "../../../../../../../../core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/present/record/WavFiles.kt",
+        "60283d09ae028f65739be2879254e3a29e4744e452bf0747d98bc97baae2bf2e",
+    ),
+    ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::edits", "AiProposals.kt", "16db1eb6e44749ddf3b9cd15c829a770a805d6b594186850af700cd2771d271c"),
     (
         "tools::memory, tools::guide",
@@ -48,14 +88,18 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiBanlist.kt",
         "a17c091ab894b1b597ef40cce01e3e74ca83eb6bf9ec8fdd8c5c0d3bbbc32cb0",
     ),
-    ("tools::present", "AiPresent.kt", "30fe0d881e4536b049778c7e96a1f900a755355bfa4f4b1a2319d90595def96b"),
+    ("tools::present", "AiPresent.kt", "2db661cc7defb0e0884b1618340e90ca07eb3ca1a6742a062db089153282a294"),
     ("tools::prep", "AiPrep.kt", "d252e94fb9cd521df96a61751c6d42117a63880bf40ba8e0b48a630f6f70511c"),
     ("tools::predict", "AiPredict.kt", "2ce44a1b1056b9662214c65dccd9b94653b1ebb371ebc961e4505c5f90f275b4"),
-    ("tools::shootout", "AiShootout.kt", "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd"),
+    (
+        "tools::shootout, shootout::asks",
+        "AiShootout.kt",
+        "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd",
+    ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::world", "AiWorld.kt", "9a2ef014e640da8e5924d56399e46c3fb1f1651f212c93a1a35718b04f285c8c"),
     (
-        "tools::world (world_open, world_read; world_app is R7.6c's)",
+        "tools::world (world_open, world_read), tools::world_app",
         "AiWorldApps.kt",
         "c2a6226fd8472103d214d85dccb645e99d28904ae6ac24143943c3a9db7013e7",
     ),
@@ -67,13 +111,22 @@ const PINS: &[(&str, &str, &str)] = &[
     ("tools::mapper", "AiMapper.kt", "38e34443903bd9e6b947d5181187b00be716df16310d9d40ae23468ee1189bea"),
     ("tools::effects", "AiEffects.kt", "c94dc1e0b1338cedaee4c99dc0af7b5f8a92eda03b01f9b486777b5fc449223c"),
     ("tools::training", "AiTrain.kt", "252c7b79ef23950ea28326d476fc2f7b377f68ed17f6a71bdd79565e39c9711c"),
+    (
+        "tools::helpers, neue-ai's helper",
+        "AiHelpers.kt",
+        "0104a2cbdc0ff6d2d6bd4123c5b71830eb9ab185f40f17b0c88e67500b30f08e",
+    ),
+    (
+        "tools::helpers, neue-ai's helping",
+        "AiVideo.kt",
+        "dac3d9e1c174e25f1ade2c187676ef59659586fcfee509576c9b619e02427cd6",
+    ),
     ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     (
-        "tools::courses, tools::learn (courses)",
-        "course/CourseStudies.kt",
-        "bacac2cfbb394d68ab3dc459c46753def57f1b72cccd4c7d61a1e8b2b4ec1ba4",
+        "tools::roles, tools::code, neue-ai's helping (the critic)",
+        "AiCodeTools.kt",
+        "0f76cd30b254bd99fb3d923bea38ba187b5b37a8b02130c272aec279186a7083",
     ),
-    ("tools::roles", "AiCodeTools.kt", "0f76cd30b254bd99fb3d923bea38ba187b5b37a8b02130c272aec279186a7083"),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
     ("tools::duel", "AiDuel.kt", "6ff7530caac027fbfa1b0570b12aa5ac71c973daf779149d1eb97ef7e67c87ec"),
     (
@@ -112,7 +165,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::edits (steps_refused) and tools::Law",
         "OperatorDeckLaw.kt",
-        "2dcc2824dff298cad05be1ea48e490075c2e04e2432476962ad8dd855c4a1c6f",
+        "ae5245c4b688377db9c16a1cc252420073830d3364ddaaeaa30b5a2f1f31874f",
     ),
 ];
 

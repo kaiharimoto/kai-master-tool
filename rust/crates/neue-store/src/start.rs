@@ -8,7 +8,7 @@
 use neue_core::kotlin;
 use neue_profile::{DataRoot, Refusal};
 
-use crate::adopt::{self, Back, Copied, KEPT, Stops};
+use crate::adopt::{self, Back, Copied, KEPT, Stops, moment};
 use crate::check::DATABASE;
 use crate::file;
 
@@ -89,17 +89,22 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
                 && tried + 1 < TRIES
             {
                 root.write(ASKED, format!("{asking}\ntried").as_bytes()).map_err(refused)?;
+                moment();
                 return Err(why.clone());
             }
             root.remove_file(ASKED).map_err(refused)?;
+            moment();
             return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
         }
         // The Kotlin app was used after it was asked for: what was made there since is not to be written over.
         root.remove_file(ASKED).map_err(refused)?;
+        moment();
     }
 
     let write = |name: &str, text: &str| {
-        root.create_dir("backups").and_then(|()| root.write(name, text.as_bytes())).map_err(refused)
+        root.create_dir("backups").and_then(|()| root.write(name, text.as_bytes())).map_err(refused)?;
+        moment();
+        Ok::<_, Stops>(())
     };
     if !database.try_exists().map_err(|why| Stops::Io(format!("{DATABASE}: {why}")))? {
         // A database that is away for one start (a synced folder not down yet, a file in quarantine) is no sign that this app has

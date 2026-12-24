@@ -87,6 +87,8 @@ struct Glide {
 #[derive(Debug, Default)]
 pub(super) struct Glides {
     cards: HashMap<i32, Glide>,
+    /// What was on its way was put where it goes after it had been laid out: the table is laid out again.
+    pub jumped: bool,
 }
 
 impl Glides {
@@ -150,6 +152,7 @@ impl Glides {
 
     /// Every card where it is going: another duel, or the page come back to.
     pub fn forget(&mut self) {
+        self.jumped |= self.moving();
         self.cards = HashMap::new();
     }
 }

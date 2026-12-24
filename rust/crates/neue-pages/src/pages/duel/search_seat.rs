@@ -15,6 +15,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
+use neue_core::ai::playbook::line_hints;
+use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::ai::{brief, combos};
 use neue_core::duel::battle::DuelBattle;
@@ -27,6 +29,7 @@ use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelHeader, DuelRecor
 use neue_core::duel::opening::Opening;
 use neue_core::duel::record::duel_results;
 use neue_core::duel::search::deciders;
+use neue_core::duel::search::playbook_order::LineHint;
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
@@ -138,6 +141,8 @@ struct Input {
     list: Option<Vec<i32>>,
     field: Vec<(i32, f64)>,
     pace: Duration,
+    /// Its deck's playbook, only with the person's "Use it at the table" on beside a passed series.
+    book: Option<Playbook>,
 }
 
 fn read(record: &str) -> Option<DuelGame> {
@@ -151,7 +156,8 @@ fn written(game: &DuelGame) -> String {
 /// The cue answered, on its thread.
 fn answer(input: Input, asked: &Asked, tell: &Tell<Told>, answers: &Receiver<Answer>) {
     let game = read(&input.record).unwrap_or_else(|| panic!("the duel does not read"));
-    let kit = effects::kit(input.root.as_ref(), &input.cards);
+    let pool = input.cards.clone();
+    let kit = effects::kit(input.root.as_ref(), &pool);
     let Some(kind) = table_cue::of(&table(&game, &kit), input.seat) else { return };
     tell.say(Told::Thinking);
     let (list, field) = (input.list, input.field);
@@ -161,13 +167,17 @@ fn answer(input: Input, asked: &Asked, tell: &Tell<Told>, answers: &Receiver<Ans
     };
     let stop = asked.clone();
     let cancelled = Rc::new(move || stop.stopped());
-    let mut player = SearchPlayer::new(Rc::new(prior), input.strength, cancelled, input.version, Box::new(|_, _| {}));
+    let player = SearchPlayer::new(Rc::new(prior), input.strength, cancelled, input.version, Box::new(|_, _| {}));
+    let mut player = if input.book.is_some() { player.reading_lines() } else { player };
+    let by_name = |name: &str| pool.by_name(name).map(|c| c.id.0);
+    let lines = input.book.map(|b| line_hints::of(&b, &by_name, &|c| kit.canonical(c), true)).unwrap_or_default();
     let mut door = Door {
         game,
         seat: input.seat,
         kind,
         kit,
         knows: input.knows,
+        lines,
         pace: input.pace,
         over: false,
         asked,
@@ -198,6 +208,7 @@ struct Door<'a> {
     kind: CueKind,
     kit: GoldfishKit,
     knows: &'static str,
+    lines: Vec<LineHint>,
     pace: Duration,
     /// Nothing more is made: it was stopped, or the seat is another's.
     over: bool,
@@ -439,7 +450,7 @@ impl SeatDoor for Door<'_> {
     }
 
     fn seen(&mut self) -> Seen {
-        Seen::of(&self.game, self.seat, &self.kit, self.knows)
+        Seen::with_lines(&self.game, self.seat, &self.kit, self.knows, &self.lines)
     }
 
     fn engine(&mut self, m: &FxMove, choose: &mut dyn Choose) -> Option<String> {
@@ -540,7 +551,7 @@ impl Duels {
     }
 
     /// `poke(force)`: the table changed. Where something may wait on the seat and the search is not at it already, it is cued.
-    pub(super) fn poke_the_search(&mut self, app: &App, force: bool) {
+    pub(super) fn poke_the_search(&mut self, app: &mut App, force: bool) {
         if !self.search_on(app, force) {
             // Turned off, or another table shown: what it was thinking of is no longer asked.
             // Only told not to begin by itself, what it is at goes on, and what it asked goes with its table.
@@ -561,7 +572,7 @@ impl Duels {
         if self.choosing().is_some() {
             return;
         }
-        let prefs = &app.settings().duel;
+        let prefs = app.settings().duel.clone();
         let looked =
             (self.turn(), prefs.ai_seat, prefs.ai_plays, prefs.ai_strength.clone(), prefs.ai_knowledge.clone());
         if !force && self.search.looked.as_ref() == Some(&looked) {
@@ -575,6 +586,8 @@ impl Duels {
             return;
         }
         let all = prefs.ai_knowledge == brief::FULL;
+        let deck = usize::try_from(seat).ok().and_then(|i| g.header.seats.get(i)).and_then(|s| s.deck_id.clone());
+        let book = deck.and_then(|deck| crate::playbook_series::at_table(app, &deck));
         let version = version_in_use(&self.store);
         let engine = version.name();
         let input = Input {
@@ -588,6 +601,7 @@ impl Duels {
             list: list_told(&g.header, seat, all).or_else(|| Some(self.named()?.main.clone())),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
             pace: Duration::from_millis(u64::try_from(prefs.ai_pace).unwrap_or(0)),
+            book,
         };
         let (answers, heard) = channel();
         let begun = Work::begin("the search seat", app.waker.clone(), move |asked, tell| {
@@ -643,6 +657,9 @@ impl Duels {
 
     /// What the search has told since it was last asked. Whether anything drawn changed.
     pub(super) fn hear_the_search(&mut self, app: &App) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         let mut heard = false;
         while let Some(came) = self.search.cue.as_ref().and_then(|c| c.work.next()) {
             heard = true;
@@ -849,6 +866,7 @@ mod tests {
                 seat: 1,
                 kind: CueKind::Play,
                 kit: bench::kit(),
+                lines: Vec::new(),
                 knows: brief::SELF,
                 pace: std::time::Duration::ZERO,
                 over: false,
@@ -939,7 +957,7 @@ mod tests {
     /// A choice inside its move goes with the table it was put on, and stands through the words said meanwhile.
     #[test]
     fn a_choice_put_to_the_person_goes_with_its_table() {
-        let (app, mut duels) = cued();
+        let (mut app, mut duels) = cued();
         let game = duels.game.clone().expect("a duel");
         let work = Work::begin("nothing", Waker::default(), |_, _| ()).expect("begun");
         let (answers, heard) = channel();
@@ -950,14 +968,14 @@ mod tests {
         duels.ask_for(Decision::Cards(Cards::new("one of them", hand, 1, 1)), 0);
         let said = DuelAction::Chat(action::Chat { seat: 0, text: "a moment".into() });
         assert!(duels.act(&app, &[said], Some(0)));
-        duels.poke_the_search(&app, false);
+        duels.poke_the_search(&mut app, false);
         assert!(duels.choosing().is_some() && heard.try_recv().is_err(), "words alone leave it standing");
         // Undo is one choice back here, so the other table is put there: its log as long as the one it was asked on.
         let back = game.undo_move().expect("a table before it");
         let other = back.act(&[lp(-900)], Some(0), 0, false, None, &[]).expect("a table").game;
         assert_eq!(other.cursor, game.cursor);
         duels.changed(other);
-        duels.poke_the_search(&app, false);
+        duels.poke_the_search(&mut app, false);
         assert!(duels.choosing().is_none(), "the table it was put on is gone");
         let told = heard.try_recv().map(|a| match a {
             Answer::Made(_) => "made".to_string(),
@@ -971,12 +989,12 @@ mod tests {
 
     #[test]
     fn a_table_undone_and_played_otherwise_is_cued_again() {
-        let (app, mut duels) = cued();
+        let (mut app, mut duels) = cued();
         duels.search.still = Some((duels.game.as_ref().expect("a duel").header.id.clone(), duels.turn()));
-        duels.poke_the_search(&app, false);
+        duels.poke_the_search(&mut app, false);
         assert!(!duels.search.busy(), "nothing came of this one");
         another_of_the_same_length(&app, &mut duels);
-        duels.poke_the_search(&app, false);
+        duels.poke_the_search(&mut app, false);
         assert!(duels.search.busy());
     }
 
@@ -998,7 +1016,7 @@ mod tests {
             duels.hear_the_search(&app);
         }
         app.update_settings(|s| s.duel.ai_player = SEARCH.into());
-        duels.poke_the_search(&app, false);
+        duels.poke_the_search(&mut app, false);
         assert!(duels.search.busy());
     }
 
@@ -1021,7 +1039,7 @@ mod tests {
                 std::thread::yield_now();
             }
             app.update_settings(|s| s.duel.ai_player = SEARCH.into());
-            duels.poke_the_search(&app, false);
+            duels.poke_the_search(&mut app, false);
             assert_eq!(duels.search.busy(), off, "left on, it is not asked about the same table twice");
         }
     }
@@ -1029,11 +1047,11 @@ mod tests {
     /// Asked to play the turn, it thinks about it even where it has just found nothing to make of the same table.
     #[test]
     fn a_table_nothing_came_of_is_thought_about_again_when_it_is_asked() {
-        let (app, mut duels) = cued();
+        let (mut app, mut duels) = cued();
         duels.search.still = Some((duels.game.as_ref().expect("a duel").header.id.clone(), duels.turn()));
-        duels.poke_the_search(&app, false);
+        duels.poke_the_search(&mut app, false);
         assert!(!duels.search.busy());
-        duels.poke_the_search(&app, true);
+        duels.poke_the_search(&mut app, true);
         assert!(duels.search.busy());
     }
 
