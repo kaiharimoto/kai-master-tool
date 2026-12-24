@@ -874,6 +874,9 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         return ok("On ${p.title}.", "Went to ${p.title}")
     }
 
+    /** The person's own actions that record them. */
+    private val RECORDS = setOf(DeskAction.PRESENT_RECORD, DeskAction.SEMINAR_RECORD, DeskAction.SEMINAR_MARK)
+
     private suspend fun runAction(name: String): MetaAnswer {
         val found = DeskAction.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
         // What only the person does (the red team, 2026-10): Shootout's answers would be kept as theirs, and a move at the
@@ -882,6 +885,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             val yours = when {
                 found.name.startsWith("SHOOTOUT_") -> "A Shootout hand is yours to judge only when Shootout asks you."
                 found == DeskAction.WORLD_RUN -> "Run code in the World with world_run."
+                found in RECORDS -> "Only they start a recording."
                 else -> "At the duel table, move your own seat with duel_act."
             }
             return fail("$name is the person's own to do: what it answers, marks or moves is kept as theirs. $yours")

@@ -68,6 +68,9 @@ class AiToolsTest {
             DeskAction.SHOOTOUT_ANSWER_5, DeskAction.SHOOTOUT_LEFT, DeskAction.SHOOTOUT_RIGHT, DeskAction.SHOOTOUT_START,
             DeskAction.SHOOTOUT_ACCEPT, DeskAction.SHOOTOUT_DECIDING, DeskAction.SHOOTOUT_DRAW_MINE, DeskAction.SHOOTOUT_DRAW_THEIRS,
         ) + DeskAction.entries.filter { it.name.startsWith("SHOOTOUT_TAG_") }
+        // What records the person is theirs to start; stopping it and marking a chapter stay Ai's.
+        assertTrue(DeskAction.PERSON_ONLY.containsAll(setOf(DeskAction.PRESENT_RECORD, DeskAction.SEMINAR_RECORD, DeskAction.SEMINAR_MARK)))
+        assertTrue(DeskAction.aiMayRun(DeskAction.PRESENT_RECORD_STOP) && DeskAction.aiMayRun(DeskAction.PRESENT_MARK))
         assertTrue(DeskAction.PERSON_ONLY.containsAll(shootout), "${shootout - DeskAction.PERSON_ONLY}")
         // Every verb key of the duel table, every zone key, the Shortcut window's answers and the moves that are no verb.
         val verbs = DuelLetters.KEYS.values.toSet() + DeskAction.DUEL_DEFAULT

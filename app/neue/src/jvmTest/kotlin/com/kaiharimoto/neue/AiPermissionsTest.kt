@@ -203,6 +203,15 @@ class AiPermissionsTest {
     private fun NeueHolders.tiers(t: TierPrefs) = neue.update { it.copy(ai = it.ai.copy(tiers = t)) }
 
     @Test
+    fun runActionNeverStartsARecording() = runBlocking {
+        val h = TestHolders.make(scope)
+        listOf("PRESENT_RECORD", "SEMINAR_RECORD").forEach { a ->
+            val r = h.tool("run_action", "action" to a)
+            assertTrue(r.isError && "the person's own" in r.content && "recording" in r.content, r.content)
+        }
+    }
+
+    @Test
     fun whatThePersonChangedWhileTheyWereAskedStands() = runBlocking {
         val h = TestHolders.make(scope)
         val (off, _) = h.yes("set_setting", "key" to "ai.enabled", "value" to false) { h.tiers(TierPrefs(outward = TierPrefs.OFF)) }
