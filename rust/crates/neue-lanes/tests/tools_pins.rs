@@ -31,7 +31,7 @@ const PINS: &[(&str, &str, &str)] = &[
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
     ("study::monitor", "course/StudyMonitor.kt", "3f67a10c2d4205233349b711bd33eff9bc2468f23a3012ad12e2d0f3ab0ae52d"),
-    ("study::exams", "course/CourseExams.kt", "518da3220cf7b4d022779ec6c7d879f10525ddf1a7e2b539ae983c32c15bc326"),
+    ("study::exams", "course/CourseExams.kt", "e83da9072592f3e3f252bfd7ea08053a3c06615b8785ba156c35f62a776006cb"),
     ("study::shelf (play)", "course/ReplayPlay.kt", "249d54ea2a7b9252d4d285655ca460762f7be0d292e0fb9ecb0eb148dfbf0714"),
     (
         "lab (mod, bench, files, judged, guide), run::Walk",
@@ -47,7 +47,7 @@ const PINS: &[(&str, &str, &str)] = &[
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
-    ("ai::playbook_series", "PlaybookSeries.kt", "9345802175746a0b590523288a3e2e0cb284b749fe48a0fb45e2119d8579a826"),
+    ("ai::playbook_series", "PlaybookSeries.kt", "a7ee504ee536cb98d12b2431aff34b2292eba3fe8cf4ebd57bc6947598ba53c9"),
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
