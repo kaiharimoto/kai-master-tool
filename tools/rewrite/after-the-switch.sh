@@ -171,8 +171,19 @@ edit(packaging,
      ('        for sdk in ["minSdk", "targetSdk"] {\n            let version = between(&read("app/gradle/libs.versions.toml"), &format!("\\n{sdk} = \\""), "\\"").to_string();\n            assert!(ours.contains(&format!("{sdk} = {version}")), "{sdk}: a phone that ran the old app runs this");\n        }\n',
       '        for sdk in ["minSdk = 26", "targetSdk = 36"] {\n            assert!(ours.contains(sdk), "{sdk}: a phone that has the app runs the next");\n        }\n'))
 
-# The list of Kotlin's stores, found in its source.
-gone(f"{crates}/xtask/src/stores.rs", f"{crates}/xtask/src/stores.txt")
+# The list of every store stays, for the tests that keep and restore one of each; where Kotlin's source named them goes, with the
+# command that looked there.
+gone(f"{crates}/xtask/src/stores.rs")
+stores = f"{crates}/neue-store/tests/stores.txt"
+move(f"{crates}/xtask/src/stores.txt", stores)
+rows = [line for line in Path(stores).read_text().splitlines() if not line.startswith(("#", " ", "- "))]
+Path(stores).write_text("""# Every store the app keeps: `<path under the data folder> | <what it holds> | <state> | <file under rust/crates> :: <words in it>`.
+# `neue-store --test homes` makes one of each, backs it up, moves it and puts it back. A new store is a new row.
+#   opened    the app opens it
+#   rebuilt   made again when it is missing: losing it costs time or a download, never work
+#   device    this device's own workings: a lock, a log, a key, a script
+""" + re.sub(r"\n{3,}", "\n\n", "\n" + "\n".join(rows)) + "\n")
+edit(f"{crates}/neue-store/tests/homes.rs", ('join("../xtask/src/stores.txt")', 'join("tests/stores.txt")'), ("(`cargo xtask stores`)", "(`stores.txt`)"))
 main = f"{crates}/xtask/src/main.rs"
 edit(main, ("mod stores;\n", ""), ("cargo xtask stores [--check]\n", ""), ('        Some("stores") => stores::run(&args[1..]),\n', ""))
 cut(main, "//! - `stores [--check]`", "//! - ")

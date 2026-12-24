@@ -52,7 +52,7 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 | `fixtures/old/documents.json`: `OldDataTest`'s documents | **Yes: every shape an older build stored** | Stay for good. Kotlin's own test goes with `app/` |
 | `waits.rs`, `duel_words.rs`, `builder_words.rs`, `packaging.rs`: lists and names read from Kotlin's sources | The lists, yes; Kotlin's copy, no | `waits.rs` keeps its list, `packaging.rs` the permanent names, as constants. The two of words go: they only ask whether a sentence is Kotlin's |
 | `neue-specimen`, `cargo xtask specimen`, `kit-page`, `builder-page` | The look, yes | One of them is enough: the page tests |
-| `cargo xtask stores`, which finds Kotlin's files in its source | The list, yes | Goes. The list itself is `docs/release/STORES.md`, by hand from then on |
+| `cargo xtask stores`, which finds Kotlin's files in its source | The list, yes | The command goes. The list moves to `neue-store/tests/stores.txt`, where a new store is a row by hand |
 
 ## Workflows
 
