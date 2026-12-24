@@ -1029,6 +1029,11 @@ fn main() -> std::process::ExitCode {
         builder::Source::Own => neue_profile::DataRoot::open().ok(),
         builder::Source::Scene(_) => None,
     };
+    if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
+        eprintln!("{TITLE}: {why}");
+        system::say(TITLE, &why.to_string());
+        return std::process::ExitCode::FAILURE;
+    }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
     let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
