@@ -935,3 +935,19 @@ decisions are at the top of each section, each with its date (UTC).
 - **No chip for a card's other artworks is built in the Rust app**: Kotlin has shown none since 1.0.89, on kai's word. CLAUDE.md and NEUE.md said it did.
 - **A deck that is deleted stops the study of a course for it**, in both apps, before its files go (B342): the study had gone on, spent on the person's
   connection, and written the deleted deck's guide again. The course can then be pointed at another deck.
+- **The rule about a watcher's sight has one ground: having been shown both hands of the duel under way.** Somebody cut off for longer than three
+  minutes who never watched may take the empty seat again from the lobby. This takes the place of the entry above that counted them as having left.
+- **A card whose kind is not known may go in the Field Zone.** Only a card known to be a monster is refused there, on kai's word.
+- **Both apps count and say the same in the Lounge** (what a request under way or without told usage costs, and the words for a key refused). The next
+  Kotlin release waits for it and for the duel's hash that holds kai's four answers.
+- **A deleted schedule takes the person's yes with it** (B753), the yes first. A schedule whose desk is gone is deleted and made again: *Confirm* on
+  it is not offered, since the name cannot tell a desk that is gone from one that is asleep.
+- **What a crew's root owes its agents' reports after a restart** (B752) is mended after the switch, in Rust alone; **a deck deleted and brought back in
+  one run** (B344) and **a deleted sound that comes back** (B345) are mended in both apps.
+- **The app stops calling its owner by name** ([IMPROVEMENTS 107](../IMPROVEMENTS.md)) after the switch and before the public release.
+- **On Android Skia draws no curve by tessellating it.** On the emulator Ai's face was lost that way, and at one sample a pixel its edges were steps on
+  any phone. `neue-android/tests/paths.rs` holds what GL draws to what the desk draws, and CI's Linux must have GL for it.
+- **The branch's code is not pushed while the switch's trial runs on it**, unless something is broken for the others: a push starts the trial again, and
+  it takes two and a half hours on the Intel Mac.
+- **The emulator's proof that a key saved by the Kotlin app is read by the Rust one waits for kai**: it needs a small program signed with the app's own
+  key. Without it the proof is kai's own tablet, in the week.

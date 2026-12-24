@@ -11,14 +11,14 @@
 | Reviewer C, and builder | Twelve whole crews played by both apps with equal logs (`3d3804eb0`), and what it found: each launch emptied `ai/run/`. Reads the Lounge page's mend and `hunt/platform` | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
 | Reviewer B | The last buttons are joined on its word (`4043369a7`). Reads their next (`af3a90761`), then Ai in the Lounge's rooms (`768d173f9`) | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
 | Reads for others | The builder's own logic and the phone's, asked case by case against Kotlin, for improve-a | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | The last places that say "Not in this version yet", for reviewer A; then speaking at the duel's table | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | The tablet's take, and what covers Ai's box on a phone (`1703fa066`), for reviewer A. What else a stop of 4 ms can end | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | The last doors joined with r67c's; then the real program through its real window, on Linux, Windows and what the Mac allows; reviewer A reads | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | Android's own life: a process killed and brought back, memory taken away, turning and splitting, refused permissions, no room, the battery; reviewer A reads | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
 | Builder | The last buttons are joined. Next, words picked out by dragging wherever Kotlin lets them be; R7.8k's record | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
 | Builder | The lab is joined (`86011fbf7`). A night on Windows for the Rust app, as a workflow | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | Ai in the Lounge's rooms (`768d173f9`), for reviewer B; the Lounge's mends in Kotlin (`a7a56c551`), for critic A | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | The data's move in a power cut and on a full disk, both ways, at every write; critic A reads | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
 | Builder | The operator is joined whole (`d97539b72`). Its own walk by a real client beside Kotlin's, for critic A | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
 | Builder | Its rows of [LATER](../rust/LATER.md) are joined. Ai's still mark in the World's lines and Shootout's steps, for reviewer A | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | The exam on a phone is joined. Why Android draws no face of Ai's, for reviewer A | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | Pictures made small on the desk as Kotlin's draws them: Chessy, then card art everywhere; reviewer A reads | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
 | Builder | The repository as a new session meets it after the switch: a short CLAUDE.md, a page for each area, what goes with Kotlin; for the lead and improve-a | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
 | Builder | The Lounge's page is under its limit again, 4.3 of 5 MB (`a7d8cf092`, joined), for reviewer C | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
 | Builder and hunter | kai's answers in both apps as one commit (`4e7ba9642`), for critic A and hunt/pages. Next, the duel's save and the pool's search off the window's thread | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
