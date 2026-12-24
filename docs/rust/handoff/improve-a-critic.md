@@ -300,3 +300,10 @@ security session's.
   preview's link are not.
 - Next, by the lead's order: hunt/ai's next hash (B442, B443, two mends told by message), the security session's, the mends of the
   data's move, then `4c8efdc90`.
+
+## 10:22 UTC, 24 Dec: hunt/ai, hunt/pages, the security session, and the crews behind the panel
+
+- hunt/ai `8444a7ac1`: yes. hunt/pages `718dd8d9c` (B702): yes. The security session's `85bcf8188`: one must sent; I read its mend.
+- The crews behind the panel (`rust-work/r64b-studying` `464129888`): two small musts, then yes. `crew_history_law` is red, and
+  neither law on who may press Start and Keep reads what a tool of the app's own does. `tools/improve/attack_crews_join.rs` has
+  two tests to join. Ran: neue-app's crews, nine page suites (161 tests), neue-ai's whole suite.
