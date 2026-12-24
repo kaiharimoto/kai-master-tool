@@ -125,7 +125,7 @@ fn listed(words: impl Iterator<Item = String>) -> String {
 }
 
 /// `idOf`: a deck by its id, the builder's for "open" or none; none when that one is not saved.
-fn id_of(app: &App, i: &Object) -> Option<String> {
+pub(super) fn id_of(app: &App, i: &Object) -> Option<String> {
     let asked = tool_spec::string(i, "deck_id").filter(|id| !kotlin::equals_ignore_case(id, "open"));
     asked.map(String::from).or_else(|| app.builder.deck_id.clone())
 }

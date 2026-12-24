@@ -20,6 +20,10 @@ use neue_core::ai::wire::unreachable::Fault;
 use neue_core::cards::banlist_store;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::legality;
+use neue_core::duel::mapper::train::hardware_plan::HardwareProbe;
+use neue_core::duel::mapper::train::net_prior::PriorNet;
+use neue_core::duel::mapper::train::train_loop::TrainHelper;
+use neue_core::duel::mapper::train::trainer::{Found, Trainer};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::{Attribute, BanStatus, Card, CardId, Format};
@@ -771,6 +775,28 @@ fn differs(theirs: &Value, ours: &Value) -> Vec<String> {
     keys.into_iter().flat_map(one).collect()
 }
 
+/// A desk that trains and has no Python: Kotlin's is told of one that is nowhere.
+struct NoPython;
+
+impl Trainer for NoPython {
+    fn python(&self, _: &str) -> Option<Found> {
+        None
+    }
+    fn missing(&self, _: &Found) -> Result<Vec<&'static str>, String> {
+        unreachable!("there is no Python")
+    }
+    fn probe(&self, _: &Found, _: &std::path::Path) -> Result<HardwareProbe, String> {
+        unreachable!("there is no Python")
+    }
+    fn helper(&self, _: &Found, _: &std::path::Path) -> Result<Box<dyn TrainHelper>, String> {
+        unreachable!("there is no Python")
+    }
+    fn load(&self, _: &std::path::Path, _: i32) -> Result<Rc<dyn PriorNet>, String> {
+        unreachable!("no network is in use")
+    }
+    fn close(&self) {}
+}
+
 fn held(name: &str) {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/tools/{name}.json"));
     let whole = std::fs::read_to_string(file).expect("the fixture");
@@ -787,6 +813,9 @@ fn held(name: &str) {
         let given = scene["given"].to_string();
         let given: Value = serde_json::from_str(&if near_it { today(&given) } else { given }).expect("JSON");
         let mut w = window(&index, &given, &web);
+        if name == "training" {
+            neue_pages::mapper::training::train_over(&mut w.hands.app, Arc::new(NoPython));
+        }
         let mut same =
             Same { ids: Vec::new(), today: day(library::now()), near: if near_it { near() } else { Vec::new() } };
         let mut before = state(&mut w);
@@ -942,6 +971,12 @@ fn what_the_others_let_by() {
 #[test]
 fn the_mapper() {
     held("mapper");
+}
+
+/// `AiTrain.kt`: a deck's rounds read, begun, paused and tuned, the gate and the held-out hands.
+#[test]
+fn the_training() {
+    held("training");
 }
 
 #[test]

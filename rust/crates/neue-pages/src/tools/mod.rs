@@ -38,6 +38,7 @@ mod rulings;
 mod seminars;
 mod settings;
 mod shootout;
+mod training;
 mod usage;
 mod webs;
 mod world;
@@ -497,6 +498,7 @@ impl Held for Host {
             Box::new(courses::Courses),
             Box::new(world::WorldTools),
             Box::new(mapper::MapperTools),
+            Box::new(training::TrainingTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),

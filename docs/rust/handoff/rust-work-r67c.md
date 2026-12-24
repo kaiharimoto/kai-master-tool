@@ -33,7 +33,8 @@
 | Prep and predictions (`AiPrep`, `AiPredict`), and a deck's brain read (`tools/brain.rs`) | done |
 | Shootout's five tools (`AiShootoutTools`) | done, but a hand judged and a deck read by Ai, which run a model, and the interview |
 | The Mapper (`tools/mapper.rs`), its puzzles, two versions compared, the ratios | done, on R7.5's holder (`Mappers::asked_as`); simulated matches (`match_request`, `match_results`) next |
-| Effects, the goldfish, training | need the Effects app and the Mapper's page |
+| Training (`tools/training.rs`), on `Training`, with `TrainTools.tuned` in the core | done |
+| Effects and the goldfish's targets (`fx_*`) | next: `fx_check` needs a card's script compiled |
 | The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (Test scores') and simulated matches (the Mapper's) |
 | Present | needs its page: no holder of it is here |
 | The World (`tools/world.rs`): its state, files, windows, a script written and run, its tools, `run_instrument` | done, but `world_app`, and the live apps and what they threw in `world_state` (R7.6c) |
@@ -85,6 +86,8 @@
   tool does so): before that, a question that names one shows it to the person.
 - `session_search` with a blank `query` ends in a `NullPointerException`, said to Ai as such.
 - The first World tool after the app opens is asked before the worlds are read: "No world is open", though one is.
+- `train_gate` says that no network waits until the Training tab has been opened, or a round begun, since the app started, though one
+  does: the deck's rounds are read by those alone. The port reads them first.
 - `duel_combo` reads a `seat` that its schema refuses.
 - `SideCoverage` keeps candidates in a `HashMap` by card and turn: an enum's hash is new at each launch, so those that tie come in
   another order each time (`side_coverage`, the Siding page).

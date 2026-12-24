@@ -1267,8 +1267,14 @@ fn a_limit_lowered_meanwhile_holds_from_then() {
     u.w.hands.app.update_settings(|s| s.ai.connections = vec![on("off")]);
     let said = u.panel("memory", write);
     assert!(said.is_error && said.content.contains("for this connection"), "{}", said.content);
-    // An agent on it too, and what is raised since raises nothing.
+    // An agent on it too, the conversation being on another; and what is raised since raises nothing.
     u.host(|h| h.talk.run_connection = None);
+    let open: AiConnection = stored(r#"{"id":"open","provider":"ollama"}"#);
+    u.w.hands.app.update_settings(|s| {
+        s.ai.connections.push(open);
+        s.ai.active = Some("open".into());
+    });
+    assert!(!u.panel("memory", write).is_error);
     let mut able = role("scout");
     able.tools.push("memory".into());
     let agents = Agent { connection: Some(on("allow")), ..agent(able, "conv") };
@@ -1379,11 +1385,12 @@ fn a_world_changed_after_reading_outside_is_marked() {
     // One it made, before anything is put in it; and with none open, the list of them tells its title.
     u.panel("world_new", r#"{"title":"A page's words"}"#);
     assert!(look(&mut u, "world_state", "{}"));
-    u.w.hands.app.with(|w: &mut Worlds, _| w.open = None);
-    assert!(look(&mut u, "world_state", "{}"));
     // A call that never came to its tool read nothing.
+    u.told();
     let refused = u.call("world_open", r#"{"address":"world://home"}"#, by(agent(role("scout"), "conv")));
     assert!(refused.is_error && u.told().is_empty());
+    u.w.hands.app.with(|w: &mut Worlds, _| w.open = None);
+    assert!(look(&mut u, "world_state", "{}"));
 }
 
 /// The effects' folder, as every world sees it.
