@@ -25,6 +25,7 @@ use crate::builder::BuilderState;
 use crate::reader::shelf::{self, Books};
 use crate::shell::{App, Field, Held};
 use crate::webs::Webs;
+use crate::work::Work;
 
 /// `DeckBuilderState`'s first name, a deck saved with no name of its own.
 pub const UNTITLED: &str = "Untitled Deck";
@@ -50,6 +51,8 @@ pub struct Library {
     found: Vec<Found>,
     /// How many chapters each deck's guide has, for those with one.
     guides: HashMap<String, usize>,
+    /// Those not counted yet, under way.
+    counting: Option<Work<()>>,
     /// When they were read, which each row's age is counted from.
     read_at: i64,
     /// What they were read from.
@@ -85,6 +88,7 @@ impl Held for Library {
             all_tags: Vec::new(),
             found: Vec::new(),
             guides: HashMap::new(),
+            counting: None,
             read_at: 0,
             from: None,
             filter: Field::default(),
@@ -141,7 +145,7 @@ impl Library {
         let cards = &app.builder.cards;
         self.tags = all.iter().map(|d| deck_tags::of(&d.entry.deck, |id| cards.by_id(id))).collect();
         self.all_tags = counted(&self.tags);
-        self.guides = shelf::chapters(app, all.iter().map(|d| d.entry.id.as_str()));
+        (self.guides, self.counting) = shelf::chapters_so_far(app, all.iter().map(|d| d.entry.id.as_str()));
         self.decks = Some(all);
         self.find(app);
     }
@@ -149,6 +153,15 @@ impl Library {
     /// How many chapters the guide of the deck called `id` has; none without one.
     pub fn guide(&self, id: &str) -> Option<usize> {
         self.guides.get(id).copied()
+    }
+
+    /// The guides as they were counted away from the window, once they all are. Whether they are now.
+    pub fn hear(&mut self, app: &App) -> bool {
+        let over = shelf::counted_all(&mut self.counting);
+        if over {
+            self.guides = shelf::chapters(app, self.decks.iter().flatten().map(|d| d.entry.id.as_str()));
+        }
+        over
     }
 
     /// The same when what they were read from has changed since. Whether it had.

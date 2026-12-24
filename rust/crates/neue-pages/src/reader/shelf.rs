@@ -3,6 +3,9 @@
 //! anything in the place of a file it cannot read.
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
 
 use neue_core::ai::deck_learning;
 use neue_core::ai::exam::author_exam;
@@ -14,10 +17,12 @@ use neue_core::ai::report::{reader_guide, session_report};
 use neue_core::ai::seminar::seminar;
 use neue_core::json::Element;
 use neue_core::kotlin;
+use neue_profile::DataRoot;
 
 use crate::library;
 use crate::shell::{App, Held};
 use crate::sync;
+use crate::work::{Asked, Came, Work};
 
 /// What reading keeps while the app is open: where each guide was left, and the step each line and stepper shows.
 #[derive(Debug, Default)]
@@ -104,9 +109,76 @@ pub fn notes_hash(app: &App, deck: &str) -> Option<String> {
 /// `guideChapters`: how many chapters each of `ids`' guides has, for those with any. Titles are no identities: a copy can
 /// share a name with a deck that has a guide.
 pub fn chapters<'a>(app: &App, ids: impl Iterator<Item = &'a str>) -> HashMap<String, usize> {
-    let count =
-        |id: &str| guide_book::read(read(app, &guide_book::path(id)).as_deref()).map_or(0, |b| b.chapters.len());
-    ids.map(|id| (id.to_string(), count(id))).filter(|(_, count)| *count > 0).collect()
+    let Some(root) = &app.folder else { return HashMap::new() };
+    ids.map(|id| (id.to_string(), count(root, id))).filter(|(_, count)| *count > 0).collect()
+}
+
+/// How many chapters each guide has, by its file as long and as old as this: a book is read whole for it, once until it changes.
+static COUNTED: Mutex<Option<HashMap<PathBuf, (Aged, usize)>>> = Mutex::new(None);
+
+/// How long a file is, and when it was written.
+type Aged = (u64, SystemTime);
+
+/// More guides than this are counted away from the window: a long one takes ten milliseconds, and many times that from a slow disk.
+const MANY: usize = 4;
+
+/// The guide of the deck called `id`, and how it is now; none where there is none.
+fn aged(root: &DataRoot, id: &str) -> Option<(PathBuf, Aged)> {
+    let path = root.file_path(&placed(&guide_book::path(id))).ok()?;
+    let there = path.metadata().ok()?;
+    Some((path, (there.len(), there.modified().ok()?)))
+}
+
+/// The chapters of a guide as it is now, where they were counted.
+fn counted(path: &PathBuf, now: Aged) -> Option<usize> {
+    let kept = COUNTED.lock().unwrap_or_else(PoisonError::into_inner);
+    kept.as_ref()?.get(path).filter(|(was, _)| *was == now).map(|(_, count)| *count)
+}
+
+/// The chapters of the guide of the deck called `id`, counted where they were not.
+fn count(root: &DataRoot, id: &str) -> usize {
+    let Some((path, now)) = aged(root, id) else { return 0 };
+    if let Some(count) = counted(&path, now) {
+        return count;
+    }
+    let text = root.read(&placed(&guide_book::path(id))).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+    let count = guide_book::read(text.as_deref()).map_or(0, |b| b.chapters.len());
+    let mut kept = COUNTED.lock().unwrap_or_else(PoisonError::into_inner);
+    kept.get_or_insert_default().insert(path, (now, count));
+    count
+}
+
+/// `produceState(guideChapters)`: [`chapters`] as far as they are known, and the counting of the rest, begun away from the window
+/// where they are many. Once that is over, [`chapters`] knows them all.
+pub(crate) fn chapters_so_far<'a>(
+    app: &App,
+    ids: impl Iterator<Item = &'a str>,
+) -> (HashMap<String, usize>, Option<Work<()>>) {
+    let Some(root) = &app.folder else { return (HashMap::new(), None) };
+    let ids: Vec<&str> = ids.collect();
+    let fresh = |id: &&str| aged(root, id).is_none_or(|(path, now)| counted(&path, now).is_some());
+    let (known, rest): (Vec<&str>, Vec<&str>) = ids.iter().copied().partition(fresh);
+    if rest.len() > MANY {
+        let (root, rest) = (root.clone(), rest.into_iter().map(String::from).collect::<Vec<_>>());
+        let counts = move |asked: &Asked, _: &_| {
+            for id in rest.iter().take_while(|_| !asked.stopped()) {
+                count(&root, id);
+            }
+        };
+        if let Ok(work) = Work::begin("the guides", app.waker.clone(), counts) {
+            return (chapters(app, known.into_iter()), Some(work));
+        }
+    }
+    (chapters(app, ids.into_iter()), None)
+}
+
+/// Whether the counting that [`chapters_so_far`] began has come to its end now. One that died says nothing: its guides go unlisted.
+pub(crate) fn counted_all(counting: &mut Option<Work<()>>) -> bool {
+    let came = counting.as_ref().and_then(Work::next);
+    if matches!(came, Some(Came::Over | Came::Died(_))) {
+        *counting = None;
+    }
+    matches!(came, Some(Came::Over))
 }
 
 /// The person's marks on `deck`'s guide.

@@ -61,7 +61,7 @@ def library(database):
         c.execute("DELETE FROM preferenceEntity WHERE prefKey <> 'card.pool'")
         # Shown everything, a deck to open with, and Ai on a made-up server of this machine's (`slow-hands.py` answers there).
         model = {"id": "made-up", "provider": "ollama", "label": "Made up", "model": "made-up", "baseUrl": "http://127.0.0.1:11434/v1"}
-        settings = {"start": {"seen": "9.9.9"}, "defaultDeckId": "deck-000", "ai": {"connections": [model], "active": "made-up"}}
+        settings = {"start": {"seen": "9.9.9"}, "defaultDeckId": "deck-000", "world": {"open": "made-up"}, "ai": {"connections": [model], "active": "made-up"}}
         c.execute("INSERT INTO preferenceEntity VALUES ('neue.ui', ?)", (json.dumps(settings),))
     c.execute("VACUUM")
     c.close()

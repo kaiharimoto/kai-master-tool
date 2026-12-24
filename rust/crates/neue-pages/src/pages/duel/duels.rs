@@ -1089,7 +1089,7 @@ impl Duels {
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
         went |= self.hear_the_search(app) | self.roll_for_the_search(app);
-        went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review()
+        went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review() | self.hear_the_library()
     }
 
     /// When something that stands only for a moment goes next, on the wall's clock.
