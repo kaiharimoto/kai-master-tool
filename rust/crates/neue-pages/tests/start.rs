@@ -551,9 +551,7 @@ fn the_camera_is_chosen_by_name_and_never_opened() {
     }
     let chosen = |window: &Window| window.hands.app.settings().record.clone();
     assert!(window.mentions("Made-up eye") && window.mentions("Made-up ear"), "{:?}", window.said());
-    let menu = window.does("present:asked:0:");
-    let first = menu.first().expect("the camera's").split(" | ").next().expect("its name").to_string();
-    window.click(&format!("present:asked:0:{first}"));
+    window.click("present:asked:0");
     let row = window.hands.app.menu.as_ref().expect("the cameras").rows[1].clone();
     (row.does.expect("a row that does"))(&mut window.hands.app);
     window.hands.app.menu = None;

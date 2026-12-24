@@ -83,6 +83,7 @@ struct Hand {
 
 /// Every face of the assistant's, and what they all wear.
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // What was said, rested, held and greeted, each read alone.
 pub struct Faces {
     mood: MoodTracker,
     play: AvatarPlay,
@@ -93,8 +94,12 @@ pub struct Faces {
     spoke: bool,
     /// Whether the app came to rest and the face with it.
     rested: bool,
-    /// When what it wears or says next changes by itself.
+    /// When each face it wears for a moment is over, in seconds: what it wears may change by itself then.
+    ends: Vec<f64>,
+    /// The next of those and of its line, on the window's clock.
     next: Option<i64>,
+    /// What went wrong, as it was last seen.
+    wrong: Option<String>,
     /// Held as they stand, for a picture and for a test of what else moves ([`hold_still`]).
     held: bool,
     /// Whether an empty conversation has had its wink (`greeted`).
@@ -282,8 +287,15 @@ impl Faces {
     /// `touched`: the face answered a hand, worn for its moment with its line beside it.
     fn touched(&mut self, face: Expression, seconds: f64, line: String, now: f64) {
         self.mood.moment(face, seconds, now);
+        self.ends.push(now + seconds);
         self.line = Some((line, now + seconds));
         self.spoke = true;
+    }
+
+    /// `express`: a face Ai chose for itself.
+    fn chooses(&mut self, face: Expression, seconds: f64, now: f64) {
+        self.mood.express(face, seconds, now);
+        self.ends.push(now + seconds.clamp(1.0, ai_mood::MAX_EXPRESS));
     }
 
     fn answers(&mut self, said: Reaction, now: f64) {
@@ -415,7 +427,7 @@ fn beside(app: &mut App, drawn: &Drawn<'_>, worked: Vec<Worked>, time: i64) -> b
         for worked in worked {
             match worked {
                 Worked::Began { tool, input, line } => {
-                    crew.at_work = crew.act(drawn, (&tool, Some(&input)), &line, time)
+                    crew.at_work = crew.act(drawn, (&tool, Some(&input)), &line, time);
                 }
                 Worked::Ended { summary, failed } => {
                     if let Some(copy) = crew.at_work.take() {
@@ -460,26 +472,37 @@ pub(crate) fn follow(app: &mut App, drawn: &Drawn<'_>, pointer: Option<(f32, f32
     let since = seconds(app.ambient.since(time));
     app.with(|faces: &mut Faces, app| {
         for passed in passed {
-            match passed {
-                Passed::Asked { thanks: true } => faces.mood.thanked(now),
-                Passed::Asked { .. } => {}
-                Passed::Answered { .. } => faces.mood.done(now),
-                Passed::Stopped => faces.mood.stopped(now),
-            }
+            let lasts = match passed {
+                Passed::Asked { thanks: false } => continue,
+                Passed::Asked { .. } => {
+                    faces.mood.thanked(now);
+                    ai_mood::SHY
+                }
+                Passed::Answered { .. } => {
+                    faces.mood.done(now);
+                    ai_mood::DONE
+                }
+                Passed::Stopped => {
+                    faces.mood.stopped(now);
+                    ai_mood::SAD
+                }
+            };
+            faces.ends.push(now + lasts);
         }
         if found {
             faces.mood.found(now);
+            faces.ends.push(now + ai_mood::FOUND);
         }
         if let Some((face, seconds)) = chosen
             && let Some(face) = Expression::ENTRIES.into_iter().find(|e| e.title().to_lowercase() == face)
         {
-            faces.mood.express(face, f64::from(seconds), now);
+            faces.chooses(face, f64::from(seconds), now);
         }
         if let Some(bye) = waves {
             faces.touched(bye.mood, bye.seconds, bye.line, now);
         }
         if faces.shown[At::Greeting as usize] && !std::mem::replace(&mut faces.greeted, true) {
-            faces.mood.express(Expression::Wink, 3.0, now);
+            faces.chooses(Expression::Wink, 3.0, now);
         }
         let mut outcome = faces.steps(app, (&signals, since, awake), pointer, time);
         outcome.redraw |= sent;
@@ -503,11 +526,20 @@ impl Faces {
             let last = if awake { now - since } else { now - ai_mood::SLEEP_AFTER - 1.0 };
             self.worn = Some(self.mood.at(signals, now, last));
             self.rested = !awake;
+            if self.wrong != signals.problem {
+                self.wrong.clone_from(&signals.problem);
+                self.ends.push(now + ai_mood::PROBLEM);
+            }
+            if self.worn == Some(Expression::Waking) && was != self.worn {
+                self.ends.push(now + ai_mood::WAKING);
+            }
         }
         outcome.redraw |= was != self.worn || std::mem::take(&mut self.spoke);
         outcome.redraw |= self.line.take_if(|(_, until)| now >= *until).is_some();
         let line = self.line.as_ref().map(|(_, until)| *until);
-        self.next = [self.mood.until(now), line].into_iter().flatten().map(|at| (at * 1_000.0).ceil() as i64).min();
+        self.ends.retain(|end| *end > now);
+        let ends = self.ends.iter().copied().chain(line);
+        self.next = ends.map(|at| (at * 1_000.0).ceil() as i64).min();
         let worn = self.worn.unwrap_or(Expression::Idle);
         for (at, face) in At::ALL.into_iter().zip(&mut self.at) {
             let Some(face) = face.get_mut().as_mut().filter(|_| self.shown[at as usize]) else { continue };

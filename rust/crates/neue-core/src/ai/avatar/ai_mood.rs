@@ -126,13 +126,6 @@ impl MoodTracker {
         Expression::Idle
     }
 
-    /// When the face worn at `now` may next change though nothing else does: the end of a passing face, or of one it chose.
-    #[must_use]
-    pub fn until(&self, now: f64) -> Option<f64> {
-        let ends = [&self.passing, &self.chosen].into_iter().flatten().map(|(_, until)| *until);
-        ends.filter(|until| *until > now).min_by(f64::total_cmp)
-    }
-
     fn awake(&mut self, e: Expression) -> Expression {
         self.asleep = false;
         e

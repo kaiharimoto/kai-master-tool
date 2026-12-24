@@ -755,7 +755,7 @@ fn what_is_not_here_yet_says_so_by_its_name() {
         w.click("ai:voice:later");
         assert!(!w.has("ai:voice:later"));
     }
-    show(&mut w, moded(MODE_WRITE));
+    show(&mut w, moded(MODE_STUDY));
     w.click("ai:finish");
     assert!(w.mentions("Fine Tuning is not in this version yet"), "{:?}", w.said());
     let problem = Some(Problem { message: "The key was refused.".into(), auth: true });
