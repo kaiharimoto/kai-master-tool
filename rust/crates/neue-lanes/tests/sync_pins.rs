@@ -283,7 +283,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "write(File(shootout, path.removePrefix(\"${ShootoutPaths.FOLDER}/\")), bytes)",
             "path.startsWith(\"duel/\") -> {",
             "write(File(duel, path.removePrefix(\"duel/\")), bytes)",
-            "if (SyncedDeck.idOf(path) == null) return false",
+            "val id = SyncedDeck.idOf(path) ?: return false",
             "val d = SyncedDeck.read(bytes) ?: return false",
             "h.deps.deckRepository.save(h.deps.newDeckId(), \"${d.name} (from $from)\", d.deck, d.extended, d.notes)",
             "if (id == h.builder.deckId) {",
