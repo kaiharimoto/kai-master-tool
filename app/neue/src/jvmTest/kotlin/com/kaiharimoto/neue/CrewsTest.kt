@@ -925,6 +925,34 @@ class CrewsTest {
         assertEquals(0, asked(TierCeiling(), TierCeiling(), "c"), "neither limits: nothing asked")
     }
 
+    /** Taken up again, it is judged as it was: by its route's limit and by the limit of the connection its swarm began on. */
+    @Test
+    fun aTaskTakenUpAgainKeepsTheLimitItsSwarmBeganOn() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-again-" + UUID.randomUUID()
+        val panel = AiConnection("c-p-again", "anthropic", model = "scripted", ceiling = TierCeiling(outward = TierPrefs.OFF))
+        val route = AiConnection("c-r-again", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(panel, route), active = panel.id, tiers = it.ai.tiers.copy(outward = TierPrefs.ALLOW))) }
+        val offered = Collections.synchronizedList(mutableListOf<TurnRequest>())
+        h.ai.agentBackends = {
+            object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow {
+                    offered += request
+                    emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Report"), Usage(input = 10, output = 10)))
+                }
+            }
+        }
+        h.ai.session = AiSession(id, connection = panel.id, turns = listOf(ChatTurn.user("Find the tops")))
+        killed(h, id, listOf(ChatTurn.user("read three")), lane = "api:${route.id}")
+        h.ai.crews.restore(id)
+        assertEquals(null, h.ai.crews.resume(id, "t1"))
+        assertEquals(TaskState.DONE, h.ai.crews.of(id).wait(listOf("t1"), all = true, timeoutMs = 30_000).single().state)
+        val asked = offered.single()
+        assertTrue(asked.tools.none { it.name == "web_search" || it.name == "web_fetch" }, "the web is off on the connection its swarm began on")
+        assertTrue(!asked.serverWeb, "and the provider's own")
+    }
+
     /** O.3e (the review of 4759b373): a phone's yes to a schedule is to the one it was shown; one changed since is not confirmed. */
     @Test
     fun aPhoneConfirmsOnlyTheScheduleItWasShown() = runBlocking {
