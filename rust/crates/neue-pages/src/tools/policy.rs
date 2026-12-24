@@ -174,7 +174,10 @@ impl Host {
                     return no(why);
                 }
                 if let Some(needs) = &j.needs {
-                    j.before = self.crews.snapshot(app, &spec.name, needs);
+                    j.before = match self.crews.snapshot(app, &spec.name, needs) {
+                        Ok(before) => before,
+                        Err(why) => return Next::Step(Step::Replied(super::Reply::Threw(why))),
+                    };
                     let deck = match &needs[..] {
                         [only] if name == "reader_guide" => only.strip_prefix("deck:"),
                         _ => None,
@@ -529,8 +532,15 @@ impl Host {
         None
     }
 
-    /// What is written down once a tool has answered.
-    pub(super) fn finish(&mut self, app: &mut App, j: &Judged, answer: &Answer) {
+    /// What is written down once a tool has answered, and what is said in its answer's place when that could not be.
+    pub(super) fn finish(&mut self, app: &mut App, j: &Judged, answer: Answer) -> Answer {
+        match self.written_down(app, j, &answer) {
+            Ok(()) => answer,
+            Err(why) => Answer::fail(why),
+        }
+    }
+
+    fn written_down(&mut self, app: &mut App, j: &Judged, answer: &Answer) -> Result<(), String> {
         let name = j.call.name.as_str();
         if j.shown {
             self.talk.working = None;
@@ -547,8 +557,16 @@ impl Host {
             world::made(app, &j.input);
         }
         if answer.is_error && !outside {
-            return;
+            return Ok(());
         }
+        // What was read is not handed on when that it was cannot be kept.
+        let unkept = |why: String| format!("{name} failed: what it read could not be written down. {why}");
+        let undone = |why: String| {
+            format!(
+                "{name} was done, but could not be put in the swarm's review, so the person will not find it there: {why} Say so in your report. It said: {}",
+                answer.content
+            )
+        };
         // What was read from outside, the reports read of agents that did, and knowledge a tainted write waits in: each
         // taints what is written after it.
         let read = if outside || taint::reads_outside(name) {
@@ -560,19 +578,26 @@ impl Host {
         };
         let knowledge = taint::KNOWLEDGE_READS.contains(&name).then_some(Read::Knowledge);
         if let Some(agent) = j.agent() {
-            read.iter().chain(&knowledge).for_each(|read| self.crews.read(&agent.crew, &agent.task, read));
+            for read in read.iter().chain(&knowledge) {
+                self.crews.read(&agent.crew, &agent.task, read).map_err(unkept)?;
+            }
             if !answer.is_error && !j.before.is_empty() {
-                self.crews.wrote(app, Wrote::Agent(agent), name, &answer.summary, &j.before, j.book.as_ref());
+                let by = Wrote::Agent(agent);
+                self.crews.wrote(app, by, name, &answer.summary, &j.before, j.book.as_ref()).map_err(undone)?;
             }
         } else if let Some(root) = &j.root {
             // What Claude's own call reads goes to Claude, never into the panel's conversation.
             if j.caller.operator.is_none() {
-                read.iter().chain(&knowledge).for_each(|read| self.crews.read(root, crew_log::ROOT, read));
+                for read in read.iter().chain(&knowledge) {
+                    self.crews.read(root, crew_log::ROOT, read).map_err(unkept)?;
+                }
             }
             if !answer.is_error && !j.before.is_empty() {
-                self.crews.wrote(app, Wrote::Root(root), name, &answer.summary, &j.before, j.book.as_ref());
+                let by = Wrote::Root(root);
+                self.crews.wrote(app, by, name, &answer.summary, &j.before, j.book.as_ref()).map_err(undone)?;
             }
         }
+        Ok(())
     }
 
     // ---- what a call touches ---------------------------------------------------------------------------------------

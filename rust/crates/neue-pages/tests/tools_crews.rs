@@ -36,6 +36,8 @@ struct Double {
     outside: Arc<Mutex<Vec<String>>>,
     /// The one task that read it; every one when none is named.
     whose: Option<&'static str>,
+    /// What cannot be kept: "snapshot", "read" or "wrote".
+    fails: Option<&'static str>,
     /// What happens to the app while an agent waits for its answer.
     moves: Option<fn(&mut App)>,
     /// Read from outside while the person is asked.
@@ -44,6 +46,10 @@ struct Double {
 }
 
 impl Double {
+    fn kept(&self, what: &str) -> Result<(), String> {
+        if self.fails == Some(what) { Err(format!("The {what} was not kept.")) } else { Ok(()) }
+    }
+
     fn note(&self, words: String) {
         self.told.lock().unwrap().push(words);
     }
@@ -74,9 +80,10 @@ impl Crews for Double {
             Poll::Ready(refuses.clone())
         })
     }
-    fn snapshot(&self, _: &App, tool: &str, needs: &[String]) -> Before {
+    fn snapshot(&self, _: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
+        self.kept("snapshot")?;
         self.note(format!("snapshot of {tool}: {}", needs.join(", ")));
-        needs.iter().map(|n| (n.clone(), None)).collect()
+        Ok(needs.iter().map(|n| (n.clone(), None)).collect())
     }
     fn outside_of(&self, _: &App, _: &str, task: &str) -> Vec<String> {
         if self.whose.is_some_and(|whose| whose != task) {
@@ -84,16 +91,26 @@ impl Crews for Double {
         }
         self.outside.lock().unwrap().clone()
     }
-    fn read(&mut self, crew: &str, task: &str, read: &Read) {
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String> {
         self.note(format!("{crew}/{task} read {read:?}"));
+        self.kept("read")
     }
-    fn wrote(&mut self, _: &App, by: Wrote<'_>, tool: &str, summary: &str, before: &Before, book: Option<&BookWrite>) {
+    fn wrote(
+        &mut self,
+        _: &App,
+        by: Wrote<'_>,
+        tool: &str,
+        summary: &str,
+        before: &Before,
+        book: Option<&BookWrite>,
+    ) -> Result<(), String> {
         let by = match by {
             Wrote::Agent(agent) => agent.task.clone(),
             Wrote::Root(conversation) => format!("the root of {conversation}"),
         };
         let book = book.map(|b| format!(", the book of {}", b.deck)).unwrap_or_default();
         self.note(format!("{by} wrote with {tool} ({summary}): {} files{book}", before.len()));
+        self.kept("wrote")
     }
 }
 
@@ -325,6 +342,32 @@ fn what_was_read_is_written_down() {
     u.call("web_search", r#"{"query":"x"}"#, || claude(false));
     u.call("web_search", r#"{"query":"x"}"#, || claude(true));
     assert_eq!(u.told(), Vec::<String>::new(), "Claude's own reading goes to Claude");
+}
+
+/// What the crews could not keep stops the call it was for: a write with no undo is not made, an answer whose taint is lost is not
+/// given, and a write the review will not show is said to be one.
+#[test]
+fn what_could_not_be_written_down_is_said() {
+    let add = r#"{"action":"add","scope":"guide","text":"x"}"#;
+    let failing =
+        |fails| under(Double { fails: Some(fails), claims: vec![claim("guide:deck-open")], ..profile(PROFILE) }).free();
+    for agents in [false, true] {
+        let calls = |u: &mut Under, name: &str, input: &str| {
+            if agents { u.call(name, input, worker()) } else { u.panel(name, input) }
+        };
+        let mut u = failing("snapshot");
+        let said = calls(&mut u, "memory", add);
+        assert_eq!((said.is_error, said.content.as_str()), (true, "memory failed: The snapshot was not kept."));
+        assert!(u.ran().is_empty());
+        let mut u = failing("read");
+        let said = calls(&mut u, "playbook_search", "{}");
+        let words = "playbook_search failed: what it read could not be written down. The read was not kept.";
+        assert_eq!((said.is_error, said.content.as_str()), (true, words));
+        let mut u = failing("wrote");
+        let said = calls(&mut u, "memory", add);
+        assert!(said.is_error && said.content.starts_with("memory was done, but could not be put"), "{}", said.content);
+        assert_eq!(u.ran().len(), 1);
+    }
 }
 
 /// Claude's law: what it says no to, and what it was told was done.

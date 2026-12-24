@@ -112,7 +112,7 @@ and `fixtures/tools/**` for the Rust jobs.
 compile. 7,248 of 8,494 are caught; 865 change nothing any scene sees and 381 are never reached. What is left is mostly words
 for an error of the disk's, limits one off, defaults the schema fills, and places that answer the same. Over the World's file: 343 of 400.
 
-**Ran**: `ToolsFixtureTest` (17 groups, 2,628 calls) and the port over it; `tools_law` (12), `tools_crews` (21), `tools_pins`;
+**Ran**: `ToolsFixtureTest` (18 groups, 2,774 calls) and the port over it; `tools_law` (12), `tools_crews` (41), `tools_pins`;
 `player-pages`' 12 wrong ports, all caught; every parity fixture written again and the same but that lane.
 The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on them for the desk and for Android; `xtask deps`; `ulp.sh player-pages`.
 `neue-core`'s `a_very_long_line_is_gone_over_once` (the lead's) misses its three seconds here, built with no optimising: 4.8.
