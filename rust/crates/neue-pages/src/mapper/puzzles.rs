@@ -340,6 +340,13 @@ impl Puzzles {
     }
 }
 
+/// A sync or a restore put others in the folder: read again, where they were read at all.
+pub(crate) fn read_again(app: &mut App) {
+    if app.held::<Puzzles>().is_some_and(Puzzles::loaded) {
+        app.with(|p: &mut Puzzles, _| p.reload());
+    }
+}
+
 /// What a solve told, taken in. Whether anything drawn changed.
 pub(super) fn follow(app: &mut App) -> bool {
     app.held::<Puzzles>().is_some() && app.with(|z: &mut Puzzles, _| z.take())

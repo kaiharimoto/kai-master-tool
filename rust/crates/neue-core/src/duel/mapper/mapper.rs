@@ -201,11 +201,13 @@ impl MapperRun {
         let ok: Vec<bool> = self.traits.iter().map(passes).collect();
         let mut sum: i32 = 0;
         for p in &self.parts {
-            sum = sum.wrapping_add(if p.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok[e])) {
-                p.hands
-            } else {
-                0
-            });
+            sum = sum.wrapping_add(
+                if p.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok.get(e) == Some(&true))) {
+                    p.hands
+                } else {
+                    0
+                },
+            );
         }
         sum
     }

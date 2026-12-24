@@ -197,12 +197,23 @@ impl GoldfishRuns {
         if self.deck.as_ref() == id {
             return false;
         }
+        // A board being made is the deck's it was begun on; one begun on no deck yet goes with the deck that is saved.
+        if self.deck.is_some() {
+            self.editing = None;
+        }
         self.deck = id.cloned();
         (self.doc, self.deleting) = (None, None);
         if let Some(deck) = id {
             self.ask(app, Job { deck: deck.clone(), change: None, keeps: None, gone: false });
         }
         true
+    }
+
+    /// The file read again: a sync or a restore put another there.
+    pub(crate) fn read_again(&mut self, app: &App) {
+        if let Some(deck) = self.deck.clone() {
+            self.ask(app, Job { deck, change: None, keeps: None, gone: false });
+        }
     }
 
     /// The open deck's boards and kept results; none until they are read, or where they do not read.
@@ -481,6 +492,13 @@ impl GoldfishRuns {
         self.jobs.retain(|job| job.deck != deck);
         if self.deck.as_deref() == Some(deck) {
             (self.deck, self.doc, self.editing) = (None, None, None);
+        }
+        // Kept from here on, a result of it would make the file again.
+        if self.running.as_ref().is_some_and(|setup| setup.deck.id.as_deref() == Some(deck)) {
+            (self.running, self.doing, self.progress) = (None, None, None);
+        }
+        if self.shown.as_ref().is_some_and(|shown| shown.deck_id.as_deref() == Some(deck)) {
+            (self.shown, self.picked) = (None, None);
         }
         if self.filing.is_some() {
             // What is being written now may be this deck's.

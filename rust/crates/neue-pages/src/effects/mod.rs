@@ -408,6 +408,23 @@ pub fn start(app: &mut App) {
     app.with(|_: &mut Effects, _| ());
 }
 
+/// A sync or a restore put others in the place of the written effects and of the goldfish's file.
+pub(crate) fn read_again(app: &mut App) {
+    if app.held::<Effects>().is_some() {
+        app.with(|e: &mut Effects, app| e.load(app));
+    }
+    if app.held::<GoldfishRuns>().is_some() {
+        app.with(|runs: &mut GoldfishRuns, app| runs.read_again(app));
+    }
+}
+
+/// The same for the deck's combos, which its pane lists.
+pub(crate) fn combos_came(app: &mut App) {
+    if app.held::<Effects>().is_some() {
+        app.with(|e: &mut Effects, _| e.pane.of.0 = false);
+    }
+}
+
 /// A deck deleted: its goldfish file goes with it (`forgetDeck`).
 pub(crate) fn forget(app: &mut App, id: &str) {
     if let Err(why) = app.with(|runs: &mut GoldfishRuns, _| runs.forget(id)) {

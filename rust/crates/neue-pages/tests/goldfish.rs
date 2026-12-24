@@ -345,6 +345,30 @@ fn a_deck_s_file_is_its_own_whatever_is_being_written() {
     assert!(!file(&w).exists(), "nothing written after it was deleted is left");
 }
 
+/// The board being made is its deck's, and what a deleted deck left on show makes no file again.
+#[test]
+fn a_board_and_a_result_stay_with_the_deck_they_were_made_for() {
+    let mut w = tall(Some(&with(&scout())));
+    w.keep("other", "Another deck", &[0, 1], None);
+    w.click("goldfish:new");
+    w.click("goldfish:add:0:");
+    w.click(&format!("goldfish:art:0:{SCOUT}"));
+    assert!(runs(&w).editing.is_some());
+    app(&mut w).builder.deck_id = Some("other".into());
+    w.settled();
+    assert!(runs(&w).editing.is_none() && !w.has("goldfish:save"), "it is not the other's");
+    app(&mut w).builder.deck_id = Some(DECK.into());
+    w.settled();
+    until(&mut w, "the deck's file again", |w| runs(w).doc().is_some_and(|doc| doc.targets.len() == 1));
+    dealt(&mut w, 12);
+    assert!(runs(&w).shown.is_some());
+    library::delete(app(&mut w), DECK).expect("deleted");
+    assert!(runs(&w).shown.is_none());
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.keep(app));
+    until(&mut w, "nothing being written", |w| !runs(w).filing());
+    assert!(!file(&w).exists());
+}
+
 /// What a press asks for twice is done once, and a board deleted is no longer the one a run uses.
 #[test]
 fn what_is_asked_twice_is_done_once() {

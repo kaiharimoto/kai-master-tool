@@ -92,7 +92,7 @@ Then the pages.
 | ☐ | R7.3f Ai at the table and Ai against Ai, watched, with the series between two versions of a deck | `neue/duel` | R6.7c, R7.3d, R7.3e |
 | ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |
 | ☑ | [R7.4c](R7.md#r74c-shootouts-page) Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
-| ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3c, R7.10a |
+| ☑ | [R7.5](R7.md#r75-gameplay-mapper-the-effects-the-goldfish-and-the-training) Mapper, Effects and training; what Ai does there is R7.8's | `neue/mapper`, `effects` | R7.3c, R7.10a |
 | ☑ | [R7.6b](R7.md#r76b-the-worlds-scripts-and-its-desktop) World: its scripts, its desktop, Files, Editor, Terminal and the boards | `neue/world`, `JsRuntime` | R7.1a, R7.6a |
 | ☐ | R7.6c World: Browser, Library, Thoughts, Instruments and the apps Ai makes | `neue/world` | R7.6b |
 | ☐ | R7.7b Present: its slides drawn, its page and editor, the show and what goes out of it, deck profiles included | `neue/present` | R7.1a, R7.7a, R7.7c |

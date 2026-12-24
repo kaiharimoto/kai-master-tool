@@ -4,6 +4,7 @@
 mod common;
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::mapper::{
@@ -202,6 +203,62 @@ fn files_read_again_after_a_sync_are_put_together_with_what_is_held() {
 }
 
 #[test]
+fn what_is_kept_while_the_files_are_read_again_stands() {
+    let mut w = desk();
+    starters(&mut w);
+    on(&mut w, |m, app, _| {
+        m.reload(app);
+        assert!(m.save_preset("Mine") && m.put_set(&StressSet::new(vec![WARD])));
+    });
+    until(&mut w, "the files", |w| !mapper(w).is_reading());
+    let here = |w: &Window| (mapper(w).presets().presets.len(), mapper(w).suite().sets.len());
+    assert_eq!(here(&w), (1, 1), "what was read before them does not take their place");
+    // One that came for a run's deck is read once the run is over, and nothing here is kept over it.
+    let theirs = BoardPreset { id: "p-theirs".into(), name: "Theirs".into(), ..BoardPreset::default_preset() };
+    let both = mapper(&w).presets().put(theirs);
+    assert!(on(&mut w, |m, app, deck| m.start_hands(app, deck, 5, true)), "{}", said(&w));
+    std::fs::write(folder(&w).join("presets.json"), both.encode().expect("writes")).expect("written");
+    on(&mut w, |m, app, _| m.reload(app));
+    over_with(&mut w);
+    until(&mut w, "theirs", |w| here(w) == (2, 1));
+    assert_eq!(mapper(&w).side().run.as_ref().map(|r| r.hands), Some(5), "and the run's own stands");
+}
+
+#[test]
+fn a_deck_deleted_while_its_files_are_read_again_gets_nothing_back() {
+    let mut w = desk();
+    starters(&mut w);
+    let one = BoardLibrary { boards: Vec::new(), ..library(&w) };
+    std::fs::write(folder(&w).join(FIRST), one.encode().expect("writes")).expect("written");
+    on(&mut w, |m, app, _| {
+        m.reload(app);
+        m.forget_deck(DECK);
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    w.hands.dispatch(Input::Tick);
+    assert!(!folder(&w).join(FIRST).exists());
+}
+
+#[test]
+fn a_network_that_cannot_be_looked_at_leaves_the_order_written_by_hand() {
+    let mut w = desk();
+    on(&mut w, |m, _, _| m.priors = Some(Arc::new(|_, _| panic!("the ladder could not be read"))));
+    starters(&mut w);
+    assert!(said(&w).ends_with("Mapped in the hand-written order: the network could not be read."), "{}", said(&w));
+    assert!(!mapper(&w).side().library.boards.is_empty());
+}
+
+#[test]
+fn a_run_whose_parts_name_a_board_it_does_not_hold_is_counted_without_it() {
+    let mut w = desk();
+    hands(&mut w, 5);
+    let mut run = mapper(&w).side().run.clone().expect("a run");
+    let was = run.reaching(&|_| true);
+    run.parts.iter_mut().for_each(|part| part.ends.push(9_999));
+    assert_eq!((run.reaching(&|_| true), run.reaching(&|_| false)), (was, 0));
+}
+
+#[test]
 fn every_refusal_is_said() {
     let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &[]);
     assert!(!on(&mut w, |m, app, deck| m.start_hands(app, deck, 5, true)));
@@ -255,6 +312,12 @@ fn a_set_is_held_against_the_boards_and_what_they_keep_is_written() {
     let measured = |l: &BoardLibrary| l.boards.iter().filter(|b| b.traits.through.contains_key(&set.key())).count();
     assert_eq!(measured(&library(&w)), report.settled as usize);
     assert_eq!(library(&w), mapper(&w).side().library);
+    // A report that comes once another deck is open is not that deck's.
+    assert!(on(&mut w, |m, app, deck| m.start_stress(app, deck, &set, &boards)), "{}", said(&w));
+    on(&mut w, |m, app, _| m.open(app, Some("another")));
+    over_with(&mut w);
+    assert!(mapper(&w).stress_report(&set.key()).is_none());
+    opened(&mut w);
     assert!(on(&mut w, |m, _, _| m.remove_set(&set.key())));
     assert!(mapper(&w).shown_set().is_none());
 }

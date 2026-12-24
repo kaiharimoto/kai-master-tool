@@ -238,6 +238,12 @@ pub struct Mappers {
     /// The line being made again: to be watched, or taught.
     opening: Option<(MapLine, Option<runs::Lesson>, Work<Opened>)>,
     reading: Option<Work<(String, Files)>>,
+    /// Moves on with everything put in the deck's files here, and where it was as they were last asked for: what was read
+    /// before the newest of it is read again.
+    wrote: u32,
+    read_at: u32,
+    /// Files came for the deck while a run went on, which are read once it is over.
+    came: bool,
     ranked: Remembered<Asked, Rc<Vec<Ranked>>>,
     ordered: Remembered<(*const Vec<Ranked>, Order), Rc<Vec<Ranked>>>,
     shares: Remembered<(u32, bool), HashMap<BoardTraits, f64>>,
@@ -284,6 +290,9 @@ impl Held for Mappers {
             stopping: false,
             opening: None,
             reading: None,
+            wrote: 0,
+            read_at: 0,
+            came: false,
             ranked: RefCell::default(),
             ordered: RefCell::default(),
             shares: RefCell::default(),
@@ -331,25 +340,6 @@ fn one<T>(store: &Store, rel: &str, parse: impl FnOnce(&str) -> Option<T>, unrea
             None
         }
     }
-}
-
-/// The files read again over what this device holds (a sync or a restore brought them): runs only add, so its boards are put
-/// together with the file's, and written back when that is more than the file has.
-fn reread(store: &Store, id: &str, mine: &[Side; 2]) -> Files {
-    let mut files = read(store, id);
-    for first in [true, false] {
-        let side = &mut files.sides[at(first)];
-        if !side.unreadable.is_empty() {
-            continue;
-        }
-        let merged = mine[at(first)].library.merged(&side.library);
-        if merged != side.library {
-            // Not written, it is still held here, and the next run writes it.
-            let _ = keep(store, &mapper_files::library(id, first), merged.encode());
-            side.library = merged;
-        }
-    }
-    files
 }
 
 impl Mappers {
@@ -405,7 +395,7 @@ impl Mappers {
             self.let_go();
             self.deck_id = Some(id.to_string());
         }
-        self.begin_reading(app, id, None);
+        self.begin_reading(app, id);
     }
 
     /// Its files are being read.
@@ -413,21 +403,22 @@ impl Mappers {
         self.reading.is_some()
     }
 
-    /// `reload()`, after a sync or a restore: the files read again and put together with what is held here. A run under way
-    /// keeps its own, and writes them after.
+    /// `reload()`, after a sync or a restore: the files read again and put together with what is held here. While a run is
+    /// under way that waits for its end.
     pub fn reload(&mut self, app: &App) {
         if self.running.is_some() {
+            self.came = true;
             return;
         }
         let Some(id) = self.deck_id.clone() else { return };
-        let mine = self.loaded.then(|| self.files.sides.clone());
-        self.begin_reading(app, &id, mine);
+        self.begin_reading(app, &id);
     }
 
-    fn begin_reading(&mut self, app: &App, id: &str, mine: Option<[Side; 2]>) {
+    fn begin_reading(&mut self, app: &App, id: &str) {
+        self.read_at = self.wrote;
         let (store, id) = (self.store.clone(), id.to_string());
         let begun = Work::begin("the Mapper's files", app.waker.clone(), move |_, tell| {
-            let files = mine.map_or_else(|| read(&store, &id), |mine| reread(&store, &id, &mine));
+            let files = read(&store, &id);
             tell.say((id, files));
         });
         match begun {
@@ -447,12 +438,20 @@ impl Mappers {
         self.stress_starter = None;
         self.stressed = HashMap::new();
         self.reading = None;
+        self.came = false;
         self.revision += 1;
     }
 
-    fn took_files(&mut self, id: &str, files: Files) {
+    fn took_files(&mut self, app: &App, id: &str, mut files: Files) {
         if self.deck_id.as_deref() != Some(id) {
             return;
+        }
+        if self.loaded {
+            if self.read_at != self.wrote {
+                self.begin_reading(app, id);
+                return;
+            }
+            self.put_together(id, &mut files);
         }
         self.files = files;
         if !self.loaded {
@@ -463,6 +462,23 @@ impl Mappers {
         self.revision += 1;
         if let Some(name) = self.files.unread.iter().flatten().next() {
             self.said = Some(unread(name));
+        }
+    }
+
+    /// Runs only add, so the boards held here are put together with the file's, and written when that is more than it has.
+    /// Here and not on the thread that read: a deck deleted meanwhile gets nothing written back.
+    fn put_together(&mut self, id: &str, files: &mut Files) {
+        for first in [true, false] {
+            let side = &mut files.sides[at(first)];
+            if !side.unreadable.is_empty() {
+                continue;
+            }
+            let merged = self.files.sides[at(first)].library.merged(&side.library);
+            if merged != side.library {
+                // Not written, it is still held here, and the next run writes it.
+                let _ = keep(&self.store, &mapper_files::library(id, first), merged.encode());
+                side.library = merged;
+            }
         }
     }
 
@@ -488,6 +504,7 @@ impl Mappers {
         if let Err(why) = keep(&self.store, rel, text) {
             self.said = Some(format!("It could not be kept: {why}"));
         }
+        self.wrote += 1;
         self.revision += 1;
     }
 
@@ -815,6 +832,13 @@ pub(crate) fn follow(app: &mut App) -> bool {
     series::follow(app) || solved || ran || trained
 }
 
+/// A sync or a restore put others in the place of the open deck's files.
+pub(crate) fn read_again(app: &mut App) {
+    if app.held::<Mappers>().is_some() {
+        app.with(|m: &mut Mappers, app| m.reload(app));
+    }
+}
+
 /// A deck deleted: everything kept of its boards goes.
 pub(crate) fn forget(app: &mut App, id: &str) {
     training::forget(app, id);
@@ -822,12 +846,12 @@ pub(crate) fn forget(app: &mut App, id: &str) {
 }
 
 impl Mappers {
-    fn take_files(&mut self) -> bool {
+    fn take_files(&mut self, app: &App) -> bool {
         let mut changed = false;
         while let Some(came) = self.reading.as_ref().and_then(Work::next) {
             changed = true;
             match came {
-                Came::Found((id, files)) => self.took_files(&id, files),
+                Came::Found((id, files)) => self.took_files(app, &id, files),
                 Came::Died(why) => self.said = Some(format!("The deck's boards could not be read: {why}")),
                 Came::Over => self.reading = None,
             }

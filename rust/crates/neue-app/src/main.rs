@@ -670,13 +670,13 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
-    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
-    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     // The door for the person's paired phones: it is here, and listens to nothing until they open it.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         let door = remote::Door::new(root, secrets.clone(), crashes::event);
         neue_pages::remote::desk_by(app, Arc::new(door));
     }
+    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
+    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
@@ -694,13 +694,13 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
         }),
     );
     backups::opened(app);
-    effects::start(app);
     // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
     }
+    effects::start(app);
     start::offer(app, false);
     updates::check(app, false);
 }

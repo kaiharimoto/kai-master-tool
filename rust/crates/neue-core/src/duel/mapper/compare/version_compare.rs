@@ -970,7 +970,7 @@ pub fn answers(run: &MapperRun, ask: &CompareAsk) -> Vec<Option<HandAnswer>> {
         .map(|p| {
             let p = usize::try_from(*p).ok()?;
             let part = &run.parts[p];
-            Some(if part.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok[e])) {
+            Some(if part.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok.get(e) == Some(&true))) {
                 HandAnswer::Yes
             } else if !part.complete {
                 HandAnswer::Undecided

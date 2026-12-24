@@ -7,6 +7,7 @@
 //! meanwhile (a sync brought another device's) is put together with the run's.
 
 use std::cell::Cell;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -292,7 +293,11 @@ impl Run<'_> {
 
 /// The order a run's moves are tried in, and a word on it.
 fn order_of(priors: Option<&Priors>, deck: &GoldfishDeck, kit: &GoldfishKit) -> (Rc<dyn MovePrior>, String) {
-    let (prior, how) = priors.map_or_else(|| (map_search::none(), None), |priors| priors(deck, kit));
+    // It only orders: a network that cannot even be looked at never ends the run.
+    let failed =
+        |_| (map_search::none(), Some("Mapped in the hand-written order: the network could not be read.".into()));
+    let asked = |priors: &Priors| catch_unwind(AssertUnwindSafe(|| priors(deck, kit))).unwrap_or_else(failed);
+    let (prior, how) = priors.map_or_else(|| (map_search::none(), None), asked);
     (prior, how.map(|how| format!(" {how}")).unwrap_or_default())
 }
 
@@ -821,7 +826,7 @@ impl Mappers {
     }
 
     pub(super) fn take(&mut self, app: &mut App) -> bool {
-        let mut changed = self.take_files();
+        let mut changed = self.take_files(app);
         while let Some(came) = self.doing.as_ref().and_then(Work::next) {
             changed = true;
             match came {
@@ -831,6 +836,9 @@ impl Mappers {
                     self.doing = None;
                     self.running = None;
                     self.stopping = false;
+                    if std::mem::take(&mut self.came) {
+                        self.reload(app);
+                    }
                 }
             }
         }
@@ -845,7 +853,9 @@ impl Mappers {
             Doing::Progress(p) => self.progress = Some(p),
             Doing::Made(made) => self.took_made(*made),
             Doing::Stressed(set, report) => {
-                if let Some(first) = self.running.as_ref().map(|r| r.first) {
+                // Another deck may have been opened since: its sets have the same names.
+                let of = self.running.as_ref().filter(|r| Some(&*r.deck_id) == self.deck_id.as_deref());
+                if let Some(first) = of.map(|r| r.first) {
                     self.stressed.insert((set, first), *report);
                 }
             }
@@ -888,6 +898,7 @@ impl Mappers {
             }
             side.run = made.run.or(side.run.take());
             side.starters = made.starters.or(side.starters.take());
+            self.wrote += 1;
         }
         self.revision += 1;
     }
