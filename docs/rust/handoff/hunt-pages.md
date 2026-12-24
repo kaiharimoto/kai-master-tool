@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B342.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B344.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -93,3 +93,7 @@
   nothing new. All 174 test files of `neue-pages` ran once: `present_asked`'s kept list was old, and is written again; `study` failed on the
   base of that hour and passes on the next. `hunt/duel`'s Lounge seat, drop words and Extra Deck are read, and its Kotlin compiled and tested here.
 - **Left open, in both apps**: B325, B328, B335 to B338 (of B337 the "L" only) and B341. Not heard or seen on a real device: B340's sound.
+- **The second hunt**, on what is newest: a course's study, over the study test's own made-up course: 510 random runs of 40 steps, pausing, stopping, Ai
+  off and on, its deck deleted. B343 is mended, B342 waits for the lead's word. Test scores' ladder, series and lab, and Runs in Settings: 240 runs of
+  50 steps, nothing found (a phone's Settings was not reached by them). The operator's section is read, not run.
+- **Waits**: speaking to Ai and a seminar's microphone, for the lead's next base; `hunt/duel`'s next hash, to compile and read.

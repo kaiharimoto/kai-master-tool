@@ -243,7 +243,7 @@ fn owned(id: &str) -> bool {
 }
 
 /// How long the made id or moment is that `text` begins with, and whether it is a moment.
-fn made(text: &str) -> Option<(usize, bool)> {
+pub fn made(text: &str) -> Option<(usize, bool)> {
     let b = text.as_bytes();
     let hex = |b: &u8| b.is_ascii_digit() || (b'a'..=b'f').contains(b);
     let small = |b: &u8| b.is_ascii_digit() || b.is_ascii_lowercase();

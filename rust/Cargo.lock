@@ -1937,6 +1937,7 @@ dependencies = [
  "neue-store",
  "neue-takes",
  "raw-window-handle",
+ "serde_json",
  "skia-safe",
  "tempfile",
 ]
@@ -2151,6 +2152,7 @@ dependencies = [
  "neue-operator",
  "neue-pages",
  "neue-profile",
+ "neue-specimen",
  "neue-store",
  "serde_json",
  "tempfile",

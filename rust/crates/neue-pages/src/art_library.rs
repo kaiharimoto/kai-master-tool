@@ -703,6 +703,9 @@ impl Art {
 
 /// The window's tick: what is before the person asked for, and how far the library is. Whether anything drawn changed.
 pub(crate) fn hear(app: &mut App, time: i64) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Art>().is_none_or(|art| art.library.is_none()) {
         return false;
     }

@@ -258,6 +258,9 @@ impl Duels {
 
     /// `start(id, record)`: the replay on the table reviewed, by the search in use.
     pub(super) fn review(&mut self, app: &App) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         if self.reviewing() {
             return;
         }

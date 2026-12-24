@@ -1,3 +1,19 @@
+# rust-work/r62-book: Ai in the Lounge's rooms (L5)
+
+- **Where it lives.** `neue-pages/src/lounge/speaker.rs`: the sessions (a seat's, the room's conversation, one player's own), each
+  on a model of its own through the duel's `Connect`, waited for on threads of their own. `lounge/host/ai.rs`: the host's half of
+  `LoungeHost.kt`: when a seat is cued, its calls made on the table one at a time, the conversations, and the day's tokens
+  (`lounge/ai-spend.json`). The core's `room_ai`, `lounge_talk` and `MatchTable` are used as they were.
+- **What people see.** The lobby's row and switch, *Ai sits here* and its deck, how hard it thinks, *Stand Ai up*; the room's
+  conversation in the duel's log, with *Everyone* or *Just me* in the bar and in a friend's browser; *Ai at the tables* in the
+  settings. And *Read …'s game* in a match's bar, which opens that player's conversation in the panel.
+- **Held by** `tests/lounge_ai.rs` (made-up models whose every request is read: `tests/common/players.rs`), and by presses in
+  `tests/lounge_desk.rs` and `tests/duel_match.rs`.
+- **Differences from Kotlin.** Tokens are counted as each request is answered. A room Ai is let into no more ends what it was
+  doing there at once. Whoever leaves their seat while their own question is answered is shown no more by its eyes. Ai against Ai's
+  next game waits the ten seconds a game's end stands (B211).
+- **Never tried**: a real model at a room's table, and Ai's seat in a real browser (`LoungeBrowserHarness`).
+
 # rust-work/r62-book: Ai's own code (`code_propose`, `code_run`, `code_admit`, `code_apply`)
 
 - **Where it lives.** `neue-pages/src/tools/code/`: `library.rs` (versions, the admissions by hash, a run) and `mod.rs` (the four

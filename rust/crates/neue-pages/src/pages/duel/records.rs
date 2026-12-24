@@ -158,6 +158,9 @@ impl Duels {
     /// that says so has Undo. The game is named after its duel, so an end taken back takes it out again, another end is written
     /// in its place, and a finished duel still on the table when the app opens is not logged twice.
     fn log_to_prep(&mut self, app: &mut App, g: &DuelGame, result: &str) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         let s = &g.state;
         if s.solo || self.networked() || !app.settings().duel.log_games || self.replay.is_some() {
             return;

@@ -503,6 +503,11 @@ pub fn guessed(c: &Case) -> Graded {
 /// `OptimizeBaselines.solved(c)`: the right change, measured before and after, then proposed with those numbers.
 #[must_use]
 pub fn solved(c: &Case) -> Graded {
+    solve(c).grade()
+}
+
+/// The table [`solved`] leaves.
+fn solve(c: &Case) -> OptimizeTable {
     let mut t = OptimizeTable::new(c, 0);
     let (out, into) = change(c);
     let starters = c.groups[0].0;
@@ -517,7 +522,7 @@ pub fn solved(c: &Case) -> Graded {
     let asked = object([("condition", Element::string(either)), first(), ("without", one(out)), ("with", one(into))]);
     let after = last(t.tool("hand_odds", &asked));
     t.tool("deck_propose", &proposal(c, &before, &after));
-    t.grade()
+    t
 }
 
 /// The first card a passing proposal takes out, and the first it puts in.
@@ -553,4 +558,31 @@ fn proposal(c: &Case, before: &str, after: &str) -> Object {
         ("why", Element::string(format!("Opening a starter going first rises from {before}% to {after}%."))),
         ("expect", Element::Array(vec![Element::Object(expect)])),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The words of Kotlin's `OptimizeBaselines`, which no grade says and so no lane can ask for.
+    #[test]
+    fn the_right_change_is_asked_and_proposed_in_kotlin_s_words() {
+        for c in &ALL {
+            let t = solve(c);
+            let [p] = t.proposed.as_slice() else { panic!("{}: one proposal, and {:?}", c.id, t.refused) };
+            let (out, into) = change(c);
+            assert_eq!(p.title, format!("{into} over {out}"));
+            let [e] = p.expect.as_slice() else { panic!("{}: one number expected of it", c.id) };
+            assert_eq!(e.metric, "Opens going first");
+            let (before, after) = (e.before.expect("before"), e.after.expect("after"));
+            assert!(before < after, "{}: the right change helps", c.id);
+            assert_eq!(p.why, format!("Opening a starter going first rises from {before}% to {after}%."));
+            // Newest first: both were asked of going first alone, the first of the deck as it is.
+            let asked: Vec<&str> =
+                t.sources.iter().filter(|s| s.tool == "hand_odds").map(|s| s.input.as_str()).collect();
+            let [changed, plain] = asked.as_slice() else { panic!("{}: asked twice, and {asked:?}", c.id) };
+            assert!([changed, plain].iter().all(|a| a.contains("\"turn\":\"first\"")), "{}: {asked:?}", c.id);
+            assert!(changed.contains("\"without\"") && !plain.contains("\"without\""), "{}: {asked:?}", c.id);
+        }
+    }
 }
