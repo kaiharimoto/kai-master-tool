@@ -127,11 +127,20 @@ fn a_phone_s_tabs_say_their_pages_whole_and_inside_the_bar() {
 fn a_wide_phone_s_tabs_keep_both_their_lines_in_the_bar() {
     let window = over((Form::Phone { tall: true }, (2_700, 2_700), 3.0), 2.0, PageId::Decks);
     let bar = 2_700.0 - 56.0 * 3.0;
-    let inside: Vec<Reading> = window.hands.page.readings().into_iter().filter(|r| r.exact[3] > bar + 1.0).collect();
+    let inside: Vec<Reading> = window
+        .hands
+        .page
+        .readings()
+        .into_iter()
+        .filter(|r| r.property == Property::Text && r.exact[3] > bar + 1.0)
+        .collect();
     let name = inside.iter().find(|r| r.value == "Decks").expect("the tab");
     let numeral = inside.iter().find(|r| r.value == "02").expect("its numeral");
     assert!(name.exact[3] <= 2_700.0 && numeral.exact[1] >= bar, "{:?} {:?}", numeral.exact, name.exact);
     assert!(name.exact[3] - name.exact[1] > 16.0 * 3.0 * 1.3, "and are larger there: {:?}", name.exact);
+    // A bar too short for both would squeeze the name, under the numeral, and not the numeral.
+    let squeezed = (numeral.exact[3] - numeral.exact[1]) - (name.exact[3] - name.exact[1]);
+    assert!(squeezed.abs() < 1.5, "{:?} {:?}", numeral.exact, name.exact);
 }
 
 #[test]
