@@ -169,6 +169,28 @@ struct Same {
     near: Vec<(String, String)>,
 }
 
+/// `text` with `<ago 5000>` as the moment that long ago, and `<fill 9>` as that many letters.
+fn filled(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('<') {
+        out += before;
+        let token = after.split_once('>').and_then(|(token, left)| {
+            let (word, n) = token.split_once(' ')?;
+            let n: i64 = n.parse().ok()?;
+            match word {
+                "ago" => Some(((library::now() - n).to_string(), left)),
+                "fill" => Some(("x".repeat(usize::try_from(n).ok()?), left)),
+                _ => None,
+            }
+        });
+        let (said, left) = token.unwrap_or_else(|| ("<".into(), after));
+        out += &said;
+        rest = left;
+    }
+    out + rest
+}
+
 /// The day `n` days from today.
 fn in_days(n: i64) -> String {
     day(library::now() + n * 86_400_000)
@@ -372,7 +394,7 @@ fn window(all: &CardIndex, given: &Value, asked: &Arc<Mutex<Vec<String>>>) -> Wi
     let root = app.folder.clone().expect("a folder");
     for (path, said) in given["files"].as_object().into_iter().flatten() {
         root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
-        root.write(path, said.as_str().expect("text").as_bytes()).expect("written");
+        root.write(path, filled(said.as_str().expect("text")).as_bytes()).expect("written");
     }
     let settings: NeuePreferences = stored(text(given, "settings"));
     app.update_settings(|s| *s = settings);
@@ -503,7 +525,8 @@ fn caller(by: &Value) -> Caller {
     if by["study"].is_string() {
         let room = by["room"].as_array().map(|r| room(r));
         let (course, deck_name) = ("course-1".into(), "The study's deck".into());
-        let study = Study { course, deck: text(by, "study").into(), deck_name, room, ..Study::default() };
+        let unit = by["unit"].as_str().map(String::from);
+        let study = Study { course, deck: text(by, "study").into(), deck_name, room, unit, ..Study::default() };
         return Caller {
             study: Some(study),
             agent: by["crew"].is_object().then(|| agent(&by["crew"])),
@@ -765,4 +788,10 @@ fn what_ai_learned() {
 #[test]
 fn the_brain() {
     held("brain");
+}
+
+/// A course's record as the step that studies it reads and writes it, the seminars kept, and what the runs used.
+#[test]
+fn courses_seminars_and_usage() {
+    held("study");
 }

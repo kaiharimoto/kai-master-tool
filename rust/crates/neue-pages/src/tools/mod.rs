@@ -12,6 +12,7 @@
 mod banlist;
 mod brain;
 mod brains;
+mod courses;
 pub mod crews;
 mod decks;
 mod duel;
@@ -30,9 +31,12 @@ mod past;
 mod policy;
 mod predict;
 mod prep;
+mod roles;
 mod rulings;
+mod seminars;
 mod settings;
 mod shootout;
+mod usage;
 mod webs;
 mod wrote;
 
@@ -474,6 +478,10 @@ impl Held for Host {
             Box::new(duel::DuelTools),
             Box::new(learn::Learn),
             Box::new(brains::Brains),
+            Box::new(courses::Courses),
+            Box::new(seminars::Seminars),
+            Box::new(usage::Usage),
+            Box::new(roles::Roles),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();

@@ -34,11 +34,16 @@
 | The Mapper | needs its page (R7.5): not a holder of it is here |
 | Effects, the goldfish, training | need the Effects app and the Mapper's page |
 | The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (Test scores') and simulated matches (the Mapper's) |
-| Present | needs `core/present` merged |
+| Present | needs its page: no holder of it is here |
 | The World and its apps | needs R7.6b |
 | What Ai learned (`AiLearn`): the playbook, its lines followed on the engine, courses as a reference, replays | done; a Heavy Swarm unit's drafts wait for campaigns |
 | The brain (`tools/brains.rs`, `tools/measure.rs`) | done; on the desk `brain_check` is a task of the conversation's crew, and here it runs by itself until the crews come (R6.7d) |
-| Code, sleep, courses' own study, seminars, usage, crews, schedules, a word to Claude, videos | |
+| A course's own record (`tools/courses.rs`), seminars, what the runs used, the roles, the code listed (`tools/roles.rs`) | done |
+| What is read in the browser, and the pictures kept of a page (`browser_*`, `course_page_save`, `course_frames`, `course_pictures`) | with the browser (R6.7e) |
+| Starting agents, a schedule, a swarm proposed (`agent_*`, `schedule_run`, `profile_propose`) | with the crews (R6.7d) |
+| A word to Claude (`tell_claude`) | with the operator (R6.8b) |
+| Code proposed, run, admitted, applied (`code_*` but the list) | needs the World's scripts (R7.6b) and a critic, which is a model |
+| `delegate`, `consult`, `watch_video` | run a model: whoever joins the run to the panel adds them by `Host::join` |
 
 **Decided**
 - `Law` is what Claude at the desk is held to (`OperatorDeckLaw`, `DecisionLaw`): given with the operator (R6.8b), so an
@@ -76,4 +81,4 @@ a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
 **CI must watch** `app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/**`, `app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/**`
 and `fixtures/tools/**` for the Rust jobs.
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,598 calls) and `tools_law` (12); clippy on `neue-pages`.
+**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,791 calls) and `tools_law` (12); clippy on `neue-pages`.

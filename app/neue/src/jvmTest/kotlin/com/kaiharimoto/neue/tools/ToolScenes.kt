@@ -82,7 +82,7 @@ class Kept(val id: String, val name: String, val deck: Deck, val extended: JsonO
 sealed interface By {
     data object Panel : By
     class Agent(val role: String, val crew: String = "conv-crew", val mode: String = AiSession.MODE_CHAT, val connection: AiConnection? = null) : By
-    class Study(val deck: String, val crew: Agent? = null, val room: Triple<Int, Int, String>? = null) : By
+    class Study(val deck: String, val crew: Agent? = null, val room: Triple<Int, Int, String>? = null, val unit: String? = null) : By
     class Operator(val own: Boolean = true) : By
 }
 
@@ -102,7 +102,7 @@ class Scene(
     val page: Page = Page.BUILDER,
     val session: AiSession? = null,
     val runConnection: AiConnection? = null,
-    /** Files of the app's own folder, by their paths. */
+    /** Files of the app's own folder, by their paths; what is in them may name a moment and a length ([filled]). */
     val files: Map<String, String> = emptyMap(),
     val banlists: List<BanlistDoc> = emptyList(),
     /** The profile the conversation's crew runs under. */
@@ -119,6 +119,10 @@ class Scene(
     val shootout: Pair<String, String?>? = null,
     val calls: List<Call>,
 )
+
+/** [text] with `<ago 5000>` as the moment that long ago, and `<fill 9>` as that many letters. */
+private fun filled(text: String): String = text.replace(Regex("<ago (\\d+)>")) { (System.currentTimeMillis() - it.groupValues[1].toLong()).toString() }
+    .replace(Regex("<fill (\\d+)>")) { "x".repeat(it.groupValues[1].toInt()) }
 
 /** The day [n] days from today, for a scene that is [Scene.near]. */
 internal fun inDays(n: Int): String = LocalDate.now(ZoneOffset.UTC).plusDays(n.toLong()).toString()
@@ -188,7 +192,7 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val data = Platform.dataDir
     (WATCHED + "banlists").forEach { File(data, it).deleteRecursively() }
-    scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(text) }
+    scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(filled(text)) }
     var at: Long? = null
     val asked = Collections.synchronizedList(ArrayList<String>())
     val pages = scene.web?.mapKeys { plainly(it.key) }
@@ -303,7 +307,7 @@ private suspend fun answered(h: NeueHolders, call: Call, asked: MutableList<Json
     val context = when (val by = call.by) {
         By.Panel -> EmptyCoroutineContext
         is By.Agent -> run(h, by)
-        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }, by.room) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
+        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }, by.room, by.unit) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
         is By.Operator -> OperatorRun("here", if (by.own) id else "another")
     }
     val running = async(context) { h.ai.host.run(Part.ToolUse(id, call.tool, call.input)) }
@@ -453,7 +457,7 @@ private fun by(by: By): JsonObject = buildJsonObject {
             put("agent", by.role); put("crew", by.crew); put("mode", by.mode)
             by.connection?.let { put("connection", json.encodeToString(AiConnection.serializer(), it)) }
         }
-        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) }; by.room?.let { put("room", element(it.toList())) } }
+        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) }; by.room?.let { put("room", element(it.toList())) }; by.unit?.let { put("unit", it) } }
         is By.Operator -> put("operator", by.own)
     }
 }
