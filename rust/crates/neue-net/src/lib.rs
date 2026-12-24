@@ -18,6 +18,7 @@ pub mod browser;
 mod devtools;
 pub mod door;
 pub mod door_relay;
+pub mod handles;
 pub mod identity;
 pub mod knock;
 mod line;

@@ -14,8 +14,8 @@ use neue_core::duel::action::{
 };
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::lounge::lounge_wire::{
-    self, AiSeat, AskAi, Check, Create, DeckDelete, DeckGet, DeckSave, Enter, Hi, Kick, LoungeWire, Ready, RoomSet,
-    Said, Say, Side, Siding, Sit, Table,
+    self, AiSeat, AskAi, Check, Close, Create, DeckDelete, DeckGet, DeckSave, Enter, Hi, Kick, LoungeWire, Ready,
+    RoomSet, Said, Say, Side, Siding, Sit, Table,
 };
 use neue_core::duel::net::duel_wire::{Intent, TakeBack, Update, Wire};
 use neue_core::duel::state::{PileKind, ZoneKind};
@@ -748,6 +748,25 @@ fn a_table_nobody_moved_at_is_kept_by_nobody() {
     l.deals(&decks);
     l.say(ASH, &LoungeWire::End);
     assert!(l.host.kept.is_empty() && l.host.results.is_empty());
+}
+
+/// A room closed while its duel's end still stands to be taken back: nobody can any more, so it is written down.
+#[test]
+fn a_room_closed_after_its_last_move_writes_the_duel_down() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    l.does(ASH, vec![life(0, 0)]);
+    assert!(l.host.results.is_empty());
+    let room = l.room();
+    assert_eq!(l.refusal(ASH, &LoungeWire::Close(Close { room: room.clone() })), "A duel is on in it");
+    l.with(|host, around| host.host_joins(9, " ", around));
+    l.say(9, &LoungeWire::Close(Close { room }));
+    let result = l.host.results.pop().expect("written down");
+    assert_eq!((result.kind.as_deref(), result.winner), (Some("lounge"), Some(1)));
+    assert_eq!(l.host.kept.pop().expect("its duel").1.header.id, result.id);
+    assert!(l.host.lounge.rooms.is_empty());
 }
 
 // ---- what the reviewer's planted mistakes came through

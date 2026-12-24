@@ -695,6 +695,7 @@ fn main() -> std::process::ExitCode {
     {
         return copy_check(folder);
     }
+    neue_net::handles::ask_for_more();
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
