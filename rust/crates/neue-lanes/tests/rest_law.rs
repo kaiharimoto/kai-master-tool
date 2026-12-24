@@ -271,6 +271,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         1,
         "a seminar's duel is on the table, and the page is to turn to it",
     ),
+    ("wake(", "neue-pages/src/ai/state.rs", 1, "an answer to Claude was stopped, for whoever tells Claude"),
     (
         "wake(",
         "neue-pages/src/art_library.rs",

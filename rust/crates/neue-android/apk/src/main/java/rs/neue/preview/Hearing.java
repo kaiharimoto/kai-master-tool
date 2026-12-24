@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -35,7 +37,11 @@ final class Hearing {
 
     /** A command's pause, in milliseconds: the finger's lift ends it, so a pause must not (recognisers that honour it). */
     private static final long PAUSE = 6_000L;
+    /** How long the app may be out of sight before the microphone is let go of. */
+    private static final long LEAVES_MS = 500L;
 
+    private final Handler later = new Handler(Looper.getMainLooper());
+    private final Runnable leaves = this::away;
     private final Activity activity;
     /** Asks the person for the microphone, and answers through {@link #allowed}. */
     private final Runnable askMicrophone;
@@ -159,8 +165,18 @@ final class Hearing {
         }
     }
 
-    /** The app is out of sight: nobody holds the microphone from there. */
-    void away() {
+    /**
+     * The app is in sight, or no longer: nobody holds the microphone from there. A moment is waited, for the system may stop the
+     * app and start it again within a few milliseconds while somebody is speaking (as a take waits, {@code takes.rs}).
+     */
+    void sight(boolean seen) {
+        later.removeCallbacks(leaves);
+        if (!seen) {
+            later.postDelayed(leaves, LEAVES_MS);
+        }
+    }
+
+    private void away() {
         // One whose microphone is still being asked for waits as well.
         if (current != 0) {
             tell(current, ERROR, SpeechRecognizer.ERROR_NO_MATCH, "");
@@ -312,6 +328,7 @@ final class Hearing {
 
     /** The activity goes: nothing listens and nothing reads. */
     void close() {
+        later.removeCallbacks(leaves);
         away();
         end();
         hush();

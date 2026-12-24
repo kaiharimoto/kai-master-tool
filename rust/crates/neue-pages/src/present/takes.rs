@@ -44,7 +44,7 @@ use crate::work::{Came, Work};
 const LEAST_MS: i64 = 1_000;
 /// How often the take so far is written down, so that one the app ended on is kept up to then.
 const SAVES_MS: i64 = 5_000;
-/// How long the app may be out of sight before a take is over. Android stops an app and starts it again within a few milliseconds
+/// How long the app may be out of sight before a take is over and the devices are let go of. Android stops an app and starts it again within a few milliseconds
 /// as its camera opens on a screen that stands the other way (a tablet held upright), and nobody has gone anywhere.
 const LEAVES_MS: i64 = 500;
 /// How long a microphone is given to open before a take begins without it.
@@ -318,7 +318,7 @@ pub struct Takes {
     filled: bool,
     /// Whether the app is out of sight, where it opens nothing.
     away: bool,
-    /// When a take ends that was under way as the app went out of sight, on its own clock.
+    /// When what was held as the app went out of sight is let go of, on the takes' own clock.
     leaves: Option<i64>,
 }
 
@@ -1089,9 +1089,6 @@ fn shows(words: String, of: String) -> Note {
 pub fn wakes(app: &App) -> Option<i64> {
     let takes = app.held::<Takes>()?;
     let recording = takes.recording.as_ref()?;
-    if let Some(leaves) = takes.leaves {
-        return Some(app.time + (leaves - (takes.steady)()).max(0));
-    }
     match recording.phase {
         Phase::Counting(begins) => {
             let left = begins? - app.time;
@@ -1326,10 +1323,12 @@ pub fn closing(app: &mut App) {
 }
 
 /// The app out of sight on a phone: a take being recorded is over and kept, and the camera and the microphone are let go of,
-/// which no app may use from there. A video being made goes on. A take waits a moment for the app to be back ([`LEAVES_MS`]), what
-/// it has so far written down in case it never is.
+/// which no app may use from there. A video being made goes on. A moment is waited for the app to be back ([`LEAVES_MS`]), what a
+/// take has so far written down in case it never is. So it is for a camera and a microphone open for something else: opened anew,
+/// they would have the system stop the app once more.
 pub fn out_of_sight(app: &mut App) {
-    if app.held::<Takes>().is_none_or(|takes| takes.recording.is_none()) {
+    let holds = |t: &Takes| t.recording.is_some() || t.opening.is_some() || t.camera.is_some() || t.devices.is_some();
+    if !app.held::<Takes>().is_some_and(holds) {
         return left(app);
     }
     app.with(|takes: &mut Takes, app| {
@@ -1341,9 +1340,16 @@ pub fn out_of_sight(app: &mut App) {
     });
 }
 
-/// Whether the moment a take waits for the app has gone by.
+/// How long, in milliseconds, until what is held is let go of, where the app is out of sight and holds something. The window looks
+/// again then, whatever page or board it shows.
+pub fn leaves_in(app: &App) -> Option<i64> {
+    let takes = app.held::<Takes>()?;
+    Some((takes.leaves? - (takes.steady)()).max(0))
+}
+
+/// Whether the moment it waits for the app has gone by.
 fn is_gone(app: &App) -> bool {
-    app.held::<Takes>().is_some_and(|takes| takes.leaves.is_some_and(|at| (takes.steady)() >= at))
+    leaves_in(app) == Some(0)
 }
 
 /// It is gone: whatever takes hold is kept and let go of.
