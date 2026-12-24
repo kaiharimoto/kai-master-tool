@@ -232,3 +232,7 @@ security session's.
 - **03:55 UTC.** R6.8b's first four pieces: a yes at `704bef4bf`, nothing open.
 - **04:23 UTC.** B324 (`cb12d7ae9`, `52bd44a1f`): not yet. A file that cannot be saved traps the person in the World's Editor; `tools/improve/AttackEditorKeptTest.kt`
   (its two `zzAttack` tests) shows it. Next: `fcf0a7c87` on `rust-work/r68a`, then `07c30ead2` on `rust-work/r713` (the mends, and the lab, seminars and phone).
+- **04:35 UTC. Two yeses, sent.** `07c30ead2` on `rust-work/r713`: `ai/stored.rs` keeps a list that does not read (taken out, two
+  tests fail), six suites pass. Before the phone's line is wired its controls must be named by id and not by place:
+  `tools/improve/attack_remote_moves.rs` (goes at the end of `ai_remote.rs`) sends No to another question than the one shown.
+  `fcf0a7c87` on `rust-work/r68a`: preview, duel_page and neue-app pass. Waiting: B324's next hash on `hunt/pages`, and r67c's five.
