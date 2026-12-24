@@ -54,6 +54,7 @@ pub use waker::Waker;
 
 use crate::ai::panel;
 use crate::builder::Form;
+use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
 use crate::fingers::FingerPhase;
 use crate::operator;
@@ -80,7 +81,7 @@ const THEME: &str = "shell:theme";
 /// A phone's More, which is the window's there and a narrow builder's own on a tablet.
 const MORE: &str = crate::menus::MORE;
 /// What a page's place in the index starts with.
-const TURN: &str = "shell:go:";
+pub(crate) const TURN: &str = "shell:go:";
 
 /// What a press on `page`'s place in the index is called.
 fn turn(page: PageId) -> String {
@@ -196,6 +197,15 @@ impl Shell {
     /// What the field that has the keys says: the palette's, the newest dialog's, or the page's. None while none has them:
     /// a phone puts its keyboard away then.
     pub fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        // It keeps its words and its caret while Chessy breaks in, and none of the keys.
+        if stage::plays(app) {
+            return None;
+        }
+        self.own_field(app)
+    }
+
+    /// The same under whatever Chessy covers it with.
+    fn own_field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         match (&app.palette, app.dialogs.last()) {
             (Some(palette), _) => Some(palette.field.text()),
             (None, Some(dialog)) => dialog.field(),
@@ -277,14 +287,14 @@ impl Shell {
             Form::Desk if app.index_stands() => kit.px(grid.rail as f32),
             _ => 0,
         };
-        // Ai's panel takes its width off every page but the builder, whose side column it stands in.
-        let ai = crate::ai::hands::open(app);
-        let panel = if ai && !form.phone() && page.id() != PageId::Builder { ai_width(kit, app) } else { 0 };
         // A page being typed in stands clear of the soft keyboard; one that has no field of its own to show, as the builder,
         // keeps its height, or every card of the deck would jump.
         let ime = if page.typing().is_some() { self::over(kit, app, height - top) } else { 0 };
         let tabs = below;
         let below = below.max(ime);
+        // Ai's panel takes its width off every page but the builder, whose side column it stands in.
+        let ai = crate::ai::hands::open(app);
+        let panel = if ai && !form.phone() && page.id() != PageId::Builder { ai_width(kit, app) } else { 0 };
         let room = Room { left: beside, top, width: width - beside - panel, height: height - top - below };
         let index = |tall: i32| match form {
             Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
@@ -295,11 +305,15 @@ impl Shell {
         let body = page.body(kit, app, room);
         let stands = bar::Index { pinned: app.index_pinned(), held: self.held, stands: app.index_stands() };
         let bar = phone.unwrap_or_else(|| bar::title_bar(kit, app, page, room, width, stands));
-        // The index stays as it is, and the keyboard stands over it (Kotlin's `imePadding` is the page's own).
-        let tall = height - top - tabs;
-        let index_beside = (beside > 0).then(|| index(tall).outside(vec![Modifier::Height(tall)]));
-        let own = (panel > 0).then(|| panel::draw(kit, app, (panel, room.height), panel::Place::Beside));
-        let middle = abreast(index_beside, (body, room), own.map(|own| (own, panel)));
+        let middle = if beside + panel > 0 {
+            // The index stays as it is, and the keyboard stands over it (Kotlin's `imePadding` is the page's own).
+            let tall = height - top - tabs;
+            let index = (beside > 0).then(|| index(tall).outside(vec![Modifier::Height(tall)]));
+            let ai = (panel > 0).then(|| panel::draw(kit, app, (panel, room.height), panel::Place::Beside));
+            side_by_side(room, index, body, (panel, ai))
+        } else {
+            body
+        };
         let mut column = vec![middle.weighted(1.0, true)];
         let mut over = None;
         if immersive {
@@ -322,21 +336,17 @@ impl Shell {
                 .outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)]);
             layers.push(over_all((room.left, room.top), own));
         }
-        if let Some(bar) = over {
-            let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
-            let held = vec![Modifier::Width(width), Modifier::Press(Press::hold()), paper];
-            layers.push(over_all((0, 0), bar.outside(held)));
-        }
+        layers.extend(over.map(|bar| held_over(kit, bar, width)));
         if self.index_out(app) {
             let tall = height - top;
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
         layers.extend(page.over(kit, app, (width, height)));
-        let clear = height - self::over(kit, app, height);
         if ai {
             layers.extend(ai_over(kit, app, page.id(), (width, height)));
         }
         layers.extend(zen::over(kit, app));
+        let clear = height - self::over(kit, app, height);
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
         }
@@ -350,10 +360,12 @@ impl Shell {
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
         layers.extend(meter::draw(kit, app));
-        if layers.len() == 1 {
-            return layers.remove(0);
-        }
-        Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize)
+        layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
+        let window = match layers.len() {
+            1 => layers.remove(0),
+            _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),
+        };
+        stage::over(kit, app, window, (width, height))
     }
 
     /// The window laid out.
@@ -365,6 +377,12 @@ impl Shell {
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
         self.hands.now = time;
+        if stage::takes_the_keyboard(app) {
+            self.let_go_of_field(app);
+        }
+        if let Some(outcome) = self.on_stage(app, drawn, input, time) {
+            return outcome;
+        }
         // A key that acts on what was found acts on what the search says now. A press does not: it is on a card that is
         // drawn, found by the search before, and one still looked for changes nothing under it.
         let searched = self.on == PageId::Builder && acts(input) && app.builder.catch_up();
@@ -410,11 +428,11 @@ impl Shell {
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
+            Input::LetGo(key) => self.let_go(app, key),
             Input::Chosen(action) => self.chosen(app, drawn, action, time),
             Input::Typed(words) => self.typed(app, drawn, words, time),
             Input::Query(words) => self.said(app, drawn, words, time),
             Input::Asked(does, ask) => self.asked_of(app, drawn, (does, ask), time),
-            Input::LetGo(key) => self.let_go(app, key),
             Input::Holding(held) => {
                 app.holding = held;
                 self.shown_mut().input(app, drawn, input, time)
@@ -427,10 +445,13 @@ impl Shell {
                     app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
-                // A run ends whatever page is on show, and an answer arrives.
+                // A run ends whatever page is on show.
                 outcome.redraw |= crate::world::hear(app);
+                // And so does an answer arrive.
                 outcome.redraw |= crate::ai::hands::hear(app);
+                outcome.redraw |= crate::ai::hands::plays(app, drawn, time);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
@@ -466,8 +487,8 @@ impl Shell {
         // The whole field first, then the line its caret is on where it is taller than what the page shows.
         let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
         let over = app.settle_dialogs(drawn);
-        crate::ai::hands::settle(app);
-        self.shown_mut().settle(app, drawn) || caption || dressed || moved || over
+        let panel = crate::ai::hands::settle(app);
+        self.shown_mut().settle(app, drawn) || caption || dressed || moved || over || panel
     }
 
     /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,
@@ -528,13 +549,15 @@ impl Shell {
         [
             app.notes.next(app.builder.toast.as_ref()),
             page.wakes(app),
+            crate::ai::hands::wakes(app),
             ambient,
             dialog,
             menu,
             light,
+            stage::wakes(app, time),
             zen,
-            app.top_dialog().and_then(Dialog::wakes),
             operator::next(app),
+            app.top_dialog().and_then(Dialog::wakes),
         ]
         .into_iter()
         .flatten()
@@ -542,17 +565,26 @@ impl Shell {
     }
 }
 
-/// The page in its room, with the index and Ai's panel beside it where they stand there.
-fn abreast(index: Option<Node>, (body, room): (Node, Room), panel: Option<(Node, i32)>) -> Node {
-    if index.is_none() && panel.is_none() {
-        return body;
+/// The bar out over the page in immersive mode, on the window's paper.
+fn held_over(kit: &Kit, bar: Node, width: i32) -> Node {
+    let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
+    over_all((0, 0), bar.outside(vec![Modifier::Width(width), Modifier::Press(Press::hold()), paper]))
+}
+
+/// A page in its `room` between the index and Ai's panel, `wide` pixels of it, where either stands beside it.
+fn side_by_side(room: Room, index: Option<Node>, body: Node, (wide, ai): (i32, Option<Node>)) -> Node {
+    let (mut places, mut row) = (Vec::new(), Vec::new());
+    if let Some(index) = index {
+        places.push((0, 0));
+        row.push(index);
     }
-    let sized = |node: Node, w: i32| node.outside(vec![Modifier::Width(w), Modifier::Height(room.height)]);
-    let own = [((room.left, 0), sized(body, room.width))];
-    let index = index.map(|index| ((0, 0), index));
-    let panel = panel.map(|(panel, width)| ((room.left + room.width, 0), sized(panel, width)));
-    let (at, row) = index.into_iter().chain(own).chain(panel).unzip();
-    Node::place(at, row).with(Modifier::FillMaxWidth)
+    places.push((room.left, 0));
+    row.push(body.outside(vec![Modifier::Width(room.width), Modifier::Height(room.height)]));
+    if let Some(ai) = ai {
+        places.push((room.left + room.width, 0));
+        row.push(ai.outside(vec![Modifier::Width(wide), Modifier::Height(room.height)]));
+    }
+    Node::place(places, row).with(Modifier::FillMaxWidth)
 }
 
 /// How wide Ai's panel is beside a page, in pixels: as it was dragged, whatever size the window is drawn at.

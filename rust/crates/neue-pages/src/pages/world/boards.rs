@@ -288,6 +288,7 @@ impl Paints<'_> {
             fonts: self.kit.fonts.clone(),
             role: tokens().types.label.clone(),
             colour: self.kit.colors.ink,
+            spans: Vec::new(),
             density: self.kit.sp(Role::Label),
             raster: self.kit.raster,
             text: words.to_string(),
@@ -299,7 +300,6 @@ impl Paints<'_> {
             struck: false,
             first: 0,
             field: false,
-            spans: Vec::new(),
         }
     }
 

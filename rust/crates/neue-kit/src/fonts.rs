@@ -107,7 +107,7 @@ impl Fonts {
     /// The same, with the system's fonts for a letter the family lacks, as Compose's `FontCache` falls back to them: what a
     /// person reads names in. Whatever the family has is drawn from it, as [`Fonts::new`]'s is.
     pub fn for_a_person() -> Result<Self, String> {
-        Ok(Self::new()?.widened())
+        Self::new().map(Fonts::widened)
     }
 
     /// The collection, for a paragraph to be built in.
@@ -123,6 +123,13 @@ impl Fonts {
             wide
         });
         wide.clone()
+    }
+
+    /// The same fonts, and for a letter none of them has the system's own: for content alone, which may be written in any
+    /// letters (Chessy's emoticons, somebody's own words). What chrome draws never asks the system.
+    #[must_use]
+    pub fn reaching(&self) -> Self {
+        self.clone().widened()
     }
 
     /// A file's typeface.
@@ -158,6 +165,29 @@ mod tests {
             assert!(fonts.face(file).is_some(), "{file}");
         }
         assert!(!fonts.collection().font_fallback_enabled(), "no system font by accident");
+    }
+    /// Linux alone: the other systems have fonts for every letter whatever is installed.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_letter_the_family_lacks_is_the_system_s_where_words_are_somebody_else_s() {
+        use skia_safe::textlayout::{ParagraphBuilder, ParagraphStyle, TextStyle};
+        let system = FontMgr::new();
+        assert!(system.count_families() > 0, "no fonts on this machine to fall back on");
+        let missing = |fonts: &Fonts, words: &str| {
+            let mut style = TextStyle::new();
+            style.set_font_families(&[REGULAR]);
+            let mut builder = ParagraphBuilder::new(&ParagraphStyle::new(), fonts.collection());
+            builder.push_style(&style);
+            builder.add_text(words);
+            let mut paragraph = builder.build();
+            paragraph.layout(1_000.0);
+            paragraph.unresolved_glyphs().unwrap_or(0)
+        };
+        let fonts = Fonts::new().expect("the fonts");
+        let katakana = "\u{30fb}";
+        assert_eq!(missing(&fonts, katakana), 1);
+        assert_eq!(missing(&fonts.clone().widened(), katakana), 0);
+        assert_eq!(missing(&fonts, "Lantern"), 0);
     }
 
     /// B307. Linux alone, where it is known which letters the machine has fonts for: the other two have one for every letter.

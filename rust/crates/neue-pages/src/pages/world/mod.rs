@@ -1046,6 +1046,11 @@ impl Page for World {
             new_world(app);
             return Outcome::done();
         }
+        // Here it is the editor's: the person's edit to the file, saved.
+        if action == DeskAction::Save && self.on {
+            self.with(app, |_, app, w| w.save_editor(app));
+            return Outcome::done();
+        }
         if app_of(action).is_none() && tab_of(action).is_none() && !action.name().starts_with("WORLD_") {
             return Outcome::default();
         }

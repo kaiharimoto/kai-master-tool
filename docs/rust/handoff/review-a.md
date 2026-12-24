@@ -1,20 +1,17 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 24 December at 04:57 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 24 December at 05:40 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Held and sent to the lead: `05a391a8e`**, with R7.8b, R7.11 and R7.9a's pictures, over R7.13. The records and ticks are in it.
 
 **Next, in the lead's order**
 
-1. **Under way and not held**: `2ebe19dc0` is the lead's `f0505c472` merged here, every conflict settled. It compiles and clippy
-   passes. Its tests fail in these: `neue-app` (the order things are kept in as it closes), `ai_panel_pins`, `rest_law` (R7.8b's
-   and R7.11's waits are not named in it), `neue-operator`'s `center`, `ai_more` and `ai_panel` (a list scrolled to its row).
-   Kotlin has not answered it yet, nor has parity been run. Do not build on it until a later commit here says it is held.
-   Two joins are r68a's session's to mend after it: the host's `hidden` and neue-app's `covered` in `swap_windows`, and the duel
-   log's `follow`. Android's Rust and Java were merged by hand and compiled by nobody here.
+1. **Under way**: `rust-work/r713` at `235bc2478` taken whole (R7.8b, R7.11, R7.8c and the lead's batch to `bab2efbeb`), with my
+   records, two checks mended and Ai's message written as other fields are. Its own gate is running; the note's next change says
+   how it ended. `0d49349b0` was my own join of the same things: nobody needs it.
 2. `eb02740c3` on `rust-work/r710a-sync` (R7.11's tests and a phone's drawer told as a dialog): read, no fault. Merge it.
-3. `c4066418f` on `rust-work/r713` (R6.7b's run joined to Ai's panel): read, both faults rightly mended. Small mistakes are still to
-   be planted in `neue-app/src/talk.rs`, by hand, since `pages.py` does not reach it.
+3. R7.8d at `6b959d665` on the same branch, to be read. R7.8c on `r713` was read by nobody that I know of; small mistakes are
+   still to be planted by hand in `neue-app/src/talk.rs`.
 4. R7.10c, below.
 
 **R7.5, the Mapper's page**, is reviewer C's now. Its builder has all that I found, to `a68ca31ba`.

@@ -5,14 +5,21 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Part, Role, SESSION_JSON, ToolResult};
-use neue_core::kotlinx;
+use neue_core::ai::chat::{
+    Activity, AiSession, ChatTurn, MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE,
+    MODE_WRITE, Part, Role, SESSION_JSON, ToolResult, ToolUse,
+};
 use neue_core::model::card::CardId;
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_core::{json, kotlinx};
+use neue_pages::ai::course::{Studies, monitor, replays};
+use neue_pages::ai::crew::start::{self, Proposal};
 use neue_pages::ai::run::{Answer, Asked, Begin, Problem, Run, Told};
-use neue_pages::ai::{AiState, Standing, hands};
+use neue_pages::ai::seminar::{self, list as seminars};
+use neue_pages::ai::swarm::{journal, start as campaign};
+use neue_pages::ai::{AiState, Standing, demo, hands, lab};
 use neue_pages::builder::Form;
-use neue_pages::shell::App;
+use neue_pages::shell::{App, Held};
 use serde_json::Value;
 
 use super::decks::Shot;
@@ -30,6 +37,8 @@ pub struct Kept {
     /// What a stop gives back.
     pub left: Option<AiSession>,
     pub stops: usize,
+    /// Before which turns the results were cleared while it ran.
+    pub cleared: Vec<i32>,
     /// Why it will not begin.
     pub refuses: Option<String>,
     /// Whether it leaves the queue until its end.
@@ -59,6 +68,11 @@ impl Run for Made {
         kept.stops += 1;
         kept.tells.clear();
         kept.left.take()
+    }
+
+    fn clear_results(&mut self, turn: i32) -> bool {
+        self.0.borrow_mut().cleared.push(turn);
+        true
     }
 
     fn reads_queue(&self) -> bool {
@@ -98,6 +112,38 @@ pub fn put(talk: &Value, app: &mut App) {
         s.ai.active = connection.as_ref().map(|c| c.id.clone());
         s.ai.connections = connection.into_iter().collect();
     });
+    if let Some(more) = talk["ai"].as_object() {
+        let text = kotlinx::encode(&app.settings().ai, &SESSION_JSON).expect("the settings");
+        let mut kept: Value = serde_json::from_str(&text).expect("json");
+        kept.as_object_mut().expect("an object").extend(more.clone());
+        let ai: AiPrefs = kotlinx::decode(&kept.to_string(), &SESSION_JSON).expect("the settings");
+        app.update_settings(|s| s.ai = ai);
+    }
+    let standing = standing(talk, on);
+    let session = talk.get("session").map(|s| kotlinx::decode(&s.to_string(), &SESSION_JSON).expect("a conversation"));
+    app.with(|ai: &mut AiState, _| {
+        ai.runs_on(Box::new(Made::default()));
+        ai.show(session);
+        ai.stand(standing);
+    });
+    let files = talk.get("files").and_then(Value::as_object);
+    if let Some((files, root)) = files.zip(app.folder.as_ref()) {
+        let deck = app.builder.deck_id.clone().unwrap_or_default();
+        for (path, text) in files {
+            let (path, text) = (path.replace("<deck>", &deck), text.as_str().expect("a text").replace("<deck>", &deck));
+            root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
+            root.write(&path, text.as_bytes()).expect("kept");
+        }
+    }
+    if talk["files"].as_object().is_some_and(|files| files.keys().any(|path| path.starts_with("ai/courses/"))) {
+        courses(app);
+    }
+    study(talk, app);
+    opens(talk, app);
+}
+
+/// What stands round the conversation: `on`, its connection and that one's model.
+fn standing(talk: &Value, on: Option<(String, String)>) -> Standing {
     let question = talk.get("question").map(|q| Asked::Question {
         question: word(q, "question").unwrap_or_default(),
         options: words(q, "options"),
@@ -116,28 +162,95 @@ pub fn put(talk: &Value, app: &mut App) {
         summary: word(a, "summary").unwrap_or_default(),
         is_error: yes(a, "isError"),
     });
-    let standing = Standing {
+    Standing {
         draft: word(talk, "draft").unwrap_or_default(),
         todos: words(talk, "todos"),
         working: word(talk, "working"),
         streaming: word(talk, "streaming").unwrap_or_default(),
         reasoning: word(talk, "reasoning").unwrap_or_default(),
         activity: steps.collect(),
-        queued: words(talk, "queued"),
+        queued: words(talk, "queued").into_iter().map(|words| (words, Vec::new())).collect(),
+        attached: Vec::new(),
         served: word(talk, "served").zip(on).map(|(served, (id, model))| (id, model, served)),
         asked: question.or(confirm),
         problem: talk
             .get("problem")
             .map(|p| Problem { message: word(p, "message").unwrap_or_default(), auth: yes(p, "connection") }),
         notice: word(talk, "notice"),
-    };
-    let session = talk.get("session").map(|s| kotlinx::decode(&s.to_string(), &SESSION_JSON).expect("a conversation"));
-    app.with(|ai: &mut AiState, _| {
-        ai.runs_on(Box::new(Made::default()));
-        ai.show(session);
-        ai.stand(standing);
-    });
-    match word(talk, "open").as_deref() {
+    }
+}
+
+/// What a study has read and written.
+fn study(talk: &Value, app: &mut App) {
+    if let Some(study) = talk.get("study") {
+        app.with(|studies: &mut Studies, _| {
+            for call in study["calls"].as_array().into_iter().flatten() {
+                let name = word(call, "name").unwrap_or_default();
+                let input = json::parse_strict(&call["input"].to_string()).expect("an input");
+                let input = input.as_object().cloned().unwrap_or_default();
+                let made =
+                    ToolUse { id: "c".into(), name: name.clone(), input, extra: None, extra_from: String::new() };
+                let mut result = ToolResult::new("c", &name, &word(call, "content").unwrap_or_default());
+                result.is_error = yes(call, "isError");
+                result.summary = word(call, "summary").unwrap_or_default();
+                studies.monitor.saw(&made, &result);
+            }
+            studies.monitor.thinks(&word(study, "thinking").unwrap_or_default());
+        });
+    }
+}
+
+/// What is open over it all.
+fn opens(talk: &Value, app: &mut App) {
+    let open = word(talk, "open");
+    if let Some((what, of)) = open.as_deref().and_then(|open| open.split_once(':')) {
+        match what {
+            "teach" => {
+                let ways =
+                    [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];
+                hands::teach(app, Some(ways.into_iter().find(|way| *way == of).expect("a way")));
+            }
+            "seminars" => {
+                seminars::read(app, of);
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            "lab" => {
+                lab::reread(app);
+                for _ in 0..400 {
+                    if lab::hear(app) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                lab::pick::open(app, of);
+            }
+            _ => demo::show(app, Some(of.parse().expect("a scene"))),
+        }
+    }
+    match open.as_deref() {
+        Some("about") => hands::learn_about(app),
+        Some("watch") => monitor::open(app),
+        Some("crew") => {
+            let of = |p: &Value| Proposal {
+                brief: word(p, "brief").unwrap_or_default(),
+                preset: word(p, "preset").unwrap_or_default(),
+                minutes: p["minutes"].as_i64().map(|n| n as i32),
+                dollars: p["dollars"].as_f64(),
+            };
+            start::open(app, talk.get("proposal").map(of));
+        }
+        Some("replays") => replays::open(app),
+        Some("campaign") => campaign::open(app),
+        Some("seminar") => seminar::start::open(app),
+        Some("seminars") => {
+            seminars::open(app);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        Some("journal") => {
+            journal::open(app);
+            // It is read on a thread of its own.
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         Some("context") => {
             // The studio's deck has been saved by the time it is asked what is remembered of it.
             app.builder.deck_id = Some("made-up".to_string());
@@ -156,6 +269,11 @@ pub fn put(talk: &Value, app: &mut App) {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
+}
+
+/// The courses read again as the files have them, as they are when the app opens.
+pub fn courses(app: &mut App) {
+    app.with(|studies: &mut Studies, app| *studies = Studies::make(app));
 }
 
 pub const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);

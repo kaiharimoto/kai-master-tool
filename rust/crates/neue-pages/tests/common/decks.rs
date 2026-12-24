@@ -221,6 +221,13 @@ impl Shot {
         }
     }
 
+    /// Whether Ai's panel is all there is of a shot of it on a desk, with no dialog over it: the studio's note is there yet.
+    fn stands_open(&self) -> bool {
+        let file = self.arg("ai-step").and_then(|step| step.rsplit('/').next()).unwrap_or_default();
+        let text = fs::read_to_string(folder_of("ai").join(file)).unwrap_or_default();
+        self.arg("form").is_none() && !text.contains("\n \"open\":")
+    }
+
     /// What of the window is left out of how much of it differs, where Kotlin's own answer is not one to port.
     pub fn aside(&self) -> Vec<[i32; 4]> {
         match self.name.as_str() {
@@ -297,10 +304,23 @@ impl Shot {
         aside
     }
 
+    /// What of the window only this app says, and is left out of what is read and of how much of it differs.
+    pub fn ours_alone(&self) -> Vec<[i32; 4]> {
+        match self.name.as_str() {
+            // Google Drive is offered in Kotlin only by a build with its registration, which the studio's is not. Here it
+            // stands among the choices, not to be chosen, and says that it comes.
+            "sync" | "sync-folder" | "sync-webdav" | "sync-webdav-dark" => vec![[1588, 136, 1700, 168]],
+            "sync-webdav-phone" => vec![[480, 980, 800, 1070]],
+            "start-sync" => vec![[1038, 256, 1140, 288]],
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether what is set aside says other words each time the picture is made, or other words here than there, so only that
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
-        ["ai", "world"].contains(&self.page.as_str())
+        self.page == "ai"
+            || self.page == "world"
             || self.name.starts_with("drills")
             || ["event-unplayed", "cards", "start-art", "exam"].contains(&self.name.as_str())
     }
@@ -359,6 +379,8 @@ impl Shot {
         super::with_ai_off(&mut app);
         app.builder.form = Form::of(size.0 as f32 / density, size.1 as f32 / density, self.says("touch", "true"));
         app.version = "studio".to_string();
+        // What the machine the studio drew on is called.
+        app.device = "vm".to_string();
         app.library = Some(neue_store::open(&root).expect("the database"));
         app.folder = Some(root);
         // The interface's size grows everything drawn, as a denser screen would.
@@ -398,9 +420,10 @@ impl Shot {
                 self.arg("covers").map(|at| at.split(',').map(|at| main[at.parse::<usize>().expect("a place")].0));
             library::set_covers(&mut framed.app, &id, covers.map(Iterator::collect));
             framed.app.update_settings(|s| s.default_deck_id = Some(id));
-            // The studio says so, and what is opened over the page comes once the note has gone.
+            // The studio says so, and what is opened over the page comes once the note has gone; a dialog of Ai's too, but for
+            // the look that is put on after it is said.
             framed.app.builder.toast = None;
-            if self.arg("open").is_none() {
+            if self.arg("open").is_none() && (self.page != "ai" || self.arg("look").is_some() || self.stands_open()) {
                 framed.app.builder.say("Saved \"deck\".");
             }
         }

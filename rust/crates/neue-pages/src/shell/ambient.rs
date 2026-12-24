@@ -31,6 +31,11 @@ impl Ambient {
         self.rested = true;
     }
 
+    /// Whether the window is the one in front.
+    pub fn looked_at(&self) -> bool {
+        !self.rested
+    }
+
     /// Nobody can see it: minimised, the session locked, the screen asleep (`gone`).
     pub fn gone(&mut self) {
         (self.rested, self.gone) = (true, true);

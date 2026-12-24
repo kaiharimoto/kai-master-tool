@@ -20,6 +20,7 @@ use super::{
 };
 use crate::ai::{self, AiState, hands};
 use crate::builder::IMMERSIVE_TOP;
+use crate::chessy::stage;
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
@@ -122,9 +123,64 @@ impl Hands {
         let own = self.down.as_ref().and_then(|down| down.run.as_ref());
         self.list.iter().chain(own).any(|run| run.running)
     }
+
+    /// Where the pointer is, while it is over the window.
+    pub(super) fn pointer(&self) -> Option<(f32, f32)> {
+        self.pointer
+    }
 }
 
 impl Shell {
+    /// What a hand does while Chessy has the whole window: hers, and nothing under her hears it. None where the window is to
+    /// answer it as it does anything else.
+    pub(super) fn on_stage(
+        &mut self,
+        app: &mut App,
+        drawn: &Drawn<'_>,
+        input: Input<'_>,
+        time: i64,
+    ) -> Option<Outcome> {
+        if !stage::covers(app) {
+            return None;
+        }
+        match input {
+            Input::Moved(x, y) | Input::Pressed(x, y, ..) | Input::Released(x, y, _) => {
+                self.hands.pointer = Some((x, y));
+            }
+            Input::Left => self.hands.pointer = None,
+            _ => {}
+        }
+        // What a hand had hold of as she broke in is still its own to let go of.
+        let hands = &self.hands;
+        let holding = hands.page || hands.down.is_some() || hands.grip.is_some();
+        let held = match input {
+            Input::Moved(..) | Input::Released(..) => holding,
+            Input::Finger(finger) => finger.phase != FingerPhase::Down && hands.on.contains(&finger.id),
+            _ => false,
+        };
+        if stage::plays(app) {
+            if held {
+                return None;
+            }
+            // One finger at a time: two tapped together undo.
+            if matches!(input, Input::Finger(_)) && !hands.on.is_empty() {
+                return Some(Outcome::taken());
+            }
+        }
+        let looks = matches!(input, Input::Moved(x, y) if stage::hovers(app, drawn, (x, y)));
+        let outcome = stage::input(app, drawn, input, time);
+        if outcome.is_some() {
+            self.hands.caption = None;
+            return outcome;
+        }
+        if let Input::Moved(..) = input {
+            // One of her room's own words, or the drawer's: the caption is the window's, and the page hears nothing.
+            let redraw = self.hands.down.is_none() && self.point(app, drawn);
+            return Some(Outcome { redraw: redraw || looks, ..Outcome::taken() });
+        }
+        None
+    }
+
     /// What the pointer is told now: of the window's chrome, or by the page's own hands.
     pub fn caption<'a>(&'a self, app: &'a App) -> Option<&'a Caption> {
         self.hands.caption.as_ref().or(app.desk.caption.as_ref())
@@ -135,10 +191,15 @@ impl Shell {
         self.hands.pointer
     }
 
+    /// Whether the pointer is Chessy's paw now, and whether it is pressed ([`stage::paw`]).
+    pub fn paw(&self, app: &App) -> Option<bool> {
+        stage::paw(app, self.hands.pointer?)
+    }
+
     /// Whether a button is held, for the triangle drawn hollow.
     pub fn holding(&self, app: &App) -> bool {
-        let pressing = self.hands.down.is_some() || self.hands.page && self.hands.caption.is_some();
-        pressing || app.desk.holding() || app.zen.held()
+        let page = self.hands.page && self.hands.caption.is_some();
+        self.hands.down.is_some() || page || app.desk.holding() || app.zen.held()
     }
 
     pub(super) fn moved(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32), time: i64) -> Outcome {
@@ -298,20 +359,19 @@ impl Shell {
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         self.focus.pressed(found.filter(|press| press.text && !press.off).map(|press| press.name.as_str()));
-        if !app.overlaid() {
-            outcome.with(self.shown_mut().touched(app, drawn, found.map(|press| press.name.as_str()), at));
-        }
-        if button == Button::Middle {
-            let name = found.filter(|press| !press.off && !press.name.starts_with("shell:")).map(|press| &press.name);
-            self.hands.middle = name.filter(|_| !app.overlaid()).cloned();
-            return outcome;
-        }
         // What has a menu and no press of its own: a group's line.
         if found.is_none()
             && button == Button::Secondary
             && let Some(name) = menu_at(app, drawn, at)
         {
             outcome.with(self.menu_of(app, drawn, &name, at));
+        }
+        if !app.overlaid() {
+            outcome.with(self.shown_mut().touched(app, drawn, found.map(|press| press.name.as_str()), at));
+        }
+        if button == Button::Middle {
+            let name = found.filter(|press| !press.off && !press.name.starts_with("shell:")).map(|press| &press.name);
+            self.hands.middle = name.filter(|_| !app.overlaid()).cloned();
             return outcome;
         }
         let Some(press) = found else {
@@ -635,16 +695,16 @@ impl Shell {
         }
         let handed = found.is_some_and(|press| press.handed && !press.off) && !app.overlaid();
         let hold = time + desk_touch::hold_ms(LONG_PRESS_MS);
-        let (press, opens) = (found.filter(|_| !handed), menu_at(app, drawn, at));
-        // What has a menu and no press of its own is the window's too: a group's line.
-        if press.is_none() && (handed || opens.is_none()) {
+        let opens = menu_at(app, drawn, at);
+        let found = found.filter(|_| !handed);
+        if found.is_none() && (handed || opens.is_none()) {
             self.hands.page = true;
             self.hands.list = (!run.lists.is_empty()).then_some(run);
-            self.hands.rests = opens.map(|name| (name, at, hold));
+            self.hands.rests = opens.filter(|_| handed).map(|name| (name, at, hold));
             return outcome;
         }
-        let closed = press.is_some_and(|press| press.name == VEIL) && app.menu.take().is_some();
-        let name = press.filter(|press| !closed && !press.off).map_or(String::new(), |press| press.name.clone());
+        let closed = found.is_some_and(|press| press.name == VEIL) && app.menu.take().is_some();
+        let name = found.filter(|press| !closed && !press.off).map_or(String::new(), |press| press.name.clone());
         let opens = opens.filter(|_| !closed);
         self.hands.down = Some(Down { name, run: Some(run), menu: opens.map(|name| (name, hold)) });
         outcome.with(if closed { Outcome::done() } else { Outcome::taken() });
@@ -832,6 +892,9 @@ impl Shell {
         if zen::chose(app, name, self.hands.now) {
             return Outcome::done();
         }
+        if let Some(outcome) = stage::chose(app, name, self.hands.now) {
+            return outcome;
+        }
         if name.starts_with(MENU) {
             let row = app.menu.take().and_then(|menu| menu.row(name).and_then(|row| row.does.clone()));
             if let Some(does) = row {
@@ -956,11 +1019,8 @@ fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
 
 /// Whether the box called `list` has any way left to go, toward its end where `by` is more than nought.
 fn moves(app: &App, drawn: &Drawn<'_>, list: &str, by: f32) -> bool {
-    // Ai's own lists make only what is on show, and know themselves how far they go.
-    if let Some(goes) = app.held::<AiState>().and_then(|ai| ai.goes(list, by > 0.0)) {
-        return goes;
-    }
-    let Some((_, most)) = drawn.placed.scroll(list) else { return false };
+    // One of which only what is on show is laid out knows its own ends (`ai::lazy`): it is asked as it is moved.
+    let Some((_, most)) = drawn.placed.scroll(list) else { return true };
     let at = app.scrolled(list).min(most);
     if by > 0.0 { at < most } else { at > 0 }
 }
@@ -970,6 +1030,9 @@ pub(super) fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) 
     if list.starts_with(ai::SCROLL)
         && let Some(moved) = app.with(|ai: &mut AiState, _| ai.scrolls(list, pixels))
     {
+        return moved;
+    }
+    if let Some(moved) = app.with_dialog(|dialog, _| (After::Stays, dialog.moves(list, pixels))).flatten() {
         return moved;
     }
     let Some((_, most)) = drawn.placed.scroll(list) else { return false };

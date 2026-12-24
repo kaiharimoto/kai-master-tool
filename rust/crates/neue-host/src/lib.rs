@@ -60,7 +60,7 @@ use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::phone_preview::{self, Beside, Viewport};
 use neue_pages::shell::{App, Drawn, PageId, SETTLES, Shell};
-use neue_pages::{backups, diagnostics, operator, prep, updates, webs, world};
+use neue_pages::{backups, diagnostics, operator, prep, sync, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
@@ -148,6 +148,8 @@ struct Other {
     /// Whether a screen reader listens to it, and was told of its page as it stands.
     heard: (bool, bool),
     redraw: bool,
+    /// Whether nobody can see it: one may be covered while the other is looked at.
+    hidden: bool,
     companion: Option<Companion>,
     pressed: Option<String>,
     shown: Option<i64>,
@@ -170,12 +172,12 @@ pub struct Host {
     window: Option<Window>,
     /// The page as last laid out; none once something changed.
     laid: Option<Laid>,
-    /// Whether a screen reader listens, and whether what it last heard is still so.
+    /// What the window stands on.
+    /// Whether a screen reader listens, and whether what it was last told is still so.
     read: bool,
-    heard: bool,
+    heard_whole: bool,
     /// Whether nothing is to move ([`Host::keep_still`]).
     still: bool,
-    /// What the window stands on.
     ground: WindowGround,
     /// When a changed deck is next saved.
     save_at: Option<Instant>,
@@ -248,7 +250,7 @@ impl Host {
             window: None,
             laid: None,
             read: false,
-            heard: false,
+            heard_whole: false,
             still: false,
             ground,
             save_at: None,
@@ -289,8 +291,9 @@ impl Host {
         std::mem::swap(&mut self.laid, &mut other.laid);
         std::mem::swap(&mut self.ground, &mut other.ground);
         std::mem::swap(&mut self.read, &mut other.heard.0);
-        std::mem::swap(&mut self.heard, &mut other.heard.1);
+        std::mem::swap(&mut self.heard_whole, &mut other.heard.1);
         std::mem::swap(&mut self.redraw, &mut other.redraw);
+        std::mem::swap(&mut self.hidden, &mut other.hidden);
         std::mem::swap(&mut self.companion, &mut other.companion);
         std::mem::swap(&mut self.pressed, &mut other.pressed);
         std::mem::swap(&mut self.shown, &mut other.shown);
@@ -324,6 +327,7 @@ impl Host {
                     ground,
                     heard: (false, false),
                     redraw: true,
+                    hidden: false,
                     companion: None,
                     pressed: None,
                     shown: None,
@@ -347,6 +351,9 @@ impl Host {
                     phone.shell.go(&mut phone.app, PageId::Builder, None);
                 });
                 self.other = None;
+                if self.hidden {
+                    self.app.ambient.gone();
+                }
                 self.app.faces.alone();
                 self.invalidate();
             }
@@ -404,7 +411,10 @@ impl Host {
             return;
         }
         if hidden {
-            self.app.ambient.gone();
+            // What moves by itself keeps one clock for both windows: it stops when neither can be seen.
+            if self.other.as_ref().is_none_or(|other| other.hidden) {
+                self.app.ambient.gone();
+            }
         } else {
             self.app.ambient.input(self.now());
             self.redraw = true;
@@ -604,7 +614,7 @@ impl Host {
 
     fn invalidate_own(&mut self) {
         self.laid = None;
-        self.heard = false;
+        self.heard_whole = false;
         self.redraw = true;
     }
 
@@ -623,18 +633,18 @@ impl Host {
     /// A screen reader began to listen to the window, or no longer does. While one does, the page is told as it changes
     /// ([`Host::telling`]), and zen comes only when it is asked for: a page that fades is a page that says nothing.
     pub fn listens(&mut self, on: bool) {
-        (self.read, self.heard) = (on, false);
+        (self.read, self.heard_whole) = (on, false);
         self.app.listened = on;
         self.invalidate();
     }
 
     /// The page for a screen reader, when one listens and it was not told of this one yet.
     pub fn telling(&mut self) -> Option<accesskit::TreeUpdate> {
-        if !self.read || self.heard {
+        if !self.read || self.heard_whole {
             return None;
         }
         self.lay_out()?;
-        self.heard = true;
+        self.heard_whole = true;
         Some(self.tell())
     }
 
@@ -1148,11 +1158,17 @@ impl Host {
             // with; each may ask the window for
             // something.
             let (backed_up, checked) = (backups::follow(&mut self.app), updates::follow(&mut self.app));
+            // A guide went up, came down or did not.
+            let sited = neue_pages::site::follow(&mut self.app);
             let at_desk = operator::follow(&mut self.app);
-            if diagnostics::follow(&mut self.app) || backed_up || checked || at_desk {
+            if diagnostics::follow(&mut self.app) || backed_up || checked || sited || at_desk {
                 self.follow();
                 self.invalidate();
             }
+        }
+        if open && sync::follow(&mut self.app) {
+            self.follow();
+            self.invalidate();
         }
         if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);
@@ -1178,9 +1194,17 @@ impl Host {
         let moves = self.ground_moves(now);
         let step =
             self.ground.due(nanos(now), moves).map(|due| Instant::now() + Duration::from_nanos(due.unsigned_abs()));
+        let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
         let meter = self.meter_tick();
-        let ticks = tick.into_iter().chain(step).chain(meter).chain(beside).chain(companion);
-        ticks.chain(self.save_at).chain(self.keep_at).min()
+        tick.into_iter()
+            .chain(step)
+            .chain(due)
+            .chain(self.save_at)
+            .chain(self.keep_at)
+            .chain(beside)
+            .chain(companion)
+            .chain(meter)
+            .min()
     }
 
     /// Time passed in the phone's preview, `woken` by a thread or not: its page's own tick, and when it wants the next. What the

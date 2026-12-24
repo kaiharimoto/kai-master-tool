@@ -23,7 +23,7 @@ use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
 use neue_pages::library::{civil, fixed};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
-use neue_pages::{backups, deck_files};
+use neue_pages::{backups, deck_files, updates};
 use neue_profile::DataRoot;
 
 use crate::crash;
@@ -107,6 +107,9 @@ pub fn blockers(app: &App) -> Vec<String> {
     }
     if backups::working(app).is_some() {
         out.push("a backup");
+    }
+    if updates::coming(app).is_some() {
+        out.push("an update downloading");
     }
     if owes_deck(app) && !app.builder.prefs.auto_save {
         out.push(UNSAVED);
@@ -193,12 +196,13 @@ impl Host {
         }
     }
 
-    /// The person chose the note's Restart: as the guard's own, with a copy of a deck that has unsaved changes.
-    pub fn start_again(&mut self, guard: &mut Guard, read: &Memory) -> bool {
+    /// The person chose the note's Restart: as the guard's own, with a copy of a deck that has unsaved changes. The memory is
+    /// read only then: this is asked at every turn of the window's loop, a pointer's every move among them (B541).
+    pub fn start_again(&mut self, guard: &mut Guard, read: impl FnOnce() -> Memory) -> bool {
         if !std::mem::take(&mut self.app.start_again) {
             return false;
         }
-        let said = format!("{} GB", fixed(read.process().map_or(0, mb) as f64 / 1_024.0, 1));
+        let said = format!("{} GB", fixed(read().process().map_or(0, mb) as f64 / 1_024.0, 1));
         self.before_starting_again(guard, &said);
         true
     }

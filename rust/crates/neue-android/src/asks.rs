@@ -17,7 +17,7 @@ use neue_host::Host;
 use neue_host::system::Opens;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::webs;
+use neue_pages::{sync, webs};
 use neue_profile::DataRoot;
 
 use crate::log::{ASK, say};
@@ -53,7 +53,7 @@ pub mod what {
     pub const PICTURE: i32 = 12;
     /// The picture on the clipboard.
     pub const PASTE: i32 = 13;
-    /// Words to the clipboard; the second are the note said once they are there.
+    /// Words put on the clipboard.
     pub const COPY: i32 = 14;
     /// A backup's file, from the system's document picker.
     pub const BACKUP: i32 = 15;
@@ -61,6 +61,8 @@ pub mod what {
     pub const GIVE: i32 = 16;
     /// The words on the clipboard, for the field that has the keys. They are never said in the log.
     pub const WORDS: i32 = 17;
+    /// A folder to sync with, from the system's picker, its grant kept.
+    pub const CHOOSE_FOLDER: i32 = 18;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -138,6 +140,8 @@ pub struct Asks {
     /// A picture's reading, across the pictures a split deck takes.
     reading: Option<Reading>,
     whose: Whose,
+    /// What is said once the words are on the clipboard.
+    copied: String,
     /// What is said once a file is on the share sheet: nothing for one whose sheet says it all.
     given: String,
 }
@@ -185,7 +189,10 @@ impl Asks {
                 Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &file_names::safe(&name), &text),
-                Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
+                Ask::Copy { text, said } => {
+                    self.copied = said;
+                    ask(app, what::COPY, &text, "");
+                }
                 Ask::PasteWords => ask(app, what::WORDS, "", ""),
                 Ask::ChoosePicture => ask(app, what::PICTURE, "", ""),
                 Ask::PastePicture => ask(app, what::PASTE, "", ""),
@@ -210,12 +217,19 @@ impl Asks {
                     });
                     host.invalidate();
                 }
+                Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
                 // Settings has no such row on Android. Nor does the app fetch an installer here yet.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::OpenInstaller(_) => {}
+                // The soft keyboard pastes by itself.
+                Ask::Companion
+                | Ask::Rotate
+                | Ask::Web { .. }
+                | Ask::DataFolder
+                | Ask::OpenInstaller(_)
+                | Ask::PasteWords => {}
             }
         }
         // The remote's own scan, which reads a desk's code and no deck.
@@ -232,10 +246,12 @@ impl Asks {
         changed
     }
 
-    /// What is said once `from` ended, where anything is: a picture, a backup or the share sheet.
+    /// What is said once `from` ended, where anything is: a picture, a backup, the clipboard or the share sheet.
     fn ended(&mut self, from: i32, ended: i32, name: &str, text: String) -> Option<String> {
         let done = ended == outcome::DONE;
         let said = match from {
+            what::COPY if done => std::mem::take(&mut self.copied),
+            what::COPY => format!("That could not be copied: {text}"),
             what::GIVE if done => std::mem::take(&mut self.given),
             // Java says why in the words Kotlin has for it (`deliverFile`).
             what::GIVE => text,
@@ -344,7 +360,7 @@ impl Asks {
                 host.answered(neue_host::system::Answer::Opened(what, name, Ok(bytes)));
             }
             Answer::Ended {
-                ask: from @ (what::PICTURE | what::PASTE | what::BACKUP | what::GIVE),
+                ask: from @ (what::PICTURE | what::PASTE | what::BACKUP | what::COPY | what::GIVE),
                 outcome: ended,
                 name,
                 text,
@@ -353,6 +369,13 @@ impl Asks {
                 if let Some(said) = self.ended(from, ended, &name, text) {
                     host.app.note(said);
                 }
+            }
+            // A chooser put away is no news.
+            Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::CANCELLED, .. } => say(ASK, "folder: put away"),
+            // Its address may name a folder of the person's: the log says that one was chosen and no more.
+            Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::DONE, name, .. } => {
+                say(ASK, "folder: chosen");
+                sync::folder_chosen(&mut host.app, &name);
             }
             // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
             Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
@@ -400,6 +423,7 @@ fn source(what: i32) -> &'static str {
         what::BROWSE => "page",
         what::PICTURE => "a card's picture",
         what::PASTE => "the clipboard's picture",
+        what::CHOOSE_FOLDER => "folder",
         what::COPY => "copy",
         what::BACKUP => "backup",
         what::GIVE => "give",

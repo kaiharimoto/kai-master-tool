@@ -339,8 +339,13 @@ fn classic(canvas: &Canvas, (w, h): (f32, f32), light: Option<(f32, f32)>) {
 /// `drawHoloSheet`: the foil over the whole of a sheet `w` × `h` pixels at the canvas' corner, laid on what is there by
 /// `blend`. Nothing where its shader does not compile.
 pub(crate) fn sheet(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), blend: BlendMode) {
-    let Some(mut paint) = shaded((w, h), feel, None, true) else { return };
-    paint.set_blend_mode(blend);
+    let shader = HOLO.with(|effect| {
+        let effect = effect.as_ref()?;
+        effect.make_shader(uniforms(effect, (w, h), feel, None, true), &[], None)
+    });
+    let Some(shader) = shader else { return };
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true).set_shader(shader).set_blend_mode(blend);
     canvas.draw_rect(skia_safe::Rect::from_wh(w, h), &paint);
 }
 

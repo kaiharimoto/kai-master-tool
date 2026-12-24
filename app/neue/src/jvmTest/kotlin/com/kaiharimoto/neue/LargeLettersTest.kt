@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuRow
+import com.kaiharimoto.neue.pages.ChosenRow
 import com.kaiharimoto.neue.shell.HelpDialog
 import com.kaiharimoto.neue.shell.PHONE_TABS
 import com.kaiharimoto.neue.shell.TabBar
@@ -30,7 +31,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** What a phone's fixed places say with the system's largest letters: a page's name is whole, whatever else gives way (B532, B533, B535). */
+/** What a phone's fixed places say with the system's largest letters: a page's name is whole, whatever else gives way (B532, B533, B535, B539). */
 @OptIn(ExperimentalTestApi::class)
 class LargeLettersTest {
 
@@ -98,6 +99,23 @@ class LargeLettersTest {
             // It read "U", with Two-finger tap over the rest (B535).
             val undo = laid.filter { it.layoutInput.text.text == "Undo" }
             assertTrue(undo.isNotEmpty() && undo.all { it.lineCount == 1 }, "x$letters: ${undo.map { it.lineCount }}")
+        }
+    }
+
+    @Test
+    fun aCardChosenForTheFieldIsNamedWholeWhateverItRestsOn() {
+        val reasons = listOf("kept from your Side Deck", listOf("First", "Second", "Third").joinToString(" · ") { "$it Made-up Deck +12 (−3 to +27)" })
+        for (letters in listOf(1f, 1.3f, 2f)) for (rests in reasons) runComposeUiTest {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, letters)) {
+                    NuTheme(NuLook.LIGHT) { Box(Modifier.width(328.dp)) { ChosenRow(3, "Made-up Side Card", rests) } }
+                }
+            }
+            val laid = onAllNodes(drawn, useUnmergedTree = true).laid().associateBy { it.layoutInput.text.text }
+            // A name left no width at all is not called cut: its room is measured.
+            val name = laid.getValue("Made-up Side Card")
+            assertTrue(name.size.width + 1 >= name.multiParagraph.maxIntrinsicWidth, "x$letters: ${name.size} of ${name.multiParagraph.maxIntrinsicWidth}")
+            assertEquals(false, laid.getValue(rests).cut, "x$letters")
         }
     }
 }

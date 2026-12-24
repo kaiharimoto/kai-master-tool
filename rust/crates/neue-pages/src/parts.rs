@@ -157,9 +157,20 @@ impl Writing {
                 true
             }
             Input::Key(key, false, _, false) | Input::Again(key, false, _, false) => self.field.key(key),
+            // Pasted, and of several lines.
+            Input::Typed(words) if self.lines && words != "\n" => {
+                let mut lines = words.split('\n');
+                let mut took = lines.next().is_some_and(|first| self.field.typed(first));
+                for line in lines {
+                    self.field.broken();
+                    self.field.typed(line);
+                    took = true;
+                }
+                took
+            }
             Input::Typed(words) => self.field.typed(words),
             Input::Query(words) => {
-                self.field = Field::new(if self.lines { words.to_string() } else { words.replace('\n', " ") });
+                self.field.say(if self.lines { words.to_string() } else { words.replace('\n', " ") });
                 true
             }
             _ => false,
@@ -247,6 +258,10 @@ mod tests {
         assert_eq!(line.field.text(), "a b");
         assert_eq!(line.takes(&Input::Key("enter", false, false, false)), Wrote::Done);
         let mut note = Writing::new("notes", "ab", true);
+        assert_eq!(note.takes(&Input::Typed("\n")), Wrote::Nothing, "Enter's own character");
+        assert_eq!(note.takes(&Input::Typed("1\n2")), Wrote::Changed);
+        assert_eq!(note.field.text(), "ab1\n2");
+        note = Writing::new("notes", "ab", true);
         note.takes(&Input::Key("left", false, false, false));
         assert_eq!(note.takes(&Input::Key("enter", false, false, false)), Wrote::Changed);
         assert_eq!((note.field.text(), note.field.caret().at), ("a\nb", 2));

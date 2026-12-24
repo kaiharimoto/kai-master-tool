@@ -30,6 +30,9 @@ final class Rust {
     /** Android's certificate verifier made ready for the preview's one way out; whether it is. */
     static native boolean initNet(Context context);
 
+    /** What Rust's threads ask of the system and wait for. */
+    static native void places(Places places);
+
     /** The phone's keys for the remote, which Rust calls by this class: a thread of its own finds no class of the app's. */
     static native void phoneKeys(Class<?> keys, Context context);
 

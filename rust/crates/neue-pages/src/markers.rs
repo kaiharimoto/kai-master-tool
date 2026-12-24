@@ -8,7 +8,7 @@ use std::rc::Rc;
 use neue_core::layout::group_pieces::{LabelEdge, PieceLayout};
 use neue_core::model::hsb;
 use neue_core::motion::zen_labels;
-use neue_kit::kit::Kit;
+use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node, Painter, Rect};
 use neue_kit::text::Words;
 use neue_kit::tokens::{TypeRole, tokens};
@@ -282,7 +282,7 @@ fn name_words(kit: &Kit, role: &TypeRole, name: &str, colour: Color) -> Words {
         fonts: kit.fonts.clone(),
         role: role.clone(),
         colour: lettering(colour),
-        density: kit.sp_of(role),
+        density: kit.sp(Role::Label),
         raster: kit.raster,
         text: name.to_string(),
         align: TextAlign::Left,

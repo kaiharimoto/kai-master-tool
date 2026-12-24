@@ -821,3 +821,17 @@ fn a_card_of_an_answer_under_the_pointer_is_read_beside_the_deck() {
         assert_eq!(w.hands.app.builder.hovered, None, "{name}");
     }
 }
+
+#[test]
+fn results_cleared_while_it_answers_are_the_run_s_to_clear() {
+    let (mut w, made) = open(DESK);
+    let mut s = long(3);
+    s.turns.push(results(&[]));
+    show(&mut w, s);
+    send(&mut w, "Go");
+    w.click("ai:context");
+    w.click("ai:context:clear");
+    assert_eq!(made.0.borrow().cleared, [8]);
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    assert!(root.read("ai/sessions/long.json").is_err(), "the panel writes over nothing of the run's");
+}

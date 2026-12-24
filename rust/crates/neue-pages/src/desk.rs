@@ -412,7 +412,7 @@ impl Desk {
                 set_query(state, view, words.to_string())
             }
             // An action of the system's menu is the window's own to answer, and nothing here lasts as long as a key is held.
-            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) | Input::LetGo(_) | Input::Asked(..) => {
+            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) | Input::Asked(..) | Input::LetGo(_) => {
                 Outcome::default()
             }
             Input::Wheel(wheel) => self.wheel(state, view, wheel),
@@ -1047,11 +1047,13 @@ fn pool_columns(state: &BuilderState, view: &View<'_>) -> i32 {
 
 /// Words typed into the search, when it has the keys (`PoolSearchLine`'s `onQuery`).
 fn typed(state: &mut BuilderState, view: &View<'_>, words: &str) -> Outcome {
+    // Pasted, its lines are one.
+    let words = if words == "\n" { words.to_string() } else { words.replace('\n', " ") };
     if !state.search_focused || words.chars().any(char::is_control) {
         return Outcome::default();
     }
     let mut query = state.query.clone();
-    query.push_str(words);
+    query.push_str(&words);
     set_query(state, view, query)
 }
 

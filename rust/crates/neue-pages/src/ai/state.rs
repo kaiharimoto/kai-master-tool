@@ -19,6 +19,7 @@ use neue_core::json::Element;
 use neue_core::kotlin;
 
 use super::cards::Names;
+use super::demo::Demo;
 use super::directory::{Directory, Listed};
 use super::queue::{Attached, Message, Queue};
 use super::rows::{self, Entry};
@@ -90,8 +91,10 @@ pub struct Standing {
     pub reasoning: String,
     /// What it did on its own side.
     pub activity: Vec<Activity>,
-    /// The messages waiting.
-    pub queued: Vec<String>,
+    /// The messages waiting, each with its pictures.
+    pub queued: Vec<(String, Vec<Attached>)>,
+    /// The pictures beside what is written in the box.
+    pub attached: Vec<Attached>,
     /// The connection, its setting and the model that answered.
     pub served: Option<(String, String, String)>,
     /// What it waits on the person for.
@@ -145,6 +148,8 @@ pub struct AiState {
     /// The checks and summaries opened, by their row.
     pub(super) opened: HashSet<usize>,
     pub(super) history_open: bool,
+    /// "What can you do?", while it plays in the conversation's place.
+    pub(super) demo: Option<Demo>,
     pub(super) directory: Directory,
     /// The conversations' lines as they were last read.
     pub(super) listed: Listed,
@@ -216,7 +221,10 @@ impl AiState {
         session.cleared_before = i32::try_from(session.turns.len()).unwrap_or(i32::MAX);
         session.context = 0;
         self.counted.set(None);
-        if let Some(root) = &app.folder
+        let before = session.cleared_before;
+        let runs = self.answering.is_some() && self.run.as_mut().is_some_and(|run| run.clear_results(before));
+        if !runs
+            && let Some(root) = &app.folder
             && let Err(why) = super::directory::keep(root, session)
         {
             app.note(format!("The conversation could not be kept: {why}"));
@@ -245,14 +253,27 @@ impl AiState {
 
     /// What stands under the conversation put there as it is, for a picture: nothing runs.
     pub fn stand(&mut self, standing: Standing) {
-        let Standing { draft, todos, working, streaming, reasoning, activity, queued, served, asked, problem, notice } =
-            standing;
+        let Standing {
+            draft,
+            todos,
+            working,
+            streaming,
+            reasoning,
+            activity,
+            queued,
+            attached,
+            served,
+            asked,
+            problem,
+            notice,
+        } = standing;
+        self.attached = attached;
         self.draft = Field::new(draft);
         self.todos = todos;
         self.answering = working.as_ref().map(|_| String::new());
         self.live = Live { written: streaming, reasoning, activity, working, ..Live::default() };
-        for words in queued {
-            self.queue.push(&words, Vec::new());
+        for (words, pictures) in queued {
+            self.queue.push(&words, pictures);
         }
         self.served = served;
         self.asks = asked.map(|what| Ask { id: 0, what, picked: Vec::new(), own: Field::default() });
@@ -309,6 +330,7 @@ impl AiState {
         self.come.set(None);
         self.follow = Follow::default();
         self.place.set(None);
+        self.demo_again();
     }
 
     /// The connection's own model is asked before the queue is read (`queueMidRun`).
@@ -564,7 +586,7 @@ impl AiState {
         self.problem = None;
         self.show(None);
         self.history_open = false;
-        self.writing = Some(Writing::Box);
+        self.writes();
     }
 
     /// Whether the conversation teaches Ai something: a deck, the person, a guide or how to judge a hand (`tuning`).

@@ -42,7 +42,8 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
         let judged = |part: Part| past(&theirs, &shifted(&drawn, part.moved), part.at, true);
         return parts.into_iter().filter_map(judged).map(|why| format!("{}: {why}", shot.name)).collect();
     }
-    let asides = shot.aside();
+    let alone = shot.ours_alone();
+    let asides: Vec<_> = shot.aside().into_iter().chain(alone.iter().copied()).collect();
     let edge = milli([size.0, size.1, size.0, size.1]);
     let shows = |r: &Read| {
         let placed = shot.page != "ai" || !UNPLACED[..1].contains(&r.1.as_str());
@@ -58,6 +59,9 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
         all
     };
     let (mut kotlin, mut rust) = (read(from(semantics)), read(from(ours(&scene.framed.lay_out()))));
+    let had = rust.len();
+    rust.retain(|r| !alone.iter().any(|a| holds(milli(*a), r.2)));
+    assert!(rust.len() < had || alone.is_empty(), "{}: nothing is ours alone", shot.name);
     if let Some(name) = shot.behind() {
         let theirs = read(semantics_at(&frame::folder().join(format!("{name}.semantics.jsonl"))).into_iter().collect());
         let ours = read(ours(&shot.without("start").scene().framed.lay_out()));
@@ -109,6 +113,9 @@ const UNPLACED: [&str; 3] = [
     "Ai is answering \u{b7} Queue to add",
 ];
 
+/// See [`panel`].
+const STALE: &str = "What is topping in the TCG right now?";
+
 /// The same of Ai's panel alone, for a window whose page is not the studio's yet: a phone's is under the panel's own paper,
 /// and a tablet's beside it (R7.11). The panel's words are those from its head on, which both trees end with.
 pub fn panel(shot: &Shot) -> Vec<String> {
@@ -132,7 +139,9 @@ pub fn panel(shot: &Shot) -> Vec<String> {
     let file = folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name));
     let (kotlin, rust) = (own(semantics_in_order(&file)), own(ours(&scene.framed.lay_out())));
     let said = |who: &str, r: &Read| format!("{}: {who} {} {:?} at {}", shot.name, r.0, r.1, pixels(r.2));
-    let unplaced = |r: &&Read| !UNPLACED.contains(&r.1.as_str());
+    // A tag of the greeting that the strip has pushed under the box: Kotlin's tree keeps the place it had before that.
+    let stale = |r: &Read| ["course-watch-phone", "replays-phone"].contains(&shot.name.as_str()) && r.1 == STALE;
+    let unplaced = |r: &&Read| !UNPLACED.contains(&r.1.as_str()) && !stale(r);
     let mut wrong: Vec<String> = kotlin.difference(&rust).filter(unplaced).map(|r| said("the studio has", r)).collect();
     wrong.extend(rust.difference(&kotlin).map(|r| said("we have", r)));
     let head = kotlin.iter().map(|r| r.2[0]).min().unwrap_or(0) / 1_000;

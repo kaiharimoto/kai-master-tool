@@ -8,7 +8,6 @@ use super::app::App;
 use super::dialog::After;
 use super::field::Field;
 use super::page::Drawn;
-use crate::ai::hands;
 use crate::desk::{Input, Outcome};
 use crate::menus::Ask;
 use neue_kit::text::Caret;
@@ -41,7 +40,10 @@ impl Shell {
         if let Some(had) = app.with_dialog(|dialog, _| (After::Stays, dialog.edits(change))) {
             return had;
         }
-        hands::edits(app, change) || self.shown_mut().edits(app, change)
+        if crate::ai::hands::edits(app, change) {
+            return true;
+        }
+        self.shown_mut().edits(app, change)
     }
 
     /// Where the caret of the field that has the keys stands, and what is chosen in it. None where none has them, and for the
@@ -145,7 +147,7 @@ impl Shell {
                     field.moved(name, words, shift);
                 })
                 .then(Outcome::done),
-            "up" | "down" if (self.many_lines() || hands::in_the_box(app)) && !app.covered() && !ctrl => {
+            "up" | "down" if (self.many_lines() || crate::ai::hands::in_the_box(app)) && !app.covered() && !ctrl => {
                 let [x, y, wide, tall] = drawn.placed.caret_place()?;
                 let y = if name == "up" { y - tall / 2.0 } else { y + tall * 1.5 };
                 let field = drawn.placed.caret_name()?;
@@ -177,7 +179,8 @@ impl Shell {
                 *key = ("delete", false, false, false);
                 None
             }
-            "v" if ctrl && !shift => self.edits(app, &mut |_| ()).then(|| {
+            // The Builder's search has no caret to move, and is pasted into all the same.
+            "v" if ctrl && !shift => (self.edits(app, &mut |_| ()) || self.field(app).is_some()).then(|| {
                 app.asked.push(Ask::PasteWords);
                 Outcome::done()
             }),

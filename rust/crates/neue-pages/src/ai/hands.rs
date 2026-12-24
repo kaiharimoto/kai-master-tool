@@ -8,13 +8,18 @@ use neue_core::model::card::CardId;
 
 use super::answer::CARD;
 use super::context::Context;
+use super::course::{self, Studies};
+use super::crew;
+use super::demo;
 use super::directory::{self, Read, Scope, Shown};
 use super::panel;
 use super::quick::Quick;
 use super::rows::Entry;
 use super::run::{Answer, Asked};
+use super::seminar;
 use super::state::{AiState, Place, Writing};
 use super::talk;
+use super::tune;
 use crate::shell::{App, Drawn, Field};
 
 /// What everything of the panel's to press begins with.
@@ -47,7 +52,10 @@ pub fn set_open(app: &mut App, wanted: bool) {
     app.update_settings(|s| s.ai.panel_open = wanted);
     app.with(|ai: &mut AiState, _| {
         ai.groups_shown = false;
-        ai.writing = wanted.then_some(Writing::Box);
+        ai.writing = None;
+        if wanted {
+            ai.writes();
+        }
         ai.come_back();
     });
 }
@@ -112,6 +120,22 @@ pub fn open_more(app: &mut App) {
     });
 }
 
+/// Fine Tuning's ways in beside the panel, from anywhere, on `mode` when one is asked for.
+pub fn teach(app: &mut App, mode: Option<&'static str>) {
+    set_open(app, true);
+    if open(app) {
+        tune::ask(app, mode);
+    }
+}
+
+/// Learn About You's, the same.
+pub fn learn_about(app: &mut App) {
+    set_open(app, true);
+    if open(app) {
+        tune::ask_about(app);
+    }
+}
+
 /// Ai's quick settings, opened.
 pub fn open_settings(app: &mut App) {
     let settings = Quick::new(app);
@@ -131,6 +155,17 @@ pub fn field(app: &App) -> Option<&str> {
     }
     let ai = app.held::<AiState>()?;
     Some(ai.field()?.text())
+}
+
+/// The panel's field that has the keys handed to `change`. Whether one had.
+pub fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    field(app).is_some()
+        && app.with(|ai: &mut AiState, _| {
+            ai.field_mut().is_some_and(|field| {
+                change(field);
+                true
+            })
+        })
 }
 
 impl AiState {
@@ -184,15 +219,32 @@ fn loud(name: Option<&str>) -> bool {
 }
 
 /// After the window is laid out: a reader who let go at the conversation's end is followed on from it.
-pub fn settle(app: &mut App) {
+///
+/// The courses kept are read when the panel is first on show. Whether that changes what is drawn.
+pub fn settle(app: &mut App) -> bool {
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }
+    let first = open(app) && app.held::<Studies>().is_none();
+    first && app.with(|studies: &mut Studies, _| studies.current.is_some())
 }
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
 pub fn hear(app: &mut App) -> bool {
-    app.held::<AiState>().is_some() && AiState::hear(app)
+    let campaigns = super::swarm::campaigns::hear(app);
+    let lab = super::lab::hear(app);
+    let run = app.held::<AiState>().is_some() && AiState::hear(app);
+    campaigns || lab || run
+}
+
+/// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
+pub fn plays(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
+    app.held::<AiState>().is_some() && open(app) && demo::plays(app, drawn, time)
+}
+
+/// When it next does; none while nothing plays, or the panel is put away.
+pub fn wakes(app: &App) -> Option<i64> {
+    demo::due(app).filter(|_| open(app))
 }
 
 /// The keys let go of the panel's field, the name kept if it was being written.
@@ -226,16 +278,6 @@ pub fn typed(app: &mut App, words: &str) -> bool {
     took
 }
 
-/// The panel's field that has the keys handed to `change`, which moves its caret alone. Whether there is one.
-pub fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
-    field(app).is_some() && app.with(|ai: &mut AiState, _| ai.field_mut().map(change).is_some())
-}
-
-/// Whether the keys are in the message's own box, which may be several lines: Enter sends it, and Shift with it begins another.
-pub fn in_the_box(app: &App) -> bool {
-    field(app).is_some() && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Box))
-}
-
 /// The whole of the panel's field as an input method holds it.
 pub fn said(app: &mut App, words: &str) -> bool {
     let took = app.with(|ai: &mut AiState, _| {
@@ -264,6 +306,11 @@ fn look(ai: &mut AiState, app: &App) {
     let on = ai.session().cloned();
     let listed = ai.listed.clone();
     ai.directory.look(app, on.as_ref(), &listed);
+}
+
+/// Whether the keys are in the message's own box, which may be several lines: Enter sends it, and Shift with it begins another.
+pub fn in_the_box(app: &App) -> bool {
+    field(app).is_some() && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Box))
 }
 
 /// A key pressed while a field of the panel's has the keys. Whether it was the field's.
@@ -439,12 +486,17 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
             });
         }
         panel::SEND | panel::QUEUE => AiState::submit(app),
+        panel::TEACH => tune::ask(app, None),
+        panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
+        panel::CREW => crew::start::open(app, None),
+        panel::SEMINAR => seminar::start::open(app),
         panel::CONTEXT => open_context(app),
         panel::STOP => app.with(|ai: &mut AiState, _| ai.stop()),
         talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
         talk::NO => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(false))),
         talk::ANSWER => answer(app),
+        talk::DEMO => demo::show(app, None),
         panel::CHAT | panel::GROUPS => {
             app.with(|ai: &mut AiState, _| {
                 ai.groups_shown = name == panel::GROUPS;
@@ -465,6 +517,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
         directory::REALLY => app.with(delete),
+        _ if demo::chose(app, name) || course::strip::chose(app, name) => {}
         _ => {
             if let Some(what) = elsewhere(name) {
                 app.missing(what);
@@ -489,15 +542,11 @@ fn delete(ai: &mut AiState, app: &mut App) {
 /// What of the panel's is another part's, and not here yet.
 fn elsewhere(name: &str) -> Option<&'static str> {
     Some(match name {
-        panel::CREW => "A swarm",
-        panel::SEMINAR => "Recording a seminar",
-        panel::FINISH | panel::TEACH => "Fine Tuning",
+        panel::FINISH => "Fine Tuning",
         panel::READ => "Reading a guide as it is written",
-        panel::ABOUT => "Learn About You",
         panel::PICTURE | panel::PHOTO => "Showing Ai a picture",
         panel::SPEAK => "Speaking to Ai",
         panel::TALK => "Talk mode",
-        talk::DEMO => "Ai's show of what it can do",
         talk::FIX => "Setting up a connection",
         _ => return None,
     })
@@ -527,6 +576,11 @@ fn choose_row(app: &mut App, at: usize) {
             }
             "Model settings" => open_settings(app),
             "Context" => open_context(app),
+            "Teach this deck" => tune::ask(app, None),
+            "Start a Swarm" => crew::start::open(app, None),
+            "About you" => tune::ask_about(app),
+            "Record a seminar" => seminar::start::open(app),
+            "Read past seminars" => seminar::list::open(app),
             _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
         },
         _ => {}
@@ -542,7 +596,7 @@ impl AiState {
         } else {
             self.come_back();
             self.history_open = false;
-            self.writing = Some(Writing::Box);
+            self.writes();
         }
     }
 
@@ -556,17 +610,6 @@ impl AiState {
         self.show(Some(reading.session));
         self.come_back();
         self.history_open = false;
-    }
-
-    /// Whether one of the panel's own boxes, `list`, has any way left to go: `down`, else up. None for one not its own.
-    pub fn goes(&self, list: &str, down: bool) -> Option<bool> {
-        Some(match list {
-            talk::SCROLL if down => !self.at_end.get(),
-            talk::SCROLL => matches!(self.place.get(), Some(Place::Row(row, into)) if (row, into) != (0, 0)),
-            directory::LIST => self.directory.list.goes(down),
-            directory::READING => self.directory.turns.goes(down),
-            _ => return None,
-        })
     }
 
     /// One of the panel's own boxes, `list`, moved by `pixels`; none for a box that is not its own.

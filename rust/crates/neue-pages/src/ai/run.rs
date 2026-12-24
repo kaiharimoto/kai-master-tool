@@ -121,6 +121,10 @@ pub trait Run {
     /// nothing ran. [`Run::next`] gives nothing more of it, and what it asked is withdrawn.
     fn stop(&mut self) -> Option<AiSession>;
 
+    /// The tool results of the turns before `turn` are sent cut short from now on (`clearToolResults`), and the conversation
+    /// kept so: while it runs it alone may change it. Whether it runs.
+    fn clear_results(&mut self, turn: i32) -> bool;
+
     /// Whether the connection it runs on reads the queue at its next step; one that does not is sent it at the end.
     fn reads_queue(&self) -> bool;
 }

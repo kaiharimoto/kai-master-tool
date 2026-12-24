@@ -1495,6 +1495,12 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7b, reaching a model and the web.
+    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
+    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R7.11, Material's motion.
     (
         "look/material/cadence.rs",
@@ -1697,12 +1703,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "install",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
-    // R6.7b, reaching a model and the web.
-    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
-    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R7.8a, Ai's face, Chessy and the sounds: what a lane reaches through another function.
     ("ai/avatar/eye_shape.rs", "POINTS", "eye_shape::glyph and target give that many, which avatar-faces asks whole"),
     ("ai/chessy/chessy.rs", "GRIN", "chessy::face_of_mood answers it, which chessy-moods asks of every mood"),
@@ -1997,6 +1997,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/routes.rs", "panels", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "no_family", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "is_plan", "resolve, route_for, budgetable and the routes kept read it"),
+    ("ai/crew/routes.rs", "capital", "a route's words and resolve's name a family by it, which the lane routes asks"),
     (
         "ai/crew/run_profile.rs",
         "NONE",
@@ -2311,6 +2312,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),
     ("data/card_mapper.rs", "to_row", "cards::replace_all writes every card's row of the pool through it"),
     (
+        "store/lib.rs",
+        "changes",
+        "the sync centre watches the library by it, and neue-pages' tests/sync.rs presses that",
+    ),
+    (
         "store/diagnostics.rs",
         "files",
         "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
@@ -2335,7 +2341,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "scrub_of",
         "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
     ),
+    ("ai/report/book/guide_book.rs", "blocks", "what every part of a guide is found by, from hero to its review"),
     ("ydk/deck_exports.rs", "base64", "ydke_encode writes a deck through it, which the lane ydke asks"),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
         "store/pool.rs",
@@ -2477,6 +2485,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check_copy",
         "cargo xtask copy-check runs it on a copy made of Kotlin's exchange database and backups",
     ),
+    ("store/decks.rs", "unread", "Rust's own, before a sync: homes.rs and the sync's tests ask it"),
+    ("store/decks.rs", "let_go", "Rust's own, once what it lets go of is kept: homes.rs and the sync's tests ask it"),
     ("store/decks.rs", "put", "check_copy writes every deck's row as it stands through it"),
     ("store/prefs.rs", "kept_as_it_is", "check_copy keeps what the preview never writes over through it"),
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
@@ -3188,6 +3198,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "of",
         "LocalItem.of, a file whose bytes are in hand: neue-core's tests/sync.rs asks it, as the lane's device reads its files late",
     ),
+    ("sync/sync_engine.rs", "joined", "every merge sync-engine makes of two edits is made with it"),
+    ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
+    ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),
     ("sync/synced_deck.rs", "FOLDER", "path and id_of name a deck by it"),
 ];
 
@@ -3344,8 +3357,16 @@ const OWN: &[(&str, &str, &str)] = &[
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
     ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
+    ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
+    ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
     ("store/secrets.rs", "secrets", "../neue-store/tests/secrets.rs"),
     ("store/secrets.rs", "Secrets", "../neue-store/tests/secrets.rs"),
+    ("store/tree_place.rs", "tree_place", "../neue-store/tests/tree_place.rs"),
+    ("store/tree_place.rs", "TreePlace", "../neue-store/tests/tree_place.rs"),
+    ("site/git_blob.rs", "git_blob", "../neue-core/tests/git_blob.rs"),
+    ("site/git_blob.rs", "sha", "../neue-core/tests/git_blob.rs"),
+    ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
+    ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

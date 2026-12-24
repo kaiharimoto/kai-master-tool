@@ -67,9 +67,7 @@ impl View<'_> {
             Modifier::Width(size.0),
             Modifier::Height(size.1),
             Modifier::Named(DESKTOP.into()),
-            Modifier::Press(
-                Press { shows_words: true, ..Press::labelled(DESKTOP, "The desktop") }.with_menu().handed(),
-            ),
+            Modifier::Press(Press::labelled(DESKTOP, "The desktop").with_menu().handed()),
         ]);
         let (mut at, mut on) = (vec![(0, 0)], vec![ground]);
         let mut put = |x: i32, y: i32, node: Node| {

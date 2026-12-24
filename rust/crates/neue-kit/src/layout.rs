@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use skia_safe::textlayout::Paragraph;
-use skia_safe::{Canvas, ClipOp, Color};
+use skia_safe::{Canvas, ClipOp, Color, Picture, PictureRecorder};
 
 use crate::grounds::{Ground, Tile};
 use crate::press::Press;
@@ -157,6 +157,20 @@ impl PartialEq for Painter {
     }
 }
 
+/// What a box does with its own picture: a function of the canvas, the box's bounds, and everything in the box as it would
+/// have been drawn there. Content, as a [`Painter`]'s.
+#[derive(Clone)]
+pub struct Through(pub Rc<Retells>);
+
+/// The function a [`Through`] calls.
+pub type Retells = dyn Fn(&Canvas, Rect, &Picture);
+
+impl PartialEq for Through {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 /// One step of a modifier chain, from the outside in.
 #[derive(Clone, PartialEq)]
 pub enum Modifier {
@@ -192,6 +206,9 @@ pub enum Modifier {
     ScrollClip(i32),
     /// What the box draws behind what is inside, at its bounds (`drawBehind`): content, such as a card's face.
     Draw(Painter),
+    /// What is inside recorded, and drawn by this in its place, as often and wherever it likes
+    /// (`drawWithContent { layer.record { drawContent() }; … }`); read and pressed where it was laid out.
+    Through(Through),
     /// `clearAndSetSemantics {}`: nothing inside is read.
     Silent,
     /// `clearAndSetSemantics { contentDescription = … }`: read as these words, and nothing inside.
@@ -683,6 +700,8 @@ pub struct Placed {
     pub alpha: Option<f32>,
     /// What it draws behind what is inside.
     pub drawn: Option<Painter>,
+    /// What draws it all in its place.
+    pub through: Option<Through>,
     /// Whether nothing inside is read.
     pub silent: bool,
     /// What is read of the box itself.
@@ -844,6 +863,7 @@ impl Placed {
             clip_out: 0,
             alpha: None,
             drawn: None,
+            through: None,
             silent: false,
             reads: Vec::new(),
             scale: None,
@@ -1229,10 +1249,42 @@ impl Placed {
         }
     }
 
+    /// Its words, with what is chosen of them and the caret.
+    fn paint_words(&mut self, canvas: &Canvas) {
+        if let Some((paragraph, x, y)) = &mut self.paragraph {
+            if let Some((boxes, colour)) = &self.chosen {
+                for [left, top, width, height] in boxes {
+                    crate::grounds::caret(canvas, [*x + left, *y + top, *width, *height], *colour);
+                }
+            }
+            paragraph.paint(canvas, (*x, *y));
+            // While something is chosen the caret is not drawn (`BasicTextField`).
+            if let Some(([left, top, width, height], colour)) = self.caret.filter(|_| self.chosen.is_none()) {
+                crate::grounds::caret(canvas, [*x + left, *y + top, width, height], colour);
+            }
+        }
+    }
+
+    /// Recorded as it is painted, and handed to `through` to draw.
+    fn paint_through(&mut self, through: &Through, canvas: &Canvas, tile: Option<&Tile>) {
+        let r = self.bounds;
+        let mut recorder = PictureRecorder::new();
+        let own = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
+        self.paint_on(recorder.begin_recording(own, false), tile);
+        if let Some(picture) = recorder.finish_recording_as_picture(None) {
+            through.0(canvas, r, &picture);
+        }
+    }
+
     /// [`Self::paint`], over `tile` where the look is Material's.
     pub fn paint_on(&mut self, canvas: &Canvas, tile: Option<&Tile>) {
         let Seen::Drawn(shown) = self.seen() else { return };
         if shown <= 0.0 {
+            return;
+        }
+        if let Some(through) = self.through.take() {
+            self.paint_through(&through, canvas, tile);
+            self.through = Some(through);
             return;
         }
         // Over the whole page: what is inside may be drawn past the box.
@@ -1287,18 +1339,7 @@ impl Placed {
             canvas.clip_rect(bounds, ClipOp::Intersect, false);
             saved
         });
-        if let Some((paragraph, x, y)) = &mut self.paragraph {
-            if let Some((boxes, colour)) = &self.chosen {
-                for [left, top, width, height] in boxes {
-                    crate::grounds::caret(canvas, [*x + left, *y + top, *width, *height], *colour);
-                }
-            }
-            paragraph.paint(canvas, (*x, *y));
-            // While something is chosen the caret is not drawn (`BasicTextField`).
-            if let Some(([left, top, width, height], colour)) = self.caret.filter(|_| self.chosen.is_none()) {
-                crate::grounds::caret(canvas, [*x + left, *y + top, width, height], colour);
-            }
-        }
+        self.paint_words(canvas);
         let last = self.children.len();
         // Where the chosen one is drawn instead: before those that stay over it.
         let over = self.over.as_ref().and_then(|Over(chosen, stay)| {
@@ -1392,6 +1433,7 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         }),
         Modifier::Alpha(alpha) => wrapped(node, rest, constraints, |p| p.alpha = Some(*alpha)),
         Modifier::Draw(painter) => wrapped(node, rest, constraints, |p| p.drawn = Some(painter.clone())),
+        Modifier::Through(through) => wrapped(node, rest, constraints, |p| p.through = Some(through.clone())),
         Modifier::Silent => wrapped(node, rest, constraints, |p| p.silent = true),
         Modifier::Says(words) => wrapped(node, rest, constraints, |p| {
             p.reads.push((Property::ContentDescription, words.clone()));
@@ -1646,10 +1688,10 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     let size_h = constraints.constrain_height(tall);
     let children = words.links(&paragraph).into_iter().map(|(press, [left, top, right, bottom])| {
         let (x, y) = (left.floor() as i32, top.floor() as i32);
-        let mut own = Placed::leaf(right.ceil() as i32 - x, bottom.ceil() as i32 - y);
-        own.press = Some(press.clone());
-        own.moved(x, y);
-        own
+        let mut pressed = Placed::leaf(right.ceil() as i32 - x, bottom.ceil() as i32 - y);
+        pressed.press = Some(press.clone());
+        pressed.moved(x, y);
+        pressed
     });
     let caret = crate::text::caret(words, &paragraph);
     let past = caret

@@ -734,16 +734,9 @@ fn what_is_not_here_yet_says_so_by_its_name() {
         w.click(press);
         assert!(w.mentions(&format!("{what} is not in this version yet")), "{press}: {:?}", w.said());
     };
-    missing(&mut w, "ai:demo", "Ai's show of what it can do");
-    for (press, what) in [
-        ("ai:crew", "A swarm"),
-        ("ai:seminar", "Recording a seminar"),
-        ("ai:teach", "Fine Tuning"),
-        ("ai:about", "Learn About You"),
-        ("ai:picture", "Showing Ai a picture"),
-        ("ai:speak", "Speaking to Ai"),
-        ("ai:talk", "Talk mode"),
-    ] {
+    for (press, what) in
+        [("ai:picture", "Showing Ai a picture"), ("ai:speak", "Speaking to Ai"), ("ai:talk", "Talk mode")]
+    {
         missing(&mut w, press, what);
     }
     show(&mut w, moded(MODE_WRITE));
@@ -896,4 +889,49 @@ fn letters_typed_one_after_another_ask_once() {
     keep(&w, &s);
     w.typed("s");
     looked(&mut w, |w| rows(w) == ["Zebras"]);
+}
+
+#[test]
+fn a_window_is_its_provider_s_and_what_is_typed_for_it_is_figures_alone() {
+    let (mut w, _) = open((Form::Desk, (1920, 2400), 1.0));
+    show(&mut w, long(1));
+    let read = |w: &mut Window, provider: &str| {
+        set(w, |s| s.connections[0].provider = provider.into());
+        tip(w, "ai:context").split(" of ").nth(1).expect("a window").split(" tokens").next().expect("it").to_string()
+    };
+    assert_ne!(read(&mut w, "ollama"), read(&mut w, "compatible"), "a model on this computer reads less at once");
+    w.click("ai:model");
+    w.click("ai:quick:window");
+    w.typed("6x4,000");
+    assert!(w.says("64000") && !w.mentions("6x4"), "{:?}", w.said());
+    assert!(w.says("Speech model"));
+    w.hands.app.android = true;
+    w.settled();
+    assert!(!w.says("Speech model"), "a phone's own hears for it");
+}
+
+#[test]
+fn a_provider_says_how_many_models_it_offers() {
+    let (mut w, _) = open((Form::Desk, (1920, 2400), 1.0));
+    set(&mut w, |s| s.connections[0].provider = "claude-code".into());
+    w.click("ai:model");
+    let provider = neue_core::ai::providers::providers::by_id(Some("claude-code")).expect("it");
+    let many = provider.preset_models.iter().filter(|model| !model.is_empty()).count();
+    assert!(w.mentions(&format!(" \u{b7} {many} offered")), "{:?}", w.said());
+}
+
+#[test]
+fn a_face_has_its_room_on_a_desk_and_on_a_phone() {
+    let wide = |at, typing: bool| {
+        let (mut w, _) = open(at);
+        if !typing {
+            hands::lets_go(&mut w.hands.app);
+        }
+        w.settled();
+        let all = w.hands.page.readings().into_iter().filter(|r| r.value == "Ai, idle");
+        all.map(|r| r.exact[2] - r.exact[0]).next_back().expect("the box's")
+    };
+    assert!((wide(DESK, true) - 44.0).abs() < 0.6);
+    assert!((wide(PHONE, false) - 105.0).abs() < 0.6);
+    assert!((wide(PHONE, true) - 73.5).abs() < 0.6, "smaller while the keyboard is up");
 }

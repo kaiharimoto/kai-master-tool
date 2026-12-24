@@ -88,11 +88,16 @@ fn label(kit: &Kit, text: &str, quiet: bool) -> Node {
 
 /// The assistant's name with its still mark, which is drawn by another (R7.8e): its room is left.
 pub(super) fn named(kit: &Kit, name: &str) -> Node {
+    named_in(kit, name, false)
+}
+
+/// The same, in quiet ink where the name is `quiet`.
+pub(super) fn named_in(kit: &Kit, name: &str, quiet: bool) -> Node {
     let mark = Node::space()
         .with(Modifier::Width(kit.px(MARK)))
         .with(Modifier::Height(kit.px(MARK)))
         .with(Modifier::Describes(name.to_string()));
-    Node::row(kit.px(5.0), Bias::CENTER, vec![mark, kit.label(name, false)])
+    Node::row(kit.px(5.0), Bias::CENTER, vec![mark, kit.label(name, quiet)])
 }
 
 /// What to ask first (`ideas`).
@@ -376,7 +381,7 @@ impl Talk<'_> {
     }
 
     /// `ActivityLine`: what it did, quiet; what failed, in ink and said so.
-    fn did(&self, summary: &str, is_error: bool) -> Node {
+    pub(super) fn did(&self, summary: &str, is_error: bool) -> Node {
         let words = if is_error { format!("Could not: {summary}") } else { summary.to_string() };
         label(self.kit(), &words, !is_error)
     }

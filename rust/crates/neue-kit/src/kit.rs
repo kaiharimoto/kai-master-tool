@@ -198,15 +198,11 @@ impl Kit {
 
     /// Pixels an sp for words in `role`: a line's height keeps its share of its letters'.
     pub fn sp(&self, role: Role) -> f32 {
-        self.sp_of(role.of())
-    }
-
-    /// The same for words in a role of a drawing's own, as a group's name on its tab.
-    pub fn sp_of(&self, role: &TypeRole) -> f32 {
         if !self.curved {
             return self.density * self.text_scale;
         }
-        self.density * self.letters(role.size) / role.size
+        let size = role.of().size;
+        self.density * self.letters(size) / size
     }
 
     /// A length in dp as whole pixels, as `Dp.roundToPx`.
@@ -666,11 +662,10 @@ impl Kit {
                 })
             }
         };
-        let is = Is::a(What::MenuItem);
         row.with(Modifier::FillMaxWidth)
             .with(Modifier::HeightIn(self.line(), INFINITY))
             .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
-            .is(if entry.chosen { is.on(true) } else { is })
+            .is(if entry.chosen { Is::a(What::MenuItem).on(true) } else { Is::a(What::MenuItem) })
     }
 
     /// A menu on a ground: its rows, half a line apart where a separator stands (`Menu`). `inside` is the caller's

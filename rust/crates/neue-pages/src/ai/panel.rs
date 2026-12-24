@@ -193,12 +193,15 @@ impl Panel<'_> {
             parts.push(super::directory::draw(self.kit, self.app, self.ai, (self.width, room)).weighted(1.0, true));
             return Node::column(0, Bias::START, parts);
         }
-        // A phone's keyboard takes half the screen: the box and Send keep it, and what teaches steps aside.
-        let typing = self.phone() && self.ai.writing.is_some();
+        // A phone's keyboard takes half the screen: the box and Send keep it, and what teaches steps aside. It goes down
+        // for a dialog.
+        let typing = self.phone() && self.ai.writing.is_some() && !self.app.dialog_open();
         if configured && !typing {
             parts.push(self.tools());
         }
-        let compose = self.composer(typing);
+        parts.extend(super::course::strip::draw(self.kit, self.app));
+        // The demo has no box to write in.
+        let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing) };
         let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
         let taken: i32 = parts.iter().chain([&compose]).map(|part| measure(part, most).bounds.height).sum();
         let sheet = Sheet {
@@ -210,7 +213,8 @@ impl Panel<'_> {
             phone: self.app.builder.form.phone(),
         };
         let room = (height - taken).max(0);
-        let talk = Talk { sheet, ai: self.ai, app: self.app, width: self.width }.draw(room);
+        let talk = Talk { sheet, ai: self.ai, app: self.app, width: self.width };
+        let talk = self.ai.demo.as_ref().map_or_else(|| talk.draw(room), |demo| talk.demo(demo));
         let talk = Node::stack((Bias::START, Bias::START), vec![talk]);
         parts.push(talk.outside(vec![Modifier::FillMaxWidth, Modifier::Height(room), Modifier::Clip]));
         parts.push(compose);
