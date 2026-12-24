@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use neue_ai::open_ai::OpenAiBackend;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
-use neue_core::ai::chat::ChatTurn;
+use neue_core::ai::chat::{ChatTurn, StopReason};
 use neue_core::ai::wire::open_ai_chat::OpenAiEndpoint;
 use neue_core::ai::wire::unreachable;
 use neue_net::live::Stop;
@@ -85,8 +85,8 @@ fn the_backend_streams_over_http() {
 fn a_rejected_key_is_an_auth_failure_and_is_not_shown() {
     let echoed = format!("{{\"error\":{{\"message\":\"Incorrect API key: {KEY}\"}}}}");
     let (at, _asked) = server(vec![answer("401 Unauthorized", &echoed), answer("403 Forbidden", &format!("no {KEY}"))]);
-    assert_eq!(failure(&at), ("HTTP 401: Incorrect API key: [your key]".to_string(), true, false));
-    assert_eq!(failure(&at), ("HTTP 403: no [your key]".to_string(), true, false));
+    assert_eq!(failure(&at), ("HTTP 401: Incorrect API key: [a key, withheld]".to_string(), true, false));
+    assert_eq!(failure(&at), ("HTTP 403: no [a key, withheld]".to_string(), true, false));
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn an_answer_that_fails_says_whether_another_try_is_worth_it() {
     assert!(said.starts_with("Could not reach 127.0.0.1: ") && !auth && again, "{said}");
     let (said, auth, again) = failure(&at);
     assert!(said.starts_with("The app could not read 127.0.0.1's answer: ") && !auth && !again, "{said}");
-    assert_eq!(failure(&at), ("bad [your key]".to_string(), false, false));
+    assert_eq!(failure(&at), ("bad [a key, withheld]".to_string(), false, false));
     // Not one let go of: another test may be given it meanwhile.
     let gone = "127.0.0.1:1";
     let (said, _, again) = failure(&format!("http://{gone}/v1"));
@@ -165,7 +165,7 @@ fn the_models_are_read_live() {
         asked.starts_with("GET /v1/models HTTP/1.1\r\n") && asked.to_ascii_lowercase().contains("bearer made-up-key")
     );
     let why = one.models().expect_err("refused");
-    assert_eq!(unreachable::of(&at, &why), "HTTP 401: bad [your key]");
+    assert_eq!(unreachable::of(&at, &why), "HTTP 401: bad [a key, withheld]");
     assert!(!format!("{one:?}").contains(KEY));
 }
 
@@ -176,6 +176,8 @@ fn a_key_said_back_is_not_shown_however_it_is_written() {
         r#"{"error":{"message":"bad made-up\/key+1"}}"#.to_string(),
         r#"{"error":{"message":"bad made-up/key\u002b1"}}"#.to_string(),
         r#"{"error":{"message":"bad other-made-up"}}"#.to_string(),
+        // So deep in slashes that it is a key only once it was read.
+        format!(r#"{{"error":{{"message":"bad made-up{}/key+1"}}}}"#, "\\".repeat(14)),
         // One that does not read is shown as it is, cut short: not in the middle of a key.
         format!("{}made-up\\/key+1", "x".repeat(195)),
     ];
@@ -187,15 +189,38 @@ fn a_key_said_back_is_not_shown_however_it_is_written() {
     for n in 0..bodies.len() {
         let (all, _) = events(&mut backend);
         let Some(BackendEvent::Failed { message, .. }) = all.last() else { panic!("{all:?}") };
-        if n < 3 {
-            assert_eq!(message, "HTTP 401: bad [your key]");
+        if n < 4 {
+            assert_eq!(message, "HTTP 401: bad [a key, withheld]");
         } else {
             assert!(message.contains("xxx") && !message.contains("made") && !message.contains("key+"), "{message}");
         }
     }
 }
 
-/// An address that holds a key is said by its host alone.
+/// A key of nothing is none, and what a header says that is no key's is said as it came.
+#[test]
+fn no_key_is_no_header_and_no_secret() {
+    let (at, asked) = server(vec![answer("400 Bad Request", r#"{"error":{"message":"No such app: made-up-title"}}"#)]);
+    let mut endpoint = OpenAiEndpoint::new(&at);
+    endpoint.api_key = Some(" ".to_string());
+    endpoint.headers = vec![("X-Title".to_string(), "made-up-title".to_string())];
+    let (all, _) = events(&mut OpenAiBackend::new(endpoint, Stop::new(), Box::new(|| 7)));
+    let Some(BackendEvent::Failed { message, .. }) = all.last() else { panic!("{all:?}") };
+    assert_eq!(message, "HTTP 400: No such app: made-up-title");
+    assert!(!asked.recv().expect("asked").to_ascii_lowercase().contains("authorization"));
+}
+
+/// A server that gives no reason but says that it is done has answered whole.
+#[test]
+fn words_and_the_last_word_are_a_whole_answer() {
+    let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: [DONE]\n\n";
+    let (at, _asked) = server(vec![answer("200 OK", words)]);
+    let (all, _) = events(&mut backend(&at, &Stop::new()));
+    let Some(BackendEvent::Finished { stop, turn: Some(turn), .. }) = all.last() else { panic!("{all:?}") };
+    assert_eq!((*stop, turn.text().as_str()), (StopReason::End, "Hello"));
+}
+
+/// An address that holds a key is said without it.
 #[test]
 fn a_key_in_the_address_is_not_shown() {
     let half = "HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\ndata: {\"choices\":[]}\n".to_string();

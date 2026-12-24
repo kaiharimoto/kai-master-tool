@@ -266,9 +266,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-command",
         file: COMMAND,
-        from: "if i > 0 && touched_by(&p.actions).iter().any(|u| !known(*u, rolled)) {",
-        to: "if i > 0 && touched_by(&p.actions).iter().all(|u| !known(*u, rolled)) {",
+        from: "if i > 0 && touched.iter().any(|u| !known(*u)) {",
+        to: "if i > 0 && touched.iter().all(|u| !known(*u)) {",
         what: "a later move refused only where every card it touches is new",
+    },
+    Mutant {
+        lane: "duel-command",
+        file: COMMAND,
+        from: "blind = blind || touched",
+        to: "blind = touched.is_empty() && touched",
+        what: "a Deck's cards named after one of them was taken unseen",
+    },
+    Mutant {
+        lane: "duel-command",
+        file: COMMAND,
+        from: "in_own_deck(&state, uid) && !DuelSight::sees(&state, uid, Some(seat))",
+        to: "in_own_deck(start, uid)",
+        what: "a later move reaching a card its line milled",
     },
     Mutant {
         lane: "duel-command",
@@ -308,8 +322,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-command",
         file: COMMAND,
-        from: "let Some(c) = start.card(uid) else { return true };",
-        to: "let Some(c) = start.card(uid) else { return false };",
+        from: "start.card(uid).is_none() || named",
+        to: "start.card(uid).is_some() && named",
         what: "a token made earlier in the line untouchable",
     },
     Mutant {

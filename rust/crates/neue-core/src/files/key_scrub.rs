@@ -127,7 +127,7 @@ fn quoted(t: Text<'_>, at: usize) -> Option<Match> {
     Some(Match::Out { keeps: from, ends: frame.unwrap_or_else(|| run(t, from, |c| c != '\n')) })
 }
 
-/// The number or word a reader quotes after its error, to its closing quote, or its line's end where a cut took that.
+/// What a reader was given, quoted after its error: to its closing quote, or to its line's end where a cut took that.
 fn literal(t: Text<'_>, at: usize) -> Option<Match> {
     let said = ["for input", "parse literal", "input string:"].iter().find_map(|w| any_case(t, at, w))?;
     let from = optional(t, said, ' ');
@@ -389,7 +389,11 @@ fn word(t: Text<'_>, at: usize, w: &str) -> Option<usize> {
 /// The same whatever the case of its letters, each put into capitals and back as Java does; `w` in small letters.
 fn any_case(t: Text<'_>, at: usize, w: &str) -> Option<usize> {
     let end = at + w.len();
-    let small = |c: char| kotlin::lowercase_code_point(kotlin::uppercase_code_point(u32::from(c)));
+    // An ASCII letter's answer is known without the tables, and a long line asks for millions of them.
+    let small = |c: char| match c {
+        '\0'..='\x7f' => u32::from(c.to_ascii_lowercase()),
+        _ => kotlin::lowercase_code_point(kotlin::uppercase_code_point(u32::from(c))),
+    };
     let stands = t.get(at..end)?.iter().zip(w.chars()).all(|(c, w)| *c == w || small(*c) == u32::from(w));
     stands.then_some(end)
 }

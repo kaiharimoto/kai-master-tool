@@ -499,7 +499,11 @@ pub fn ai_cli(input: &Value) -> Value {
         "claude" => {
             let mut s = ClaudeStream::default();
             let lines = words(input, "lines");
-            let mut out: Vec<String> = lines.iter().map(|l| many(s.line(l).iter().map(heard))).collect();
+            let mut out: Vec<String> = Vec::new();
+            for line in &lines {
+                let told = many(s.line(line).iter().map(heard));
+                out.push(told + if s.begun() { " begun" } else { "" });
+            }
             out.push(format!("{} {}", or_null(s.finished().map(heard)), s.model_served()));
             json!(out)
         }

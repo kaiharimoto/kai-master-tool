@@ -182,7 +182,7 @@ class GoldfishRuns(private val effects: Effects) {
         val s = shown ?: return false
         val deck = s.deckId ?: return false
         if (s.kept) return true
-        effects.keepResult(deck, s.result)
+        effects.keepResult(deck, s.result) ?: return false
         if (shown === s) shown = s.copy(kept = true)
         return true
     }

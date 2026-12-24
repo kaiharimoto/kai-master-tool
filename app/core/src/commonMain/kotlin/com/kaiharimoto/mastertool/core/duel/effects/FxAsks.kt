@@ -125,6 +125,15 @@ object FxAsks {
     /** The asked list as stored; an unreadable or missing one reads as empty, a newer version's for what this build knows. */
     fun decode(text: String?): FxAsked = text?.let { runCatching { json.decodeFromString(FxAsked.serializer(), it) }.getOrNull() } ?: FxAsked()
 
+    /**
+     * [kept], a list that could not be read when [mine] was begun from nothing, with what was asked since put in: a card or a go
+     * in both is as [mine] has it.
+     */
+    fun together(kept: FxAsked, mine: FxAsked): FxAsked = kept.copy(
+        asks = kept.asks.filter { mine.of(it.card) == null } + mine.asks,
+        requests = kept.requests.filter { k -> mine.requests.none { it.id == k.id } } + mine.requests,
+    )
+
     /** Whether [card] (canonical) is on the list. */
     fun asked(doc: FxAsked, card: Int): Boolean = doc.of(card) != null
 

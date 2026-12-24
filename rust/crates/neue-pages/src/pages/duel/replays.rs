@@ -44,6 +44,8 @@ pub struct ReplayInfo {
     pub saved: i64,
     /// How many of its entries are somebody's.
     pub entries: usize,
+    /// Every step of its log, the deal's own included: what a review counts.
+    pub steps: usize,
 
     /// The decks that met, or who sat.
     pub decks: String,
@@ -194,6 +196,7 @@ fn info(id: String, r: &DuelRecord, modified: i64) -> ReplayInfo {
         name: if kotlin::is_blank(&r.name) { UNTITLED.to_string() } else { r.name.clone() },
         saved: if r.saved > 0 { r.saved } else { modified },
         entries: r.entries.iter().filter(|e| e.seat.is_some()).count(),
+        steps: r.entries.len(),
         decks: if kotlin::is_blank(&named) { joined(seats.iter().map(|s| s.name.as_str()).collect()) } else { named },
         parent: r.parent.clone(),
     }

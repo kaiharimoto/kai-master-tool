@@ -82,7 +82,8 @@ impl BuilderState {
     }
 
     fn apply_groups(&mut self, groups: StoredGroups) {
-        self.groups_on = groups.lens == Lens::Roles;
+        self.forget_draft();
+        self.set_groups(groups.lens == Lens::Roles);
         self.groups = groups;
     }
 
@@ -239,6 +240,13 @@ impl BuilderState {
         self.apply(edit)
     }
 
+    /// `setCount`: `count` copies in `section`, as many of them as the rules and the section let in.
+    pub fn set_count(&mut self, card: &Card, section: DeckSection, count: i32) -> bool {
+        let rules = self.rules();
+        let edit = deck_editor::set_count(&self.deck, card, section, count, self.format, Some(&*rules.ban_source()));
+        self.apply(edit)
+    }
+
     /// `moveCardTo`: the copy at `from_index` of `from` into `to` before `insert_before`.
     pub fn move_card_to(
         &mut self,
@@ -304,7 +312,11 @@ impl BuilderState {
     /// `updateGroups`: the groups in use changed, as one step of undo; the same groups are no step. A question asks nothing
     /// of a group that is gone.
     pub(crate) fn update_groups(&mut self, groups: DeckGroups) {
-        if groups == self.groups.groups {
+        // The same cards in the same groups, in whatever order they were put there.
+        let now = &self.groups.groups;
+        let as_was = now.assignments.len() == groups.assignments.len()
+            && now.assignments.iter().all(|assigned| groups.assignments.contains(assigned));
+        if as_was && (&now.groups, &now.fitted) == (&groups.groups, &groups.fitted) {
             return;
         }
         self.push_groups_undo();
@@ -318,13 +330,6 @@ impl BuilderState {
             [&self.deck.main, &self.deck.extra, &self.deck.side].into_iter().flatten().copied().collect();
         let canonical = |id| card_identity::canonical(id, |id| self.cards.by_id(id));
         self.update_groups(self.groups.groups.assign_card(id, group, &ids, canonical));
-    }
-
-    /// `setCount`: the card's copies in `section` made `count`.
-    pub fn set_count(&mut self, card: &Card, section: DeckSection, count: i32) {
-        let rules = self.rules();
-        let edit = deck_editor::set_count(&self.deck, card, section, count, self.format, Some(&*rules.ban_source()));
-        self.apply(edit);
     }
 
     /// `removeAllCopies`: every copy of this printing out of `section`.
@@ -349,7 +354,8 @@ impl BuilderState {
         let snapshot = self.stored_groups();
         self.push_undo(self.deck.clone(), None, Some(snapshot));
         if sets.current().id != self.groups.sets.current().id {
-            self.groups_on = true;
+            self.forget_draft();
+            self.set_groups(true);
         }
         self.groups.sets = sets;
         self.groups.groups = groups;
@@ -361,7 +367,7 @@ impl BuilderState {
         let sets = &self.groups.sets;
         let Some(name) = sets.by_id(id).map(|set| set.name.clone()) else { return };
         if id == sets.current().id {
-            self.groups_on = true;
+            self.set_groups(true);
             return;
         }
         self.update_sets(sets.switch_to(id, &self.groups.groups));

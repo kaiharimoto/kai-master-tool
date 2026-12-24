@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
 import com.kaiharimoto.mastertool.core.duel.effects.FxSuggest
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.neue.effects.Effects
 import com.kaiharimoto.neue.effects.combosOf
 import com.kaiharimoto.neue.effects.newRequestId
 import com.kaiharimoto.neue.effects.offerFor
@@ -109,7 +110,7 @@ internal class AiEffects(private val h: NeueHolders) {
             val t = doc.targets.firstOrNull { it.id == remove } ?: doc.targets.firstOrNull { it.name.equals(remove, ignoreCase = true) }
                 ?: return fail("No target “$remove” for $deckName: ${doc.targets.joinToString { it.name }.ifEmpty { "it has none" }}.")
             if (t.by != EndBoard.AI) return fail("“${t.name}” is the person's target: only they take it away.")
-            fx.updateGoldfish(id) { GoldfishCodec.dropTarget(it, t.id) }
+            fx.updateGoldfish(id) { GoldfishCodec.dropTarget(it, t.id) } ?: return fail(Effects.GOLDFISH_HELD)
             return ok("Took away “${t.name}” from $deckName's targets.", "Took away a goldfish target")
         }
         if (name == null && (all == null || all is JsonNull)) {
@@ -126,7 +127,7 @@ internal class AiEffects(private val h: NeueHolders) {
         val now = System.currentTimeMillis()
         val t = runCatching { GoldfishCodec.target(same?.id ?: "ai-$now", name.orEmpty(), id, given, EndBoard.AI, now) }
             .getOrElse { return fail("Not kept: ${it.message}") }
-        fx.putTarget(id, t)
+        fx.putTarget(id, t) ?: return fail(Effects.GOLDFISH_HELD)
         // A target that needs a card the goldfish plays as inert is kept, and said: it is not computable until written.
         val kit = GoldfishKit(fx.trust()) { c -> index.byId(CardId(c)) }
         val check = Goldfish.refusal(GoldfishSetup(GoldfishDeck((deck.main).map { it.value }, deck.extra.map { it.value }), t), kit)

@@ -47,7 +47,7 @@ class LoungeBrowserHarness {
         val host = LoungeHost(dir, catalog = { catalog }, ai = { players })
         val server = LoungeServer(
             host,
-            passcodeHash = { HASH },
+            passcodeHash = { Result.success(HASH) },
             pool = { POOL },
             original = { null },
             artCache = File(dir, "art"),

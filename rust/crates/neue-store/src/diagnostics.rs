@@ -133,7 +133,7 @@ mod tests {
         let (mut names, mut all) = (Vec::new(), String::new());
         for at in 0..zip.len() {
             let mut one = zip.by_index(at).expect("an entry");
-            names.push(one.name().to_string());
+            names.push(one.name().expect("a name").into_owned());
             one.read_to_string(&mut all).expect("words");
         }
         (names, all)

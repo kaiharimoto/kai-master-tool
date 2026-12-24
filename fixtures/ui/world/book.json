@@ -1,0 +1,42 @@
+{
+ "title": "The Pond guide",
+ "subtitle": "A made-up deck",
+ "bigIdea": "Keep one card that starts the engine through whatever is thrown at it, and end the first turn on two interruptions.",
+ "chapters": [
+  {
+   "id": "c1",
+   "title": "What the deck is",
+   "summary": "Three jobs, and the cards that do them.",
+   "sections": [
+    {
+     "id": "s1",
+     "title": "The engine",
+     "blocks": []
+    },
+    {
+     "id": "s2",
+     "title": "The payoff",
+     "blocks": []
+    }
+   ]
+  },
+  {
+   "id": "c2",
+   "title": "Going second",
+   "summary": "",
+   "sections": [
+    {
+     "id": "s3",
+     "title": "Breaking a board",
+     "blocks": []
+    }
+   ]
+  },
+  {
+   "id": "c3",
+   "title": "The mirror",
+   "summary": "Who goes first, and what that is worth."
+  }
+ ],
+ "updatedAt": 1796126400000
+}

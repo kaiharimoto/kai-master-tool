@@ -24,8 +24,10 @@ import com.kaiharimoto.mastertool.core.world.WorldHost
 import com.kaiharimoto.mastertool.core.world.WorldKnowledge
 import com.kaiharimoto.mastertool.core.world.WorldPaths
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.ai.KeptLists
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.Platform
+import kotlinx.coroutines.currentCoroutineContext
 import java.io.File
 import java.time.LocalDate
 
@@ -109,7 +111,7 @@ class WorldSnapshot private constructor(
             val games = TestStats.mirrored(h.prep.doc.games.filter { it.round == null }, mine, listOfNotNull(stored.firstOrNull { it.entry.id == mine }?.entry?.name))
             // The banlists as kept; one due a refresh is fetched in the background, for the next run.
             val banlists = h.banlists
-            banlists.warm(b.format)
+            if (currentCoroutineContext()[KeptLists.Key] == null) banlists.warm(b.format)
             // The goldfish (Phase D step 4): what it trusts now, read here on the main thread; each deck's targets from disk.
             val effects = h.effects
             val trust = effects.trust()

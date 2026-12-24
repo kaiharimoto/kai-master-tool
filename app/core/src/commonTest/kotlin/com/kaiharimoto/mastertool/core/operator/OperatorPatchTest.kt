@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,6 +86,9 @@ class OperatorPatchTest {
     fun aWorldsPythonAndMapperTrainingAreRefused() {
         assertNotNull(OperatorReach.toolRefusal("world_run", o("""{"code":"print(1)","lang":"py"}""")))
         assertNotNull(OperatorReach.toolRefusal("world_run", o("""{"path":"sim.PY"}""")))
+        listOf("sim.py/", " sim.py ", "./lab//sim.PY", "lab\\sim.py\\").forEach { p ->
+            assertNotNull(OperatorReach.toolRefusal("world_run", JsonObject(mapOf("path" to JsonPrimitive(p)))), p)
+        }
         assertNull(OperatorReach.toolRefusal("world_run", o("""{"path":"sim.js"}""")))
         assertNotNull(OperatorReach.toolRefusal("train_start", JsonObject(emptyMap())))
         assertNull(OperatorReach.toolRefusal("card_info", JsonObject(emptyMap())))

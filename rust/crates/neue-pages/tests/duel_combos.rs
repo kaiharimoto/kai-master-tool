@@ -120,6 +120,8 @@ fn a_turn_recorded_is_kept_by_the_cards_names_and_plays_again_against_another_sh
         )
     );
     t.click(FIELD);
+    t.window.hands.chooses("a combo's name");
+    (0..2).for_each(|_| t.window.key("backspace"));
     t.window.typed("Going first");
     t.click(RECORD);
     assert_eq!(t.note(), "Kept “Going first”: 2 steps");
