@@ -908,9 +908,11 @@ fn reaching_out(
     // A seminar the app closed on is kept now.
     let here = Here::new(app, crashes::event);
     neue_pages::seminars::opened_by(app, Arc::new(here));
-    // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
+    // Sync: the app itself where the Kotlin app synced, and the preview with a place that one never used (`own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
+        if let Some(said) = neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone()) {
+            crashes::event(&said);
+        }
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
     }
