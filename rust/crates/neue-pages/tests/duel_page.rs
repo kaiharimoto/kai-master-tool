@@ -158,6 +158,35 @@ fn a_ruling_is_never_written_over_rulings_that_cannot_be_read() {
     assert!(kept.contains("the dice") && kept.contains("best of three"), "{kept}");
 }
 
+/// `HeldDuelFilesTest.aRulingThatCannotBeWrittenIsNotShownAsKept`.
+#[test]
+fn a_ruling_that_cannot_be_written_is_not_shown_as_kept() {
+    let mut t = Table::desk();
+    t.line("/ruling the dice pick who starts");
+    // What it is written through first cannot be made: a folder stands at each name it could have.
+    let beside = |n: u32| file(&t, &format!("rulings.json.writing-{}-{n}", std::process::id()));
+    let in_the_way: Vec<_> = (0..4_000).map(beside).collect();
+    for at in &in_the_way {
+        std::fs::create_dir(at).expect("made");
+    }
+    let entries = t.entries();
+    t.key("ctrl enter");
+    t.window.typed("/ruling best of three");
+    t.window.key("enter");
+    assert!(t.window.mentions("could not be written just now"), "{:?}", t.window.said());
+    let texts = |t: &Table| t.duel().rulings.rulings.iter().map(|r| r.text.clone()).collect::<Vec<_>>();
+    assert!(texts(&t) == ["the dice pick who starts"] && t.entries() == entries, "nor is it said as agreed");
+    let id = t.duel().rulings.rulings[0].id.clone();
+    assert!(!t.duels(|d, _| d.forget_ruling(&id)), "one that cannot be forgotten stays");
+    assert_eq!(texts(&t), ["the dice pick who starts"]);
+    for at in &in_the_way {
+        std::fs::remove_dir(at).expect("gone");
+    }
+    t.window.key("enter");
+    t.still();
+    assert_eq!(texts(&t), ["the dice pick who starts", "best of three"]);
+}
+
 #[test]
 fn a_duel_it_cannot_read_is_left_alone_and_said() {
     let mut t = Table::desk();

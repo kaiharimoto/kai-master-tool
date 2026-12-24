@@ -92,9 +92,12 @@ impl Duels {
                 }
             }
             Parsed::Ruling { code, card, text } => {
-                let Some(r) = self.keep_ruling(code, card, &text) else {
-                    self.problem = Some(super::duels::HELD.into());
-                    return self.refused();
+                let r = match self.keep_ruling(code, card, &text) {
+                    Ok(r) => r,
+                    Err(why) => {
+                        self.problem = Some(why);
+                        return self.refused();
+                    }
                 };
                 let of = r.card.map(|card| format!("{card} \u{2014} ")).unwrap_or_default();
                 let note = action::Note { text: format!("House ruling: {of}{}", r.text), seat: Some(bottom) };
