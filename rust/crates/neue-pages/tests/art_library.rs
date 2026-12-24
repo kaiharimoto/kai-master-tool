@@ -608,14 +608,15 @@ fn a_card_drawn_from_its_original_never_says_that_it_has_no_picture() {
     });
     one.until("drawn from it", |one| one.w.hands.app.faces.has_sharp(stranger.0));
     one.until("whole", |one| one.told().count.complete());
+    // The middle of the card alone, where the name would be: its neighbours may still be on their way.
     let pixels = |one: &mut Drawn| {
         one.settled();
         let shot = picture(one);
-        let info = skia_safe::ImageInfo::new_n32_premul((400, 400), None);
-        let mut bytes = vec![0; 400 * 400 * 4];
+        let info = skia_safe::ImageInfo::new_n32_premul((40, 40), None);
+        let mut bytes = vec![0; 40 * 40 * 4];
         let (x, y) = one.w.hands.middle("card:main:0");
-        let from = (x as i32 - 200, y as i32 - 200);
-        assert!(shot.read_pixels(&info, &mut bytes, 1_600, from, skia_safe::image::CachingHint::Allow));
+        let from = (x as i32 - 20, y as i32 - 20);
+        assert!(shot.read_pixels(&info, &mut bytes, 160, from, skia_safe::image::CachingHint::Allow));
         bytes
     };
     let before = pixels(&mut one);
