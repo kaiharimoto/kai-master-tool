@@ -315,3 +315,8 @@ security session's.
 - The data's move, `8d3979cc0`: all eight mended and tried again; one small must is new (`tools/improve/attack_move.rs`, the last
   test), then yes. Stuck in the middle was tried by breaking the undo: two starts say so, the third opens and says where both lie.
 - Waited for: the security session's mend, R7.10d's.
+
+## 11:02 UTC, 24 Dec: the release waits on nothing of mine
+
+- The security session's `78501eae6`: yes, both commits. Two shoulds are with it for later, told by message.
+- Waited for: R7.10d's one must.
