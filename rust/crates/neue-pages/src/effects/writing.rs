@@ -231,7 +231,7 @@ impl Effects {
     /// # Errors
     ///
     /// The list cannot be read or written, in words.
-    pub(crate) fn go(&mut self, app: &App, request: &FxRequest, by: &str) -> Result<Option<FxRequest>, String> {
+    pub fn go(&mut self, app: &App, request: &FxRequest, by: &str) -> Result<Option<FxRequest>, String> {
         let request = Self::canonical_all(app, request);
         let Some(next) = self.asked_now(app)?.go(&request, by) else { return Ok(None) };
         self.keep_asked(app, next)?;
@@ -243,13 +243,7 @@ impl Effects {
     /// # Errors
     ///
     /// It was not asked for, and why.
-    pub(crate) fn go_profile(
-        &mut self,
-        app: &App,
-        request: &FxRequest,
-        crew: &str,
-        budget: i32,
-    ) -> Result<String, String> {
+    pub fn go_profile(&mut self, app: &App, request: &FxRequest, crew: &str, budget: i32) -> Result<String, String> {
         let request = Self::canonical_all(app, request);
         match self.asked_now(app)?.go_profile(&request, crew, budget) {
             (None, why) => Err(why),
@@ -276,7 +270,7 @@ impl Effects {
     }
 
     /// `checked(card, session, spent)`: a card checked in that conversation: the rounds since the last one are what it cost.
-    pub(crate) fn checked(&mut self, app: &App, card: i32, session: &str, spent: &Usage) {
+    pub fn checked(&mut self, app: &App, card: i32, session: &str, spent: &Usage) {
         let card = canonical(app, card);
         let asked = self.shelf.asked.of(card).is_some();
         let Some(a) = self.authoring.as_mut().filter(|a| a.session == session && asked) else { return };

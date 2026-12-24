@@ -185,7 +185,7 @@ private class Said(private val whole: File?, private val near: Boolean) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|(?:[cdr]|ai)1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b))\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|(?:[cdr]|ai)1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b)|fxr-[0-9a-z]{8})\b""")
         /** How long a run in a World took. */
         val TOOK = Regex("""(\bin |"ms":)\d+(?= ms\b|[,}])""")
         /** And how long the Mapper did. */
@@ -249,7 +249,7 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 h.ai.tournaments = YgoProDeckDecks(web ?: busy, clock = { System.currentTimeMillis() + 2_000 * looks++ })
                 scene.served?.let { (on, model) -> served(h, Triple(on, "", model)) }
             }
-            scene.profile?.let { profile(h, scene.session!!.id, it) }
+            scene.profile?.let { profile(h, scene.session!!.id, it, scene.calls.any { c -> (c.by as? By.Agent)?.crew == scene.session.id }) }
             // What the Duel page reads as it opens: the duel left in play, and the replays kept.
             if ("duel/current.json" in scene.files) {
                 withContext(Dispatchers.Main) { h.duel.load() }
@@ -369,10 +369,11 @@ private fun run(h: NeueHolders, by: By.Agent) =
 /** A role by its name, the course's student with them. */
 private fun role(name: String) = checkNotNull(Roles.STUDENT.takeIf { it.name == name } ?: Roles.named(name)) { name }
 
-/** The crew's engine is made by a start on screen: its profile alone is put where it would be. */
+/** The crew's engine is made by a start on screen: its profile alone is put where it would be, over an engine where it has [agents], whose first call would open one without it. */
 @Suppress("UNCHECKED_CAST")
-private fun profile(h: NeueHolders, conversation: String, profile: RunProfile) {
+private fun profile(h: NeueHolders, conversation: String, profile: RunProfile, agents: Boolean) {
     val held = h.ai.crews.javaClass.getDeclaredField("profiles").apply { isAccessible = true }.get(h.ai.crews) as MutableMap<String, RunProfile>
+    if (agents) h.ai.crews.of(conversation)
     held[conversation] = profile
 }
 

@@ -39,6 +39,9 @@ use crate::work::{Came, Work};
 use runs::{Compared, Doing, Opened, Progress, Ratios, Running, Without};
 
 /// The folder of the library of effects, in which the Mapper's is.
+/// What is said of a file of the deck that could not be written, so is not shown as kept.
+const NOT_WRITTEN: &str =
+    "That could not be written just now (is the disk full?), so it was not kept. Try again in a moment.";
 const FOLDER: &str = "effects";
 
 /// The page's tabs (`MapperTab`).
@@ -486,12 +489,14 @@ impl Mappers {
         }
     }
 
-    /// The deck's files of `rel` written now.
-    fn write_small(&mut self, rel: &str, text: Result<String, Failure>) {
-        if let Err(why) = keep(&self.store, rel, text) {
-            self.said = Some(format!("It could not be kept: {why}"));
+    /// The deck's file of `rel` written now. Whether it was: one that could not be is not to be shown as kept (B438).
+    fn write_small(&mut self, rel: &str, text: Result<String, Failure>) -> bool {
+        let kept = keep(&self.store, rel, text);
+        if kept.is_err() {
+            self.said = Some(NOT_WRITTEN.to_string());
         }
         self.revision += 1;
+        kept.is_ok()
     }
 
     // ---- the stress suite -------------------------------------------------------------------------------------------
@@ -524,10 +529,11 @@ impl Mappers {
 
     fn set_suite(&mut self, next: StressSuite) -> bool {
         let Some(id) = self.keeping(1) else { return false };
-        let text = next.encode();
-        self.files.suite = next;
-        self.write_small(&mapper_files::suite(&id), text);
-        true
+        let kept = self.write_small(&mapper_files::suite(&id), next.encode());
+        if kept {
+            self.files.suite = next;
+        }
+        kept
     }
 
     /// The deck a small file may be written for now; one that did not read is left as it is, and that is said.
@@ -785,10 +791,11 @@ impl Mappers {
 
     fn set_presets(&mut self, next: MapperPresets) -> bool {
         let Some(id) = self.keeping(0) else { return false };
-        let text = next.encode();
-        self.files.presets = next;
-        self.write_small(&mapper_files::presets(&id), text);
-        true
+        let kept = self.write_small(&mapper_files::presets(&id), next.encode());
+        if kept {
+            self.files.presets = next;
+        }
+        kept
     }
 
     // ---- what is typed ----------------------------------------------------------------------------------------------

@@ -87,6 +87,9 @@ class ToolsFixtureTest {
     @Test
     fun theTraining() = held("training") { play(DeckToolScenes.cards, TrainToolScenes.scenes, whole) }
 
+    @Test
+    fun theEffects() = held("effects") { play(DeckToolScenes.cards, EffectsToolScenes.scenes, whole) }
+
     private companion object {
         const val HOW = "Write it again: cd app && NEUE_TOOLS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ToolsFixtureTest' --rerun"
     }

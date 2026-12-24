@@ -337,6 +337,9 @@ fn made(text: &str) -> Option<(usize, bool)> {
         return (tail >= 7).then_some((2 + tail, false));
     }
     // A world's own, what a long run printed, and a board's: `b1-` and the end of the moment it was pinned.
+    if text.starts_with("fxr-") && b.len() >= 12 && b[4..12].iter().all(small) {
+        return Some((12, false));
+    }
     if text.starts_with("wm") {
         let made = b.len() >= 9 && b[2..9].iter().all(small);
         let more = b.iter().skip(9).take_while(|b| **b == b'a').count();
@@ -971,6 +974,12 @@ fn what_the_others_let_by() {
 #[test]
 fn the_mapper() {
     held("mapper");
+}
+
+/// `AiEffects.kt`: the library read, scripts written in a World and checked, cards offered and targets named.
+#[test]
+fn the_effects() {
+    held("effects");
 }
 
 /// `AiTrain.kt`: a deck's rounds read, begun, paused and tuned, the gate and the held-out hands.

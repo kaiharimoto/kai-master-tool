@@ -34,7 +34,7 @@
 | Shootout's five tools (`AiShootoutTools`) | done, but a hand judged and a deck read by Ai, which run a model, and the interview |
 | The Mapper (`tools/mapper.rs`), its puzzles, two versions compared, the ratios | done, on R7.5's holder (`Mappers::asked_as`); simulated matches (`match_request`, `match_results`) next |
 | Training (`tools/training.rs`), on `Training`, with `TrainTools.tuned` in the core | done |
-| Effects and the goldfish's targets (`fx_*`) | next: `fx_check` needs a card's script compiled |
+| Effects and the goldfish's targets (`tools/effects.rs`), over `effects/compile.rs` and `effects/writing.rs`: scripts compiled again when they change, the library in every World at `lib/effects/` | done, but the session that writes (`Effects::begin`, `ended`): whoever joins the run calls them, and keeps `Talk::spent` |
 | The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (Test scores') and simulated matches (the Mapper's) |
 | Present | needs its page: no holder of it is here |
 | The World (`tools/world.rs`): its state, files, windows, a script written and run, its tools, `run_instrument` | done, but `world_app`, and the live apps and what they threw in `world_state` (R7.6c) |
@@ -59,7 +59,7 @@
   where the outside is not allowed) and `read_outside` (its task read outside, so the world it changes is marked). An answer's
   `outside` says that a program printed it. A yes is judged again on what is so when it comes (`At::Yes`, `still_about`).
 - For `world_app` (R7.6c): the marking and the reading of marks are in `world::before` and `world::reads_outside`, which the policy asks
-  whoever answers the tool. The effects' folder is refused as shared once somebody mounts it (`Worlds::mounts`), which nobody does yet.
+  whoever answers the tool. The effects' folder is mounted (`Worlds::mounts`), so it is refused as shared.
 - For Present: `Host::about` must be given the presentation that is open, as it has the world and the duel.
 - `world_open`, a script run and a file written are answered once Ai's window stands there, as Kotlin's wait for it.
 - `Law` is what Claude at the desk is held to (`OperatorDeckLaw`, `DecisionLaw`): given with the operator (R6.8b), so an
@@ -88,6 +88,7 @@
 - The first World tool after the app opens is asked before the worlds are read: "No world is open", though one is.
 - `train_gate` says that no network waits until the Training tab has been opened, or a round begun, since the app started, though one
   does: the deck's rounds are read by those alone. The port reads them first.
+- A crew's budget of one card left is said as "allows 1 more card' effects" (`FxAsks.goProfile`); the port says the same.
 - `duel_combo` reads a `seat` that its schema refuses.
 - `SideCoverage` keeps candidates in a `HashMap` by card and turn: an enum's hash is new at each launch, so those that tie come in
   another order each time (`side_coverage`, the Siding page).
@@ -117,7 +118,7 @@ and `fixtures/tools/**` for the Rust jobs.
 compile. 7,248 of 8,494 are caught; 865 change nothing any scene sees and 381 are never reached. What is left is mostly words
 for an error of the disk's, limits one off, defaults the schema fills, and places that answer the same. Over the World's file: 343 of 400.
 
-**Ran**: `ToolsFixtureTest` (18 groups, 2,774 calls) and the port over it; `tools_law` (12), `tools_crews` (41), `tools_pins`;
+**Ran**: `ToolsFixtureTest` (20 groups, 2,955 calls) and the port over it; `tools_law` (12), `tools_crews` (41), `tools_pins`;
 `player-pages`' 12 wrong ports, all caught; every parity fixture written again and the same but that lane.
 The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on them for the desk and for Android; `xtask deps`; `ulp.sh player-pages`.
 `neue-core`'s `a_very_long_line_is_gone_over_once` (the lead's) misses its three seconds here, built with no optimising: 4.8.

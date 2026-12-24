@@ -568,7 +568,7 @@ fn act(app: &mut App, i: &Object) -> Reply {
     };
     app.go(PageId::Duel, None);
     // A move in a phase gone by: put into the log where it belongs, everything after it folded on top.
-    if let Some(at) = string(i, "at") {
+    if let Some(at) = string(i, "at").filter(|at| !kotlin::is_blank(at)) {
         return duels(app, |d, app| into_the_past(d, app, at, &ops, seat)).into();
     }
     let settings = &app.settings().duel;
