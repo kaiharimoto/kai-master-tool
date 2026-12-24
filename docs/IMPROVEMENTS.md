@@ -959,6 +959,17 @@ word on why, never deleted.
   readable. Held by a law that refuses the name in what the app says.
 - **Size**: S. **Release**: after the switch, before the public one, in the Rust app alone.
 
+### 109. The first setup, for somebody who has never seen the app
+
+- **What happens** (walked whole on 24 December, at a desk and at a phone's size; `docs/usability/setup.md` has each step): the
+  2 GB of card pictures begin to download as the app opens, before the step that asks about them, and only *Not on this device*
+  stops them. Esc puts every step away for good and does not say that Settings has them. *Later*, *Skip* and *Next* all mean "not
+  now" on three steps. Five of the eleven steps ask about pages nobody has seen yet. Some words are an insider's: a file's path,
+  "Cloudflare's tunnel", "WebDAV", a line of table notation.
+- **Change**: the download waits for its answer. Leaving says where the steps are kept. One word for "not now". Voice, Python, the
+  camera, the Lounge and seminars ask on the first opening of their own page. Plain words. Then the walk again with a newcomer.
+- **Size**: M. **Release**: after the switch (Rust), before the public release.
+
 ### 108. Take over a schedule whose computer is gone
 
 - **What happens**: a schedule runs on the desk it was made on, and says so. Where that desk's name for itself was lost (B751, up

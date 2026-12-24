@@ -951,3 +951,18 @@ decisions are at the top of each section, each with its date (UTC).
   it takes two and a half hours on the Intel Mac.
 - **The emulator's proof that a key saved by the Kotlin app is read by the Rust one waits for kai**: it needs a small program signed with the app's own
   key. Without it the proof is kai's own tablet, in the week.
+- **A yes of one reader is enough for a small mend that another session wrote, in either app**, as long as they ran it or read it whole; the lead reads
+  Rust's halves of the pages' and seminars' mends where the reviewers have a queue.
+- **Two sessions found one fault within the hour** (a Heavy Swarm unit in the Rust app could write nothing, B461). The first to say so has it; the other
+  hands over its made-up night. It had passed every test because the swarm's own tests brought the tools themselves: from now on a tool that only a test
+  hands over is looked for by name.
+- **After the switch the answers and the pictures are written by Rust itself.** Both writers are built now, while Kotlin's can still show that they write
+  the same bytes. A lane kept as sums stays so: its words are written beside the build, never into the repository.
+- **What goes with Kotlin goes by one script, run by hand once**, tried first in a tree of its own.
+- **The first setup's Lounge step keeps a passcode that was typed when Next is pressed** (B756), in both apps. The other five findings of that walk are a
+  redesign and wait ([IMPROVEMENTS 109](../IMPROVEMENTS.md)).
+- **A fault the Rust app met with a file made to hurt it is mended in Rust now**; where Kotlin has the same and the person must open the file themselves,
+  it waits for a later release.
+- **The Apple silicon Mac's part of the switch's trial 51663019711 never got a machine** ("not acquired by Runner"). It is run again alone, as the rule for
+  such jobs allows.
+- **The Lounge's page is walked in Firefox and in Safari's engine too**, since a friend comes with the phone they have.
