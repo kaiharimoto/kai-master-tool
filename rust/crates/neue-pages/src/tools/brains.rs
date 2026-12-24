@@ -186,14 +186,18 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     let cards = app.builder.cards.cards().to_vec();
     let run = move |stop: &crate::work::Asked| {
         let (kit, pool) = effects::kit(bench.root.as_ref(), cards);
-        let first = bench.measure(&others, &kit, &pool, stop);
+        let first = bench.measure(&others, &kit, &pool, stop)?;
         let followed = verifying.map(|ready| {
             ready.map(|lines| (lines.deck.fingerprint.clone(), learn::follow(lines, (&kit, &pool), stop)))
         });
-        (first, followed, bench.measure(&lines, &kit, &pool, stop))
+        Ok::<_, String>((first, followed, bench.measure(&lines, &kit, &pool, stop)?))
     };
     let deck = deck.to_string();
-    learn::away(app, "a brain checked", run, move |app, (first, followed, then)| {
+    learn::away(app, "a brain checked", run, move |app, ran| {
+        let (first, followed, then) = match ran {
+            Ok(ran) => ran,
+            Err(thrown) => return Reply::Threw(thrown),
+        };
         kept(app, &deck, said, &matchups, first, followed, then).map(|said| Answer::ok(said, did)).into()
     })
 }

@@ -47,6 +47,10 @@
 | `delegate`, `consult`, `watch_video` | run a model: whoever joins the run to the panel adds them by `Host::join` |
 
 **Decided**
+- What breaks down inside a tool is let by the app's panic hooks (`tools/held.rs`, read by both `crashes.rs`): a line in the desk's
+  log and the tool's answer, never the end of the app. A tool's work on the window's thread always goes through `held`.
+- Unlike Kotlin: `hand_odds` refuses a deck of more than 1,000 (B663), a replay any deck's course holds out is no reference (B654),
+  and a line let go of between two steps is no longer being played.
 - A file of Ai's that is there and does not read is never written over (`files::known`, `write`, `overwrite`; Kotlin's `FileUnread`):
   `App::unread` keeps which. A tool that makes a file of what it read uses `write`; one that writes it whole, `overwrite`.
 - `world_open`, a script run and a file written are answered once Ai's window stands there, as Kotlin's wait for it.
@@ -87,6 +91,9 @@
 - `brain_check` on a decision reads the replays with the Duel page's catalogue, which has no names until that page or a tool of the
   table has given it the pool: before then an entry that names a card finds "0 moments".
 - A claimed rate is cut to a whole number, not rounded: "29%" is said back as "claims 28 %" (`AiBrainTools.measure`).
+
+**Still owed here**: the security session's further list, hunt/ai's B426 to B428 as Kotlin will word them, and the ends the crews
+(R6.7d, `Crews`, `sleep::Home`, `swarm::Home`) ask of this host.
 
 **Left for others**: the Mapper's whole library file (R7.5; `tools/measure.rs` reads the few fields a line is looked up by); waking Ai for what a watch saw, and the person's moves waiting on its answer (R7.8); Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
 a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).

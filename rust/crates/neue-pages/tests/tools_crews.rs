@@ -18,6 +18,7 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
 use neue_pages::tools::{Answer, Caller, Desk, Group, Host, Law, Operator, Reply, Study};
@@ -906,4 +907,103 @@ fn a_file_that_cannot_be_read_is_not_written_over() {
     let_go(ledger);
     assert_eq!(std::fs::read_to_string(root.join(guide)).expect("there"), now);
     assert_ne!(whole.content, u.panel("brain_state", "{}").content);
+}
+
+/// The app's hook closes it for a break-down no tool is known to be inside, and runs before anything is caught: inside one it is
+/// told so, outside it is not. And a move of a card that stands nowhere is an answer, with nothing broken down at all.
+#[test]
+fn a_tool_breaks_down_inside_what_holds_it() {
+    let mut u = real(Double::default()).free();
+    u.w.hands.app.builder.cards = Arc::new(cards());
+    u.w.hands.app.builder.deck = Deck { main: vec![CardId(1)], ..Deck::default() };
+    let heard: Arc<Mutex<Vec<(std::thread::ThreadId, bool)>>> = Arc::default();
+    let (told, here) = (heard.clone(), std::thread::current().id());
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        told.lock().unwrap().push((std::thread::current().id(), neue_pages::tools::held::is_held()));
+        before(info);
+    }));
+    let broke =
+        || heard.lock().unwrap().iter().filter(|(of, _)| *of == here).map(|(_, held)| *held).collect::<Vec<_>>();
+    let gone = r#"{"ops":[{"op":"move","card":"Lantern Keeper","to_section":"side"}]}"#;
+    let said = u.panel("edit_deck", gone);
+    let words = "edit_deck failed: Collection contains no element matching the predicate.";
+    assert_eq!((said.is_error, said.content.as_str()), (true, words));
+    let ops = r#"{"id":"p1","deckId":"deck-open","ops":[{"op":"move","card":"Lantern Keeper","toSection":"side"}]}"#;
+    let applied = neue_pages::tools::apply_proposal(&mut u.w.hands.app, &stored(ops));
+    assert_eq!(applied, "It could not be applied.");
+    assert_eq!(broke(), Vec::<bool>::new(), "none of it breaks down");
+    u.host(|h| h.join(Box::new(Falls)));
+    assert_eq!(u.panel("list_decks", "{}").content, "list_decks failed: it fell");
+    assert_eq!(broke(), [true]);
+    assert!(!neue_pages::tools::held::is_held());
+}
+
+/// A tool that breaks down.
+struct Falls;
+
+impl Group for Falls {
+    fn answer(&mut self, _: &mut Desk<'_>, name: &str, _: &Object) -> Option<Reply> {
+        assert!(name != "list_decks", "it fell");
+        None
+    }
+}
+
+/// B663: a deck of any size asked for took all the memory there is.
+#[test]
+fn a_hand_is_counted_from_a_deck_with_a_top() {
+    let mut u = real(Double::default()).free();
+    u.w.hands.app.builder.cards = Arc::new(cards());
+    u.w.hands.app.builder.deck = Deck { main: vec![CardId(1); 3], ..Deck::default() };
+    let mut asks =
+        |size: i32| u.panel("hand_odds", &format!(r#"{{"condition":"Lantern Warden>=1","deck_size":{size}}}"#));
+    assert!(!asks(1_000).is_error);
+    for size in [1_001, i32::MAX] {
+        let said = asks(size);
+        assert_eq!((said.is_error, said.content.as_str()), (true, "deck_size goes to 1,000 cards."));
+    }
+}
+
+/// A line let go of between two of its steps is no longer being played: Esc on Duel is the table's again.
+#[test]
+fn a_line_let_go_of_is_not_playing() {
+    let mut u = real(Double::default()).free();
+    let deck = Deck { main: vec![CardId(1); 12], ..Deck::default() };
+    let library = u.w.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "deck-open", "One", &deck, None, "", 1).expect("saved");
+    u.w.hands.app.builder.cards = Arc::new(cards());
+    let said = u.panel("duel_setup", r#"{"deck_id":"deck-open","solo":true}"#);
+    assert!(!said.is_error, "{}", said.content);
+    let plays = |u: &Under| u.w.hands.app.held::<Duels>().expect("the table").ai.playing();
+    let line = object(r#"{"ops":["say one","say two","say three"],"pace_ms":5000}"#);
+    let made = ToolUse { id: "a".into(), name: "duel_act".into(), input: line, extra: None, extra_from: String::new() };
+    let waiting = u.host(|h| h.calls()).ask(made, Caller::default);
+    u.w.settled();
+    assert!(plays(&u) && waiting.now().is_none());
+    drop(waiting);
+    u.w.settled();
+    assert!(!plays(&u));
+    let said = u.panel("duel_act", r#"{"ops":["say one","say two"],"pace_ms":0}"#);
+    assert!(!said.is_error && !plays(&u), "{}", said.content);
+}
+
+/// A yes that comes once whoever asked has gone begins nothing.
+#[test]
+fn a_yes_after_a_stop_begins_nothing() {
+    let mut u = under(Double::default());
+    u.w.hands.app.update_settings(|s| s.ai.tiers = stored(r#"{"write":"ask","outward":"ask","destructive":"ask"}"#));
+    let made = ToolUse {
+        id: "a".into(),
+        name: "delete_deck".into(),
+        input: object(r#"{"deck_id":"deck-open"}"#),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let waiting = u.host(|h| h.calls()).ask(made, Caller::default);
+    u.w.settled();
+    let id = u.host(|h| h.asking().map(|(id, _)| id)).expect("asked");
+    drop(waiting);
+    u.w.hands.app.with(|h: &mut Host, app| h.say(app, id, Said::Confirmed(true)));
+    u.w.settled();
+    assert_eq!(u.ran(), Vec::<String>::new());
 }

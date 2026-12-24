@@ -96,11 +96,17 @@ impl Bench {
     }
 
     /// The entries but the matchups, which the person's own games measure: decisions, rulings, cards and lines, in that order.
-    pub fn measure(&self, entries: &[Play], kit: &GoldfishKit, pool: &CardIndex, stop: &Asked) -> [Measured; 2] {
+    pub fn measure(
+        &self,
+        entries: &[Play],
+        kit: &GoldfishKit,
+        pool: &CardIndex,
+        stop: &Asked,
+    ) -> Result<[Measured; 2], String> {
         let mut out = Measured::default();
         let decisions = of(entries, Kind::Decision);
         if !decisions.is_empty() {
-            self.decisions(&decisions, kit, stop, &mut out);
+            self.decisions(&decisions, kit, stop, &mut out)?;
         }
         let (positioned, rest): (Vec<&Play>, Vec<&Play>) =
             of(entries, Kind::Ruling).into_iter().partition(|p| ruling_check::has_position(p));
@@ -112,11 +118,11 @@ impl Bench {
         let mut run = Measured::default();
         let lines = of(entries, Kind::Line);
         if lines.is_empty() && positioned.is_empty() {
-            return [out, run];
+            return Ok([out, run]);
         }
         let Some((_, deck)) = &self.deck else {
             run.said.push(format!("No saved deck {}.", self.id));
-            return [out, run];
+            return Ok([out, run]);
         };
         let by_name = |name: &str| pool.by_name(name).map(|c| c.id.0);
         let until = Instant::now() + Duration::from_secs(u64::try_from(line_check::SECONDS).unwrap_or(0));
@@ -156,11 +162,17 @@ impl Bench {
             let found = library.as_ref().and_then(|library| mapper_corroboration::find(p, &of, library));
             line(p, &r, found.as_ref(), (&deck.fingerprint, &scripts), pool, &mut run);
         }
-        [out, run]
+        Ok([out, run])
     }
 
     /// Each decision judged at the moments found in the person's kept replays of the deck, by the search in use at Fast.
-    fn decisions(&self, decisions: &[&Play], kit: &GoldfishKit, stop: &Asked, out: &mut Measured) {
+    fn decisions(
+        &self,
+        decisions: &[&Play],
+        kit: &GoldfishKit,
+        stop: &Asked,
+        out: &mut Measured,
+    ) -> Result<(), String> {
         let records = self.replays();
         let print = self.deck.as_ref().map(|(_, d)| d.fingerprint.clone()).unwrap_or_default();
         let prior = prior_of(self.chances.clone());
@@ -184,12 +196,13 @@ impl Bench {
             };
             let cancelled = || stop.stopped();
             let r = decision_check::run(p, &self.id, &records, &kit.catalog, seed, &mut judge, &cancelled)
-                .unwrap_or_else(|thrown| panic!("{}", thrown.what));
+                .map_err(|thrown| thrown.what.to_string())?;
             let counts = [r.within, r.judged].map(|n| i32::try_from(n).ok());
             let kept = out.put(p, "decision", &print, Reading { state: r.state, why: r.why });
             kept.seed = Some(seed);
             [kept.followed, kept.decided] = counts;
         }
+        Ok(())
     }
 
     fn replays(&self) -> Vec<(String, DuelRecord)> {
