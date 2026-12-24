@@ -104,7 +104,7 @@ the others do.
 - **Told apart from Kotlin:** a passcode's hash is made off the window's thread, so one that cannot be kept is said on the Lounge's own page.
 - **Mended:** the bar's face moved on under the setup (about 20 frames a second); it holds still under whatever covers the window. A
   test of the setup on a phone failed one run in six, by when the camera's name came; it waits and scrolls now.
-- **The walk of the whole setup** and what is proposed from it, none of it built: `docs/usability/setup.md`.
+- **The walk of the whole setup** and what is proposed from it, none of it built: `docs/usability/setup.md` on the branch `usability/practice`.
 
 ## For kai: a card dropped in the Spell & Trap row
 
