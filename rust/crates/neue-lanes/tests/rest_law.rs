@@ -202,6 +202,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         "the pool, a picture, a dialog, a minute, a stop, a wake, the match's own, the Mac's menu",
     ),
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
+    ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
     ("wake(", "neue-android/src/handed.rs", 5, "the system handed something over"),
     ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
@@ -216,6 +217,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ),
     ("wake(", "neue-app/src/crews.rs", 1, "a question is taken back, for whoever asked it has ended"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
+    ("wake(", "neue-app/src/scores.rs", 1, "a question of Test scores was graded, or the last of them"),
     ("wake(", "neue-app/src/talk.rs", 1, "the run said something"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
@@ -264,7 +266,6 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/work.rs", 2, "something done beside the window ended"),
     ("wake(", "neue-pages/src/zen.rs", 4, "where zen is woken, and what wakes it"),
     ("wake(", "neue-takes/src/phone.rs", 1, "Java is asked for a camera, a microphone or a video"),
-    ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
 ];
 
 /// The crates that are the app; a lane, a test and the build's own tools never run with a window open.

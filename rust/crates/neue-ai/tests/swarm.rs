@@ -1302,6 +1302,49 @@ fn a_seminar_written_out_part_way_waits_until_it_is_whole() {
     }
 }
 
+/// A part whose unit broke off with nothing drafted was not read, and is given again, three times in all (B446).
+#[test]
+fn a_seminars_part_whose_unit_broke_off_is_given_again() {
+    let failed = "failed: it broke off";
+    let ways: [(&[&str], bool, bool); 5] = [
+        (&[failed], false, true),
+        (&["done"], false, false),
+        (&[failed, failed], false, true),
+        (&[failed, failed, failed], false, false),
+        (&[failed], true, false),
+    ];
+    for (ends, drafted, again) in ways {
+        let bed = bed();
+        let c = bed.campaign("deck-said");
+        bed.brains.book(&c.deck, Vec::new());
+        let path = neue_core::ai::seminar::seminar::path(&c.deck, "s-1");
+        let text = r#"{"id":"s-1","deckId":"deck-said","startedAt":5,"transcription":{"state":"done"},"speech":[{"from":1000,"to":4000,"text":"open with the made-up lantern"}]}"#;
+        bed.files().write(&path, Some(text)).expect("kept");
+        if drafted {
+            bed.put(&adding(&c, &principle("principle-1")));
+        }
+        let mut n = 1;
+        let mut log = |kind: &str, unit: &str, target: &str, why: &str, drafts: Vec<String>| {
+            n += 1;
+            let (unit, target, why) = (unit.to_string(), target.to_string(), why.to_string());
+            let unit_kind = SEMINAR_READ.to_string();
+            bed.log(&c.id, &CampaignEntry { unit, unit_kind, target, why, drafts, ..line(n, 1, kind) });
+        };
+        for (k, why) in ends.iter().enumerate() {
+            let unit = format!("old-{k}");
+            log(kinds::UNIT_QUEUED, &unit, "s-1#0", "", Vec::new());
+            log(kinds::UNIT_ENDED, &unit, "", why, if drafted { vec!["d1".into()] } else { Vec::new() });
+        }
+        bed.room.mind(|_, _, _| vec![answers("Nothing to draft.")]);
+        bed.swarms.restore();
+        let new = |e: &CampaignEntry| e.kind == kinds::UNIT_QUEUED && !e.unit.starts_with("old-");
+        until("a unit", || bed.swarms.log(&c.id).iter().any(new));
+        bed.swarms.stop(&c.id).expect("written");
+        let first = bed.swarms.log(&c.id).into_iter().find(new).expect("a unit");
+        assert_eq!(first.unit_kind == SEMINAR_READ, again, "{ends:?}, drafted {drafted}: {first:?}");
+    }
+}
+
 /// A unit's profile and briefs: nothing is deleted, nobody is asked, and it is never taken up again.
 #[test]
 fn a_units_profile_deletes_nothing_and_asks_nobody() {

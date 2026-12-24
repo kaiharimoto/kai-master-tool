@@ -226,6 +226,9 @@ impl Running {
         let _ = self.ended(Duration::from_secs(1), &|| true);
         let _ = self.child.kill();
         let words = self.words();
+        if let Some(library) = lacking(&words) {
+            return format!("FFmpeg cannot start without {library}, which is not on this computer");
+        }
         let first = words.lines().find(|line| !kotlin::is_blank(line));
         let bare =
             first.map(|line| line.strip_prefix('[').and_then(|rest| rest.split_once("] ")).map_or(line, |(_, it)| it));
@@ -247,6 +250,16 @@ impl Running {
         std::thread::Builder::new().name("the camera's pictures".into()).spawn(read)?;
         Ok(pictures)
     }
+}
+
+/// The library a program that never started was missing, as Linux's loader and the Mac's say it. The app's own package asks for
+/// every one, so this is somebody who unpacked it on another Linux.
+fn lacking(words: &str) -> Option<&str> {
+    let rest = words
+        .split_once("error while loading shared libraries: ")
+        .or_else(|| words.split_once("Library not loaded: "))?;
+    let path = rest.1.split([':', '\n']).next()?;
+    path.rsplit('/').next().filter(|name| !name.is_empty())
 }
 
 /// The next picture of `FFmpeg`'s `mpjpeg`: a line that parts it from the last, its kind, its length, an empty line and its
@@ -283,6 +296,27 @@ pub fn next_picture(from: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_library_that_is_not_there_is_named() {
+        let linux = "/opt/a/ffmpeg: error while loading shared libraries: libva.so.2: cannot open shared object file: No such file";
+        assert_eq!(lacking(linux), Some("libva.so.2"));
+        assert_eq!(
+            lacking("dyld[7]: Library not loaded: @rpath/libmade.62.dylib\n  Referenced from: x"),
+            Some("libmade.62.dylib")
+        );
+        assert_eq!(lacking("[in#0] Error opening input: No such device"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_that_cannot_start_says_what_it_lacks() {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", "echo 'ffmpeg: error while loading shared libraries: libva.so.2: cannot open' >&2; exit 127"]);
+        let mut running = Running::new(command).expect("a shell");
+        assert_eq!(running.why(), "FFmpeg cannot start without libva.so.2, which is not on this computer");
+    }
 
     #[test]
     fn linuxs_cameras_are_those_whose_device_is_there() {

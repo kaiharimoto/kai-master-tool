@@ -47,6 +47,7 @@ use files::Files;
 use judged::reading_of;
 use run::{Before, Walk};
 
+use crate::ai::exams::Exams;
 use crate::library::{day, fixed};
 use crate::shell::{App, Held, Waker};
 use crate::study::Studies;
@@ -140,11 +141,12 @@ fn names(cards: &CardIndex, ids: &[CardId]) -> Vec<String> {
 
 /// `busyNow()`: what else of Ai's is running now: never two at once. Read every round.
 fn busy(app: &mut App) -> Option<String> {
+    let scores = app.held::<Exams>().is_some_and(Exams::running);
     let crews = app.with(|host: &mut Host, _| {
         let answers = host.talk.run_connection.is_some();
         if answers {
             Some("Ai is answering in the panel")
-        } else if host.talk.scoring {
+        } else if scores {
             Some("Test scores are running")
         } else {
             host.crews.at_work()

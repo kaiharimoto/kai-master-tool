@@ -811,6 +811,8 @@ impl Duels {
             let short = if end.stopped { " (stopped)" } else { "" };
             self.keep_game(&format!("Ai vs Ai: {names}{short}"), &game);
         }
+        // A reach for its table refused in the same moment is answered by this: it is over.
+        self.problem = None;
         app.note(format!("Ai vs Ai: {}", end.words));
         for words in self.unsaid.drain(..) {
             app.note(words);

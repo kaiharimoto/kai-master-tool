@@ -87,6 +87,11 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
     for the mistakes the review planted are in `study.rs`, `seminars.rs`, `neue-ai/tests/scores.rs`, `lounge_guest.rs` and
     `lounge_desk.rs`.
     `StudyFixtureTest`'s made-up browser was changed to the new `WebSurface` and **not compiled here** (no Android SDK).
+- **The host's own Deck laid open at a table of two devices** (`pages/duel/look.rs`, `keep_look`): said in the log, shuffled once it
+  is shut, and nothing behind it taken back. Written, tested and read by a reviewer, and **switched off** (`Net::says_looks`) until
+  the lead says that it ships, since today's app does not do it. Known of it: words that take from the top (`mill 2`) move the
+  cards just seen, and the log tells both players which; a card put on top of the Deck while it is open is shuffled away as it is
+  shut, so an effect that searches and then sets a card on top goes by the hand.
 - **The guest's page is small again** (`docs/rust/LOUNGE-PAGE.md`, *What is not in it*): the join with the crews had made it 11.9 MB
   as sent. A new page or a dialog asks nothing of anyone; only what the shell itself reaches at every input needs a line.
 - **Checked on the last tree.** Clippy over the workspace, `deps`, the pins, `stale`, `coverage`, the lanes `lounge-table`,

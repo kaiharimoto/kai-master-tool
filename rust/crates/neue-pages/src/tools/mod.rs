@@ -244,8 +244,6 @@ pub struct Talk {
     pub found: bool,
     /// `videoKeyAsked`: the box for a Gemini key stands in the chat, since a video was to be watched and there is none.
     pub video_key_asked: bool,
-    /// Whether Test scores run: no trial of the lab begins beside them.
-    pub scoring: bool,
     /// What the tools did, for a model that runs its own loop.
     pub activity: Vec<Activity>,
     /// `compactNow`: that the start is to be summed up once the answer is done, and what the summary must keep.

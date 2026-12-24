@@ -101,16 +101,21 @@ impl Reach for ToSite {
     }
 }
 
-/// Android's Keystore.
+/// Android's Keystore (`Keys.java`), and nothing said of why it would not: a word of that could be a word of the keys.
 pub struct Keystore;
 
 impl Seal for Keystore {
     fn shut(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
-        platform::sealed(plain, true).map_err(|why| format!("The keys could not be shut away: {why}."))
+        platform::keystore(false, plain).ok_or_else(|| "The keys could not be shut away.".to_string())
     }
 
     fn open(&self, kept: &[u8]) -> Result<Vec<u8>, String> {
-        platform::sealed(kept, false).map_err(|why| format!("The keys file could not be opened: {why}."))
+        platform::keystore(true, kept).ok_or_else(|| "The keys file could not be opened.".to_string())
+    }
+
+    // Another is made as the next is shut (`Keys.shut`), so there is nothing to begin.
+    fn lost(&self) -> bool {
+        platform::keystore_lost()
     }
 }
 

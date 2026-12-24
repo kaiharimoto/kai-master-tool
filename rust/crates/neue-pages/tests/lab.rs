@@ -16,6 +16,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Part, Role, StopReason, Text, ToolUse, Usage};
 use neue_core::ai::course::transcript::Line;
 use neue_core::ai::course::web_surface::{Fault, WebSurface};
+use neue_core::ai::eval::eval_sets;
 use neue_core::ai::lab::lab_judge::Pick;
 use neue_core::ai::lab::lab_log::VariantDecision;
 use neue_core::ai::lab::lab_trial::LabPaths;
@@ -26,6 +27,8 @@ use neue_core::kotlin;
 use neue_core::kotlinx::{self, Typed};
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
+use neue_core::stored::generated::AiConnection;
+use neue_pages::ai::exams::{self, Examines, Exams, Sitting, Told};
 use neue_pages::builder::Form;
 use neue_pages::lab::{self, Labs};
 use neue_pages::library::{self, day};
@@ -442,15 +445,19 @@ fn fixture(name: &str) -> Value {
     serde_json::from_str(&text).expect("JSON")
 }
 
-fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTreeMap<String, Value>) {
-    let played = Played(Arc::new(Scene {
+fn scene(given: &Value) -> Played {
+    Played(Arc::new(Scene {
         given: given.clone(),
         log: Mutex::default(),
         same: Mutex::new(new_same()),
         begun: AtomicUsize::new(0),
         asked: AtomicUsize::new(0),
         at: Mutex::new(None),
-    }));
+    }))
+}
+
+fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTreeMap<String, Value>) {
+    let played = scene(given);
     let mut w = opens(cards, &played);
     let mut held = 0;
     for step in given["steps"].as_array().expect("steps") {
@@ -503,4 +510,45 @@ fn a_trial_is_run_as_kotlin_ran_it() {
         }
         assert_eq!(left.len(), files.len(), "{name}");
     }
+}
+
+/// Test scores as their window begins them, with a model that has not answered yet.
+struct Sits;
+
+impl Examines for Sits {
+    fn own_loop(&self, _: &AiConnection) -> bool {
+        false
+    }
+
+    fn begin(&mut self, _: Sitting) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn next(&mut self) -> Option<Told> {
+        None
+    }
+
+    fn stop(&mut self) {}
+}
+
+/// Never two of Ai's at once: no trial begins while Test scores run.
+#[test]
+fn no_trial_begins_beside_test_scores() {
+    let (given, was) = (fixture("trials.json"), fixture("played.json"));
+    let cards = CardIndex::build(was["cards"].as_array().expect("cards").iter().map(card).collect());
+    let given = &given["scenes"][0];
+    let played = scene(given);
+    let mut w = opens(&cards, &played);
+    let steps = given["steps"].as_array().expect("steps");
+    let start =
+        steps.iter().position(|step| asked(step) == "start" && step["start"] != "gone").expect("a trial that is there");
+    for step in &steps[..start] {
+        does(&mut w, &cards, &played, step);
+    }
+    let app = &mut w.hands.app;
+    app.with(|exams: &mut Exams, _| exams.asked_by(Box::new(Sits)));
+    let connection = app.settings().ai.connections[0].clone();
+    exams::start(app, &eval_sets::by_id(eval_sets::RULINGS).expect("a set"), &connection, 1);
+    let why = does(&mut w, &cards, &played, &steps[start]).expect("why not");
+    assert!(why.contains("Test scores are running") && !labs(&mut w, |l, _| l.runs()), "{why}");
 }
