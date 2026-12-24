@@ -905,7 +905,7 @@ fn a_sound_goes_only_when_its_text_is_gone_for_certain() {
     files.sweep();
     assert_eq!(left(), Vec::<String>::new());
     // Nor does what is left of making it small outlive it, by itself or as its sound alone is deleted.
-    puts(&root, &format!("{sound}.part"), b"voice");
+    puts(&root, &format!("{}.part", seminar::audio(DECK, "s2")), b"voice");
     files.sweep();
     assert_eq!(left(), Vec::<String>::new());
     puts_all();
