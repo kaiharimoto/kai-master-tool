@@ -140,13 +140,11 @@ on the panel's composer, and the cards an answer names are words.
 - "Working" is drawn by the tick that wakes the window for it (`became_busy`).
 - Tests for two of the reviewer's mistakes: a press on a widget that has gone, and a networked table that a script may not fork.
 - The base at `bab2efbeb` did not build where Chessy's page met the letters by Android's table (`kit.sp`): mended in the merge.
-- **To let go of**: `Worlds.create` and `create_file` refuse New file over one that is there. B326 on `hunt/pages` opens it and
-  says so, as the lead decided: take its two commits when they are passed, and drop this half.
 
 ## B669 to B672, mended in both apps
 
-- **B669**: a name a world refuses is said in its dialog, which stays with what was typed. Found beside it: **New file with the
-  name of one that is there emptied it**, in both. It is refused now (`Worlds.create`, `create_file`).
+- **B669**: a name a world refuses is said in its dialog, which stays with what was typed. New file with
+  the name of one that is there opens it, and says so (B326).
 - **B670**: the Terminal opens at its last line, and goes on with it once it holds its most lines (`printed` counts those it let
   go of). Thoughts still opens at its top, with a `FollowEnd` of its own in Kotlin.
 - **B671**: an empty cell is no end of a heat map's scale (`Heatmap.min`, `max`). Rust had it too: `world-boards` held NaN.

@@ -77,21 +77,6 @@ class WorldsTest {
         assertTrue(w.terminal.none { "kept in the duel records" in it.text }, w.terminal.toString())
     }
 
-    /** A name that is refused says why, and a new file never empties the one that has its name (B669). */
-    @Test
-    fun aNewFileNeverWritesOverOneThatIsThere() = runBlocking {
-        val w = worlds()
-        withContext(Dispatchers.Main) {
-            w.create("Names", null)
-            assertTrue(w.write("ponds.md", "Reeds", WorldEvent.YOU).isSuccess)
-            assertEquals("There is a ponds.md already.", w.create("ponds.md").exceptionOrNull()?.message)
-            assertEquals("Reeds", java.io.File(w.dir, "${w.open!!.id}/files/ponds.md").readText())
-            assertTrue(w.create("../out.md").exceptionOrNull()?.message.orEmpty().contains("is not a path inside the world"))
-            assertTrue(w.create("lib/hands.js").isSuccess)
-            assertTrue("lib/hands.js" in w.files)
-        }
-    }
-
     @Test
     fun aScriptIsWrittenRunAndPinned() = runBlocking {
         val w = worlds()

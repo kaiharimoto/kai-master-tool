@@ -71,7 +71,6 @@ pub(super) fn open_found(app: &mut App, w: &mut Worlds, found: &Found) {
     match &found.opens {
         Opens::App(to) => w.desk.open(to),
         Opens::World(id) => {
-            w.save_editor(app);
             w.open_world(app, id);
         }
         Opens::Page(id) => w.open_address(&WorldAddress::Board(id.clone())),
@@ -402,7 +401,7 @@ impl Name {
             return After::Stays;
         }
         let done = on_worlds(app, |w, app| match &self.of {
-            Naming::New => w.create_file(app, &name).map(|_| w.open_file(app, &name)),
+            Naming::New => w.new_file(app, &name).map(|path| w.open_file(app, &path)),
             Naming::Rename(path) => w.rename(app, path, &name).map(drop),
         });
         // One that is refused stays, with what was typed and why.
