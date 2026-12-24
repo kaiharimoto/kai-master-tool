@@ -538,7 +538,6 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("store/check.rs", "check"),
     ("store/pool.rs", "pool"),
     ("store/diagnostics.rs", "diagnostics"),
-    ("store/secrets.rs", "Secrets"),
     ("backup/mod.rs", "backup"),
     ("backup/paths.rs", "paths"),
     ("stored/documents.rs", "documents"),
