@@ -266,7 +266,6 @@ impl Speaker {
         let (millis, pace) = (rules.cue_millis, rules.pace_ms);
         let work = Work::begin(name, waker, move |stop, tell| {
             let clock = Clock::new(stop.clone(), millis);
-            let _watch = clock.watched();
             let desk = Desk { orders: asked, clock, pace, calls: Cell::new(0), tell: tell.clone(), spent };
             desk.serves();
         })?;
@@ -338,6 +337,8 @@ impl Desk {
                 Order::Cue(at, text) => {
                     let Some(Sitting { player, learned, said }) = sitting.get_mut(&at) else { continue };
                     *said.borrow_mut() = None;
+                    // While it is cued, and no longer: a person's turn may take an hour.
+                    let _watch = self.clock.watched();
                     let came = player.cue(&text, &mut Calls { desk: self, learned });
                     self.tell.say(Tells::Said(said.borrow_mut().take(), came));
                 }

@@ -141,7 +141,7 @@ pub(crate) fn text_of(units: &[u16]) -> String {
 }
 
 /// `String.take(n)`: the first `n` UTF-16 units.
-pub fn take(text: &str, n: usize) -> String {
+pub(crate) fn take(text: &str, n: usize) -> String {
     let all = units(text);
     if all.len() <= n { text.to_string() } else { text_of(&all[..n]) }
 }

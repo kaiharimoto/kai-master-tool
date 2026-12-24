@@ -18,7 +18,7 @@ use std::sync::atomic::Ordering;
 
 use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::ai::playbook::playbook::Playbook;
-use neue_core::ai::{take, tool_spec};
+use neue_core::ai::tool_spec;
 use neue_core::duel::action::{DuelAction, Note};
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::lounge::ai_spend::AiSpend;
@@ -65,8 +65,9 @@ pub(super) struct RoomsAi {
 /// Ai at one room's table: its thread, its seats' sessions, and what is under way.
 struct Playing {
     speaker: Speaker,
-    /// The seats whose sessions have sat down, each with its own deck's playbook.
-    sat: [Option<Option<Playbook>>; 2],
+    /// The seats whose sessions have sat down, and each one's own deck's playbook.
+    sat: [bool; 2],
+    books: [Option<Playbook>; 2],
     memo: RoomAiMemo,
     /// The thread was asked for something and has not said it is done.
     busy: bool,
@@ -253,8 +254,8 @@ impl LoungeHost {
         }
         match Speaker::begin("Ai at a Lounge table", players.waker(), &players.rules, self.ai.spent.clone()) {
             Ok(speaker) => {
-                let (sat, memo) = ([None, None], RoomAiMemo::default());
-                self.ai.tables.insert(room.into(), Playing { speaker, sat, memo, busy: false, cue: None });
+                let (sat, books, memo) = ([false; 2], [None, None], RoomAiMemo::default());
+                self.ai.tables.insert(room.into(), Playing { speaker, sat, books, memo, busy: false, cue: None });
                 true
             }
             Err(why) => {
@@ -312,8 +313,8 @@ impl LoungeHost {
         if !self.ai_at(&room.id, around) {
             return Ok(());
         }
-        let sat = self.ai.tables.get(&room.id).and_then(|playing| playing.sat.get(at)).is_some_and(Option::is_some);
-        if !sat {
+        let there = self.ai.tables.get(&room.id).and_then(|playing| playing.sat.get(at).copied());
+        if there == Some(false) {
             let across = room.seats.get(1 - at).and_then(|s| s.member.as_deref());
             let library = self.library_of(room, at);
             let named = start.header.seats.get(at).map(|s| s.name.clone());
@@ -326,13 +327,14 @@ impl LoungeHost {
                 strength: &room.ai_strength,
             })?;
             if let Some(playing) = self.ai.tables.get_mut(&room.id) {
-                playing.sat[at] = Some(ready.playbook.clone());
+                playing.sat[at] = true;
+                playing.books[at].clone_from(&ready.playbook);
                 playing.speaker.sits(at, ready);
             }
         }
         let Some(playing) = self.ai.tables.get_mut(&room.id) else { return Ok(()) };
         // What Ai studied of the deck at this seat, and only for this seat: never the other's.
-        let book = playing.sat[at].clone().flatten();
+        let book = playing.books.get(at).cloned().flatten();
         let now = around.now;
         let reaches = Reaches {
             card_text: players.texts(),
@@ -459,8 +461,8 @@ impl LoungeHost {
     /// Every room's, as the Lounge closes: what was spent is written down.
     pub(super) fn close_ai(&mut self, around: &Around<'_>) {
         self.book(around);
-        let (spend, spent) = (self.ai.spend.take(), self.ai.spent.clone());
-        self.ai = RoomsAi { spend, spent, ..RoomsAi::default() };
+        let had = std::mem::take(&mut self.ai);
+        self.ai = RoomsAi { spend: had.spend, spent: had.spent, ..RoomsAi::default() };
     }
 }
 
@@ -575,7 +577,8 @@ impl LoungeHost {
             return self.send(session, refused(why));
         }
         let Some(players) = &around.ai else { return };
-        let text = take(kotlin::trim(&w.text), lounge_talk::MAX_ASK).to_string();
+        let units: Vec<u16> = kotlin::trim(&w.text).encode_utf16().take(lounge_talk::MAX_ASK).collect();
+        let text = String::from_utf16_lossy(&units);
         if text.is_empty() {
             return;
         }

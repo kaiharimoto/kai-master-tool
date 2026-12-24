@@ -325,6 +325,17 @@ fn its_dialog_does_not_open_it_without_a_passcode() {
     assert!(open.off && open.reason.as_deref() == Some("Set a passcode first"));
 }
 
+/// What Ai may read and write a day at the tables; a number kept from elsewhere stands among those offered.
+fn a_days_tokens(t: &mut Table) {
+    t.window.click("settings:lounge:ai:0");
+    assert_eq!(t.window.hands.app.settings().lounge.ai_daily_tokens, 0);
+    t.window.hands.app.update_settings(|s| s.lounge.ai_daily_tokens = 1_250_000);
+    t.window.settled();
+    assert!(["Off", "500k", "1.2M", "2M", "5M", "20M"].iter().all(|n| t.window.says(n)), "{:?}", t.window.said());
+    t.window.click("settings:lounge:ai:3");
+    assert_eq!(t.window.hands.app.settings().lounge.ai_daily_tokens, 2_000_000);
+}
+
 #[test]
 fn it_is_set_up_in_the_settings() {
     let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
@@ -369,14 +380,7 @@ fn it_is_set_up_in_the_settings() {
     t.window.hands.dispatch(Input::Typed("o"));
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     t.window.settled();
-    // What Ai may read and write a day at the tables; a number kept from elsewhere stands among those offered.
-    t.window.click("settings:lounge:ai:0");
-    assert_eq!(t.window.hands.app.settings().lounge.ai_daily_tokens, 0);
-    t.window.hands.app.update_settings(|s| s.lounge.ai_daily_tokens = 1_250_000);
-    t.window.settled();
-    assert!(["Off", "500k", "1.2M", "2M", "5M", "20M"].iter().all(|n| t.window.says(n)), "{:?}", t.window.said());
-    t.window.click("settings:lounge:ai:3");
-    assert_eq!(t.window.hands.app.settings().lounge.ai_daily_tokens, 2_000_000);
+    a_days_tokens(&mut t);
     let kept = t.window.hands.app.settings().lounge.clone();
     assert_eq!(
         (kept.address.as_str(), kept.port, kept.nick.as_str(), kept.lan),

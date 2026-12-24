@@ -116,7 +116,9 @@ impl Room {
         let duels = app.held::<Duels>().unwrap();
         let on = app.settings().ai.enabled;
         let mut ai = on.then(|| Players::of(app, duels));
-        ai.iter_mut().for_each(|players| players.rules = self.rules.clone());
+        if let Some(players) = &mut ai {
+            players.rules = self.rules.clone();
+        }
         let catalog = duels.pool(app);
         let around = Around { now: self.now.get(), catalog: &catalog, cards: None, rules: None, mark: 0, ai };
         let done = does(&mut self.host, &around);
@@ -415,11 +417,10 @@ fn the_days_tokens_are_held() {
     assert!(r.read(KIM).contains(over), "and everybody is told why");
     // Neither another room's table nor the app begun again has more of it.
     r.host = LoungeHost::new(r.window.hands.app.folder.clone(), chance);
-    let nothing = r.with(|host, around| {
+    r.with(|host, around| {
         host.host_joins(KAI, "kai", around);
         host.hear(KAI, LoungeWire::Create(Create { name: "Other".into() }), around);
     });
-    assert_eq!(nothing, ());
     r.sets(RoomSet { ai: Some(true), ..r.set() });
     let deck = Some(r.brings(KAI, 0, None));
     assert_eq!(r.refusal(KAI, &LoungeWire::AiSeat(AiSeat { seat: 0, on: true, deck })), over);
