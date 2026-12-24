@@ -735,9 +735,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "anthropic-request",
         file: BLOCKS,
-        from: "static MODEL: Shape = shape(",
-        to: "static MODEL: Shape = kept(",
-        what: "whatever came beside a fallback's model",
+        from: "static MODEL: Shape = shape(&[(\"model\", Named(&[]))]);",
+        to: "static MODEL: Shape = shape(&[(\"model\", Words)]);",
+        what: "a fallback's model that holds nothing sent as an object",
     },
     Mutant {
         lane: "anthropic-stream",
