@@ -4,6 +4,7 @@
 mod common;
 
 use common::window::Window;
+use neue_kit::reader::Does;
 use neue_pages::builder::{self, Form, SEARCH};
 use neue_pages::desk::Input;
 use neue_pages::shell::Confirm;
@@ -106,4 +107,79 @@ fn enter_presses_once_however_long_it_is_held_and_not_what_has_gone() {
     w.key("enter");
     assert_eq!(*w.hands.app.settings(), before);
     assert!(w.hands.shell.focus_mark(&w.hands.page).is_none());
+}
+
+/// Every control Tab comes to, once round: each is where a press on it would press it, or a thing in it.
+fn round(w: &mut Window, what: &str) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..400 {
+        tab(w, false);
+        let now = on(w).expect("a stop");
+        if seen.contains(&now) {
+            break;
+        }
+        let at = w.hands.page.press_at(&now).unwrap_or_else(|| panic!("{what}: {now} is not there"));
+        let under = w.hands.page.pressed(f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
+        let hit = under.is_some_and(|(press, r)| {
+            press.name == now || !press.holds() && r[0] >= at[0] && r[1] >= at[1] && r[2] <= at[2] && r[3] <= at[3]
+        });
+        assert!(hit, "{what}: {now} lies under {:?}", under.map(|(press, _)| press.name.clone()));
+        seen.push(now);
+    }
+    seen
+}
+
+#[test]
+fn what_lies_over_the_whole_window_keeps_the_keys_from_what_is_under_it() {
+    let sizes = [
+        (Form::Desk, (1920, 1080), 1.0),
+        (Form::Desk, (900, 640), 1.0),
+        (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+    ];
+    for (form, size, density) in sizes {
+        let mut w = Window::bare(form, size, density);
+        w.hands.app.version = "0.4.0".into();
+        neue_pages::start::offer(&mut w.hands.app, false);
+        w.settled();
+        let what = format!("the setup on {form:?}");
+        let all = round(&mut w, &what);
+        assert!(all.iter().all(|name| name.starts_with("start:")), "{what}: {all:?}");
+        reach(&mut w, "start:next");
+        w.key("enter");
+        w.settled();
+        assert!(w.has("start:play:0") && !w.has("start:theme:0"), "{what}: Enter goes on");
+    }
+}
+
+#[test]
+fn a_card_read_large_and_one_shown_full_screen_keep_the_keys_and_the_reader() {
+    let forms = [
+        (Form::Desk, (1366, 768), 1.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+        (Form::Phone { tall: false }, (2400, 1080), 2.625),
+        (Form::Tablet, (2560, 1600), 2.0),
+    ];
+    for (form, size, density) in forms {
+        for full in [false, true] {
+            let mut w = Window::bare(form, size, density);
+            let card = w.hands.app.builder.cards.cards()[0].clone();
+            if full {
+                neue_pages::showcase::open(&mut w.hands.app, &card);
+            } else {
+                w.hands.app.desk.viewing = Some(card.id);
+            }
+            w.settled();
+            let page = |name: &str| ["action:", "deck:", "pool:", "shell:"].iter().any(|of| name.starts_with(of));
+            let all = round(&mut w, &format!("{form:?}, full screen {full}"));
+            assert!(!all.is_empty() && !all.iter().any(|name| page(name)), "{form:?} {full}: {all:?}");
+            let told = w.hands.page.said();
+            let under = told.all().into_iter().find(|said| matches!(&said.does, Does::Press(name) if page(name)));
+            assert!(under.is_none(), "{form:?} {full}: told of {under:?}");
+            w.key("escape");
+            w.settled();
+            tab(&mut w, false);
+            assert!(on(&w).is_some_and(|name| page(&name)), "the page has them again");
+        }
+    }
 }

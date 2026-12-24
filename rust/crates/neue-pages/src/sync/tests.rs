@@ -469,6 +469,78 @@ fn a_sync_cut_off_anywhere_leaves_the_place_readable_and_is_made_good() {
     }
 }
 
+/// What came before the line broke, or the system closed the app, is no edit of this device's: changed again where it came from,
+/// it is the newer one that stands, with no copy of the older kept beside it.
+#[test]
+fn what_came_in_a_sync_that_was_cut_off_is_not_taken_for_an_edit_made_here() {
+    let mut came = 0;
+    for at in 0..60 {
+        let pair = Pair::new();
+        for id in ["a", "b", "c"] {
+            pair.desk.deck(id, id, &[1]);
+        }
+        pair.desk.write("ai/MEMORY.md", "- One.\n");
+        pair.settle();
+        for id in ["a", "b", "c"] {
+            pair.desk.deck(id, &format!("{id} two"), &[2]);
+        }
+        pair.desk.write("ai/MEMORY.md", "- Two.\n");
+        pair.sync(&pair.desk);
+        let place = pair.place();
+        let cut = pair.phone.sync(&Fails { place: &place, left: Cell::new(at), after: false }).is_err();
+        pair.phone.restart();
+        let decks = pair.phone.decks();
+        came += usize::from(cut && decks.iter().any(|d| d.ends_with("two")));
+        for id in ["a", "b", "c"] {
+            pair.desk.deck(id, &format!("{id} three"), &[3]);
+        }
+        // An edit of the phone's own over what came is still one, and both are kept.
+        let own = cut && decks.contains(&"a two".to_string()) && at % 2 == 0;
+        if own {
+            pair.phone.deck("a", "a, the phone's", &[4]);
+        }
+        pair.sync(&pair.desk);
+        let copies = pair.sync(&pair.phone).copies;
+        assert_eq!(copies, i32::from(own), "cut at {at}: {decks:?}, then {:?}", pair.phone.decks());
+        pair.settle();
+        assert!(pair.phone.root.read("sync/taken.jsonl").is_err(), "a sync that ends leaves no journal");
+        if !cut {
+            assert!(came > 2, "a deck came before the cut in {came}");
+            return;
+        }
+    }
+    panic!("it never ends");
+}
+
+/// A journal says nothing to a library it was not written for, nor to one that meets its place afresh.
+#[test]
+fn a_journal_of_another_library_is_passed_over() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "one", &[1]);
+    pair.settle();
+    let older = std::fs::read(pair.phone.dir.path().join("data").join(neue_store::FILE)).expect("a copy of it");
+    pair.phone.deck("b", "b", &[1]);
+    pair.settle();
+    pair.desk.deck("a", "two", &[2]);
+    pair.desk.deck("z", "z", &[2]);
+    pair.sync(&pair.desk);
+    let place = pair.place();
+    let taken = (0..60).any(|at| {
+        let _ = pair.phone.sync(&Fails { place: &place, left: Cell::new(at), after: false });
+        pair.phone.root.read("sync/taken.jsonl").is_ok()
+    });
+    assert!(taken && pair.phone.decks().contains(&"two".to_string()));
+    pair.phone.app.borrow_mut().library = None;
+    std::fs::write(pair.phone.dir.path().join("data").join(neue_store::FILE), older).expect("put back");
+    pair.phone.restart();
+    pair.settle();
+    assert!(
+        pair.desk.decks().contains(&"two".to_string()),
+        "the older deck never goes over the newer: {:?}",
+        pair.desk.decks()
+    );
+}
+
 #[test]
 fn a_device_that_lost_its_library_deletes_nothing_anywhere() {
     for restored in [false, true] {

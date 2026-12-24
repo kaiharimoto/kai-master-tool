@@ -1165,9 +1165,9 @@ fn every_press_that_would_ask_ai_says_it_is_not_here() {
     let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
     let mut window = judged(window, Some(1), &Ask::of(40, View::Setup));
     connected(&mut window, "anthropic");
-    let mut presses = vec!["shootout:read", "shootout:interview", "shootout:step:2", "shootout:step:3"];
+    let mut presses = vec!["shootout:read", "shootout:step:2", "shootout:step:3"];
     presses.retain(|name| window.has(name));
-    assert_eq!(presses.len(), 4, "{:#?}", window.said());
+    assert_eq!(presses.len(), 3, "{:#?}", window.said());
     for name in presses {
         window.hands.app.notes = neue_pages::shell::Notes::default();
         let before = log(&window);
@@ -1175,17 +1175,6 @@ fn every_press_that_would_ask_ai_says_it_is_not_here() {
         assert!(note(&window).contains(NOT_HERE), "{name}: {}", note(&window));
         assert_eq!((log(&window), s(&window).view), (before, View::Setup));
     }
-    window.click("shootout:rubric");
-    window.click("rubric:interview");
-    assert!(!window.hands.app.dialog_open());
-    // From another page, by the palette.
-    window.go(PageId::Builder);
-    window.hands.app.notes = neue_pages::shell::Notes::default();
-    window.hands.dispatch(Input::Key("k", true, false, false));
-    window.hands.typed("interview: write how");
-    key(&mut window, "enter");
-    assert_eq!(window.hands.shell.page(), PageId::Shootout);
-    assert!(note(&window).contains(NOT_HERE), "{}", note(&window));
 }
 
 #[test]

@@ -12,6 +12,59 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "ai::exams and neue_ai::exams",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiEval.kt",
+        &[
+            "internal val EVAL_TOOLS = setOf(\"card_info\", \"search_cards\", \"rulings\", \"calculate\", \"hand_odds\", \"resolve_cards\", \"banlist\")",
+            "internal const val EVAL_TOKENS_EACH = 6_000",
+            "internal const val PICTURE_TOKENS_EACH = 8_000",
+            "internal const val PUZZLE_TOKENS_EACH = 30_000",
+            "internal const val OPTIMIZE_TOKENS_EACH = 24_000",
+            "if (evalJob?.isActive == true) return",
+            "evalNote = \"Could not connect to ${connection.label.ifBlank { connection.provider }}.\"",
+            "evalNote = \"Test scores run on API connections: a plan's command-line app runs its own loop and every tool, so its answers cannot be held to the look-up tools.\"",
+            "evalNote = \"${set.title} are pictures, and ${connection.model} does not see pictures: run them on a model that does.\"",
+            "evalNote = null",
+            "set.checker -> checkPlanted(model, connection, item)",
+            "item.grader is Grader.Puzzle -> playPuzzle(model, connection, item)",
+            "item.grader is Grader.Optimize -> optimize(model, connection, item)",
+            "if (graded.pass) passes++",
+            "outcomes += ItemOutcome(item.id, passes, tries, g.pass, g.read.take(200), firstAnswer.takeLast(400), System.currentTimeMillis() - t0)",
+            "val run = EvalRun(set.id, connection.id, connection.model, started, tries, outcomes.toList(), usage.input + usage.cacheRead, usage.output, stoppedEarly = stopped)",
+            "orSaid { files.write(EvalLog.path(connection.id), EvalLog.write(EvalLog.read(files.readToChange(EvalLog.path(connection.id))) + run)) }",
+            "else extraRun(call) ?: Part.ToolResult(call.id, call.name, \"Only look-ups are used while being tested.\", isError = true)",
+            "AgentLoop(model, runner, maxSteps = 8, now = System::currentTimeMillis, budget = budgetFor(connection))",
+            "EvalSets.INSTRUCTIONS + \"\\n\\n\" + RulesPrimer.TEXT,",
+            ".tracedFor(this, \"test-scores\", \"test-scores\", connection).collect { e ->",
+            "is AgentEvent.Failed -> said = \"(failed: ${e.message})\"",
+            "val puzzle = Puzzles.byId((item.grader as Grader.Puzzle).id) ?: return Triple(Graded(false, \"no puzzle ${item.id}\"), \"\", Usage())",
+            "AgentLoop(model, runner, maxSteps = PUZZLE_STEPS + puzzle.budget, now = System::currentTimeMillis, budget = budgetFor(connection))",
+            "PuzzleTable.RULES + \"\\n\\n\" + RulesPrimer.TEXT,",
+            ".tracedFor(this, \"test-scores\", \"test-scores\", connection).collect { e ->",
+            "is AgentEvent.Failed -> said = \"(failed: ${e.message})\"",
+            "val moves = table.lines.joinToString(\"; \").ifBlank { \"no moves\" }",
+            "return Triple(table.grade(), \"Played: $moves\\n$said\", spent)",
+            "val case = Optimizations.byId((item.grader as Grader.Optimize).id) ?: return Triple(Graded(false, \"no case ${item.id}\"), \"\", Usage())",
+            "AgentLoop(model, runner, maxSteps = OPTIMIZE_STEPS, now = System::currentTimeMillis, budget = budgetFor(connection))",
+            "Optimizations.RULES + \"\\n\\n\" + RulesPrimer.TEXT,",
+            ".tracedFor(this, \"test-scores\", \"test-scores\", connection).collect { e ->",
+            "is AgentEvent.Failed -> said = \"(failed: ${e.message})\"",
+            "private const val OPTIMIZE_STEPS = 14",
+            "private const val PUZZLE_STEPS = 8",
+            "return Triple(graded, claims.joinToString(\"\\n\") { \"${it.verdict}: ${it.claim}\" }, spent)",
+        ],
+    ),
+    (
+        "ai::trust",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/TrustDialog.kt",
+        &[
+            "ai.evalNote?.let { Words(it, Modifier.padding(top = 8.dp)) }",
+            "if (running == null && !confirming) {",
+            "enabled = !busy, reason = \"Another set is running\",",
+            "Working(\"Asking\", \"${running.first} of ${running.second}\", Modifier.weight(1f))",
+        ],
+    ),
+    (
         "ai::pictures",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/Attachments.kt",
         &[
@@ -968,6 +1021,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "p.expect.forEach { e -> Words(Proposals.expectWords(e)) }",
             "if (p.evidence.isNotEmpty()) Words(\"From: \" + p.evidence.joinToString(\" · \"), quiet = true)",
             "Words(said ?: \"Applied on the builder: save the deck to keep it.\")",
+            "outcome?.let { Words(Proposals.outcomeWords(it)) }",
+            "said?.let { Words(it, medium = true) }",
+            "{ scope.launch { said = runCatching { ai.host.applyProposal(p) }.getOrElse { it.message ?: \"It could not be applied.\" } } },",
             "Proposal.DECLINED -> Words(\"Not now: the deck was left as it was.\")",
             "else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {",
             "Action(\"Not now\", { ai.answerProposal(p.copy(state = Proposal.DECLINED, decidedAt = System.currentTimeMillis())) }, Modifier.flushStart())",
@@ -1175,5 +1231,5 @@ fn the_kotlin_lines_ai_s_panel_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 944, "pinned lines were lost: {held}");
+    assert!(held >= 947, "pinned lines were lost: {held}");
 }

@@ -4,5 +4,5 @@ Section: misc
 Priority: optional
 Architecture: amd64
 Maintainer: kaiharimoto <noreply@users.noreply.github.com>
-Depends: libc6 (>= @LIBC@), libstdc++6, libgcc-s1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxkbcommon-x11-0, libfreetype6, libfontconfig1
+Depends: libc6 (>= @LIBC@), libstdc++6, libgcc-s1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxkbcommon-x11-0, libfreetype6, libfontconfig1, libasound2t64 | libasound2, libpulse0, libudev1, libxcb-shm0, libva2, libva-drm2, libdrm2
 Description: Neue Master Tool - a Yu-Gi-Oh! deck builder for the desktop

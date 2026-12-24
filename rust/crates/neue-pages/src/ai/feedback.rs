@@ -11,5 +11,8 @@ pub(super) fn tap(root: &DataRoot, target: String, kind: &str) -> bool {
     }
     let (id, at) = (crate::library::new_id(), crate::library::now());
     let tap = Tap { id, at, target, kind: kind.to_string(), via: DESK.to_string() };
+    if root.create_dir("ai").is_err() {
+        return false;
+    }
     root.append(&format!("ai/{FILE}"), format!("{}\n", feedback::line(&tap)).as_bytes()).is_ok()
 }

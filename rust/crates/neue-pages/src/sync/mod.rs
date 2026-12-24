@@ -32,12 +32,7 @@ pub(crate) fn meet_afresh(library: &neue_store::Database) -> Result<(), String> 
     neue_store::prefs::upsert(library, memory::ROW, "").map_err(|why| why.to_string())
 }
 
-/// Whether this build is the app itself, on the person's own data, and not the preview (`docs/rust/R8.md`): then it syncs where
-/// the Kotlin app does, as the device that one was ([`take_over`]). Until the switch the preview refuses such a place
-/// (`own_place.rs`).
-pub const SWITCHED: bool = false;
-
-/// The first start on the Kotlin app's own data: what that app agreed with the place it synced to is taken over with the library
+/// A start on the Kotlin app's own data: what that app agreed with the place it synced to is taken over with the library
 /// it was made for, so that this device goes on as the one it was, and a deck deleted since its last sync stays deleted.
 /// Whether there was anything to take.
 ///
@@ -48,12 +43,13 @@ pub const SWITCHED: bool = false;
 ///
 /// It could not be read or written down.
 pub fn take_over(root: &DataRoot, library: &neue_store::Database) -> Result<bool, String> {
-    memory::take_over(root, library)
+    if root.taken() { memory::take_over(root, library) } else { Ok(false) }
 }
 
 /// Whose sync it is.
 struct Who<'a> {
-    /// Whether it is the app itself that syncs ([`SWITCHED`]).
+    /// Whether it is the app itself that syncs, on the person's own data ([`DataRoot::taken`], `docs/rust/R8.md`): it syncs where
+    /// the Kotlin app does, as the device that one was ([`take_over`]). The preview refuses such a place (`own_place.rs`).
     switched: bool,
     /// What the other devices call this one.
     name: &'a str,
@@ -107,17 +103,22 @@ fn met(
     items: &Items<'_>,
 ) -> Result<SyncReport, SyncError> {
     let mark = window.mark()?;
-    let state = memory::read(who.root, at, &mark, who.switched);
+    let mut state = memory::read(who.root, at, &mark, who.switched);
+    let agreed = state.items.clone();
+    if memory::resume(who.root, &mut state, at, &mark) {
+        items.agrees.replace(Some(mark.clone()));
+    }
     let clock = || (who.clock)();
     let engine = SyncEngine { store: place, local: items, device: &state.device, device_name: who.name, clock: &clock };
     let (next, report) = engine.run(&state, known)?;
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
     // The time alone is no reason to write it all again.
-    if next.items != state.items || state.last_sync == 0 {
+    if next.items != agreed || state.last_sync == 0 {
         let again = crate::library::new_id();
         memory::write(who.root, &next, at, &again).map_err(SyncError::Said)?;
         window.mark_again(&mark, &again)?;
     }
+    memory::settled(who.root);
     Ok(report)
 }

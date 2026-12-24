@@ -5,10 +5,8 @@ mod crew_room;
 
 use crew_room::Room;
 use neue_ai::crews::reviews::{BookWrite, Follows, Writer};
-use neue_core::ai::code::{code_mounts, code_package, code_tools};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
-use neue_core::ai::evidence::ledger::{self, Status};
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
 const BOOK: &str = "../guides/d-1.book.json";
@@ -129,35 +127,4 @@ fn a_books_write_is_undone_over_the_book_as_it_is_once_held() {
     assert_eq!(reviews.undo("s", 1, &Saves(&room), 9), Ok(()));
     let left = room.read(BOOK).expect("there");
     assert!(left.contains("Person's") && left.contains("Openings") && !left.contains("Agent's"), "{left}");
-}
-
-/// The code library's manifest put back: a number proved by the package that left use is no longer proved.
-#[test]
-fn a_package_out_of_use_again_takes_its_numbers_with_it() {
-    let room = Room::new();
-    let reviews = room.crews.reviews();
-    let package = r#"{"name":"odds","version":1,"kind":"instrument","summary":"x","main":"","tests":""}"#;
-    let admitted = format!(
-        r#"{{"{}":{{"gates":[{{"name":"tests pass twice","ok":true,"words":""}}]}}}}"#,
-        code_tools::hash(package)
-    );
-    let at = |path: &str| format!("../{path}");
-    room.put(&at(&code_package::version("d-1", "odds", 1)), package);
-    room.put(&at(&code_tools::admitted_path("d-1")), &admitted);
-    let code = format!("odds@1#{}", code_mounts::short(package));
-    let proven = format!(
-        r#"[{{"entry":"One in three.","proofs":[{{"tool":"code_run","input":"{{}}","excerpt":"33%","at":1,"code":"{code}"}}],"status":"CHECKED"}}]"#
-    );
-    let kept = at(&ledger::path("d-1"));
-    room.put(&kept, &proven);
-    let status = || ledger::read(room.read(&kept).as_deref())[0].status;
-
-    let before = reviews.snapshot("code_propose", &["brain:d-1".to_string()]).expect("read");
-    room.put(&at(&code_package::manifest("d-1")), r#"{"inUse":{"odds":1}}"#);
-    reviews.wrote(WORKER, ("code_propose", "Admitted odds@1"), &before, None, 7).expect("written down");
-    let read = |path: &str| room.read(&at(path));
-    assert_eq!(code_mounts::mounted("d-1", &read), [code]);
-    assert_eq!((code_mounts::restaled("d-1", &read), status()), (None, Status::Checked));
-    assert_eq!(reviews.undo("s", 1, &Saves(&room), 9), Ok(()));
-    assert_eq!(status(), Status::Stale);
 }

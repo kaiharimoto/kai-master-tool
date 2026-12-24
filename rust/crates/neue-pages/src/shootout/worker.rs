@@ -133,6 +133,17 @@ impl<'b, 'c> Table<'b, 'c> {
         crate::tools::code::classifiers(&self.root, deck)
     }
 
+    /// An answer of Ai's put with the hands kept, and written: fitted in a session, and otherwise the next time they are read.
+    pub fn keep(&mut self, trial: StoredTrial) -> Option<String> {
+        let fitted = if let Some(run) = &mut self.run {
+            run.record(trial)
+        } else {
+            self.log.trials.push(trial);
+            Ok(())
+        };
+        fitted.err().map(|thrown| thrown.message).or_else(|| self.save())
+    }
+
     /// The log written whole: why it could not be, in words.
     pub fn save(&self) -> Option<String> {
         let text = match shootout_log::encode(self.kept()) {

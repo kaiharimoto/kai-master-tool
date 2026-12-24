@@ -100,6 +100,8 @@ struct Typing {
     next: i64,
     /// Begun with the first look at the clock.
     begun: bool,
+    /// It is shown and no more: what becomes of it is not the file's.
+    shown_only: bool,
 }
 
 /// What became of a write.
@@ -577,26 +579,50 @@ impl Worlds {
             let stays = format!("The Editor stays on {theirs}, which the person is writing and has not saved.");
             return Ok(Written::Done(format!("{said}\n{stays}")));
         }
+        if self.types_out(app, &safe, text, false) {
+            return Ok(Written::Typing);
+        }
+        self.put(app, &safe, text, AI).map(Written::Done)
+    }
+
+    /// `typeIn(slug, code)`: an app's code typed into the editor for whoever watches, before it is tried; nothing is written by
+    /// it. While the person writes there it stays theirs. What it came to is in [`Worlds::typed`].
+    pub(crate) fn type_in_app(&mut self, app: &mut App, slug: &str, code: &str) {
+        self.typed = Some(Ok(String::new()));
+        if self.edited {
+            return;
+        }
+        let path = app_codec::code_path(slug);
+        self.arrive(app, BuiltInApp::Editor, &AiDoes::Write(path.clone()));
+        if self.types_out(app, &path, code, true) {
+            self.typed = None;
+        }
+    }
+
+    /// `typeOut(path, text)`: `text` in the editor, a few letters at a time. Whether it is on its way, or there at once.
+    fn types_out(&mut self, app: &App, path: &str, text: &str, shown_only: bool) -> bool {
         let a_second = f64::from(app.settings().world.typing);
-        self.editor_path = Some(safe.clone());
+        self.editor_path = Some(path.to_string());
         self.edited = false;
         self.taken_over = false;
         if a_second <= 0.0 || text.is_empty() {
-            return self.put(app, &safe, text, AI).map(Written::Done);
+            self.editor_text = text.to_string();
+            return false;
         }
         let frame = TYPING_FRAME as f64;
         let letters = text.chars().count();
         let per_frame = (a_second * frame / 1000.0).max(letters as f64 / (MAX_TYPING_MS / frame));
         self.editor_text = String::new();
         self.typing = Some(Typing {
-            path: safe,
+            path: path.to_string(),
             text: text.to_string(),
             per_frame: (per_frame as usize).max(1),
             shown: 0,
             next: i64::MIN,
             begun: false,
+            shown_only,
         });
-        Ok(Written::Typing)
+        true
     }
 
     /// An app's code saved from the editor is a new version of the app.
@@ -703,6 +729,11 @@ impl Worlds {
 
     fn finish_typing(&mut self, app: &mut App) {
         if let Some(t) = self.typing.take() {
+            if t.shown_only {
+                (self.editor_text, self.edited) = (t.text, false);
+                self.typed = Some(Ok(String::new()));
+                return;
+            }
             self.typed = Some(self.put(app, &t.path, &t.text, AI));
             // What the person took over is theirs from here, Ai's text and all.
             if self.taken_over {

@@ -17,9 +17,15 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepApply
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Who
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
+import com.kaiharimoto.mastertool.core.ai.seminar.SpeechSegment
+import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.playbookStored
 import com.kaiharimoto.neue.ai.swarm.SwarmFiles
+import com.kaiharimoto.neue.ai.swarm.SwarmScheduler
 import com.kaiharimoto.neue.ai.swarm.Swarms
 import java.io.File
 import java.util.UUID
@@ -211,5 +217,57 @@ class SwarmOnPathTest {
         h.swarm.campaigns.measures.verdictCame(c, com.kaiharimoto.mastertool.core.ai.swarm.measure.GateEntry(1, 1, "declared", "k"), v, "print")
         val after = File(h.ai.files.root, SwarmPaths.ROOT).walkTopDown().filter { it.isFile }.associateWith { it.length() }
         assertEquals(before, after, "nothing under ai/swarm/ is written once it is off")
+    }
+
+    /**
+     * A seminar is read once all of it is written out (B445). Read while the person's words were still coming, its parts were
+     * taken as they stood, most of them with no words in them, and never read again.
+     */
+    @Test
+    fun aSeminarIsReadOnceItIsWrittenOutWhole() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deck = "deck-sem-" + UUID.randomUUID().toString().take(8)
+        val c = Campaign(id = "c-$deck", deck = deck, name = "Study")
+        val scheduler = SwarmScheduler(h.swarm, h.ai)
+        val words = (0 until 6).map { SpeechSegment(it * 60_000L, it * 60_000L + 50_000L, "Minute $it of what I do with this hand.") }
+        val whole = Seminar(id = "s-$deck", deck = deck, deckName = "Study", startedAt = 1, durationMs = 360_000L, speech = words, transcription = Transcription(Transcription.DONE, 360_000L))
+        fun keep(s: Seminar) = h.ai.files.write(SeminarPaths.path(deck, s.id), SeminarCodec.write(s))
+        // The speech model has reached the second minute: what is kept so far is a part of it.
+        keep(whole.copy(speech = words.take(2), transcription = Transcription(Transcription.PARTIAL, 120_000L)))
+        assertEquals(null, scheduler.nextSeminarPart(c), "not while its words are still being written out")
+        keep(whole)
+        val next = scheduler.nextSeminarPart(c)
+        assertEquals("${whole.id}#0", next?.first)
+        assertTrue("Minute 5" in next!!.second, next.second)
+    }
+
+    /** A seminar's part whose unit broke off with nothing drafted was not read, and is given again, a few times (B446). */
+    @Test
+    fun aSeminarPartWhoseUnitBrokeOffIsGivenAgain() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deck = "deck-again-" + UUID.randomUUID().toString().take(8)
+        val c = campaign(h, deck)
+        val scheduler = SwarmScheduler(h.swarm, h.ai)
+        val s = Seminar(id = "s-$deck", deck = deck, startedAt = 1, durationMs = 60_000L, speech = listOf(SpeechSegment(0, 50_000L, "I lead with this hand.")), transcription = Transcription(Transcription.DONE, 60_000L))
+        h.ai.files.write(SeminarPaths.path(deck, s.id), SeminarCodec.write(s))
+        val part = "${s.id}#0"
+        fun queued(unit: String) = h.swarm.campaigns.append(c.id) { n -> CampaignEntry(n, 2, CampaignKinds.UNIT_QUEUED, unit = unit, unitKind = SwarmScheduler.SEMINAR_READ, target = part) }
+        fun ended(unit: String, why: String) = h.swarm.campaigns.append(c.id) { n -> CampaignEntry(n, 3, CampaignKinds.UNIT_ENDED, unit = unit, unitKind = SwarmScheduler.SEMINAR_READ, why = why) }
+        assertEquals(part, scheduler.nextSeminarPart(c)?.first)
+        queued("u1")
+        assertNull(scheduler.nextSeminarPart(c), "being read")
+        ended("u1", "failed: it broke off")
+        assertEquals(part, scheduler.nextSeminarPart(c)?.first, "not read, so given again")
+        queued("u2"); ended("u2", "done")
+        assertNull(scheduler.nextSeminarPart(c), "read, though it drafted nothing")
+
+        // One that breaks off every time is let go of, never paid for for ever.
+        val other = campaign(h, deck)
+        repeat(3) { i ->
+            assertEquals(part, scheduler.nextSeminarPart(other)?.first, "try ${i + 1}")
+            h.swarm.campaigns.append(other.id) { n -> CampaignEntry(n, 2, CampaignKinds.UNIT_QUEUED, unit = "o$i", unitKind = SwarmScheduler.SEMINAR_READ, target = part) }
+            h.swarm.campaigns.append(other.id) { n -> CampaignEntry(n, 3, CampaignKinds.UNIT_ENDED, unit = "o$i", unitKind = SwarmScheduler.SEMINAR_READ, why = "failed: it broke off") }
+        }
+        assertNull(scheduler.nextSeminarPart(other))
     }
 }

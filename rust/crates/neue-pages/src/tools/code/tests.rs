@@ -9,6 +9,7 @@ use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::{self, CodeManifest, CodePackage};
 use neue_core::ai::code::{code_mounts, code_reading, code_tools};
 use neue_core::ai::evidence::ledger::{self, Status};
+use neue_core::ai::helping::Ending;
 use neue_core::kotlinx::Map;
 use neue_core::model::card::Card;
 use neue_core::model::deck::DeckEntry;
@@ -16,7 +17,7 @@ use neue_core::world::world_api::WorldHost;
 use neue_profile::DataRoot;
 
 use super::library::{Library, Proposed, Shelf};
-use super::{Stopped, sandboxed};
+use super::sandboxed;
 
 const DECK: &str = "deck1";
 const MAIN: &str = "
@@ -81,7 +82,7 @@ impl Bench {
 
     fn with<R>(&self, does: impl FnOnce(&Library<'_>) -> R) -> R {
         let host: neue_script::Host = Arc::new(NoApp);
-        let never: Stopped = Arc::new(|| false);
+        let never = Ending::default();
         does(&Library {
             files: &self.shelf,
             run_js: &|code, ms| -> Ran { sandboxed(&host, code, ms, &never) },

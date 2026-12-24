@@ -10,7 +10,7 @@ use neue_core::ai::chat::{
     MODE_WRITE, Usage,
 };
 use neue_kit::press::Press;
-use neue_pages::ai::run::Problem;
+use neue_pages::ai::run::{Problem, Told, Work};
 use neue_pages::ai::{AiState, Standing, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -425,7 +425,7 @@ fn a_phone_and_a_tablet_say_how_a_finger_sends() {
 
 #[test]
 fn the_context_says_what_was_done_to_it_and_what_it_cost() {
-    let (mut w, _) = open(TALL);
+    let (mut w, made) = open(TALL);
     let mut s = long(4);
     s.turns.push(results(&[]));
     (s.summary, s.summarized, s.cleared_before) = ("Before.".into(), 2, 1);
@@ -448,9 +448,13 @@ fn the_context_says_what_was_done_to_it_and_what_it_cost() {
     w.click("ai:context:focus");
     w.typed("The siding");
     w.click("ai:context:compact");
-    assert!(w.mentions("Summarising a conversation is not in this version yet"));
-    assert!(w.says("The siding"), "what must be kept stays as it was written: {:?}", w.said());
-    w.click("ai:context:done");
+    let asked = made.0.borrow().begun.last().map(|b| b.work.clone());
+    assert_eq!(asked, Some(Work::Summary(Some("The siding".into()))), "what must be kept goes with it");
+    assert!(!w.has("ai:context:done"), "and the panel is there to watch it");
+    let over = Told::Over { problem: None, out_of_steps: false };
+    made.0.borrow_mut().tells.push_back(over);
+    w.settled();
+    assert!(w.says("There was not enough to summarise yet."), "{:?}", w.said());
     // Nothing done yet, nothing said of it, and too short for a summary.
     show(&mut w, long(2));
     w.click("ai:context");
@@ -749,7 +753,8 @@ fn what_is_not_here_yet_says_so_by_its_name() {
         w.click("ai:voice:later");
         assert!(!w.has("ai:voice:later"));
     }
-    show(&mut w, moded(MODE_WRITE));
+    // A deck's lesson ends with a report, which is not here; any other's is simply over.
+    show(&mut w, moded(MODE_TUNE));
     w.click("ai:finish");
     assert!(w.mentions("Fine Tuning is not in this version yet"), "{:?}", w.said());
     let problem = Some(Problem { message: "The key was refused.".into(), auth: true });

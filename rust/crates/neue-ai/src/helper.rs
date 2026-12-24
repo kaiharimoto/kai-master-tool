@@ -130,13 +130,14 @@ impl ModelBackend for Unstopped<'_> {
 }
 
 impl Helper<'_> {
-    /// One run of a helper's to its end; none once it was stopped.
+    /// One run of a helper's to its end, or until `enough` says so once a tool was used; none once it was stopped.
     fn run(
         &mut self,
         (mode, steps): (&str, usize),
         request: &TurnRequest,
         refusal: &dyn Fn(&str) -> String,
         heard: &mut dyn FnMut(&str, &ToolResult),
+        enough: &dyn Fn() -> bool,
     ) -> Option<Ran> {
         let trace = self.traces.begin(mode, self.session, self.connection);
         let (clock, waits) = (self.traces.clock(), self.stop.clone());
@@ -154,6 +155,7 @@ impl Helper<'_> {
         let mut model = Unstopped(&mut *self.model, self.stop);
         let mut ran = Ran::default();
         let stop = self.stop;
+        let mut had = false;
         let end = agent.run(&mut model, &mut runner, request, &mut |event| {
             trace.event(&event);
             match event {
@@ -165,11 +167,12 @@ impl Helper<'_> {
                 }
                 AgentEvent::Failed { message, .. } => ran.failed = Some(message),
                 AgentEvent::Done { usage, out_of_steps, .. } => (ran.spent, ran.out_of_steps) = (usage, out_of_steps),
+                AgentEvent::ToolDone(..) => had = enough(),
                 _ => {}
             }
-            if stop.stopped() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+            if had || stop.stopped() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
         });
-        let stopped = end.is_break() || stop.stopped();
+        let stopped = end.is_break() && !had || stop.stopped();
         trace.end(stopped);
         (!stopped).then_some(ran)
     }
@@ -203,7 +206,7 @@ impl Helper<'_> {
         let mut request = self.request(&system, &format!("The job: {}", kotlin::trim(task)), look, "medium");
         request.server_web = tool_tiers::server_web(self.prefs, Some(self.connection));
         let refusal = |name: &str| format!("A helper can only look; {name} is not one of its tools.");
-        let ran = self.run(("delegate", steps), &request, &refusal, &mut |_, _| {})?;
+        let ran = self.run(("delegate", steps), &request, &refusal, &mut |_, _| {}, &|| false)?;
         Some(match ran {
             Ran { failed: Some(why), .. } => Err(why),
             // Stopped at its cap, its last words are a note on the way and not a report: the assistant is told so.
@@ -234,7 +237,7 @@ impl Helper<'_> {
             return Some(Err("Say the question in full.".to_string()));
         }
         let most = usize::try_from(consult_brief::MOST_REFS).unwrap_or(0);
-        let refs = match self.read_refs(&refs[..refs.len().min(most)], deck) {
+        let refs = match read_refs(&mut *self.runner, &refs[..refs.len().min(most)], deck) {
             Ok(refs) => refs,
             Err(why) => return Some(Err(why)),
         };
@@ -261,7 +264,7 @@ impl Helper<'_> {
         request.server_web = tool_tiers::server_web(self.prefs, Some(self.connection));
         let steps = usize::try_from(role.steps).unwrap_or(1);
         let refusal = |name: &str| format!("An advisor can only look; {name} is not one of its tools.");
-        let ran = self.run(("consult", steps), &request, &refusal, &mut |_, _| {})?;
+        let ran = self.run(("consult", steps), &request, &refusal, &mut |_, _| {}, &|| false)?;
         Some(match ran {
             Ran { failed: Some(why), .. } => Err(why),
             Ran { said, .. } if said.is_empty() => Err("The advisor came back without an answer.".to_string()),
@@ -269,44 +272,22 @@ impl Helper<'_> {
         })
     }
 
-    /// `readRefs(refs)`: each read whole by the tool that reads it: an entry of the open deck's brain, else a card. A replay is
-    /// never one: its own tools read it, and they keep a held-out one back.
-    fn read_refs(&mut self, refs: &[String], deck: Option<&str>) -> Result<Vec<Ref>, String> {
-        let mut read = Vec::new();
-        let named = refs.iter().map(|r| kotlin::trim(r)).filter(|r| !r.is_empty());
-        for (n, asked) in named.enumerate() {
-            let entry = asked.starts_with("p:") || asked.starts_with("g:");
-            let without = |why: &str| Ref { asked: asked.to_string(), text: None, why: why.to_string() };
-            if asked.get(..6).is_some_and(|start| kotlin::equals_ignore_case(start, "replay")) {
-                read.push(without(
-                    "a replay is not given to an advisor; replay_library reads it, and keeps held-out ones back",
-                ));
-                continue;
-            }
-            let one = Element::Array(vec![Element::string(asked)]);
-            let mut input = Object::default();
-            let tool = if entry {
-                let Some(deck) = deck else {
-                    read.push(without("no deck is open"));
-                    continue;
-                };
-                input.put("deck_id", Element::string(deck));
-                input.put("ids", one);
-                "brain_read"
-            } else {
-                input.put("cards", one);
-                "card_info"
-            };
-            let (extra, extra_from) = (None, String::new());
-            let call = ToolUse { id: format!("ref-{n}"), name: tool.to_string(), input, extra, extra_from };
-            let got = self.runner.run(&call).map_err(|why| why.message.unwrap_or(why.kind))?;
-            read.push(if got.is_error || entry && got.content.contains("no such entry") {
-                without(if entry { "no such entry in the open deck's brain" } else { "no card or entry by that name" })
-            } else {
-                Ref { asked: asked.to_string(), text: Some(got.content), why: String::new() }
-            });
-        }
-        Ok(read)
+    /// An ask that is no conversation's, answered by one tool alone: `ask` put to the model with `tools` and nothing else, any
+    /// other refused with the words `alone`, and over once there is `enough`.
+    ///
+    /// # Errors
+    ///
+    /// It failed, in words.
+    pub(crate) fn asks(
+        &mut self,
+        (mode, steps, effort): (&str, usize, &str),
+        (system, ask): (&str, &str),
+        tools: Vec<ToolSpec>,
+        (alone, enough): (&str, &dyn Fn() -> bool),
+    ) -> Option<Result<(), String>> {
+        let request = self.request(system, ask, tools, effort);
+        let ran = self.run((mode, steps), &request, &|_| alone.to_string(), &mut |_, _| {}, enough)?;
+        Some(ran.failed.map_or(Ok(()), Err))
     }
 
     /// `runChecker(model, connection, reply, table)`: the checker run on `reply`, its \u{201c}ok\u{201d}s held to what it
@@ -339,13 +320,19 @@ impl Helper<'_> {
             }
             .to_string()
         };
-        let ran = self.run(("fact-check", CHECKER_STEPS), &request, &refusal, &mut |name, result| {
-            if !result.is_error {
-                let (looked, calculated) = &mut *heard.borrow_mut();
-                let into = if numbers::BARE_TOOLS.contains(&name) { calculated } else { looked };
-                into.push(result.content.clone());
-            }
-        })?;
+        let ran = self.run(
+            ("fact-check", CHECKER_STEPS),
+            &request,
+            &refusal,
+            &mut |name, result| {
+                if !result.is_error {
+                    let (looked, calculated) = &mut *heard.borrow_mut();
+                    let into = if numbers::BARE_TOOLS.contains(&name) { calculated } else { looked };
+                    into.push(result.content.clone());
+                }
+            },
+            &|| false,
+        )?;
         let (looked, calculated) = heard.into_inner();
         let texts: Vec<String> = cards.into_iter().map(|(_, text)| text).collect();
         let grounded = fact_check::ground(fact_check::parse(&ran.said), &looked, &texts, &calculated);
@@ -359,6 +346,50 @@ impl Helper<'_> {
         };
         Some(Checked { claims, spent: ran.spent, complete: !ran.out_of_steps })
     }
+}
+
+/// `readRefs(refs)`: each read whole by the tool that reads it: an entry of the open deck's brain, else a card. A replay is
+/// never one: its own tools read it, and they keep a held-out one back.
+///
+/// # Errors
+///
+/// A tool threw.
+pub fn read_refs(runner: &mut dyn ToolRunner, refs: &[String], deck: Option<&str>) -> Result<Vec<Ref>, String> {
+    let mut read = Vec::new();
+    let named = refs.iter().map(|r| kotlin::trim(r)).filter(|r| !r.is_empty());
+    for (n, asked) in named.enumerate() {
+        let entry = asked.starts_with("p:") || asked.starts_with("g:");
+        let without = |why: &str| Ref { asked: asked.to_string(), text: None, why: why.to_string() };
+        if asked.get(..6).is_some_and(|start| kotlin::equals_ignore_case(start, "replay")) {
+            read.push(without(
+                "a replay is not given to an advisor; replay_library reads it, and keeps held-out ones back",
+            ));
+            continue;
+        }
+        let one = Element::Array(vec![Element::string(asked)]);
+        let mut input = Object::default();
+        let tool = if entry {
+            let Some(deck) = deck else {
+                read.push(without("no deck is open"));
+                continue;
+            };
+            input.put("deck_id", Element::string(deck));
+            input.put("ids", one);
+            "brain_read"
+        } else {
+            input.put("cards", one);
+            "card_info"
+        };
+        let (extra, extra_from) = (None, String::new());
+        let call = ToolUse { id: format!("ref-{n}"), name: tool.to_string(), input, extra, extra_from };
+        let got = runner.run(&call).map_err(|why| why.message.unwrap_or(why.kind))?;
+        read.push(if got.is_error || entry && got.content.contains("no such entry") {
+            without(if entry { "no such entry in the open deck's brain" } else { "no card or entry by that name" })
+        } else {
+            Ref { asked: asked.to_string(), text: Some(got.content), why: String::new() }
+        });
+    }
+    Ok(read)
 }
 
 /// `checkLastAnswer()`'s first half: which turn's answer is worth a check, if any. `asked`: at the table, whether it answers

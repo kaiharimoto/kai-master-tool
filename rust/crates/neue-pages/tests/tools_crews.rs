@@ -321,15 +321,17 @@ fn what_was_read_is_written_down() {
     assert!(u.told()[0].starts_with("conv/root read Outside(\"web_search"));
     u.panel("web_search", r#"{"query":"fail"}"#);
     assert_eq!(u.told(), Vec::<String>::new());
-    for name in ["agent_wait", "agent_inbox"] {
+    for (name, input) in [("agent_wait", "{}"), ("agent_inbox", "{}"), ("delegate", r#"{"task":"Read the page."}"#)] {
         let mut asks = role("scout");
         asks.tools.push(name.into());
-        let said = u.call(name, "{}", by(agent(asks, "conv")));
+        let said = u.call(name, input, by(agent(asks, "conv")));
         assert_eq!((said.is_error, u.told()), (false, vec!["conv/t1 read Reports".to_string()]), "{}", said.content);
     }
-    let said = u.panel("consult", r#"{"question":"x"}"#);
-    assert!(!said.is_error, "{}", said.content);
-    assert_eq!(u.told(), ["conv/root read Reports"]);
+    for (name, input) in [("consult", r#"{"question":"x"}"#), ("delegate", r#"{"task":"Read the page."}"#)] {
+        let said = u.panel(name, input);
+        assert!(!said.is_error, "{}", said.content);
+        assert_eq!(u.told(), ["conv/root read Reports"], "{name}");
+    }
     u.panel("playbook_search", "{}");
     assert_eq!(u.told(), ["conv/root read Knowledge"]);
     u.call("web_search", r#"{"query":"x"}"#, by(agent(role("scout"), "conv")));

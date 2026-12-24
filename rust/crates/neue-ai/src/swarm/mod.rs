@@ -42,7 +42,7 @@ use crate::crews::running::{App, Crews};
 use crate::remote::{Files, kept};
 use crate::sleep::Sleep;
 use campaigns::Campaigns;
-use measures::Series;
+pub use measures::Series;
 use unit::Unit;
 
 /// `PREFIX`: the start of every unit's crew conversation: what the host knows a swarm's writes by.
@@ -276,6 +276,12 @@ impl Swarms {
     pub(crate) fn on(&self) -> bool {
         let prefs = self.0.app.prefs();
         prefs.heavy_swarm && prefs.enabled
+    }
+
+    /// `units.size`: how many units are at work.
+    #[must_use]
+    pub fn at_work(&self) -> usize {
+        held(&self.0.units).len()
     }
 
     /// `unitOf(conversation)`: the unit at work in a crew's conversation.

@@ -2538,6 +2538,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/lib.rs", "FILE", "open names the preview's own file by it"),
     (
         "store/lib.rs",
+        "again",
+        "neue-host's tests/drive.rs takes the folder away and puts it back under the open library",
+    ),
+    ("store/lib.rs", "print", "neue-host's tests/drive.rs brings the folder back changed, which is told by it"),
+    (
+        "store/lib.rs",
+        "others",
+        "neue-host's tests/drive.rs has another thread of the app write the library, which is told by it",
+    ),
+    (
+        "store/lib.rs",
         "open",
         "the preview's door to its own file: file_path behind the wall, then bring_up; held by the store's own tests until the app opens it (R3)",
     ),
@@ -3426,11 +3437,14 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
     ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
+    ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
+    ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),
     ("update/download.rs", "download", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Wanted", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
     ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
     ("store/trial.rs", "trial", "../neue-store/tests/homes.rs"),
+    ("store/start.rs", "start", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
     ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
     ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),

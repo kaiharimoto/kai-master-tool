@@ -19,7 +19,6 @@ use crate::crews::running::{Crews, runs_as_cli};
 use crate::helper::{Unstopped, bare};
 use crate::mcp_desk::{self, McpHandle};
 use crate::talk::window;
-use crate::traces::Traces;
 
 /// A call's answer, in words.
 pub(crate) fn answer(call: &ToolUse, words: &str, is_error: bool) -> ToolResult {
@@ -95,56 +94,42 @@ impl<'a> Asker<'a> {
     ///
     /// It was stopped.
     pub fn ask(&mut self, of: Asking<'_>, runner: &mut dyn ToolRunner) -> Result<Came, Stopped> {
-        ask(self.crews.desk().2, (self.connection, &mut *self.model), of, runner, self.stop)
+        let traces = self.crews.desk().2;
+        let trace = traces.begin(of.mode, of.trace, self.connection);
+        let (clock, waits) = (traces.clock(), self.stop.clone());
+        let mut agent = AgentLoop {
+            max_steps: of.steps,
+            now: Box::new(move || clock.now()),
+            sleep: Box::new(move |ms| {
+                let _ = waits.wait(Duration::from_millis(u64::try_from(ms).unwrap_or(0)));
+            }),
+            budget: window(self.connection),
+            ..AgentLoop::default()
+        };
+        let mut request = TurnRequest::new(of.system, vec![ChatTurn::user(of.user, None, 0, Vec::new())], of.tools);
+        request.model.clone_from(&self.connection.model);
+        request.effort = of.effort.to_string();
+        let mut came = Came { measured: true, ..Came::default() };
+        let mut model = Unstopped(&mut *self.model, self.stop);
+        let end = agent.run(&mut model, runner, &request, &mut |event| {
+            trace.event(&event);
+            match event {
+                AgentEvent::Appended(turn) if turn.role == Role::Assistant && !kotlin::is_blank(&turn.text()) => {
+                    came.said = Some(turn.text());
+                }
+                AgentEvent::Round { usage, measured, .. } => {
+                    came.used = came.used.plus(&usage);
+                    came.measured &= measured;
+                }
+                AgentEvent::Failed { message, .. } => came.failed = Some(message),
+                AgentEvent::Done { usage, .. } => came.whole = Some(usage),
+                _ => {}
+            }
+            if self.stop.stopped() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+        });
+        trace.end(end.is_break());
+        if self.stop.stopped() { Err(Stopped) } else { Ok(came) }
     }
-}
-
-/// One ask of `connection`'s `model` to its end, traced.
-///
-/// # Errors
-///
-/// It was stopped.
-pub(crate) fn ask(
-    traces: &Traces,
-    (connection, model): (&AiConnection, &mut dyn ModelBackend),
-    of: Asking<'_>,
-    runner: &mut dyn ToolRunner,
-    stop: &Stop,
-) -> Result<Came, Stopped> {
-    let trace = traces.begin(of.mode, of.trace, connection);
-    let (clock, waits) = (traces.clock(), stop.clone());
-    let mut agent = AgentLoop {
-        max_steps: of.steps,
-        now: Box::new(move || clock.now()),
-        sleep: Box::new(move |ms| {
-            let _ = waits.wait(Duration::from_millis(u64::try_from(ms).unwrap_or(0)));
-        }),
-        budget: window(connection),
-        ..AgentLoop::default()
-    };
-    let mut request = TurnRequest::new(of.system, vec![ChatTurn::user(of.user, None, 0, Vec::new())], of.tools);
-    request.model.clone_from(&connection.model);
-    request.effort = of.effort.to_string();
-    let mut came = Came { measured: true, ..Came::default() };
-    let mut model = Unstopped(model, stop);
-    let end = agent.run(&mut model, runner, &request, &mut |event| {
-        trace.event(&event);
-        match event {
-            AgentEvent::Appended(turn) if turn.role == Role::Assistant && !kotlin::is_blank(&turn.text()) => {
-                came.said = Some(turn.text());
-            }
-            AgentEvent::Round { usage, measured, .. } => {
-                came.used = came.used.plus(&usage);
-                came.measured &= measured;
-            }
-            AgentEvent::Failed { message, .. } => came.failed = Some(message),
-            AgentEvent::Done { usage, .. } => came.whole = Some(usage),
-            _ => {}
-        }
-        if stop.stopped() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
-    });
-    trace.end(end.is_break());
-    if stop.stopped() { Err(Stopped) } else { Ok(came) }
 }
 
 /// Every call of one tool kept, for code to read; any other refused.
@@ -153,19 +138,12 @@ pub(crate) struct Calls {
     tool: &'static str,
     /// Said of another: "One verdict, with `swarm_verdict` alone."
     alone: &'static str,
-    /// Only the first is taken.
-    once: bool,
     made: Arc<Mutex<Vec<Object>>>,
 }
 
 impl Calls {
     pub fn of(tool: &'static str, alone: &'static str) -> Self {
-        Self { tool, alone, once: false, made: Arc::default() }
-    }
-
-    /// The same, a second call refused as another tool's would be.
-    pub fn once(self) -> Self {
-        Self { once: true, ..self }
+        Self { tool, alone, made: Arc::default() }
     }
 
     fn held(&self) -> MutexGuard<'_, Vec<Object>> {
@@ -179,11 +157,10 @@ impl Calls {
 
 impl ToolRunner for Calls {
     fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
-        let mut made = self.held();
-        if bare(&call.name) != self.tool || (self.once && !made.is_empty()) {
+        if bare(&call.name) != self.tool {
             return Ok(answer(call, &format!("{}, with {} alone.", self.alone, self.tool), true));
         }
-        made.push(call.input.clone());
+        self.held().push(call.input.clone());
         Ok(answer(call, "Noted.", false))
     }
 }

@@ -349,8 +349,7 @@ impl Library<'_> {
 
     /// `restale(deck)`: the numbers of packages no longer in use made stale in the deck's ledger.
     pub fn restale(&self, deck: &str) -> Result<(), String> {
-        let next = code_mounts::restaled(deck, &|path| self.files.read(path));
-        next.map_or(Ok(()), |next| self.files.write(&ledger::path(deck), &next))
+        restale(self.files, deck)
     }
 
     /// `classify(deck, name, hands)`: each hand's class by its key; one it did not answer has none.
@@ -378,6 +377,12 @@ impl Library<'_> {
 
 /// Each hand's class, by its key.
 pub(crate) type Classes = Vec<(String, String)>;
+
+/// The numbers of packages no longer in use made stale in the deck's ledger.
+pub(super) fn restale(files: &Shelf, deck: &str) -> Result<(), String> {
+    let next = code_mounts::restaled(deck, &|path| files.read(path));
+    next.map_or(Ok(()), |next| files.write(&ledger::path(deck), &next))
+}
 
 /// `classifiers(deck)`: those in use and admitted here, by name.
 pub(super) fn classifiers(files: &Shelf, deck: &str) -> Vec<String> {

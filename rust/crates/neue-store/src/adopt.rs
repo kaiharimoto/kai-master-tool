@@ -15,6 +15,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
 use rusqlite::Connection;
 
@@ -29,6 +30,9 @@ const BESIDE: [&str; 2] = ["-journal", "-wal"];
 
 /// The files, inside the kept folder.
 const FILES: &str = "files";
+
+/// What each file of the kept copy came to, a line each, inside it: written last, and held against them before any is put back.
+pub(crate) const SUMS: &str = "sums.txt";
 
 /// What [`put_back`] took the place of, inside the data folder.
 const REPLACED: &str = "backups/replaced";
@@ -60,6 +64,8 @@ const LEFT: &[&str] = &[
 pub enum Stops {
     /// The folder is the Kotlin app's own, and the switch has not come.
     NotYet,
+    /// The data folder is not there: which.
+    Away(String),
     /// There is no database: a new install, with nothing to take over.
     Nothing,
     /// Another app has it open.
@@ -70,14 +76,21 @@ pub enum Stops {
     Damaged(String),
     /// The disk has no room for the copy: how many bytes it takes.
     NoRoom(u64),
-    /// The system refused a file.
+    /// The system refused a file: which, and its own words.
     Io(String),
+    /// The way back was cut off in the middle, and what was done of it could not be undone.
+    Midway(String),
 }
 
 impl std::fmt::Display for Stops {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotYet => write!(f, "this version does not open the app's own data yet"),
+            Self::Away(folder) => write!(
+                f,
+                "Your data folder is not there: {folder}. If it is on a drive or in a synced folder that is away, bring it back \
+                 and open Neue again. Nothing was made in its place."
+            ),
             Self::Nothing => write!(f, "there is no data here to take over"),
             Self::Open => write!(f, "Neue is already open. Close it, then try again."),
             Self::Newer(_) => {
@@ -93,13 +106,25 @@ impl std::fmt::Display for Stops {
                 bytes.div_ceil(1_000_000)
             ),
             Self::Io(why) => write!(f, "Your data could not be opened, so nothing was changed: {why}"),
+            Self::Midway(why) => {
+                write!(f, "Your data is only partly put back: {why}. Open Neue again and it goes on. Nothing is lost.")
+            }
         }
     }
 }
 
-/// The data as it was, kept.
+/// The data as it was, kept, and the folder held.
 #[derive(Debug)]
 pub struct Kept {
+    /// The copy.
+    pub copy: Copied,
+    /// The folder, held while this lives.
+    pub hold: Hold,
+}
+
+/// The kept copy.
+#[derive(Debug)]
+pub struct Copied {
     /// Where, inside the data folder.
     pub place: String,
     /// The version of the database that was found.
@@ -108,8 +133,14 @@ pub struct Kept {
     pub held: Snapshot,
     /// How many files were kept beside it.
     pub files: usize,
-    /// The folder, held while this lives.
-    pub hold: Hold,
+    /// How many links lie in the folder. What one leads to is not in the copy.
+    pub links: usize,
+}
+
+/// The system's refusal of `path`, which is named from the data folder `within`: a whole path holds the person's name.
+fn refused(within: &Path, path: &Path, error: &io::Error) -> Stops {
+    let name = path.strip_prefix(within).unwrap_or(path);
+    Stops::Io(format!("{}: {error}", name.display()))
 }
 
 /// Whether the disk, a quota or the file system's own limit had no room.
@@ -117,18 +148,60 @@ fn full(error: &io::Error) -> bool {
     matches!(error.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded | io::ErrorKind::FileTooLarge)
 }
 
-/// `from` copied to `to`, its folder made, on the disk before this answers. It keeps the time it was last changed, by which sync
-/// tells the newer of two.
+/// `from` copied to `to`, its folder made. A database is on the disk before this answers; thousands of small files each waited
+/// for would take minutes, and one that a power cut takes is told by [`SUMS`]. The copy keeps the time it was last changed, by
+/// which sync tells the newer of two, and may be written whether or not the first may.
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
     if let Some(folder) = to.parent() {
         fs::create_dir_all(folder)?;
     }
     fs::copy(from, to)?;
+    writable(to)?;
     let written = fs::File::options().write(true).open(to)?;
     if let Ok(changed) = fs::metadata(from)?.modified() {
         written.set_modified(changed)?;
     }
-    written.sync_all()
+    if from.to_string_lossy().contains(DATABASE) { written.sync_all() } else { Ok(()) }
+}
+
+/// `path` made one that its owner may write.
+fn writable(path: &Path) -> io::Result<()> {
+    let mut may = fs::metadata(path)?.permissions();
+    if !may.readonly() {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        may.set_mode(may.mode() | 0o200);
+    }
+    #[cfg(not(unix))]
+    #[allow(clippy::permissions_set_readonly_false)] // The lint is about Unix, where it lets everybody write.
+    may.set_readonly(false);
+    fs::set_permissions(path, may)
+}
+
+/// `new` in the place of `to`. Windows puts nothing over a file that may only be read.
+fn put_over(new: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(not(unix))]
+    if to.is_file() {
+        writable(to)?;
+    }
+    fs::rename(new, to)
+}
+
+/// `files` on the disk, and the folders they lie in, where a system lets a folder be waited for.
+fn settled<'a>(files: impl Iterator<Item = &'a PathBuf>) -> io::Result<()> {
+    let mut folders = std::collections::BTreeSet::new();
+    for file in files {
+        fs::File::options().write(true).open(file)?.sync_all()?;
+        folders.extend(file.parent());
+    }
+    #[cfg(unix)]
+    for folder in folders {
+        fs::File::open(folder)?.sync_all()?;
+    }
+    Ok(())
 }
 
 /// Whether two files hold the same.
@@ -151,26 +224,35 @@ fn is_login(name: &std::ffi::OsStr) -> bool {
 
 /// Every file under `folder` that is kept, by its path inside it, in order. The database, what lies beside it and the lock
 /// are not among them, nor a link. A folder that cannot be listed is a failure: what is in it would be missed unsaid.
-pub(crate) fn files_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut out = Vec::new();
+pub(crate) fn files_in(folder: &Path) -> Result<Vec<PathBuf>, Stops> {
+    listed(folder).map(|(files, _)| files)
+}
+
+/// The same, and how many links were passed by.
+fn listed(folder: &Path) -> Result<(Vec<PathBuf>, usize), Stops> {
+    let (mut out, mut links) = (Vec::new(), 0);
     let mut folders = vec![PathBuf::new()];
     while let Some(at) = folders.pop() {
-        for entry in fs::read_dir(folder.join(&at))? {
-            let entry = entry?;
+        let here = folder.join(&at);
+        let said = |error: io::Error| refused(folder, &here, &error);
+        for entry in fs::read_dir(&here).map_err(said)? {
+            let entry = entry.map_err(said)?;
             let path = at.join(entry.file_name());
-            let kind = entry.file_type()?;
+            let kind = entry.file_type().map_err(said)?;
             if left_out(&path) {
                 continue;
             }
             if kind.is_dir() {
                 folders.push(path);
+            } else if kind.is_symlink() {
+                links += 1;
             } else if kind.is_file() && !(at.as_os_str().is_empty() && is_the_apps(&path)) {
                 out.push(path);
             }
         }
     }
     out.sort();
-    Ok(out)
+    Ok((out, links))
 }
 
 /// The database with what SQLite puts beside it, and the locks.
@@ -187,22 +269,29 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
 }
 
 /// Holds the data folder `folder`, trying for `wait`, and keeps a copy of its database, settled and read, and of its files but
-/// those left out on purpose (`docs/release/DATA.md`), each read back, under [`KEPT`] and `from`, the version that wrote it. A copy already kept for that version is never written over: where the data
-/// has changed since, as when the app before this one was used again, another is kept beside it.
+/// those left out on purpose (`docs/release/DATA.md`), each read back, under [`KEPT`] and `from`, the version that
+/// wrote it. A copy already kept for that version is never written over: where the data has changed since, as when the app before this one was used again, another is kept beside it.
 ///
 /// # Errors
 ///
 /// [`Stops`], with the data as it was.
 pub fn keep(folder: &Path, from: &str, wait: Duration) -> Result<Kept, Stops> {
-    if neue_profile::is_kotlins_folder(folder).map_err(|why| Stops::Io(why.to_string()))? {
-        return Err(Stops::NotYet);
-    }
-    let said = |error: io::Error| Stops::Io(error.to_string());
-    let database = folder.join(DATABASE);
-    if !database.try_exists().map_err(said)? {
+    let hold = held(folder, wait)?;
+    keep_held(folder, from).map(|copy| Kept { copy, hold })
+}
+
+/// `folder` held, when it is not the Kotlin app's own and has a database.
+fn held(folder: &Path, wait: Duration) -> Result<Hold, Stops> {
+    // Asked first, so that a folder with nothing in it gains no lock's file.
+    if !folder.join(DATABASE).try_exists().map_err(|error| Stops::Io(error.to_string()))? {
         return Err(Stops::Nothing);
     }
-    let hold = lock::take(&folder.join(lock::KOTLINS), wait).map_err(said)?.ok_or(Stops::Open)?;
+    held_or_empty(folder, wait)
+}
+
+/// [`keep`] for whoever holds the folder already: a second hold let go of would let go of the first on Linux and the Mac.
+pub(crate) fn keep_held(folder: &Path, from: &str) -> Result<Copied, Stops> {
+    let said = |error: io::Error| Stops::Io(error.to_string());
     if !plain(from) {
         return Err(Stops::Io("the version that wrote the data has no plain name".to_string()));
     }
@@ -211,8 +300,8 @@ pub fn keep(folder: &Path, from: &str, wait: Duration) -> Result<Kept, Stops> {
     if part.exists() {
         fs::remove_dir_all(&part).map_err(said)?;
     }
-    let made = make(folder, &part).and_then(|files| Ok((read(&part.join(DATABASE))?, files)));
-    let made = made.and_then(|((version, everything), files)| {
+    let made = make(folder, &part).and_then(|counts| Ok((read(&part.join(DATABASE))?, counts)));
+    let made = made.and_then(|((version, everything), (files, links))| {
         let mut place = format!("{KEPT}{from}");
         let mut next = 2;
         while folder.join(&place).try_exists().map_err(said)? {
@@ -221,21 +310,41 @@ pub fn keep(folder: &Path, from: &str, wait: Duration) -> Result<Kept, Stops> {
                 && same_files(&there.join(FILES), &part.join(FILES)).unwrap_or(false)
             {
                 fs::remove_dir_all(&part).map_err(said)?;
-                return Ok((place, version, everything, files));
+                return Ok(Copied { place, version, held: everything, files, links });
             }
             place = format!("{KEPT}{from}-{next}");
             next += 1;
         }
+        sum_up(&part)?;
         fs::rename(&part, folder.join(&place)).map_err(said)?;
-        Ok((place, version, everything, files))
+        Ok(Copied { place, version, held: everything, files, links })
     });
-    match made {
-        Ok((place, version, everything, files)) => Ok(Kept { place, version, held: everything, files, hold }),
-        Err(why) => {
-            let _ = fs::remove_dir_all(&part);
-            Err(why)
+    made.inspect_err(|_| {
+        let _ = fs::remove_dir_all(&part);
+    })
+}
+
+/// What the files of the kept copy at `kept` come to now, a line each.
+fn sums(kept: &Path) -> Result<String, Stops> {
+    let of = |path: &Path| {
+        let bytes = fs::read(path).map_err(|error| refused(kept, path, &error))?;
+        Ok::<_, Stops>(sha256::hex(&bytes))
+    };
+    let mut out = format!("{}  {DATABASE}\n", of(&kept.join(DATABASE))?);
+    if kept.join(FILES).exists() {
+        for file in files_in(&kept.join(FILES))? {
+            let sum = of(&kept.join(FILES).join(&file))?;
+            out.push_str(&format!("{sum}  {FILES}/{}\n", file.to_string_lossy().replace('\\', "/")));
         }
     }
+    Ok(out)
+}
+
+/// [`SUMS`] written, and on the disk.
+fn sum_up(kept: &Path) -> Result<(), Stops> {
+    let file = kept.join(SUMS);
+    let written = fs::write(&file, sums(kept)?).and_then(|()| settled(std::iter::once(&file)));
+    written.map_err(|error| if full(&error) { Stops::NoRoom(0) } else { refused(kept, &file, &error) })
 }
 
 /// Whether `name` is a version's: letters, digits, points and dashes, and no way out of the folder.
@@ -244,14 +353,14 @@ fn plain(name: &str) -> bool {
 }
 
 /// Whether two folders hold the same files with the same in them.
-fn same_files(one: &Path, other: &Path) -> io::Result<bool> {
+fn same_files(one: &Path, other: &Path) -> Result<bool, Stops> {
     let list = |folder: &Path| if folder.exists() { files_in(folder) } else { Ok(Vec::new()) };
     let files = list(one)?;
     if files != list(other)? {
         return Ok(false);
     }
     for file in files {
-        if !same(&one.join(&file), &other.join(&file))? {
+        if !same(&one.join(&file), &other.join(&file)).map_err(|error| refused(one, &file, &error))? {
             return Ok(false);
         }
     }
@@ -259,29 +368,28 @@ fn same_files(one: &Path, other: &Path) -> io::Result<bool> {
 }
 
 /// The database of `folder`, what lies beside it and its files copied into the new folder `into`, and each read back: how many
-/// files.
-pub(crate) fn make(folder: &Path, into: &Path) -> Result<usize, Stops> {
-    let refused = |error: io::Error| Stops::Io(error.to_string());
+/// files, and how many links were left.
+pub(crate) fn make(folder: &Path, into: &Path) -> Result<(usize, usize), Stops> {
     let from = folder.join(DATABASE);
-    let files = files_in(folder).map_err(refused)?;
+    let (files, links) = listed(folder)?;
     let sources: Vec<(PathBuf, PathBuf)> = std::iter::once("")
         .chain(BESIDE)
         .map(|suffix| (beside(&from, suffix), beside(&into.join(DATABASE), suffix)))
         .filter(|(source, _)| source.exists())
         .chain(files.iter().map(|file| (folder.join(file), into.join(FILES).join(file))))
         .collect();
-    all(&sources)?;
-    Ok(files.len())
+    all(folder, &sources)?;
+    Ok((files.len(), links))
 }
 
-/// Each of `sources` copied to its place and read back.
-fn all(sources: &[(PathBuf, PathBuf)]) -> Result<(), Stops> {
+/// Each of `sources`, of the data folder `within`, copied to its place and read back.
+fn all(within: &Path, sources: &[(PathBuf, PathBuf)]) -> Result<(), Stops> {
     let needs = sources.iter().filter_map(|(source, _)| fs::metadata(source).ok()).map(|meta| meta.len()).sum();
-    let said = |error: io::Error| if full(&error) { Stops::NoRoom(needs) } else { Stops::Io(error.to_string()) };
     for (source, to) in sources {
+        let said = |error: io::Error| if full(&error) { Stops::NoRoom(needs) } else { refused(within, source, &error) };
         copy(source, to).map_err(said)?;
         if !same(source, to).map_err(said)? {
-            return Err(Stops::Io("a copy did not read back as it was written".to_string()));
+            return Err(refused(within, source, &io::Error::other("its copy did not read back as it was written")));
         }
     }
     Ok(())
@@ -305,74 +413,136 @@ pub struct Back {
 ///
 /// [`Stops`]. [`Stops::Nothing`] and [`Stops::Damaged`] are of the kept copy, and nothing was changed then.
 pub fn put_back(folder: &Path, place: &str, wait: Duration) -> Result<Back, Stops> {
+    let _hold = held_or_empty(folder, wait)?;
+    put_back_held(folder, place)
+}
+
+/// [`held`] for a folder whose database may be gone: that is when somebody wants it back.
+fn held_or_empty(folder: &Path, wait: Duration) -> Result<Hold, Stops> {
     if neue_profile::is_kotlins_folder(folder).map_err(|why| Stops::Io(why.to_string()))? {
         return Err(Stops::NotYet);
     }
     let said = |error: io::Error| Stops::Io(error.to_string());
+    lock::take(&folder.join(lock::KOTLINS), wait).map_err(said)?.ok_or(Stops::Open)
+}
+
+/// [`put_back`] for whoever holds the folder already. Every stop but [`Stops::Midway`] leaves everything as it was.
+pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
     let kept = folder.join(place);
-    if !place.strip_prefix(KEPT).is_some_and(plain) || !kept.join(DATABASE).try_exists().map_err(said)? {
+    let there = |path: &Path| path.try_exists().map_err(|error| refused(folder, path, &error));
+    if !place.strip_prefix(KEPT).is_some_and(plain) || !there(&kept.join(DATABASE))? {
         return Err(Stops::Nothing);
     }
-    let _hold = lock::take(&folder.join(lock::KOTLINS), wait).map_err(said)?.ok_or(Stops::Open)?;
+    if fs::read_to_string(kept.join(SUMS)).ok() != Some(sums(&kept)?) {
+        return Err(Stops::Damaged("the kept copy is not as it was made".to_string()));
+    }
     read(&kept.join(DATABASE))?;
 
-    let files = if kept.join(FILES).exists() { files_in(&kept.join(FILES)).map_err(said)? } else { Vec::new() };
+    let files = if there(&kept.join(FILES))? { files_in(&kept.join(FILES))? } else { Vec::new() };
     let mut puts = Vec::new();
-    let mut stood = Vec::new();
-    let database = folder.join(DATABASE);
-    let lies_beside = ["-journal", "-wal", "-shm"].map(|suffix| beside(&database, suffix));
-    if !database.exists()
-        || lies_beside.iter().any(|path| path.exists())
-        || !same(&kept.join(DATABASE), &database).map_err(said)?
-    {
-        puts.push((kept.join(DATABASE), database.clone()));
-        stood.extend(["", "-journal", "-wal"].map(|suffix| PathBuf::from(format!("{DATABASE}{suffix}"))));
-    }
     for file in &files {
         let (from, to) = (kept.join(FILES).join(file), folder.join(file));
-        if !to.exists() || !same(&from, &to).map_err(said)? {
+        if !there(&to)? || !same(&from, &to).map_err(|error| refused(folder, &to, &error))? {
             puts.push((from, to));
-            stood.push(file.clone());
         }
     }
-    stood.retain(|file| folder.join(file).exists());
+    // The database last: until then the decks are the ones that were here.
+    let database = folder.join(DATABASE);
+    let lies_beside = ["-journal", "-wal", "-shm"].map(|suffix| beside(&database, suffix));
+    let as_kept = there(&database)?
+        && !lies_beside.iter().any(|path| path.exists())
+        && same(&kept.join(DATABASE), &database).map_err(|error| refused(folder, &database, &error))?;
+    let mut stood: Vec<PathBuf> = puts.iter().map(|(_, to)| to.clone()).collect();
+    if !as_kept {
+        puts.push((kept.join(DATABASE), database.clone()));
+        stood.extend([database.clone(), lies_beside[0].clone(), lies_beside[1].clone()]);
+    }
+    stood.retain(|path| path.exists());
 
-    // Everything that will be written over is safe before anything is.
-    let mut aside = None;
-    if !stood.is_empty() {
-        let mut name = REPLACED.to_string();
-        let mut next = 2;
-        while folder.join(&name).exists() {
-            name = format!("{REPLACED}-{next}");
-            next += 1;
+    // Everything that will be written over is safe, and all that takes its place is on the disk, before the first does: a full
+    // disk or a power cut is met with nothing changed.
+    let aside = if stood.is_empty() { None } else { Some(set_aside(folder, &stood)?) };
+    let new: Vec<_> = puts.iter().map(|(from, to)| (from.clone(), beside(to, ".putting"))).collect();
+    let ready = all(folder, &new)
+        .and_then(|()| settled(new.iter().map(|(_, new)| new)).map_err(|error| refused(folder, folder, &error)));
+    let clear = || {
+        for (_, new) in &new {
+            let _ = fs::remove_file(new);
         }
-        let part = folder.join(format!("{REPLACED}.making"));
-        if part.exists() {
-            fs::remove_dir_all(&part).map_err(said)?;
-        }
-        let copies: Vec<_> = stood.iter().map(|file| (folder.join(file), part.join(file))).collect();
-        let moved = all(&copies).and_then(|()| fs::rename(&part, folder.join(&name)).map_err(said));
-        if let Err(why) = moved {
-            let _ = fs::remove_dir_all(&part);
-            return Err(why);
-        }
-        aside = Some(name);
+    };
+    if let Err(why) = ready {
+        clear();
+        return Err(why);
     }
-    for (from, to) in &puts {
-        let new = beside(to, ".putting");
-        all(&[(from.clone(), new.clone())]).inspect_err(|_| {
-            let _ = fs::remove_file(&new);
-        })?;
-        if *to == database {
-            // A log left beside another database is read into it, so it goes first. It is among what was set aside.
-            for path in lies_beside.iter().filter(|path| path.exists()) {
-                fs::remove_file(path).map_err(said)?;
+    for (done, (_, to)) in puts.iter().enumerate() {
+        let put = || {
+            if *to == database {
+                // A log left beside another database is read into it, so it goes first. It is among what was set aside.
+                for path in lies_beside.iter().filter(|path| path.exists()) {
+                    fs::remove_file(path)?;
+                }
             }
+            put_over(&beside(to, ".putting"), to)
+        };
+        if let Err(error) = put() {
+            let why = refused(folder, to, &error);
+            let undone = undo(folder, aside.as_deref(), &puts[..=done], &stood);
+            clear();
+            return Err(match (undone, why) {
+                (Err(_), Stops::Io(why)) => Stops::Midway(why),
+                (_, why) => why,
+            });
         }
-        fs::rename(&new, to).map_err(said)?;
     }
-    let since = files_in(folder).map_err(said)?.iter().filter(|file| files.binary_search(file).is_err()).count();
+    let put: Vec<_> = puts.iter().map(|(_, to)| to.clone()).collect();
+    settled(put.iter()).map_err(|error| Stops::Midway(error.to_string()))?;
+    let since = files_in(folder)?.iter().filter(|file| files.binary_search(file).is_err()).count();
     Ok(Back { put: puts.len(), aside, since })
+}
+
+/// The files `stood` of `folder` copied under [`REPLACED`], on the disk: where.
+fn set_aside(folder: &Path, stood: &[PathBuf]) -> Result<String, Stops> {
+    let mut name = REPLACED.to_string();
+    let mut next = 2;
+    while folder.join(&name).exists() {
+        name = format!("{REPLACED}-{next}");
+        next += 1;
+    }
+    let part = folder.join(format!("{REPLACED}.making"));
+    let said = |error: io::Error| refused(folder, &part, &error);
+    if part.exists() {
+        fs::remove_dir_all(&part).map_err(said)?;
+    }
+    let inside = |path: &PathBuf| part.join(path.strip_prefix(folder).unwrap_or(path));
+    let copies: Vec<_> = stood.iter().map(|path| (path.clone(), inside(path))).collect();
+    let moved = all(folder, &copies)
+        .and_then(|()| settled(copies.iter().map(|(_, to)| to)).map_err(said))
+        .and_then(|()| fs::rename(&part, folder.join(&name)).map_err(said));
+    moved.map(|()| name).inspect_err(|_| {
+        let _ = fs::remove_dir_all(&part);
+    })
+}
+
+/// What `puts` put in its place taken out again, and what `stood` there brought back from `aside`.
+fn undo(folder: &Path, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood: &[PathBuf]) -> io::Result<()> {
+    let is_database = |path: &Path| path.to_string_lossy().contains(DATABASE);
+    for (_, to) in puts.iter().filter(|(_, to)| !stood.contains(to)) {
+        if to.is_file() {
+            fs::remove_file(to)?;
+        }
+    }
+    let touched = |path: &&PathBuf| puts.iter().any(|(_, to)| to == *path || is_database(to) && is_database(path));
+    let Some(aside) = aside else { return Ok(()) };
+    for path in stood.iter().filter(touched) {
+        let from = folder.join(aside).join(path.strip_prefix(folder).unwrap_or(path));
+        if path.is_file() && same(&from, path)? {
+            continue;
+        }
+        let new = beside(path, ".putting");
+        copy(&from, &new)?;
+        put_over(&new, path)?;
+    }
+    Ok(())
 }
 
 /// The copy at `path`: a write that was cut off settled, every page looked at, and everything in it read.

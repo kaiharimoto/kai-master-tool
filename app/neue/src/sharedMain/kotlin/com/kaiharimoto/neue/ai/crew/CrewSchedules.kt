@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.Confirm
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -151,13 +152,18 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         val due = Schedules.due(all, now, desk, readConfirmed()) { s -> s.lastConversation.isNotBlank() && crews.working(s.lastConversation) }
         due.skipped.forEach { DiagnosticLog.event("Schedule ${it.id} skipped: its last crew (${it.lastConversation}) still works.") }
         if (due.run.isEmpty()) return@withLock
-        var next = all
-        for (s in due.run) {
-            val conversation = "sched-${s.id}-$now"
-            next = next.map { if (it.id == s.id) Schedules.ran(it, now, conversation) else it }
-            runOne(s, conversation, now)
+        // Kept as run before any of them begins: one that could not be would begin again every minute, each a paid crew.
+        val going = due.run.map { it to "sched-${it.id}-$now" }
+        write(going.fold(all) { list, (s, conversation) -> list.map { if (it.id == s.id) Schedules.ran(it, now, conversation) else it } })
+        for ((s, conversation) in going) {
+            try {
+                runOne(s, conversation, now)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                DiagnosticLog.event("Schedule ${s.id} could not start: ${e.message}")
+            }
         }
-        write(next)
     }
 
     /**

@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.deck.Legality
+import com.kaiharimoto.mastertool.core.world.desk.AppRef
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -283,6 +284,10 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 val result = answered(h, call, questions)
                 // The duel in play is written a moment after its last move: written now, and never into the next scene.
                 if (call.tool.startsWith("duel_")) withContext(Dispatchers.Main) { h.duel.takeUnsaved()?.let { h.duel.saveNow(it) } }
+                // No window is drawn here: an app's own starts it, as it does on the page.
+                if (h.neue.page == Page.WORLD) h.world.apps.list.map { it.slug }.forEach { slug ->
+                    if (withContext(Dispatchers.Main) { h.world.apps.windows.isOpen(AppRef.Made(slug)) }) withContext(Dispatchers.Main) { h.world.apps.screenNow(slug) }
+                }
                 val after = settled(h, before)
                 val line = buildJsonObject {
                     put("tool", call.tool)
@@ -431,7 +436,7 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
     WATCHED.map { File(Platform.dataDir, it) }.flatMap { it.walkTopDown().filter(File::isFile).toList() }.forEach { f ->
         val name = f.relativeTo(Platform.dataDir).invariantSeparatorsPath
         // Where a World's windows stand is held by its own fixture, and is written a while after they move.
-        if (!f.name.endsWith(".tmp") && f.name != "desk.json") out["file $name"] = runCatching { f.readText() }.getOrDefault("")
+        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") out["file $name"] = runCatching { f.readText() }.getOrDefault("")
     }
     return out
 }

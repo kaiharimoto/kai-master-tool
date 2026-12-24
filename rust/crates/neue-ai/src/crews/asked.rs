@@ -293,10 +293,16 @@ impl Crews {
         }
         let model = if kotlin::is_blank(&view.model) { connection.model.clone() } else { view.model.clone() };
         let connection = AiConnection { model, ..connection };
+        let session = self.0.app.session(conversation);
+        // Judged as it was when it began: its route's limit never loosens that of the connection its conversation is held on.
+        let held = session.as_ref().and_then(|s| s.connection.clone());
+        let limit =
+            self.0.app.prefs().connections.into_iter().find(|c| Some(&c.id) == held.as_ref()).map(|c| c.ceiling);
+        let no_more = limit.map_or_else(|| connection.ceiling.clone(), |limit| tighter(&connection.ceiling, &limit));
         let agent = Agent {
-            judged_on: connection.clone(),
+            judged_on: AiConnection { ceiling: no_more, ..connection.clone() },
             connection,
-            mode: self.0.app.session(conversation).map_or_else(chat_mode, |s| s.mode),
+            mode: session.map_or_else(chat_mode, |s| s.mode),
             effort: None,
             resumed: true,
             inherits: None,

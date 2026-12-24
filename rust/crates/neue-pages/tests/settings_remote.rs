@@ -441,13 +441,19 @@ fn found(window: &mut Window) {
     window.click("settings:result:0");
 }
 
+/// The desk's answer to the pairing, waited for by itself: work that ends wakes the window once more after its answer, and
+/// that wake may come as the next pairing waits.
 fn answered(window: &mut Window) {
     let until = Instant::now() + Duration::from_secs(10);
-    while !window.hands.app.waker.take() {
+    while says(window, "Pairing") {
         assert!(Instant::now() < until, "nobody answered");
-        std::thread::sleep(Duration::from_millis(5));
+        if window.hands.app.waker.take() {
+            window.hands.dispatch(Input::Tick);
+            window.hands.lay_out();
+        } else {
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
-    window.hands.dispatch(Input::Tick);
 }
 
 #[test]

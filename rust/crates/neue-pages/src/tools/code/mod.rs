@@ -12,7 +12,7 @@ use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::code::code_tools;
 use neue_core::ai::crew::agent_role::AgentRole;
-use neue_core::ai::providers::providers::{self, Wire};
+use neue_core::ai::helping::{Asker, Ending, Models};
 use neue_core::ai::{mapper_tools, tool_spec};
 use neue_core::cards::banlists::BanlistHistory;
 use neue_core::duel::mapper::board_query::{self, BoardPreset};
@@ -27,12 +27,12 @@ use neue_script::{Ears, Limits, Script};
 
 pub(crate) use self::library::Classes;
 use self::library::{Library, Played, Proposed, Shelf};
+use super::helpers::Ends;
 use super::learn::away;
 use super::{Answer, Desk, Group, Reply, Within, mapper, units};
 use crate::effects::goldfish::GoldfishRuns;
 use crate::mapper::Mappers;
-use crate::shell::{App, Held};
-use crate::work::Asked;
+use crate::shell::App;
 use crate::world::{WorldMount, on_worlds};
 
 mod library;
@@ -42,33 +42,26 @@ mod tests;
 const UNSAVED: &str = "The builder's deck is not saved yet: a code library belongs to a saved deck.";
 const NO_FOLDER: &str = "there is no folder to keep it in";
 
-/// Who judges a package once its gates have passed (`AiState.critique`): a model asked for one verdict, which can only refuse.
-pub trait Critic: Send + Sync {
-    /// The verdict on `p`, asked of `connection`'s model. Whatever goes wrong is a refusal. `stop` says the call was let go of.
-    fn judge(&self, p: &CodePackage, a: &Admission, connection: &AiConnection, stop: &Stopped) -> Verdict;
+/// `does` on a thread of its own, ended as whoever asked lets go of it.
+fn apart<T: Send + 'static>(
+    app: &mut App,
+    name: &'static str,
+    does: impl FnOnce(&Ending) -> T + Send + 'static,
+    then: impl FnOnce(&mut App, T) -> Reply + 'static,
+) -> Reply {
+    let ending = Ending::default();
+    let ends = Ends(ending.clone());
+    let then = move |app: &mut App, came: T| {
+        let _ = &ends;
+        then(app, came)
+    };
+    away(app, name, move |_| does(&ending), then)
 }
 
-/// Asked as something goes on: whether whoever wanted it let go of it.
-pub type Stopped = Arc<dyn Fn() -> bool + Send + Sync>;
-
-/// The critic there is.
-#[derive(Default)]
-struct Critics(Option<Arc<dyn Critic>>);
-
-impl Held for Critics {
-    fn make(_: &App) -> Self {
-        Self::default()
-    }
-}
-
-/// The critic packages are judged by from now on.
-pub fn judged_by(app: &mut App, critic: Arc<dyn Critic>) {
-    app.with(|critics: &mut Critics, _| critics.0 = Some(critic));
-}
-
-fn asking(asked: &Asked) -> Stopped {
-    let asked = asked.clone();
-    Arc::new(move || asked.stopped())
+/// `restale(deck)`: the numbers of packages no longer in use, or not let in here, made stale in the deck's ledger.
+pub(crate) fn restale(app: &App, deck: &str) -> Result<(), String> {
+    let shelf = Shelf::new(app.folder.clone().ok_or(NO_FOLDER)?);
+    library::restale(&shelf, deck)
 }
 
 fn refusal(why: &str) -> Verdict {
@@ -103,8 +96,9 @@ impl WorldHost for CardsAndDecks {
 }
 
 /// `sandboxed(host, code, millis)`: the World's own sandbox, over so much time.
-fn sandboxed(host: &neue_script::Host, code: &str, millis: u64, stop: &Stopped) -> Ran {
-    let ears = Ears { stop: stop.clone(), ..Ears::default() };
+fn sandboxed(host: &neue_script::Host, code: &str, millis: u64, ending: &Ending) -> Ran {
+    let ends = ending.clone();
+    let ears = Ears { stop: Arc::new(move || ends.over()), ..Ears::default() };
     let limits = Limits { millis, ..Limits::default() };
     let r = neue_script::run(limits, Script { code, name: "package.js", data: true }, host, &ears);
     let timed_out = !r.ok && r.err.starts_with("Stopped");
@@ -116,9 +110,10 @@ struct Bench {
     shelf: Shelf,
     host: neue_script::Host,
     phone: bool,
-    critic: Option<Arc<dyn Critic>>,
-    /// The caller's own connection, else the run's, else the panel's.
-    connection: Option<AiConnection>,
+    /// Whoever can reach a model, its critic among what it answers.
+    models: Option<Arc<dyn Models>>,
+    /// Who asks: the caller's own connection, else the run's, else the panel's.
+    by: Asker,
 }
 
 impl Bench {
@@ -131,32 +126,31 @@ impl Bench {
             w.kept_lists = false;
             host
         });
-        let critic = app.with(|critics: &mut Critics, _| critics.0.clone());
         let host: neue_script::Host = Arc::new(CardsAndDecks(host));
-        Ok(Self { shelf, host, phone: app.builder.form.phone(), critic, connection })
+        let prefs = app.settings().ai.clone();
+        let (session, soul) = (String::new(), String::new());
+        let (name, deck) = (prefs.name.clone(), app.builder.deck_id.clone());
+        let by = Asker { session, connection, prefs, name, soul, tools: Vec::new(), deck };
+        Ok(Self { shelf, host, phone: app.builder.form.phone(), models: app.models.clone(), by })
     }
 
-    /// `critique(p, a)`, as far as it needs no model.
-    fn judge(&self, p: &CodePackage, a: &Admission, stop: &Stopped) -> Verdict {
-        let Some(connection) = &self.connection else { return refusal("no connection is set up") };
-        if providers::by_id(Some(&connection.provider)).is_some_and(|of| of.wire == Wire::CodexCli) {
-            return refusal("the critic never runs on Codex, which can run what it reads");
+    /// `critique(p, a)`: whatever keeps a critic from judging it is a refusal.
+    fn judge(&self, p: &CodePackage, a: &Admission, ending: &Ending) -> Verdict {
+        if self.by.connection.is_none() {
+            return refusal("no connection is set up");
         }
-        if let Some(why) = code_critic::too_long(p) {
-            return refusal(&why);
-        }
-        let Some(critic) = &self.critic else { return refusal("no model can be asked here") };
-        critic.judge(p, a, connection, stop)
+        let Some(models) = &self.models else { return refusal("no model can be asked here") };
+        models.critic(&self.by, (p, a), ending).unwrap_or_else(|| refusal("it was stopped"))
     }
 
-    fn with<R>(&self, stop: &Stopped, does: impl FnOnce(&Library<'_>) -> R) -> R {
+    fn with<R>(&self, ending: &Ending, does: impl FnOnce(&Library<'_>) -> R) -> R {
         does(&Library {
             files: &self.shelf,
-            run_js: &|code, millis| sandboxed(&self.host, code, millis, stop),
-            stopped: &**stop,
+            run_js: &|code, millis| sandboxed(&self.host, code, millis, ending),
+            stopped: &|| ending.over(),
             phone: self.phone,
             now: &crate::library::now,
-            critic: &|p, a| self.judge(p, a, stop),
+            critic: &|p, a| self.judge(p, a, ending),
             run_ms: library::RUN_MS,
             gate_ms: library::GATE_MS,
         })
@@ -178,8 +172,7 @@ impl Sorts {
 
     /// `classify(deck, name, hands)`.
     pub(crate) fn classify(&self, deck: &str, name: &str, hands: &[(String, Vec<i32>)]) -> Result<Classes, String> {
-        let never: Stopped = Arc::new(|| false);
-        self.0.with(&never, |library| library.classify(deck, name, hands))
+        self.0.with(&Ending::default(), |library| library.classify(deck, name, hands))
     }
 }
 
@@ -218,18 +211,18 @@ fn called(at: &mut Desk<'_>, name: &str, i: &Object) -> Result<Reply, String> {
         let (kind, summary, example) = (string("kind"), string("summary"), string("example"));
         let of = Proposed { name: package, kind, summary, main, tests, example, author };
         let bench = Bench::of(app, within, connection)?;
-        let made = move |asked: &Asked| bench.with(&asking(asked), |library| library.propose(&deck, of));
-        return Ok(away(app, "a package judged", made, |_, said| said.into()));
+        let made = move |ending: &Ending| bench.with(ending, |library| library.propose(&deck, of));
+        return Ok(apart(app, "a package judged", made, |_, said| said.into()));
     }
     let bench = Bench::of(app, within, connection)?;
     Ok(match name {
         "code_run" => {
-            let ran = move |asked: &Asked| bench.with(&asking(asked), |library| library.run(&deck, &package, &args));
-            away(app, "a package run", ran, |_, said| said.into())
+            let ran = move |ending: &Ending| bench.with(ending, |library| library.run(&deck, &package, &args));
+            apart(app, "a package run", ran, |_, said| said.into())
         }
         "code_admit" => {
-            let made = move |asked: &Asked| bench.with(&asking(asked), |library| library.admit_in_use(&deck, &package));
-            away(app, "a package judged", made, |_, said| said.into())
+            let made = move |ending: &Ending| bench.with(ending, |library| library.admit_in_use(&deck, &package));
+            apart(app, "a package judged", made, |_, said| said.into())
         }
         _ => applied(app, bench, deck, package, args),
     })
@@ -245,8 +238,8 @@ enum Applies {
 /// its preset among the Mapper's: Ai's, named for the package, beside the person's and never over them.
 fn applied(app: &mut App, bench: Bench, deck: String, name: String, args: String) -> Reply {
     let of = deck.clone();
-    let ran = move |asked: &Asked| {
-        bench.with(&asking(asked), |library| match library.ran(&of, &name, &args, false) {
+    let ran = move |ending: &Ending| {
+        bench.with(ending, |library| match library.ran(&of, &name, &args, false) {
             Err(why) => Applies::Said(Ok(Answer::fail(why))),
             Ok(r) if r.p.kind == "classifier" => Applies::Said(library.reading(&of, &r)),
             Ok(r) if r.p.kind != "target" => Applies::Said(Ok(Answer::fail(format!(
@@ -256,7 +249,7 @@ fn applied(app: &mut App, bench: Bench, deck: String, name: String, args: String
             Ok(r) => Applies::Target(Box::new(r)),
         })
     };
-    away(app, "a package run", ran, move |app, found| match found {
+    apart(app, "a package run", ran, move |app, found| match found {
         Applies::Said(said) => said.into(),
         Applies::Target(r) => target(app, deck, &r),
     })
@@ -358,11 +351,11 @@ pub fn agent_role(
     deck: &str,
     role: &str,
     connection: Option<AiConnection>,
-) -> Result<impl FnOnce(&Stopped) -> Result<AgentRole, String> + Send + 'static, String> {
+) -> Result<impl FnOnce(&Ending) -> Result<AgentRole, String> + Send + 'static, String> {
     let name = kotlin::trim(role.strip_prefix(agent_recipe::PREFIX).unwrap_or(role)).to_string();
     let (deck, bench) = (deck.to_string(), Bench::of(app, Within::default(), connection)?);
-    Ok(move |stop: &Stopped| {
-        let r = bench.with(stop, |library| library.ran(&deck, &name, "{}", true))?;
+    Ok(move |ending: &Ending| {
+        let r = bench.with(ending, |library| library.ran(&deck, &name, "{}", true))?;
         if r.p.kind != "agent" {
             return Err(format!("{} is a {}, not an agent.", r.p.name, r.p.kind));
         }

@@ -335,9 +335,7 @@ impl Crew {
         };
         let mut held = self.held();
         loop {
-            if let Some(found) = has(&mut held) {
-                return Ok(found);
-            }
+            // One stopped hears that first, though what it waited for ended by the same stop.
             let on = match who {
                 Who::Root(stop) => !stop.stopped(),
                 Who::Task(task) => held.engine.goes_on(task),
@@ -347,6 +345,9 @@ impl Crew {
                 self.with(|engine, now| engine.give_up(call, now));
                 let _ = has(&mut self.held());
                 return Err(Stopped);
+            }
+            if let Some(found) = has(&mut held) {
+                return Ok(found);
             }
             held = self.0.bell.wait(held).unwrap_or_else(PoisonError::into_inner);
         }
@@ -446,6 +447,8 @@ impl Drop for Ending {
             // The thread never began: whoever tried says so, and holds the crew.
             return;
         }
+        // Before it is told: taken up again from then on, it has a stop of its own.
+        self.task.crew.held().tasks.remove(id);
         self.task.crew.with(|engine, now| {
             let end = match outcome {
                 _ if !engine.goes_on(id) => End::Cancelled,
@@ -455,7 +458,6 @@ impl Drop for Ending {
             };
             engine.ended(id, end, now);
         });
-        self.task.crew.held().tasks.remove(id);
     }
 }
 
