@@ -19,7 +19,7 @@
 | Builder | The operator is joined whole (`d97539b72`). Its own walk by a real client beside Kotlin's, for critic A | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
 | Builder | Its rows of [LATER](../rust/LATER.md) are joined. Ai's still mark in the World's lines and Shootout's steps, for reviewer A | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
 | Builder | The exam on a phone is joined. Why Android draws no face of Ai's, for reviewer A | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder, free | The ladder's section, the playbook's series and agents together are joined (`321976576`) | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | The repository as a new session meets it after the switch: a short CLAUDE.md, a page for each area, what goes with Kotlin; for the lead and improve-a | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
 | Builder | The Lounge's page is under its limit again, 4.3 of 5 MB (`a7d8cf092`, joined), for reviewer C | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
 | Builder and hunter | kai's answers in both apps as one commit (`4e7ba9642`), for critic A and hunt/pages. Next, the duel's save and the pool's search off the window's thread | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
 | Bug hunter | B343 is joined. Compiles `hunt/duel`; a deck that goes stops its course's study (B342); then the newest parts | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
