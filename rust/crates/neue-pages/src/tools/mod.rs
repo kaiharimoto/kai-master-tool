@@ -31,6 +31,7 @@ mod rulings;
 mod seminars;
 mod settings;
 mod shootout;
+mod studied;
 mod usage;
 mod webs;
 mod wrote;
@@ -489,6 +490,7 @@ impl Held for Host {
             Box::new(webs::WebTools),
             Box::new(learn::Learn),
             Box::new(brained::BrainTools),
+            Box::new(studied::Studied),
             Box::new(usage::Usage),
             Box::new(seminars::Seminars),
             Box::new(memory::Memory),
