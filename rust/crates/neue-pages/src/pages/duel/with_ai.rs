@@ -40,7 +40,7 @@ pub struct WithAi {
 impl WithAi {
     /// A new duel: its watches go with the last one (`forgetTriggers`).
     pub(super) fn forget(&mut self) {
-        self.watches.clear();
+        self.watches = Vec::new();
     }
 }
 
