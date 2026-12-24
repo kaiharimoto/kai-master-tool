@@ -121,7 +121,9 @@ class Seminars(private val h: NeueHolders) {
         deck = deckId
         var id = SeminarPaths.id(now)
         var salt = 0
-        while (files.file(SeminarPaths.path(deck, id)).exists()) id = SeminarPaths.id(now, ++salt)
+        comesBack(deck)
+        // Never the id of one deleted this run, whose sound may still be let go of.
+        while (files.file(SeminarPaths.path(deck, id)).exists() || synchronized(gone) { "$deck/$id" in silenced }) id = SeminarPaths.id(now, ++salt)
         val print = runCatching { Ledger.fingerprint(b.deck, b.index::byId) }.getOrDefault("")
         val r = SeminarRecorder(id, deck, b.deckName, print, { System.currentTimeMillis() })
         r.start()
@@ -255,6 +257,8 @@ class Seminars(private val h: NeueHolders) {
             h.neue.note = Note("To write a seminar out, download the voice model first (Settings › Voice)")
             return
         }
+        // Kept again since it was deleted.
+        if (files.file(SeminarPaths.path(deck, id)).exists()) comesBack(deck, id)
         listenJob = scope.launch {
             try {
                     listen(deck, id, model, again)
@@ -519,6 +523,15 @@ class Seminars(private val h: NeueHolders) {
         synchronized(gone) { gone += if (id == null) "$deck/" else "$deck/$id" }
     }
 
+    /**
+     * [deck] is there again under its own id — by Undo, from a backup or another device (B344): its seminars are written as any
+     * other's, and [id] too, where that is kept again.
+     */
+    private fun comesBack(deck: String, id: String? = null) = synchronized(gone) {
+        gone -= "$deck/"
+        if (id != null) gone -= "$deck/$id"
+    }
+
     /** A deck deleted (`AiState.forgetDeckLearning`): its seminars forgotten and a transcription of one stopped. */
     fun forgetDeck(deck: String) {
         forget(deck)
@@ -544,7 +557,8 @@ class Seminars(private val h: NeueHolders) {
         micHold = null
         scope.launch(Dispatchers.IO) {
             runCatching { m?.stopRecording(); m?.close() }
-            File(dataDir, SeminarPaths.audioDir(r.deckId)).deleteRecursively()
+            // This one's alone: the deck may be back by now, and another of it being recorded.
+            deleteFiles(r.finish(), soundOnly = false)
         }
         DiagnosticLog.event("A seminar was discarded with its deck (${r.id})")
     }
