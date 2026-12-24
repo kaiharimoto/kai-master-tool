@@ -119,6 +119,10 @@
 - Start a swarm prices its effects by the model alone, and what was measured is kept by provider and model, so it is always the
   assumed figure (`CrewStart.kt`, `FxCost.perCard`). The port does the same.
 
+**Where no model is reached**: `App::unreached`, `shell::{UNREACHED, UNKEPT}`. Said only where the data folder could not be used; both
+windows' hand-over is held in `neue-runs/src/crews_tests.rs`. Android with a folder but a database it cannot open is given its ways all
+the same. `tools/mod.rs`'s "not in this version of the app yet" and `study/ways.rs` are `rust-work/r64b-studying`'s.
+
 **R7.8g, my half** (Fine Tuning's lessons, the guide written, Shootout's interview and a seminar learned are improve/a's): done.
 - The siding guide (`siding_guide.rs`, `reader/exports.rs`, lane `siding-guide`), Present's "Open chapter", the reader's "Make a deck
   profile".

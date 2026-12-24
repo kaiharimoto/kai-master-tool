@@ -156,7 +156,7 @@ impl Brain {
         let narrow = (width as f32) < NARROW * kit.density;
         let over = || {
             let mut parts = vec![kit.label(&of.join(" \u{b7} "), false), kit.words(&about, false, true)];
-            // None where nothing runs behind the window: a scene.
+            // Every window with a deck to know of has Sleep: one with no folder reads nothing here.
             parts.extend(self.sleep.iter().flat_map(|sleep| sleep.draw(kit, app, writing, narrow)));
             parts
         };

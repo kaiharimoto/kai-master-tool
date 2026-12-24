@@ -2036,3 +2036,14 @@ fn a_stop_before_the_browser_opens_leaves_none_open() {
         });
     }
 }
+
+/// A step is offered no tool of a course's that its study cannot answer.
+#[test]
+fn every_tool_of_a_course_is_answered_by_the_study() {
+    let answers = include_str!("../src/study/tools.rs");
+    let names = neue_core::ai::course_tools::names();
+    assert!(names.len() > 12, "{names:?}");
+    for name in names {
+        assert!(answers.contains(&format!("\"{name}\" => ")), "{name}");
+    }
+}

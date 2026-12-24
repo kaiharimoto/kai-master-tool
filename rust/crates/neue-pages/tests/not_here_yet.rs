@@ -12,11 +12,8 @@ const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/lounge/desk.rs", "TITLE"),
     ("neue-pages/src/pages/settings/rows.rs", "Not in this version yet"),
     ("neue-pages/src/pages/settings/rows/assistant.rs", "label, &about(label, &name)"),
-    ("neue-pages/src/reader/pass.rs", "A writing pass"),
     ("neue-pages/src/shell/app.rs", "what"),
     ("neue-pages/src/shell/app.rs", "{what} is not in this version yet"),
-    ("neue-pages/src/shootout/teach.rs", "A supervised session with Ai"),
-    ("neue-pages/src/shootout/teach.rs", "An apprentice session with Ai"),
     ("neue-pages/src/start.rs", "Not in this version yet"),
 ];
 

@@ -41,7 +41,7 @@ use neue_kit::tokens::tokens;
 pub use ambient::{Ambient, IDLE_AFTER_MS};
 pub(crate) use app::Own;
 pub use app::{App, BookLock, Held, Tapped, Work};
-pub(crate) use app::{no_model, not_here};
+pub(crate) use app::{UNKEPT, UNREACHED};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;

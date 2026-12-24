@@ -1107,8 +1107,7 @@ fn against_an_opponent_two_cards_are_weighed_in_game_one() {
 
 // ---- what of Ai needs none -------------------------------------------------------------------------------------------
 
-const NOT_HERE: &str = "is not in this version yet";
-const NO_MODEL: &str = "asks a model, and this window was given no way to one.";
+const NOT_HERE: &str = "Ai cannot work in this window: the app's data folder could not be used";
 
 /// Ai connected to `provider`, by a connection nothing here ever opens.
 fn connected(window: &mut Window, provider: &str) {
@@ -1162,7 +1161,7 @@ fn ai_not_connected_is_said_before_anything_is_pressed() {
 }
 
 #[test]
-fn every_press_that_would_ask_ai_says_why_it_cannot() {
+fn with_no_way_to_a_model_every_press_that_would_ask_ai_says_so() {
     let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
     let mut window = judged(window, Some(1), &Ask::of(40, View::Setup));
     connected(&mut window, "anthropic");
@@ -1173,8 +1172,7 @@ fn every_press_that_would_ask_ai_says_why_it_cannot() {
         window.hands.app.notes = neue_pages::shell::Notes::default();
         let before = log(&window);
         press(&mut window, name);
-        let words = if name == "shootout:read" { NO_MODEL } else { NOT_HERE };
-        assert!(note(&window).contains(words), "{name}: {}", note(&window));
+        assert!(note(&window).contains(NOT_HERE), "{name}: {}", note(&window));
         assert_eq!((log(&window), s(&window).view), (before, View::Setup));
     }
 }
@@ -1199,7 +1197,7 @@ fn a_calibration_set_is_judged_blind_and_its_exam_waits_for_ai() {
         }
     }
     assert_eq!(s(&window).view, View::Exam);
-    says(&window, "exam asks a model, and this window was given no way to one.");
+    says(&window, NOT_HERE);
     let set: Vec<StoredTrial> =
         kept(&window, Some(1)).trials.into_iter().filter(|t| t.mode.as_deref() == Some("calibration")).collect();
     assert_eq!(set.len(), of);
@@ -2472,4 +2470,17 @@ fn hands_that_come_by_a_sync_are_read_and_never_written_over() {
     press(&mut window, "shootout:begin");
     answered(&mut window);
     assert!(has(&kept(&window, Some(1)), "on the results"), "{:?}", kept(&window, Some(1)).trials.len());
+}
+
+/// A window whose data folder could not be used says that, and not to connect what no key could be kept for.
+#[test]
+fn with_no_folder_the_folder_is_what_is_said_and_not_the_connection() {
+    let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let mut window = judged(window, Some(1), &Ask::of(40, View::Setup));
+    says(&window, "Connect Ai first: Ai judges hands on a connection of yours.");
+    window.hands.app.folder = None;
+    window.settled();
+    says(&window, NOT_HERE);
+    never(&window, "Connect Ai first");
+    assert!(window.why_not("shootout:read").is_some_and(|why| why.contains(NOT_HERE)));
 }

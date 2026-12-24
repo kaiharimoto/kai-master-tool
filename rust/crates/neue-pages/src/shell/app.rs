@@ -69,15 +69,19 @@ impl Work {
     }
 }
 
+/// What a window with no way to a model says. Each hands its own over as it opens its data folder (`neue_runs::talk::answers`), so
+/// this is said only where that could not be used.
+pub(crate) const UNREACHED: &str = "Ai cannot work in this window: the app's data folder could not be used as it opened. Close the \
+                                    app and open it again.";
+
 /// The words for something of the Kotlin app's that is not here yet.
 pub(crate) fn not_here(what: &str) -> String {
     format!("{what} is not in this version yet. The app you have now has it.")
 }
 
-/// The words for something that asks a model, in a window that was given no way to one: a scene.
-pub(crate) fn no_model(what: &str) -> String {
-    format!("{what} asks a model, and this window was given no way to one.")
-}
+/// The same of a key, which is kept in that folder.
+pub(crate) const UNKEPT: &str = "Nothing was saved: the app's data folder could not be used as it opened. Close the app and open it \
+                                 again.";
 
 /// A press from its going down to its coming up, on the clock the inputs are on.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -101,7 +105,7 @@ pub struct App {
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
     pub library: Option<Database>,
-    /// Whoever can reach a model for a page; none in a version that holds nobody who can.
+    /// Whoever can reach a model for a page; none where the data folder could not be used as the window opened, and for a scene.
     pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
     pub folder: Option<DataRoot>,
@@ -539,6 +543,12 @@ impl App {
             self.update_settings(|settings| settings.touch_intro_seen = true);
         }
         first
+    }
+
+    /// Why nothing here can reach a model, said before anything a person could mend: the window was given no way to one, since
+    /// it has no folder. None in a window that opened as it should.
+    pub(crate) fn unreached(&self) -> Option<String> {
+        (self.folder.is_none() && self.models.is_none()).then(|| UNREACHED.to_string())
     }
 
     /// Says that `what` is one of the Kotlin app's that has not been brought over yet.
