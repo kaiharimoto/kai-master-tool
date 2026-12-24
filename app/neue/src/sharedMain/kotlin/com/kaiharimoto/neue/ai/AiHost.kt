@@ -381,7 +381,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // Nothing from outside the app (IMPROVEMENTS #74): a crew started so reads nothing that brings outside words in — the
         // course's kept pages and replays too, which no tier names.
         if (profile != null && profile.barsOutside(spec.name)) return fail(RunProfile.INSIDE_ONLY_REFUSAL)
-        if (profile?.insideOnly == true && worldTools.readsAProgram(spec.name, i)) return fail(RunProfile.INSIDE_ONLY_REFUSAL)
+        if (profile?.insideOnly == true && worldTools.readsOutside(spec.name, i)) return fail(RunProfile.INSIDE_ONLY_REFUSAL)
         // Under a crew a change to a deck's cards is the person's to apply (O.4b, G.9): the conversation's own included.
         if (profile != null && spec.name in ClaimScope.DECK_CARDS) return fail(ClaimScope.PROPOSE)
         // Undo, redo and the app's own actions move cards too: under a crew they are the person's (the red team).
@@ -434,6 +434,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // Every handler in turn, the deck's and the app's own first: one list, so a new group is one more line (I.5).
         outsideRefusal()?.let { return fail(it) }
         beforeRun?.invoke()
+        if (study == null && spec.name in AiWorld.CHANGES && h.worldStarted) {
+            // A task that read outside marks the world it is about to change, whatever comes of the change.
+            val task = agent?.let { it.crew to it.task } ?: ai.session?.id?.let { it to CrewEntry.ROOT }
+            if (task != null && withContext(Dispatchers.IO) { ai.crews.reviews.outsideOf(task.first, task.second) }.isNotEmpty()) h.world.markOutside()
+        }
         return if (kept) withContext(KeptLists) { answered(spec, i, study) } else answered(spec, i, study)
     }
 

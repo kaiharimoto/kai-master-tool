@@ -187,4 +187,27 @@ class AgentsReachTest {
         h.by(CrewRun("s-left", "t3", Roles.SCOUT, AiSession.MODE_CHAT), use("world_state"))
         assertTrue(read("t3").any { "world_state" in it }, read("t3").toString())
     }
+
+    @Test
+    fun whatATaintedAgentPutsInAWorldIsReadFromOutside() = runBlocking {
+        val h = TestHolders.make(scope)
+        fun who(task: String) = CrewRun("s-mark", task, Roles.SCOUT.copy(tools = Roles.SCOUT.tools + "world_write"), AiSession.MODE_CHAT)
+        fun read(task: String) = h.ai.crews.reviews.outsideOf("s-mark", task)
+        val first = h.world.create("Marked", null)
+        h.world.openWorld(first.id)
+        // One that read nothing outside leaves the world as it was.
+        assertFalse(h.by(who("t1"), use("world_write", "path" to "a.txt", "text" to "ours")).isError)
+        h.by(who("t2"), use("world_read", "path" to "a.txt"))
+        assertTrue(read("t2").isEmpty(), read("t2").toString())
+        // One that did marks it, for whoever reads it next.
+        h.ai.crews.reviews.taint("s-mark", "t3", listOf("web_fetch https://page.example"))
+        assertFalse(h.by(who("t3"), use("world_write", "path" to "b.txt", "text" to "from a page")).isError)
+        h.by(who("t2"), use("world_read", "path" to "a.txt"))
+        assertTrue(read("t2").any { "world_read" in it }, read("t2").toString())
+        // Another world is not.
+        val other = h.world.create("Clean", null)
+        h.world.openWorld(other.id)
+        h.by(who("t4"), use("world_state"))
+        assertTrue(read("t4").isEmpty(), read("t4").toString())
+    }
 }

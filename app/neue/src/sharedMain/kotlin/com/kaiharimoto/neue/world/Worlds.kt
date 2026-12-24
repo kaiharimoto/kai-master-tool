@@ -772,13 +772,20 @@ class Worlds(val dir: File) {
     }
 
     /**
-     * Whether a program (Python) ever ran in [w]: it can reach the network and write any of its files, so whatever is read
-     * of the world from then on may hold words from outside. Its folder is there from the moment one begins; the log says so
-     * on the person's other devices too.
+     * Whether [w] may hold words from outside: a program (Python) ran in it, which can reach the network and write any of its
+     * files, or somebody who had read outside changed it ([markOutside]). A program's folder is there from the moment one
+     * begins; the log and the mark say so on the person's other devices too.
      */
-    suspend fun ranProgram(w: World): Boolean = withContext(Dispatchers.IO) {
-        File(root(w), SUPPORT).isDirectory ||
+    suspend fun holdsOutside(w: World): Boolean = withContext(Dispatchers.IO) {
+        File(root(w), SUPPORT).isDirectory || File(root(w), OUTSIDE).isFile ||
             WorldCodec.events(File(root(w), "log.jsonl").takeIf { it.isFile }?.readText()).any { it.run?.lang == WorldPaths.LANG_PY }
+    }
+
+    /** The open world, about to be changed by a task that read outside: whatever is read of it from now on counts as outside.
+     * The whole world and not a file of it, since a script may copy one into another. */
+    suspend fun markOutside() {
+        val w = open ?: return
+        withContext(Dispatchers.IO) { File(root(w), OUTSIDE).takeIf { !it.isFile }?.apply { parentFile?.mkdirs(); writeText("1") } }
     }
 
     /** The world as Ai reads it (`world_state`): its files, boards and last runs. */
@@ -813,6 +820,9 @@ class Worlds(val dir: File) {
 
         /** What a world keeps for the programs that ran in it. */
         private const val SUPPORT = ".py"
+
+        /** Says that somebody who had read outside changed the world ([markOutside]). */
+        private const val OUTSIDE = "outside"
         const val MAX_TERMINAL = 2_000
         const val MAX_ACTIVITY = 500
         const val MAX_TYPING_MS = 6_000L

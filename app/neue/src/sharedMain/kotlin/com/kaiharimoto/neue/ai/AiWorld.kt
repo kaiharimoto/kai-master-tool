@@ -29,19 +29,19 @@ internal class AiWorld(private val h: NeueHolders) {
     private fun ok(content: String, summary: String) = MetaAnswer(content, summary)
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
-    /** A call's answer, marked as outside words where it reads a world a program ran in ([Worlds.ranProgram]). */
+    /** A call's answer, marked as outside words where it reads a world that may hold them ([Worlds.holdsOutside]). */
     suspend fun run(name: String, i: JsonObject): MetaAnswer? {
         val answer = answer(name, i) ?: return null
-        return if (answer.outside || !readsAProgram(name, i)) answer else MetaAnswer(answer.content, answer.summary, answer.isError, answer.pictures, outside = true)
+        return if (answer.outside || !readsOutside(name, i)) answer else MetaAnswer(answer.content, answer.summary, answer.isError, answer.pictures, outside = true)
     }
 
-    /** Whether [name] called with [i] reads of a world a program ran in: the one it names, else the one open. */
-    suspend fun readsAProgram(name: String, i: JsonObject): Boolean {
+    /** Whether [name] called with [i] reads of a world that may hold words from outside: the one it names, else the one open. */
+    suspend fun readsOutside(name: String, i: JsonObject): Boolean {
         if (name !in READS) return false
         val id = ToolArgs.string(i, "world_id")
         // A new world holds nothing yet.
         val w = (if (id != null) world.list.firstOrNull { it.id == id } else world.open.takeIf { name != "world_new" }) ?: return false
-        return world.ranProgram(w)
+        return world.holdsOutside(w)
     }
 
     private suspend fun answer(name: String, i: JsonObject): MetaAnswer? = when (name) {
@@ -158,6 +158,9 @@ internal class AiWorld(private val h: NeueHolders) {
     }
 
     companion object {
+        /** The tools that put something into the open world. */
+        val CHANGES = setOf("world_write", "world_run", "world_tool", "world_show", "world_app")
+
         /** The tools that tell of a world: its files, what its runs printed, its apps. */
         val READS = setOf("world_state", "world_new", "world_read", "world_run", "world_app", "world_open")
     }
