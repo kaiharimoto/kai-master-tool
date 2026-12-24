@@ -151,6 +151,9 @@ impl Keys for Prompt {
 struct Pocket {
     noticed: Arc<Mutex<Vec<Notice>>>,
     awake: Arc<AtomicBool>,
+    /// How long it takes to be held awake, and how often it began to.
+    slow: Arc<Mutex<Duration>>,
+    asked: Arc<AtomicUsize>,
     changes: Arc<AtomicUsize>,
 }
 
@@ -160,6 +163,10 @@ impl Phone for Pocket {
     }
 
     fn keep_awake(&self, following: Option<(&str, &str)>) {
+        if following.is_some() {
+            self.asked.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(*held(&self.slow));
+        }
         self.awake.store(following.is_some(), Ordering::SeqCst);
     }
 
@@ -420,6 +427,53 @@ fn a_closed_remote_follows_a_run_and_says_its_question_and_its_end() {
     assert!(!one.pocket.awake.load(Ordering::SeqCst) && noticed("run:c1") == 1);
 }
 
+/// A feed that comes just as the page is opened again does not leave the phone held awake with nothing followed.
+#[test]
+fn the_page_opened_as_a_feed_comes_lets_the_phone_sleep() {
+    let one = One::paired();
+    let crew = |title: &str| Crew {
+        conversation: "c1".into(),
+        title: title.into(),
+        tasks: Vec::new(),
+        over: false,
+        limit: String::new(),
+    };
+    held(&one.told.feed).crews = vec![crew("Study the deck")];
+    one.phone.connect().expect("a line");
+    eventually("the first feed", || one.phone.seen().feed.is_some_and(|f| !f.crews.is_empty()));
+    one.phone.closed();
+    let asked = || one.pocket.asked.load(Ordering::SeqCst);
+    let before = asked();
+    *held(&one.pocket.slow) = Duration::from_millis(150);
+    held(&one.told.feed).crews = vec![crew("Study it again")];
+    eventually("asked again as a feed comes", || asked() > before);
+    one.phone.watched();
+    thread::sleep(Duration::from_millis(300));
+    assert!(!one.pocket.awake.load(Ordering::SeqCst) && one.phone.seen().connected);
+}
+
+/// The desk gone, its line is not said to be there, and the phone is not held awake for it.
+#[test]
+fn a_line_that_ends_by_itself_is_let_go_of() {
+    let one = One::paired();
+    let crew = Crew {
+        conversation: "c1".into(),
+        title: "Study the deck".into(),
+        tasks: Vec::new(),
+        over: false,
+        limit: String::new(),
+    };
+    held(&one.told.feed).crews = vec![crew];
+    one.phone.connect().expect("a line");
+    eventually("the first feed", || one.phone.seen().feed.is_some_and(|f| !f.crews.is_empty()));
+    one.phone.closed();
+    assert!(one.pocket.awake.load(Ordering::SeqCst));
+    one.server.close();
+    eventually("the line's end", || !one.phone.seen().connected);
+    eventually("and nothing held for it", || !one.pocket.awake.load(Ordering::SeqCst));
+    assert!(one.note().starts_with("The desk did not answer"), "{}", one.note());
+}
+
 /// Asked for twice at once, one line stands, and it is the one that is used.
 #[test]
 fn two_lines_opened_at_once_leave_one_that_works() {
@@ -584,7 +638,7 @@ impl Mail {
 
     fn take(&self, desk: &mut Mailed, now: i64) -> Result<bool, String> {
         let who = self.one.who.clone();
-        mail_desk::take(&self.folder, desk, move || Ok(Box::new(Own(who))), now)
+        mail_desk::take(&self.folder, desk, move || Ok(Arc::new(Own(who))), now)
     }
 
     fn letters(&self) -> Vec<String> {

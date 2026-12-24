@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.request
@@ -7,6 +8,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.request
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
@@ -18,6 +20,10 @@ import io.ktor.util.encodeBase64
  * A WebDAV folder as a sync store (1.0.68): Nextcloud, ownCloud, pCloud, Koofr, Synology, a NAS —
  * any server that speaks WebDAV, with an address, a user and an app password. The files go in a
  * `NeueMasterTool` folder under the address given, made the first time something is written there.
+ *
+ * The password goes with every request, so plain `http` is only for a server on this machine or the person's own network
+ * ([Providers.plainHttpAllowed], the rule Ai's servers have): asked here, where every request passes, so an address an older
+ * build saved is held to it as well (B665).
  */
 class WebDavStore(
     private val http: HttpClient,
@@ -105,8 +111,9 @@ class WebDavStore(
         made = true
     }
 
-    private suspend fun call(method: HttpMethod, url: String, block: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}): HttpResponse =
-        try {
+    private suspend fun call(method: HttpMethod, url: String, block: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}): HttpResponse {
+        if (!Providers.plainHttpAllowed(root)) throw SyncException(NOT_ENCRYPTED)
+        val r = try {
             http.request(url) {
                 this.method = method
                 header("Authorization", auth)
@@ -115,10 +122,17 @@ class WebDavStore(
         } catch (e: Exception) {
             throw SyncException("The server could not be reached. Check the address and that this device is online.", e)
         }
+        // A read is sent on by the client, without the password; what came over a connection anyone can change is not taken.
+        if (!Providers.plainHttpAllowed(r.request.url.toString())) throw SyncException(SENT_ON)
+        return r
+    }
 
     private suspend fun check(r: HttpResponse, doing: String) {
         val code = r.status.value
         if (code in 200..299 || code == 207) return
+        if (code in 300..399 && r.headers["Location"]?.trim().orEmpty().let { it.startsWith("http://", ignoreCase = true) && !Providers.plainHttpAllowed(it) }) {
+            throw SyncException(SENT_ON)
+        }
         throw SyncException(
             when (code) {
                 401 -> "The server refused the sign-in. Check the user name, and use an app password where the service has them."
@@ -140,6 +154,13 @@ class WebDavStore(
 
     companion object {
         const val ROOT = "NeueMasterTool"
+
+        /** Said, in Settings' status, of an address the password would cross the internet to unencrypted. */
+        const val NOT_ENCRYPTED = "Sync has stopped: this server's address is not encrypted, so others could read your password on its way. " +
+            "Change it under Settings › Sync to one that starts with https://. A server on your own network can be given by its number, " +
+            "as in http://192.168.1.20, or by its .local name, as in http://nas.local. " +
+            "Your decks and what is on the server stay as they are."
+        private const val SENT_ON = "The server sends this device on to an address that is not encrypted, so it was not followed. Check the server's own https setting."
         private val PROPFIND = HttpMethod("PROPFIND")
         private val MKCOL = HttpMethod("MKCOL")
         private val HREF = Regex("""<(?:[A-Za-z0-9]+:)?href>([^<]+)</(?:[A-Za-z0-9]+:)?href>""")

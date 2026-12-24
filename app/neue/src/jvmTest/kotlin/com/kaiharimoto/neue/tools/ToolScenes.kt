@@ -218,7 +218,7 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
         })
     }
     val busy = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
-    val h = TestHolders.make(scope, webClient = web?.let { { it } }, cards = cards, clock = { at ?: System.currentTimeMillis() }, stored = { decks, preferences ->
+    val h = TestHolders.make(scope, webClient = web?.let { { it } }, cards = cards, clock = { at ?: System.currentTimeMillis() }, fill = { decks, preferences ->
         scene.decks.forEach { at = it.at; decks.save(it.id, it.name, it.deck, it.extended) }
         at = null
         preferences.saveWebs(scene.webs)

@@ -66,7 +66,24 @@ const NAMED: &[(&str, &[&str])] = &[
     // Chessy's pictures (`ChessyAssets`), read from the folder Kotlin keeps them in, and her marks (`ChessyInk.kt`): content
     // on kai's word, her violet, her pink and the cards' foil.
     ("../neue-pages/src/chessy/pictures.rs", &["one family"]),
-    ("../neue-pages/src/chessy/ink.rs", &["no boxes or lines", "no colour but the tokens"]),
+    ("../neue-pages/src/chessy/ink.rs", &["no boxes or lines", "no radius", "no gradient", "no colour but the tokens"]),
+    // Her own box, round as she is, and the glow her aura is (`ChessyInk.kt`): kai's word, and hers alone. Her name in it is
+    // set as the takeover sets it.
+    ("../neue-pages/src/chessy/say.rs", &["no capitals for emphasis"]),
+    // What her toys, her room and her gifts are drawn with: every line and shape of them, in ink and paper.
+    ("../neue-pages/src/chessy/pen.rs", &["no boxes or lines"]),
+    ("../neue-pages/src/chessy/toys.rs", &["no boxes or lines"]),
+    // Her room (`ChessyAmieLayer.kt`): its floor, its rug, a slot's marks, a gift's New.
+    ("../neue-pages/src/chessy/room.rs", &["no boxes or lines"]),
+    // Her gifts, each a solid in its own colours (`GiftInk.kt`), the pictures on them, and the drawer they are kept in.
+    ("../neue-pages/src/chessy/gifts.rs", &["no colour but the tokens"]),
+    ("../neue-pages/src/chessy/prints.rs", &["no boxes or lines", "no colour but the tokens"]),
+    ("../neue-pages/src/chessy/drawer.rs", &["no boxes or lines"]),
+    // The takeover (`TakeoverInk.kt`, kai's word): the one moment the app breaks its look on purpose, so its red, its glow and
+    // its glitches are here and nowhere else; and Ai's bar and boxes over it, in the look's own ink.
+    ("../neue-pages/src/chessy/takeover_ink.rs", &["no boxes or lines", "no gradient", "no colour but the tokens"]),
+    // Her copies: the marks round what each works on, the line to it, and the box of her words (`ChessyCrew.kt`).
+    ("../neue-pages/src/chessy/crew.rs", &["no boxes or lines"]),
     ("../neue-pages/src/chessy/mesh.rs", &["no colour but the tokens"]),
     // The deck's own markers (`GroupMarkers.kt`, `Pieces.kt`, content on kai's word): the groups' palettes and the
     // lettering on a tab, black or white; the outlines round a group's pieces, its name tab and its square.
@@ -93,6 +110,9 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/decklist_pdf.rs", &["one family"]),
     // The back of a card (`CardBackArt.kt`, content): the app's own artwork, read from the folder Kotlin keeps it in.
     ("../neue-pages/src/card_back.rs", &["one family"]),
+    // The guide's page embeds the family by its weights, and the site's own icons go up beside it.
+    ("../neue-pages/src/guide_page.rs", &["two weights"]),
+    ("../neue-pages/src/site.rs", &["one family"]),
     // What stands on the cards of the duel's table (`CardMarks.kt`, content): the plate of a monster's numbers, a token's
     // face and the word on a set card; the zones' outlines, the arrows between cards and the ring on what the keys are at.
     ("../neue-pages/src/pages/duel/marks.rs", &["no boxes or lines"]),

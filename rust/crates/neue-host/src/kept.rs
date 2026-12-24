@@ -3,6 +3,10 @@
 //! Kotlin's in its disk cache, `ImageLoading.kt:35-42`, and YGOPRODeck asks that its pictures be kept rather than fetched
 //! again, `ArtLibrary.kt:50-52`).
 
+use std::time::Duration;
+
+use neue_profile::DataRoot;
+
 /// Where the pictures are kept in the preview's folder: under the folder and file name of their address
 /// (`pictures/cards_small/<passcode>.jpg`).
 pub const FOLDER: &str = "pictures";
@@ -23,6 +27,26 @@ pub fn kept_as(url: &str) -> Option<(String, String)> {
         return None;
     }
     Some((format!("{FOLDER}/{folder}"), format!("{FOLDER}/{folder}/{file}")))
+}
+
+/// How long after one picture is fetched the next may be (`ArtLibrary.MIN_INTERVAL_MS`).
+const PACE: Duration = Duration::from_millis(90);
+
+/// The picture at `url` for a guide's page: the one kept in `root`, else `fetch`ed and kept there. For a thread that has
+/// time: one after another, no faster than the service asks for.
+pub fn picture(root: &DataRoot, url: &str, fetch: &dyn Fn(&str) -> Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let kept = kept_as(url);
+    if let Some(bytes) = kept.as_ref().and_then(|(_, file)| root.read(file).ok()) {
+        return Some(bytes);
+    }
+    let bytes = fetch(url);
+    std::thread::sleep(PACE);
+    let bytes = bytes?;
+    if let Some((folder, file)) = kept {
+        // One that cannot be kept is fetched again another time.
+        let _ = root.create_dir(&folder).and_then(|()| root.write(&file, &bytes));
+    }
+    Some(bytes)
 }
 
 #[cfg(test)]

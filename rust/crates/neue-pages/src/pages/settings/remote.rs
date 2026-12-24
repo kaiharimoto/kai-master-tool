@@ -20,6 +20,7 @@ const CLOSE: &str = "settings:remote:close";
 const LET_GO: &str = "settings:remote:unpair:";
 const CAMERA: &str = "settings:remote:scan:camera";
 const PICTURE: &str = "settings:remote:scan:picture";
+const DESK: &str = "settings:remote:desk";
 const UNPAIR: &str = "settings:remote:unpair";
 
 /// How wide a code stands, in dp.
@@ -141,7 +142,12 @@ impl Sheet<'_> {
                 words.push_str(&format!(" since {}", crate::library::day(since + (app.zone)(since))));
             }
             lines.push(kit.words(&words, false, false));
-            lines.push(self.action(UNPAIR, "Unpair", ActionStyle::default(), None));
+            let mut does = Vec::new();
+            if on {
+                does.push(self.action(DESK, "Open the desk", ActionStyle::default(), None));
+            }
+            does.push(self.action(UNPAIR, "Unpair", ActionStyle::default(), None));
+            lines.push(Node::row(self.px(8.0), Bias::START, does));
         } else if let Some(locked) = phone.refusal() {
             lines.push(kit.words(&locked, true, false));
         } else if !on {
@@ -188,6 +194,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
             remote::shut(app);
             remote::asked(app, |_| Ok(()));
         }
+        DESK => remote::open_desk(app),
         UNPAIR => remote::unpair(app),
         CAMERA | PICTURE => {
             if let Some(phone) = remote::phone(app) {

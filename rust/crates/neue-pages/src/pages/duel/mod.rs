@@ -897,8 +897,9 @@ impl Page for Duel {
         self.writing.as_ref().is_some_and(Writing::many_lines)
     }
 
-    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
         parts::edits(&mut self.writing, change)
+            || (self.on && app.with(|duels: &mut Duels, _| duels.spot_edits(change)))
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {

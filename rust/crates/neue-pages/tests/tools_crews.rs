@@ -840,6 +840,23 @@ fn the_editor_shows_what_ai_is_at() {
     done(&mut u, "world_write", r#"{"path":"lab/c.js","text":"print('typed')\nprint('out')"}"#);
     assert_eq!(shows(&u), file("lab/c.js", "print('typed')\nprint('out')"));
     done(&mut u, "world_read", r#"{"path":"lab/c.js"}"#);
+    // What the person is writing stays under their keys, and is kept before another world is opened.
+    u.w.hands.app.with(|w: &mut Worlds, _| w.person_edited("mine".into()));
+    done(&mut u, "world_read", r#"{"path":"lab/a.js"}"#);
+    let said = u.panel("world_open", r#"{"address":"lab/b.js"}"#);
+    assert_eq!(
+        (said.is_error, said.content.as_str(), said.summary.as_str()),
+        (
+            false,
+            "The Editor stays on lab/c.js, which the person is writing; lab/b.js was not opened over it.",
+            "Left the Editor to you"
+        )
+    );
+    assert_eq!(shows(&u), file("lab/c.js", "mine"));
+    let first = u.w.hands.app.held::<Worlds>().and_then(|w| w.open.clone()).expect("a world").id;
+    done(&mut u, "world_new", r#"{"title":"Next"}"#);
+    done(&mut u, "world_new", &format!(r#"{{"world_id":"{first}"}}"#));
+    assert_eq!(u.panel("world_read", r#"{"path":"lab/c.js"}"#).content, "    1  mine");
 }
 
 /// `UnreadFileTest`: a file of Ai's that is there and could not be read is not an absent one. What would have been made of

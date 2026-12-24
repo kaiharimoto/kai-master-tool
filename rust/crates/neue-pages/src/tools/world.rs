@@ -34,6 +34,10 @@ const NO_WORLD: &str = "No world is open: world_new makes one.";
 /// What a run or a write comes to when the world it was in was shut first.
 const SHUT: &str = "The world was closed before that ended.";
 
+/// What Ai is told when the person's own words in the editor could not be saved, so nothing took their place.
+const NOT_KEPT: &str = "The person is writing in the Editor and what they typed could not be saved, so nothing was put in its place. \
+                        Tell the person.";
+
 type Said = Result<Answer, String>;
 
 impl Group for WorldTools {
@@ -203,7 +207,10 @@ fn read(app: &mut App, path: &str, from: i32) -> Said {
             .map(|(n, line)| format!("{:>5}  {line}", before + 1 + n))
             .collect();
         if from == 0 {
-            w.show_file(Some(safe(path).unwrap_or_else(|| path.to_string())));
+            // Never over what the person is writing (B324).
+            if !w.edited {
+                w.show_file(Some(safe(path).unwrap_or_else(|| path.to_string())));
+            }
             let editor = BuiltInApp::Editor.app();
             let name = path.rsplit('/').next().unwrap_or(path).to_string();
             w.arrive_now(app, &editor, &AiDoes::Read(editor.clone(), name));
@@ -226,6 +233,9 @@ fn at_the_files(w: &mut Worlds, app: &mut App) {
 fn make(app: &mut App, title: Option<&str>, scope: Option<&str>, id: Option<&str>) -> Said {
     on_worlds(app, |w, app| {
         if let Some(id) = id {
+            if !w.keep_editor(app) {
+                return Err(NOT_KEPT.into());
+            }
             if !w.open_world(app, id) {
                 return Err(format!("No world {id}. world_state lists them."));
             }
@@ -242,7 +252,9 @@ fn make(app: &mut App, title: Option<&str>, scope: Option<&str>, id: Option<&str
             Some(s) if s.starts_with(SCOPE_DECK) || s.starts_with(SCOPE_WEB) => Some(kotlin::trim(s).to_string()),
             Some(_) => return Err("scope is deck:<id>, web:<id> or open.".into()),
         };
-        w.create(app, title.unwrap_or("World"), scope, AI);
+        if !w.create(app, title.unwrap_or("World"), scope, AI) {
+            return Err(NOT_KEPT.into());
+        }
         at_the_files(w, app);
         let (id, title) = w.open.as_ref().map(|w| (w.id.clone(), w.title.clone())).unwrap_or_default();
         Ok(Answer::ok(
@@ -348,7 +360,7 @@ fn waits(run: Option<LetGo>, then: impl FnOnce(crate::world::RunOutcome) -> Answ
 fn run(app: &mut App, path: Option<&str>, code: Option<&str>, lang: Option<&str>, seconds: i32) -> Reply {
     let begun = on_worlds(app, |w, app| {
         w.run(app, path, code, lang, seconds, AI)?;
-        Ok::<_, String>(w.let_go())
+        Ok::<_, String>(w.stopper())
     });
     let what = path.unwrap_or("a snippet").to_string();
     match begun {
@@ -414,7 +426,7 @@ fn tool(app: &mut App, name: &str, raw: Option<&Element>) -> Reply {
     }
     let begun = on_worlds(app, |w, app| {
         w.tool(app, name, &args, AI)?;
-        Ok::<_, String>(w.let_go())
+        Ok::<_, String>(w.stopper())
     });
     let done = format!("Ran the {name} instrument");
     match begun {
@@ -497,7 +509,13 @@ fn open(app: &mut App, raw: &str) -> Said {
         if w.read(&path).is_none() {
             return Err(format!("There is no {path}. world_state lists the files."));
         }
-        w.save_editor(app);
+        // Another file under the person's keys would take their next letters.
+        if w.edited {
+            let theirs = w.editor_path.as_deref().unwrap_or("null");
+            let said =
+                format!("The Editor stays on {theirs}, which the person is writing; {path} was not opened over it.");
+            return Ok(Answer::ok(said, "Left the Editor to you"));
+        }
         w.show_file(Some(path.clone()));
         w.arrive(app, BuiltInApp::Editor, &AiDoes::Read(BuiltInApp::Editor.app(), path.clone()));
         Ok(Answer::ok(format!("Opened {path} in the Editor."), format!("Opened {path}")))

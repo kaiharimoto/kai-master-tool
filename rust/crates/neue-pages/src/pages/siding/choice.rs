@@ -13,7 +13,7 @@ use neue_core::siding::deck_siding::{Matchup, Turn, counted};
 use neue_core::siding::side_chooser::{self, Opponent, SideWorth, Suggestion, pts};
 use neue_core::stored::generated::TestGame;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_store::decks::StoredDeck;
 
@@ -177,12 +177,13 @@ impl Dialog for Choice {
                 });
                 read.collect::<Vec<_>>().join(" \u{b7} ")
             };
-            let row = vec![
-                line(&format!("{}\u{d7}", x.copies), false),
-                kit.words_line(&name(x.card), false, skia_safe::textlayout::TextAlign::Left).weighted(1.0, true),
-                line(&rests, true),
-            ];
-            Node::row(kit.px(10.0), Bias::CENTER, row).with(Modifier::FillMaxWidth)
+            // What it rests on ends the card's line, or has lines of its own where that has no room (B539).
+            let card = kit.words_line(&name(x.card), false, skia_safe::textlayout::TextAlign::Left);
+            let card =
+                Node::stack((Bias::START, Bias::START), vec![card]).with(Modifier::Padding(0, 0, kit.px(10.0), 0));
+            let says = Node::flow(0, Along::Between, 0, vec![card, line(&rests, true)]).weighted(1.0, true);
+            let row = vec![line(&format!("{}\u{d7}", x.copies), false), says];
+            Node::row(kit.px(10.0), Bias::START, row).with(Modifier::FillMaxWidth)
         });
         let copies = |cards: &[CardId]| {
             let said = counted(cards).into_iter().map(|(id, n)| format!("{n}\u{d7} {}", name(id.0)));
