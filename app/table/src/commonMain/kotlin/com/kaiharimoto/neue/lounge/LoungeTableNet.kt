@@ -101,6 +101,12 @@ class LoungeTableNet(
 
     private var askedToLeave by mutableStateOf(false)
     override val leaving: String? get() = if (askedToLeave) asks() else null
+
+    /** The room changed: a question about a duel that is over is not asked of the next one. */
+    fun roomChanged() {
+        if (asks() == null) askedToLeave = false
+    }
+
     override fun answerLeaving(yes: Boolean) {
         askedToLeave = false
         if (yes) send(LoungeWire.Enter(null))

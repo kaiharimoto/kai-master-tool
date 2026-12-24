@@ -129,8 +129,6 @@ pub struct Lobby {
     name: String,
     line: String,
     sides: Option<Sides>,
-    /// Asked whether a duel is left, until it is answered or something else is pressed.
-    leaving: bool,
 }
 
 fn quiet(kit: &Kit, words: &str) -> Node {
@@ -281,7 +279,7 @@ impl Lobby {
             head.push(does(kit, TABLE, words, ActionStyle { goes: true, ..primary() }, None));
         }
         let mut parts = vec![line(kit, 12.0, head)];
-        if let Some(words) = room.leaving(&me.id).filter(|_| self.leaving) {
+        if let Some(words) = client.asks_first().filter(|_| client.leaving) {
             // The answer that keeps the duel last.
             let presses =
                 vec![does(kit, LEAVE, "Leave the duel", plain(), None), does(kit, STAY, "Stay", primary(), None)];
@@ -566,7 +564,7 @@ impl Lobby {
             return Went::Elsewhere;
         }
         self.writing = None;
-        self.leaving = false;
+        client.leaving = false;
         let at = |prefix: &str| name.strip_prefix(prefix).and_then(|i| i.parse::<usize>().ok());
         let room = client.room().cloned();
         let asked = match name {
@@ -584,8 +582,8 @@ impl Lobby {
             MAKE => self.make(),
             SAY => self.say(),
             // A duel is left by a second press: it cannot be undone.
-            BACK if room.as_ref().zip(client.me.as_deref()).is_some_and(|(r, me)| r.leaving(me).is_some()) => {
-                self.leaving = true;
+            BACK if client.asks_first().is_some() => {
+                client.leaving = true;
                 None
             }
             STAY => None,

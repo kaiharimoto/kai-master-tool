@@ -366,6 +366,25 @@ fn leaving_a_duel_is_asked_about_and_the_seat_then_says_why() {
     }
 }
 
+/// A question nobody answered goes with the duel it was about: the next one does not begin with it.
+#[test]
+fn the_next_duel_does_not_ask_what_the_last_one_did() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    b.hands.app.with(|duels: &mut Duels, _| duels.leave_table());
+    b.click("guest:screen:0");
+    b.click("lounge:back");
+    assert!(b.client().leaving && b.duels().leaving().is_some());
+    ash.says(&LoungeWire::End);
+    b.runs(&mut t);
+    let theirs = b.client().room().unwrap().seats[0].deck.clone().expect("the deck Ash played");
+    ash.says(&LoungeWire::Ready(Ready { deck: theirs }));
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    assert!(b.client().room().unwrap().playing, "another duel is on");
+    assert!(!b.client().leaving && b.duels().leaving().is_none());
+    assert!(!b.says("Leave?"), "{:?}", b.said());
+}
+
 #[test]
 fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     let (mut t, _door, mut b, ash) = dealt(DESK);

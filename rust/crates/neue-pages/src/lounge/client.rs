@@ -41,6 +41,8 @@ pub struct Client {
     pub problem: Option<String>,
     /// Turned away for good, and why.
     pub rejected: Option<String>,
+    /// Whether the lobby has asked if the duel is left, and is not answered.
+    pub leaving: bool,
     asks: Vec<LoungeWire>,
 }
 
@@ -53,6 +55,11 @@ impl Client {
     /// The room they are in.
     pub fn room(&self) -> Option<&Room> {
         self.lounge.room(self.member()?.room.as_deref())
+    }
+
+    /// What this member is asked before they leave the duel they are in.
+    pub fn asks_first(&self) -> Option<&'static str> {
+        self.room()?.leaving(self.me.as_deref()?)
     }
 
     /// Something asked of the Lounge.
@@ -77,6 +84,8 @@ impl Client {
             }
             LoungeWire::State(w) => {
                 self.lounge = w.lounge;
+                // A question about a duel that is over is not asked of the next one.
+                self.leaving &= self.asks_first().is_some();
                 // Sided, or the match over or given up: nothing is left to side.
                 let sides = self.siding.as_ref().zip(self.room()).is_some_and(|(siding, room)| {
                     let seat = self.me.as_deref().and_then(|me| room.seated(me));
@@ -133,8 +142,7 @@ impl Client {
         let Some(room) = self.room() else { return };
         let in_match = room.score.as_ref().is_some_and(|m| m.best_of > 1 && !m.over());
         let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
-        let leaving = self.me.as_deref().and_then(|me| room.leaving(me));
-        duels.room_is(&room.name, said, (!in_match).then_some(AFTER), leaving);
+        duels.room_is(&room.name, said, (!in_match).then_some(AFTER), self.asks_first());
     }
 
     /// `lost()`: the connection went: the table is let go of, and nobody is seated until welcomed again.

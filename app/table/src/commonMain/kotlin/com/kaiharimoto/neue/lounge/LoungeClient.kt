@@ -55,6 +55,9 @@ class LoungeClient(
     var tableNet by mutableStateOf<LoungeTableNet?>(null)
         private set
 
+    /** Whether the lobby has asked if the duel is left, and is not answered ([com.kaiharimoto.mastertool.core.duel.lounge.Room.leaving]). */
+    var leaving by mutableStateOf(false)
+
     val member get() = me?.let(lounge::member)
     val room get() = lounge.room(member?.room)
 
@@ -93,6 +96,8 @@ class LoungeClient(
             is LoungeWire.State -> {
                 lounge = w.lounge
                 tableNet?.peer = room?.name
+                tableNet?.roomChanged()
+                if (me?.let { room?.leaving(it) } == null) leaving = false
                 // Sided, or the match over or given up: nothing left to side.
                 val m = room?.match
                 val seat = room?.seated(me.orEmpty())
