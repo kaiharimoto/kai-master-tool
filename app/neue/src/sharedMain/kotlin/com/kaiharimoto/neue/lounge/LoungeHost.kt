@@ -657,7 +657,12 @@ class LoungeHost(
                 val talker = talkers.getOrPut(key) { players.talker(room.name, if (to != null) m.nick else null, room.aiStrength) }
                 val sight = if (to != null && seat != null) seat else Viewer.PUBLIC
                 val cue = LoungeTalk.cue(m.nick, text, tables[room.id]?.game, sight, catalog())
-                val tools = ToolRunner { call -> talkTool(room.id, sight, players, call) }
+                val duel = tables[room.id]?.game?.header?.id
+                // A seat's eyes are its player's alone, in the duel they asked in: past either, what everyone sees.
+                val tools = ToolRunner { call ->
+                    val holds = to != null && lounge.room(room.id)?.seated(to) == seat && tables[room.id]?.game?.header?.id == duel
+                    talkTool(room.id, if (holds) sight else Viewer.PUBLIC, players, call)
+                }
                 var came: Pair<String?, CueResult>? = null
                 try {
                     came = withTimeoutOrNull(players.rules.cueMillis) { talker.ask(cue, tools) { words -> stream(key, words) } }

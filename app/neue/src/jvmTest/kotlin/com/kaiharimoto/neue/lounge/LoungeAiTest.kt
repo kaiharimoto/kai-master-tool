@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.duel.match.MatchPlayer
 import com.kaiharimoto.mastertool.core.duel.match.MatchRules
 import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.net.Wire
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -63,7 +64,7 @@ class LoungeAiTest {
     }
 
     /** A room's conversation that answers with what it was handed: whose eyes, and the cue itself kept for the test. */
-    private class Talker(val cues: MutableList<String>, private val hangs: () -> Boolean) : LoungeTalker {
+    private class Talker(val cues: MutableList<String>, private val gate: () -> CompletableDeferred<Unit>?, private val hangs: () -> Boolean) : LoungeTalker {
         override var spentInAsk = 0L
 
         override suspend fun ask(cue: String, tools: ToolRunner, saying: (String) -> Unit): Pair<String?, CueResult> {
@@ -71,6 +72,11 @@ class LoungeAiTest {
             if (hangs()) {
                 spentInAsk = 90
                 awaitCancellation()
+            }
+            // Held until the test lets it look: it answers with the table as it reads it then.
+            gate()?.let { held ->
+                held.await()
+                return tools.run(Part.ToolUse("look", "duel_state", buildJsonObject {})).content to CueResult(tokens = 50)
             }
             val eyes = if ("as everyone sees it" in cue) "everyone's eyes" else "one seat's eyes"
             // Written a word at a time, as a model streams it.
@@ -92,6 +98,7 @@ class LoungeAiTest {
         override var rules = MatchRules(paceMs = 0, turnCap = Int.MAX_VALUE)
         /** Ai answers one request of a cue or a question, and nothing after it. */
         var hangs = false
+        var gate: CompletableDeferred<Unit>? = null
         override fun cardText(name: String): String? = null
         override fun unavailable(): String? = null
         val libraries = mutableListOf<String?>()
@@ -100,7 +107,7 @@ class LoungeAiTest {
             Scripted { hangs }.also { made += it; libraries += library; strengths += strength }
         override fun spent(tokens: Long) { spent += tokens }
         override fun release(player: MatchPlayer) { released++ }
-        override fun talker(roomName: String, seatName: String?, strength: String): LoungeTalker = Talker(cues) { hangs }.also { talkers += seatName }
+        override fun talker(roomName: String, seatName: String?, strength: String): LoungeTalker = Talker(cues, { gate }) { hangs }.also { talkers += seatName }
         override fun release(talker: LoungeTalker) = Unit
     }
 
@@ -355,5 +362,95 @@ class LoungeAiTest {
         kai.say(LoungeWire.AskAi("Who goes first?"))
         assertTrue(kai.talk(2).entries.last().text.contains("no answer in time"))
         assertEquals(90, main { players.spent })
+    }
+
+    /** Both throw, whoever wins goes first, and the hands are dealt; [seq] numbers their moves. */
+    private fun opened(first: Member, second: Member, seq: IntArray): DuelState {
+        val at = listOf(first, second)
+        var s = first.table { it.opening != null }
+        while (s.opening?.decided != true) {
+            val o = s.opening!!
+            val winner = o.winner
+            if (winner != null) at[winner].say(LoungeWire.Table(Wire.Intent(++seq[0], listOf(DuelAction.GoFirst(winner, first = true)))))
+            else at.forEachIndexed { i, m -> if (o.tied || o.dice[i].isEmpty()) m.say(LoungeWire.Table(Wire.Intent(++seq[0], listOf(DuelAction.OpeningRoll(i))))) }
+            s = first.table { it.opening?.decided == true || (it.opening?.winner != null && winner == null) || it.opening?.tied == true }
+        }
+        return s
+    }
+
+    /** Ash and Mira's duel, opened, and Mira's own question to Ai held before it looks at the table. */
+    private fun miraAsks(gate: CompletableDeferred<Unit>): Triple<Member, Member, Member> {
+        val kai = Member()
+        main { host.hostJoin(kai.session, "kai") }
+        val (ash, mira, kim) = listOf("Ash", "Mira", "Kim").map { nick ->
+            Member().also { it.say(LoungeWire.Hi(nick = nick)); it.next<LoungeWire.Welcome>() }
+        }
+        ash.say(LoungeWire.Create("Den"))
+        val room = main { host.lounge.rooms.single().id }
+        mira.say(LoungeWire.Enter(room))
+        kim.say(LoungeWire.Enter(room))
+        kai.say(LoungeWire.RoomSet(room, ai = true))
+        deals(ash, mira, 1001, 2002)
+        opened(ash, mira, intArrayOf(0))
+        players.gate = gate
+        mira.say(LoungeWire.AskAi("What do I hold?", private = true))
+        eventually { players.cues.size == 1 }
+        assertTrue("#2002" in players.cues.single(), "asked with her own seat's eyes")
+        return Triple(ash, mira, kim)
+    }
+
+    private fun deals(first: Member, second: Member, one: Int, two: Int) {
+        listOf(first to one, second to two).forEachIndexed { i, (m, card) ->
+            m.say(LoungeWire.Sit(i))
+            m.say(LoungeWire.DeckSave(null, "Deck $card", deck(card)))
+            m.say(LoungeWire.Ready(m.next<LoungeWire.Deck>().id))
+        }
+    }
+
+    @Test
+    fun aPrivateAnswerSeesByTheSeatWhileItsAskerHoldsIt() {
+        val gate = CompletableDeferred<Unit>()
+        val (_, mira, _) = miraAsks(gate)
+        gate.complete(Unit)
+        assertTrue("#2002" in mira.talk(2).entries.last().text, "her own hand")
+    }
+
+    @Test
+    fun aPrivateAnswerSeesWhatEveryoneDoesOnceTheSeatIsLeft() {
+        val gate = CompletableDeferred<Unit>()
+        val (_, mira, _) = miraAsks(gate)
+        mira.say(LoungeWire.Stand)
+        gate.complete(Unit)
+        val answer = mira.talk(2).entries.last().text
+        assertTrue("#2002" !in answer && "#1001" !in answer, answer)
+    }
+
+    @Test
+    fun aPrivateAnswerSeesWhatEveryoneDoesInAnotherDuelThanItsOwn() {
+        // The next player at her seat.
+        val gate = CompletableDeferred<Unit>()
+        val (ash, mira, kim) = miraAsks(gate)
+        mira.say(LoungeWire.End)
+        mira.say(LoungeWire.Stand)
+        ash.heard.clear()
+        deals(ash, kim, 1001, 3003)
+        opened(ash, kim, intArrayOf(100))
+        gate.complete(Unit)
+        val answer = mira.talk(2).entries.last().text
+        assertTrue("#3003" !in answer && "#1001" !in answer, answer)
+    }
+
+    @Test
+    fun aPrivateAnswerSeesWhatEveryoneDoesInTheNextDuelAtTheSameSeat() {
+        val gate = CompletableDeferred<Unit>()
+        val (ash, mira, _) = miraAsks(gate)
+        mira.say(LoungeWire.End)
+        ash.heard.clear()
+        mira.heard.clear()
+        deals(ash, mira, 1001, 3003)
+        opened(ash, mira, intArrayOf(100))
+        gate.complete(Unit)
+        val answer = mira.talk(2).entries.last().text
+        assertTrue("#3003" !in answer && "#1001" !in answer, answer)
     }
 }
