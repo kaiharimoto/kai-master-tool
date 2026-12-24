@@ -252,7 +252,7 @@ companion/match.json | The Duel Companion's match | opened | neue-host/src/compa
 seminar-audio/*/ | The sound of a seminar, and one not finished | opened | neue-pages/src/seminars/files.rs :: seminar::AUDIO
   core/ai/seminar/Seminar.kt : */*.wav .timeline.json
   core/ai/seminar/SeminarAudio.kt : .raw.wav
-  neue/seminar/Seminars.kt : *.raw.wav *.wav .raw.wav @SeminarPaths.AUDIO @SeminarPaths.audio(deck, id @SeminarPaths.audio(s.deck, s.id @SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank @SeminarPaths.duel(s.deck, s.id, duelId @SeminarPaths.duelsDir(s.deck, s.id @SeminarPaths.working(deckNow, seminar.id @SeminarPaths.working(s.deck, s.id @SeminarPaths.audioDir(r.deckId
+  neue/seminar/Seminars.kt : *.raw.wav *.wav .raw.wav @SeminarPaths.AUDIO @SeminarPaths.audio(deck, id @SeminarPaths.audio(s.deck, s.id @SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank @SeminarPaths.duel(s.deck, s.id, duelId @SeminarPaths.duelsDir(s.deck, s.id @SeminarPaths.working(deckNow, seminar.id @SeminarPaths.working(s.deck, s.id @SeminarPaths.audioDir(deck
   neue/ai/AiFiles.kt : @SeminarPaths.audioDir(deckId
 lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: LabPaths::LOG
   core/ai/lab/LabTrial.kt : decisions.jsonl kept.jsonl log.jsonl spend.json trials/*/judge.json trials/*/picks.json trials/*/reading.json trials/*/trial.json variants/*.json
