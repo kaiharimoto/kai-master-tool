@@ -12,7 +12,7 @@ use neue_kit::tokens::tokens;
 use super::axis::{Axis, Columns, ROW};
 use super::reading::WriteUp;
 use super::trials::Trials;
-use super::{GOES, OPENS, Sheet, charts, nought, of};
+use super::{GOES, OPENS, Sheet, charts, nought, of, patterns};
 use crate::parts;
 use crate::shell::{App, Drawn, Menu, Room, Row};
 use crate::shootout::Shootouts;
@@ -115,6 +115,8 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         }
     } else if name == ONE {
         app.menu = one_menu(app, drawn.under_choice(ONE));
+    } else if name == patterns::BY_CODE {
+        app.menu = patterns::code_menu(app, drawn.under_choice(name));
     } else if name == WRITE_UP {
         app.with(|s: &mut Shootouts, app| WriteUp::offer(s, app));
     } else {

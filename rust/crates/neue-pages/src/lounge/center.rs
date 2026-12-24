@@ -31,9 +31,11 @@ use neue_store::secrets::Secrets;
 use super::cards;
 use super::client::Client;
 use super::host::{Around, LoungeHost};
+use super::speaker::Players;
 use crate::library::now;
 use crate::pages::duel::duels::Duels;
 use crate::shell::{App, Held, Waker};
+use crate::tools::Host;
 use crate::work::{Came, Work};
 
 /// `PASSCODE`: what the passcode's hash is kept as among the app's keys.
@@ -269,6 +271,11 @@ pub fn opened_by(app: &mut App, ways: Box<dyn Ways>, secrets: Secrets) {
     });
 }
 
+/// Whether a token for the tunnel is kept.
+pub fn has_token(app: &App) -> bool {
+    app.held::<Center>().is_some_and(|center| center.has_token)
+}
+
 /// Whether there is a way to a door at all: a computer's alone.
 pub fn available(app: &App) -> bool {
     app.held::<Center>().is_some_and(|center| center.ways.is_some())
@@ -449,6 +456,8 @@ impl Center {
         };
         let ticking = thread::Builder::new().name("the Lounge's clock".into()).spawn(ticks);
         ticking.map_err(|why| format!("The Lounge's clock could not be started: {why}"))?;
+        // What a seat of Ai's studied is asked of the tools, so they are there.
+        app.with(|_: &mut Host, _| ());
         let host = LoungeHost::new(app.folder.clone(), ways.chance());
         let mut open = Open { number, host, house, opened, says: HashMap::new(), pool: None, pools: 0 };
         app.with(|client: &mut Client, _| {
@@ -576,6 +585,9 @@ impl Center {
                 break;
             }
         }
+        if let Some(open) = self.open.as_mut().filter(|open| open.host.has_ai()) {
+            around(app, |around| heard |= open.host.hear_ai(around));
+        }
         self.settle(app) || heard
     }
 
@@ -656,7 +668,8 @@ fn around(app: &mut App, does: impl FnOnce(&Around<'_>)) {
         };
         let (words, mark) = (rules.words(), builder.rules_mark());
         let checked = (builder.cards.size() > 0).then_some((words.as_str(), &check as &dyn Fn(&Deck) -> Vec<String>));
-        does(&Around { now: now(), catalog: &duels.pool(app), cards: Some(&find), rules: checked, mark });
+        let ai = app.settings().ai.enabled.then(|| Players::of(app, duels));
+        does(&Around { now: now(), catalog: &duels.pool(app), cards: Some(&find), rules: checked, mark, ai });
     });
 }
 

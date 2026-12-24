@@ -11,6 +11,9 @@ use crate::kotlin;
 
 /// `REFUSED_FOLDERS`: refused whole: the keys, a command-line app's working folder, the study browser's logins.
 pub const REFUSED_FOLDERS: &[&str] = &["secrets", "cli-run", "browser"];
+/// Under `backups/`: the copies of the whole folder kept before it was taken over (`neue_store::adopt`), and what a way back put
+/// aside. Every file of theirs stands in its own place too, where the rules below are asked of it.
+const REFUSED_COPIES: &[&str] = &["before-", "replaced"];
 /// Under `ai/`: the keys' old place, the phones' pins and a run's token.
 const REFUSED_AI: &[&str] = &["credentials.", ".credentials", "remote/", "run/"];
 const REFUSED_NAMES: &[&str] = &["credentials.json", ".credentials.tmp", "members.json"];
@@ -46,6 +49,19 @@ pub fn normalise(typed: &str) -> Result<String, &'static str> {
     Ok(parts.join("/"))
 }
 
+/// Whether what stands at `rel` holds keys, or the hashes of them: of what [`refusal`] refuses, the part that is nobody's to
+/// read. A guide's review and Ai's messages are the person's own, and are refused to the operator alone.
+#[must_use]
+pub fn keys(rel: &str) -> bool {
+    let segments: Vec<&str> = rel.split('/').collect();
+    let name = kotlin::lowercase(segments[segments.len() - 1]);
+    REFUSED_FOLDERS.contains(&segments[0])
+        || rel.strip_prefix("ai/").is_some_and(|i| REFUSED_AI.iter().any(|r| i.starts_with(r)))
+        || REFUSED_NAMES.contains(&name.as_str())
+        || name.starts_with("credentials.")
+        || name.rsplit_once('.').is_some_and(|(_, ending)| REFUSED_EXTENSIONS.contains(&ending))
+}
+
 /// `refusal(rel)`: why the operator may not open a path already normalised, or none.
 #[must_use]
 pub fn refusal(rel: &str) -> Option<String> {
@@ -53,6 +69,14 @@ pub fn refusal(rel: &str) -> Option<String> {
     let first = segments[0];
     if REFUSED_FOLDERS.contains(&first) {
         return Some(format!("{first}/ is never opened: keys and logins live there"));
+    }
+    if let [backups, copy, ..] = segments[..]
+        && kotlin::lowercase(backups) == "backups"
+        && REFUSED_COPIES.iter().any(|r| kotlin::lowercase(copy).starts_with(r))
+    {
+        return Some(format!(
+            "{backups}/{copy} is a copy of the data folder, never opened: read the file in its own place"
+        ));
     }
     if let Some(inside) = rel.strip_prefix("ai/").filter(|i| REFUSED_AI.iter().any(|r| i.starts_with(r))) {
         return Some(format!("ai/{inside} is never opened: keys and pins live there"));
@@ -71,6 +95,9 @@ pub fn refusal(rel: &str) -> Option<String> {
     let inbox = through_the_inbox();
     if inbox.iter().any(|f| f == rel) || inbox.contains(&kotlin::lowercase(rel)) {
         return Some(format!("{rel} is read through desk_inbox: Ai's words come in their envelope there"));
+    }
+    if !keys(rel) {
+        return None;
     }
     let name = kotlin::lowercase(segments[segments.len() - 1]);
     if REFUSED_NAMES.contains(&name.as_str()) || name.starts_with("credentials.") {

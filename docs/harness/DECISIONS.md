@@ -893,7 +893,45 @@ decisions are at the top of each section, each with its date (UTC).
 - **A change Ai proposed that was made is answered "Applied already" by both apps** (B715), not only hidden on its card.
 - **Three of kai's own answers** (24 December, 16:15 UTC, "Yes to all three"), each built in both apps, read by somebody who did not write it,
   and shipped in the Kotlin release after 1.3.5. A guide saved as a PDF or a web page leaves out the person's highlights and notes unless
-  they ask for them (B169). A Trap dropped in the Spell & Trap row is Set, Activate staying in the card's menu; a Spell or a monster dropped
-  there stays as it is. In the Lounge a player who leaves their seat during a duel may not sit in it again after watching it; one whose
-  connection is cut keeps their seat as today.
+  they ask for them (B169). A Trap dropped in the Spell & Trap row is Set, Activate staying in the card's menu; a Spell dropped there is
+  activated as before. In the Lounge a player who leaves their seat during a duel may not sit in it again after watching it; one whose
+  connection is cut keeps it for three minutes, as today.
+- **A monster dropped in the Spell & Trap row is only placed there** (kai, 24 December, 16:59 UTC: "Dropped monster doesn't necessarily activate or
+  start a chain"). Nothing is activated and no chain begins; Activate in its menu is a step of its own. Pendulum Monsters stay as they are. In
+  both apps, in the Kotlin release after 1.3.5.
+- **A monster is never in the Field Zone** (kai, 24 December, 18:33 UTC: "Monster can never be in the field zone (for now)"). A drop there does
+  nothing and the card goes back; a typed move and Ai's are refused in words. The rule stands where a move is asked for and not in the fold of the
+  log, so an older duel or replay plays as it did.
 - **Ai's seat at the table joined on improve-a's reading**, with its last two commits read by the lead.
+- **neue-v1.3.5 and v1.5.11 were built from `90088080b`** (24 December, 17:40 UTC), every one of its jobs and the Android walk green. The two
+  weeks R8 asks for run from them.
+- **Ai at work behind the window is a crate of its own, `neue-runs`**, that the desk's window and Android's both open. What only a computer
+  has is handed in: Claude at the desk's way to the crews is there but in no phone's build, and the start at login is the window's own.
+- **Two sessions built the running of Ai's code, and the read one was kept** (`rust-work/r62-book`'s, with reviewer B's yes); a crew's agent of
+  Ai's own code goes through it, and reviewer C's test of that agent holds it.
+- **The two builds of a goldfish's target asked from outside its page both stay**: one waits by a ticket, one by a channel, each with its
+  own tests.
+- **In the Lounge the rule reaches everybody who has seen both hands** (decided by the lead, kai having left open questions to the sessions): a player
+  cut off for longer than their three minutes counts as having left, and a watcher who has seen both hands of the duel under way may not take an
+  empty seat in it. Back within three minutes keeps the seat, a room whose watchers see no hand is as it was, and the next duel is anybody's. It goes
+  out with kai's own answer about a player who leaves.
+- **The jobs of neue-v1.3.5 that were asked for again** (24 December, run 51636039632): the Apple silicon Mac's alone, which had never been given a
+  machine. The other three installers had built.
+- **With the person's own marks asked for, a guide's file still leaves out which checklist items they ticked and which hands they missed** (B169): the
+  switch names highlights and notes, and nothing else goes out under it.
+- **The allocator stays the system's until after the switch** ([LATER](../rust/LATER.md)). Another one saved about a fifth of the engine's time, but it
+  would stand under every byte, and the pass for speed has been made.
+- **The foil on an Apple silicon Mac may differ in a pixel whose middle is under 1/4096 of a pixel from a line where foil ends**, three a picture at
+  most. The bound of two stays for every other pixel: the difference is how that processor rounds inside Skia, and nothing drawn changes.
+- **What Kotlin waits for before it restarts is all here** (R7.12 and R7.8's last windows): `neue-host/tests/waits.rs` holds the list to Kotlin's whole,
+  with no exception left.
+- **The nine pictures of the takes' windows are not compared on every push**: about ten more minutes on a job for a part of Kotlin's app that no longer
+  moves. `tools/rust/page_shots.py takes --check` is run by hand before a Kotlin release.
+- **The FFmpeg that is shipped is asked for a real video on every desk of the Rust release**, in its trial too, by the encoders the app itself asks for
+  there. A pretend camera stands in on Linux and the Mac alone.
+- **The format is checked on Linux alone.** There are now more source files than one command line of Windows's holds, and they read the same everywhere.
+- **`neue-runs` may name the operator, in one file** (`desk_crews.rs`) that is in no phone's build. The law that keeps Ai's code from reaching Claude's
+  door names that file, and not the crate.
+- **No chip for a card's other artworks is built in the Rust app**: Kotlin has shown none since 1.0.89, on kai's word. CLAUDE.md and NEUE.md said it did.
+- **A deck that is deleted stops the study of a course for it**, in both apps, before its files go (B342): the study had gone on, spent on the person's
+  connection, and written the deleted deck's guide again. The course can then be pointed at another deck.

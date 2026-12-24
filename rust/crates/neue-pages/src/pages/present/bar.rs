@@ -9,7 +9,7 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 
 use super::menus::{self, key_of, named_or};
-use super::{Start, cards, review};
+use super::{Start, cards, review, with_ai};
 use crate::parts::{self, Writing};
 use crate::present::actions;
 use crate::present::holder::Presentations;
@@ -79,7 +79,7 @@ impl Tool {
             Tool::Module => "Module",
             Tool::Check => "Check",
             Tool::Style => "Style",
-            Tool::Build => return format!("Build with {}", app.settings().ai.name),
+            Tool::Build => return format!("Build with {}", app.assistant()),
         }
         .to_string()
     }
@@ -108,7 +108,7 @@ impl Tool {
             Tool::Check => "Review the outline, guide sources, artwork, camera and sync",
             Tool::Style => "The look of every slide",
             Tool::Build => {
-                let ai = &app.settings().ai.name;
+                let ai = app.assistant();
                 return Some(format!("{ai} fills these slides in from the deck, and checks each one"));
             }
             Tool::Text | Tool::Shape | Tool::Picture | Tool::Card => return None,
@@ -161,10 +161,7 @@ impl Tool {
             Tool::Picture => super::ask_picture(app, super::Picks::New),
             Tool::Card => cards::open(app, &cards::For::New),
             Tool::Check => review::open(app),
-            Tool::Build => {
-                let what = format!("Building a presentation with {}", app.settings().ai.name);
-                app.missing(&what);
-            }
+            Tool::Build => with_ai::build(app),
             Tool::Slide | Tool::Shape | Tool::Insert | Tool::Module | Tool::Style => {
                 app.menu = self.menu(app, at);
             }

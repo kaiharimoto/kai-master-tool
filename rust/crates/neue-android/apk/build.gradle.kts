@@ -22,8 +22,8 @@ val sceneAssets = layout.buildDirectory.dir("sceneAssets")
 
 // The app in the Kotlin APK's place (docs/rust/R8.md, docs/release/INSTALLERS.md): `-PneueTakesOver=<version>` gives the APK the
 // Kotlin one's id, its version codes' own rule and its key, and the `takesOver` build type its launcher's name. For the
-// switch's trial on an emulator, and one day the release. Nothing else passes it, and the data wall still refuses that id's
-// folder, so such a build opens nobody's decks before the switch does.
+// switch's trial on an emulator, and one day the release. Nothing else passes it: such a build
+// opens the Kotlin app's own data (neue-profile's `switched`).
 val takesOver = providers.gradleProperty("neueTakesOver").orNull
 val kotlinKeys = Properties().apply { repository.resolve("app/gradle.properties").inputStream().use { load(it) } }
 
@@ -40,6 +40,8 @@ android {
         versionCode = 60001
         versionName = "0.0.0-r5"
         ndk { abiFilters += abis }
+        // Where the browser hands back to the app (neue_core::edition).
+        manifestPlaceholders["backTo"] = if (takesOver != null) "neuemastertool" else "neue-rust-preview"
         if (takesOver != null) {
             applicationId = "com.kaiharimoto.mastertool"
             val (major, minor, patch) = takesOver.split('.').map(String::toInt)
@@ -139,7 +141,9 @@ val cargoNdk by tasks.registering(Exec::class) {
     commandLine(
         listOf("cargo", "ndk", "--platform", "26", "--output-dir", rustLibs.get().asFile.absolutePath) +
             abis.flatMap { listOf("--target", it) } +
-            listOf("build", "--release", "--locked", "-p", "neue-android", "--lib"),
+            listOf("build", "--release", "--locked", "-p", "neue-android", "--lib") +
+            // The app itself, by its own name and its own releases (neue_core::edition).
+            (if (takesOver != null) listOf("--features", "switched") else emptyList()),
     )
     // Cargo decides what is fresh: the library depends on half the workspace.
     outputs.upToDateWhen { false }

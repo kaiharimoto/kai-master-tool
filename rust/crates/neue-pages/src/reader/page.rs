@@ -357,7 +357,7 @@ impl Reader {
         let books = app.held::<Books>();
         let place = books.and_then(|b| b.places.get(&deck)).cloned().unwrap_or_default();
         let mut reader = Reader {
-            writer: app.settings().ai.name.clone(),
+            writer: app.assistant().to_string(),
             suggestions: Suggestions::new(app, &deck),
             deck,
             faces: type_of_books(),
@@ -571,7 +571,7 @@ impl Reader {
 
     /// What Ai is called.
     pub fn assistant(&self, app: &App) -> String {
-        app.settings().ai.name.clone()
+        app.assistant().to_string()
     }
 
     /// Whether a chapter was written on an older deck and its numbers are to say so.
@@ -1311,7 +1311,7 @@ impl Reader {
 }
 
 /// `deckCovers`: each kept deck's first cover card, by its name in lower case.
-fn covers(app: &App) -> HashMap<String, String> {
+pub(super) fn covers(app: &App) -> HashMap<String, String> {
     let all = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let cards = &app.builder.cards;
     let of = |stored: StoredDeck| {
@@ -1414,7 +1414,7 @@ impl Dialog for Reader {
                     self.scroll_to(app, 0);
                 }
             }
-            TOOLS => app.open_dialog(tools::Tools::new(self, drawn)),
+            TOOLS => app.open_dialog(tools::Tools::new(app, self, drawn)),
             name => self.asked(app, name),
         }
         After::Stays

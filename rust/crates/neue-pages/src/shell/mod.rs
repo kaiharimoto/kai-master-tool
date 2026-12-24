@@ -38,7 +38,7 @@ use neue_kit::layout::{Bias, CaretIn, Constraints, INFINITY, Modifier, Node, Pla
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-pub use ambient::Ambient;
+pub use ambient::{Ambient, IDLE_AFTER_MS};
 pub(crate) use app::Own;
 pub(crate) use app::not_here;
 pub use app::{App, BookLock, Held, Tapped, Work};
@@ -53,7 +53,9 @@ pub use palette::{Command, keys};
 pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};
 pub use waker::Waker;
 
+use crate::ai::face;
 use crate::ai::panel;
+use crate::ai::seminar::bar as seminar;
 use crate::builder::Form;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
@@ -74,7 +76,7 @@ const FULL: &str = "shell:full";
 const UPDATE: &str = "shell:update";
 const WORK: &str = "shell:work";
 /// The least of a page a soft keyboard leaves, dp.
-const CLEAR: f32 = 96.0;
+pub(crate) const CLEAR: f32 = 96.0;
 const HELP: &str = "shell:help";
 const PIN: &str = "shell:pin";
 const SEARCH: &str = "shell:search";
@@ -296,7 +298,7 @@ impl Shell {
         for (at, dialog) in standing(app, |stands| stands == Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
         }
-        layers.extend(first_setup(kit, app, (width, height)));
+        layers.extend(first_setup(kit, app, (width, clear)));
         let over_page =
             |stands: Stands| matches!(stands, Stands::Middle | Stands::Own | Stands::At(..) | Stands::By(..));
         // Those over the whole window and every other come last.
@@ -307,6 +309,7 @@ impl Shell {
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
         layers.extend(meter::draw(kit, app));
+        layers.extend(seminar::draw(kit, app));
         layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
         let window = match layers.len() {
             1 => layers.remove(0),
@@ -379,7 +382,8 @@ impl Shell {
             // The index stays as it is, and the keyboard stands over it (Kotlin's `imePadding` is the page's own).
             let tall = height - top - tabs;
             let index = (beside > 0).then(|| index(tall).outside(vec![Modifier::Height(tall)]));
-            let ai = (panel > 0).then(|| panel::draw(kit, app, (panel, room.height), panel::Place::Beside));
+            let ai =
+                (panel > 0).then(|| panel::draw(kit, app, (panel, room.height), panel::Place::Beside { under: below }));
             side_by_side(room, index, body, (panel, ai))
         } else {
             body
@@ -454,6 +458,14 @@ impl Shell {
 
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        face::hand(app, drawn, &input, time);
+        let mut outcome = self.answer(app, drawn, input, time);
+        outcome.redraw |= crate::start::follow(app);
+        outcome.with(face::follow(app, drawn, self.hands.pointer(), time));
+        outcome
+    }
+
+    fn answer(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
         app.time = time;
         self.hands.now = time;
@@ -504,6 +516,22 @@ impl Shell {
         outcome
     }
 
+    /// One of the desk's actions done now, whoever asks (`NeueHolders.run`): all it leads to is done with it, and a change of
+    /// the deck is an edit like any other.
+    pub fn act(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
+        let before = deck(app);
+        app.run(action);
+        let mut outcome = Outcome::default();
+        self.follow(app, drawn, time, &mut outcome);
+        outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
+        if before != deck(app) {
+            outcome.edited = true;
+            outcome.redraw = true;
+        }
+        outcome
+    }
+
     /// What the window and the page on show make of an input.
     fn hears(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         match input {
@@ -538,14 +566,18 @@ impl Shell {
                 // A line made again turns to the duel's page, whichever is on show.
                 outcome.redraw |= crate::mapper::follow(app);
                 outcome.redraw |= crate::pages::duel::matches::hear(app);
+                // What a tool does to the deck is an edit, saved as the person's own is.
+                let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
+                let before = crate::tools::asked(app).then(|| deck(app));
                 outcome.redraw |= crate::ai::joined::hear(app);
+                outcome.edited |= before.is_some_and(|before| before != deck(app));
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // Pictures come whatever page is on show.
                 outcome.redraw |= crate::art_library::hear(app, time);
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
-                outcome.redraw |= crate::playbook_series::hear(app);
+                outcome.redraw |= crate::ai::recheck::hear(app);
                 outcome.redraw |= crate::seminars::hear(app);
                 // A run ends whatever page is on show.
                 outcome.redraw |= crate::world::hear(app);
@@ -587,7 +619,7 @@ impl Shell {
         // The whole field first, then the line its caret is on where it is taller than what the page shows.
         let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
         let over = app.settle_dialogs(drawn);
-        let panel = crate::ai::hands::settle(app);
+        let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
         self.shown_mut().settle(app, drawn) || caption || dressed || moved || over || panel
     }
 
@@ -657,6 +689,7 @@ impl Shell {
             stage::wakes(app, time),
             zen,
             operator::next(app),
+            face::wakes(app, time),
             app.top_dialog().and_then(Dialog::wakes),
         ]
         .into_iter()

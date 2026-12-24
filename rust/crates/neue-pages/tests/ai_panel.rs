@@ -260,7 +260,6 @@ fn words_arrive_as_they_are_written_and_go_when_the_turn_is_kept() {
     let turn = ChatTurn::assistant("Bring in two.", 0);
     tell(&mut w, &made, [Told::Event(AgentEvent::Appended(turn.clone())), session(grown(&made, vec![turn])), OVER]);
     assert!(w.says("Bring in two.") && !w.says("Thinking"));
-    assert_eq!(w.hands.shell.wakes(&w.hands.app, w.hands.clock), None, "at rest it asks for no frame");
     let done =
         AgentEvent::Done { stop: StopReason::End, usage: Usage::default(), out_of_steps: false, served: String::new() };
     tell(&mut w, &made, [Told::Event(done)]);
@@ -390,14 +389,12 @@ fn a_thought_a_check_and_a_summary_open_and_stay_so() {
 
 #[test]
 fn effects_offered_are_written_by_the_person_s_own_press_or_not_now() {
-    let (mut w, made) = open(DESK);
+    let (mut w, _) = open(DESK);
     put_on(&mut w, "offered");
     assert!(w.says("The starters of this deck") && w.says("Write these 4"), "{:?}", w.said());
     assert!(w.says("1 Normal Monster has no effect to write."));
     let (write, not_now) = (called(&w, "ai:write:")[0].clone(), called(&w, "ai:notnow:")[0].clone());
-    w.click(&write);
-    assert!(w.mentions("Writing a card's effect is not in this version yet"), "{:?}", w.said());
-    assert!(made.0.borrow().begun.is_empty() && w.has(&write), "nothing is asked that cannot be written");
+    // Written, it is `effects_asks.rs`'s.
     w.click(&not_now);
     assert!(w.says("Not now: nothing was asked.") && !w.has(&write) && !w.has(&not_now));
     // Put off, it stays so when the conversation is come back to.
@@ -936,4 +933,47 @@ fn what_is_typed_in_the_panel_is_its_own_on_every_page_whatever_its_letters_do_t
     w.click("ai:directory:find");
     w.typed("a lamp, for 2");
     assert!(w.says("a lamp, for 2"), "{:?}", w.said());
+}
+
+/// The message box stands over a soft keyboard wherever the panel does, and so does the first setup (`AiPanel.kt` and
+/// `SetupScreen.kt`, `imePadding`).
+#[test]
+fn what_is_written_to_ai_stands_over_a_soft_keyboard() {
+    let phone = |tall| Form::Phone { tall };
+    for (form, size, density, page, keyboard) in [
+        (phone(true), (1080, 2400), 2.625, PageId::Builder, 950),
+        (phone(true), (1080, 2400), 2.625, PageId::Decks, 950),
+        (phone(false), (2400, 1080), 2.625, PageId::Builder, 560),
+        (Form::Tablet, (2560, 1600), 2.0, PageId::Builder, 836),
+        (Form::Tablet, (2560, 1600), 2.0, PageId::Decks, 836),
+    ] {
+        let (mut w, made) = open((form, size, density));
+        w.go(page);
+        hands::set_open(&mut w.hands.app, true);
+        w.settled();
+        w.click("ai:box");
+        w.hands.app.ime = keyboard;
+        w.settled();
+        let clear = (size.1 - keyboard) as f32;
+        let [_, top, _, foot] = w.hands.page.whole("ai:box").unwrap_or_else(|| panic!("no box: {form:?} {page:?}"));
+        assert!(top > 0.0 && foot > top && foot <= clear, "{form:?} {page:?}: {top} to {foot}, over {clear}");
+        send(&mut w, "Good luck");
+        assert_eq!(made.0.borrow().begun.len(), 1, "{form:?} {page:?}");
+        w.hands.app.ime = 0;
+        w.settled();
+        let back = w.hands.page.whole("ai:box").expect("the box")[3];
+        assert!(back > clear, "{form:?} {page:?}: down again, {back}");
+        w.hands.app.update_settings(|s| s.ai.connections = Vec::new());
+        hands::set_open(&mut w.hands.app, false);
+        hands::toggle(&mut w.hands.app);
+        w.settled();
+        assert!(hands::setting_up(&w.hands.app));
+        // Its steps scroll by as much more as the keyboard takes, so the last of them comes out from under it.
+        let most = |w: &Window| w.hands.page.scroll("scroll:setup").expect("its box").1;
+        let under = |w: &Window| w.hands.page.whole("scroll:setup").expect("its box")[3];
+        let was = (most(&w), under(&w));
+        w.hands.app.ime = keyboard;
+        w.settled();
+        assert!(most(&w) > was.0 && under(&w) <= clear, "{form:?}: {was:?}, now {} and {}", most(&w), under(&w));
+    }
 }

@@ -25,7 +25,9 @@ use super::halt::{Also, Halt, held};
 use super::monitor::Monitor;
 use super::tools::page_at;
 use super::ways::Ways;
+use crate::ai::crews::learns::Spends;
 use crate::shell::Waker;
+use crate::tools::crews::Agent;
 use crate::tools::{Calls, soul_of, unread};
 
 /// `CourseStudies.PACE`: the day's pages of the study's browser, whichever course loaded them: "day count".
@@ -171,6 +173,10 @@ pub struct Engine {
     pub(super) parsed: Mutex<HashMap<String, Arc<DbReplay>>>,
     monitor: Mutex<Monitor>,
     pub(super) reviews: Reviews,
+    /// How often what the person sees of it changed.
+    told: AtomicU64,
+    /// Whose task of a crew the study is that runs now, and where its rounds' use is told; none for one that is no crew's.
+    pub(super) task: Mutex<Option<(Agent, Spends)>>,
 }
 
 impl std::fmt::Debug for Engine {
@@ -198,6 +204,8 @@ impl Engine {
             parsed: Mutex::default(),
             monitor: Mutex::default(),
             reviews,
+            told: AtomicU64::new(0),
+            task: Mutex::default(),
         }
     }
 
@@ -210,13 +218,19 @@ impl Engine {
 
     pub(super) fn show<T>(&self, does: impl FnOnce(&mut Shown) -> T) -> T {
         let out = does(&mut held(&self.shown));
-        self.waker.wake();
+        self.wake();
         out
     }
 
     /// The window looks again.
     pub(super) fn wake(&self) {
+        self.told.fetch_add(1, Ordering::SeqCst);
         self.waker.wake();
+    }
+
+    /// How often what the person sees of it changed.
+    pub(super) fn told(&self) -> u64 {
+        self.told.load(Ordering::SeqCst)
     }
 
     /// `line = …`
@@ -225,10 +239,15 @@ impl Engine {
         self.show(|s| s.line = line);
     }
 
-    /// The monitor, read or told something.
-    pub fn monitored<T>(&self, does: impl FnOnce(&mut Monitor) -> T) -> T {
+    /// The monitor as it stands.
+    pub(super) fn monitor(&self) -> Monitor {
+        held(&self.monitor).clone()
+    }
+
+    /// The monitor told something.
+    pub(super) fn monitored<T>(&self, does: impl FnOnce(&mut Monitor) -> T) -> T {
         let out = does(&mut held(&self.monitor));
-        self.waker.wake();
+        self.wake();
         out
     }
 
@@ -240,6 +259,11 @@ impl Engine {
 
     pub(super) fn given(&self) -> Given {
         held(&self.given).clone()
+    }
+
+    /// The voice model the person has set.
+    pub(super) fn voice(&self) -> String {
+        held(&self.given).prefs.voice_model.clone()
     }
 
     pub(super) fn give(&self, given: Given) {
@@ -398,11 +422,25 @@ impl Engine {
 
     /// `openBrowser(course, start)`: opened on `start` when it is not open. A close while it was opening wins.
     pub(super) fn open_browser(&self, start: &str) -> Result<(), Trouble> {
-        let mut hand = held(&self.hand);
-        self.opened(&mut hand, start)
+        self.open_asked(start, self.closes())
     }
 
-    fn opened(&self, hand: &mut Hand, start: &str) -> Result<(), Trouble> {
+    /// How often it was closed: asked by whoever opens it before they hand that to a thread of its own.
+    pub(super) fn closes(&self) -> u64 {
+        self.closes.load(Ordering::SeqCst)
+    }
+
+    /// The same, asked for when it had been closed `asked` times: a close since then wins, though nothing had begun to open.
+    pub(super) fn open_asked(&self, start: &str, asked: u64) -> Result<(), Trouble> {
+        let mut hand = held(&self.hand);
+        self.opened(&mut hand, start, asked)
+    }
+
+    fn opened(&self, hand: &mut Hand, start: &str, asked: u64) -> Result<(), Trouble> {
+        const CLOSED: &str = "The browser was closed as it opened.";
+        if asked != self.closes() {
+            return Err(CLOSED.into());
+        }
         // One stopped with the job before answers nothing more: it is closed, and another opened on the same profile.
         let over = held(&self.its).stopped();
         if hand.browser.as_mut().is_some_and(|b| b.alive()) && !over {
@@ -411,7 +449,6 @@ impl Engine {
         if let Some(mut gone) = hand.browser.take() {
             gone.close();
         }
-        let asked = self.closes.load(Ordering::SeqCst);
         // The browser may outlive the job it was opened for, as from the login to the study: it stops with the one that runs.
         let its = Halt::default();
         *held(&self.its) = its.clone();
@@ -420,9 +457,9 @@ impl Engine {
         }
         let custom = held(&self.given).prefs.course_browser.clone();
         let mut browser = self.ways.launch(&self.root, start, &custom, &its)?;
-        if asked != self.closes.load(Ordering::SeqCst) {
+        if asked != self.closes() {
             browser.close();
-            return Err("The browser was closed as it opened.".into());
+            return Err(CLOSED.into());
         }
         hand.browser = Some(browser);
         Ok(())
@@ -434,7 +471,7 @@ impl Engine {
         does: impl FnOnce(&mut (dyn WebSurface + 'static)) -> Result<T, Fault>,
     ) -> Result<T, Trouble> {
         let mut hand = held(&self.hand);
-        self.opened(&mut hand, BLANK)?;
+        self.opened(&mut hand, BLANK, self.closes())?;
         let Some(browser) = hand.browser.as_mut() else { return Err("The browser is closed.".into()) };
         Ok(does(browser.as_mut())?)
     }
@@ -448,7 +485,17 @@ impl Engine {
 
     /// `closeBrowser()`.
     pub(super) fn close_browser(&self) {
+        self.to_be_closed();
+        self.shut_browser();
+    }
+
+    /// Whatever was asked to open before now does not.
+    pub(super) fn to_be_closed(&self) {
         self.closes.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// The browser that is open closed, which may wait for what it is in the middle of.
+    pub(super) fn shut_browser(&self) {
         let browser = held(&self.hand).browser.take();
         if let Some(mut browser) = browser {
             browser.close();
@@ -584,7 +631,25 @@ fn sites(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::sites;
+    use std::sync::Arc;
+
+    use neue_profile::DataRoot;
+
+    use super::{Engine, sites};
+    use crate::study::ways::Phone;
+
+    /// Asked to open, then closed before it began: nothing is launched. Asked after, it is tried.
+    #[test]
+    fn a_close_before_it_began_to_open_wins() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let ways = Arc::new(Phone { says: |_| {}, models: Box::new(|_| Err("no model here".into())) });
+        let engine = Engine::new(ways, folder.root().clone(), crate::shell::Waker::default(), Arc::default());
+        let asked = engine.closes();
+        engine.close_browser();
+        let said = |tried| format!("{:?}", engine.open_asked("https://guides.example/a", tried));
+        assert!(said(asked).contains("closed as it opened"), "{}", said(asked));
+        assert!(said(engine.closes()).contains("needs the desktop app"), "it came as far as its launch");
+    }
 
     #[test]
     fn an_address_is_said_by_its_site_alone() {

@@ -32,8 +32,13 @@ struct Window {
 impl Window {
     /// The preview as a phone opens it on `root`, `now` its clock.
     fn open(root: &Arc<DataRoot>) -> Self {
+        Self::fetching(root, None)
+    }
+
+    /// The same, its pictures fetched by `pictures`.
+    fn fetching(root: &Arc<DataRoot>, pictures: Option<Box<dyn neue_host::Pictures>>) -> Self {
         let now = Rc::new(Cell::new(1_000));
-        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), pictures, Box::new(|_| {}));
         let clock = Rc::clone(&now);
         host.keep_matches(
             Matches::open(root, || {}),
@@ -329,4 +334,46 @@ fn a_card_shown_alone_hides_the_others_and_an_opponents_card_is_found() {
     w.tap("c:done");
     assert_eq!(w.page(), Some(Page::Match));
     assert_eq!(w.host.app.builder.deck, builder, "the builder's deck is its own");
+}
+
+/// A fetcher that writes down what is wanted of it.
+struct Wants(Rc<std::cell::RefCell<Vec<i32>>>);
+
+impl neue_host::Pictures for Wants {
+    fn may_ask(&self, _url: &str) -> bool {
+        true
+    }
+    fn want(&mut self, cards: Vec<(i32, String)>) {
+        *self.0.borrow_mut() = cards.into_iter().map(|(passcode, _)| passcode).collect();
+    }
+}
+
+/// The whole original of the card shown alone waits for a network that costs nothing (`Platform.onUnmeteredNetwork`); its
+/// small render does not.
+#[test]
+fn a_whole_original_waits_for_a_network_that_costs_nothing() {
+    let (_dir, root) = root();
+    let wanted = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut w = Window::fetching(&root, Some(Box::new(Wants(Rc::clone(&wanted)))));
+    let mut cards = w.host.app.builder.cards.cards().to_vec();
+    for card in &mut cards {
+        card.image_url_small = Some("https://pictures.invalid/small.jpg".into());
+        card.image_url = Some("https://pictures.invalid/whole.jpg".into());
+    }
+    w.host.app.builder.cards = Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    w.host.app.unmetered = || false;
+    w.host.open_companion();
+    w.tap("c:cards");
+    w.tap("c:card:900000002");
+    let whole = neue_pages::faces::whole(900_000_002);
+    w.host.lay_out();
+    assert!(wanted.borrow().contains(&900_000_002) && !wanted.borrow().contains(&whole), "{:?}", wanted.borrow());
+    w.host.app.unmetered = || true;
+    w.host.invalidate();
+    w.host.lay_out();
+    assert!(!wanted.borrow().contains(&whole), "the system is asked each half minute, not each frame");
+    w.host.app.time += 30_000;
+    w.host.invalidate();
+    w.host.lay_out();
+    assert!(wanted.borrow().contains(&whole), "{:?}", wanted.borrow());
 }

@@ -31,6 +31,8 @@ pub mod fullscreen;
 pub mod guard;
 pub mod health;
 pub mod kept;
+#[cfg(unix)]
+pub mod lent;
 pub mod log;
 pub mod panics;
 pub mod pool;
@@ -42,6 +44,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use neue_core::companion::session::RoundInstant;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::card_art;
@@ -62,6 +65,7 @@ use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::phone_preview::{self, Viewport};
 use neue_pages::present::holder::Presentations;
+use neue_pages::present::takes;
 use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
 use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
@@ -168,11 +172,22 @@ struct Other {
     wanted: Vec<(i32, String)>,
 }
 
+/// How the app closes by itself, everything it owes kept first and no person having quit it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaves {
+    /// It opens again, as it was started.
+    Again,
+    /// A script waits for it to go, and starts what is to run then.
+    HandedOver,
+}
+
 /// The app hosted: its state, its pictures and its hands, the page as last laid out, and when the deck is next
 /// saved.
 #[allow(clippy::struct_excessive_bools)] // Facts of the window and what stands on it, each read alone.
 pub struct Host {
     fonts: Fonts,
+    /// How the app is to close by itself; none while it is to stay.
+    pub leaves: Option<Leaves>,
     /// The app: the builder's state, the cards' pictures and the hands, and what the pages share.
     pub app: App,
     /// The window's frame and its pages.
@@ -227,6 +242,8 @@ pub struct Host {
     /// A desk's dialogs and clipboard, and whether one of its dialogs stands.
     system: Option<Box<dyn system::System>>,
     dialog: bool,
+    /// Whether it is where a course's copy goes.
+    copying: bool,
     /// What was last pressed on the companion, by its name on the page, for the window's log.
     pressed: Option<String>,
     /// Whether the window has the focus.
@@ -277,6 +294,7 @@ impl Host {
         ground.on_a_thread(loaded.app.waker.clone());
         let mut host = Host {
             fonts,
+            leaves: None,
             app: loaded.app,
             shell: Shell::new(),
             pictures,
@@ -306,6 +324,7 @@ impl Host {
             asked: Vec::new(),
             system: None,
             dialog: false,
+            copying: false,
             pressed: None,
             focused: true,
             hidden: false,
@@ -912,16 +931,21 @@ impl Host {
         }
         // The card shown alone is drawn from its whole original, once it is here (`ArtLibrary.want`).
         let alone = self.companion.as_ref().filter(|open| !open.words).and_then(|open| open.reading);
+        // On a phone it waits, as the library of them does, for a network that costs nothing (`ArtLibrary.enable`).
         if let Some(id) = alone
             && !self.app.faces.has_whole(id.0)
             && !self.app.faces.failed(whole(id.0))
+            && (self.app.faces.whole_kept(id.0) || self.app.on_free_network())
             && let Some(url) = self.app.builder.cards.by_id(id).and_then(|card| card.image_url.as_ref())
             && pictures.may_ask(url)
         {
             wanted.push((whole(id.0), url.clone()));
         }
-        // So is the one whose frame is kept round the person's own art, whichever of its artworks that is.
-        if let Some(passcode) = self.app.faces.wanted_whole() {
+        // So is one shown full screen, which waits as well; and the one whose frame is kept round the person's own art,
+        // which does not (`ArtCropDialog.kt`: `library.ensure`). Whichever of its artworks that is.
+        if let Some(passcode) = self.app.faces.wanted_whole()
+            && (!self.app.faces.whole_waits() || self.app.faces.whole_kept(passcode) || self.app.on_free_network())
+        {
             let card =
                 self.app.builder.cards.by_id(CardId(passcode)).map(|c| card_art::show(c, Some(CardId(passcode))));
             if let Some(url) = card.and_then(|c| c.image_url).filter(|url| pictures.may_ask(url)) {
@@ -1040,6 +1064,25 @@ impl Host {
             Input::Left => self.ground.points(None, nanos(time)),
             _ => {}
         }
+        self.after(outcome, filled, beside)
+    }
+
+    /// One of the desk's actions done for Claude at the desk (`OperatorActing.asOperator { h.run(action) }`), as its key does it;
+    /// none while there is no window for it to be done in.
+    pub fn act(&mut self, action: DeskAction) -> Option<Outcome> {
+        let time = self.now();
+        self.lay_out()?;
+        let laid = self.laid.as_ref()?;
+        let filled = self.app.immersive();
+        self.app.at_desk = true;
+        let outcome = self.shell.act(&mut self.app, &laid.drawn(), action, time);
+        self.app.at_desk = false;
+        Some(self.after(outcome, filled, true))
+    }
+
+    /// What an input or an action came to: the page laid out again if it changed, and its edits kept a moment later. `filled` is
+    /// whether the page filled the screen before it, `beside` whether the window beside this one is to be drawn again.
+    fn after(&mut self, outcome: Outcome, filled: bool, beside: bool) -> Outcome {
         if outcome.redraw && self.app.immersive() != filled {
             // The window is about to have another size: the page is laid out once, at that one.
             self.invalidate_own();
@@ -1355,6 +1398,10 @@ impl Host {
     /// for, and a save that is owed is made. When the window should look again, the earliest of all of them; none while
     /// nothing moves and nothing is owed.
     pub fn tick(&mut self) -> Option<Instant> {
+        // Out of sight a camera and a microphone are let go of whatever stands over the page.
+        if takes::leaves_in(&self.app) == Some(0) && takes::follow(&mut self.app) {
+            self.invalidate();
+        }
         if self.app.introduce() {
             self.follow();
             self.invalidate();
@@ -1413,7 +1460,10 @@ impl Host {
             self.ground.due(nanos(now), moves).map(|due| Instant::now() + Duration::from_nanos(due.unsigned_abs()));
         let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
         let meter = self.meter_tick();
+        let leaves = takes::leaves_in(&self.app)
+            .map(|left| Instant::now() + Duration::from_millis(u64::try_from(left).unwrap_or(0)));
         tick.into_iter()
+            .chain(leaves)
             .chain(step)
             .chain(due)
             .chain(self.save_at)

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use neue_core::ai::seminar::seminar;
 use neue_core::present::record::wav;
+use neue_sound::mic::Turn;
 
 use super::SAVE_MS;
 use super::files::Files;
@@ -63,8 +64,14 @@ pub(super) struct Sound<'a> {
 
 impl Sound<'_> {
     /// From the microphone opened to the sound kept.
-    pub fn records(&self, asked: &Asked, tell: &Tell<Heard>) {
+    /// `turn` is its turn at the one microphone, once whoever had it before has shut it.
+    pub fn records(&self, mut turn: Option<Turn>, asked: &Asked, tell: &Tell<Heard>) {
+        if let Some(turn) = &mut turn {
+            turn.wait();
+        }
         self.hears(asked, tell);
+        // Whoever listens next need not wait for the sound to be made small.
+        drop(turn);
         match self.line.fate.load(Ordering::SeqCst) {
             KEPT => self.files.convert(self.deck, self.id),
             DISCARDED => self.files.drop_deck(self.deck),
@@ -155,6 +162,7 @@ mod tests {
     use neue_core::ai::seminar::seminar;
     use neue_core::ai::seminar::seminar_listening::Raw;
     use neue_profile::DataRoot;
+    use neue_sound::mic::{Mic, Owner};
 
     use super::{Heard, Line, Sound};
     use crate::seminars::files::Files;
@@ -207,6 +215,30 @@ mod tests {
     }
 
     #[test]
+    fn whoever_listened_shuts_the_microphone_before_it_is_opened() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let files = Arc::new(Files::new(folder.root().clone(), Arc::new(Here)));
+        let mic = Mic::default();
+        let (_ai, listening) = mic.take(Owner::Ai).expect("free");
+        let (_seminar, turn) = mic.take(Owner::Seminar).expect("taken over");
+        let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
+            let line = Line::default();
+            Sound { files: &files, line: &line, deck: "a", id: "s1", microphone: None }.records(
+                Some(turn),
+                asked,
+                tell,
+            );
+        });
+        let work = work.expect("begun");
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        assert!(work.next().is_none(), "it waits");
+        drop(listening);
+        while work.next().is_none() {
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
     fn every_moment_heard_is_kept_the_last_part_of_a_second_too() {
         let folder = DataRoot::scratch().expect("a folder");
         let files = Arc::new(Files::new(folder.root().clone(), Arc::new(Here)));
@@ -214,7 +246,7 @@ mod tests {
         line.writes.store(true, Ordering::SeqCst);
         let kept = Arc::clone(&files);
         let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
-            Sound { files: &kept, line: &line, deck: "a", id: "s1", microphone: None }.records(asked, tell);
+            Sound { files: &kept, line: &line, deck: "a", id: "s1", microphone: None }.records(None, asked, tell);
         });
         let work = work.expect("begun");
         let mut heard = Vec::new();

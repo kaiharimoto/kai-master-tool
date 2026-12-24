@@ -1,3 +1,50 @@
+# rust-work/r62-book: Ai in the Lounge's rooms (L5)
+
+- **Where it lives.** `neue-pages/src/lounge/speaker.rs`: the sessions (a seat's, the room's conversation, one player's own), each
+  on a model of its own through the duel's `Connect`, waited for on threads of their own. `lounge/host/ai.rs`: the host's half of
+  `LoungeHost.kt`: when a seat is cued, its calls made on the table one at a time, the conversations, and the day's tokens
+  (`lounge/ai-spend.json`). The core's `room_ai`, `lounge_talk` and `MatchTable` are used as they were.
+- **What people see.** The lobby's row and switch, *Ai sits here* and its deck, how hard it thinks, *Stand Ai up*; the room's
+  conversation in the duel's log, with *Everyone* or *Just me* in the bar and in a friend's browser; *Ai at the tables* in the
+  settings. And *Read …'s game* in a match's bar, which opens that player's conversation in the panel.
+- **Held by** `tests/lounge_ai.rs` (made-up models whose every request is read: `tests/common/players.rs`), and by presses in
+  `tests/lounge_desk.rs` and `tests/duel_match.rs`.
+- **Differences from Kotlin.** Tokens are counted as each request is answered. A room Ai is let into no more ends what it was
+  doing there at once. Whoever leaves their seat while their own question is answered is shown no more by its eyes. Ai against Ai's
+  next game waits the ten seconds a game's end stands (B211).
+- **Never tried**: a real model at a room's table, and Ai's seat in a real browser (`LoungeBrowserHarness`).
+
+# rust-work/r62-book: Ai's own code (`code_propose`, `code_run`, `code_admit`, `code_apply`)
+
+- **Where it lives.** `neue-pages/src/tools/code/`: `library.rs` (versions, the admissions by hash, a run) and `mod.rs` (the four
+  tools, the sandbox that reads cards and decks alone, `lib/deck/` in the worlds, an agent package's role). It stands in place of the
+  base's own `tools/code.rs`, which puts no target yet; the critic is the base's (`neue_core::ai::helping::Models`).
+- **Its answers** are Kotlin's: `CodeToolScenes.kt` writes `fixtures/tools/code.json`, `ais_own_code` asks them again.
+  `tools/code/tests.rs` is `CodeLibraryTest.kt`'s part.
+- **Shootout** sorts its opening hands by a classifier let in here ("Also by Ai's code").
+- **A number proves something only where it was checked** (`Admit.vouches`, `CodeTools.vouchesHere`; both apps): the package's own
+  example answered a number that a test holds to the app's maths. Otherwise `code_run` answers with no proof line and says so,
+  its older numbers go stale as they are next asked after, and one that prints such a line itself is refused. Still open: one that
+  vouches does so for its answer to other arguments too, and for other numbers in its lines.
+- **A package out of use** takes its numbers with it: at a new version, and as a crew's write to the library is undone. Where a file
+  of the library is there and does not read, they are left as they are.
+- **Waits for its callers.** The guide's recheck (`recheckGuide`, `AiTuning.kt:203`) and a series' own prior
+  (`PlaybookSeries.kt:79`) are not in Rust yet; the panel runs Ai with no tools, so these four are reached through the host only;
+  and `agent_role` has nobody that starts a crew with it.
+- **For BUGS.md**, two rows and a remark:
+  - A package of Ai's code whose example arguments are not JSON passed two gates it was never held to. The run with them failed, so
+    it answered nothing: "checked a second way" read that as "its answer is not a number", and "its output decodes" asks nothing of
+    an instrument or an evaluator that answers nothing. **Seen**: one that says 39.4% where the truth is 33.8% (six cards
+    counted for five) was refused with `{}` and went past every gate with `five cards`; only the critic was left. Where:
+    `ai/code/Admission.kt:106`. **Mended in both**, a gate of its own ("its example runs"): an example that is not JSON, that main
+    throws at or that never ends refuses the package, with why. One let in before on "its answer is not a number" is let in no
+    longer until `code_admit` judges it again, unless its kind's shape was checked; where it is refused then, its numbers go stale.
+  - What a classifier's answer is kept under is the name written inside its file, not the one it is in use by. A file whose two names
+    differ, as one arrived by sync may, writes over another classifier's reading. Found by reading. Open in both. Where:
+    `neue/ai/AiCodeTools.kt:188`.
+- **Differences from Kotlin.** A records' file that cannot be read is never written over. The Mapper's small files are asked for
+  once, not three times.
+
 # rust-work/r62-book: R7.5, Gameplay Mapper, the effects and training
 
 In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what R7.3e left is below it.

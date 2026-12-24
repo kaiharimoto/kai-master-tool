@@ -1040,6 +1040,27 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-puzzles",
         file: TABLE,
+        from: "attackers.sort_by_key(|u| std::cmp::Reverse(stat(&state, *u).0));",
+        to: "",
+        what: "the attackers as they stand",
+    },
+    Mutant {
+        lane: "ai-puzzles",
+        file: TABLE,
+        from: "s.card(**u).is_some_and(|c| c.face_up()) && mine > guard(u)",
+        to: "mine > guard(u)",
+        what: "a face-down card attacked by numbers nobody sees",
+    },
+    Mutant {
+        lane: "ai-puzzles",
+        file: TABLE,
+        from: "combos::reach(&g.state, YOU, &plan).map_err(thrown)?",
+        to: "None::<String>",
+        what: "a card of theirs reached for unseen",
+    },
+    Mutant {
+        lane: "ai-puzzles",
+        file: TABLE,
         from: "&& mine > guard(u)",
         to: "&& mine >= guard(u)",
         what: "an even trade a win",

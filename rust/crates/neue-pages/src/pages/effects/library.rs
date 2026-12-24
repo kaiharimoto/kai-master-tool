@@ -7,7 +7,7 @@ use neue_core::duel::effects::fx_library::{FxEntry, FxStatus};
 use neue_core::kotlin;
 use neue_kit::layout::{Bias, Modifier, Node};
 
-use super::{ABOUT, ACCEPT, ACCEPTED, CANCEL, CARD, REPAIR, Sheet, WHY, WITHDRAW};
+use super::{ABOUT, ACCEPT, ACCEPTED, CANCEL, CARD, Sheet, WHY, WITHDRAW};
 use crate::effects::coverage::card_art;
 use crate::effects::order;
 use crate::pages::rows::{List, hash};
@@ -54,8 +54,7 @@ impl Sheet<'_> {
             );
         }
         let entry = |i: usize| &e.shelf().entries()[rows[i].2];
-        let of =
-            hash((self.kit.density.to_bits(), self.kit.text_scale.to_bits(), self.phone, &self.app.settings().ai.name));
+        let of = hash((self.kit.density.to_bits(), self.kit.text_scale.to_bits(), self.phone, self.app.assistant()));
         let of = hash((of, self.app.settings().ai.enabled));
         let list = List { name: "effects:rows", of, width, gap: self.px(12.0) };
         // One whose reason is being typed is measured each time.
@@ -97,9 +96,10 @@ impl Sheet<'_> {
         }
         let ai = &app.settings().ai;
         if ai.enabled {
-            let mut row = vec![self.act(&format!("Ask {} about it", ai.name), PLAIN, format!("{ABOUT}{card}"))];
+            let mut row =
+                vec![self.act(&format!("Ask {} about it", self.app.assistant()), PLAIN, format!("{ABOUT}{card}"))];
             if matches!(status, FxStatus::Broken | FxStatus::Warned) {
-                row.push(self.act("Repair it", PLAIN, format!("{REPAIR}{card}")));
+                row.push(self.repair(card));
             }
             parts.push(self.flush(self.row(0.0, row)));
         }

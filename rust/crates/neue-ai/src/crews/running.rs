@@ -540,6 +540,12 @@ impl Crews {
         (&self.0.app, &self.0.files, &self.0.traces)
     }
 
+    /// What every run of Ai's used, as it is written down.
+    #[must_use]
+    pub fn traces(&self) -> &Traces {
+        &self.0.traces
+    }
+
     /// The app's version, as its tool servers say it.
     pub(crate) fn version(&self) -> &str {
         &self.0.version
@@ -578,6 +584,27 @@ impl Crews {
             Some((time, _)) if one.0 <= time => best,
             _ => Some(one),
         })
+    }
+
+    /// `providersBegunOn(conversation, task)`: the providers of the connections its tasks began on, `task`'s alone when it is
+    /// given: a task taken up again runs there, whatever the panel and the routes use now. Read from its latest log while the crew
+    /// is not open.
+    ///
+    /// # Errors
+    ///
+    /// That log is there and does not read, so where they began is not known.
+    pub fn providers_begun_on(&self, conversation: &str, task: Option<&str>) -> Result<Vec<String>, String> {
+        let crew = if let Some(open) = self.opened(conversation).filter(|open| !open.shut) {
+            open.crew.snapshot()
+        } else {
+            let latest = self.latest_log(&folder(conversation));
+            let text = latest.map_or(Ok(None), |(_, file)| kept(&*self.0.files, &file))?;
+            crew_fold::fold(&text.map(|text| crew_log::read(&text)).unwrap_or_default(), true)
+        };
+        let tasks = crew.tasks.iter().filter(|t| task.is_none_or(|task| t.id == task));
+        let began: Vec<&str> = tasks.filter_map(|t| Some(t.lane.split_once(':')?.1)).collect();
+        let on = self.0.app.prefs().connections.into_iter().filter(|c| began.contains(&c.id.as_str()));
+        Ok(on.map(|c| c.provider).collect())
     }
 
     pub(super) fn open_or_begun(&self, conversation: &str) -> Open {

@@ -9,7 +9,7 @@ use neue_core::present::present_model::{Element, Presentation, Slide, shape_name
 use neue_core::present::stage::slide_camera;
 use neue_core::present::{slide_layouts, themes};
 
-use super::{Start, cards, export, module};
+use super::{Start, cards, export, module, with_ai};
 use crate::menus::Ask;
 use crate::present::actions::{self, Said};
 use crate::present::holder::{Presentations, Tab};
@@ -302,11 +302,9 @@ pub(super) fn styles(app: &App, present: &Presentations, p: &Presentation, at: (
         let undo = does("undo", "Undo restyle", Presentations::undo_restyle);
         rows.push(undo.hint("the look only; your work since stays").apart(true));
     }
-    let ai = &app.settings().ai;
-    if ai.enabled {
-        let words = format!("Restyle with {}\u{2026}", ai.name);
-        let what = format!("Restyling with {}", ai.name);
-        let row = Row::new("restyle", words, move |app: &mut App| app.missing(&what));
+    if app.settings().ai.enabled {
+        let words = format!("Restyle with {}\u{2026}", app.assistant());
+        let row = Row::new("restyle", words, with_ai::restyle);
         rows.push(row.hint("describe a look").apart(!before));
     }
     rows.push(does("colours", "Colours, faces and the camera\u{2026}", |p| p.tab = Tab::Theme).apart(true));

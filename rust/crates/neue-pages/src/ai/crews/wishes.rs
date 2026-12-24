@@ -81,10 +81,17 @@ pub enum Wish {
     Propose(Proposal),
 }
 
+/// What waits for the window's next tick, and whether there is to be none.
+#[derive(Default)]
+struct Asked {
+    wishes: VecDeque<Wish>,
+    closed: bool,
+}
+
 /// The way from an engine to the window: cloned into it.
 #[derive(Clone, Default)]
 pub struct Wishes {
-    asked: Arc<Mutex<VecDeque<Wish>>>,
+    asked: Arc<Mutex<Asked>>,
     seen: Arc<Mutex<Seen>>,
     waker: Waker,
 }
@@ -104,10 +111,25 @@ impl Wishes {
         Wishes { waker, ..Wishes::default() }
     }
 
-    /// Made, for the window's next tick.
+    /// Made, for the window's next tick; let go of where the window has closed, which whoever waits for it hears at once.
     pub fn make(&self, wish: Wish) {
-        held(&self.asked).push_back(wish);
+        let mut asked = held(&self.asked);
+        if asked.closed {
+            return;
+        }
+        asked.wishes.push_back(wish);
+        drop(asked);
         self.waker.wake();
+    }
+
+    /// The window has closed: what waits for it is let go of, and nothing more is taken. The queue is as much the waiting
+    /// thread's as the window's, so without this it would wait for itself.
+    pub(super) fn close(&self) {
+        let mut asked = held(&self.asked);
+        asked.closed = true;
+        let left = std::mem::take(&mut asked.wishes);
+        drop(asked);
+        drop(left);
     }
 
     /// The window woken: something it was asked has gone.
@@ -154,6 +176,6 @@ impl Wishes {
     }
 
     pub(super) fn next(&self) -> Option<Wish> {
-        held(&self.asked).pop_front()
+        held(&self.asked).wishes.pop_front()
     }
 }

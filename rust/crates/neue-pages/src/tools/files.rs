@@ -14,7 +14,7 @@ use neue_profile::DataRoot;
 use crate::shell::App;
 
 /// Ai's folder.
-const FOLDER: &str = "ai";
+pub(super) const FOLDER: &str = "ai";
 
 /// What a file of the app's own says, a byte that is no text's put as Java puts it; none when it is not there.
 fn said(root: &DataRoot, path: &str) -> Option<String> {
@@ -112,7 +112,7 @@ pub(super) fn overwrite(app: &App, path: &str, text: &str) -> Result<(), String>
 }
 
 /// `files.soul(name)`: who Ai is, of what `kept` says; written first where nothing does. And whether it is to be written.
-pub(crate) fn soul_of(kept: Option<String>, name: &str) -> (String, bool) {
+pub fn soul_of(kept: Option<String>, name: &str) -> (String, bool) {
     let Some(kept) = kept else { return (persona::default(name), true) };
     // 1.0.43 to 1.0.45 wrote the British "duelling".
     if !kept.contains("uelling") {

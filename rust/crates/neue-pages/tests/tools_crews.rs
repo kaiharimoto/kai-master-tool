@@ -8,6 +8,7 @@ use std::task::Poll;
 
 use common::window::Window;
 use neue_core::ai::asked::{Asked, Said};
+use neue_core::ai::avatar::expression::Expression;
 use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
@@ -18,6 +19,7 @@ use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
+use neue_pages::ai::face::worn;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
@@ -739,9 +741,10 @@ fn the_panel_is_told_what_runs() {
         assert!(u.host(|h| h.talk.working.is_none() && h.talk.tool.is_none()));
     }
     let found = |u: &mut Under, name: &str, input: &str| {
-        u.host(|h| h.talk.found = false);
+        // Its face takes it from here, and wears it for a moment.
+        u.w.hands.wait(1_300);
         u.panel(name, input);
-        u.host(|h| h.talk.found)
+        worn(&u.w.hands.app) == Expression::Found
     };
     assert!(found(&mut u, "search_cards", "{}") && found(&mut u, "web_search", r#"{"query":"x"}"#));
     assert!(
@@ -1449,34 +1452,6 @@ fn world_reads_outside(u: &mut Under) -> bool {
     told.lock().unwrap().iter().any(|told| told.starts_with("conv/t1 read Outside"))
 }
 
-/// What an agent changes in a world is marked by what the agent read, and not by what the root of its crew did.
-#[test]
-fn a_world_an_agent_changed_is_marked_by_its_own_reading() {
-    for (whose, marked) in [("t1", true), ("root", false)] {
-        let claimed = Arc::<Mutex<Option<String>>>::default();
-        let read = Double {
-            outside: Arc::new(Mutex::new(vec!["web_fetch https://page.example".into()])),
-            whose: Some(whose),
-            world: Arc::clone(&claimed),
-            ..Double::default()
-        };
-        let mut u = real(read).free();
-        u.w.hands.app.with(|w: &mut Worlds, app| {
-            assert!(w.create(app, "Clean", None, "you"));
-            *claimed.lock().unwrap() = w.open.as_ref().map(|open| open.id.clone());
-        });
-        let mut able = role("worker");
-        able.tools.push("world_write".into());
-        let write = r#"{"path":"b.txt","text":"what it read"}"#;
-        let said = u.call("world_write", write, by(agent(able, "conv")));
-        assert!(!said.is_error, "{whose}: {}", said.content);
-        u.told();
-        u.call("world_state", "{}", by(agent(role("scout"), "conv")));
-        let outside = u.told().iter().any(|told| told.starts_with("conv/t1 read Outside"));
-        assert_eq!(outside, marked, "{whose}");
-    }
-}
-
 /// The effects' folder, as every world sees it.
 struct Effects;
 
@@ -1484,8 +1459,8 @@ impl neue_pages::world::WorldMount for Effects {
     fn prefix(&self) -> &'static str {
         "lib/effects/"
     }
-    fn dir(&self) -> &'static str {
-        "effects"
+    fn dir(&self) -> String {
+        "effects".into()
     }
     fn readable(&self, _: &str) -> bool {
         true

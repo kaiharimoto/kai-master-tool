@@ -7,29 +7,29 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | The Lounge and R7.2c are read and joined. Ai at the duel's table (`d02c11a87`, then its fact-check `5d865977c`), then `rust-work/r713` | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C, now building | R7.5 and R7.10d are joined. R7.15, the last doors: `9820831bf` is with reviewer B; then a crew's agent of Ai's own code and a key for a seat of Ai against Ai | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | Hearing and seminars (`dedc16159`), then the last doors, R7.8f, and the rule for numbers of Ai's code | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Reads for others | R7.2c is joined; R6.7e's tests read. Waits for the next to read | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | `desk_crew` and the 30-day law's Rust half (`a43b828a2`), passed by the security session, join with `rust-work/r68a` | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | R7.8h, Ai answering on a phone and a tablet: the moves out of the desk's window first, as one hash on the newest base | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder, paused | Ai's tools for Present, matches, effects and training are joined. Next, R7.8g's other half | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
-| Builder | B703 is joined. R7.8j, the lab from its window, `desk_lab` and a stale number worked out again | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | The rule for numbers of Ai's code at the run, in both apps, for the next Kotlin release | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | The operator whole but for its channel (`971c2a22c`): its last part is with the security session. The channel both ways next | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | Ai's own seat and its fact-check are built. B452 and B453 in Rust, then Ai's live face in the bar and its still mark by its name | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | R7.8i, a course studied from its window | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | The ladder's section, the playbook's series and agents together are built (`dcbbe2d8c`), for reviewer A | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
-| Builder | Hearing, talk mode and seminars recorded (`dedc16159`) are with reviewer B and the security session. The Data folder on Android next | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder and hunter, paused | The Lounge's last mends and the study's windows are joined | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter, paused | B340 (Chessy was never heard) is joined | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | B447 to B453 are joined in Kotlin. B454, B728 and B729, for the next Kotlin release if they are read in time | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | The Mac's failing tests and B556 to B558 are joined. Reads the Macs' and Windows' runs | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | Fine Tuning's lessons from their launcher are joined. The writing pass over a chapter, the last of its half of R7.8g | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | Passed B447 to B453, B715, Present's tools and the lessons. Reads what is left of `rust-work/r76b` | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| Usability | R7.8f as a commit of its own on the newest base, for reviewer B. The redesigns stand at `51d58dfd9` in its history | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | The operator's operating half, `desk_crew` and Drive passed. Reads the operator's last part (`971c2a22c`) and a seminar's recording (`dedc16159`) | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
-| Release | The installers' trial passed on all five systems. The switch's own build, with the door to the real folder last; the release's second trial | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
+| Reviewer A | The operator's channel and the exam on a phone are joined on its word. Tries 3,924 planted mistakes in Ai's writing tools; reads `rust-work/r64b-studying` and the tablet's take (`1703fa066`) | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C, and builder | Twelve whole crews played by both apps with equal logs (`3d3804eb0`), and what it found: each launch emptied `ai/run/`. Reads the Lounge page's mend and `hunt/platform` | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | The last buttons are joined on its word (`4043369a7`). Reads their next (`af3a90761`), then Ai in the Lounge's rooms (`768d173f9`) | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reads for others | The builder's own logic and the phone's, asked case by case against Kotlin, for improve-a | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | The last places that say "Not in this version yet", for reviewer A; then speaking at the duel's table | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | The tablet's take, and what covers Ai's box on a phone (`1703fa066`), for reviewer A. What else a stop of 4 ms can end | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | The last buttons are joined. Next, words picked out by dragging wherever Kotlin lets them be; R7.8k's record | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | The lab is joined (`86011fbf7`). A night on Windows for the Rust app, as a workflow | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
+| Builder | Ai in the Lounge's rooms (`768d173f9`), for reviewer B; the Lounge's mends in Kotlin (`a7a56c551`), for critic A | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | The operator is joined whole (`d97539b72`). Its own walk by a real client beside Kotlin's, for critic A | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | Its rows of [LATER](../rust/LATER.md) are joined. Ai's still mark in the World's lines and Shootout's steps, for reviewer A | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | The exam on a phone is joined. Why Android draws no face of Ai's, for reviewer A | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder, free | The ladder's section, the playbook's series and agents together are joined (`321976576`) | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | The Lounge's page is under its limit again, 4.3 of 5 MB (`a7d8cf092`, joined), for reviewer C | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
+| Builder and hunter | kai's answers in both apps as one commit (`4e7ba9642`), for critic A and hunt/pages. Next, the duel's save and the pool's search off the window's thread | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Bug hunter | B343 is joined. Compiles `hunt/duel`; a deck that goes stops its course's study (B342); then the newest parts | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | The check on a copy of kai's data mended for a campaign, and B733 (`768798ea5`), joined. The eleventh and sixteenth rows of LATER | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Bug hunter | B561 and B562, for reviewer C. Reads the runs on the newest base | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| improve-a | The lab is joined on its word. Reads `review/c` (`3d3804eb0`), Kotlin's half first | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| critic-a | The operator's mends and B733 are joined on its word. Reads `hunt/duel`, the Lounge's mends in Kotlin, then B750 | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| Usability | The first setup's step for the Lounge, for reviewer B; then the whole first setup again as a stranger | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
+| Release | The operator is joined on its word. The Data folder an Android app lends, then Ai in the Lounge's rooms | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | The release makes sure of its FFmpeg on every desk (`86c0fabce`, joined). Reads the switch's trial, then the release's second one | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.

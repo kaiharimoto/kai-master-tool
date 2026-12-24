@@ -357,7 +357,13 @@ impl Job {
     }
 
     fn with(&self, place: &dyn SyncStore, window: &Remote, out: &mut Synced) -> Result<SyncReport, SyncError> {
-        let who = Who { name: &self.name, root: &self.root, version: &self.version, clock: self.clock() };
+        let who = Who {
+            switched: self.root.taken(),
+            name: &self.name,
+            root: &self.root,
+            version: &self.version,
+            clock: self.clock(),
+        };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let (done, changed, waiting, art) = run_once(place, &self.at, &who, window, Some(&mut known));
         (out.changed, out.waiting, out.art) = (changed, waiting, art);
@@ -657,8 +663,11 @@ fn reload(app: &mut App, changed: &Changed) {
 
 // ---- what the app asks of it -----------------------------------------------------------------------------------------
 
-/// The ways to the places are `ways` from now on, and the passwords are in `secrets`; and the first look, as the app opens.
-pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) {
+/// The ways to the places are `ways` from now on, and the passwords are in `secrets`; and the first look, as the app opens. Nothing
+/// syncs before this, so what the Kotlin app agreed is taken over first ([`super::take_over`]): a word of it for the app's log, where it
+/// was taken or could not be.
+pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Option<String> {
+    let took = app.folder.as_ref().zip(app.library.as_ref()).map(|(root, library)| super::take_over(root, library));
     app.with(|centre: &mut SyncCenter, app| {
         (centre.ways, centre.secrets) = (Some(ways), Some(secrets));
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());
@@ -668,6 +677,13 @@ pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) {
             centre.request(app, Request::Save);
         }
     });
+    match took? {
+        Ok(false) => None,
+        Ok(true) => Some("sync goes on where the app before this one left off".to_string()),
+        Err(why) => {
+            Some(format!("sync meets its place afresh, as what was agreed before could not be taken over: {why}"))
+        }
+    }
 }
 
 /// What the threads asked, answered; what they ended with, done and said; and a sync begun that is due. Whether anything the

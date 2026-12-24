@@ -25,6 +25,7 @@ use skia_safe::M44;
 
 use crate::desk::Outcome;
 use crate::faces::Slot;
+use crate::feel::{Event, felt};
 use crate::fingers::FingerPhase;
 use crate::foil;
 use crate::groups::Placer;
@@ -600,6 +601,8 @@ pub struct Zen {
     asked: Option<i64>,
     hand: Option<Hand>,
     fingers: Vec<(i32, At)>,
+    /// A finger is doing what is done now: it feels what a mouse does not.
+    touched: bool,
     clicked: Option<(i32, i64)>,
     /// Where the pointer is in the window, and what turns the deck toward it.
     pointer: Option<At>,
@@ -632,6 +635,7 @@ impl Zen {
             asked: None,
             hand: None,
             fingers: Vec::new(),
+            touched: false,
             clicked: None,
             pointer: None,
             dream: LeanField::dreamy(),
@@ -718,7 +722,13 @@ impl Zen {
     fn put_down(&mut self, group: &[i32], key: i32) {
         self.layer.carrying.replace(Vec::new());
         let homes = self.layer.homes();
-        self.layer.arrangement.borrow_mut().drop_all(group, key, &homes);
+        let mut arrangement = self.layer.arrangement.borrow_mut();
+        arrangement.drop_all(group, key, &homes);
+        // Joining a block is felt by a finger. As in Kotlin, one carried out onto the table is of its own block still, and is felt
+        // too.
+        if self.touched && arrangement.block_of(key, &homes).len() > group.len() {
+            felt(Event::Snapped);
+        }
     }
 
     /// The phase is another now: the fades sent on their way.
@@ -1049,6 +1059,20 @@ impl Zen {
 
     /// A finger down, moved or lifted in deep zen; two open and close the gaps.
     pub(crate) fn finger(
+        &mut self,
+        lights: &Lights,
+        (id, at, on): (i32, At, Option<i32>),
+        what: FingerPhase,
+        slop: f32,
+        time: i64,
+    ) -> Outcome {
+        self.touched = true;
+        let outcome = self.fingered(lights, (id, at, on), what, slop, time);
+        self.touched = false;
+        outcome
+    }
+
+    fn fingered(
         &mut self,
         lights: &Lights,
         (id, at, on): (i32, At, Option<i32>),

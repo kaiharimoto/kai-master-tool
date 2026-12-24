@@ -101,11 +101,17 @@ internal object ParityGuideReview {
         put("reviews", strs(n.reviews.keys)); put("unreadReviews", strs(n.unreadReviews.keys)); put("scope", n.reviewScope)
         put("written", thrown { JsonPrimitive(BookNotes.write(n)) }); put("again", thrown { JsonPrimitive(BookNotes.read(BookNotes.write(n)) == n) })
         put("words", BookNotes.words(n, b)); put("chapter", BookNotes.words(n, b, "c2")); put("orphans", strs(n.orphans(b).map { it.block }))
+        put("onExport", n.onExport(b)); put("onExportAsked", thrown { JsonPrimitive(BookNotes.write(n.forExport(true))) }); put("onExportUnasked", n.forExport(false) == BookNotes())
         put("graded", buildJsonArray { n.marks.forEach { m -> (0..2).forEach { h -> add(JsonPrimitive(m.graded(h))) } } })
     }
 
     private fun notes(cases: MutableList<ParityCase>) {
         for ((name, text) in files + ParityStir.documents("notes", files.mapNotNull { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }) cases += ParityCase("notes: $name", buildJsonObject { put("op", "notes"); put("text", opt(text)); put("book", book) }, held(BookNotes.read(text)))
+        // On a stepper's later frame, whose own id is no part's.
+        for ((name, mark) in listOf("a frame" to """{"block":"b1/frame/2","note":"Here"}""", "a frame of a gone part" to """{"block":"x1/frame/2","note":"Here"}""")) {
+            val text = """{"marks":[$mark]}"""
+            cases += ParityCase("notes: $name", buildJsonObject { put("op", "notes"); put("text", text); put("book", book) }, held(BookNotes.read(text)))
+        }
         for ((name, text, walk) in walks) cases += ParityCase("kept: $name", buildJsonObject { put("op", "steps"); put("text", opt(text)); put("steps", walk) }, buildJsonArray {
             var n = BookNotes.read(text)
             walk.forEach { s -> n = step(n, s as JsonArray); add(thrown { JsonPrimitive(BookNotes.write(n)) }) }

@@ -10,7 +10,7 @@
 //! - **Nothing idles.** The threads wait to be told; turned off, they stop at the picture in hand. What is here is still drawn.
 //! - **It says how far it is** ([`Told`]): what is here, what there is no original of (settled, or it would stand at 99% for
 //!   ever), and how fast they come. Nobody there, nothing is told: the first look of whoever comes back says all of it.
-//! - **On a phone** it waits for a network that costs nothing.
+//! - **On a phone** it waits for a network that costs nothing ([`App::unmetered`]).
 //!
 //! How a picture is fetched is the app's to hand over ([`Ways`]); it is kept in the app's own folder, under [`FOLDER`].
 
@@ -82,9 +82,6 @@ pub trait Ways: Send + Sync + 'static {
     ///
     /// It could not be reached, or would not say.
     fn picture(&self, url: &str) -> Result<Option<Vec<u8>>, String>;
-
-    /// Whether the network costs nothing (`Platform.onUnmeteredNetwork`); a desk's never does.
-    fn free(&self) -> bool;
 }
 
 /// How far it is, as the window was last told.
@@ -671,7 +668,7 @@ impl Art {
         let on = app.settings().hd_art;
         let due = now || self.looked.is_none_or(|at| app.android && on && app.time - at >= LOOKS);
         if on && due {
-            (self.waits, self.looked) = (!library.ways.free(), Some(app.time));
+            (self.waits, self.looked) = (!(app.unmetered)(), Some(app.time));
         } else if !on {
             (self.waits, self.looked) = (false, None);
         }
@@ -706,6 +703,9 @@ impl Art {
 
 /// The window's tick: what is before the person asked for, and how far the library is. Whether anything drawn changed.
 pub(crate) fn hear(app: &mut App, time: i64) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Art>().is_none_or(|art| art.library.is_none()) {
         return false;
     }
@@ -778,10 +778,6 @@ mod tests {
         fn picture(&self, _: &str) -> Result<Option<Vec<u8>>, String> {
             self.0.fetch_add(1, Ordering::SeqCst);
             Ok(Some([vec![0xff, 0xd8], vec![0; LEAST]].concat()))
-        }
-
-        fn free(&self) -> bool {
-            true
         }
     }
 

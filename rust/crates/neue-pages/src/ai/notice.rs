@@ -1,0 +1,71 @@
+//! What a phone's notification says of Ai: what it does while the app is out of sight, and that it answered (`WorkNotice`, as
+//! `AiState` and `finish` ask it). The window reads both, and puts them where the system shows them.
+
+use neue_core::ai::chat::{AiSession, ChatTurn, Role};
+use neue_core::ai::work_notice;
+use neue_core::kotlin;
+
+use super::AiState;
+use crate::pages::duel::ai_name;
+use crate::shell::App;
+use crate::tools::units;
+
+/// While it answers: the notification's title, and what it is doing.
+pub fn at_work(app: &App) -> Option<(String, String)> {
+    let ai = app.held::<AiState>().filter(|ai| ai.running())?;
+    Some(work_notice::working(ai_name(app), ai.doing()))
+}
+
+/// The end of an answer nobody has been told of: the title, and its first line or what stopped it. Said once.
+pub fn answered(app: &mut App) -> Option<(String, String)> {
+    app.held::<AiState>().filter(|ai| ai.ended.is_some())?;
+    let ended = app.with(|ai: &mut AiState, _| ai.ended.take())?;
+    Some(work_notice::answered(ai_name(app), ended.said.as_deref(), ended.problem.as_deref()))
+}
+
+/// An answer that ended by itself.
+pub(super) struct Ended {
+    said: Option<String>,
+    problem: Option<String>,
+}
+
+impl Ended {
+    pub(super) fn of(session: Option<&AiSession>, problem: Option<&str>) -> Self {
+        Self { said: session.and_then(last_line), problem: problem.map(str::to_string) }
+    }
+}
+
+/// The first line of the last answer in the conversation on show, which an emulator's walk looks for on the page.
+pub fn last_answer(app: &App) -> Option<String> {
+    last_line(app.held::<AiState>()?.session()?)
+}
+
+fn last_line(session: &AiSession) -> Option<String> {
+    let answers = |turn: &&ChatTurn| turn.role == Role::Assistant && !kotlin::is_blank(&turn.text());
+    session.turns.iter().rev().find(answers).map(|turn| first_line(&turn.text()))
+}
+
+/// `AiState.firstLine(text)`: a reply's first line in plain words, with no markdown and no card's brackets.
+fn first_line(text: &str) -> String {
+    let plain = |line: &str| {
+        let line = kotlin::trim(line).trim_start_matches(['#', '-', '*', '>', ' ']);
+        let line = ["[[", "]]", "**", "`"].iter().fold(line.to_string(), |line, mark| line.replace(mark, ""));
+        kotlin::trim(&line).to_string()
+    };
+    let first = kotlin::lines(text).into_iter().map(plain).find(|line| !line.is_empty() && !line.starts_with('|'));
+    units(&first.unwrap_or_default(), 160)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_line;
+
+    #[test]
+    fn a_replys_first_line_is_plain_words() {
+        assert_eq!(
+            first_line("\n| a | b |\n## **Play** [[Made-up Lantern]] `first`\nThen"),
+            "Play Made-up Lantern first"
+        );
+        assert_eq!((first_line(""), first_line(&"a".repeat(200)).len()), (String::new(), 160));
+    }
+}

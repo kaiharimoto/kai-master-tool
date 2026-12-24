@@ -18,6 +18,7 @@ use neue_core::duel::effects::goldfish::words::count;
 use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::board_read::HEADS;
 use neue_core::duel::mapper::compare::deck_coverage::DeckCoverage;
+use neue_core::duel::mapper::compare::version_compare::DeckChange;
 use neue_core::duel::mapper::mapper_view::{self, Moment, Order};
 use neue_core::duel::mapper::mapper_words;
 use neue_core::duel::mapper::starter_table::Row as StarterRow;
@@ -48,6 +49,12 @@ pub fn show_compare(app: &mut App, run: Option<&str>) {
         Some(run) => compare::show(app, None, true, Some(run.to_string())),
         None => compare::open(app, None, false),
     }
+}
+
+/// `compareChange(change)`: "Compare with…" opened on `change`, ready to run, once the page is on show.
+pub fn compare_change(app: &mut App, change: DeckChange) {
+    app.with(|m: &mut Mappers, _| (m.comparing, m.change) = (true, Some(change)));
+    app.go(PageId::Mapper, None);
 }
 
 /// "Search the ratios" as a scene opens it, with `swaps` of them searched here and now when there are any to.
@@ -281,6 +288,12 @@ fn kept(app: &App, name: &str) -> Option<String> {
 
 fn default_hands(app: &App) -> i32 {
     if app.builder.form.phone() { PHONE_HANDS } else { DESK_HANDS }
+}
+
+/// What the cards the Mapper plays as inert are, where they are asked to be written.
+fn inert(app: &App) -> String {
+    let name = &app.builder.name;
+    format!("the cards the Mapper plays as inert in {}", if kotlin::is_blank(name) { "the deck" } else { name })
 }
 
 /// `said` put in the field called `name`, cut to what it takes.
@@ -591,7 +604,7 @@ impl Sheet<'_> {
         } else {
             parts.push(self.words("Map hands to count how often a hand ends on one, two or three interruptions."));
         }
-        parts.extend(coverage_of(self.app).map(|of| coverage::strip(self.kit, self.app, &of)));
+        parts.extend(coverage_of(self.app).map(|of| coverage::strip(self.kit, self.app, &of, &inert(self.app))));
         let strip = self.padded(self.column(10.0, parts), if self.phone { 16.0 } else { 24.0 }, 12.0);
         Node::column(0, Bias::START, vec![strip, self.gap(12.0)]).with(Modifier::FillMaxWidth)
     }
@@ -730,8 +743,9 @@ impl Page for Mapper {
             changed |= read(app) != was;
         }
         if app.with(|m: &mut Mappers, _| std::mem::take(&mut m.comparing)) {
-            match app.with(|m: &mut Mappers, _| m.matches.take()) {
-                None => compare::open(app, None, false),
+            let (matches, change) = app.with(|m: &mut Mappers, _| (m.matches.take(), m.change.take()));
+            match matches {
+                None => compare::open(app, change, false),
                 Some(Asked::Change(change)) => compare::open(app, Some(change), true),
                 Some(Asked::Deck(id)) => compare::against(app, id),
             }
@@ -1113,7 +1127,7 @@ fn preset_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     rows.extend(all.iter().map(|p| {
         let id = p.id.clone();
         let does = move |app: &mut App| app.with(|m: &mut Mappers, _| m.choose_preset(&id));
-        Row::new(&p.id, library::preset_words(p, &app.settings().ai.name), does).chosen(p.id == q.id)
+        Row::new(&p.id, library::preset_words(p, app.assistant()), does).chosen(p.id == q.id)
     }));
     Some(Menu::new("mapperpreset", at, rows))
 }

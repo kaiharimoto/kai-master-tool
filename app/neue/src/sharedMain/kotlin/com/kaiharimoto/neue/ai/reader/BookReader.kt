@@ -132,6 +132,7 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.flushStart
@@ -688,8 +689,11 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                     }
                     Column {
                         Label(if (publishInBar) "Export" else "Export and publish", quiet = true)
+                        // Off each time this opens: a guide saved for somebody else never carries them unasked.
+                        var marks by remember { mutableStateOf(false) }
+                        if (remember(book, notes) { AiDocs.hasMarks(h, deckId, book) }) ExportMarks(marks) { marks = it }
                         FlowRow(Modifier.fillMaxWidth()) {
-                            Exports(h, deckId, book, deck, scope)
+                            Exports(h, deckId, book, deck, marks, scope)
                             if (hasPages) Action("Make a deck profile", {
                                 more = false
                                 h.present.flushNow()
@@ -1354,8 +1358,17 @@ private fun Orphans(marks: List<BookNotes.Mark>, remove: (String) -> Unit) {
     }
 }
 
+/** Whether the PDF and the HTML carry the person's own highlights and notes. The other files never do. */
 @Composable
-private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, scope: kotlinx.coroutines.CoroutineScope) {
+internal fun ExportMarks(on: Boolean, set: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Words("Include my highlights and notes", Modifier.weight(1f))
+        Toggle(on, set, name = "Include my highlights and notes")
+    }
+}
+
+@Composable
+private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, marks: Boolean, scope: kotlinx.coroutines.CoroutineScope) {
     var making by remember { mutableStateOf<String?>(null) }
     @Composable
     fun file(label: String, caption: String, write: suspend () -> Unit) {
@@ -1368,11 +1381,11 @@ private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<
             }
         }, enabled = making == null, reason = making?.let { "Preparing $it" }, caption = caption)
     }
-    file("PDF", "Printable guide") { AiDocs.deliverBook(h, deckId, book, deck) }
+    file("PDF", "Printable guide") { AiDocs.deliverBook(h, deckId, book, deck, marks) }
     file("Slide PDF", "Fixed pages. For an editable presentation, choose Make a deck profile.") {
         AiDocs.deliverBookSlides(h, deckId, book, deck)
     }
-    file("HTML", "Interactive guide for offline reading") { AiDocs.deliverBookHtml(h, deckId, book, deck) }
+    file("HTML", "Interactive guide for offline reading") { AiDocs.deliverBookHtml(h, deckId, book, deck, marks) }
     file("JSON", "Guide data") { AiDocs.deliverBookJson(h, book) }
 }
 

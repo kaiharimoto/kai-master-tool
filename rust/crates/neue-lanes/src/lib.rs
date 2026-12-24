@@ -72,6 +72,7 @@ mod input;
 mod key_scrub;
 mod lab;
 mod lab_book;
+mod ladder_book;
 mod layout;
 mod learn;
 mod learn_brain;
@@ -248,7 +249,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-eval-sets", at_least: 12, answer: |i| effects::packed(eval::ai_eval_sets(i)) },
     LaneRunner { name: "ai-trust", at_least: 807, answer: |i| effects::packed(eval::ai_trust(i)) },
     LaneRunner { name: "ai-trials", at_least: 67, answer: |i| effects::packed(eval::ai_trials(i)) },
-    LaneRunner { name: "ai-puzzles", at_least: 548, answer: |i| effects::packed(eval::ai_puzzles(i)) },
+    LaneRunner { name: "ai-puzzles", at_least: 613, answer: |i| effects::packed(eval::ai_puzzles(i)) },
     LaneRunner { name: "ai-optimize", at_least: 49, answer: |i| effects::packed(eval::ai_optimize(i)) },
     LaneRunner { name: "web-search", at_least: 140, answer: |i| effects::packed(ai_reach::web_search(i)) },
     LaneRunner { name: "web-text", at_least: 33, answer: |i| effects::packed(ai_reach::web_text(i)) },
@@ -404,6 +405,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "release-track", at_least: 239, answer: settings::release_track },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },
+    LaneRunner { name: "ladder-book", at_least: 101, answer: |i| effects::packed(ladder_book::ladder_book(i)) },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-lines", at_least: 15, answer: |i| effects::packed(duel_series::search_lines(i)) },

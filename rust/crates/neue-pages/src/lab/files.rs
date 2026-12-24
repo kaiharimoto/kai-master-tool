@@ -13,6 +13,8 @@ use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::kotlinx::{self, Typed};
 use neue_profile::DataRoot;
 
+use crate::ai::stored::to_change;
+
 /// The lab's files.
 #[derive(Clone)]
 pub(super) struct Files {
@@ -50,6 +52,26 @@ impl Files {
     pub fn append(&self, path: &str, line: &str) -> Result<(), String> {
         let path = self.made(path)?;
         self.root.append(&path, format!("{line}\n").as_bytes()).map_err(|why| why.to_string())
+    }
+
+    /// What was kept of the guide, and undone, gaining `line`, whole or not at all: half a line would spoil the next. How long
+    /// it was before, for [`Files::unkept`]; none where that could not be read.
+    pub fn adds_kept(&self, line: &str) -> Result<Option<u64>, String> {
+        let path = self.made(LabPaths::KEPT)?;
+        let before = self.root.size(&path).ok();
+        self.root.append_line(&path, format!("{line}\n").as_bytes()).map_err(|why| {
+            self.unkept(before);
+            why.to_string()
+        })?;
+        Ok(before)
+    }
+
+    /// The same cut back to how long it was, only where that is known: it holds the words of the person's own chapters. What
+    /// cannot be is left, and the next line is begun anew.
+    pub fn unkept(&self, before: Option<u64>) {
+        if let Some(before) = before {
+            let _ = self.root.cut(&Self::at(LabPaths::KEPT), before);
+        }
     }
 
     fn made(&self, path: &str) -> Result<String, String> {
@@ -137,6 +159,17 @@ impl Files {
 
     pub fn picks(&self, trial: &str) -> Vec<Pick> {
         decoded(self.read(&LabPaths::picks(trial))).unwrap_or_default()
+    }
+
+    /// The same to be written back; none where they are there and do not read, which are then never written over.
+    pub fn picks_to_change(&self, trial: &str) -> Option<Vec<Pick>> {
+        let read = |text: &str| decoded(Some(text.to_string())).unwrap_or_default();
+        to_change(&self.root, &Self::at(&LabPaths::picks(trial)), read)
+    }
+
+    /// Where the file at `path` is, for the system to open.
+    pub fn place(&self, path: &str) -> Result<std::path::PathBuf, String> {
+        self.root.file_path(&Self::at(path)).map_err(|why| why.to_string())
     }
 
     pub fn judged(&self, trial: &str) -> Vec<Judged> {

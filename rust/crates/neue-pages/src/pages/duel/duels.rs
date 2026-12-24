@@ -92,6 +92,8 @@ impl DuelCatalog for Pool<'_> {
 /// The pool a catalogue was made from, by where it lies, and the written effects beside it.
 type Pooled = (usize, u64);
 
+/// `Provenance.VIA_OPERATOR`: said of a move of the person's seat that Claude made at their desk, for them.
+const VIA_OPERATOR: &str = "operator";
 /// How long a ping stands, and how far back one is looked for.
 const PING_MS: i64 = 3_000;
 const PINGS: usize = 12;
@@ -273,6 +275,8 @@ pub struct Duels {
     pub(super) auto_turn: Option<i32>,
     /// The table as last drawn: the focus's grid is read off its shape.
     pub layout: RefCell<Option<Rc<DuelLayout>>>,
+    /// What is typed to Ai at a Lounge room's table goes to this player alone (`askPrivately`).
+    pub(super) asks_alone: bool,
     /// How many lines the log had as last drawn.
     pub log_lines: Cell<i32>,
     /// Changed with everything the log or the table is: what is worked out from them is kept against it.
@@ -304,6 +308,9 @@ impl Held for Duels {
     fn make(app: &App) -> Self {
         let mut duels = Duels::new(Store::new(app.folder.clone()));
         duels.effects = Effects::new(app.folder.clone());
+        if let Some(ear) = super::ear::of(app) {
+            duels.voice.given(ear);
+        }
         match duels.store.read(house_rulings::PATH, HouseRulingBook::read) {
             Kept::Read(book) => duels.rulings = book,
             Kept::None => {}
@@ -426,6 +433,7 @@ impl Duels {
             auto_acting: false,
             auto_turn: None,
             layout: RefCell::default(),
+            asks_alone: false,
             log_lines: Cell::default(),
             turn: Cell::new(0),
             tally: RefCell::default(),
@@ -618,6 +626,7 @@ impl Duels {
                 Some(Acting::Hand | Acting::Peek) | None => None,
             },
             peek: matches!(acting, Some(Acting::Peek)),
+            via: app.at_desk.then(|| VIA_OPERATOR.to_string()),
             ..Provenance::default()
         }
     }

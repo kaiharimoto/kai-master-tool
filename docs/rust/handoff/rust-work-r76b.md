@@ -200,6 +200,54 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 - **Apart from Kotlin**: a helper runs on the connection its answer began on, and the person's limits are read of that one too.
   Kotlin runs it on the one chosen now, and reads the limits of the first.
 
+## R7.8i
+
+**Done**: a course is studied from its window, from its address to its copy.
+
+- **One study, two halves**: `neue-pages/src/study` does everything, and `ai/course/studies.rs` holds only what is drawn of it,
+  taken from there on each tick. A press asks the engine. The panel's own monitor, its repoint and its way of putting a replay on
+  the table are gone: the engine's are the only ones.
+- **The crews hold it** (`ai/crews/learns.rs`): a study and an exam take the deck's claims first, and wait in Kotlin's words. With
+  "Studies as swarms" on, a study is a crew's one task: its calls carry the agent, its rounds the crew's budget, and the crew's
+  Stop puts the course on hold where Pause only pauses it.
+- **It goes with Ai** (`study::goes_with_ai`): left going as the app closed, it goes on as it opens; Ai off stops it and shuts its
+  browser. Forget everything stops every course for good.
+- **The review** is Fine Tuning's own dialog, an entry at a time. While one is before the person the next waits.
+- **The copy** is asked where to go, and the strip says what became of it. Kotlin says "Saved: Saved name", and "Saved: name could
+  not be saved there" when it was not; here it is "Saved name" and the reason alone.
+- **A phone** has the engine too, with Kotlin's words for what only the desk does, and sits exams (`neue-runs/src/apart.rs`). Its few
+  lines in `neue-android` are not compiled: there is no Android SDK here.
+- A list of added replays that does not read is not written over, as an added one is put in it or taken out.
+- **The study's test moves its clock through a video**: Kotlin's app waits a real second each turn of one (`VideoPlay.kt`), so a
+  picture falls due every fourth turn and `567df4996`'s recording holds two. The port asks the same; only the test's clock stood still.
+- **Not here**: a video without captions is not heard (no voice model that listens yet), and a lesson of Fine Tuning is another
+  slice's.
+
+## Ai's face on Android
+
+In the walk's pictures (run 51645647711) every one of its faces was blank. **Mended, and the walk has to say so**: no device ran it.
+
+- **What it is**: Skia draws a curved path on GL by tessellating it. The emulator's log names the programs the app linked, and those
+  of the tessellator are the only ones for a path (`resolveLevel_and_idx`, `p01`, `p23`, `curveType`, then `fillBounds`,
+  `affineMatrix`). No page of the walk but Ai's draws a curve, so nothing else was missed. Why its driver draws nothing is not known.
+- **It was wrong on any phone**: with one sample a pixel the tessellator does not smooth an edge. Mesa and SwiftShader's own GL ES 3.0
+  both draw the face, and both draw it in steps.
+- **The mend** (`gl.rs`, `TESSELLATES`): that way is off for the whole app. What Skia does instead uses the programs that cards and
+  words already show with there.
+- **`neue-android/tests/paths.rs`** draws the twenty faces, and the window with a foiled deck, charts and Chessy, by Mesa's GL in memory
+  and without GL, and compares them. It needs `libegl1` and `libegl-mesa0`; `NEUE_GL=must` makes a machine without them fail.
+- **Seen on the way, not touched**: made small on a desk, Chessy's picture is rough and can lose her mouth, since without GL no
+  smaller copies of it are drawn from.
+
+## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
+
+Both were read in the code and not run.
+
+- A deck deleted while a package of its is judged gets its files back: `keep`, then the manifest, do not ask whether it is there
+  still, as the reading of a deck does.
+- `restale` runs on every device and the ledger syncs, so a device that has not admitted a package marks its numbers stale for the
+  one that has, and only a new run checks them again. Kotlin has it in `recheckGuide` alone. It belongs with R7.8j's part of that.
+
 ## Rows for BUGS.md
 
 | No. | What happens | Where | Fixed? |

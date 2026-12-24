@@ -10,19 +10,14 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod beside;
-mod brains;
 mod crashes;
-mod crew_tools;
-mod crews;
 mod icon;
 mod keys;
-mod learning;
+mod launch;
 mod lounge;
-mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
-mod model;
 mod operator;
 mod pictures;
 mod place;
@@ -30,21 +25,12 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
-mod scores;
-mod seats;
-mod seminars;
 mod shown;
 #[cfg(test)]
 mod soak;
 mod study;
 mod system;
-#[cfg(test)]
-mod table_tests;
-mod talk;
-#[cfg(test)]
-mod told_tests;
-#[cfg(test)]
-mod tools_tests;
+mod versions;
 mod ways;
 mod zone;
 
@@ -53,20 +39,23 @@ use std::time::Instant;
 
 use neue_devices::sound::{SystemMicrophones, SystemSpeaker};
 use neue_devices::whisper::Whisper;
-use neue_host::Host;
 use neue_host::builder;
 use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
+use neue_host::{Host, Leaves};
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
+use neue_net::tunnel::Tunnel;
+use neue_operator::desk::{CrewRuns, CrewWrites};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
+use neue_pages::seminars::here::Here;
 use neue_pages::shell::{PageId, Pointer};
 use neue_pages::{backups, effects, offline, start, updates};
 use neue_sound::aloud::Aloud;
@@ -88,7 +77,7 @@ use crate::report::{Ended, Report};
 use crate::shown::Shown;
 
 /// The window's title: the preview's own name, never the Kotlin app's.
-const TITLE: &str = "Neue (Rust preview)";
+const TITLE: &str = neue_core::edition::NAME;
 /// The version it was packaged as, which an update's script looks for in `alive.json`; the workspace's own where it was not
 /// packaged.
 const VERSION: &str = match option_env!("NEUE_VERSION") {
@@ -175,6 +164,8 @@ struct App {
     guard: Option<Guard>,
     /// Whether the app is to end now and start again.
     again: bool,
+    /// How Claude at the desk told it to go: no quit of the person's.
+    goes: Option<Leaves>,
     /// When where the window stands is next kept, once it has stood still a moment.
     stands_at: Option<Instant>,
     /// How much smaller than itself the window draws its page: a phone's preview on a small screen.
@@ -581,6 +572,9 @@ impl App {
             WindowEvent::CursorMoved { position, .. } => {
                 self.dispatch(Input::Moved(position.x as f32, position.y as f32));
             }
+            // Files alone: a picture dragged in from a web browser as its address (Kotlin's `droppedLink`) never comes here.
+            // winit 0.30 takes a drop only as file paths: `CF_HDROP` on Windows, `NSFilenamesPboardType` on the Mac, and
+            // `file://` addresses under X11. Such a picture is copied and pasted, or saved and dropped, until it hands links on.
             WindowEvent::HoveredFile(_) => self.dropping(true),
             WindowEvent::HoveredFileCancelled => self.dropping(false),
             WindowEvent::DroppedFile(path) => self.dropped(&path),
@@ -643,7 +637,9 @@ impl App {
         if let Some(guard) = &mut self.guard {
             self.again |= self.host.start_again(guard, memory::read);
         }
-        if self.again {
+        self.goes = self.goes.or_else(|| self.host.leaving());
+        self.again |= self.goes == Some(Leaves::Again);
+        if self.again || self.goes.is_some() {
             event_loop.exit();
             return;
         }
@@ -745,6 +741,11 @@ fn hosted(
         eprintln!("{said}");
         crashes::event(said);
     }
+    // What came between the look at the start ([`refused`]) and now, or a library that could not be brought up to date.
+    if let Some(why) = unkept(neue_core::edition::SWITCHED, &loaded) {
+        system::say(TITLE, &why);
+        return Err(why);
+    }
     // A scene is drawn from its own files: the network is not asked.
     let own = matches!(source, builder::Source::Own);
     let pictures = own.then(|| {
@@ -781,15 +782,22 @@ fn hosted(
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
-    let runs = if own {
+    // One tunnel for both doors that friends and Claude may come in by: neither stops it while the other wants it.
+    let tunnel = secrets.clone().filter(|_| own).map(lounge::tunnel);
+    neue_runs::logs_to(crashes::event);
+    let reached = if own {
         keep_match(&mut host, proxy);
         // Every card's original, in the preview's own folder.
         host.opens_art(Arc::new(ways::Originals));
-        reaching_out(&mut host.app, proxy, secrets.as_ref())
+        reaching_out(&mut host.app, proxy, secrets.as_ref(), tunnel.clone())
     } else {
         None
     };
-    let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
+    let (runs, writes) = reached.unzip();
+    let crews_there = runs.clone().map(|runs| Arc::new(neue_runs::desk_crews::AtDesk(runs)) as Arc<dyn CrewRuns>);
+    let operator = tunnel
+        .zip(secrets)
+        .and_then(|(tunnel, secrets)| operator::begin(&mut host.app, proxy, secrets, tunnel, (writes, crews_there)));
     if let Some(runs) = runs {
         if let Some(operator) = &operator {
             let center = operator.center();
@@ -820,6 +828,7 @@ fn hosted(
         operator,
         guard,
         again: false,
+        goes: None,
         stands_at: None,
         scale: 1.0,
         beside: None,
@@ -839,12 +848,13 @@ fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
 }
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
-/// scene asks nothing.
+/// scene asks nothing. The crews, and their writes for whoever else decides them.
 fn reaching_out(
     app: &mut neue_pages::shell::App,
     proxy: &EventLoopProxy<AppEvent>,
     secrets: Option<&Secrets>,
-) -> Option<Arc<crews::Runs>> {
+    tunnel: Option<Tunnel>,
+) -> Option<(Arc<neue_runs::crews::Runs>, Arc<dyn CrewWrites>)> {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -860,26 +870,29 @@ fn reaching_out(
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        seats::sit(app, root, secrets.clone());
+        neue_runs::seats::sit(app, root, secrets.clone());
     }
     // Ai, in the panel, and its crews; and both doors, each listening to nothing until the person opens it: the one for their
     // paired phones, which reaches the crews, and the Lounge's, which also carries a phone from outside to it while they have
     // that on.
     let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {
-        let runs = talk::answers(app, root.clone(), secrets.clone());
+        let login: neue_runs::StartsAtLogin = |root, on| launch::Launches::new(root).login_start(on);
+        let here = neue_runs::Place { login: Some(login), ..neue_runs::Place::desk() };
+        let runs = neue_runs::talk::answers(app, root.clone(), secrets.clone(), &here);
         let phones = Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event));
         neue_pages::remote::desk_by(app, phones.clone());
         // The Lounge's door, once the person sets a passcode and opens it.
-        let door = lounge::Desk::new(root.clone(), secrets.clone(), phones);
-        neue_pages::lounge::center::opened_by(app, Box::new(door), secrets.clone());
+        if let Some(tunnel) = tunnel {
+            let lounge = lounge::Desk::new(root.clone(), tunnel, phones.clone());
+            neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
+        }
         // A course studied in the person's own browser, once they ask for it.
         let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION));
         neue_pages::study::opened_by(app, desk.clone());
+        neue_pages::study::goes_with_ai(app);
         // Its trials, once the person allows them.
         neue_pages::lab::opened_by(app, desk);
-        // A seminar the app closed on is kept now.
-        neue_pages::seminars::opened_by(app, Arc::new(seminars::Desk));
-        runs
+        (runs, phones as Arc<dyn CrewWrites>)
     });
     // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
     training::train_over(app, Arc::new(neue_prior::Desk::default()));
@@ -900,9 +913,14 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
-    // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
+    // A seminar the app closed on is kept now.
+    let here = Here::new(app, crashes::event);
+    neue_pages::seminars::opened_by(app, Arc::new(here));
+    // Sync: the app itself where the Kotlin app synced, and the preview with a place that one never used (`own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
+        if let Some(said) = neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone()) {
+            crashes::event(&said);
+        }
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
     }
@@ -1047,7 +1065,7 @@ impl ApplicationHandler<AppEvent> for Preview {
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
-        let again = self.app.as_ref().is_some_and(|app| app.again);
+        let again = self.app.as_ref().is_some_and(|app| app.again || app.goes.is_some());
         if !(again || self.stopped || self.failed) {
             crashes::quitting();
         }
@@ -1056,6 +1074,33 @@ impl ApplicationHandler<AppEvent> for Preview {
         }
         crashes::closed();
     }
+}
+
+/// Why the app itself (`switched`) does not start on `root`: its library is in another program's hands, a newer app's, or does not
+/// read. The preview starts all the same, and says that it keeps nothing.
+fn refused(switched: bool, root: &neue_profile::DataRoot) -> Option<String> {
+    if !switched {
+        return None;
+    }
+    let why = match neue_store::start::opens(root).err()? {
+        why if neue_store::start::busy(&why) => {
+            "Another program has it open. Close that program, then open Neue again.".to_string()
+        }
+        why => format!("It says: {why}."),
+    };
+    Some(format!("Your library could not be opened, and nothing was changed. {why}"))
+}
+
+/// Why what was read is not to be shown: the app itself opens over a library it can keep things in, or not at all.
+fn unkept(switched: bool, loaded: &builder::Loaded) -> Option<String> {
+    loaded.unkept.as_ref().filter(|_| switched).map(|why| format!("Your library could not be opened. It says: {why}."))
+}
+
+/// A start that ends before a window: why, in a window of the system's too, since nobody who came from a menu reads the terminal.
+fn stopped(why: &str) -> std::process::ExitCode {
+    eprintln!("{TITLE}: {why}");
+    system::say(TITLE, why);
+    std::process::ExitCode::FAILURE
 }
 
 fn main() -> std::process::ExitCode {
@@ -1086,13 +1131,20 @@ fn main() -> std::process::ExitCode {
     };
     // What the last run left and this one's log, before anything that could crash. A scene writes nothing anywhere.
     let before = match &source {
-        builder::Source::Own => neue_profile::DataRoot::open().ok(),
+        builder::Source::Own => match neue_profile::DataRoot::open() {
+            Ok(root) => Some(root),
+            // An app with nothing in it, over data that could not be opened, would look like every deck lost. The preview opens and
+            // says that it keeps nothing.
+            Err(why) if neue_core::edition::SWITCHED => return stopped(&why.to_string()),
+            Err(_) => None,
+        },
         builder::Source::Scene(_) => None,
     };
     if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
-        eprintln!("{TITLE}: {why}");
-        system::say(TITLE, &why.to_string());
-        return std::process::ExitCode::FAILURE;
+        return stopped(&why.to_string());
+    }
+    if let Some(why) = before.as_ref().and_then(|root| refused(neue_core::edition::SWITCHED, root)) {
+        return stopped(&why);
     }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
@@ -1111,13 +1163,15 @@ fn main() -> std::process::ExitCode {
         neue_store::start::begin(root, VERSION)
     }) {
         Ok(began) => began,
-        Err(why) => {
-            eprintln!("{TITLE}: {why}");
-            system::say(TITLE, &why.to_string());
-            return std::process::ExitCode::FAILURE;
-        }
+        Err(why) => return stopped(&why.to_string()),
     };
+    let own = before.clone();
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
+    if own.is_some_and(|root| versions::puts_back(&root, VERSION, &launch::Launches::new(root.clone()))) {
+        // A script waits for this program to go, and starts the version before it.
+        crashes::closed();
+        return std::process::ExitCode::SUCCESS;
+    }
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]
     {
@@ -1170,7 +1224,7 @@ fn starts_again() {
     let started =
         std::env::current_exe().and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
     if let Err(why) = started {
-        crashes::event(&format!("memory-guard: the restart failed: {why}"));
+        crashes::event(&format!("the restart failed: {why}"));
     }
 }
 
@@ -1222,6 +1276,9 @@ fn start_pool(work: pool::Work, proxy: EventLoopProxy<AppEvent>) {
 
 #[cfg(test)]
 mod tests {
+    use neue_host::builder;
+    use neue_profile::DataRoot;
+
     /// This file's own words but for this. What it does wants a window, so what the host's tests stand on is held here by its
     /// lines.
     fn own() -> &'static str {
@@ -1245,6 +1302,82 @@ mod tests {
         ] {
             assert_eq!(own().matches(line).count(), 1, "{line}");
         }
+    }
+
+    /// What stands in `folder`, and how large each is.
+    fn stands(folder: &std::path::Path) -> Vec<(std::ffi::OsString, u64)> {
+        let all = std::fs::read_dir(folder).expect("a folder").map(|one| one.expect("one"));
+        let mut all: Vec<_> = all.map(|one| (one.file_name(), one.metadata().expect("its size").len())).collect();
+        all.sort();
+        all
+    }
+
+    /// The app itself does not start over a library that is in another program's hands, a newer app's, or does not read; it says
+    /// why, and leaves the folder as it was. The preview starts, on an empty builder that says it keeps nothing.
+    #[test]
+    fn a_library_that_will_not_open_stops_the_app_and_not_the_preview() {
+        for (what, says) in
+            [("busy", "Another program has it open."), ("newer", "written by a newer app"), ("no file", "It says: ")]
+        {
+            let dir = tempfile::tempdir().expect("a folder");
+            let folder = dir.path().join("data");
+            let root = DataRoot::open_at(&folder).expect("a data folder");
+            assert_eq!(super::refused(true, &root), None, "somebody new");
+            let library = neue_store::open(&root).expect("made");
+            assert_eq!(super::refused(true, &root), None, "one that opens");
+            let holds = match what {
+                "busy" => {
+                    library.execute_batch("BEGIN EXCLUSIVE").expect("held");
+                    Some(library)
+                }
+                "newer" => {
+                    library.pragma_update(None, "user_version", 99).expect("a later app's");
+                    None
+                }
+                _ => {
+                    drop(library);
+                    let file = root.file_path(neue_store::FILE).expect("its place");
+                    std::fs::remove_file(&file).expect("gone");
+                    std::fs::create_dir(&file).expect("what is no file");
+                    None
+                }
+            };
+            let before = stands(&folder);
+            let why = super::refused(true, &root).expect("stopped");
+            assert!(why.starts_with("Your library could not be opened, and nothing was changed. "), "{why}");
+            assert!(why.contains(says), "{what}: {why}");
+            assert_eq!(stands(&folder), before, "{what}: nothing was written");
+            // The preview.
+            assert_eq!(super::refused(false, &root), None);
+            let loaded = builder::own(Ok(&root));
+            assert!(loaded.app.library.is_none(), "{what}: nothing is kept");
+            assert_eq!(super::unkept(false, &loaded), None, "{what}: and it opens");
+            assert!(
+                super::unkept(true, &loaded).is_some_and(|why| why.starts_with("Your library could not be opened. "))
+            );
+            drop(holds);
+        }
+        // Damaged, it is set aside and a new one opened, in the app as in the preview (B519).
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        root.write(neue_store::FILE, &[0xA5; 8192]).expect("not a database");
+        assert_eq!(super::refused(true, &root), None);
+        assert_eq!(super::unkept(true, &builder::own(Ok(&root))), None);
+    }
+
+    /// Before the folder is held, the first start's copy, the log and the window.
+    #[test]
+    fn the_library_is_asked_before_anything_is_written() {
+        let main = own().split("\nfn main() ").nth(1).expect("it starts");
+        let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
+        let asked = at("refused(neue_core::edition::SWITCHED, root)");
+        for later in
+            ["root.hold(OTHER_WAIT)", "neue_store::start::begin(root, VERSION)", "crashes::begun(root", "run_app("]
+        {
+            assert!(asked < at(later), "{later}");
+        }
+        let hosted = own().split("\nfn hosted(").nth(1).expect("it is hosted");
+        assert!(hosted.find("unkept(neue_core::edition::SWITCHED, &loaded)") < hosted.find("Host::new("));
     }
 
     #[test]
@@ -1280,7 +1413,7 @@ mod tests {
         for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut("] {
             assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
         }
-        assert!(closing.contains("operator.close();"));
+        assert!(after.contains("operator.close();"), "{closing}");
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),
             "whichever way it ends"

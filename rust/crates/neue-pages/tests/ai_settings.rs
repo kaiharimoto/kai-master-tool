@@ -408,7 +408,7 @@ fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
 fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut all = Vec::new();
-    for of in ["neue-pages", "neue-ai", "neue-app", "neue-host", "neue-android"] {
+    for of in ["neue-pages", "neue-ai", "neue-app", "neue-runs", "neue-host", "neue-android"] {
         sources(&crates.join(of).join("src"), &mut all);
     }
     // What a file brings in for its tests alone stands in a file of its own, in the folder of its name.
@@ -428,9 +428,10 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
         ("tiers.write = ", &["rows/assistant.rs"]),
         ("tiers.outward = ", &["rows/assistant.rs"]),
         ("tiers.destructive = ", &["rows/assistant.rs"]),
-        ("ceiling = ", &["rows/assistant.rs"]),
+        (".ceiling = ", &["rows/assistant.rs"]),
         ("hands::enable }", &["rows/assistant.rs"]),
-        ("hands::enable(", &[]),
+        // The first setup's own step, pressed by the person.
+        ("hands::enable(", &["neue-pages/src/start.rs"]),
     ];
     for (words, own) in written {
         for (file, text) in &all {

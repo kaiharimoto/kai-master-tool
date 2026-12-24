@@ -21,7 +21,7 @@
   - Done: the crate `neue-ai`, with the folders that are this device's alone (`private_folders.rs`: the command-line apps'
     own, a turn's files, and the move of the keys' file from its place before 1.0.99). The keys are `neue-store`'s
     `secrets.rs`, from `release-prep/installs`: this crate has none of its own.
-  - Open from the review of R6.7a, three mistakes no case asks: `combos::reach` left out of `puzzle_table::step`; who
+  - Open from the review of R6.7a, three mistakes no case asks (closed on 24 December, `hunt/ai`): `combos::reach` left out of `puzzle_table::step`; who
     `puzzle_table::greedy` attacks with, and in what order; the words of the optimization's own bounds.
   - Done: requests that stream, `neue-net/src/live.rs`. An answer comes a line at a time from a thread of its own; a stop
     ends it at once in every state and shuts its connection; no redirect is followed; every address a name leads to is
@@ -248,6 +248,16 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   `login_start` in `brains.rs` is its place); an agent that runs Ai's own code (R7.6b); a paired series for Heavy Swarm's
   gates (`Home::series` in `brains.rs`, once the match page's series are on the base, with a test that the deals a gate named
   are the ones played); `engine_busy` once the Mapper is on the base.
-- **Next**: Claude at the desk starting, opening, resuming and answering a crew, and deciding a draft (`neue-operator`'s
-  `operate/crew.rs`), once that branch is on the base: its builder was offered the join. `begin` waits on the window, so it
-  is never called from inside the window's own turn.
+- **Claude at the desk and the crews** (`desk_crew`, over `rust-work/r68a` at `8eab99288`, merged in here): `CrewRuns` in
+  `neue-operator/src/desk.rs`, answered by `neue-app/src/desk_crews.rs` over the same crews as the page's. What it begins says
+  that Claude began it, its brief is Claude's words, and a draft it decides is journalled as the operator's. `start` reads the
+  form in the window and begins on the server's own thread: beginning waits for the window. `neue-operator/tests/law.rs` holds
+  that nothing but `operate/crew.rs` works the crews.
+- **Two mends in Kotlin** with their tests, read by critic A by hash: kept private.
+- **One study or exam at a time** also of the same course, and a study says who ended it: by its own stop it is `Stopped`, and
+  otherwise `Failed` in the words its course is put on hold with (improve/a's three).
+- **Red, and another's**: `tools_pins` for `AiMapper.kt`, changed on the lead's base after the Mapper's tools were ported.
+- **improve/a's four planted mistakes**: three are caught now (what learns about a deck, and an Undo behind a slow Keep in the
+  same lane). The fourth, `goes_on` in `hears.rs` not looking at what waits in the lane, changes nothing: what goes on there
+  stops every later one of the lane by itself.
+- **The lead's base `a991ff016` is not merged here**: it clashes widely with what `rust-work/r68a` holds of other branches.

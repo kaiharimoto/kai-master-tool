@@ -129,6 +129,13 @@ pub enum Ask {
     ChooseArt,
     /// A review's findings, a JSON file, handed back the same way.
     ChooseFindings,
+    /// A day, from Android's own calendar (`Platform.pickDay`): handed back to [`crate::legality::day_picked`].
+    PickDay {
+        /// The day it opens on, `yyyy-MM-dd`; nothing for today.
+        opens_on: String,
+        /// Whether it is drawn on ink, as the app is.
+        ink: bool,
+    },
     /// A guide's page, whole, opened in the system's browser (`presentGuideHome`).
     OpenGuide {
         /// The page.
@@ -138,7 +145,8 @@ pub enum Ask {
         /// Whether the tuner is the one opened.
         tuner: bool,
     },
-    /// The app's own folder shown in the system's file manager (`Platform.openFolder`): a desk's alone.
+    /// The app's own folder shown in the system's file manager (`Platform.openFolder`); on a phone or tablet the Files
+    /// app, which it is lent to.
     DataFolder,
     /// An address opened in the system's browser (`Platform.browse`).
     Browse(String),
