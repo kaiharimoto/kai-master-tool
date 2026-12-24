@@ -28,6 +28,7 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **For the patch after, on reviewer B's line at `8071b537c`**, a commit each, in the lead's numbers B635 to B640:
   `176213211`, `0a235341d`, `5c1a06c03`, `40dfcd129`, `0444da60f` and `98abd71dc`, then `f6a59a5ec`, `ac4b35798` and `a6bb89e9a` and two commits of tests to `8d4cd6a14`. Each has a test that fails without it.
   The first and the fourth carry their Rust half; the other four's is with R6.7c's builder, whose branch has those tools.
+- **Not to be taken yet**: `68a4d43ee`, which nobody has compiled; its test is `AgentsReachTest`'s newest.
 - **For that patch too**: `9ffc7484a`, one commit on reviewer B's line at `7432a75f7`: which addresses Ai may read, judged as
   each is opened, and where a redirect leads. It is the last of `4b7de4a8d`, `b6a686fc1`, `0591b1623` and `7ad66f31c`, which are
   not to be taken by themselves. Pair B's builder tried `56e527f29`, the same code but for a comment and a test.
