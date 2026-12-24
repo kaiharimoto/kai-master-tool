@@ -92,9 +92,9 @@ fn title(name: &str) -> String {
 }
 
 /// With its first letter a capital (`replaceFirstChar(Char::titlecase)`).
-fn capital(words: &str) -> String {
-    let mut letters = words.chars();
-    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
+pub(super) fn capital(words: &str) -> String {
+    let at = words.chars().next().map_or(0, char::len_utf8);
+    format!("{}{}", kotlin::uppercase(&words[..at]), &words[at..])
 }
 
 /// Whether a field is several lines.

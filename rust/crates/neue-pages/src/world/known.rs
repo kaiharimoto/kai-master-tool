@@ -258,7 +258,7 @@ impl Library {
         self.search = None;
         self.searching = false;
         let (Some(query), Some(root)) = (LibraryQuery::parse(&self.query), self.files.clone()) else {
-            self.hits.clear();
+            self.hits = Vec::new();
             self.capped = false;
             return;
         };
@@ -320,7 +320,7 @@ impl Library {
             heard = true;
             match came {
                 Came::Found(Found::Began) => {
-                    self.hits.clear();
+                    self.hits = Vec::new();
                     (self.searching, self.capped) = (true, false);
                 }
                 Came::Found(Found::Hits(hits)) => self.hits.extend(hits),

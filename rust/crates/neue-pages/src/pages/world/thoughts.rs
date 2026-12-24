@@ -385,7 +385,7 @@ impl World {
         if self.stream.of != id {
             self.stream.of = id;
             changed = !self.stream.opened.is_empty();
-            self.stream.opened.clear();
+            self.stream.opened = HashMap::new();
         }
         if w.talk.live() && !kotlin::is_blank(&w.talk.reasoning) {
             self.stream.opened.entry(key(&w.talk.reasoning)).or_insert(true);

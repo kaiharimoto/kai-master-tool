@@ -22,6 +22,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::boards::Paints;
 use super::lazy::{AT_ONCE, List};
+use super::studies::capital;
 use super::view::View;
 use crate::parts;
 use crate::world::{Stamp, Worlds};
@@ -155,11 +156,6 @@ fn title_of(b: &Board) -> &str {
 /// Its kind in a word.
 fn kind_of(b: &Board) -> &str {
     &b.kind
-}
-
-fn capital(words: &str) -> String {
-    let mut letters = words.chars();
-    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
 
 fn app_title(w: &Worlds, slug: &str) -> String {
