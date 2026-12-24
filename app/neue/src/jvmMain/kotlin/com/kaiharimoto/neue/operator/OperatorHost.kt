@@ -355,6 +355,7 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     private suspend fun inbox(input: JsonObject, wait: Boolean, who: String): String {
         val box = desk.inbox ?: return "This desk has no inbox."
+        box.unread()?.let { throw Refused("The inbox cannot be read now: $it") }
         val name = reader(input)
         val cursor = ToolArgs.int(input, "after")?.toLong() ?: synchronized(readers) { readers[name]?.cursor } ?: 0L
         val limit = (ToolArgs.int(input, "limit") ?: 50).coerceIn(1, 200)
@@ -379,7 +380,7 @@ class OperatorHost(private val desk: OperatorDesk) {
         }.trim()
     }
 
-    private fun hello(input: JsonObject, who: String): String {
+    private suspend fun hello(input: JsonObject, who: String): String {
         val name = reader(input)
         val p = desk.prefs()
         val now = System.currentTimeMillis()
@@ -404,7 +405,7 @@ class OperatorHost(private val desk: OperatorDesk) {
                     " · check-in " + (mine?.every?.takeIf { it > 0 }?.let { "every " + OperatorDigest.hours(it) } ?: "not set (check_in_hours)"),
             )
             desk.inbox?.let { box ->
-                append("Inbox: newest #${box.last} · reader \"$name\" read to #${mine?.cursor ?: 0}")
+                append(box.unread()?.let { "Inbox: $it" } ?: "Inbox: newest #${box.last} · reader \"$name\" read to #${mine?.cursor ?: 0}")
             } ?: append("Inbox: none on this desk")
         }.trim()
     }

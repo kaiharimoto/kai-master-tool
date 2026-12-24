@@ -495,6 +495,8 @@ class OperatorOperate(
         val asked = ToolArgs.string(input, "conversation")?.trim()?.takeIf { it.isNotEmpty() }
         if (!h.neue.prefs.ai.enabled) return Operated("Ai is off in this app.", true)
         OperatorReach.shellRefusal(providersInPlay(), "Talking with Ai")?.let { return Operated(it, true) }
+        // Its hold is written before Ai answers: with nowhere to write it, no turn is taken.
+        withContext(Dispatchers.IO) { h.operator.inbox.unread() }?.let { return Operated("Not said: $it", true) }
         return onMain {
             val ai = h.ai
             if (ai.running) return@onMain Operated(OperatorCodes.say(OperatorCodes.BUSY, "Ai is answering in the panel now: one speaker at a time. desk_wait for its answer, then speak."), true)

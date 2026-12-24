@@ -74,12 +74,17 @@ data class InboxMessage(
  * Ai's messages are kept apart from the app's ring (the review of S5, finding 5): the newest [AI_KEEP] of the last [AI_MS],
  * written whole to `channel.json` ([saveAi], [encodeAi]) at each one. The governor counts them and the target lock holds on
  * them, so a burst of the app's own messages can neither reset Ai's caps nor let an unread message go.
+ *
+ * Files that are there and do not read are never taken for none (B523's rule): until they do ([unread]), what waits is not
+ * known, nothing is posted or written over them, and whoever asks next has them read again.
  */
 class OperatorInbox(
     private val now: () -> Long,
     private val saveAi: (String) -> Unit = {},
     /** Told, in words, when a message could not be written to its file (G17): it is still kept, and held, in memory. */
     private val failed: (String) -> Unit = {},
+    /** What the files hold, read at the first use; it throws, in words, when one is there and does not read. */
+    private val load: (() -> Kept)? = null,
     // Last, so a trailing lambda is still the inbox file's line, as it always was.
     private val append: (String) -> Unit = {},
 ) {
@@ -93,12 +98,43 @@ class OperatorInbox(
     private var inHour = 0
     private var dropped = 0
 
+    /** What the inbox's files held: the lines of its own, and the text of `channel.json`. */
+    class Kept(val lines: Sequence<String>, val aiFile: String? = null)
+
+    /** Whether the files were read, or there are none to read; and why not, once that was said. */
+    private var opened = load == null
+    private var why: String? = null
+
+    /** [does] with what the files held in hand, or [none] while they do not read. */
+    private suspend fun <T> held(none: T, does: () -> T): T = lock.withLock { if (open()) does() else none }
+
+    private fun open(): Boolean {
+        if (opened) return true
+        val was = try {
+            load?.invoke()
+        } catch (e: Exception) {
+            val now = e.message ?: "its files could not be read"
+            if (why == null) failed("$now What acts waits until it reads.")
+            why = now
+            return false
+        }
+        was?.let { hold(it.lines, it.aiFile) }
+        opened = true
+        why = null
+        return true
+    }
+
+    /** Why it is not known what waits here, after looking again; null when it is known. */
+    suspend fun unread(): String? = held(false) { true }.let { if (it) null else why }
+
     /**
      * The messages the files held, oldest first: ids continue after the last. [aiFile] is `channel.json` ([encodeAi]); Ai's
      * lines of the inbox's own file are read beside it, so a message written there just before the app closed is not lost,
      * and a channel file that cannot be read leaves what the inbox's file kept (never nothing).
      */
-    suspend fun restore(lines: Sequence<String>, aiFile: String? = null) = lock.withLock {
+    suspend fun restore(lines: Sequence<String>, aiFile: String? = null) = lock.withLock { hold(lines, aiFile) }
+
+    private fun hold(lines: Sequence<String>, aiFile: String?) {
         val read = lines.mapNotNull { l -> runCatching { json.decodeFromString(InboxMessage.serializer(), l) }.getOrNull() }.toList()
         read.forEach { m ->
             if (m.isAi) addAi(m) else {
@@ -133,6 +169,7 @@ class OperatorInbox(
         require(!from.startsWith(AI_FROM)) { "Ai's messages go through postAi" }
         val t = now()
         val m = lock.withLock {
+            if (!open()) return null
             val same = kept.lastOrNull { it.kind == kind && it.about == about && it.from == from }
             if (same != null && t - same.at < SAME_MS && same.words == words) return null
             if (t - hour >= HOUR_MS) {
@@ -186,6 +223,7 @@ class OperatorInbox(
         val t = now()
         var channel: String? = null
         val m = lock.withLock {
+            check(open()) { why.orEmpty() }
             pruneAi(t)
             val m = header(
                 InboxMessage(
@@ -221,6 +259,7 @@ class OperatorInbox(
         val t = now()
         var channel: String? = null
         val out = lock.withLock {
+            if (!open()) return Judged.Refused(ChannelVerdict(false, why = "Not sent: $why"), null)
             pruneAi(t)
             val v = judge(all(), t)
             if (!v.ok) {
@@ -265,25 +304,25 @@ class OperatorInbox(
     val last: Long get() = newest.value
 
     /** Up to [limit] messages after [cursor], oldest first: the app's and Ai's. */
-    suspend fun after(cursor: Long, limit: Int = 50): List<InboxMessage> = lock.withLock { all().filter { it.id > cursor }.take(limit) }
+    suspend fun after(cursor: Long, limit: Int = 50): List<InboxMessage> = held(emptyList()) { all().filter { it.id > cursor }.take(limit) }
 
     /**
      * Every message kept, the app's ring and Ai's store, oldest first (the second review, M2): what the governor and the
      * launch's check judge on — never [after]'s first page, which a long store would cut at its newest.
      */
-    suspend fun everything(): List<InboxMessage> = lock.withLock {
+    suspend fun everything(): List<InboxMessage> = held(emptyList()) {
         pruneAi(now())
         all()
     }
 
     /** Every message of Ai's still kept (the target lock's), oldest first: never let go by the app's own messages. */
-    suspend fun fromAi(): List<InboxMessage> = lock.withLock {
+    suspend fun fromAi(): List<InboxMessage> = held(emptyList()) {
         pruneAi(now())
         ai.toList()
     }
 
     /** Whether messages after [cursor] were let go before they were read (the cursor is older than what is kept). */
-    suspend fun missed(cursor: Long): Boolean = lock.withLock { kept.isNotEmpty() && cursor < kept.first().id - 1 }
+    suspend fun missed(cursor: Long): Boolean = held(false) { kept.isNotEmpty() && cursor < kept.first().id - 1 }
 
     /** The messages after [cursor], waiting up to [timeoutMs] for one when there are none; empty when none came. */
     suspend fun wait(cursor: Long, timeoutMs: Long, limit: Int = 50): List<InboxMessage> {
