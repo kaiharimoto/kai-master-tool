@@ -1311,3 +1311,40 @@ fn every_way_of_asking_answers_the_same_of_a_card_not_shown() {
     }
     drop(guest);
 }
+
+/// Nobody sees a Deck, and effects reveal, attach, summon, activate and set its top card all the same: its own player's keys act
+/// on it, a refusal says nothing of what it is, and the other's Deck stays shut to them.
+#[test]
+fn the_top_of_ones_own_deck_is_ones_own() {
+    let does = [DuelVerb::Reveal, DuelVerb::Special, DuelVerb::Activate, DuelVerb::Set];
+    for verb in does {
+        let (mut host, _guest, _) = seated();
+        let (top, before) = (host.pile(0, PileKind::Deck)[0], host.entries());
+        assert!(!host.duel().shows(&host.window.hands.app, top));
+        assert!(host.duels(|d, app| d.verb(app, top, verb, Aim::default())), "{verb:?}: {:?}", host.note());
+        assert!(host.entries() > before, "{verb:?}");
+    }
+    let (mut host, _guest, _) = seated();
+    let (top, theirs) = (host.pile(0, PileKind::Deck)[0], host.pile(1, PileKind::Deck)[0]);
+    assert!(!host.duels(|d, app| d.verb(app, top, DuelVerb::Attach, Aim::default())));
+    assert_eq!(host.duel().attaching, Some(top), "it asks what to go under");
+    for verb in &does[1..] {
+        assert!(!host.duels(|d, app| d.verb(app, theirs, *verb, Aim::default())));
+        assert_eq!(host.note(), "You cannot see that card: point at it, or send it somewhere");
+    }
+    let deck = host.pile(0, PileKind::Deck);
+    let refused: Vec<String> = deck
+        .iter()
+        .filter_map(|uid| {
+            let does = host.duels(|d, app| {
+                d.problem = None;
+                d.verb(app, *uid, DuelVerb::Shortcut, Aim::default())
+            });
+            (!does).then(|| host.note())
+        })
+        .collect();
+    assert!(refused.len() == deck.len() && refused.windows(2).all(|two| two[0] == two[1]), "{refused:?}");
+    // Space puts it in the hand.
+    assert!(host.duels(|d, app| d.verb(app, top, DuelVerb::Default, Aim::default())));
+    assert!(host.hand(0).contains(&top));
+}

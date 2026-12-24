@@ -121,15 +121,29 @@ class LoungeRulesTest {
         assertEquals("mira", stood.then(LoungeAsk.Playing("r1", false)).then(LoungeAsk.Sit("mira", 1, 0)).room("r1")!!.seats[1].member)
     }
 
-    /** Cut off for longer than the seat is held is having left; back within it, the seat is theirs. */
+    /**
+     * Cut off for longer than the seat is held, they have lost it and seen nothing: back in the lobby, they may take it again
+     * while it is empty, unless they go in to watch. Back within it, the seat is theirs.
+     */
     @Test
-    fun aPlayerCutOffPastTheirTimeHasLeft() {
+    fun aPlayerCutOffPastTheirTimeIsInTheLobby() {
         val cut = three().then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0)).then(LoungeAsk.Playing("r1", true)).then(LoungeAsk.Drop("mira", 1_000))
         val inTime = cut.then(LoungeAsk.Tick(LoungeRules.HOLD_MS)).then(LoungeAsk.Join("mira", "Mira"))
         assertEquals("mira", inTime.room("r1")!!.seats[1].member)
         assertFalse(inTime.room("r1")!!.barred("mira"))
         val late = cut.then(LoungeAsk.Tick(1_000 + LoungeRules.HOLD_MS)).then(LoungeAsk.Join("mira", "Mira"))
-        assertEquals(Room.SEEN, late.refuses(LoungeAsk.Sit("mira", 1, 0)))
+        assertNull(late.member("mira")!!.room)
+        assertEquals(1, late.room("r1")!!.open("mira"))
+        assertEquals("mira", late.then(LoungeAsk.Sit("mira", 1, 0, "r1")).room("r1")!!.seats[1].member)
+        assertEquals(Room.SEEN, late.then(LoungeAsk.Enter("mira", "r1")).refuses(LoungeAsk.Sit("mira", 1, 0)))
+        // The same for one who left by their own press.
+        val left = cut.then(LoungeAsk.Join("mira", "Mira")).then(LoungeAsk.Enter("mira", null))
+        assertEquals("mira", left.then(LoungeAsk.Sit("mira", 1, 0, "r1")).room("r1")!!.seats[1].member)
+        assertEquals(Room.SEEN, left.then(LoungeAsk.Enter("mira", "r1")).refuses(LoungeAsk.Sit("mira", 1, 0)))
+        // Where watchers see only what is face-up, they are where they were.
+        val open = three().then(LoungeAsk.SetRoom("kai", "r1", publicOnly = true)).then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0))
+            .then(LoungeAsk.Playing("r1", true)).then(LoungeAsk.Drop("mira", 1_000)).then(LoungeAsk.Tick(1_000 + LoungeRules.HOLD_MS))
+        assertEquals("r1", open.member("mira")!!.room)
     }
 
     /** A newcomer takes the empty seat from the lobby, in and down at once: going in to watch would be seeing both hands. */

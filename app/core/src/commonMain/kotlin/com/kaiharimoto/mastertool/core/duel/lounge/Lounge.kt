@@ -231,9 +231,18 @@ object LoungeRules {
             r.seats.forEachIndexed { i, s -> if (s.ai) m = LoungeMatch.sided(m, i, first = true) }
             ok(l.withRoom(r.copy(match = m)))
         } ?: no("There is no such room")
-        is LoungeAsk.Tick -> ok(l.copy(rooms = l.rooms.map { r ->
-            r.copy(seats = r.seats.map { s -> if (s.heldUntil != null && s.heldUntil <= ask.now) Seat() else s })
-        }))
+        is LoungeAsk.Tick -> tick(l, ask.now)
+    }
+
+    /**
+     * The seats whose hold ran out let go. In a duel whose watchers see both hands, whoever sat there is in the lobby when they
+     * come back, not in the room: nothing was shown to them, so the seat is theirs to take again while it is empty.
+     */
+    private fun tick(l: Lounge, now: Long): LoungeResult {
+        val out = l.rooms.filter { it.playing && !it.publicOnly }
+            .flatMap { r -> r.seats.filter { it.heldUntil != null && it.heldUntil <= now }.mapNotNull { it.member } }
+        val rooms = l.rooms.map { r -> r.copy(seats = r.seats.map { s -> if (s.heldUntil != null && s.heldUntil <= now) Seat() else s }) }
+        return ok(l.copy(rooms = rooms, members = l.members.map { if (it.id in out) it.copy(room = null) else it }))
     }
 
     private fun ok(l: Lounge) = LoungeResult.Ok(l)

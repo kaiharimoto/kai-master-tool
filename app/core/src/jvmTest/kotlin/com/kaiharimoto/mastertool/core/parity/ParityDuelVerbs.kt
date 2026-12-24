@@ -297,6 +297,7 @@ internal object ParityDuelVerbs {
                             listOf(emptySet(), setOf(0), setOf(1), setOf(0, 1)).joinToString("") { if (DuelSeats.shown(s, u, it, strip)) "1" else "0" }
                         },
                     ),
+                    JsonPrimitive(listOf(emptySet(), setOf(0), setOf(1), setOf(0, 1)).joinToString("") { if (DuelSeats.ownDeck(s, u, it)) "1" else "0" }),
                 ),
             )
         }

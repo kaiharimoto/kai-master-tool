@@ -388,7 +388,7 @@ private fun placeByKey(h: TableHost, uid: Int, kind: ZoneKind, index: Int) {
         if (intent.none) h.note("Nothing to do with it there") else d.act(intent.actions, seat)
         return
     }
-    val wants = DuelVerbs.zoneKind(s, seat, uid, DuelVerbs.defaultTo(s, seat, uid, d.catalog, d.shows(uid)), d.catalog)
+    val wants = DuelVerbs.zoneKind(s, seat, uid, DuelVerbs.defaultTo(s, seat, uid, d.catalog, d.reads(uid)), d.catalog)
     val k = if (kind == ZoneKind.MONSTER && wants == ZoneKind.SPELL) ZoneKind.SPELL else kind
     d.verb(uid, DuelVerb.DEFAULT, zone = Place.Zone(seat, k, index))
 }

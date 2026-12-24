@@ -240,13 +240,22 @@ fn step(l: &Lounge, ask: &LoungeAsk) -> Answer {
                 r.score = r.score.as_ref().map(|m| lounge_match::sided(m, i, Some(true)));
             }
         }),
-        LoungeAsk::Tick { now } => {
-            let mut next = l.clone();
-            let seats = next.rooms.iter_mut().flat_map(|r| &mut r.seats);
-            seats.filter(|s| s.held_until.is_some_and(|until| until <= *now)).for_each(|s| *s = Seat::default());
-            Ok(next)
+        LoungeAsk::Tick { now } => Ok(tick(l, *now)),
+    }
+}
+
+/// `tick(l, now)`: the seats whose hold ran out let go. In a duel whose watchers see both hands, whoever sat there is in the
+/// lobby when they come back, not in the room: nothing was shown to them, so the seat is theirs to take again while it is empty.
+fn tick(l: &Lounge, now: i64) -> Lounge {
+    let mut next = l.clone();
+    for room in &mut next.rooms {
+        let sees = room.playing && !room.public_only;
+        for seat in room.seats.iter_mut().filter(|s| s.held_until.is_some_and(|until| until <= now)) {
+            let gone = std::mem::take(seat).member.filter(|_| sees);
+            next.members.iter_mut().filter(|m| Some(&m.id) == gone.as_ref()).for_each(|m| m.room = None);
         }
     }
+    next
 }
 
 fn playing(l: &Lounge, room: &str, on: bool) -> Answer {

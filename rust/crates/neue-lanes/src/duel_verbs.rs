@@ -74,6 +74,12 @@ fn faces(s: &DuelState, u: i32) -> String {
     std::iter::once(None).chain(piles).map(of).collect::<Vec<_>>().join(" ")
 }
 
+/// Whether a card lies in the Deck of nobody's eyes, each seat's and both.
+fn own_decks(s: &DuelState, u: i32) -> String {
+    let eyes: [&[i32]; 4] = [&[], &[0], &[1], &[0, 1]];
+    eyes.map(|eyes| if DuelSeats::own_deck(s, u, eyes) { "1" } else { "0" }).concat()
+}
+
 fn made(s: &Rc<DuelState>, eyes: Eyes<'_>, uid: i32, verb: DuelVerb, with: &With<'_>) -> Result<Value, Thrown> {
     verbs::actions(s, eyes.seat, uid, verb, eyes.catalog, with, &mut Cancels).map(|r| result_json(&r))
 }
@@ -263,7 +269,8 @@ fn selected(ask: &Value, s: &Rc<DuelState>, eyes: Eyes<'_>, line: &Value) -> Val
                 named(&blind),
                 selection::row_of(s, u, &in_hand(s)),
                 selection::row_of(s, u, &shown),
-                faces(s, u)
+                faces(s, u),
+                own_decks(s, u)
             ])
         }
         "range" => {

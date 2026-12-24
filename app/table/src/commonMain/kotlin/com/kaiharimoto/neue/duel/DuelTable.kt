@@ -311,7 +311,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                 val uid = hit.frame.uid
                 if (!plays(hit.frame)) duels.verb(uid, DuelVerb.TARGET, seat = duels.bottom)
                 else {
-                    val v = DuelVerbs.defaultTo(stateNow, duels.seatFor(uid), uid, duels.catalog, duels.shows(uid))
+                    val v = DuelVerbs.defaultTo(stateNow, duels.seatFor(uid), uid, duels.catalog, duels.reads(uid))
                     duels.verb(uid, DuelVerb.DEFAULT, zone = zoneNear(uid, v, x))
                 }
             }

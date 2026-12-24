@@ -118,6 +118,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-rules",
         file: RULES,
+        from: "let sees = room.playing && !room.public_only;",
+        to: "let sees = false;",
+        what: "a player cut off brought back into the room to see both hands",
+    },
+    Mutant {
+        lane: "lounge-rules",
+        file: RULES,
+        from: "let sees = room.playing && !room.public_only;",
+        to: "let sees = room.playing;",
+        what: "a player cut off put out of a room whose hands stay face down",
+    },
+    Mutant {
+        lane: "lounge-rules",
+        file: RULES,
         from: "theirs.for_each(|s| s.held_until = None);",
         to: "let _ = theirs;",
         what: "a player back whose seat is still let go",
@@ -139,8 +153,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-rules",
         file: RULES,
-        from: "until <= *now",
-        to: "until < *now",
+        from: "until <= now",
+        to: "until < now",
         what: "a hold let go a tick late",
     },
     Mutant {

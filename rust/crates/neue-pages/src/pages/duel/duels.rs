@@ -795,13 +795,18 @@ impl Duels {
         // Any verb puts a waiting attack away; an attack arms it again below.
         self.attacking = None;
         // A card whose face the person is not shown takes the verbs that need not know it, and any other says the same whatever it
-        // is; its default is to point at it. A seat named by whoever asks plays what it sees itself.
-        if aim.seat.is_none() && !self.shows(app, uid) && !(self.selection.len() > 1 && self.selection.contains(&uid)) {
-            if verb == DuelVerb::Default && aim.zone.is_none() {
+        // is; its default is to point at it. One of their own Deck is theirs to play, but its written effect is not told of. A seat
+        // named by whoever asks plays what it sees itself.
+        let several = self.selection.len() > 1 && self.selection.contains(&uid);
+        let blind = aim.seat.is_none() && !self.shows(app, uid) && !several;
+        let told = blind && !selection::blind_verbs(&before, uid).contains(&verb);
+        if blind {
+            let own = self.own_deck(app, uid);
+            if verb == DuelVerb::Default && aim.zone.is_none() && !own {
                 let seat = Some(self.bottom);
                 return self.verb(app, uid, DuelVerb::Target, Aim { seat, ..Aim::default() });
             }
-            if !selection::blind_verbs(&before, uid).contains(&verb) {
+            if told && (!own || verb == DuelVerb::Shortcut) {
                 self.refuse(verbs::UNSEEN);
                 return false;
             }
@@ -811,11 +816,11 @@ impl Duels {
         if verb == DuelVerb::Shortcut {
             return self.use_shortcut(app, uid, None);
         }
-        if self.selection.len() > 1 && self.selection.contains(&uid) && verb != DuelVerb::Attack {
+        if several && verb != DuelVerb::Attack {
             return self.verb_all(app, verb, aim.host);
         }
         // A card that plays itself: its default gesture uses its Shortcut, asked in the window like any other.
-        if verb == DuelVerb::Default && self.default_verb(app, uid, actor) == DuelVerb::Shortcut {
+        if !blind && verb == DuelVerb::Default && self.default_verb(app, uid, actor) == DuelVerb::Shortcut {
             return self.use_shortcut(app, uid, None);
         }
         let pool = self.pool(app);
@@ -841,7 +846,8 @@ impl Duels {
             return false;
         }
         if let Some(why) = r.problem {
-            self.refuse(why);
+            // Why it cannot be done to a card nobody was shown would say what it is.
+            self.refuse(if told { verbs::UNSEEN.to_string() } else { why.clone() });
             return false;
         }
         let ok = self.act(app, &r.actions, Some(actor));
@@ -1374,6 +1380,15 @@ impl Duels {
     /// by.
     pub fn shows(&self, app: &App, uid: i32) -> bool {
         self.state().is_none_or(|s| DuelSeats::shown(s, uid, &self.viewers(app), self.strip))
+    }
+
+    /// Whether a card's default is read as it is: a card shown, or one of their own Deck, whose default is by its place.
+    pub fn reads(&self, app: &App, uid: i32) -> bool {
+        self.shows(app, uid) || self.own_deck(app, uid)
+    }
+
+    fn own_deck(&self, app: &App, uid: i32) -> bool {
+        self.state().is_some_and(|s| DuelSeats::own_deck(s, uid, &self.viewers(app)))
     }
 }
 

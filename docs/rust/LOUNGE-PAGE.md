@@ -68,9 +68,9 @@ the app what it had heard, and `App::follow_rules` carried the takes, Shootout a
 - The host's own seat keeps its library deck's id, so a game counts for the deck (B210, in both now).
 - A game's end stands for ten seconds, and the room is told, before it is written down or siding begins (B211, Rust alone).
 - Whoever has watched a duel with both hands in view takes no seat in it (kai, 2026-12-24; `Room.watched`, `Room.barred`, in
-  both): the player who left it, and one cut off for longer than their three minutes, among them. A newcomer who has seen
-  nothing sits down straight from the lobby (*Take the seat*, `Sit.room`), since going in to watch is seeing. The host holds it,
-  by the member a token names. In a room whose watchers see only what is face-up nothing changes, and it all ends with the duel.
+  both). Whoever was shown nothing sits down straight from the lobby (*Take the seat*, `Sit.room`), since going in to watch is
+  seeing: a newcomer, a player who left, and one cut off for longer than their three minutes, whom the clock that lets their seat
+  go puts in the lobby (`LoungeRules.tick`). The host holds it, by the member a token names. In a room whose watchers see only what is face-up nothing changes, and it all ends with the duel.
 - One connection is one member: another `hi` on it leaves the first away (B214).
 - A connection that falls 24 MB behind is ended, where Kotlin drops what is over 64 messages without a word (B215).
 - The door remembers 200 guests at most.

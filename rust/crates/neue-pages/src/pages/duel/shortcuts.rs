@@ -269,7 +269,7 @@ impl Duels {
         let Some(s) = self.state() else { return DuelVerb::Target };
         let pool = self.pool(app);
         if !self.shows(app, uid) {
-            return verbs::default_to(s, seat, uid, &pool, false);
+            return verbs::default_to(s, seat, uid, &pool, self.reads(app, uid));
         }
         // A card that plays itself says so by what its default gesture does, so only one the table's eyes see does.
         if !app.settings().duel.auto_effects || !self.sees(app, uid) {

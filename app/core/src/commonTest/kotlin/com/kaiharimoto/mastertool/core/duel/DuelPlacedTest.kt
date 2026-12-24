@@ -87,6 +87,19 @@ class DuelPlacedTest {
         assertNull(read.act(out.actions, 0, 2L).problem)
     }
 
+    /** Nobody sees a Deck, and its own player's keys act on its top card: by its place alone, whatever it is. */
+    @Test
+    fun aCardOfOnesOwnDeckIsOnesOwn() {
+        val top = s.seats[0].deck.first()
+        assertFalse(DuelSeats.shown(s, top, setOf(0)))
+        assertTrue(DuelSeats.ownDeck(s, top, setOf(0)))
+        assertFalse(DuelSeats.ownDeck(s, top, setOf(1)) || DuelSeats.ownDeck(s, monster, setOf(0)))
+        s.seats[0].deck.forEach { u ->
+            assertEquals(DuelVerb.HAND, DuelVerbs.default(s, 0, u, catalog))
+            assertTrue(DuelSelection.blindVerbs(s, u).containsAll(listOf(DuelVerb.REVEAL, DuelVerb.ATTACH, DuelVerb.HAND)))
+        }
+    }
+
     @Test
     fun aCardNotShownTakesTheSameVerbsWhateverItIs() {
         val mirror = uid(0, 3)

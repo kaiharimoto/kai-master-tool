@@ -42,4 +42,11 @@ impl DuelSeats {
         let own = s.card(uid).is_some_and(|c| viewers.contains(&c.owner));
         strip == Some((at.seat, at.kind)) && at.kind != PileKind::Hand && own
     }
+
+    /// `ownDeck(s, uid, viewers)`: whether the card lies in the Deck of one of the viewers: nobody sees it, and it is theirs to
+    /// play all the same. What its keys refuse says nothing of it.
+    #[must_use]
+    pub fn own_deck(s: &DuelState, uid: i32, viewers: &[i32]) -> bool {
+        matches!(s.place_of(uid), Some(Place::Pile(at)) if at.kind == PileKind::Deck && viewers.contains(&at.seat))
+    }
 }

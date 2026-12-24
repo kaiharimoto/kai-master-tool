@@ -1037,11 +1037,22 @@ fn whoever_did_not_see_the_other_hand_sits_down_again() {
     assert!(sits(&l) && !l.host.lounge.rooms[0].barred(&mira(&l)));
     l.wait(400);
     assert!(sits(&l), "and it waits no more: it is theirs");
-    // Cut for longer than that is having left: back in the room, they watch.
+    // Cut for longer than that, they are back in the lobby with nothing shown to them: the seat is theirs again while it is
+    // empty, until they go in to watch.
+    let (room, id) = (l.room(), mira(&l));
+    l.took(7);
     l.with(|host, around| host.gone(7, around));
     l.wait(200);
     l.back(7, "", Some(&token));
-    l.say(7, &LoungeWire::Enter(Enter { room: Some(l.room()) }));
+    let back = l.host.lounge.member(&id).expect("back");
+    assert!(back.room.is_none() && l.host.lounge.rooms[0].open(&id) == Some(1));
+    let hands = l.took(7).into_iter().filter_map(update).count();
+    assert_eq!(hands, 0, "no hand is shown to them on the way");
+    l.say(7, &LoungeWire::Sit(Sit { seat: 1, room: Some(room.clone()) }));
+    assert_eq!(l.host.lounge.rooms[0].seated(&id), Some(1));
+    // The same for one who leaves by their own press; and who goes in to watch has seen both.
+    l.say(7, &LoungeWire::Enter(Enter { room: None }));
+    l.say(7, &LoungeWire::Enter(Enter { room: Some(room) }));
     assert_eq!(l.refusal(7, &LoungeWire::Sit(Sit { seat: 1, room: None })), SEEN);
 
     // Watchers see only what is face-up.

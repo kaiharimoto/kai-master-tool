@@ -28,4 +28,11 @@ object DuelSeats {
         val at = s.placeOf(uid) as? Place.Pile ?: return false
         return strip == at.seat to at.kind && at.kind != PileKind.HAND && s.cards[uid]?.owner in viewers
     }
+
+    /**
+     * Whether [uid] lies in the Deck of one of [viewers]: nobody sees it, and it is theirs to play all the same. Revealing the
+     * top card, attaching it and summoning it are things effects do, so its keys act on it; what they refuse says nothing of it.
+     */
+    fun ownDeck(s: DuelState, uid: Int, viewers: Set<Int>): Boolean =
+        (s.placeOf(uid) as? Place.Pile)?.let { it.kind == PileKind.DECK && it.seat in viewers } == true
 }

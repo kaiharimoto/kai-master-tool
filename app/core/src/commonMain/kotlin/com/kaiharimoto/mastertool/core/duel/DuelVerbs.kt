@@ -200,7 +200,10 @@ object DuelVerbs {
         else -> null
     }
 
-    /** [default] for whoever is shown the card's face ([shown]); else what needs not know it: it is pointed at. */
+    /**
+     * [default] for whoever is shown the card's face, or has it in their own Deck, whose default is by its place alone ([shown]);
+     * else what needs not know it: it is pointed at.
+     */
     fun defaultTo(s: DuelState, seat: Int, uid: Int, catalog: DuelCatalog, shown: Boolean): DuelVerb =
         if (shown) default(s, seat, uid, catalog) else DuelVerb.TARGET
 

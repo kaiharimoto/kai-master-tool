@@ -145,6 +145,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-selection",
         file: SELECTION,
+        from: "            if p.kind == PileKind::Deck {\n",
+        to: "            if p.kind == PileKind::Extra {\n",
+        what: "a Deck's top card neither revealed nor attached",
+    },
+    Mutant {
+        lane: "duel-selection",
+        file: "crates/neue-core/src/duel/seats.rs",
+        from: "if at.kind == PileKind::Deck && viewers.contains(&at.seat)",
+        to: "if at.kind == PileKind::Deck && !viewers.is_empty()",
+        what: "the other's Deck played as one's own",
+    },
+    Mutant {
+        lane: "duel-selection",
+        file: SELECTION,
         from: "PileKind::Deck | PileKind::Extra => DuelVerb::Target,",
         to: "PileKind::Deck => DuelVerb::DeckTop,\n                PileKind::Extra => DuelVerb::Target,",
         what: "a hidden Deck card pointed at",

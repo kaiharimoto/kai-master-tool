@@ -577,8 +577,8 @@ pub const fn field_zone(kind: Option<CardKind>) -> Option<&'static str> {
     }
 }
 
-/// `DuelVerbs.defaultTo(s, seat, uid, catalog, shown)`: [`default_verb`] for whoever is shown the card's face; else what needs
-/// not know it: it is pointed at.
+/// `DuelVerbs.defaultTo(s, seat, uid, catalog, shown)`: [`default_verb`] for whoever is shown the card's face, or has it in
+/// their own Deck, whose default is by its place alone; else what needs not know it: it is pointed at.
 #[must_use]
 pub fn default_to(s: &DuelState, seat: i32, uid: i32, catalog: &dyn DuelCatalog, shown: bool) -> DuelVerb {
     if shown { default_verb(s, seat, uid, catalog) } else { DuelVerb::Target }
