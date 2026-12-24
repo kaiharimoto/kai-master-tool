@@ -28,11 +28,18 @@ pub mod pool;
 pub mod prefs;
 pub mod schema;
 pub mod secrets;
+pub mod start;
 pub mod tree_place;
 pub mod trial;
 
 /// The database's name inside the preview's data folder.
 pub const FILE: &str = "neue-rs-store.db";
+
+/// The database's name in `root`: its own, but in a folder taken over from the Kotlin app, whose database keeps its name so
+/// that the Kotlin app opens it again on the way back.
+pub(crate) fn file(root: &DataRoot) -> &'static str {
+    if root.taken() { check::DATABASE } else { FILE }
+}
 
 /// Why the database did not open.
 #[derive(Debug)]
@@ -96,7 +103,7 @@ pub fn changes(library: &Database) -> u64 {
 ///
 /// The wall refuses the file, SQLite fails, or the database is newer than this app.
 pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
-    let path = root.file_path(FILE).map_err(OpenError::Wall)?;
+    let path = root.file_path(file(root)).map_err(OpenError::Wall)?;
     let mut connection = Connection::open(path)?;
     schema::bring_up(&mut connection)?;
     Ok(connection)
@@ -109,7 +116,7 @@ const JOURNALS: [&str; 3] = ["-journal", "-wal", "-shm"];
 /// not to be read for the folder's sake is not.
 pub fn damaged(root: &DataRoot) -> bool {
     use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
-    let Ok(path) = root.file_path(FILE) else { return false };
+    let Ok(path) = root.file_path(file(root)) else { return false };
     if !path.is_file() {
         return false;
     }
@@ -129,10 +136,11 @@ pub fn damaged(root: &DataRoot) -> bool {
 ///
 /// The wall or the system refuses a file its new name.
 pub fn set_aside(root: &DataRoot, stamp: &str) -> Result<String, Refusal> {
+    let library = file(root);
     let there = |name: &str| root.file_path(name).is_ok_and(|path| path.exists());
     let named = |n: u32| match n {
-        1 => format!("{FILE}.damaged-{stamp}"),
-        _ => format!("{FILE}.damaged-{stamp}-{n}"),
+        1 => format!("{library}.damaged-{stamp}"),
+        _ => format!("{library}.damaged-{stamp}-{n}"),
     };
     let mut n = 1;
     while there(&named(n)) || JOURNALS.iter().any(|journal| there(&format!("{}{journal}", named(n)))) {
@@ -141,7 +149,7 @@ pub fn set_aside(root: &DataRoot, stamp: &str) -> Result<String, Refusal> {
     let to = named(n);
     let mut moved: Vec<(String, String)> = Vec::new();
     for end in JOURNALS.into_iter().chain([""]) {
-        let (from, to) = (format!("{FILE}{end}"), format!("{to}{end}"));
+        let (from, to) = (format!("{library}{end}"), format!("{to}{end}"));
         if !there(&from) {
             continue;
         }

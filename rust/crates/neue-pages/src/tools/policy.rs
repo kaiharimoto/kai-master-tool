@@ -98,6 +98,9 @@ pub(super) struct Judged {
     pub book: Option<BookWrite>,
 }
 
+/// The tools an agent's report comes back through: what the agent read from outside comes with it.
+const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
+
 impl Judged {
     pub fn new(call: ToolUse, caller: Caller) -> Self {
         let caller = Caller { within: Within::default(), ..caller };
@@ -571,7 +574,7 @@ impl Host {
         // taints what is written after it.
         let read = if outside || taint::reads_outside(name) {
             Some(Read::Outside(taint::source(name, &j.input)))
-        } else if matches!(name, "agent_wait" | "agent_inbox" | "consult") {
+        } else if REPORTS.contains(&name) {
             Some(Read::Reports)
         } else {
             None

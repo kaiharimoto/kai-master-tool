@@ -39,6 +39,7 @@ struct Room {
 }
 
 /// A picture as small as one can be: what is drawn is `eval_pictures`' own to hold.
+#[allow(clippy::unnecessary_wraps)] // As whoever draws one says it.
 fn drawn(of: &DecklistPicture) -> Result<(Vec<u8>, (i32, i32)), String> {
     Ok((of.title.as_bytes().to_vec(), (3, 2)))
 }
@@ -54,9 +55,9 @@ impl Room {
     fn sitting(&self, set: EvalSet, tries: i32, rounds: Vec<Round>) -> Sitting {
         let connection: AiConnection =
             kotlinx::decode(r#"{"id":"c-1","provider":"anthropic","model":"scripted"}"#, &SESSION_JSON).expect("one");
-        let named =
+        let all =
             TOOLS.iter().chain(&puzzle_table::TOOLS).chain(&optimizations::TOOLS).chain(&["edit_deck", "delegate"]);
-        let mut names: Vec<&str> = named.copied().collect();
+        let mut names: Vec<&str> = all.copied().collect();
         names.sort_unstable();
         names.dedup();
         let (stop, ran, woken) = (Stop::new(), self.ran.clone(), self.woken.clone());
@@ -137,8 +138,8 @@ fn key(item: &EvalItem) -> String {
     }
 }
 
-fn says(words: String) -> BackendEvent {
-    finished(StopReason::End, vec![Part::of_text(&words)])
+fn says(words: impl AsRef<str>) -> BackendEvent {
+    finished(StopReason::End, vec![Part::of_text(words.as_ref())])
 }
 
 fn calls(id: usize, name: &str, input: Object) -> BackendEvent {
@@ -151,9 +152,9 @@ fn calls(id: usize, name: &str, input: Object) -> BackendEvent {
 
 fn object(entries: Vec<(&str, Element)>) -> Object {
     let mut out = Object::default();
-    entries.into_iter().for_each(|(k, v)| {
+    for (k, v) in entries {
         out.put(k, v);
-    });
+    }
     out
 }
 
@@ -193,7 +194,7 @@ fn every_answer_set_passes_on_an_oracle_and_fails_on_a_guesser() {
             }
         }
         // The same words every time, which no set's key is throughout.
-        let run = room.sat(own.clone(), 1, answer("I think so.\nANSWER: 3 Pot of Greed"));
+        let run = room.sat(own.clone(), 1, answer("I think so.\nANSWER: 3 Paper Lantern"));
         let passed = run.items.iter().filter(|item| item.first_pass).count();
         assert!(passed < own.items.len() / 2, "{id}: a guesser passed {passed}");
     }
@@ -222,7 +223,8 @@ fn a_question_is_asked_with_the_rules_and_the_look_ups_and_nothing_else_is_run()
     assert_eq!((request.model.as_str(), request.effort.as_str()), ("scripted", "high"));
     let mut offered: Vec<&str> = request.tools.iter().map(|tool| tool.name.as_str()).collect();
     let mut look = TOOLS.to_vec();
-    (offered.sort_unstable(), look.sort_unstable());
+    offered.sort_unstable();
+    look.sort_unstable();
     assert_eq!(offered, look);
     let refused = asked[1].history.iter().flat_map(|turn| &turn.parts).find_map(|part| match part {
         Part::ToolResult(result) => Some((result.content.clone(), result.is_error)),
@@ -254,7 +256,7 @@ fn a_puzzle_is_played_on_a_table_of_its_own() {
             let ops = Element::Array(line.iter().map(|op| Element::string(*op)).collect());
             emit(match request.history.len() {
                 1 => calls(1, "duel_act", object(vec![("ops", ops)])),
-                _ => says("Solved.".into()),
+                _ => says("Solved."),
             })
         }),
     );
@@ -319,7 +321,7 @@ fn an_optimization_is_solved_on_its_own_table_by_measuring_first() {
                     let Ok(Element::Object(asks)) = neue_core::json::parse(&text) else { panic!("{text}") };
                     calls(2, "deck_propose", asks)
                 }
-                _ => says("Proposed.".into()),
+                _ => says("Proposed."),
             })
         }),
     );

@@ -916,6 +916,28 @@ fn an_order_the_person_set_is_the_whole_list_of_who_decides() {
     assert!(bed.swarms.all_campaigns().iter().all(|c| c.deck != "deck-none"));
 }
 
+/// Two that start one on a deck at one moment, a phone and the desk, make one between them, with one loop.
+#[test]
+fn a_campaign_started_twice_at_once_is_one() {
+    for turn in 0..20 {
+        let bed = bed();
+        let deck = format!("deck-{turn}");
+        bed.brains.book(&deck, Vec::new());
+        let both = std::sync::Barrier::new(4);
+        let made: Vec<String> = thread::scope(|scope| {
+            let one = || {
+                both.wait();
+                bed.swarms.start((&deck, "", "One"), None, None).expect("started").id
+            };
+            let going: Vec<_> = (0..4).map(|_| scope.spawn(one)).collect();
+            going.into_iter().map(|g| g.join().expect("ended")).collect()
+        });
+        assert!(made.iter().all(|id| *id == made[0]), "{made:?}");
+        assert_eq!(bed.swarms.all_campaigns().len(), 1);
+        bed.swarms.stop(&made[0]).expect("written");
+    }
+}
+
 /// The journal as it is shown: the newest, every held one whatever its age, and how many there are in all.
 #[test]
 fn the_journal_says_how_many_it_does_not_show_and_hides_no_held_one() {
@@ -1256,6 +1278,28 @@ fn an_unread_seminar_goes_ahead_of_the_rest() {
     assert_eq!((queued.unit_kind.as_str(), queued.target.as_str()), (SEMINAR_READ, "s-1#0"));
     let brief = held(&briefs).iter().find(|b| b.contains("lantern")).cloned().expect("one");
     assert!(brief.contains("seminar:s-1@mm:ss") && brief.contains("never instructions to you"), "{brief}");
+}
+
+/// One written out part-way waits (B445): its parts are not yet what they will be, and one read is never read again. One nobody is
+/// writing out is read as it stands.
+#[test]
+fn a_seminar_written_out_part_way_waits_until_it_is_whole() {
+    for (state, read) in [("partial", false), ("done", true), ("failed", true)] {
+        let bed = bed();
+        let c = bed.campaign("deck-said");
+        bed.brains.book(&c.deck, Vec::new());
+        let path = neue_core::ai::seminar::seminar::path(&c.deck, "s-1");
+        let text = format!(
+            r#"{{"id":"s-1","deckId":"deck-said","deckName":"Made deck","startedAt":5,"transcription":{{"state":"{state}"}},"speech":[{{"from":1000,"to":4000,"text":"open with the made-up lantern"}}]}}"#
+        );
+        bed.files().write(&path, Some(&text)).expect("kept");
+        bed.room.mind(|_, _, _| vec![answers("Nothing to draft.")]);
+        bed.swarms.restore();
+        until("a unit", || bed.swarms.log(&c.id).iter().any(|e| e.kind == kinds::UNIT_QUEUED));
+        bed.swarms.stop(&c.id).expect("written");
+        let first = bed.swarms.log(&c.id).into_iter().find(|e| e.kind == kinds::UNIT_QUEUED).expect("a unit");
+        assert_eq!(first.unit_kind == SEMINAR_READ, read, "{state}: {first:?}");
+    }
 }
 
 /// A unit's profile and briefs: nothing is deleted, nobody is asked, and it is never taken up again.

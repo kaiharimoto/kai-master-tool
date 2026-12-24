@@ -183,7 +183,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         1,
         "what an agent, a helper or the person was waited for has come, or ended",
     ),
-    ("wake(", "neue-app/src/crews.rs", 1, "a run of an agent's said something to the panel"),
+    ("wake(", "neue-app/src/crews.rs", 1, "a question is taken back, for whoever asked it has ended"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
     ("wake(", "neue-app/src/scores.rs", 1, "a question of Test scores was graded, or the last of them"),
     ("wake(", "neue-app/src/talk.rs", 1, "the run said something"),

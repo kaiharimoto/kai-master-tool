@@ -11,6 +11,7 @@ pub mod block;
 mod hears;
 mod wishes;
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -224,6 +225,12 @@ pub trait Campaigns: Send + Sync {
     /// `reverse(campaign, n, to, DESK, "")`: a Keep undone, or what was undone or held kept, by the person: the gates run
     /// again first. What came of it, in words.
     fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String;
+    /// `agree(campaign, n)`: the person opened a decision and agreed with it: a line of its own in the journal.
+    ///
+    /// # Errors
+    ///
+    /// It was not written down.
+    fn agree(&self, campaign: &str, n: i32) -> Result<(), String>;
     /// The switch was turned on (`campaigns.restore()`) or off (`switchedOff()`): off, everything of it ends and keeps its state.
     fn switched(&self, on: bool);
     /// `keepAwakeChanged(on)`.
@@ -268,6 +275,9 @@ pub(super) struct Read {
 /// What came of something the person pressed: what is said of it, when anything is.
 type Said = Option<String>;
 
+/// Something the person pressed, to be done away from the window.
+type Job = Box<dyn FnOnce(&dyn Engine) -> Said + Send>;
+
 /// The crews, held by the window.
 pub struct Crews {
     /// None where nothing runs them: a phone, a tablet, a window with no folder.
@@ -287,7 +297,9 @@ pub struct Crews {
     was: Option<String>,
     pub(super) read: Read,
     reading: Option<(String, u64, Work<Read>)>,
-    doing: Vec<Work<Said>>,
+    /// What the person pressed and is being done, by its lane, and what waits its turn there.
+    doing: Vec<(String, Work<Said>)>,
+    next: VecDeque<(String, Job)>,
 }
 
 impl Held for Crews {
@@ -306,8 +318,26 @@ impl Held for Crews {
             read: Read::default(),
             reading: None,
             doing: Vec::new(),
+            next: VecDeque::new(),
         }
     }
+}
+
+/// `crewLines()`: the swarm of `conversation` the person started, as `usage_status` says it: under what it runs, what it waits
+/// for and what its budget came to.
+pub(crate) fn budget_lines(app: &App, conversation: &str) -> Vec<String> {
+    let shown = engine(app).and_then(|engine| engine.shown(conversation));
+    let Some((crew, profile)) = shown.and_then(|crew| Some((crew.clone(), crew.profile?))) else { return Vec::new() };
+    let mut out = vec![format!(
+        "This conversation's swarm runs under '{}', with a budget of {}.",
+        profile.name,
+        profile.budget.words()
+    )];
+    out.extend(crew.asking.map(|asks| format!("Waiting for the person: {asks}")));
+    let after = crew.overrun.output + crew.overrun.read();
+    let more = if after > 0 { format!(" Its reports took {after} tokens more.") } else { String::new() };
+    out.extend(crew.limit.map(|limit| format!("{limit}{more}")));
+    out
 }
 
 /// The crews with tasks at work, each in words: what starting the app again would cut short (`AppWork.kt`).
@@ -354,20 +384,22 @@ pub fn swarm(app: &App) -> Option<Arc<dyn Campaigns>> {
 
 /// Something the person pressed done of Heavy Swarm away from the window; what it says of it is noted, and the campaigns are
 /// read again.
-pub fn swarms(app: &mut App, name: &str, what: impl FnOnce(&dyn Campaigns) -> Said + Send + 'static) {
+pub fn swarms(app: &mut App, what: impl FnOnce(&dyn Campaigns) -> Said + Send + 'static) {
     let Some(swarm) = swarm(app) else { return };
-    does(app, name, move |_| what(&*swarm));
+    does(app, "ai-swarm", move |_| what(&*swarm));
 }
 
-/// Something the person pressed done by the engine away from the window; what it says of it is noted when it is done.
-pub(crate) fn does(app: &mut App, name: &str, what: impl FnOnce(&dyn Engine) -> Said + Send + 'static) {
-    let Some(engine) = engine(app) else { return };
+/// Something the person pressed done by the engine away from the window, after what was pressed before it in the same `lane`:
+/// Pause, then Go on, are never done the other way round. What it says of it is noted when it is done.
+pub(crate) fn does(app: &mut App, lane: &str, what: impl FnOnce(&dyn Engine) -> Said + Send + 'static) {
+    if !here(app) {
+        return;
+    }
     // What was chosen in this very press is what it reads.
     let now = hears::sees(app);
-    app.with(|crews: &mut Crews, _| crews.wishes.sees(now));
-    let begun = Work::begin(name, app.waker.clone(), move |_, tell| tell.say(what(&*engine)));
-    match begun {
-        Ok(work) => app.with(|crews: &mut Crews, _| crews.doing.push(work)),
-        Err(why) => app.note(why),
-    }
+    app.with(|crews: &mut Crews, app| {
+        crews.wishes.sees(now);
+        crews.next.push_back((lane.to_string(), Box::new(what)));
+        crews.goes_on(app);
+    });
 }

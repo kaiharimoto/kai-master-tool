@@ -497,6 +497,9 @@ impl crews::Campaigns for Busy {
     fn reverse(&self, _: &str, _: i32, _: bool) -> String {
         NEVER.into()
     }
+    fn agree(&self, _: &str, _: i32) -> Result<(), String> {
+        Err(NEVER.into())
+    }
     fn switched(&self, _: bool) {}
     fn keep_awake(&self, _: bool) {}
 }

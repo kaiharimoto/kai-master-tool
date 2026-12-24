@@ -134,6 +134,8 @@ val cargoNdk by tasks.registering(Exec::class) {
         .flatMap { listOf(it.resolve("musl/lib"), it.resolve("lib")) }
         .firstOrNull { dir -> dir.listFiles().orEmpty().any { it.name.startsWith("libclang.") } }
         ?.let { environment("LIBCLANG_PATH", it.absolutePath) }
+    // What the app calls itself, and holds a newer version against.
+    takesOver?.let { environment("NEUE_VERSION", it) }
     commandLine(
         listOf("cargo", "ndk", "--platform", "26", "--output-dir", rustLibs.get().asFile.absolutePath) +
             abis.flatMap { listOf("--target", it) } +

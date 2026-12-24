@@ -44,12 +44,12 @@ fn key(item: &EvalItem) -> String {
     }
 }
 
-fn said(words: String, usage: Usage) -> BackendEvent {
+fn said(words: impl AsRef<str>, usage: Usage) -> BackendEvent {
     BackendEvent::Finished {
         stop: StopReason::End,
         turn: Some(neue_core::ai::chat::ChatTurn::new(
             neue_core::ai::chat::Role::Assistant,
-            vec![Part::of_text(&words)],
+            vec![Part::of_text(words.as_ref())],
             0,
         )),
         usage: Some(usage),
@@ -73,7 +73,7 @@ struct Room {
 /// The last result handed to it, if any.
 fn result(request: &TurnRequest) -> Option<String> {
     let parts = request.history.iter().flat_map(|turn| &turn.parts);
-    parts.filter_map(|part| if let Part::ToolResult(r) = part { Some(r.content.clone()) } else { None }).last()
+    parts.filter_map(|part| if let Part::ToolResult(r) = part { Some(r.content.clone()) } else { None }).next_back()
 }
 
 /// Sends `questions` scouts out with the question it was asked, then says the last answer their reports held.
@@ -81,11 +81,11 @@ fn lead(questions: usize, usage: Usage) -> Round {
     Box::new(move |request, _, emit| {
         let Some(result) = result(request) else {
             let mut input = Object::default();
-            let asked = Element::string(&request.history[0].text());
+            let asked = Element::string(request.history[0].text());
             input.put("questions", Element::Array(vec![asked; questions]));
             let (extra, extra_from) = (None, String::new());
             let call = ToolUse { id: "s1".into(), name: "scouts".into(), input, extra, extra_from };
-            let mut event = said(String::new(), used(1_000, 50));
+            let mut event = said("", used(1_000, 50));
             if let BackendEvent::Finished { stop, turn, .. } = &mut event {
                 *stop = StopReason::ToolUse;
                 turn.as_mut().expect("a turn").parts = vec![Part::ToolUse(call)];
@@ -263,12 +263,12 @@ fn nothing_but_a_look_is_answered() {
     let wants = || -> Round {
         Box::new(|request, _, emit| {
             if result(request).is_some() {
-                return emit(said("ANSWER: none".into(), used(1, 1)));
+                return emit(said("ANSWER: none", used(1, 1)));
             }
             let (extra, extra_from) = (None, String::new());
             let input = Object::default();
             let call = ToolUse { id: "e".into(), name: "edit_deck".into(), input, extra, extra_from };
-            let mut event = said(String::new(), used(1, 1));
+            let mut event = said("", used(1, 1));
             if let BackendEvent::Finished { stop, turn, .. } = &mut event {
                 *stop = StopReason::ToolUse;
                 turn.as_mut().expect("a turn").parts = vec![Part::ToolUse(call)];

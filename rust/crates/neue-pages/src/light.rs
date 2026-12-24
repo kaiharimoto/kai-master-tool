@@ -64,6 +64,10 @@ pub(crate) struct Key {
     pub picture: u32,
     pub ground: Option<skia_safe::Color>,
     pub size: (i32, i32),
+    /// The part of it that is kept, in its own pixels: all of it, or what showed of one that hangs over an edge.
+    pub part: [i32; 4],
+    /// Whether it was drawn in a layer of its own, where nothing of the page is behind it.
+    pub faded: bool,
     pub light: Option<(u32, u32)>,
     pub shine: crate::foil::Shine,
 }
@@ -116,8 +120,11 @@ pub struct Lights {
     /// The light each card's lean catches, for the ones that lean ([`Lights::leans`]).
     leans: RefCell<Vec<(Slot, At)>>,
     repaint: Cell<bool>,
-    /// How many times the page was laid out.
+    /// How many times the page was laid out and painted, and whether it was painted since it was last laid out.
     laid: Cell<u64>,
+    put_down: Cell<bool>,
+    /// How many times a card was shaded and not put down from what was kept.
+    anew: Cell<u64>,
     /// The faces kept: whose, what each was drawn from, and in which layout it was last put down.
     faces: RefCell<Vec<(Slot, Key, Image, u64)>>,
     /// The sheets of the cards afloat.
@@ -138,23 +145,28 @@ struct Masks {
 }
 
 impl Lights {
-    /// The page laid out anew: a face not painted since the one before is let go.
+    /// The page laid out anew: a face not painted since the one before is let go. One laid out again before it is painted, as an
+    /// input does more than once, is the same page to the faces: none of them could have been put down in between.
     pub(crate) fn laid_out(&self) {
         self.stale.set(true);
-        let laid = self.laid.get() + 1;
-        self.laid.set(laid);
-        self.faces.borrow_mut().retain(|(.., used)| *used + 2 >= laid);
+        if self.put_down.replace(false) {
+            let laid = self.laid.get() + 1;
+            self.laid.set(laid);
+            self.faces.borrow_mut().retain(|(.., used)| *used + 2 >= laid);
+        }
         self.follows.set(false);
         self.leans.replace(Vec::new());
     }
 
     /// The page is painted on `canvas` from here on, as it stands there.
     pub fn paints(&self, canvas: &skia_safe::Canvas) {
+        self.put_down.set(true);
         *self.page.borrow_mut() = canvas.local_to_device_as_3x3();
     }
 
     /// A foiled card painted at `bounds`, `seen` of it within what clips it, in the layer `at` on what the page is painted on.
     pub(crate) fn painted(&self, slot: Slot, bounds: skia_safe::Rect, seen: skia_safe::Rect, at: &skia_safe::Matrix) {
+        self.put_down.set(true);
         let within = self.page.borrow().invert().map(|back| skia_safe::Matrix::concat(&back, at)).unwrap_or_default();
         let on = |r: skia_safe::Rect| if within.is_identity() { r } else { within.map_rect(r).0 };
         let (bounds, seen) = (on(bounds), if seen.is_empty() { seen } else { on(seen) });
@@ -207,7 +219,7 @@ impl Lights {
         if self.leans.borrow().iter().all(|(other, _)| *other != slot) {
             return Foil::Here;
         }
-        let of = Key { light: None, ..*key };
+        let of = Key { light: None, part: [0; 4], faded: false, ..*key };
         let mut sheets = self.sheets.borrow_mut();
         let turn = u32::try_from(sheets.len()).unwrap_or(0) % SHEET;
         let Some(sheet) = sheets.iter_mut().find(|sheet| sheet.slot == slot) else {
@@ -367,6 +379,17 @@ impl Lights {
         (was == key).then(|| image.clone())
     }
 
+    /// A card is shaded: how many were so far is what [`Lights::shaded_anew`] says.
+    pub(crate) fn shades(&self) {
+        self.anew.set(self.anew.get() + 1);
+    }
+
+    /// How many times a card was shaded and not put down from what was kept, which is most of what a page costs a processor.
+    #[must_use]
+    pub fn shaded_anew(&self) -> u64 {
+        self.anew.get()
+    }
+
     /// `image` kept for `slot`, drawn from `key`.
     pub(crate) fn keep(&self, slot: Slot, key: Key, image: Image) {
         let mut faces = self.faces.borrow_mut();
@@ -421,7 +444,15 @@ mod tests {
     }
 
     fn key(picture: u32) -> Key {
-        Key { picture, ground: None, size: (100, 146), light: None, shine: crate::foil::Shine::default() }
+        Key {
+            picture,
+            ground: None,
+            size: (100, 146),
+            part: [0, 0, 100, 146],
+            faded: false,
+            light: None,
+            shine: crate::foil::Shine::default(),
+        }
     }
 
     fn image() -> Image {

@@ -1264,5 +1264,5 @@ fn the_kotlin_lines_ai_s_panel_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 944, "pinned lines were lost: {held}");
+    assert!(held >= 962, "pinned lines were lost: {held}");
 }

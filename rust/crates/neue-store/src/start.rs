@@ -1,0 +1,186 @@
+//! What a start does with a folder taken over from the Kotlin app before anything of it is read (`docs/rust/R8.md`, "The first
+//! start on somebody's data"): the first time, and each time the Kotlin app has been used in between, everything is kept as it
+//! is ([`adopt`]); and where the person asked for it in Settings, what was kept is put back. A folder of the preview's own has
+//! none of this, and no build given to anybody can open another ([`DataRoot::open_taken_at`]).
+//!
+//! It is a start's work because nothing else has the files open then. Whoever calls it holds the folder already.
+
+use neue_core::kotlin;
+use neue_profile::{DataRoot, Refusal};
+
+use crate::adopt::{self, Back, Copied, KEPT, Stops};
+use crate::check::DATABASE;
+use crate::file;
+
+/// How often a way back that is cut off in the middle is gone on with before the app opens all the same.
+const TRIES: usize = 3;
+
+/// Which version last opened the folder: the Kotlin app writes it, and so does this one (`BackupCenter`).
+const LAST: &str = "backups/last-version.txt";
+
+/// The versions of this app that have opened the folder, a line each. Where [`LAST`] names another, the Kotlin app was here since.
+const TAKEN_BY: &str = "backups/taken-by.txt";
+
+/// The kept copy the next start puts back.
+const ASKED: &str = "backups/put-back.txt";
+
+/// What a start found to do.
+#[derive(Debug)]
+pub enum Began {
+    /// Nothing.
+    AsEver,
+    /// The Kotlin app's data was kept.
+    Kept(Copied),
+    /// The folder was used, and its database is not in it.
+    Gone,
+    /// What was kept is in its place again.
+    PutBack(Back),
+    /// It was asked for and could not be. Everything is as it was, but for [`Stops::Midway`]: then it was tried [`TRIES`] times.
+    NotPutBack(Stops),
+}
+
+#[allow(clippy::needless_pass_by_value)] // Handed to `map_err`, which gives it away.
+fn refused(why: Refusal) -> Stops {
+    Stops::Io(why.to_string())
+}
+
+/// What a small file of ours says, trimmed; nothing where it is not there.
+fn said(root: &DataRoot, name: &str) -> String {
+    let text = root.read(name).ok().and_then(|bytes| String::from_utf8(bytes).ok()).unwrap_or_default();
+    kotlin::trim(&text).to_string()
+}
+
+/// The start of `version` on `root`, which is held.
+///
+/// # Errors
+///
+/// The data could not be kept, so the app must not open it: it is as it was.
+pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
+    if !root.taken() {
+        return Ok(Began::AsEver);
+    }
+    let database = root.file_path(DATABASE).map_err(refused)?;
+    let Some(folder) = database.parent() else { return Err(Stops::Nothing) };
+
+    let last = said(root, LAST);
+    let mut by: Vec<String> = said(root, TAKEN_BY).lines().map(str::to_string).collect();
+    let ours = by.contains(&last);
+    let asking = said(root, ASKED);
+    let mut asked = asking.lines();
+    if let Some(place) = asked.next() {
+        if ours {
+            let tried = asked.count();
+            let done = adopt::put_back_held(folder, place);
+            if let Err(why @ Stops::Midway(_)) = &done
+                && tried + 1 < TRIES
+            {
+                root.write(ASKED, format!("{asking}\ntried").as_bytes()).map_err(refused)?;
+                return Err(why.clone());
+            }
+            root.remove_file(ASKED).map_err(refused)?;
+            return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
+        }
+        // The Kotlin app was used after it was asked for: what was made there since is not to be written over.
+        root.remove_file(ASKED).map_err(refused)?;
+    }
+
+    let write = |name: &str, text: &str| {
+        root.create_dir("backups").and_then(|()| root.write(name, text.as_bytes())).map_err(refused)
+    };
+    if !database.try_exists().map_err(|why| Stops::Io(format!("{DATABASE}: {why}")))? {
+        // A database that is away for one start (a synced folder not down yet, a file in quarantine) is no sign that this app has
+        // taken the folder over: once it is back it is kept as at any first start.
+        if !last.is_empty() || !adopt::files_in(folder)?.is_empty() {
+            return Ok(Began::Gone);
+        }
+        // Somebody new, with nothing to keep, now or at the next start.
+        write(TAKEN_BY, version)?;
+        write(LAST, version)?;
+        return Ok(Began::AsEver);
+    }
+    let began = if ours { Began::AsEver } else { Began::Kept(adopt::keep_held(folder, &plain(&last))?) };
+    if !by.iter().any(|one| one == version) {
+        by.push(version.to_string());
+        write(TAKEN_BY, &by.join("\n"))?;
+    }
+    Ok(began)
+}
+
+/// A version as part of a folder's name. One from before the app wrote which it was has none.
+fn plain(version: &str) -> String {
+    let name: String = version.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '-' }).collect();
+    let name = name.replace("..", "-");
+    if name.is_empty() { "earlier".to_string() } else { name }
+}
+
+/// The copies kept in `root`: their places, the last made last. A copy that was cut off is none.
+#[must_use]
+pub fn kept(root: &DataRoot) -> Vec<String> {
+    if !root.taken() {
+        return Vec::new();
+    }
+    let prefix = KEPT.trim_start_matches("backups/");
+    let names = root.list("backups").unwrap_or_default();
+    let mut found: Vec<_> = names
+        .into_iter()
+        .filter(|name| name.starts_with(prefix) && !name.ends_with(".making"))
+        .filter_map(|name| {
+            let place = format!("backups/{name}");
+            let (_, at) = root.stamp(&format!("{place}/{}", adopt::SUMS)).ok()?;
+            Some((at, place))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(_, place)| place).collect()
+}
+
+/// The version that wrote what is kept at `place`, as a person knows it.
+#[must_use]
+pub fn version_of(place: &str) -> &str {
+    let version = place.strip_prefix(KEPT).unwrap_or(place);
+    version.split('-').next().filter(|version| !version.is_empty()).unwrap_or(version)
+}
+
+/// The copy kept at `place` is to be put back by the next start.
+///
+/// # Errors
+///
+/// It is none of [`kept`], or the asking could not be written.
+pub fn ask_back(root: &DataRoot, place: &str) -> Result<(), Stops> {
+    if !kept(root).iter().any(|one| one == place) {
+        return Err(Stops::Nothing);
+    }
+    root.write(ASKED, place.as_bytes()).map_err(refused)
+}
+
+/// The same, taken back.
+///
+/// # Errors
+///
+/// The asking could not be removed.
+pub fn ask_no_more(root: &DataRoot) -> Result<(), Stops> {
+    if is_asked(root) { root.remove_file(ASKED).map_err(refused) } else { Ok(()) }
+}
+
+/// Whether the next start puts something back.
+#[must_use]
+pub fn is_asked(root: &DataRoot) -> bool {
+    root.taken() && !said(root, ASKED).is_empty()
+}
+
+/// How many of a taken folder's files do not read, by the folder at the top they lie in: each is left as it is.
+#[must_use]
+pub fn unread(root: &DataRoot) -> Vec<(String, usize)> {
+    let Ok(database) = root.file_path(file(root)) else { return Vec::new() };
+    let Some(folder) = database.parent() else { return Vec::new() };
+    let read = crate::files::read_all(folder, &["secrets", "cli-run", "browser", "backups"]);
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for (kind, tally) in read.kinds.iter().filter(|(_, tally)| tally.unread > 0) {
+        let top = kind.split('/').next().unwrap_or(kind).to_string();
+        match out.iter_mut().find(|(name, _)| *name == top) {
+            Some((_, files)) => *files += tally.unread,
+            None => out.push((top, tally.unread)),
+        }
+    }
+    out
+}
