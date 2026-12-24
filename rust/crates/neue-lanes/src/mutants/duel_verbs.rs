@@ -150,10 +150,10 @@ pub const MUTANTS: &[Mutant] = &[
     },
     // ---- duel-selection
     Mutant {
-        lane: "duel-selection",
-        file: SELECTION,
-        from: "            if p.kind == PileKind::Deck {\n",
-        to: "            if p.kind == PileKind::Extra {\n",
+        lane: "duel-verbs",
+        file: VERBS,
+        from: "    if own_deck {\n",
+        to: "    if own_deck && shown {\n",
         what: "a Deck's top card neither revealed nor attached",
     },
     Mutant {

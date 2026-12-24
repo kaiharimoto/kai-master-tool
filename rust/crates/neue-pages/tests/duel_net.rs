@@ -1194,6 +1194,8 @@ fn a_card_in_the_air_says_nothing_of_what_its_carrier_cannot_see() {
             let mut said = host.everything();
             host.window.hands.dispatch(Input::Lost);
             host.still();
+            // Ai's face goes by the clock.
+            said.retain(|w| !w.starts_with("Ai, "));
             said.sort();
             said
         });
@@ -1316,6 +1318,7 @@ fn every_way_of_asking_answers_the_same_of_a_card_not_shown() {
 /// on it, a refusal says nothing of what it is, and the other's Deck stays shut to them.
 #[test]
 fn the_top_of_ones_own_deck_is_ones_own() {
+    const UNSEEN: &str = "You cannot see that card: point at it, or send it somewhere";
     let does = [DuelVerb::Reveal, DuelVerb::Special, DuelVerb::Activate, DuelVerb::Set];
     for verb in does {
         let (mut host, _guest, _) = seated();
@@ -1328,10 +1331,18 @@ fn the_top_of_ones_own_deck_is_ones_own() {
     let (top, theirs) = (host.pile(0, PileKind::Deck)[0], host.pile(1, PileKind::Deck)[0]);
     assert!(!host.duels(|d, app| d.verb(app, top, DuelVerb::Attach, Aim::default())));
     assert_eq!(host.duel().attaching, Some(top), "it asks what to go under");
-    for verb in &does[1..] {
-        assert!(!host.duels(|d, app| d.verb(app, theirs, *verb, Aim::default())));
-        assert_eq!(host.note(), "You cannot see that card: point at it, or send it somewhere");
+    let entries = host.entries();
+    for verb in does.into_iter().chain([DuelVerb::Attach]) {
+        assert!(!host.duels(|d, app| d.verb(app, theirs, verb, Aim::default())), "{verb:?}");
+        assert_eq!(host.note(), UNSEEN);
     }
+    // What cannot be done to one's own is refused in those words too, and not in why.
+    for verb in [DuelVerb::Position, DuelVerb::Flip] {
+        host.window.hands.app.note("Something else");
+        assert!(!host.duels(|d, app| d.verb(app, top, verb, Aim::default())), "{verb:?}");
+        assert_eq!(host.note(), UNSEEN, "{verb:?}");
+    }
+    assert_eq!(host.entries(), entries);
     let deck = host.pile(0, PileKind::Deck);
     let refused: Vec<String> = deck
         .iter()

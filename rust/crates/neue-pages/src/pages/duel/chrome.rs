@@ -491,8 +491,8 @@ pub(super) fn verb_menu(app: &App, duels: &Duels, uid: i32, both: bool) -> Optio
     let open = matches!((s.place_of(uid), duels.strip), (Some(Place::Pile(p)), Some((seat, kind)))
         if p.seat == seat && p.kind == kind);
     let mine = s.solo || actor == duels.bottom || (open && DuelSeats::strip_plays(s, actor, duels.bottom, both));
-    let mut offered =
-        verbs::offered_to(s, actor, uid, &duels.pool(app), duels.offers(app, uid).as_deref(), duels.shows(app, uid));
+    let (shown, own) = (duels.shows(app, uid), duels.own_deck(app, uid));
+    let mut offered = verbs::offered_to(s, actor, uid, &duels.pool(app), duels.offers(app, uid).as_deref(), shown, own);
     if !mine {
         offered.retain(|v| *v != DuelVerb::Target);
         offered.insert(0, DuelVerb::Target);
