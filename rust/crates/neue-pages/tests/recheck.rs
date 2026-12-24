@@ -5,6 +5,7 @@ mod common;
 
 use common::ai::{Made, window};
 use common::window::Window;
+use neue_core::ai::evidence::evidence;
 use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
 use neue_core::model::card::CardId;
 use neue_pages::ai::recheck;
@@ -140,6 +141,20 @@ fn an_instruments_number_is_asked_again_of_the_instrument() {
     settled(&mut w);
     assert_eq!(of(&w, entry).status, Status::Checked, "{:?}", of(&w, entry));
     assert_eq!(of(&w, kept), all[1], "one that cannot be asked leaves it as it was");
+}
+
+/// What the person said in a proof counts still when the number beside it is asked again: it never hung on the deck.
+#[test]
+fn what_the_person_said_still_proves_its_own_number() {
+    let (asked, there) = odds(&window(AT).0);
+    let entry = &*format!("Odds: in the opener {there} of the time, and I win 61.7% of those games.");
+    let said = Proof { excerpt: "I win 61.7% of those games".into(), ..proof(evidence::PERSON, "", "") };
+    let all = [proven(entry, Status::Stale, vec![proof("hand_odds", &asked, "another list"), said.clone()])];
+    let (mut w, _made) = with(&all);
+    recheck::read(&mut w.hands.app, DECK);
+    settled(&mut w);
+    let now = of(&w, entry);
+    assert_eq!((now.status, &now.proofs[1]), (Status::Checked, &said), "{now:?}");
 }
 
 /// Odds asked of another deck are that deck's, and never this one's.

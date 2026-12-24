@@ -1,6 +1,8 @@
 //! The Stress tab (`StressTab.kt`, E.md §4.1): the suite the other seat holds, a set at a time, and what each starter and board
 //! keeps when it is answered at its worst moment.
 
+use crate::effects::asks;
+use neue_core::duel::effects::fx_asks::STRESS as SUITE;
 use neue_core::duel::mapper::board_read::THROUGH;
 use neue_core::duel::mapper::stress::stress_run::{self, Hand};
 use neue_core::duel::mapper::stress::stress_suite::{self, StressSet};
@@ -16,7 +18,7 @@ use neue_kit::tokens::tokens;
 use super::board::Zoned;
 use super::{BODY, SIDE_BODY, SUITE_BODY, Sheet, starters};
 use crate::cursor;
-use crate::effects::{self, Effects, coverage};
+use crate::effects::{self, Effects};
 use crate::field::Field;
 use crate::library::now;
 use crate::mapper::{Mappers, Tab};
@@ -34,7 +36,6 @@ const ALONE: &str = "mapper:stress:alone";
 const WITH: &str = "mapper:stress:with";
 const PROPOSED: &str = "mapper:stress:proposed";
 const WEIGH: &str = "mapper:stress:weigh";
-const WRITE: &str = "mapper:stress:write";
 /// The card being added, as typed.
 pub(super) const CARD_FIELD: &str = "mapper:in:card";
 
@@ -130,7 +131,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
                 m.tab = Tab::Library;
             }
         }),
-        WRITE => coverage::not_written(app),
+        _ if asks::chose(app, name) => {}
         _ => {
             if let Some(key) = name.strip_prefix(SET) {
                 app.with(|m: &mut Mappers, _| (m.stress_set, m.stress_starter) = (Some(key.to_string()), None));
@@ -332,7 +333,11 @@ impl Sheet<'_> {
             );
             let write =
                 if missing.len() == 1 { "Write it".to_string() } else { format!("Write these {}", missing.len()) };
-            let ask = vec![self.medium(&why, None), self.flush(self.act(&write, PRIMARY, WRITE))];
+            let what = format!("the stress suite: {}", self.set_words(set));
+            let ask = vec![
+                self.medium(&why, None),
+                self.flush(self.act(&write, PRIMARY, asks::press_name(SUITE, &missing, &what))),
+            ];
             parts.push(self.column(8.0, ask).with(Modifier::FillMaxWidth));
         }
         let why = if m.busy() {

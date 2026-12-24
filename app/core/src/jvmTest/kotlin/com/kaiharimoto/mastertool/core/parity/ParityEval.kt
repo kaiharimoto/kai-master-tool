@@ -18,10 +18,13 @@ import com.kaiharimoto.mastertool.core.ai.eval.ItemOutcome
 import com.kaiharimoto.mastertool.core.ai.eval.OptimizeBaselines
 import com.kaiharimoto.mastertool.core.ai.eval.OptimizeTable
 import com.kaiharimoto.mastertool.core.ai.eval.Optimizations
+import com.kaiharimoto.mastertool.core.ai.eval.Puzzle
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleBaselines
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleCards
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleGoal
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleReferee
+import com.kaiharimoto.mastertool.core.ai.eval.PuzzleSetup
+import com.kaiharimoto.mastertool.core.ai.eval.PuzzleSlot
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleSolver
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleTable
 import com.kaiharimoto.mastertool.core.ai.eval.PuzzleTurn
@@ -319,6 +322,20 @@ internal object ParityEval {
             }))
     }
 
+    /**
+     * A table no puzzle lays out: whom the player that only attacks attacks and in what order, read off both life points and
+     * what still stands, and what each op says that reaches for a card of theirs. A card is its place in the puzzles' own list.
+     */
+    private fun made(name: String, hand: List<Int>, yours: List<Pair<Int, CardPosition>>, theirs: List<Pair<Int, CardPosition>>, reach: List<String> = emptyList()): ParityCase {
+        val codes = PuzzleCards.info.keys.toList()
+        fun slots(of: List<Pair<Int, CardPosition>>) = of.mapIndexed { i, (k, pos) -> PuzzleSlot(codes[k], i, pos) }
+        val goal = PuzzleGoal.All(listOf(PuzzleGoal.TheirLp(0), PuzzleGoal.YourLp(8000), PuzzleGoal.TheirFieldClear))
+        val q = Puzzle("made", name, goal, PuzzleSetup(hand = hand.map { codes[it] }, yours = slots(yours), theirs = slots(theirs)), 12, emptyList(), emptyList(), "")
+        fun side(of: List<Pair<Int, CardPosition>>) = of.map { (k, pos) -> listOf("$k", pos.name) }
+        return case(name, "made", "hand" to words(hand), "yours" to steps(side(yours)), "theirs" to steps(side(theirs)), "ops" to words(reach),
+            expect = words(listOf(heldGrade(PuzzleBaselines.greedy(q))) + reach.map { o -> PuzzleTable(q).play(listOf(o)).map { "${it.ok} ${held(it.line + "\n" + it.said)}" } }))
+    }
+
     private fun puzzles(): List<ParityCase> = buildList {
         for (q in Puzzles.all) {
             val t = PuzzleTable(q)
@@ -349,6 +366,20 @@ internal object ParityEval {
             val t = PuzzleTable(Puzzles.byId(id)!!)
             add(case("$id, by its tools", "tools", "id" to p(id), "calls" to steps(calls.map { it.toList() }), expect = words(calls.map { (n, i) -> t.tool(n, Json.parseToJsonElement(i) as JsonObject).let { (text, bad) -> "$bad ${held(text)}" } })))
         }
+        val up = CardPosition.FACE_UP_ATK
+        val wall = CardPosition.FACE_UP_DEF
+        val down = CardPosition.FACE_DOWN_DEF
+        val reach = listOf("p om1", "s om1", "s om1 m3", "e om1", "a om1 m1", "a m1 om1", "g om1", "h om1", "t om1", "b om1", "r om1", "f om1", "flip om1", "target om1", "s oh1", "s oh1 m3", "t oh1", "reveal oh1", "e oh1", "s h1; t om1")
+        // Their first is face-down: it cannot be seen, so no move takes it, turns it or puts it on the chain.
+        add(made("theirs face-down", listOf(18, 10), listOf(0 to up, 9 to up), listOf(17 to down, 13 to wall), reach))
+        add(made("theirs face-up", listOf(18, 10), listOf(0 to up, 9 to up), listOf(17 to up, 13 to wall), reach))
+        // The weaker stands first, and only the stronger beats what stands: in the zones' own order the weaker one waits.
+        add(made("the weaker one first", emptyList(), listOf(12 to up, 0 to up), listOf(5 to up)))
+        add(made("a wall of yours", emptyList(), listOf(0 to wall, 9 to up), listOf(12 to up)))
+        add(made("one of yours face-down", emptyList(), listOf(0 to down, 9 to up), listOf(12 to up)))
+        val m = SplitMix(67_506)
+        fun side(most: Int, of: List<CardPosition>) = List(1 + m.below(most)) { m.below(18) to of[m.below(of.size)] }
+        for (i in 0 until 60) add(made("attacks alone $i", emptyList(), side(4, listOf(up, up, up, up, wall, down)), side(3, listOf(up, up, wall, wall, down))))
         val codes = PuzzleCards.info.keys + 5
         add(case("the cards", "cards", expect = words(codes.map { c -> "${held(PuzzleCards.name(c))} ${PuzzleCards.words[c]?.let(::held)} ${PuzzleCards.book.has(c)} ${PuzzleCards.book.hash(c)} ${PuzzleCards.kit.book.has(c)} ${PuzzleCards.facts[c]?.let { "${it.type} ${it.level} ${it.atk} ${it.def}" }} ${PuzzleCards.kit.facts[c]?.let { "${it.type} ${it.level} ${it.atk} ${it.def} ${it.attribute}" }}" } +
             listOf(Puzzles.byId("p99"), Puzzles.DECK, PuzzleTable.TOOLS.toList(), held(PuzzleTable.RULES), PuzzleSolver.MOST_POSITIONS, PuzzleBaselines.searchedCount(), PuzzleBaselines.bounds()))))

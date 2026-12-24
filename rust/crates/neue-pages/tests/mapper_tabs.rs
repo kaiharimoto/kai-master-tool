@@ -7,6 +7,7 @@ mod common;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use common::ai::called;
 use common::mapper::{
     CALL, KNIGHT, SCOUT, WARD, WRITTEN, app, asked, desk, folder, mapped, mapper, never, on, opened, over, over_with,
     phone, said, says, until,
@@ -82,8 +83,8 @@ fn a_set_is_added_by_its_name_tested_and_weighed() {
     assert_eq!(suite(&w), [key(&[WARD, KNIGHT])], "the set on show took the card");
     says(&w, &format!("Not written yet: {knight}."));
     assert_eq!(w.why_not("mapper:stress:run").as_deref(), Some("Write its effects first"));
-    w.click("mapper:stress:write");
-    says(&w, "is not in this version yet");
+    let write = called(&w, &format!("fx:write:stress:{KNIGHT}:the stress suite: "));
+    assert_eq!(write.len(), 1);
     w.click("mapper:in:card");
     w.typed(&ward);
     w.click("mapper:stress:alone");
@@ -503,8 +504,9 @@ fn a_change_is_chosen_compared_and_its_hands_opened() {
     // The Lamp has no effect written: nothing is compared until it has.
     says(&w, "Example Lamp");
     assert_eq!(w.why_not("compare:run").as_deref(), Some("The two versions cannot be compared fairly yet"));
-    w.click("compare:write");
-    assert!(w.hands.app.dialog_open(), "it says writing is not here, and stays");
+    says(&w, "1 card to write, about ");
+    w.click(&called(&w, "fx:write:pane:900000002:the cards a comparison of ")[0]);
+    assert!(w.hands.app.dialog_open(), "with no connection nothing is asked for, and it stays");
     // Asked for all the same, as a key would, the answer is the refusal.
     w.click("compare:not-into");
     says(&w, "Cut 2 Example Scout. Going first, from seed 1.");
@@ -589,7 +591,7 @@ fn another_deck_is_held_against_this_one() {
     w.click("compare:by:1");
     let why = w.why_not("compare:play").expect("not to be played");
     assert!(why.starts_with("Not compared: Example Warden, "), "{why}");
-    assert!(w.has("compare:write"));
+    assert_eq!(called(&w, "fx:write:").len(), 1);
 }
 
 // ---- the ratios -----------------------------------------------------------------------------------------------------
@@ -944,7 +946,7 @@ fn a_comparison_that_is_refused_says_which_cards_are_missing() {
     says(&w, "Asked: ");
     says(&w, &w.hands.app.builder.cards.by_id(CardId(lamp)).expect("one").name);
     never(&w, "With the change");
-    assert!(w.has("compare:write") && !w.has("compare:run"));
+    assert!(called(&w, "fx:write:").len() == 1 && !w.has("compare:run"));
     w.click("compare:again");
     assert!(w.has("compare:run"), "it can be changed");
 }

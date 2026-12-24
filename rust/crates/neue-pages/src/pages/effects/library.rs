@@ -7,7 +7,7 @@ use neue_core::duel::effects::fx_library::{FxEntry, FxStatus};
 use neue_core::kotlin;
 use neue_kit::layout::{Bias, Modifier, Node};
 
-use super::{ABOUT, ACCEPT, ACCEPTED, CANCEL, CARD, REPAIR, Sheet, WHY, WITHDRAW};
+use super::{ABOUT, ACCEPT, ACCEPTED, CANCEL, CARD, Sheet, WHY, WITHDRAW};
 use crate::effects::coverage::card_art;
 use crate::effects::order;
 use crate::pages::rows::{List, hash};
@@ -99,7 +99,7 @@ impl Sheet<'_> {
             let mut row =
                 vec![self.act(&format!("Ask {} about it", self.app.assistant()), PLAIN, format!("{ABOUT}{card}"))];
             if matches!(status, FxStatus::Broken | FxStatus::Warned) {
-                row.push(self.act("Repair it", PLAIN, format!("{REPAIR}{card}")));
+                row.push(self.repair(card));
             }
             parts.push(self.flush(self.row(0.0, row)));
         }
