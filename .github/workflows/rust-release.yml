@@ -124,7 +124,7 @@ jobs:
 
       - name: What it is built with on Linux
         if: matrix.name == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0 libva2 libva-drm2 libdrm2
 
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'

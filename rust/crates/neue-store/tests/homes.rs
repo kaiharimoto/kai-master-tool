@@ -784,6 +784,7 @@ fn used(root: &DataRoot, version: &str) {
 fn a_start_keeps_what_the_kotlin_app_left_and_only_that() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let root = taken(dir.path(), "1.3.3");
+    start::is_there(&root).expect("there");
     let began = |version: &str| start::begin(&root, version).expect("begun");
     let Began::Kept(kept) = began("2.0.0") else { panic!("the first start") };
     assert_eq!((kept.place.as_str(), kept.held.decks.len()), ("backups/before-1.3.3", 1));
