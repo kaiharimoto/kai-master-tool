@@ -486,7 +486,9 @@ impl Duels {
                 self.attacking = None;
                 self.origin = Some((id, at));
                 self.replay = None;
-                self.forget_answers(true);
+                // Another duel than the one Ai was reading: its side of the log begins again, and reads this one whole.
+                self.other_duel(false);
+                self.new_topic();
                 self.changed(game);
                 self.dealt();
                 self.clear_selection();

@@ -576,6 +576,14 @@ pub(crate) fn mind(app: &mut App, on_show: bool) -> bool {
     if app.held::<Duels>().is_none() {
         return false;
     }
+    // Only the table's own conversation, and only while it answers: never what else the panel is at.
+    if let Some(over) = duels(app, |d, _| d.ai.ends.take())
+        && app
+            .held::<AiState>()
+            .is_some_and(|ai| ai.running() && ai.session().is_some_and(|s| s.id == over && s.mode == MODE_DUEL))
+    {
+        hands::stops(app);
+    }
     let wants = duels(app, |d, app| {
         d.follow_the_seat(app);
         std::mem::take(&mut d.ai.wants)

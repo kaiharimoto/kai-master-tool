@@ -94,16 +94,18 @@ pub(crate) fn message(
     // A guide run reads its own deck's voice and notes, whatever the builder shows.
     let pinned = session.pins_guide();
     let builder = &app.builder;
-    let deck = session.deck_id.clone().filter(|_| pinned).or_else(|| builder.deck_id.clone());
+    // Words typed in the duel's own conversation: what the builder shows is the person's, and Ai sits across from them.
+    let secret = session.mode == MODE_DUEL && across(app);
+    let deck = session.deck_id.clone().filter(|_| pinned).or_else(|| builder.deck_id.clone()).filter(|_| !secret);
     let deck_name = session.deck_name.clone().filter(|_| pinned).unwrap_or_else(|| builder.name.clone());
-    lines.extend(situation(app, session));
+    lines.extend(situation(app, session, secret));
     if let Some(deck) = deck.as_deref().filter(|deck| session.guide_shown.as_deref() != Some(*deck))
         && let Some(guide) = guide(app, (deck, &deck_name), words, Some(connection))
     {
         lines.extend([String::new(), guide]);
     }
     lines.extend(style(app, &session.mode, deck.as_deref()));
-    let scope = policy::scope(app);
+    let scope = policy::scope(app).filter(|_| !secret);
     let path = scope.as_ref().map(MemoryScope::path);
     let changed = path != session.scope_shown;
     let given = scope.as_ref().filter(|_| changed).map(|scope| notes(app, scope, words, Some(connection)));
@@ -113,8 +115,16 @@ pub(crate) fn message(
     prompt_builder::context(&lines, scope.as_ref(), given.as_deref(), changed)
 }
 
-/// `host.situation()`: the date, the device, the page and what is open on it.
-pub(crate) fn situation(app: &mut App, session: &AiSession) -> Vec<String> {
+/// `acrossTheTable`: whether Ai sits across a table from the person and is to know its own seat's cards alone.
+fn across(app: &App) -> bool {
+    app.held::<Duels>().is_some_and(|duels| duels.across(app))
+}
+
+/// `host.situation(duel)`: the date, the device, the page and what is open on it. For `duel`, the duel's own conversation, a seat
+/// that knows its own cards alone is told neither the builder's deck nor the card chosen there: they are mostly the person's
+/// own, whom Ai plays against.
+pub(crate) fn situation(app: &mut App, session: &AiSession, duel: bool) -> Vec<String> {
+    let secret = duel && across(app);
     let at = now();
     let days = (at + (app.zone)(at)).div_euclid(86_400_000);
     // The first of January 1970 was a Thursday.
@@ -137,14 +147,16 @@ pub(crate) fn situation(app: &mut App, session: &AiSession) -> Vec<String> {
         format!("Date: {} ({day})", prep_plan::iso_of(days)),
         format!("Device: {}; format {}", device(app), b.format.name()),
         format!("Page: {}", page.title()),
-        format!(
+    ];
+    if !secret {
+        out.push(format!(
             "Open deck: \u{201c}{}\u{201d} ({of}{unsaved}) \u{2014} main {}, extra {}, side {}; {legal}{web}",
             b.name,
             b.deck.main.len(),
             b.deck.extra.len(),
             b.deck.side.len()
-        ),
-    ];
+        ));
+    }
     if let Some(id) = session.deck_id.as_ref().filter(|id| session.pins_guide() && Some(*id) != b.deck_id.as_ref()) {
         out.push(format!(
             "This run writes the guide and report for \u{201c}{}\u{201d} (id {id}). Use get_deck with deck_id {id} and only that \
@@ -155,7 +167,9 @@ pub(crate) fn situation(app: &mut App, session: &AiSession) -> Vec<String> {
     let picked = b.selection.as_ref().map(|s| match s {
         Selection::InPool(id, ..) | Selection::InDeck(id, ..) => *id,
     });
-    out.extend(picked.and_then(|id| b.cards.by_id(id)).map(|card| format!("Selected card: {}", card.name)));
+    out.extend(
+        picked.filter(|_| !secret).and_then(|id| b.cards.by_id(id)).map(|card| format!("Selected card: {}", card.name)),
+    );
     out.extend(on_the_page(app, page));
     out
 }

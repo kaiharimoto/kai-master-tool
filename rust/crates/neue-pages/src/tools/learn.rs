@@ -103,10 +103,12 @@ pub(super) fn in_view(desk: &mut Desk<'_>) -> Option<String> {
         app.with(|duels: &mut Duels, app| {
             let g = duels.game.as_ref()?;
             let seat = if g.state.solo { 0 } else { app.settings().duel.ai_seat };
-            g.header.seats.get(usize::try_from(seat).ok()?)?.deck_id.clone()
+            let own = usize::try_from(seat).ok().and_then(|seat| g.header.seats.get(seat)?.deck_id.clone());
+            // Its seat plays no saved deck: the builder's is the person's, whom it plays against.
+            (own.is_some() || duels.across(app)).then_some(own)
         })
     });
-    seated.flatten().or_else(|| app.builder.deck_id.clone())
+    seated.flatten().unwrap_or_else(|| app.builder.deck_id.clone())
 }
 
 /// `courses.courses()`: every course studied or begun, the last changed first.

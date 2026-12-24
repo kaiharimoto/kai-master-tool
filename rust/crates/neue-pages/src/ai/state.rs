@@ -558,7 +558,7 @@ impl AiState {
             lines.extend(Some((guide.block)(app)).filter(|block| !kotlin::is_blank(block)));
         }
         lines.extend(cued.context);
-        lines.extend(told::situation(app, &session));
+        lines.extend(told::situation(app, &session, true));
         if session.system.is_empty() {
             session.voice_shown = Some(told::voice(app).to_string());
         }

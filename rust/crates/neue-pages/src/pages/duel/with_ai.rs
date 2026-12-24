@@ -15,6 +15,7 @@ use neue_core::duel::search::worlds::Prior;
 use super::answering::Answering;
 use super::at_table::{Cue, Keys, Want};
 use super::duels::{Acting, Duels};
+use super::net::Role;
 use super::reviews::{field_of, prior_of, version_in_use};
 use super::store::Kept;
 use crate::shell::App;
@@ -51,6 +52,8 @@ pub struct WithAi {
     pub(super) queued: Option<(Cue, String)>,
     /// What was asked of it with the table in hand.
     pub(super) wants: Vec<Want>,
+    /// Its conversation about a duel that is no longer on the table: an answer of it under way is to end.
+    pub(super) ends: Option<String>,
     /// What the page's effect last went by.
     pub(super) looked: Option<Keys>,
     /// A line is being played out, a step at a time.
@@ -77,6 +80,8 @@ impl WithAi {
 pub(crate) struct Line {
     steps: Vec<(String, Vec<DuelAction>)>,
     seat: i32,
+    /// The duel it was checked on, and what the table then was to others: it is played there alone.
+    of: (String, Option<Role>),
     /// Whose eyes read back what each step did.
     viewer: Option<i32>,
     /// How many are played, and what each did.
@@ -144,7 +149,18 @@ impl Duels {
         if let Some(other) = other.filter(|s| full && !s.main.is_empty()) {
             return (decklist(other.main.clone()), None);
         }
-        if let Some(named) = self.named() {
+        // The very list dealt to them is a secret kept from this seat, whoever named it: its name brings the matchup's notes,
+        // never its cards. A copy of it under another id is the same list, and so is the deck dealt, edited since.
+        let sorted = |main: &[i32]| {
+            let mut main = main.to_vec();
+            main.sort_unstable();
+            main
+        };
+        let theirs = |o: &Opponent| {
+            o.deck_id == other.and_then(|s| s.deck_id.clone())
+                || sorted(&o.main) == other.map(|s| sorted(&s.main)).unwrap_or_default()
+        };
+        if let Some(named) = self.named().filter(|o| !theirs(o)) {
             return (decklist(named.main.clone()), Some(named.name.clone()));
         }
         (prior_of(field_of(app).map(|(cards, _)| cards).unwrap_or_default()), None)
@@ -201,7 +217,8 @@ impl Duels {
             let words = "a player does not do that to a card they cannot see.";
             return Ok(Err(format!("Nothing was played. {why}: {words}")));
         }
-        Ok(Ok(Line { steps: plan.steps, seat, viewer, done: 0, said: Vec::new() }))
+        let of = (g.header.id.clone(), self.net.role);
+        Ok(Ok(Line { steps: plan.steps, seat, of, viewer, done: 0, said: Vec::new() }))
     }
 
     /// The next step of a line, each its own step of undo; what came of the line when that was its last, or it stopped.
@@ -212,6 +229,14 @@ impl Duels {
         };
         if self.ai.stop {
             return Ok(Some(line.report(format!("Stopped by the person after {done} of {of} steps:"))));
+        }
+        // A new duel, a replay or another's table opened between two steps gets none of it.
+        let here = self.game.as_ref().map(|g| g.header.id.as_str()) == Some(line.of.0.as_str());
+        if !here || self.replay.is_some() || self.net.role != line.of.1 {
+            return Ok(Some(line.report(format!(
+                "Stopped after {done} of {of} steps: another table was opened meanwhile, and the rest was not played there. \
+                 What was played:"
+            ))));
         }
         let before = self.game.as_ref().map_or(0, |g| g.cursor);
         if !self.as_ai(false, |d| d.act(app, &actions, Some(line.seat))) {

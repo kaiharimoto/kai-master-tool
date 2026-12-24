@@ -42,6 +42,8 @@ mod system;
 mod table_tests;
 mod talk;
 #[cfg(test)]
+mod told_tests;
+#[cfg(test)]
 mod tools_tests;
 mod ways;
 mod zone;

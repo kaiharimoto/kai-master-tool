@@ -9,6 +9,7 @@ use std::cell::OnceCell;
 
 use neue_core::duel::Thrown;
 use neue_core::duel::action::DuelAction;
+use neue_core::duel::ai::brief;
 use neue_core::duel::ai::duel_triggers::{self, Hit, Trigger, Watch};
 use neue_core::duel::log::{DuelEntry, DuelGame};
 
@@ -92,6 +93,23 @@ impl Duels {
         }
         let answer = &mut self.ai.answer;
         (answer.fired, answer.held, answer.going) = (Vec::new(), None, false);
+    }
+
+    /// `otherDuel(byAi)`: another duel comes to the table. Ai's answer to the last one ends with it, but for the answer that deals
+    /// the new one; a cue kept for it is dropped, and no turn of the new duel has been asked for.
+    pub(super) fn other_duel(&mut self, by_ai: bool) {
+        if let Some(session) = self.ai.session.clone().filter(|_| !by_ai) {
+            self.ai.ends = Some(session);
+        }
+        self.forget_answers(true);
+        (self.ai.queued, self.ai.asked_turn) = (None, None);
+    }
+
+    /// `acrossTheTable`: whether Ai sits across a table from the person and is to know its own seat's cards alone.
+    pub(crate) fn across(&self, app: &App) -> bool {
+        self.game.as_ref().is_some_and(|g| !g.state.solo)
+            && self.net.role.is_none()
+            && app.settings().duel.ai_knowledge != brief::FULL
     }
 
     /// Ai's watches were left for a hand: they go when it sits at the other seat, and not because the page was opened again.

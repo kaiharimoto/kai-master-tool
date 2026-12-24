@@ -375,7 +375,7 @@ fn ai_world_is_left_when_the_answer_ends() {
 }
 
 /// The words in front of the message `body` ends with.
-fn told(body: &str) -> &str {
+pub fn told(body: &str) -> &str {
     let at = body.rfind("<app_context>").expect("a context");
     let to = body[at..].find("</app_context>").expect("its end");
     &body[at..at + to]

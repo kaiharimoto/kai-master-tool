@@ -450,6 +450,8 @@ impl Duels {
     /// A duel with another person across the network goes on as it stands: the other device is playing it, and only what is
     /// beside it, the rulings, the results and the replays, is read again.
     pub fn reload(&mut self, app: &App) {
+        self.other_duel(false);
+        let ends = self.ai.ends.take();
         // What is being watched goes on: it is no part of what was written.
         let (matches, pairs) = (std::mem::take(&mut self.matches), std::mem::take(&mut self.pairs));
         let fresh = Duels { clock: self.clock, matches, pairs, ..Duels::make(app) };
@@ -459,6 +461,7 @@ impl Duels {
         } else {
             *self = fresh;
         }
+        self.ai.ends = ends;
     }
 
     fn leave(&mut self, file: &'static str, what: &str) {
@@ -532,6 +535,11 @@ impl Duels {
 
     /// `Duels.start(header)`: a new duel.
     pub fn start(&mut self, app: &App, header: &DuelHeader) {
+        self.deals(app, header, false);
+    }
+
+    /// The same, dealt `by_ai`'s own answer, which goes on, or by anybody else's hand.
+    pub(crate) fn deals(&mut self, app: &App, header: &DuelHeader, by_ai: bool) {
         let game = match DuelGame::start(header, self.now()) {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
@@ -539,8 +547,7 @@ impl Duels {
         // A match of Ai's that is over and being read is put away for the new duel; one under way stays on the table.
         self.close_match();
         self.replay = None;
-        self.forget_answers(true);
-        (self.ai.queued, self.ai.asked_turn) = (None, None);
+        self.other_duel(by_ai);
         self.new_topic();
         self.changed(game);
         self.origin = None;

@@ -47,7 +47,7 @@ fn cards() -> Vec<Card> {
 }
 
 /// The window on the Duel page, a duel dealt, Ai in the seat across and none of its turns its own to take.
-fn table(mind: impl Fn(&str) -> Says + Send + Sync + 'static) -> (Room, Arc<Mutex<Vec<String>>>) {
+pub fn table(mind: impl Fn(&str) -> Says + Send + Sync + 'static) -> (Room, Arc<Mutex<Vec<String>>>) {
     let (mut room, asked) = Room::new(mind);
     let app = &mut room.host.app;
     app.builder.renew_pool(CardIndex::build(cards()));
@@ -105,7 +105,7 @@ fn summons(room: &Room, seat: i32) -> DuelAction {
     })
 }
 
-fn key(room: &mut Room, name: &str, shift: bool) {
+pub fn key(room: &mut Room, name: &str, shift: bool) {
     room.host.dispatch(Input::Key(name, false, shift, false));
 }
 
@@ -450,4 +450,144 @@ fn its_decks_guide_is_told_once_and_outlives_a_summary() {
         asked.lock().expect("held").iter().all(|body| !body.contains("Light the red one last.")),
         "never the person's"
     );
+}
+
+/// How strongly Ai plays at the table is the cue's: a fast one stops asking sooner than the strongest.
+#[test]
+fn its_strength_is_the_cues() {
+    let rounds = ["fast", "max"].map(|strength| {
+        let (mut room, asked) = table(|_| Says::Calls("duel_state", "{}"));
+        room.host.app.update_settings(|s| s.duel.ai_strength = strength.into());
+        key(&mut room, "y", false);
+        room.until("a request", |_| (!asked.lock().expect("held").is_empty()).then_some(()));
+        idle(&mut room);
+        asked.lock().expect("held").len()
+    });
+    assert!(rounds[0] > 1 && rounds[1] > 2 * rounds[0], "{rounds:?}");
+}
+
+/// Another duel of the same decks.
+fn another(id: &str) -> DuelHeader {
+    let seat = |seat: i32, name: &str| SeatSetup {
+        name: name.into(),
+        deck_id: Some(format!("deck-{seat}")),
+        deck_name: format!("Deck {seat}"),
+        main: (1..=8).flat_map(|i| [code(seat, i); 5]).collect(),
+        ..SeatSetup::default()
+    };
+    DuelHeader { id: id.into(), seed: 22, seats: vec![seat(0, "Person"), seat(1, "Lamp")], ..DuelHeader::default() }
+}
+
+/// `AiOnItsOwnDuelTest`: a new duel, a "what if" and a backup restored each end Ai's answer to the last one: no late move of it
+/// lands, the cue kept for it is dropped, and the turn is asked for again though its number is the same.
+#[test]
+fn another_duel_gets_nothing_of_an_answer_to_the_last() {
+    for how in ["new", "what if", "restored"] {
+        let let_go = Arc::new(AtomicBool::new(false));
+        let held = let_go.clone();
+        let (mut room, asked) = table(move |body| {
+            let since = Instant::now();
+            while !held.load(Ordering::Acquire) && since.elapsed() < Duration::from_secs(20) {
+                thread::sleep(Duration::from_millis(5));
+            }
+            if heard(body) == 0 { Says::Calls("duel_act", r#"{"ops":["lp me -1000"]}"#) } else { Says::Words("So.") }
+        });
+        let session = |room: &Room| room.talk().map(|talk| talk.id);
+        key(&mut room, "y", false);
+        room.until("it to answer", |room| running(room).then_some(()));
+        tells(&mut room, "Mind the lantern");
+        // One request is out, whenever the server writes it down.
+        let (first, before) = (session(&room), 1);
+        room.host.app.with(|d: &mut Duels, app| match how {
+            "new" => d.start(app, &another("second")),
+            "restored" => d.reload(app),
+            _ => {
+                d.save_replay(app, "Kept");
+                let id = d.library.replays.first().expect("a replay").id.clone();
+                assert!(d.open_replay(&id, None));
+                d.branch();
+            }
+        });
+        room.host.dispatch(Input::Tick);
+        let_go.store(true, Ordering::Release);
+        idle(&mut room);
+        for _ in 0..10 {
+            room.host.dispatch(Input::Tick);
+            thread::sleep(Duration::from_millis(3));
+        }
+        let lives = |room: &Room| duels(room).state().map(|s| s.seats.iter().map(|s| s.lp).collect::<Vec<_>>());
+        assert!(lives(&room).is_none_or(|lives| lives == [8_000, 8_000]), "{how}: a late move landed");
+        assert_eq!(asked.lock().expect("held").len(), before, "{how}: its words were for the other duel");
+        if how != "restored" {
+            // The keys are the log's box's until it is left.
+            key(&mut room, "escape", false);
+            key(&mut room, "y", false);
+            room.until("a cue of the new duel", |_| (asked.lock().expect("held").len() > before).then_some(()));
+            idle(&mut room);
+            assert_ne!(session(&room), first, "{how}: it reads the new duel in a conversation of its own");
+        }
+    }
+}
+
+/// `anAnswerInThePanelGoesOn`: only the table's own conversation ends with its duel; and the answer that deals the new one, with
+/// `duel_setup`, goes on to its end.
+#[test]
+fn an_answer_that_is_not_the_old_duels_goes_on() {
+    let (mut room, _) =
+        table(
+            |body| {
+                if heard(body) == 0 { Says::Calls("duel_setup", r#"{"solo":true}"#) } else { Says::Words("Dealt.") }
+            },
+        );
+    room.says("Deal us another");
+    room.until("it to answer", |room| running(room).then_some(()));
+    room.host.app.with(|d: &mut Duels, app| d.start(app, &another("second")));
+    room.host.dispatch(Input::Tick);
+    assert_eq!(room.answered().turns.last().expect("a turn").text(), "Dealt.");
+}
+
+/// `AiAcrossTheTableTest.aCueNamesNothingOfTheBuilders`: across the table the builder's deck and the card chosen there are the
+/// person's, and no cue names them, nor do words typed in the duel's conversation; with full knowledge both do.
+#[test]
+fn a_cue_names_nothing_of_the_builders() {
+    for full in [false, true] {
+        let (mut room, asked) = table(|_| Says::Words("So."));
+        room.root.create_dir("ai/guides").expect("a folder");
+        room.root.write("ai/guides/deck-0.md", b"# Guide\n\n- Light the red one last.\n").expect("kept");
+        room.host.app.update_settings(|s| s.duel.ai_knowledge = if full { "full" } else { "self" }.into());
+        room.host.app.builder.deck_id = Some("deck-0".into());
+        room.host.app.builder.name = "The person's lamps".into();
+        key(&mut room, "y", false);
+        idle(&mut room);
+        room.says("And now?");
+        idle(&mut room);
+        let bodies = asked.lock().expect("held").clone();
+        assert_eq!(bodies.len(), 2);
+        for (i, body) in bodies.iter().enumerate() {
+            assert_eq!(last(body).contains("The person's lamps"), full, "{i}: {}", last(body));
+            assert!(last(body).contains("Page: Duel"));
+        }
+        if !full {
+            assert!(!bodies[1].contains("Light the red one last."), "the person's guide");
+        }
+    }
+}
+
+/// A line of Ai's still being played as another duel comes to the table is played there no further.
+#[test]
+fn a_line_of_ais_never_goes_on_into_another_duel() {
+    let (mut room, _) = table(|body| {
+        let line = Says::Calls("duel_act", r#"{"ops":["lp me -100","lp me -100","lp me -100"]}"#);
+        if heard(body) == 0 { line } else { Says::Words("So.") }
+    });
+    room.host.app.update_settings(|s| s.duel.ai_pace = 150);
+    // In the panel, whose answer goes on: the line alone is what stops.
+    room.says("Lose some");
+    let lost = |room: &Room| 16_000 - duels(room).state().expect("a duel").seats.iter().map(|s| s.lp).sum::<i32>();
+    room.until("the first step", |room| (lost(room) > 0).then_some(()));
+    room.host.app.with(|d: &mut Duels, app| d.start(app, &another("second")));
+    let talk = room.answered();
+    assert_eq!(lost(&room), 0);
+    let said = results(&talk);
+    assert!(said[0].content.contains("another table was opened meanwhile"), "{said:?}");
 }
