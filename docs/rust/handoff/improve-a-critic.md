@@ -330,7 +330,8 @@ security session's.
   improve/a. Shoulds, Kotlin's as well: Undo all on a playbook's words leaves its entries; `Review::undo` writes a book without
   its lock.
 - **R7.10d `a44cd4230`**: yes once the sign-in's state is decoded before it is compared; need not return.
-- **improve/a `ea9d563d9`** (R7.8g): yes. Should, Kotlin's too: a proposal applied whose book cannot be written still offers Apply.
+- **improve/a `ea9d563d9`** (R7.8g): yes, and yes to its mend `7a69883b2`: a proposal applied whose book cannot be written no longer
+  offers Apply again. Kotlin still does.
 - hunt/ai B446 `467c98270`: yes.
 
 Nothing is waiting to be read.
