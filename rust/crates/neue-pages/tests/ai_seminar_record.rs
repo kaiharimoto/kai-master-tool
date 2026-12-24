@@ -14,6 +14,7 @@ use neue_core::ai::seminar::seminar::{
     Seminar,
 };
 use neue_core::ai::seminar::{seminar_codec, seminar_recovery};
+use neue_core::duel::log::DuelHeader;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::deck::DeckSection;
 use neue_pages::ai::hearing;
@@ -21,8 +22,8 @@ use neue_pages::ai::seminar::{bar, list};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::Input;
 use neue_pages::library;
-use neue_pages::seminars::here::Here;
 use neue_pages::seminars;
+use neue_pages::seminars::here::Here;
 use neue_pages::shell::{App, PageId};
 use neue_sound::Heard;
 
@@ -242,9 +243,11 @@ fn a_duel_is_told_through_the_person_s_seat_and_kept_beside_the_sound() {
     let mut r = Room::new();
     r.begins();
     r.w.go(PageId::Duel);
-    let mut t =
-        common::table::Table::over(std::mem::replace(&mut r.w, Window::bare(Form::Desk, (320, 240), 1.0))).begun();
-    let seed = t.duels(|d, _| d.game.as_ref().expect("a duel").header.seed.to_string());
+    let mut t = common::table::Table::over(std::mem::replace(&mut r.w, Window::bare(Form::Desk, (320, 240), 1.0)));
+    // Long, so that no id or time holds it by chance.
+    let seed = 7_316_402_958_114_637_i64;
+    let header = DuelHeader { seed, ..common::table::header(&t.window) };
+    t.duels(|d, app| d.start(app, &header));
     t.window.settled();
     t.window.key("n");
     r.w = t.window;
@@ -254,7 +257,7 @@ fn a_duel_is_told_through_the_person_s_seat_and_kept_beside_the_sound() {
     assert_eq!(words(&s, OPENING_HAND).len(), 1);
     assert!(!words(&s, DUEL_MOVE).is_empty(), "{:?}", s.events);
     let text = seminar_codec::write(&s).expect("words");
-    assert!(!text.contains(&seed), "never the duel's secret");
+    assert!(!text.contains(&seed.to_string()), "never the duel's secret");
     let duels = r.names(&format!("seminar-audio/{}/{}.duels", r.deck, s.id));
     assert_eq!(duels.len(), 1, "its log is this computer's alone");
 }
@@ -299,9 +302,13 @@ fn the_microphone_is_its_own_while_it_records() {
 fn one_the_app_ends_on_is_recovered_at_the_next_start() {
     let mut r = Room::new();
     r.begins();
-    until(&mut r.w, "heard", |_| r.devices.microphones.load(Ordering::SeqCst) == 1);
+    // The microphone opens before anything it hears is written.
+    let beside = format!("seminar-audio/{}", r.deck);
+    until(&mut r.w, "its sound begun", |w| {
+        let names = w.hands.app.folder.as_ref().expect("a folder").list(&beside).unwrap_or_default();
+        names.iter().any(|name| name.ends_with(".raw.wav"))
+    });
     r.pass(8_000);
-    std::thread::sleep(std::time::Duration::from_millis(60));
     seminars::shut(&mut r.w.hands.app);
     assert_eq!(r.kept()[0].duration_ms, 8_000, "its text is written as it stands");
     assert!(r.sounds().iter().any(|name| name.ends_with(".timeline.json")), "and it is known that the app ended on it");
@@ -336,7 +343,12 @@ fn the_working_copy_is_written_every_twenty_seconds() {
     r.pass(3_000);
     until(&mut r.w, "written", |w| length(w) == 21_000);
     let due = neue_pages::ai::hands::wakes(&r.w.hands.app).expect("its clock");
-    assert!(due - r.w.hands.app.time <= 1_000, "it is looked at every second");
+    assert_eq!(due - r.w.hands.app.time, 1_000, "it is drawn every second");
+    r.pass(300);
+    let due = |w: &Window| neue_pages::ai::hands::wakes(&w.hands.app).map(|due| due - w.hands.app.time);
+    assert_eq!(due(&r.w), Some(700), "as its clock's next second comes");
+    r.w.click(PAUSES);
+    assert_eq!(due(&r.w), None, "and never while it stands still");
 }
 
 #[test]

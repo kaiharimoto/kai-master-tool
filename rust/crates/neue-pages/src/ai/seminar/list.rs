@@ -216,12 +216,12 @@ impl Seminars {
 
     fn deletes(&mut self, app: &mut App, s: &Seminar, sound_only: bool) {
         self.confirming = None;
+        // The list is read again as it hears that something changed.
         app.with(|own: &mut Kept, app| {
             if !own.works_on(&s.deck, &s.id) {
                 own.delete(app, &s.deck, &s.id, sound_only);
             }
         });
-        self.reread(app);
     }
 }
 

@@ -158,6 +158,8 @@ fn ai_is_taught_from_a_seminar_of_the_deck_that_is_open() {
 fn ai_learns_from_the_seminar_that_is_open() {
     let (mut w, made, deck) = listed();
     w.click(&of(&deck, "read", 1));
+    w.hands.app.update_settings(|s| s.ai.panel_open = false);
+    w.settled();
     w.click("ai:seminars:teach");
     w.settled();
     assert!(!w.has("ai:seminars:teach") && w.hands.app.settings().ai.panel_open);
