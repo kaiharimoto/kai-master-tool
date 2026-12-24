@@ -27,7 +27,7 @@
 - **B624** is here with critic A's points answered: Rust's from `improve/keep-before-rust` with three more tests, and Kotlin's three
   commits (`ece2aa7e9`, `9648200ca`, `5d9e491d1`), of which only the last is new; it goes on top of `improve/keep-before`.
 - **The World's desktop** (R7.6b) is read: 830 random runs of 80 steps at eight sizes, long names and 130 % by eye. B323 to B325. B324 is
-  mended in both apps by the lead's leave (`keepEditor`, `keep_editor`). B326 waits for that leave. Not looked at: the boards (nothing shows them until R7.6c).
+  mended in both apps by the lead's leave (`keepEditor`, `keep_editor`). B326 is too. Not looked at: the boards (nothing shows them until R7.6c).
 - **Next**: the reader's suggestions and tools (R7.9a).
 - **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.
 - **Checks run at `778846094`**: every test of `neue-kit`, `neue-host` and `neue-pages`; clippy on those and `neue-app`;

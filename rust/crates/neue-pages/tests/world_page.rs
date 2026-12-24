@@ -2466,3 +2466,26 @@ fn ai_s_file_leaves_the_person_s_words_where_they_are() {
         assert_eq!(editor(&mut w).0.as_deref(), Some("other.js"));
     }
 }
+
+/// `B326`: New file given the name of one that is there emptied it.
+#[test]
+fn a_new_file_of_a_name_that_is_there_opens_the_one_that_is() {
+    let mut w = desk();
+    let was = world(&mut w, |x, _| x.peek("openings.js"));
+    assert!(was.as_ref().is_some_and(|text| !text.is_empty()));
+    open(&mut w, &[BuiltInApp::Files]);
+    let make = |w: &mut Window, name: &str| {
+        w.click("world:files:new");
+        w.typed(name);
+        w.key("enter");
+        w.settled();
+    };
+    make(&mut w, "openings.js");
+    assert_eq!(world(&mut w, |x, _| x.peek("openings.js")), was);
+    assert_eq!(editor(&mut w), (Some("openings.js".to_string()), was.clone().expect("words"), false));
+    let said = |w: &Window| w.hands.app.notes.said().map(|n| n.words().to_string());
+    assert_eq!(said(&w).as_deref(), Some("openings.js is there already, so it is opened as it is."));
+    make(&mut w, "lib/new.js");
+    assert_eq!(world(&mut w, |x, _| x.peek("lib/new.js")).as_deref(), Some(""));
+    assert_eq!(editor(&mut w).0.as_deref(), Some("lib/new.js"));
+}

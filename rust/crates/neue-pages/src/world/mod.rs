@@ -553,6 +553,21 @@ impl Worlds {
         Ok(said)
     }
 
+    /// `newFile(path)`: an empty file of the person's, and its path to be opened. One that is there already stays as it is and is
+    /// the one opened, which is said (B326).
+    ///
+    /// # Errors
+    ///
+    /// Why there is none.
+    pub fn new_file(&mut self, app: &mut App, path: &str) -> Result<String, String> {
+        let path = kotlin::trim(path);
+        if let Some(there) = safe(path).filter(|safe| self.size_of(safe).is_some()) {
+            app.note(format!("{there} is there already, so it is opened as it is."));
+            return Ok(there);
+        }
+        self.write(app, path, "", YOU).map(|_| path.to_string())
+    }
+
     /// Whether Ai is typing into the editor, which is read only until it ends.
     pub fn is_typing(&self) -> bool {
         self.typing.is_some()

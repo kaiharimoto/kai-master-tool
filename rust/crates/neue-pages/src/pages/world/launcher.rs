@@ -18,7 +18,7 @@ use super::{ALL_WORLDS, ASK_FIELD, CLEAR, FOUND, NAMED, NEW, OPEN, SEARCH, SETTI
 use crate::cursor;
 use crate::shell::{After, App, Dialog, Field, Stands, WALL};
 use crate::world::desk::STRIP_AFTER_MS;
-use crate::world::{Worlds, Written, on_worlds};
+use crate::world::{Worlds, on_worlds};
 
 /// How many worlds the launcher shows before it is asked for all of them.
 const WORLDS: usize = 5;
@@ -402,8 +402,8 @@ impl Name {
             // As Kotlin's: one that could not be made or renamed is not said.
             match &self.of {
                 Naming::New => {
-                    if matches!(w.write(app, &name, "", YOU), Ok(Written::Done(_))) {
-                        w.open_file(app, &name);
+                    if let Ok(path) = w.new_file(app, &name) {
+                        w.open_file(app, &path);
                     }
                 }
                 Naming::Rename(path) => drop(w.rename(app, path, &name)),
