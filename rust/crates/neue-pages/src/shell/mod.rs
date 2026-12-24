@@ -514,6 +514,8 @@ impl Shell {
                 outcome.redraw |= crate::tools::hear(app);
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
+                // Pictures come whatever page is on show.
+                outcome.redraw |= crate::art_library::hear(app, time);
                 // A run ends whatever page is on show.
                 outcome.redraw |= crate::world::hear(app);
                 // And so does an answer arrive.

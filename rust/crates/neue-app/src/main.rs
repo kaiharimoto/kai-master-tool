@@ -732,6 +732,8 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     if own {
         keep_match(&mut host, proxy);
         reaching_out(&mut host.app, proxy, secrets.as_ref());
+        // Every card's original, in the preview's own folder.
+        host.opens_art(Arc::new(ways::Originals));
     }
     let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
     let guard = own.then(crashes::guard).flatten();

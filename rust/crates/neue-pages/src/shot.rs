@@ -11,7 +11,7 @@
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::kotlin;
@@ -544,19 +544,24 @@ pub fn draw(fonts: &Fonts, model: &Model, faces: &Faces) -> Result<(Vec<u8>, usi
 const SETS: &str = "https://db.ygoprodeck.com/api/v7/cardsets.php";
 /// How long a picture waits for them.
 const WAITS: Duration = Duration::from_secs(10);
+/// And for the originals of its cards (`artMs`): the small ones are drawn where they did not come in time.
+const POSES: Duration = Duration::from_secs(20);
 
 /// The printed sets, asked for once a run of the app, and the picture that waits for them (`ShotSets`, `DeckShots.taking`).
 pub struct Sets {
     fetch: Option<Fetch>,
     /// How long a picture waits.
     pub waits: Duration,
+    /// And how long for its cards' own pictures.
+    pub poses: Duration,
+    posing: Option<(Model, Instant)>,
     kept: Option<Vec<CardSetRelease>>,
     taking: Option<(Model, Receiver<Option<Vec<CardSetRelease>>>)>,
 }
 
 impl Held for Sets {
     fn make(_app: &App) -> Self {
-        Sets { fetch: None, waits: WAITS, kept: None, taking: None }
+        Sets { fetch: None, waits: WAITS, poses: POSES, posing: None, kept: None, taking: None }
     }
 }
 
@@ -573,7 +578,7 @@ pub fn take(app: &mut App) {
     let waker = app.waker.clone();
     let model = app.with(|sets: &mut Sets, _| {
         // One at a time.
-        if sets.taking.is_some() {
+        if sets.taking.is_some() || sets.posing.is_some() {
             return None;
         }
         let Some(fetch) = sets.fetch.clone().filter(|_| sets.kept.is_none()) else { return Some(model) };
@@ -593,14 +598,40 @@ pub fn take(app: &mut App) {
         sets.taking = Some((model, heard));
         None
     });
-    match model {
-        Some(model) => finish(app, model),
-        None => app.note("Taking the picture"),
+    let waits = model.is_none_or(|model| !poses(app, model));
+    if waits {
+        app.note("Taking the picture");
     }
 }
 
-/// The picture that waited drawn, once the sets came or did not in time. Whether it was.
+/// The picture drawn, unless its cards' own pictures are still to come: then those are asked for, and it waits. Whether it was.
+fn poses(app: &mut App, model: Model) -> bool {
+    app.faces.pose(model.cards().iter().map(|card| card.id.0).collect());
+    if app.faces.all_posed() {
+        finish(app, model);
+        return true;
+    }
+    let (waker, waits) = (app.waker.clone(), app.with(|sets: &mut Sets, _| sets.poses));
+    app.with(|sets: &mut Sets, _| sets.posing = Some((model, Instant::now() + waits)));
+    // The window is woken when they have been waited for long enough, if nothing woke it before.
+    let _ = thread::Builder::new().name("the picture's cards".to_string()).spawn(move || {
+        thread::sleep(waits);
+        waker.wake();
+    });
+    false
+}
+
+/// The picture that waited drawn, once the sets and its cards' pictures came or did not in time. Whether it was.
 pub(crate) fn follow(app: &mut App) -> bool {
+    let here = app.faces.all_posed();
+    let ready = |sets: &mut Sets, _: &mut App| {
+        sets.posing.take_if(|(_, until)| here || Instant::now() >= *until).map(|(model, _)| model)
+    };
+    if app.held::<Sets>().is_some_and(|sets| sets.posing.is_some()) {
+        let Some(model) = app.with(ready) else { return false };
+        finish(app, model);
+        return true;
+    }
     if app.held::<Sets>().is_none_or(|sets| sets.taking.is_none()) {
         return false;
     }
@@ -615,7 +646,8 @@ pub(crate) fn follow(app: &mut App) -> bool {
         sets.taking.take().map(|(model, _)| model)
     });
     let Some(model) = model else { return false };
-    finish(app, model);
+    // Drawn, or its cards' pictures are asked for by the frame that follows.
+    poses(app, model);
     true
 }
 
@@ -625,6 +657,7 @@ fn finish(app: &mut App, mut model: Model) {
     };
     model.latest = app.with(latest);
     let drawn = Fonts::for_a_person().and_then(|fonts| draw(&fonts, &model, &app.faces));
+    app.faces.pose(Vec::new());
     match drawn {
         Ok((png, missing)) => app.asked.push(Ask::KeepPicture { name: model.file_name(), png, missing }),
         Err(why) => app.note(format!("The picture could not be saved: {why}")),

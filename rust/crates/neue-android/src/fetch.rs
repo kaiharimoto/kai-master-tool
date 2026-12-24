@@ -6,7 +6,7 @@
 //! app's thread is woken to take it.
 
 use std::collections::{HashSet, VecDeque};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -14,6 +14,7 @@ use neue_core::data::pool_sync::{self, PoolCheck, PoolProgress, PoolVersion};
 use neue_core::model::card::Card;
 use neue_host::kept::{keep, kept_as};
 use neue_host::pool::{Ended, Steps};
+use neue_pages::art_library::Library;
 use neue_pages::faces;
 use neue_pages::offline::Job;
 use neue_profile::DataRoot;
@@ -161,6 +162,8 @@ struct Shared {
     ready: Condvar,
     pace: Mutex<Option<Instant>>,
     root: Arc<DataRoot>,
+    /// Where the originals are kept, once it is open.
+    library: OnceLock<Arc<Library>>,
 }
 
 #[derive(Default)]
@@ -190,6 +193,7 @@ impl Pictures {
             ready: Condvar::new(),
             pace: Mutex::new(None),
             root,
+            library: OnceLock::new(),
         });
         for i in 0..WORKERS {
             let shared = Arc::clone(&shared);
@@ -214,6 +218,11 @@ impl neue_host::Pictures for Pictures {
         queue.waiting = cards.into_iter().filter(|(passcode, _)| !busy.contains(passcode)).collect();
         drop(queue);
         self.shared.ready.notify_all();
+    }
+
+    fn originals(&mut self, library: Arc<Library>) {
+        // Opened once in a window's life.
+        let _ = self.shared.library.set(library);
     }
 }
 
@@ -241,6 +250,11 @@ fn work(shared: &Shared) {
 /// One card's picture, its small render or its whole original (`faces::whole`): kept from before, else asked for in its
 /// turn and kept.
 fn fetch(shared: &Shared, passcode: i32, url: &str) -> Option<Image> {
+    if passcode < 0
+        && let Some(library) = shared.library.get()
+    {
+        return faces::decode(passcode, &library.ensure(faces::whole(passcode), Some(url))?).ok();
+    }
     let kept = kept_as(url);
     if let Some((_, file)) = &kept
         && let Ok(bytes) = shared.root.read(file)

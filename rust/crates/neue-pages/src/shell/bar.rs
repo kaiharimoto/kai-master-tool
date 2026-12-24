@@ -14,6 +14,7 @@ use super::page::{Bar, Claim, Page, PageId, Room};
 use super::palette::keys;
 use super::{FULL, MORE, PLACE, UPDATE, WORK};
 use crate::ai::hands;
+use crate::art_library;
 use crate::operator;
 
 /// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
@@ -82,7 +83,8 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
             after.push(Node::space());
         }
     };
-    if let Some(work) = &app.work {
+    // The pool's update over the pictures': it is the one that changes what a search finds.
+    if let Some(work) = app.work.clone().or_else(|| art_library::work(app)) {
         gap(&mut after);
         let press = Press::new(WORK).caption("Settings \u{2192}").tip(&work.detail, None);
         after.push(kit.working(if narrow { "" } else { &work.label }, Some(&work.figure)).pressing(press));

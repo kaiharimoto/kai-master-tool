@@ -108,6 +108,12 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-operator/src/server.rs", 1, "five moments at most, for this app's own last server to let go of the port"),
     ("neue-operator/src/window.rs", 1, "for the window's answer, five seconds at most"),
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
+    (
+        "neue-pages/src/art_library.rs",
+        3,
+        "between two requests, no faster than the site allows; for a network that is away; and between two tellings of what \
+         came, while anything comes and somebody is there",
+    ),
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
@@ -124,7 +130,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         2,
         "for a microphone to open, three seconds at most; and a picture of a render, until it is let go of",
     ),
-    ("neue-pages/src/shot.rs", 1, "for the sets a picture is drawn with, no longer than they are waited for"),
+    (
+        "neue-pages/src/shot.rs",
+        2,
+        "for the sets a picture is drawn with, no longer than they are waited for; and once, for its cards' own pictures",
+    ),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
     ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the asking is stopped"),
