@@ -118,6 +118,8 @@ pub struct App {
     pub device: String,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
     pub zone: fn(i64) -> i64,
+    /// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); always, on a desk.
+    pub unmetered: fn() -> bool,
     /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
     pub font_scale: f32,
     /// The app's version, as the index says it.
@@ -153,6 +155,8 @@ pub struct App {
     /// The phone's preview, while it is open (`NeueState.preview`).
     pub preview: Option<Viewport>,
     previewing: bool,
+    /// Whether what is done now is done by Claude at the desk, for the person (`OperatorActing`): a move of the duel's says so.
+    pub at_desk: bool,
     /// The person asked for the app to end and start again.
     pub start_again: bool,
     /// The frame meter, while it is shown.
@@ -279,6 +283,7 @@ impl App {
             android: false,
             device: "This computer".into(),
             zone: |_| 0,
+            unmetered: || true,
             font_scale: 1.0,
             version: String::new(),
             syncing: false,
@@ -295,6 +300,7 @@ impl App {
             ambient: Ambient::default(),
             preview: None,
             previewing: false,
+            at_desk: false,
             start_again: false,
             meter: None,
             memory: None,
@@ -624,10 +630,17 @@ impl App {
 
     /// Every dialog told the window was laid out again, the first opened first. Whether that changes what is drawn.
     pub(super) fn settle_dialogs(&mut self, drawn: &Drawn<'_>) -> bool {
-        let mut open = std::mem::take(&mut self.dialogs);
+        let mut open = Vec::new();
         let mut changed = false;
-        for dialog in &mut open {
+        for mut dialog in std::mem::take(&mut self.dialogs) {
+            self.shut = None;
             changed |= dialog.settle(self, drawn);
+            if self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id()) {
+                self.scrolls.remove(&dialog::scroll(open.len()));
+                changed = true;
+            } else {
+                open.push(dialog);
+            }
         }
         open.append(&mut self.dialogs);
         self.dialogs = open;

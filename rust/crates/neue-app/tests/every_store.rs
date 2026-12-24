@@ -39,7 +39,6 @@ use neue_host::log::Log;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::AiState;
-use neue_pages::ai::course::Studies;
 use neue_pages::ai::swarm::journal;
 use neue_pages::desk::{Button, Input};
 use neue_pages::effects::goldfish::GoldfishRuns;
@@ -56,6 +55,7 @@ use neue_pages::seminars::{self, Seminars};
 use neue_pages::shell::PageId;
 use neue_pages::shootout::Shootouts;
 use neue_pages::site;
+use neue_pages::study::Studies;
 use neue_pages::study::{self, shelf::ReplayShelf};
 use neue_pages::tools::{self, Caller};
 use neue_pages::versions::Versions;
@@ -327,10 +327,9 @@ impl Round {
         // What the app is testing is judged again by the games there are.
         self.tool("brain_candidates", "{}");
         let away = ("example-kites", "Example Kites");
-        self.host
-            .app
-            .with(|s: &mut Studies, _| s.repoint(root, "made-up", away, &["example-kites".to_string()]))
-            .expect("pointed at another deck");
+        let decks = ["example-kites".to_string()];
+        let refused = self.host.app.with(|s: &mut Studies, _| s.repoint("made-up", away, &decks));
+        assert_eq!(refused, None, "pointed at another deck");
         self.changes("ai/courses/made-up/course.json", &["/deckId", "/deckName", "/updatedAt"]);
         // A package written beside Kotlin's: with no model to ask, it is written and not let in.
         self.host.app.with(|w: &mut Worlds, app| {

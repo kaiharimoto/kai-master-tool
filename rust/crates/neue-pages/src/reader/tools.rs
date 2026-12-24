@@ -10,7 +10,8 @@ use super::exports::{self, Kind};
 use super::item::OPEN;
 use super::page::{DESIGN, EDIT, PASS, PUBLISH, REVIEWS, Reader, STYLE, SUGGEST, TAGLINE, TEACHING, UPDATE};
 use super::shelf::Books;
-use crate::shell::{After, App, Dialog, Drawn};
+use crate::present::holder;
+use crate::shell::{After, App, Dialog, Drawn, PageId};
 use crate::sync;
 
 /// What needs Ai, which is not here yet.
@@ -141,7 +142,14 @@ impl Dialog for Tools {
             return After::Stays;
         }
         if name == PROFILE {
-            app.missing("Present");
+            // The talk open there is written first: the page may be left for good. One that could not be stays where it is, and
+            // why is said (Kotlin's Guide tools close and say nothing).
+            if let Some(why) = holder::kept_now(app) {
+                app.note(why);
+                return After::Closes;
+            }
+            app.shut::<Reader>();
+            app.go(PageId::Present, Some(self.deck.clone()));
         }
         if ASKS.contains(&name) || name == DESIGN || name == TAGLINE {
             app.with(|books: &mut Books, _| books.asked = Some(name.to_string()));

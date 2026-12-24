@@ -270,6 +270,8 @@ class Crews(private val ai: AiState) {
             return "$task's transcript could not be read: it cannot be taken up again. Start it again as a new task."
         }
         val held = ai.session?.takeIf { it.id == conversation } ?: ai.stored(conversation)
+        // Whose limit it began under can no longer be read: never taken up under its route's alone (B452).
+        leftBehind(held)?.let { return "$task: $it" }
         val mode = held?.mode ?: AiSession.MODE_CHAT
         // On the model it began on (O.3c), never a newer one its route resolves to now.
         val began = if (v.model.isBlank() || v.model == connection.model) connection else connection.copy(model = v.model)
@@ -278,6 +280,11 @@ class Crews(private val ai: AiState) {
         val judgedOn = if (limit == null) began else began.copy(ceiling = began.ceiling.with(limit))
         return engine.resume(task, Roles.named(v.role)) { w -> run(w, conversation, began, mode, resumed = true, judgedOn = judgedOn) }
     }
+
+    /** Why no agent of [held]'s swarm may be taken up again, for its row: the connection the conversation is held on is gone. */
+    fun leftBehind(held: AiSession?): String? =
+        if (held?.connection.isNullOrBlank() || ai.prefs.connections.any { it.id == held?.connection }) null
+        else "it cannot go on, because the connection this conversation was on has been removed. Start a new swarm to do the work again."
 
     /** The profile [conversation]'s crew runs under, or null for the panel's own scouts (the person's tiers alone). */
     fun profileOf(conversation: String?): RunProfile? = conversation?.let { synchronized(engines) { profiles[it] } }

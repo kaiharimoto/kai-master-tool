@@ -179,7 +179,7 @@ impl Engine {
 
     /// `canWatch`: whether a video chapter can be listened to here.
     pub(super) fn can_watch(&self) -> bool {
-        self.ways.deaf(&self.given().prefs.voice_model).is_none()
+        self.ways.deaf(&self.voice()).is_none()
     }
 
     /// `stumbled(id, step, t)`: whether it goes on by itself: it waits, or passes over the one page it was about.

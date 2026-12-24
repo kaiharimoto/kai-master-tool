@@ -8,19 +8,22 @@
 //! tell one.
 
 use std::fs;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use neue_core::kotlin;
-use neue_core::operator::operator_files;
+use neue_core::operator::{decision_log, operator_files};
 use neue_profile::DataRoot;
 
 use crate::keys::Keys;
+use crate::words::cut;
 
 /// `MAX_TEXT`, and what is read of the end of a file that is larger (`TAIL_READ`).
 const MAX_TEXT: u64 = 32 * 1024 * 1024;
 const TAIL_READ: u64 = 4 * 1024 * 1024;
+/// `TAIL_START`: how much of that is left out where no line ends sooner.
+const TAIL_START: usize = 16 * 1024;
 
 /// A file or a folder that may be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -171,6 +174,27 @@ impl Files {
         Some(self.words(&self.bytes(&found).ok()?))
     }
 
+    /// A file that decides whether something may be done: its words, or none where there is no such file.
+    ///
+    /// # Errors
+    ///
+    /// Something is there and its words cannot be read, or `read` makes nothing of them: what it holds is not known, so `doing` is
+    /// the person's (`DecisionLaw.unread`).
+    pub fn deciding<T>(
+        &self,
+        rel: &str,
+        doing: &str,
+        read: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<T>, String> {
+        let unread = || decision_log::unread(rel, doing).said();
+        let Some(text) = self.text(rel) else {
+            // None only where the system says that there is none: one it will not tell of may be there.
+            let there = fs::symlink_metadata(self.real.join(rel));
+            return if there.is_err_and(|why| why.kind() == ErrorKind::NotFound) { Ok(None) } else { Err(unread()) };
+        };
+        read(&text).map(Some).ok_or_else(unread)
+    }
+
     /// What `bytes` say, every key withheld.
     fn words(&self, bytes: &[u8]) -> String {
         self.keys.withhold(&kotlin::decode_to_string(bytes))
@@ -201,10 +225,12 @@ impl Files {
                 f.take(TAIL_READ).read_to_end(&mut last)
             });
             read.map_err(|why| format!("{} could not be read: {why}", found.rel))?;
-            // From the first line that is whole: of a key that stands across the cut, no other way would know the end.
-            let whole = last.iter().position(|b| *b == b'\n').map(|at| &last[at + 1..]);
-            return whole.map(|whole| self.words(whole)).ok_or_else(|| {
-                format!("{} has no line that begins in its last {}: read it with grep", found.rel, size(TAIL_READ))
+            let end = self.words(&last);
+            // What it begins with may be the rest of a key, which nothing would know: left out to the first line's end, or
+            // far enough where that is not near.
+            return Ok(match end.split_once('\n') {
+                Some((first, whole)) if kotlin::length(first) < TAIL_START => whole.to_string(),
+                _ => cut(&end, TAIL_START, usize::MAX),
             });
         }
         if found.size > MAX_TEXT {

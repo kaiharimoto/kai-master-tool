@@ -196,6 +196,23 @@ fn a_file_that_does_not_read_refuses_every_run_of_its_side_and_is_left_as_it_is(
 }
 
 #[test]
+fn a_preset_and_a_set_that_cannot_be_written_are_not_shown_as_kept() {
+    let mut w = desk();
+    assert!(on(&mut w, |m, _, _| m.save_preset("Mine")), "{}", said(&w));
+    let (presets, suite) = (mapper(&w).presets().clone(), mapper(&w).suite().clone());
+    // The deck's folder is gone, and a file stands where it was: nothing can be written there.
+    std::fs::remove_dir_all(folder(&w)).expect("gone");
+    std::fs::write(folder(&w), "in the way").expect("written");
+    let why = "That could not be written just now (is the disk full?), so it was not kept. Try again in a moment.";
+    assert!(!on(&mut w, |m, _, _| m.save_preset("Another")));
+    assert_eq!(said(&w), why);
+    on(&mut w, |m, _, _| m.said = None);
+    assert!(!on(&mut w, |m, _, _| m.put_set(&StressSet::new(vec![WARD]))));
+    assert_eq!(said(&w), why);
+    assert_eq!((mapper(&w).presets(), mapper(&w).suite()), (&presets, &suite));
+}
+
+#[test]
 fn a_library_that_changed_while_a_run_went_on_is_added_to_and_never_written_over() {
     let mut w = desk();
     starters(&mut w);
@@ -732,21 +749,4 @@ fn no_line_is_checked_while_the_mapper_runs() {
     on(&mut w, |m, _, _| m.stop());
     came(&mut w, "mapper_map", &waiting);
     assert_ne!(asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#).1, busy);
-}
-
-#[test]
-fn a_preset_and_a_set_that_cannot_be_written_are_not_shown_as_kept() {
-    let mut w = desk();
-    assert!(on(&mut w, |m, _, _| m.save_preset("Mine")), "{}", said(&w));
-    let (presets, suite) = (mapper(&w).presets().clone(), mapper(&w).suite().clone());
-    // The deck's folder is gone, and a file stands where it was: nothing can be written there.
-    std::fs::remove_dir_all(folder(&w)).expect("gone");
-    std::fs::write(folder(&w), "in the way").expect("written");
-    let why = "That could not be written just now (is the disk full?), so it was not kept. Try again in a moment.";
-    assert!(!on(&mut w, |m, _, _| m.save_preset("Another")));
-    assert_eq!(said(&w), why);
-    on(&mut w, |m, _, _| m.said = None);
-    assert!(!on(&mut w, |m, _, _| m.put_set(&StressSet::new(vec![WARD]))));
-    assert_eq!(said(&w), why);
-    assert_eq!((mapper(&w).presets(), mapper(&w).suite()), (&presets, &suite));
 }

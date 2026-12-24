@@ -104,6 +104,24 @@ pub fn notice(key: &str, title: &str, line: &str) {
     });
 }
 
+/// Ai answered with nobody looking: one notification, which the next takes the place of.
+pub fn told(title: &str, line: &str) {
+    let _ = java(|env, java| {
+        let (title, line) = (JString::from_str(env, title)?, JString::from_str(env, line)?);
+        let takes = jni_sig!("(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V");
+        let with = [JValue::Object(&java.context), JValue::Object(&title), JValue::Object(&line)];
+        call(env, java, jni_str!("answered"), &takes, &with).map(drop)
+    });
+}
+
+/// The app is looked at again: that notification has done its work.
+pub fn seen() {
+    let _ = java(|env, java| {
+        let context = JValue::Object(&java.context);
+        call(env, java, jni_str!("seen"), &jni_sig!("(Landroid/content/Context;)V"), &[context]).map(drop)
+    });
+}
+
 /// The phone's keys.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PhoneKeys;

@@ -1,5 +1,7 @@
 //! What a fixture of `:neue`'s own holds, read: its cards, and its texts said the same on every run and every machine.
 
+use std::collections::{BTreeMap, HashSet};
+
 use neue_core::deck::legality;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config, Typed};
@@ -77,6 +79,9 @@ pub fn card(of: &Value) -> Card {
 pub struct Same {
     pub ids: Vec<String>,
     pub today: String,
+    /// What a presentation, a slide and what is on it are called: a letter and eight more, as many a word is, so known by their
+    /// files.
+    pub own: HashSet<String>,
     /// The days near today, by what each is said as; none for a scene whose days are its own.
     pub near: Vec<(String, String)>,
 }
@@ -142,13 +147,34 @@ pub fn today(text: &str) -> String {
 }
 
 impl Same {
+    pub fn new(today: String, near: Vec<(String, String)>) -> Self {
+        Self { ids: Vec::new(), today, own: HashSet::new(), near }
+    }
+
+    /// Every id the presentations kept in `state` hold.
+    pub fn knows(&mut self, state: &BTreeMap<String, String>) {
+        for text in state.iter().filter(|(key, _)| key.starts_with("file present/")).map(|(_, text)| text) {
+            for (at, key) in ["\"id\":", "\"group\":"].iter().flat_map(|key| text.match_indices(key)) {
+                let Some(id) =
+                    neue_core::kotlin::trim_start(&text[at + key.len()..]).strip_prefix('"').and_then(|t| t.get(..10))
+                else {
+                    continue;
+                };
+                if id.ends_with('"') && owned(&id[..9]) {
+                    self.own.insert(id[..9].to_string());
+                }
+            }
+        }
+    }
+
     pub fn text(&mut self, raw: &str) -> String {
         let mut out = String::new();
         let mut rest = raw;
         let mut before = ' ';
         while let Some(c) = rest.chars().next() {
             let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-            let made = if word(before) { None } else { made(rest) };
+            let own = rest.get(..9).is_some_and(|id| self.own.contains(id)).then_some((9, false));
+            let made = if word(before) { None } else { made(rest).or(own) };
             if let Some((len, moment)) = made
                 && !rest[len..].starts_with(word)
             {
@@ -210,6 +236,12 @@ fn took(text: &str) -> String {
     out
 }
 
+/// Whether `id` is made as a presentation's are.
+fn owned(id: &str) -> bool {
+    let small = |b: u8| b.is_ascii_digit() || b.is_ascii_lowercase();
+    id.len() == 9 && id.starts_with(|c: char| c.is_ascii_lowercase()) && id.bytes().all(small)
+}
+
 /// How long the made id or moment is that `text` begins with, and whether it is a moment.
 fn made(text: &str) -> Option<(usize, bool)> {
     let b = text.as_bytes();
@@ -242,6 +274,9 @@ fn made(text: &str) -> Option<(usize, bool)> {
         return (tail >= 7).then_some((2 + tail, false));
     }
     // A world's own, what a long run printed, and a board's: `b1-` and the end of the moment it was pinned.
+    if text.starts_with("fxr-") && b.len() >= 12 && b[4..12].iter().all(small) {
+        return Some((12, false));
+    }
     if text.starts_with("wm") {
         let made = b.len() >= 9 && b[2..9].iter().all(small);
         let more = b.iter().skip(9).take_while(|b| **b == b'a').count();

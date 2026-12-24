@@ -94,8 +94,20 @@ fn draw(host: &mut Host, surface: &mut Surface) {
     host.paint(surface.canvas());
 }
 
+/// The night of frames, in a process of its own: what is measured is the whole process's memory, and the tests beside it take
+/// theirs while it is measured.
 #[test]
 fn a_night_of_frames_of_every_page_holds_no_more_memory_than_its_first() {
+    let itself = std::env::current_exe().expect("this program");
+    let alone = std::process::Command::new(itself)
+        .args(["--exact", "soak::the_night_alone", "--ignored", "--nocapture"])
+        .status();
+    assert!(alone.expect("it starts").success(), "a page holds more memory the longer it is drawn: it is named above");
+}
+
+#[test]
+#[ignore = "run by a_night_of_frames_of_every_page_holds_no_more_memory_than_its_first, in a process of its own"]
+fn the_night_alone() {
     let said = |name: &str| std::env::var(name).ok();
     let frames = said("NEUE_SOAK_FRAMES").and_then(|n| n.parse().ok()).unwrap_or(FRAMES).max(1);
     let only = said("NEUE_SOAK_WINDOW");
@@ -136,7 +148,7 @@ fn a_night_of_frames_of_every_page_holds_no_more_memory_than_its_first() {
                     }
                 };
                 run(WARM);
-                // What grows is drawn as many times again: a leak grows each time, and another test's memory does not.
+                // What grows is drawn as many times again: a leak grows each time, and what is kept once does not.
                 let leaks = (0..ROUNDS).all(|_| {
                     let (from, began) = (held(), Instant::now());
                     run(frames);

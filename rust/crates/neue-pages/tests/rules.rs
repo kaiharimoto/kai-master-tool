@@ -11,9 +11,10 @@ use neue_core::kotlinx;
 use neue_core::model::card::{BanStatus, Card, CardId, Format};
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::search::card_index::CardIndex;
-use neue_core::stored::generated::{PrepDoc, PrepEvent};
+use neue_core::stored::generated::{NeueTheme, PrepDoc, PrepEvent};
 use neue_pages::banlists::{self, Banlists};
 use neue_pages::builder::{Form, Selection};
+use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
 
 /// The builder on a deck of its own over the scene's pool, some of whose cards cost Genesys points and one of which is
@@ -200,6 +201,32 @@ fn the_cap_is_kept_once_it_is_a_number_in_range() {
     window.typed("9");
     window.key("enter");
     assert_eq!(window.hands.app.settings().genesys_cap, 20);
+}
+
+/// Android's own calendar asks for the day, and what it answers is kept; put away, nothing is.
+#[test]
+fn a_day_on_android_is_chosen_in_its_own_calendar() {
+    let mut window = desk();
+    window.hands.app.android = true;
+    lists(&mut window);
+    drawer(&mut window);
+    window.click("rules:on:day");
+    let opened = |opens_on: &str, ink| vec![Ask::PickDay { opens_on: opens_on.into(), ink }];
+    assert_eq!(std::mem::take(&mut window.hands.app.asked), opened("", false));
+    assert!(!window.has("rules:day"), "no field of dashes");
+    says(&window, "No day chosen yet.");
+    says(&window, "Choose a day");
+    neue_pages::legality::day_picked(&mut window.hands.app, "not a day");
+    assert_eq!(window.hands.app.settings().legal_as_of, "");
+    neue_pages::legality::day_picked(&mut window.hands.app, "2025-03-15");
+    window.settled();
+    says(&window, "15 Mar 2025");
+    says(&window, "The January 2025 Lists (TCG), from Yugipedia (CC BY-SA), and the cards released by then.");
+    window.hands.app.update_settings(|s| s.theme = NeueTheme::Ink);
+    window.settled();
+    says(&window, "Change");
+    window.click("rules:pick");
+    assert_eq!(std::mem::take(&mut window.hands.app.asked), opened("2025-03-15", true));
 }
 
 #[test]

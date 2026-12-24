@@ -10,7 +10,7 @@ use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
 use neue_core::ai::crew::agent_role;
-use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
+use neue_core::ai::helping::{Asker, Ending, Models, Plain, Question, Takes, Watched};
 use neue_net::live::Stop;
 
 use crate::crews::running::Crews;
@@ -72,6 +72,10 @@ impl Models for Judged {
         // An answer that was kept stands, whatever became of its task after it.
         let came = said.lock().unwrap_or_else(PoisonError::into_inner).take();
         Some(came.unwrap_or_else(|| Err(ran.err().unwrap_or_else(|| asks.silent.to_string()))))
+    }
+
+    fn writes(&self, by: &Asker, asks: &Plain, ending: &Ending) -> Option<Result<String, String>> {
+        self.reaching.writes(by, asks, ending)
     }
 
     fn delegate(

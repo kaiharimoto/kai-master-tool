@@ -172,7 +172,7 @@ impl<'a> Players<'a> {
             deck_name: Some(of.deck.to_string()),
             ..self.session()
         };
-        self.ready(asking, session, learned, of.strength)
+        self.ready("lounge-seat", asking, session, learned, of.strength)
     }
 
     /// `talker(roomName, seatName)`: a room's conversation: everyone's, or one player's own.
@@ -185,7 +185,7 @@ impl<'a> Players<'a> {
         };
         let whose = seat_name.map(|seat| format!(" \u{b7} {seat}")).unwrap_or_default();
         let session = AiSession { title: format!("Lounge \u{b7} {room}{whose}"), ..self.session() };
-        self.ready(asking, session, Learned::default(), strength)
+        self.ready("lounge-talk", asking, session, Learned::default(), strength)
     }
 
     fn reach(&self) -> Result<Rc<dyn crate::pages::duel::matches::Connect>, String> {
@@ -205,7 +205,14 @@ impl<'a> Players<'a> {
 
     /// A model of the session's own, asked as hard as the room asks. Its conversation is the table's, never kept among the
     /// person's.
-    fn ready(&self, ask: Asking, session: AiSession, learned: Learned, hard: &str) -> Result<Ready, String> {
+    fn ready(
+        &self,
+        word: &str,
+        ask: Asking,
+        session: AiSession,
+        learned: Learned,
+        hard: &str,
+    ) -> Result<Ready, String> {
         let c = self.connection().ok_or("No Ai connection")?;
         let reach = self.reach()?;
         let model = reach.model(self.app, c)?;
@@ -218,7 +225,7 @@ impl<'a> Players<'a> {
         let effort = strength::effort(hard, provider.map_or(&[][..], |p| p.efforts), usual).to_string();
         let ask = Asking { model: c.model.clone(), effort, budget: model.room(), ..ask };
         let session = AiSession { connection: Some(c.id.clone()), system: ask.system.clone(), ..session };
-        let traces = reach.traces(&session.id, c);
+        let traces = reach.traces(word, &session.id, c);
         let playbook = learned.playbook.clone();
         let seat = Seat { model, ask, session, keeps: Arc::new(|_| {}), traces, learned };
         Ok(Ready { seat: Box::new(seat), playbook })

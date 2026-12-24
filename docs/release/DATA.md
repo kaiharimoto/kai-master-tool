@@ -14,7 +14,7 @@ What the Rust app does with a data folder the Kotlin one wrote, and what holds i
 
 `neue_store::adopt::keep` is the first start's first half: it holds the folder, copies the database with whatever lies
 beside it and the person's files, settles the copy, looks at every page of it, reads everything in it, and only then gives the copy its name,
-`backups/before-<version>/`. The original is not touched. **It refuses the Kotlin app's own folder until the switch.**
+`backups/before-<version>/`. The original is not touched. **Only the switch's own build opens the Kotlin app's folder** (`docs/rust/R8.md`, "The door").
 
 | The folder | What happens |
 | --- | --- |

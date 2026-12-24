@@ -46,6 +46,13 @@ use neue_core::update::download;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
+/// Whether the port `authority` names is one, where it names any. An address is taken with one that does not read, and would be asked
+/// at its scheme's own port instead: a key sent to something else on that computer.
+fn port_reads(authority: &ureq::http::uri::Authority) -> bool {
+    let named = authority.as_str().rsplit(['@', ']']).next().and_then(|host| host.rsplit_once(':'));
+    named.is_none_or(|(_, port)| port.is_empty() || port.parse::<u16>().is_ok())
+}
+
 /// The only hosts anything may be asked of: YGOPRODeck's card database, its pictures and its tournament lists, and
 /// Yugipedia's lists. GitHub is asked for the preview's own releases and nothing else ([`releases`]).
 pub const HOSTS: [&str; 4] = ["db.ygoprodeck.com", "images.ygoprodeck.com", "ygoprodeck.com", "yugipedia.com"];
@@ -57,7 +64,7 @@ pub const BASE_URL: &str = "https://db.ygoprodeck.com/api/v7";
 pub const POOL_QUERY: &str = "misc=yes&format=genesys";
 
 /// What the preview calls itself to a server: its own name, nothing of the person's.
-pub const USER_AGENT: &str = "neue-preview";
+pub const USER_AGENT: &str = neue_core::edition::THIS.agent;
 
 /// Why a request was not made or did not succeed.
 #[derive(Debug)]
@@ -79,7 +86,7 @@ pub enum NetError {
 impl std::fmt::Display for NetError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            NetError::Refused(url) => write!(f, "{url} is not one of the preview's hosts, so it was not asked"),
+            NetError::Refused(url) => write!(f, "{url} is not one of this app's hosts, so it was not asked"),
             NetError::Failed(why) => write!(f, "the request failed: {why}"),
             NetError::Status(code) => write!(f, "the request failed: http status: {code}"),
             NetError::Unreadable(why) => write!(f, "the answer did not read: {why}"),
@@ -297,7 +304,7 @@ mod tests {
         assert!(allowed("https://ygoprodeck.com/api/decks/getDecks.php?tournament=tier-2&offset=0"));
         assert!(allowed("https://yugipedia.com/api.php?action=query"));
         let refused = text("https://example.com/").expect_err("no other host");
-        assert!(refused.illegal_state && refused.message.expect("said").contains("not one of the preview's hosts"));
+        assert!(refused.illegal_state && refused.message.expect("said").contains("not one of this app's hosts"));
         for refused in [
             "http://db.ygoprodeck.com/api/v7/cardinfo.php",
             "https://db.ygoprodeck.com.evil.example/",

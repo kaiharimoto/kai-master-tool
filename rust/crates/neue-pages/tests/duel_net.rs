@@ -146,6 +146,29 @@ fn a_table_is_opened_joined_by_its_code_and_dealt() {
     }
 }
 
+/// Whoever hands on a picture or the words of the window covers a table's code: as words, as a picture, in the table's row and
+/// where it is typed.
+#[test]
+fn a_tables_code_says_that_it_is_a_key_wherever_it_stands() {
+    let keys = |t: &Table| -> Vec<String> {
+        t.window.hands.page.keys_shown().into_iter().map(|(_, words)| words.to_string()).collect()
+    };
+    let mut host = app();
+    let code = hosted(&mut host);
+    assert_eq!(keys(&host), [code.as_str(), code.as_str()], "its picture and its words");
+    let mut phone = Table::phone();
+    phone.duels(|d, _| {
+        d.net.role = Some(Role::Host);
+        d.net.code = Some(code.clone());
+    });
+    phone.still();
+    assert!(phone.window.says(&code));
+    assert_eq!(keys(&phone), [code.as_str()], "the row of the table's own");
+    let mut guest = app();
+    joins(&mut guest, "K7Q2");
+    assert_eq!(keys(&guest), ["K7Q2"], "as far as it is typed");
+}
+
 #[test]
 fn a_whole_duel_is_played_from_both_ends() {
     let (mut host, mut guest, _) = seated();
@@ -344,30 +367,10 @@ fn sorted(mut cards: Vec<i32>) -> Vec<i32> {
     cards
 }
 
-/// Two players at one table, where a look is kept true in the log: it is off in the app for now.
-fn looked_over() -> (Table, Table, String) {
-    let (mut host, guest, code) = seated();
-    host.duels(|d, _| d.net.says_looks = true);
-    (host, guest, code)
-}
-
-#[test]
-fn a_look_is_not_said_until_it_is_turned_on() {
-    let (mut host, mut guest, _) = seated();
-    let was = host.state().seats[0].deck.clone();
-    opens(&mut host, PileKind::Deck);
-    host.window.hands.dispatch(Input::Tick);
-    host.duels(|d, _| d.close_strip());
-    host.window.hands.dispatch(Input::Tick);
-    host.window.settled();
-    guest.window.settled();
-    assert_eq!((looks(&guest), &host.state().seats[0].deck), (0, &was));
-}
-
 /// The host's own Deck laid open is seen by the host alone: the log tells both, and shutting it, by another pile too, shuffles.
 #[test]
 fn a_deck_looked_through_is_said_and_shuffled() {
-    let (mut host, mut guest, _) = looked_over();
+    let (mut host, mut guest, _) = seated();
     let was = host.pile(0, PileKind::Deck);
     both(&mut host, &mut guest, "the look", |host, _| opens(host, PileKind::Deck));
     assert_eq!((looks(&guest), host.pile(0, PileKind::Deck)), (1, was.clone()));
@@ -401,7 +404,7 @@ fn a_look_answers_nothing_and_its_order_is_never_kept() {
     ];
     for (way, shuts) in endings.into_iter().enumerate() {
         for host_waits in [false, true] {
-            let (mut host, mut guest, _) = looked_over();
+            let (mut host, mut guest, _) = seated();
             for t in [&mut host, &mut guest] {
                 t.window.hands.app.update_settings(|s| s.duel.windows = duel_wire::ALWAYS.into());
             }
@@ -434,7 +437,7 @@ fn a_look_answers_nothing_and_its_order_is_never_kept() {
 /// seen ever stands again.
 #[test]
 fn nothing_behind_a_look_is_taken_back() {
-    let (mut host, mut guest, _) = looked_over();
+    let (mut host, mut guest, _) = seated();
     let uid = host.held(0, true, 0);
     both(&mut host, &mut guest, "a monster", |host, _| host.put(uid, zone(0, ZoneKind::Monster, 2)));
     let mut seen = Vec::new();
@@ -469,7 +472,7 @@ fn nothing_behind_a_look_is_taken_back() {
 /// A take-back asked for before the look, and allowed after it, is refused to both.
 #[test]
 fn a_take_back_allowed_after_a_look_is_refused_to_both() {
-    let (mut host, mut guest, _) = looked_over();
+    let (mut host, mut guest, _) = seated();
     both(&mut host, &mut guest, "life points", |host, _| host.played("lp -500"));
     host.click("duel:bar:undo");
     until(&mut [&mut host, &mut guest], "the asking", |two| two[1].window.has("duel:net:allow"));
@@ -484,7 +487,7 @@ fn a_take_back_allowed_after_a_look_is_refused_to_both() {
 /// The Deck open, its top card is not drawn as it was seen: the Deck is shut and shuffled first.
 #[test]
 fn a_draw_over_an_open_deck_draws_from_a_shuffled_one() {
-    let (mut host, mut guest, _) = looked_over();
+    let (mut host, mut guest, _) = seated();
     both(&mut host, &mut guest, "the look", |host, _| opens(host, PileKind::Deck));
     let seen = host.pile(0, PileKind::Deck);
     let draw = DuelAction::Draw(action::Draw { seat: 0, n: 1 });

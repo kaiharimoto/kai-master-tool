@@ -4,16 +4,21 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
+use neue_core::ai::course::course;
 use neue_host::system::{Answer, Opens, Pasted, Saves, System, is_page};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_kit::text::Caret;
 use neue_pages::art_crop::ArtCrop;
+use neue_pages::art_library::{Library, Ways};
 use neue_pages::desk::Input;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::PageId;
+use neue_pages::study;
+use neue_pages::study::ways::Phone;
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
 
@@ -233,7 +238,7 @@ fn with_no_dialogs_what_is_written_out_is_kept_in_the_previews_own_folder() {
     ask(&mut host, Ask::Keep { name: "a/b: c?.ydk".into(), text: "#main\n".into() });
     assert_eq!(root.files("exports").expect("the folder"), ["exports/a b  c .ydk"]);
     assert_eq!(root.read("exports/a b  c .ydk").expect("the file"), b"#main\n");
-    assert!(says(&mut host, "Saved a b  c .ydk in the preview\u{2019}s exports folder"));
+    assert!(says(&mut host, "Saved a b  c .ydk in the exports folder"));
     ask(&mut host, Ask::KeepPicture { name: "p.png".into(), png: vec![7], missing: 0 });
     assert_eq!(root.read("exports/p.png").expect("the file"), [7]);
     ask(&mut host, Ask::ImportFile);
@@ -279,6 +284,43 @@ fn a_document_is_kept_where_the_person_says_and_keeps_its_kind() {
     let named = |chosen: &str| Saves::Document.named("a.pdf", chosen);
     assert_eq!((named("mine"), named("mine.PDF")), ("mine.pdf".to_string(), "mine.PDF".to_string()));
     assert_eq!(Saves::Document.named("a", "mine"), "mine");
+}
+
+/// A course's copy says in its strip what became of it, and no other document does.
+#[test]
+fn a_course_s_copy_says_where_it_was_kept() {
+    let (mut host, asked) = scene();
+    let folder = DataRoot::scratch().expect("a folder");
+    host.app.folder = Some(folder.root().clone());
+    study::opened_by(&mut host.app, Arc::new(Phone(|_| {})));
+    let course = course::read(Some(r#"{"id":"c-1","start":"https://guides.example/a","title":"Lanterns"}"#));
+    let course = course.expect("a course");
+    let copy = |host: &mut Host| {
+        host.app.with(|s: &mut study::Studies, app| s.save_copy(app, &course));
+        for _ in 0..2_000 {
+            host.dispatch(Input::Tick);
+            let said = host.app.held::<study::Studies>().map(|s| s.shown().copy_said);
+            if !host.app.asked.is_empty() || said != Some(Some("Writing the copy\u{2026}".into())) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let made = host.app.asked.pop().expect("a copy to keep");
+        ask(host, made);
+    };
+    let said = |host: &Host| host.app.held::<study::Studies>().and_then(|s| s.shown().copy_said);
+    copy(&mut host);
+    host.answered(Answer::Saved(Saves::Document, "mine.html".into(), Ok(())));
+    assert_eq!(said(&host).as_deref(), Some("Saved mine.html"));
+    copy(&mut host);
+    host.answered(Answer::Closed);
+    assert_eq!(said(&host).as_deref(), Some("Not saved."));
+    ask(&mut host, Ask::ImportFile);
+    copy(&mut host);
+    assert_eq!(said(&host).as_deref(), Some("Not saved."), "another dialog stands");
+    assert_eq!(asked.borrow().said.iter().filter(|s| s.starts_with("save Document")).count(), 2);
+    host.answered(Answer::Saved(Saves::Document, "sheet.pdf".into(), Ok(())));
+    assert_eq!(said(&host).as_deref(), Some("Not saved."), "that was no copy of a course");
 }
 
 #[test]
@@ -415,8 +457,8 @@ fn a_guide_s_page_is_written_to_the_preview_s_folder_with_its_tuner_and_one_of_t
     }
 }
 
-/// A fetcher that writes down what is wanted of it.
-struct Wants(Rc<RefCell<Vec<i32>>>);
+/// A fetcher that writes down what is wanted of it, and the library it is given.
+struct Wants(Rc<RefCell<Vec<i32>>>, Rc<RefCell<Option<Arc<Library>>>>);
 
 impl neue_host::Pictures for Wants {
     fn may_ask(&self, _url: &str) -> bool {
@@ -425,6 +467,63 @@ impl neue_host::Pictures for Wants {
     fn want(&mut self, cards: Vec<(i32, String)>) {
         *self.0.borrow_mut() = cards.into_iter().map(|(passcode, _)| passcode).collect();
     }
+    fn originals(&mut self, library: Arc<Library>) {
+        *self.1.borrow_mut() = Some(library);
+    }
+}
+
+/// Every card's original, at once.
+struct Originals(Vec<u8>);
+
+impl Ways for Originals {
+    fn may_ask(&self, _url: &str) -> bool {
+        true
+    }
+    fn picture(&self, _url: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(Some(self.0.clone()))
+    }
+}
+
+#[test]
+fn a_card_drawn_from_its_original_asks_for_no_small_picture() {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    let mut loaded =
+        builder::load(&builder::Source::Scene(folder.display().to_string())).unwrap_or_else(|why| panic!("{why}"));
+    // A card of the pool's own with no picture here, drawn first in the deck.
+    let id = neue_core::model::card::CardId(900_009_001);
+    let mut cards = loaded.app.builder.cards.cards().to_vec();
+    let mut card = cards[0].clone();
+    card.id = id;
+    let address = || Some("https://pictures.invalid/a.jpg".to_string());
+    (card.image_url_small, card.image_url) = (address(), address());
+    cards.push(card);
+    loaded.app.builder.cards = Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    loaded.app.builder.deck.main[0] = id;
+    let dir = tempfile::tempdir().expect("a folder");
+    loaded.app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+    let (wanted, given) = (Rc::new(RefCell::new(Vec::new())), Rc::new(RefCell::new(None)));
+    let pictures: Box<dyn neue_host::Pictures> = Box::new(Wants(Rc::clone(&wanted), Rc::clone(&given)));
+    let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, Some(pictures), Box::new(|_| {}));
+    host.set_window(1600, 900, 1.0);
+    host.lay_out();
+    assert!(wanted.borrow().contains(&id.0), "it is drawn, and has none");
+    let mut surface = skia_safe::surfaces::raster_n32_premul((813, 1185)).expect("room");
+    let jpeg = surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::JPEG, 90).expect("a jpeg");
+    host.opens_art(Arc::new(Originals(jpeg.as_bytes().to_vec())));
+    assert!(given.borrow().is_some(), "who fetches pictures is given the library");
+    let began = std::time::Instant::now();
+    let mut width = 1600;
+    while !host.app.faces.has_sharp(id.0) {
+        assert!(began.elapsed() < std::time::Duration::from_mins(1), "never drawn from it");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        host.tick();
+        width = 3201 - width;
+        host.set_window(width, 900, 1.0);
+        host.lay_out();
+    }
+    host.set_window(1602, 900, 1.0);
+    host.lay_out();
+    assert!(!wanted.borrow().contains(&id.0), "{:?}", wanted.borrow());
 }
 
 /// A guide's file waits for the pictures of cards no page draws (`library.ensure`), and is told of those nobody can get.
@@ -444,7 +543,7 @@ fn a_picture_something_being_made_waits_for_is_fetched_though_no_page_draws_it()
     }
     loaded.app.builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
     let wanted = Rc::new(RefCell::new(Vec::new()));
-    let pictures: Box<dyn neue_host::Pictures> = Box::new(Wants(Rc::clone(&wanted)));
+    let pictures: Box<dyn neue_host::Pictures> = Box::new(Wants(Rc::clone(&wanted), Rc::default()));
     let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, Some(pictures), Box::new(|_| {}));
     host.set_window(1600, 900, 1.0);
     host.lay_out();

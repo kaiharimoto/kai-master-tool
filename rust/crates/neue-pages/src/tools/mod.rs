@@ -18,12 +18,15 @@ mod decks;
 mod duel;
 mod duel_words;
 mod edits;
-mod files;
+mod effects;
+pub(crate) mod files;
 mod guide;
 pub mod held;
 pub mod helpers;
+mod ladder;
 pub(crate) mod learn;
 mod mapper;
+mod matches;
 pub(crate) mod measure;
 mod memory;
 mod meta;
@@ -34,11 +37,14 @@ mod past;
 mod policy;
 mod predict;
 mod prep;
+mod present;
 mod roles;
 mod rulings;
 mod seminars;
 mod settings;
 mod shootout;
+pub(crate) mod told;
+mod training;
 mod usage;
 mod webs;
 mod world;
@@ -46,7 +52,7 @@ mod world_app;
 pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
-pub use edits::{Decided, apply_proposal};
+pub use edits::{apply_proposal, steps_refused};
 pub(crate) use files::{carry_learning, delete, forget_deck};
 pub(crate) use files::{known as known_file, read as read_file, soul, soul_of, unread, write as write_file};
 pub(crate) use guide::stats;
@@ -123,6 +129,8 @@ pub enum Reply {
     Asks(Asked, Then),
     /// It is not done yet: asked again each time the window is woken.
     Waits(Waits<Reply>),
+    /// Effects offered by an agent of a crew, whose profile says what comes of it.
+    Offers(Box<effects::Offering>),
 }
 
 impl From<Answer> for Reply {
@@ -261,6 +269,8 @@ pub struct Talk {
     pub todos: Vec<String>,
     /// `express`: a face Ai chose to show, by its name, and for how many seconds.
     pub face: Option<(String, i32)>,
+    /// `spent`: the tokens the conversation has used so far, by which an effects session tells what each card cost.
+    pub spent: neue_core::ai::chat::Usage,
     /// `served`: the connection that answered last, by its id, and the model its provider said it was.
     pub served: Option<(String, String)>,
     /// `consultsInRun`: how many advisors this answer asked for: none again as a run begins.
@@ -362,7 +372,20 @@ struct Sent {
     call: ToolUse,
     caller: Box<dyn FnOnce() -> Caller + Send>,
     to: To,
-    gone: Arc<AtomicBool>,
+    gone: Gone,
+}
+
+/// Whether nobody waits for a call any more: whoever asked let go of it, or the run it was asked by was stopped.
+#[derive(Clone)]
+struct Gone {
+    asker: Arc<AtomicBool>,
+    run: Arc<AtomicBool>,
+}
+
+impl Gone {
+    fn is(&self) -> bool {
+        self.asker.load(Ordering::Acquire) || self.run.load(Ordering::Acquire)
+    }
 }
 
 /// Where a call's answer goes. Let go of unanswered, whoever waits is told that nothing will come.
@@ -374,11 +397,17 @@ impl Drop for To {
     }
 }
 
+/// Something a run's thread has the window do.
+type Does = Box<dyn FnOnce(&mut App) + Send>;
+
 /// The way from a run's thread to the window: cloned into it, and asked with a call.
 #[derive(Clone, Default)]
 pub struct Calls {
     sent: Arc<Mutex<VecDeque<Sent>>>,
+    does: Arc<Mutex<VecDeque<Does>>>,
     waker: Waker,
+    /// The run these are for is over.
+    over: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for Calls {
@@ -425,15 +454,96 @@ impl Drop for Waiting {
     }
 }
 
+/// Where what the window makes of an ask goes. Let go of unanswered, whoever waits is told that there is nothing.
+struct Standing(Sender<String>);
+
+impl Standing {
+    fn is(&self, said: String) {
+        let _ = self.0.send(said);
+    }
+}
+
+impl Drop for Standing {
+    fn drop(&mut self) {
+        let _ = self.0.send(String::new());
+    }
+}
+
 impl Calls {
     /// `call` handed to the window, in the name of whom `caller` makes there.
     pub fn ask(&self, call: ToolUse, caller: impl FnOnce() -> Caller + Send + 'static) -> Waiting {
         let (to, from) = channel();
         let gone = Arc::new(AtomicBool::new(false));
-        let sent = Sent { call, caller: Box::new(caller), to: To(to.clone()), gone: gone.clone() };
+        let sent = Sent {
+            call,
+            caller: Box::new(caller),
+            to: To(to.clone()),
+            gone: Gone { asker: gone.clone(), run: self.over.clone() },
+        };
         self.sent.lock().unwrap_or_else(PoisonError::into_inner).push_back(sent);
         self.waker.wake();
         Waiting { from, ends: to, gone, waker: self.waker.clone() }
+    }
+
+    /// The same way to the window for one run, which [`Calls::ends`] alone.
+    #[must_use]
+    pub fn of_a_run(&self) -> Self {
+        Calls { over: Arc::default(), ..self.clone() }
+    }
+
+    /// The run is stopped: from now on the window begins none of its calls and carries none on, whenever the run's own thread
+    /// comes to hear of it.
+    pub fn ends(&self) {
+        self.over.store(true, Ordering::Release);
+    }
+
+    /// What outlives the turns that a summary of `session` stands for, read afresh by the window; nothing where the wait is
+    /// ended by what `until` keeps ([`Runner::until`]).
+    pub fn standing(
+        &self,
+        session: &AiSession,
+        connection: &AiConnection,
+        until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
+    ) -> String {
+        let (session, connection) = (session.clone(), connection.clone());
+        self.window(move |app| told::standing(app, &session, Some(&connection)), until)
+    }
+
+    /// What the window makes of `does`, asked from another thread and waited for; nothing where it lets go of the ask unanswered,
+    /// or the wait is ended by what `until` keeps.
+    fn window(
+        &self,
+        does: impl FnOnce(&mut App) -> String + Send + 'static,
+        until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
+    ) -> String {
+        let (to, from) = channel();
+        let ends = to.clone();
+        let answer = Standing(to);
+        let does: Does = Box::new(move |app| answer.is(does(app)));
+        self.does.lock().unwrap_or_else(PoisonError::into_inner).push_back(does);
+        self.waker.wake();
+        let kept = until(Box::new(move || drop(ends.send(String::new()))));
+        let said = from.recv().unwrap_or_default();
+        drop(kept);
+        said
+    }
+
+    /// `AiLearn.run(tool, input, deck)` for a seat of a match: what it studied of its own deck, whatever deck it names. `until`
+    /// ends the wait.
+    pub(crate) fn studied(
+        &self,
+        deck: &str,
+        tool: &str,
+        input: &Object,
+        until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
+    ) -> Option<String> {
+        let (deck, tool, input) = (deck.to_string(), tool.to_string(), input.clone());
+        let said = self.window(move |app| learn::of_a_seat(app, &deck, &tool, &input).unwrap_or_default(), until);
+        (!said.is_empty()).then_some(said)
+    }
+
+    fn does(&self) -> Option<Does> {
+        self.does.lock().unwrap_or_else(PoisonError::into_inner).pop_front()
     }
 
     fn take(&self) -> Option<Sent> {
@@ -492,7 +602,7 @@ struct Running {
     judged: policy::Judged,
     stage: Stage,
     to: To,
-    gone: Arc<AtomicBool>,
+    gone: Gone,
 }
 
 /// `AiHost`: every tool answered, held by the app.
@@ -536,13 +646,17 @@ impl Held for Host {
             Box::new(brains::Brains),
             Box::new(world::WorldTools),
             Box::new(mapper::MapperTools),
+            Box::new(matches::MatchTools),
+            Box::new(present::PresentTools),
+            Box::new(training::TrainingTools),
+            Box::new(effects::EffectsTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),
             Box::new(code::Code),
         ]);
         host.calls.waker = app.waker.clone();
-        host.talk.desk = !app.builder.form.touch();
+        host.talk.desk = !app.android;
         host
     }
 }
@@ -620,6 +734,12 @@ impl Host {
     /// What was asked for since, begun, and what waits asked after. Whether anything came of it.
     fn hear(&mut self, app: &mut App) -> bool {
         let mut any = self.withdraw();
+        while let Some(does) = self.calls.does() {
+            if held::held(|| does(app)).is_err() {
+                app.mend();
+            }
+            any = true;
+        }
         let mut at = 0;
         while at < self.running.len() {
             let Stage::Waits(waits) = &mut self.running[at].stage else {
@@ -637,7 +757,7 @@ impl Host {
         // One at a time while the window owes a page or an action: the next call reads what this one did.
         while !app.owes() {
             let Some(sent) = self.calls.take() else { break };
-            if sent.gone.load(Ordering::Acquire) {
+            if sent.gone.is() {
                 continue;
             }
             self.begin(app, sent.call, (sent.caller)(), sent.to, sent.gone);
@@ -648,17 +768,14 @@ impl Host {
 
     /// The calls nobody waits for any more, let go of with what they asked.
     fn withdraw(&mut self) -> bool {
-        let gone = |r: &Running| r.gone.load(Ordering::Acquire);
+        let gone = |r: &Running| r.gone.is();
         let (away, here): (Vec<_>, Vec<_>) = std::mem::take(&mut self.running).into_iter().partition(gone);
         self.running = here;
         for run in &away {
             if let Stage::Asks(id, _) = &run.stage {
                 self.asked.retain(|(ask, _)| ask != id);
             }
-            if run.judged.shown {
-                self.talk.working = None;
-                self.talk.tool = None;
-            }
+            self.no_more(run.judged.shown);
         }
         let given_up = |(_, _, gone): &(u64, Sender<bool>, Arc<AtomicBool>)| gone.load(Ordering::Acquire);
         let (left, waits): (Vec<_>, Vec<_>) = std::mem::take(&mut self.owed).into_iter().partition(given_up);
@@ -667,13 +784,20 @@ impl Host {
         !away.is_empty() || !left.is_empty()
     }
 
-    fn begin(&mut self, app: &mut App, call: ToolUse, caller: Caller, to: To, gone: Arc<AtomicBool>) {
+    /// A call nobody waits for is no longer said to be at work, where it was `shown`.
+    fn no_more(&mut self, shown: bool) {
+        if shown {
+            (self.talk.working, self.talk.tool) = (None, None);
+        }
+    }
+
+    fn begin(&mut self, app: &mut App, call: ToolUse, caller: Caller, to: To, gone: Gone) {
         let judged = policy::Judged::new(call, caller);
         self.on(app, judged, Step::Judge(policy::At::Start), to, gone);
     }
 
     /// A call carried on until it waits or is answered.
-    fn on(&mut self, app: &mut App, mut judged: policy::Judged, mut step: Step, to: To, gone: Arc<AtomicBool>) {
+    fn on(&mut self, app: &mut App, mut judged: policy::Judged, mut step: Step, to: To, gone: Gone) {
         loop {
             step = match step {
                 Step::Judge(at) => match self.judge(app, &mut judged, at) {
@@ -705,6 +829,9 @@ impl Host {
                 Step::Replied(Reply::Threw(why)) if judged.caller.lab => {
                     let words = format!("The app failed running {}: {why}", judged.call.name);
                     Step::Over(Answer { summary: "Failed".into(), ..Answer::fail(words) })
+                }
+                Step::Replied(Reply::Offers(offering)) => {
+                    guarded(app, |app| Step::Replied(effects::under_profile(self, app, *offering)))
                 }
                 Step::Replied(Reply::Threw(why)) => {
                     Step::Over(Answer::fail(format!("{} failed: {why}", judged.call.name)))
@@ -806,6 +933,14 @@ fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
         app.mend();
         Step::Replied(Reply::Threw(words))
     })
+}
+
+/// Whether a tool was called that is not answered yet: what it does to the deck is the window's to keep.
+pub(crate) fn asked(app: &App) -> bool {
+    let waits = |host: &Host| {
+        !host.running.is_empty() || !host.calls.sent.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+    };
+    app.held::<Host>().is_some_and(waits)
 }
 
 /// The window's tick: what the runs asked for since, answered. Whether anything came of it.

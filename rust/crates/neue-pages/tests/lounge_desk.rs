@@ -326,7 +326,14 @@ fn its_dialog_does_not_open_it_without_a_passcode() {
 }
 
 /// What Ai may read and write a day at the tables; a number kept from elsewhere stands among those offered.
-fn a_days_tokens(t: &mut Table) {
+#[test]
+fn a_days_tokens_are_chosen_in_the_settings() {
+    let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
+    t.window.go(PageId::Settings);
+    t.window.click("settings:find");
+    t.window.hands.dispatch(Input::Typed("passcode"));
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.settled();
     t.window.click("settings:lounge:ai:0");
     assert_eq!(t.window.hands.app.settings().lounge.ai_daily_tokens, 0);
     t.window.hands.app.update_settings(|s| s.lounge.ai_daily_tokens = 1_250_000);
@@ -355,6 +362,7 @@ fn it_is_set_up_in_the_settings() {
     assert!(t.window.says("At least 8 characters: it stands between the internet and this computer"));
     typed(&mut t, "settings:lounge:passcode", "a-quiet-night");
     assert!(!t.everything().iter().any(|w| w.contains("quiet-night")), "a passcode is not shown");
+    t.window.holds_a_key("settings:lounge:passcode", "a-quiet-night");
     // Nor copied: drawn as dots, it is a password's field to the clipboard too.
     t.window.hands.app.asked.clear();
     for key in ["a", "c", "x"] {
@@ -365,7 +373,6 @@ fn it_is_set_up_in_the_settings() {
     until(&mut t, "the passcode", |t| center(t).has_passcode);
     let hash = secrets.get(PASSCODE).unwrap();
     assert!(lounge_auth::verify("a-quiet-night", &hash) && !hash.contains("quiet"));
-
     typed(&mut t, "settings:lounge:address", " https://duel.example ");
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     typed(&mut t, "settings:lounge:port", "80x");
@@ -380,7 +387,6 @@ fn it_is_set_up_in_the_settings() {
     t.window.hands.dispatch(Input::Typed("o"));
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     t.window.settled();
-    a_days_tokens(&mut t);
     let kept = t.window.hands.app.settings().lounge.clone();
     assert_eq!(
         (kept.address.as_str(), kept.port, kept.nick.as_str(), kept.lan),

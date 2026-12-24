@@ -385,6 +385,23 @@ fn what_one_player_asks_alone_reaches_them_alone() {
     assert!(r.talk(ASH).unwrap().entries.iter().all(|e| e.to.is_none()));
 }
 
+/// While it is written, too: whoever comes into the room meanwhile is not even told that Ai is answering.
+#[test]
+fn an_answer_to_one_player_is_written_before_nobody_else() {
+    let mut r = dealt();
+    r.script.looks.store(false, Ordering::SeqCst);
+    r.script.holds.store(true, Ordering::SeqCst);
+    r.asks(MIRA, "Which do I keep, quietly?", true);
+    r.until("its first words", |r| r.talk(MIRA).is_some_and(|t| t.streaming.is_some()));
+    let den = r.id();
+    r.say(KIM, &LoungeWire::Enter(Enter { room: None }));
+    r.say(KIM, &LoungeWire::Enter(Enter { room: Some(den) }));
+    let shown = r.talk(KIM).expect("the room's talk as she comes in");
+    assert_eq!((shown.entries.len(), shown.thinking, &shown.streaming), (0, false, &None));
+    r.script.holds.store(false, Ordering::SeqCst);
+    r.answered(MIRA, 2);
+}
+
 /// Her question is answered by a table she no longer sits at: what it reads there is what everyone sees.
 #[test]
 fn a_seat_left_while_ai_answers_is_seen_through_no_more() {

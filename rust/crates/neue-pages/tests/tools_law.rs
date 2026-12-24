@@ -31,23 +31,6 @@ const NOT_YET: &[&str] = &[
     "delegate",
     "consult",
     "watch_video",
-    "present_state",
-    "present_edit",
-    "present_view",
-    "duel_ladder",
-    "value_propose",
-    "match_request",
-    "match_results",
-    "fx_state",
-    "fx_check",
-    "fx_request",
-    "fx_target",
-    "train_status",
-    "train_start",
-    "train_pause",
-    "train_tune",
-    "train_gate",
-    "eval_heldout",
     "agent_spawn",
     "agent_wait",
     "agent_send",
@@ -246,6 +229,18 @@ impl Crews for OneClaim {
     ) -> Result<(), String> {
         Ok(())
     }
+
+    fn wrote_unsure(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// What a file of Ai's says.
@@ -348,7 +343,11 @@ fn what_is_offered_is_what_there_is_here() {
     assert!(offers(&mut w, "agent_spawn") && !offers(&mut w, "tell_claude"));
     w.hands.app.update_settings(|s| s.operator.on = true);
     assert!(offers(&mut w, "tell_claude"));
+    // By the device and not by its screen: a computer's touch screen starts agents as well.
     let mut w = Window::bare(neue_pages::builder::Form::Tablet, (1280, 800), 1.0);
+    assert!(offers(&mut w, "agent_spawn"));
+    let mut w = Window::bare(neue_pages::builder::Form::Tablet, (1280, 800), 1.0);
+    w.hands.app.android = true;
     w.hands.app.update_settings(|s| s.operator.on = true);
     assert!(!offers(&mut w, "agent_spawn") && !offers(&mut w, "tell_claude") && offers(&mut w, "edit_deck"));
     assert_eq!(

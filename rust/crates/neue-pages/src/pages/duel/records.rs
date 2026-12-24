@@ -175,7 +175,7 @@ impl Duels {
             return;
         }
         // The person's seat: the one Ai does not play, else the bottom.
-        let ai_sat = self.searched_seat(app);
+        let ai_sat = self.ai_engaged(app);
         // A game kept is its own seat's for good, whoever sits at the bottom when it is looked at again.
         let first = duel_results::first_seat(&g.header, s);
         let whose = kept.as_ref().map(|(_, went_first, deck)| (if *went_first { first } else { 1 - first }, deck));

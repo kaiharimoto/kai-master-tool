@@ -1224,3 +1224,186 @@ fn what_a_write_cut_off_left_is_in_no_later_writes_way() {
     root.write("duel.json", b"whole").expect("written all the same");
     assert_eq!(root.read("duel.json").expect("read"), b"whole");
 }
+
+// ---- The Kotlin app's own folder, taken over (R8) ----
+
+fn planned(env: &Env) -> String {
+    kotlins_folder(env).expect("Kotlin's folder can be known").text()
+}
+
+#[test]
+fn the_folder_taken_over_is_the_one_kotlin_decides_on() {
+    assert_eq!(planned(&windows()), "C:\\Users\\someone\\AppData\\Roaming\\NeueMasterTool");
+    assert_eq!(planned(&Env { appdata: text("D:\\Roam"), ..windows() }), "D:\\Roam\\NeueMasterTool");
+    assert_eq!(
+        planned(&Env { appdata: Var::Unset, ..windows() }),
+        "C:\\Users\\someone\\AppData\\Roaming\\NeueMasterTool"
+    );
+    assert_eq!(planned(&mac()), "/Users/someone/Library/Application Support/NeueMasterTool");
+    assert_eq!(planned(&linux()), "/home/someone/.local/share/neue-master-tool");
+    assert_eq!(planned(&Env { xdg_data_home: text("/data/x"), ..linux() }), "/data/x/neue-master-tool");
+    // The JVM asks the password entry for the home on Linux, and falls back to `HOME` where that names none.
+    let entry = |home: &str| Env { other_homes: vec![home.to_string()], ..linux() };
+    assert_eq!(planned(&entry("/srv/me")), "/srv/me/.local/share/neue-master-tool");
+    assert_eq!(planned(&entry("/")), "/home/someone/.local/share/neue-master-tool");
+    // The variable that chooses the preview's folder chooses nothing here.
+    assert_eq!(planned(&choosing(&linux(), "/elsewhere")), planned(&linux()));
+}
+
+#[test]
+fn every_folder_taken_over_is_one_the_preview_refuses() {
+    for env in environments() {
+        let Ok(folder) = kotlins_folder(&env) else { continue };
+        assert!(roots(&env).contains(&folder.text()), "{} for {env:?}", folder.text());
+    }
+}
+
+#[test]
+fn the_kotlin_app_s_folder_opens_as_it_is_and_is_written_through_the_wall() {
+    let (_keep, base) = scratch();
+    let env = here(&base, &base.join("not this one"));
+    let folder = PathBuf::from(planned(&env));
+    fs::create_dir_all(folder.join("ai")).expect("made");
+    fs::write(folder.join("kai_master_tool.db"), b"made up").expect("written");
+    fs::write(folder.join("neue.lock"), b"").expect("written");
+
+    let root = DataRoot::open_kotlins_in(&env).expect("opened");
+    assert!(root.taken());
+    assert_eq!(listing(&folder), ["ai", "kai_master_tool.db", "neue.lock"], "opening it writes nothing");
+    assert_eq!(root.read("kai_master_tool.db").expect("read"), b"made up");
+    root.write("ai/MEMORY.md", b"kept").expect("written");
+    assert_eq!(fs::read(folder.join("ai").join("MEMORY.md")).expect("there"), b"kept");
+    assert!(!base.join("not this one").exists());
+    // What is outside it still is.
+    for path in ["../out", "/etc/passwd", "ai/../../out", ""] {
+        assert!(root.write(path, b"").is_err(), "{path}");
+    }
+    // And the preview's door refuses the same folder.
+    let refused = DataRoot::open_in(&choosing(&env, folder.to_str().expect("text")));
+    assert!(matches!(refused, Err(Refusal::ProductionName { .. })), "{refused:?}");
+}
+
+#[test]
+fn somebody_new_is_given_the_folder_and_nothing_in_it() {
+    let (_keep, base) = scratch();
+    let env = here(&base, &base.join("unused"));
+    let root = DataRoot::open_kotlins_in(&env).expect("opened");
+    assert_eq!(root.path(), Path::new(&planned(&env)));
+    assert!(listing(root.path()).is_empty(), "no marker of the preview's");
+}
+
+#[test]
+fn a_file_in_the_folder_s_place_is_refused() {
+    let (_keep, base) = scratch();
+    let env = here(&base, &base.join("unused"));
+    let folder = PathBuf::from(planned(&env));
+    fs::create_dir_all(folder.parent().expect("a parent")).expect("made");
+    fs::write(&folder, b"a file").expect("written");
+    assert!(matches!(DataRoot::open_kotlins_in(&env), Err(Refusal::Malformed { .. })));
+    assert_eq!(fs::read(&folder).expect("there"), b"a file");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_behind_a_link_opens_and_one_that_is_away_is_not_made() {
+    let (_keep, base) = scratch();
+    let env = here(&base, &base.join("unused"));
+    let folder = PathBuf::from(planned(&env));
+    fs::create_dir_all(folder.parent().expect("a parent")).expect("made");
+    let drive = base.join("drive").join("data");
+    std::os::unix::fs::symlink(&drive, &folder).expect("linked");
+
+    let away = DataRoot::open_kotlins_in(&env).expect("decided");
+    assert!(away.list_top().is_err(), "it says that it is away");
+    assert!(!base.join("drive").exists(), "nothing is made in its place");
+
+    fs::create_dir_all(&drive).expect("made");
+    fs::write(drive.join("kai_master_tool.db"), b"made up").expect("written");
+    let back = DataRoot::open_kotlins_in(&env).expect("opened");
+    assert_eq!(back.path(), drive);
+    assert_eq!(back.read("kai_master_tool.db").expect("read"), b"made up");
+}
+
+/// Everything in the folder is copied by the first start, so one that is a whole home or drive is not the app's.
+#[cfg(unix)]
+#[test]
+fn a_link_to_more_than_the_app_s_own_files_is_refused() {
+    for up in ["home", ""] {
+        let (_keep, base) = scratch();
+        let env = here(&base, &base.join("unused"));
+        let folder = PathBuf::from(planned(&env));
+        fs::create_dir_all(folder.parent().expect("a parent")).expect("made");
+        std::os::unix::fs::symlink(base.join(up), &folder).expect("linked");
+        let refusal = DataRoot::open_kotlins_in(&env);
+        assert!(refusal.is_err(), "{up:?}: {refusal:?}");
+    }
+    // A home elsewhere, with none of Kotlin's folders in it, is one all the same; and so is a whole drive.
+    let (_keep, base) = scratch();
+    let real = Lexical::read(Os::host().expect("a desk"), base.to_str().expect("text")).expect("plain");
+    assert!(DataRoot::taken_over(real.clone(), Vec::new(), &[real.child("someone")]).is_err());
+    assert!(DataRoot::taken_over(real.child("data"), Vec::new(), &[real.child("someone")]).is_ok());
+    assert!(DataRoot::taken_over(Lexical::read(real.os(), "/").expect("a root"), Vec::new(), &[]).is_err());
+}
+
+/// Another home the system names may be one that cannot be looked at now: a share that is away on Windows, here a loop of links.
+#[cfg(unix)]
+#[test]
+fn another_home_that_cannot_be_looked_at_keeps_nobody_from_their_data() {
+    let (_keep, base) = scratch();
+    let env = here(&base, &base.join("unused"));
+    let looped = base.join("looped");
+    std::os::unix::fs::symlink(&looped, &looped).expect("linked");
+    // Java's home on Linux is the first of them, so the one that cannot be read comes after it.
+    let homes = [base.join("home"), looped].map(|home| home.to_str().expect("text").to_string());
+    let env = Env { other_homes: homes.to_vec(), ..env };
+    fs::create_dir_all(planned(&env)).expect("made");
+    assert!(DataRoot::open_kotlins_in(&env).expect("opened").taken());
+}
+
+/// Where a start's variables lead somewhere new while data lies where another start would find it, no empty app is opened.
+#[cfg(unix)]
+#[test]
+fn data_under_another_home_is_never_passed_over_in_silence() {
+    let (_keep, base) = scratch();
+    let here = here(&base, &base.join("unused"));
+    let there = kotlins_below(here.os, &here.home().expect("a home"));
+    fs::create_dir_all(there.text()).expect("made");
+    let elsewhere = base.join("elsewhere");
+    fs::create_dir(&elsewhere).expect("made");
+    let moved = text(elsewhere.to_str().expect("text"));
+    let env = if here.os == Os::Linux {
+        Env { xdg_data_home: moved, ..here }
+    } else {
+        Env { home: moved, other_homes: vec![base.join("home").to_str().expect("text").to_string()], ..here }
+    };
+    let refusal = DataRoot::open_kotlins_in(&env).expect_err("there is data at the other");
+    assert!(refusal.to_string().contains(&there.text()), "{refusal}");
+    assert!(listing(&elsewhere).is_empty(), "nothing is made");
+}
+
+#[test]
+fn no_test_opens_the_folder_of_the_person_who_runs_it() {
+    // The environment of this very process: it is asked, and answers before anything is looked for or made.
+    let env = Env::of_process().expect("this process's");
+    let refusal = DataRoot::open_kotlins_in(&env);
+    assert!(matches!(refusal, Err(Refusal::Outside { .. })), "{refusal:?}");
+}
+
+#[test]
+fn on_android_only_the_kotlin_apk_s_own_folders_are_taken_over() {
+    let of = |files: &str| android_taken(files).map(|(files, databases)| (files.text(), databases.text()));
+    for app in ["/data/user/0/com.kaiharimoto.mastertool", "/data/data/com.kaiharimoto.mastertool"] {
+        assert_eq!(of(&format!("{app}/files")), Ok((format!("{app}/files"), format!("{app}/databases"))));
+    }
+    for files in [
+        "/data/user/0/rs.neue.preview/files",
+        "/data/user/0/com.kaiharimoto.mastertool.debug/files",
+        "/data/user/0/com.kaiharimoto.mastertool",
+        "/data/user/0/com.kaiharimoto.mastertool/cache",
+        "/data/user/0/com.kaiharimoto.mastertool/files/deeper",
+        "/sdcard/Android/data/com.kaiharimoto.mastertool/files",
+    ] {
+        assert!(of(files).is_err(), "{files}");
+        assert!(DataRoot::open_kotlins_apk(files).is_err(), "{files}");
+    }
+}

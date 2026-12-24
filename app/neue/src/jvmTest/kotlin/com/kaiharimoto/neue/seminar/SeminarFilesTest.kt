@@ -167,6 +167,37 @@ class SeminarFilesTest {
     }
 
     @Test
+    fun aSoundHalfMadeSmallGoesWithItsSeminar() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val ai = AiFiles(File(Platform.dataDir, "ai"))
+        val s = Seminar(id = "half", deck = "part-deck")
+        ai.write(SeminarPaths.path(s.deck, s.id), SeminarCodec.write(s))
+        val part = File(Platform.dataDir, SeminarPaths.audio(s.deck, s.id) + ".part").apply { parentFile.mkdirs(); writeText("x") }
+        h.seminars.sweep()
+        assertTrue(part.exists(), "its seminar is kept")
+        h.seminars.deleteFiles(s, soundOnly = true)
+        assertFalse(part.exists())
+        part.writeText("x")
+        ai.delete(SeminarPaths.path(s.deck, s.id))
+        h.seminars.sweep()
+        assertFalse(part.exists())
+    }
+
+    @Test
+    fun aFolderThatCannotBeReadCostsNoSound() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val deck = "unread-deck"
+        val sound = File(Platform.dataDir, SeminarPaths.audio(deck, "s50")).apply { parentFile.mkdirs(); writeText("x") }
+        // What stands there is no folder that can be listed.
+        val texts = File(File(Platform.dataDir, "ai"), SeminarPaths.path(deck, "s50")).parentFile.apply { parentFile.mkdirs(); writeText("x") }
+        h.seminars.sweep()
+        assertTrue(sound.exists(), "what is in it is not known")
+        texts.delete()
+        h.seminars.sweep()
+        assertFalse(sound.exists())
+    }
+
+    @Test
     fun aSeminarNeedsASavedDeckAndADeletedDeckWritesNothing() {
         val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
         if (h.builder.deckId == null) {

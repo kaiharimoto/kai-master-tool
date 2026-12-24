@@ -482,6 +482,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("update/release_track.rs", "DesktopOs"),
     ("update/release_track.rs", "CpuArch"),
     ("update/release_track.rs", "Track"),
+    ("edition.rs", "edition"),
     // R7.2b, the Format and Siding pages.
     ("web/deck_web.rs", "deck_web"),
     ("web/deck_web.rs", "WebLibrary"),
@@ -828,6 +829,9 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/search/ladder/ladder.rs", "ladder_of"),
     ("duel/search/ladder/ladder.rs", "LadderRoster"),
     ("duel/search/ladder/ladder_ratings.rs", "ratings"),
+    ("duel/search/ladder/ladder_run.rs", "ladder_run"),
+    ("duel/search/ladder/ladder_words.rs", "ladder_words"),
+    ("duel/search/value_proposal.rs", "value_proposal"),
     ("duel/search/play_around.rs", "play_around"),
     ("duel/search/play_around.rs", "Position"),
     ("duel/search/regret.rs", "regret"),
@@ -1347,6 +1351,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/report/report_measures.rs", "report_measures"),
     ("ai/report/report_pdf.rs", "report_pdf"),
     ("pdf/decklist_page.rs", "decklist_page"),
+    ("siding/siding_guide.rs", "siding_guide"),
     ("ai/report/book/book_refs.rs", "BookRefs"),
     ("ai/report/book/book_refs.rs", "book_refs"),
     ("ai/report/book/book_style.rs", "book_style"),
@@ -1509,6 +1514,8 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7c, the numbers a round of training is asked for with.
+    ("ai/train_tools.rs", "tuned", "`train_run` reads what Ai asks for by it, in the tools' fixture `training.json`"),
     // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
     ("ai/crew/routes.rs", "capital", "`routes::route_words` begins a family's name by it, which crew-routes asks"),
     ("ydk/deck_exports.rs", "unbase64", "`deck_exports::ydke_decode` reads each part by it, which ydke asks"),
@@ -1543,6 +1550,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "new",
         "Scores keeps an item's outcome by it, which neue-ai's scores tests hold to Kotlin's record",
     ),
+    ("ai/eval/mod.rs", "refusal", "Kotlin's startEval says it, whose words neue-ai's scores tests hold to its record"),
     ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     // R6.7b, an answer another model took over.
     (
@@ -1965,6 +1973,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("update/release_track.rs", "extension", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "suffix", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "PREVIEW", "the same track as NEUE's by another word, held by the file's own tests"),
+    ("update/release_track.rs", "PHONE", "the APK's track by its word, held by neue-core's tests/edition.rs"),
+    (
+        "edition.rs",
+        "PREVIEW",
+        "which app a build is, which Kotlin has no word for: held by neue-core's tests/edition.rs",
+    ),
+    ("edition.rs", "NEUE", "as PREVIEW"),
+    ("edition.rs", "SWITCHED", "as PREVIEW"),
+    ("edition.rs", "THIS", "as PREVIEW"),
+    ("edition.rs", "NAME", "as PREVIEW"),
+    ("edition.rs", "track", "as PREVIEW"),
     // R6.5a, the crews.
     ("ai/brain/brain_measure.rs", "exam", "read says it, which lab-book asks"),
     ("ai/crew/agent_role.rs", "SCOUT", "a role crew-claims asks whole, by its name"),
@@ -2032,6 +2051,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_review.rs", "FILE", "a write's word, which crew-review's documents hold"),
     ("ai/crew/crew_review.rs", "PENDING", "a write's word, which crew-review's documents hold"),
     ("ai/crew/crew_review.rs", "KEPT", "a write's word, which crew-review's documents hold"),
+    (
+        "ai/crew/crew_rules.rs",
+        "left_behind",
+        "the crews and their rows in the panel ask it, whose Kotlin ai_panel_pins holds",
+    ),
     ("ai/crew/crew_rules.rs", "refusal", "spawn refuses by it, which crew-engine plays"),
     ("ai/crew/routes.rs", "SAME", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "BALANCED", "resolve, route_for, budgetable and the routes kept read it"),
@@ -2830,6 +2854,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/effects/fx_walk.rs", "unread_cond", "fx_walk::unread_effect walks every condition through it"),
     ("duel/effects/fx_walk.rs", "unread_pick", "fx_walk::unread_effect walks every pick through it"),
     ("duel/effects/fx_walk.rs", "unread_op", "fx_walk::unread_effect walks every step through it"),
+    (
+        "duel/turn_start.rs",
+        "FOR_AI",
+        "a cue at the duel's table tells Ai it, which neue-app's table_tests read and table_ai_pins hold",
+    ),
     ("duel/turn_start.rs", "next_for", "TurnStart::next answers through it"),
     ("duel/verbs.rs", "NEVER_SHOWN", "name_of names a card a converted replay never showed with it"),
     ("duel/verbs.rs", "name_of", "DuelTally::of and DuelBattle::words name cards through it"),
@@ -3010,15 +3039,19 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/search/ladder/ladder.rs", "fast", "LadderRoster names each version's player through it"),
     ("duel/search/ladder/ladder.rs", "in_use_version", "LadderRoster::in_use reads it"),
     ("duel/search/ladder/ladder.rs", "candidates", "LadderRoster::questions and pairs read it"),
-    ("duel/search/ladder/ladder.rs", "PAIRING", "LadderBook::on keeps the games named by place by it"),
     ("duel/search/ladder/ladder.rs", "owed", "ratings::reading counts the games owed through it"),
+    (
+        "duel/search/ladder/ladder.rs",
+        "make_until",
+        "LadderRoster::make and ladder_run::play seat every player through it",
+    ),
+    ("duel/search/ladder/ladder.rs", "owed_of", "ladder_words::judge asks it of each candidate's pair"),
     ("duel/search/ladder/ladder_ratings.rs", "BASE", "ratings::fit anchors every rating at it"),
     ("duel/search/ladder/ladder_ratings.rs", "ALPHA", "ratings::judge's bar is it shared"),
     ("duel/search/ladder/ladder_ratings.rs", "MIN_SEEDS", "ratings::judge and a verdict's words read it"),
     ("duel/search/ladder/ladder_ratings.rs", "judge", "ratings::reading answers each question through it"),
     ("duel/search/play_around.rs", "bait", "play_around::all holds it"),
     ("duel/search/search_player.rs", "MOVES_A_CUE", "the search player's turn stops at it, which search-ladder holds"),
-    ("duel/search/search_version.rs", "FOLDER", "the folder a version's file is kept in, which no lane may name"),
     ("duel/search/search_version.rs", "BUILT_IN", "a version's default source is it, which search-versions writes"),
     ("duel/search/search_version.rs", "TUNED", "search_version::apply writes a tuned version's source as it"),
     ("duel/search/search_version.rs", "COORDINATES", "search_version::steps reads them"),
@@ -3632,7 +3665,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, and a guide's artwork.
+    // keeps, a guide's artwork, and what Ai is told at the duel's table.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
@@ -3643,6 +3676,9 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
         ("neue-pages/src", "sync/art.rs"),
+        ("neue-pages/src", "ai/crews/block.rs"),
+        ("neue-pages/src", "tools/training.rs"),
+        ("neue-pages/src", "pages/duel/at_table.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

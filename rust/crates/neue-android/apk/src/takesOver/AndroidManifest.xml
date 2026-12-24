@@ -2,6 +2,9 @@
 <!-- The APK in the Kotlin one's place (docs/rust/R8.md): its name, and the launcher entry an icon on somebody's home screen
      names. Android takes such an icon away when the entry it names is gone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- The app updates itself, as the Kotlin APK does. The preview looks for no APK, and may install none. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application android:icon="@mipmap/ic_launcher" android:label="Neue Master Tool" tools:replace="android:label">
         <activity android:name=".StartActivity">
             <intent-filter tools:node="remove">

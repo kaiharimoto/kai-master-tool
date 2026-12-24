@@ -84,7 +84,7 @@ impl Connect for Made {
         Arc::new(|_| panic!("a room's conversation is never kept among the person's"))
     }
 
-    fn traces(&self, _: &str, _: &AiConnection) -> Option<Box<dyn Traces>> {
+    fn traces(&self, _: &str, _: &str, _: &AiConnection) -> Option<Box<dyn Traces>> {
         None
     }
 

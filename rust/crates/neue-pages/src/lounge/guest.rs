@@ -476,7 +476,8 @@ impl Guest {
         let (said, caret) = written(self.writing.as_ref(), name, kept);
         let field = if code {
             let caret = caret.map(|caret| caret.over(|at| 3 * said.get(..at).unwrap_or_default().chars().count()));
-            kit.field_typed(&"\u{2022}".repeat(said.chars().count()), None, empty, caret, None)
+            let field = kit.field_typed(&"\u{2022}".repeat(said.chars().count()), None, empty, caret, None);
+            field.outside(vec![Modifier::HoldsKey(said.to_string())])
         } else {
             kit.field_typed(said, None, empty, caret, None)
         };

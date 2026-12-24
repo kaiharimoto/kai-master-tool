@@ -1,12 +1,12 @@
 //! Test scores (`TrustDialog.kt`): how a connection does on questions with known answers, a row a set with its last score and
 //! what that means for the person, and opened out what it asked and missed. What is measured without one stands under them.
 //!
-//! Run says what it would spend, and then the questions are asked ([`super::exams`]), whether the dialog stays or not. The
-//! parts whose own work is not here yet say so.
+//! Run says what it would spend, and then the questions are asked ([`super::exams`]), whether the dialog stays or not.
 
 use neue_core::ai::brain::{brain_measure, brain_series};
 use neue_core::ai::chat::Usage;
 use neue_core::ai::eval::puzzles::{self, Puzzle};
+use neue_core::ai::eval::trials;
 use neue_core::ai::eval::trust_words::{self, Verdict};
 use neue_core::ai::eval::{self, EvalRun, EvalSet, Graded, eval_sets, puzzle_table};
 use neue_core::ai::exam::author_exam;
@@ -30,9 +30,9 @@ use skia_safe::textlayout::TextAlign;
 use super::answer::{CARD, Sheet};
 use super::cards::Names;
 use super::context::labelled;
-use super::exams::{self, Exams, Progress};
+use super::exams::{self, Exams, Progress, Trial};
 use super::memory::on_disk;
-use super::{ablation, hands, scores};
+use super::{ablation, hands, ladder, playbook_series, scores};
 use crate::library;
 use crate::prep::Prep;
 use crate::shell::{After, App, Dialog, Drawn, Held, Menu, Row};
@@ -47,6 +47,7 @@ const REALLY: &str = "ai:trust:really";
 const CANCEL: &str = "ai:trust:cancel";
 const STOP: &str = "ai:trust:stop";
 const CLOSE: &str = "ai:trust:close";
+const TOGETHER: &str = "ai:trust:together";
 
 /// How many times each question may be asked.
 const TIMES: [(i32, &str); 2] = [(1, "Once"), (3, "3 times")];
@@ -102,6 +103,9 @@ pub(super) struct Trust {
     measured: Option<Measured>,
     work: Option<Work<Found>>,
     cards: Names,
+    /// A crew tried against one loop, which ends with the dialog; what it came to is kept nowhere.
+    trial: Option<Box<dyn Trial>>,
+    tried: Vec<String>,
 }
 
 /// Roughly what a question of `set` costs, in tokens (`tokensEach`).
@@ -193,6 +197,8 @@ impl Trust {
     /// It as it opens, on the connection in use.
     pub fn new(app: &mut App) -> Self {
         ablation::read(app);
+        ladder::load(app);
+        playbook_series::load(app);
         let connection = app.settings().ai.connection().map(|c| c.id.clone());
         let from = app.folder.clone().map(|root| {
             let doc = app.with(|prep: &mut Prep, _| prep.doc().clone());
@@ -209,14 +215,9 @@ impl Trust {
             tell.say(Found::Said(Box::new(from.map(|from| from.measured()).unwrap_or_default())));
             let bounds = [passed(puzzle_table::nothing), passed(puzzle_table::greedy), passed(puzzle_table::solved)];
             tell.say(Found::Sets(eval_sets::all(), bounds));
-            let mut solved = 0;
-            for puzzle in &puzzles::ALL {
-                if asked.stopped() {
-                    return;
-                }
-                solved += usize::from(puzzle_table::searched(puzzle).is_ok_and(|graded| graded.pass));
+            if let Some(solved) = ladder::puzzles_searched(|| asked.stopped()) {
+                tell.say(Found::Searched(solved));
             }
-            tell.say(Found::Searched(solved));
         });
         let mut trust = Trust {
             connection: None,
@@ -231,6 +232,8 @@ impl Trust {
             measured: None,
             work: work.map_err(|why| app.note(why)).ok(),
             cards: Names::default(),
+            trial: None,
+            tried: Vec::new(),
         };
         trust.turn(app, connection);
         trust
@@ -446,11 +449,35 @@ impl Trust {
         Some(Node::column(kit.px(6.0), Bias::START, lines))
     }
 
+    /// A crew tried against one loop on the connection in use (`CrewTrialSection`).
+    fn together(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let items: usize =
+            self.sets.iter().filter(|set| trials::SETS.contains(&set.id.as_str())).map(|set| set.items.len()).sum();
+        let quiet = |words: &str| kit.words(words, false, true);
+        let mut parts = vec![quiet(&format!(
+            "The {items} questions of hand odds, rulings and card truth, asked twice on your connection: once by a lead that may \
+             send up to {} scouts out at once, once by one loop alone \u{2014} each question held to the same {}k tokens, graded \
+             by code and read as pairs. It spends on your connection, about two Test scores runs.",
+            trials::SCOUTS,
+            trials::BUDGET / 1000
+        ))];
+        parts.push(match app.settings().ai.connection() {
+            _ if self.sets.is_empty() => quiet("Reading the questions\u{2026}"),
+            None => quiet("Set up a connection first."),
+            Some(on) if exams::own_loop(app, on) => {
+                quiet("API connections only: a plan's command-line app runs its own loop.")
+            }
+            Some(_) if self.trial.is_some() => kit.working("Asking", None),
+            Some(_) => kit.action("Run", ActionStyle::default()).pressing(Press::new(TOGETHER)),
+        });
+        parts.extend(self.tried.iter().map(|line| kit.words(line, false, false)));
+        parts
+    }
+
     /// What is measured with no connection, the `n`th part from one.
     fn sections(&self, kit: &Kit, app: &App, n: usize) -> Vec<Node> {
         let name = &app.settings().ai.name;
         let reading = |words: &str| vec![kit.words(words, false, true)];
-        let not_here = "Not in this version yet. The app you have now has it.";
         let plain = |words: &[String]| words.iter().map(|words| kit.words(words, false, false)).collect::<Vec<_>>();
         let quiet = |words: &str| kit.words(words, false, true);
         let measured = self.measured.as_ref();
@@ -487,18 +514,20 @@ impl Trust {
             None => reading("Reading the measures\u{2026}"),
             Some(of) => plain(of.brain.as_deref().unwrap_or_default()),
         };
+        let on_ladder = ladder::draw(kit, app, puzzles::ALL.len(), self.bounds[1], self.searched);
+        let on_ladder = Node::column(kit.px(8.0), Bias::START, on_ladder);
         brain.push(quiet(&format!(
             "The exam against its control asks the same positions with nothing learned; predictions are split by how much of the \
              deck's brain stood checked when {name} spoke. What has too little behind it says not measured, never a number."
         )));
         vec![
-            section(kit, n, "The app's own search, on its ladder", reading(not_here)),
+            headed(kit, n, "The app's own search, on its ladder", ladder::way(kit, app), vec![inset(kit, on_ladder)]),
             section(kit, n + 1, &format!("{name}'s suggestions, against your games"), suggestions),
             ablation::draw(kit, app, n + 2),
             section(kit, n + 3, &format!("{name}'s predictions, against what happened"), said),
             section(kit, n + 4, &format!("Does the brain make {name} play better"), brain),
-            section(kit, n + 5, "Does the search play better reading the playbook", reading(not_here)),
-            section(kit, n + 6, "Do agents together answer better than one", reading(not_here)),
+            section(kit, n + 5, "Does the search play better reading the playbook", playbook_series::draw(kit, app)),
+            section(kit, n + 6, "Do agents together answer better than one", self.together(kit, app)),
         ]
     }
 }
@@ -532,7 +561,13 @@ fn going(kit: &Kit, asked: &Progress) -> Node {
 }
 
 fn section(kit: &Kit, n: usize, title: &str, holds: Vec<Node>) -> Node {
-    let head = Node::row(kit.px(12.0), Bias::CENTER, vec![numbered(kit, n), titled(kit, title)]);
+    headed(kit, n, title, None, holds)
+}
+
+/// A part with what can be done of it beside its title.
+fn headed(kit: &Kit, n: usize, title: &str, way: Option<Node>, holds: Vec<Node>) -> Node {
+    let head = [Some(numbered(kit, n)), Some(titled(kit, title)), way].into_iter().flatten().collect();
+    let head = Node::row(kit.px(12.0), Bias::CENTER, head).with(Modifier::FillMaxWidth);
     let above = kit.px((tokens().grid.line * 2) as f32);
     Node::column(kit.px(6.0), Bias::START, std::iter::once(head).chain(holds).collect())
         .outside(vec![Modifier::Padding(0, above, 0, 0), Modifier::FillMaxWidth])
@@ -656,7 +691,7 @@ impl Dialog for Trust {
             if let Some(id) = hands::reads(app, name) {
                 app.desk.viewing = Some(id);
             }
-        } else if !ablation::chose(app, name) {
+        } else if !ablation::chose(app, name) && !ladder::chose(app, name) && !playbook_series::chose(app, name) {
             match name {
                 REALLY => {
                     let set = self.asking.take().and_then(|n| self.sets.get(n));
@@ -665,6 +700,15 @@ impl Dialog for Trust {
                     }
                 }
                 STOP => app.with(|exams: &mut Exams, _| exams.stop()),
+                TOGETHER => {
+                    let on = app.settings().ai.connection().cloned();
+                    if let Some(on) = on.filter(|_| self.trial.is_none()) {
+                        match exams::tries(app, &on) {
+                            Ok(trial) => self.trial = Some(trial),
+                            Err(why) => self.tried = vec![format!("It did not run: {why}")],
+                        }
+                    }
+                }
                 CANCEL => self.asking = None,
                 CLOSE => return After::Closes,
                 _ => {}
@@ -683,6 +727,10 @@ impl Dialog for Trust {
         if app.held::<Exams>().is_some_and(|exams| exams.ended() != self.ended) {
             self.read(app);
             changed = true;
+        }
+        if let Some(over) = self.trial.as_mut().and_then(|trial| trial.over()) {
+            (self.trial, changed) = (None, true);
+            self.tried = over.unwrap_or_else(|why| vec![format!("It did not run: {why}")]);
         }
         while let Some(came) = self.work.as_ref().and_then(Work::next) {
             changed = true;

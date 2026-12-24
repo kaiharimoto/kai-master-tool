@@ -247,7 +247,7 @@ impl Connect for Made {
         Arc::new(move |session| kept.lock().expect("whole").push(session.clone()))
     }
 
-    fn traces(&self, _: &str, _: &AiConnection) -> Option<Box<dyn Traces>> {
+    fn traces(&self, _: &str, _: &str, _: &AiConnection) -> Option<Box<dyn Traces>> {
         Some(Box::new(Writes(self.runs.clone())))
     }
 

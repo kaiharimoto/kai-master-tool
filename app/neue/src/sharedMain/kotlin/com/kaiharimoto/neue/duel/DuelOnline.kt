@@ -25,6 +25,7 @@ import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdsKey
 import com.kaiharimoto.neue.qr.QrMatrix
 import com.kaiharimoto.neue.qr.QrPicture
 import com.kaiharimoto.neue.theme.NuGrid
@@ -59,9 +60,9 @@ internal fun OnlineSetup(h: NeueHolders, duels: Duels, hosting: Boolean, mine: (
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
                     // The code is one figure (§6.19); the QR is content, black on white, with no frame of its own.
                     val matrix = remember(shared) { QrMatrix.of(PairCode.qr(shared)) }
-                    if (matrix != null) QrPicture(matrix, Modifier.size(120.dp))
+                    if (matrix != null) QrPicture(matrix, Modifier.size(120.dp).holdsKey(shared))
                     Column {
-                        Title(shared)
+                        Title(shared, Modifier.holdsKey(shared))
                         Words("Read it out, or show the QR. The other player joins from New duel › Join, on the same Wi-Fi.", quiet = true)
                         duels.netStatus?.let { Words(it) }
                     }
@@ -75,7 +76,7 @@ internal fun OnlineSetup(h: NeueHolders, duels: Duels, hosting: Boolean, mine: (
         }
     } else {
         Column {
-            Field(code, { code = it }, Modifier.fillMaxWidth(), label = "The table's code", placeholder = "K7Q2-M9XA-3FBCP", onSubmit = { duels.join(code, mine()) })
+            Field(code, { code = it }, Modifier.fillMaxWidth(), label = "The table's code", placeholder = "K7Q2-M9XA-3FBCP", onSubmit = { duels.join(code, mine()) }, holdsKey = true)
             Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
                 Action("Join the table", { duels.join(code, mine()) }, primary = true, enabled = PairCode.decode(code) != null, reason = "Type the code the host shows")
                 duels.netStatus.takeIf { duels.role == Duels.NetRole.GUEST }?.let { Words(it, Modifier.padding(horizontal = NuGrid.unit)) }

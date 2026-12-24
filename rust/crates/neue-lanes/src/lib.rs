@@ -72,6 +72,7 @@ mod input;
 mod key_scrub;
 mod lab;
 mod lab_book;
+mod ladder_book;
 mod layout;
 mod learn;
 mod learn_brain;
@@ -404,6 +405,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "release-track", at_least: 239, answer: settings::release_track },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },
+    LaneRunner { name: "ladder-book", at_least: 101, answer: |i| effects::packed(ladder_book::ladder_book(i)) },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-lines", at_least: 15, answer: |i| effects::packed(duel_series::search_lines(i)) },
@@ -431,6 +433,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "guide-drawings", at_least: 69, answer: guide_ink::guide_drawings },
     LaneRunner { name: "session-report", at_least: 33, answer: sheets::session_report },
     LaneRunner { name: "sheet-pages", at_least: 6, answer: sheets::sheet_pages },
+    LaneRunner { name: "siding-guide", at_least: 10, answer: sheets::siding_guide },
     LaneRunner { name: "guide-export", at_least: 41, answer: guide_export::guide_export },
     LaneRunner { name: "guide-facts", at_least: 243, answer: guide::guide_facts },
     LaneRunner { name: "guide-flow", at_least: 71, answer: guide_flow::guide_flow },

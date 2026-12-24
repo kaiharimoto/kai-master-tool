@@ -1,11 +1,13 @@
 //! `OperatorDecisions`: every decision read off the file that keeps it. Nothing is written, and a file that does not read
 //! gives none of its decisions.
 
+use std::convert::Infallible;
+
 use neue_core::ai::crew::crew_review;
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::swarm::keep::keep_journal;
-use neue_core::operator::decision_log::{self, CREW, Decision, PROPOSAL, SETTING, SWARM};
-use neue_core::operator::operator_log;
+use neue_core::operator::decision_log::{self, CREW, Decision, PROPOSAL, SETTING, SWARM, SettingChange};
+use neue_core::operator::operator_log::{self, OperatorCall};
 
 use crate::files::Files;
 
@@ -47,17 +49,43 @@ pub fn read(files: &Files, kinds: &[&str]) -> Vec<Decision> {
 /// `settings(data)`: the store kept as each was applied, and before it the operator's log, for what the store does not hold.
 #[must_use]
 pub fn settings(files: &Files) -> Vec<Decision> {
-    let at = format!("{}/{}", operator_log::FOLDER, decision_log::FILE);
-    let kept = decision_log::settings(&decision_log::read_changes(files.text(&at).as_deref()), &at);
+    let log = |at: &str| Ok::<_, Infallible>(files.text(at).map(|text| operator_log::read(&text)));
+    settings_of(&decision_log::read_changes(files.text(&kept_at()).as_deref()), log)
+        .unwrap_or_else(|never| match never {})
+}
+
+/// The same for whoever is about to reverse one of them.
+///
+/// # Errors
+///
+/// The store is there and does not read, so what it holds is not known.
+pub fn settings_deciding(files: &Files) -> Result<Vec<Decision>, String> {
+    let kept = files.deciding(&kept_at(), SETTING_THIS, decision_log::known_changes)?.unwrap_or_default();
+    let log = |at: &str| files.deciding(at, SETTING_THIS, |text| Some(operator_log::read(text)));
+    settings_of(&kept, log)
+}
+
+/// What is held while a settings store does not read.
+const SETTING_THIS: &str = "setting this";
+
+fn kept_at() -> String {
+    format!("{}/{}", operator_log::FOLDER, decision_log::FILE)
+}
+
+/// The store's, and before it the log's as `log` reads a file of it, for what the store does not hold.
+fn settings_of<E>(
+    kept: &[SettingChange],
+    log: impl Fn(&str) -> Result<Option<Vec<OperatorCall>>, E>,
+) -> Result<Vec<Decision>, E> {
+    let kept = decision_log::settings(kept, &kept_at());
     let first = kept.iter().map(|d| d.at).min().unwrap_or(i64::MAX);
     let mut out = Vec::new();
     for name in [crate::center::BEFORE, operator_log::FILE] {
         let at = format!("{}/{name}", operator_log::FOLDER);
-        if let Some(text) = files.text(&at) {
-            let logged = decision_log::settings_from_log(&operator_log::read(&text), &at);
-            out.extend(logged.into_iter().filter(|d| d.at < first));
+        if let Some(calls) = log(&at)? {
+            out.extend(decision_log::settings_from_log(&calls, &at).into_iter().filter(|d| d.at < first));
         }
     }
     out.extend(kept);
-    out
+    Ok(out)
 }

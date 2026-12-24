@@ -38,6 +38,7 @@ import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.avatar.MoodTracker
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.ai.prompt.PromptBuilder
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
@@ -788,6 +789,9 @@ class AiState(internal val h: NeueHolders) {
 
     /** Bumped when a proposal is kept, applied or put aside (Phase G, G.9), so its card reads its state again. */
     var proposalsRevision by mutableIntStateOf(0)
+
+    /** The proposals applied while the app is open, by id: one whose book could not be written is never offered again (B715). */
+    internal val proposalsMade = java.util.concurrent.ConcurrentHashMap<String, Proposal>()
     internal var evalJob: Job? = null
 
     /** The guide's stale numbers are being computed again (1.0.98). */
@@ -833,6 +837,8 @@ class AiState(internal val h: NeueHolders) {
     /** A new conversation, with the memory as it stands now. */
     fun newChat(mode: String = AiSession.MODE_CHAT) {
         h.neue.showBuilderAiGroups(false)
+        // What the last one said goes with it; what its end says, from here on, stands over the new one (B729).
+        notice = null
         stop(keepProfiledCrew = true)
         settleTuning()
         todos = emptyList()

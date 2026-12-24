@@ -15,6 +15,7 @@ use super::CODEX;
 use super::engine::{Engine, Trouble};
 use super::halt::{Halt, held};
 use super::ways::{Runners, Wanted};
+use crate::tools::crews::Agent;
 use crate::tools::{Caller, Calls, Ends, Room, Runner, Study};
 
 /// What a step is.
@@ -68,6 +69,8 @@ struct Its {
     /// [`Self::turns`], and what the step read is proved against them.
     served: Arc<Mutex<Vec<ChatTurn>>>,
     study: Study,
+    /// The task of a crew it is a step of.
+    agent: Option<Agent>,
     engine: Arc<Engine>,
     calls: Calls,
     halt: Halt,
@@ -87,11 +90,14 @@ impl Its {
             return Ok(no);
         }
         let (turns, served, study) = (Arc::clone(&self.turns), Arc::clone(&self.served), self.study.clone());
+        let agent = self.agent.clone();
         // Its brief aside: the person said none of it.
         let caller = move || {
             let mut said: Vec<ChatTurn> = held(&turns).iter().skip(1).cloned().collect();
             said.extend(held(&served).iter().cloned());
-            Caller { study: Some(Study { turns: said, ..study.clone() }), ..Caller::default() }
+            let study = Some(Study { turns: said, ..study.clone() });
+            // As a crew's task its calls are held to that crew's profile and mode too.
+            Caller { study, agent: agent.clone(), ..Caller::default() }
         };
         let halt = self.halt.clone();
         let until = Box::new(move |ends: Ends| Box::new(halt.also(ends)) as Box<dyn std::any::Any>);
@@ -147,11 +153,13 @@ impl Engine {
             room: step.room,
             filled: Arc::clone(&filled),
         };
+        let (agent, spends) = held(&self.task).clone().unzip();
         let its = Arc::new(Its {
             names: step.offered.iter().map(|t| t.name.clone()).collect(),
             turns: Arc::clone(&turns),
             served: Arc::default(),
             study,
+            agent,
             engine: Arc::clone(self),
             calls: given.calls,
             halt: halt.clone(),
@@ -189,7 +197,13 @@ impl Engine {
             match event {
                 AgentEvent::Appended(turn) => held(&turns).push(turn),
                 AgentEvent::Text(delta) | AgentEvent::Reasoning(delta) => self.monitored(|m| m.thinks(&delta)),
-                AgentEvent::Round { usage, .. } => spent = spent.plus(&usage),
+                AgentEvent::Round { usage, .. } => {
+                    spent = spent.plus(&usage);
+                    // The round is its crew's too, which may end it there.
+                    if spends.as_ref().is_some_and(|spends| !spends(&usage)) {
+                        halt.stop();
+                    }
+                }
                 AgentEvent::Failed { message, auth, retryable } => {
                     wrong = Some(Trouble::Failed { message, auth, retryable });
                     return ControlFlow::Break(());
