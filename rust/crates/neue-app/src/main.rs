@@ -22,6 +22,7 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
+mod seats;
 mod shown;
 #[cfg(test)]
 mod soak;
@@ -709,6 +710,10 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The models of two seats that play each other, their conversations kept in the preview's folder.
+    if let Some(root) = app.folder.clone() {
+        seats::sit(app, root);
+    }
     // The door for the person's paired phones: it is here, and listens to nothing until they open it.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         let door = remote::Door::new(root, secrets.clone(), crashes::event);

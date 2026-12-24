@@ -44,7 +44,8 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     let kit = v.kit;
     let (pad, gap) = (kit.px(12.0), kit.px(8.0));
     let read = v.duels.reading(v.app).and_then(|u| v.state().card(u));
-    let keys = key_cheat(kit, v.app.settings().duel.keys_shown);
+    let rows = if v.duels.spectating() { watcher_rows(v.duels.matches.running()) } else { key_rows() };
+    let keys = key_cheat(kit, v.app.settings().duel.keys_shown, &rows);
     let keys_high = measure(&keys, Constraints::up_to(width, INFINITY)).bounds.height;
     let room = tall.map(|t| t - keys_high - 2 * pad);
     let inside = match read {
@@ -217,13 +218,21 @@ pub(super) fn key_rows() -> Vec<(String, &'static str)> {
     std::iter::once(arrows).chain(rows.into_iter().filter_map(|(a, does)| Some((key(a)?, does)))).collect()
 }
 
+/// `watcherRows`: the keys whoever watches a match has: Esc, the arrows to read its cards, and the coordinates. A player's
+/// would only be refused.
+fn watcher_rows(running: bool) -> Vec<(String, &'static str)> {
+    let esc = if running { "Stop the match" } else { "Back to your duel" };
+    let rest = key_rows().into_iter().filter(|(_, does)| ["Walk the table", "Coordinates"].contains(does));
+    super::chrome::key_of(DeskAction::Dismiss).map(|key| (key, esc)).into_iter().chain(rest).collect()
+}
+
 /// `Keys`: a key's name, where there are keys to press.
 pub(super) fn keys(kit: &Kit, words: &str) -> Option<Node> {
     (!kit.touch).then(|| kit.keys(words))
 }
 
 /// `KeyCheat`: the keys that matter most, two to a row, and the word that folds them away.
-fn key_cheat(kit: &Kit, shown: bool) -> Node {
+fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
     let (word, caption) = if shown { ("Hide", "Hide the keys") } else { ("Show", "Show the keys") };
     let head = Node::row(
         0,
@@ -239,7 +248,6 @@ fn key_cheat(kit: &Kit, shown: bool) -> Node {
             let words = line_of(kit, does, false, false, 1);
             Node::row(gap, Bias::CENTER, key.into_iter().chain([words]).collect()).weighted(1.0, true)
         };
-        let rows = key_rows();
         let lines = rows.chunks(2).map(|pair| {
             let mut row: Vec<Node> = pair.iter().map(one).collect();
             if pair.len() == 1 {
@@ -287,12 +295,19 @@ pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> O
 }
 
 /// `DuelOverBar`: who won, and how, and what comes after.
-pub(super) fn over_bar(kit: &Kit, networked: bool, s: &DuelState, end: (Option<i32>, &str), width: i32) -> Node {
+pub(super) fn over_bar(
+    kit: &Kit,
+    networked: bool,
+    s: &DuelState,
+    end: (Option<i32>, &str),
+    (width, height): (i32, i32),
+) -> Node {
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
     words.extend((!networked).then(|| kit.words(AFTER, false, true)));
     Node::row(kit.px(12.0), Bias::CENTER, words).outside(vec![
         Modifier::WidthIn(0, width),
+        Modifier::HeightIn(0, height),
         over(kit),
         Modifier::Padding(x, y, x, y),
     ])

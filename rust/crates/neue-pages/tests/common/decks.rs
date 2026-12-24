@@ -209,6 +209,9 @@ impl Shot {
             // R7.3d's.
             "at-table" | "at-table-dark" if self.page == "duel" => dialog(&[[636, 100, 1284, 1000]], -24),
             "at-table-phone" if self.page == "duel" => dialog(&[[0, 200, 1080, 2200]], -148),
+            // Its page's bar stands clear of it there too, and on a phone what it holds is cut off by the tabs.
+            "match-dialog" => dialog(&[[636, 268, 1284, 850]], -24),
+            "match-dialog-phone" => dialog(&[[0, 185, 1080, 1980]], -148),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).

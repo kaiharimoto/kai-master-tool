@@ -105,6 +105,9 @@ pub fn blockers(app: &App) -> Vec<String> {
     if app.held::<Duels>().is_some_and(|duels| duels.networked() && duels.can_leave()) {
         out.push("a duel over the network");
     }
+    if app.held::<Duels>().is_some_and(|duels| duels.matches.running()) {
+        out.push("an Ai vs Ai match");
+    }
     if backups::working(app).is_some() {
         out.push("a backup");
     }
