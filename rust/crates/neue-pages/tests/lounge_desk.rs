@@ -325,6 +325,11 @@ fn it_is_set_up_in_the_settings() {
     typed(&mut t, "settings:lounge:token", "cloudflared service install eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
     t.window.click("settings:lounge:token:save");
     assert_eq!(secrets.get(TUNNEL).as_deref(), Some("eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9"));
+    // Enter with nothing pasted keeps the one there is.
+    t.window.click("settings:lounge:token");
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.settled();
+    assert!(secrets.get(TUNNEL).is_some() && center(&t).has_token);
     t.window.click("settings:lounge:address:copy");
     assert!(matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text == "https://duel.example"));
 
@@ -389,6 +394,28 @@ fn a_flood_from_the_door_holds_no_frame_and_is_answered_in_its_turn() {
     assert!(worst < Duration::from_millis(400), "a frame waited {worst:?}");
     assert_eq!(client(&t).said.last().unwrap().text, "line 599");
     assert!(client(&t).said.len() <= 200 && !ash.told().1);
+}
+
+/// What takes long to answer is answered over as many frames as it needs, however few have asked.
+#[test]
+fn a_frame_hears_for_a_moment_and_no_longer() {
+    let (mut t, door) = opened();
+    let ash = Friend::at(&door, 1, "Ash");
+    tick(&mut t);
+    ash.told();
+    let card = monsters(&t)[0];
+    let text = format!("#main\n{}", format!("{card}\n").repeat(1_500));
+    let check = lounge_wire::encode(&LoungeWire::Check(lounge_wire::Check { text })).unwrap();
+    for _ in 0..32 {
+        door.house().heard(1, check.clone());
+    }
+    let mut frames = Vec::new();
+    while frames.iter().sum::<usize>() < 32 {
+        t.window.hands.dispatch(Input::Tick);
+        frames.push(ash.told().0.iter().filter(|w| matches!(w, LoungeWire::Checked(_))).count());
+        assert!(frames.len() < 100, "{frames:?}");
+    }
+    assert!(frames.len() > 1 && frames.iter().all(|n| *n < 32), "{frames:?}");
 }
 
 #[test]

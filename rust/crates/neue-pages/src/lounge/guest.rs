@@ -243,10 +243,11 @@ impl Guest {
     fn answered(&mut self, app: &mut App, answer: Answer) {
         match answer {
             Answer::Me(204) => self.wants_cards(app),
-            Answer::Me(_) => {
+            Answer::Me(401) => {
                 self.stage = Stage::Passcode;
                 self.writing = Some(Writing::new(CODE, "", false));
             }
+            Answer::Me(_) => self.stage = Stage::Away("kai's computer did not answer".into()),
             Answer::Entered(204, _) => {
                 (self.code, self.problem) = (String::new(), None);
                 self.wants_cards(app);
@@ -260,13 +261,7 @@ impl Guest {
                 if let Some(cards) = text.as_deref().and_then(cards::read) {
                     app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
                 }
-                // Whoever has been here before comes back under their token, with no name to type.
-                if self.token.is_some() {
-                    self.stage = Stage::Loading("Joining the Lounge");
-                    self.connect();
-                } else {
-                    self.asks_a_name();
-                }
+                self.comes_in();
             }
             Answer::Opened => {
                 self.open = true;
@@ -281,7 +276,7 @@ impl Guest {
             Answer::Closed => self.closed(app),
             Answer::File(name, text) => {
                 let name = name.rsplit_once('.').map_or(name.as_str(), |(name, _)| name).to_string();
-                app.with(|client: &mut Client, _| Decks::brought(client, name, text));
+                app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
             }
             Answer::Time => {
                 if self.tries.is_some() {
@@ -297,6 +292,16 @@ impl Guest {
         self.stage = Stage::Loading("Fetching the cards");
         if app.builder.cards.size() == 0 {
             self.asks.push(Asks::Cards);
+        } else {
+            self.comes_in();
+        }
+    }
+
+    /// Whoever has been here before comes back under their token, with no name to type.
+    fn comes_in(&mut self) {
+        if self.token.is_some() {
+            self.stage = Stage::Loading("Joining the Lounge");
+            self.connect();
         } else {
             self.asks_a_name();
         }
@@ -330,6 +335,7 @@ impl Guest {
                     self.asks.push(Asks::Keep(NICK, Some(self.nick.clone())));
                 }
                 (self.stage, self.tries, self.problem, self.writing) = (Stage::In, None, None, None);
+                self.decks.away = false;
                 app.with(|client: &mut Client, _| client.ask(LoungeWire::Decks));
             }
             LoungeWire::Rejected(w) => {
@@ -340,11 +346,14 @@ impl Guest {
                 app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
             }
             // A name refused, taken or none: asked for again.
-            LoungeWire::Refused(w) if self.stage != Stage::In => {
+            LoungeWire::Refused(w) if self.stage != Stage::In || self.tries.is_some() => {
                 self.problem = Some(w.reason.clone());
-                // A token nobody knows any more is no way back.
-                self.token = None;
-                self.asks.push(Asks::Keep(TOKEN, None));
+                // The token is kept: it is the only way back to the decks kept under it, and whoever lets this browser in
+                // hands it another when it is nobody's.
+                if self.stage == Stage::In {
+                    self.tries = None;
+                    app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
+                }
                 self.asks_a_name();
                 return;
             }
@@ -356,6 +365,7 @@ impl Guest {
     /// The connection went: tried again after a while, each longer than the last, until no seat would be held any more.
     fn closed(&mut self, app: &mut App) {
         self.open = false;
+        self.decks.lost();
         if matches!(self.stage, Stage::Away(_) | Stage::Name | Stage::Passcode) {
             return;
         }
@@ -585,9 +595,10 @@ impl Guest {
             CODE => self.writing = Some(Writing::new(CODE, &self.code, false)),
             NAME => self.writing = Some(Writing::new(NAME, &self.nick, false)),
             COME_IN | JOIN => self.goes_in(),
+            // Asked who it is first: the passcode may be another since.
             AGAIN => {
                 self.stage = Stage::Loading("Joining the Lounge");
-                self.connect();
+                self.asks.push(Asks::Me);
             }
             LOG => app.with(|duels: &mut Duels, _| {
                 duels.drawer = if duels.drawer == Some(Drawer::Log) { None } else { Some(Drawer::Log) };

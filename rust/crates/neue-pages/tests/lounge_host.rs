@@ -54,6 +54,9 @@ struct Lounge {
     heard: BTreeMap<u64, Vec<LoungeWire>>,
     shut: HashSet<u64>,
     legal: bool,
+    /// Another number for other rules, and how many decks were held to them.
+    mark: u64,
+    checked: Cell<usize>,
     _dir: tempfile::TempDir,
     root: DataRoot,
 }
@@ -69,16 +72,28 @@ impl Lounge {
         let root = DataRoot::open_at(&dir.path().join("data")).unwrap();
         let host = LoungeHost::new(Some(root.clone()), chance);
         let (heard, shut) = (BTreeMap::new(), HashSet::new());
-        Lounge { host, now: Cell::new(1_700_000_000_000), heard, shut, legal: false, _dir: dir, root }
+        Lounge {
+            host,
+            now: Cell::new(1_700_000_000_000),
+            heard,
+            shut,
+            legal: false,
+            mark: 0,
+            checked: Cell::new(0),
+            _dir: dir,
+            root,
+        }
     }
 
     fn with(&mut self, does: impl FnOnce(&mut LoungeHost, &Around<'_>)) {
+        let checked = &self.checked;
         let one = |deck: &Deck| -> Vec<String> {
+            checked.set(checked.get() + 1);
             deck.main.iter().filter(|id| id.0 == 13).map(|_| "Unlucky is Forbidden".to_string()).collect()
         };
         let rules: Option<Rules<'_>> = self.legal.then_some(("TCG", &one));
         self.now.set(self.now.get() + 1);
-        does(&mut self.host, &Around { now: self.now.get(), catalog: &Named, cards: None, rules });
+        does(&mut self.host, &Around { now: self.now.get(), catalog: &Named, cards: None, rules, mark: self.mark });
         for (to, wire) in self.host.told() {
             match wire {
                 Some(wire) => self.heard.entry(to).or_default().push(wire),
@@ -822,4 +837,46 @@ fn ending_ends_the_match_with_the_duel_and_says_which() {
         l.deals(&decks);
         assert_eq!(l.game().header.seats[0].main.iter().filter(|c| **c / 10_000_000 == 2).count(), 0);
     }
+}
+
+/// However often a list is asked for, each deck of it is read and checked once, until it or the rules are others.
+#[test]
+fn a_list_asked_for_again_checks_no_deck_again() {
+    let mut l = Lounge::new();
+    l.legal = true;
+    l.joins(MIRA, "Mira");
+    let deck = |n: i32| DeckSave { id: None, name: format!("Deck {n}"), text: format!("#main\n{n}\n"), library: None };
+    for n in [13, 14, 15] {
+        l.say(MIRA, &LoungeWire::DeckSave(deck(n)));
+    }
+    let list = |l: &mut Lounge| {
+        l.took(MIRA);
+        l.checked.set(0);
+        l.say(MIRA, &LoungeWire::Decks);
+        let list = l.last(MIRA, |w| if let LoungeWire::DeckList(w) = w { Some(w.decks) } else { None });
+        (list, l.checked.get())
+    };
+    let (first, _) = list(&mut l);
+    assert_eq!(first.iter().filter(|d| d.legal).count(), 2);
+    for _ in 0..32 {
+        assert_eq!(list(&mut l), (first.clone(), 0));
+    }
+    // One changed is checked, and it alone, though it is as long as it was and written within the same moment.
+    let forbidden = first.iter().find(|d| !d.legal).unwrap().id.clone();
+    l.checked.set(0);
+    l.say(MIRA, &LoungeWire::DeckSave(DeckSave { id: Some(forbidden.clone()), ..deck(16) }));
+    assert_eq!(l.checked.get(), 1);
+    let (now, none) = list(&mut l);
+    assert!(none == 0 && now.len() == 3 && now.iter().all(|d| d.legal), "{now:?}");
+    // One deleted is off it, with no other checked.
+    l.say(MIRA, &LoungeWire::DeckDelete(DeckDelete { id: forbidden }));
+    let (now, none) = list(&mut l);
+    assert_eq!((now.len(), none), (2, 0));
+    // Other rules: every one again.
+    l.mark += 1;
+    assert_eq!(list(&mut l).1, 2);
+    l.legal = false;
+    assert!(list(&mut l).0.iter().all(|d| d.legal));
+    l.legal = true;
+    assert_eq!(list(&mut l).1, 2);
 }
