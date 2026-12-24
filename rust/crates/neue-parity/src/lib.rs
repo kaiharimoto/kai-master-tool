@@ -30,6 +30,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 pub mod control;
+pub mod hurt;
 
 /// The fixture format this crate reads. The exporter writes the same number in the manifest.
 pub const FORMAT: u32 = 1;

@@ -8,6 +8,7 @@ mod common;
 mod table;
 
 use std::net::Ipv4Addr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
@@ -32,6 +33,7 @@ use neue_pages::pages::duel::duels::Aim;
 use neue_pages::pages::duel::net::{Network, Role, table_over};
 use neue_pages::shell::PageId;
 use neue_pages::world::Worlds;
+use neue_parity::hurt::{self, Dice};
 use neue_store::secrets::Secrets;
 
 /// A window with a way to the network, as the app gives it one: this machine's own.
@@ -1152,4 +1154,61 @@ fn a_world_s_script_forks_no_networked_table() {
     alone.click("duel:setup:deal");
     let said = forks(&mut alone);
     assert!(said.contains("forked") && !said.contains("no duel in play"), "one screen's own is forked: {said}");
+}
+
+// ---- messages made to hurt
+
+/// What each window is sent beside every message that comes, and with how many: the same message made bad.
+fn spoilt(socket: table::Socket, mut hears: table::Hears) -> Result<table::Says, String> {
+    static LINKS: AtomicU64 = AtomicU64::new(0);
+    let mut dice = Dice(hurt::seed() + LINKS.fetch_add(1, Ordering::SeqCst));
+    // A bad one that is a message has an answer, which is made bad in its turn: there is an end to it.
+    let mut left = 40;
+    let hears = move |came: Result<String, String>| {
+        if let Ok(good) = came.as_ref()
+            && left > 0
+        {
+            left -= 1;
+            for n in 0..hurt::cases(12) {
+                let bad = if n % 12 == 11 { hurt::large(&mut dice, good) } else { hurt::bad(&mut dice, good, good) };
+                // An end that is well said is an end.
+                let ends =
+                    |wire: &Wire| matches!(wire, Wire::Bye | Wire::Rejected(_) | Wire::Welcome(_) | Wire::TakeBack(_));
+                if !duel_wire::decode(&bad).as_ref().is_some_and(ends) {
+                    hears(Ok(bad));
+                }
+            }
+        }
+        hears(came);
+    };
+    table::talk(socket, Box::new(hears))
+}
+
+/// The other end of a table may be anybody's program. Whatever it sends beside what it should, neither window stops, and the
+/// duel goes on as it stands.
+#[test]
+fn a_table_whose_other_end_says_anything_at_all_goes_on() {
+    let (mut host, mut guest) = (app(), app());
+    for t in [&mut host, &mut guest] {
+        let open = |guests| table::open_at(Ipv4Addr::LOCALHOST, guests).map(Some);
+        table_over(&mut t.window.hands.app, Network { open, dial: table::dial, talk: spoilt });
+    }
+    let code = hosted(&mut host);
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the duel", |two| two[1].duel().shown().is_some());
+    for turn in 0..6 {
+        let seat = host.state().active;
+        let draw = DuelAction::Draw(action::Draw { seat, n: 1 });
+        let (one, other) = if seat == 0 { (&mut host, &mut guest) } else { (&mut guest, &mut host) };
+        let begun = Instant::now();
+        assert!(one.duels(|d, app| d.act(app, &[draw], Some(seat))), "turn {turn}: {:?}", one.duel().problem);
+        until(&mut [one, other], "what was said", |_| begun.elapsed() > Duration::from_millis(400));
+        assert!(one.duels(|d, app| d.act(app, &[DuelAction::EndTurn], Some(seat))));
+        until(&mut [&mut host, &mut guest], "the next turn", level);
+    }
+    let (theirs, ours) = (host.state(), guest.state());
+    for seat in 0..2 {
+        let hands = [&theirs, &ours].map(|s| s.seat(seat).expect("a seat").hand.len());
+        assert_eq!(hands[0], hands[1], "both see the same table");
+    }
 }

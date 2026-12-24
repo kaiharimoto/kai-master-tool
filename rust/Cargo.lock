@@ -2099,6 +2099,7 @@ dependencies = [
  "neue-core",
  "neue-foil",
  "neue-kit",
+ "neue-parity",
  "neue-profile",
  "neue-script",
  "neue-sound",

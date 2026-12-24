@@ -23,6 +23,7 @@ use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
 use neue_core::duel::view::ViewCard;
 use neue_core::model::deck::Deck;
 use neue_pages::lounge::host::{Around, HOST, LoungeHost, Rules};
+use neue_parity::hurt::{self, Dice};
 use neue_profile::DataRoot;
 
 /// Cards named by their own numbers, so one search finds either; `9…` is an Extra Deck monster.
@@ -969,4 +970,73 @@ fn a_watcher_ends_no_duel_somebody_still_sits_at() {
     assert_eq!(l.host.lounge.rooms[0].seats.iter().filter(|s| s.member.is_some()).count(), 1);
     assert!(l.refusal(KIM, &LoungeWire::End).starts_with("Only a player at the table"));
     assert!(l.host.duel(&room).is_some());
+}
+
+// ---- messages made to hurt
+
+/// Every object in `v` that says its kind, up to six of each.
+fn kinds(v: &serde_json::Value, out: &mut BTreeMap<String, Vec<String>>) {
+    match v {
+        serde_json::Value::Array(all) => all.iter().for_each(|v| kinds(v, out)),
+        serde_json::Value::Object(all) => {
+            if let Some(kind) = all.get("t").and_then(|t| t.as_str()) {
+                let of = out.entry(kind.to_string()).or_default();
+                if of.len() < 6 {
+                    of.push(v.to_string());
+                }
+            }
+            all.values().for_each(|v| kinds(v, out));
+        }
+        _ => {}
+    }
+}
+
+/// Whoever has the passcode may send anything at all. Whatever two at a table and a watcher send beside their moves, the
+/// host goes on and answers within a moment.
+#[test]
+fn a_message_made_to_hurt_stops_nothing() {
+    let mut dice = Dice(hurt::seed());
+    let mut good = hurt::documents("lounge-wire");
+    good.extend(hurt::documents("duel-wire").iter().map(|wire| format!("{{\"t\":\"table\",\"wire\":{wire}}}")));
+    // Every kind of move a duel was ever written with, asked by whoever it is.
+    let mut moves = BTreeMap::new();
+    for record in hurt::documents("duel-past").into_iter().chain(hurt::documents("duel-replays")) {
+        kinds(&serde_json::from_str(&record).unwrap_or_default(), &mut moves);
+    }
+    assert!(moves.len() > 20, "{:?}", moves.keys());
+    for of in moves.into_values().flatten() {
+        good.push(format!("{{\"t\":\"table\",\"wire\":{{\"t\":\"intent\",\"seq\":1,\"actions\":[{of}]}}}}"));
+    }
+    good.retain(|text| lounge_wire::decode(text).is_some());
+    assert!(good.len() > 40, "{} messages to begin with", good.len());
+    let mut l = Lounge::new();
+    let mut decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let mut heard = 0;
+    for n in 0..hurt::cases(3_000) {
+        let who = [ASH, MIRA, KIM][dice.of(3)];
+        let (one, other) = (dice.pick(&good).clone(), dice.pick(&good).clone());
+        let text = if n % 40 == 39 { hurt::large(&mut dice, &one) } else { hurt::bad(&mut dice, &one, &other) };
+        let begun = std::time::Instant::now();
+        let wire = lounge_wire::decode(&text);
+        // Who leaves by a word well said has left.
+        let Some(wire) = wire.filter(|w| !matches!(w, LoungeWire::Bye | LoungeWire::Stand | LoungeWire::Hi(_))) else {
+            assert!(begun.elapsed().as_secs() < 2, "{n} took {:?} to read", begun.elapsed());
+            continue;
+        };
+        heard += 1;
+        l.with(|host, around| host.hear(who, wire, around));
+        l.heard.clear();
+        assert!(begun.elapsed().as_secs() < 2, "{n} took {:?}: {}", begun.elapsed(), &text[..text.len().min(300)]);
+        // A duel that was ended, or a room left, is made again.
+        let on = l.host.lounge.rooms.first().is_some_and(|room| l.host.duel(&room.id).is_some());
+        if !on {
+            l = Lounge::new();
+            decks = l.table();
+            l.deals(&decks);
+            l.opens();
+        }
+    }
+    assert!(heard > hurt::cases(3_000) / 10, "only {heard} were messages at all");
 }
