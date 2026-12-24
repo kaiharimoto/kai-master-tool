@@ -240,15 +240,31 @@ fn impossible_boxes_are_drawn() {
     for id in ids {
         for state in [None, Some(mid)] {
             let ask = Ask { editing: true, state, ..Ask::default() };
-            let t = std::time::Instant::now();
-            eprintln!(
-                "begin {id} {}",
-                presentation.slide(&id).unwrap().elements[0].kind.clone()
-                    + &presentation.slide(&id).unwrap().elements[0].shape
-            );
             shown(presentation.clone(), &id, (192, 108), &faces, ask);
-            eprintln!("T {id} {:?}", t.elapsed());
         }
+    }
+}
+
+#[test]
+fn what_the_eye_is_drawn_to_has_a_rule_round_it_nine_units_off() {
+    let faces = SlideFaces::new().expect("the fonts");
+    let whole = presentation();
+    let mut shape = Element::new("e", Element::SHAPE);
+    (shape.x, shape.y, shape.w, shape.h) = (600.0, 400.0, 400.0, 200.0);
+    let slides = vec![Slide { elements: vec![shape], ..Slide::new("one") }];
+    let presentation = Presentation { theme: themes::PAPER.into(), slides, ..whole };
+    let drawn = |glow: f32| {
+        let state = Some(ElementState { glow, ..ElementState::SHOWN });
+        shown(presentation.clone(), "one", (960, 540), &faces, Ask { state, ..Ask::default() })
+    };
+    let (bare, lit) = (drawn(0.0), drawn(1.0));
+    let differs = |x: u32, y: u32| dark(&bare, x, y) != dark(&lit, x, y);
+    // At half size the rule's middle is four and a half pixels out, and it is two and a half wide.
+    for (x, y) in [(295, 250), (504, 250), (400, 195), (400, 304)] {
+        assert!(differs(x, y), "the rule at {x}, {y}");
+    }
+    for (x, y) in [(298, 250), (290, 250), (400, 198), (400, 190), (400, 250)] {
+        assert!(!differs(x, y), "nothing at {x}, {y}");
     }
 }
 

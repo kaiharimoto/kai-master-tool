@@ -199,3 +199,29 @@ pub fn framed(
         canvas.draw_rect(corner, &stroke(ink, 1.5));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use skia_safe::surfaces;
+
+    #[test]
+    fn the_caret_turns_with_its_words_about_the_middle_of_their_box() {
+        let written = |rotation: f32| Written {
+            at: Box::new(200.0, 100.0, 200.0, 80.0),
+            rotation,
+            picked: Vec::new(),
+            caret: Rect::from_xywh(0.0, 0.0, 0.0, 80.0),
+        };
+        let ink_at = |rotation: f32, (x, y): (i32, i32)| {
+            let mut surface = surfaces::raster_n32_premul((400, 300)).expect("a surface");
+            surface.canvas().clear(Color::WHITE);
+            let marks = Marks { writing: Some(written(rotation)), ..Marks::default() };
+            marks.draw(surface.canvas(), 0.5, (Color::BLACK, Color::WHITE));
+            surface.peek_pixels().expect("its pixels").get_color((x, y)).r() < 128
+        };
+        // At half size the box is 100, 50 to 200, 90 and its middle 150, 70: the caret goes from its left edge to its top.
+        assert!(ink_at(0.0, (100, 80)) && !ink_at(0.0, (160, 20)));
+        assert!(ink_at(90.0, (160, 20)) && !ink_at(90.0, (100, 80)));
+    }
+}

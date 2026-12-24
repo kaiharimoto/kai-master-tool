@@ -99,7 +99,7 @@ impl Models {
     /// # Errors
     ///
     /// When its place is not one the app may use.
-    pub fn file(&self, model: VoiceModel) -> Result<PathBuf, String> {
+    fn file(&self, model: VoiceModel) -> Result<PathBuf, String> {
         self.path(&format!("{FOLDER}/{}", model.file()))
     }
 

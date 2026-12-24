@@ -121,7 +121,7 @@ struct Table {
     writer: Arc<Writer>,
     opened: Arc<AtomicUsize>,
     mic: Mic,
-    _data: Scratch,
+    data: Scratch,
 }
 
 fn table(plays: Plays, writer: Writer) -> Table {
@@ -141,7 +141,7 @@ fn looked_at(plays: Plays, writer: Writer, looks: Looks) -> Table {
     std::fs::File::create(model).expect("a file").set_len(VoiceModel::BaseEn.bytes()).expect("a length");
     let models = Models::looked_at(data.root().clone(), refused, looks);
     let voice = DeskVoice::new(models, microphones, transcriber, Aloud::by(None));
-    Table { voice: Arc::new(voice), writer, opened, mic: Mic::default(), _data: data }
+    Table { voice: Arc::new(voice), writer, opened, mic: Mic::default(), data }
 }
 
 fn ask(command: bool) -> Ask {
@@ -428,7 +428,7 @@ fn a_model_that_is_not_whole_is_never_handed_over() {
     assert!(t.handed().is_empty());
     // Cut short, and gone.
     let t = table(runs(), Writer::default());
-    let place = t.voice.models().file(VoiceModel::BaseEn).expect("a place");
+    let place = t.data.root().file_path("voice/ggml-base.en.bin").expect("a place");
     std::fs::File::options().write(true).open(&place).expect("it").set_len(5_000).expect("cut");
     assert_eq!(heard(&t).last(), Some(&Heard::Failed(why.into())));
     std::fs::remove_file(place).expect("gone");
@@ -646,7 +646,7 @@ fn a_model_is_made_ready_only_where_it_is() {
     let t = table(at_once(&[]), Writer::default());
     t.voice.prewarm(VoiceModel::Base);
     assert!(t.handed().is_empty() && t.voice.needs_model(VoiceModel::Base));
-    let file = t.voice.models().file(VoiceModel::Base).expect("a place");
+    let file = t.data.root().file_path("voice/ggml-base.bin").expect("a place");
     std::fs::create_dir_all(file.parent().expect("a folder")).expect("a folder");
     std::fs::File::create(&file).expect("a file").set_len(VoiceModel::Base.bytes()).expect("a length");
     t.voice.prewarm(VoiceModel::Base);
