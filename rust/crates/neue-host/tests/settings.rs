@@ -12,6 +12,7 @@ use neue_core::stored::generated::{PrepDoc, PrepProfile, WindowBounds};
 use neue_host::pool::Ended;
 use neue_host::{Host, builder, crash, crash_report, seed};
 use neue_kit::fonts::Fonts;
+use neue_pages::ai::face::hold_still;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::offline::{self, Job};
@@ -35,6 +36,7 @@ fn root() -> (tempfile::TempDir, DataRoot) {
 
 fn open(root: &DataRoot) -> Host {
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+    hold_still(&mut host.app, true);
     host.set_window(WINDOW.0, WINDOW.1, 1.0);
     host
 }

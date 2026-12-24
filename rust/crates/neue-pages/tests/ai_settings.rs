@@ -430,7 +430,8 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
         ("tiers.destructive = ", &["rows/assistant.rs"]),
         ("ceiling = ", &["rows/assistant.rs"]),
         ("hands::enable }", &["rows/assistant.rs"]),
-        ("hands::enable(", &[]),
+        // The first setup's own step, pressed by the person.
+        ("hands::enable(", &["neue-pages/src/start.rs"]),
     ];
     for (words, own) in written {
         for (file, text) in &all {

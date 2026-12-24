@@ -26,7 +26,7 @@ use neue_core::world::apps::app_manifest::AppManifest;
 use neue_store::decks;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
-use super::{Answer, Caller, Host, Step, Within, banlist, world};
+use super::{Answer, Caller, Host, Step, Within, Worked, banlist, world};
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
 use crate::present::holder::Presentations;
@@ -260,7 +260,9 @@ impl Host {
 
     /// The panel told what runs, and a write of a profiled crew's root marked for its crew's review.
     fn show(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) {
-        self.talk.working = Some(describe(&spec.name, &j.input));
+        let (line, tool) = (describe(&spec.name, &j.input), spec.name.clone());
+        self.talk.worked.push(Worked::Began { tool, input: j.input.clone(), line: line.clone() });
+        self.talk.working = Some(line);
         self.talk.tool = Some(spec.name.clone());
         j.shown = true;
         let Some(id) = self.talk.session.as_ref().map(|s| s.id.clone()) else { return };
@@ -559,6 +561,8 @@ impl Host {
         if j.shown {
             self.talk.working = None;
             self.talk.tool = None;
+            let (summary, failed) = (answer.summary.clone(), answer.is_error);
+            self.talk.worked.push(Worked::Ended { summary, failed });
             self.talk.found |= !answer.is_error && FINDING.contains(&name) && !answer.summary.starts_with("No ");
             if self.talk.own_loop {
                 let (name, summary) = (name.to_string(), answer.summary.clone());

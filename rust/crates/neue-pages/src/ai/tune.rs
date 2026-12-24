@@ -179,7 +179,7 @@ impl Tune {
         if app.builder.deck_id.is_none() {
             Some("Save the deck first".into())
         } else if ai.connection().is_none() {
-            Some(format!("Set up {} first", ai.name))
+            Some(format!("Set up {} first", app.assistant()))
         } else if self.course() {
             kotlin::is_blank(&self.address).then(|| "Paste the course's address".into())
         } else {
@@ -405,7 +405,7 @@ impl Dialog for Tune {
             "Three ways for {} to learn how this deck plays, one to write it up for you to read, and one to tidy what it knows. \
              What it learns goes into the deck's guide \u{2014} a document it keeps across sessions \u{2014} and each session \
              ends with a report and its confidence, as a PDF.",
-            app.settings().ai.name
+            app.assistant()
         ))
     }
 
@@ -414,7 +414,7 @@ impl Dialog for Tune {
     }
 
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         let picked = app.held::<Picked>();
         let mut parts = Vec::new();
         for (mode, title, line) in self.ways(name) {
@@ -581,7 +581,7 @@ impl Dialog for Profile {
             "{} interviews you \u{2014} your goals, your preferences, how you work \u{2014} and keeps what it learns as your \
              profile, which it reads in every conversation. It builds on it each time, and you can read or edit it whenever you \
              like.",
-            app.settings().ai.name
+            app.assistant()
         ))
     }
 
@@ -601,7 +601,7 @@ impl Dialog for Profile {
 
     fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let ai = &app.settings().ai;
-        let why = ai.connection().is_none().then(|| format!("Set up {} first", ai.name));
+        let why = ai.connection().is_none().then(|| format!("Set up {} first", app.assistant()));
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
         let profile = kit.action("Your profile", opens).pressing(Press::new(PROFILE));
         std::iter::once(profile).chain(footer(kit, "Start the interview", why.as_deref())).collect()

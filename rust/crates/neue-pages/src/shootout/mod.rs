@@ -721,7 +721,7 @@ impl Shootouts {
         self.teach.forget();
         let Some(root) = app.folder.clone().filter(|_| self.problem.is_none()) else { return Ok(()) };
         self.line = Line::open((root, app.waker.clone()), input, (log, path), self.pinned);
-        let name = app.settings().ai.name.clone();
+        let name = app.assistant().to_string();
         self.ask(Box::new(move |t| {
             let stand = Stand::of(t.bench);
             let progress = teach_steps::of(t.bench, t.kept(), &name);

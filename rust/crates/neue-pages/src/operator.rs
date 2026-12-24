@@ -13,6 +13,7 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
+use crate::ai::face;
 use crate::library::civil;
 use crate::shell::{App, Held, Menu, Note, PageId, Row};
 
@@ -151,12 +152,12 @@ pub(crate) fn tick(app: &mut App, time: i64) -> bool {
     })
 }
 
-/// `OperatorBadge`: said on every page while Claude is here. Ai's mark stands beside the word once Ai has its face (R7.8).
+/// `OperatorBadge`: said on every page while Claude is here.
 pub(crate) fn badge(kit: &Kit, app: &App) -> Option<Node> {
     here(app).then(|| {
         let press = Press::labelled(CLAUDE, "Claude is at your desk").caption("What Claude did");
         let pad = kit.px(6.0);
-        Node::row(0, Bias::CENTER, vec![kit.label("Claude", false)])
+        Node::row(pad, Bias::CENTER, vec![face::mark(kit, app, 16.0, "Claude"), kit.label("Claude", false)])
             .with(Modifier::Height(kit.px(28.0)))
             .with(Modifier::Padding(pad, 0, pad, 0))
             .pressing(press)

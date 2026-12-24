@@ -8,10 +8,12 @@ use std::sync::Arc;
 
 use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::ai_modes;
+use neue_core::ai::avatar::ai_mood::is_thanks;
 use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_DUEL, MODE_MATCH, MODE_PROFILE, MODE_REFACTOR,
     MODE_RUBRIC, MODE_WRITE, Role, ToolUse,
 };
+use neue_core::ai::chessy::chessy::SlashCommand;
 use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::proposals::proposals::Proposal;
 use neue_core::ai::providers::providers;
@@ -28,6 +30,7 @@ use super::cards::Names;
 use super::context;
 use super::demo::Demo;
 use super::directory::{self, Directory, Listed};
+use super::face;
 use super::in_world::InWorld;
 use super::joined;
 use super::pictures::Pictures;
@@ -99,6 +102,8 @@ pub(super) struct Live {
     pub activity: Vec<Activity>,
     /// What it is doing, in words.
     pub working: Option<String>,
+    /// The tool that runs, by its name, for its face.
+    pub tool: Option<String>,
     pub status: Option<String>,
     memo: RefCell<MarkdownMemo>,
     read: RefCell<(usize, Rc<Vec<Block>>)>,
@@ -162,6 +167,17 @@ pub(super) enum Writing {
     Video,
     /// One of the setup's.
     Setup(Line),
+}
+
+/// Something of a run's that its face wears for a moment, and that Chessy counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Passed {
+    /// The person sent something, and whether it was thanks.
+    Asked { thanks: bool },
+    /// An answer landed whole, and whether it was a chat's.
+    Answered { chat: bool },
+    /// The person stopped it.
+    Stopped,
 }
 
 /// The rows' heights at a width, by what each says: so a row that has been measured is not measured again.
@@ -262,6 +278,8 @@ pub struct AiState {
     pub(super) at_end: Cell<bool>,
     pub(super) names: Names,
     pub(super) heights: Heights,
+    /// What passed since its face last looked ([`super::face::follow`]).
+    pub(super) passed: Vec<Passed>,
     /// What of the panel's the pointer is on, by its name.
     pub(super) over: Option<String>,
 }
@@ -446,6 +464,13 @@ impl AiState {
     /// The words the box holds and the pictures with them sent (`submit`): at once when Ai is idle, else queued, never dropped
     /// and never an interruption.
     pub(super) fn submit(app: &mut App) {
+        // A whole message that is a command is the app's, never the model's, and is never queued.
+        let command = app.held::<AiState>().filter(|ai| ai.attached.is_empty() && !ai.pictures.preparing());
+        if let Some(command) = command.and_then(|ai| SlashCommand::parse(ai.draft.text())) {
+            app.with(|ai: &mut AiState, _| ai.draft = Field::default());
+            face::command(app, command);
+            return;
+        }
         if app.settings().ai.connection().is_none() {
             setup::open(app, false);
             return;
@@ -514,6 +539,7 @@ impl AiState {
             self.draft = Field::default();
             self.attached = Vec::new();
         }
+        self.passed.push(Passed::Asked { thanks: own_words && is_thanks(&words) });
         let renamed = self.renamed.take();
         let context = told::message(app, &mut session, &connection, &words, renamed.as_deref());
         let mut turn = ChatTurn::user(&words, Some(&context), at, images);
@@ -694,6 +720,7 @@ impl AiState {
     /// Stops the answer: what was written is kept, and the queue goes back to the box.
     pub(super) fn stop(&mut self) {
         let Some(id) = self.answering.take() else { return };
+        self.passed.push(Passed::Stopped);
         let left = self.run.as_mut().and_then(|run| run.stop());
         if let Some(left) = left.filter(|s| s.id == id) {
             self.told(left);
@@ -796,6 +823,10 @@ impl AiState {
                 self.answering = None;
                 let failed = problem.is_some();
                 self.problem = problem;
+                if !failed && matches!(self.does.0, Work::Answer) {
+                    let chat = self.session.as_ref().is_some_and(|s| s.mode == MODE_CHAT);
+                    self.passed.push(Passed::Answered { chat });
+                }
                 self.over();
                 if let (Work::Summary(_), before) = &self.does
                     && !failed
@@ -847,11 +878,12 @@ impl AiState {
             }
             AgentEvent::ToolRunning(call) => {
                 live.working = Some(call.name.replace('_', " "));
+                live.tool = Some(call.name.clone());
                 if let Some(plan) = plan(&call) {
                     self.todos = plan;
                 }
             }
-            AgentEvent::ToolDone(_) => live.working = None,
+            AgentEvent::ToolDone(_) => (live.working, live.tool) = (None, None),
             AgentEvent::ToolSeen { name, summary } => {
                 live.activity.push(Activity { name, summary, is_error: false });
             }
