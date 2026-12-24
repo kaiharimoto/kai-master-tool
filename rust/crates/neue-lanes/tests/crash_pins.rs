@@ -195,3 +195,15 @@ fn the_preview_reads_codes_with_kotlins_own_zxing() {
         "the Kotlin APK reads codes with ZXing's Android scanner"
     );
 }
+
+#[test]
+fn a_takes_camera_is_kotlins_own_camerax() {
+    let apk = read("rust/crates/neue-android/apk/build.gradle.kts");
+    for module in ["camera-core", "camera-camera2", "camera-lifecycle"] {
+        let wanted = format!("\"androidx.camera:{module}:{}\"", kotlin_version("camerax"));
+        assert!(
+            apk.contains(&wanted),
+            "the preview's APK must use {wanted}, Kotlin's own (app/gradle/libs.versions.toml)"
+        );
+    }
+}
