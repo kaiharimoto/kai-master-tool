@@ -1,6 +1,6 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B217**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B227**.
 
 - **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
@@ -16,14 +16,84 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   size, 1 by 1 included): about 90 seeds of 350 steps. A guest's messages, made up or spoiled: 2,300. A host's, spoiled: 140
   that read. A duel's file and a replay, spoiled: 160 that read. No panic, the kept file always level with the log, no name a
   seat had not seen.
+- **Known and left.** A practice game taken out of Prep by its note's Undo comes back when the app is started again while the
+  finished duel still stands on the table. What an Ai's seat of a room remembers of its turn (`RoomAiMemo`) is not lowered when a
+  move is taken back.
 - **Known and left.** A table that holds one card twice, which only a damaged file or message makes, never stops drawing.
 - **Read, with nothing more found.** The Lounge's rules and server (Kotlin's; no server in Rust yet), Ai at a room's table, the
   match's score, the records and the ledger, the simulated series and their reading.
-- **Mended since, a commit each, Kotlin and Rust:** B205, B207, B200, B208, and the host's own Deck laid open at a table of two,
-  which the log now says and which is shuffled after. A table that was left, and lines of several moves, are with reviewer B.
-- **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is on this branch: the door, the tunnel, the desk's side and the page.
+- **Mended since, a commit each, Kotlin and Rust:** B205, B207, B200 and B208. A Deck laid open at a table of two is mended in Rust alone
+  (`pages/duel/look.rs`, `net.rs` `keep_look`): what is owed is read off the log, however the Deck was shut, and a take-back refuses
+  to go behind it.
+- **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is whole at `49a11f0f1`, on the base `39a44602d` and reviewer A's mends: the door, the tunnel, the desk's side and the page.
   `docs/rust/LOUNGE-PAGE.md` has how the page is built, what CI has to do, what is left out and what was decided.
-  B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 are Kotlin's.
+  B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 and B220 to B225 are Kotlin's.
+- **R6.7e, courses, exams, the lab, Test scores' runs and seminars, running** (`docs/harness/briefs/r67e.md`), is here,
+  a commit a piece, all seven.
+  - *The browser* is R7.2a's (`neue-net/src/browser/`), which was read by the security session, without its `guided.rs`: the
+    study itself judges and paces here. What it reads of a page is read between two looks at where the page is, a press is judged
+    again with the pointer over it, a page's pictures take the place of those kept before only once the page is known to be the
+    course's, and a login that stands on another site is named to the person (`Shown::problem`, a course's note). The browser is
+    closed and opened anew once the job that ran is stopped. Kept from the browser written here first: the proof its socket gives
+    is checked, and how a program that is no browser is said (`tests/browser_starts.rs`).
+  - *A study a step at a time* (`neue-pages/src/study/`, `neue-app/src/study.rs`, `neue-ai/src/connect.rs`). `fixtures/study/`
+    holds 14 made-up courses with the pages, the answers and what Kotlin did with them (`StudyFixtureTest`), one of them cut off at
+    each of its 35 pages and answers and gone on with by an app opened again; `neue-pages/tests/study.rs` plays the same and leaves
+    the same files, tells each step the same and asks for the same pages. `CourseStudies` was given three seams for it (the
+    browser, whether there is one, and its waits). Alone in Rust: Pause, Stop and Try now while a job ends, nothing over Codex, the
+    held-out replay never told, and every tool of every step asked with misshapen words.
+    Found so: B217, mended in both, and in the port alone a Pause that a page still loading did not hear when the browser had
+    been opened for the login.
+  - *Exams* (`study/exams.rs`): eight more scenes of the fixture (sat, stopped, gone on with, the control, another model set on the
+    way, a model that fails, an older version's sitting, nothing to ask). Left: `recheckGuide`, a stale number worked out again in
+    the background, which the guide's own reading in Kotlin starts; here such a number is marked stale and stays so.
+  - *The replays* (`study/shelf.rs`): the library added to, searched, read, played on the Duel page and taken from.
+  - *The lab* (`neue-pages/src/lab/`): `fixtures/lab/` holds six scenes of trials (`LabFixtureTest`, `neue-pages/tests/lab.rs`):
+    made and refused, run to their end, judged, read, picked, decided, kept in the guide and undone; stopped, void beside another
+    run, out of budget, on a deck that changed; every option of a variant; a price and a model that fails. What the model is sent,
+    what the lab answers and every file left are Kotlin's. `lab_law.rs` holds that nothing of Ai's reaches it. Its threads ask the
+    window only through one queue, so a trial never waits on a window that closed. Mended in both: B218. Left for their windows
+    (R7): the settings' section and the pick's dialog, with the two pages it opens side by side. Left for Claude's door: `desk_lab`.
+  - *Test scores' runs* (`neue-ai/src/scores.rs`, `trials.rs`): `fixtures/scores/` holds six scenes of sets, puzzles, the planted
+    mistakes and the two trials (`ScoreFixtureTest`, `neue-ai/tests/scores.rs`), what is about real cards by its sum alone;
+    every set passes an oracle and fails a guesser. The checker is `Helper::check`, the chat's own. A question's scouts are asked
+    one after another, where Kotlin asks them at once: only an item's time differs. The pictures (`neue-pages/src/eval_pictures.rs`)
+    are drawn in the app's own faces, where Kotlin takes the system's.
+  - *A video* (`neue-pages/src/tools/video.rs`, `neue-app/src/videos.rs`) and *the playbook's series*
+    (`neue-pages/src/playbook_series.rs`), which the table's search seat now asks before it reads a deck's lines. Mended in both:
+    B219. Whoever wires Test scores to a window begins them with `scores::begin` and sets `Talk::scoring` while they run, which
+    the lab waits for; the key's box is asked for by `Talk::video_key_asked`. Not here: a series with a prior of Ai's own code
+    (R6.7d), and the puzzles' score by search, which the window works out.
+  - *Seminars* (`neue-pages/src/seminars/`): `fixtures/seminars/` (`SeminarFixtureTest`, `neue-pages/tests/seminars.rs`) holds a
+    seminar taught step by step (pages, deck edits, cards, groups, two duels with a move taken back) with the same events and the
+    same duels kept, six folders an app left behind as it closed, with the same files after, and the words. Alone in Rust, with
+    a made-up microphone and voice model: the sound, a pause, a failed write, the app closing, a deck deleted under it, a
+    reading that yields, stops, goes on or is made again. `session_readers.rs` is `SessionReadersLawTest`. A microphone that
+    stops by itself is said, which Kotlin does not do; the recording's header stands empty until it is converted, as Kotlin's
+    does after a crash. `DataRoot::put_in_place` is new, for a sound too long to be held whole. Left for its windows (R7): the
+    dialog that begins one, the bar, the list and the viewer; `Ctrl Shift .` and `Ctrl Shift B` stop and mark one already.
+    Left for R7.8: a microphone and a voice model (`seminars::ways`), without which the app records what is done and says that
+    it has no voice; whoever listens there asks `Seminars::holds_the_microphone` first.
+  - *On the base with the panel, the World and the crews* (`fe9810249`): a course's tools have one answerer, the study
+    (`study/tools.rs`), asked by the base's own fixture too (`tests/common/studies.rs`). The panel's windows for a study, an exam,
+    a seminar and the lab are the base's and still say "Not in this version yet" where they begin one. The memory guard waits for a
+    study, an exam, a trial and the playbook's series already (`neue-host/src/guard.rs`); a seminar's line comes with its window.
+  - Not here yet: the claims on the crews' board and `studyAsCrew` (R6.7d); a voice model that listens to a video, so one without
+    captions waits as it does in Kotlin without the model; a study going on by itself as the app opens, until a panel can show and
+    stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.
+  - *On the base with the crews, Sleep and Heavy Swarm* (`fe032db40`): today's app judges a page and a press as this one does, and
+    both run one press script. A player that writes its place in the address is watched to its end, `here` and a turn that is not
+    answered are asked once more, and the study's page is brought in front of a tab that opened late before a picture. The tests
+    for the mistakes the review planted are in `study.rs`, `seminars.rs`, `neue-ai/tests/scores.rs`, `lounge_guest.rs` and
+    `lounge_desk.rs`.
+    `StudyFixtureTest`'s made-up browser was changed to the new `WebSurface` and **not compiled here** (no Android SDK).
+- **The host's own Deck laid open at a table of two devices** (`pages/duel/look.rs`, `keep_look`): said in the log, shuffled once it
+  is shut, and nothing behind it taken back. Written, tested and read by a reviewer, and **switched off** (`Net::says_looks`) until
+  the lead says that it ships, since today's app does not do it. Known of it: words that take from the top (`mill 2`) move the
+  cards just seen, and the log tells both players which; a card put on top of the Deck while it is open is shuffled away as it is
+  shut, so an effect that searches and then sets a card on top goes by the hand.
+- **The guest's page is small again** (`docs/rust/LOUNGE-PAGE.md`, *What is not in it*): the join with the crews had made it 11.9 MB
+  as sent. A new page or a dialog asks nothing of anyone; only what the shell itself reaches at every input needs a line.
 - **Checked on the last tree.** Clippy over the workspace, `deps`, the pins, `stale`, `coverage`, the lanes `lounge-table`,
   `lounge-rules` and `duel-wire` here and with `ulp.sh`, the five pictures of the Lounge, and `tools/lounge/walk-rust.sh`. Every lane
   answers as Kotlin does. The other crates' tests pass but for `webs_shots`, which was stopped after eight minutes: in a build

@@ -888,7 +888,8 @@ pub fn out_of_sight(app: &mut App) {
     flushed(app);
 }
 
-fn flushed(app: &mut App) {
+/// `flushPresent()`, and sync told of what was written.
+pub(crate) fn flushed(app: &mut App) {
     if app.held::<Presentations>().is_some() {
         app.with(|present: &mut Presentations, _| present.flush_now());
         told_sync(app);

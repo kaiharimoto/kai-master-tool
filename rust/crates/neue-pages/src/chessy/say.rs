@@ -146,6 +146,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(target_os = "linux"),
+        ignore = "measured against a picture drawn on Linux, whose letters another system draws otherwise"
+    )]
     fn her_box_is_kotlins_half_typed_whole_and_leaning() {
         let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 2.0);
         let boxed = |said: Said| {

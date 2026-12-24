@@ -1553,5 +1553,21 @@
 {"name":"same 1551","input":{"op":"same","a":"true","b":"NaN"},"expect":false},
 {"name":"same 1552","input":{"op":"same","a":"true","b":"x"},"expect":false},
 {"name":"same 1553","input":{"op":"same","a":"true","b":"true"},"expect":true},
-{"name":"fixed 1554","input":{"op":"fixed"},"expect":["proposal","swarm","crew write","setting",2592000000,"settings.json"]}
+{"name":"known 1554","input":{"op":"known","text":"{}"},"expect":0},
+{"name":"known 1555","input":{"op":"known","text":"{\"changes\":[]}"},"expect":0},
+{"name":"known 1556","input":{"op":"known","text":"{\"changes\":[{\"at\":5,\"path\":\"a\",\"after\":\"1\"},{\"at\":3,\"path\":\"b\",\"before\":\"2\",\"after\":\"null\"}],\"later\":1}"},"expect":2},
+{"name":"known 1557","input":{"op":"known","text":"[]"},"expect":null},
+{"name":"known 1558","input":{"op":"known","text":"{\"changes\":[{\"at\":5}]}"},"expect":null},
+{"name":"known 1559","input":{"op":"known","text":"{\"changes\":null}"},"expect":null},
+{"name":"known 1560","input":{"op":"known","text":"{\"changes\":[{\"at\":5961600000,\"path\":\"theme\",\"after\":\"\\\"INK\\\"\"},{\"at\":8467200000,\"path\":\"deckZoom\",\"before\":\"1\",\"after\":\"1.0\"},{\"at\":8553600000,\"path\":\"ai.effort\",\"before\":\"\\\"low\\\"\",\"after\":\"\\\"high\\\"\"},{\"at\":8553600000,\"path\":\"x\",\"after\":\"[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]\"}]}"},"expect":4},
+{"name":"known 1561","input":{"op":"known","text":""},"expect":null},
+{"name":"known 1562","input":{"op":"known","text":" "},"expect":null},
+{"name":"known 1563","input":{"op":"known","text":"null"},"expect":null},
+{"name":"known 1564","input":{"op":"known","text":"[]"},"expect":null},
+{"name":"known 1565","input":{"op":"known","text":"{broken"},"expect":null},
+{"name":"unread 1566","input":{"op":"unread","source":"ai/proposals/d1.json","doing":"deleting the deck"},"expect":"[refused_law] Whether deleting the deck would reverse a decision of kai's is not known: ai/proposals/d1.json is there and could not be read. Nothing was done. Try again in a moment; while it does not read, only kai does this: ask kai (desk_note)."},
+{"name":"unread 1567","input":{"op":"unread","source":"operator/settings.json\u000a- a row","doing":"deleting the deck"},"expect":"[refused_law] Whether deleting the deck would reverse a decision of kai's is not known: operator/settings.json - a row is there and could not be read. Nothing was done. Try again in a moment; while it does not read, only kai does this: ask kai (desk_note)."},
+{"name":"unread 1568","input":{"op":"unread","source":" ","doing":"deleting the deck"},"expect":"[refused_law] Whether deleting the deck would reverse a decision of kai's is not known:  is there and could not be read. Nothing was done. Try again in a moment; while it does not read, only kai does this: ask kai (desk_note)."},
+{"name":"unread 1569","input":{"op":"unread","source":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","doing":"deleting the deck"},"expect":"[refused_law] Whether deleting the deck would reverse a decision of kai's is not known: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx is there and could not be read. Nothing was done. Try again in a moment; while it does not read, only kai does this: ask kai (desk_note)."},
+{"name":"fixed 1570","input":{"op":"fixed"},"expect":["proposal","swarm","crew write","setting",2592000000,"settings.json"]}
 ]}

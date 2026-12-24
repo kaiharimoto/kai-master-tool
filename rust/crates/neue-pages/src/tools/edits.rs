@@ -92,12 +92,19 @@ fn save(app: &mut App) -> Result<String, String> {
 
 /// What is on the builder and not kept, kept before another deck takes its place.
 fn keep_open(app: &mut App) -> Result<(), String> {
-    let state = &app.builder;
-    if state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0) {
-        save(app)?;
+    let owed = app.builder.dirty;
+    if !library::keep_standing(app) {
+        return Err(NOT_KEPT.into());
+    }
+    if owed {
+        library::reread(app);
+        follow(app);
     }
     Ok(())
 }
+
+/// What Ai is told when the open deck could not be saved, so its new one was not put in its place.
+const NOT_KEPT: &str = "The deck open on the builder has changes that could not be saved, so nothing was put in its place. Tell the person.";
 
 fn show_in_pool(app: &mut App, i: &Object) -> Answer {
     app.go(PageId::Builder, None);
@@ -249,10 +256,8 @@ fn apply_ops(state: &BuilderState, base: &Deck, ops: &[&Object]) -> Result<Appli
 fn apply(state: &BuilderState, out: &mut Applied, op: &Object) -> Result<(), String> {
     let string = |key: &str| tool_spec::string(op, key);
     let Some((kind, word)) = string("op").zip(string("card")) else {
-        {
-            out.problems.push("An op needs op and card.".into());
-            return Ok(());
-        };
+        out.problems.push("An op needs op and card.".into());
+        return Ok(());
     };
     let (card, written) = match card_words::resolve(word, &state.cards) {
         Resolved::Unknown { text, suggestions } => {
@@ -318,10 +323,8 @@ fn apply(state: &BuilderState, out: &mut Applied, op: &Object) -> Result<(), Str
         }
         "move" => {
             let Some(to) = string("to_section").map(|to| section_of(Some(to), card)) else {
-                {
-                    out.problems.push(format!("A move of {name} needs to_section."));
-                    return Ok(());
-                };
+                out.problems.push(format!("A move of {name} needs to_section."));
+                return Ok(());
             };
             let held = |s: &DeckSection| *s != to && out.deck.section(*s).contains(&card.id);
             let from = string("section").map(|from| section_of(Some(from), card));

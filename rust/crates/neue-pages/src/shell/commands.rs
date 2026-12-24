@@ -37,6 +37,9 @@ const CARDS: usize = 12;
 /// The palette's rows for what is typed (`commands`): Go in the pages' own order, the page on show's own, the rest and App,
 /// the other pages' own, then the cards it names.
 pub(super) fn commands(app: &App, pages: &[Box<dyn Page>], on: PageId, query: &str) -> Vec<Command> {
+    if crate::GUESTS_ALONE {
+        return Vec::new();
+    }
     let words = neue_core::kotlin::trim(query).to_lowercase();
     let mut rows: Vec<Command> = PageId::ALL
         .into_iter()
@@ -242,6 +245,9 @@ fn orientation(state: &BuilderState) -> ScreenOrientation {
 /// A phone's More (`phoneMenu`): every tool a desk has room for, under the thumb. A menu one of its rows opens stands where
 /// it stood.
 pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
+    if crate::GUESTS_ALONE {
+        return Menu::new("", at, Vec::new());
+    }
     let state = &app.builder;
     let own = page.more(app, at);
     let go = |key: &str, label: &str, hint: &str, page: PageId| {

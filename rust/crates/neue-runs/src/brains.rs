@@ -41,6 +41,7 @@ pub struct Brains {
     pub zone: fn(i64) -> i64,
     /// A phone's way to stay alive out of sight.
     phone: Option<HoldsAwake>,
+    learns: super::learning::Learning,
     awake: Mutex<KeepAwake>,
 }
 
@@ -51,8 +52,9 @@ impl Brains {
         secrets: Secrets,
         books: BookLock,
         (zone, phone): (fn(i64) -> i64, Option<HoldsAwake>),
+        learns: super::learning::Learning,
     ) -> Self {
-        Self { wishes, beat, root, secrets, books, zone, phone, awake: Mutex::default() }
+        Self { wishes, beat, root, secrets, books, zone, phone, learns, awake: Mutex::default() }
     }
 
     fn awake(&self) -> std::sync::MutexGuard<'_, KeepAwake> {
@@ -74,8 +76,10 @@ impl sleep::Home for Brains {
         brain_work::measure(&self.wishes, deck, stale)
     }
 
-    /// No course is studied in this version yet.
     fn learning(&self, deck: &str) -> Option<Learning> {
+        if self.learns.studies_on(deck) {
+            return Some(Learning::Course);
+        }
         brain_work::tuning(&self.wishes, deck).then_some(Learning::Tuning)
     }
 
@@ -106,9 +110,8 @@ impl swarm::Home for Brains {
         false
     }
 
-    /// No exam is sat in this version yet.
-    fn sitting(&self, _: &str) -> bool {
-        false
+    fn sitting(&self, deck: &str) -> bool {
+        self.learns.sits_on(deck)
     }
 
     fn held_out(&self, _: &str, reference: &str) -> bool {

@@ -114,6 +114,11 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
     }
     if let Some(card) = v.card(inst).filter(|_| sees) {
         out.push(kit.words(&card.description, false, false));
+        let b = &v.app.builder;
+        out.extend(b.written.as_ref().map(|written| {
+            let parts = vec![kit.label("Effect as code", false), written.node(kit, &b.cards, card)];
+            Node::column(kit.px(6.0), Bias::START, parts)
+        }));
     }
     if sees {
         out.extend(shortcuts_of(v, inst.uid));
@@ -308,7 +313,7 @@ pub(super) fn over_bar(
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
     let after = match &duels.net.room {
         Some(room) => room.after(),
-        // Neither is offered to who watches a match of Ai's.
+        // A room says its own; neither is offered to who watches a match of Ai's.
         None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
     };
     words.extend(after.map(|after| kit.words(after, false, true)));

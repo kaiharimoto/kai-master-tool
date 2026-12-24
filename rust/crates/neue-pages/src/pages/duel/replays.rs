@@ -211,7 +211,7 @@ pub(super) fn stamp(app: &App, at: i64) -> String {
 }
 
 /// The same with its year, as the library's rows say it.
-pub(super) fn dated(app: &App, at: i64) -> String {
+pub(crate) fn dated(app: &App, at: i64) -> String {
     saved_at(at, (app.zone)(at)).replacen(" \u{b7} ", ", ", 1)
 }
 
@@ -325,6 +325,8 @@ impl Duels {
     /// `closeReplay()`: the duel in play comes back.
     pub fn close_replay(&mut self) {
         if self.replay.take().is_some() {
+            // What lay open was the replay's, never the table's behind it.
+            self.strip = None;
             self.turned();
         }
     }

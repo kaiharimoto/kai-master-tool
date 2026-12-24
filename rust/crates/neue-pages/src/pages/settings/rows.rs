@@ -797,6 +797,7 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+    lounge::opened(app);
     crate::ai::swarm::campaigns::reread(app);
     lab::opened(app);
     crate::site::refresh(app);

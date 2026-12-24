@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.net.URI
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
@@ -423,7 +424,8 @@ class ArtLibrary(
 
     private suspend fun download(card: Card): File? {
         val id = card.id.value
-        val url = card.imageUrl ?: run { markMissing(id); inFlight -= id; return null }
+        // An address that is none has no picture either. Asked for, it threw what no worker catches, and closed the app (B725).
+        val url = card.imageUrl?.takeIf(::isAddress) ?: run { markMissing(id); inFlight -= id; changed(); return null }
         try {
             pace.withLock {
                 val wait = lastStart + MIN_INTERVAL_MS - System.currentTimeMillis()
@@ -460,6 +462,12 @@ class ArtLibrary(
     }
 
     companion object {
+        /** Whether [url] is one a picture can be asked for at. */
+        internal fun isAddress(url: String): Boolean = runCatching {
+            val uri = URI(url)
+            uri.scheme?.lowercase() in setOf("https", "http") && !uri.host.isNullOrBlank()
+        }.getOrDefault(false)
+
         private const val WORKERS = 4
 
         /** Between request starts, across all workers: eleven or so a second, under YGOPRODeck's twenty. */

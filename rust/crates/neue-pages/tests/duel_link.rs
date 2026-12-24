@@ -20,6 +20,7 @@ use neue_core::duel::state::ZoneKind;
 use neue_core::duel::verbs::DuelVerb;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::mapper::puzzles;
 use neue_pages::pages::duel::duels::{Aim, Duels};
 use neue_pages::pages::duel::net::{Network, Role, table_over};
 use neue_pages::shell::PageId;
@@ -548,6 +549,20 @@ fn a_guest_takes_back_only_its_own() {
     t.click("duel:net:allow");
     assert_eq!(t.duel().game.as_ref().expect("a duel").cursor, stood);
     assert_eq!(t.state().seat(1).expect("a seat").lp, 8_000);
+}
+
+/// A puzzle is saved from no table of two people's, one that was left among them; a replay read over that one is this screen's.
+#[test]
+fn a_puzzle_is_saved_from_no_table_of_two_devices() {
+    let (mut t, _) = seated(duel_wire::OFF);
+    let refusal = |t: &Table| puzzles::save_refusal(&t.window.hands.app);
+    let theirs = Some("A table with another player is theirs and yours: nothing is saved from it.");
+    assert_eq!(refusal(&t).as_deref(), theirs);
+    t.duels(|d, _| d.leave_table());
+    assert_eq!(refusal(&t).as_deref(), theirs);
+    let other = DuelGame::start(&common::table::header(&t.window), 0).expect("it is dealt");
+    t.duels(|d, _| assert!(d.open_game("Example", &other)));
+    assert_ne!(refusal(&t).as_deref(), theirs);
 }
 
 /// A table left keeps the duel at the seat it was played from, and nothing of the link: not its code, its asking nor the

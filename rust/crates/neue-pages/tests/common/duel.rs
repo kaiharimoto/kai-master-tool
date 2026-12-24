@@ -398,7 +398,7 @@ impl Shot {
                 "banished" => PileKind::Banished,
                 _ => PileKind::Gy,
             };
-            d.open_pile(app, 0, kind);
+            d.open_pile(0, kind);
         }
         if let Some(how) = self.arg("duel-attack") {
             d.bottom = 0;
@@ -498,7 +498,7 @@ impl Shot {
             d.toggle_select(*uid);
         }
         let Some(to) = order else {
-            d.open_pile(app, 0, PileKind::Banished);
+            d.open_pile(0, PileKind::Banished);
             return;
         };
         let three = [gy.first().copied(), ban.first().copied(), hand(d, 0).first().copied()];

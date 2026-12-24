@@ -232,7 +232,7 @@ pub(super) fn dismiss(app: &App, duels: &mut Duels) -> bool {
     if d.verbs_shown() && d.verb_cursor.is_some() {
         d.show_verbs(false);
     } else if d.strip.is_some() {
-        d.close_strip(app);
+        d.close_strip();
     } else if d.picked.take().is_some() {
     } else if d.verbs_shown() {
         d.show_verbs(false);
@@ -403,7 +403,7 @@ fn enter(app: &mut App, d: &mut Duels) -> Asked {
         put_down(app, d, card, focus);
     } else if let FocusSlot::Pile(seat, kind) = focus {
         if d.strip != Some((seat, kind)) {
-            d.open_pile(app, seat, kind);
+            d.open_pile(seat, kind);
         }
         if s.seat(seat).is_ok_and(|st| !st.pile(kind).is_empty()) {
             d.focus_on(app, Some(FocusSlot::PileCard(seat, kind, 0)));

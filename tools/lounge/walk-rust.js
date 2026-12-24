@@ -72,19 +72,28 @@ const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
   for (let i = 0; i < 12; i++) {
     for (const one of [rin, ash]) await one.page.keyboard.press('Shift+R');
     await wait(3500);
-    for (const one of [rin, ash]) await one.page.mouse.click(648, 484);
+    // Said, not clicked: the panel stands wherever the dice did not land.
+    for (const one of [rin, ash]) {
+      await one.page.keyboard.press('/');
+      await wait(300);
+      await one.page.keyboard.type('go first');
+      await one.page.keyboard.press('Enter');
+      await wait(300);
+      await one.page.keyboard.press('Escape');
+    }
     await wait(1200);
-    if (rin.told.some(text => text.includes('goFirst') || /goes first/.test(text)) || i > 2) break;
+    if (rin.told.some(text => text.includes('goFirst') || /goes? first/.test(text)) || i > 2) break;
   }
   // A card drawn glides, so the watcher's page is drawn many times over.
-  await kim.page.evaluate(() => { const frame = window.Module._frame; window.frames = 0; window.Module._frame = now => { const drawn = frame(now); if (drawn) window.frames++; return drawn; }; });
+  await kim.page.evaluate(() => { const frame = window.Module._frame; window.took = []; window.Module._frame = now => { const at = performance.now(), drawn = frame(now); if (drawn) window.took.push(performance.now() - at); return drawn; }; });
   await rin.page.keyboard.press('d');
   await wait(1500);
   await rin.shot('6-drew');
   await ash.shot('6-ash');
   await kim.shot('6-kim');
-  const frames = await kim.page.evaluate(() => window.frames);
-  if (frames < 5) fail(`the card did not glide: ${frames} frames`);
+  const took = await kim.page.evaluate(() => window.took);
+  console.log(`a glide on Kim's page: ${took.length} frames, in ms ${took.map(Math.round).join(' ')}`);
+  if (took.length < 5) fail(`the card did not glide: ${took.length} frames`);
   const heard = rin.told.length;
   for (const [page, door] of rin.sockets.splice(0)) { await door.close(); await page.close({ code: 1006 }).catch(() => page.close()); }
   await wait(300);

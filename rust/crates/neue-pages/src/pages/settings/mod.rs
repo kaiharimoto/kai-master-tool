@@ -359,16 +359,18 @@ impl Page for Settings {
 
     fn input(&mut self, app: &mut App, _drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         match input {
-            Input::Tick => Outcome { redraw: crate::remote::tick(app, time), ..Outcome::default() },
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) if lounge::takes(app, &input) => {
                 Outcome::done()
             }
+            Input::Tick => Outcome { redraw: crate::remote::tick(app, time), ..Outcome::default() },
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
             // A press on the page itself lets go of the field with the keys.
             Input::Pressed(_, _, Button::Primary, _) => {
-                let was =
-                    self.writing.take().is_some() | self.forms.let_go(app) | lab::lets_go(app) | lounge::lets_go(app);
-                let was = was | running::lets_go(app);
+                let was = self.writing.take().is_some()
+                    | self.forms.let_go(app)
+                    | lab::lets_go(app)
+                    | lounge::lets_go(app)
+                    | running::lets_go(app);
                 Outcome { redraw: was, ..Outcome::default() }
             }
             _ => Outcome::default(),
@@ -412,8 +414,7 @@ impl Page for Settings {
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         let written = || self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| self.forms.field());
-        let theirs = || lounge::field(app).or_else(|| running::field(app));
-        lab::field(app).or_else(theirs).or_else(written)
+        lab::field(app).or_else(|| lounge::field(app)).or_else(|| running::field(app)).or_else(written)
     }
 
     fn unwinds(&self, _app: &App, flags: &mut BackFlags) {

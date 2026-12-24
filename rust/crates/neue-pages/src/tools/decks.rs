@@ -65,13 +65,13 @@ impl Group for Decks {
 }
 
 /// The deck called `id` as it is kept.
-pub(super) fn stored(app: &App, id: &str) -> Result<Option<StoredDeck>, String> {
+pub(crate) fn stored(app: &App, id: &str) -> Result<Option<StoredDeck>, String> {
     let read = app.library.as_ref().map(|library| decks::by_id(library, id)).transpose();
     Ok(read.map_err(|why| why.to_string())?.flatten())
 }
 
 /// The kept decks and webs as they are now, for whoever reads them through the pages' holders.
-pub(super) fn follow(app: &mut App) {
+pub(crate) fn follow(app: &mut App) {
     app.with(|webs: &mut Webs, app| webs.follow(app));
 }
 
@@ -685,7 +685,7 @@ impl Versions<'_> {
 }
 
 /// `DeckVersions.print`: by card once the pool is read.
-pub(super) fn print(cards: &CardIndex, deck: &Deck) -> String {
+pub(crate) fn print(cards: &CardIndex, deck: &Deck) -> String {
     let by_id = |id: CardId| cards.by_id(id);
     let known: Option<deck_versions::Cards<'_, '_>> = if cards.size() > 0 { Some(&by_id) } else { None };
     neue_core::ai::evidence::ledger::fingerprint(deck, known)

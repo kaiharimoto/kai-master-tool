@@ -66,6 +66,10 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   `7b70e66c8`, for the patch after: hunt/ai joins them, and `DeckGone.kt` must pass `KeepFirst.NEVER` twice. hunt/duel's `6c5a608c9`, `8a0b68e2a`, `c52eb87e5`, `ace3660ca` and `3536b82b` (B205,
   B207, B200, B208), in that order, which reviewer A is asked to read. B523 (`2b7d128fd`), which nobody has passed for this patch.
 - B636, B637, B639 and B640 have their Rust half with R6.7c's builder; B635 and B638 carry theirs.
+- **After 1.3.3, on this branch.** In 1.3.4 and 1.5.10: `94b5a7834`, `add1fc986` and `7d8c6b51d`, passed by critic A and, the study's,
+  by `rust-work/r72a-decks`. For the release after, with critic A: `e80747115`, `927c0034a`, `0069fe83e`, `03633361b` and
+  `3d79b0a71`; each says what it does. The tests of the study's browser need `NEUE_TEST_CHROME`, or they skip themselves.
+  Read here: hunt/duel's join of the study to Rust's browser, yes at `aa55a9f65`; Google Drive in Rust, yes at `55113653a`.
 - **Next.** Planted keys on Windows, a Mac and Android, once Rust keeps keys. The Kotlin libraries against their advisories.
   The app's manifest claims every file another app opens, not decks alone: try which filters still open a `.ydk` from the usual
   places on the nine Androids; the Rust preview's manifest has the same lines.

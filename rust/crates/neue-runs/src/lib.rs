@@ -9,6 +9,7 @@ use neue_pages::ai::setup::Ways;
 mod brains;
 mod crew_tools;
 pub mod crews;
+mod learning;
 pub mod machine;
 mod model;
 mod scores;

@@ -57,12 +57,26 @@ struct Editing {
     found: Vec<Card>,
     to_side: bool,
     stands: Stands,
+    /// Its name and its text as they were last sent to be kept, until they are.
+    sent: Option<(String, String)>,
+    /// The answer to that is awaited.
+    awaits: bool,
 }
 
 impl Editing {
     fn of(id: Option<String>, name: String, deck: Deck) -> Self {
         let piles = [deck.main, deck.extra, deck.side];
-        Editing { id, name, piles, query: String::new(), found: Vec::new(), to_side: false, stands: Stands::Changed }
+        Editing {
+            id,
+            name,
+            piles,
+            query: String::new(),
+            found: Vec::new(),
+            to_side: false,
+            stands: Stands::Changed,
+            sent: None,
+            awaits: false,
+        }
     }
 
     fn text(&self) -> Option<String> {
@@ -98,7 +112,11 @@ pub(super) struct Decks {
     wanted: Option<Wanted>,
     code: String,
     writing: Option<Writing>,
+    /// The connection went and is not back: nothing sent now would arrive.
+    pub(super) away: bool,
 }
+
+const AWAY: &str = "Not connected to kai's computer just now";
 
 fn is_extra(app: &App, id: CardId) -> bool {
     app.builder.cards.by_id(id).is_some_and(Card::is_extra_deck)
@@ -119,13 +137,34 @@ fn primary() -> ActionStyle {
 
 impl Decks {
     /// A deck's text brought in, to be kept.
-    pub(super) fn brought(client: &mut Client, name: String, text: String) {
+    pub(super) fn brought(&self, client: &mut Client, name: String, text: String) {
+        if self.away {
+            client.problem = Some(format!("{AWAY}: bring {name} again when it is back"));
+            return;
+        }
         client.ask(LoungeWire::DeckSave(DeckSave { id: None, name, text, library: None }));
     }
 
     /// A deck that was asked for has come: opened to be changed, or saved as a file. One just saved opens nothing.
     pub(super) fn follows(&mut self, client: &mut Client, asks: &mut Vec<Asks>) {
+        if client.problem.is_some()
+            && let Some(e) = &mut self.editing
+        {
+            e.awaits = false;
+        }
         let Some(deck) = client.open_deck.take() else { return };
+        if let Some(e) = &mut self.editing
+            && e.id.as_ref().is_none_or(|id| *id == deck.id)
+            && let Some(sent) = e.sent.take_if(|sent| kept_as(sent, &deck.name, &deck.text))
+        {
+            // Changed again since it was sent, it stays to be saved again, as the deck it now is.
+            if (Some(&sent.0), Some(sent.1)) == (Some(&e.name), e.text()) {
+                self.editing = None;
+            } else {
+                (e.id, e.awaits) = (Some(deck.id), false);
+            }
+            return;
+        }
         match self.wanted.take() {
             Some(Wanted::Edit(id)) if id == deck.id => {
                 self.editing = lounge_decks::read(&deck.text).map(|read| Editing::of(Some(id), deck.name, read));
@@ -134,6 +173,14 @@ impl Decks {
                 asks.push(Asks::Save { name: format!("{}.ydk", deck.name), text: deck.text });
             }
             other => self.wanted = other,
+        }
+    }
+
+    /// The connection went: what was sent and not answered is to be sent again.
+    pub(super) fn lost(&mut self) {
+        self.away = true;
+        if let Some(e) = &mut self.editing {
+            e.awaits = false;
         }
     }
 
@@ -155,14 +202,20 @@ impl Decks {
         let is_code = self.code.starts_with("ydke://");
         let paste = vec![
             self.field(kit, PASTE, &self.code, "Paste a ydke:// code", 420.0),
-            act(kit, ADD, "Add", plain(), (!is_code).then_some("Paste a code that starts ydke://")),
+            act(
+                kit,
+                ADD,
+                "Add",
+                plain(),
+                (!is_code).then_some("Paste a code that starts ydke://").or_else(|| self.away.then_some(AWAY)),
+            ),
         ];
-        let mut rows = vec![
-            kit.title("Your decks", false),
-            kit.words(&words, false, true),
+        let mut rows = vec![kit.title("Your decks", false), kit.words(&words, false, true)];
+        rows.extend(client.problem.as_deref().map(|why| kit.words(why, true, false)));
+        rows.extend([
             Node::row(gap, Bias::CENTER, presses).outside(vec![kit.flush_start()]),
             Node::row(gap, Bias::CENTER, paste).with(Modifier::FillMaxWidth),
-        ];
+        ]);
         if client.decks.is_empty() {
             rows.push(kit.words("No decks yet.", false, true));
         }
@@ -202,10 +255,11 @@ impl Decks {
         let gap = kit.px(12.0);
         let head = vec![
             self.field(kit, NAME, &e.name, "", 360.0),
-            act(kit, SAVE, "Save", primary(), e.piles[0].is_empty().then_some("An empty Main Deck")),
+            act(kit, SAVE, if e.awaits { "Saving" } else { "Save" }, primary(), self.unsaveable(e)),
             act(kit, CANCEL, "Cancel", plain(), None),
         ];
         let mut deck = vec![Node::row(kit.px(8.0), Bias::CENTER, head).with(Modifier::FillMaxWidth)];
+        deck.extend(client.problem.as_deref().map(|why| kit.words(why, true, false)));
         if let Some(checked) = client.checked.as_ref().filter(|_| !client.rules.is_empty()) {
             deck.push(standing(kit, &client.rules, &checked.issues));
         }
@@ -309,25 +363,44 @@ impl Decks {
     }
 
     fn adds(&mut self, client: &mut Client) {
-        if self.code.starts_with("ydke://") {
+        if self.code.starts_with("ydke://") && !self.away {
             let code = std::mem::take(&mut self.code);
-            Self::brought(client, "Pasted deck".into(), kotlin::trim(&code).to_string());
+            client.problem = None;
+            self.brought(client, "Pasted deck".into(), kotlin::trim(&code).to_string());
         }
     }
 
     fn saves(&mut self, client: &mut Client) {
-        let Some(e) = self.editing.take_if(|e| !e.piles[0].is_empty()) else { return };
-        if let Some(text) = e.text() {
-            client.ask(LoungeWire::DeckSave(DeckSave { id: e.id, name: e.name, text, library: None }));
+        if self.editing.as_ref().is_none_or(|e| self.unsaveable(e).is_some()) {
+            return;
+        }
+        if let Some(e) = &mut self.editing
+            && let Some(text) = e.text()
+        {
+            // It stays open until the host has kept it: a refusal, or a connection that goes, loses nothing of it.
+            (e.sent, e.awaits) = (Some((e.name.clone(), text.clone())), true);
+            client.problem = None;
+            client.ask(LoungeWire::DeckSave(DeckSave { id: e.id.clone(), name: e.name.clone(), text, library: None }));
         }
     }
 
-    /// The field that has the keys handed to `change`: its caret, or what is chosen of it. Whether one had.
+    /// Why a deck cannot be saved just now.
+    fn unsaveable(&self, e: &Editing) -> Option<&'static str> {
+        if e.piles[0].is_empty() {
+            Some("An empty Main Deck")
+        } else if self.away {
+            Some(AWAY)
+        } else {
+            e.awaits.then_some("It is being kept")
+        }
+    }
+
+    /// Its field being written, for the window. Whether there is one.
     pub(super) fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
         parts::edits(&mut self.writing, change)
     }
 
-    /// Whether a field of it has the keys, and what it says.
+    /// What its field that has the keys says.
     pub(super) fn field_says(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.field.text())
     }
@@ -393,6 +466,11 @@ impl Decks {
             Stands::Still(since) => Some(since + CHECKS_AFTER),
         }
     }
+}
+
+/// Whether a deck the host sent is what was `sent` to be kept: as the host names it, and card for card.
+fn kept_as(sent: &(String, String), name: &str, text: &str) -> bool {
+    lounge_decks::name(&sent.0) == name && lounge_decks::read(&sent.1) == lounge_decks::read(text)
 }
 
 /// The pile and the place in it a card's name says.

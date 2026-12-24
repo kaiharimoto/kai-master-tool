@@ -597,6 +597,37 @@ fn a_crowd_of_strangers_shuts_nobody_out() {
     assert_eq!(ash.hear().unwrap().0, 0x81, "and nobody who showed the passcode");
 }
 
+/// Run by the test under it, in a process of its own that may have few files open.
+#[test]
+#[ignore = "needs a process with few files"]
+fn a_crowd_leaves_the_app_its_files() {
+    assert_eq!(neue_net::handles::most(), Some(256));
+    let (_house, holds) = opened();
+    let port = holds.port;
+    // The callers' own ends are in this process too, so fewer than the door would be offered.
+    let mut crowd = Vec::new();
+    for _ in 0..80 {
+        crowd.push(call(port));
+        assert_eq!(get(port, "/api/me", &[]).status, 401, "after {} came", crowd.len());
+    }
+    let files: Vec<_> = (0..40).map(|_| std::fs::File::open("Cargo.toml").expect("a file is opened still")).collect();
+    assert_eq!(files.len(), 40);
+    assert!(ended(&mut crowd[0]) && !ended(&mut crowd[79]));
+    neue_net::handles::ask_for_more();
+    assert!(neue_net::handles::most().is_none_or(|n| n > 256), "the app may ask for more");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_door_holds_no_more_than_its_part_of_the_apps_files() {
+    let me = std::env::current_exe().unwrap();
+    let mut sh = std::process::Command::new("sh");
+    sh.args(["-c", "ulimit -Sn 256 && exec \"$0\" --exact a_crowd_leaves_the_app_its_files --ignored --nocapture"]);
+    let ran = sh.arg(me).output().unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout).into_owned() + &String::from_utf8_lossy(&ran.stderr);
+    assert!(ran.status.success() && said.contains("1 passed"), "{said}");
+}
+
 #[test]
 fn one_address_has_so_many_places_and_no_more() {
     let (_house, holds) = opened();

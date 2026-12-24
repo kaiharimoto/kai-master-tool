@@ -57,7 +57,7 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | [R6.7b](R6.md#r67b-reaching-a-model) Reaching a model: keys, streamed requests, every provider, the command-line apps, the MCP server, and a conversation that runs | `neue/ai` | R6.7a |
 | ☑ | [R6.7c](R6.md#r67c-ais-tools-answered) Every tool answered: `AiHost` and its groups, the tiers and asking first | `neue/ai` | R6.7b, and the holders of the pages below |
 | ☑ | [R6.7d](R6.md#r67d-crews-schedules-sleep-and-heavy-swarm-running) Crews, schedules, Sleep and Heavy Swarm, running | `neue/ai/crew`, `swarm` | R6.7c |
-| ☐ | R6.7e Courses, exams, the lab, Test scores' runs and seminars, running, with the browser a course is read in | `neue/ai/course`, `lab`, `neue/seminar`, `browser` | R6.7c |
+| ☑ | [R6.7e](R6.md#r67e-courses-exams-the-lab-and-seminars-running) Courses, exams, the lab, Test scores' runs and seminars, running, with the browser a course is read in | `neue/ai/course`, `lab`, `neue/seminar`, `browser` | R6.7c |
 | ☑ | [R6.7f](R6.md#r67f-the-phone-remote) The phone remote: its keys, its server and the mail | `neue/remote` | R6.7d |
 | ☐ | R6.8b The operator: its server, its reach, its records, unattended updates | `neue/operator` | R6.7d, R6.8a |
 
@@ -105,7 +105,7 @@ Then the pages.
 | ☐ | R7.3f Ai at the table and Ai against Ai, watched, with the series between two versions of a deck | `neue/duel` | R6.7c, R7.3d, R7.3e |
 | ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |
 | ☑ | [R7.4c](R7.md#r74c-shootouts-page) Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
-| ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3c, R7.10a |
+| ☑ | [R7.5](R7.md#r75-gameplay-mapper-the-effects-the-goldfish-and-the-training) Mapper, Effects and training; what Ai does there is R7.8's | `neue/mapper`, `effects` | R7.3c, R7.10a |
 | ☑ | [R7.6b](R7.md#r76b-the-worlds-scripts-and-its-desktop) World: its scripts, its desktop, Files, Editor, Terminal and the boards | `neue/world`, `JsRuntime` | R7.1a, R7.6a |
 | ☑ | [R7.6c](R7.md#r76c-the-worlds-own-programs-and-the-apps-ai-makes) World: Browser, Library, Thoughts, Instruments and the apps Ai makes | `neue/world` | R7.6b |
 | ☑ | [R7.7b](R7.md#r77b-present) Present: its slides drawn, its page and editor, the show and what goes out of it, deck profiles included | `neue/present` | R7.1a, R7.7a, R7.7c |
@@ -116,6 +116,7 @@ Then the pages.
 | ☑ | [R7.8c](R7.md#r78c-ais-last-windows) Fine Tuning, courses, seminars, crews, Heavy Swarm and Test scores on screen | `neue/ai`, `remote`, `seminar` | R6.7d, R6.7e, R6.7f, R7.8d |
 | ☑ | R7.9a The guide's reader: notes, editing by hand, suggestions, the Review Center and exports | `neue/ai/reader` | R6.3, R7.1a |
 | ☑ | [R7.10b](R7.md#r710b-sync-and-your-site-running) Sync and Your site, running: the places, the centre and their settings | `neue/sync`, `site` | R7.9a, R7.10a |
+| ☑ | [R7.10d](R7.md#r710d-what-sync-left-out) What sync left out: Google Drive, *Review copies*, a guide's artwork and home page, Present's status | `neue/sync`, `ai/reader` | R7.10b |
 | ☐ | R7.10c The Lounge, with its page in the browser | `neue/lounge`, `:guest` | R7.3b, R7.3e |
 | ☑ | [R7.11](R7.md#r711-zen-the-foil-screen-readers-and-the-last-of-the-builder) Zen, screen readers, the builder's last pieces, its phone layout (its rows stand about 115 px higher than Kotlin's at 1080 × 2400), and what [R7.2a](R7.md#r72a-the-decks-page) left out | `neue/zen`, `builder` | R7.1a |
 | ☑ | [R7.12](R7.md#r712-hearing-and-sounding) Hearing and sounding: the microphone, Whisper on the desk, Android's recogniser, reading aloud and the speaker | `neue/platform` | |
@@ -125,6 +126,8 @@ Then the pages.
 | ☐ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
 | ☐ | R7.8g Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
 | ☐ | R7.8h Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
+| ☐ | R7.8i A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
+| ☐ | R7.8j The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 
 **What the app still says it has not got.** Counted on 24 December 2026 on `39a44602d` from the app's own words ("is not in this
 version yet"), so that nothing is left at the end that nobody was building. A slice that brings one takes its words away.
@@ -137,12 +140,12 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | The player's guide and the siding guide; Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c` |
 | The Mapper's page, the Effects app, saving a puzzle, one more copy on the same hands | R7.5 |
 | The reader's own page in the Library, a player's conversation in a match, a tool of a connected app | R7.10d and R7.3f |
-| A course studied, its exam and its copy; a replay added; seminars recorded and written out | R6.7e; recording with `rust-work/r712` |
-| The lab: two books side by side, a trial's chapter kept | R6.7e, `rust-work/r62-book` |
-| Studies as swarms (the switch is there, no study runs yet), and "Start when you log in" | R6.7e, and R6.8b with `rust-work/r68a` |
+| A course studied, its exam and its copy; a replay added | R7.8i, `rust-work/r76b` |
+| Seminars recorded, learnt from and written out | `rust-work/r712` |
+| The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
+| "Start when you log in" | R6.8b with `rust-work/r68a` |
 | The ladder's own section, and agents together against one | `rust-work/r713` |
 | Any answer of Ai's on a phone or a tablet, Sleep there, and what else only the desk's window hands the app | R7.8h, `rust-work/r67b-apps` |
-| Boards of words, cards and lines on the World | `rust-work/r76b` |
 | The Lounge from the duel's menu and its setup; the setup's step for it | R7.10c |
 | Speaking, talk mode, Speaking a command; the setup's steps for voice and seminars | `rust-work/r712` |
 | The operator's door: its hostname, its test, its address | R6.8b |

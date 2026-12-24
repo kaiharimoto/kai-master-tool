@@ -26,3 +26,19 @@ The brief is `docs/harness/briefs/r78h.md`. What ran Ai behind the desk's window
 
 **Not run**: the walk, for want of an emulator, and the APK was not built. The changed Java compiles against Android 36, but for
 `NeueActivity`, which needs the libraries.
+
+**The base 2f3e2c70f is merged**, with `learning.rs` moved beside the rest in `neue-runs`. Three laws of the base were mended in the
+merge: the order of two reasons in `neue-host/src/guard.rs`, now Kotlin's, and two allowances nothing needs any more.
+
+**On Kotlin's APK and nowhere here, with no owner found**
+
+| What | Where it stops |
+| --- | --- |
+| Installing a newer version (`AndroidAppUpdater`) | the preview is told of one, and `updates::installers_by` is not given |
+| Choosing a presentation, a card's own art or a file of findings, and opening the guide's page | `neue-android/src/asks.rs` says "not here" |
+| The data folder lent to the Files app (`DataFolderProvider`) | `Ask::DataFolder` does nothing |
+| Android's own calendar for a day (`pickDay`) | not asked for |
+| The screen for a library that cannot be opened (B519) | the desk's alone |
+| Card art waiting for a network that costs nothing | nothing tells the app which network it is on |
+
+The study's browser, the lab, the Lounge's door, the operator and the crews are the desk's alone in Kotlin too.

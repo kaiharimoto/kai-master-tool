@@ -1,5 +1,8 @@
 //! The Lounge's page, built apart for the browser (`docs/rust/LOUNGE-PAGE.md`), is put inside the app when its folder is named by
 //! `NEUE_LOUNGE_PAGE`; a build without it says so to whoever opens the Lounge's address.
+//!
+//! And the program's icon and version on Windows: a compiled resource the release's workflow makes
+//! (`rust/packaging/app/windows/neue.rc`) and names in `NEUE_WINDOWS_RESOURCE`. Any other build links none.
 
 //!
 //! The program's icon and version on Windows: a compiled resource the release's workflow makes
@@ -11,6 +14,12 @@ use std::fs;
 use std::path::PathBuf;
 
 fn main() {
+    println!("cargo:rerun-if-env-changed=NEUE_WINDOWS_RESOURCE");
+    let windows = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc");
+    if let (true, Ok(resource)) = (windows, env::var("NEUE_WINDOWS_RESOURCE")) {
+        println!("cargo:rerun-if-changed={resource}");
+        println!("cargo:rustc-link-arg-bins={resource}");
+    }
     println!("cargo::rerun-if-env-changed=NEUE_LOUNGE_PAGE");
     let mut files = Vec::new();
     if let Some(folder) = env::var_os("NEUE_LOUNGE_PAGE").filter(|folder| !folder.is_empty()) {

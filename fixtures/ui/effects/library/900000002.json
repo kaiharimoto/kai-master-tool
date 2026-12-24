@@ -1,0 +1,1 @@
+{"card":900000002,"vocab":1,"name":"Made-up Heron","text":"24a85972b617","effects":[{"id":"e1","label":"Mill","kind":"IGNITION","from":["MONSTER_ZONE"],"does":[{"op":{"t":"send","pick":{"from":[{"area":"DECK"}],"where":{"t":"kind","type":"MONSTER"}}}}]}],"source":"8d9e437196f8"}

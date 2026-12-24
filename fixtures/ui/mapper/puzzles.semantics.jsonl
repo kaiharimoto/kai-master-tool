@@ -1,0 +1,66 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":23,"parent":3,"owner":0,"bounds":[24.0,14.0,102.0,34.0],"props":{"ContentDescription":"[Mapper: Open the index]","Focused":"false","Role":"Button"}}
+{"id":24,"parent":23,"owner":0,"bounds":[24.0,16.0,39.0,32.0],"props":{"Text":"[10]"}}
+{"id":25,"parent":23,"owner":0,"bounds":[51.0,14.0,102.0,34.0],"props":{"Text":"[Mapper]"}}
+{"id":795,"parent":3,"owner":0,"bounds":[400.0,10.0,483.0,38.0],"props":{"Text":"[3 puzzles]"}}
+{"id":799,"parent":3,"owner":0,"bounds":[1462.0,12.0,1524.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":800,"parent":799,"owner":0,"bounds":[1470.0,14.0,1516.0,34.0],"props":{"Text":"[Library]"}}
+{"id":801,"parent":3,"owner":0,"bounds":[1524.0,12.0,1593.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":802,"parent":801,"owner":0,"bounds":[1532.0,14.0,1585.0,34.0],"props":{"Text":"[Starters]"}}
+{"id":803,"parent":3,"owner":0,"bounds":[1593.0,12.0,1650.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":804,"parent":803,"owner":0,"bounds":[1601.0,14.0,1642.0,34.0],"props":{"Text":"[Stress]"}}
+{"id":805,"parent":3,"owner":0,"bounds":[1650.0,12.0,1716.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":806,"parent":805,"owner":0,"bounds":[1658.0,14.0,1708.0,34.0],"props":{"Text":"[Puzzles]"}}
+{"id":807,"parent":3,"owner":0,"bounds":[1716.0,12.0,1785.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":808,"parent":807,"owner":0,"bounds":[1724.0,14.0,1777.0,34.0],"props":{"Text":"[Training]"}}
+{"id":809,"parent":3,"owner":0,"bounds":[1791.0,16.0,1840.0,32.0],"props":{"Text":"[L S T P N]"}}
+{"id":39,"parent":3,"owner":0,"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
+{"id":40,"parent":39,"owner":0,"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"id":786,"parent":3,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{}}
+{"id":865,"parent":786,"owner":0,"bounds":[0.0,48.0,300.0,1080.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@434acde5","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":866,"parent":865,"owner":0,"bounds":[20.0,68.0,91.0,84.0],"props":{"Text":"[Your puzzles]"}}
+{"id":867,"parent":865,"owner":0,"bounds":[20.0,96.0,280.0,156.0],"props":{"Text":"[Positions saved from the Duel page, each with its goal. Table › Save as puzzle adds one.]"}}
+{"id":868,"parent":865,"owner":0,"bounds":[20.0,168.0,280.0,248.0],"props":{"Focused":"false"}}
+{"id":871,"parent":868,"owner":0,"bounds":[36.0,176.0,172.0,196.0],"props":{"Text":"[Summon, then swing]"}}
+{"id":872,"parent":868,"owner":0,"bounds":[36.0,200.0,223.0,220.0],"props":{"Text":"[reduce them to 0 LP this turn]"}}
+{"id":873,"parent":868,"owner":0,"bounds":[36.0,224.0,74.0,240.0],"props":{"Text":"[Solved]"}}
+{"id":874,"parent":865,"owner":0,"bounds":[20.0,260.0,280.0,340.0],"props":{"Focused":"false"}}
+{"id":877,"parent":874,"owner":0,"bounds":[36.0,268.0,94.0,288.0],"props":{"Text":"[Stand up]"}}
+{"id":878,"parent":874,"owner":0,"bounds":[36.0,292.0,223.0,312.0],"props":{"Text":"[reduce them to 0 LP this turn]"}}
+{"id":879,"parent":874,"owner":0,"bounds":[36.0,316.0,100.0,332.0],"props":{"Text":"[No solution]"}}
+{"id":880,"parent":865,"owner":0,"bounds":[20.0,352.0,280.0,452.0],"props":{"Focused":"false"}}
+{"id":883,"parent":880,"owner":0,"bounds":[36.0,360.0,159.0,380.0],"props":{"Text":"[Win without falling]"}}
+{"id":884,"parent":880,"owner":0,"bounds":[36.0,384.0,280.0,424.0],"props":{"Text":"[reduce them to 0 LP this turn, and keep at least 1 LP yourself]"}}
+{"id":885,"parent":880,"owner":0,"bounds":[36.0,428.0,74.0,444.0],"props":{"Text":"[Solved]"}}
+{"id":887,"parent":786,"owner":0,"bounds":[316.0,48.0,1920.0,1080.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@434acde5","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":888,"parent":887,"owner":0,"bounds":[340.0,72.0,509.0,100.0],"props":{"Text":"[Win without falling]"}}
+{"id":889,"parent":887,"owner":0,"bounds":[340.0,116.0,907.0,136.0],"props":{"Text":"[Goal: reduce them to 0 LP this turn, and keep at least 1 LP yourself, by the end of the turn.]"}}
+{"id":890,"parent":887,"owner":0,"bounds":[340.0,152.0,769.0,172.0],"props":{"Text":"[Turn 3 · Main 1 · 500 LP against 1800 · 2 in hand · 1 monster against 0]"}}
+{"id":891,"parent":887,"owner":0,"bounds":[340.0,188.0,624.0,208.0],"props":{"Text":"[The duel puzzle set · both seats' cards known]"}}
+{"id":894,"parent":887,"owner":0,"bounds":[332.0,224.0,478.0,248.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":896,"parent":894,"owner":0,"bounds":[340.0,226.0,455.0,246.0],"props":{"Text":"[Open the position]"}}
+{"id":897,"parent":894,"owner":0,"bounds":[455.0,226.0,470.0,246.0],"props":{}}
+{"id":898,"parent":887,"owner":0,"bounds":[486.0,224.0,577.0,248.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":900,"parent":898,"owner":0,"bounds":[494.0,226.0,569.0,246.0],"props":{"Text":"[Solve again]"}}
+{"id":902,"parent":887,"owner":0,"bounds":[340.0,292.0,405.0,308.0],"props":{"Text":"[The answer]"}}
+{"id":903,"parent":887,"owner":0,"bounds":[340.0,324.0,602.0,344.0],"props":{"Text":"[Solved in 5 steps: their LP 0; your LP 500.]"}}
+{"id":905,"parent":887,"owner":0,"bounds":[340.0,360.0,360.0,376.0],"props":{"Text":"[01]"}}
+{"id":906,"parent":887,"owner":0,"bounds":[370.0,360.0,539.0,380.0],"props":{"Text":"[Activate Made-up Oarlock]"}}
+{"id":908,"parent":887,"owner":0,"bounds":[340.0,396.0,360.0,412.0],"props":{"Text":"[02]"}}
+{"id":909,"parent":887,"owner":0,"bounds":[370.0,396.0,494.0,416.0],"props":{"Text":"[To the Battle Phase]"}}
+{"id":911,"parent":887,"owner":0,"bounds":[340.0,432.0,360.0,448.0],"props":{"Text":"[03]"}}
+{"id":912,"parent":887,"owner":0,"bounds":[370.0,432.0,586.0,452.0],"props":{"Text":"[Made-up Dovetail attacks directly]"}}
+{"id":914,"parent":887,"owner":0,"bounds":[340.0,468.0,360.0,484.0],"props":{"Text":"[04]"}}
+{"id":915,"parent":887,"owner":0,"bounds":[370.0,468.0,432.0,488.0],"props":{"Text":"[To Main 2]"}}
+{"id":917,"parent":887,"owner":0,"bounds":[340.0,504.0,360.0,520.0],"props":{"Text":"[05]"}}
+{"id":918,"parent":887,"owner":0,"bounds":[370.0,504.0,482.0,524.0],"props":{"Text":"[To the End Phase]"}}
+{"id":919,"parent":887,"owner":0,"bounds":[340.0,540.0,623.0,560.0],"props":{"Text":"[Solve again to play the line on the Duel page.]"}}
+{"id":920,"parent":887,"owner":0,"bounds":[340.0,576.0,565.0,592.0],"props":{"Text":"[Every line searched · 35 moves · 19 tables]"}}
+{"id":921,"parent":887,"owner":0,"bounds":[340.0,608.0,1896.0,648.0],"props":{"Text":"[Their cards you can see answer after each of your summons and effects, at the worst moment for you. Battle goes by the printed ATK and DEF, with no answer inside it; Main Phase 2 only Sets cards; changes of battle position and Flip Summons are not among the moves yet.]"}}
+{"id":923,"parent":887,"owner":0,"bounds":[332.0,672.0,402.0,696.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":925,"parent":923,"owner":0,"bounds":[340.0,674.0,394.0,694.0],"props":{"Text":"[Rename]"}}
+{"id":926,"parent":887,"owner":0,"bounds":[402.0,672.0,461.0,696.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":928,"parent":926,"owner":0,"bounds":[410.0,674.0,453.0,694.0],"props":{"Text":"[Delete]"}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}

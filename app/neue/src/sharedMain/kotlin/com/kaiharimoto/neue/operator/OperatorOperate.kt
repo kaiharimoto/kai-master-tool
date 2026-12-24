@@ -36,6 +36,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.UnreadableFile
 import com.kaiharimoto.neue.run
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -297,9 +298,11 @@ class OperatorOperate(
         // The 30-day law (G2): a value Claude set that someone has changed since is kai's to set again; read off the store of
         // Claude's changes kept at apply time (the review's A3), the log for older ones.
         val mine = h.operator.settingDecisions()
+        // Turning this server off is never held, by a record that does not read either.
+        if (OperatorLock.prefsChange(patch)) mine.unread?.let { return Operated(DecisionLaw.unread(it, "setting this").said, true) }
         return onMain {
             val current = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), h.neue.prefs).jsonObject
-            DecisionLaw.settings(patch, current, mine, System.currentTimeMillis())?.let { return@onMain Operated(it.said, true) }
+            DecisionLaw.settings(patch, current, mine.all, System.currentTimeMillis())?.let { return@onMain Operated(it.said, true) }
             val r = OperatorPatch.apply(current, patch)
             r.refusal?.let { return@onMain Operated(it, true) }
             // Decoded whole before anything is applied: a value of the wrong kind fails here, and nothing is written.
@@ -334,6 +337,8 @@ class OperatorOperate(
     private suspend fun crew(input: JsonObject): Operated {
         val op = ToolArgs.string(input, "op") ?: return Operated("op is required.", true)
         val ai = h.ai
+        // What begins a run waits for kai to turn Ai on, as aiSay and aiTool do; a stop, an answer and a review never do.
+        if (op in RUNS && !h.neue.prefs.ai.enabled) return Operated("Ai is off in this app.", true)
         return when (op) {
             "start" -> {
                 val brief = ToolArgs.string(input, "brief") ?: return Operated("start needs a brief.", true)
@@ -382,7 +387,7 @@ class OperatorOperate(
             }
             "open" -> {
                 val c = ToolArgs.string(input, "conversation") ?: return Operated("open needs a conversation.", true)
-                OperatorReach.shellRefusal(providersInPlay(), "Taking a crew up again")?.let { return Operated(it, true) }
+                OperatorReach.shellRefusal(providersInPlay() + withContext(Dispatchers.IO) { ai.crews.providersBegunOn(c) }, "Taking a crew up again")?.let { return Operated(it, true) }
                 onMain {
                     if (!ai.crews.here) return@onMain Operated("Crews run on the desktop app only.", true)
                     if (ai.crews.has(c)) return@onMain Operated("Crew $c is already open in the app.")
@@ -394,7 +399,7 @@ class OperatorOperate(
             "resume" -> {
                 val c = ToolArgs.string(input, "conversation") ?: return Operated("resume needs a conversation.", true)
                 val t = ToolArgs.string(input, "task") ?: return Operated("resume needs a task.", true)
-                OperatorReach.shellRefusal(providersInPlay(), "Resuming a task")?.let { return Operated(it, true) }
+                OperatorReach.shellRefusal(providersInPlay() + withContext(Dispatchers.IO) { ai.crews.providersBegunOn(c, t) }, "Resuming a task")?.let { return Operated(it, true) }
                 val why = ai.crews.resume(c, t)
                 if (why != null) Operated(why, true) else Operated("Resumed $t in $c.")
             }
@@ -414,11 +419,18 @@ class OperatorOperate(
                 when {
                     campaign != null -> {
                         var why = ToolArgs.string(input, "why").orEmpty()
+                        // The journal first: one that is there and does not read holds a draft, and never lets it through unjudged.
+                        val at = SwarmPaths.journal(campaign)
+                        val all = try {
+                            withContext(Dispatchers.IO) { h.swarm.journalToJudge(campaign) }
+                        } catch (e: UnreadableFile) {
+                            return Operated(DecisionLaw.unread("ai/$at", "deciding this draft").said, true)
+                        }
+                        val e = all.firstOrNull { it.n == n } ?: return Operated("No entry $n.", true)
+                        val d = withContext(Dispatchers.IO) { runCatching { h.swarm.draft(campaign, e.draft) }.getOrNull() }
                         // K6 (kai, 2026-12-07): a draft that read from outside the app is Claude's to keep only when the app
                         // has verified it, and Claude has read it; else it is kai's own Keep. Its proofs go in the journal.
                         if (op == "keep") {
-                            val e = withContext(Dispatchers.IO) { runCatching { h.swarm.journal(campaign).firstOrNull { it.n == n } }.getOrNull() }
-                            val d = e?.let { withContext(Dispatchers.IO) { runCatching { h.swarm.draft(campaign, it.draft) }.getOrNull() } }
                             if (d != null && d.outsideSourced) {
                                 val verdict = OperatorKeep.draft(d, printsOf(d.deck))
                                 if (!verdict.ok) return Operated(verdict.said, true)
@@ -428,10 +440,9 @@ class OperatorOperate(
                         }
                         val to = when (op) { "keep" -> JournalOutcome.KEPT; "hold" -> JournalOutcome.HELD; else -> JournalOutcome.UNDONE }
                         // The 30-day law (G2): a decision of kai's on this draft is kai's to reverse, read off the journal.
-                        withContext(Dispatchers.IO) { runCatching { h.swarm.journal(campaign) }.getOrNull() }?.let { all ->
-                            val draft = all.firstOrNull { it.n == n }?.draft ?: return@let null
-                            DecisionLaw.swarm(draft, to.word, DecisionLog.swarm(all, "ai/${SwarmPaths.journal(campaign)}"), System.currentTimeMillis())
-                        }?.let { return Operated(it.said, true) }
+                        DecisionLaw.swarm(e.draft, to.word, DecisionLog.swarm(all, "ai/$at"), System.currentTimeMillis())?.let { return Operated(it.said, true) }
+                        // Where it read from is not known: never kept as one that read nothing from outside.
+                        if (op == "keep" && d == null) return Operated("Not kept: the draft of entry $n is gone, or could not be read just now.", true)
                         // A swarm decision by kai's hand, said as Claude's (law 7): its gates run as they do for kai.
                         Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, why))
                     }
@@ -442,11 +453,16 @@ class OperatorOperate(
                         // verified". What the desk does not know of its conversation stays verified-only.
                         var why = "Claude, for you at the desk"
                         if (op == "keep") {
-                            val write = withContext(Dispatchers.IO) { ai.crews.reviews.of(conversation).firstOrNull { it.n == n } }
+                            // One that is not found is refused here: it was not judged, whatever the record says a moment later.
+                            val write = try {
+                                withContext(Dispatchers.IO) { ai.crews.reviews.toJudge(conversation, n) }
+                            } catch (e: UnreadableFile) {
+                                return Operated("Not kept: ${e.message}", true)
+                            } ?: return Operated("This crew has no write $n.", true)
                             // What this desk does not know of the write's conversation is Claude's to weigh (the review of G2,
                             // C (b)): begun before this build or arrived from another device, the write is verified first.
                             val unknown = withContext(Dispatchers.IO) { ai.crews.reviews.unknownOf(conversation) }
-                            if (write != null && (write.tainted || unknown.isNotEmpty())) {
+                            if (write.tainted || unknown.isNotEmpty()) {
                                 val deck = write.resource.substringAfter(':')
                                 val ledger = withContext(Dispatchers.IO) { Ledger.read(ai.files.read(Ledger.path(deck))) }
                                 val verdict = OperatorKeep.crewWrite(write, ledger, printsOf(deck), unknown)
@@ -495,6 +511,8 @@ class OperatorOperate(
         val asked = ToolArgs.string(input, "conversation")?.trim()?.takeIf { it.isNotEmpty() }
         if (!h.neue.prefs.ai.enabled) return Operated("Ai is off in this app.", true)
         OperatorReach.shellRefusal(providersInPlay(), "Talking with Ai")?.let { return Operated(it, true) }
+        // Its hold is written before Ai answers: with nowhere to write it, no turn is taken.
+        withContext(Dispatchers.IO) { h.operator.inbox.unread() }?.let { return Operated("Not said: $it", true) }
         return onMain {
             val ai = h.ai
             if (ai.running) return@onMain Operated(OperatorCodes.say(OperatorCodes.BUSY, "Ai is answering in the panel now: one speaker at a time. desk_wait for its answer, then speak."), true)
@@ -536,6 +554,8 @@ class OperatorOperate(
         /** Who asked, where the app keeps an asker (law 7). */
         const val ASKER = "operator:claude"
         const val NOTE_CAP = 600
+        /** The crews' calls that begin a run of Ai's. */
+        private val RUNS = setOf("start", "open", "resume")
         /** The most Claude says to Ai in one turn (S6). */
         const val SAY_CAP = 4_000
         const val MAIN_MS = 20_000L

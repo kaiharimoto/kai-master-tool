@@ -49,6 +49,7 @@ use neue_profile::DataRoot;
 
 use super::brains::{Asleep, Brains, Standing};
 use super::crew_tools::{Policy, Tools};
+use super::learning::Learning;
 use super::model::Models;
 use super::talk::now;
 use super::{Place, event};
@@ -302,7 +303,9 @@ pub fn runs(
         let _ = window.crews.set(crews.clone());
         let kept = (window.wishes.clone(), window.beat.clone());
         let secrets = models.secrets.clone();
-        let brains = Arc::new(Brains::new(kept, root.clone(), secrets, window.books.clone(), (zone, awake)));
+        let learns = Learning::new(crews.clone(), window.wishes.clone());
+        let on = (zone, awake);
+        let brains = Arc::new(Brains::new(kept, root.clone(), secrets, window.books.clone(), on, learns.clone()));
         let sleep = Sleep::new(crews.clone(), brains.clone(), desk);
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
         let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
@@ -315,6 +318,7 @@ pub fn runs(
             engine: runs,
             sleep: Some(Arc::new(asleep)),
             swarm: desk.then_some(standing as Arc<dyn Campaigns>),
+            learns: Some(Arc::new(learns)),
         }
     });
     let runs = made.unwrap_or_else(|| unreachable!("they are made as they are asked for"));

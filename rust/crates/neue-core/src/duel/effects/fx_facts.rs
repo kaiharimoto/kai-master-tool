@@ -6,9 +6,11 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::kotlin;
 use crate::model::card::{Attribute, Card, CardId};
+use crate::search::card_index::CardIndex;
 
 use super::super::quick::QuickMap;
 use super::super::state::CardInst;
@@ -427,6 +429,16 @@ impl FxFacts {
             Box::new(move |code| {
                 crate::model::card_identity::canonical(CardId(code), |id| by_id.get(&id.0).map(Rc::as_ref)).0
             }),
+        )
+    }
+
+    /// `over { index.byId(it) }`: facts over a pool shared as it is, each card read when it is first asked for.
+    #[must_use]
+    pub fn over(index: &Arc<CardIndex>) -> Self {
+        let (looked, printings) = (index.clone(), index.clone());
+        Self::new(
+            Box::new(move |code| looked.by_id(CardId(code)).map(Self::of_card)),
+            Box::new(move |code| crate::model::card_identity::canonical(CardId(code), |id| printings.by_id(id)).0),
         )
     }
 

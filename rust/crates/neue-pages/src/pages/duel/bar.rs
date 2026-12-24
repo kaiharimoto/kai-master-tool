@@ -210,7 +210,7 @@ fn missing(key: &str, label: &str, what: &'static str) -> Row {
 /// Whose cards a watcher of a room looks at.
 fn sights(duels: &Duels) -> Vec<Row> {
     let row = |(i, (words, _)): (usize, &(&str, &[i32]))| {
-        let watches = move |app: &mut App| app.with(|duels: &mut Duels, _| duels.watches(i));
+        let watches = move |app: &mut App| app.with(|duels: &mut Duels, _| duels.sees_as(i));
         Row::new(format!("sight{i}"), *words, watches).chosen(duels.watch_sight() == i)
     };
     if duels.watching() { super::room::SIGHTS.iter().enumerate().map(row).collect() } else { Vec::new() }
@@ -236,7 +236,9 @@ fn ai_rows(app: &App, duels: &Duels, online: bool, rows: &mut Vec<Row>) {
     });
     if !online {
         rows.push(hinted(solve, DeskAction::DuelSolve));
-        rows.push(missing("puzzle", "Save as puzzle\u{2026}", "Saving a puzzle").hint("Solve it on the Mapper"));
+        let puzzle =
+            Row::new("puzzle", "Save as puzzle\u{2026}", |app: &mut App| crate::pages::mapper::save_puzzle(app));
+        rows.push(puzzle.hint("Solve it on the Mapper"));
     }
     if !online && ai.enabled && !duels.matches.running() {
         let watch = Row::new("aivsai", "Ai vs Ai\u{2026}", super::match_dialog::open);

@@ -179,10 +179,9 @@ impl Shot {
             // do: each is judged where it is.
             "opponent" => moved([616, 304, 1304, 878], -52),
             "opponent-phone" => moved([0, 505, 1080, 1900], -309),
-            // The same, down to the last line of the suggestion: playing it out is not here yet, and a line stands for it until
-            // then.
-            "choose" | "choose-dark" => moved([576, 292, 1344, 716], -22),
-            "choose-phone" => moved([0, 309, 1080, 1673], 9),
+            // The same.
+            "choose" | "choose-dark" => moved([576, 292, 1344, 816], -24),
+            "choose-phone" => moved([0, 330, 1080, 2050], -1),
             // The studio has no keyboard to put a phone's tabs away for: only the box over the table stands as ours does.
             // Kotlin's caret there is a window's, half as wide as a phone's: the line is judged on both sides of it.
             "spot-phone" => Some(vec![still([21, 411, 380, 908]), still([390, 411, 1059, 908])]),
@@ -273,6 +272,36 @@ impl Shot {
             "combos" => dialog(&[[640, 314, 1280, 814]], -24),
             "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
             "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
+            _ => self.mapper_parts(),
+        }
+    }
+
+    /// The same of the Mapper's shots and the Effects app's.
+    fn mapper_parts(&self) -> Option<Vec<Part>> {
+        let dialog =
+            |parts: &[[i32; 4]], down: i32| Some(parts.iter().map(|at| Part { at: *at, moved: (0, down) }).collect());
+        match self.name.as_str() {
+            // The Mapper's dialogs stand in its page's column too.
+            "puzzle-save" => dialog(&[[676, 308, 1244, 820]], -24),
+            "compare" if self.page == "mapper" => dialog(&[[576, 190, 1344, 950]], -24),
+            "compare-phone" if self.page == "mapper" => dialog(&[[0, 480, 1080, 1960]], -148),
+            "ratios" | "ratios-setup" if self.page == "mapper" => dialog(&[[576, 280, 1344, 840]], -24),
+            "series" if self.page == "mapper" => dialog(&[[576, 351, 1344, 777]], -24),
+            "stress-line-phone" => dialog(&[[0, 940, 1080, 2090]], -306),
+            // Kotlin gives a card of the Effects app no height of its own, so each is as tall as the picture it was decoded
+            // from, on a phone narrower than its place too: the row of cards to write is not judged, and what is under it is
+            // where ours leaves it, as far as the phone's window shows it. A phone's bar has Ai's face (R7.8).
+            "pane" | "pane-dark" => Some(
+                [([0, 0, 1920, 252], 0), ([0, 402, 1920, 1036], -1)]
+                    .map(|(at, down)| Part { at, moved: (0, down) })
+                    .into(),
+            ),
+            "pane-phone" => Some(
+                [([0, 126, 1080, 720], 0), ([0, 1680, 1080, 1860], 231)]
+                    .map(|(at, down)| Part { at, moved: (0, down) })
+                    .into(),
+            ),
+            "target-phone" => dialog(&[[0, 126, 1080, 1195], [560, 1200, 1080, 1345]], 0),
             _ => None,
         }
     }
@@ -311,6 +340,13 @@ impl Shot {
             "cover-material" => vec![[1700, 990, 1920, 1080]],
             // Kotlin gives these words of the bar behind a pixel more than it does in every other picture of them.
             "profile" => [self.faces(), vec![[1522, 97, 1592, 119]]].concat(),
+            // With Ai on, its cell stands after the clock; and the cards of a hand are as tall as their pictures were decoded.
+            _ if self.page == "effects" && !self.says("form", "phone") => {
+                let mut aside = vec![[1630, 1040, 1680, 1076]];
+                aside.extend(self.name.starts_with("result").then_some([79, 178, 340, 1036]));
+                aside.into_iter().chain(self.face()).collect()
+            }
+            _ if self.page == "effects" => self.taskbar_clock(),
             _ if self.page == "world" => {
                 self.taskbar_clock().into_iter().chain(self.moments()).chain(self.pages()).collect()
             }
@@ -397,6 +433,7 @@ impl Shot {
         self.page == "ai"
             || self.page == "present"
             || self.page == "world"
+            || self.page == "effects"
             || self.name.starts_with("drills")
             || ["event-unplayed", "cards", "start-art", "exam"].contains(&self.name.as_str())
     }
@@ -519,6 +556,7 @@ impl Shot {
             Some("shootout") => Some(PageId::Shootout),
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
+            Some("mapper") => Some(PageId::Mapper),
             Some("present") => Some(PageId::Present),
             Some("world") => Some(PageId::World),
             _ => None,
@@ -529,6 +567,10 @@ impl Shot {
         if self.name.starts_with("lounge") {
             super::lounge::studio(&mut framed.app, self.arg("lounge"));
         }
+        if self.says("mapper", "demo") {
+            super::mapper::demo(&mut framed.app, self);
+        }
+        super::effects::demo(&mut framed.app, self);
         self.world_seeded(&mut framed.app);
         if let Some(page) = page {
             framed.app.go(page, None);
@@ -568,6 +610,8 @@ impl Shot {
         self.set(&mut framed);
         self.read_by(&mut framed);
         self.offered(&mut framed);
+        super::mapper::over_page(&mut framed.app, self);
+        super::effects::over_page(&mut framed, self);
         settle(&mut framed);
         if self.name.starts_with("scores") {
             scored(&mut framed);

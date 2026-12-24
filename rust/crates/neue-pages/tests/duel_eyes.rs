@@ -99,9 +99,9 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
     t.duels(|d, _| d.ordering = None);
     // Their Deck and their banished cards laid open, from this side.
     for kind in [PileKind::Deck, PileKind::Banished] {
-        t.duels(|d, app| d.open_pile(app, 1, kind));
+        t.duels(|d, _| d.open_pile(1, kind));
         silent(&t, theirs, "their pile open");
-        t.duels(|d, app| d.close_strip(app));
+        t.duels(|d, _| d.close_strip());
     }
     // An attack by their set monster, an attach and an aim waiting, a link of it on the chain, and its menu.
     t.duels(|d, _| d.attacking = Some(hand[0]));
@@ -368,7 +368,7 @@ fn a_guests_table_names_nothing_the_host_has_not_shown() {
             silent(&t, &hosts, "in a drawer");
         }
         for kind in [PileKind::Banished, PileKind::Deck, PileKind::Extra] {
-            t.duels(|d, app| d.open_pile(app, 0, kind));
+            t.duels(|d, _| d.open_pile(0, kind));
             silent(&t, &hosts, "a pile of theirs open");
         }
         t.window.hands.app.update_settings(|s| s.duel.two_sided = false);

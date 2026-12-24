@@ -62,7 +62,9 @@ pub use phone::on_screen;
 pub use taskbar::{cells as taskbar_cells, clock_words, run_words};
 pub use terminal::summary as terminal_summary;
 
+use super::effects::{self, Program};
 use crate::desk::{Input, Outcome, Wheel};
+use crate::effects::Tab;
 use crate::fingers::FingerPhase;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Command, Drawn, Field, Menu, More, Note, Page, PageId, Room, Row, WALL, keys};
@@ -192,6 +194,8 @@ pub(super) struct World {
     pictures: boards::Pictures,
     /// How tall the rows of the long lists are.
     lazy: lazy::Lazy,
+    /// What the Effects window holds.
+    effects: Program,
     /// The form of Instruments.
     study: studies::Study,
     /// The document of the Library's whose contents stand over it, by its path.
@@ -228,6 +232,7 @@ impl Default for World {
             held: app_hands::Held::default(),
             pictures: boards::Pictures::default(),
             lazy: lazy::Lazy::default(),
+            effects: Program::default(),
             study: studies::Study::default(),
             contents: None,
             goes_to: None,
@@ -422,6 +427,11 @@ fn dismiss(w: &mut Worlds) {
 }
 
 impl World {
+    /// The field that has the keys, the desktop's or a program's.
+    fn written(&self) -> Option<&Writing> {
+        self.writing.as_ref().or(self.effects.writing.as_ref())
+    }
+
     /// The page with the worlds beside it, then what follows from either.
     fn with<R>(&mut self, app: &mut App, change: impl FnOnce(&mut World, &mut App, &mut Worlds) -> R) -> R {
         let done = on_worlds(app, |w, app| {
@@ -837,6 +847,7 @@ fn lists_of(app: &str) -> &'static [&'static str] {
         Some(BuiltInApp::Files) => &[files::SCROLL],
         Some(BuiltInApp::Editor) => &[editor::SCROLL, editor::ACROSS, editor::LARGE],
         Some(BuiltInApp::Terminal) => &[terminal::SCROLL],
+        Some(BuiltInApp::Effects) => &[effects::BODY],
         Some(BuiltInApp::Instruments) => &[studies::LIST, studies::FORM],
         Some(BuiltInApp::Browser) => browser::LISTS,
         Some(BuiltInApp::Thoughts) => &[thoughts::SCROLL],
@@ -899,7 +910,7 @@ impl Page for World {
         let goldfish = "Goldfish: how often the open deck reaches an end board";
         let mut rows = vec![
             Command::new(title, "New world", |app: &mut App| app.go(PageId::World, Some(ASK_NEW.into()))),
-            Command::new(title, goldfish, move |app: &mut App| app.missing(&format!("\u{201c}{goldfish}\u{201d}"))),
+            Command::new(title, goldfish, |app: &mut App| effects::show(app, Tab::Goldfish)),
         ];
         if here {
             let follow = if app.settings().world.follow {
@@ -934,6 +945,12 @@ impl Page for World {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        self.effects.writing = None;
+        if effects::owns(name) {
+            self.with(app, |page, app, w| page.write(app, w, None));
+            self.effects.chose(app, drawn, name);
+            return Outcome::done();
+        }
         self.with(app, |page, app, w| page.pressed(app, w, drawn, name));
         Outcome::done()
     }
@@ -985,12 +1002,15 @@ impl Page for World {
     }
 
     fn touched(&mut self, app: &mut App, drawn: &Drawn<'_>, on: Option<&str>, at: (f32, f32)) -> Outcome {
-        let Some(on) = on.filter(|on| on.starts_with("world:") && *on != AVATAR) else { return Outcome::default() };
+        let Some(on) = on.filter(|on| (on.starts_with("world:") || effects::owns(on)) && *on != AVATAR) else {
+            return Outcome::default();
+        };
         let phone = app.builder.form.phone();
         let window = drawn.placed.hit(WALL, at.0, at.1);
         self.with(app, |page, app, w| {
             if on == DESKTOP {
                 page.write(app, w, None);
+                page.effects.writing = None;
             }
             if phone {
                 if drawn.placed.hit("world:body:", at.0, at.1).is_some() {
@@ -1014,6 +1034,9 @@ impl Page for World {
             match input {
                 Input::Tick => outcome.redraw = page.tick(app, w, time),
                 Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => {
+                    if page.effects.typed(app, &input) {
+                        return Outcome::done();
+                    }
                     let took = page.typing(app, w, &input);
                     if took.unwrap_or_else(|| page.desk_key(app, w, &input)) {
                         w.desk.touched();
@@ -1083,7 +1106,9 @@ impl Page for World {
         if !self.on || app.held::<Worlds>().is_none() {
             return false;
         }
-        app.with(|w: &mut Worlds, app| {
+        let framed = self.framed.clone();
+        let mut told = false;
+        let changed = app.with(|w: &mut Worlds, app| {
             let mut changed = self.follows(app, w);
             if let Some(writing) = &self.writing {
                 if drawn.placed.press_at(&writing.name).is_none() && !changed {
@@ -1109,7 +1134,17 @@ impl Page for World {
             changed |= self.settles_thoughts(app, w);
             changed |= self.settles_browser(app, w);
             changed | self.scrolls(app, w, drawn)
-        })
+        });
+        let of_effects = |framed: &[String]| framed.iter().any(|app| app == BuiltInApp::Effects.id());
+        if of_effects(&self.framed) {
+            if !of_effects(&framed) {
+                self.effects.open(app);
+            }
+            told = self.effects.settle(app, drawn);
+        } else {
+            self.effects.writing = None;
+        }
+        changed | told
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
@@ -1141,14 +1176,17 @@ impl Page for World {
     }
 
     fn typing(&self) -> Option<&str> {
-        self.writing.as_ref().map(|w| w.name.as_str())
+        self.written().map(|w| w.name.as_str())
     }
 
     fn many_lines(&self) -> bool {
-        self.writing.as_ref().is_some_and(Writing::many_lines)
+        self.written().is_some_and(Writing::many_lines)
     }
 
     fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        if self.effects.writing.is_some() {
+            return parts::edits(&mut self.effects.writing, change);
+        }
         let caret = |writing: &Option<Writing>| writing.as_ref().map(|w| w.field.caret());
         let was = caret(&self.writing);
         let had = parts::edits(&mut self.writing, change);
@@ -1158,7 +1196,7 @@ impl Page for World {
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
-        self.writing.as_ref().map(|w| w.field.text())
+        self.written().map(|w| w.field.text())
     }
 
     fn scope(&self, app: &App, context: &mut DeskContext) {
@@ -1170,12 +1208,15 @@ impl Page for World {
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
         flags.siding = app.held::<Worlds>().is_some_and(dismissable);
         // What stands over the desktop closes first, its field with it.
-        flags.focus = self.writing.is_some() && !flags.siding;
+        flags.focus = self.written().is_some() && !flags.siding;
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         self.with(app, |page, app, w| match what {
-            Unwind::Focus => page.write(app, w, None),
+            Unwind::Focus => {
+                page.effects.writing = None;
+                page.write(app, w, None);
+            }
             _ => dismiss(w),
         });
     }
@@ -1215,6 +1256,7 @@ impl Page for World {
                 w.save_editor(app);
             }
             page.write(app, w, None);
+            page.effects.writing = None;
             page.hands.cancel(w);
             w.desk.avatar.shown = false;
             w.desk.switching = None;

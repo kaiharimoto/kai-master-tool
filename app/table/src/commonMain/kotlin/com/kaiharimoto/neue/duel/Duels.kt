@@ -442,14 +442,16 @@ class Duels(val store: DuelStore) {
 
     /** Reads the duel in play again: a backup restored. */
     fun reload() {
-        aiWatch.forgetTriggers(clearWatches = true)
+        aiWatch.otherDuel()
         loaded = false
         game = null
         network.dealt()
         load()
     }
 
-    fun start(header: DuelHeader) {
+    /** A new duel. [byAi]: dealt by Ai's own answer, which goes on. */
+    fun start(header: DuelHeader, byAi: Boolean = false) {
+        aiWatch.otherDuel(byAi)
         // A finished Ai vs Ai match being read is put away for the new duel (a running one stays on the table).
         match.close()
         game = DuelGame.start(header, now())
@@ -472,8 +474,6 @@ class Duels(val store: DuelStore) {
         newTopic()
         logPick = emptyList()
         insertAfter = null
-        aiWatch.forgetTriggers(clearWatches = true)
-        aiWatch.queuedCue = null
         save()
         // Turn 1 opens by itself too (1.0.86): Standby and Main 1, nothing drawn.
         opener.beginTurn()
@@ -820,19 +820,11 @@ class Duels(val store: DuelStore) {
         strip = null
     }
 
-    /**
-     * The host's own Deck laid open at a table of two devices: they see its order and the other player does not see them look,
-     * so the log says it, and shutting it shuffles.
-     */
-    private fun searches(open: Pair<Int, PileKind>?): Boolean =
-        open == network.mySeat to PileKind.DECK && network.role == NetRole.HOST && !network.left && replayer.replay == null
-
     fun openPile(seat: Int, kind: PileKind) {
-        if (strip == seat to kind) { closeStrip(); return }
-        if (searches(strip)) closeStrip()
-        strip = seat to kind
-        stripRow = 0
-        if (searches(strip)) act(DuelAction.Note(DuelHost.LOOKS, seat), seat)
+        if (strip == seat to kind) closeStrip() else {
+            strip = seat to kind
+            stripRow = 0
+        }
     }
 
     /**
@@ -845,11 +837,7 @@ class Duels(val store: DuelStore) {
         strip = null
         // A card focused in the pile: the focus goes back to the pile, shut (1.0.87).
         focusPart.pileShut()
-        if (searches(open)) {
-            // Whatever the table waits on, what was seen is not left lying in its order.
-            network.forceNext = true
-            act(DuelAction.Shuffle(open.first, PileKind.DECK), open.first)
-        } else if (open.second == PileKind.DECK) offerShuffle = open.first to now() + SHUFFLE_OFFER_MS
+        if (open.second == PileKind.DECK) offerShuffle = open.first to now() + SHUFFLE_OFFER_MS
     }
 
     private var saveJob: Job? = null
