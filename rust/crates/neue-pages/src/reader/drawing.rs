@@ -25,6 +25,25 @@ use skia_safe::{
 use crate::card_back;
 use crate::faces::{self, Faces, Shown, Slot, skia_rect};
 
+/// `GuideLinkMark`: a link's own mark, 24 by 17 in its own measure, 16 dp wide and 12 tall in ink.
+pub fn link_mark(kit: &Kit, mark: &str) -> Node {
+    let path = skia_safe::Path::from_svg(mark).map(|path| path.with_fill_type(skia_safe::PathFillType::EvenOdd));
+    let ink = kit.colors.ink;
+    let paint = Painter(Rc::new(move |canvas: &Canvas, bounds| {
+        let Some(path) = &path else { return };
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true);
+        paint.set_color(ink);
+        canvas.save();
+        canvas.translate((bounds.x as f32, bounds.y as f32));
+        canvas.scale((bounds.width as f32 / 24.0, bounds.height as f32 / 17.0));
+        canvas.draw_path(path, &paint);
+        canvas.restore();
+    }));
+    let size = vec![Modifier::Width(kit.px(16.0)), Modifier::Height(kit.px(12.0)), Modifier::Draw(paint)];
+    Node::space().outside(size)
+}
+
 /// What the name of a place to touch in a picture begins with: then the row's id, `|`, and the tag.
 pub const TAG: &str = "reader:tag:";
 

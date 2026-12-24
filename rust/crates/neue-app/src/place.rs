@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 use neue_core::stored::generated::WindowBounds;
+use neue_pages::phone_preview::Viewport;
 use winit::dpi::{LogicalPosition, LogicalSize};
+use winit::monitor::MonitorHandle;
 use winit::window::{Window, WindowAttributes};
 
 /// How large the window opens the first time, and the smallest it is made, in dp.
@@ -45,6 +47,18 @@ pub fn standing(window: &Window) -> Option<WindowBounds> {
     let at: LogicalPosition<f32> = window.outer_position().ok()?.to_logical(scale);
     let size: LogicalSize<f32> = size.to_logical(scale);
     Some(WindowBounds { x: at.x, y: at.y, width: size.width, height: size.height, maximised: window.is_maximized() })
+}
+
+/// Where the phone's preview of `view` stands on `screen`, the main window's: how much smaller than itself it is drawn, its size
+/// and its corner. A system that names no screen gives it a laptop's.
+pub fn beside(view: Viewport, screen: Option<&MonitorHandle>) -> (f32, LogicalSize<u32>, LogicalPosition<f32>) {
+    let (at, room) = screen.map_or(((0.0, 0.0), (1_280.0, 720.0)), |screen| {
+        let scale = screen.scale_factor();
+        let (at, room) = (screen.position().to_logical::<f32>(scale), screen.size().to_logical::<f32>(scale));
+        ((at.x, at.y), (room.width, room.height))
+    });
+    let (scale, size, at) = view.stands(at, room);
+    (scale, LogicalSize::new(size.0, size.1), LogicalPosition::new(at.0, at.1))
 }
 
 #[cfg(test)]

@@ -17,14 +17,16 @@ use super::ambient::Ambient;
 use super::dialog::{self, After, Dialog};
 use super::menu::{self, Menu};
 use super::notes::{Note, Notes};
-use super::page::PageId;
+use super::page::{Drawn, PageId};
 use super::palette::Palette;
 use super::waker::Waker;
 use crate::art_crop::ArtCrop;
 use crate::builder::{BuilderState, Preferences};
 use crate::desk::{Desk, Holding};
 use crate::faces::Faces;
+use crate::lists::{self, Lists};
 use crate::menus::Ask;
+use crate::phone_preview::Viewport;
 use crate::{field, imports, offline, own_art, rules, shootout};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
@@ -115,6 +117,9 @@ pub struct App {
     pub asked: Vec<Ask>,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
+    /// The phone's preview, while it is open (`NeueState.preview`).
+    pub preview: Option<Viewport>,
+    previewing: bool,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
     /// The dialogs, the newest last.
@@ -135,11 +140,55 @@ pub struct App {
     doing: Vec<DeskAction>,
 }
 
+/// What of the app is one window's own: the hands, and everything open over its page.
+#[derive(Default)]
+pub(crate) struct Own {
+    pub previewing: bool,
+    desk: Desk,
+    dropping: bool,
+    holding: Holding,
+    menu: Option<Menu>,
+    palette: Option<Palette>,
+    notes: Notes,
+    scrolls: HashMap<String, f32>,
+    dialogs: Vec<Box<dyn Dialog>>,
+    going: Option<(PageId, Option<String>)>,
+    doing: Vec<DeskAction>,
+}
+
 impl App {
+    /// What is this window's own put away in `other`, and the other window's in its place.
+    pub(crate) fn swap_own(&mut self, other: &mut Own) {
+        use std::mem::swap;
+        swap(&mut self.previewing, &mut other.previewing);
+        swap(&mut self.desk, &mut other.desk);
+        swap(&mut self.dropping, &mut other.dropping);
+        swap(&mut self.holding, &mut other.holding);
+        swap(&mut self.menu, &mut other.menu);
+        swap(&mut self.palette, &mut other.palette);
+        swap(&mut self.notes, &mut other.notes);
+        swap(&mut self.scrolls, &mut other.scrolls);
+        swap(&mut self.dialogs, &mut other.dialogs);
+        swap(&mut self.going, &mut other.going);
+        swap(&mut self.doing, &mut other.doing);
+    }
+
+    /// Whether this window is the phone's preview, which has none of its own (`isPhonePreview`).
+    pub fn previewing(&self) -> bool {
+        self.previewing
+    }
+
+    /// Everything open over the page put away, as closing it by hand does.
+    pub fn put_all_away(&mut self) {
+        while self.dismiss_top() {}
+    }
+
     /// The app opened on a builder and its cards' pictures, its settings Kotlin's own but for what the builder says.
     pub fn new(builder: BuilderState, faces: Faces) -> Self {
         let mut settings = documents::default_preferences();
+        let mut builder = builder;
         builder.prefs.write(&mut settings);
+        builder.lists = Lists::of(&settings);
         App {
             builder,
             desk: Desk::new(),
@@ -165,6 +214,8 @@ impl App {
             scrolls: HashMap::new(),
             asked: Vec::new(),
             ambient: Ambient::default(),
+            preview: None,
+            previewing: false,
             waker: Waker::default(),
             dialogs: Vec::new(),
             settings,
@@ -182,6 +233,7 @@ impl App {
     pub fn with_settings(mut self, settings: NeuePreferences) -> Self {
         self.settings = settings;
         self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
+        self.builder.lists = Lists::of(&self.settings);
         self
     }
 
@@ -202,6 +254,7 @@ impl App {
     pub(crate) fn adopt_settings(&mut self, settings: NeuePreferences) {
         self.settings = settings.sanitised();
         self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
+        self.builder.lists = Lists::of(&self.settings);
         own_art::dress(self);
         rules::follow(self);
     }
@@ -316,10 +369,13 @@ impl App {
     /// What the deck is checked against made what the settings, the pool and the banlists say now: the window asks after an
     /// input, and when a thread wakes it. Whether anything drawn changed.
     pub fn follow_rules(&mut self) -> bool {
+        self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
-        field::beside(self) || ruled || read || judged
+        let listed = lists::follow(self);
+        let found = self.builder.seek() || listed;
+        field::beside(self) || ruled || read || judged || found
     }
 
     /// Says `words` in a passing note (`neue.note`).
@@ -330,7 +386,8 @@ impl App {
     /// A finger's screen the first time it opens the app: the three things a finger does to a card, once, with the way to
     /// the rest (`touchIntroSeen`). Whether it was said now.
     pub fn introduce(&mut self) -> bool {
-        let first = self.library.is_some() && self.builder.form.touch() && !self.settings.touch_intro_seen;
+        let first =
+            self.library.is_some() && !self.previewing && self.builder.form.touch() && !self.settings.touch_intro_seen;
         if first {
             let note = Note::new(desk_words::TOUCH_INTRO).with("All gestures", |app| app.run(DeskAction::Help));
             self.notes.say(note.lasting(12_000));
@@ -407,6 +464,18 @@ impl App {
         Some(said)
     }
 
+    /// Every dialog told the window was laid out again, the first opened first. Whether that changes what is drawn.
+    pub(super) fn settle_dialogs(&mut self, drawn: &Drawn<'_>) -> bool {
+        let mut open = std::mem::take(&mut self.dialogs);
+        let mut changed = false;
+        for dialog in &mut open {
+            changed |= dialog.settle(self, drawn);
+        }
+        open.append(&mut self.dialogs);
+        self.dialogs = open;
+        changed
+    }
+
     /// The newest dialog, while one is open.
     pub fn top_dialog(&self) -> Option<&dyn Dialog> {
         self.dialogs.last().map(AsRef::as_ref)
@@ -438,7 +507,12 @@ impl App {
         self.menu.take().is_some()
             || self.desk.viewing.take().is_some()
             || self.palette.take().is_some()
-            || self.close_dialog()
+            || self.back_or_close()
+    }
+
+    /// What is inside the newest dialog put away, else the dialog. Whether there was one.
+    pub(super) fn back_or_close(&mut self) -> bool {
+        self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
     }
 
     /// The page asked for since this was last asked.
