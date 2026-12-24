@@ -8,6 +8,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::fonts::Fonts;
 use crate::grounds::Ground;
 use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
+use crate::letters;
 use crate::press::Press;
 use crate::text::{Raster, Words};
 use crate::tokens::{Colors, TypeRole, tokens};
@@ -41,6 +42,8 @@ pub struct Kit {
     pub touch: bool,
     /// How many times their size words are set (`Density.fontScale`): a tablet's are a little larger, and Settings' own.
     pub text_scale: f32,
+    /// Whether larger letters follow Android's table, where large ones grow less ([`letters`]), or are multiplied.
+    pub curved: bool,
 }
 
 /// The type role a piece of words is set in.
@@ -118,7 +121,15 @@ const HINT_LEAST: f32 = 40.0;
 impl Kit {
     /// The kit in a look, at a density, with Compose's raster settings for this system.
     pub fn new(fonts: Fonts, colors: Colors, density: f32) -> Self {
-        Kit { fonts, colors, density, raster: Raster::compose(), touch: false, text_scale: 1.0 }
+        Kit {
+            fonts,
+            colors,
+            density,
+            raster: Raster::compose(),
+            touch: false,
+            text_scale: 1.0,
+            curved: cfg!(target_os = "android"),
+        }
     }
 
     /// The same kit for a finger, or for a mouse.
@@ -147,9 +158,18 @@ impl Kit {
         self.clone().with_text((asked * room as f32 / wide as f32).clamp(least.min(asked), asked))
     }
 
-    /// Pixels an sp: what words are set at.
-    pub fn sp(&self) -> f32 {
-        self.density * self.text_scale
+    /// `sp` in dp, as letters are now (`TextUnit.toDp`).
+    pub fn letters(&self, sp: f32) -> f32 {
+        if self.curved { letters::dp(sp, self.text_scale) } else { sp * self.text_scale }
+    }
+
+    /// Pixels an sp for words in `role`: a line's height keeps its share of its letters'.
+    pub fn sp(&self, role: Role) -> f32 {
+        if !self.curved {
+            return self.density * self.text_scale;
+        }
+        let size = role.of().size;
+        self.density * self.letters(size) / size
     }
 
     /// A length in dp as whole pixels, as `Dp.roundToPx`.
@@ -184,7 +204,7 @@ impl Kit {
             fonts: self.fonts.clone(),
             role: role.of().clone(),
             colour,
-            density: self.sp(),
+            density: self.sp(role),
             raster: self.raster,
             text: text.to_string(),
             align,
@@ -201,7 +221,7 @@ impl Kit {
             fonts: self.fonts.clone(),
             role: role.of().clone(),
             colour: self.colors.ink,
-            density: self.sp(),
+            density: self.sp(role),
             raster: self.raster,
             text: text.to_string(),
             align: TextAlign::Left,
@@ -603,5 +623,28 @@ mod tests {
             drawn(&kit.field_composing("ne\u{fc}", "Search", Some((3, 4)))),
             drawn(&kit.field("ne\u{fc}", None, "Search"))
         );
+    }
+
+    /// On Android a Label twice as large is twice as wide, a Title only 34 for its 20 and a line of Text 26 for its 14.
+    #[test]
+    fn android_sets_each_role_by_its_table_and_the_desktop_multiplies() {
+        let kit = |scale: f32, curved: bool| {
+            let mut kit =
+                Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(crate::tokens::Look::Light, false), 2.0);
+            kit.curved = curved;
+            kit.with_text(scale)
+        };
+        for (role, scale) in
+            [(Role::Label, 2.0), (Role::Text, 26.0 / 14.0), (Role::TextMedium, 26.0 / 14.0), (Role::Title, 1.7)]
+        {
+            assert_eq!(
+                kit(2.0, true).width_of("A made-up name", role),
+                kit(scale, false).width_of("A made-up name", role),
+                "{role:?}"
+            );
+        }
+        for (kit, sp) in [(kit(1.0, true), 2.0), (kit(1.15, true), 2.18), (kit(1.15, false), 2.3)] {
+            assert!((kit.sp(Role::Title) - sp).abs() < 0.001, "{}, not {sp}", kit.sp(Role::Title));
+        }
     }
 }

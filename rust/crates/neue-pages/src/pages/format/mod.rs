@@ -593,7 +593,7 @@ impl Sheet<'_> {
         let (said, caret) = parts::written(self.page.writing.as_ref(), NAME, &web.name);
         self.kit.typed_as(said, Role::Title, caret, None).outside(vec![
             Modifier::FillMaxWidth,
-            Modifier::HeightIn(0, self.px(4.0) + (28.0 * self.kit.sp()).ceil() as i32),
+            Modifier::HeightIn(0, self.px(4.0) + (28.0 * self.kit.sp(Role::Title)).ceil() as i32),
             Modifier::Clip,
             Modifier::Press(Press::field(NAME).caption("Rename")),
             Modifier::Padding(0, 0, 0, self.px(4.0)),
