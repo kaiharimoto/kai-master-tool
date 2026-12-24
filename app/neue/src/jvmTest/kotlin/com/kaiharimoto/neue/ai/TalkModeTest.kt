@@ -1,0 +1,105 @@
+package com.kaiharimoto.neue.ai
+
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.platform.Mic
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Talk mode, with a voice and a microphone of the test's own. */
+class TalkModeTest {
+    private fun talks(test: suspend (NeueHolders) -> Unit) = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val h = TestHolders.make(scope)
+            withContext(Dispatchers.Main) {
+                h.neue.update { it.copy(ai = it.ai.copy(enabled = true)) }
+                h.ai.session = AiSession("s-talk", connection = "c", turns = listOf(ChatTurn(Role.ASSISTANT, listOf(Part.Text("The answer.")))))
+            }
+            test(h)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /** The microphone as it stands open after a message was typed; it takes a moment to shut. */
+    private suspend fun open(h: NeueHolders, shut: () -> Unit): Job = withContext(Dispatchers.Main) {
+        h.ai.previewVoice(listening = true, level = 0.2f, talk = true, speaking = false)
+        Mic.listen(h.ai.scope, "ai") {
+            try {
+                awaitCancellation()
+            } finally {
+                withContext(NonCancellable) { delay(60) }
+                shut()
+            }
+        }.also { h.ai.voiceJob = it }
+    }
+
+    /** B346: Ai never hears itself. */
+    @Test
+    fun theMicrophoneIsShutBeforeAnAnswerIsRead() = talks { h ->
+        var shut = false
+        val read = CompletableDeferred<Boolean>()
+        val over = CompletableDeferred<Unit>()
+        open(h) { shut = true }
+        delay(50)
+        withContext(Dispatchers.Main) {
+            h.ai.speaks = { true }
+            h.ai.says = { words, _ -> assertEquals("The answer.", words); read.complete(shut); over.await() }
+            h.ai.answerAloud()
+        }
+        assertTrue(withTimeout(5_000) { read.await() }, "shut before the first word")
+        withContext(Dispatchers.Main) {
+            assertTrue(h.ai.aloud)
+            assertFalse(h.ai.hearing || h.ai.transcribing)
+            assertNull(h.ai.voiceJob)
+            assertNull(Mic.owner, "nobody listens while it is read")
+        }
+        over.complete(Unit)
+    }
+
+    /** Where nothing is read the microphone stays as it is: the person may be speaking. */
+    @Test
+    fun anAnswerThatIsNotReadLeavesTheMicrophoneOpen() = talks { h ->
+        val job = open(h) {}
+        delay(50)
+        withContext(Dispatchers.Main) {
+            h.ai.speaks = { false }
+            h.ai.answerAloud()
+        }
+        delay(200)
+        assertTrue(job.isActive)
+        withContext(Dispatchers.Main) { assertTrue(h.ai.hearing && h.ai.talkMode) }
+        job.cancel()
+    }
+
+    /** An answer stopped, or gone wrong, ends it at once: what was half heard is written nowhere. */
+    @Test
+    fun whatEndsTalkModeLetsGoOfTheMicrophone() = talks { h ->
+        val job = open(h) {}
+        delay(50)
+        withContext(Dispatchers.Main) { h.ai.cutTalk() }
+        assertFalse(job.isActive)
+        withTimeout(5_000) { job.join() }
+        withContext(Dispatchers.Main) { assertFalse(h.ai.hearing || h.ai.talkMode || h.ai.aloud) }
+    }
+}

@@ -325,7 +325,7 @@ internal fun AiState.finish(token: Int, runSession: String) {
     job = null
     // Talk mode (1.0.57): the answer said aloud, then the microphone again; a Stop or a problem ends it.
     if (talkMode) {
-        if (problem == null && !wasStopped) answerAloud() else endTalk()
+        if (problem == null && !wasStopped) answerAloud() else cutTalk()
     } else if (problem == null && !wasStopped && pendingCompact == null) {
         // The fact-check pass (1.0.58): the answer's claims checked against the card text.
         checkLastAnswer()
