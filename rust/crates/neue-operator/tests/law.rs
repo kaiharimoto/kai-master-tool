@@ -191,6 +191,9 @@ fn refused_paths_are_refused() {
     ] {
         assert!(files.resolve(path).is_err(), "{path}");
     }
+    // Refused by its name, so that nothing is told of what is there.
+    let why = |path: &str| files.resolve(path).expect_err(path);
+    assert_eq!(why("secrets/credentials.json"), why("secrets/no-such-file"));
     for path in ["logs/neue.log", "ai/crews/c1/log-1000.jsonl", "", "ai", "logs//neue.log"] {
         assert!(files.resolve(path).is_ok(), "{path}: {:?}", files.resolve(path));
     }

@@ -137,6 +137,9 @@ fn get_is405_and_delete_is200() {
     let auth = format!("Bearer {}", open.desk.token());
     let get = http(open.port, "GET", "/mcp", &[("Authorization", &auth)], b"");
     assert_eq!((get.status, get.header("Allow")), (405, "POST, DELETE"));
+    for method in ["HEAD", "PUT", "OPTIONS", "PATCH", "post"] {
+        assert_eq!(http(open.port, method, "/mcp", &[], b"").status, 405, "{method}, before anything is asked");
+    }
     assert_eq!(http(open.port, "DELETE", "/mcp", &[("Authorization", &auth)], b"").status, 200);
     // It asks for the token as a POST does.
     assert_eq!(http(open.port, "DELETE", "/mcp", &[], b"").status, 401);
@@ -394,6 +397,58 @@ fn a_batch_is_answered_whole_and_each_of_it_written_down() {
     let calls = open.desk.logged();
     assert_eq!(calls.iter().map(|c| c.tool.as_str()).collect::<Vec<_>>(), ["ping", "desk_hello"]);
     assert!(calls.iter().all(|c| c.client == "a client/1.0" && c.door == "here" && c.address == "127.0.0.1"));
+}
+
+#[test]
+fn so_many_are_answered_at_once_and_the_next_is_told_to_come_back() {
+    let open = Open::new();
+    open.desk.change(|p| (p.door, p.only_claude) = (true, false));
+    // The tree is read while nobody can: whoever asks for it waits for the lock this test holds.
+    let tree = open.desk.tree.lock().expect("the tree");
+    let auth = format!("Bearer {}", open.desk.token());
+    let port = open.port;
+    let one = |from: Option<String>| {
+        let (auth, body) = (auth.clone(), rpc("tools/call", r#"{"name":"desk_tree","arguments":{}}"#));
+        std::thread::spawn(move || {
+            let mut headers = vec![("Authorization", auth.as_str())];
+            headers.extend(from.as_deref().map(|from| (VISITOR, from)));
+            http(port, "POST", "/mcp", &headers, body.as_bytes()).status
+        })
+    };
+    // One that is let in by mistake would wait for ever.
+    let told = |one: std::thread::JoinHandle<u16>| {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !one.is_finished() {
+            assert!(std::time::Instant::now() < until, "it was let in");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        one.join().expect("told")
+    };
+    // Eight from one address through the tunnel, and eight more from others; then this computer's own sixteen.
+    let mut waiting: Vec<_> = (0..8).map(|_| one(Some("203.0.113.1".to_string()))).collect();
+    let settled = || std::thread::sleep(std::time::Duration::from_millis(400));
+    settled();
+    assert_eq!(told(one(Some("203.0.113.1".to_string()))), 429, "a ninth from there");
+    waiting.extend((0..8).map(|n| one(Some(format!("203.0.113.{}", 10 + n)))));
+    settled();
+    assert_eq!(told(one(Some("203.0.113.99".to_string()))), 429, "a seventeenth through the tunnel");
+    waiting.extend((0..16).map(|_| one(None)));
+    settled();
+    assert_eq!(told(one(None)), 429, "a seventeenth here");
+    drop(tree);
+    assert!(waiting.into_iter().all(|w| w.join().expect("answered") == 200), "each of the rest is answered");
+    // And once they are, there is room again.
+    assert_eq!(one(None).join().expect("answered"), 200);
+    assert_eq!(one(Some("203.0.113.1".to_string())).join().expect("answered"), 200);
+}
+
+#[test]
+fn a_key_in_a_clients_own_name_is_not_written_down() {
+    let open = Open::new();
+    open.post(&rpc("ping", "{}"), &[("User-Agent", &format!("{}{SECRET}", "x".repeat(60)))]);
+    let calls = open.desk.logged();
+    assert_eq!(calls.len(), 1);
+    assert!(calls[0].client.starts_with("xxx") && !calls[0].client.contains("sk-PLANTED"), "{}", calls[0].client);
 }
 
 #[test]

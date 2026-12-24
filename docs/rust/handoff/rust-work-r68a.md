@@ -1,6 +1,51 @@
-# rust-work/r68a: the app's own health (R7.14), on top of the operator's logic (R6.8a)
+# rust-work/r68a: the operator, running (R6.8b), the app's own health (R7.14) and the operator's logic (R6.8a)
 
-Reviewer B is session_01Sk61mRKqRdxxGtfv68C11u. R7.14 begins after `115e434e5`.
+R6.8b's reviewer is critic A, session_01Sk61mTTQeAcP6kqnk8NKru. It begins after `c02cf4d9`. R7.14 begins after `115e434e5`.
+
+## R6.8b, the operator, running: its first four pieces
+
+Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operator`; only `neue-app` takes it.
+
+- **Done**:
+  - **The server** (`server.rs`), on `neue-net`'s door (R6.7b's): 127.0.0.1 alone, `/mcp`, the token, `Origin`,
+    `CF-Connecting-IP`, the two budgets, the lockout, refusals counted a minute at a time, sessions and their tool list.
+  - **Its life** (`life.rs`, `tunnel.rs`, `center.rs`): opened from the app's lifetime at every launch while its switch is
+    on, never from a window; a port in use tried again after 5 s, 30 s, 2 min, then every 5 min; `alive.json` at launch and
+    when it opens; its token made once, and never over a keys file that does not read; missed check-ins; a crash of the last
+    week told in the inbox. One app on one folder (`neue-rs-preview.lock`).
+  - **The read side** (`tools/`, `files.rs`, `decisions.rs`, `inbox.rs`): all seventeen reading tools.
+  - **The sight of the window** (`sight.rs`, `window.rs`): the picture, a part of it, what moved, and its tree. The window
+    answers between two events, hidden or not, and owes the screen no frame for it.
+  - **Settings' section and the bar's Claude** (`neue-pages/src/operator.rs`, `pages/settings/operator.rs`).
+- **The preview never takes the shipping app's place**: Kotlin's port, 47617, becomes 47619 (`port_here`); a client keeps it as
+  `neue-desk-preview`; its folder, lock and keys are the preview's own. Two apps can be on at once.
+- **Next, once R6.7c and R6.7d are in**, and where each joins:
+  - *Operating*: `tools::served()` serves the reading tools alone. `operator_tools::served()` takes its place, with an arm in
+    `Tools::run`. A call that acts is to be written down before it acts: Kotlin writes a call after it, and so does this
+    today, since what is here only reads. `Center::called` is where `because` is taken.
+  - *Ai's word to Claude and the lock*: the inbox and `delivered.json` are kept already (`center.rs`, `delivered`); what
+    posts for Ai and what asks the lock are not.
+  - *The tunnel*: `Standing::want_tunnel` in `center.rs` says there is none, and `Center::apply` shuts the door whatever
+    the settings say. `tunnel.rs` holds the one process for both doors and is tested. Settings' Test needs the query of a
+    request, which the door leaves out: R6.7b's session was told.
+  - *Updating, and Keep Neue running*: nothing of either is run or reached from here, and a law test says so.
+  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not here.
+- **The window's tree is not Kotlin's**. Kotlin reads what the window tells Java's accessibility. This app tells no system anything
+  yet, so what is read is the page's own list of presses and words.
+  - It says what Kotlin's does not: why a control is off, what its tip says, that a second button opens a menu, and that
+    something stands over it.
+  - It does not say what Kotlin's does: the window's own bars, what holds the focus, what is selected or checked, and which
+    part stands in which. The builder's own drawn controls (its cards, Filters, the groups' names) are words and pictures, not
+    buttons, since they are found by their place.
+- **Decided**:
+  - A header said twice (`Origin`, `Authorization`, `CF-Connecting-IP`) is refused. Kotlin believes the first.
+  - Every key read in this run is withheld until the app closes, one that was changed since too, and all of them when the
+    keys file stops reading. Kotlin withholds nothing then.
+  - A key is taken out in the forms JSON writes it in, out of what is written down of a call (its input, its client's name,
+    a reader's name) and out of the inbox. Kotlin's log keeps it when Claude typed it.
+  - A file with a second name on the disk is not read, as the preview's wall has it.
+  - Settings offers five ports to choose from; Kotlin's is typed.
+  - Settings' words say what this version does: it reads and changes nothing.
 
 ## R7.14, the app's own health
 

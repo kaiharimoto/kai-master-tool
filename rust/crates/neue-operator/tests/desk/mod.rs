@@ -47,6 +47,9 @@ pub struct FakeDesk {
     pub refusals: Mutex<Vec<OperatorRefusal>>,
     pub draws: Mutex<Draws>,
     pub tree: Mutex<Result<SightNode, String>>,
+    pub live: Mutex<Vec<String>>,
+    /// Keys kept beside the one that is planted.
+    pub more: Mutex<Vec<String>>,
 }
 
 pub fn jpeg() -> Vec<u8> {
@@ -67,6 +70,8 @@ impl FakeDesk {
             refusals: Mutex::default(),
             draws: Mutex::new(Box::new(move |_| Ok(shot()))),
             tree: Mutex::new(Err("This desk has no window to read".to_string())),
+            live: Mutex::default(),
+            more: Mutex::default(),
         };
         desk.plant();
         Arc::new(desk)
@@ -182,6 +187,9 @@ impl Desk for FakeDesk {
             panel's\n"
             .to_string())
     }
+    fn live_crews(&self) -> Vec<String> {
+        self.live.lock().expect("the crews").clone()
+    }
     fn prefs_json(&self) -> Result<String, String> {
         Ok(r#"{"theme":"PAPER","operator":{"on":true},"ai":{"connections":[{"id":"conn-1","provider":"made-up"}]}}"#
             .to_string())
@@ -193,7 +201,9 @@ impl Desk for FakeDesk {
         self.tree.lock().expect("the tree").clone()
     }
     fn secrets(&self) -> Vec<String> {
-        vec![SECRET.to_string(), self.token()]
+        let mut keys = self.more.lock().expect("the keys").clone();
+        keys.extend([SECRET.to_string(), self.token()]);
+        keys
     }
     fn called(&self, call: OperatorCall) {
         self.calls.lock().expect("the calls").push(call);

@@ -10,7 +10,7 @@ use std::time::Duration;
 use desk::{Came, SECRET, ask, failed, http, now, on, rpc, text};
 use neue_core::json;
 use neue_core::operator::operator_digest::HOUR_MS;
-use neue_core::operator::operator_inbox::{self, CRASH};
+use neue_core::operator::operator_inbox::{self, CRASH, InboxMessage};
 use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall};
 use neue_core::operator::operator_tools as names;
 use neue_core::stored::generated::OperatorPrefs;
@@ -137,6 +137,7 @@ fn a_token_is_made_only_over_a_store_read_whole() {
     assert_eq!(next.load_token().as_ref(), Some(&token));
     // Made anew, it is another, and it is that one the launch after finds.
     next.regenerate().expect("kept");
+    assert!(next.secrets().contains(&token), "the one before is withheld still");
     let new = next.load_token().expect("made");
     assert!(new != token && place.center().load_token() == Some(new));
 }
@@ -203,8 +204,44 @@ fn turned_on_it_stamps_the_launch_and_then_the_server_and_off_again_it_is_shut()
     center.regenerate().expect("kept");
     assert_eq!(ping(), 401, "the old one is refused from the next request");
     assert_ne!(center.load_token(), old);
+    assert!(old.is_some_and(|old| center.secrets().contains(&old)), "and is withheld still");
     center.close();
     assert_eq!((center.port(), center.view().problem), (None, None));
+}
+
+#[test]
+fn the_calls_of_the_runs_before_are_shown_and_fifty_are_kept() {
+    let place = Place::new();
+    let line = |n: i64| operator_log::line(&OperatorCall::new(n, "here", "127.0.0.1", "ping")) + "\n";
+    place.write("operator/log.jsonl", &(1..=60).map(line).collect::<String>());
+    let (center, _) = place.open();
+    let shown = || center.view().calls.iter().map(|c| c.at).collect::<Vec<_>>();
+    assert_eq!(shown(), (11..=60).rev().collect::<Vec<_>>(), "the newest first");
+    assert_eq!(center.view().last_at, 0, "none of them came in now");
+    center.called(OperatorCall::new(61, "here", "127.0.0.1", "ping"));
+    center.apply(&OperatorPrefs { port: i32::from(free()), ..on() });
+    assert_eq!(shown(), (12..=61).rev().collect::<Vec<_>>(), "and another port reads nothing again");
+}
+
+#[test]
+fn a_crash_of_the_last_week_is_told_once() {
+    let place = Place::new();
+    let crash = |at: i64, headline: &str| {
+        format!(
+            r#"{{"kind":"caught","at":{at},"version":"1.2.3","headline":"{headline}","fingerprint":"f","id":"abcd"}}"#
+        )
+    };
+    place.write("crashes/20260101-000000.json", &crash(now() - 8 * 24 * HOUR_MS, "long ago"));
+    place.write("crashes/20260102-000000.json", &crash(now() - HOUR_MS, "lately"));
+    for _ in 0..2 {
+        let center = place.center();
+        center.apply(&OperatorPrefs { port: i32::from(free()), ..on() });
+        std::thread::sleep(Duration::from_millis(300));
+        let told = center.inbox().expect("one").after(0, 9);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].words.contains("caught on 1.2.3: lately. desk_crashes has it."), "{told:?}");
+        center.close();
+    }
 }
 
 #[test]
@@ -231,6 +268,34 @@ fn the_shipping_apps_place_is_never_taken() {
         command.contains(" neue-desk-preview http") && command.contains("47619") && !command.contains("47617"),
         "{command}"
     );
+}
+
+#[test]
+fn the_door_to_the_tunnel_is_shut_whatever_the_settings_say() {
+    let place = Place::new();
+    let center = place.center();
+    center.apply(&OperatorPrefs { door: true, port: i32::from(free()), ..on() });
+    assert!(center.view().running && center.view().tunnel.is_none() && !center.prefs().door);
+    assert!(!place.says.lock().expect("the log").iter().any(|l| l.contains("the tunnel")));
+}
+
+#[test]
+fn a_message_of_ais_is_kept_as_read_and_one_of_the_apps_is_not() {
+    let place = Place::new();
+    let mut of_ai = InboxMessage::new(3, now(), "ai_done", "It is done.");
+    of_ai.from = "ai:c1/root".to_string();
+    place.write("operator/channel.json", &operator_inbox::encode_ai(&[of_ai]));
+    let mine = InboxMessage::new(2, now(), "notice", "Mine.");
+    place.write("operator/inbox.jsonl", &(operator_inbox::line(&mine) + "\n"));
+    let center = place.center();
+    let tools = Tools::new(Arc::clone(&center) as Arc<dyn Desk>, Arc::default());
+    let came = ask(&tools, names::INBOX, "{}").content;
+    assert!(came.contains("It is done.") && came.contains("Mine."), "{came}");
+    let kept = place.read("operator/delivered.json").expect("kept");
+    assert!(kept.starts_with("{\"3@") && !kept.contains("\"2@"), "{kept}");
+    // Read again from the start, its first read stays.
+    ask(&tools, names::INBOX, r#"{"after":0}"#);
+    assert_eq!(place.read("operator/delivered.json"), Some(kept));
 }
 
 #[test]
@@ -273,16 +338,31 @@ fn a_wait_ends_with_a_message_and_with_the_server_and_three_are_held_at_once() {
     center.tell(CRASH, "It ended on its own.", &["crash:1".to_string()]);
     let came = text(&first.join().expect("answered").result());
     assert!(came.contains("It ended on its own.") && came.contains("[cursor: 1"), "{came}");
+    // One that waits its second out leaves its place to another.
+    for _ in 0..2 {
+        let call = r#"{"name":"desk_wait","arguments":{"seconds":1}}"#;
+        let own = format!("Bearer {}", center.load_token().expect("a token"));
+        let came = http(port, "POST", "/mcp", &[("Authorization", &own)], rpc("tools/call", call).as_bytes()).result();
+        assert!(text(&came).contains("Nothing new after 1."), "{}", text(&came));
+    }
     // Three more wait for the next, and a fourth is told to read.
     let held: Vec<_> = (0..3).map(|_| wait(1)).collect();
     std::thread::sleep(Duration::from_millis(500));
+    assert!(held.iter().all(|one| !one.is_finished()), "each of the three waits");
     let fourth = wait(1).join().expect("answered").result();
     assert!(failed(&fourth) && text(&fourth).contains("3 waits are already open"), "{}", text(&fourth));
     // The switch turned off lets them go.
+    let there = Arc::strong_count(&center);
     center.close();
     for one in held {
         let _ = one.join();
     }
+    // Whoever asked is told nothing more, and what answered them ends with it: nothing of the server's holds the app.
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while Arc::strong_count(&center) >= there && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(Arc::strong_count(&center), 1, "from {there}");
     assert!(began.elapsed() < Duration::from_secs(20), "nobody waited their minute out");
     // Its ids go on from there at the next launch.
     let next = place.center();
@@ -326,7 +406,8 @@ fn plant(place: &Place, host: &mut Host) {
         place.secrets.put(key, value).expect("kept");
     }
     let quoted = json::to_text(&json::Element::string(odd));
-    let both = format!("{SECRET} and {odd} and {quoted}");
+    let deep = json::to_text(&json::Element::string(&quoted));
+    let both = format!("{SECRET} and {odd} and {quoted} and {deep}");
     for name in [
         "ai/credentials.json",
         "browser/Default/Cookies",
@@ -336,6 +417,8 @@ fn plant(place: &Place, host: &mut Host) {
         "ai/notes.md",
         "ai/sessions/s1.json",
         "duel/lines.txt",
+        // As a conversation keeps what a tool answered: JSON in JSON.
+        "ai/sessions/s2.json",
     ] {
         place.write(name, &both);
     }
@@ -413,6 +496,7 @@ fn no_key_leaves_by_any_tool_whatever_it_is_asked() {
                 }
                 let came = through(&place, &mut host, port, &auth, &body);
                 assert!(came.status == 200, "{tool} {arguments}: {} {}", came.status, came.body);
+                let words = if came.body.contains("\"result\"") { text(&came.result()) } else { String::new() };
                 for key in &keys {
                     let written = json::to_text(&json::Element::string(key));
                     let written = &written[1..written.len() - 1];
@@ -421,6 +505,7 @@ fn no_key_leaves_by_any_tool_whatever_it_is_asked() {
                     let again = &again[1..again.len() - 1];
                     for piece in [key.as_str(), written, again] {
                         assert!(!came.body.contains(piece), "{tool} {arguments}: {}", came.body);
+                        assert!(!words.contains(piece), "{tool} {arguments}: {words}");
                     }
                 }
                 answered += usize::from(!came.body.contains("\"isError\":true"));
@@ -465,6 +550,13 @@ fn the_window_answers_for_itself_and_a_picture_of_it_draws_nothing_on_the_screen
     }
     let prefs = text(&ask(&mut host, names::PREFS, "{}"));
     assert!(prefs.contains("\"operator\"") && prefs.contains("\"theme\""), "{prefs}");
+    // A connection's address may hold a login, which is no key the app keeps: it is left out whole.
+    let ai = r#"{"connections":[{"id":"c1","provider":"made-up","baseUrl":"https://me:a-login@made-up.example"}]}"#;
+    let ai = neue_core::kotlinx::decode(ai, &neue_core::kotlinx::Config::DEFAULT).expect("Ai's settings");
+    host.app.update_settings(|s| s.ai = ai);
+    let prefs = text(&ask(&mut host, names::PREFS, "{}"));
+    assert!(prefs.contains("\"connections\"") && !prefs.contains("a-login") && !prefs.contains("baseUrl"), "{prefs}");
+    host.lay_out().expect("a page");
     let shot = ask(&mut host, names::SCREENSHOT, "{}");
     assert!(text(&shot).contains("the window is 1600\u{d7}900 pixels, sent at 1280\u{d7}720"), "{}", text(&shot));
     let again = text(&ask(&mut host, names::SCREENSHOT, r#"{"compare_to":"shot-1"}"#));
@@ -475,7 +567,7 @@ fn the_window_answers_for_itself_and_a_picture_of_it_draws_nothing_on_the_screen
     let tree = text(&ask(&mut host, names::TREE, "{}"));
     let line = |start: &str| tree.lines().find(|l| l.trim_start_matches(' ').starts_with(start)).map(str::to_string);
     let undo = line("push button \"Undo\"").unwrap_or_else(|| panic!("a button: {tree}"));
-    assert!(undo.contains("off: Nothing to undo [disabled]") && undo.contains("\u{d7}"), "{undo}");
+    assert!(undo.ends_with("off: Nothing to undo [disabled] (940,12 52\u{d7}24)"), "{undo}");
     assert!(line("card \"Made-up Abacus\"").is_some() && line("text field \"search\"").is_some(), "{tree}");
     assert!(line("text \"Undo\"").is_none(), "its words are said once");
     assert!(!tree.contains("covered by"), "nothing stands over anything");
@@ -507,4 +599,18 @@ fn a_window_that_does_not_answer_is_said_to_be_busy() {
     let mut host = host(&place);
     assert!(window.answer(&mut host, &|| panic!("nobody asks any more")));
     assert!(!window.answer(&mut host, &About::default));
+}
+
+#[test]
+fn an_inbox_that_has_grown_keeps_its_last_five_hundred() {
+    let place = Place::new();
+    let line = |id: i64| operator_inbox::line(&InboxMessage::new(id, now(), "notice", &"x".repeat(1_700))) + "\n";
+    place.write("operator/inbox.jsonl", &(1..=600).map(line).collect::<String>());
+    let (center, _) = place.open();
+    center.tell(CRASH, "one more", &[]);
+    let kept = place.read("operator/inbox.jsonl").expect("kept");
+    assert_eq!(kept.lines().count(), 501);
+    assert!(
+        kept.starts_with("{\"id\":101,") && kept.trim_end_matches('\n').ends_with('}') && kept.contains("one more")
+    );
 }
