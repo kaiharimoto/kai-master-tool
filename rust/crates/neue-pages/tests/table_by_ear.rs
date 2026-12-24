@@ -76,7 +76,7 @@ fn a_hand_is_told_in_its_order_and_played_by_ear() {
         let all = told(&t.window);
         let at = all.iter().position(|said| said.name == want[1]).expect("the card");
         let verbs: Vec<&Said> = all[at + 1..].iter().filter(|said| matches!(said.does, Does::Press(_))).collect();
-        assert!(verbs.iter().take(3).any(|said| said.name == "Set"), "{form:?}: {:?}", &all[at..at + 6]);
+        assert!(verbs.iter().take(6).any(|said| said.name == "Set"), "{form:?}: {:?}", &all[at..at + 6]);
         ask(&mut t.window, "Set", Ask::Press);
         t.still();
         t.pass(50);

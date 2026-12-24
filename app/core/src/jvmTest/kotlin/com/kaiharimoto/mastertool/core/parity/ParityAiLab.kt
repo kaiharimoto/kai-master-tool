@@ -245,6 +245,9 @@ internal object ParityAiLab {
     )
     private val shots = listOf(snapshot, fullShot, snapshot.copy(scopeNotes = "- A note.", scopeLabel = "deck \u201cLanterns\u201d", scopePath = "decks/deck-1.md", notes = "  "), snapshot.copy(notes = "- " + "An entry of the guide about Ember 1. ".repeat(20) + "\n" + List(900) { "- Entry $it of the guide, long enough to be left out." }.joinToString("\n"), window = 4_000), snapshot.copy(notes = "Words with no entry.", book = "{\"title\":\"x\"}"), snapshot.copy(book = "not a book"))
 
+    /** A chance, held within the runner's tolerance: its last digit is each system's own. */
+    private fun near(x: Double): JsonElement = buildJsonObject { put("near", "%016x".format(x.toRawBits())) }
+
     private fun lab(): ParityLane {
         val c = ParityAiCourse.Cases()
         val vText = { x: HarnessVariant -> HarnessVariant.write(x) }
@@ -296,10 +299,14 @@ internal object ParityAiLab {
             c.ask("reading", {
                 put("armB", a.armB); put("runs", buildJsonArray { a.runs.forEach { (run, m) -> add(strs(listOf(small.encodeToString(RunRecord.serializer(), run), small.encodeToString(GuideMeasures.serializer(), m)))) } })
                 put("picks", arms(a.picks)); put("reads", arms(a.reads)); put("judged", byPair(a.judged)); put("judges", buildJsonArray { a.judges.forEach { j -> add(buildJsonObject { put("judge", j.judge); put("weak", j.weak); put("teaches", byPair(j.teaches)); put("reads", byPair(j.reads)) }) } })
-            }, buildJsonObject { put("kept", LabPaths.json.encodeToString(LabReading.Reading.serializer(), r)); put("words", strs(r.words())) })
+            }, buildJsonObject {
+                // A chance is a power's and a logarithm's, held near; what is kept is written with none of them.
+                val bare = r.copy(kaiP = 0.0, judges = r.judges.map { it.copy(p = 0.0) }, measures = r.measures.map { it.copy(p = 0.0) })
+                put("kept", LabPaths.json.encodeToString(LabReading.Reading.serializer(), bare)); put("chances", JsonArray((listOf(r.kaiP) + r.judges.map { it.p } + r.measures.map { it.p }).map(::near))); put("words", strs(r.words()))
+            })
         }
         for (t in listOf("{\"trial\":\"t\",\"armA\":\"a\",\"armB\":\"b\",\"pairs\":1,\"leftOut\":0,\"measures\":[{\"name\":\"lines\",\"a\":1,\"b\":2,\"meanDiff\":1,\"bUp\":1,\"aUp\":0,\"p\":1,\"n\":1,\"call\":\"c\"}]}", "{\"trial\":\"t\",\"armA\":\"a\",\"armB\":\"b\",\"pairs\":1,\"leftOut\":0}", "{\"trial\":\"t\",\"armA\":\"a\",\"armB\":\"b\",\"pairs\":9,\"leftOut\":0,\"measures\":[],\"judges\":[{\"judge\":\"api\"}],\"later\":1}", "{\"trial\":\"t\",\"armA\":\"a\",\"armB\":\"b\",\"pairs\":6,\"leftOut\":0,\"measures\":[],\"judges\":[{\"judge\":\"api\",\"a\":1,\"flipped\":1},{\"judge\":\"operator\",\"tie\":1,\"flipped\":2}]}")) c.ask("reading-file", { put("text", t) }, buildJsonObject { put("kept", kept(LabPaths.json, LabReading.Reading.serializer(), t)); runCatching { LabPaths.json.decodeFromString(LabReading.Reading.serializer(), t) }.getOrNull()?.let { put("words", strs(it.words())) } })
-        for (s in series) { val m = LabReading.measure("m", s); c.ask("measure", { put("pairs", buildJsonArray { s.forEach { add(buildJsonArray { add(num(it.first)); add(num(it.second)) }) } }) }, buildJsonObject { put("numbers", buildJsonArray { listOf(m.a, m.b, m.meanDiff, m.low, m.high, m.p).forEach { add(num(it)) } }); put("n", strs(listOf("${m.n}", "${m.aUp}", "${m.bUp}", m.call))) }) }
+        for (s in series) { val m = LabReading.measure("m", s); c.ask("measure", { put("pairs", buildJsonArray { s.forEach { add(buildJsonArray { add(num(it.first)); add(num(it.second)) }) } }) }, buildJsonObject { put("numbers", buildJsonArray { listOf(m.a, m.b, m.meanDiff, m.low, m.high).forEach { add(num(it)) }; add(near(m.p)) }); put("n", strs(listOf("${m.n}", "${m.aUp}", "${m.bUp}", m.call))) }) }
         for (df in listOf(-1, 0, 1, 2, 15, 30, 31, 40, 41, 60, 61, 120, 121, 5_000)) c.ask("t95", { put("df", df) }, num(LabReading.t95(df)))
         for (x in listOf(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN, 999.9996, 1_000.5, 1_001.5, -1_000.0, 0.0005, 1e19)) { val r = reading(0, 0).copy(measures = listOf(LabReading.Measure("m", x, 0.0, 0.0, x, null, 0, 0, 0.0009999, 1, "c"))); c.ask("words", { put("x", num(x)) }, strs(r.words().takeLast(1))) }
 

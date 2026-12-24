@@ -256,15 +256,10 @@ pub fn open_kept(app: &mut App, id: &str) {
 
 /// The same with the page left as it is. Whether the deck is on the builder now.
 pub fn step_to(app: &mut App, id: &str) -> bool {
-    let state = &app.builder;
-    if state.deck_id.as_deref() == Some(id) {
+    if app.builder.deck_id.as_deref() == Some(id) {
         return true;
     }
-    if state.dirty
-        && (state.deck_id.is_some() || state.deck.total_cards() > 0)
-        && let Err(why) = save_builder(app)
-    {
-        app.note(format!("The deck was not saved: {why}"));
+    if !keep_standing(app) {
         return false;
     }
     let there = load(app, id);
@@ -274,20 +269,25 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
-/// The builder's deck saved before another takes its place, or the app closes, while Auto save is on and still owes it.
-/// Whether the other may: not when it could not be saved, which is said. Kotlin's loses what was changed in Auto save's last
-/// second and a half (`DeckBuilderState.newDeck`, `openDeck`, `Main.kt`).
+/// The builder's deck kept before another takes its place, while Auto save is on and still owes it (B162). Whether the
+/// other may take it: not where it could not be kept, which is said.
 pub fn keep_before_another(app: &mut App) -> bool {
+    !app.builder.prefs.auto_save || keep_standing(app)
+}
+
+/// The same whatever Auto save says, a deck never saved included.
+pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
-    let owed = state.prefs.auto_save && state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0);
-    if owed
-        && app.library.is_some()
-        && let Err(why) = save_builder(app)
-    {
-        app.note(format!("The deck was not saved: {why}"));
-        return false;
+    if app.library.is_none() || !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
+        return true;
     }
-    true
+    match save_builder(app) {
+        Ok(()) => true,
+        Err(why) => {
+            app.note(format!("The deck was not saved: {why}"));
+            false
+        }
+    }
 }
 
 /// A new deck begun on the builder (`NEW_DECK`), the one before it kept.

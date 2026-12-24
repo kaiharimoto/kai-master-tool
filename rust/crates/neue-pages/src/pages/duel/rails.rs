@@ -237,7 +237,7 @@ pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> O
         format!("go to the {} Phase", p.phase.map_or("null", |phase| phase.label()))
     };
     // On one screen it answers for the turn player; over the network only the turn player's own does.
-    let answers = !duels.networked() || duels.my_seat() == s.active;
+    let answers = !duels.between_two() || duels.my_seat() == s.active;
     let words = if answers {
         format!("{} asks to {what}", words::seat_name(s, p.seat))
     } else {

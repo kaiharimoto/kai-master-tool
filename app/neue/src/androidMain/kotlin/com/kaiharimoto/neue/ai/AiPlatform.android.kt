@@ -70,6 +70,8 @@ actual object SecretStore {
     actual fun put(key: String, value: String) = write(all() + (key to value))
 
     actual fun remove(key: String) = write(all() - key)
+
+    actual fun values(): Collection<String> = all().values
 }
 
 /** No CLIs on a phone or a tablet: every Ai connection there is an API. */

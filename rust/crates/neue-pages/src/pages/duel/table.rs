@@ -320,9 +320,8 @@ fn zone_said(v: &View<'_>, z: Zone, seat: i32) -> String {
 /// A pile in words: its name, and how many are in it.
 fn pile_said(v: &View<'_>, seat: i32, kind: PileKind, n: usize) -> String {
     let count = if n == 0 { "empty".to_string() } else { n.to_string() };
-    let words = format!("{}{}, {count}", whose(v, seat), kind.label());
-    let mut chars = words.chars();
-    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+    let theirs = if whose(v, seat).is_empty() { "" } else { "Their " };
+    format!("{theirs}{}, {count}", kind.label())
 }
 
 /// A pile's box as a screen reader has it, which knows it by its place and not by the card on top of it.
@@ -365,7 +364,7 @@ fn told(v: &View<'_>, f: &CardFrame, inst: &CardInst, selected: bool) -> Is {
             // Where it is among those shown: another's hidden hand is in no order of its own.
             let same = |own: &&CardFrame| {
                 own.in_strip == f.in_strip
-                    && matches!(s.place_of(own.uid), Some(Place::Pile(o)) if o.seat == p.seat && o.kind == p.kind)
+                    && matches!(s.place_of(own.uid), Some(Place::Pile(at)) if at.seat == p.seat && at.kind == p.kind)
             };
             let row: Vec<&CardFrame> = v.scene.frames.iter().filter(same).collect();
             let at = row.iter().position(|own| own.uid == f.uid).map_or(0, |at| at + 1);

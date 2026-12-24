@@ -32,8 +32,11 @@ import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.sha
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.steps
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.words
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /*
  * R6.7a's third lanes: Test scores. `ai-eval`: answers graded and runs kept. `ai-eval-sets`: the built-in sets, the drawn
@@ -212,17 +215,27 @@ internal object ParityEval {
 
     // ---- Two ways read as pairs --------------------------------------------------------------------------------------
 
+    /** The two arms' chance, said in thousandths, is no half of one: such a word turns on the last digit each system gives. */
+    private fun clear(x: List<ItemOutcome>, y: List<ItemOutcome>): Boolean {
+        val at = AdvisorTrial.read(AdvisorTrial.Arm("a", x, null), AdvisorTrial.Arm("b", y, null)).p * 1000
+        return kotlin.math.abs(at - kotlin.math.floor(at) - 0.5) > 1e-6
+    }
+
     private fun trials(): List<ParityCase> = buildList {
         val r = SplitMix(67_504)
         fun arm(n: Int, rate: Int) = List(n) { k -> ItemOutcome(if (r.below(20) == 0) "x$k" else if (r.below(12) == 0) "i0" else "i$k", 1, 1, r.below(100) < rate) }
-        val pairs = listOf(emptyList<ItemOutcome>() to emptyList(), arm(1, 100) to arm(1, 0), arm(30, 100) to arm(30, 10), arm(30, 0) to arm(30, 95), arm(8, 60) to emptyList()) + List(60) { arm(1 + r.below(40), r.below(101)) to arm(1 + r.below(40), r.below(101)) }
+        val pairs = listOf(emptyList<ItemOutcome>() to emptyList(), arm(1, 100) to arm(1, 0), arm(30, 100) to arm(30, 10), arm(30, 0) to arm(30, 95), arm(8, 60) to emptyList()) +
+            generateSequence { arm(1 + r.below(40), r.below(101)) to arm(1 + r.below(40), r.below(101)) }.filter { (x, y) -> clear(x, y) }.take(60)
         for ((i, both) in pairs.withIndex()) {
             val dollars = List(2) { listOf(null, 0.0, 0.004, 1.25, 31.5)[r.below(5)] }
             val (asked, over, overB) = Triple(r.below(50), r.below(5), r.below(5))
             val a = AdvisorTrial.read(AdvisorTrial.Arm("a", both.first, dollars[0], asked), AdvisorTrial.Arm("b", both.second, dollars[1]))
             val c = CrewTrial.read(CrewTrial.Arm("a", both.first, dollars[0], 5, asked, over), CrewTrial.Arm("b", both.second, dollars[1], 5, 0, overB))
             add(case("two arms $i", "read", "first" to steps(both.first.map { listOf(it.id, it.firstPass) }), "second" to steps(both.second.map { listOf(it.id, it.firstPass) }), "dollars" to words(dollars.map { it ?: "-" }), "asked" to words(listOf(asked, over, overB)),
-                expect = words(listOf(a.n, a.passAdvised, a.passAlone, a.rangeAdvised, a.rangeAlone, a.onlyAdvised, a.onlyAlone, a.p, a.perPassAdvised, a.perPassAlone, a.consults, a.unpaired, a.call.ordinal, c.call.ordinal, "${c.overCrew} ${c.overLoop}") + a.words("The advised", "the other") + c.words())))
+                expect = words(listOf(a.n, a.passAdvised, a.passAlone, a.rangeAdvised, a.rangeAlone, a.onlyAdvised, a.onlyAlone, a.perPassAdvised, a.perPassAlone, a.consults, a.unpaired, a.call.ordinal, c.call.ordinal, "${c.overCrew} ${c.overLoop}") + a.words("The advised", "the other") + c.words()).let { said ->
+                    // The chance is a logarithm's: held near, and its words exact.
+                    JsonArray(said + buildJsonObject { put("near", "%016x".format(a.p.toRawBits())) })
+                }))
         }
         val spent = listOf(0L, 119_999, 120_000, 120_001, 1_234_567)
         val o = ItemOutcome("i", 2, 3, true, "\ud835\udd52".repeat(90), "a", 9)

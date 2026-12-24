@@ -63,14 +63,17 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
             row.push(action(kit, &words, ActionStyle::default(), press));
         }
         if duels.networked() {
-            let words = format!("Online \u{b7} {}", duels.net.peer.as_deref().unwrap_or("waiting"));
+            let words = duels.who_is_there();
             let words = super::table::line_of(kit, &words, false, false, 1);
             // On a phone the words give way, never the way to take a move back or the log after them.
             row.push(if phone { words.weighted(1.0, false) } else { words });
         }
         row.push(Node::space().with(Modifier::Width(kit.px(16.0))));
         if duels.networked() {
-            row.push(action(kit, "Ask to take back", ActionStyle::default(), Press::new(UNDO)));
+            let left = duels.left();
+            let style = ActionStyle { disabled: left, ..ActionStyle::default() };
+            let press = Press::new(UNDO).unless(left, Some("This table was left"));
+            row.push(action(kit, "Ask to take back", style, press));
         } else {
             row.extend(undo_redo(kit, duels));
         }
@@ -266,7 +269,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         });
         rows.push(concede.hint("/concede").apart(true));
     }
-    if online {
+    if online && duels.can_leave() {
         let leave = Row::new("leave", "Leave the table", |app: &mut App| {
             app.with(|duels: &mut Duels, _| duels.leave_table());
         });
