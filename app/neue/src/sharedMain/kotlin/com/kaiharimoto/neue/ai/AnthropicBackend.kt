@@ -4,9 +4,6 @@ import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
 import com.anthropic.errors.AnthropicServiceException
-import com.anthropic.errors.PermissionDeniedException
-import com.anthropic.errors.RateLimitException
-import com.anthropic.errors.UnauthorizedException
 import com.anthropic.helpers.MessageAccumulator
 import com.anthropic.models.messages.CacheControlEphemeral
 import com.anthropic.models.messages.ContentBlockParam
@@ -192,12 +189,15 @@ class AnthropicBackend(
 
     /** A failed request in words, and whether to try again. */
     internal fun failed(t: Throwable, model: String): BackendEvent.Failed = when (t) {
-        is UnauthorizedException -> BackendEvent.Failed("Anthropic did not accept the key: ${t.message}", auth = true)
-        is PermissionDeniedException -> BackendEvent.Failed("The key cannot use $model: ${t.message}", auth = true)
-        is RateLimitException -> BackendEvent.Failed(RATE_LIMITED, retryable = true)
-        is AnthropicServiceException -> when (val status = AnthropicModels.status(t.statusCode(), t.errorType().map { it.asString() }.orElse(null))) {
-            429 -> BackendEvent.Failed(RATE_LIMITED, retryable = true)
-            else -> BackendEvent.Failed("Anthropic answered $status: ${t.message.orEmpty().replaceFirst("${t.statusCode()}: ", "$status: ")}", retryable = status >= 500)
+        is AnthropicServiceException -> {
+            val status = AnthropicModels.status(t.statusCode(), t.errorType().map { it.asString() }.orElse(null))
+            val said = t.message.orEmpty().replaceFirst("${t.statusCode()}: ", "$status: ")
+            when (status) {
+                401 -> BackendEvent.Failed("Anthropic did not accept the key: $said", auth = true)
+                403 -> BackendEvent.Failed("The key cannot use $model: $said", auth = true)
+                429 -> BackendEvent.Failed("Anthropic is rate-limiting this key; try again in a moment.", retryable = true)
+                else -> BackendEvent.Failed("Anthropic answered $status: $said", retryable = status >= 500)
+            }
         }
         else -> if (Unreachable.isNetwork(t)) BackendEvent.Failed(Unreachable.say("https://api.anthropic.com", t.message ?: t::class.simpleName, t::class.simpleName), retryable = true)
         else BackendEvent.Failed(Unreachable.unreadable("Anthropic", t))
@@ -323,6 +323,5 @@ class AnthropicBackend(
 
     companion object {
         const val PROVIDER = "anthropic"
-        private const val RATE_LIMITED = "Anthropic is rate-limiting this key; try again in a moment."
     }
 }

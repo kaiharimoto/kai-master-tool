@@ -48,6 +48,12 @@ object AnthropicModels {
         "api_error" -> 500
         "timeout_error" -> 504
         "rate_limit_error" -> 429
+        "invalid_request_error" -> 400
+        "authentication_error" -> 401
+        "billing_error" -> 402
+        "permission_error" -> 403
+        "not_found_error" -> 404
+        "request_too_large" -> 413
         else -> status
     }
 

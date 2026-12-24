@@ -109,7 +109,10 @@ class AnthropicTakeoverTest {
             assertTrue(failure("api_error", "Broken", advisor).retryable)
             val rate = failure("rate_limit_error", "Slow down", advisor)
             assertTrue(rate.retryable && rate.message.startsWith("Anthropic is rate-limiting"), rate.message)
-            assertTrue(!failure("invalid_request_error", "No", advisor).retryable)
+            val key = failure("authentication_error", "No key", advisor)
+            assertTrue(key.auth && !key.retryable && key.message.startsWith("Anthropic did not accept the key: 401: "), key.message)
+            val no = failure("invalid_request_error", "No", advisor)
+            assertTrue(!no.retryable && !no.auth && no.message.startsWith("Anthropic answered 400: "), no.message)
         }
     }
 }
