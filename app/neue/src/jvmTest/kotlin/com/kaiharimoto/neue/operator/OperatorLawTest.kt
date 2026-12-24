@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.operator.SightNode
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.AiSettings
@@ -140,6 +141,7 @@ class OperatorLawTest {
         val short = "kept-k9x2q7w4z1b"
         val desk = object : OperatorDesk by FakeDesk() {
             override fun secrets() = listOf("""{"refresh":"$token","account":"someone"}""", short)
+            override suspend fun tree() = Result.success(SightNode("button", "n".repeat(110) + " " + short, "d".repeat(113) + short))
         }
         val host = OperatorHost(desk)
         fun ask(name: String, vararg args: Pair<String, JsonPrimitive>) = runBlocking { host.call(Part.ToolUse("t", name, JsonObject(args.toMap()))).content }
@@ -150,6 +152,17 @@ class OperatorLawTest {
         assertTrue("by mistake" in read, read.take(200)); clean(read)
         val end = ask(OperatorTools.READ, "path" to JsonPrimitive("ai/notes.md"), "tail" to JsonPrimitive(2))
         assertTrue("And again" in end && "end" in end, end); clean(end)
+        assertTrue("nnn" in ask(OperatorTools.TREE)); clean(ask(OperatorTools.TREE))
+        // As an address writes it, and as JSON does.
+        java.io.File(desk.data, "ai/notes.md").writeText("a=${short.replace("-", "%2D")} b=${short.replace("k", "\\u006b")} end")
+        ask(OperatorTools.READ, "path" to JsonPrimitive("ai/notes.md")).let { assertTrue("end" in it, it); assertFalse("k9x2q7w4" in it || "9x2q7w4z1b" in it, it) }
+        // The end of a file of one line, begun inside a key.
+        for (last in listOf("", "\n")) {
+            java.io.File(desk.data, "ai/notes.md").writeText(short + "x".repeat(4 * 1024 * 1024 - 9 - last.length) + last)
+            ask(OperatorTools.READ, "path" to JsonPrimitive("ai/notes.md"), "tail" to JsonPrimitive(5)).let {
+                assertTrue("xxxx" in it, it.take(300)); assertFalse(short.takeLast(9) in it, it.take(300))
+            }
+        }
         // A crew's words are cut at 80 to 600 characters: the key lies over each of them.
         for (cut in listOf(80, 120, 140, 160, 200, 300, 600)) for (key in listOf(token, short)) {
             val words = "x".repeat(cut - 13) + " " + key

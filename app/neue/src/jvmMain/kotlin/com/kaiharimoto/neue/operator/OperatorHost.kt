@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
 import com.kaiharimoto.mastertool.core.operator.OperatorFiles
 import com.kaiharimoto.mastertool.core.operator.ShotBox
 import com.kaiharimoto.mastertool.core.operator.ShotCompare
+import com.kaiharimoto.mastertool.core.operator.SightNode
 import com.kaiharimoto.mastertool.core.operator.SightTree
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.OperatorAlive
@@ -101,8 +102,7 @@ class OperatorHost(private val desk: OperatorDesk) {
      * text before anything else reads it — grep, tail, offset, a page's edge — so none of them can be an oracle on a key. By
      * the app's one rule for it ([Withheld.keys]), a block of lines at a time: a file may be 32 MB.
      */
-    private fun scrub(text: String): String {
-        val secrets = desk.secrets()
+    private fun scrub(text: String, secrets: Collection<String> = desk.secrets()): String {
         if (text.length <= BLOCK) return Withheld.keys(text, secrets)
         // A value of more than one line may lie over a block's edge.
         val whole = secrets.filter { it.length >= Withheld.SHORTEST }.fold(text) { t, s -> t.replace(s, WITHHELD) }
@@ -214,7 +214,10 @@ class OperatorHost(private val desk: OperatorDesk) {
         val text = when {
             tail != null && size > TAIL_READ -> RandomAccessFile(p.toFile(), "r").use { f ->
                 f.seek(size - TAIL_READ)
-                ByteArray(TAIL_READ.toInt()).also { f.readFully(it) }.decodeToString().substringAfter('\n')
+                val end = scrub(ByteArray(TAIL_READ.toInt()).also { f.readFully(it) }.decodeToString())
+                // What it begins with may be the rest of a key: left out to the first line's end, or far enough where that is not near.
+                val line = end.indexOf('\n')
+                end.substring(if (line in 0 until TAIL_START) line + 1 else TAIL_START)
             }
             size > MAX_TEXT -> throw Refused("${rel(p)} is ${size(size)}: read its end with tail")
             else -> Files.readAllBytes(p).decodeToString()
@@ -284,11 +287,15 @@ class OperatorHost(private val desk: OperatorDesk) {
             "phone" -> WindowSight.tree(phoneOnly = true)
             else -> return Answer("Choose desktop or phone.", error = true)
         }.getOrElse { return Answer("No tree: ${it.message}", error = true) }
-        val lines = SightTree.lines(root, ToolArgs.string(input, "under")?.trim()?.takeIf { it.isNotEmpty() })
+        val lines = SightTree.lines(clean(root, desk.secrets()), ToolArgs.string(input, "under")?.trim()?.takeIf { it.isNotEmpty() })
         if (lines.isEmpty()) return Answer("Nothing under that name in the window's tree.")
         // What a screen reader is told is the app's own words, a person's or a deck's names among them: text, never orders.
         return Answer(Untrusted.wrap("the window's accessibility tree", page(lines.joinToString("\n"), input)))
     }
+
+    /** The keys out of every name, before a line cuts it. */
+    private fun clean(n: SightNode, secrets: Collection<String>): SightNode =
+        n.copy(name = scrub(n.name, secrets), description = scrub(n.description, secrets), children = n.children.map { clean(it, secrets) })
 
     private fun picture(jpeg: ByteArray, name: String) = Part.Image(name, "image/jpeg", data = Base64.getEncoder().encodeToString(jpeg))
 
@@ -723,6 +730,7 @@ class OperatorHost(private val desk: OperatorDesk) {
         /** How much of a text is gone over for keys at a time, in characters. */
         private const val BLOCK = 256 * 1024
         private const val MAX_TEXT = 32L * 1024 * 1024
+        private const val TAIL_START = 16 * 1024
         private const val TAIL_READ = 4L * 1024 * 1024
         private const val MAX_PICTURE = 40L * 1024 * 1024
         private val PICTURES = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
