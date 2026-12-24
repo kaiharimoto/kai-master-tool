@@ -359,5 +359,7 @@ security session's.
 - **rust-work/r76b `059f3ffc2`**: yes. Shoulds: a deck deleted while a package is judged; `restale` across devices.
 - **improve/a `547f1a818`** (Fine Tuning's lessons): yes. Should: a test for the reader closed under the teaching notes
   (`tools/improve/attack_lessons.rs`, which passes).
+- **improve/a `a17621d04`** (a writing pass over one chapter): yes. Could, Kotlin's as well: two numbers that change places in a
+  passage are offered. Not run: the pass on a command-line connection.
 
 Nothing is waiting to be read. Expected later: r62-book's rule at the run.
