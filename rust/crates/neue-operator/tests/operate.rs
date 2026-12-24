@@ -13,9 +13,10 @@ use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::standing::{NoneRuns, Standing};
 use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
+use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
 use neue_core::ai::proposals::proposals::{self, Proposal, ProposalBook};
-use neue_core::ai::swarm::keep::keep_journal::{self, DecidedBy, JournalEntry};
+use neue_core::ai::swarm::keep::keep_journal::{self, DecidedBy, JournalEntry, JournalOutcome};
 use neue_core::ai::tool_tiers;
 use neue_core::ai::withheld;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
@@ -37,7 +38,7 @@ use neue_host::{Host, Leaves, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::layout::Placed;
 use neue_operator::center::{Center, Outside};
-use neue_operator::desk::{CrewWrites, Desk, Install, Launch, Newer, Releases};
+use neue_operator::desk::{Asks, CrewRuns, CrewWrites, Desk, Install, Launch, Newer, Releases};
 use neue_operator::operate::{self, Operated};
 use neue_operator::sight::Shot;
 use neue_operator::tools::{Tools, Who};
@@ -73,6 +74,68 @@ impl CrewWrites for Writes {
     }
 }
 
+/// Crews of the test's own, and what was asked of them in order.
+#[derive(Default)]
+struct Crew {
+    at_work: Mutex<Vec<String>>,
+    asked: Mutex<Vec<String>>,
+}
+
+impl Crew {
+    fn did(&self, what: String) {
+        self.asked.lock().expect("held").push(what);
+    }
+    fn told(&self) -> Vec<String> {
+        std::mem::take(&mut *self.asked.lock().expect("held"))
+    }
+}
+
+impl CrewRuns for Crew {
+    fn working(&self) -> Vec<String> {
+        self.at_work.lock().expect("held").clone()
+    }
+    fn has(&self, conversation: &str) -> bool {
+        conversation == "open"
+    }
+    fn begun_on(&self, conversation: &str, task: Option<&str>) -> Result<Vec<String>, String> {
+        match (conversation, task) {
+            ("torn", _) => Err("its log does not read".to_string()),
+            ("shell", None | Some("t1")) => Ok(vec!["codex".to_string()]),
+            _ => Ok(vec!["anthropic".to_string()]),
+        }
+    }
+    fn start(&self, brief: &str, profile: &RunProfile, by: &str) -> Result<String, String> {
+        if brief == "nobody" {
+            return Err("Set up a connection first.".to_string());
+        }
+        let (scope, parts) = (profile.scope.join(" "), profile.parts.join(" "));
+        let minutes = profile.budget.minutes;
+        self.did(format!("{brief}|{}|{minutes}|{scope}|{parts}|{}|{by}", profile.name, profile.inside_only));
+        Ok("made-up".to_string())
+    }
+    fn stop(&self, conversation: &str) {
+        self.did(format!("stop {conversation}"));
+    }
+    fn restore(&self, conversation: &str) {
+        self.did(format!("restore {conversation}"));
+    }
+    fn resume(&self, conversation: &str, task: &str) -> Result<(), String> {
+        if task == "t9" {
+            Err("There is no task t9 in this swarm.".to_string())
+        } else {
+            self.did(format!("{conversation} {task}"));
+            Ok(())
+        }
+    }
+    fn answer(&self, row: &str, yes: bool) -> Option<Asks> {
+        (row == "row").then(|| Asks { who: "The scout".to_string(), title: format!("Read it? {yes}") })
+    }
+    fn reverse(&self, campaign: &str, n: i32, to: JournalOutcome, why: &str) -> String {
+        self.did(format!("{campaign} {n} {} {why}", to.word()));
+        "Decided.".to_string()
+    }
+}
+
 /// The app on a folder of its own, with its operator and a window.
 struct Seat {
     dir: tempfile::TempDir,
@@ -81,6 +144,7 @@ struct Seat {
     window: Window,
     secrets: Secrets,
     says: Arc<Mutex<Vec<String>>>,
+    crew: Arc<Crew>,
 }
 
 impl Seat {
@@ -93,15 +157,17 @@ impl Seat {
         host.set_window(1_600, 900, 1.0);
         let (window, says) = (Window::default(), Arc::<Mutex<Vec<String>>>::default());
         let secrets = Secrets::new(root.clone(), None);
-        let center = Self::center(&root, &secrets, &window, &says);
-        Self { dir, host, center, window, secrets, says }
+        let crew = Arc::<Crew>::default();
+        let center = Center::new(Self::outside(&root, &secrets, &window, (&says, &crew)));
+        Self { dir, host, center, window, secrets, says, crew }
     }
 
-    fn center(root: &DataRoot, secrets: &Secrets, window: &Window, says: &Arc<Mutex<Vec<String>>>) -> Arc<Center> {
-        Center::new(Self::outside(root, secrets, window, says))
-    }
-
-    fn outside(root: &DataRoot, secrets: &Secrets, window: &Window, says: &Arc<Mutex<Vec<String>>>) -> Outside {
+    fn outside(
+        root: &DataRoot,
+        secrets: &Secrets,
+        window: &Window,
+        (says, crew): (&Arc<Mutex<Vec<String>>>, &Arc<Crew>),
+    ) -> Outside {
         let files = Arc::new(AiFiles::new(root.clone()));
         let crews = Writes(Standing::new(files, Box::new(NoneRuns), Box::new(|_| {}), now));
         let says = Arc::clone(says);
@@ -118,6 +184,7 @@ impl Seat {
             crews: Some(Arc::new(crews)),
             launch: None,
             releases: None,
+            runs: Some(crew.clone()),
             changed: Box::new(|| {}),
         }
     }
@@ -125,13 +192,13 @@ impl Seat {
     /// The app opened again: another operator on the same folder.
     fn again(&mut self) {
         let root = self.host.app.folder.clone().expect("its folder");
-        self.center = Self::center(&root, &self.secrets, &self.window, &self.says);
+        self.center = Center::new(Self::outside(&root, &self.secrets, &self.window, (&self.says, &self.crew)));
     }
 
     /// The same app by another clock.
     fn clock(&mut self, clock: fn() -> i64) {
         let root = self.host.app.folder.clone().expect("its folder");
-        let mut outside = Self::outside(&root, &self.secrets, &self.window, &self.says);
+        let mut outside = Self::outside(&root, &self.secrets, &self.window, (&self.says, &self.crew));
         outside.now = clock;
         self.center = Center::new(outside);
     }
@@ -139,7 +206,7 @@ impl Seat {
     /// The same app, which can be started and updated as `made` says.
     fn installed(&mut self, made: &Arc<Installed>) {
         let root = self.host.app.folder.clone().expect("its folder");
-        let mut outside = Self::outside(&root, &self.secrets, &self.window, &self.says);
+        let mut outside = Self::outside(&root, &self.secrets, &self.window, (&self.says, &self.crew));
         outside.version = "1.2.3".to_string();
         outside.launch = Some(Arc::clone(made) as Arc<dyn Launch>);
         outside.releases = Some(Arc::clone(made) as Arc<dyn Releases>);
@@ -709,20 +776,19 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
     assert!(said.contains("read, not verified"), "{said}");
     let all = crew_review::read(h.read("ai/crews/c1/wrote.json").as_deref());
     assert!(all[0].why.contains("read, not verified (read from outside: web: made up)"), "{}", all[0].why);
-    // What is not here says so, once what was asked is whole.
+    // What was asked is whole, or is refused.
     for (input, says) in [
         (r#"{"op":"start"}"#, "start needs a brief"),
         (r#"{"op":"start","brief":"x","preset":"wild"}"#, "No preset wild"),
-        (r#"{"op":"start","brief":"x"}"#, "Claude cannot do that to a crew"),
-        (r#"{"op":"open","conversation":"c1"}"#, "Claude cannot do that to a crew"),
+        (r#"{"op":"open"}"#, "open needs a conversation"),
         (r#"{"op":"resume","conversation":"c1"}"#, "resume needs a task"),
-        (r#"{"op":"stop","conversation":"c1"}"#, "Claude cannot do that to a crew"),
+        (r#"{"op":"stop","conversation":"c1"}"#, "No crew c1 is open in the app: nothing to stop."),
         (r#"{"op":"answer","row":"r"}"#, "answer needs yes"),
-        (r#"{"op":"answer","row":"r","yes":true}"#, "Claude cannot do that to a crew"),
+        (r#"{"op":"answer","row":"r","yes":true}"#, "No question r in the tray."),
         (r#"{"op":"keep"}"#, "keep needs n"),
         (r#"{"op":"hold","n":1,"conversation":"c1"}"#, "needs a campaign"),
         (r#"{"op":"undo","n":1}"#, "needs a campaign (Heavy Swarm) or a conversation"),
-        (r#"{"op":"keep","n":1,"campaign":"camp1"}"#, "Claude cannot decide a draft"),
+        (r#"{"op":"keep","n":1,"campaign":"camp1"}"#, "No entry 1."),
         (r#"{"op":"dance"}"#, "No op dance"),
         ("{}", "op is required"),
     ] {
@@ -1118,6 +1184,89 @@ fn a_write_with_its_proofs_is_kept_on_them() {
     assert!(all[0].why.contains("verified: hand_odds"), "{}", all[0].why);
 }
 
+/// A draft of Heavy Swarm's that read `outside`.
+fn draft(id: &str, outside: &str) -> String {
+    format!(r#"{{"id":"{id}","campaign":"camp1","resource":"playbook:{DECK}","deck":"{DECK}","outside":[{outside}]}}"#)
+}
+
+/// A crew worked in the person's name: begun as their own dialog reads it and said to be Claude's, never over an answer or a
+/// crew at work; stopped, taken up again and answered.
+#[test]
+fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    // Study is of the deck that is open, and of none there is nothing to study.
+    let study =
+        r#"{"op":"start","brief":"Study it","preset":"study","minutes":45,"parts":["One","Two"],"inside_only":true}"#;
+    let open = h.host.app.builder.deck_id.take();
+    let why = h.no(names::CREW, study);
+    assert!(why.starts_with("Not started: ") && why.ends_with(" Open the deck in the builder first."), "{why}");
+    h.host.app.builder.deck_id = open;
+    let said = h.ok(names::CREW, study);
+    assert!(
+        said.starts_with(
+            "Started a crew under 'study' with a budget of 45 minutes, in conversation made-up; it may change "
+        ),
+        "{said}"
+    );
+    assert!(said.contains(" It reads nothing from outside the app. desk_wait tells you when it ends."), "{said}");
+    let told = h.crew.told();
+    let [told] = &told[..] else { panic!("{told:?}") };
+    assert!(told.starts_with("Study it|study|45|") && told.ends_with("|One Two|true|operator:claude"), "{told}");
+    assert!(told.contains(&format!("deck:{DECK}")), "{told}");
+    // Nothing said of it, it only looks, for as long as that preset has.
+    let said = h.ok(names::CREW, r#"{"op":"start","brief":"Look"}"#);
+    assert!(said.contains("under 'look-only'") && !said.contains("reads nothing"), "{said}");
+    h.crew.told();
+    assert_eq!(h.no(names::CREW, r#"{"op":"start","brief":"nobody"}"#), "Not started: Set up a connection first.");
+    *h.crew.at_work.lock().expect("held") = vec!["c7".to_string()];
+    let why = h.no(names::CREW, r#"{"op":"start","brief":"Look"}"#);
+    assert!(why.starts_with("Not started: a crew is working (c7)"), "{why}");
+    assert_eq!(h.crew.told(), Vec::<String>::new());
+    // What is open is not read again, and what is not is.
+    assert_eq!(h.ok(names::CREW, r#"{"op":"open","conversation":"open"}"#), "Crew open is already open in the app.");
+    assert!(h.ok(names::CREW, r#"{"op":"open","conversation":"c8"}"#).starts_with("Crew c8 taken up again: "));
+    assert_eq!(h.ok(names::CREW, r#"{"op":"stop","conversation":"open"}"#), "Stopping crew open.");
+    assert_eq!(h.ok(names::CREW, r#"{"op":"resume","conversation":"c8","task":"t1"}"#), "Resumed t1 in c8.");
+    assert_eq!(
+        h.no(names::CREW, r#"{"op":"resume","conversation":"c8","task":"t9"}"#),
+        "There is no task t9 in this swarm."
+    );
+    let answered = h.ok(names::CREW, r#"{"op":"answer","row":"row","yes":false}"#);
+    assert_eq!(answered, "Answered no to The scout: Read it? false");
+    assert_eq!(h.crew.told(), ["restore c8", "stop open", "c8 t1"]);
+    // Nothing runs on a connection whose app has a shell of its own.
+    h.ai(&["codex"]);
+    for input in [study, r#"{"op":"open","conversation":"c8"}"#, r#"{"op":"resume","conversation":"c8","task":"t1"}"#] {
+        assert!(h.no(names::CREW, input).contains("Codex"), "{input}");
+    }
+    assert_eq!(h.crew.told(), Vec::<String>::new());
+}
+
+#[test]
+fn a_crew_is_taken_up_again_by_where_its_tasks_began_and_only_while_ai_is_on() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    let ask = |op: &str, of: &str, task: &str| format!(r#"{{"op":"{op}","conversation":"{of}","task":"{task}"}}"#);
+    // Neither the panel nor a route uses the one with a shell now; a task of one crew began on it.
+    for op in ["open", "resume"] {
+        assert!(h.no(names::CREW, &ask(op, "shell", "t1")).contains("Codex"), "{op}");
+        assert_eq!(h.no(names::CREW, &ask(op, "torn", "t1")), "its log does not read");
+    }
+    assert_eq!(h.crew.told(), Vec::<String>::new());
+    h.ok(names::CREW, &ask("resume", "shell", "t2"));
+    h.ok(names::CREW, &ask("open", "plain", "t1"));
+    assert_eq!(h.crew.told(), ["shell t2", "restore plain"]);
+    h.host.app.update_settings(|s| s.ai.enabled = false);
+    let start = r#"{"op":"start","brief":"Look","preset":"look-only"}"#;
+    for input in [start, &ask("open", "plain", "t1"), &ask("resume", "plain", "t1")] {
+        assert_eq!(h.no(names::CREW, input), "Ai is off in this app.", "{input}");
+    }
+    h.ok(names::CREW, r#"{"op":"stop","conversation":"open"}"#);
+    h.ok(names::CREW, r#"{"op":"answer","row":"row","yes":true}"#);
+    assert_eq!(h.crew.told(), ["stop open"]);
+}
+
 #[test]
 fn a_draft_is_judged_by_its_own_row() {
     let mut h = Seat::new();
@@ -1133,9 +1282,18 @@ fn a_draft_is_judged_by_its_own_row() {
     h.law(names::CREW, &ask("keep", 1), "journal.jsonl #1");
     h.law(names::CREW, &ask("undo", 2), "journal.jsonl #2");
     // What agrees with kai's own decision reverses nothing.
-    for (op, n) in [("hold", 1), ("keep", 2)] {
-        assert!(h.no(names::CREW, &ask(op, n)).contains("Claude cannot decide a draft"), "{op} {n}");
-    }
+    assert_eq!(h.ok(names::CREW, r#"{"op":"hold","campaign":"camp1","n":1,"why":"Not sure."}"#), "Decided.");
+    assert_eq!(h.crew.told(), ["camp1 1 held Not sure."]);
+    // A draft that is not there: where it read from is not known, so it is not kept.
+    assert!(h.no(names::CREW, &ask("keep", 2)).starts_with("Not kept: the draft of entry 2 is gone"));
+    h.write("ai/swarm/camp1/drafts/b.json", &draft("b", ""));
+    assert_eq!(h.ok(names::CREW, &ask("keep", 2)), "Decided.");
+    assert_eq!(h.crew.told(), ["camp1 2 kept "]);
+    // One that read from outside is kept only once the app has verified it.
+    h.write("ai/swarm/camp1/drafts/b.json", &draft("b", r#""web: made up""#));
+    let why = h.no(names::CREW, &ask("keep", 2));
+    assert!(why.starts_with("[refused_law]") && why.contains("no entry a check attaches to"), "{why}");
+    assert_eq!(h.crew.told(), Vec::<String>::new());
 }
 
 #[test]
@@ -1281,7 +1439,11 @@ fn a_write_that_is_not_there_is_not_said_to_be_kept() {
     let mut h = Seat::new();
     let why = h.no(names::CREW, r#"{"op":"keep","conversation":"s-none","n":7}"#);
     assert!(why.starts_with("This crew has no write 7") && h.read("ai/crews/s-none/wrote.json").is_none(), "{why}");
-    // Nor is one kept unjudged whose record does not read just then.
+}
+
+#[test]
+fn a_crews_write_whose_record_did_not_read_is_never_kept_unjudged() {
+    let mut h = Seat::new();
     let tainted = CrewWrite { outside: vec!["web: made up".to_string()], ..written(1, "memory", "guides/d.md") };
     h.write("ai/crews/c1/wrote.json", &crew_review::write(&[tainted]).expect("text"));
     h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
@@ -1294,7 +1456,7 @@ fn a_write_that_is_not_there_is_not_said_to_be_kept() {
 }
 
 #[test]
-fn what_the_person_decided_that_does_not_read_holds_what_may_take_it_back() {
+fn a_record_that_is_there_and_does_not_read_holds_what_it_would_judge() {
     let mut h = Seat::new();
     h.ai(&["anthropic"]);
     saved(&mut h);
@@ -1318,12 +1480,24 @@ fn what_the_person_decided_that_does_not_read_holds_what_may_take_it_back() {
     h.law(names::AI_TOOL, set, "is not known: operator/settings.json");
     assert_eq!(h.theme(), NeueTheme::Ink);
     back();
+    // Nor is there no file where the system will not say that there is none: a file stands where its folder should.
+    let at = |name: &str| h.dir.path().join("data").join(name);
+    let (folder, aside) = (at("ai/proposals"), at("ai/aside"));
+    std::fs::rename(&folder, &aside).expect("aside");
+    std::fs::write(&folder, "x").expect("in its place");
+    if cfg!(unix) {
+        h.law(names::AI_TOOL, &edit, "ai/proposals/");
+    }
+    std::fs::remove_file(&folder).expect("gone");
+    std::fs::rename(&aside, &folder).expect("back");
     // And a campaign's journal.
     h.write("ai/swarm/c/journal.jsonl", "");
     let back = unreadable(&h, "ai/swarm/c/journal.jsonl");
     h.law(names::CREW, r#"{"op":"keep","campaign":"c","n":1}"#, "is not known: ai/swarm/c/");
     back();
-    assert!(h.no(names::CREW, r#"{"op":"keep","campaign":"c","n":1}"#).contains("Claude cannot decide a draft"));
+    assert_eq!(h.no(names::CREW, r#"{"op":"keep","campaign":"c","n":1}"#), "No entry 1.");
+    h.write("ai/swarm/c/journal.jsonl", "{ cut short\n");
+    h.law(names::CREW, r#"{"op":"keep","campaign":"c","n":1}"#, "is not known: ai/swarm/c/");
 }
 
 #[test]

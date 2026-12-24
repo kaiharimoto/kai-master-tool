@@ -15,7 +15,6 @@ use neue_pages::shell::App;
 use neue_pages::tools::Law;
 
 use super::Shared;
-use crate::center::unknown;
 
 /// The law over one call.
 #[derive(Clone)]
@@ -31,10 +30,10 @@ impl DeskLaw {
     }
 
     /// What the person decided of a deck's proposals; or, in words, that it is not known.
-    fn decided(&self, deck: &str) -> Result<Vec<Decision>, String> {
+    fn decided(&self, deck: &str, doing: &str) -> Result<Vec<Decision>, String> {
         let at = format!("ai/{}", proposals::path(deck));
-        let text = self.0.files().and_then(|files| files.deciding(&at)).map_err(|why| unknown(&why))?;
-        Ok(decision_log::proposals(&proposals::decode(text.as_deref()).proposals, &at))
+        let book = self.0.files()?.deciding(&at, doing, proposals::read_book)?;
+        Ok(book.map(|book| decision_log::proposals(&book.proposals, &at)).unwrap_or_default())
     }
 }
 
@@ -47,7 +46,7 @@ impl Law for DeskLaw {
             Resolved::Unknown { .. } => None,
         };
         let canonical = |id| card_identity::canonical(id, |id| cards.by_id(id));
-        let decided = match self.decided(deck) {
+        let decided = match self.decided(deck, "this change to the deck") {
             Ok(decided) => decided,
             Err(why) => return Some(why),
         };
@@ -56,7 +55,7 @@ impl Law for DeskLaw {
     }
 
     fn deleting(&self, _: &App, deck: &str) -> Option<String> {
-        match self.decided(deck) {
+        match self.decided(deck, "deleting the deck") {
             Ok(decided) => decision_log::deleting(deck, &decided, self.0.at()).map(|r| r.said()),
             Err(why) => Some(why),
         }

@@ -58,6 +58,7 @@ impl Seat {
             crews: None,
             launch,
             releases: None,
+            runs: None,
             changed: Box::new(move || shown.wake()),
         });
         operator::stands(&mut host.app, Arc::clone(&center) as Arc<dyn AtDesk>);

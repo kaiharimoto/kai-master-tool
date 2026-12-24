@@ -9,7 +9,7 @@ use neue_host::Host;
 use neue_net::knock::knock;
 use neue_net::tunnel::Tunnel;
 use neue_operator::center::{Center, Outside};
-use neue_operator::desk::CrewWrites;
+use neue_operator::desk::{CrewRuns, CrewWrites};
 use neue_operator::window::{About, Window};
 use neue_pages::lounge;
 use neue_pages::operator::{self, AtDesk};
@@ -37,14 +37,18 @@ fn now() -> i64 {
     since.map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// What the operator shares with the page and the phones; none where nothing of it runs.
+type Shared<T> = Option<Arc<T>>;
+
 /// The app's operator, on its own folder; none where it has none. Nothing is opened until [`Operator::follow`].
-/// `crews` keeps the crews' writes for the whole app, and `tunnel` is the one the Lounge's door has too.
+/// `crews` keeps the crews' writes for the whole app, `runs` is the crews themselves, and `tunnel` is the one the Lounge's door has
+/// too.
 pub fn begin(
     app: &mut App,
     proxy: &EventLoopProxy<AppEvent>,
     secrets: Secrets,
     tunnel: Tunnel,
-    crews: Option<Arc<dyn CrewWrites>>,
+    (crews, runs): (Shared<dyn CrewWrites>, Shared<dyn CrewRuns>),
 ) -> Option<Operator> {
     let root = app.folder.clone()?;
     let kept = root.clone();
@@ -69,6 +73,7 @@ pub fn begin(
         crews,
         launch: Some(Arc::new(Launches::new(kept.clone()))),
         releases: Some(Arc::new(Versions { root: kept, version: VERSION })),
+        runs,
         changed: Box::new(move || shown.wake()),
     });
     operator::stands(app, Arc::clone(&center) as Arc<dyn AtDesk>);

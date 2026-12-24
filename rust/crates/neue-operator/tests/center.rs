@@ -80,6 +80,7 @@ impl Place {
             crews: None,
             launch: None,
             releases: None,
+            runs: None,
             changed: Box::new(|| {}),
         })
     }
@@ -784,6 +785,7 @@ fn settings_test_knocks_from_outside_and_a_quiet_tunnel_is_tested_by_itself() {
         crews: None,
         launch: None,
         releases: None,
+        runs: None,
         changed: Box::new(|| {}),
     });
     let found = |words: &str| {

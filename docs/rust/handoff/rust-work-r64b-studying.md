@@ -248,6 +248,16 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   `login_start` in `brains.rs` is its place); an agent that runs Ai's own code (R7.6b); a paired series for Heavy Swarm's
   gates (`Home::series` in `brains.rs`, once the match page's series are on the base, with a test that the deals a gate named
   are the ones played); `engine_busy` once the Mapper is on the base.
-- **Next**: Claude at the desk starting, opening, resuming and answering a crew, and deciding a draft (`neue-operator`'s
-  `operate/crew.rs`), once that branch is on the base: its builder was offered the join. `begin` waits on the window, so it
-  is never called from inside the window's own turn.
+- **Claude at the desk and the crews** (`desk_crew`, over `rust-work/r68a` at `8eab99288`, merged in here): `CrewRuns` in
+  `neue-operator/src/desk.rs`, answered by `neue-app/src/desk_crews.rs` over the same crews as the page's. What it begins says
+  that Claude began it, its brief is Claude's words, and a draft it decides is journalled as the operator's. `start` reads the
+  form in the window and begins on the server's own thread: beginning waits for the window. `neue-operator/tests/law.rs` holds
+  that nothing but `operate/crew.rs` works the crews.
+- **Two mends in Kotlin** with their tests, read by critic A by hash: kept private.
+- **One study or exam at a time** also of the same course, and a study says who ended it: by its own stop it is `Stopped`, and
+  otherwise `Failed` in the words its course is put on hold with (improve/a's three).
+- **Red, and another's**: `tools_pins` for `AiMapper.kt`, changed on the lead's base after the Mapper's tools were ported.
+- **Left for whoever is next in these files** (improve/a's planted mistakes that got through): a test that an exam under way is
+  known (`learning.rs`, `sits_on`), and one with a slow Keep and an Undo pressed after it, for the order in a lane (`hears.rs`)
+  and that both go down the same one (`block.rs`).
+- **The lead's base `a991ff016` is not merged here**: it clashes widely with what `rust-work/r68a` holds of other branches.
