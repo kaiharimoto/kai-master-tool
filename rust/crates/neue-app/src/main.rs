@@ -10,23 +10,14 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod beside;
-mod brains;
-#[cfg(test)]
-mod checks_tests;
 mod crashes;
-mod crew_tools;
-mod crews;
-mod desk_crews;
 mod icon;
 mod keys;
 mod launch;
-mod learning;
 mod lounge;
-mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
-mod model;
 mod operator;
 mod pictures;
 mod place;
@@ -34,21 +25,12 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
-mod scores;
-mod seats;
 mod seminars;
 mod shown;
 #[cfg(test)]
 mod soak;
 mod study;
 mod system;
-#[cfg(test)]
-mod table_tests;
-mod talk;
-#[cfg(test)]
-mod told_tests;
-#[cfg(test)]
-mod tools_tests;
 mod versions;
 mod ways;
 mod zone;
@@ -794,6 +776,7 @@ fn hosted(
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
     // One tunnel for both doors that friends and Claude may come in by: neither stops it while the other wants it.
     let tunnel = secrets.clone().filter(|_| own).map(lounge::tunnel);
+    neue_runs::logs_to(crashes::event);
     let reached = if own {
         keep_match(&mut host, proxy);
         // Every card's original, in the preview's own folder.
@@ -803,7 +786,7 @@ fn hosted(
         None
     };
     let (runs, writes) = reached.unzip();
-    let crews_there = runs.clone().map(|runs| Arc::new(desk_crews::AtDesk(runs)) as Arc<dyn CrewRuns>);
+    let crews_there = runs.clone().map(|runs| Arc::new(neue_runs::desk_crews::AtDesk(runs)) as Arc<dyn CrewRuns>);
     let operator = tunnel
         .zip(secrets)
         .and_then(|(tunnel, secrets)| operator::begin(&mut host.app, proxy, secrets, tunnel, (writes, crews_there)));
@@ -863,7 +846,7 @@ fn reaching_out(
     proxy: &EventLoopProxy<AppEvent>,
     secrets: Option<&Secrets>,
     tunnel: Option<Tunnel>,
-) -> Option<(Arc<crews::Runs>, Arc<dyn CrewWrites>)> {
+) -> Option<(Arc<neue_runs::crews::Runs>, Arc<dyn CrewWrites>)> {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -879,13 +862,15 @@ fn reaching_out(
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        seats::sit(app, root, secrets.clone());
+        neue_runs::seats::sit(app, root, secrets.clone());
     }
     // Ai, in the panel, and its crews; and both doors, each listening to nothing until the person opens it: the one for their
     // paired phones, which reaches the crews, and the Lounge's, which also carries a phone from outside to it while they have
     // that on.
     let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {
-        let runs = talk::answers(app, root.clone(), secrets.clone());
+        let login: neue_runs::StartsAtLogin = |root, on| launch::Launches::new(root).login_start(on);
+        let here = neue_runs::Place { login: Some(login), ..neue_runs::Place::desk() };
+        let runs = neue_runs::talk::answers(app, root.clone(), secrets.clone(), &here);
         let phones = Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event));
         neue_pages::remote::desk_by(app, phones.clone());
         // The Lounge's door, once the person sets a passcode and opens it.

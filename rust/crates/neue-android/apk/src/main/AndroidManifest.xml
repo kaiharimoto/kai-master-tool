@@ -12,7 +12,7 @@
          library declares it too; a device without a camera still imports from a file or a picture. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <!-- The paired desk followed out of sight, and a sign-in waited for while the browser is up (DeskFollow): a foreground
+    <!-- The paired desk followed out of sight, a sign-in waited for while the browser is up, and Ai at work (DeskFollow): a foreground
          service keeps the line to either, with a wake lock for a screen that goes off, and notifications say so and say when it asks, asked for once. It runs without them. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -98,7 +98,13 @@
             android:screenOrientation="fullUser"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
 
-        <!-- The paired desk followed, or a sign-in waited for, while the app is out of sight, and nothing else: started and stopped by the app alone. -->
+        <!-- A guide's page as its reader sees it, opened by the app alone. -->
+        <activity
+            android:name=".GuideActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+        <!-- The paired desk followed, a sign-in waited for or Ai at work, while the app is out of sight, and nothing else: started and stopped by the app alone. -->
         <service
             android:name=".DeskFollow"
             android:exported="false"

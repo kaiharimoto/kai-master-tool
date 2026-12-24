@@ -928,9 +928,11 @@ impl Host {
         }
         // The card shown alone is drawn from its whole original, once it is here (`ArtLibrary.want`).
         let alone = self.companion.as_ref().filter(|open| !open.words).and_then(|open| open.reading);
+        // On a phone it waits, as the library of them does, for a network that costs nothing (`ArtLibrary.enable`).
         if let Some(id) = alone
             && !self.app.faces.has_whole(id.0)
             && !self.app.faces.failed(whole(id.0))
+            && (self.app.unmetered)()
             && let Some(url) = self.app.builder.cards.by_id(id).and_then(|card| card.image_url.as_ref())
             && pictures.may_ask(url)
         {

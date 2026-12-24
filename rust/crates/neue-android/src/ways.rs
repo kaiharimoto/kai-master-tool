@@ -134,10 +134,6 @@ impl ArtWays for Originals {
             Err(why) => Err(why.to_string()),
         }
     }
-
-    fn free(&self) -> bool {
-        platform::network_free()
-    }
 }
 
 /// Android's Keystore (`Keys.java`), and nothing said of why it would not: a word of that could be a word of the keys.

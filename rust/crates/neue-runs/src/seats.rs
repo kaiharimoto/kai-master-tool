@@ -28,7 +28,8 @@ use super::model::Models;
 /// `app`'s matches reach the models of its connections from now on, what they say kept in `root`.
 pub fn sit(app: &mut App, root: DataRoot, secrets: Secrets) {
     let clock = Arc::new(Here { ahead: app.zone });
-    let models = Models::new(root.clone(), secrets);
+    // No program plays a seat, on a desk either.
+    let models = Models::new(root.clone(), secrets, false);
     let desk = Desk { talks: Talks::new(root.clone()), traces: Traces::new(root, clock), models };
     app.with(|to: &mut Connections, _| to.0 = Some(Rc::new(desk)));
 }

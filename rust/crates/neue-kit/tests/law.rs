@@ -61,7 +61,7 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/faces.rs", &["no boxes or lines"]),
     // A card's foil and its lean (`Holo.kt`, `PrismaticFoil.kt`, content): the border and the art frame shaded, the classic
     // band's two hues, the ink round a stamped name: colour that is the card's own.
-    ("../neue-pages/src/foil.rs", &["no boxes or lines", "no gradient", "no colour but the tokens"]),
+    ("../neue-pages/src/foil.rs", &["no boxes or lines", "no gradient"]),
     // Ai's face (`AiAvatar.kt`, content on kai's word): the reference's own five colours, its net, its eyes and its marks.
     ("../neue-pages/src/ai_face.rs", &["no boxes or lines", "no colour but the tokens"]),
     // Chessy's pictures (`ChessyAssets`), read from the folder Kotlin keeps them in, and her marks (`ChessyInk.kt`): content
@@ -229,6 +229,7 @@ fn the_kit_keeps_neue_ui_s_law() {
     sources(&root.join("../neue-pages/src"), &mut files);
     sources(&root.join("../neue-host/src"), &mut files);
     sources(&root.join("../neue-app/src"), &mut files);
+    sources(&root.join("../neue-runs/src"), &mut files);
     sources(&root.join("../neue-android/src"), &mut files);
     files.sort();
     assert!(files.len() >= 4, "the kit's sources were not found: {files:?}");

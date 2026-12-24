@@ -32,6 +32,7 @@ neue-takes = { workspace = true }
 neue-operator = { workspace = true }
 neue-prior = { workspace = true }
 neue-profile = { workspace = true }
+neue-runs = { workspace = true }
 neue-store = { workspace = true }
 skia-safe = { workspace = true }
 # The window (docs/rust/R0.md): winit for the window and its input, softbuffer to put the kit's frames on it.

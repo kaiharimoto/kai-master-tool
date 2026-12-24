@@ -54,7 +54,7 @@ use super::crew_tools::{Policy, Tools};
 use super::learning::Learning;
 use super::model::Models;
 use super::talk::now;
-use super::{VERSION, crashes};
+use super::{Place, event};
 
 /// What Claude at the desk is told with: a kind, words, and what they are about.
 type Tells = Box<dyn Fn(&str, &str, &[String]) + Send + Sync>;
@@ -64,7 +64,7 @@ const PHASE: i32 = 3;
 
 /// The window as the engine asks it, from any thread.
 pub struct Window {
-    pub wishes: Wishes,
+    pub(crate) wishes: Wishes,
     beat: Beat,
     root: DataRoot,
     files: Arc<AiFiles>,
@@ -199,7 +199,7 @@ impl App for Window {
     }
 
     fn event(&self, line: &str) {
-        crashes::event(line);
+        event(line);
     }
 
     fn note(&self, words: &str) {
@@ -284,16 +284,17 @@ pub struct Runs {
 }
 
 /// Made for `app`'s window, whose folder is `root`: nothing of a crew runs until the person or Ai starts one, but what the app
-/// closed under is taken up again, and the schedules' clock begins.
+/// closed under is taken up again, and the schedules' clock begins. On a phone or a tablet no agent runs, and Sleep does.
 pub fn runs(
     app: &mut shell::App,
     root: &DataRoot,
     kept: (&Talks, &Traces),
     models: &Models,
-    helpers: Helpers,
+    (place, helpers): (&Place, Helpers),
 ) -> Arc<Runs> {
+    let (desk, awake, login) = (place.runs_agents(), place.awake, place.login);
     let calls = app.with(|host: &mut Host, _| host.calls());
-    let (books, zone) = (app.books.clone(), app.zone);
+    let (books, zone, version) = (app.books.clone(), app.zone, app.version.clone());
     let mut made = None;
     page::runs(app, |wishes, beat| {
         let files = Arc::new(AiFiles::new(root.clone()));
@@ -309,15 +310,16 @@ pub fn runs(
             tells: OnceLock::new(),
             crews: OnceLock::new(),
         });
-        let crews = Crews::new(window.clone(), files, kept.1.clone(), VERSION);
+        let crews = Crews::new(window.clone(), files, kept.1.clone(), &version);
         let _ = window.crews.set(crews.clone());
         let kept = (window.wishes.clone(), window.beat.clone());
         let secrets = models.secrets.clone();
         let learns = Learning::new(crews.clone(), window.wishes.clone());
-        let brains = Arc::new(Brains::new(kept, root.clone(), secrets, window.books.clone(), zone, learns.clone()));
-        let sleep = Sleep::new(crews.clone(), brains.clone(), true);
+        let on = (zone, awake, login);
+        let brains = Arc::new(Brains::new(kept, root.clone(), secrets, window.books.clone(), on, learns.clone()));
+        let sleep = Sleep::new(crews.clone(), brains.clone(), desk);
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
-        let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), true));
+        let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
         let swarms = Arc::<OnceLock<Swarms>>::default();
         let standing = Arc::new(Standing { made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone(), going: Mutex::default() };
@@ -326,11 +328,14 @@ pub fn runs(
         page::Made {
             engine: runs,
             sleep: Some(Arc::new(asleep)),
-            swarm: Some(standing),
+            swarm: desk.then_some(standing as Arc<dyn Campaigns>),
             learns: Some(Arc::new(learns)),
         }
     });
     let runs = made.unwrap_or_else(|| unreachable!("they are made as they are asked for"));
+    if !desk {
+        return runs;
+    }
     let (policy, tools) = (Policy::new(runs.clone()), Tools::new(runs.clone(), helpers));
     app.with(|host: &mut Host, _| {
         host.crews = Box::new(policy);
@@ -340,11 +345,12 @@ pub fn runs(
 }
 
 impl Runs {
+    /// The crews themselves.
     pub fn crews(&self) -> &Crews {
         &self.crews
     }
 
-    pub fn window(&self) -> &Arc<Window> {
+    pub(crate) fn window(&self) -> &Arc<Window> {
         &self.window
     }
 
@@ -396,7 +402,7 @@ impl Runs {
         let (crews, id) = (self.crews.clone(), conversation.to_string());
         away("ai-crew-begun", move || {
             if let Err(why) = crews.reviews().outside().begun_here(&id) {
-                crashes::event(&format!("crews: {id} could not be marked as begun here: {why}"));
+                event(&format!("crews: {id} could not be marked as begun here: {why}"));
             }
         });
     }
@@ -405,7 +411,7 @@ impl Runs {
     pub fn carries(&self, from: &str, to: &str) {
         self.begun_here(to);
         if let Err(why) = self.crews.reviews().outside().carry(from, to) {
-            crashes::event(&format!("crews: what {from} read from outside is not written down for {to}: {why}"));
+            event(&format!("crews: what {from} read from outside is not written down for {to}: {why}"));
         }
     }
 }
@@ -413,7 +419,7 @@ impl Runs {
 /// `does` on a thread of its own, that nobody waits for.
 pub fn away(name: &str, does: impl FnOnce() + Send + 'static) {
     if let Err(why) = thread::Builder::new().name(name.to_string()).spawn(does) {
-        crashes::event(&format!("{name}: no thread could be begun: {why}"));
+        event(&format!("{name}: no thread could be begun: {why}"));
     }
 }
 

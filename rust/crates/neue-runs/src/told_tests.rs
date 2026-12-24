@@ -57,7 +57,9 @@ fn connection() -> AiConnection {
 fn standing(room: &mut Room, session: AiSession) -> String {
     let calls = room.host.app.with(|tools: &mut Tools, _| tools.calls());
     let (to, from) = channel();
-    thread::spawn(move || to.send(calls.standing(&session, &connection(), |_| Box::new(()))));
+    thread::Builder::new()
+        .spawn(move || to.send(calls.standing(&session, &connection(), |_| Box::new(()))))
+        .expect("a thread");
     room.until("what still stands", |_| from.try_recv().ok())
 }
 
@@ -67,13 +69,15 @@ fn a_stop_ends_the_wait_for_what_still_stands() {
     let (mut room, _) = learned();
     let calls = room.host.app.with(|tools: &mut Tools, _| tools.calls());
     let ((to, from), (hands, stop)) = (channel(), channel());
-    thread::spawn(move || {
-        let until = |ends| {
-            hands.send(ends).expect("heard");
-            Box::new(()) as Box<dyn std::any::Any>
-        };
-        to.send(calls.standing(&AiSession::new("made"), &connection(), until))
-    });
+    thread::Builder::new()
+        .spawn(move || {
+            let until = |ends| {
+                hands.send(ends).expect("heard");
+                Box::new(()) as Box<dyn std::any::Any>
+            };
+            to.send(calls.standing(&AiSession::new("made"), &connection(), until))
+        })
+        .expect("a thread");
     let ends = stop.recv_timeout(Duration::from_secs(20)).expect("it waits");
     ends();
     assert_eq!(from.recv_timeout(Duration::from_secs(20)).expect("it goes on"), "");

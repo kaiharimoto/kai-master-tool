@@ -34,7 +34,7 @@ fn room(as_crew: bool) -> Room {
         s.ai.enabled = true;
         s.ai.study_as_crew = as_crew;
     });
-    let runs = talk::answers(&mut host.app, root.clone(), Secrets::new(root, None));
+    let runs = talk::answers(&mut host.app, root.clone(), Secrets::new(root, None), &crate::Place::desk());
     host.dispatch(Input::Tick);
     let learns = crews::learns(&host.app).expect("held here");
     Room { host, runs, learns, _folder: folder }

@@ -482,9 +482,6 @@ impl Ways for Originals {
     fn picture(&self, _url: &str) -> Result<Option<Vec<u8>>, String> {
         Ok(Some(self.0.clone()))
     }
-    fn free(&self) -> bool {
-        true
-    }
 }
 
 #[test]

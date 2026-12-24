@@ -43,7 +43,7 @@ use neue_store::secrets::Secrets;
 
 use super::crews::{self, Runs};
 use super::model::Models;
-use super::{VERSION, crashes, machine, scores};
+use super::{Place, event, scores};
 
 /// How what an earlier version said in front of each message began: it had no tools, and a conversation keeps it for good.
 const HAD_NONE: &str = "In this version of the app you have no tools,";
@@ -52,35 +52,46 @@ const HAS: &str = "You have the app's tools now: what earlier messages here say 
                    this version yet says so when it is called.";
 
 /// Ai answers in `app`'s panel from now on, its conversations kept in `root` and its keys with the app's others, and its
-/// crews run.
-pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
+/// crews run. On a phone or a tablet there are no crews: what the panel's conversation asks of a helper, an advisor and Shootout's judge
+/// is asked by itself.
+pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -> Arc<Runs> {
+    let desk = place.runs_agents();
     // Its folder emptied of what a crash left, once a launch and before anything runs in it.
-    if let Ok(data) = root.file_path("ai").map(|ai| ai.parent().map(std::path::Path::to_path_buf))
+    if desk
+        && let Ok(data) = root.file_path("ai").map(|ai| ai.parent().map(std::path::Path::to_path_buf))
         && let Some(data) = data
         && let Err(why) = private_folders::prepare_cli_run(&data)
     {
-        crashes::event(&format!("the command-line apps' folder could not be made: {why}"));
+        event(&format!("the command-line apps' folder could not be made: {why}"));
     }
     let clock = Arc::new(Here { ahead: app.zone });
     let (talks, traces) = (Talks::new(root.clone()), Traces::new(root.clone(), clock));
-    let models = Models::new(root.clone(), secrets.clone());
+    let models = Models::new(root.clone(), secrets.clone(), desk);
     let reaching = helps(app, &models, &traces);
     let calls = app.with(|host: &mut Host, _| host.calls());
     let coded = Helpers::new(reaching.clone(), calls);
-    let runs = crews::runs(app, &root, (&talks, &traces), &models, coded);
-    app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
-    scores::asked(app, models.clone(), traces.clone());
-    let talker = Talker::new(talks, traces).with_crews(runs.crews().clone());
+    let runs = crews::runs(app, &root, (&talks, &traces), &models, (place, coded));
+    let mut talker = Talker::new(talks, traces.clone());
+    if desk {
+        app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
+        talker = talker.with_crews(runs.crews().clone());
+    } else {
+        app.models = Some(reaching);
+    }
+    scores::asked(app, models.clone(), traces);
     // What Ai's tools read of the web: an address that is not a public page's is refused, and so is a way to one.
     let page = |url: &str| neue_ai::web::page(&mut neue_ai::web::network(&Stop::new()), url);
     neue_pages::tools::read_by(app, Arc::new(page));
+    let own = desk.then(|| runs.clone());
+    let version = app.version.clone();
     app.with(|ai: &mut AiState, _| {
-        ai.reaches(Arc::new(machine::Here), Some(secrets));
+        ai.reaches(place.ways.clone(), Some(secrets));
         ai.runs_on(Box::new(Desktop {
+            version,
             root,
             talker,
             models,
-            runs: Some(runs.clone()),
+            runs: own,
             talk: None,
             served: None,
             checks: None,
@@ -97,7 +108,7 @@ fn helps(app: &mut App, models: &Models, traces: &Traces) -> Arc<Reaching> {
         backend: Box::new(move |connection, served, stop| makes.backend(connection, served, stop)),
         key: Box::new(move |name| keys.get(name)),
         secrets: Box::new(move || held.values()),
-        version: VERSION.to_string(),
+        version: app.version.clone(),
         traces: Arc::new(traces.clone()),
         places: Places::default(),
         picked: Mutex::default(),
@@ -125,7 +136,7 @@ impl Clock for Here {
     }
 }
 
-pub fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
@@ -138,10 +149,12 @@ pub fn runner(calls: &Calls, stop: &Stop) -> Runner {
 
 /// The panel's run.
 struct Desktop {
+    /// The app's own.
+    version: String,
     root: DataRoot,
     talker: Talker,
     models: Models,
-    /// The crews; none in a test of the conversation alone.
+    /// The crews; none on a phone, and in a test of the conversation alone.
     runs: Option<Arc<Runs>>,
     /// The conversation under way.
     talk: Option<Talk>,
@@ -167,24 +180,24 @@ impl Drop for Checks {
 
 impl Run for Desktop {
     fn begin(&mut self, begin: Begin) -> Result<(), String> {
-        let Begin { mut session, connection, prefs, strength, names, work, tools, calls, inbox, waker } = begin;
+        let Begin { mut session, connection, prefs, device, strength, names, work, tools, calls, inbox, waker } = begin;
         let stop = Stop::new();
         let cli = runs_as_cli(&connection);
-        self.served = if cli {
+        let served = if cli {
             // What this run is offered and no more: the window refuses the rest whatever is called.
             let offered = talk::offered(&tools, &session.mode, &prefs, &connection);
             let (calls, stop) = (calls.clone(), stop.clone());
             let runners = Box::new(move || Box::new(runner(&calls, &stop)) as Box<dyn ToolRunner>);
             let name = providers::by_id(Some(&connection.provider)).map_or("it", |p| p.label);
             let cannot = |why| format!("The app could not open its tools to {name}: {why}");
-            Some(mcp_desk::own(super::VERSION, offered, runners).map_err(cannot)?)
+            Some(mcp_desk::own(&self.version, offered, runners).map_err(cannot)?)
         } else {
             None
         };
-        let model = self.models.backend(&connection, self.served.as_ref(), &stop)?;
+        let model = self.models.backend(&connection, served.as_ref(), &stop)?;
         if session.system.is_empty() {
             // Written once, and never again for this conversation.
-            session.system = self.instructions(&prefs, &session, names, cli);
+            session.system = self.instructions(&prefs, &session, names, (cli, device));
             if let Some(runs) = &self.runs {
                 runs.begun_here(&session.id);
             }
@@ -213,7 +226,8 @@ impl Run for Desktop {
             rounds: None,
             work,
         })?;
-        self.talk = Some(talk);
+        // Refused before this, the tools' door has closed again with it.
+        (self.talk, self.served) = (Some(talk), served);
         Ok(())
     }
 
@@ -296,7 +310,7 @@ impl Run for Desktop {
             of.waker.wake();
         };
         if let Err(why) = thread::Builder::new().name("ai-fact-check".into()).spawn(looks) {
-            crashes::event(&format!("an answer could not be checked: {why}"));
+            event(&format!("an answer could not be checked: {why}"));
             return false;
         }
         self.checks = Some(Checks { session, at, from, stop: ends });
@@ -350,7 +364,13 @@ impl Desktop {
 
     /// `systemPrompt`: what a conversation begins with, from who Ai is, what it knows of the person, its own notes within their
     /// room, and what it can do.
-    fn instructions(&self, prefs: &AiPrefs, session: &AiSession, names: Vec<String>, cli: bool) -> String {
+    fn instructions(
+        &self,
+        prefs: &AiPrefs,
+        session: &AiSession,
+        names: Vec<String>,
+        (cli, device): (bool, &str),
+    ) -> String {
         let entries = |kind: MemoryKind| {
             let doc = self.read(&ai_memory::path(kind, None)).map(|text| ai_memory::parse(&text));
             doc.map(|doc| doc.entries).unwrap_or_default()
@@ -375,7 +395,7 @@ impl Desktop {
             via_mcp: cli,
             mode: session.mode.clone(),
             voice: chessy_voice::section(voice),
-            ..Setup::new(name, &soul, &lines(entries(MemoryKind::User)), &notes.lines(), &known, "desktop")
+            ..Setup::new(name, &soul, &lines(entries(MemoryKind::User)), &notes.lines(), &known, device)
         })
     }
 }

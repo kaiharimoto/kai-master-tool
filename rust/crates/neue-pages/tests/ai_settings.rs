@@ -408,7 +408,7 @@ fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
 fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut all = Vec::new();
-    for of in ["neue-pages", "neue-ai", "neue-app", "neue-host", "neue-android"] {
+    for of in ["neue-pages", "neue-ai", "neue-app", "neue-runs", "neue-host", "neue-android"] {
         sources(&crates.join(of).join("src"), &mut all);
     }
     // What a file brings in for its tests alone stands in a file of its own, in the folder of its name.

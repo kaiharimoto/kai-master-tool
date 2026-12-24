@@ -73,6 +73,16 @@ pub mod what {
     pub const SHARE_VIDEO: i32 = 26;
     /// A newer version's APK to the system's installer: its name, and where it is.
     pub const INSTALL: i32 = 27;
+    /// A presentation's outline or its travel copy, from the system's document picker.
+    pub const TALK: i32 = 28;
+    /// Artwork for a guide's home, from the system's document picker.
+    pub const ART: i32 = 29;
+    /// What a review of a guide found, from the system's document picker.
+    pub const FINDINGS: i32 = 30;
+    /// A guide's page, in a window of the app's own: the folder it is in, and which page of it.
+    pub const GUIDE: i32 = 31;
+    /// A day, from the system's own calendar: the one it opens on, and `ink` or `paper`.
+    pub const DAY: i32 = 32;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -89,6 +99,18 @@ pub mod outcome {
     pub const FAILED: i32 = 4;
     /// The file is larger than its kind may be ([`crate::limits`]).
     pub const TOO_LARGE: i32 = 5;
+}
+
+/// What the file `ask` brings is for.
+pub fn opens(ask: i32) -> Opens {
+    match ask {
+        what::SCAN_PICTURE | what::PICTURE | what::PASTE | what::PHOTO => Opens::Picture,
+        what::BACKUP => Opens::Backup,
+        what::TALK => Opens::Talk,
+        what::ART => Opens::Art,
+        what::FINDINGS => Opens::Findings,
+        _ => Opens::Deck,
+    }
 }
 
 /// What Java said, waiting for the app's thread.
@@ -234,15 +256,11 @@ impl Asks {
                         study::copied(&mut host.app, None);
                     }
                 }
-                Ask::ChooseTalk | Ask::ChooseArt | Ask::ChooseFindings | Ask::OpenGuide { .. } => {
-                    host.app.missing(match &asked {
-                        Ask::ChooseTalk => "Choosing a presentation's file",
-                        Ask::ChooseFindings => "Choosing a file of findings",
-                        Ask::ChooseArt => "Choosing artwork",
-                        _ => "Opening the guide's page",
-                    });
-                    host.invalidate();
-                }
+                Ask::ChooseTalk => ask(app, what::TALK, "", ""),
+                Ask::ChooseArt => ask(app, what::ART, "", ""),
+                Ask::ChooseFindings => ask(app, what::FINDINGS, "", ""),
+                Ask::OpenGuide { html, finish, tuner } => guide(app, host, &html, finish.as_deref(), tuner),
+                Ask::PickDay { opens_on, ink } => ask(app, what::DAY, &opens_on, if ink { "ink" } else { "paper" }),
                 Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
@@ -277,6 +295,13 @@ impl Asks {
         changed
     }
 
+    /// A file the person chose, or the picture on the clipboard, to whoever its kind is for.
+    fn picked(&mut self, host: &mut Host, from: i32, name: String, bytes: Vec<u8>) {
+        say(ASK, &format!("{}: {name}, {} bytes", source(from), bytes.len()));
+        self.or_words = false;
+        host.answered(neue_host::system::Answer::Opened(opens(from), name, Ok(bytes)));
+    }
+
     /// What is said once `from` ended, where anything is: a picture, a backup or the share sheet.
     fn ended(&mut self, from: i32, ended: i32, name: &str, text: String) -> Option<String> {
         let done = ended == outcome::DONE;
@@ -285,6 +310,7 @@ impl Asks {
             // Java says why in the words Kotlin has for it (`deliverFile`).
             what::GIVE => text,
             what::PASTE if ended == outcome::NOT_FOUND => "There is no picture on the clipboard.".to_string(),
+            _ if ended == outcome::FAILED && name.is_empty() => format!("The file could not be read: {text}"),
             _ if ended == outcome::FAILED => format!("{name} could not be read: {text}"),
             _ => String::new(),
         };
@@ -293,16 +319,15 @@ impl Asks {
 
     /// A file larger than its kind may be. Whoever handed it over, the person chose it, and is told.
     fn too_large(&mut self, host: &mut Host, from: i32, why: &str) {
-        let picture = matches!(from, what::SCAN_PICTURE | what::PICTURE | what::PASTE | what::PHOTO);
         if from == what::SCAN_PICTURE {
             self.reading = None;
         }
-        // A card's picture was asked for by no deck's import, so what one waits for stays.
-        if !matches!(from, what::HANDED | what::PICTURE | what::PASTE | what::PHOTO) {
+        // A picture, a talk or a guide's file was asked for by no deck's import, so what one waits for stays.
+        if matches!(from, what::OPEN_DOCUMENT | what::SCAN_PICTURE) {
             self.whose.taken(host.app.folder.as_ref());
         }
         say(ASK, &format!("{}: too large", source(from)));
-        host.app.note(limits::refused(picture, why));
+        host.app.note(limits::refused(&opens(from), why));
         host.invalidate();
     }
 
@@ -376,14 +401,17 @@ impl Asks {
                 no_code(host, from, ended);
             }
             Answer::Codes { ask: from, texts } => self.codes(app, host, from, &texts),
-            Answer::Picked { ask: from, name, bytes } => {
-                say(ASK, &format!("{}: {name}, {} bytes", source(from), bytes.len()));
-                self.or_words = false;
-                let what = if from == what::BACKUP { Opens::Backup } else { Opens::Picture };
-                host.answered(neue_host::system::Answer::Opened(what, name, Ok(bytes)));
-            }
+            Answer::Picked { ask: from, name, bytes } => self.picked(host, from, name, bytes),
             Answer::Ended {
-                ask: from @ (what::PICTURE | what::PASTE | what::PHOTO | what::BACKUP | what::GIVE),
+                ask:
+                    from @ (what::PICTURE
+                    | what::PASTE
+                    | what::PHOTO
+                    | what::BACKUP
+                    | what::TALK
+                    | what::ART
+                    | what::FINDINGS
+                    | what::GIVE),
                 outcome: ended,
                 name,
                 text,
@@ -396,6 +424,9 @@ impl Asks {
                 if let Some(said) = self.ended(from, ended, &name, text) {
                     host.app.note(said);
                 }
+            }
+            Answer::Ended { ask: from @ (what::GUIDE | what::DAY), outcome: ended, name, text } => {
+                shown(host, from, ended, &name, &text);
             }
             // A chooser put away is no news.
             Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::CANCELLED, .. } => say(ASK, "folder: put away"),
@@ -431,6 +462,28 @@ impl Asks {
             }
         }
         host.invalidate();
+    }
+}
+
+/// A guide's page kept in the preview's folder, and shown in a window of the app's own (`GuidePreviewActivity`).
+fn guide(app: &AndroidApp, host: &mut Host, html: &str, finish: Option<&str>, tuner: bool) {
+    let kept = host.keep_guide(html, finish, tuner).and_then(|(root, page)| {
+        let file = root.file_path(&page).map_err(|why| why.to_string())?;
+        file.to_str().map(str::to_string).ok_or_else(|| "its folder is not text".to_string())
+    });
+    match kept {
+        Ok(file) => ask(app, what::GUIDE, &file, ""),
+        Err(why) => answered(what::GUIDE, outcome::FAILED, String::new(), why),
+    }
+}
+
+/// How a guide's page or the calendar was shown, and the day chosen in it.
+fn shown(host: &mut Host, from: i32, ended: i32, name: &str, why: &str) {
+    say(ASK, &format!("{}: {ended} {name}{why}", source(from)));
+    match (from, ended) {
+        (what::DAY, outcome::DONE) => neue_pages::legality::day_picked(&mut host.app, name),
+        (what::GUIDE, outcome::FAILED) => host.app.note(format!("The guide could not be opened: {why}")),
+        _ => {}
     }
 }
 
@@ -525,6 +578,11 @@ fn source(what: i32) -> &'static str {
         what::TAKES => "a take's",
         what::SHARE_VIDEO => "video",
         what::INSTALL => "update",
+        what::TALK => "a presentation's file",
+        what::ART => "artwork",
+        what::FINDINGS => "findings",
+        what::GUIDE => "guide",
+        what::DAY => "day",
         crate::voice::what::LISTEN => "listen",
         crate::voice::what::STOP => "stop listening",
         crate::voice::what::LET_GO => "let go of the microphone",

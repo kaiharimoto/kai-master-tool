@@ -24,6 +24,8 @@ pub struct Begin {
     pub connection: AiConnection,
     /// The settings as they stand now: how hard it thinks, what it may do, whether it may read the web.
     pub prefs: AiPrefs,
+    /// What the app runs on, as its instructions say it: `desktop`, `tablet` or `phone`.
+    pub device: &'static str,
     /// How strong it plays at the duel's table (`DuelPrefs.aiStrength`).
     pub strength: String,
     /// What is in view, by name: of its own notes, those about it are the first its instructions hold.

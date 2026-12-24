@@ -1274,9 +1274,6 @@ mod tests {
             fn picture(&self, _: &str) -> Result<Option<Vec<u8>>, String> {
                 Err("away".into())
             }
-            fn free(&self) -> bool {
-                true
-            }
         }
         let dir = tempfile::tempdir().expect("a folder");
         let root = neue_profile::DataRoot::open_at(&dir.path().join("data")).expect("a data folder");

@@ -81,9 +81,10 @@ fn desk() -> (Scratch, DataRoot, Desktop) {
         folder,
         root.clone(),
         Desktop {
+            version: "1.2.3".into(),
             root: root.clone(),
             talker,
-            models: Models::new(root, secrets),
+            models: Models::new(root, secrets, true),
             runs: None,
             talk: None,
             served: None,
@@ -107,6 +108,7 @@ fn begin(connection: AiConnection) -> Begin {
         session,
         connection,
         prefs,
+        device: "desktop",
         strength: String::new(),
         names: Vec::new(),
         work: Work::Answer,
@@ -209,7 +211,7 @@ fn a_server_that_is_not_there_is_said() {
 #[test]
 fn what_cannot_answer_yet_says_why_and_asks_nobody() {
     let folder = DataRoot::scratch().expect("a folder");
-    let models = Models::new(folder.root().clone(), Secrets::new(folder.root().clone(), None));
+    let models = Models::new(folder.root().clone(), Secrets::new(folder.root().clone(), None), true);
     let model = |of: AiConnection| models.backend(&of, None, &Stop::new());
     let why = |provider: &str, base: &str| model(connection(provider, base)).err().expect("refused");
     assert_eq!(why("nobody", ""), "Unknown provider nobody");
@@ -332,4 +334,14 @@ fn the_day_is_the_one_it_is_here() {
     let day = |ahead: fn(i64) -> i64| Here { ahead }.today();
     let of = |days: i64| neue_core::prep::prep_plan::iso_of((now() + days * DAY).div_euclid(DAY));
     assert_eq!((day(|_| DAY), day(|_| -DAY)), (of(1), of(-1)));
+}
+
+/// A plan's app refused where it cannot run leaves no door open to the app's tools.
+#[test]
+fn the_tools_door_closes_with_a_run_that_is_refused() {
+    let (_folder, root, mut desk) = desk();
+    desk.models = Models::new(root.clone(), Secrets::new(root, None), false);
+    let why = desk.begin(begin(connection("claude-code", ""))).expect_err("refused");
+    assert!(why.contains("runs on the desktop app only."), "{why}");
+    assert!(desk.served.is_none() && desk.talk.is_none());
 }

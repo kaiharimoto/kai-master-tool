@@ -310,6 +310,13 @@ pub struct Crews {
     next: VecDeque<(String, Job)>,
 }
 
+/// It goes with the window's app, and whoever waits for the window is told so.
+impl Drop for Crews {
+    fn drop(&mut self) {
+        self.wishes.close();
+    }
+}
+
 impl Held for Crews {
     fn make(app: &App) -> Self {
         Crews {

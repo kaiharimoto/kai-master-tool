@@ -21,7 +21,7 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 
 /// The app's own answer to the page's presses (`neue_pages::ai::crews::Engine`): who may ask it is
 /// `neue-pages/tests/crews_law.rs`'s.
-const APP: &str = "neue-app/src/crews.rs";
+const APP: &str = "neue-runs/src/crews.rs";
 
 /// Claude at the desk, for the person (`neue_operator::desk::CrewRuns`): what may ask it is `neue-operator/tests/law.rs`'s.
 const AT_DESK: &str = "neue-app/src/desk_crews.rs";
@@ -43,7 +43,7 @@ const LAW: [(&str, &[&str]); 16] = [
     ("schedules().add(", &[]),
     ("schedules.add(", &["neue-ai/src/crews/schedule_runs.rs"]),
     (".confirm_schedule(", &[APP]),
-    ("sleep.decide(", &["neue-app/src/brains.rs"]),
+    ("sleep.decide(", &["neue-runs/src/brains.rs"]),
     (".reverse_batch(", &["neue-ai/src/remote/desk.rs", "neue-ai/src/remote/on_desk.rs"]),
 ];
 

@@ -655,7 +655,7 @@ impl Held for Host {
             Box::new(code::Code),
         ]);
         host.calls.waker = app.waker.clone();
-        host.talk.desk = !app.builder.form.touch();
+        host.talk.desk = !app.android;
         host
     }
 }

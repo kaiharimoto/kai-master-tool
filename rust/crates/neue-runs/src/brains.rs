@@ -26,8 +26,7 @@ use neue_pages::shell::BookLock;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
-use super::crashes;
-use super::launch::Launches;
+use super::{HoldsAwake, StartsAtLogin, event};
 
 /// What a campaign holds this computer awake for, as the system shows it.
 const AWAKE: &str = "A Heavy Swarm campaign is running";
@@ -40,6 +39,10 @@ pub struct Brains {
     pub secrets: Secrets,
     pub books: BookLock,
     pub zone: fn(i64) -> i64,
+    /// A phone's way to stay alive out of sight.
+    phone: Option<HoldsAwake>,
+    /// How the app is started with this computer; a phone has none.
+    login: Option<StartsAtLogin>,
     learns: super::learning::Learning,
     awake: Mutex<KeepAwake>,
 }
@@ -50,10 +53,10 @@ impl Brains {
         root: DataRoot,
         secrets: Secrets,
         books: BookLock,
-        zone: fn(i64) -> i64,
+        (zone, phone, login): (fn(i64) -> i64, Option<HoldsAwake>, Option<StartsAtLogin>),
         learns: super::learning::Learning,
     ) -> Self {
-        Self { wishes, beat, root, secrets, books, zone, learns, awake: Mutex::default() }
+        Self { wishes, beat, root, secrets, books, zone, phone, login, learns, awake: Mutex::default() }
     }
 
     fn awake(&self) -> std::sync::MutexGuard<'_, KeepAwake> {
@@ -91,8 +94,12 @@ impl sleep::Home for Brains {
         batches::of(connection, key.as_deref(), stop)
     }
 
-    /// Only a phone's screen is kept on for a sleep.
-    fn awake(&self, _: Option<(&str, &str)>) {}
+    /// Only a phone stops an app nobody looks at.
+    fn awake(&self, words: Option<(&str, &str)>) {
+        if let Some(holds) = self.phone {
+            holds("sleep", words);
+        }
+    }
 }
 
 impl swarm::Home for Brains {
@@ -155,7 +162,7 @@ impl swarm::Home for Brains {
     }
 
     fn login_start(&self, on: bool) -> Option<String> {
-        Launches::new(self.root.clone()).login_start(on)
+        self.login.and_then(|starts| starts(self.root.clone(), on))
     }
 
     fn login_start_is(&self, on: bool) {
@@ -163,7 +170,7 @@ impl swarm::Home for Brains {
     }
 
     fn note(&self, words: &str) {
-        crashes::event(&format!("heavy-swarm: {words}"));
+        event(&format!("heavy-swarm: {words}"));
     }
 
     fn changed(&self) {
