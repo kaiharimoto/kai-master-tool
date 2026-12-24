@@ -19,9 +19,9 @@ version() { dpkg-query -W -f '${Version}' neue-master-tool; }
 entries() { find /usr/share/applications /usr/local/share/applications -name '*[Nn]eue*aster*ool*.desktop' 2>/dev/null | wc -l; }
 # The Kotlin app is a Java runtime and a folder of jars; the Rust one is a single program.
 is_kotlin() { [ -d /opt/neue-master-tool/lib/runtime ]; }
-# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies in
-# backups/, which the Rust app's first start is to make.
-sums() { (cd "$data" && find . -path ./backups -prune -o -type f -name 'made-up*' -print | sort | while read -r file; do echo "$(sha256sum < "$file" | cut -d' ' -f1) $(wc -c < "$file" | tr -d ' ') $file"; done); }
+# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies
+# the Rust app's first start is to make. What was in backups/ before is a person's too.
+sums() { (cd "$data" && find . -path "./backups/before-*" -prune -o -type f -name 'made-up*' -print | sort | while read -r file; do echo "$(sha256sum < "$file" | cut -d' ' -f1) $(wc -c < "$file" | tr -d ' ') $file"; done); }
 # Whether they are as they were. Each that is not is said as it was (<) and as it is (>): all of it is made up.
 as_before() {
   [ "$(sums)" = "$before" ] && return
@@ -43,6 +43,7 @@ reads lay "$old"
 mkdir -p "$data/ai/guides" "$data/duel/replays"
 echo '{"made":"up"}' > "$data/ai/guides/made-up.book.json"
 echo '{"made":"up"}' > "$data/duel/replays/made-up.json"
+echo 'made up' > "$data/backups/made-up.zip"
 before=$(sums)
 
 apt-get install -y -q "$kotlin" > /dev/null

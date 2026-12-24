@@ -14,9 +14,9 @@ fail() { say "**FAILED: $***"; exit 1; }
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$2/Contents/Info.plist"; }
 reads() { python3 "$(dirname "$0")/switch-read.py" "$1" "$data" "$wrote" "$2"; }
 is_kotlin() { [ -d "$app/Contents/runtime" ]; }
-# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies in
-# backups/, which the Rust app's first start is to make.
-sums() { (cd "$data" && find . -path ./backups -prune -o -type f -name 'made-up*' -print | sort | while read -r file; do echo "$(shasum -a 256 < "$file" | cut -d' ' -f1) $(wc -c < "$file" | tr -d ' ') $file"; done); }
+# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies
+# the Rust app's first start is to make. What was in backups/ before is a person's too.
+sums() { (cd "$data" && find . -path "./backups/before-*" -prune -o -type f -name 'made-up*' -print | sort | while read -r file; do echo "$(shasum -a 256 < "$file" | cut -d' ' -f1) $(wc -c < "$file" | tr -d ' ') $file"; done); }
 # Whether they are as they were. Each that is not is said as it was (<) and as it is (>): all of it is made up.
 as_before() {
   [ "$(sums)" = "$before" ] && return
@@ -49,6 +49,7 @@ old=$(version_in "$kotlin") new=$(version_in "$rust")
 reads lay "$old"
 mkdir -p "$data/duel/replays"
 echo '{"made":"up"}' > "$data/duel/replays/made-up.json"
+echo 'made up' > "$data/backups/made-up.zip"
 before=$(sums)
 
 at=$(mktemp -d)

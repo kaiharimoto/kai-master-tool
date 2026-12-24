@@ -43,10 +43,10 @@ function Shortcuts {
   $places = [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')
   Get-ChildItem $places -Recurse -Filter 'Neue*.lnk' -ErrorAction SilentlyContinue
 }
-# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies in
-# backups\, which the Rust app's first start is to make.
+# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies
+# the Rust app's first start is to make. What was in backups\ before is a person's too.
 function Sums {
-  Get-ChildItem $data -Recurse -File -Filter 'made-up*' | Where-Object { -not $_.FullName.StartsWith("$data\backups\") } |
+  Get-ChildItem $data -Recurse -File -Filter 'made-up*' | Where-Object { -not $_.FullName.StartsWith("$data\backups\before-") } |
     Sort-Object FullName | ForEach-Object { "$((Get-FileHash $_.FullName).Hash) $($_.Length) $($_.FullName)" }
 }
 # Whether they are as they were. Each that is not is said as it was (<=) and as it is (=>): all of it is made up.
@@ -113,6 +113,7 @@ if ($LASTEXITCODE -ne 0) { Fail 'the made-up library could not be laid in its pl
 New-Item -ItemType Directory -Force "$data\duel\replays", "$data\ai\guides" | Out-Null
 '{"made":"up"}' | Set-Content "$data\duel\replays\made-up.json"
 '{"made":"up"}' | Set-Content "$data\ai\guides\made-up.book.json"
+'made up' | Set-Content "$data\backups\made-up.zip"
 $before = @(Sums) -join "`n"
 
 $ended = Install $Kotlin '/passive' 'kotlin'
