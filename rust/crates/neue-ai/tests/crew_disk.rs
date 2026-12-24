@@ -327,3 +327,23 @@ fn a_file_that_did_not_read_is_not_written_over() {
     assert_eq!((files.write(GUIDE, new), files.read(GUIDE).as_deref()), (Ok(()), new));
     assert_eq!(files.write(GUIDE, None), Ok(()));
 }
+
+/// A write whose own reading nobody could write down is tainted by that alone, and never kept by itself.
+#[test]
+fn a_write_whose_reading_is_not_known_waits_for_the_person() {
+    let disk = Arc::new(Disk::default());
+    let reviews = Reviews::new(disk.clone());
+    let before = reviews.snapshot("memory", &guide()).expect("read");
+    disk.put(GUIDE, "- From somewhere.\n");
+    reviews.wrote_unsure(WORKER, ("memory", "x"), &before, None, 1).expect("written down");
+    reviews.settle("s").expect("settled");
+    let write = &reviews.of("s")[0];
+    assert!(write.pending() && write.tainted(), "never kept by itself");
+    assert_eq!(write.outside, [neue_ai::crews::reviews::UNREAD]);
+    // One like it whose reading is known is kept as ever.
+    let before = reviews.snapshot("memory", &guide()).expect("read");
+    disk.put(GUIDE, "- From somewhere.\n- And its own.\n");
+    reviews.wrote(WORKER, ("memory", "y"), &before, None, 2).expect("written down");
+    reviews.settle("s").expect("settled");
+    assert!(!reviews.of("s")[1].pending());
+}

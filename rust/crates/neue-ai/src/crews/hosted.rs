@@ -315,8 +315,23 @@ impl Crew {
         who: Who<'_>,
     ) -> Result<Vec<TaskView>, Stopped> {
         match self.with(|engine, now| engine.wait(ids, all, timeout_ms, waiter, now)) {
-            Waiting::Over(views) => Ok(views),
+            // One stopped as it asks hears that, though what it asks for ended by the same stop.
+            Waiting::Over(views) => {
+                if Self::goes_on(&self.held(), who) {
+                    Ok(views)
+                } else {
+                    Err(Stopped)
+                }
+            }
             Waiting::Wait(call) => self.until(call, who, |held| held.waited.remove(&call)),
+        }
+    }
+
+    /// Whether who asks has not been stopped.
+    fn goes_on(held: &Held, who: Who<'_>) -> bool {
+        match who {
+            Who::Root(stop) => !stop.stopped(),
+            Who::Task(task) => held.engine.goes_on(task),
         }
     }
 
@@ -336,11 +351,7 @@ impl Crew {
         let mut held = self.held();
         loop {
             // One stopped hears that first, though what it waited for ended by the same stop.
-            let on = match who {
-                Who::Root(stop) => !stop.stopped(),
-                Who::Task(task) => held.engine.goes_on(task),
-            };
-            if !on {
+            if !Self::goes_on(&held, who) {
                 drop(held);
                 self.with(|engine, now| engine.give_up(call, now));
                 let _ = has(&mut self.held());

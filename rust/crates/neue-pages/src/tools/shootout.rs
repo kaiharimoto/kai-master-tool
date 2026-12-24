@@ -68,8 +68,13 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
         return Ok(Answer::fail("Shootout has no saved deck chosen, so there is no rubric to write."));
     };
     let (path, title, opponent) = (on.path(), on.deck_name, on.opponent_name);
-    let doc = rubric::read(files::beside(desk.app, &path).as_deref(), &title, opponent.as_deref());
     let (action, text, old) = (string("action"), string("text"), string("old_text"));
+    // One that is there and does not read is not an empty one, and nothing is made of it (B430).
+    let kept = files::beside(desk.app, &path);
+    if kept.is_none() && desk.app.folder.as_ref().is_some_and(|root| root.size(&path).is_ok()) {
+        return Ok(Answer::fail(super::unread(&path)));
+    }
+    let doc = rubric::read(kept.as_deref(), &title, opponent.as_deref());
     if action == Some("read") {
         let said = doc.render();
         let said = if kotlin::is_blank(&said) { "(empty)".to_string() } else { said };

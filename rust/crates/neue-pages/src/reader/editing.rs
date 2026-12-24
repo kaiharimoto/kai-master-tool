@@ -80,6 +80,11 @@ fn typed<'d>(draft: &'d Draft, key: &str) -> Option<&'d str> {
 }
 
 impl Edit {
+    /// The card or deck it is about; empty for none.
+    pub fn subject(&self) -> &str {
+        &self.subject
+    }
+
     /// Whether `other` is the same place with the same parts.
     pub fn same_place(&self, other: &Edit) -> bool {
         let keys = |edit: &Edit| edit.parts.iter().map(|p| p.key.clone()).collect::<Vec<_>>();

@@ -49,6 +49,7 @@ use neue_profile::DataRoot;
 
 use super::brains::{Asleep, Brains, Standing};
 use super::crew_tools::{Policy, Tools};
+use super::learning::Learning;
 use super::model::Models;
 use super::talk::now;
 use super::{VERSION, crashes};
@@ -295,7 +296,8 @@ pub fn runs(app: &mut shell::App, root: &DataRoot, kept: (&Talks, &Traces), mode
         let _ = window.crews.set(crews.clone());
         let kept = (window.wishes.clone(), window.beat.clone());
         let secrets = models.secrets.clone();
-        let brains = Arc::new(Brains::new(kept, root.clone(), secrets, window.books.clone(), zone));
+        let learns = Learning::new(crews.clone(), window.wishes.clone());
+        let brains = Arc::new(Brains::new(kept, root.clone(), secrets, window.books.clone(), zone, learns.clone()));
         let sleep = Sleep::new(crews.clone(), brains.clone(), true);
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
         let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), true));
@@ -304,7 +306,12 @@ pub fn runs(app: &mut shell::App, root: &DataRoot, kept: (&Talks, &Traces), mode
         let asleep = Asleep { sleep, wishes: window.wishes.clone(), going: Mutex::default() };
         let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone() });
         made = Some(runs.clone());
-        page::Made { engine: runs, sleep: Some(Arc::new(asleep)), swarm: Some(standing) }
+        page::Made {
+            engine: runs,
+            sleep: Some(Arc::new(asleep)),
+            swarm: Some(standing),
+            learns: Some(Arc::new(learns)),
+        }
     });
     let runs = made.unwrap_or_else(|| unreachable!("they are made as they are asked for"));
     let (policy, tools) = (Policy::new(runs.clone()), Tools::new(runs.clone()));
@@ -493,4 +500,4 @@ impl page::Engine for Runs {
 
 #[cfg(test)]
 #[path = "crews_tests.rs"]
-mod tests;
+pub(crate) mod tests;

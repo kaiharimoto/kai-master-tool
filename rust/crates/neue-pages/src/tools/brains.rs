@@ -183,9 +183,9 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
         }
     };
     let matchups: Vec<Play> = others.iter().filter(|p| p.kind == Kind::Matchup).cloned().collect();
-    let cards = app.builder.cards.cards().to_vec();
+    let pool = app.builder.cards.clone();
     let run = move |stop: &crate::work::Asked| {
-        let (kit, pool) = effects::kit(bench.root.as_ref(), cards);
+        let kit = effects::kit(bench.root.as_ref(), &pool);
         let first = bench.measure(&others, &kit, &pool, stop)?;
         let followed = verifying.map(|ready| {
             ready.map(|lines| (lines.deck.fingerprint.clone(), learn::follow(lines, (&kit, &pool), stop)))

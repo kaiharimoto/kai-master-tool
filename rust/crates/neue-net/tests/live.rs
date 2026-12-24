@@ -260,6 +260,8 @@ fn a_key_is_in_nothing_that_is_said_of_a_failure() {
     nowhere.url += "?key=made-up-key";
     let mut unread = model("http://127.0.0.1:x");
     unread.url += "?key=made-up-key";
+    // Not sent to port 80 instead, where something may listen, as on Windows it does.
+    assert_eq!(kind(&live::ask(unread.clone(), &Stop::new()).got()), "IllegalArgumentException");
     for ask in [broken, nowhere, unread, model("http://example.org/?key=made-up-key")] {
         let got = live::ask(ask, &Stop::new()).got();
         assert!(matches!(got, Got::Failed(_)) && !format!("{got:?}").contains("made-up-key"), "{got:?}");

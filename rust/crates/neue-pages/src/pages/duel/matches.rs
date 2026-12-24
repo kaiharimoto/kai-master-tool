@@ -26,7 +26,8 @@ use neue_core::ai::providers::prices::{self, Price};
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
-use neue_core::duel::ai::strength;
+use neue_core::duel::ai::combos::{self, ComboBook};
+use neue_core::duel::ai::{duel_guide, strength};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord, DuelSetup};
 use neue_core::duel::matches::ai_match::{self, AgentPlayer, AiMatch, Asking, CueResult, Cut, MatchPlayer, Player};
 use neue_core::duel::matches::match_prompt::{self, Playing};
@@ -37,14 +38,16 @@ use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::seat_door::{DoorPlayer, SeatDoor};
 use neue_core::kotlin;
-use neue_core::model::card::Card;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_profile::DataRoot;
 
 use super::duels::Duels;
 use super::reviews::{field_of, prior_of, version_in_use};
+use super::store::{Kept, Store};
 use crate::effects;
 use crate::shell::{App, Held, PageId};
+use crate::tools::Host;
 use crate::work::{Asked, Came, Tell, Work};
 
 /// `LiveMatch.ON_THE_TABLE`: what the person is told when they reach for a table Ai against Ai is played at.
@@ -166,7 +169,26 @@ pub trait Connect {
     /// Where a seat's runs are written down.
     fn traces(&self, session: &str, connection: &AiConnection) -> Option<Box<dyn Traces>>;
     /// What Ai has learned of a deck.
-    fn learned(&self, app: &App, deck: &str, name: &str) -> Learned;
+    fn learned(&self, app: &App, deck: &str, name: &str) -> Learned {
+        learned(app, deck, name)
+    }
+}
+
+/// What Ai has learned of its seat's own deck: its guide and combos, its playbook, and what its tools read of it, which the
+/// window answers.
+fn learned(app: &App, deck: &str, name: &str) -> Learned {
+    let guide = super::at_table::table_guide(app, deck);
+    // A file of combos that does not read tells nothing here; the dialog that keeps them says so.
+    let combos = match Store::new(app.folder.clone()).read(&combos::path(deck), ComboBook::read) {
+        Kept::Read(book) => book.combos,
+        Kept::None | Kept::Unread => Vec::new(),
+    };
+    let guide = duel_guide::block(name, &guide, &combos, false, duel_guide::GUIDE_BUDGET, duel_guide::COMBO_BUDGET);
+    let calls = app.held::<Host>().map(Host::calls);
+    let its = deck.to_string();
+    let studied = calls
+        .map(|calls| -> Studied { Box::new(move |tool, input| calls.studied(&its, tool, input, |_| Box::new(()))) });
+    Learned { guide, playbook: crate::tools::learn::view(app, deck), studied }
 }
 
 /// Who reaches the models of this window; nobody until the app says.
@@ -243,7 +265,7 @@ struct Input {
     rules: MatchRules,
     sits: [Sits; 2],
     engines: Vec<Engine>,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
     /// What the field plays, for a search's guess at the other hand.
     field: Vec<(i32, f64)>,
@@ -471,7 +493,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let Input { id, seed, seats, at, rules, sits, engines, cards, root, field, clock: now } = input;
     let header = match_table::header(&id, seed, &seats, at);
     let game = DuelGame::start(&header, at).unwrap_or_else(|thrown| panic!("{}", thrown.what));
-    let (kit, pool) = effects::kit(root.as_ref(), cards);
+    let kit = effects::kit(root.as_ref(), &cards);
     let clock = Arc::new(Clock {
         asked: asked.clone(),
         from: Instant::now(),
@@ -493,7 +515,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let of = |seat: i32| usize::try_from(seat).unwrap_or(usize::MAX);
     let (books, studied) = (learned.clone(), learned);
     let reaches = Reaches {
-        card_text: Box::new(move |name| pool.by_name(name).map(|c| format!("{}\n{}", c.type_name, c.description))),
+        card_text: Box::new(move |name| cards.by_name(name).map(|c| format!("{}\n{}", c.type_name, c.description))),
         now: Box::new(now),
         playbook: Box::new(move |seat| books.get(of(seat))?.playbook.clone()),
         knowledge: Box::new(move |seat, tool, input| studied.get(of(seat))?.studied.as_ref()?(tool, input)),
@@ -562,6 +584,8 @@ pub fn problems(app: &App, duels: Option<&Duels>, choice: &MatchChoice) -> Vec<S
 /// not.
 pub fn start(app: &mut App, choice: &MatchChoice) -> Option<String> {
     app.with(|_: &mut Connections, _| ());
+    // What a seat studied is asked of the tools, so they are there.
+    app.with(|_: &mut Host, _| ());
     let why = app.with(|duels: &mut Duels, app| {
         let duels = &mut *duels;
         if let Some(why) = problems(app, Some(duels), choice).into_iter().next() {
@@ -665,6 +689,9 @@ fn specs() -> Vec<ToolSpec> {
 
 /// What a match told, whatever page is on show. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Duels>().is_none_or(|d| !d.matches.running()) {
         return false;
     }
@@ -707,7 +734,7 @@ impl Duels {
             rules: choice.rules.clone(),
             sits,
             engines: choice.seats.iter().map(engine).collect(),
-            cards: app.builder.cards.cards().to_vec(),
+            cards: app.builder.cards.clone(),
             root: app.folder.clone(),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
             clock: self.clock,

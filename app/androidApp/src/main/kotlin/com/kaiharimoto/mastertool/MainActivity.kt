@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.onKey
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import android.provider.OpenableColumns
@@ -53,6 +54,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.mastertool.core.update.Device
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
@@ -368,7 +370,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 val h = remember {
                     app.holders {
                         makeHolders(app.deps, app.appScope) { scope ->
-                            NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(app.httpClient), Platform.version, DesktopOs.ANDROID), scope)
+                            val device = Device(DesktopOs.ANDROID, has64Bit = Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
+                            NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(app.httpClient), Platform.version, DesktopOs.ANDROID, device = device), scope)
                         }
                     }
                 }

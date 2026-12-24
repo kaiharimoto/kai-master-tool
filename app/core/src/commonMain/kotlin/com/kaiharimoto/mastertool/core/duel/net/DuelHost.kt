@@ -31,6 +31,9 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxTag
  * guest was never shown.
  */
 object DuelHost {
+    /** What the log says when the host lays their own Deck open: only their screen shows it (a guest is sent its backs). */
+    const val LOOKS = "looks through their Deck"
+
 
     /**
      * Shortcut at a networked table (Phase D §5½ 5): refused in words. The guest's own engine would need cards its view does

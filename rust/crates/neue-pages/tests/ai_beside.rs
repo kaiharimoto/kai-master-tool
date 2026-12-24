@@ -3,6 +3,7 @@
 mod common;
 
 use common::ai::{ai, draft, open};
+use common::hands::by_words;
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
@@ -96,11 +97,12 @@ fn the_message_is_chosen_copied_and_pasted_into_and_nothing_is_sent() {
         w.hands.dispatch(Input::Key(key, ctrl, shift, false));
         w.hands.lay_out();
     };
-    // With Shift a letter is chosen, with Ctrl too a word, and what is typed takes its place.
+    // With Shift a letter is chosen, with Ctrl too (Option on a Mac) a word, and what is typed takes its place.
     chord(&mut w, "left", false, true);
     w.typed("d");
     assert_eq!(draft(&w), "a lantern herd");
-    chord(&mut w, "left", true, true);
+    w.hands.dispatch(by_words("left", true));
+    w.hands.lay_out();
     chord(&mut w, "x", true, false);
     assert_eq!(draft(&w), "a lantern ");
     let asked = std::mem::take(&mut w.hands.app.asked);

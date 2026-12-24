@@ -23,6 +23,7 @@ use neue_core::ydk::deck_qr::Miniz;
 
 use super::decks::{errors, filter_of, follow, open, print, section_of, stored, validation};
 use super::{Answer, Desk, Group, Reply, files, units};
+use crate::ai::AiState;
 use crate::builder::BuilderState;
 use crate::deck_files::{self, Format, Which};
 use crate::library::{self, base36, now};
@@ -92,12 +93,19 @@ fn save(app: &mut App) -> Result<String, String> {
 
 /// What is on the builder and not kept, kept before another deck takes its place.
 fn keep_open(app: &mut App) -> Result<(), String> {
-    let state = &app.builder;
-    if state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0) {
-        save(app)?;
+    let owed = app.builder.dirty;
+    if !library::keep_standing(app) {
+        return Err(NOT_KEPT.into());
+    }
+    if owed {
+        library::reread(app);
+        follow(app);
     }
     Ok(())
 }
+
+/// What Ai is told when the open deck could not be saved, so its new one was not put in its place.
+const NOT_KEPT: &str = "The deck open on the builder has changes that could not be saved, so nothing was put in its place. Tell the person.";
 
 fn show_in_pool(app: &mut App, i: &Object) -> Answer {
     app.go(PageId::Builder, None);
@@ -249,10 +257,8 @@ fn apply_ops(state: &BuilderState, base: &Deck, ops: &[&Object]) -> Result<Appli
 fn apply(state: &BuilderState, out: &mut Applied, op: &Object) -> Result<(), String> {
     let string = |key: &str| tool_spec::string(op, key);
     let Some((kind, word)) = string("op").zip(string("card")) else {
-        {
-            out.problems.push("An op needs op and card.".into());
-            return Ok(());
-        };
+        out.problems.push("An op needs op and card.".into());
+        return Ok(());
     };
     let (card, written) = match card_words::resolve(word, &state.cards) {
         Resolved::Unknown { text, suggestions } => {
@@ -318,10 +324,8 @@ fn apply(state: &BuilderState, out: &mut Applied, op: &Object) -> Result<(), Str
         }
         "move" => {
             let Some(to) = string("to_section").map(|to| section_of(Some(to), card)) else {
-                {
-                    out.problems.push(format!("A move of {name} needs to_section."));
-                    return Ok(());
-                };
+                out.problems.push(format!("A move of {name} needs to_section."));
+                return Ok(());
             };
             let held = |s: &DeckSection| *s != to && out.deck.section(*s).contains(&card.id);
             let from = string("section").map(|from| section_of(Some(from), card));
@@ -552,51 +556,43 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
     Ok(Answer::ok(content, format!("Proposed \u{201c}{}\u{201d}", p.title)))
 }
 
-/// What came of a proposal's Apply.
-pub struct Decided {
-    /// Whether the deck on the builder was changed.
-    pub made: bool,
-    /// What the card says of it.
-    pub said: String,
-}
-
-impl Decided {
-    fn not(said: impl Into<String>) -> Self {
-        Self { made: false, said: said.into() }
-    }
-}
-
 /// `applyProposal`: the person's Apply on a proposal's card: its deck opened on the builder if it is not, the ops made as one
 /// step of undo, and the proposal kept as applied with the print it made. What the card says of it.
-pub fn apply_proposal(app: &mut App, p: &Proposal) -> Decided {
+pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
+    // A second press, before the card has read that the first one was made (B715).
+    if app.held::<AiState>().is_some_and(|ai| ai.made.contains(&p.id)) {
+        return "Applied already: nothing more was changed.".into();
+    }
     // Asked before the deck is touched: an Apply nothing remembers would be offered again.
     if let Err(why) = files::known(app, &proposals::path(&p.deck_id)) {
-        return Decided::not(why);
+        return why;
     }
     if app.builder.deck_id.as_deref() != Some(&p.deck_id) {
         let Ok(Some(target)) = stored(app, &p.deck_id) else {
-            return Decided::not("That deck is no longer kept: nothing changed.");
+            return "That deck is no longer kept: nothing changed.".into();
         };
         // Another deck open with unsaved changes is never thrown away for a proposal.
         if app.builder.dirty {
-            return Decided::not(format!(
+            return format!(
                 "\u{201c}{}\u{201d} has unsaved changes on the builder: save them first, then Apply.",
                 app.builder.name
-            ));
+            );
         }
         if !library::load(app, &p.deck_id) {
-            return Decided::not(format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.name));
+            return format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.name);
         }
     }
     let before = app.builder.deck.clone();
     let ops: Vec<Object> = p.ops.iter().map(op_of).collect();
     let Ok(a) = apply_ops(&app.builder, &before, &ops.iter().collect::<Vec<_>>()) else {
-        return Decided::not("It could not be applied.");
+        return "It could not be applied.".into();
     };
     if a.done.is_empty() {
-        return Decided::not(format!("Nothing changed: {}", a.problems.join(" ")));
+        return format!("Nothing changed: {}", a.problems.join(" "));
     }
     app.builder.set_cards(a.deck.clone(), &format!("{}: {}. Save to keep it.", p.title, first_three(&a.done)));
+    // The deck is changed whatever becomes of the book (a full disk, a drive that went).
+    app.with(|ai: &mut AiState, _| ai.made.insert(p.id.clone()));
     app.go(PageId::Builder, None);
     let cards = &app.builder.cards;
     let applied = Proposal {
@@ -608,10 +604,10 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> Decided {
     };
     let kept = keep_proposal(app, &applied);
     if let Err(why) = files::or_say(app, &proposals::path(&p.deck_id), kept) {
-        return Decided { made: true, said: format!("Applied, but the proposal could not be kept: {why}") };
+        return format!("Applied, but the proposal could not be kept: {why}");
     }
     let problems = if a.problems.is_empty() { String::new() } else { format!(" ({})", a.problems.join(" ")) };
-    Decided { made: true, said: format!("Applied: {}{problems}", a.done.join("; ")) }
+    format!("Applied: {}{problems}", a.done.join("; "))
 }
 
 fn op_of(o: &ProposalOp) -> Object {

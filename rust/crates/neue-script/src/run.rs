@@ -8,69 +8,21 @@ use std::time::Duration;
 
 use neue_core::json::Element;
 use neue_core::kotlin;
-use neue_core::world::world_api::{self, Shown};
+use neue_core::world::world_api;
 use neue_core::world::world_prelude;
 use rquickjs::prelude::Rest;
 use rquickjs::{Ctx, Function, Value};
 
+use crate::asked::{Ears, Host, Limits, Ran, Script};
 use crate::data::Reader;
-use crate::door::{ASKED_BYTES, Door, Host, start};
-use crate::engine::{Budget, Ended, Limits, PRELUDE, STACK, Stop, evaluate, shut_in};
+use crate::door::{ASKED_BYTES, Door, start};
+use crate::engine::{Budget, Ended, PRELUDE, STACK, Stop, evaluate, shut_in};
 
 /// `JsRuntime.GRACE`: how long after its time a run is waited for before it is given up on.
 const GRACE: Duration = Duration::from_secs(2);
 /// How long after Stop.
 const STOP_GRACE: Duration = Duration::from_millis(500);
 const LOOK: Duration = Duration::from_millis(25);
-
-/// What to run.
-#[derive(Debug, Clone, Copy)]
-pub struct Script<'s> {
-    /// The code.
-    pub code: &'s str,
-    /// The name it goes by in an error.
-    pub name: &'s str,
-    /// The last value is read as data: a function in it fails the run.
-    pub data: bool,
-}
-
-/// Who hears a run as it goes, from the script's own thread.
-#[derive(Clone)]
-pub struct Ears {
-    /// Each line that is kept, as it is printed.
-    pub line: Arc<dyn Fn(&str) + Send + Sync>,
-    /// Every line, past what is kept too.
-    pub every_line: Arc<dyn Fn(&str) + Send + Sync>,
-    /// Asked as the script runs: whether to stop it.
-    pub stop: Arc<dyn Fn() -> bool + Send + Sync>,
-}
-
-impl Default for Ears {
-    fn default() -> Self {
-        Self { line: Arc::new(|_| ()), every_line: Arc::new(|_| ()), stop: Arc::new(|| false) }
-    }
-}
-
-/// `JsRuntime.Result`, with the boards the run asked for.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Ran {
-    /// It came to its end.
-    pub ok: bool,
-    /// What it printed, as far as that is kept.
-    pub out: String,
-    /// Why it did not, in words.
-    pub err: String,
-    /// How long it took.
-    pub ms: u64,
-    /// More was printed than is kept.
-    pub cut: bool,
-    /// The last expression's value, when it had one.
-    pub value: Option<String>,
-    /// The last value as data, when that was asked for.
-    pub data: Option<Element>,
-    /// The boards it asked for.
-    pub shown: Vec<Shown>,
-}
 
 /// What a run printed.
 struct Printed {

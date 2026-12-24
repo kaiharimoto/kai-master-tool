@@ -2,7 +2,7 @@
 //! somebody moved it: the table knows where cards may lie and never what they say. The duel is its log, so a move is an entry
 //! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
 //!
-//! Not here yet, and said so where a press would open one: the microphone, and Ai at the table (R7.8).
+//! Not here yet, and said so where a press would open one: the microphone.
 
 pub(crate) use library::ai_name;
 use std::cell::RefCell;
@@ -21,12 +21,15 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 
 use crate::cursor;
 use crate::desk::{self, Button, Holding, Input, Outcome};
+use crate::effects::coverage;
 use crate::fingers::{Finger, FingerPhase};
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Command, Drawn, Field, Hold, Menu, Page, PageId, Room};
 
+mod answering;
 mod around;
+pub(crate) mod at_table;
 mod bar;
 pub mod brain_pairs;
 mod charts;
@@ -42,6 +45,7 @@ mod lessons;
 mod library;
 pub mod line;
 mod log;
+mod look;
 mod marks;
 pub(crate) use marks::set_tag;
 mod match_bar;
@@ -57,6 +61,8 @@ pub mod records;
 mod replay_bar;
 pub mod replays;
 pub mod reviews;
+pub(crate) use reviews::version_of;
+pub(crate) mod room;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;
@@ -71,6 +77,7 @@ pub mod voice;
 mod wiring;
 pub(crate) mod with_ai;
 
+pub(crate) use chrome::{can_concede, over};
 use dice::Dice;
 use duels::Drawer;
 pub use duels::Duels;
@@ -90,7 +97,7 @@ const ASK_REPLAYS: &str = "replays";
 
 /// The page: the hands on the table and what it is drawn with. The duel is [`Duels`]'.
 #[derive(Default)]
-pub(super) struct Duel {
+pub(crate) struct Duel {
     hands: Hands,
     glides: RefCell<Glides>,
     dice: RefCell<Dice>,
@@ -110,7 +117,7 @@ pub(super) struct Duel {
     /// How far the clock the page is given is ahead of the wall's.
     ahead: Option<i64>,
     /// How many lines the log had when it was last laid out.
-    read: Option<i32>,
+    read: Option<(i32, usize)>,
     /// The Shortcut window's field the keys were last given to, and how many answers stood then.
     fielded: Option<(&'static str, usize)>,
     /// The seat whose life points' pad was open last.
@@ -179,6 +186,21 @@ impl Duel {
         }
     }
 
+    /// The table in `room`, or `none` where there is none; on a phone what a networked table waits on has a row of its own over
+    /// it.
+    pub(crate) fn area(&self, kit: &Kit, app: &App, room: Room, none: impl FnOnce() -> Node) -> Node {
+        let duels = app.held::<Duels>();
+        let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| {
+            // A friend's page has a way out of its own, so there the row stands only while something waits.
+            online::bar(kit, d, app.guest.then_some(room.width))
+        });
+        let used = net.as_ref().map_or(0, |net| measure(net, Constraints::up_to(room.width, INFINITY)).bounds.height);
+        let size = (room.width, (room.height - used).max(0));
+        let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));
+        let rows = net.into_iter().chain([table.unwrap_or_else(none)]).collect();
+        Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
+    }
+
     /// `DuelPlayArea`: the table and what stands round it, `size` pixels, its corner at `at`.
     fn play_area(&self, kit: &Kit, app: &App, duels: &Duels, at: (i32, i32), size: (i32, i32)) -> Option<Node> {
         let d = kit.density;
@@ -217,6 +239,7 @@ impl Duel {
 
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
+        duels.keep_look(app);
         duels.look_at_the_end(app);
         if self.on {
             duels.poke_the_search(app, false);
@@ -242,7 +265,9 @@ impl Duel {
         let dealt = duels.shown().map(|g| (g.header.id.clone(), g.header.seed));
         if self.dealt != dealt {
             self.dealt = dealt;
+            let rolls = self.dice.get_mut().moving();
             self.glides.get_mut().forget();
+            self.glides.get_mut().jumped |= rolls;
             self.dice.get_mut().forget();
             self.battle_let_go = None;
             self.read = None;
@@ -251,6 +276,7 @@ impl Duel {
         let watched = duels.replay.as_ref().map(|r| r.id.clone());
         if self.watched != watched {
             self.watched = watched;
+            self.glides.get_mut().jumped |= self.dice.get_mut().moving();
             self.dice.get_mut().forget();
         }
         if self.pad != duels.lp_pad {
@@ -571,6 +597,8 @@ impl Duel {
             match what {
                 "earlier" => duels.turn_rows(-1),
                 "later" => duels.turn_rows(1),
+                // Shutting the host's own at a table of two shuffles it already, and answers nothing.
+                "shuffle" if duels.looking() => duels.close_strip(),
                 "shuffle" => {
                     let seat = duels.strip.map_or(duels.bottom, |(seat, _)| seat);
                     duels.shuffle(app, seat);
@@ -752,15 +780,8 @@ impl Page for Duel {
             rows = bar::phone_rows(kit, app, duels);
             used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
-        // On a phone the networked table has a row of its own.
-        let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| online::bar(kit, d, None));
-        if let Some(net) = net {
-            used += measure(&net, Constraints::up_to(room.width, INFINITY)).bounds.height;
-            rows.push(net);
-        }
-        let size = (room.width, (room.height - used).max(0));
-        let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));
-        rows.push(table.unwrap_or_else(|| around::empty(kit)));
+        let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
+        rows.push(self.area(kit, app, left, || around::empty(kit)).weighted(1.0, true));
         Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
     }
 
@@ -787,6 +808,10 @@ impl Page for Duel {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        if name == coverage::WRITE {
+            coverage::not_written(app);
+            return Outcome::done();
+        }
         let known = self.on_table(app, |page, app, duels| {
             if name == chrome::PHASE_NOW {
                 if let Some(s) = duels.state() {
@@ -831,6 +856,10 @@ impl Page for Duel {
                 self.at = None;
                 let left = !self.hands.busy() && self.on_table(app, |_, _, duels| Hands::leave(duels));
                 left | self.point(app, drawn)
+            }
+            Input::Lost => {
+                self.on_table(app, |page, _, duels| page.hands.cut_off(duels));
+                true
             }
             Input::Wheel(wheel) => self.at.is_some_and(|at| {
                 self.on_table(app, |page, app, duels| {
@@ -887,7 +916,7 @@ impl Page for Duel {
             }
             moved
         });
-        changed | self.point(app, drawn)
+        changed | std::mem::take(&mut self.glides.get_mut().jumped) | self.point(app, drawn)
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
@@ -976,7 +1005,7 @@ impl Page for Duel {
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
         // Esc in the Shortcut window's own field shuts it at once: what is typed goes first of all.
         flags.focus = self.writing.is_some() && !self.in_window();
-        flags.siding = app.held::<Duels>().is_some_and(wiring::dismisses);
+        flags.siding = app.held::<Duels>().is_some_and(|d| wiring::dismisses(app, d));
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {

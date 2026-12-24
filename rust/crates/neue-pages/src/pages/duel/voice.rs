@@ -264,6 +264,9 @@ impl Duels {
 
     /// What was told of the listening since it was last asked. Whether anything drawn changed.
     pub(super) fn hear_the_voice(&mut self, app: &App) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         let told = self.voice.speech.as_mut().map(|s| s.told()).unwrap_or_default();
         let mut changed = false;
         for (turn, heard) in told {
@@ -342,8 +345,8 @@ impl Duels {
         let pool = self.pool(app);
         let eyes = Eyes { seat: self.bottom, catalog: &pool, secret };
         let line = duel_speech::normalize(heard);
-        // No Ai sits at the table yet (R7.8).
-        let meant = duel_speech::classify(&line, &s, eyes, false).unwrap_or(Spoken::Unknown(String::new()));
+        let sits = self.ai_at_table(app);
+        let meant = duel_speech::classify(&line, &s, eyes, sits).unwrap_or(Spoken::Unknown(String::new()));
         let shown = |line: &str| State { heard: Some(heard.to_string()), ..State::new(line) };
         let answers = |line: &str, said: String| State { mode: Mode::Answer, answer: Some(said), ..shown(line) };
         match meant {
@@ -373,6 +376,14 @@ impl Duels {
             Spoken::Cancel => self.close_spotlight(),
             Spoken::Undo => {
                 self.undo(app);
+                self.close_spotlight();
+            }
+            Spoken::Cue(cue) if sits => {
+                self.give(app, cue);
+                self.close_spotlight();
+            }
+            Spoken::ToAi(words) if sits => {
+                self.say_to_ai(app, &words);
                 self.close_spotlight();
             }
             // "No response" with a chain open passes priority across one screen; any other cue is Ai's.

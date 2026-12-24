@@ -1585,6 +1585,8 @@ fn a_term_opens_on_a_sheet_of_its_own_entry_alone() {
     assert_eq!(shown, [link.split_once("|link:").expect("a link").1]);
 }
 
+// ---- what mistakes got past ------------------------------------------------------------------------------------------
+
 #[test]
 fn the_words_stay_where_they_are_when_what_is_over_them_grows() {
     let mut reading = Reading::desk();
@@ -1728,4 +1730,15 @@ fn the_reader_s_fields_are_chosen_in() {
     reading.hands.dispatch(dispatch);
     reading.key("delete");
     assert_eq!(field(&reading), was, "nothing is written while it asks");
+}
+
+#[test]
+fn a_deck_profile_is_made_on_present_of_the_guides_own_deck() {
+    let mut reading = Reading::desk();
+    reading.click(page::TOOLS);
+    reading.click("tools:profile");
+    reading.settle();
+    assert_eq!(reading.hands.shell.page(), PageId::Present);
+    assert!(reading.says("Make the profile"), "{:?}", reading.said());
+    assert!(reading.says("4 of 4 chapters"), "{:?}", reading.said());
 }

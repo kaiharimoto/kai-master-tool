@@ -580,6 +580,22 @@ impl<K: Key, V: Typed> Typed for Map<K, V> {
     }
 }
 
+/// A `Map` kept by its keys: read as [`Map`] is, equal in any order as it is, and written in the keys' order, where Kotlin
+/// writes the order they came in. For one whose order nothing shows.
+impl<K: Key + Ord + Clone, V: Typed + Clone> Typed for std::collections::BTreeMap<K, V> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        Map::read(element, config).map(|m| m.0.into_iter().collect())
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        Map(self.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).write(config)
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.len() == other.len() && self.iter().all(|(k, v)| other.get(k).is_some_and(|o| v.same(o)))
+    }
+}
+
 /// An enum's value by its serial name, as kotlinx's `decodeEnum` reads it: a quoted name (any text when lenient),
 /// matched exactly.
 ///

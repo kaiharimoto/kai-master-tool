@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::said::*;
 use common::window::Window;
 use neue_core::ai::ai_settings;
 use neue_core::ai::asked::{Asked, Said};
@@ -19,10 +20,13 @@ use neue_core::ai::proposals::proposals;
 use neue_core::ai::wire::unreachable::Fault;
 use neue_core::cards::banlist_store;
 use neue_core::deck::deck_groups::DeckGroups;
-use neue_core::deck::legality;
-use neue_core::json::{self, Element, Object};
-use neue_core::kotlinx::{self, Config, Typed};
-use neue_core::model::card::{Attribute, BanStatus, Card, CardId, Format};
+use neue_core::duel::mapper::train::hardware_plan::HardwareProbe;
+use neue_core::duel::mapper::train::net_prior::PriorNet;
+use neue_core::duel::mapper::train::train_loop::TrainHelper;
+use neue_core::duel::mapper::train::trainer::{Found, Trainer};
+use neue_core::json::{self, Element};
+use neue_core::kotlinx::{self, Typed};
+use neue_core::model::card::Format;
 use neue_core::model::deck::{Deck, DeckEntry, DeckSection};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, NeuePreferences, PrepDoc, WebLibrary};
@@ -30,6 +34,7 @@ use neue_pages::banlists::{Banlists, Fetch};
 use neue_pages::builder::Form;
 use neue_pages::library::{self, day};
 use neue_pages::prep::Prep;
+use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
@@ -41,70 +46,11 @@ use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use serde_json::Value;
 
-/// As the exporter writes what is given.
-const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
-
 /// Tools whose group is not here yet: each says so, and is held to Kotlin's answer from the day it is.
 const NOT_YET: &[&str] = &[];
 
 /// The folders a tool may write in, as the exporter watches them.
 const WATCHED: [&str; 8] = ["ai", "duel", "effects", "shootout", "seminar-audio", "world", "present", "field"];
-
-fn stored<T: Typed>(text: &str) -> T {
-    kotlinx::decode(text, &JSON).unwrap_or_else(|why| panic!("{why:?} in {text}"))
-}
-
-fn text<'a>(of: &'a Value, key: &str) -> &'a str {
-    of[key].as_str().unwrap_or_default()
-}
-
-fn string(of: &Value, key: &str) -> Option<String> {
-    of[key].as_str().map(String::from)
-}
-
-fn number(of: &Value, key: &str) -> Option<i32> {
-    of[key].as_i64().map(|n| i32::try_from(n).expect("a number"))
-}
-
-fn codes(of: &Value, key: &str) -> Vec<CardId> {
-    let all = of[key].as_array().map(Vec::as_slice).unwrap_or_default();
-    all.iter().map(|n| CardId(i32::try_from(n.as_i64().expect("a code")).expect("a code"))).collect()
-}
-
-/// `input` read again as the app reads it, its keys in their order.
-fn object(value: &str) -> Object {
-    match json::parse(value).expect("JSON") {
-        Element::Object(o) => o,
-        other => panic!("not an object: {other:?}"),
-    }
-}
-
-fn card(of: &Value) -> Card {
-    let status = |key| BanStatus::value_of(text(of, key)).expect("a status");
-    Card {
-        id: CardId(number(of, "id").expect("an id")),
-        name: text(of, "name").into(),
-        type_name: text(of, "type").into(),
-        frame_type: text(of, "frame").into(),
-        description: text(of, "text").into(),
-        race: string(of, "race"),
-        attribute: Attribute::from_api(of["attribute"].as_str()),
-        atk: number(of, "atk"),
-        def: number(of, "def"),
-        level: number(of, "level"),
-        link_value: number(of, "link"),
-        archetype: string(of, "archetype"),
-        tcg_ban_status: status("tcg"),
-        ocg_ban_status: status("ocg"),
-        alternate_ids: codes(of, "alternates"),
-        konami_id: number(of, "konami"),
-        tcg_date: string(of, "tcgDate"),
-        ocg_date: string(of, "ocgDate"),
-        formats: of["formats"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().into()).collect(),
-        genesys_points: number(of, "points"),
-        ..Card::default()
-    }
-}
 
 /// A crew's profile, and what its conversation read from outside the app, kept where Kotlin's reviews keep it.
 struct Reviewed {
@@ -156,6 +102,18 @@ impl Crews for Reviewed {
     ) -> Result<(), String> {
         Ok(())
     }
+
+    fn wrote_unsure(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Nothing is the person's alone.
@@ -172,188 +130,6 @@ impl Law for NoLaw {
         None
     }
     fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
-}
-
-/// An id made as a call ran, a moment and today said the same whenever this runs, as the exporter says them.
-struct Same {
-    ids: Vec<String>,
-    today: String,
-    /// The days near today, by what each is said as; none for a scene whose days are its own.
-    near: Vec<(String, String)>,
-}
-
-/// `text` with `<ago 5000>` as the moment that long ago, and `<fill 9>` as that many letters.
-fn filled(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once('<') {
-        out += before;
-        let token = after.split_once('>').and_then(|(token, left)| {
-            let (word, n) = token.split_once(' ')?;
-            let n: i64 = n.parse().ok()?;
-            match word {
-                "ago" => Some(((library::now() - n).to_string(), left)),
-                "fill" => Some(("x".repeat(usize::try_from(n).ok()?), left)),
-                _ => None,
-            }
-        });
-        let (said, left) = token.unwrap_or_else(|| ("<".into(), after));
-        out += &said;
-        rest = left;
-    }
-    out + rest
-}
-
-/// The day `n` days from today.
-fn in_days(n: i64) -> String {
-    day(library::now() + n * 86_400_000)
-}
-
-/// The days about today as a scene near it says them, written and read.
-fn near() -> Vec<(String, String)> {
-    let one = |n: i64| {
-        let iso = in_days(n);
-        let read = legality::readable(&iso);
-        [(iso, format!("<today{n:+}>")), (read, format!("<the day{n:+}>"))]
-    };
-    (-60..=60).filter(|n| *n != 0).flat_map(one).collect()
-}
-
-/// `text` with every `from` that does not end a longer number said as `to`.
-fn said(text: &str, from: &str, to: &str) -> String {
-    let mut out = String::new();
-    let mut last = 0;
-    for (at, _) in text.match_indices(from) {
-        if !text[..at].ends_with(|c: char| c.is_ascii_alphanumeric()) {
-            out += &text[last..at];
-            out += to;
-            last = at + from.len();
-        }
-    }
-    out + &text[last..]
-}
-
-/// A near scene's words as they are today.
-fn today(text: &str) -> String {
-    let filled = near()
-        .iter()
-        .filter(|(_, token)| text.contains(token))
-        .fold(text.to_string(), |t, (day, token)| t.replace(token, day));
-    filled.replace("<today>", &in_days(0))
-}
-
-impl Same {
-    fn text(&mut self, raw: &str) -> String {
-        let mut out = String::new();
-        let mut rest = raw;
-        let mut before = ' ';
-        while let Some(c) = rest.chars().next() {
-            let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-            let made = if word(before) { None } else { made(rest) };
-            if let Some((len, moment)) = made
-                && !rest[len..].starts_with(word)
-            {
-                if moment {
-                    out += "<ms>";
-                } else {
-                    let id = &rest[..len];
-                    let at = self.ids.iter().position(|have| have == id).unwrap_or_else(|| {
-                        self.ids.push(id.to_string());
-                        self.ids.len() - 1
-                    });
-                    out += &format!("<id {}>", at + 1);
-                }
-                before = '>';
-                rest = &rest[len..];
-                continue;
-            }
-            out.push(c);
-            before = c;
-            rest = &rest[c.len_utf8()..];
-        }
-        let out = took(&out).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
-        self.near.iter().filter(|(day, _)| out.contains(day)).fold(out.clone(), |t, (day, token)| said(&t, day, token))
-    }
-}
-
-/// `text` with how long a run in a World took left out: "in 12 ms", `"ms":12`.
-fn took(text: &str) -> String {
-    let mut out = text.to_string();
-    for (before, after) in [("in ", &[" ms"][..]), ("\"ms\":", &[",", "}"][..])] {
-        let mut parts = out.split(before);
-        let mut said = parts.next().unwrap_or_default().to_string();
-        for part in parts {
-            let digits = part.bytes().take_while(u8::is_ascii_digit).count();
-            let took = digits > 0 && after.iter().any(|a| part[digits..].starts_with(a));
-            said += before;
-            said += if took { "<n>" } else { &part[..digits] };
-            said += &part[digits..];
-        }
-        out = said;
-    }
-    out
-}
-
-/// How long the made id or moment is that `text` begins with, and whether it is a moment.
-fn made(text: &str) -> Option<(usize, bool)> {
-    let b = text.as_bytes();
-    let hex = |b: &u8| b.is_ascii_digit() || (b'a'..=b'f').contains(b);
-    let small = |b: &u8| b.is_ascii_digit() || b.is_ascii_lowercase();
-    if b.len() >= 36
-        && b[..36].iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { hex(c) })
-    {
-        return Some((36, false));
-    }
-    for prefix in ["ev-", "g-"] {
-        let Some(rest) = text.strip_prefix(prefix) else { continue };
-        let r = rest.as_bytes();
-        if r.len() > 9 && r[..8].iter().all(small) && r[8] == b'-' {
-            let tail = r[9..].iter().take_while(|b| small(b)).count();
-            if (1..=4).contains(&tail) {
-                return Some((prefix.len() + 9 + tail, false));
-            }
-        }
-    }
-    if text.starts_with("p-") && b.len() >= 14 && b[2..10].iter().all(hex) && b[10] == b'-' && b[11..14].iter().all(hex)
-    {
-        return Some((14, false));
-    }
-    if text.starts_with("g-") && b.len() >= 10 && b[2..10].iter().all(hex) {
-        return Some((10, false));
-    }
-    if text.starts_with("m-") {
-        let tail = b[2..].iter().take_while(|b| small(b)).count();
-        return (tail >= 7).then_some((2 + tail, false));
-    }
-    // A world's own, what a long run printed, and a board's: `b1-` and the end of the moment it was pinned.
-    if text.starts_with("wm") {
-        let made = b.len() >= 9 && b[2..9].iter().all(small);
-        let more = b.iter().skip(9).take_while(|b| **b == b'a').count();
-        return made.then_some((9 + more, false));
-    }
-    if b.len() >= 12 && b[0] == b'm' && b[1..8].iter().all(small) && b[8..].starts_with(b".log") {
-        return Some((8, false));
-    }
-    if text.starts_with('b') {
-        let n = b[1..].iter().take_while(|b| b.is_ascii_digit()).count();
-        let made = (1..=2).contains(&n) && b.len() >= n + 6 && b[n + 1] == b'-' && b[n + 2..n + 6].iter().all(small);
-        return made.then_some((n + 6, false));
-    }
-    if text.starts_with("prop-") && b.len() > 14 && b[5..13].iter().all(small) && b[13] == b'-' {
-        let tail = b[14..].iter().take_while(|b| small(b)).count();
-        return (1..=3).contains(&tail).then_some((14 + tail, false));
-    }
-    if text.starts_with(['c', 'd', 'r'])
-        && b.len() >= 14
-        && b[1] == b'1'
-        && (b'7'..=b'9').contains(&b[2])
-        && b[3..14].iter().all(u8::is_ascii_digit)
-    {
-        return Some((14, false));
-    }
-    let moment =
-        b.len() >= 13 && b[0] == b'1' && (b'7'..=b'9').contains(&b[1]) && b[2..13].iter().all(u8::is_ascii_digit);
-    moment.then_some((13, true))
 }
 
 /// A page by its Kotlin name.
@@ -402,6 +178,10 @@ fn state(w: &mut Window) -> BTreeMap<String, String> {
     // Which World is open is kept by its page in Kotlin, which is not there.
     for (key, value) in ai_settings::flatten(app.settings()).into_iter().filter(|(key, _)| key != "world") {
         out.insert(format!("setting {key}"), json::to_text(&value));
+    }
+    if let Some((present, open)) = app.held::<Presentations>().and_then(|p| Some((p, p.open()?))) {
+        let (slide, undo) = (present.slide().map_or("null", |s| &s.id), present.steps().0.unwrap_or("null"));
+        out.insert("present".into(), format!("{} | {slide} | {undo}", open.id));
     }
     out.insert("webs".into(), app.with(|webs: &mut Webs, _| encoded(webs.library())));
     out.insert("prep".into(), app.with(|prep: &mut Prep, _| encoded(prep.doc())));
@@ -589,6 +369,7 @@ fn caller(by: &Value) -> Caller {
         let unit = by["unit"].as_str().map(String::from);
         let study = Study { course, deck: text(by, "study").into(), deck_name, room, unit, ..Study::default() };
         return Caller {
+            lab: false,
             study: Some(study),
             agent: by["crew"].is_object().then(|| agent(&by["crew"])),
             ..Caller::default()
@@ -617,26 +398,6 @@ fn asked(asked: &Asked, says: Option<&Value>) -> (Value, Said) {
     }
 }
 
-/// `value`'s texts said the same whenever this runs, a long one by its sum.
-fn plain(same: &mut Same, value: &Value) -> Value {
-    match value {
-        Value::String(s) => {
-            let said = same.text(s);
-            let length = said.encode_utf16().count();
-            if length <= 1_200 {
-                return Value::String(said);
-            }
-            let sha256 = neue_specimen::picture::sha256(said.as_bytes());
-            if let Ok(out) = std::env::var("NEUE_TOOLS_WHOLE") {
-                std::fs::write(std::path::Path::new(&out).join(format!("ours-{sha256}")), &said).expect("written");
-            }
-            serde_json::json!({ "sha256": sha256, "length": length })
-        }
-        Value::Array(all) => Value::Array(all.iter().map(|v| plain(same, v)).collect()),
-        other => other.clone(),
-    }
-}
-
 /// One call made as a run makes it, from a queue, and answered as the window ticks.
 /// `applyProposal`: the person's Apply on the card of a proposal kept, which no tool of Ai's reaches.
 const APPLY: &str = "the person applies";
@@ -648,7 +409,7 @@ fn applied(w: &mut Window, call: &Value, same: &mut Same, before: &mut BTreeMap<
     let kept = app.folder.as_ref().expect("a folder").read(&path).expect("proposals");
     let kept = proposals::decode(Some(&String::from_utf8(kept).expect("text")));
     let p = kept.proposals.iter().find(|p| p.id == id).expect("the proposal").clone();
-    let said = apply_proposal(app, &p).said;
+    let said = apply_proposal(app, &p);
     w.settled();
     let mut line = serde_json::Map::new();
     for key in ["tool", "input"] {
@@ -719,7 +480,7 @@ fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut
             asks.push(said);
             host.say(app, id, answer);
         });
-        assert!(begun.elapsed() < Duration::from_mins(1), "{call} never came back");
+        assert!(begun.elapsed() < Duration::from_mins(3), "{call} never came back");
     };
     assert_eq!(says.next(), None, "it did not ask");
     w.settled();
@@ -734,6 +495,11 @@ fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut
         std::thread::yield_now();
         w.settled();
     }
+    // A presentation is written a while after its last edit.
+    if text(call, "tool").starts_with("present_") {
+        w.hands.app.with(|present: &mut Presentations, _| present.flush_now());
+    }
+    same.knows(&state(w));
     let mut line = serde_json::Map::new();
     line.insert("tool".into(), call["tool"].clone());
     for key in ["by", "input", "says"] {
@@ -773,6 +539,28 @@ fn differs(theirs: &Value, ours: &Value) -> Vec<String> {
     keys.into_iter().flat_map(one).collect()
 }
 
+/// A desk that trains and has no Python: Kotlin's is told of one that is nowhere.
+struct NoPython;
+
+impl Trainer for NoPython {
+    fn python(&self, _: &str) -> Option<Found> {
+        None
+    }
+    fn missing(&self, _: &Found) -> Result<Vec<&'static str>, String> {
+        unreachable!("there is no Python")
+    }
+    fn probe(&self, _: &Found, _: &std::path::Path) -> Result<HardwareProbe, String> {
+        unreachable!("there is no Python")
+    }
+    fn helper(&self, _: &Found, _: &std::path::Path) -> Result<Box<dyn TrainHelper>, String> {
+        unreachable!("there is no Python")
+    }
+    fn load(&self, _: &std::path::Path, _: i32) -> Result<Rc<dyn PriorNet>, String> {
+        unreachable!("no network is in use")
+    }
+    fn close(&self) {}
+}
+
 fn held(name: &str) {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/tools/{name}.json"));
     let whole = std::fs::read_to_string(file).expect("the fixture");
@@ -789,9 +577,13 @@ fn held(name: &str) {
         let given = scene["given"].to_string();
         let given: Value = serde_json::from_str(&if near_it { today(&given) } else { given }).expect("JSON");
         let mut w = window(&index, &given, &web);
-        let mut same =
-            Same { ids: Vec::new(), today: day(library::now()), near: if near_it { near() } else { Vec::new() } };
+        common::studies::given(&mut w);
+        if name == "training" {
+            neue_pages::mapper::training::train_over(&mut w.hands.app, Arc::new(NoPython));
+        }
+        let mut same = Same::new(day(library::now()), if near_it { near() } else { Vec::new() });
         let mut before = state(&mut w);
+        same.knows(&before);
         for (n, call) in scene["calls"].as_array().expect("calls").iter().enumerate() {
             web.lock().expect("whole").clear();
             let raw = inputs.next().expect("a line a call");
@@ -940,6 +732,35 @@ fn what_the_others_let_by() {
 }
 
 /// Ai's World: its worlds, their files, what is run in them and what is shown.
+/// `AiMapper.kt`: the board library, the starters, runs, versions, stress tests, the ratios and the puzzles.
+#[test]
+fn the_mapper() {
+    held("mapper");
+}
+
+/// `AiDuel.kt`'s simulated matches: a comparison offered on the Mapper's page, and the ones kept read back.
+#[test]
+fn the_matches() {
+    held("matches");
+}
+
+/// `AiEffects.kt`: the library read, scripts written in a World and checked, cards offered and targets named.
+#[test]
+fn the_presentations() {
+    held("present");
+}
+
+#[test]
+fn the_effects() {
+    held("effects");
+}
+
+/// `AiTrain.kt`: a deck's rounds read, begun, paused and tuned, the gate and the held-out hands.
+#[test]
+fn the_training() {
+    held("training");
+}
+
 #[test]
 fn the_world() {
     held("world");

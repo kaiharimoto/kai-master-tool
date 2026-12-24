@@ -31,6 +31,8 @@ class DuelAiWatch(private val d: Duels) {
 
     /** The engine making Ai's moves while it acts, when it is the app's own search (E.3b): stamped on them. */
     var aiEngine: String? = null
+    /** Ends Ai's answer to the duel on the table, a cue's or a watch's, set by the app: no other duel gets a late move of it. */
+    var endAnswer: (() -> Unit)? = null
     /** Stops Ai's answer, set by the page: Don't wait means Ai's late answer never lands (1.0.85). */
     var stopAi: (() -> Unit)? = null
 
@@ -67,6 +69,17 @@ class DuelAiWatch(private val d: Duels) {
         fired = emptyList()
         held = null
         aiAnswering = false
+    }
+
+    /**
+     * Another duel comes to the table: Ai's answer to the last one ends with it (B447), but for the answer that deals the new
+     * one ([byAi]); a cue kept for it is dropped, and no turn of the new duel has been asked for (B448).
+     */
+    fun otherDuel(byAi: Boolean = false) {
+        if (!byAi) endAnswer?.invoke()
+        forgetTriggers(clearWatches = true)
+        queuedCue = null
+        d.aiAskedTurn = -1
     }
 
     /** Whether the person's table moves wait on Ai now. */

@@ -211,7 +211,7 @@ pub(super) fn stamp(app: &App, at: i64) -> String {
 }
 
 /// The same with its year, as the library's rows say it.
-pub(super) fn dated(app: &App, at: i64) -> String {
+pub(crate) fn dated(app: &App, at: i64) -> String {
     saved_at(at, (app.zone)(at)).replacen(" \u{b7} ", ", ", 1)
 }
 
@@ -235,6 +235,17 @@ impl Duels {
         let kept = self.write_replay(&format!("r{now}"), &record);
         self.load_replays();
         kept
+    }
+
+    /// `keepReplay(name, g)`: a duel kept that was never this table's.
+    pub(crate) fn keep_replay(&mut self, name: &str, game: &DuelGame) {
+        let now = self.now();
+        let mut id = now;
+        while self.library.replays.iter().any(|r| r.id == format!("r{id}")) {
+            id += 1;
+        }
+        self.write_replay(&format!("r{id}"), &game.record(name, None, None, now));
+        self.load_replays();
     }
 
     /// `openReplay(id, at)`: a kept replay on the table, where its own moves begin or at a step. Whether it could be read.
@@ -285,6 +296,7 @@ impl Duels {
         self.close_spotlight();
         self.close_choice();
         self.replay = Some(replay);
+        self.forget_answers(false);
         self.turned();
         self.clear_selection();
         self.strip = None;
@@ -314,6 +326,8 @@ impl Duels {
     /// `closeReplay()`: the duel in play comes back.
     pub fn close_replay(&mut self) {
         if self.replay.take().is_some() {
+            // What lay open was the replay's, never the table's behind it.
+            self.strip = None;
             self.turned();
         }
     }
@@ -472,6 +486,9 @@ impl Duels {
                 self.attacking = None;
                 self.origin = Some((id, at));
                 self.replay = None;
+                // Another duel than the one Ai was reading: its side of the log begins again, and reads this one whole.
+                self.other_duel(false);
+                self.new_topic();
                 self.changed(game);
                 self.dealt();
                 self.clear_selection();

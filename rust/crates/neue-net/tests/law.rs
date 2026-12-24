@@ -8,12 +8,15 @@ use std::path::Path;
 /// The way to the place a person syncs through: their own server, or Google Drive.
 const PLACES: &str = "places.rs";
 
-/// Where a sign-in comes back to: the one other file that listens.
+/// Where a sign-in comes back to: it listens for one answer, from this device alone.
 const SIGN_IN: &str = "sign_in.rs";
 
-/// Two people's table on their own network, whose sockets are the standard library's: the one file that opens any.
-/// Two people's table on their own network, whose sockets are the standard library's.
+/// Two people's table on their own network, whose sockets are the standard library's: the one file that calls another device.
 const TABLE: &str = "table.rs";
+/// The Lounge's door and a browser's socket at it: they listen, and call nobody.
+const LOUNGE: [&str; 2] = ["lounge_door.rs", "ws.rs"];
+/// The person's own address, asked whether their door answers there.
+const KNOCK: &str = "knock.rs";
 
 /// Requests whose answer comes a line at a time: a model where the person said it is, and the pages Ai asks for.
 const LIVE: &str = "live.rs";
@@ -28,7 +31,8 @@ const REMOTE: [&str; 3] = ["remote_server.rs", "phone_link.rs", "line.rs"];
 const RELAY: &str = "door_relay.rs";
 
 fn source() -> String {
-    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, DOOR, RELAY].contains(&name) && !REMOTE.contains(&name))
+    let own = |name: &str| LOUNGE.contains(&name) || REMOTE.contains(&name);
+    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY].contains(&name) && !own(name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -131,6 +135,97 @@ fn a_table_reaches_nothing_but_the_device_a_code_names() {
         2,
         "to the table a code names, and its own door as it shuts"
     );
+}
+
+#[test]
+fn the_lounges_door_listens_to_this_computer_and_calls_nobody() {
+    let door = read(|name| LOUNGE.contains(&name));
+    for word in ["ureq", "http://", "https://", "agent()", "answered(", "ToSocketAddrs", "lookup_host", "UdpSocket"] {
+        let mut code = door.lines().filter(|l| !l.trim_ascii_start().starts_with("//"));
+        assert!(code.all(|l| !l.contains(word)), "{word}: the door asks nothing of anyone");
+    }
+    assert_eq!(door.matches("TcpListener::bind").count(), 1, "it listens in one place");
+    assert!(
+        door.contains("if lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST }"),
+        "and to this computer alone"
+    );
+    assert_eq!(door.matches("TcpStream::connect").count(), 1, "its own door as it shuts");
+    assert!(door.contains("TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, self.port))"));
+}
+
+#[test]
+fn the_persons_own_address_is_asked_one_thing_and_followed_nowhere() {
+    let knock = read(|name| name == KNOCK);
+    assert_eq!((knock.matches(".call()").count(), knock.matches(".get(").count()), (1, 1), "one question");
+    for word in [".post(", ".put(", ".send(", "redirects", "header(", "Agent::new", "TcpStream", "ureq::get"] {
+        assert!(!knock.contains(word), "{word}: a check asks and says nothing else");
+    }
+    let asked = knock.split("pub fn knock").nth(1).expect("the check");
+    let judged = asked.find("if !is_a_check(url)").expect("its address is judged");
+    assert!(judged < asked.find(".call()").expect("the question"), "before it is asked");
+}
+
+/// The study's browser is spoken to on this computer alone, in one place, and whatever it loads the browser itself loads.
+#[test]
+fn the_studys_browser_is_reached_on_this_computer_alone() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/browser");
+    let read = |name: &str| fs::read_to_string(folder.join(name)).expect("readable");
+    let code = |name: &str| read(name).split("#[cfg(test)]").next().expect("the code").to_string();
+    let mut files: Vec<String> = fs::read_dir(&folder)
+        .expect("the browser's source")
+        .map(|f| f.expect("a file").file_name().to_string_lossy().into_owned())
+        .filter(|name| name != "scripts")
+        .collect();
+    files.sort();
+    assert_eq!(files, ["finder.rs", "mod.rs", "scripts.rs", "socket.rs"]);
+    let socket = code("socket.rs");
+    assert_eq!(socket.matches("TcpStream::connect").count(), 1);
+    assert!(socket.contains("TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port))"));
+    assert!(!socket.contains("Origin:"), "it is no page's");
+    for name in &files {
+        let code = code(name);
+        for word in ["ureq", "UdpSocket", "TcpListener", "ToSocketAddrs", "println", "eprintln"] {
+            assert!(!code.contains(word), "{name}: {word}");
+        }
+        assert!(name == "socket.rs" || !code.contains("TcpStream"), "{name} opens a connection");
+        // Nothing is typed, sent as a form or saved through it: no command that could is ever written.
+        for word in [
+            "Input.dispatchKeyEvent",
+            "Input.insertText",
+            "Input.imeSetComposition",
+            "DOM.setFileInputFiles",
+            "Storage.",
+            "Network.getCookies",
+            "Network.getAllCookies",
+            "Fetch.",
+            "Browser.grantPermissions",
+            "Page.setDownloadBehavior",
+        ] {
+            assert!(!code.contains(word), "{name}: {word}");
+        }
+    }
+    assert_eq!(code("mod.rs").matches("Command::new").count(), 1, "one program, in one place");
+}
+
+/// Every load and press of a study is made at a person's pace, and the pace is asked of one place.
+#[test]
+fn a_study_loads_and_presses_at_a_persons_pace_alone() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../neue-pages/src/study");
+    let mut made = 0;
+    let mut waits = 0;
+    for file in fs::read_dir(folder).expect("the study's source") {
+        let file = file.expect("a file").path();
+        let code = fs::read_to_string(&file).expect("readable");
+        let code = code.split("#[cfg(test)]").next().expect("the code");
+        for does in ["b.open(", "b.open_receiving(", "b.press("] {
+            for (at, _) in code.match_indices(does) {
+                assert!(code[..at].ends_with("self.paced(|| self.on(|b| "), "{}: {does}", file.display());
+                made += 1;
+            }
+        }
+        waits += code.matches("human_pace::wait(").count();
+    }
+    assert_eq!((made, waits), (7, 1), "each way to load or press, and the one pace");
 }
 
 /// A model and a page are asked by one function, after where they are is judged; nothing is followed, nobody stands between,

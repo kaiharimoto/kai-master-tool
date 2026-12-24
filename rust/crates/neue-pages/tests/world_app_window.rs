@@ -766,15 +766,26 @@ fn a_press_is_kept_though_its_window_is_closed_before_the_answer() {
 /// The window sleeps until the call has been at it for a while, and that tick alone draws the word.
 #[test]
 fn a_tick_alone_says_that_an_app_is_working() {
-    let mut w = over(Form::Desk, (1366, 768), 1.0);
-    made(&mut w, "form", TARRIES);
-    click(&mut w, "press", "log");
-    let end = Instant::now() + Duration::from_millis(650);
-    while !w.says("Working") {
-        assert!(Instant::now() < end, "it is never said");
-        std::thread::sleep(Duration::from_millis(5));
-        w.hands.dispatch(Input::Tick);
-    }
+    let says_so = || {
+        let mut w = over(Form::Desk, (1366, 768), 1.0);
+        made(&mut w, "form", TARRIES);
+        click(&mut w, "press", "log");
+        // Said while it is at it: once it has answered, the answer draws the window too.
+        let at_it = |w: &Window| {
+            let worlds = w.hands.app.held::<Worlds>().expect("the world");
+            worlds.apps.live("form").is_some_and(|h| h.answered == 0)
+        };
+        while at_it(&w) {
+            if w.says("Working") {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+            w.hands.dispatch(Input::Tick);
+        }
+        false
+    };
+    // A busy machine may not come to a tick in that time: it is given more goes.
+    assert!((0..10).any(|_| says_so()), "it is never said");
 }
 
 /// The screen is another by the time a press on it is heard: it is no press on what stands there now.

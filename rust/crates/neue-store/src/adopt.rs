@@ -15,6 +15,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use neue_core::ai::swarm::campaign_log::{self, kinds};
+use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
 use rusqlite::Connection;
@@ -36,6 +38,14 @@ pub(crate) const SUMS: &str = "sums.txt";
 
 /// What [`put_back`] took the place of, inside the data folder.
 const REPLACED: &str = "backups/replaced";
+
+/// What this device and its place last agreed (`SyncMemory.kt`, `neue_pages::sync`), with what a sync that was cut off took, the
+/// place last. It holds for the one library it
+/// was agreed with: beside an older one, every deck that lacks would be taken for deleted here, and deleted on every other device. So
+/// it goes back whole with its library or is taken out, and until the last of it is there the place is met afresh, which
+/// deletes nothing.
+const AGREED: [&str; 5] =
+    ["sync/taken.jsonl", "sync/state.json", "sync/aside.txt", "sync/library.txt", "sync/place.txt"];
 
 /// Folders the kept copy leaves out: what is made again when it is missing, what is only of this moment (an update's
 /// script reads `alive.json`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only.
@@ -458,13 +468,19 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
 
     let files = if there(&kept.join(FILES))? { files_in(&kept.join(FILES))? } else { Vec::new() };
     let mut puts = Vec::new();
-    for file in &files {
+    let agreed = AGREED.map(|name| (kept.join(FILES).join(name), folder.join(name)));
+    let mut again = false;
+    for (from, to) in &agreed {
+        let (was, is) = (there(from)?, there(to)?);
+        again |= was != is || (is && !same(from, to).map_err(|error| refused(folder, to, &error))?);
+    }
+    for file in files.iter().filter(|file| !AGREED.iter().any(|name| **file == Path::new(name))) {
         let (from, to) = (kept.join(FILES).join(file), folder.join(file));
         if !there(&to)? || !same(&from, &to).map_err(|error| refused(folder, &to, &error))? {
             puts.push((from, to));
         }
     }
-    // The database last: until then the decks are the ones that were here.
+    // The database after them: until then the decks are the ones that were here.
     let database = folder.join(DATABASE);
     let lies_beside = ["-journal", "-wal", "-shm"].map(|suffix| beside(&database, suffix));
     let as_kept = there(&database)?
@@ -475,6 +491,13 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
         puts.push((kept.join(DATABASE), database.clone()));
         stood.extend([database.clone(), lies_beside[0].clone(), lies_beside[1].clone()]);
     }
+    // And what was agreed after the database: taken out before anything is put back.
+    let mut out = Vec::new();
+    if again {
+        out.extend(agreed.iter().map(|(_, to)| to.clone()).filter(|to| to.exists()));
+        puts.extend(agreed.into_iter().filter(|(from, _)| from.exists()));
+        stood.extend(out.iter().cloned());
+    }
     stood.retain(|path| path.exists());
 
     // Everything that will be written over is safe, and all that takes its place is on the disk, before the first does: a full
@@ -482,6 +505,7 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
     let aside = if stood.is_empty() { None } else { Some(set_aside(folder, &stood)?) };
     let new: Vec<_> = puts.iter().map(|(from, to)| (from.clone(), beside(to, ".putting"))).collect();
     let ready = all(folder, &new)
+        .and_then(|()| new.iter().zip(&puts).try_for_each(|((_, new), (_, to))| paused(folder, to, new)))
         .and_then(|()| settled(new.iter().map(|(_, new)| new)).map_err(|error| refused(folder, folder, &error)));
     let clear = || {
         for (_, new) in &new {
@@ -491,6 +515,15 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
     if let Err(why) = ready {
         clear();
         return Err(why);
+    }
+    for path in out.iter().rev() {
+        if let Err(error) = fs::remove_file(path) {
+            let why = refused(folder, path, &error);
+            let undone = undo(folder, aside.as_deref(), &[], &stood);
+            clear();
+            return Err(if undone.is_ok() { why } else { Stops::Midway(why.to_string()) });
+        }
+        moment();
     }
     for (done, (_, to)) in puts.iter().enumerate() {
         let put = || {
@@ -519,6 +552,27 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
     Ok(Back { put: puts.len(), aside, since })
 }
 
+/// Where `to` is a Heavy Swarm campaign's log, `new`, which is to take its place, given a line that pauses it (`SwarmFiles.
+/// pauseRestored`): one that ran when the copy was kept and has ended since would go on by itself, and spend.
+fn paused(folder: &Path, to: &Path, new: &Path) -> Result<(), Stops> {
+    let name = to.strip_prefix(folder).unwrap_or(to).to_string_lossy().replace('\\', "/");
+    if name.strip_prefix("ai/").and_then(swarm_paths::campaign_of_log).is_none() {
+        return Ok(());
+    }
+    let said = |error: io::Error| refused(folder, to, &error);
+    let mut text = String::from_utf8_lossy(&fs::read(new).map_err(said)?).into_owned();
+    let n = campaign_log::next(&campaign_log::read(Some(&text)));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis());
+    let why = "put back from before this Neue: press Go on to run it again";
+    let line = format!(r#"{{"n":{n},"at":{now},"kind":"{}","why":"{why}"}}"#, kinds::PAUSED);
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    fs::write(new, text + &line + "\n").map_err(said)?;
+    moment();
+    Ok(())
+}
+
 /// The files `stood` of `folder` copied under [`REPLACED`], on the disk: where.
 fn set_aside(folder: &Path, stood: &[PathBuf]) -> Result<String, Stops> {
     let mut name = REPLACED.to_string();
@@ -544,7 +598,8 @@ fn set_aside(folder: &Path, stood: &[PathBuf]) -> Result<String, Stops> {
     })
 }
 
-/// What `puts` put in its place taken out again, and what `stood` there brought back from `aside`.
+/// What `puts` put in its place taken out again, and what `stood` there brought back from `aside`; what was agreed always, since it
+/// was taken out first.
 fn undo(folder: &Path, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood: &[PathBuf]) -> io::Result<()> {
     let is_database = |path: &Path| path.to_string_lossy().contains(DATABASE);
     for (_, to) in puts.iter().filter(|(_, to)| !stood.contains(to)) {
@@ -552,7 +607,10 @@ fn undo(folder: &Path, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood: 
             fs::remove_file(to)?;
         }
     }
-    let touched = |path: &&PathBuf| puts.iter().any(|(_, to)| to == *path || is_database(to) && is_database(path));
+    let agreed = |path: &Path| AGREED.iter().any(|name| *path == folder.join(name));
+    let touched = |path: &&PathBuf| {
+        agreed(path) || puts.iter().any(|(_, to)| to == *path || is_database(to) && is_database(path))
+    };
     let Some(aside) = aside else { return Ok(()) };
     for path in stood.iter().filter(touched) {
         let from = folder.join(aside).join(path.strip_prefix(folder).unwrap_or(path));

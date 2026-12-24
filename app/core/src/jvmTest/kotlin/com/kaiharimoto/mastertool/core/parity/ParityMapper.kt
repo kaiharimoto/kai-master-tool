@@ -1,5 +1,12 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.ai.meta.StrategyProfile
+import com.kaiharimoto.mastertool.core.ai.meta.Opens
+import com.kaiharimoto.mastertool.core.ai.meta.FieldProfile
+import com.kaiharimoto.mastertool.core.ai.meta.CardCopies
 import com.kaiharimoto.mastertool.core.duel.effects.FxEntry
 import com.kaiharimoto.mastertool.core.duel.effects.FxMove
 import com.kaiharimoto.mastertool.core.duel.effects.FxRead
@@ -13,6 +20,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishReduce
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.LineStep
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.TableKey
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardCards
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardEntry
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardFilter
@@ -54,6 +62,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressDeal
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperLines
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperReport
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperView
+import com.kaiharimoto.mastertool.core.duel.mapper.MapperWords
 import com.kaiharimoto.mastertool.core.duel.mapper.StarterRun
 import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.BoardGoal
 import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.BoardGoals
@@ -79,6 +88,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressStep
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressWords
 import com.kaiharimoto.mastertool.core.duel.mapper.MapPlan
+import com.kaiharimoto.mastertool.core.duel.mapper.MapReplay
 import com.kaiharimoto.mastertool.core.duel.mapper.MapSearch
 import com.kaiharimoto.mastertool.core.duel.mapper.Mapper
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperRun
@@ -105,7 +115,7 @@ import kotlinx.serialization.json.put
  * A double held exactly is written as its bits in hex.
  */
 internal object ParityMapper {
-    fun lanes(): List<ParityLane> = listOf(run(), library(), stress(), compare(), puzzle(), view()).map { l ->
+    fun lanes(): List<ParityLane> = listOf(run(), library(), replays(), stress(), compare(), puzzle(), view()).map { l ->
         ParityLane(l.name, l.kotlin, l.cases.map { c -> ParityCase(c.name, c.input, packed(c.expect), c.note) })
     }
 
@@ -443,8 +453,30 @@ internal object ParityMapper {
             add(runCase("scouts, dealt the old way", listOf(Setup(scouts, small, true, 4, 6L, 200, 60, deal = 1))))
             add(runCase("scouts, stopped part way", listOf(Setup(scouts, small, true, 6, 1L, 300, 60, stop = 500))))
             add(constantsCase())
+            addAll(ParityStir.made("mapper-run", 8) { i, s ->
+                val deck = strewnDeck(s, "strewn-$i")
+                val deal = strewnDeal(s, deck)
+                listOf(mapCase("strewn $i", deck, someWithheld(s), deal, 60 + s.below(140), if (s.below(4) == 0) 2 + s.below(4) else 60, trace = s.below(3) == 0))
+            })
         },
     )
+
+    /** A deck of the bench's cards made by a stir, a few of them many times over. */
+    private fun strewnDeck(r: SplitMix, id: String): GoldfishDeck {
+        val extra = FxRef.cards.filter { c -> listOf("Link", "Fusion", "Synchro", "XYZ").any { it in c.type } }.map { it.id.value }
+        val main = FxRef.cards.map { it.id.value } - extra.toSet()
+        val few = List(6 + r.below(12)) { main[r.below(main.size)] }
+        return GoldfishDeck(List(20 + r.below(25)) { few[r.below(few.size)] }, List(r.below(12)) { extra[r.below(extra.size)] }, id = id, fingerprint = "print-$id", name = id)
+    }
+
+    private fun strewnDeal(r: SplitMix, deck: GoldfishDeck): MapDeal {
+        val held = deck.main.distinct()
+        val hand = List(1 + r.below(3)) { held[r.below(held.size)] }.distinct()
+        return MapDeal(hand, r.below(3) > 0, r.below(1_000).toLong(), held.filter { it !in hand }.take(r.below(3)))
+    }
+
+    /** Some of the bench's scripts taken away, or none. */
+    private fun someWithheld(r: SplitMix): Set<Int> = if (r.below(3) == 0) emptySet() else FxRef.cards.map { it.id.value }.filter { r.below(3) == 0 }.toSet()
 
     // ---- mapper-library ----------------------------------------------------------------------------------------
 
@@ -745,6 +777,110 @@ internal object ParityMapper {
         },
     )
 
+    // ---- mapper-replay -----------------------------------------------------------------------------------------
+
+    private fun replayEl(r: MapReplay.Replay): JsonObject = buildJsonObject {
+        put("problem", r.problem?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("key", r.key?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("log", r.game?.let { JsonPrimitive(Sha256.hex(recordOf(it))) } ?: JsonNull)
+        put("table", r.table?.let { JsonPrimitive(keyText(TableKey(it, true).key())) } ?: JsonNull)
+        put("set", r.table?.let { ints(it.fx.setCards.sorted()) } ?: JsonNull)
+    }
+
+    /** [line] as it was kept, and the ways it stops being one that plays. */
+    private fun bent(r: SplitMix, line: MapLine): List<MapLine> {
+        val i = r.below(line.steps.size + 1)
+        fun put(s: MapStep) = line.copy(steps = line.steps.take(i) + s + line.steps.drop(i))
+        fun swap(f: (MapStep) -> MapStep) = if (line.steps.isEmpty()) line else r.below(line.steps.size).let { k -> line.copy(steps = line.steps.mapIndexed { n, s -> if (n == k) f(s) else s }) }
+        return listOf(
+            line,
+            put(MapStep(kind = "f", what = "SOME_FUTURE_PHASE")),
+            put(MapStep(kind = "z", uid = 104, what = "e1")),
+            put(MapStep(kind = "p", uid = 104, what = "one")),
+            put(MapStep(kind = "a", uid = 104, what = "e9")),
+            put(MapStep(kind = "n", uid = 104)),
+            put(MapStep(kind = "r")),
+            put(MapStep(kind = "f", what = "END")),
+            swap { it.copy(answers = emptyList()) },
+            swap { it.copy(seat = 1) },
+            line.copy(steps = line.steps.drop(1)),
+            line.copy(sets = emptyList()),
+            line.copy(sets = line.sets + line.sets.take(1)),
+            line.copy(sets = listOf(31, 32, 33, 34, 35, 36)),
+            line.copy(sets = listOf(9_999)),
+            line.copy(steps = line.steps.dropLast(1), sets = listOf(31)),
+        )
+    }
+
+    private fun replayCase(name: String, seed: Long, deck: GoldfishDeck, withheld: Set<Int>, deal: MapDeal, budget: Int, depth: Int): ParityCase {
+        val r = SplitMix(seed)
+        val kit = kitOf(withheld)
+        val main = deck.main.map(kit::canonical)
+        val extra = deck.extra.map(kit::canonical)
+        val plan = MapPlan(main, extra, kit, budget, depth)
+        val t = deal.table(main, extra, kit)
+        val ends = MapSearch(kit, budget, depth, ordered = plan.ordered, zonesMatter = plan.zones).map(t, deal.fodderUids(t)).ends
+        val kept = ends.map { MapLine.of(deal, it, "deck-a") }
+        val some = List(3) { kept[r.below(kept.size)] }
+        val lines = kept.takeLast(6) + some.flatMap { bent(r, it) } + kept.first().let { it.copy(deal = it.deal.copy(hand = it.deal.hand + 1)) }
+        val turned = main.reversed()
+        val less = main.filter { it != deal.hand.first() }
+        return ParityCase(
+            name,
+            buildJsonObject {
+                put("op", "replay"); put("withheld", ints(withheld.sorted())); put("extra", ints(extra))
+                put("mains", buildJsonArray { add(ints(turned)); add(ints(less)) })
+                put("lines", buildJsonArray { lines.forEach { add(lineEl(it)) } })
+            },
+            buildJsonObject {
+                put("whole", buildJsonArray { lines.forEach { add(replayEl(MapReplay.of(it, turned, extra, kit))) } })
+                put("less", buildJsonArray { lines.take(2).forEach { add(replayEl(MapReplay.of(it, less, extra, kit))) } })
+            },
+        )
+    }
+
+    /** A library a run kept, its deck changed: which lines still play. */
+    private fun againCase(name: String, seed: Long, deck: GoldfishDeck, withheld: Set<Int>, first: Boolean, less: List<Int>): ParityCase {
+        val r = SplitMix(seed)
+        val kit = kitOf(withheld)
+        val main = deck.main.map(kit::canonical)
+        val extra = deck.extra.map(kit::canonical)
+        val (_, ran) = Mapper.runHere(MapperSetup(deck, first, 3, seed, 120, 60), kit, BoardLibrary(), 7L)
+        // A board now and then keyed as another's: its lines end elsewhere.
+        val lib = ran.copy(boards = ran.boards.take(14).map { e -> if (r.below(5) == 0) e.copy(key = "elsewhere-${e.key}") else e }).rebased("deck-b", "lib-b")
+        val changed = main.toMutableList().apply { less.forEach { remove(it) } }
+        return ParityCase(
+            name,
+            buildJsonObject {
+                put("op", "again"); put("withheld", ints(withheld.sorted())); put("extra", ints(extra))
+                put("mains", buildJsonArray { add(ints(main)); add(ints(changed)) })
+                put("library", libIn(lib))
+            },
+            buildJsonObject {
+                put("same", libraryEl(lib.revalidated(main, extra, kit)))
+                put("changed", libraryEl(lib.revalidated(changed, extra, kit)))
+            },
+        )
+    }
+
+    private fun replays(): ParityLane = ParityLane(
+        "mapper-replay",
+        "core/duel/mapper/MapLine.kt (MapReplay), BoardLibrary.kt (revalidated)",
+        buildList {
+            val r = FxRef
+            val scouts = bench("scouts")
+            val giants = bench("giants")
+            val rites = bench("rites")
+            val small = allBut(r.SCOUT, r.CALL, r.LAMP, r.BRIDGE, r.SNARE, r.WARD)
+            add(replayCase("scouts, going first", 1L, scouts, small, MapDeal(listOf(r.SCOUT, r.CALL), true, 3L, listOf(r.WARD, r.SNARE)), 300, 60))
+            add(replayCase("scouts, going second", 2L, scouts, emptySet(), MapDeal(listOf(r.SCOUT, r.LAMP), false, 5L, listOf(r.SNARE)), 200, 60))
+            add(replayCase("rites, going second", 3L, rites, allBut(r.ORACLE, r.RITE, r.SCOUT, r.MILL), MapDeal(listOf(r.RITE, r.ORACLE, r.MILL), false, 9L, listOf(r.PAWN)), 200, 60))
+            add(replayCase("giants, a draw in play", 4L, giants, allBut(r.CROSSROADS, r.KNIGHT, r.COLOSSUS), MapDeal(listOf(r.CROSSROADS, r.KNIGHT), true, 11L), 80, 60))
+            add(againCase("scouts, a starter cut", 5L, scouts, small, true, listOf(r.SCOUT, r.SCOUT, r.SCOUT)))
+            add(againCase("rites, a copy cut", 6L, rites, allBut(r.ORACLE, r.RITE, r.MILL, r.SCOUT), false, listOf(r.RITE)))
+        },
+    )
+
     // ---- mapper-stress -----------------------------------------------------------------------------------------
 
     private fun nameOf(c: Int): String = kitOf(emptySet()).name(c)
@@ -877,15 +1013,22 @@ internal object ParityMapper {
         s = s.remove(StressSuite.keyOf(listOf(r.WARD, r.VEIL))); log += show(s)
         s = s.remove("nothing"); log += show(s)
         val keys = listOf(StressSuite.keyOf(listOf(r.WARD, r.VEIL)), "${r.WARD}", "${r.WARD}+x", "", "abc", "${r.ECHO}+${r.WARD}")
+        // What the field plays: a share a hundredth of which is no whole number, a card nobody knows, and a tie.
+        val known = mapOf(CardId(r.WARD) to 0.29, CardId(r.VEIL) to 0.57, CardId(r.ECHO) to 0.57, CardId(900000999) to 0.9)
+        val profile = FieldProfile(listOf(StrategyProfile("Example", 100, 4, known.map { (c, x) -> CardCopies(c, x, 2.0) }, emptyList(), Opens.NONE, emptyList())), Opens.NONE)
+        val card = FxRef.cards.first()
+        fun proposed(top: Int, but: Int) = show(StressSuite(sets = StressSuite.fromField(profile, { id -> card.takeIf { id.value != 900000999 && id.value != but } }, top, 7L))) + "@" +
+            StressSuite.fromField(profile, { card }, top, 7L).map { it.at }
         return ParityCase(
             "the suite",
-            buildJsonObject { put("op", "suite"); put("keys", strs(keys)) },
+            buildJsonObject { put("op", "suite"); put("keys", strs(keys)); put("field", strs(known.map { (c, x) -> "${c.value}:${hex(x)}" })) },
             buildJsonObject {
                 put("log", strs(log))
                 put("byKey", strs(keys.map { k -> s.byKey(k)?.key ?: "-" }))
                 put("cardsOf", strs(keys.map { StressSuite.cardsOf(it).joinToString(",") }))
                 put("words", strs(keys.map { StressSuite.words(it, ::nameOf) }))
                 put("short", strs(keys.map { StressSuite.short(it, ::nameOf) }))
+                put("proposed", strs(listOf(5 to 0, 2 to 0, 1 to 0, 5 to r.VEIL).map { (top, but) -> proposed(top, but) }))
             },
         )
     }
@@ -992,6 +1135,13 @@ internal object ParityMapper {
             add(stressRunCase("a run through a ward", scouts, allBut(r.SCOUT, r.CALL, r.WARD), StressSet(listOf(r.WARD)), 80, 3, 300))
             add(stressRunCase("a run through an unwritten card", scouts, allBut(r.SCOUT, r.CALL), StressSet(listOf(r.WARD, r.VEIL)), 80, 3, 300))
             add(stressRunCase("a run stopped", scouts, allBut(r.SCOUT, r.CALL, r.WARD), StressSet(listOf(r.WARD)), 80, 3, 300, stop = 40))
+            addAll(ParityStir.made("mapper-stress", 8) { i, s ->
+                val deck = strewnDeck(s, "strewn-$i")
+                val against = List(1 + s.below(2)) { listOf(r.WARD, r.VEIL, r.FLASH, r.SNARE, r.DENIAL, r.ECHO)[s.below(6)] }.distinct()
+                val trait = listOf(StressSearch.DEFAULT_TRAIT, "bodies", "handInterruptions")[s.below(3)]
+                val table = reread(ParityEffects.strewn(s, "strewn $i").make().first)
+                listOf(testCase("strewn $i", deck, someWithheld(s), strewnDeal(s, deck), against, 100 + s.below(200), if (s.below(4) == 0) 1 else null, trait = trait), positionCase("a table strewn $i", table, someWithheld(s), 100 + s.below(200), trait))
+            })
         },
     )
 
@@ -1492,6 +1642,14 @@ internal object ParityMapper {
             add(solveCase("an open field, leave them at 5000", open, DuelBrief.SELF, BoardGoal.TheirLp(5000), 300))
             add(solveCase("an open field, all of it", open, DuelBrief.FULL, BoardGoal.All(listOf(BoardGoal.TheirLp(5000), BoardGoal.Control(r.KNIGHT), BoardGoal.YourLp(1000))), 300))
             add(puzzleConstantsCase())
+            addAll(ParityStir.made("mapper-puzzle", 8) { i, s ->
+                val g = reread(ParityEffects.strewn(s, "strewn $i").make().first)
+                val asked = listOf(BoardGoal.TheirLp(0), BoardGoal.TheirLp(5000), BoardGoal.TheirFieldClear, BoardGoal.Bodies(2 + s.below(3)), BoardGoal.All(listOf(BoardGoal.Bodies(1), BoardGoal.YourLp(8000))))
+                val goal = asked[s.below(asked.size)]
+                val knows = if (s.below(2) == 0) DuelBrief.SELF else DuelBrief.FULL
+                listOf(goalsCase("goals on a table strewn $i", g), refusalCase("a puzzle of a table strewn $i", g)) +
+                    (if (MapPuzzles.refusal(g) == null) listOf(solveCase("a table strewn $i solved", g, knows, goal, 100 + s.below(200))) else emptyList())
+            })
         },
     )
 
@@ -1559,6 +1717,12 @@ internal object ParityMapper {
                 put("pct", strs(lib.boards.map { shareOf(it)?.let { s -> MapperView.pct(s) + "|" + MapperView.often(s) } ?: MapperView.often(null) }))
                 put("lines", strs(lib.boards.flatMap { e -> e.lines.map { l -> MapperLines.draft(e, l, ::nameOf)?.let { d -> "${d.title}|${d.body}|${d.needs}|${d.steps!!.joinToString(";") { "${it.card}>${it.action}" }}|${d.endBoard}|${d.going}|${d.sources!!.joinToString(";") { "${it.ref}>${it.note}" }}|${d.confidence}" } ?: "-" } }))
                 put("refs", strs(lib.boards.map { MapperLines.ref(it.key, it.run % 2 == 0) }))
+                // The proof a taught line carries, of the entry as the playbook keeps it, on a print of its own and on the line's.
+                put("proofs", strs(lib.boards.flatMap { e -> e.lines.mapNotNull { l -> MapperLines.draft(e, l, ::nameOf)?.let { l to it } } }.mapNotNull { (l, d) ->
+                    PlaybookEdits.add(Playbook("example"), listOf(d), 5L).book.entries.firstOrNull()?.let { p ->
+                        MapperLines.check(p, l, "scripts", 7L, "print").let { c -> "${c.tool}|${c.at}|${c.seed}|${c.note}|${c.entry}|${c.deck}|${c.library}|${c.first}|${c.cards}" }
+                    }
+                }))
                 put("runWords", MapperReport.run(run))
                 // Every board a starter's end, in the library's order and the other way: the best of equals is the first.
                 val keys = lib.boards.map { it.key }
@@ -1583,6 +1747,7 @@ internal object ParityMapper {
             put("autoOverview", MapperView.AUTO_OVERVIEW)
             put("orders", strs(MapperView.Order.entries.map { "${it.words}:${it.help}" }))
             put("labels", strs(listOf("interruptions", "negates", "removal", "bodies", "set", "hand", "gy", "banished", "handInterruptions", "through:${FxRef.WARD}+${FxRef.VEIL}", "through:x", "other").flatMap { h -> listOf(0, 1, 2).map { n -> MapperView.unit(h, n, ::nameOf) + "|" + MapperView.label(h, n) } }))
+            put("shorts", strs(listOf("interruptions", "negates", "removal", "bodies", "set", "hand", "gy", "banished", "handInterruptions", "through:${FxRef.WARD}+${FxRef.VEIL}", "through:x", "other").map { h -> MapperWords.short(h) + "|" + MapperWords.short(h, ::nameOf) }))
             put("pct", strs(listOf(0.0, 0.0004, 0.05, 0.0999, 0.1, 0.287, 1.0).map { MapperView.pct(it) + "|" + MapperView.often(it) }))
             put("asks", strs(MapperView.ASKS.map { "${it.id}:${it.name}:${it.weights.entries.joinToString(",") { e -> "${e.key}=${hex(e.value)}" }}" }))
             put("askOf", strs(listOf(mapOf("interruptions" to 1.0), mapOf("interruptions" to 1.0, "hand" to 1.0), mapOf("hand" to 1.0, "interruptions" to 1.0, "gy" to 0.0), mapOf("interruptions" to 2.0)).map { MapperView.askOf(it)?.id ?: "-" }))

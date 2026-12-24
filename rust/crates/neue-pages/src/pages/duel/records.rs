@@ -120,6 +120,18 @@ impl Duels {
         }
     }
 
+    /// The results kept, read when they were not yet.
+    pub(crate) fn results_read(&mut self) -> &[DuelResult] {
+        self.load_results();
+        &self.records.results
+    }
+
+    /// `keep(r)`: a duel's record that was never this table's.
+    pub(crate) fn keep_result(&mut self, r: DuelResult) {
+        self.load_results();
+        self.write_result(r);
+    }
+
     pub(super) fn write_result(&mut self, r: DuelResult) {
         if self.records.unread.contains(&file_of(&r.id)) {
             self.unsaid.push(format!(
@@ -163,7 +175,7 @@ impl Duels {
             return;
         }
         // The person's seat: the one Ai does not play, else the bottom.
-        let ai_sat = self.searched_seat(app);
+        let ai_sat = self.ai_engaged(app);
         // A game kept is its own seat's for good, whoever sits at the bottom when it is looked at again.
         let first = duel_results::first_seat(&g.header, s);
         let whose = kept.as_ref().map(|(_, went_first, deck)| (if *went_first { first } else { 1 - first }, deck));

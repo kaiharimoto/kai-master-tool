@@ -1,0 +1,1 @@
+JSON.stringify({ready: document.readyState, size: (document.body && document.body.innerText || '').length})

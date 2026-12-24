@@ -1,6 +1,7 @@
 //! What Ai learned of a deck, as data (`AiLearn`): its playbook searched, read, written and checked on the written effects, the
 //! courses studied for it as a reference, and the replays kept. A course's replays held out for its exam are never shown.
 
+use std::sync::Arc;
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
@@ -21,7 +22,7 @@ use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
@@ -31,6 +32,7 @@ use super::decks::stored;
 use super::{Answer, Desk, Group, Reply, brain, files, units};
 use crate::effects;
 use crate::library::now;
+use crate::mapper::Mappers;
 use crate::pages::duel::Duels;
 use crate::playbooks::{UNREADABLE, save};
 use crate::shell::App;
@@ -79,6 +81,18 @@ impl Group for Learn {
     }
 }
 
+/// What a seat of a match reads of its own deck: nothing that writes, and no other deck's.
+pub(super) fn of_a_seat(app: &App, deck: &str, tool: &str, i: &Object) -> Option<String> {
+    let said = match tool {
+        "playbook_search" => search(app, deck, i),
+        "playbook_read" => read(app, deck, &tool_spec::strings(i, "ids")),
+        "course_search" => course_search(app, deck, i),
+        "course_open" => course_open(app, deck, i),
+        _ => return None,
+    };
+    Some(said.content)
+}
+
 fn trimmed<'a>(i: &'a Object, key: &str) -> Option<&'a str> {
     tool_spec::string(i, key).map(kotlin::trim).filter(|s| !s.is_empty())
 }
@@ -91,10 +105,12 @@ pub(super) fn in_view(desk: &mut Desk<'_>) -> Option<String> {
         app.with(|duels: &mut Duels, app| {
             let g = duels.game.as_ref()?;
             let seat = if g.state.solo { 0 } else { app.settings().duel.ai_seat };
-            g.header.seats.get(usize::try_from(seat).ok()?)?.deck_id.clone()
+            let own = usize::try_from(seat).ok().and_then(|seat| g.header.seats.get(seat)?.deck_id.clone());
+            // Its seat plays no saved deck: the builder's is the person's, whom it plays against.
+            (own.is_some() || duels.across(app)).then_some(own)
         })
     });
-    seated.flatten().or_else(|| app.builder.deck_id.clone())
+    seated.flatten().unwrap_or_else(|| app.builder.deck_id.clone())
 }
 
 /// `courses.courses()`: every course studied or begun, the last changed first.
@@ -135,7 +151,7 @@ fn kept(app: &App, deck: &str) -> Option<Playbook> {
 }
 
 /// `AiState.playbook(deck)`: as it is read: a check on another version of the deck is none, and that is never written.
-pub(super) fn view(app: &App, deck: &str) -> Option<Playbook> {
+pub(crate) fn view(app: &App, deck: &str) -> Option<Playbook> {
     let book = kept(app, deck)?;
     let prints = brain::prints_now(app, deck);
     if prints.is_empty() || book.entries.iter().all(|e| e.check.is_none()) {
@@ -444,7 +460,7 @@ pub(crate) type Followed = Vec<(String, Option<Ran>)>;
 
 /// What lines are followed with, on a thread of its own.
 pub(crate) struct Lines {
-    pub cards: Vec<Card>,
+    pub cards: Arc<CardIndex>,
     pub root: Option<DataRoot>,
     pub deck: GoldfishDeck,
     pub plays: Vec<(String, Option<Play>)>,
@@ -467,11 +483,17 @@ pub(crate) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
 /// The lines of `asked` made ready to be followed; or why they cannot be, in words.
 pub(crate) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<Lines, String>, String> {
     let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
+    if let Some(does) = app.held::<Mappers>().and_then(Mappers::at_work) {
+        let does = kotlin::lowercase(does);
+        return Ok(Err(format!(
+            "The Mapper is busy on page 10 ({does}): check the lines once it is done, or the person stops it."
+        )));
+    }
     let Some(d) = deck_of(app, deck)? else {
         return Ok(Err(format!("No saved deck {deck}: a line is checked on the deck it is about.")));
     };
     Ok(Ok(Lines {
-        cards: app.builder.cards.cards().to_vec(),
+        cards: app.builder.cards.clone(),
         root: app.folder.clone(),
         deck: goldfish(app, deck, &d),
         plays: asked.into_iter().map(|id| (id.clone(), book.entry(&id).cloned())).collect(),
@@ -510,14 +532,15 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     if asked.len() > most {
         return no(format!("At most {most} lines a call: check {} first.", asked[..most].join(", ")));
     }
-    let mut lines = match lines(app, deck, asked) {
+    let lines = match lines(app, deck, asked) {
         Ok(Ok(lines)) => lines,
         Ok(Err(why)) => return no(why),
         Err(why) => return Reply::Threw(why),
     };
     let (deck, print) = (deck.to_string(), lines.deck.fingerprint.clone());
     let run = move |stop: &Stop| {
-        let (kit, pool) = effects::kit(lines.root.as_ref(), std::mem::take(&mut lines.cards));
+        let pool = lines.cards.clone();
+        let kit = effects::kit(lines.root.as_ref(), &pool);
         follow(lines, (&kit, &pool), stop)
     };
     away(app, "lines checked", run, move |app, ran| proved(app, &deck, &print, &ran).into())

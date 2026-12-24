@@ -46,6 +46,10 @@ pub type Waits<T> = Box<dyn FnMut(&mut App) -> Poll<T>>;
 pub trait Crews {
     /// `profileOf`: what `conversation`'s crew may do, when the person started one.
     fn profile_of(&self, conversation: &str) -> Option<RunProfile>;
+    /// What of the crews' is at work now, in the words a lab run is refused with (`Labs.busyNow`).
+    fn at_work(&self) -> Option<&'static str> {
+        None
+    }
     /// `budgeted(conversation)?.beforeRootTool()`: why the crew's root may use no more tools, once its budget is known.
     fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>>;
     /// `claimsOf`: what an agent and the one that started it claimed.
@@ -72,6 +76,21 @@ pub trait Crews {
     ///
     /// It could not be kept, in words: whoever wrote is told that the person will not find it there.
     fn wrote(
+        &mut self,
+        app: &App,
+        by: Wrote<'_>,
+        tool: &str,
+        summary: &str,
+        before: &Before,
+        book: Option<&BookWrite>,
+    ) -> Result<(), String>;
+    /// The same, of a write whose own reading could not be kept ([`Crews::read`] failed): it waits for the person's Keep whatever
+    /// its task is known to have read.
+    ///
+    /// # Errors
+    ///
+    /// It could not be kept, in words, as of any write.
+    fn wrote_unsure(
         &mut self,
         app: &App,
         by: Wrote<'_>,
@@ -150,6 +169,18 @@ impl Crews for NoCrews {
     }
 
     fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn wrote_unsure(
         &mut self,
         _: &App,
         _: Wrote<'_>,

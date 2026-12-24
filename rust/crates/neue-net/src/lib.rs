@@ -8,13 +8,22 @@
 //!
 //! Beside that way out, a sync goes to the one place the person chose ([`places`]), and writes there only when no Kotlin app
 //! has used it (`neue_core::sync::own_place`); and a sign-in there comes back to this device alone ([`sign_in`]). Through none,
-//! two people on one network duel at a table ([`table`]), and the app answers whoever it let in at a door of its own ([`door`]).
+//! two people on one network duel at a table ([`table`]), friends come in at the Lounge's door on this computer
+//! ([`lounge_door`]), to which Cloudflare's own program carries an address ([`tunnel`]), and the app answers whoever it let in
+//! at a door of its own ([`door`]). The person may ask whether that address of theirs is answered ([`knock`]).
+//!
+//! A course is read in the person's own browser ([`browser`]), which asks the course's site itself: this crate speaks to that
+//! browser alone, on this computer.
 
+pub mod browser;
 pub mod door;
 pub mod door_relay;
+pub mod handles;
 pub mod identity;
+pub mod knock;
 mod line;
 pub mod live;
+pub mod lounge_door;
 pub mod phone_link;
 pub mod places;
 pub mod releases;
@@ -22,6 +31,8 @@ pub mod remote_server;
 pub mod sign_in;
 pub mod speech;
 pub mod table;
+pub mod tunnel;
+pub mod ws;
 
 use std::io::Read;
 use std::sync::{Arc, OnceLock};
@@ -34,6 +45,13 @@ use neue_core::remote::card_dto;
 use neue_core::update::download;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+
+/// Whether the port `authority` names is one, where it names any. An address is taken with one that does not read, and would be asked
+/// at its scheme's own port instead: a key sent to something else on that computer.
+fn port_reads(authority: &ureq::http::uri::Authority) -> bool {
+    let named = authority.as_str().rsplit(['@', ']']).next().and_then(|host| host.rsplit_once(':'));
+    named.is_none_or(|(_, port)| port.is_empty() || port.parse::<u16>().is_ok())
+}
 
 /// The only hosts anything may be asked of: YGOPRODeck's card database, its pictures and its tournament lists, and
 /// Yugipedia's lists. GitHub is asked for the preview's own releases and nothing else ([`releases`]).

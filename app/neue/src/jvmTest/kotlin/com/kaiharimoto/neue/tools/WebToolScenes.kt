@@ -33,20 +33,20 @@ object WebToolScenes {
             Matchup("m-tide", "Tide", "deck-tide").withPlan(Turn.FIRST, SidePlan(codes(14), codes(7))),
         ),
     )
-    private val mine = Kept("deck-lanterns", "Lanterns", Deck(codes(1, 1, 1, 2, 2, 3, 4, 6, 6, 7, 14, 14, 14), codes(8, 9), codes(7, 7, 4)), SidingCodec.write(DeckToolScenes.grouped, siding), BEGAN)
-    private val theirs = Kept("deck-field", "Embers of the field", Deck(codes(3, 3, 3), emptyList(), codes(5)), null, BEGAN + DAY)
-    private val tide = Kept("deck-tide", "Tide", Deck(codes(4, 7, 7), codes(9), emptyList()), null, BEGAN + 2 * DAY)
+    internal val mine = Kept("deck-lanterns", "Lanterns", Deck(codes(1, 1, 1, 2, 2, 3, 4, 6, 6, 7, 14, 14, 14), codes(8, 9), codes(7, 7, 4)), SidingCodec.write(DeckToolScenes.grouped, siding), BEGAN)
+    internal val theirs = Kept("deck-field", "Embers of the field", Deck(codes(3, 3, 3), emptyList(), codes(5)), null, BEGAN + DAY)
+    internal val tide = Kept("deck-tide", "Tide", Deck(codes(4, 7, 7), codes(9), emptyList()), null, BEGAN + 2 * DAY)
     private val spare = Kept("deck-spare", "Spare", Deck(codes(2, 2), emptyList(), emptyList()), DeckToolScenes.grouped, BEGAN + 3 * DAY)
     private val decks = listOf(mine, theirs, tide, spare)
 
-    private val webs = WebLibrary(
+    internal val webs = WebLibrary(
         listOf(
             DeckWeb("web-1", "The regional", "Twenty tables.", listOf(WebEntry("deck-lanterns", mine = true), WebEntry("deck-field", share = 20), WebEntry("deck-tide", share = 30), WebEntry("deck-gone", share = 5))),
             DeckWeb("web-2", "Empty"),
         ),
     )
 
-    private val games = (0 until 24).map { n ->
+    internal val games = (0 until 24).map { n ->
         TestGame(
             "game-$n", BEGAN + n * DAY, "deck-lanterns", if (n % 3 == 0) "deck-tide" else "deck-field", if (n % 3 == 0) "Tide" else "Embers of the field",
             if (n % 2 == 0) "first" else "second", result = if (n % 4 == 0) "loss" else "win",

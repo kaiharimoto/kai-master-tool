@@ -47,6 +47,7 @@ pub use runs::{RunOutcome, Running};
 use snapshot::{Mounted, Reaches, SharedPool};
 pub use talk::{Talk, WorldAi};
 
+use crate::effects::Effects;
 use crate::library::{self, base36};
 use crate::shell::{App, Held, Note};
 
@@ -182,6 +183,10 @@ pub struct Worlds {
 /// The worlds, with the app beside them, and what follows from what was done: what could not be read is said, the taskbar's pins
 /// are this device's, and the world open is opened again next time.
 pub(crate) fn on_worlds<R>(app: &mut App, change: impl FnOnce(&mut Worlds, &mut App) -> R) -> R {
+    // The library of effects first, whose place in every world a world is made with.
+    if app.held::<Worlds>().is_none() {
+        app.with(|_: &mut Effects, _| ());
+    }
     app.with(|w: &mut Worlds, app| {
         let done = change(w, app);
         w.follow(app);
@@ -191,6 +196,9 @@ pub(crate) fn on_worlds<R>(app: &mut App, change: impl FnOnce(&mut Worlds, &mut 
 
 /// What the World did while another page was on show, or this one (`Shell`'s tick). Whether anything did.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Worlds>().is_none() {
         return false;
     }
@@ -212,6 +220,8 @@ impl Held for Worlds {
     /// The worlds there are, and the one open last (`Worlds.load`).
     fn make(app: &App) -> Self {
         let mut worlds = Worlds::new(app);
+        // The library of effects is every world's, where the app reads it.
+        worlds.mounts.extend(app.held::<Effects>().map(Effects::mount));
         worlds.load(app);
         worlds
     }

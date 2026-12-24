@@ -77,7 +77,7 @@ fn unbounded(words: Node) -> Node {
 }
 
 /// Held on the live ground, over the page for a moment (`holdOver`).
-pub(super) fn over(kit: &Kit) -> Modifier {
+pub(crate) fn over(kit: &Kit) -> Modifier {
     Modifier::Ground(Ground::Over(kit.colors.paper))
 }
 
@@ -612,10 +612,11 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
 }
 
 /// `Duels.canConcede`: a duel of two that is still on.
-pub(super) fn can_concede(duels: &Duels) -> bool {
+pub(crate) fn can_concede(duels: &Duels) -> bool {
     duels.replay.is_none()
         && !duels.spectating()
         && !duels.left()
+        && !duels.watching()
         && duels.state().is_some_and(|s| !s.solo && s.conceded.is_none() && ending(s).is_none())
 }
 

@@ -12,6 +12,9 @@ use crate::world::Worlds;
 /// The tools' calls answered with the conversation as it stands now, and the panel told what they did. Whether any of it is
 /// drawn.
 pub fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Host>().is_none() {
         return false;
     }
@@ -57,7 +60,7 @@ fn gives(app: &mut App) {
     });
     // Nobody works in Ai World now: its "Ai is here" comes off, and what it opened is put away.
     if over && app.held::<Worlds>().is_some() {
-        app.with(|worlds: &mut Worlds, _| worlds.desk.turn_end());
+        app.with(|worlds: &mut Worlds, _| worlds.leave());
     }
 }
 
@@ -88,7 +91,13 @@ fn takes(app: &mut App, turned: bool) -> bool {
         ai.todos = todos;
         ai.compacts = compact.map(Compact).or(ai.compacts.take());
         ai.renamed = renamed.or(ai.renamed.take());
-        ai.notice = filled.or(ai.notice.take());
+        if let Some(words) = filled {
+            // Told now, and again as the lesson ends, whose conversation is then no longer on screen.
+            if let Some(lesson) = &mut ai.lesson {
+                lesson.filled = Some(words.clone());
+            }
+            ai.notice = Some(words);
+        }
         let on = ai.asks.as_ref().filter(|ask| ask.of_tool).map(|ask| ask.id);
         match asking {
             Some((id, what)) if on != Some(id) => {
@@ -114,6 +123,8 @@ pub(super) fn answers(app: &mut App, answer: Answer) {
         Answer::Said(words) => Said::Words(words),
     };
     app.with(|host: &mut Host, app| host.say(app, ask, said));
+    // The next of those waiting, if one is.
+    takes(app, false);
 }
 
 /// Whether what waits is a question, which is answered in words.
