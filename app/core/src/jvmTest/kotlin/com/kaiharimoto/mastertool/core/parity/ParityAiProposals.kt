@@ -59,6 +59,7 @@ internal object ParityAiProposals {
             """{"proposals":[{"title":"no id"}]}""", """{"proposals":[{"id":"p","ops":[{"op":"add"}]}]}""", """{"proposals":[{"id":"p","expect":[{"before":1}]}]}""", """{"proposals":[{"id":"p","at":"soon"}]}""",
         )
         for (t in old + ParityStir.documents("proposals", old)) a.ask("read", "read", "text" to t) { ProposalCodec.decode(t).let { listOf(ProposalCodec.encode(it), it.proposals.size) } }
+        for (t in old) a.ask("known", "known", "text" to t) { ProposalCodec.read(t)?.proposals?.size }
         a.ask("read nothing", "read", "text" to null) { ProposalCodec.decode(null).let { listOf(ProposalCodec.encode(it), it.proposals.size) } }
         val ids = listOf("deck-1", "", "  ", "a/b\\c", "..", "D\u00e9ck 1", "x".repeat(200))
         a.ask("paths", "paths", "ids" to ids) { listOf(ProposalPaths.FOLDER) + ids.map(ProposalPaths::of) }

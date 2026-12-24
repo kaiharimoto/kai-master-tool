@@ -13,7 +13,6 @@ mod banlist;
 pub(crate) mod brain;
 pub(crate) mod brains;
 mod code;
-mod courses;
 pub mod crews;
 mod decks;
 mod duel;
@@ -43,10 +42,14 @@ mod usage;
 mod webs;
 mod world;
 mod world_app;
-mod wrote;
+pub(crate) mod wrote;
 
+pub(crate) use decks::{follow, print, stored};
 pub use edits::{Decided, apply_proposal};
 pub(crate) use files::{carry_learning, delete, forget_deck};
+pub(crate) use files::{known as known_file, read as read_file, soul, soul_of, unread, write as write_file};
+pub(crate) use guide::stats;
+pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
 pub(crate) use policy::scope;
 
@@ -64,6 +67,7 @@ use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
 use crate::shell::{App, Held, Waker};
+use crate::work::{Came, Work};
 use crews::{Agent, BookWrite, Crews, NoCrews, Waits};
 
 /// `AiState.PHASE`: the release phase of the tools offered.
@@ -205,6 +209,8 @@ pub struct Caller {
     pub study: Option<Study>,
     /// Claude at the desk.
     pub operator: Option<Operator>,
+    /// A run of the harness lab, whose study says which deck it is about: a handful of reads, and nothing else.
+    pub lab: bool,
     /// How the policy let the call through: its alone to say, whatever it was made with.
     pub within: Within,
 }
@@ -222,6 +228,7 @@ pub struct Within {
 
 /// The conversation on the panel, as the tools read it and what they tell it (`AiState`).
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // Each is its own fact, as in Kotlin's `AiState`.
 pub struct Talk {
     /// It, as it stands.
     pub session: Option<AiSession>,
@@ -262,6 +269,8 @@ pub struct Talk {
     /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
     /// (`swarmWritesOnDesk`).
     pub desk_writes: Vec<String>,
+    /// `review`: what a run or a course study changed of what Ai knows, waiting for the person's Keep or Undo.
+    pub review: crate::study::Reviews,
 }
 
 impl Talk {
@@ -331,6 +340,20 @@ impl Desk<'_> {
 pub(crate) fn name(app: &App) -> String {
     let prefs = &app.settings().ai;
     if prefs.persona == "chessy" { CHESSY.to_string() } else { prefs.name.clone() }
+}
+
+/// `does` done away from the window on a thread called `name`, and its answer when it is there.
+pub(crate) fn away(app: &App, name: &str, does: impl FnOnce() -> Answer + Send + 'static) -> Reply {
+    let work = match Work::begin(name, app.waker.clone(), move |_, tell| tell.say(does())) {
+        Ok(work) => work,
+        Err(why) => return Reply::Threw(why),
+    };
+    Reply::Waits(Box::new(move |_| match work.next() {
+        None => Poll::Pending,
+        Some(Came::Found(answer)) => Poll::Ready(answer.into()),
+        Some(Came::Died(why)) => Poll::Ready(Reply::Threw(why)),
+        Some(Came::Over) => Poll::Ready(Reply::Threw("it ended without a word".into())),
+    }))
 }
 
 /// A call on its way to the window.
@@ -510,7 +533,6 @@ impl Held for Host {
             Box::new(duel::DuelTools),
             Box::new(learn::Learn),
             Box::new(brains::Brains),
-            Box::new(courses::Courses),
             Box::new(world::WorldTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
@@ -677,6 +699,10 @@ impl Host {
                     }
                 },
                 Step::Replied(Reply::Done(answer)) => Step::Over(answer),
+                Step::Replied(Reply::Threw(why)) if judged.caller.lab => {
+                    let words = format!("The app failed running {}: {why}", judged.call.name);
+                    Step::Over(Answer { summary: "Failed".into(), ..Answer::fail(words) })
+                }
                 Step::Replied(Reply::Threw(why)) => {
                     Step::Over(Answer::fail(format!("{} failed: {why}", judged.call.name)))
                 }

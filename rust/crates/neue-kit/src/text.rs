@@ -213,6 +213,12 @@ impl Caret {
         Caret { at, from: at }
     }
 
+    /// The same in a text drawn in place of its own, `to` giving where a byte of the one stands in the other.
+    #[must_use]
+    pub fn over(self, to: impl Fn(usize) -> usize) -> Self {
+        Caret { at: to(self.at), from: to(self.from) }
+    }
+
     /// What is chosen, its start first; none while nothing is.
     pub fn chosen(self) -> Option<(usize, usize)> {
         (self.at != self.from).then(|| (self.at.min(self.from), self.at.max(self.from)))

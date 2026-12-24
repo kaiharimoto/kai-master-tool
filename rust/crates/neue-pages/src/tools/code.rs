@@ -157,15 +157,25 @@ fn in_use(app: &App, deck: &str, name: &str) -> Result<Kept, String> {
 
 /// `restale(deck)`: after a package came into use, and after a review took one back, the numbers of packages no longer in use, or not admitted here, made stale in the deck's ledger.
 pub(crate) fn restale(app: &App, deck: &str) -> Result<(), String> {
-    // With no manifest nothing is in use: the first package taken back leaves none.
-    let manifest = code_package::read_manifest(files::read(app, &code_package::manifest(deck)).as_deref());
-    let records = code_tools::read_admitted(files::read(app, &code_tools::admitted_path(deck)).as_deref());
-    let mounted = |(name, version): &(String, i32)| {
-        let text = files::read(app, &code_package::version(deck, name, *version))?;
-        code_tools::admitted_here(&records, &text)?;
-        Some(format!("{name}@{version}#{}", units(&code_tools::hash(&text), 12)))
-    };
-    let mounted: Vec<String> = manifest.iter().flat_map(|m| &m.in_use.0).filter_map(mounted).collect();
+    // With no manifest nothing is in use: the first package taken back leaves none. One that is there and does not read just now
+    // says nothing of what is, nor does a package's file: the ledger is left as it is, for nothing makes a number checked again.
+    let kept = files::known(app, &code_package::manifest(deck))?;
+    let manifest = code_package::read_manifest(kept.as_deref());
+    if kept.is_some() && manifest.is_none() {
+        return Err("the list of the deck's packages does not read".into());
+    }
+    let kept = files::known(app, &code_tools::admitted_path(deck))?;
+    let records = code_tools::read_admitted(kept.as_deref());
+    if records.0.is_empty() && kept.is_some_and(|text| kotlin::trim(&text) != "{}") {
+        return Err("the list of what this device admitted does not read".into());
+    }
+    let mut mounted = Vec::new();
+    for (name, version) in manifest.iter().flat_map(|m| &m.in_use.0) {
+        let Some(text) = files::known(app, &code_package::version(deck, name, *version))? else { continue };
+        if code_tools::admitted_here(&records, &text).is_some() {
+            mounted.push(format!("{name}@{version}#{}", units(&code_tools::hash(&text), 12)));
+        }
+    }
     let path = ledger::path(deck);
     let was = ledger::read(files::known(app, &path)?.as_deref());
     let next = evidence::unmounted(&was, &mounted);

@@ -1534,6 +1534,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     // R6.7c, Ai's tools.
     ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
+    (
+        "ai/eval/mod.rs",
+        "new",
+        "Scores keeps an item's outcome by it, which neue-ai's scores tests hold to Kotlin's record",
+    ),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",

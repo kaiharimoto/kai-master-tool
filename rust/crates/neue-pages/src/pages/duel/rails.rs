@@ -299,14 +299,19 @@ pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> O
 /// `DuelOverBar`: who won, and how, and what comes `after`, the one sentence under the other where they do not fit side by side.
 pub(super) fn over_bar(
     kit: &Kit,
-    after: bool,
+    duels: &Duels,
     s: &DuelState,
     end: (Option<i32>, &str),
     (width, height): (i32, i32),
 ) -> Node {
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
-    words.extend(after.then(|| kit.words(AFTER, false, true)));
+    let after = match &duels.net.room {
+        Some(room) => room.after(),
+        // A room says its own; neither is offered to who watches a match of Ai's.
+        None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
+    };
+    words.extend(after.map(|after| kit.words(after, false, true)));
     Node::flow(kit.px(12.0), Along::Start, 0, words).outside(vec![
         Modifier::WidthIn(0, width),
         Modifier::HeightIn(0, height),

@@ -447,7 +447,24 @@ fn the_numbers_of_a_package_taken_back_are_stale() {
         ledger::read(Some(&room.kept(&ledger::path("made-up"))))[0].status
     };
     assert_eq!(undone(&mut room), Status::Checked, "it is in use still");
-    std::fs::remove_file(room.at(&code_package::manifest("made-up"))).expect("taken back");
+    // Files that are there and do not read just now say nothing of what is in use: not one opened, and not one half written.
+    let manifest = room.at(&code_package::manifest("made-up"));
+    let admitted = room.at(&code_tools::admitted_path("made-up"));
+    for file in [&manifest, &admitted, &room.at(&code_package::version("made-up", "odds", 1))] {
+        let stood = std::fs::read(file).expect("there");
+        std::fs::remove_file(file).expect("moved away");
+        std::fs::create_dir(file).expect("nothing that opens");
+        assert_eq!(undone(&mut room), Status::Checked, "{}", file.display());
+        std::fs::remove_dir(file).expect("gone again");
+        std::fs::write(file, stood).expect("put back");
+    }
+    for file in [&manifest, &admitted] {
+        let stood = std::fs::read(file).expect("there");
+        std::fs::write(file, &stood[..stood.len() / 2]).expect("half written");
+        assert_eq!(undone(&mut room), Status::Checked, "{}", file.display());
+        std::fs::write(file, stood).expect("put back");
+    }
+    std::fs::remove_file(manifest).expect("taken back");
     assert_eq!(undone(&mut room), Status::Stale);
 }
 

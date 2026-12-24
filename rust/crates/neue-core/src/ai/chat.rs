@@ -427,10 +427,13 @@ impl ChatTurn {
             .collect()
     }
 
-    /// `isToolResults`: a turn of tool results only, the app answering, not the person speaking.
+    /// `isToolResults`: a turn of tool results and the pictures that came with them, the app answering, not the person
+    /// speaking.
     #[must_use]
     pub fn is_tool_results(&self) -> bool {
-        self.role == Role::User && !self.parts.is_empty() && self.parts.iter().all(|p| matches!(p, Part::ToolResult(_)))
+        self.role == Role::User
+            && self.parts.iter().any(|p| matches!(p, Part::ToolResult(_)))
+            && self.parts.iter().all(|p| matches!(p, Part::ToolResult(_) | Part::Image(_)))
     }
 
     /// `personWords`: the person's own words in this turn, a message's and those they queued while Ai worked;
