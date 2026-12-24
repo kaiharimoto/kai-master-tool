@@ -4,6 +4,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use neue_core::ai::tool_tiers::runs_in;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::world::desk::app_ref::BuiltInApp;
@@ -12,7 +13,7 @@ use neue_core::world::desk::avatar_status;
 use neue_core::world::instruments;
 use neue_core::world::world::{AI, Board, EventKind, RunRecord, WorldEvent, YOU};
 use neue_core::world::world_api::{Limits as Door, Shown, Unanswered, WorldApi};
-use neue_core::world::world_codec::{LANG_JS, LANG_PY, lang, safe};
+use neue_core::world::world_codec::{LANG_JS, LANG_PY, safe};
 use neue_core::world::world_limits::{self, Collector, RUN_OUTPUT};
 use neue_core::world::world_prelude;
 use neue_script::{Ears, Host, Limits, Script, python};
@@ -223,7 +224,7 @@ impl Worlds {
         };
         let asked = language;
         let language = match &path {
-            Some(p) => lang(p).ok_or_else(|| format!("{p} is not code: .js or .py"))?,
+            Some(p) => runs_in(p).ok_or_else(|| format!("{p} is not code: .js or .py"))?,
             None if asked == Some(LANG_PY) => LANG_PY,
             None => LANG_JS,
         };
