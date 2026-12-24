@@ -1089,8 +1089,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "self.begun |= !content.iter().any(login);",
-        to: "self.begun = true;",
+        from: " && model != Some(OWN_WORDS);",
+        to: ";",
         what: "a login asked for taken for an answer",
     },
     Mutant {
@@ -1100,7 +1100,7 @@ pub const MUTANTS: &[Mutant] = &[
         to: "",
         what: "an answer not begun until a message of it is whole",
     },
-    Mutant { lane: "ai-cli", file: CLAUDE, from: "&& *m != \"<synthetic>\"", to: "", what: "a made-up model served" },
+    Mutant { lane: "ai-cli", file: CLAUDE, from: "&& *m != OWN_WORDS", to: "", what: "a made-up model served" },
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,

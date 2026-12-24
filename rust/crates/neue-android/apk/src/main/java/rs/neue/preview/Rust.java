@@ -27,6 +27,9 @@ final class Rust {
     /** Who shuts the person's keys away ({@link Keys}), for Rust to ask on any thread. */
     static native void keys(Class<?> keys);
 
+    /** Whether the walk may read what the device's log says of the page and the keys: a debug build alone. */
+    static native void watched(boolean debuggable);
+
     /** Android's certificate verifier made ready for the preview's one way out; whether it is. */
     static native boolean initNet(Context context);
 

@@ -27,7 +27,7 @@ use crate::builder::CARD_RATIO;
 use crate::cursor;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Room, Row, Stands};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Room, Row, Stands};
 use crate::shootout::versus::Phase;
 use crate::shootout::{Dealt, Shootouts};
 
@@ -609,6 +609,10 @@ impl Dialog for Chooser {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.wrote(app, &crate::desk::Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

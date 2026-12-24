@@ -196,7 +196,7 @@ pub(crate) fn dress(app: &mut App) -> bool {
             if !app.faces.has(id) {
                 let read = folder.read(file).ok().and_then(|bytes| faces::decode(id, &bytes).ok());
                 match read {
-                    Some(image) => app.faces.put(id, image),
+                    Some(image) => app.faces.put(id, faces::held(image)),
                     None => continue,
                 }
             }

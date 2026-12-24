@@ -6,10 +6,10 @@ the frame round it: a look, the rail out, the palette, the help, a menu, a dialo
 (`tools/shoot.sh`) from an empty data folder, and what it writes stands beside the list: `<name>.png`, the window; and
 `<name>.semantics.jsonl`, its semantics tree.
 
-    tools/rust/frame_shots.py [--out <folder>] [--only <name> ...]
+    tools/rust/frame_shots.py [--of <page>] [--out <folder>] [--only <name> ...]
     tools/rust/frame_shots.py --compare <folder> <other>
 
-`--compare` holds two shootings to each other, the pictures byte for byte and the semantics by their bounds and named
+`--of building` shoots another folder of `fixtures/ui` whose list is of the builder too. `--compare` holds two shootings to each other, the pictures byte for byte and the semantics by their bounds and named
 properties. Shoot twice into scratch folders and compare before committing.
 """
 
@@ -22,11 +22,11 @@ import tempfile
 
 from builder_gestures import REPO, SCENE, semantics
 
-FRAME = os.path.join(REPO, "fixtures", "ui", "frame")
+PAGES = os.path.join(REPO, "fixtures", "ui")
 
 
-def shots():
-    with open(os.path.join(FRAME, "shots.json"), encoding="utf-8") as f:
+def shots(page):
+    with open(os.path.join(PAGES, page, "shots.json"), encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -71,10 +71,10 @@ def trim(path):
             f.write(json.dumps(node, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
-def compare(a, b):
+def compare(page, a, b):
     """What differs between two shootings, by name."""
     wrong = []
-    for name in (shot["name"] for shot in shots()):
+    for name in (shot["name"] for shot in shots(page)):
         with open(os.path.join(a, name + ".png"), "rb") as x, open(os.path.join(b, name + ".png"), "rb") as y:
             if x.read() != y.read():
                 wrong.append(f"{name}: the pictures differ")
@@ -85,17 +85,18 @@ def compare(a, b):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", default=FRAME)
+    parser.add_argument("--of", default="frame")
+    parser.add_argument("--out")
     parser.add_argument("--only", nargs="*")
     parser.add_argument("--compare", nargs=2)
     args = parser.parse_args()
     if args.compare:
-        wrong = compare(*args.compare)
+        wrong = compare(args.of, *args.compare)
         print("\n".join(wrong) or "the same")
         return 1 if wrong else 0
-    out = os.path.abspath(args.out)
+    out = os.path.abspath(args.out or os.path.join(PAGES, args.of))
     os.makedirs(out, exist_ok=True)
-    for shot in shots():
+    for shot in shots(args.of):
         if not args.only or shot["name"] in args.only:
             shoot(shot, out)
     return 0

@@ -40,7 +40,10 @@ fn a_changed_answer_is_noticed_every_time() {
     let report = controls(&dir(), scratch.path()).expect("the controls ran");
     println!("{}", report.summary());
     assert!(report.passed(), "{}\n{}", report.summary(), report.missed.join("\n"));
-    assert_eq!(report.folders, LANES.len() * 3, "the first, the middle and the last case of every lane");
+    // A lane of two cases has no middle one of its own.
+    let manifest = verify(&dir()).expect("the fixtures are whole");
+    let changed: usize = manifest.lanes.values().map(|lane| lane.cases.min(3)).sum();
+    assert_eq!(report.folders, changed, "the first, the middle and the last case of every lane, each once");
 }
 
 #[test]

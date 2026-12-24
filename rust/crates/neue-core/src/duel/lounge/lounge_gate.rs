@@ -27,7 +27,7 @@ pub enum Ip {
 
 impl Ip {
     /// The IPv4 address inside an IPv4-mapped IPv6 one.
-    fn mapped(self) -> Self {
+    pub(crate) fn mapped(self) -> Self {
         match self {
             Self::V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, a, b, c, d]) => Self::V4([a, b, c, d]),
             other => other,

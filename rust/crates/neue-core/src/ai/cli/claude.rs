@@ -137,6 +137,9 @@ pub fn looks_like_auth(message: &str) -> bool {
         .any(|w| m.contains(w))
 }
 
+/// The model Claude Code names for what it says itself, where no model answered.
+const OWN_WORDS: &str = "<synthetic>";
+
 /// `ClaudeStream`: Claude Code's stream, read a line at a time.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ClaudeStream {
@@ -166,7 +169,7 @@ impl ClaudeStream {
     }
 
     /// `begun`: whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own
-    /// first line (`init`) does not say so, nor does a message in which it asks for a login.
+    /// first line (`init`) does not say so, nor does a message of its own words (`<synthetic>`): no login, a limit reached.
     #[must_use]
     pub fn begun(&self) -> bool {
         self.begun
@@ -244,12 +247,11 @@ impl ClaudeStream {
 
     fn message(&mut self, message: Option<&Object>, out: &mut Vec<BackendEvent>) {
         let model = message.and_then(|m| str(m, "model"));
-        if let Some(model) = model.filter(|m| !kotlin::is_blank(m) && *m != "<synthetic>") {
+        if let Some(model) = model.filter(|m| !kotlin::is_blank(m) && *m != OWN_WORDS) {
             self.served = model.to_string();
         }
+        self.begun |= message.is_some() && model != Some(OWN_WORDS);
         if let Some(Element::Array(content)) = message.and_then(|m| m.get("content")) {
-            let login = |b: &Element| b.as_object().and_then(|b| str(b, "text")).is_some_and(looks_like_auth);
-            self.begun |= !content.iter().any(login);
             for block in content.iter().filter_map(Element::as_object) {
                 match str(block, "type") {
                     Some("text") => {

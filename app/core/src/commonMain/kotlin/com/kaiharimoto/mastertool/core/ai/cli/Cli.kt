@@ -229,7 +229,7 @@ class ClaudeStream {
 
     /**
      * Whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own first line
-     * (`init`) does not say so, nor does a message in which it asks for a login.
+     * (`init`) does not say so, nor does a message of its own words ([OWN_WORDS]): no login, a limit reached.
      */
     var begun = false
         private set
@@ -281,9 +281,9 @@ class ClaudeStream {
             }
             "assistant" -> {
                 val message = o["message"] as? JsonObject
-                message?.str("model")?.takeIf { it.isNotBlank() && it != "<synthetic>" }?.let { served = it }
+                message?.str("model")?.takeIf { it.isNotBlank() && it != OWN_WORDS }?.let { served = it }
                 val content = message?.get("content") as? JsonArray
-                if (content?.none { b -> (b as? JsonObject)?.str("text")?.let(::looksLikeAuth) == true } == true) begun = true
+                if (message != null && message.str("model") != OWN_WORDS) begun = true
                 content?.mapNotNull { it as? JsonObject }?.forEach { block ->
                     when (block.str("type")) {
                         "text" -> block.str("text")?.takeIf { it.isNotBlank() }?.let { whole ->
@@ -331,6 +331,9 @@ class ClaudeStream {
     }
 
     companion object {
+        /** The model Claude Code names for what it says itself, where no model answered. */
+        private const val OWN_WORDS = "<synthetic>"
+
         fun looksLikeAuth(message: String): Boolean {
             val m = message.lowercase()
             return "/login" in m || "log in" in m || "logged in" in m || "invalid api key" in m ||
