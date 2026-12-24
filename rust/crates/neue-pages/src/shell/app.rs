@@ -12,6 +12,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
+use neue_core::ydk::deck_file;
 use neue_kit::tokens::Look;
 use neue_profile::DataRoot;
 use neue_store::Database;
@@ -569,8 +570,8 @@ impl App {
             return;
         }
         if imports::is_deck(name) {
-            // What is not UTF-8, a comment in an old program's file, is passed over, as Import passes over it.
-            imports::document(self, name, &String::from_utf8_lossy(bytes));
+            // What is no letter, in a comment of an old program's file, is passed over, as Import passes over it.
+            imports::document(self, name, &deck_file::text(bytes));
         } else {
             self.note("That is not a deck file or a picture Neue can read.");
         }
