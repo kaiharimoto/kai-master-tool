@@ -246,5 +246,6 @@ security session's.
   (`tools/improve/AttackSiteOffline.kt.txt`, for `DeckGoneTest`).
 - **Not yet**: `235bc2478` on `rust-work/r713`, for `world_shots` alone (the desktop's name; 2,064 others pass): a yes once it passes.
   `release-prep/installs`: `e4e11d9a3`'s trial failed on Windows and the arm64 Mac; `4b37a07bf` waits for its run, and is not read.
-  `rust-work/r67c`: five musts open at `08efee040`.
+  `rust-work/r67c`: the musts are still open at `69bacb48d`, sent again; a tool that panics closes the real app, since its panic hook
+  ends the process before `guarded` (`tools/mod.rs`) can catch it.
 - **The disk**: all of neue-pages' tests fit only with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`; they take about 20 minutes.
